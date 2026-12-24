@@ -17,8 +17,12 @@ type SceneStatus =
   | { readonly is: "busy" }
   | { readonly is: "failed"; readonly why: string };
 
+/** What can be deleted for good: the takes that are not in the scene, the
+ *  recordings that cannot be read, or the scene with everything in it. */
+export type Deletes = "bin" | "lost" | "scene";
+
 /** One thing at a time, each started by a tap. */
-type BusyWith = "starting" | "microphone" | "zip" | "log" | "writes";
+type BusyWith = "starting" | "microphone" | "zip" | "log" | "writes" | Deletes;
 
 /** What came of reading a take:
  *  - `reading`: not known yet.
@@ -41,8 +45,10 @@ interface PageState {
   readonly said: string | null;
   /** Takes that a page left behind and that were not offered yet. */
   readonly waiting: readonly NewTake[];
-  /** Folders whose take cannot be offered. */
-  readonly unusable: number;
+  /** Takes whose files are there and cannot be read. */
+  readonly unusable: readonly string[];
+  /** What the person is asked whether to delete. */
+  readonly asking: Deletes | null;
   /** Why something is not on the disk; `null` when everything is. */
   readonly trouble: string | null;
   /** The browser may clear the recordings, and nobody has been told. */
@@ -71,7 +77,8 @@ const initialState: PageState = {
   isCutOff: false,
   said: null,
   waiting: [],
-  unusable: 0,
+  unusable: [],
+  asking: null,
   trouble: null,
   mayBeCleared: false,
   takes: {},
@@ -90,11 +97,11 @@ const pageSlice = createSlice({
     sceneChanged: (
       s,
       {
-        payload: { scene, waiting = [], unusable = 0 },
+        payload: { scene, waiting = [], unusable = [] },
       }: PayloadAction<{
         scene: SceneStatus;
         waiting?: readonly NewTake[];
-        unusable?: number;
+        unusable?: readonly string[];
       }>,
     ) => ({
       ...initialState,
@@ -127,6 +134,19 @@ const pageSlice = createSlice({
       reason: payload.reason ?? null,
       isCutOff: false,
       said: payload.said ?? null,
+    }),
+    /** Asks whether to delete this, or asks no more. */
+    asked: (s, { payload }: PayloadAction<Deletes | null>) => ({
+      ...s,
+      asking: payload,
+      reason: null,
+      isCutOff: false,
+      said: null,
+    }),
+    /** These are deleted. */
+    unusableGone: (s, { payload }: PayloadAction<readonly string[]>) => ({
+      ...s,
+      unusable: s.unusable.filter((takeId) => !payload.includes(takeId)),
     }),
     /** Something went wrong beside the step that runs, if one does. */
     warned: (s, { payload }: PayloadAction<string>) => ({

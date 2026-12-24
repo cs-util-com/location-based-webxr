@@ -813,6 +813,17 @@ describe("theaterReducer", () => {
     }
   });
 
+  it("forgets a deleted scene, and only outside of AR", () => {
+    // Why this test matters: the next scene begins with nobody chosen and at
+    // its start. While somebody acts, no scene may go from under them.
+    const { sceneDeleted } = theaterDocumentActions;
+    const s = run(START, ...KING, ...record("a"));
+    expect(theaterReducer(s, sceneDeleted())).toBe(s);
+    const outside = run(s, AR_ENDED);
+    expect(outside.document.draft?.takeId).toBe("a");
+    expect(theaterReducer(outside, sceneDeleted())).toEqual(START);
+  });
+
   it("offers one take after the other that was cut off, within AR", () => {
     // Why this test matters: a phone that ended the page twice leaves two
     // takes. A person who had to leave AR for the second would not find it.

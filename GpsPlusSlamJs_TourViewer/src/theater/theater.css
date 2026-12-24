@@ -63,6 +63,9 @@ summary {
   font-weight: 650;
   font-size: 1.15rem;
 }
+.wide.danger {
+  background: #8c2733;
+}
 .wide:disabled {
   opacity: 0.55;
 }
@@ -92,6 +95,29 @@ summary {
 #start-page summary {
   min-height: 44px;
   line-height: 44px;
+}
+#deletes {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+#question {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid #8c2733;
+  border-radius: 14px;
+}
+#question p {
+  margin: 0;
+}
+#question p:empty {
+  display: none;
+}
+#question p.bad {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #8c2733;
 }
 #start-page button + span {
   display: block;

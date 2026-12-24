@@ -17,7 +17,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - `parseTheaterScene(value) -> TheaterScene` - a parsed file. Throws an `Error` that says where it is wrong.
 - `NEW_SCENE` - no takes; king, jester and squirrel.
 - `SHORTEST_TAKE_S` - 0.3 s: a figure that only blinks could not be tapped.
-- `keptTakes(scene)`, `takesReplacedBy(scene, take)`, `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
+- `keptTakes(scene)`, `binnedTakes(scene)` (all others), `takesReplacedBy(scene, take)`, `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
 - `isRecordable(state, take) -> boolean` - whether `takeRecorded(take)` would be accepted. Ask before the recording, not after.
 - `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete", actorId, changes }`.
 - `theaterDocumentActions`:
@@ -26,13 +26,14 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `takeKept({ takeId })`, `takeDropped()` - the decision about it.
   - `takeBroughtBack()` - the take dropped last waits again; one that waited goes to the far end of the dropped ones.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.
+  - `sceneDeleted()` - begins anew, without the take that waits. The caller has deleted the files.
   - `takesPurged({ takeIds })` - for good. The caller deletes the files first and then dispatches this: a page that ends in between leaves an entry without files, not files that would be offered again.
 
 ## Invariants & assumptions
 
 - One actor is in one place at a time: kept takes of an actor never overlap. Two that touch do not overlap.
 - A new take replaces no other silently. What it overlaps, and the take it was made again for even without an overlap, becomes `replaced`, and an undo lifts that.
-- Only a purge removes a take's entry. A purge never takes a kept take or the waiting one.
+- Only a purge removes a take's entry, but for a scene that is closed or deleted. A purge never takes a kept take or the waiting one.
 - An action that is not possible changes nothing and returns the same state object, so a caller can tell. None throws.
 - Undo and redo are about keep and delete. An undone keep leaves its take `deleted`; the takes that were dropped before it stay `deleted` too.
 - After a purge an undo still does what the step did to the other takes. The redo list ends at the first step that names a purged take: such a redo would take a take out and put nothing in its place.
@@ -55,4 +56,4 @@ dispatch(theaterDocumentActions.takeKept({ takeId: take.takeId }));
 ## Tests
 
 - `theater-document.test.ts` - keep, undo, redo, dropped takes, purge, each refusal of the file, and that the module reaches nothing but the store and the JSON guards.
-- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, no take lost but by a purge or with the scene that is closed, all undos and redos lead back, and the takes shown are those of the prototype's `scene.js`, run in the test.
+- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, no take lost but by a purge or with the scene that is closed or deleted, all undos and redos lead back, and the takes shown are those of the prototype's `scene.js`, run in the test.

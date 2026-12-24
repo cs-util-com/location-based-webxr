@@ -8,6 +8,7 @@
 
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 import { onHold } from "./hold-area";
+import type { Deletes } from "./page-slice";
 import {
   dockView,
   startView,
@@ -73,6 +74,15 @@ export function startTheaterPage(
   const { take } = director;
   const flow = () => director.getState().theater.session.state;
 
+  let changedAtMs = -Infinity;
+  const isMeant = (): boolean => performance.now() - changedAtMs >= SETTLE_MS;
+  /** What a tap does, unless it was meant for what stood there before. */
+  const onTap =
+    <A extends unknown[]>(run: (...args: A) => void) =>
+    (...args: A): void => {
+      if (isMeant()) run(...args);
+    };
+
   // ---- before and after AR ----
 
   const startPage = $("#start-page");
@@ -81,6 +91,18 @@ export function startTheaterPage(
   const trouble = $("#trouble");
   const writeAgain = $<HTMLButtonElement>("#trouble button");
   const zip = $<HTMLButtonElement>("#zip");
+  const deletes: Readonly<Record<Deletes, HTMLButtonElement>> = {
+    bin: $("#delete-bin"),
+    lost: $("#delete-lost"),
+    scene: $("#delete-scene"),
+  };
+  const zipPart = $("#zip-part");
+  const files = $("#start-page summary");
+  const question = $("#question");
+  const answer = $("#question-answer");
+  const saveFirst = $<HTMLButtonElement>("#question-zip");
+  const yes = $<HTMLButtonElement>("#question-yes");
+  const no = $<HTMLButtonElement>("#question-no");
   const log = $<HTMLButtonElement>("#log");
   const overlay = $("#ar-overlay");
 
@@ -94,15 +116,61 @@ export function startTheaterPage(
     trouble.hidden = view.trouble === null;
     setText($("#trouble p"), view.trouble?.text ?? "");
     if (view.trouble !== null) setButton(writeAgain, view.trouble.again);
+    drawDeletes(view);
   });
+
+  /** The buttons that ask, or the question in their place. */
+  function drawDeletes(view: ReturnType<typeof startView>): void {
+    for (const button of Object.values(deletes)) button.hidden = true;
+    for (const { asks, ...button } of view.deletes) {
+      deletes[asks].hidden = false;
+      setButton(deletes[asks], button);
+    }
+    const { question: asked } = view;
+    const wasOpen = !question.hidden;
+    question.hidden = asked === null;
+    // The question offers the same file itself.
+    zipPart.hidden = asked !== null;
+    if (asked === null) {
+      // To what came of it, or to where it was asked.
+      if (wasOpen)
+        (director.getState().page.said === null ? files : status).focus();
+      return;
+    }
+    setText($("#question-text"), asked.text);
+    setText(answer, asked.answer);
+    answer.className = asked.isBad ? "bad" : "";
+    saveFirst.hidden = asked.zip === null;
+    if (asked.zip !== null) setButton(saveFirst, asked.zip);
+    setButton(yes, asked.yes);
+    setButton(no, asked.no);
+    if (!wasOpen) question.focus();
+  }
 
   start.addEventListener("click", () => {
     if (startView(director.getState()).does === "retry") void director.open();
     else void director.start(overlay);
   });
-  zip.addEventListener("click", () => void director.saveZip());
+  for (const button of [zip, saveFirst]) {
+    button.addEventListener("click", () => void director.saveZip());
+  }
   log.addEventListener("click", () => void director.saveLog());
   writeAgain.addEventListener("click", () => void director.writeAgain());
+
+  for (const asks of ["bin", "lost", "scene"] as const) {
+    deletes[asks].addEventListener(
+      "click",
+      onTap(() => director.ask(asks)),
+    );
+  }
+  yes.addEventListener(
+    "click",
+    onTap(() => void director.confirm()),
+  );
+  no.addEventListener(
+    "click",
+    onTap(() => director.ask(null)),
+  );
 
   // ---- in AR ----
 
@@ -114,17 +182,8 @@ export function startTheaterPage(
   const rec = $(".rec");
   const heldBack = $(".held-back");
 
-  let changedAtMs = -Infinity;
   /** The thumb was lifted too early. */
   let hasLetGo = false;
-
-  const isMeant = (): boolean => performance.now() - changedAtMs >= SETTLE_MS;
-  /** What a tap does, unless it was meant for what stood there before. */
-  const onTap =
-    <A extends unknown[]>(run: (...args: A) => void) =>
-    (...args: A): void => {
-      if (isMeant()) run(...args);
-    };
 
   const strip = createStrip(stripBox, {
     seek: (s) => director.seek(s),
@@ -195,7 +254,7 @@ export function startTheaterPage(
   function draw(): void {
     const s = director.getState();
     const { document, session } = s.theater;
-    const about = [document.draft?.takeId, session.pickedId];
+    const about = [document.draft?.takeId, session.pickedId, s.page.asking];
     drawQuestion({ state: session.state, about });
     drawStart(startView(s));
     const text = s.page.trouble ?? "";

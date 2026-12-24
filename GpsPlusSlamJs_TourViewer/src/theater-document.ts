@@ -100,6 +100,10 @@ const overlap = (a: Span, b: Span): boolean =>
 export const keptTakes = ({ takes }: TheaterScene): TheaterTake[] =>
   takes.filter((take) => take.status === "kept");
 
+/** The takes that were dropped, replaced or deleted. */
+export const binnedTakes = ({ takes }: TheaterScene): TheaterTake[] =>
+  takes.filter((take) => take.status !== "kept");
+
 /** The takes that keeping `take` replaces: the same actor's that it overlaps
  *  (nobody meets themselves), and the one it was made again for. */
 export const takesReplacedBy = (
@@ -273,6 +277,8 @@ const theaterDocumentSlice = createSlice({
      *  a take waits: nothing but this state names it. */
     sceneOpened: (s, { payload }: PayloadAction<TheaterScene>) =>
       s.draft === null ? { ...initialState, scene: payload } : undefined,
+    /** The scene is gone from the disk, the take that waits with it. */
+    sceneDeleted: () => initialState,
     /** A take ended, or an interrupted one was found. It never takes the
      *  place of another that waits. A take it was made for that the scene does
      *  not know is forgotten. */

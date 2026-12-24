@@ -10,6 +10,8 @@ What the theater page says and offers in each state: one main thing to do, and b
 - `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
 - `startView(state) -> StartView` - the page before and after AR.
+  - `deletes` - the buttons that ask whether to delete something, only for what there is.
+  - `question` - the open question, in place of these buttons: what goes, the answer to the last step, and the buttons to save the recordings first, to delete, and to keep.
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. While a take is made: the kept ones of all others.
 - `VOICELESS` - the words for a take without a sound.
 - None throws.
@@ -27,7 +29,9 @@ What the theater page says and offers in each state: one main thing to do, and b
 - No take is called safe that has no sound or whose files cannot be read: it says that, and can only be discarded.
 - A take during which the microphone was silent, as in a call, says so before it is kept. It can be kept.
 - The zip is offered while there is a take in it: a kept one, one that waits, or one that cannot be read here. The words beside it say what it holds, and that takes that were dropped or replaced are not in it.
-- There is no way to a new scene: the page opens only the scene made last, so the takes of the old one would be out of reach.
+- There is no way to a new scene beside the old one: the page opens only the scene made last, so the takes of the old one would be out of reach. Deleting the scene is the way to start over.
+- **A question names everything that goes**, counted, before it goes. The file is offered first where it holds any of it; the takes in the bin are in no file.
+- While a question is open, what the last step said stands in the question and not in the status of the page.
 - The last 5 s of the longest take are counted down. A phone that finds no place for 1 s after the count is told to move.
 
 ## Example
@@ -38,4 +42,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, the page outside of AR.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, the page outside of AR and its questions.

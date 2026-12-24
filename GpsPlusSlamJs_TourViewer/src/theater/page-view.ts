@@ -6,6 +6,7 @@
  */
 
 import {
+  binnedTakes,
   keptTakes,
   lastDropped,
   takesReplacedBy,
@@ -14,7 +15,7 @@ import {
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
 import { isCarried } from "./figure-place";
-import type { PageRootState, TakeStatus } from "./page-slice";
+import type { Deletes, PageRootState, TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
 import type { FlowState } from "./theater-session-slice";
 import { clock, endOf } from "./timeline";
@@ -474,6 +475,19 @@ export interface StartButton {
   readonly isDisabled: boolean;
 }
 
+/** Asks before something is deleted for good. */
+interface QuestionView {
+  /** What goes. */
+  readonly text: string;
+  /** What came of the last step: the file, or why it is still there. */
+  readonly answer: string;
+  readonly isBad: boolean;
+  /** Saves first what would go; `null` where the file does not hold it. */
+  readonly zip: StartButton | null;
+  readonly yes: StartButton;
+  readonly no: StartButton;
+}
+
 interface StartView {
   readonly text: string;
   readonly isBad: boolean;
@@ -483,6 +497,9 @@ interface StartView {
   readonly zip: StartButton;
   /** What the zip would hold and what not; empty when there is nothing. */
   readonly zipNote: string;
+  /** What can be deleted for good; nothing while one is asked about. */
+  readonly deletes: readonly (StartButton & { readonly asks: Deletes })[];
+  readonly question: QuestionView | null;
   readonly log: StartButton;
   /** What is not on the disk, and the way to write it. */
   readonly trouble: {
@@ -506,6 +523,7 @@ function startText(s: PageRootState): string {
   }
   const waiting = undecided(s);
   const kept = keptTakes(s.theater.document.scene).length;
+  const unusable = s.page.unusable.length;
   const lines = [
     kept === 0
       ? "Nothing is recorded yet."
@@ -513,9 +531,9 @@ function startText(s: PageRootState): string {
     waiting === 0
       ? ""
       : `${count(waiting, "take waits", "takes wait")} for your decision.`,
-    s.page.unusable === 0
+    unusable === 0
       ? ""
-      : `${count(s.page.unusable, "recording", "recordings")} cannot be read here. The saved file holds what is there.`,
+      : `${count(unusable, "recording", "recordings")} cannot be read here. The saved file holds what is there.`,
   ];
   return lines.filter(Boolean).join(" ");
 }
@@ -535,36 +553,133 @@ function startButton(
   };
 }
 
+type Part = "kept" | "waiting" | "binned" | "unusable";
+
+const countsOf = (s: PageRootState): Readonly<Record<Part, number>> => {
+  const { scene } = s.theater.document;
+  return {
+    kept: keptTakes(scene).length,
+    waiting: undecided(s),
+    binned: binnedTakes(scene).length,
+    unusable: s.page.unusable.length,
+  };
+};
+
+const PART_WORDS: Readonly<Record<Part, readonly [string, string, string]>> = {
+  kept: ["take", "takes", "of the scene"],
+  waiting: ["take", "takes", "you have not decided about"],
+  binned: ["take", "takes", "that you dropped, replaced or deleted"],
+  unusable: ["recording", "recordings", "that cannot be read here"],
+};
+
+/** Those of `parts` that the open scene has, counted; empty for none. */
+function partsInWords(s: PageRootState, parts: readonly Part[]): string {
+  if (s.page.scene.is !== "open") return "";
+  const counts = countsOf(s);
+  const there = parts
+    .filter((part) => counts[part] > 0)
+    .map((part) => {
+      const [one, many, which] = PART_WORDS[part];
+      return `${count(counts[part], one, many)} ${which}`;
+    });
+  return inWords.format(there);
+}
+
+/** What the zip holds. */
+const ZIPPED: readonly Part[] = ["kept", "waiting", "unusable"];
+
 /** What the zip of the open scene would hold, in words: whoever hands it on
  *  hands on a voice. */
 function zipNote(s: PageRootState): string {
-  if (s.page.scene.is !== "open") return "";
-  const kept = keptTakes(s.theater.document.scene).length;
-  const waiting = undecided(s);
-  const { unusable } = s.page;
-  const parts = [
-    kept === 0 ? "" : `${count(kept, "take", "takes")} of the scene`,
-    waiting === 0
-      ? ""
-      : `${count(waiting, "take", "takes")} you have not decided about`,
-    unusable === 0
-      ? ""
-      : `${count(unusable, "recording", "recordings")} that cannot be read here`,
-  ].filter(Boolean);
-  if (parts.length === 0) return "";
-  const held = new Intl.ListFormat("en").format(parts);
-  return `It holds ${held}, with voice and movement. Takes you dropped or replaced are not in it.`;
+  const held = partsInWords(s, ZIPPED);
+  return held === ""
+    ? ""
+    : `It holds ${held}, with voice and movement. Takes you dropped or replaced are not in it.`;
+}
+
+/** What can be deleted: the button that asks, what of the scene goes, and
+ *  the question about it. */
+const DELETES: Readonly<
+  Record<
+    Deletes,
+    {
+      readonly label: string;
+      readonly parts: readonly Part[];
+      readonly asks: (what: string) => string;
+    }
+  >
+> = {
+  bin: {
+    label: "Empty the bin",
+    parts: ["binned"],
+    asks: (what) => `This deletes ${what}, with voice and movement.`,
+  },
+  lost: {
+    label: "Delete what cannot be read",
+    parts: ["unusable"],
+    asks: (what) =>
+      `This deletes ${what}, with whatever voice and movement is in there.`,
+  },
+  scene: {
+    label: "Delete the scene",
+    parts: ["kept", "waiting", "binned", "unusable"],
+    asks: (what) =>
+      `This deletes the whole scene: ${what}, with voice and movement.`,
+  },
+};
+
+const deleteButtons = (s: PageRootState): StartView["deletes"] =>
+  (["bin", "lost", "scene"] as const)
+    .filter((asks) => partsInWords(s, DELETES[asks].parts) !== "")
+    .map((asks) => ({
+      asks,
+      ...startButton(s, null, [DELETES[asks].label, ""]),
+    }));
+
+const zipButton = (s: PageRootState): StartButton =>
+  startButton(
+    s,
+    "zip",
+    ["Save the recordings", "Writing the file"],
+    zipNote(s) !== "",
+  );
+
+function questionOf(s: PageRootState, asking: Deletes): QuestionView {
+  const { parts, asks } = DELETES[asking];
+  const { reason, said } = s.page;
+  // The file holds nothing of the bin.
+  const isSaved = partsInWords(
+    s,
+    parts.filter((part) => ZIPPED.includes(part)),
+  );
+  return {
+    text: `${asks(partsInWords(s, parts))} This cannot be undone.`,
+    answer: reason ?? said ?? "",
+    isBad: reason !== null,
+    zip: isSaved === "" ? null : zipButton(s),
+    yes: startButton(s, asking, ["Delete for good", "Deleting"]),
+    no: startButton(s, null, ["Keep it", ""]),
+  };
+}
+
+/** What the last step said, if anything, and how things are. */
+function statusText(s: PageRootState, isStuck: boolean): string {
+  const { asking, reason, said } = s.page;
+  // A question has its own answer.
+  if (asking !== null) return startText(s);
+  if (reason !== null) return reason;
+  if (said === null) return startText(s);
+  return isStuck ? `${said} ${startText(s)}` : said;
 }
 
 /** The page before and after AR. */
 export function startView(s: PageRootState): StartView {
-  const { scene, reason, said } = s.page;
+  const { scene, reason, asking } = s.page;
   const isOpen = scene.is === "open";
   const isStuck = scene.is === "busy" || scene.is === "failed";
-  const note = zipNote(s);
   return {
-    text: reason ?? said ?? startText(s),
-    isBad: reason !== null || isStuck,
+    text: statusText(s, isStuck),
+    isBad: (reason !== null && asking === null) || isStuck,
     does: isStuck ? "retry" : "start",
     start: isStuck
       ? startButton(s, null, ["Try again", ""], true)
@@ -574,13 +689,10 @@ export function startView(s: PageRootState): StartView {
           ["Start AR", "Starting AR"],
           isOpen && s.page.hasAr === true,
         ),
-    zip: startButton(
-      s,
-      "zip",
-      ["Save the recordings", "Writing the file"],
-      note !== "",
-    ),
-    zipNote: note,
+    zip: zipButton(s),
+    zipNote: zipNote(s),
+    deletes: asking === null ? deleteButtons(s) : [],
+    question: asking === null ? null : questionOf(s, asking),
     // It tells why a scene does not open, too.
     log: startButton(s, "log", ["Save the log", "Writing the log"], true),
     trouble:

@@ -18,7 +18,7 @@
         figure then plays it back in your room.
       </p>
       <button id="start" class="wide main" type="button">Start AR</button>
-      <p id="status" role="status" aria-live="polite"></p>
+      <p id="status" role="status" aria-live="polite" tabindex="-1"></p>
       <div id="trouble" role="alert" hidden>
         <p></p>
         <button class="wide" type="button"></button>
@@ -33,10 +33,28 @@
       </ul>
       <details>
         <summary>Files</summary>
-        <p>
+        <p id="zip-part">
           <button id="zip" class="wide" type="button"></button>
           <span id="zip-note"></span>
         </p>
+        <div id="deletes">
+          <button id="delete-bin" class="wide" type="button"></button>
+          <button id="delete-lost" class="wide" type="button"></button>
+          <button id="delete-scene" class="wide" type="button"></button>
+        </div>
+        <div
+          id="question"
+          role="group"
+          aria-labelledby="question-text"
+          tabindex="-1"
+          hidden
+        >
+          <p id="question-text"></p>
+          <p id="question-answer" role="status"></p>
+          <button id="question-zip" class="wide" type="button"></button>
+          <button id="question-yes" class="wide danger" type="button"></button>
+          <button id="question-no" class="wide" type="button"></button>
+        </div>
       </details>
       <p>
         <button id="log" class="wide" type="button"></button>

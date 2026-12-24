@@ -7,6 +7,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 ## Public API
 
 - `pageReducer`, `pageActions`, `PageRootState` (`{ theater, page }`).
+- `Deletes` - what can be deleted for good: `bin` (takes that are not in the scene), `lost` (recordings that cannot be read), `scene`.
 - `TakeStatus` - what came of reading a take:
   - `reading` - not known yet;
   - `ready` - it can be seen and heard;
@@ -23,6 +24,8 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - One thing runs at a time (`busy`). Whoever starts one ends it, on every path.
 - `mayBeCleared` is told once and then forgotten.
 - Another scene forgets the takes of the last one, not what the phone can do.
+- `asking` is the question whether to delete something. It stays over the steps in between, such as saving the file, until it is answered or another scene is opened. A new question forgets what the last step said.
+- `unusable` names the takes whose files are there and cannot be read. Folders in which nobody ever spoke are not among them.
 - `waiting` holds the takes a page left behind that were not offered yet. The one that is offered is the draft of the scene.
 
 ## Example

@@ -13,6 +13,7 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `theaterReducer` - state `TheaterState`, `{ document, session }`; `document` is that of `../theater-document.ts`. Its actions from outside the flow:
   - `sceneOpened` - only before the stage is placed, and not while a take waits.
   - `takeRecorded` - an interrupted take that was found. Before the stage is placed it waits for `place`; in `choosing`, `kept`, `takes` and `retake` it leads to `recovering` at once. Not while another take waits.
+  - `sceneDeleted` - only in `not-in-ar`; everything begins anew.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
 - `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo` and `redo` are refused in every state.
@@ -51,7 +52,7 @@ The flow of recording a scene: in which state the person is, which event leads w
 
 ## Invariants & assumptions
 
-- No step loses a take: one that was recorded is in the scene's list or waits as `draft`. Only a purge removes one.
+- No step loses a take: one that was recorded is in the scene's list or waits as `draft`. Only a purge or the deletion of the scene removes one.
 - A take waits in `reviewing`, `recovering` and `saving`, and may wait in `not-in-ar` and `placing`; nowhere else.
 - `recording` begins only with a placed stage, an open microphone and an id that can be stored. `countdown` too needs the microphone: a count that ends in nothing leaves a person acting for a phone that does not record.
 - A recording always ends in a take, at least 0.3 s long.

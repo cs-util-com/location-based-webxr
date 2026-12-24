@@ -11,14 +11,15 @@ Act out a scene with a phone: one person plays a character with their voice and 
 - Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is held in front of the phone and stands on whatever is below it, a table or the floor.
 - A take ends by resting a thumb on the screen, after 3 minutes, or when anything interrupts it.
 - A take that was interrupted, also by a crash, is there the next time and waits for a decision.
-- A take that is deleted can be brought back until the page is closed.
+- A take that is deleted can be brought back until the page is closed or the bin is emptied.
 
 ## Behaviour
 
 - Recordings stay in this browser on this phone. No recording is sent; the saved file is the copy that travels. It holds the voice and movement of the takes that were kept or not decided about. Reports of errors are sent, without any of a take.
 - `?voice=raw` turns off the browser's voice processing. The settings of the sound are those of `src/theater/hearing.ts`.
 - Needs Chrome on an Android phone with Google Play Services for AR. Without AR the page says so; saving still works.
-- There is one scene, the one made last. A new one is not offered, as the page could not go back to the old one.
+- There is one scene, the one made last. A new one beside it is not offered, as the page could not go back to the old one. To start over, the scene is deleted.
+- Under "Files", outside of AR, things can be deleted for good: the takes in the bin, recordings that cannot be read, or the whole scene. Each asks first, names what goes, and offers the file where it holds any of it. A deletion that is interrupted is finished when the page opens the next time.
 - Two tabs cannot have the same scene open: the second one says so.
 
 ## Code
@@ -28,6 +29,6 @@ Act out a scene with a phone: one person plays a character with their voice and 
 ## Tests
 
 - `src/theater/theater-page.test.ts`: this file in jsdom, with the phone replaced.
-- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, and a second one is recorded while the first plays, in Chromium without AR.
+- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, a second one is recorded while the first plays, and nothing of them is left after the scene is deleted, in Chromium without AR.
 - `playwright-tests/theater-layout.spec.js`: strip, dock and the main button as in the prototype, at three sizes, with a picture of both.
 - What only a phone can show: the stage on a real floor, a real microphone, where a voice seems to come from.

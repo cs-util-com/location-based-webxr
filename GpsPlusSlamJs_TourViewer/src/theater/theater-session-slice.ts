@@ -448,7 +448,8 @@ const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
- * nobody is busy with another, and a purge.
+ * nobody is busy with another, a purge, and outside of AR that its scene was
+ * deleted.
  */
 export function theaterReducer(
   s: TheaterState = initialState,
@@ -456,7 +457,10 @@ export function theaterReducer(
 ): TheaterState {
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
   if (purgeBegun.match(action)) return purging(s, true);
-  const { sceneOpened, takesPurged } = theaterDocumentActions;
+  const { sceneOpened, sceneDeleted, takesPurged } = theaterDocumentActions;
+  if (sceneDeleted.match(action)) {
+    return s.session.state === "not-in-ar" ? initialState : s;
+  }
   if (takesPurged.match(action)) {
     const document = theaterDocumentReducer(s.document, action);
     return purging(document === s.document ? s : { ...s, document }, false);

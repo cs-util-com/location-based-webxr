@@ -458,7 +458,7 @@ describe("the page before AR", () => {
         pageActions.sceneChanged({
           scene: { is: "open" },
           waiting: [takeOf("a"), takeOf("b")],
-          unusable: 1,
+          unusable: ["lost"],
         }),
       ],
       [takeOf("kept")],
@@ -469,6 +469,93 @@ describe("the page before AR", () => {
     expect(startView(s).zipNote).toBe(
       "It holds 1 take of the scene, 2 takes you have not decided about, and 1 recording that cannot be read here, with voice and movement. Takes you dropped or replaced are not in it.",
     );
+  });
+
+  /** A scene with a kept take and two in the bin, one take that waits, and
+   *  two folders that cannot be read. */
+  const FULL = [
+    pageActions.sceneChanged({
+      scene: { is: "open" },
+      waiting: [takeOf("waits")],
+      unusable: ["lost-1", "lost-2"],
+    }),
+  ];
+  const fullOf = (...more: Parameters<typeof pageOf>[0]) => {
+    const s = pageOf(
+      [...FULL, ...more],
+      [takeOf("a"), takeOf("b"), takeOf("c")],
+    );
+    const { document } = s.theater;
+    const takes = document.scene.takes.map((take, i) =>
+      i === 0 ? take : { ...take, status: "deleted" as const },
+    );
+    const scene = { ...document.scene, takes };
+    return {
+      ...s,
+      theater: { ...s.theater, document: { ...document, scene } },
+    };
+  };
+
+  it("offers to delete only what there is", () => {
+    // Why this test matters: a button that has nothing to delete makes a
+    // person wonder what they are about to lose.
+    const labels = (s: PageRootState) =>
+      startView(s).deletes.map(({ asks }) => asks);
+    expect(labels(pageOf([]))).toEqual([]);
+    expect(labels(pageOf([], [takeOf("a")]))).toEqual(["scene"]);
+    expect(labels(fullOf())).toEqual(["bin", "lost", "scene"]);
+    const closed = pageActions.sceneChanged({ scene: { is: "busy" } });
+    expect(labels(pageOf([closed], [takeOf("a")]))).toEqual([]);
+  });
+
+  it.each([
+    [
+      "bin",
+      "This deletes 2 takes that you dropped, replaced or deleted, with voice and movement. This cannot be undone.",
+      false,
+    ],
+    [
+      "lost",
+      "This deletes 2 recordings that cannot be read here, with whatever voice and movement is in there. This cannot be undone.",
+      true,
+    ],
+    [
+      "scene",
+      "This deletes the whole scene: 1 take of the scene, 1 take you have not decided about, 2 takes that you dropped, replaced or deleted, and 2 recordings that cannot be read here, with voice and movement. This cannot be undone.",
+      true,
+    ],
+  ] as const)(
+    "says what goes before it empties the %s, and offers the file first",
+    (asks, words, hasZip) => {
+      // Why this test matters: nothing brings a voice back. A person has to
+      // know what it is about, and to be able to take it along.
+      const view = startView(fullOf(pageActions.asked(asks)));
+      expect(view.question?.text).toBe(words);
+      expect(view.question?.yes).toMatchObject({
+        label: "Delete for good",
+        isDisabled: false,
+      });
+      const zip = view.question?.zip ?? null;
+      expect(zip?.label ?? null).toBe(hasZip ? "Save the recordings" : null);
+      // One thing at a time.
+      expect(view.deletes).toEqual([]);
+    },
+  );
+
+  it("keeps the question while the file is written and while it deletes", () => {
+    // Why this test matters: the file is the last chance. A question that went
+    // away with it would have to be looked for again.
+    const { asked, begun, ended } = pageActions;
+    const saved = fullOf(asked("scene"), begun("zip"), ended({ said: "Ok" }));
+    expect(startView(saved).question?.yes.isDisabled).toBe(false);
+    const saving = startView(fullOf(asked("scene"), begun("zip")));
+    expect(saving.question?.zip).toMatchObject({ isBusy: true });
+    expect(saving.question?.yes).toMatchObject({ isDisabled: true });
+    const deleting = startView(fullOf(asked("scene"), begun("scene")));
+    expect(deleting.question).toMatchObject({
+      yes: { label: "Deleting", isBusy: true, isDisabled: true },
+      no: { label: "Keep it", isDisabled: true },
+    });
   });
 
   it("starts AR only with an open scene and a phone that has it", () => {

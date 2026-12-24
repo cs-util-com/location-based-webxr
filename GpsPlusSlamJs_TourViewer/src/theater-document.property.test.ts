@@ -33,7 +33,14 @@ const prototype = (await import(
   };
 };
 
-type Simple = "keep" | "drop" | "bring back" | "undo" | "redo" | "open";
+type Simple =
+  | "keep"
+  | "drop"
+  | "bring back"
+  | "undo"
+  | "redo"
+  | "open"
+  | "delete the scene";
 type Edit =
   | {
       readonly do: "record";
@@ -75,7 +82,10 @@ const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
     ),
     { maxLength: 40, size: "max" },
   );
-const ALL_EDITS = editsOf(picking("purge"), simple("open"));
+const ALL_EDITS = editsOf(
+  picking("purge"),
+  simple("open", "open", "delete the scene"),
+);
 
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
@@ -109,6 +119,8 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.redone();
     case "open":
       return act.sceneOpened(NEW_SCENE);
+    case "delete the scene":
+      return act.sceneDeleted();
   }
 }
 
@@ -155,7 +167,7 @@ describe("the scene, whatever is done to it", () => {
   // Why this test matters: a take that no list names is a recording that can
   // neither be brought back nor deleted. The takes of a scene that is closed
   // are in its file; the one that waits is in none.
-  it("loses no take but by a purge", () => {
+  it("loses no take but by a purge or with its scene", () => {
     const idsOf = ({ scene, draft }: TheaterDocumentState): string[] => [
       ...scene.takes.map((t) => t.takeId),
       ...(draft ? [draft.takeId] : []),
@@ -168,7 +180,7 @@ describe("the scene, whatever is done to it", () => {
           expect(new Set(after).size).toBe(after.length);
           const lost = idsOf(states[i]!).filter((id) => !after.includes(id));
           const isOpened = edit.do === "open" && states[i]!.draft === null;
-          if (isOpened) return;
+          if (isOpened || edit.do === "delete the scene") return;
           expect(lost.length).toBeLessThanOrEqual(edit.do === "purge" ? 1 : 0);
         });
       }),

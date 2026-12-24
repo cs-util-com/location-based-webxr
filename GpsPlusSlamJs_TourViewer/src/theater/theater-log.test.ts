@@ -59,6 +59,8 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "clock broken": ["takeId", "lengthS"],
   "take found": ["takeId", "isWhole", "lengthS", "voiceChunks", "poseChunks"],
   "take unusable": ["takeId", "reason", "detail"],
+  "takes purged": ["asked", "gone", "failed"],
+  "scene deleted": ["isAllGone"],
   "scene put aside": ["file", "reason"],
   visibility: ["state"],
   storage: ["usedBytes", "quotaBytes", "persisted"],

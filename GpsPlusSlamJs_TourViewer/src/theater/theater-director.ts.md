@@ -13,6 +13,7 @@ The theater page without its looks: every step of the flow and what follows from
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.
   - `saveZip()`, `saveLog()`, `writeAgain()` - outside of AR.
+  - `ask(what | null)`, `confirm()` - the question whether to delete `bin`, `lost` or `scene` for good, and the answer yes. `ask` is ignored while something runs.
   - `left()`, `returned()` - the page is hidden, or back.
   - `broken(where, thrown)` - an error nobody expected, for the log.
 - None throws or rejects: what goes wrong is in the state, in words, and in the log.
@@ -25,6 +26,7 @@ The theater page without its looks: every step of the flow and what follows from
 - The surface below a small figure is looked for during the count only.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
 - Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.
+- A question that is open when AR starts is forgotten: what is recorded since was not asked about.
 - The log is written after every step, so that what happened last is there after a crash.
 - A state that the browser may clear the recordings is told once, where a take was kept, together with the export.
 

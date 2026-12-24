@@ -1,6 +1,7 @@
 /**
  * The scene of the page on its way to and from the disk: which one is open,
- * the takes a page left behind, keeping a take, and what is handed over.
+ * the takes a page left behind, keeping a take, what is handed over, and
+ * what is deleted for good.
  *
  * Sidecar: `scene-keeper.ts.md`.
  */
@@ -11,10 +12,11 @@ import {
   ZIP_FILE_TYPE,
 } from "gps-plus-slam-app-framework/storage";
 import {
+  binnedTakes,
   theaterDocumentActions,
   type TheaterDocumentState,
 } from "../theater-document";
-import { pageActions, type PageRootState } from "./page-slice";
+import { pageActions, type Deletes, type PageRootState } from "./page-slice";
 import { VOICELESS } from "./page-view";
 import { exportLog, exportScene } from "./scene-export";
 import {
@@ -22,6 +24,7 @@ import {
   type HeldScene,
   type TheaterStore,
 } from "./scene-store";
+import type { Purged } from "./open-scene";
 import { diskWords } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { errorFields, type TheaterLog } from "./theater-log";
@@ -65,6 +68,8 @@ interface SceneKeeper {
   saveFile(kind: "zip" | "log"): Promise<void>;
   /** Writes what is not on the disk yet. */
   writeAgain(): Promise<void>;
+  /** Deletes what the person is being asked about. */
+  confirm(): Promise<void>;
 }
 
 /** Said to the person as it is. */
@@ -74,6 +79,9 @@ const NOT_SAVED = "The file was not saved. Try again when you want it.";
 const HELD = "What you recorded is held only by this page: keep it open";
 const NO_ROOM = `There is no room left on this phone. ${HELD}, free some space and write it again.`;
 const NOT_WRITTEN = `Something could not be written. ${HELD} and write it again.`;
+
+const LEFT =
+  "Some of the files are still on this phone. They are deleted when this page opens the next time.";
 
 const words = (e: unknown, otherwise: string): string =>
   e instanceof Said ? e.message : diskWords(e, otherwise);
@@ -120,21 +128,94 @@ export function createSceneKeeper({
     return false;
   }
 
+  /** Deletes the files of those of `ids` that are not in the scene, and lets
+   *  the scene forget them. */
+  async function purge(
+    opened: HeldScene,
+    ids: readonly string[],
+  ): Promise<Purged> {
+    let purged: Purged = { gone: [], failed: ids };
+    dispatch(purgeBegun());
+    try {
+      purged = await opened.purge(document, ids);
+    } catch (e) {
+      failed("purge", e);
+    } finally {
+      const takeIds = purged.gone;
+      dispatch(theaterDocumentActions.takesPurged({ takeIds }));
+    }
+    const { gone, failed: notGone } = purged;
+    log.add("takes purged", {
+      asked: ids.length,
+      gone: gone.length,
+      failed: notGone.length,
+    });
+    return purged;
+  }
+
   /** Deletes the folders in which nobody ever spoke. */
   async function clearAway(opened: HeldScene): Promise<void> {
     const empty = opened.unusable.filter((one) => one.reason === "empty");
     if (empty.length === 0) return;
-    let takeIds: readonly string[] = [];
-    dispatch(purgeBegun());
-    try {
-      const ids = empty.map((one) => one.takeId);
-      takeIds = (await opened.purge(document, ids)).gone;
-    } catch (e) {
-      failed("clear away", e);
-    } finally {
-      dispatch(theaterDocumentActions.takesPurged({ takeIds }));
-    }
+    await purge(
+      opened,
+      empty.map((one) => one.takeId),
+    );
   }
+
+  /** The same because the person said so: `done`, and what is left. Throws
+   *  what to say when some of them are still there. */
+  async function purgeAsked(
+    ids: readonly string[],
+    [one, many]: readonly [one: string, many: string],
+    done: string,
+  ): Promise<string> {
+    const { gone, failed: notGone } = await purge(scene(), ids);
+    dispatch(pageActions.unusableGone(gone));
+    const left = notGone.filter((takeId) => !gone.includes(takeId)).length;
+    if (left > 0) {
+      const what = left === 1 ? `1 ${one}` : `${left} ${many}`;
+      throw new Said(`${what} could not be deleted. Try again.`);
+    }
+    dispatch(pageActions.asked(null));
+    return notGone.length === 0 ? done : `${done} ${LEFT}`;
+  }
+
+  const deleting: Readonly<Record<Deletes, () => Promise<string>>> = {
+    async bin() {
+      const { takes } = document().scene;
+      const ids = binnedTakes(document().scene).map((take) => take.takeId);
+      try {
+        return await purgeAsked(ids, ["take", "takes"], "The bin is empty.");
+      } finally {
+        // Told by the store when it fails; the next page can empty it again.
+        const isChanged = document().scene.takes !== takes;
+        if (isChanged) {
+          const saving = scene().saveScene(document().scene);
+          await saving.catch(() => undefined);
+        }
+      }
+    },
+    lost() {
+      const ids = state().page.unusable;
+      return purgeAsked(
+        ids,
+        ["recording", "recordings"],
+        ids.length === 1
+          ? "The recording is deleted."
+          : "The recordings are deleted.",
+      );
+    },
+    async scene() {
+      const isAllGone = await scene().remove();
+      log.add("scene deleted", { isAllGone });
+      held = null;
+      dispatch(theaterDocumentActions.sceneDeleted());
+      await open();
+      const done = "The scene is deleted.";
+      return isAllGone ? done : `${done} ${LEFT}`;
+    },
+  };
 
   function adopt(opened: HeldScene): void {
     held = opened;
@@ -144,7 +225,7 @@ export function createSceneKeeper({
       sceneChanged({
         scene: { is: "open" },
         waiting: opened.found,
-        unusable: lost.length,
+        unusable: lost.map((one) => one.takeId),
       }),
     );
     offerNext();
@@ -180,7 +261,7 @@ export function createSceneKeeper({
 
   /** Does what a button outside of AR asked for, and says what came of it. */
   async function run(
-    kind: "zip" | "log" | "writes",
+    kind: "zip" | "log" | "writes" | Deletes,
     otherwise: string,
     job: () => Promise<string>,
   ): Promise<void> {
@@ -194,23 +275,25 @@ export function createSceneKeeper({
     }
   }
 
-  return {
-    async open() {
-      dispatch(sceneChanged({ scene: { is: "opening" } }));
-      try {
-        store ??= await makeStore();
-        const opened = await store.openLast();
-        if (opened === "busy") {
-          dispatch(sceneChanged({ scene: { is: "busy" } }));
-        } else {
-          adopt(opened);
-        }
-      } catch (e) {
-        failed("open the scene", e);
-        const why = e instanceof Error ? e.message : String(e);
-        dispatch(sceneChanged({ scene: { is: "failed", why } }));
+  async function open(): Promise<void> {
+    dispatch(sceneChanged({ scene: { is: "opening" } }));
+    try {
+      store ??= await makeStore();
+      const opened = await store.openLast();
+      if (opened === "busy") {
+        dispatch(sceneChanged({ scene: { is: "busy" } }));
+      } else {
+        adopt(opened);
       }
-    },
+    } catch (e) {
+      failed("open the scene", e);
+      const why = e instanceof Error ? e.message : String(e);
+      dispatch(sceneChanged({ scene: { is: "failed", why } }));
+    }
+  }
+
+  return {
+    open,
     scene,
     offerNext,
     saveScene,
@@ -258,5 +341,15 @@ export function createSceneKeeper({
         await scene().flush();
         return "Everything is written.";
       }),
+    async confirm() {
+      const { asking } = state().page;
+      if (asking === null) return;
+      const what = asking === "scene" ? "The scene" : "This";
+      await run(
+        asking,
+        `${what} could not be deleted. Try again.`,
+        deleting[asking],
+      );
+    },
   };
 }

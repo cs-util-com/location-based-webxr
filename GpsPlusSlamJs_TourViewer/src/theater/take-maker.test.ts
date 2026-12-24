@@ -230,12 +230,14 @@ describe("before a take", () => {
     await maker.record(4);
     run(2.9);
     expect(cue).not.toHaveBeenCalled();
-    const before = Date.now();
+    const waits = vi.spyOn(globalThis, "setTimeout");
     run(0.1);
     await vi.waitFor(() => expect(cue).toHaveBeenCalledExactlyOnceWith(4));
     expect(state()).toBe("countdown");
     await until("recording");
-    expect(Date.now() - before).toBeGreaterThanOrEqual(190);
+    // It waits as long as the others take to be heard.
+    expect(waits.mock.calls.map(([, ms]) => ms)).toContain(200);
+    waits.mockRestore();
     expect(cue).toHaveBeenCalledOnce();
   });
 

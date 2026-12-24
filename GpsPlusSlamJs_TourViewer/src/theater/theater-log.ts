@@ -79,6 +79,8 @@ const ENTRIES = {
     poseChunks: "number",
   },
   "take unusable": { takeId: "text", reason: "text", detail: "text" },
+  "takes purged": { asked: "number", gone: "number", failed: "number" },
+  "scene deleted": { isAllGone: "flag" },
   "scene put aside": { file: "text", reason: "text" },
   visibility: { state: "text" },
   storage: { usedBytes: "number", quotaBytes: "number", persisted: "flag" },

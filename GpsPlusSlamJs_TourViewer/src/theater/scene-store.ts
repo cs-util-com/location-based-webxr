@@ -12,6 +12,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import {
+  DELETED_FILE,
   LOG_FILE,
   openScene,
   refusedFile,
@@ -42,11 +43,16 @@ export interface HeldScene extends OpenScene {
   /** Lets another tab have the scene. Rejects, and keeps it, while something
    *  of it is not on the disk. */
   close(): Promise<void>;
+  /** Deletes the scene with everything in it. Rejects when it could not
+   *  begin: the scene is as it was then. Once begun it is not opened any
+   *  more; `false`: some of its files are still on the disk, and go when a
+   *  scene is opened the next time. */
+  remove(): Promise<boolean>;
 }
 
 export interface TheaterStore {
   /** The scene that was made last, or a new one where there is none. `busy`:
-   *  another tab has it. */
+   *  another tab has it. Finishes the deletion of any that was deleted. */
   openLast(): Promise<HeldScene | "busy">;
   /** An empty scene beside the others. */
   openNew(): Promise<HeldScene | "busy">;
@@ -156,24 +162,73 @@ export function createTheaterStore({
     });
   }
 
+  /** The scene against other tabs. */
+  const hold = (sceneId: string): ReturnType<typeof holdLock> =>
+    holdLock(locks, sceneId, { prefix: LOCKS, withoutLocks: "refuse" });
+
+  const isDeleted = async (sceneId: string): Promise<boolean> =>
+    (await files.list(sceneId)).files.includes(DELETED_FILE);
+
+  /** From here on the scene counts as deleted. Rejects when it does not. */
+  async function markDeleted(sceneId: string): Promise<void> {
+    const mark = `${sceneId}/${DELETED_FILE}`;
+    try {
+      await files.write(mark, "");
+    } catch (e) {
+      // A file that was made and not written says as much.
+      const isMarked = await isDeleted(sceneId).catch(() => null);
+      if (isMarked === true) return;
+      if (isMarked === null) await files.remove(mark).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  /** Deletes what a marked scene still has, as far as the disk lets it, the
+   *  mark last. Whether all of it is gone. */
+  async function clear(sceneId: string): Promise<boolean> {
+    let isAllGone = true;
+    const attempt = async (step: () => Promise<void>): Promise<void> => {
+      try {
+        await step();
+      } catch (e) {
+        isAllGone = false;
+        log.add("error", errorFields("delete the scene", e));
+      }
+    };
+    await attempt(async () => {
+      const { folders, files: names } = await files.list(sceneId);
+      for (const name of [...folders, ...names]) {
+        if (name === DELETED_FILE) continue;
+        await attempt(() => files.remove(`${sceneId}/${name}`));
+      }
+    });
+    if (isAllGone) await attempt(() => files.remove(sceneId));
+    return isAllGone;
+  }
+
+  /** The same for one that nobody has open. */
+  async function finish(sceneId: string): Promise<void> {
+    const lock = await hold(sceneId);
+    if (lock.granted) await clear(sceneId);
+    lock.release();
+    await lock.released;
+  }
+
   /** `opening` with the scene held against other tabs. */
   async function held(
     sceneId: string,
     opening: () => Promise<OpenScene>,
   ): Promise<HeldScene | "busy"> {
-    const hold = await holdLock(locks, sceneId, {
-      prefix: LOCKS,
-      withoutLocks: "refuse",
-    });
-    if (hold.unanswered) {
+    const lock = await hold(sceneId);
+    if (lock.unanswered) {
       throw new Error(
         "This browser cannot tell whether the scene is open in another tab.",
       );
     }
-    if (!hold.granted) return "busy";
+    if (!lock.granted) return "busy";
     const letGo = async (): Promise<void> => {
-      hold.release();
-      await hold.released;
+      lock.release();
+      await lock.released;
     };
     try {
       const opened = await opening();
@@ -182,6 +237,13 @@ export function createTheaterStore({
         async close() {
           await opened.flush();
           await letGo();
+        },
+        async remove() {
+          await markDeleted(sceneId);
+          await opened.over();
+          const isAllGone = await clear(sceneId);
+          await letGo();
+          return isAllGone;
         },
       };
     } catch (e) {
@@ -211,7 +273,17 @@ export function createTheaterStore({
 
   return {
     async openLast() {
-      const last = (await sceneIds()).at(-1);
+      let last: string | undefined;
+      for (const sceneId of (await sceneIds()).reverse()) {
+        // One that cannot be looked at is not passed over for an older one.
+        // Behind the last it only waits for another time.
+        const isGone = isDeleted(sceneId);
+        const isMarked = await (last === undefined
+          ? isGone
+          : isGone.catch(() => false));
+        if (isMarked) await finish(sceneId);
+        else last ??= sceneId;
+      }
       return last === undefined ? openNew() : held(last, () => read(last));
     },
     openNew,

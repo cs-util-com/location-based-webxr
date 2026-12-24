@@ -12,7 +12,12 @@ import { characterOf } from "./characters";
 import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { soundSettingOf } from "./hearing";
-import { pageActions, pageReducer, type PageRootState } from "./page-slice";
+import {
+  pageActions,
+  pageReducer,
+  type Deletes,
+  type PageRootState,
+} from "./page-slice";
 import type { ActId } from "./page-view";
 import { createSceneKeeper } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
@@ -57,6 +62,10 @@ export interface TheaterDirector {
   saveZip(): Promise<void>;
   saveLog(): Promise<void>;
   writeAgain(): Promise<void>;
+  /** Asks whether to delete this for good; `null`: asks no more. */
+  ask(what: Deletes | null): void;
+  /** Deletes what was asked about. */
+  confirm(): Promise<void>;
   /** The page is hidden or goes: whatever runs ends now. */
   left(): void;
   returned(): void;
@@ -294,6 +303,7 @@ export function createTheaterDirector(
 
   async function start(overlay: HTMLElement): Promise<void> {
     if (getState().page.busy !== null) return;
+    dispatch(pageActions.asked(null));
     dispatch(begun("starting"));
     try {
       // Made in the tap itself, or the browser keeps it silent.
@@ -390,6 +400,10 @@ export function createTheaterDirector(
     saveZip: () => keeper.saveFile("zip"),
     saveLog: () => keeper.saveFile("log"),
     writeAgain: () => keeper.writeAgain(),
+    ask(what) {
+      if (getState().page.busy === null) dispatch(pageActions.asked(what));
+    },
+    confirm: () => keeper.confirm(),
     left() {
       log.add("visibility", { state: "hidden" });
       maker.interrupt("The page was left.");

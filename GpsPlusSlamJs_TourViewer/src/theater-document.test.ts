@@ -310,6 +310,18 @@ describe("opening another scene", () => {
   });
 });
 
+describe("deleting the scene", () => {
+  // Why this test matters: everything of it goes, the take that waits too. An
+  // undo that still knew one of them would name a voice that is gone.
+  it("begins anew, also while a take waits", () => {
+    const edits = [...kept(take("a")), act.takeDeleted({ takeId: "a" })];
+    const state = run([...edits, act.takeRecorded(take("b"))]);
+    const after = reduce(state, act.sceneDeleted());
+    expect(after).toEqual(reduce(undefined, { type: "" }));
+    expect(reduce(after, act.undone())).toBe(after);
+  });
+});
+
 describe("deleting", () => {
   // Why this test matters: an undo of a delete makes a take kept. For one that
   // was never in the scene it would put it there.

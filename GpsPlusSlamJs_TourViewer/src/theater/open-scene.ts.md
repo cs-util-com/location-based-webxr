@@ -26,13 +26,15 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
   - `gone` - no takes any more. The caller takes them out of the scene.
   - `failed` - some of their files are still there. One that is in `gone` too cannot be played; any other is as it was. Both can be purged again.
 - `flush()` - writes what is missing: the scene first, then the takes, then the log, each whatever became of the one before. Rejects with the first failure, or when a take still runs.
+- `over()` - the scene is deleted: every later write rejects, and one that failed before is not told as trouble any more. Resolves when the last write has ended. Never rejects.
+- `DELETED_FILE` - a folder that holds this file is a scene somebody deleted, whatever else is in it.
 
 ## Invariants & assumptions
 
 - A take whose folder the scene names is not offered, whatever its state in the scene; that is nothing to log. Every other folder is looked at, and one that cannot be read does not keep the next from being offered.
 - Offered is what the document would accept (`isRecordable`). A take it was made again for that the scene does not have is forgotten.
 - A take that was cut off stays that until somebody saves it.
-- Nothing is deleted but by `purge`, by `cancel` and by a `begin` that failed.
+- Nothing here is deleted but by `purge`, by `cancel` and by a `begin` that failed. The whole scene is deleted by the store, after `over()`.
 - `purge` leaves the takes of the scene, the one that waits and one that runs, whatever it is asked for. It asks `documentNow` before each take and once more right before the first file goes, so a take that came back meanwhile stays and is written on.
 - While a take's own files are being deleted nothing here can bring it back: the caller has to refuse an undo from `purgeBegun` to `takesPurged` (`theater-session-slice.ts`).
 - **Order of a purge**: first the files, then the entries in the scene (`takesPurged`, then `saveScene`). A page that ends in between leaves an entry without files. The other way round it would leave files without an entry, and the next page would offer a take that was purged.

@@ -90,7 +90,7 @@ test("a take is still there after the page was gone in the middle of it, and is 
 // Why this test matters: one person plays all parts one after the other. The
 // second voice can only answer the first if that one plays while the second
 // is recorded, from real files and through the browser's own sound.
-test("a second character is recorded while the first one plays, and both are kept", async ({
+test("a second character is recorded while the first one plays, both are kept, and deleted with the scene", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 412, height: 839 });
@@ -147,5 +147,36 @@ test("a second character is recorded while the first one plays, and both are kep
   const zip = (await readFile(await file.path())).toString("latin1");
   const voices = zip.match(/[0-9a-z]{9}-[0-9a-z]{4}\/voice-0\.webm/g) ?? [];
   expect(new Set(voices).size).toBe(2);
+
+  // Nothing of them is left on the disk once the person says so.
+  await button("Delete the scene").click();
+  const question = page.locator("#question");
+  await expect(question).toContainText("the whole scene: 2 takes of the scene");
+  await expect(async () => {
+    if (await question.isVisible()) {
+      await button("Delete for good").click({ timeout: 1000 });
+    }
+    await expect(question).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(status).toHaveText("The scene is deleted.");
+  await page.reload();
+  await expect(status).toHaveText("Nothing is recorded yet.");
+  const names = await page.evaluate(async () => {
+    /** @type {string[]} */
+    const found = [];
+    /** @param {FileSystemDirectoryHandle} folder */
+    const look = async (folder) => {
+      for await (const [name, handle] of folder.entries()) {
+        found.push(name);
+        if (handle.kind === "directory") await look(handle);
+      }
+    };
+    await look(await navigator.storage.getDirectory());
+    return found;
+  });
+  expect(names).toContain("scene.json");
+  expect(names.filter((name) => /voice|pose|take|deleted/.test(name))).toEqual(
+    [],
+  );
   expect(errors).toEqual([]);
 });

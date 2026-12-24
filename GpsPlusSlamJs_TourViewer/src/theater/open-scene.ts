@@ -63,7 +63,7 @@ interface Unusable {
   readonly reason: "empty" | "unreadable" | "foreign";
 }
 
-interface Purged {
+export interface Purged {
   /** No takes any more. The caller takes them out of the scene. */
   readonly gone: readonly string[];
   /** Some of the files of these are still on the disk. One that is in `gone`
@@ -111,10 +111,16 @@ export interface OpenScene {
   /** Writes what is missing, as much of it as the disk takes, the scene
    *  first. Rejects while something of the scene is not on the disk. */
   flush(): Promise<void>;
+  /** The scene is deleted: nothing of it is written any more. Resolves when
+   *  the last write has ended. */
+  over(): Promise<void>;
 }
 
 export const SCENE_FILE = "scene.json";
 export const LOG_FILE = "log.json";
+/** A folder that holds this file is a scene somebody deleted, whatever else
+ *  is still in it. */
+export const DELETED_FILE = "scene-deleted";
 /** Where a file that holds no scene is put. */
 export const refusedFile = (name: string): string =>
   `scene-refused-${name}.json`;
@@ -246,11 +252,24 @@ export async function openScene(
   { files, writes, log, nameAfter, onTake }: SceneTools,
 ): Promise<OpenScene> {
   const pathOf = (name: string): string => `${sceneId}/${name}`;
+  let isOver = false;
+  const underWay = new Set<Promise<void>>();
+  /** Every write of the scene. */
+  async function put(name: string, data: Blob | string): Promise<void> {
+    if (isOver) throw new Error("the scene is deleted");
+    const writing = writes.write(pathOf(name), data);
+    underWay.add(writing);
+    try {
+      await writing;
+    } finally {
+      underWay.delete(writing);
+    }
+  }
   const writers = new Map<string, TakeWriter>();
   const writeTo =
     (takeId: string) =>
     (name: string, data: Blob): Promise<void> =>
-      writes.write(`${pathOf(takeId)}/${name}`, data);
+      put(`${takeId}/${name}`, data);
   const read = (takeId: string): Promise<StoredTake | null> =>
     readTake(
       async (name) =>
@@ -324,10 +343,8 @@ export async function openScene(
   /** Every name a take of this scene ever had: none is given again. */
   const names = new Set([...folders, ...named]);
 
-  const sceneFile = newestFile((text) =>
-    writes.write(pathOf(SCENE_FILE), text),
-  );
-  const logFile = newestFile((text) => writes.write(pathOf(LOG_FILE), text));
+  const sceneFile = newestFile((text) => put(SCENE_FILE, text));
+  const logFile = newestFile((text) => put(LOG_FILE, text));
 
   /** Nobody asks for this take any more. */
   function letGo(takeId: string): void {
@@ -464,6 +481,11 @@ export async function openScene(
       }
       // All have ended: this rejects with the first that failed.
       await Promise.all(outcomes);
+    },
+    async over() {
+      isOver = true;
+      await Promise.allSettled(underWay);
+      writes.forget(sceneId);
     },
   };
 }

@@ -1091,3 +1091,225 @@ describe("the storage", () => {
     expect(JSON.stringify(pages[0])).toContain("take started");
   });
 });
+
+describe("deleting the scene", () => {
+  const MARK = /scene-deleted/;
+
+  /** A scene with a take of every kind: kept, deleted, waiting, and one that
+   *  never got a voice. */
+  async function filled() {
+    const bed = theaterBed();
+    const first = bed.page();
+    const old = await openLast(first);
+    const kept = await record(old, 2);
+    const deleted = await record(old, 1, { startS: 20 });
+    const waiting = await record(old, 2, { startS: 40 });
+    for (const { takeId } of [kept, deleted, waiting]) await old.save(takeId);
+    await old.begin(startOf());
+    await old.saveScene(
+      withTake(withTake(old.scene, kept), deleted, "deleted"),
+    );
+    first.die();
+    const page = bed.page();
+    const scene = await openLast(page);
+    page.steps.length = 0;
+    return { bed, page, scene, kept, waiting };
+  }
+
+  /** The scene is as `filled` left it. */
+  async function expectWhole(
+    scene: Awaited<ReturnType<typeof openLast>>,
+    { kept, waiting }: Awaited<ReturnType<typeof filled>>,
+  ): Promise<void> {
+    expect(scene.scene.takes.map(({ status }) => status)).toEqual([
+      "kept",
+      "deleted",
+    ]);
+    expect(scene.found).toEqual([waiting]);
+    for (const { takeId } of [kept, waiting]) {
+      expect(await playedOf(await scene.read(takeId))).toMatchObject({
+        isWhole: true,
+        voice: voiceOf(2),
+      });
+    }
+  }
+
+  /** A new scene is open and nothing is left of the old one. An empty folder
+   *  of it may have become the new one's. */
+  async function expectNew(
+    scene: Awaited<ReturnType<typeof openLast>>,
+    { bed }: Pick<Awaited<ReturnType<typeof filled>>, "bed">,
+  ): Promise<void> {
+    expect(scene.scene).toEqual(NEW_SCENE);
+    expect(scene.found).toEqual([]);
+    expect(scene.unusable).toEqual([]);
+    expect((await bed.disk.list("")).folders).toEqual([scene.sceneId]);
+  }
+
+  // Why this test matters: this is how a person takes their voice off the
+  // phone. What stays is a promise that was broken.
+  it("leaves nothing of it and lets another one begin", async () => {
+    const all = await filled();
+    expect(await all.scene.remove()).toBe(true);
+    expect((await all.bed.disk.list("")).folders).toEqual([]);
+    // In the same page and in the next one.
+    const next = await openLast(all.page);
+    await expectNew(next, all);
+    expect(next.sceneId > all.scene.sceneId).toBe(true);
+    await next.close();
+    expect((await openLast(all.bed.page())).sceneId).toBe(next.sceneId);
+  });
+
+  // Why this test matters: a phone can go off in the middle of it. The next
+  // page must not offer the half of a scene that was deleted, nor lose one of
+  // which nothing was deleted yet.
+  it("is all or nothing for the next page, whenever this one is gone", async () => {
+    const complete = await filled();
+    await complete.scene.remove();
+    const steps = complete.page.steps.length;
+    expect(steps).toBeGreaterThan(15);
+    const seen = { whole: 0, gone: 0 };
+    for (let dieAt = 0; dieAt <= steps; dieAt++) {
+      const all = await filled();
+      all.page.dieAt = dieAt;
+      await all.scene.remove().catch(() => null);
+      all.page.die();
+      const next = await openLast(all.bed.page());
+      if (all.page.steps.some((step) => MARK.test(step))) {
+        await expectNew(next, all);
+        seen.gone += 1;
+      } else {
+        await expectWhole(next, all);
+        seen.whole += 1;
+      }
+    }
+    expect(seen).toEqual({ whole: 1, gone: steps });
+  });
+
+  // Why this test matters: the page that finishes the work can be gone too.
+  it("is finished by whichever page gets that far", async () => {
+    for (let dieAt = 0; dieAt <= 14; dieAt++) {
+      const all = await filled();
+      all.page.dieAt = 2;
+      await all.scene.remove().catch(() => null);
+      const second = all.bed.page();
+      second.dieAt = dieAt;
+      await openLast(second).catch(() => null);
+      second.die();
+      const next = await openLast(all.bed.page());
+      expect(next.scene).toEqual(NEW_SCENE);
+      expect([...next.found, ...next.unusable]).toEqual([]);
+      const { folders } = await all.bed.disk.list("");
+      expect(folders).not.toContain(all.scene.sceneId);
+    }
+  });
+
+  // Why this test matters: a disk can refuse any of its steps. Then the scene
+  // is either as it was, and goes on, or it is gone and never offered again.
+  it("says what came of it when the disk refuses a step", async () => {
+    const complete = await filled();
+    await complete.scene.remove();
+    const outcomes: unknown[] = [];
+    for (const step of complete.page.steps.keys()) {
+      const all = await filled();
+      let taken = 0;
+      const fails = { test: () => taken++ === step } as unknown as RegExp;
+      all.page.failOf = fails;
+      const isAllGone = await all.scene.remove().catch(() => "refused");
+      outcomes.push(isAllGone);
+      all.page.failOf = null;
+      if (isAllGone === "refused") {
+        await expectWhole(all.scene, all);
+        await all.scene.saveScene(all.scene.scene);
+        await all.scene.close();
+        await expectWhole(await openLast(all.bed.page()), all);
+      } else {
+        await expectNew(await openLast(all.page), all);
+      }
+    }
+    // The mark is made, then written: once it is there the scene is deleted.
+    expect(outcomes.slice(0, 2)).toEqual(["refused", true]);
+    expect(outcomes.slice(2).every((outcome) => outcome === false)).toBe(true);
+  });
+
+  // Why this test matters: a write on its way would make the folder anew,
+  // with a voice in it.
+  it("waits for what is being written, and takes no more", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const scene = await openLast(page);
+    page.holdOf = /write .*voice-1/;
+    const { takeId } = await record(scene, 3);
+    await settle();
+    const removing = scene.remove();
+    await settle();
+    void scene.saveLog("late").catch(() => undefined);
+    page.release();
+    expect(await removing).toBe(true);
+    await expect(scene.save(takeId)).rejects.toThrow("deleted");
+    await expect(scene.saveScene(NEW_SCENE)).rejects.toThrow("deleted");
+    await settle();
+    expect((await bed.disk.list("")).folders).toEqual([]);
+    expect(page.troubles).toEqual([]);
+  });
+
+  // Why this test matters: a full disk is a reason to delete a scene. What it
+  // could not take of that scene is not missing any more.
+  it("ends the word that something is not written", async () => {
+    const page = theaterBed().page();
+    const scene = await openLast(page);
+    page.failOf = /write .*voice/;
+    await record(scene, 2);
+    await settle();
+    expect(page.troubles).toEqual(["the disk is full"]);
+    expect(await scene.remove()).toBe(true);
+    expect(page.troubles).toEqual(["the disk is full", null]);
+  });
+
+  // Why this test matters: files that stay behind a newer scene would stay for
+  // good, and nobody would ever see them.
+  it("is finished behind a newer scene, too", async () => {
+    const all = await filled();
+    all.page.failOf = /remove .*voice/;
+    expect(await all.scene.remove()).toBe(false);
+    expect(logged(all.page, "error")).not.toEqual([]);
+    // The page goes on with a new scene although the files are still there.
+    const next = await openLast(all.page);
+    expect(next.scene).toEqual(NEW_SCENE);
+    expect((await all.bed.disk.list("")).folders).toHaveLength(2);
+    all.page.die();
+    const later = await openLast(all.bed.page());
+    expect(later.sceneId).toBe(next.sceneId);
+    await expectNew(later, all);
+  });
+
+  // Why this test matters: another tab must not open what this one deletes,
+  // nor delete under its hands.
+  it("is left alone by another tab while it runs", async () => {
+    const all = await filled();
+    all.page.holdOf = /remove .*voice/;
+    const removing = all.scene.remove();
+    await settle();
+    const other = await openLast(all.bed.page());
+    expect(other.scene).toEqual(NEW_SCENE);
+    expect((await all.bed.disk.list("")).folders).toHaveLength(2);
+    all.page.release();
+    expect(await removing).toBe(true);
+    expect((await all.bed.disk.list("")).folders).toEqual([other.sceneId]);
+  });
+
+  // Why this test matters: a scene the disk does not give must not be passed
+  // over for an older one, as if it had been deleted.
+  it("is not assumed of a scene that cannot be looked at", async () => {
+    const all = await filled();
+    await all.scene.close();
+    const next = all.bed.page();
+    const { list } = next.files;
+    next.files.list = (folder) =>
+      folder === all.scene.sceneId
+        ? Promise.reject(new Error("bad sector"))
+        : list(folder);
+    await expect(next.store.openLast()).rejects.toThrow("bad sector");
+    await expectWhole(await openLast(all.bed.page()), all);
+  });
+});

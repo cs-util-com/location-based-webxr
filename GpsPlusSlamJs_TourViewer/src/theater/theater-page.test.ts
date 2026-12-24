@@ -438,9 +438,10 @@ describe("files", () => {
     await until("kept");
     phone.leaveAr();
     expect(document.body.textContent).not.toMatch(/new scene/i);
-    for (const button of document.querySelectorAll<HTMLButtonElement>(
+    const buttons = document.querySelectorAll<HTMLButtonElement>(
       "#start-page button:not(#start)",
-    )) {
+    );
+    for (const button of buttons) {
       button.click();
       await vi.waitFor(() =>
         expect($("#start").getAttribute("disabled")).toBe(null),
@@ -448,6 +449,48 @@ describe("files", () => {
     }
     expect((await bed.disk.list("")).folders).toHaveLength(1);
     expect($("#zip-note").textContent).toMatch(/^It holds 1 take of the scene/);
+  });
+
+  it("are deleted only by an answer to a question that names them", async () => {
+    // Why this test matters: this takes a voice off the phone for good. A
+    // finger that taps twice must not do it.
+    const question = $("#question");
+    expect(question.hidden).toBe(true);
+    await reviewing();
+    phone.leaveAr();
+    settle();
+    named("Delete the scene").click();
+    expect(question.hidden).toBe(false);
+    expect(question.textContent).toContain(
+      "1 take you have not decided about, with voice and movement.",
+    );
+    expect(document.activeElement).toBe(question);
+    expect(named("Delete the scene").hidden).toBe(true);
+    const visible = [...question.querySelectorAll("button")];
+    expect(visible.map((button) => button.textContent)).toEqual([
+      "Save the recordings",
+      "Delete for good",
+      "Keep it",
+    ]);
+    // The second tap of a finger that taps twice.
+    named("Delete for good").click();
+    settle();
+    named("Keep it").click();
+    expect(question.hidden).toBe(true);
+    expect($("#zip-note").textContent).toMatch(/1 take you have not decided/);
+
+    settle();
+    named("Delete the scene").click();
+    settle();
+    named("Delete for good").click();
+    expect(named("Deleting")).toMatchObject({ disabled: true });
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe("The scene is deleted."),
+    );
+    expect(question.hidden).toBe(true);
+    expect($("#zip-note").textContent).toBe("");
+    const [sceneId] = (await bed.disk.list("")).folders;
+    expect((await bed.disk.list(sceneId!)).folders).toEqual([]);
   });
 });
 

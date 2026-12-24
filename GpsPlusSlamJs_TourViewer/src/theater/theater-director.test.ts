@@ -972,3 +972,203 @@ it("saves what is missing at a tap", async () => {
   expect(s().page.trouble).toBe(null);
   expect(start().isBad).toBe(false);
 });
+
+describe("what is deleted for good", () => {
+  const foldersOf = async (): Promise<readonly string[]> => {
+    const [sceneId] = (await bed.disk.list("")).folders;
+    return (await bed.disk.list(sceneId!)).folders;
+  };
+  /** A kept take, and one that was replaced by it. */
+  async function twoTakes(): Promise<void> {
+    await ready();
+    await act(2);
+    await keep();
+    director.act("next");
+    director.pick("king");
+    director.toggle();
+    director.select(kept()[0]!.takeId);
+    director.act("retake picked");
+    await act(1);
+    await keep();
+    phone.leaveAr();
+    await settled();
+  }
+
+  // Why this test matters: a replaced take is somebody's voice and stays on
+  // the phone. This is how a person gets rid of it, and of nothing else.
+  it("is the bin, and no take of the scene", async () => {
+    await twoTakes();
+    expect(await foldersOf()).toHaveLength(2);
+    director.ask("bin");
+    expect(start().question?.text).toMatch(/^This deletes 1 take that you/);
+    // Asked, and nothing done yet.
+    await settled();
+    expect(await foldersOf()).toHaveLength(2);
+    await director.confirm();
+    expect(start()).toMatchObject({
+      text: "The bin is empty.",
+      question: null,
+      isBad: false,
+    });
+    expect(await foldersOf()).toEqual([kept()[0]!.takeId]);
+    // Nothing leads back to it, here and on the next day.
+    expect(s().theater.document.scene.takes).toHaveLength(1);
+    await enter();
+    director.act("place");
+    director.pick("king");
+    expect(labels()).toEqual(["Record the King"]);
+    crash();
+    await openPage();
+    expect(start().text).toBe("The scene has 1 take.");
+    expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+  });
+
+  // Why this test matters: a person who is told that a voice is gone must be
+  // able to rely on it.
+  it("says what could not be deleted, and can be asked again", async () => {
+    await twoTakes();
+    director.ask("bin");
+    phone.page.failOf = /remove .*take-start/;
+    await director.confirm();
+    expect(start()).toMatchObject({
+      text: "The scene has 1 take.",
+      isBad: false,
+    });
+    expect(start().question).toMatchObject({
+      answer: "1 take could not be deleted. Try again.",
+      isBad: true,
+    });
+    expect(start().question?.yes.isDisabled).toBe(false);
+    expect(await foldersOf()).toHaveLength(2);
+
+    phone.page.failOf = /remove .*voice/;
+    await director.confirm();
+    expect(start().text).toBe(
+      "The bin is empty. Some of the files are still on this phone. They are deleted when this page opens the next time.",
+    );
+    phone.page.failOf = null;
+    await settled();
+    crash();
+    await openPage();
+    await vi.waitFor(async () => expect(await foldersOf()).toHaveLength(1));
+  });
+
+  // Why this test matters: a page that ends between the files and the scene
+  // leaves a name without files. Nothing is left to delete, and the bin must
+  // still become empty.
+  it("is a name in the bin whose files are gone already", async () => {
+    await twoTakes();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const [first] = s().theater.document.scene.takes;
+    crash();
+    await bed.disk.remove(`${sceneId}/${first!.takeId}`);
+    await openPage();
+    director.ask("bin");
+    await director.confirm();
+    expect(start().text).toBe("The bin is empty.");
+    expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+    crash();
+    await openPage();
+    expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+  });
+
+  // Why this test matters: what this page cannot read can be the only copy of
+  // a take. It goes only when somebody says so.
+  it("is what cannot be read, only after a question", async () => {
+    await leaveBehind(2);
+    crash();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const [takeId] = await foldersOf();
+    await bed.disk.write(`${sceneId}/${takeId}/take-start.json`, "{}");
+    await openPage();
+    await settled();
+    expect(await foldersOf()).toEqual([takeId]);
+    expect(start().text).toContain("1 recording cannot be read here.");
+    director.ask("lost");
+    await director.confirm();
+    expect(start().text).toBe("The recording is deleted.");
+    expect(await foldersOf()).toEqual([]);
+    expect(start().deletes).toEqual([]);
+    expect(start().zipNote).toBe("");
+  });
+
+  // Why this test matters: it is the way to start over, and it takes
+  // everything, the take that nobody has decided about, too.
+  it("is the whole scene, and the page goes on with a new one", async () => {
+    await twoTakes();
+    await enter();
+    director.act("place");
+    director.pick("king");
+    await act(1);
+    phone.leaveAr();
+    await settled();
+    const [old] = (await bed.disk.list("")).folders;
+    director.ask("scene");
+    expect(start().question?.text).toContain("1 take you have not decided");
+    await director.saveZip();
+    expect(phone.files).toHaveLength(1);
+    await director.confirm();
+    expect(start()).toMatchObject({
+      text: "The scene is deleted.",
+      question: null,
+      deletes: [],
+      zipNote: "",
+    });
+    const folders = (await bed.disk.list("")).folders;
+    expect(folders).toHaveLength(1);
+    expect(folders).not.toContain(old);
+    expect(draft()).toBeNull();
+
+    // The new one is as good as the first.
+    await ready();
+    await act(1);
+    await keep();
+    expect(labels()).toEqual(["Next character"]);
+    crash();
+    await openPage();
+    expect(start().text).toBe("The scene has 1 take.");
+  });
+
+  // Why this test matters: a scene that is still there must not look deleted,
+  // nor one that is gone as if it could be played.
+  it("is all or nothing when the disk refuses", async () => {
+    await twoTakes();
+    director.ask("scene");
+    phone.page.failOf = /create .*scene-deleted/;
+    await director.confirm();
+    expect(start().question).toMatchObject({
+      answer:
+        "There is no room left on this phone. Free some space, then try again.",
+      isBad: true,
+    });
+    expect(kept()).toHaveLength(1);
+
+    phone.page.failOf = /remove .*voice/;
+    await director.confirm();
+    expect(start().text).toBe(
+      "The scene is deleted. Some of the files are still on this phone. They are deleted when this page opens the next time.",
+    );
+    expect(kept()).toEqual([]);
+    phone.page.failOf = null;
+    crash();
+    await openPage();
+    expect(start().text).toBe("Nothing is recorded yet.");
+    expect((await bed.disk.list("")).folders).toHaveLength(1);
+  });
+
+  // Why this test matters: an answer without a question is a slip, and a
+  // question from before AR is not about what was recorded since.
+  it("is nothing without a question", async () => {
+    await twoTakes();
+    await director.confirm();
+    director.ask("scene");
+    director.ask(null);
+    await director.confirm();
+    director.ask("scene");
+    await enter();
+    phone.leaveAr();
+    expect(start().question).toBeNull();
+    await director.confirm();
+    expect(await foldersOf()).toHaveLength(2);
+  });
+});

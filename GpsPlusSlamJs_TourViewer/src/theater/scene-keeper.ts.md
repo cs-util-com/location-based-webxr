@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The scene of the page on its way to and from the disk: which one is open, the takes a page left behind, keeping a take, and what is handed over.
+The scene of the page on its way to and from the disk: which one is open, the takes a page left behind, keeping a take, what is handed over, and what is deleted for good.
 
 ## Public API
 
@@ -11,13 +11,18 @@ The scene of the page on its way to and from the disk: which one is open, the ta
   - `scene()` - throws while no scene is open.
   - `offerNext()` - offers the next take that was left behind, unless one waits already; says whether it did.
   - `saveScene()`, `saveLog()` - write in order and return at once. A write that fails is told as `trouble`.
-  - `keep()`, `exportInAr()`, `saveFile(kind)`, `writeAgain()` - none rejects; each says what came of it in the page's state.
+  - `confirm()` - deletes what `page.asking` names: `bin`, `lost` or `scene`. Does nothing without a question.
+  - `keep()`, `exportInAr()`, `saveFile(kind)`, `writeAgain()`, `confirm()` - none rejects; each says what came of it in the page's state.
 
 ## Invariants & assumptions
 
 - **A take counts as kept only when all of its files and the scene that names it are on the disk.** Until then it waits, and a failure puts it back to waiting.
 - A take without any voice is refused by `keep`, whatever the page showed.
-- Folders in which nobody ever spoke are deleted when a scene opens. What cannot be read but holds something stays, and the page says how many there are.
+- Folders in which nobody ever spoke are deleted when a scene opens. What cannot be read but holds something stays until the person says that it goes, and the page says how many there are.
+- **What is deleted for good was asked about.** `bin` takes every take that is not in the scene, `lost` the recordings that cannot be read, `scene` everything. Files go before their entries, and the scene is written after them.
+  - The question stays open while something of it is still there, so it can be answered again.
+  - A take that is gone and left files behind is told as gone, with the words that the rest goes when the page opens the next time.
+- After the scene is deleted the page goes on with a new one.
 - It opens the scene made last and no other, and makes none beside it: no page lists the scenes yet, so an older one would be out of reach.
 - The log can be saved also when no scene opens.
 - After `open()` the scene can name a take whose files are gone. That is no reason not to open it: `scene().read()` gives `null`, and the take is shown as missing.
@@ -32,4 +37,4 @@ await keeper.saveFile("zip");
 
 ## Tests
 
-- `theater-director.test.ts` - on the scene's real files over a disk in memory: opening, takes that were left behind, keeping and its failures, the zip's content, the log alone.
+- `theater-director.test.ts` - on the scene's real files over a disk in memory: opening, takes that were left behind, keeping and its failures, the zip's content, the log alone, and what is deleted for good, also when the disk refuses.

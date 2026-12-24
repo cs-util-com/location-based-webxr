@@ -22,6 +22,9 @@ const SIZES = [
   { width: 1280, height: 800 },
 ];
 
+/** Every state is looked at, also after one that is not in place. */
+const check = expect.configure({ soft: true });
+
 /** The prototype loads three from here: the copy of this package is given. */
 const THREE = /^https:\/\/unpkg\.com\/three@[\d.]+\/build\/([\w.]+\.js)$/;
 const THREE_HERE = fileURLToPath(
@@ -104,46 +107,51 @@ function expectInPlace(state, look, { width, height }) {
   // Everything a thumb needs is on the screen.
   const shown = [strip, words, ...mains, ...others].filter((b) => b !== null);
   for (const box of shown) {
-    expect(box.left, state).toBeGreaterThanOrEqual(0);
-    expect(box.right, state).toBeLessThanOrEqual(width);
-    expect(box.top, state).toBeGreaterThanOrEqual(0);
-    expect(box.bottom, state).toBeLessThanOrEqual(height);
+    check(box.left, state).toBeGreaterThanOrEqual(0);
+    check(box.right, state).toBeLessThanOrEqual(width);
+    check(box.top, state).toBeGreaterThanOrEqual(0);
+    check(box.bottom, state).toBeLessThanOrEqual(height);
   }
   shown.forEach((a, i) =>
     shown.slice(i + 1).forEach((b) => {
-      expect(areApart(a, b), `${state}: two things on one place`).toBe(true);
+      check(areApart(a, b), `${state}: two things on one place`).toBe(true);
     }),
   );
-  expect(mains.length, `${state}: main buttons`).toBeLessThanOrEqual(1);
+  check(mains.length, `${state}: main buttons`).toBeLessThanOrEqual(1);
   // The strip lies along the lower edge, 8 px from it and from both sides.
   if (state === "placing") {
-    expect(strip).toBeNull();
+    check(strip).toBeNull();
   } else {
-    expect(strip, state).not.toBeNull();
-    expect(near(strip?.left ?? 0, 8), `${state}: left of the strip`).toBe(true);
-    expect(near(strip?.right ?? 0, width - 8), state).toBe(true);
-    expect(near(strip?.bottom ?? 0, height - 8), state).toBe(true);
+    check(strip, state).not.toBeNull();
+    check(near(strip?.left ?? 0, 8), `${state}: left of the strip`).toBe(true);
+    check(near(strip?.right ?? 0, width - 8), state).toBe(true);
+    check(near(strip?.bottom ?? 0, height - 8), state).toBe(true);
   }
-  expect(zone !== null, `${state}: the thumb's place`).toBe(
+  check(zone !== null, `${state}: the thumb's place`).toBe(
     state === "recording",
   );
+  const isSideways = height <= 480;
+  // What the dock holds ends right above the strip, or above the edge while
+  // there is none.
+  const inDock = [words, ...mains, ...others].filter((b) => b !== null);
+  if (inDock.length > 0) {
+    const below = strip?.top ?? height - 8;
+    const lowest = Math.max(...inDock.map((box) => box.bottom));
+    check(below - lowest, `${state}: gap below the dock`).toBeCloseTo(
+      isSideways ? 8 : 12,
+      0,
+    );
+  }
   const [main] = mains;
   if (main === undefined) return;
-  const isSideways = height <= 480;
-  expect(main.bottom - main.top, `${state}: its height`).toBeCloseTo(
+  check(main.bottom - main.top, `${state}: its height`).toBeCloseTo(
     isSideways ? 48 : 56,
-    0,
-  );
-  // Right above the strip, or above the edge while there is none.
-  const below = strip?.top ?? height - 8;
-  expect(below - main.bottom, `${state}: gap below the button`).toBeCloseTo(
-    isSideways ? 8 : 12,
     0,
   );
   if (words === null) return;
   // The words stand above the button; sideways, where height is short, beside.
-  if (isSideways) expect(words.right, state).toBeLessThanOrEqual(main.left);
-  else expect(main.top - words.bottom, state).toBeCloseTo(10, 0);
+  if (isSideways) check(words.right, state).toBeLessThanOrEqual(main.left);
+  else check(main.top - words.bottom, state).toBeCloseTo(10, 0);
 }
 
 /** The words of the two may differ, and with them the width of a button.
@@ -154,21 +162,19 @@ function expectAsInPrototype(state, page, prototype) {
   const edges = (/** @type {Box | null | undefined} */ box) =>
     box && { top: Math.round(box.top), bottom: Math.round(box.bottom) };
   const { strip, mains } = page;
-  expect(mains.length, state).toBe(prototype.mains.length);
+  check(mains.length, state).toBe(prototype.mains.length);
   for (const [mine, theirs] of [
     [strip, prototype.strip],
     [mains[0], prototype.mains[0]],
   ]) {
     const [a, b] = [edges(mine), edges(theirs)];
-    expect(a === null, state).toBe(b === null);
+    check(a === null, state).toBe(b === null);
     if (!a || !b) continue;
-    expect(near(a.top, b.top), `${state}: ${a.top} and ${b.top}`).toBe(true);
-    expect(near(a.bottom, b.bottom), state).toBe(true);
+    check(near(a.top, b.top), `${state}: ${a.top} and ${b.top}`).toBe(true);
+    check(near(a.bottom, b.bottom), state).toBe(true);
   }
-  expect(near(strip?.left ?? 0, prototype.strip?.left ?? 0), state).toBe(true);
-  expect(near(strip?.right ?? 0, prototype.strip?.right ?? 0), state).toBe(
-    true,
-  );
+  check(near(strip?.left ?? 0, prototype.strip?.left ?? 0), state).toBe(true);
+  check(near(strip?.right ?? 0, prototype.strip?.right ?? 0), state).toBe(true);
 }
 
 for (const size of SIZES) {
@@ -196,6 +202,10 @@ for (const size of SIZES) {
 
     await page.setViewportSize(size);
     await replaceTheDevice(page);
+    // The prototype never says that the browser may clear the recordings.
+    await page.addInitScript(() => {
+      navigator.storage.persist = () => Promise.resolve(true);
+    });
     await page.goto("/theater.html");
     await page.getByRole("button", { name: "Start AR" }).click();
     const mine = await seen(page, "#ar-overlay", "page");
