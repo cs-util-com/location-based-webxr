@@ -101,6 +101,8 @@ export function createSceneKeeper({
 }: KeeperOptions): SceneKeeper {
   let store: TheaterStore | null = null;
   let held: HeldScene | null = null;
+  /** AR may end and begin again while a slow disk still has the last one. */
+  let keepsRunning = 0;
 
   const { sceneChanged, begun, ended, warned } = pageActions;
   const document = (): TheaterDocumentState => state().theater.document;
@@ -118,6 +120,13 @@ export function createSceneKeeper({
   }
   function saveLog(): void {
     void held?.saveLog(log.text()).catch(() => undefined);
+  }
+
+  /** Nothing came of a Keep: its take waits again, in the file too. Another
+   *  Keep that runs writes the scene with its own take in it; what is known
+   *  here has that one undecided, and must not land after it. */
+  function saveUnkept(): void {
+    if (keepsRunning === 0) saveScene();
   }
 
   function offerNext(): boolean {
@@ -314,24 +323,28 @@ export function createSceneKeeper({
       const takeId = document().draft?.takeId ?? "";
       if (!step({ type: "keep" })) return;
       const done = { type: "done", takeId } as const;
+      keepsRunning += 1;
       try {
         await finished();
         const take = await scene().read(takeId);
         if (take?.voiceChunks === 0) throw new Said(VOICELESS);
         await scene().save(takeId);
-        const { state: next } = stepTheater(state().theater, done);
-        await scene().saveScene(next.document.scene);
+        const next = stepTheater(state().theater, done);
+        if (next.refusal === null) {
+          await scene().saveScene(next.state.document.scene);
+        }
+        keepsRunning -= 1;
       } catch (e) {
+        keepsRunning -= 1;
         failed("keep", e);
         step({ type: "failed", takeId });
-        // The take waits again, also in the text that a later write takes.
-        saveScene();
+        saveUnkept();
         const reason = words(e, "The take could not be saved. Try again.");
         dispatch(warned(reason));
         return;
       }
-      // AR may have ended meanwhile: the take waits again, in the file too.
-      if (!step(done)) saveScene();
+      // AR may have ended meanwhile.
+      if (!step(done)) saveUnkept();
     },
     async exportInAr() {
       if (!step({ type: "export" })) return;

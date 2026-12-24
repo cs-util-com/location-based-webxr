@@ -44,7 +44,9 @@ export interface TheaterPage {
   unreadable: RegExp | null;
   /** Every step this matches waits for `release`. */
   holdOf: RegExp | null;
-  release(): void;
+  /** Lets go on what waits; only the steps that `of` matches when given, and
+   *  then later ones still wait. */
+  release(of?: RegExp): void;
   die(): void;
 }
 
@@ -63,7 +65,7 @@ export function theaterBed() {
 
   function page(now: () => number = () => NOW_MS + tick++): TheaterPage {
     let isDead = false;
-    const waiting: (() => void)[] = [];
+    let waiting: { readonly text: string; readonly go: () => void }[] = [];
     const mine = new Set<string>();
     const alive = (): void => {
       if (isDead) throw new Error("the page is gone");
@@ -74,7 +76,7 @@ export function theaterBed() {
       alive();
       self.steps.push(text);
       if (self.holdOf?.test(text)) {
-        await new Promise<void>((go) => waiting.push(go));
+        await new Promise<void>((go) => waiting.push({ text, go }));
         alive();
       }
       if (self.failOf?.test(text)) {
@@ -159,9 +161,11 @@ export function theaterBed() {
       failOf: null,
       unreadable: null,
       holdOf: null,
-      release() {
-        self.holdOf = null;
-        for (const go of waiting.splice(0)) go();
+      release(of) {
+        if (of === undefined) self.holdOf = null;
+        const free = waiting.filter(({ text }) => of?.test(text) ?? true);
+        waiting = waiting.filter((one) => !free.includes(one));
+        for (const { go } of free) go();
       },
       die() {
         isDead = true;

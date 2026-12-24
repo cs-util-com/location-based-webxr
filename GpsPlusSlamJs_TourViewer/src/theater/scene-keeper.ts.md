@@ -18,6 +18,7 @@ The scene of the page on its way to and from the disk: which one is open, the ta
 
 - **A take counts as kept only when all of its files and the scene that names it are on the disk.** Until then it waits, and a failure puts it back to waiting, also in the scene that `writeAgain()` writes later.
 - A take without any voice is refused by `keep`, whatever the page showed.
+- Two Keeps can run at once: a slow disk still writes the first take when AR ended, began again and another take is kept. A Keep of which nothing came writes the scene again only while no other one runs, so the scene file never goes back to one without a take that the page showed as kept.
 - Folders in which nobody ever spoke are deleted when a scene opens. What cannot be read but holds something stays until the person says that it goes, and the page says how many there are.
 - **What is deleted for good was asked about.** `bin` takes every take that is not in the scene, `lost` the recordings that cannot be read, `scene` everything. Files go before their entries, and the scene is written after them.
   - The question stays open while something of it is still there, so it can be answered again.
