@@ -19,6 +19,7 @@
 
 import type { OsmTileResult } from "osm-h3";
 
+import { cellUnder } from "./cell-order.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
 import { ringPrefetchFetch, type RingCells } from "./ring-cells.js";
 
@@ -71,19 +72,18 @@ export function createRingPrefetch(options: {
   /**
    * States the ring's wanted cells to the queue anew, unless an update will.
    *
-   * THE NEIGHBOURS ONLY. A cell the index does not hold is the update's to
-   * ask for, and a server that refused it must not be asked again with every
-   * neighbour's try. The one exception is its fetch already running: the
-   * queue would abort it if the list left it out.
+   * THE NEIGHBOURS ONLY, and the user's own cell while its fetch runs: a
+   * neighbour on its way when the user walked into it. The queue would abort
+   * it if the list left it out.
    */
   function refill(): void {
     owed = updating();
     if (owed || ring.position === undefined) return;
-    queue.replace(
-      ring
-        .follow(ring.position, hasTile)
-        .filter((tile) => ring.wants(tile) || tile === queue.inFlight),
-    );
+    const own = cellUnder(ring.position);
+    queue.replace([
+      ...(queue.inFlight === own ? [own] : []),
+      ...ring.follow(ring.position, hasTile),
+    ]);
   }
 
   function retryLater(tile: string): void {

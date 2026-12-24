@@ -14,8 +14,9 @@
     local world at a place, x east, y up, z south), and `ecefFromCityAt`,
     the pose of a city's flat scene at a place.
   - Its source: `mapterhornRelief`, `reliefCredits`,
-    `reliefTerrainOptions` (`globe-relief-source.ts`) and the device
-    class type `ReliefDeviceClass` (`globe-relief-cache.ts`).
+    `reliefTerrainOptions` (`globe-relief-source.ts`), the device
+    class type `ReliefDeviceClass` (`globe-relief-cache.ts`) and the
+    device's class, `reliefDeviceClass` (`globe-relief-device.ts`).
   - Heights: `drawnHeightM` (`globe-heights.ts`; pass the Osm
     library's `egm96Geoid()`).
   - Picking: `groundHit`, `terrainAboveGround`, `groundReachM`,

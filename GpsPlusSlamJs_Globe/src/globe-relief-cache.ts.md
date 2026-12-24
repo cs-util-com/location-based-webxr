@@ -16,7 +16,8 @@
     mesh), `stallWindowMs` 2,000 (refusals closer than that are one run),
     `sustainedMs` 1,000 (a run that long reads stalled).
   - `ReliefDeviceClass`: `"phone" | "desktop"`; the app picks it (a lab
-    setting, a device probe), this module never guesses.
+    setting, or `globe-relief-device.ts` from the screen and the pointer),
+    this module never guesses.
   - `reliefTileBytes(tileDimension)`: the bytes the library counts for one
     tile: the decoded float32 grid with its one-texel border plus
     `otherBytesPerTile`. RangeError unless a positive integer.

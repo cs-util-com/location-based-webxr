@@ -45,12 +45,11 @@ export interface RingStatus {
 
 export interface RingCells {
   /**
-   * Re-centres on the cell `position` lies in. Returns what the prefetch
-   * should fetch: the centre first when the index lacks it (as the plain
-   * prefetch list has it), then the ring cells still to fetch, nearest
-   * first: wanted, neither held nor failed; a failed cell due for another
-   * try comes after them. Releases held cells that left the ring or that the
-   * index now holds.
+   * Re-centres on the cell `position` lies in. Returns the ring cells still
+   * to fetch, nearest first: wanted, neither held nor failed; a failed cell
+   * due for another try comes after them. Never the centre, which is the
+   * user's own update's to fetch. Releases held cells that left the ring or
+   * that the index now holds.
    */
   follow(position: LatLng, indexed: (tile: string) => boolean): string[];
   /** Holds a fetched tile if its cell is still wanted. True when held. */
@@ -128,7 +127,6 @@ export function createRingCells(): RingCells {
         }
       }
       return [
-        ...(indexed(here) ? [] : [here]),
         ...wanted.filter((tile) => !held.has(tile) && !failed.has(tile)),
         ...wanted.filter((tile) => due.has(tile)),
       ];
@@ -257,6 +255,35 @@ export function leaveBehind(
 ): void {
   ring?.follow(position, (tile) => index.hasTile(tile));
   prefetch.retain(index.neighbourTilesFor(position));
+}
+
+/**
+ * What the background prefetch fetches once the visible work is done.
+ *
+ * WITH THE RING: the same six cells, nearest first, minus those the ring
+ * holds or saw fail; following the new centre releases the cells a move left
+ * behind. With `skipNeighbours` (the data saver) nothing: without a ring the
+ * neighbours would only warm the cache, which is still their whole download.
+ * The update itself fetches one the scoring near the border needs.
+ *
+ * NEVER THE USER'S OWN CELL. The update has just asked for it, so one still
+ * missing was refused; asking again is `own-cell-retry.ts`'s, after a wait.
+ */
+export function prefetchList(
+  position: LatLng,
+  ring: RingCells | undefined,
+  index: {
+    hasTile(tile: string): boolean;
+    neighbourTilesFor(position: LatLng): readonly string[];
+  },
+  skipNeighbours: boolean,
+): readonly string[] {
+  if (skipNeighbours) return [];
+  if (ring !== undefined) {
+    return ring.follow(position, (tile) => index.hasTile(tile));
+  }
+  const own = cellUnder(position);
+  return index.neighbourTilesFor(position).filter((cell) => cell !== own);
 }
 
 /**

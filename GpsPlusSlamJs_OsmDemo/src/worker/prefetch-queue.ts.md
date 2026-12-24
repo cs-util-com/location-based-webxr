@@ -57,8 +57,8 @@ completes - which is what calling `stop()` there would have cost.
   in-flight tile is never also queued. The ring of a position overlaps the ring
   of the next one by up to four tiles, so without this a two-step walk would
   queue the same ~21 MB tile twice.
-- **The queue is bounded at 7**, a cell and its six neighbours, which is the
-  longest list a caller has.
+- **The queue is bounded at 7**, a cell and its six neighbours, so no
+  list a caller states is cut.
 - **A failure is not an error.** Nothing was promised, and the next click fetches
   it in the foreground. Stopping the queue on a 429 would be the worst of both.
 - **The result is NOT merged into the index.** A prefetched tile is written to

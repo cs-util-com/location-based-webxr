@@ -94,6 +94,11 @@ export interface WorldDrawer {
    * nothing yet, so the city's own shaders are not waited for.
    */
   drawsAlone(): boolean;
+  /**
+   * Whether the globe took part in the last frame: drawn, loading under the
+   * city, or failing. That frame's time says nothing about the city.
+   */
+  globeTookPart(): boolean;
   /** Whether the last frame had the city in it. */
   showsCity(): boolean;
   /** `firstBuildingAtMs`: the page's time of the first frame with one. */
@@ -263,6 +268,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   /** The last frame showed nothing at all, or the city in some way. */
   let drewNothing = false;
   let drewCity = false;
+  /** The globe was drawn, loaded or failed in the last frame. */
+  let globeInFrame = false;
   /** The page has drawn the city by itself: its own shaders are linked. */
   let ownDrawn = false;
   /** The globe's last frame before a city the page never drew itself. */
@@ -688,6 +695,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       parts.atmosphere.setCloudShadowShare(1);
       drewNothing = false;
       drewCity = true;
+      globeInFrame = false;
       if (stage === "failed") return false;
       // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
@@ -735,6 +743,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         fetchGlobe();
         return without();
       }
+      globeInFrame = true;
       try {
         if (stage !== "globe") {
           showLoading(wanted, atMs);
@@ -807,6 +816,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       (stage === "globe" &&
         (!leaving || wantsGlobe(mode, distanceM(), true))) ||
       blank(),
+    globeTookPart: () => globeInFrame,
     showsCity: () => drewCity,
     tookCamera() {
       linkM = undefined;

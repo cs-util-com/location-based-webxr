@@ -448,6 +448,10 @@ export interface TourViewerSession {
    *  dispatches re-render the readout at the frame cadence and erased it
    *  within a frame, M4 review #3). */
   placementNote: string | null;
+  /** A frame of the running AR session could not be drawn: the creator's
+   *  line says so until the session ends. Its own flag, not a
+   *  `placementNote`, which may hold a warning that is said only once. */
+  contentNotDrawn: boolean;
   /** Bumped on every AR session end: an async continuation captures it
    *  and must not act on a session it did not start in (M3 review #2). */
   arSessionGeneration: number;
@@ -664,6 +668,7 @@ export function createTourViewerSession(
     latestFrame: null,
     placedPreviews: new Map(),
     placementNote: null,
+    contentNotDrawn: false,
     viewerQrStatus: null,
     viewerUnknownCode: null,
     viewerUnusableCode: null,

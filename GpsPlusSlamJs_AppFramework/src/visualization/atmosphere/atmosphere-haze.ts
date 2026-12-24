@@ -557,6 +557,11 @@ if (atmHazeMode < 0.5) {
 }
 #endif`;
 
+/**
+ * Not the shared `insertAfterAnchor`: the haze goes BEFORE the tone mapping
+ * chunk and AROUND the fog chunk, and a missing anchor is the public
+ * {@link HazeAnchorError}.
+ */
 function replaceAnchor(
   source: string,
   anchor: string,

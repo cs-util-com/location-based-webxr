@@ -55,6 +55,9 @@ the two are one decision.
       not start and the HUD reads "shadow: unavailable (reason)".
     - A throw in a later frame fails the shadow once, gives the light back
       and puts its message on the same line.
+  - `onRenderError?` - fired once per session when a frame could not be drawn
+    (the framework's `ArSessionCallbacks.onRenderError`). The session goes on;
+    `main.ts` says it in the AR toast.
   - `store` is the INTERSECTION `TrackingSubscribableStore & SubscribableStore`, because `initAR` and the alignment wiring want different `getState` shapes and neither subsumes the other. Stated as an intersection rather than as the concrete `SlamAppStore`, whose shape changes with the demo's `extraReducers`.
   - `sceneAnchor` and `enuFrameAt` are how the city's own ENU origin is reconciled with the GPS one. The mesh is authored about the demo's anchor and the GPS-world frame is about `zero`; without the offset the city renders at the right orientation and the wrong place.
   - `origin` is the framework's `zero`, read by the caller. `null` means no fix.
