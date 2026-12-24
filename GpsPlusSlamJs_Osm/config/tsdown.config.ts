@@ -89,6 +89,10 @@ const entryFiles = [
   "src/mesh/city.ts",
   "src/mesh/shell-rand.ts",
 
+  // allocate/ - places of several kinds on the map. The entry alone: the rest
+  // of the folder is its inside.
+  "src/allocate/index.ts",
+
   // three/ - the city as three.js objects, its own entry so the core stays
   // three-free.
   "src/three/index.ts",
@@ -126,5 +130,11 @@ export default defineConfig({
     // second bundled one. Two h3-js instances would silently produce two
     // incompatible cell-index universes.
     neverBundle: ["h3-js", "three"],
+    // Apps consume this package through dist, where an inlined package is no
+    // longer under node_modules: its licence would be missing on every page and
+    // nothing would say so (scripts/third-party-licences.mjs.md). So a package
+    // whose code would be inlined fails the build. Declare it as a dependency or
+    // a peer; do not list it here.
+    onlyBundle: [],
   },
 });

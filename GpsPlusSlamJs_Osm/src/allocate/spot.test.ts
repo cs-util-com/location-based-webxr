@@ -1,0 +1,257 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import {
+  evenGround,
+  fieldAt,
+  patchyGround,
+  squareFields,
+} from "../test-utils/square-fields.js";
+import { rowOfText } from "./draws.js";
+import {
+  circleShape,
+  covers,
+  depthIn,
+  marginIn,
+  outlineShape,
+  reachesTo,
+} from "./ground-shape.js";
+import type { CheckedKind } from "./rules.js";
+import {
+  type GroundFacts,
+  type Spot,
+  flatFieldOf,
+  hundredthsOf,
+  spotIn,
+  unknownCells,
+} from "./spot.js";
+
+const kiosk: CheckedKind = {
+  kind: "kiosk",
+  groundRadiusM: 10,
+  share: 1,
+  promise: undefined,
+  ratingColumn: "trade",
+  minRating: 1,
+  maxSlopePercent: undefined,
+  bestGroundFirst: false,
+};
+const grid = squareFields(6);
+const field = flatFieldOf(grid, fieldAt(2, -1));
+
+const spotWith = (
+  kind: Partial<CheckedKind>,
+  facts: GroundFacts,
+  row = rowOfText("a row"),
+) => spotIn(field, { ...kiosk, ...kind }, facts, circleShape(10), row);
+
+/** The small cells a spot lies on, with the middle of the field as 0. */
+function cellsUnder(spot: Spot): string[] {
+  const at = field.frame.toEnu(spot.position);
+  return field.cells
+    .filter((one) =>
+      covers(spot.ground, field.cell, {
+        x: one.at.x - at.x,
+        y: one.at.y - at.y,
+      }),
+    )
+    .map(({ cell }) => cell);
+}
+
+/** Good ground only where a condition on metres from the middle holds. */
+const goodWhere = (isGood: (x: number, y: number) => boolean): GroundFacts => {
+  const good = new Set(
+    field.cells.filter(({ at }) => isGood(at.x, at.y)).map(({ cell }) => cell),
+  );
+  return { ratingOf: (cell) => (good.has(cell) ? 1 : 0) };
+};
+
+describe("spotIn", () => {
+  // Why this test matters: apps share places by seed. When one of these
+  // numbers moves, every place that was ever shared moves too.
+  it("keeps its spots for ever", () => {
+    const at = (spot: Spot | null) => {
+      if (spot === null) return null;
+      const { x, y } = field.frame.toEnu(spot.position);
+      return `${x.toFixed(4)} ${y.toFixed(4)} at ${spot.directionDeg}`;
+    };
+    const tent = outlineShape([
+      { x: -20, y: -3 },
+      { x: 20, y: -3 },
+      { x: 20, y: 3 },
+      { x: -20, y: 3 },
+    ]);
+    const strip = goodWhere((x, y) => Math.abs(x - y) <= 12);
+    expect([
+      at(spotWith({}, evenGround())),
+      at(
+        spotWith(
+          {},
+          goodWhere((x) => x > 15),
+        ),
+      ),
+      at(spotIn(field, kiosk, strip, tent, rowOfText("a row"))),
+      at(spotWith({ bestGroundFirst: true }, patchyGround(3, 0))),
+    ]).toMatchInlineSnapshot(`
+      [
+        "-25.6539 -35.2821 at 0",
+        "22.3471 -35.2821 at 0",
+        "-31.6541 -35.2821 at 135",
+        "23.7096 -1.9853 at 0",
+      ]
+    `);
+  });
+
+  // Why this test matters: this is the promise of a spot. Ground outside of
+  // its field could be another place's, and one bad cell is a place on water.
+  it("lies whole on good ground, inside its field with the margin", () => {
+    fc.assert(
+      fc.property(fc.nat(), fc.boolean(), (seed, bestGroundFirst) => {
+        const facts = patchyGround(seed, 0);
+        const spot = spotWith(
+          { bestGroundFirst },
+          facts,
+          rowOfText(String(seed)),
+        );
+        if (spot === null) return;
+        const at = field.frame.toEnu(spot.position);
+        const reaches = reachesTo(field.sides, spot.ground);
+        expect(marginIn(field.sides, reaches, at)).toBeGreaterThan(5.999);
+        const under = cellsUnder(spot);
+        expect(under.length).toBeGreaterThan(0);
+        for (const cell of under) {
+          expect(facts.ratingOf(cell, "trade")).toBeGreaterThanOrEqual(1);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: "best ground first" that takes the first ground
+  // would be a setting without effect.
+  it("takes the best of the spots that fit when asked to", () => {
+    let better = 0;
+    for (let seed = 0; seed < 20; seed++) {
+      const facts = patchyGround(seed, 0);
+      const row = () => rowOfText(String(seed));
+      const first = spotWith({}, facts, row());
+      const best = spotWith({ bestGroundFirst: true }, facts, row());
+      if (first === null || best === null) throw new Error("no spot");
+      expect(best.ratingHundredths).toBeGreaterThanOrEqual(
+        first.ratingHundredths,
+      );
+      if (best.ratingHundredths > first.ratingHundredths) better++;
+    }
+    expect(better).toBeGreaterThan(15);
+  });
+
+  // Why this test matters: each of the three alone has to keep a place away,
+  // or an app sets a rule that does nothing.
+  it("finds none on low ratings, slopes or ground that is kept free", () => {
+    expect(spotWith({}, evenGround(0.99))).toBeNull();
+    expect(spotWith({ minRating: 0.99 }, evenGround(0.99))).not.toBeNull();
+    const steep = { ...evenGround(), slopePercentOf: () => 20.6 };
+    expect(spotWith({}, steep)).not.toBeNull();
+    expect(spotWith({ maxSlopePercent: 20 }, steep)).toBeNull();
+    expect(spotWith({ maxSlopePercent: 21 }, steep)).not.toBeNull();
+    expect(
+      spotWith({}, { ...evenGround(), isKeptFree: () => true }),
+    ).toBeNull();
+  });
+
+  // Why this test matters: a slope counts in whole percent, so that a last bit
+  // seldom decides. Nothing may pass that lies half a percent above the limit.
+  it.each([
+    [10, 10.49, true],
+    [10, 10.5, false],
+    [10, 10.51, false],
+    [11, 10.51, true],
+    [11, 11.49, true],
+    [0, 0.49, true],
+    [0, 0.5, false],
+  ])("with a limit of %d percent, %d percent passes: %s", (limit, is, ok) => {
+    const facts = { ...evenGround(), slopePercentOf: () => is };
+    expect(spotWith({ maxSlopePercent: limit }, facts) !== null).toBe(ok);
+  });
+
+  // Why this test matters: a field with good ground that is too small for the
+  // ground of the kind has no room, however often one tries.
+  it("finds none where the good ground is too small", () => {
+    expect(
+      spotWith(
+        {},
+        goodWhere((x) => Math.abs(x) < 7),
+      ),
+    ).toBeNull();
+    expect(
+      spotWith(
+        {},
+        goodWhere((x) => Math.abs(x) < 16),
+      ),
+    ).not.toBeNull();
+  });
+});
+
+describe("unknownCells", () => {
+  // Why this test matters: ground without a height is not flat, and asking for
+  // heights nobody needs would hold up places for nothing.
+  it("asks for slopes only when the kind has a limit", () => {
+    const nothing: GroundFacts = { ratingOf: () => undefined };
+    expect(unknownCells(field, kiosk, nothing).ratings).toHaveLength(400);
+    expect(unknownCells(field, kiosk, nothing).slopes).toEqual([]);
+    const flat = { ...kiosk, maxSlopePercent: 10 };
+    expect(unknownCells(field, flat, evenGround()).ratings).toEqual([]);
+    expect(unknownCells(field, flat, evenGround()).slopes).toHaveLength(400);
+  });
+});
+
+describe("hundredthsOf", () => {
+  // Why this test matters: the same three factors in another order give
+  // another last bit. A rating that counts as 1.15 on one phone and as 1.16 on
+  // another gives two maps.
+  it("does not see the order in which a rating was multiplied", () => {
+    const factor = fc.oneof(
+      fc.constantFrom(0.5, 0.7, 1.05, 1.1, 1.5, 2.1, 3),
+      fc.double({ min: 0.01, max: 10, noNaN: true }),
+      fc.integer({ min: 1, max: 1e9 }).map((n) => n / 1e8),
+    );
+    fc.assert(
+      fc.property(factor, factor, factor, (a, b, c) => {
+        const rating = a * b * c;
+        // The one place where it does see it: the test below.
+        const fromLimit = ((rating * 1e8) % 1e6) - 499_999.5;
+        if (Math.abs(fromLimit) < 0.001) return;
+        expect(hundredthsOf(rating)).toBe(hundredthsOf(c * b * a));
+        expect(hundredthsOf(rating)).toBe(hundredthsOf(b * (c * a)));
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  // Why this test matters: every rounding has a limit, and at it the last bit
+  // still decides. Whoever multiplies a rating therefore needs a fixed order of
+  // the factors, as `settledRatings` has one; rounding alone is not enough.
+  it("sees the order at its own limit", () => {
+    expect(hundredthsOf(1.5 * 1.5 * 0.44222222)).toBe(100);
+    expect(hundredthsOf(0.44222222 * 1.5 * 1.5)).toBe(99);
+  });
+});
+
+describe("flatFieldOf", () => {
+  // Why this test matters: the order of the cells decides which one a number
+  // picks, so it may not hang on the order a grid lists them in.
+  it("sorts the cells and leaves out those of the next fields", () => {
+    const shuffled = {
+      ...grid,
+      cellsOf: (id: string) => {
+        const { cells, ...rest } = grid.cellsOf(id);
+        const next = grid.cellsOf(fieldAt(3, -1)).cells;
+        return { ...rest, cells: [...next, ...cells].reverse() };
+      },
+    };
+    const flat = flatFieldOf(shuffled, fieldAt(2, -1));
+    expect(flat.cells).toEqual(field.cells);
+    expect(flat.cells.every(({ at }) => depthIn(flat.sides, at) > 0)).toBe(
+      true,
+    );
+  });
+});

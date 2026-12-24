@@ -186,6 +186,12 @@ map scored.
   second height (`terrain ±N m`) right next to it. The two numbers answer
   different questions: how many footprints had no `height` tag, and how much
   relief the DEM found.
+- **What is redrawn keeps its shader programs.** The materials of the grid's
+  faces and outlines, the underground lines and the route are held for the
+  view's life and only their geometry is replaced; `clearScene()` draws an
+  empty city instead of clearing it, so `city-parts.ts` keeps its spares. A
+  program that lost its last material would be linked again by the next frame,
+  which blocks the page. `dispose()` frees all of them.
 - **`clearScene()` clears AND repaints**, with a requested frame. The view
   renders on demand, so a clear without a repaint would leave the last frame in the drawing buffer with
   nothing to ever overwrite it — the pane would keep showing buildings that are
@@ -412,13 +418,15 @@ geometry it renders is tested in `osm-h3`'s `mesh/buildings.test.ts`
 `mesh/mesh-orientation.test.ts` (the frame).
 
 `building-view-dispose.test.ts` covers the one part of teardown that can be
-reached without a renderer: the **route agent** and the **cell grid** are freed
+reached without a renderer: the **route agent** is freed
 through the framework's shared `disposeObject3D`
 (`gps-plus-slam-app-framework/visualization/three-dispose`) rather than a
 private copy. That helper is NOT equivalent to the copy it replaced — it walks
 descendants and frees each material's `.map` texture — so the test pins the
-preconditions that make the swap safe (both meshes are leaves; no preset's
-material carries a texture) before it checks the wiring. Over-disposal here
+preconditions that make the swap safe (the mesh is a leaf; its material
+carries no texture) before it checks the wiring. It also runs the redraws of
+the grid, the underground lines and the route on a bare prototype: their held
+materials stay alive, every geometry is freed. Over-disposal here
 would blacken whatever else sampled a shared texture, and three.js reports
 nothing.
 
@@ -511,8 +519,8 @@ whether a node became a tick rather than nothing. Each of those broke once.
 
 **Cleanup is shared by three callers** — `renderUnderground`, `clearScene` and
 `dispose` — through one private helper. These lines live outside `this.group`,
-so they escape the group teardown; three copies of the same four lines is how
-one of them ends up missing, which is what review on #256 found.
+so they escape the group teardown; three copies of the same lines is how
+one of them ends up missing.
 
 **Why the worker converts.** The ENU frame lives there, as it does for every
 other piece of scene geometry, and `recentre` invalidates every ENU coordinate —
@@ -544,7 +552,8 @@ update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
 its turn (the switch's fade picture). While its frames have none of the city
 in them (`drawsAlone`), the first frames' wait for the city's shaders does not
-hold them. It can ask for the next frame, hears a user's gesture,
+hold them; the world gives that up for one frame before such a city takes over,
+so the wait falls under its last picture. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `hazeAlongView` builds
@@ -859,7 +868,11 @@ field ask that raised the default was literally about zooming further out.
   damping through the controls' `change`, a walk), and only such a frame's
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
-  frames and thin its forests.
+  frames and thin its forests. With `?world` a frame after one the globe took
+  part in (`globeTookPart`) measures nothing for the governor either: a slow
+  globe must not cost the city its trees. The perf log gets the real flag and
+  counts the frame as unjudged.
+  `building-view-woods-meter.test.ts` runs the real methods.
 - **Order in the frame:** the governor is fed BEFORE the render, and a rung
   it just moved is handed to the forest renderer then (`setRung`), so the
   frame that crossed the line already draws fewer trees; an unchanged rung

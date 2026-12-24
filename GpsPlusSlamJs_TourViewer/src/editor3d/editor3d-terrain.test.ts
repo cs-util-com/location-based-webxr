@@ -18,13 +18,11 @@ import type * as GlobeEditor from "gps-plus-slam-globe/editor";
 import { GLOBE_SWITCH } from "../editor/globe-switch.js";
 
 import {
-  DESKTOP_MIN_WIDTH_PX,
   EDITOR_MESH_LEVEL,
   EDITOR_OSM_FADE_M,
   EDITOR_OSM_FADE_START_SHARE,
   EDITOR_OSM_LIMITS,
   createEditorTerrain,
-  reliefDeviceClass,
 } from "./editor3d-terrain.js";
 
 // The relief itself, watched: what it was made with is the caller's
@@ -55,23 +53,6 @@ describe("the editor's map gate", () => {
     expect(EDITOR_OSM_FADE_M).toBe(2400);
     expect(EDITOR_OSM_FADE_START_SHARE).toBe(0.2);
     expect(EDITOR_MESH_LEVEL).toBe(17);
-  });
-});
-
-describe("reliefDeviceClass", () => {
-  // Why: tablets wider than 768 px take the desktop's relief budget (the
-  // editor's target); the phone's smaller one is the safe answer for
-  // anything narrower or for a width nobody can read.
-  it("is the desktop's above 768 px, the phone's otherwise", () => {
-    expect(DESKTOP_MIN_WIDTH_PX).toBe(768);
-    expect(reliefDeviceClass(768)).toBe("phone");
-    expect(reliefDeviceClass(769)).toBe("desktop");
-    expect(reliefDeviceClass(820)).toBe("desktop");
-    expect(reliefDeviceClass(1920)).toBe("desktop");
-    expect(reliefDeviceClass(375)).toBe("phone");
-    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 0, -5]) {
-      expect(reliefDeviceClass(bad)).toBe("phone");
-    }
   });
 });
 

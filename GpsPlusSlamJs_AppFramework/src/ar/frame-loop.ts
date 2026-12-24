@@ -55,8 +55,8 @@ export function registerFrameUpdate(fn: FrameUpdate): () => void {
  * window at zero and read a wildly wrong first sample.
  *
  * A throwing handler is isolated: it cannot abort the remaining callbacks nor
- * propagate up through `onXRFrame` and kill the scene render for the whole
- * frame.
+ * propagate up through `onXRFrame`, which would end the render loop for the
+ * rest of the session.
  */
 export function runFrameUpdates(dt: number, elapsed: number): void {
   registry.run(dt, elapsed);

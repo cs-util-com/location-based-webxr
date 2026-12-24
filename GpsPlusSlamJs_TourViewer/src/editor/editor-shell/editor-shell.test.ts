@@ -39,7 +39,7 @@ import {
   type TypedEditOutcome,
 } from "./editor-shell.js";
 import { createFolderCommands, NOTHING_TO_GROUP } from "../folder-commands.js";
-import { EDIT_STILL_RUNNING } from "../held-edit-flow.js";
+import { EDIT_STILL_RUNNING } from "../reading-edit-flow.js";
 import { PASTE_HERE_NO_STATION, SEVERAL_PICKED } from "./edit-commands.js";
 import {
   NOTHING_COPIED,
@@ -229,8 +229,12 @@ async function setUp() {
     block: vi.fn(),
     view: vi.fn(),
     model: vi.fn((): "written" => "written"),
-    scene: vi.fn(() => true),
-    groundItems: vi.fn(),
+    scene: vi.fn((): TypedEditOutcome => "written"),
+    groundItems: vi.fn(
+      (
+        _items: Parameters<EditorShellDeps["edits"]["groundItems"]>[0],
+      ): TypedEditOutcome => "written",
+    ),
     addItem: vi.fn(),
     addStory: vi.fn(),
     addToStory: vi.fn(),
@@ -2169,7 +2173,7 @@ describe("the bottom panel", () => {
       expect.stringMatching(/^Moved ".+" inside its station's circle$/),
     );
     // A refused edit (the page's toast says why) is not announced as done.
-    edits.scene.mockReturnValueOnce(false);
+    edits.scene.mockReturnValueOnce("refused");
     vi.mocked(deps.say).mockClear();
     document
       .querySelector<HTMLButtonElement>("#shell-pane-problems .prow .fix")

@@ -1042,7 +1042,7 @@ test("panels that cannot be loaded are said in their place, and the notice's rel
   expect(dialogs).toEqual(["confirm"]);
   await openOwnTour(page, zip);
   await page
-    .locator(".toast.draft-offer")
+    .locator("#draft-modal")
     .getByRole("button", { name: "Restore" })
     .click();
   await dockSettled(page, 1440);

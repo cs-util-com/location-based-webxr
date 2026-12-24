@@ -76,6 +76,15 @@ describe("BuildingView's ambient occlusion", () => {
     expect(frameAo - capture).toBeLessThan(400);
   });
 
+  // Why this test matters: the AO's programs take over a second to link on a
+  // laptop. Not handed to the hold before the first city, the frame with that
+  // city stands still for them.
+  it("has its programs waited for before the first frames", () => {
+    expect(source).toMatch(
+      /createFirstDrawCompile\(\{[^}]*compileMore: \(\) => this\.ao\.compile\(\),/,
+    );
+  });
+
   // Why this test matters: AR is kept free of the AO by construction (its own
   // renderer; `BuildingView` suspended). This pins the construction: nothing in
   // OsmDemo but `BuildingView`, and nothing in the framework's AR code, reaches

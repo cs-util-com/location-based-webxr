@@ -12,6 +12,9 @@
   `scripts/build-site.mjs` so this committed config stays at the `/` +
   `dist` defaults for local dev. The legal page belongs to this package
   because this is the one app built at the site root, where `/legal/` lives.
+- **Plugin:** `thirdPartyLicences` (`scripts/third-party-licences.mjs` at the
+  repository root) serves the licences of the bundled libraries from
+  `third-party-licenses/`.
 - **Tests:** `tests/repo-config/legal-page.test.js` checks that the legal
   entry is here; `playwright-tests/legal.spec.js` opens the page on the dev
   server; the build itself is exercised by `pnpm build` and the site build.

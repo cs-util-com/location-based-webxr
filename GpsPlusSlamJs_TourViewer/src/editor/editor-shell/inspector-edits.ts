@@ -88,10 +88,13 @@ import { viewpointWithField } from "../picture-viewpoint.js";
 
 /** What a typed value writes. */
 export type InspectorEdit =
-  /** Nothing: the value is the one the tour has, or the field is not
-   *  this selection's. */
+  /** Nothing to write: the value is the one the tour has. */
   | { readonly kind: "none" }
-  /** A value that is no number, said in words; nothing is written. */
+  /** Nowhere to write it: the tour lacks the selection, or the selection
+   *  has no such field. What was typed is not in the tour. */
+  | { readonly kind: "nowhere" }
+  /** A value that is no number, or a place too far away for one, said in
+   *  words; nothing is written. */
   | { readonly kind: "invalid"; readonly reason: string }
   | {
       readonly kind: "station";
@@ -138,7 +141,10 @@ export type InspectorEdit =
 
 const NOT_A_NUMBER = "Type a number, like 12.5";
 
+const TOO_FAR = "That is too far away, type a smaller number";
+
 const NONE: InspectorEdit = { kind: "none" };
+const NOWHERE: InspectorEdit = { kind: "nowhere" };
 
 /** `deg` as a turn of -180 to 180 degrees. */
 function shortTurn(deg: number): number {
@@ -152,7 +158,7 @@ function turnTo(
   now: number | null,
   typed: number,
 ): InspectorEdit {
-  if (now === null) return NONE;
+  if (now === null) return NOWHERE;
   const deg = shortTurn(typed - now);
   return Math.abs(deg) < SAME ? NONE : { kind: "turn", selection, deg };
 }
@@ -162,7 +168,7 @@ const STORY_TEXT = "block:";
 
 /** A text of a block `station`'s story shows, typed in its inspector:
  *  the block's edit (`editBlockField` writes it as the station's), or
- *  nothing for a block its story does not show or a field it has not. */
+ *  nowhere for a block its story does not show or a field it has not. */
 function storyTextEdit(
   station: TourStation,
   field: string,
@@ -170,14 +176,14 @@ function storyTextEdit(
 ): InspectorEdit {
   const rest = field.slice(STORY_TEXT.length);
   const cut = rest.lastIndexOf(":");
-  if (cut <= 0) return NONE;
+  if (cut <= 0) return NOWHERE;
   const id = rest.slice(0, cut);
   const name = rest.slice(cut + 1);
   const block = tourStationStoryBlocks(station).find((b) => b.id === id);
-  if (block === undefined) return NONE;
+  if (block === undefined) return NOWHERE;
   return storyBlockFields(block).some((f) => f.name === name)
     ? { kind: "block", id, field: name, value }
-    : NONE;
+    : NOWHERE;
 }
 
 /** The field naming a story character's facing: `character-facing:<id>`. */
@@ -185,14 +191,14 @@ const CHARACTER_FACING = "character-facing:";
 
 /** A story character's facing typed in his station's inspector: his
  *  station's edit for him, nothing for the facing he has (a whole turn
- *  round is the same) or for a block that is no character. */
+ *  round is the same), nowhere for a block that is no character. */
 function characterFacingEdit(
   station: TourStation,
   block: string,
   value: string,
 ): InspectorEdit {
   const character = tourStationStoryBlocks(station).find((b) => b.id === block);
-  if (character?.kind !== "character") return NONE;
+  if (character?.kind !== "character") return NOWHERE;
   const typed = typedNumber(value);
   if (typed === null) return { kind: "invalid", reason: NOT_A_NUMBER };
   const now = facingDegOf(character.pose.rotation);
@@ -225,7 +231,7 @@ function stationEdit(
       value,
     );
   }
-  if (!["radius", "east", "north", "heading"].includes(field)) return NONE;
+  if (!["radius", "east", "north", "heading"].includes(field)) return NOWHERE;
   const typed = typedNumber(value);
   if (typed === null) return { kind: "invalid", reason: NOT_A_NUMBER };
   if (field === "radius") {
@@ -243,7 +249,7 @@ function stationEdit(
     return turnTo(selection, now, typed);
   }
   const at = origin === null ? null : eastNorthOf(station.geo, origin);
-  if (at === null || origin === null) return NONE;
+  if (at === null || origin === null) return NOWHERE;
   const next =
     field === "east"
       ? { eastM: typed, northM: at.northM }
@@ -255,7 +261,7 @@ function stationEdit(
     return NONE;
   }
   const place = placeAtEastNorth(next, origin);
-  if (place === null) return NONE;
+  if (place === null) return { kind: "invalid", reason: TOO_FAR };
   return {
     kind: "scene",
     edit: {
@@ -284,9 +290,9 @@ function storyEntryEdit(
   if (field.startsWith(STORY_TEXT) || field.startsWith(CHARACTER_FACING)) {
     return stationEdit(station, field, value, origin);
   }
-  if (field !== `${ENTRY_AFTER}${id}`) return NONE;
+  if (field !== `${ENTRY_AFTER}${id}`) return NOWHERE;
   const block = tourStationStoryBlocks(station).find((b) => b.id === id);
-  if (block === undefined) return NONE;
+  if (block === undefined) return NOWHERE;
   const typed = typedNumber(value);
   if (typed === null) return { kind: "invalid", reason: NOT_A_NUMBER };
   return block.advance.mode === "auto" &&
@@ -344,18 +350,19 @@ function modelFieldEdit(
 const VIEWPOINT_FIELD = "vp-";
 
 /** A picture's or a video's viewpoint field typed: its viewpoint with
- *  it, nothing for one it has not or the value it holds. */
+ *  it, nothing for the value it holds, nowhere for one it has not. */
 function viewpointEdit(
   item: Extract<TourBlock, { kind: "picture" | "video" }>,
   field: string,
   value: string,
 ): InspectorEdit {
   const vp = item.viewpoint;
-  if (vp === undefined) return NONE;
+  if (vp === undefined) return NOWHERE;
   const typed = typedNumber(value);
   if (typed === null) return { kind: "invalid", reason: NOT_A_NUMBER };
   const next = viewpointWithField(vp, field, typed);
-  if (next === null || sameJson(next, vp)) return NONE;
+  if (next === null) return NOWHERE;
+  if (sameJson(next, vp)) return NONE;
   return { kind: "viewpoint", id: item.id, viewpoint: next };
 }
 
@@ -391,7 +398,7 @@ function itemEdit(
   // A heading only where turning it shows (its placement row's `turns`).
   const turned = field === "heading" && entry.place.turns;
   const known = axis !== undefined || turned || sized;
-  if (!known) return NONE;
+  if (!known) return NOWHERE;
   const typed = typedNumber(value);
   if (typed === null) return { kind: "invalid", reason: NOT_A_NUMBER };
   if (sized) {
@@ -412,7 +419,7 @@ function itemEdit(
   if (turned) {
     return turnTo(item.id, headingOfRotation(pose.rotation), typed);
   }
-  if (axis === undefined) return NONE;
+  if (axis === undefined) return NOWHERE;
   if (Math.abs(pose.position[axis] - typed) < SAME) return NONE;
   const position: [number, number, number] = [...pose.position];
   position[axis] = typed;
@@ -436,7 +443,7 @@ function folderEdit(
   const axis = AXIS[field];
   const known = axis !== undefined || field === "heading" || field === "scale";
   const pose = place.inStation;
-  if (!known || pose === null) return NONE;
+  if (!known || pose === null) return NOWHERE;
   const typed = typedNumber(value);
   if (typed === null) return { kind: "invalid", reason: NOT_A_NUMBER };
   if (field === "scale") {
@@ -450,7 +457,7 @@ function folderEdit(
   if (field === "heading") {
     return turnTo(place.selection, headingOfRotation(pose.rotation), typed);
   }
-  if (axis === undefined) return NONE;
+  if (axis === undefined) return NOWHERE;
   if (Math.abs(pose.position[axis] - typed) < SAME) return NONE;
   const position: [number, number, number] = [...pose.position];
   position[axis] = typed;
@@ -470,8 +477,9 @@ function folderEdit(
  * measured from
  * `origin` (the 3D view's; null: a station's place is not typed). Fields:
  * `title`, `description`, `radius`, `east`, `north`, `height`, `heading`,
- * `size`, `scale`. A selection the tour lacks, a code, and a field the
- * selection has not write nothing.
+ * `size`, `scale`. The value the tour has writes nothing (`none`). A
+ * selection the tour lacks, a code, and a field the selection has not have
+ * nowhere to write it (`nowhere`).
  */
 export function inspectorEdit(input: {
   readonly selected: string;
@@ -488,14 +496,14 @@ export function inspectorEdit(input: {
     const id = selected.slice(STATION_PREFIX.length);
     const station = stations.find((s) => s.id === id);
     return station === undefined
-      ? NONE
+      ? NOWHERE
       : stationEdit(station, field, value, input.origin);
   }
   if (selected.startsWith(FOLDER_PREFIX)) {
     const place = placeableOf({ stations }, selected);
     const station = stations.find((s) => s.id === place?.stationId);
     return place === null || station === undefined
-      ? NONE
+      ? NOWHERE
       : folderEdit(place, station, field, value);
   }
   if (selected.startsWith(STORY_PREFIX)) {
@@ -505,14 +513,15 @@ export function inspectorEdit(input: {
     );
     return known && field === "story-title"
       ? { kind: "story-title", id, title: value }
-      : NONE;
+      : NOWHERE;
   }
   const place = tourChildPlace({ stations }, selected);
   const step = place?.story?.children[place.index];
   if (field.startsWith(STEP_FIELD) && step !== undefined) {
-    if (step.kind !== "choice" && step.kind !== "quiz") return NONE;
+    if (step.kind !== "choice" && step.kind !== "quiz") return NOWHERE;
     const edited = stepFieldEdit(step, field, value);
     if (edited === null) return NONE;
+    if (edited === "nowhere") return NOWHERE;
     return "invalid" in edited
       ? { kind: "invalid", reason: edited.invalid }
       : { kind: "story-step", step: edited };
@@ -527,10 +536,10 @@ export function inspectorEdit(input: {
     if (free !== undefined) {
       return blockFields(free).some((f) => f.name === field)
         ? { kind: "block", id: selected, field, value }
-        : NONE;
+        : NOWHERE;
     }
   }
-  return NONE;
+  return NOWHERE;
 }
 
 /** What "Put on the ground" writes: items' heights in one edit, or a

@@ -3,7 +3,12 @@
  * table; contains no scoring logic itself.
  */
 
-export type { RuleTable, RuleKey, SkippedRule } from "./rule-table.js";
+export type {
+  RefusedCell,
+  RuleTable,
+  RuleKey,
+  SkippedRule,
+} from "./rule-table.js";
 export {
   parseRuleTable,
   ruleValue,

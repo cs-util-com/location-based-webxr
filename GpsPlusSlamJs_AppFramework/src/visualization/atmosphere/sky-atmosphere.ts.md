@@ -202,6 +202,13 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   the horizon repeats the sky just above the TRUE horizon, not just above
   level (`SKY_TRUE_HORIZON_FRAGMENT_GLSL`), for an observer km up. The bake
   never changes.
+- `SkyAtmosphereOptions.environment` (on by default): `false` bakes no
+  environment and leaves `scene.environment` and `environmentIntensity` to
+  the caller. For a sky in a scene of its own whose materials take no light
+  from it (the globe's ground sky): each rebuild is then one PMREM filter
+  cheaper, a staged pass ends with its `'read'`, and a change that only the
+  bake follows (cloud cover, sky balance) leaves nothing to do. The visible
+  sky, the horizon and the exposure are the same.
 - Options are validated BEFORE a device is built or kept: visibility,
   `observerAltitudeKm` in [0, 100), `sunIntensity` positive; a throw
   disposes a caller-supplied device.
@@ -279,4 +286,5 @@ context restore and the redraw request, sky mesh flags, disposal; the observer's
 only, the rescale, free when unchanged, refusals); the staged rebuild (one
 stage per step, the same exposure as immediate, the reused target, a change
 in flight, the medium, a device without the optional calls, a failed read,
-context restore, dispose, the immediate default untouched).
+context restore, dispose, the immediate default untouched); `environment:
+false` (no bake and the scene untouched in both modes, the same exposure).

@@ -17,6 +17,7 @@
  * @see framed.ts.md
  */
 
+import { insertAfterAnchor } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import {
   BoxGeometry,
   ExtrudeGeometry,
@@ -89,7 +90,8 @@ const DEVELOP_GLSL = `
 
 /** The print's material: the picture as painted, with the develop wired
  *  into three's basic shader through `develop` (one uniform object, so a
- *  write needs no recompile). */
+ *  write needs no recompile). A chunk that three.js renames throws at the
+ *  first compile. */
 function developingPrint(
   picture: Texture,
   develop: { value: number },
@@ -97,15 +99,18 @@ function developingPrint(
   const material = new MeshBasicMaterial({ map: picture, toneMapped: false });
   material.onBeforeCompile = (shader) => {
     shader.uniforms["uDevelop"] = develop;
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
+    const where = "framed print: the fragment shader";
+    shader.fragmentShader = insertAfterAnchor(
+      insertAfterAnchor(
+        shader.fragmentShader,
         "#include <common>",
-        "#include <common>\nuniform float uDevelop;",
-      )
-      .replace(
-        "#include <map_fragment>",
-        `#include <map_fragment>${DEVELOP_GLSL}`,
-      );
+        "\nuniform float uDevelop;",
+        where,
+      ),
+      "#include <map_fragment>",
+      DEVELOP_GLSL,
+      where,
+    );
   };
   material.customProgramCacheKey = () => "picture-framed-develop";
   return material;

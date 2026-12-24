@@ -41,7 +41,7 @@ the ring** and **Delete**. A pure model half and a DOM half.
 - `ObjectRowModel.compact` - in AR: the row is drawn as ONE line of text
   (title and distance - `detail` holds only the distance in AR) over ONE
   line of buttons with short labels: Edit, Move, Delete, Close (accessible
-  names "Edit text", "Move to the reticle", "Delete", "Close this object's
+  names "Edit text", "Move to the ring", "Delete", "Close this object's
   actions"; test ids
   `object-edit`, `object-move`, `object-delete`, `object-close` - "Close",
   not "Done": the AR button's Done leaves AR, polish round M3).

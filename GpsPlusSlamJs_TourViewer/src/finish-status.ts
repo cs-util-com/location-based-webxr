@@ -17,6 +17,17 @@ export function finishRunning(state: TourDocumentState): boolean {
   return state.save.by !== null;
 }
 
+/** Said to an edit or an undo asked for while a Finish rebuilds the zip. */
+export const FINISH_RUNS_WAIT =
+  "Wait until the zip is rebuilt, then try again.";
+
+/** Why no edit may be written now, in words, or null when one may: a
+ *  running Finish has read the document, so a change now would be in
+ *  neither the zip nor what is left to save. */
+export function refusedByFinish(state: TourDocumentState): string | null {
+  return finishRunning(state) ? FINISH_RUNS_WAIT : null;
+}
+
 /** The last Finish failed, and its failure still stands. */
 export function finishFailed(state: TourDocumentState): boolean {
   return state.save.error !== null;

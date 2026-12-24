@@ -34,7 +34,12 @@ describe("the draft question in the store", () => {
   it("offers what the read found, in its words", () => {
     const s = run(a.readStarted(), a.found({ generation: 1, text: "Back?" }));
     expect(s.status).toBe("offered");
-    expect(view(s)).toEqual({ text: "Back?", waits: false, deleting: false });
+    expect(view(s)).toEqual({
+      text: "Back?",
+      waits: false,
+      deleting: false,
+      failed: null,
+    });
     expect(selectDraftUndecided({ tourDraft: s })).toBe(true);
   });
 
@@ -122,6 +127,7 @@ describe("the draft question in the store", () => {
       text: "Back?",
       waits: true,
       deleting: false,
+      failed: null,
     });
   });
 
@@ -143,13 +149,69 @@ describe("the draft question in the store", () => {
       text: "Back?",
       waits: false,
       deleting: false,
+      failed: "delete",
     });
+    // The failure is the last try's: gone once another runs, or the
+    // question is put off.
+    for (const next of [
+      a.deleteStarted({ generation: 1 }),
+      a.declined({ generation: 1 }),
+      a.restored({ generation: 1 }),
+      a.readStarted(),
+    ]) {
+      expect(tourDraftReducer(failed, next).failed, next.type).toBeNull();
+    }
     const landed = tourDraftReducer(
       running,
       a.deleteEnded({ generation: 1, landed: true }),
     );
     expect(landed.status).toBe("none");
     expect(landed.text).toBeNull();
+  });
+
+  // Why: after a Restore that broke off a part of the draft may stand in
+  // the tour. The offer stays, saying so, and no answer may move it on: only
+  // the next read, which follows the reload, or a close ends it.
+  it("a failed Restore ends the answers: the offer stays, and only a read or a close moves it", () => {
+    const offered = run(
+      a.readStarted(),
+      a.found({ generation: 1, text: "Back?" }),
+    );
+    const failed = tourDraftReducer(
+      offered,
+      a.restoreFailed({ generation: 1 }),
+    );
+    expect(failed.status).toBe("broken");
+    expect(view(failed)).toMatchObject({ text: "Back?", failed: "restore" });
+    for (const answer of [
+      a.restored({ generation: 1 }),
+      a.declined({ generation: 1 }),
+      a.reshown({ generation: 1 }),
+      a.deleteStarted({ generation: 1 }),
+      a.deleteEnded({ generation: 1, landed: true }),
+      a.found({ generation: 1, text: "Other" }),
+    ]) {
+      expect(tourDraftReducer(failed, answer), answer.type).toEqual(failed);
+    }
+    for (const end of [a.readStarted(), tourDocumentActions.closed()]) {
+      expect(view(tourDraftReducer(failed, end)), end.type).toBeNull();
+    }
+    expect(
+      tourDraftReducer(offered, a.restoreFailed({ generation: 2 })),
+    ).toEqual(offered);
+    const running = tourDraftReducer(
+      offered,
+      a.deleteStarted({ generation: 1 }),
+    );
+    for (const closed of [
+      running,
+      tourDraftReducer(offered, a.declined({ generation: 1 })),
+      tourDraftReducer(offered, a.restored({ generation: 1 })),
+    ]) {
+      expect(
+        tourDraftReducer(closed, a.restoreFailed({ generation: 1 })),
+      ).toEqual(closed);
+    }
   });
 
   it("refuses a malformed count", () => {

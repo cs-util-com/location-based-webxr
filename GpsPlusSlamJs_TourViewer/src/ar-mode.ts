@@ -187,6 +187,10 @@ export interface ArEnableHooks {
   /** Every throttled camera frame: top-left RGBA plus its capture pose/time. */
   onFrame(frame: CapturedCameraFrame): void;
   onSessionEnd(): void;
+  /** The session's first frame that could not be drawn. The session goes on
+   *  and the framework tries again and logs the error, so this is a message
+   *  for the user, not an end. */
+  onRenderError(): void;
   onGpsPosition(position: GpsPosition): void;
   onOrientation(orientation: RawDeviceOrientation): void;
   /** Present for an entry that wants depth - a creator's by default (the
@@ -234,6 +238,9 @@ export function buildArEnableConfig(hooks: ArEnableHooks): EnableGpsArConfig {
     },
     onSessionEnd: () => {
       hooks.onSessionEnd();
+    },
+    onRenderError: () => {
+      hooks.onRenderError();
     },
     // Presence creates the framework's depth sampler at initAR; sampling
     // itself starts with `startDepthCapture` once the session runs.

@@ -8,6 +8,7 @@
  * @see ground-base.ts.md
  */
 import * as THREE from "three";
+import { insertAfterAnchor } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import type { GroundCut } from "gps-plus-slam-globe/view";
 import type { EnuFrame } from "osm-h3";
@@ -221,7 +222,8 @@ function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
 
 /**
  * Patches the ground's materials for good; call it before the first land-use
- * tint is applied, since the tint's removal restores the hook it found.
+ * tint is applied, since the tint's removal restores the hook it found. A
+ * chunk that three.js renames throws when the material compiles.
  */
 export function createGroundBase(options: GroundBaseOptions): GroundBase {
   const { lit, ramp, ground, scene, neutral } = options;
@@ -255,21 +257,30 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = shader.vertexShader
-        .replace(
+      const vertex = `ground base (${name}): the vertex shader`;
+      shader.vertexShader = insertAfterAnchor(
+        insertAfterAnchor(
+          shader.vertexShader,
           "#include <common>",
-          "#include <common>\nvarying vec2 vGroundBaseXZ;",
-        )
-        .replace(
-          "#include <begin_vertex>",
-          "#include <begin_vertex>\nvGroundBaseXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>${DECLARATIONS}`)
-        .replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>${code}`,
-        );
+          "\nvarying vec2 vGroundBaseXZ;",
+          vertex,
+        ),
+        "#include <begin_vertex>",
+        "\nvGroundBaseXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
+        vertex,
+      );
+      const fragment = `ground base (${name}): the fragment shader`;
+      shader.fragmentShader = insertAfterAnchor(
+        insertAfterAnchor(
+          shader.fragmentShader,
+          "#include <common>",
+          DECLARATIONS,
+          fragment,
+        ),
+        "#include <color_fragment>",
+        code,
+        fragment,
+      );
     };
     // eslint-disable-next-line @typescript-eslint/unbound-method -- as above.
     const previousKey = material.customProgramCacheKey;

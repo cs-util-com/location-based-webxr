@@ -11,7 +11,7 @@
  */
 
 import type { OsmBlobStore } from "../source/osm-blob-store.js";
-import type { RuleTable } from "./rule-table.js";
+import type { RefusedCell, RuleTable } from "./rule-table.js";
 import { parseRuleTable } from "./rule-table.js";
 import {
   DEFAULT_RULE_TABLE_CSV,
@@ -60,6 +60,11 @@ export const DEFAULT_TTL_MS = 100 * 60 * 1000;
  * mock.
  */
 export const DEFAULT_FETCH_TIMEOUT_MS = 8_000;
+
+/** So many unreadable cells are named in a warning; the table has them all. */
+const MAX_NAMED_CELLS = 5;
+/** A cell can hold a whole note, of which the start is enough to find it. */
+const MAX_NAMED_TEXT = 40;
 
 const CACHE_KEY = "rules/v1/table.csv";
 
@@ -132,13 +137,40 @@ export function snapshotRuleTable(now = 0): RuleTable {
  * **Never throws.** A rule table that fails to load must degrade, because the
  * alternative is an app with no affordance data at all — and the snapshot is
  * always there. Every degradation is reported through `onWarn` and named in
- * `degradedBecause`, so "why are my scores the old ones?" is answerable.
+ * `degradedBecause`, so "why are my scores the old ones?" is answerable. Cells
+ * of the chosen table that hold no readable number are named there as well.
  */
 export async function loadRuleTable(
   options: RuleTableLoaderOptions = {},
 ): Promise<LoadedRuleTable> {
-  const now = options.now ?? Date.now;
   const warn = options.onWarn ?? defaultWarn;
+  const loaded = await loadBestTable(options, warn);
+  warnOfRefusedCells(loaded.table.refusedCells, warn);
+  return loaded;
+}
+
+function warnOfRefusedCells(
+  cells: readonly RefusedCell[],
+  warn: (message: string) => void,
+): void {
+  if (cells.length === 0) return;
+  const named = cells
+    .slice(0, MAX_NAMED_CELLS)
+    .map(
+      ({ row, column, text }) =>
+        `${row}/${column} ${JSON.stringify(text.slice(0, MAX_NAMED_TEXT))}`,
+    );
+  const more = cells.length > named.length ? ", ..." : "";
+  warn(
+    `Rule table: could not read ${cells.length} cell(s), taken as blank: ${named.join(", ")}${more}`,
+  );
+}
+
+async function loadBestTable(
+  options: RuleTableLoaderOptions,
+  warn: (message: string) => void,
+): Promise<LoadedRuleTable> {
+  const now = options.now ?? Date.now;
   const snapshot = snapshotRuleTable(now());
 
   const cached = await readCache(options, now, warn);

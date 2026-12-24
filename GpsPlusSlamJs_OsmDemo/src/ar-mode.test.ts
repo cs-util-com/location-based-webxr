@@ -1237,6 +1237,20 @@ describe("leaving AR", () => {
     expect(scene.fog).toBeNull();
   });
 
+  it("passes on that the city cannot be drawn, and leaves the session running", async () => {
+    // Why this matters: the framework keeps a session alive when a render
+    // throws, so without this the user stands in front of a bare camera
+    // picture with nothing that says the city is missing.
+    const onRenderError = vi.fn();
+    await startArMode({ ...deps(), onRenderError });
+    const callbacks = initAR.mock.calls[0]?.[3] as {
+      onRenderError?: (error: unknown) => void;
+    };
+    callbacks.onRenderError?.(new Error("no chunk"));
+    expect(onRenderError).toHaveBeenCalledTimes(1);
+    expect(endARSession).not.toHaveBeenCalled();
+  });
+
   it("stops the alignment subscription and ends the session", async () => {
     const mode = await startArMode(deps());
 

@@ -13,6 +13,8 @@ import {
   finishProgressLine,
   finishRunning,
   finishWaitsForMeasurement,
+  FINISH_RUNS_WAIT,
+  refusedByFinish,
 } from "./finish-status.js";
 import { FINISH_LABELS } from "./qr-author-mode.js";
 import { tourOf } from "./test-support/tour-of.js";
@@ -52,6 +54,18 @@ describe("finish status selectors", () => {
       }),
     );
     expect(finishProgressLine(state)).toBe(FINISH_LABELS.rebuilding(3, 7));
+  });
+
+  // Why: every edit asks here before it writes. Said while nothing runs it
+  // would lock the page; not said while the zip is rebuilt, the change would
+  // be in neither the zip nor the draft.
+  it("refuse an edit in words exactly while a Finish runs", () => {
+    let state = open();
+    expect(refusedByFinish(state)).toBeNull();
+    state = reduce(state, act.saveClaimed({ by: "explicit" }));
+    expect(refusedByFinish(state)).toBe(FINISH_RUNS_WAIT);
+    state = reduce(state, act.saveReleased({ error: "disk full" }));
+    expect(refusedByFinish(state)).toBeNull();
   });
 
   it("label a failure until the next Finish claims the slot", () => {

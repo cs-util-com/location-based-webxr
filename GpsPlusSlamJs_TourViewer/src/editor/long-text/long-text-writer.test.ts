@@ -436,13 +436,46 @@ describe("the length cap", () => {
     expect(saveText()).toBe("Saved");
   });
 
-  it("drops a kept refused text once the tour's own text changed (an undo, another tour)", () => {
+  it("drops a kept refused text once the tour's own text changed (an undo)", () => {
     writeBody.mockReturnValue("refused");
     type("x".repeat(32_001));
     writer.update(model({ blockId: "other", body: "Other." }));
     writer.update(model({ body: "Changed meanwhile." }));
     expect(writer.area.value).toBe("Changed meanwhile.");
     expect(saveText()).toBe("Saved");
+  });
+});
+
+describe("another tour with the same text", () => {
+  const refused = "New words the first tour refused.";
+  it("shows no text kept for the tour before it", () => {
+    // Why this test matters: another version of a tour has the same ids
+    // and often the same text. The text refused in the first one stood in
+    // the second one's writer, and leaving it wrote it there.
+    writer.update(model({ tour: 1 }));
+    writeBody.mockReturnValue("refused");
+    type(refused);
+    vi.advanceTimersByTime(WRITER_SAVE_MS);
+    expect(saveText()).toBe("Not saved");
+    writer.update(null);
+    writeBody.mockClear();
+    writer.update(model({ tour: 2 }));
+    expect(writer.area.value).toBe(BODY);
+    expect(saveText()).toBe("Saved");
+    writer.flush();
+    expect(writeBody).not.toHaveBeenCalled();
+  });
+
+  it("is never written the typing of the tour before it", () => {
+    // Why this test matters: the block's id says "the same text", the tour
+    // says it is not. Typing under way belongs to the tour that closed.
+    writer.update(model({ tour: 1 }));
+    type("Half a sentence");
+    writeBody.mockClear();
+    writer.update(model({ tour: 2 }));
+    vi.advanceTimersByTime(WRITER_SAVE_MS * 2);
+    expect(writer.area.value).toBe(BODY);
+    expect(writeBody).not.toHaveBeenCalled();
   });
 });
 

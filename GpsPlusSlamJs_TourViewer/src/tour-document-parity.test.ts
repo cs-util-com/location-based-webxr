@@ -29,7 +29,12 @@
  * the row compares what the document makes of it from there on.
  */
 import { editorStore } from "./test-support/editor-store.js";
-import type { TourBlock } from "gps-plus-slam-app-framework/ar/tour-blocks";
+import {
+  TOUR_FREE_BLOCK_VIEWS,
+  type TourBlock,
+  type TourBlockKind,
+} from "gps-plus-slam-app-framework/ar/tour-blocks";
+import fc from "fast-check";
 import { isDeepStrictEqual } from "node:util";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -42,7 +47,31 @@ import {
   packFilesAsZip,
   type DraftFileStore,
 } from "gps-plus-slam-app-framework/storage";
-import { openTourFile, tourFileKeyOfFile } from "./tour-session.js";
+import {
+  DRAFT_ANSWER_FIRST,
+  DRAFT_DECIDE_BEFORE_EDIT,
+} from "./draft-edit-gate.js";
+import type { ModelEdit } from "./editor/model-edits.js";
+import { KIND_EDIT, type FieldSpec } from "./kinds/edit-kinds.js";
+import { blockPlacement } from "./placement/placement-rows.js";
+import {
+  capOf,
+  inspectorFile,
+  inspectorPages,
+  MODEL_EDITS,
+  STATION_EDITS,
+  STORY_KINDS,
+  textsAt,
+  valuesOf,
+  type InspectorEdit,
+} from "./test-support/inspector-edits.js";
+import { STORY_STATION } from "./test-support/inspector-tour.js";
+import type { TourDocumentState } from "./tour-document.js";
+import {
+  openTourFile,
+  tourFileKeyOfFile,
+  type TourSession,
+} from "./tour-session.js";
 import { memoryDraftStores } from "./test-support/memory-draft-stores.js";
 import {
   desktopPage,
@@ -945,5 +974,361 @@ describe("a draft of a file-opened tour across saves", () => {
     expect(next.objects().find((o) => o.id === "a")).toMatchObject({
       caption: "After the second download",
     });
+  }, 60_000);
+});
+
+describe("the parity contract: the AR page's edits are the desktop inspector's", () => {
+  // Why this test matters: a creator edits the same item standing in front
+  // of it and at the desk. The two pages write through different code (the
+  // AR page's commands, the editor's session), and a rule only one of them
+  // keeps shows as a text the desktop refuses and the phone wrote, or as an
+  // undo that names the step differently. So each edit is made on both, and
+  // both must leave the same `tourDocument` slice, its history included,
+  // and say no in the same words.
+  //
+  // Not compared: where a story's entry stands and a story character's
+  // facing. AR refuses both, since a pose there is written by the visit's
+  // alignment alone (`ar-edit-commands.test.ts`).
+  let file: TourSession;
+  beforeAll(async () => {
+    file = await inspectorFile();
+  });
+
+  /** Both pages, each edit made on both and compared; returns what came
+   *  of each. */
+  function pair() {
+    const { ar, desktop } = inspectorPages(file);
+    const outcomes: { edit: InspectorEdit; kind: string }[] = [];
+    /** The slices with the newest step of the history, not all of it. */
+    const newest = (state: TourDocumentState) => ({
+      ...state,
+      past: [state.past.length, state.past.at(-1)],
+    });
+    return {
+      make(edit: InspectorEdit): void {
+        const said = ar.make(edit);
+        const label = JSON.stringify(edit).slice(0, 200);
+        expect(said, label).toEqual(desktop.make(edit));
+        expect(newest(ar.document()), label).toEqual(
+          newest(desktop.document()),
+        );
+        outcomes.push({ edit, kind: said.kind });
+      },
+      /** The whole slices, every step of the history too. */
+      same(): void {
+        expect(ar.document()).toEqual(desktop.document());
+      },
+      /** Which outcomes an edit `which` picks had: a sweep that never wrote
+       *  or never refused would agree about nothing. */
+      seen: (which: (edit: InspectorEdit) => boolean = () => true) =>
+        [
+          ...new Set(outcomes.filter((o) => which(o.edit)).map((o) => o.kind)),
+        ].sort(),
+    };
+  }
+  const ALL_OUTCOMES = ["refused", "unchanged", "written"];
+  const KINDS = Object.keys(TOUR_FREE_BLOCK_VIEWS) as TourBlockKind[];
+
+  for (const kind of KINDS) {
+    it(`${kind}: every field in every view, with values it takes, at its cap and beyond`, () => {
+      const id = `free-${kind}`;
+      const specs: readonly FieldSpec[] = KIND_EDIT[kind].fields;
+      const written = new Set<string>();
+      for (const view of TOUR_FREE_BLOCK_VIEWS[kind]) {
+        const pages = pair();
+        pages.make(
+          kind === "model"
+            ? { command: "model", id, edit: { kind: "view", view } }
+            : { command: "view", id, view },
+        );
+        for (const spec of specs) {
+          // A field that waits for another's value gets it first.
+          if (spec.when !== undefined) {
+            const { field, value } = spec.when;
+            pages.make({ command: "block", id, field, value });
+          }
+          for (const value of valuesOf(kind, spec)) {
+            pages.make({ command: "block", id, field: spec.name, value });
+          }
+          const seen = pages.seen(
+            (e) => e.command === "block" && e.field === spec.name,
+          );
+          if (seen.includes("written")) written.add(spec.name);
+        }
+        // A free pin's caption is asked for by either name; no other kind
+        // has that head, and none a field it does not know.
+        for (const value of textsAt(capOf("shortText", "caption"))) {
+          pages.make({ command: "text", id, text: value });
+          if (kind === "shortText") {
+            pages.make({ command: "block", id, field: "caption", value });
+          }
+        }
+        pages.make({ command: "block", id, field: "unknown", value: "x" });
+        pages.same();
+      }
+      expect([...written].sort()).toEqual(specs.map((s) => s.name).sort());
+    }, 60_000);
+
+    it(`${kind}: every view, its tag, and its size within and beyond its bounds`, () => {
+      const id = `free-${kind}`;
+      const pages = pair();
+      const sizes: number[] = [];
+      for (const view of [...TOUR_FREE_BLOCK_VIEWS[kind], "nowhere"]) {
+        pages.make({ command: "view", id, view });
+        pages.make({ command: "model", id, edit: { kind: "view", view } });
+        const extent = blockPlacement(kind, view)?.extent;
+        const { min, max } = extent ?? { min: 1, max: 1 };
+        for (const value of [min, max, min / 2, max * 2, Number.NaN]) {
+          pages.make({ command: "scene", id, value });
+          if (extent !== undefined) sizes.push(value);
+        }
+      }
+      for (const shown of [false, false, true]) {
+        pages.make({ command: "pictureTag", id, shown });
+      }
+      pages.same();
+      expect(pages.seen((e) => e.command === "scene")).toEqual(
+        expect.arrayContaining(
+          sizes.length > 0 ? ["refused", "written"] : ["refused"],
+        ),
+      );
+      expect(pages.seen((e) => e.command === "pictureTag")).toEqual(
+        kind === "picture" ? ["unchanged", "written"] : ["refused"],
+      );
+    });
+  }
+
+  it("a model's notes, sections, view and clip", () => {
+    const pages = pair();
+    for (const edit of MODEL_EDITS) {
+      pages.make({ command: "model", id: "free-model", edit });
+    }
+    // The last note goes in the view that shows notes, and one comes again
+    // in the placed view: neither switches a view the creator chose.
+    for (const edit of [
+      { kind: "note-delete", index: 0 },
+      { kind: "note-delete", index: 0 },
+      { kind: "view", view: "placed" },
+      { kind: "note-add", at: { position: [0, 1, 0], normal: [0, 1, 0] } },
+    ] satisfies ModelEdit[]) {
+      pages.make({ command: "model", id: "free-model", edit });
+    }
+    pages.same();
+    for (const kind of new Set(MODEL_EDITS.map((e) => e.kind))) {
+      expect(
+        pages.seen((e) => e.command === "model" && e.edit.kind === kind),
+        kind,
+      ).toEqual(expect.arrayContaining(["refused", "written"]));
+    }
+  });
+
+  it("every text of a story's blocks, and the station's own fields", () => {
+    const pages = pair();
+    for (const kind of STORY_KINDS) {
+      const specs: readonly FieldSpec[] = KIND_EDIT[kind].fields;
+      for (const spec of specs) {
+        for (const value of valuesOf(kind, spec)) {
+          pages.make({
+            command: "block",
+            id: `story-${kind}`,
+            field: spec.name,
+            value,
+          });
+        }
+      }
+      const id = `story-${kind}`;
+      expect(
+        pages.seen((e) => e.command === "block" && e.id === id),
+        kind,
+      ).toEqual(expect.arrayContaining(["written"]));
+      pages.make({ command: "text", id, text: "Hello" });
+      // The free item's own edits: a story's entry takes none of them.
+      const view = TOUR_FREE_BLOCK_VIEWS[kind][0];
+      pages.make({ command: "view", id, view });
+      pages.make({ command: "pictureTag", id, shown: false });
+      pages.make({ command: "scene", id, value: 2 });
+      for (const edit of MODEL_EDITS) {
+        pages.make({ command: "model", id, edit });
+      }
+    }
+    // A kind the story lacks would agree about nothing.
+    expect([...STORY_KINDS].sort()).toEqual([...KINDS].sort());
+    for (const value of textsAt(capOf("shortText", "caption"))) {
+      const id = "story-shortText";
+      pages.make({ command: "block", id, field: "caption", value });
+    }
+    expect(pages.seen((e) => e.command === "block")).toEqual(ALL_OUTCOMES);
+    for (const edit of STATION_EDITS) {
+      pages.make({ command: "station", id: STORY_STATION, edit });
+    }
+    pages.same();
+    expect(pages.seen((e) => e.command === "station")).toEqual(ALL_OUTCOMES);
+    for (const field of new Set(STATION_EDITS.flatMap(Object.keys))) {
+      expect(
+        pages.seen((e) => e.command === "station" && field in e.edit),
+        field,
+      ).toEqual(expect.arrayContaining(["refused", "written"]));
+    }
+  }, 60_000);
+
+  it("while the draft question is open both pages refuse an edit, and take it once answered", () => {
+    // Why: an edit made over an undecided draft is built on a tour that
+    // Restore replaces. Each page says what to do first: the desktop shows
+    // the question, in AR it is out of sight and AR has to be left for it.
+    // Once answered the pages are the same again.
+    const edits: readonly InspectorEdit[] = [
+      { command: "text", id: "free-shortText", text: "North gate" },
+      { command: "block", id: "free-longText", field: "title", value: "New" },
+      { command: "block", id: "story-picture", field: "caption", value: "New" },
+      { command: "view", id: "free-longText", view: "lectern" },
+      { command: "pictureTag", id: "free-picture", shown: false },
+      {
+        command: "model",
+        id: "free-model",
+        edit: { kind: "view", view: "toy" },
+      },
+      { command: "scene", id: "free-model", value: 3 },
+      { command: "station", id: STORY_STATION, edit: { title: "Harbour" } },
+    ];
+    for (const edit of edits) {
+      const { ar, desktop } = inspectorPages(file);
+      const opened = ar.document();
+      expect(desktop.document()).toEqual(opened);
+      ar.ask();
+      desktop.ask();
+      const label = JSON.stringify(edit);
+      expect(ar.make(edit), label).toEqual({
+        kind: "refused",
+        reason: DRAFT_DECIDE_BEFORE_EDIT,
+      });
+      expect(desktop.make(edit), label).toEqual({
+        kind: "refused",
+        reason: DRAFT_ANSWER_FIRST,
+      });
+      expect(ar.document(), label).toEqual(opened);
+      expect(desktop.document(), label).toEqual(opened);
+      ar.answer();
+      desktop.answer();
+      expect(ar.document(), label).toEqual(opened);
+      expect(desktop.document(), label).toEqual(opened);
+      expect(ar.make(edit), label).toEqual({ kind: "written" });
+      expect(desktop.make(edit), label).toEqual({ kind: "written" });
+      expect(desktop.document(), label).not.toEqual(opened);
+      expect(ar.document(), label).toEqual(desktop.document());
+    }
+  });
+
+  it("any order of edits, on any item, one the tour lacks among them", () => {
+    // Why beside the sweeps: an edit reads what the one before it left (a
+    // view that has other fields, a title gone, a viewpoint already there).
+    // Seeded, so a red run names the same sequence again.
+    const id = fc.constantFrom(
+      ...KINDS.map((kind) => `free-${kind}`),
+      ...STORY_KINDS.map((kind) => `story-${kind}`),
+      "choice",
+      "gone",
+    );
+    const text = fc.oneof(
+      fc.string({ unit: "grapheme", maxLength: 100 }),
+      fc.string({ unit: "binary", maxLength: 100 }),
+      fc.nat(200).map((n) => "e\u0301".repeat(n)),
+      fc.constantFrom(...textsAt(80), ...textsAt(200)),
+      fc.double({ min: -1, max: 200 }).map(String),
+    );
+    /** A field of `kind`, the pin's caption among them. */
+    const fieldsOf = (kind: TourBlockKind): string[] => [
+      "caption",
+      ...(KIND_EDIT[kind].fields as readonly FieldSpec[]).map((f) => f.name),
+    ];
+    const field = fc.constantFrom(...new Set(KINDS.flatMap(fieldsOf)));
+    /** An item and a field of its own. */
+    const ownField = fc.constantFrom(
+      ...KINDS.flatMap((kind) =>
+        fieldsOf(kind).map((name) => ({ id: `free-${kind}`, field: name })),
+      ),
+      ...STORY_KINDS.flatMap((kind) =>
+        fieldsOf(kind).map((name) => ({ id: `story-${kind}`, field: name })),
+      ),
+    );
+    /** An item and a view of its own. */
+    const ownView = fc.constantFrom(
+      ...KINDS.flatMap((kind) =>
+        TOUR_FREE_BLOCK_VIEWS[kind].map((view) => ({
+          id: `free-${kind}`,
+          view,
+        })),
+      ),
+    );
+    const view = ownView.map((own) => own.view);
+    /** The item an edit is meant for, or now and then any. */
+    const mostly = (own: string) =>
+      fc.oneof({ weight: 3, arbitrary: fc.constant(own) }, id);
+    const edit: fc.Arbitrary<InspectorEdit> = fc.oneof(
+      fc.record({
+        command: fc.constant("text" as const),
+        id: mostly("free-shortText"),
+        text,
+      }),
+      fc.record({
+        command: fc.constant("block" as const),
+        id,
+        field,
+        value: text,
+      }),
+      fc
+        .record({ at: ownField, value: text })
+        .map(({ at, value }) => ({ command: "block" as const, ...at, value })),
+      fc.record({ command: fc.constant("view" as const), id, view }),
+      ownView.map((own) => ({ command: "view" as const, ...own })),
+      fc.record({
+        command: fc.constant("pictureTag" as const),
+        id: mostly("free-picture"),
+        shown: fc.boolean(),
+      }),
+      fc.record({
+        command: fc.constant("scene" as const),
+        id,
+        value: fc.oneof(
+          fc.double({ min: 0.5, max: 10, noNaN: true }),
+          fc.double({ min: -1, max: 1000 }),
+        ),
+      }),
+      fc.record({
+        command: fc.constant("model" as const),
+        id: mostly("free-model"),
+        edit: fc.oneof(
+          fc.constantFrom(...MODEL_EDITS),
+          fc.record({
+            kind: fc.constant("note-text" as const),
+            index: fc.integer({ min: -1, max: 3 }),
+            field: fc.constantFrom("title" as const, "text" as const),
+            value: text,
+          }),
+        ),
+      }),
+      fc.record({
+        command: fc.constant("station" as const),
+        id: fc.constantFrom(STORY_STATION, stationIdOf("free-model"), "gone"),
+        edit: fc.oneof(
+          fc.constantFrom(...STATION_EDITS),
+          fc.record({ title: text, description: text }),
+          fc.record({ foundRadiusM: fc.double({ min: 0, max: 400 }) }),
+        ),
+      }),
+    );
+    let written = 0; // sequences that wrote
+    fc.assert(
+      fc.property(
+        fc.array(edit, { minLength: 1, maxLength: 12, size: "max" }),
+        (edits) => {
+          const pages = pair();
+          for (const one of edits) pages.make(one);
+          pages.same();
+          written += pages.seen().includes("written") ? 1 : 0;
+        },
+      ),
+      { numRuns: 150, seed: 20261222 },
+    );
+    expect(written).toBeGreaterThan(100);
   }, 60_000);
 });

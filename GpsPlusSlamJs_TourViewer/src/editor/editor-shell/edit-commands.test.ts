@@ -17,7 +17,7 @@ import {
   initialEditorViewState,
   type EditorViewState,
 } from "../editor-view.js";
-import { EDIT_STILL_RUNNING } from "../held-edit-flow.js";
+import { EDIT_STILL_RUNNING } from "../reading-edit-flow.js";
 import {
   editCommandStates,
   NOTHING_TO_DELETE,

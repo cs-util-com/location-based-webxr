@@ -290,6 +290,7 @@ vi.mock('./storage/folder-manager', () => ({
 // Import after all mocks are set up
 import { handleEnterARForTesting, resetMainState } from './main';
 import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
+import { showError } from './ui/hud';
 
 /** The tracking group main.ts passed to the mocked initAR (setter fold). */
 function getTrackingCallbacks() {
@@ -400,6 +401,29 @@ describe('relocalization feed wiring', () => {
     // Enter AR went on to wire the tracking hooks, and they still work.
     const tracking = getTrackingCallbacks();
     expect(() => tracking.onLost!()).not.toThrow();
+  });
+});
+
+describe('a render error in AR', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    setupDom();
+  });
+
+  // Why this test matters: the framework keeps the session and a recording
+  // running when a render throws, so all the user sees is a camera picture
+  // without its markers. They must hear why, and that a running recording goes
+  // on. The line also shows with no recording running, so it must not sound
+  // as if one were.
+  it('is told to the user on the status line', async () => {
+    await handleEnterARForTesting();
+    const callbacks = vi.mocked(initAR).mock.calls[0]?.[3];
+    expect(showError).not.toHaveBeenCalled();
+    callbacks!.onRenderError?.(new Error('no chunk'));
+    expect(showError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('A running recording goes on')
+    );
   });
 });
 
