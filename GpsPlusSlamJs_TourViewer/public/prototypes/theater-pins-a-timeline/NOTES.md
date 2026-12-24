@@ -19,16 +19,16 @@ The recording never changes. A pin holds the difference to it: shift, turn, size
 - Two pins on one height, and the recording walks in between: the correction grows with the walked way.
 - Another height, or the recording stands: the first correction holds, then the figure jumps and lands at the second pin's moment.
 
-| Constant | Value | Meaning |
-| --- | --- | --- |
-| `JUMP_RISE_M` | 0.1 m | more difference in height than this is a jump |
-| `JUMP_S`, `JUMP_REACH_M` | 0.6 s, 0.8 m | one jump; longer ways take several |
-| `JUMP_ARC`, `JUMP_ARC_MAX_M` | 0.35, 0.18 m | how high a jump rises above its higher end |
-| `STILL_MPS` | 0.09 m/s | slower is a hand's sway, not a walk |
-| `WALK_MIN_M`, `WALK_CARRIES` | 0.2 m, 3 | "moves in between": at least this far, and at least a third of the change |
-| `LOOK_S` | 0.4 s | turning to whom it looks at, done at the pin |
-| `SLOW_TURN_S` | 2 s | the slow part of the recorded turn, which a look replaces |
-| `PIN_NEAR_S` | 0.3 s | a stop this near to a pin means the pin |
+The constants:
+
+- `JUMP_RISE_M`: 0.1 m; more difference in height than this is a jump
+- `JUMP_S`, `JUMP_REACH_M`: 0.6 s, 0.8 m; one jump; longer ways take several
+- `JUMP_ARC`, `JUMP_ARC_MAX_M`: 0.35, 0.18 m; how high a jump rises above its higher end
+- `STILL_MPS`: 0.09 m/s; slower is a hand's sway, not a walk
+- `WALK_MIN_M`, `WALK_CARRIES`: 0.2 m, 3; "moves in between": at least this far, and at least a third of the change
+- `LOOK_S`: 0.4 s; turning to whom it looks at, done at the pin
+- `SLOW_TURN_S`: 2 s; the slow part of the recorded turn, which a look replaces
+- `PIN_NEAR_S`: 0.3 s; a stop this near to a pin means the pin
 
 None of them was tried on a person or on a real recording.
 
