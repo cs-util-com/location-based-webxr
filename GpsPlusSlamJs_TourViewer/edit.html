@@ -28,6 +28,20 @@
       // (src/editor/start-link.ts), held to it by start-link.test.ts.
       if (new URLSearchParams(location.search).get("start") === "example") {
         document.body.dataset.start = "example";
+        // Only the editor's code ends that line. Where a script of it does
+        // not arrive or throws while it loads, the line says so instead.
+        addEventListener(
+          "error",
+          (event) => {
+            const ofScript =
+              event.target === window ||
+              event.target instanceof HTMLScriptElement;
+            if (!ofScript || document.body.dataset.editor === "ready") return;
+            document.getElementById("start-loading").textContent =
+              "The editor could not be loaded. Reload the page to try again.";
+          },
+          true,
+        );
       }
     </script>
     <!-- The top bar first: the keyboard reaches it before the 3D view and

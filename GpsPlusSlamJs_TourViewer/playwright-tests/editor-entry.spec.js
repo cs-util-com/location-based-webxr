@@ -383,6 +383,42 @@ test.describe("the link that opens the example", () => {
     await expect(page.locator("#start-open")).toBeEnabled();
   });
 
+  test("an editor that cannot load says so in place of the loading line", async ({
+    page,
+  }) => {
+    // Why: only the editor's code ends the loading line. Where that code
+    // does not arrive, the line would promise a tour that never comes.
+    await page.route("**/src/editor/edit-main.ts*", (route) => route.abort());
+    await page.goto(EXAMPLE_LINK);
+    await expect(page.locator("#start-loading")).toHaveText(
+      "The editor could not be loaded. Reload the page to try again.",
+    );
+    await expect(page.locator("#start-loading")).toBeVisible();
+  });
+
+  test("an example that never arrives ends in the start card, not in an endless loading line", async ({
+    page,
+  }) => {
+    // Why: a stalled connection (a phone changing networks) answers
+    // nothing at all, so no error ever comes by itself.
+    await page.clock.install();
+    await page.route(EXAMPLE_ZIP, () => undefined);
+    await page.goto(EXAMPLE_LINK);
+    await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
+    // A slow line is still loading: it keeps its time.
+    await page.clock.runFor(50_000);
+    await expect(page.locator("#start-loading")).toBeVisible();
+    await expect(page.locator("#open-error")).toBeHidden();
+    await page.clock.runFor(15_000);
+    await expect(page.locator("#open-error")).toHaveText(
+      "The example tour could not be fetched: no answer within a minute",
+    );
+    await expect(page.locator("#open-error")).toBeVisible();
+    await expect(page.locator("#start-loading")).toBeHidden();
+    await expect(page.locator("#start-example")).toBeChecked();
+    await expect(page.locator("#start-open")).toBeEnabled();
+  });
+
   test("a returning visitor's unsaved changes are offered back, never dropped", async ({
     page,
     context,

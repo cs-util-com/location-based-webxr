@@ -578,7 +578,9 @@ body[data-start] #start-loading {
   pointer-events: none;
 }
 
-body[data-start] #open-modal {
+/* The bar's own line says the 3D view's load too: one of them speaks. */
+body[data-start] #open-modal,
+body[data-start] #view-loading {
   display: none;
 }
 

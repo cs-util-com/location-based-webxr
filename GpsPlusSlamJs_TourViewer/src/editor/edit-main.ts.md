@@ -77,9 +77,11 @@ browser, offered back by the next open (`editor-draft.ts`).
     open's steps instead: "Fetching the example tour…", "Opening
     <name>…", "Loading 3D view…", until the 3D view shows or its
     cannot-open page does. Where the example does not open, the card shows
-    with the reason in `#open-error` and the example chosen. Nothing is
+    with the reason in `#open-error` and the example chosen; a fetch
+    without an answer gives up after a minute (`EXAMPLE_LIMIT_MS`, for the
+    card's button too). Nothing is
     asked: the browser's persistent storage only with the visitor's first
-    change (`tourChanged`), since Firefox asks the person. An
+    change (`tourChanged`) or file added, since Firefox asks the person. An
     earlier visit's draft is still offered (`offerDraft`), and the tour
     then opens without the flight. Neither the address nor the history
     changes, so a reload opens the example again.
@@ -453,7 +455,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   saved - kept in this browser until you save": on such a browser it is
   the one warning against losing work.
 - **Storage kept (at the first open; where a link opened the example, at
-  the first change, `tourChanged`).** The page asks the browser once
+  the first change, `tourChanged`, or file added to the shelf).** The page asks the browser once
   (`keepStorage`, `askToKeepStorage` of `draft-store-root.ts`, once per
   page) to keep this site's storage - the drafts of unsaved work - from being cleared
   to make room; a refusal changes nothing and is not shown. The draft

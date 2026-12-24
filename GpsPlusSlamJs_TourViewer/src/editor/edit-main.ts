@@ -381,6 +381,9 @@ guardSlidersIn(document);
 
 /** The committed sample tour (`public/samples/`), beside this page. */
 const SAMPLE_URL = "samples/marienplatz-tour.zip";
+/** When the example's fetch gives up. Its about 250 kB take 40 s at
+ *  50 kbit/s, so a slow connection still gets it. */
+const EXAMPLE_LIMIT_MS = 60_000;
 const SAMPLE_NAME = "marienplatz-tour.zip";
 
 /** The page's own title (`edit.html`), after the tour's name. */
@@ -2250,6 +2253,8 @@ const shelfActions = createShelfPageActions({
   pick: (kind) => filePicker.pick(kind),
   pickMany: () => filePicker.pickMany(),
   reveal: (id) => {
+    // A file brought in is work worth keeping, before any edit uses it.
+    keepStorage();
     shelfPanel?.reveal(id);
   },
   refresh,
@@ -4090,9 +4095,14 @@ function openFromStart(): void {
  *  Whether it became the open tour; if not, `#open-error` says why. */
 async function openExample(): Promise<boolean> {
   setBusy(true, EXAMPLE_FETCHING);
+  // The answer and its bytes together: a stalled connection never errors.
+  const giveUp = new AbortController();
+  const limit = setTimeout(() => {
+    giveUp.abort();
+  }, EXAMPLE_LIMIT_MS);
   let file: File;
   try {
-    const response = await fetch(SAMPLE_URL);
+    const response = await fetch(SAMPLE_URL, { signal: giveUp.signal });
     if (!response.ok) {
       throw new Error(`the example answered ${String(response.status)}`);
     }
@@ -4101,11 +4111,16 @@ async function openExample(): Promise<boolean> {
     });
   } catch (err) {
     setBusy(false, "");
-    openError.textContent = `The example tour could not be fetched: ${
-      err instanceof Error ? err.message : String(err)
-    }`;
+    const why = giveUp.signal.aborted
+      ? "no answer within a minute"
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    openError.textContent = `The example tour could not be fetched: ${why}`;
     openError.hidden = false;
     return false;
+  } finally {
+    clearTimeout(limit);
   }
   setBusy(false, "");
   if ((await openTourWithScan(file, null, null)).kind === "not-opened") {
@@ -4677,7 +4692,7 @@ async function keepInChosenFile(
 
 /** Ask the browser to keep this site's storage (the drafts of unsaved
  *  work) from being cleared to make room: at the first open, or, where a
- *  link opened the example, at the first change. Once per page
+ *  link opened the example, at the first change or file added. Once per page
  *  (`askToKeepStorage`). A refusal changes nothing: the drafts are written
  *  either way. */
 function keepStorage(): void {

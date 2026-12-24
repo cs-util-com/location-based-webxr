@@ -17,7 +17,9 @@ AR.
 
 - `#start-link-paint`, a classic script and the body's first child: marks
   `body[data-start]` before the first paint for a link that opens the
-  example (`?start=example`), the rule of `src/editor/start-link.ts`.
+  example (`?start=example`), the rule of `src/editor/start-link.ts`. For
+  such a link it also says in `#start-loading` when a script of the editor
+  does not arrive or throws before the page is ready.
 - `#topbar` comes first of what shows (described below), so Tab starts in
   the top bar and walks it left to right.
 - `#view3d-failed` - the page where the 3D view cannot open
@@ -133,7 +135,8 @@ AR.
     window narrows (`editor-shell.css`).
 - `#start-loading` (`role="status"`) - the loading line in place of the
   start card while a link opens the example, shown by `body[data-start]`
-  (`editor.css`), which also hides `#open-modal`.
+  (`editor.css`), which also hides `#open-modal` and the bar's
+  `#view-loading` (the same words, announced once).
 - `#open-modal` - the start card, "Start in the editor"
   (`src/editor/start-card.ts`): `#start-from`, question 1 "What do you
   start from?" as three `.start-choice` radios (`#start-tour` "A tour I
