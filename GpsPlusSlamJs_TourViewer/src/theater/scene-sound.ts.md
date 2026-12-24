@@ -7,7 +7,7 @@ Plays the voices of a scene on one clock, each from where its figure's mouth is.
 ## Public API
 
 - `createSceneSound(context, setting) -> SceneSound`
-  - `play(parts, fromS, toS, ears)` - from one second of the scene to another; `Infinity` runs until it is paused.
+  - `play(parts, fromS, toS, ears) -> seconds` - from one second of the scene to another; `Infinity` runs until it is paused. Gives how long it takes until `fromS` is heard.
   - `pause()`, `seek(s)` - both stop; `seek` stands at `s`.
   - `isPlaying()`, `timeS()` - the second of the scene that is heard now.
   - `hasEnded()` - `true` once after it came to the end by itself, and stops there.

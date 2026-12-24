@@ -1,0 +1,229 @@
+// @ts-check
+/**
+ * Why this test matters: the page takes its layout from its prototype
+ * (`public/prototypes/theater-flow-b-timeline/`), and a page can lose every
+ * gap and still pass a test that asks only whether a button is there. This
+ * one walks both through the same states and pins the strip, the dock and the
+ * one main button, on a narrow phone, on a phone held sideways and on a
+ * desktop.
+ *
+ * It leaves a picture of the page and one of the prototype of each state in
+ * the test's output, to be looked at side by side. AR's picture is not in
+ * them: the page has none here.
+ */
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+import { handOn, replaceTheDevice } from "./theater-phone.js";
+
+const SIZES = [
+  { width: 360, height: 670 },
+  { width: 800, height: 360 },
+  { width: 1280, height: 800 },
+];
+
+/** The prototype loads three from here: the copy of this package is given. */
+const THREE = /^https:\/\/unpkg\.com\/three@[\d.]+\/build\/([\w.]+\.js)$/;
+const THREE_HERE = fileURLToPath(
+  new URL("../node_modules/three/build/", import.meta.url),
+);
+
+/** @typedef {import("@playwright/test").Page} Page */
+/** @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
+/** @typedef {{ strip: Box | null, words: Box | null, mains: Box[], others: Box[], zone: Box | null }} Look */
+
+/** Where everything is; `null` for what is not to be seen.
+ * @param {Page} page
+ * @returns {Promise<Look>} */
+const lookOf = (page) =>
+  page.evaluate(() => {
+    const boxes = (/** @type {string} */ selector) =>
+      [...document.querySelectorAll(selector)]
+        .map((element) => element.getBoundingClientRect())
+        .filter(({ width, height }) => width > 0 && height > 0)
+        .map(({ left, top, right, bottom }) => ({ left, top, right, bottom }));
+    const one = (/** @type {string} */ selector) => boxes(selector)[0] ?? null;
+    return {
+      strip: one(".strip"),
+      words: one(".dock p"),
+      mains: boxes(".acts .main"),
+      others: boxes(".acts button:not(.main)"),
+      zone: one(".zone"),
+    };
+  });
+
+/** Acts a scene of two up to a take that is picked, and calls `see` in each
+ *  state on the way.
+ * @param {Page} page
+ * @param {string} root
+ * @param {(state: string) => Promise<void>} see */
+async function walk(page, root, see) {
+  const { isIn, tap, act, hold } = handOn(page, root);
+  await isIn("placing");
+  await see("placing");
+  await tap("Put the stage here", "choosing");
+  await see("choosing");
+  await tap("Add the King", "ready");
+  await see("ready");
+  await act("King");
+  await see("recording");
+  await hold();
+  await see("reviewing");
+  await tap("Keep", "kept");
+  await see("kept");
+  await tap("Next character", "choosing");
+  await see("choosing-second");
+  await tap("Add the Jester", "ready");
+  await see("ready-second");
+  await tap("Open the takes", "takes");
+  await see("takes");
+  await expect(async () => {
+    const retake = page.getByRole("button", { name: "Retake", exact: true });
+    if (!(await retake.isVisible())) {
+      await page.locator(".strip .block").first().click({ timeout: 1000 });
+    }
+    await expect(retake).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+  await see("picked");
+}
+
+const near = (/** @type {number} */ a, /** @type {number} */ b) =>
+  Math.abs(a - b) <= 1.5;
+const areApart = (/** @type {Box} */ a, /** @type {Box} */ b) =>
+  a.right <= b.left ||
+  b.right <= a.left ||
+  a.bottom <= b.top ||
+  b.bottom <= a.top;
+
+/** What has to hold of the page by itself.
+ * @param {string} state
+ * @param {Look} look
+ * @param {{ width: number, height: number }} size */
+function expectInPlace(state, look, { width, height }) {
+  const { strip, words, mains, others, zone } = look;
+  // Everything a thumb needs is on the screen.
+  const shown = [strip, words, ...mains, ...others].filter((b) => b !== null);
+  for (const box of shown) {
+    expect(box.left, state).toBeGreaterThanOrEqual(0);
+    expect(box.right, state).toBeLessThanOrEqual(width);
+    expect(box.top, state).toBeGreaterThanOrEqual(0);
+    expect(box.bottom, state).toBeLessThanOrEqual(height);
+  }
+  shown.forEach((a, i) =>
+    shown.slice(i + 1).forEach((b) => {
+      expect(areApart(a, b), `${state}: two things on one place`).toBe(true);
+    }),
+  );
+  expect(mains.length, `${state}: main buttons`).toBeLessThanOrEqual(1);
+  // The strip lies along the lower edge, 8 px from it and from both sides.
+  if (state === "placing") {
+    expect(strip).toBeNull();
+  } else {
+    expect(strip, state).not.toBeNull();
+    expect(near(strip?.left ?? 0, 8), `${state}: left of the strip`).toBe(true);
+    expect(near(strip?.right ?? 0, width - 8), state).toBe(true);
+    expect(near(strip?.bottom ?? 0, height - 8), state).toBe(true);
+  }
+  expect(zone !== null, `${state}: the thumb's place`).toBe(
+    state === "recording",
+  );
+  const [main] = mains;
+  if (main === undefined) return;
+  const isSideways = height <= 480;
+  expect(main.bottom - main.top, `${state}: its height`).toBeCloseTo(
+    isSideways ? 48 : 56,
+    0,
+  );
+  // Right above the strip, or above the edge while there is none.
+  const below = strip?.top ?? height - 8;
+  expect(below - main.bottom, `${state}: gap below the button`).toBeCloseTo(
+    isSideways ? 8 : 12,
+    0,
+  );
+  if (words === null) return;
+  // The words stand above the button; sideways, where height is short, beside.
+  if (isSideways) expect(words.right, state).toBeLessThanOrEqual(main.left);
+  else expect(main.top - words.bottom, state).toBeCloseTo(10, 0);
+}
+
+/** The words of the two may differ, and with them the width of a button.
+ * @param {string} state
+ * @param {Look} page
+ * @param {Look} prototype */
+function expectAsInPrototype(state, page, prototype) {
+  const edges = (/** @type {Box | null | undefined} */ box) =>
+    box && { top: Math.round(box.top), bottom: Math.round(box.bottom) };
+  const { strip, mains } = page;
+  expect(mains.length, state).toBe(prototype.mains.length);
+  for (const [mine, theirs] of [
+    [strip, prototype.strip],
+    [mains[0], prototype.mains[0]],
+  ]) {
+    const [a, b] = [edges(mine), edges(theirs)];
+    expect(a === null, state).toBe(b === null);
+    if (!a || !b) continue;
+    expect(near(a.top, b.top), `${state}: ${a.top} and ${b.top}`).toBe(true);
+    expect(near(a.bottom, b.bottom), state).toBe(true);
+  }
+  expect(near(strip?.left ?? 0, prototype.strip?.left ?? 0), state).toBe(true);
+  expect(near(strip?.right ?? 0, prototype.strip?.right ?? 0), state).toBe(
+    true,
+  );
+}
+
+for (const size of SIZES) {
+  const name = `${size.width}x${size.height}`;
+  test(`the page is laid out as its prototype at ${name}`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    /** Looks at every state of one of the two, and takes a picture.
+     * @param {Page} on
+     * @param {string} root
+     * @param {string} which */
+    const seen = async (on, root, which) => {
+      /** @type {Map<string, Look>} */
+      const looks = new Map();
+      await walk(on, root, async (state) => {
+        looks.set(state, await lookOf(on));
+        const number = String(looks.size).padStart(2, "0");
+        const path = `${name}-${number}-${state}-${which}.png`;
+        await on.screenshot({ path: testInfo.outputPath(path) });
+      });
+      return looks;
+    };
+
+    await page.setViewportSize(size);
+    await replaceTheDevice(page);
+    await page.goto("/theater.html");
+    await page.getByRole("button", { name: "Start AR" }).click();
+    const mine = await seen(page, "#ar-overlay", "page");
+    await page.close();
+
+    const prototype = await context.newPage();
+    await prototype.setViewportSize(size);
+    await prototype.route(THREE, (route) => {
+      const file = THREE.exec(route.request().url())?.[1] ?? "";
+      return route.fulfill({
+        path: join(THREE_HERE, file),
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+      });
+    });
+    await prototype.goto("/prototypes/theater-flow-b-timeline/index.html");
+    const theirs = await seen(prototype, "body", "prototype");
+
+    expect([...mine.keys()]).toEqual([...theirs.keys()]);
+    for (const [state, look] of mine) {
+      await test.step(state, () => {
+        expectInPlace(state, look, size);
+        expectAsInPrototype(
+          state,
+          look,
+          /** @type {Look} */ (theirs.get(state)),
+        );
+      });
+    }
+  });
+}

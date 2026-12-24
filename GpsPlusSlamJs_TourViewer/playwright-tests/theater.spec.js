@@ -10,73 +10,11 @@
  * take. What is left of a page that is not told is tested over a disk in
  * memory, in `src/theater/theater-director.test.ts`.
  *
- * AR is replaced: a phone that walks a circle. The voice is made here, from
- * an oscillator: no recording of a person is ever used.
+ * AR and the voice are made up: see `theater-phone.js.md`.
  */
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-
-/** @param {import("@playwright/test").Page} page */
-async function replaceTheDevice(page) {
-  await page.addInitScript(() => {
-    // Nobody is there to answer a save dialog: the file is downloaded.
-    delete window["showSaveFilePicker"];
-    // Sound that goes nowhere: the machine may have no loudspeaker.
-    const silent = () => new AudioContext({ sinkId: { type: "none" } });
-    const openAr = (_overlay, handlers) => {
-      let isPlaced = false;
-      let last = performance.now();
-      const frame = () => {
-        const now = performance.now();
-        const turn = now / 2000;
-        const pose = {
-          position: [Math.sin(turn), 1.5, Math.cos(turn)],
-          rotation: [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)],
-        };
-        handlers.onFrame({
-          timeMs: now,
-          dt: (now - last) / 1000,
-          pose: isPlaced ? pose : null,
-        });
-        last = now;
-        requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-      return Promise.resolve({
-        features: ["hit-test"],
-        content: { add: () => undefined },
-        hasSurface: () => true,
-        place: () => (isPlaced = true),
-        unplace: () => (isPlaced = false),
-      });
-    };
-    /** A tone that swells three times a second, as syllables do. */
-    const openMic = async () => {
-      const context = silent();
-      await context.resume();
-      const out = context.createMediaStreamDestination();
-      const tone = new OscillatorNode(context, { frequency: 220 });
-      const gain = new GainNode(context, { gain: 0.25 });
-      const swell = new OscillatorNode(context, { frequency: 3 });
-      swell.connect(new GainNode(context, { gain: 0.25 })).connect(gain.gain);
-      tone.connect(gain).connect(out);
-      tone.start();
-      swell.start();
-      return {
-        stream: out.stream,
-        close: () => void context.close(),
-        health: () => ({ processing: {}, timesMuted: 0, mutedAtEnd: false }),
-      };
-    };
-    window["__theaterDevice"] = {
-      isArThere: () => Promise.resolve(true),
-      isTapFresh: () => true,
-      createContext: silent,
-      openAr,
-      openMic,
-    };
-  });
-}
+import { handOn, replaceTheDevice, voicesPlayed } from "./theater-phone.js";
 
 test("a take is still there after the page was gone in the middle of it, and is played, kept and saved @pr", async ({
   page,
@@ -89,21 +27,8 @@ test("a take is still there after the page was gone in the middle of it, and is 
   // The page asks before it goes in the middle of a take.
   page.on("dialog", (dialog) => void dialog.accept());
   const status = page.locator("#status");
-  const overlay = page.locator("#ar-overlay");
   const words = page.locator(".dock p");
-  const button = (/** @type {string} */ name) =>
-    page.getByRole("button", { name, exact: true });
-  const isIn = (/** @type {string} */ flow, timeout = 5000) =>
-    expect(overlay).toHaveAttribute("data-flow", flow, { timeout });
-  /** The page leaves out a tap that comes at once after a change: a person
-   *  taps again, too. */
-  const tap = (/** @type {string} */ name, /** @type {string} */ flow) =>
-    expect(async () => {
-      if ((await overlay.getAttribute("data-flow")) !== flow) {
-        await button(name).click({ timeout: 1000 });
-      }
-      await isIn(flow, 500);
-    }).toPass({ timeout: 15_000 });
+  const { button, isIn, tap } = handOn(page);
 
   await page.goto("/theater.html");
   await expect(status).toHaveText("Nothing is recorded yet.");
@@ -159,5 +84,68 @@ test("a take is still there after the page was gone in the middle of it, and is 
   ]) {
     expect(zip).toContain(name);
   }
+  expect(errors).toEqual([]);
+});
+
+// Why this test matters: one person plays all parts one after the other. The
+// second voice can only answer the first if that one plays while the second
+// is recorded, from real files and through the browser's own sound.
+test("a second character is recorded while the first one plays, and both are kept", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 839 });
+  await replaceTheDevice(page);
+  /** @type {string[]} */
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const status = page.locator("#status");
+  const words = page.locator(".dock p");
+  const { button, isIn, tap, act, hold } = handOn(page);
+
+  await page.goto("/theater.html");
+  await expect(status).toHaveText("Nothing is recorded yet.");
+  await button("Start AR").click();
+  await isIn("placing");
+  await tap("Put the stage here", "choosing");
+  await tap("Add the King", "ready");
+  await act("King");
+  // Nobody plays along with the first one.
+  expect(await voicesPlayed(page)).toBe(0);
+  await hold();
+  await tap("Keep", "kept");
+
+  await tap("Next character", "choosing");
+  await tap("Add the Squirrel", "ready");
+  await expect(words).toHaveText("From 0:00, while the King plays.");
+  await tap("Record the Squirrel", "countdown");
+  await expect(page.locator(".count")).toContainText(
+    "The Squirrel will stand in front of your phone.",
+  );
+  const before = await voicesPlayed(page);
+  await isIn("recording", 15_000);
+  expect(await voicesPlayed(page)).toBe(before + 1);
+  await expect(page.locator(".rec")).toHaveText(/^Squirrel 0:0[1-9]$/, {
+    timeout: 15_000,
+  });
+  await hold();
+  // A bench was seen below it: nothing is said of the floor.
+  await expect(words).toContainText("The Squirrel's take");
+  await expect(words).not.toContainText("floor");
+  await expect
+    .poll(() => voicesPlayed(page), { timeout: 15_000 })
+    .toBe(before + 3);
+  await tap("Keep", "kept");
+  await expect(words).toContainText("The Squirrel's take is saved.");
+
+  await page.reload();
+  await expect(status).toHaveText("The scene has 2 takes.");
+  await page.getByText("Files", { exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    button("Save the recordings").click(),
+  ]);
+  const zip = (await readFile(await file.path())).toString("latin1");
+  const voices = zip.match(/[0-9a-z]{9}-[0-9a-z]{4}\/voice-0\.webm/g) ?? [];
+  expect(new Set(voices).size).toBe(2);
   expect(errors).toEqual([]);
 });

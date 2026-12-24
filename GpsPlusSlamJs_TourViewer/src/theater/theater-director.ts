@@ -6,8 +6,11 @@
  */
 
 import { configureStore } from "@reduxjs/toolkit";
+import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { ArStage, StageFrame } from "./ar-stage";
 import { characterOf } from "./characters";
+import { isCarried, startPoint } from "./figure-place";
+import type { FigureSize } from "./head-body-map";
 import { soundSettingOf } from "./hearing";
 import { pageActions, pageReducer, type PageRootState } from "./page-slice";
 import type { ActId } from "./page-view";
@@ -63,10 +66,21 @@ export interface TheaterDirector {
 }
 
 const OPEN: readonly FlowState[] = ["choosing", "takes"];
-/** These change only what the strip shows: the scene plays on. */
-const PLAYS_ON: readonly FlowEvent["type"][] = ["open", "back", "select"];
-const MOVES: readonly FlowEvent["type"][] = ["choose", "discard", "retake"];
-const LOOKS: readonly FlowState[] = ["reviewing", "recovering", "recording"];
+/** The scene plays on: the first three change only what the strip shows, and
+ *  a take begins while the others play. */
+const PLAYS_ON: readonly FlowEvent["type"][] = [
+  "open",
+  "back",
+  "select",
+  "countdown end",
+];
+const MOVES: readonly FlowEvent["type"][] = [
+  "choose",
+  "discard",
+  "retake",
+  "record",
+];
+const LOOKS: readonly FlowState[] = ["reviewing", "recovering"];
 /** Nobody acts, and nobody has just asked to make a take again. */
 const OFFERS: readonly FlowState[] = [
   "not-in-ar",
@@ -107,6 +121,8 @@ export function createTheaterDirector(
   let player: ScenePlayer | null = null;
   /** While AR runs. */
   let stage: ArStage | null = null;
+  /** The surface below the small figure whose take is counted down. */
+  let surfaceY: number | null = null;
 
   const libraryOf = (actorId: string): string =>
     theater().document.scene.actors.find((actor) => actor.actorId === actorId)
@@ -138,7 +154,10 @@ export function createTheaterDirector(
     const { scene } = theater().document;
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
-    if (!PLAYS_ON.includes(event.type)) player?.pause();
+    // A count that is called off has given the others their cue.
+    const isCount = before.session.state === "countdown";
+    const isOn = PLAYS_ON.includes(event.type);
+    if (!isOn || (isCount && event.type === "back")) player?.pause();
     const hasOffered = mayOffer(event, to) && keeper.offerNext();
     if (player !== null) show(player, event, to, hasOffered);
   }
@@ -160,6 +179,9 @@ export function createTheaterDirector(
     return player?.headS() ?? 0;
   };
 
+  const sizeOf = (actorId: string): FigureSize =>
+    characterOf(libraryOf(actorId)).size;
+
   const maker = createTakeMaker({
     device,
     log,
@@ -168,7 +190,11 @@ export function createTheaterDirector(
     scene: () => keeper.scene(),
     step,
     session: () => theater().session,
-    sizeOf: (actorId) => characterOf(libraryOf(actorId)).size,
+    sizeOf,
+    surfaceY: () => surfaceY,
+    floored: (takeId) => dispatch(pageActions.floored(takeId)),
+    ready: async () => player?.ready(),
+    cue: (fromS) => player?.cue(fromS) ?? 0,
     begun: () => dispatch(begun("microphone")),
     ended: (reason) => dispatch(ended(reason === undefined ? {} : { reason })),
     cutOff: (reason) => dispatch(cutOff(reason)),
@@ -183,13 +209,28 @@ export function createTheaterDirector(
     finished: () => maker.finished(),
   });
 
+  /** Looks below a small figure while its take is counted down. */
+  function lookBelow({ pose }: StageFrame): void {
+    const { state, actorId } = theater().session;
+    const { sizeM } = sizeOf(actorId ?? "");
+    if (state !== "countdown" || !isCarried(sizeM)) {
+      surfaceY = null;
+      stage?.surfaceBelow(null);
+    } else if (pose !== null) {
+      const [x, z] = startPoint(pose, sizeM);
+      const point: Pose["position"] = [x, pose.position[1], z];
+      surfaceY = stage?.surfaceBelow(point) ?? null;
+    }
+  }
+
   function onFrame(frame: StageFrame): void {
     const hasSurface = stage?.hasSurface() ?? false;
     if (hasSurface !== getState().page.hasSurface) {
       dispatch(pageActions.surfaceSeen(hasSurface));
     }
+    lookBelow(frame);
     maker.frame(frame);
-    player?.frame(frame);
+    player?.frame(frame, surfaceY ?? 0);
     for (const heard of frames) heard();
   }
 
@@ -288,6 +329,9 @@ export function createTheaterDirector(
     retake: () => step({ type: "retake" }),
     next: () => step({ type: "next" }),
     "retake picked": () => step({ type: "retake" }),
+    delete: () => step({ type: "delete" }),
+    undo: () => step({ type: "undo" }),
+    redo: () => step({ type: "redo" }),
     export: () => keeper.exportInAr(),
     "open and export": () => step({ type: "open" }) && keeper.exportInAr(),
     done: () => step({ type: "back" }),

@@ -22,6 +22,7 @@ import {
 } from "gps-plus-slam-app-framework/state/tracking-slice";
 import { Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
 import { knownPose } from "./pose-track";
+import { createSurfaceBelow } from "./surface-below";
 
 export interface StageFrame {
   /** On the page's clock. */
@@ -50,6 +51,10 @@ export interface ArStage {
   readonly content: Object3D;
   /** Whether the ring lies on something. */
   hasSurface(): boolean;
+  /** The height of the first surface straight below `point`, both seen from
+   *  the stage; `null` while none is known. Asked in every frame that may
+   *  need it, for the answer comes some frames later; `null` ends that. */
+  surfaceBelow(point: Pose["position"] | null): number | null;
   /** Puts the stage where the ring is; `false` when that is nowhere. */
   place(): boolean;
   /** Takes it up again. */
@@ -162,8 +167,11 @@ export async function openArStage(
   const world = getArWorldGroup()!;
   world.add(content);
   const reticle = startHitTestReticle({ arWorldGroup: world });
-  registerXrFrameUpdate(({ pose, dt, elapsed }) => {
+  const below = createSurfaceBelow();
+  registerXrFrameUpdate((context) => {
+    const { pose, dt, elapsed } = context;
     phone = knownPose(pose);
+    below.frame(context);
     const seen =
       phone && stage
         ? poseOf(new Matrix4().multiplyMatrices(toStage, matrixOf(phone)))
@@ -175,6 +183,13 @@ export async function openArStage(
     features: getRenderer()?.xr.getSession()?.enabledFeatures ?? [],
     content,
     hasSurface: () => reticle.isVisible(),
+    surfaceBelow(point) {
+      if (stage === null || point === null) return below.heightAt(null);
+      const y = below.heightAt(new Vector3(...point).applyMatrix4(stage));
+      return y === null
+        ? null
+        : y - new Vector3().setFromMatrixPosition(stage).y;
+    },
     place() {
       if (phone === null || !reticle.isVisible()) return false;
       const spot = world

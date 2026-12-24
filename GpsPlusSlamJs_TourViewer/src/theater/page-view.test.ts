@@ -7,8 +7,15 @@ import { describe, expect, it } from "vitest";
 import { NEW_SCENE, type NewTake } from "../theater-document";
 import { withTake } from "../test-support/theater-bed";
 import { pageActions, pageReducer, type PageRootState } from "./page-slice";
-import { dockView, startView, stripModel, takingView } from "./page-view";
 import {
+  dockView,
+  playedTakes,
+  startView,
+  stripModel,
+  takingView,
+} from "./page-view";
+import {
+  purgeBegun,
   theaterReducer,
   theaterStepped,
   type FlowEvent,
@@ -194,16 +201,101 @@ describe("the dock", () => {
       { type: "keep" },
       { type: "done", takeId: "new" },
     ] as FlowEvent[];
-    expect(labels(pageOf(kept))).toEqual(["Another take"]);
+    expect(labels(pageOf(kept))).toEqual(["Next character"]);
     const told = pageOf([...kept, pageActions.persistAnswered(false)]);
     expect(dockView(told, 0).text).toContain("may clear recordings");
-    expect(labels(told)).toEqual(["Another take", "Export the scene"]);
+    expect(labels(told)).toEqual(["Next character", "Export the scene"]);
     const after = pageOf([
       ...kept,
       pageActions.persistAnswered(false),
       pageActions.clearingTold(),
     ]);
-    expect(labels(after)).toEqual(["Another take"]);
+    expect(labels(after)).toEqual(["Next character"]);
+  });
+
+  it("leads to the next character until everybody has a take", () => {
+    // Why this test matters: a scene of three is one person's work, one
+    // character after the other. The one main action has to lead there.
+    const rest = ["jester", "squirrel"].map((actorId) =>
+      takeOf(actorId, { actorId }),
+    );
+    const kept = [
+      ...RECORDED,
+      { type: "keep" },
+      { type: "done", takeId: "new" },
+    ] as FlowEvent[];
+    expect(labels(pageOf(kept, rest.slice(0, 1)))).toEqual(["Next character"]);
+    expect(labels(pageOf(kept, rest))).toEqual(["Another take"]);
+  });
+
+  it("says who plays along, and only who is still to be heard", () => {
+    const others = [
+      takeOf("j", { actorId: "jester", lengthS: 5 }),
+      takeOf("q", { actorId: "squirrel", startS: 4, lengthS: 6 }),
+      takeOf("q2", { actorId: "squirrel", startS: 12, lengthS: 6 }),
+      takeOf("k", { startS: 30 }),
+    ];
+    const s = pageOf(CHOSEN, others);
+    const textAt = (headS: number) => dockView(s, headS).text;
+    expect(textAt(0)).toBe(
+      "From 0:00, while the Jester and the Squirrel play.",
+    );
+    expect(textAt(5)).toBe("From 0:05, while the Squirrel plays.");
+    // His own take is replaced, not heard.
+    expect(textAt(31)).toBe(
+      "From 0:31. The old take stays until you keep the new one.",
+    );
+  });
+
+  it("warns of what a take replaces before it is kept", () => {
+    const old = [
+      takeOf("a", { lengthS: 5 }),
+      takeOf("b", { startS: 6, lengthS: 5 }),
+      takeOf("j", { actorId: "jester" }),
+    ];
+    const textWith = (n: number) =>
+      dockView(pageOf(RECORDED, old.slice(0, n)), 0).text;
+    expect(textWith(0)).not.toContain("replaces");
+    expect(textWith(1)).toContain("It replaces the old one.");
+    // The jester's take stays.
+    expect(textWith(3)).toContain("It replaces 2 old ones.");
+  });
+
+  it("says once that a small figure found no surface", () => {
+    const floored = pageActions.floored("new");
+    expect(dockView(pageOf([...RECORDED, floored]), 0).text).toContain(
+      "No surface was seen below the King, so it stands on the floor.",
+    );
+    const later = [pageActions.floored("before"), ...RECORDED, floored];
+    expect(dockView(pageOf(later), 0).text).not.toContain("No surface");
+  });
+
+  it("offers to take back and to do again what was changed last", () => {
+    // Why this test matters: a delete is one tap on a small block. The way
+    // back has to say what it brings back.
+    const old = takeOf("old", { actorId: "jester" });
+    const deleted: FlowEvent[] = [
+      ...IN_AR,
+      { type: "select", takeId: "old" },
+      { type: "delete" },
+    ];
+    expect(labels(pageOf(deleted, [old]))).toEqual(["Undo delete Jester"]);
+    const undone = [...deleted, { type: "undo" } as const];
+    expect(labels(pageOf(undone, [old]))).toEqual([
+      "Export the scene",
+      "Redo delete Jester",
+    ]);
+    const kept: FlowEvent[] = [
+      ...RECORDED,
+      { type: "keep" },
+      { type: "done", takeId: "new" },
+    ];
+    expect(labels(pageOf([...kept, { type: "next" }]))).toEqual([
+      "Undo keep King",
+    ]);
+    // Meanwhile a tap would lead nowhere.
+    const s = pageOf([...deleted, purgeBegun()], [old]);
+    expect(dockView(s, 0).acts[0]).toMatchObject({ isDisabled: true });
   });
 
   it("shows a kept take whose files are gone, and how to replace it", () => {
@@ -219,7 +311,7 @@ describe("the dock", () => {
     expect(dockView(s, 0).text).toContain(
       "its files cannot be read on this phone",
     );
-    expect(labels(s)).toEqual(["Retake"]);
+    expect(labels(s)).toEqual(["Retake", "Delete"]);
     expect(stripModel(s).blocks).toEqual([
       { take: expect.objectContaining(gone), look: "picked", isMissing: true },
     ]);
@@ -234,11 +326,75 @@ describe("the dock", () => {
 describe("the strip", () => {
   it("offers the figures this page can draw where one is chosen", () => {
     const names = (s: PageRootState) => stripModel(s).lanes.map((l) => l.name);
-    expect(names(pageOf(IN_AR))).toEqual(["King"]);
+    expect(names(pageOf(IN_AR))).toEqual(["King", "Jester", "Squirrel"]);
     expect(stripModel(pageOf(IN_AR)).look).toBe("open");
+    const strange = (s: PageRootState): PageRootState => ({
+      ...s,
+      theater: {
+        ...s.theater,
+        document: {
+          ...s.theater.document,
+          scene: {
+            ...s.theater.document.scene,
+            actors: s.theater.document.scene.actors.map((actor) =>
+              actor.actorId === "jester"
+                ? { ...actor, libraryId: "library:dragon", name: "Dragon" }
+                : actor,
+            ),
+          },
+        },
+      },
+    });
+    expect(names(strange(pageOf(IN_AR)))).toEqual(["King", "Squirrel"]);
     // A take of a figure it does not know is shown all the same.
-    const jester = takeOf("j", { actorId: "jester" });
-    expect(names(pageOf(IN_AR, [jester]))).toEqual(["King", "Jester"]);
+    const take = takeOf("j", { actorId: "jester" });
+    expect(names(strange(pageOf(IN_AR, [take])))).toEqual([
+      "King",
+      "Dragon",
+      "Squirrel",
+    ]);
+  });
+
+  it("has a thin lane for everybody who has a take, and for who is next", () => {
+    const king = takeOf("k");
+    const next: FlowEvent[] = [
+      ...IN_AR,
+      { type: "choose", actorId: "squirrel", headS: 0 },
+    ];
+    const { look, lanes } = stripModel(pageOf(next, [king]));
+    expect(look).toBe("thin");
+    expect(
+      lanes.map(({ name, isUsed, isNow }) => [name, isUsed, isNow]),
+    ).toEqual([
+      ["King", true, false],
+      ["Squirrel", false, true],
+    ]);
+  });
+
+  it("lets the others play while a take is made, and nobody meet themselves", () => {
+    // Why this test matters: whoever acts the jester answers the king. An
+    // earlier take of the jester would stand in their way and talk over them.
+    const takes = [
+      takeOf("k", { lengthS: 5 }),
+      takeOf("j", { actorId: "jester", startS: 20 }),
+    ];
+    const played = (steps: readonly FlowEvent[]) =>
+      playedTakes(pageOf(steps, takes)).map((take) => take.takeId);
+    const jester: FlowEvent[] = [
+      ...IN_AR,
+      { type: "choose", actorId: "jester", headS: 0 },
+    ];
+    expect(played(jester)).toEqual(["k", "j"]);
+    const count: FlowEvent[] = [
+      ...jester,
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    ];
+    expect(played(count)).toEqual(["k"]);
+    const taking = [...count, { type: "countdown end", takeId: "n" } as const];
+    expect(played(taking)).toEqual(["k"]);
+    const waits = [...taking, { type: "stop", lengthS: 3 } as const];
+    expect(played(waits)).toEqual(["k", "j", "n"]);
   });
 
   it("fades the takes that the new one would replace", () => {
@@ -392,6 +548,18 @@ describe("while a take is made", () => {
         thumb: "Tap to cancel",
       });
     }
+  });
+
+  it("says that a small figure stands in front of the phone", () => {
+    const steps: FlowEvent[] = [
+      ...IN_AR,
+      { type: "choose", actorId: "squirrel", headS: 0 },
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    ];
+    expect(takingView(pageOf(steps), 2, 0).count?.words).toBe(
+      "You are the Squirrel. The Squirrel will stand in front of your phone.",
+    );
   });
 
   it("says what is missing when the count is over and nothing begins", () => {

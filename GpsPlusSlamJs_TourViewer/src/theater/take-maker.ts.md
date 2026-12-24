@@ -14,13 +14,16 @@ One take from the tap that asks for it to its last slice: the microphone, the co
   - `interrupt(reason)`, `arEnded()` - end a take or its count at once.
   - `leftS()`, `ranS()` - the count and the time of the take.
   - `finished()` - resolves when the recorder has given the last slice.
-  - Of the options `cutOff(reason)` hears why a take or its count ended without the person, and `muted(takeId)` that the microphone gave silence for at least part of a take.
+  - Of the options `surfaceY()` is the height of the surface below a small figure, `null` where none is seen, and `floored(takeId)` hears of a take that stands on the floor for that reason. `ready()` and `cue(headS)` are those of `scene-player.ts`.
+  - `cutOff(reason)` hears why a take or its count ended without the person, and `muted(takeId)` that the microphone gave silence for at least part of a take.
 - `LONGEST_TAKE_S` - 180.
 - `micWords(error)`, `diskWords(error, otherwise)` - what the person is told.
 
 ## Invariants & assumptions
 
 - **A take begins when the count ends**, at the first frame in which the phone knows its place. Where the figure stands is fixed there, not where the person stood as they tapped.
+- **A small figure stands on the surface that is seen below it as the count ends.** Its height is stored with the take, so the take is played there also when another surface is seen later. Where none is seen it stands on the stage's floor; the log says which (`surface`).
+- The others are read before the microphone opens, so the count is not followed by a wait for them.
 - **Every end asks the recording for its length first** and puts that into the flow, whether by the thumb, the longest time, an interrupt, the end of AR or a microphone that is taken away.
 - Whatever ends it, the microphone closes and a take that had begun waits for its decision. A count that is cut off leaves nothing behind.
 - A thumb rests 600 ms to end a take, and the take is as long as it was when the thumb came down: the rest of the hold is no part of it. The clock is compared with the movement as both were at that moment, so a slow frame during the hold is no broken clock (tested for a frame that comes 400 to 1200 ms after the thumb). The longest take is compared the same way.
@@ -38,4 +41,4 @@ zone.onpointerdown = () => maker.press();
 
 ## Tests
 
-- `take-maker.test.ts` - with a fake phone: the count, where the figure stands, each way to end and the length it gives, answers that come too late, a tap during a take, a frame that comes late, a muted microphone, a full disk, a microphone that is refused.
+- `take-maker.test.ts` - with a fake phone: the count, where the figure stands, a small one on a bench, on a step below the stage and where nothing is seen, a recorder that waits for the others, each way to end and the length it gives, answers that come too late, a tap during a take, a frame that comes late, a muted microphone, a full disk, a microphone that is refused.

@@ -37,16 +37,27 @@ export function theaterPhone(page: TheaterPage) {
   const context = new FakeAudioContext();
   let handlers: ArStageHandlers | null = null;
 
-  const figure: PhoneFigure = {
-    object: new Group(),
-    update: vi.fn(),
-    jump: vi.fn(),
-    showPicture: vi.fn(),
-  };
+  const figures = new Map<string, PhoneFigure>();
+  /** The figure of one character, made once. */
+  function figureOf(libraryId: string): PhoneFigure {
+    const known = figures.get(libraryId);
+    if (known !== undefined) return known;
+    const figure: PhoneFigure = {
+      object: new Group(),
+      update: vi.fn(),
+      jump: vi.fn(),
+      showPicture: vi.fn(),
+    };
+    figures.set(libraryId, figure);
+    return figure;
+  }
   const stage = {
     features: ["hit-test"],
     content: new Group(),
     hasSurface: vi.fn(() => true),
+    surfaceBelow: vi.fn(
+      (point: Pose["position"] | null): number | null => point && 0,
+    ),
     place: vi.fn(() => true),
     unplace: vi.fn<() => void>(),
   };
@@ -55,7 +66,9 @@ export function theaterPhone(page: TheaterPage) {
   const self = {
     page,
     context,
-    figure,
+    /** The king. */
+    figure: figureOf("builtin:king"),
+    figureOf,
     stage,
     /** What left the page. */
     files,
@@ -126,7 +139,7 @@ export function theaterPhone(page: TheaterPage) {
         Promise.resolve({ usedBytes: 1, quotaBytes: 2, persisted: false }),
       ),
       createContext: () => context as unknown as AudioContext,
-      createFigure: vi.fn(() => figure),
+      createFigure: vi.fn(figureOf),
       handOver: vi.fn((file: { name: string; blob: Blob }) => {
         files.push(file);
         return Promise.resolve(true);

@@ -6,7 +6,8 @@ Records one take: the microphone in slices of one second, each handed to the sce
 
 ## Public API
 
-- `recordTake({ scene, stream, context, track, start, onLost }) -> Promise<TakeRecording>` - resolves when the recorder runs. Rejects when the disk takes no file or the browser cannot record, and leaves no take behind.
+- `recordTake({ scene, stream, context, track, start, cue, onLost }) -> Promise<TakeRecording>` - resolves when the recorder runs. Rejects when the disk takes no file or the browser cannot record, and leaves no take behind.
+  - `cue()` - asked for when the take's files are ready; the recorder starts when it resolves.
   - `onLost(reason)` - the microphone ended or the recorder failed. The caller ends the take.
 - `TakeRecording`
   - `takeId`, `elapsedS()`.

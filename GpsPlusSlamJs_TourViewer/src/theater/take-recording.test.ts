@@ -55,6 +55,7 @@ async function begin() {
     context: context as unknown as AudioContext,
     track,
     start: START,
+    cue: () => Promise.resolve(),
     onLost,
   });
   return { take, track, onLost, microphone, context };
@@ -101,6 +102,7 @@ describe("recording a take", () => {
       context: new FakeAudioContext() as unknown as AudioContext,
       track,
       start: START,
+      cue: () => Promise.resolve(),
       onLost: vi.fn(),
     });
     await vi.waitFor(() =>

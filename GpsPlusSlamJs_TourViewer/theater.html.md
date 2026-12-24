@@ -7,10 +7,11 @@ Act out a scene with a phone: one person plays a character with their voice and 
 ## What it does
 
 - Start page: says where the recordings stay, starts AR, saves the recordings as a zip or the log alone.
-- In AR: put the stage on the floor, tap a name on the strip, record, watch, keep.
+- In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.
+- Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is held in front of the phone and stands on whatever is below it, a table or the floor.
 - A take ends by resting a thumb on the screen, after 3 minutes, or when anything interrupts it.
 - A take that was interrupted, also by a crash, is there the next time and waits for a decision.
-- The king is the only character so far, and earlier takes are silent while a new one is recorded.
+- A take that is deleted can be brought back until the page is closed.
 
 ## Behaviour
 
@@ -27,5 +28,6 @@ Act out a scene with a phone: one person plays a character with their voice and 
 ## Tests
 
 - `src/theater/theater-page.test.ts`: this file in jsdom, with the phone replaced.
-- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, in Chromium without AR.
+- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, and a second one is recorded while the first plays, in Chromium without AR.
+- `playwright-tests/theater-layout.spec.js`: strip, dock and the main button as in the prototype, at three sizes, with a picture of both.
 - What only a phone can show: the stage on a real floor, a real microphone, where a voice seems to come from.

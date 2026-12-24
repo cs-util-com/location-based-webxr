@@ -16,7 +16,7 @@ The log of a recording session, to be handed over when something went wrong. It 
 ## Invariants & assumptions
 
 - The list `ENTRIES` in the code names every kind and every field. What it does not name is not written, also when a caller gets it past the types or when it comes from an earlier file. A value of the wrong type becomes `null`.
-- What it covers: permissions, AR's start and end, steps of the flow, what the microphone grants, start and stop of each take with both clocks, how often its microphone was muted, the drift between them, frame times and tracking losses, takes that were found, writes that failed, and errors.
+- What it covers: permissions, AR's start and end, steps of the flow, what the microphone grants, start and stop of each take with both clocks, whether a surface was seen below a small figure, how often its microphone was muted, the drift between them, frame times and tracking losses, takes that were found, writes that failed, and errors.
 - `clockDriftS` is how much longer the sound's clock took than the page's. `driftS` of `voice decoded` compares the decoded sound with the track.
 - Texts are cut at 300 characters, a stack at 4000, a list at 20.
 - The newest 2000 entries of a page are kept, `dropped` counts the others, and ten pages in all.

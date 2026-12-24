@@ -10,12 +10,16 @@ What the theater page says and offers in each state: one main thing to do, and b
 - `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
 - `startView(state) -> StartView` - the page before and after AR.
-- `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one.
+- `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. While a take is made: the kept ones of all others.
 - `VOICELESS` - the words for a take without a sound.
 - None throws.
 
 ## Invariants & assumptions
 
+- **Nobody meets themselves.** An earlier take of the character that is being recorded does not play along: the figure would stand there twice.
+- After a take is kept the main button leads to the next character while there is one without a take.
+- A deleted take can be brought back until the page goes: undo and redo name whose take they mean. Neither can be used while files are being deleted.
+- That a small figure stands on the floor, since no surface was seen below it, is said once.
 - There is at most one main button. The takes themselves are never listed as buttons: they are blocks on the strip.
 - **A kept take can be missing.** After a crash while files were being deleted, or on a full disk, the scene may name a take whose files are gone (`read()` gives `null`). It is marked on the strip, said so when it is picked, offered to be recorded again, and the rest of the scene plays.
 - A take without a sound is not offered to be kept, and a dropped one is not offered to be brought back.
@@ -34,4 +38,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades while a take is made, the count, the page outside of AR.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, the page outside of AR.

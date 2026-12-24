@@ -8,7 +8,7 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { StageFrame } from "./ar-stage";
-import { startPoint } from "./figure-place";
+import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import type { OpenMic } from "./mic-recorder";
 import type { OpenScene } from "./open-scene";
@@ -40,6 +40,16 @@ interface MakerOptions {
   readonly step: (event: FlowEvent) => boolean;
   readonly session: () => TheaterState["session"];
   readonly sizeOf: (actorId: string) => FigureSize;
+  /** The height of the surface below a small figure whose take would begin
+   *  now; `null`: none is seen. */
+  readonly surfaceY: () => number | null;
+  /** The small figure of this take stands on the floor for want of one. */
+  readonly floored: (takeId: string) => void;
+  /** Resolves when those who play along can be played. Never rejects. */
+  readonly ready: () => Promise<void>;
+  /** Lets them play from the scene's second `headS`, and gives the seconds
+   *  until that is heard; 0 when nobody plays along. */
+  readonly cue: (headS: number) => number;
   /** The microphone is asked for ... */
   readonly begun: () => void;
   /** ... and has answered, or why there is no take. */
@@ -76,6 +86,9 @@ export interface TakeMaker {
   /** Resolves when the recorder has given the last slice of the last take. */
   finished(): Promise<void>;
 }
+
+const sleep = (seconds: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
 const nameOf = (e: unknown): string =>
   e instanceof Error ? e.name : "unknown";
@@ -161,6 +174,16 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     o.cutOff(reason);
   }
 
+  function tellSurface(
+    takeId: string,
+    isSmall: boolean,
+    isFound: boolean,
+  ): void {
+    if (!isSmall) return;
+    log.add("surface", { takeId, isFound });
+    if (!isFound) o.floored(takeId);
+  }
+
   async function logMic(opened: OpenMic): Promise<void> {
     const { processing } = opened.health(performance.now());
     const { sampleRate } = o.context();
@@ -174,6 +197,8 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     const { actorId, againId, headS } = o.session();
     const { sizeM } = o.sizeOf(actorId!);
     track = recordTrack(timeMs, pose);
+    const isSmall = isCarried(sizeM);
+    const surfaceY = isSmall ? o.surfaceY() : 0;
     const fail = (e: unknown): void => {
       log.add("error", errorFields("begin a take", e));
       if (before !== ends) return;
@@ -190,7 +215,14 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
           actorId: actorId!,
           startS: headS,
           againId,
-          stand: { surfaceY: 0, startPoint: startPoint(pose, sizeM) },
+          stand: {
+            surfaceY: surfaceY ?? 0,
+            startPoint: startPoint(pose, sizeM),
+          },
+        },
+        async cue() {
+          const waitS = before === ends ? o.cue(headS) : 0;
+          if (waitS > 0) await sleep(waitS);
         },
         onLost: (reason) => lost(reason === "microphone ended"),
       });
@@ -200,6 +232,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
         live = take;
         liveSinceMs = performance.now();
         timer = setInterval(tick, TICK_MS);
+        tellSurface(take.takeId, isSmall, surfaceY !== null);
         return;
       }
       await take.cancel();
@@ -236,6 +269,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       o.begun();
       try {
         await finished;
+        await o.ready();
         const opened = await device.openMic(o.isProcessed);
         if (before !== ends) return opened.close();
         mic = opened;

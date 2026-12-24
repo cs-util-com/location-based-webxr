@@ -17,7 +17,6 @@ import {
 import { deviceFacts } from "../checks/device-facts";
 import { openArStage, type ArStage, type ArStageHandlers } from "./ar-stage";
 import { characterOf } from "./characters";
-import { paintKingSheet } from "./king-sheet";
 import { micKind, openMic, type OpenMic } from "./mic-recorder";
 import { deviceSceneFiles, type SceneFiles } from "./scene-files";
 import { createTheaterFigure, type TheaterFigure } from "./theater-figure";
@@ -112,8 +111,10 @@ const thisDevice = (): TheaterDevice => ({
   persist: () => navigator.storage.persist(),
   storageFacts: () => storageFacts(navigator.storage),
   createContext: () => new AudioContext(),
-  createFigure: (libraryId) =>
-    createTheaterFigure(paintKingSheet(), characterOf(libraryId).size),
+  createFigure(libraryId) {
+    const { paint, size } = characterOf(libraryId);
+    return createTheaterFigure(paint(), size);
+  },
   handOver: async ({ name, blob }, type) =>
     (await shareOrDownloadBlob(blob, name, type)).delivered,
   facts,

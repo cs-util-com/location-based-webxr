@@ -300,6 +300,61 @@ describe("a take", () => {
   });
 });
 
+describe("a second character", () => {
+  it("is acted while the first one plays, and both are played", async () => {
+    // Why this test matters: this is what the page is for, done with nothing
+    // but what is on the screen.
+    await reviewing(3);
+    finger("pointerup");
+    tap("Keep");
+    await until("kept");
+    tap("Next character");
+    expect(flow()).toBe("choosing");
+    expect(words()).toBe("Who do you play next? Tap a name.");
+    expect(named("Play the King")).toBeDefined();
+    expect(named("Add the Squirrel")).toBeDefined();
+    tap("Add the Jester");
+    expect(flow()).toBe("ready");
+    expect(words()).toBe("From 0:00, while the King plays.");
+
+    phone.context.started.length = 0;
+    tap("Record the Jester");
+    await until("countdown");
+    phone.run(0.1);
+    expect($(".count").textContent).toMatch(/You are the Jester\./);
+    phone.run(3);
+    await until("recording");
+    expect(phone.context.started).toHaveLength(1);
+    phone.run(1);
+    phone.speak();
+    const king = phone.figureOf("builtin:king");
+    const [placed, , mouth] = king.update.mock.lastCall!;
+    expect(king.object.visible).toBe(true);
+    expect(mouth).not.toBe("idle");
+    // He was acted before the jester's take and is a second into his own.
+    const start = king.update.mock.calls.at(-15)![0].feet[0];
+    expect(placed.feet[0] - start).toBeGreaterThan(0.7);
+    expect(phone.x - placed.feet[0]).toBeGreaterThan(3);
+
+    finger("pointerdown");
+    phone.run(0.6);
+    expect(flow()).toBe("reviewing");
+    phone.context.started.length = 0;
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(2));
+    tap("Keep");
+    await until("kept");
+    tap("Open the takes");
+    const lanes = document.querySelectorAll(".strip .block");
+    expect(lanes).toHaveLength(2);
+    expect(acts().map((button) => button.textContent)).toEqual([
+      "Export the scene",
+      "Undo keep Jester",
+    ]);
+    phone.leaveAr();
+    expect($("#status").textContent).toBe("The scene has 2 takes.");
+  });
+});
+
 describe("a tap", () => {
   it("that comes with the last one does not answer the next question", async () => {
     // Why this test matters: "Retake" lies where "Keep" was a moment ago.

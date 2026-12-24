@@ -13,6 +13,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
+import { isCarried } from "./figure-place";
 import type { PageRootState, TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
 import type { FlowState } from "./theater-session-slice";
@@ -31,6 +32,9 @@ export type ActId =
   | "retake"
   | "next"
   | "retake picked"
+  | "delete"
+  | "undo"
+  | "redo"
   | "export"
   | "open and export"
   | "done";
@@ -66,6 +70,8 @@ const busy = (id: ActId, label: string): Act =>
 const nameOf = ({ actors }: TheaterScene, actorId: string | null): string =>
   actors.find((actor) => actor.actorId === actorId)?.name ?? "";
 
+const inWords = new Intl.ListFormat("en");
+
 /** `null` where nothing is known, as for a take nobody looked at yet. */
 const statusOf = (
   { page }: PageRootState,
@@ -94,6 +100,37 @@ function bringBack(s: PageRootState): Act[] {
   ];
 }
 
+/** What was changed last, to be taken back or done again. */
+function undoButtons({ theater }: PageRootState): Act[] {
+  const { scene, past, future } = theater.document;
+  // Meanwhile the flow refuses it.
+  const isDisabled = theater.session.isPurging;
+  return (
+    [
+      ["undo", "Undo", past],
+      ["redo", "Redo", future],
+    ] as const
+  ).flatMap(([id, word, steps]) => {
+    const step = steps.at(-1);
+    if (step === undefined) return [];
+    const name = nameOf(scene, step.actorId);
+    return [act(id, `${word} ${step.kind} ${name}`, { isDisabled })];
+  });
+}
+
+/** Whose voices the person hears from `headS` on: ", while the King plays". */
+function along({ theater }: PageRootState, headS: number): string {
+  const { document, session } = theater;
+  const ids = keptTakes(document.scene)
+    .filter((t) => t.actorId !== session.actorId && endOf(t) > headS)
+    .map((take) => take.actorId);
+  const names = [...new Set(ids)].map(
+    (actorId) => `the ${nameOf(document.scene, actorId)}`,
+  );
+  if (names.length === 0) return "";
+  return `, while ${inWords.format(names)} play${names.length > 1 ? "" : "s"}`;
+}
+
 /** Why a take cannot be kept that has no sound. */
 export const VOICELESS =
   "The microphone gave no sound, so this take cannot be kept.";
@@ -118,7 +155,7 @@ function readyView(s: PageRootState, headS: number): View {
   const isAgain = takesReplacedBy(document.scene, next).length > 0;
   const name = nameOf(document.scene, actorId);
   return {
-    text: `From ${clock(headS)}.${isAgain ? " The old take stays until you keep the new one." : ""}`,
+    text: `From ${clock(headS)}${along(s, headS)}.${isAgain ? " The old take stays until you keep the new one." : ""}`,
     acts: [
       s.page.busy === "microphone"
         ? busy("record", "Opening the microphone")
@@ -141,6 +178,9 @@ function reviewView(s: PageRootState): View {
     statusOf(s, takeId) === "mute" ? "Its voice cannot be played here." : "",
     s.page.silent.includes(takeId)
       ? "The microphone was silent for at least part of the take."
+      : "",
+    s.page.onFloor === takeId
+      ? `No surface was seen below the ${name}, so it stands on the floor.`
       : "",
     gone === 0
       ? ""
@@ -191,16 +231,24 @@ function takesView(s: PageRootState): View {
       text: isGone
         ? `${name}: its files cannot be read on this phone. Record it again.`
         : name,
-      acts: [main("retake picked", "Retake")],
+      acts: [main("retake picked", "Retake"), act("delete", "Delete")],
     };
   }
   return takes.length === 0
-    ? { text: "No takes. Tap a name to play it.", acts: [] }
+    ? { text: "No takes. Tap a name to play it.", acts: undoButtons(s) }
     : {
         text: "Tap a take to change it, or a name to play it.",
-        acts: [main("export", "Export the scene")],
+        acts: [main("export", "Export the scene"), ...undoButtons(s)],
       };
 }
+
+/** Whether somebody this page can draw has no take yet. */
+const isSomebodyLeft = (scene: TheaterScene): boolean =>
+  scene.actors.some(
+    ({ actorId, libraryId }) =>
+      isOffered(libraryId) &&
+      keptTakes(scene).every((take) => take.actorId !== actorId),
+  );
 
 const EMPTY: View = { text: "", acts: [] };
 
@@ -216,16 +264,20 @@ const VIEWS: Readonly<
       main("place", "Put the stage here", { isDisabled: !page.hasSurface }),
     ],
   }),
-  choosing: ({ theater: { document, session } }) =>
-    keptTakes(document.scene).length > 0
-      ? { text: "Who do you play next? Tap a name.", acts: [] }
-      : {
-          text: "Who do you play first? Tap a name.",
-          acts:
-            session.actorId === null
-              ? [act("move stage", "Move the stage")]
-              : [],
-        },
+  choosing(s) {
+    const { document, session } = s.theater;
+    if (keptTakes(document.scene).length > 0) {
+      return {
+        text: "Who do you play next? Tap a name.",
+        acts: undoButtons(s),
+      };
+    }
+    return {
+      text: "Who do you play first? Tap a name.",
+      acts:
+        session.actorId === null ? [act("move stage", "Move the stage")] : [],
+    };
+  },
   ready: readyView,
   retake: readyView,
   countdown: () => EMPTY,
@@ -236,7 +288,10 @@ const VIEWS: Readonly<
   kept: (s) => {
     const { document, session } = s.theater;
     const saved = `The ${nameOf(document.scene, session.actorId)}'s take is saved.`;
-    const another = main("next", "Another take");
+    const another = main(
+      "next",
+      isSomebodyLeft(document.scene) ? "Next character" : "Another take",
+    );
     return s.page.mayBeCleared
       ? {
           text: `${saved} This browser may clear recordings when the phone runs out of room. Export the scene to have a copy.`,
@@ -274,9 +329,14 @@ const STILL: readonly FlowState[] = [
 const CAN_OPEN: readonly FlowState[] = ["ready", "retake", "kept"];
 
 /** The takes that are seen and heard, the one that waits at the end: it
- *  plays with the scene it would be kept in. */
+ *  plays with the scene it would be kept in. While a take is made those of the
+ *  others: nobody acts beside themselves. */
 export function playedTakes(s: PageRootState): readonly NewTake[] {
   const { scene, draft } = s.theater.document;
+  const { state, actorId } = s.theater.session;
+  if (TAKING.includes(state)) {
+    return keptTakes(scene).filter((take) => take.actorId !== actorId);
+  }
   const gone = new Set(fading(s).map((take) => take.takeId));
   const kept = keptTakes(scene).filter((take) => !gone.has(take.takeId));
   return draft === null ? kept : [...kept, draft];
@@ -360,6 +420,22 @@ interface TakingView {
   readonly thumb: string | null;
 }
 
+function countView(
+  { name, libraryId }: { readonly name: string; readonly libraryId: string },
+  leftS: number,
+): TakingView["count"] {
+  if (leftS < -LOST_AFTER_S) {
+    const words = "Move the phone a little, so that it finds its place.";
+    return { big: "", words };
+  }
+  const { sizeM } = characterOf(libraryId).size;
+  const where = isCarried(sizeM) ? "in front of your phone" : "where you are";
+  return {
+    big: String(Math.max(0, Math.ceil(leftS))),
+    words: `You are the ${name}. The ${name} will stand ${where}.`,
+  };
+}
+
 /** Over the picture of the camera: `leftS` until the take begins, below 0
  *  while it waits for the phone, and `ranS` that it has run. */
 export function takingView(
@@ -367,19 +443,13 @@ export function takingView(
   leftS: number | null,
   ranS: number,
 ): TakingView {
-  const name = nameOf(document.scene, session.actorId);
+  const actor = document.scene.actors.find(
+    ({ actorId }) => actorId === session.actorId,
+  );
+  const { name, libraryId } = actor ?? { name: "", libraryId: "" };
   if (session.state === "countdown") {
-    const isLost = leftS !== null && leftS < -LOST_AFTER_S;
     return {
-      count: isLost
-        ? {
-            big: "",
-            words: "Move the phone a little, so that it finds its place.",
-          }
-        : {
-            big: String(Math.max(0, Math.ceil(leftS ?? 0))),
-            words: `You are the ${name}. The ${name} will stand where you are.`,
-          },
+      count: countView({ name, libraryId }, leftS ?? 0),
       running: null,
       thumb: "Tap to cancel",
     };

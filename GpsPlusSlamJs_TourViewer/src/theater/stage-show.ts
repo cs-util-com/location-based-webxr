@@ -39,7 +39,7 @@ interface StageShow {
 
 /** Within this of the phone its own figure fills the screen, metres. */
 const IN_IT_M = 0.3;
-/** Above the floor and above the figures' shadows, metres. */
+/** Above what it lies on and above the figures' shadows, metres. */
 const LIFT_M = 0.01;
 const STAGE = { from: 0.96, to: 1, opacity: 0.55, colour: "#eeb63c" } as const;
 const MARK = { from: 0.24, to: 0.3, opacity: 0.9 } as const;
@@ -98,13 +98,12 @@ export function createStageShow(
         const figure = figureOf(actor);
         if (!figure.object.visible) figure.jump();
         figure.object.visible = true;
-        const [x, , z] = placed.feet;
+        const [x, y, z] = placed.feet;
         const isInIt = Math.hypot(viewer.x - x, viewer.z - z) < IN_IT_M;
         figure.showPicture(!(isYou && isInIt));
         figure.update(placed, dt, mouth, viewer);
         if (!isYou) continue;
-        mark.position.x = x;
-        mark.position.z = z;
+        mark.position.set(x, y + LIFT_M, z);
         mark.material.color.set(characterOf(actor.libraryId).colour);
       }
     },

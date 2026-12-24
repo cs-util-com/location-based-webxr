@@ -29,4 +29,5 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 ## Tests
 
 - `theater-page.test.ts` - the real `theater.html` in jsdom with a fake phone: a take from start to kept with one hand, the count, the hold, interrupts, the strip, saving, trouble with the disk.
-- `playwright-tests/theater.spec.js` - in Chromium with real files and a real recorder: a reload in the middle of a take, and the take that is there afterwards. A reload tells the page that it goes, a crash does not; that one is tested in `theater-director.test.ts`.
+- `playwright-tests/theater.spec.js` - in Chromium with real files and a real recorder: a reload in the middle of a take, the take that is there afterwards, and a second take while the first plays. A reload tells the page that it goes, a crash does not; that one is tested in `theater-director.test.ts`.
+- `playwright-tests/theater-layout.spec.js` - where everything is, in ten states at three sizes, compared with the prototype.

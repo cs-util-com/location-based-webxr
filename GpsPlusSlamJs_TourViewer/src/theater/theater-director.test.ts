@@ -9,7 +9,11 @@ import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { openLast, record, theaterBed } from "../test-support/theater-bed";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import { keptTakes } from "../theater-document";
+import { characterOf } from "./characters";
+import { placeFigure } from "./figure-place";
 import { dockView, startView, stripModel } from "./page-view";
+import { interpolatePose } from "./pose-track";
+import { readTake } from "./take-files";
 import {
   createTheaterDirector,
   type TheaterDirector,
@@ -55,6 +59,30 @@ async function ready(): Promise<void> {
   director.act("place");
   director.pick("king");
   expect(state()).toBe("ready");
+}
+/** Acts and keeps a take of `seconds` from the scene's start. */
+async function perform(actorId: string, seconds: number): Promise<void> {
+  if (state() === "kept") director.act("next");
+  director.seek(0);
+  director.pick(actorId);
+  await act(seconds);
+  await keep();
+}
+/** Where the figure of a kept take has to stand at its second `t`: the
+ *  movement that is on the disk, by the rule for a figure of its size. */
+async function mappedFeet(
+  actorId: string,
+  t: number,
+): Promise<readonly number[]> {
+  const { takeId } = kept().find((take) => take.actorId === actorId)!;
+  const [sceneId] = (await bed.disk.list("")).folders;
+  const stored = (await readTake((name) =>
+    bed.disk.read(`${sceneId}/${takeId}/${name}`),
+  ))!;
+  const poseAt = (at: number) =>
+    interpolatePose(stored.track, at, { hold: true })!;
+  const { size } = characterOf(`builtin:${actorId}`);
+  return placeFigure(poseAt(0), size, stored.start.stand)(poseAt(t)).feet;
 }
 /** Acts a take of `seconds`, up to its end. From its begin on the writes
  *  `failOf` matches fail. */
@@ -269,7 +297,7 @@ describe("one character", () => {
     const [old] = kept();
     director.act("next");
     director.select(old!.takeId);
-    expect(labels()).toEqual(["Retake"]);
+    expect(labels()).toEqual(["Retake", "Delete"]);
     director.act("retake picked");
     expect(director.headS()).toBe(old!.startS);
     await act(1);
@@ -293,6 +321,263 @@ describe("one character", () => {
     phone.figure.update.mockClear();
     phone.run(1);
     expect(phone.figure.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("a second character", () => {
+  const king = () => phone.figureOf("builtin:king");
+  const jester = () => phone.figureOf("builtin:jester");
+  /** The second of the king's take that is heard now. */
+  const kingS = (): number => {
+    const { when, offset } = phone.context.started.at(-1)!;
+    return Math.max(0, phone.context.currentTime - when) + offset;
+  };
+  const feetOf = (figure: ReturnType<typeof king>) =>
+    figure.update.mock.lastCall![0].feet;
+
+  async function kingThenJester(): Promise<void> {
+    await enter();
+    director.act("place");
+    await perform("king", 4);
+    director.act("next");
+    director.seek(0);
+    director.pick("jester");
+    expect(dock().text).toBe("From 0:00, while the King plays.");
+    phone.context.started.length = 0;
+  }
+
+  it("is recorded while the first one plays, each voice at its figure", async () => {
+    // Why this test matters: this is the scene. The jester answers what he
+    // hears and walks around whom he sees, so the king has to be where he was
+    // acted and as far as his voice.
+    await kingThenJester();
+    director.act("record");
+    await until("countdown");
+    phone.run(1);
+    // The king stands at his start, silent, and the jester at the phone.
+    expect(phone.context.started).toHaveLength(0);
+    expect(king().object.visible).toBe(true);
+    expect(feetOf(king())[0]).toBeCloseTo((await mappedFeet("king", 0))[0]!);
+    expect(feetOf(jester())[0]).toBeCloseTo(phone.x);
+    phone.run(2);
+    await until("recording");
+    expect(phone.context.started).toHaveLength(1);
+    expect(phone.context.started[0]).toMatchObject({ offset: 0 });
+    for (let second = 0; second < 3; second++) {
+      phone.run(1);
+      phone.speak(second);
+      const t = kingS();
+      expect(t).toBeGreaterThan(second + 0.8);
+      const feet = await mappedFeet("king", t);
+      feetOf(king()).forEach((v, i) => expect(v).toBeCloseTo(feet[i]!, 2));
+      // His voice comes from there, as heard by the phone.
+      const { value } = phone.context.panners.at(-1)!.positionX;
+      expect(value).toBeCloseTo(feet[0]! - phone.x, 1);
+      expect(king().update.mock.lastCall![2]).not.toBe("idle");
+      // The person is the jester: he would stand in the camera.
+      expect(jester().object.visible).toBe(false);
+    }
+    expect(director.isPlaying()).toBe(true);
+
+    director.take.press();
+    phone.run(0.6);
+    expect(state()).toBe("reviewing");
+    phone.context.started.length = 0;
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(2));
+    phone.run(1);
+    expect(king().object.visible).toBe(true);
+    expect(jester().object.visible).toBe(true);
+    await keep();
+    expect(kept().map((take) => take.actorId)).toEqual(["king", "jester"]);
+    expect(kept().map((take) => take.startS)).toEqual([0, 0]);
+    expect(labels()).toEqual(["Next character"]);
+  });
+
+  it("starts at the second that is heard as it begins", async () => {
+    await kingThenJester();
+    director.seek(2);
+    director.act("record");
+    await until("countdown");
+    phone.run(3);
+    await until("recording");
+    expect(phone.context.started[0]).toMatchObject({ offset: 2 });
+    expect(s().theater.session.headS).toBe(2);
+    phone.run(1);
+    phone.speak(1);
+    // Past his end the king leaves the stage and the jester goes on.
+    phone.run(2);
+    phone.speak(2);
+    expect(king().object.visible).toBe(false);
+    expect(state()).toBe("recording");
+    expect(director.headS()).toBeCloseTo(5, 0);
+  });
+
+  it.each([
+    ["a tap", () => director.take.cancel()],
+    ["the page being left", () => director.left()],
+  ])(
+    "is not talked over by the first after %s ends the count",
+    async (_, ends) => {
+      // Why this test matters: a scene that plays on by itself would be in the
+      // next take's microphone.
+      await kingThenJester();
+      // The sound takes long to come out: time enough for a tap.
+      phone.context.outputLatency = 0.3;
+      director.act("record");
+      await until("countdown");
+      phone.run(3);
+      await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+      ends();
+      expect(state()).toBe("ready");
+      expect(director.isPlaying()).toBe(false);
+      expect(phone.context.started[0]!.stoppedAt).not.toBe(null);
+      await settled();
+      expect(kept()).toHaveLength(1);
+      expect(draft()).toBe(null);
+    },
+  );
+
+  it("still plays along after the king was made again", async () => {
+    await kingThenJester();
+    await act(2);
+    await keep();
+    const old = kept().find((take) => take.actorId === "king")!;
+    director.act("next");
+    director.select(old.takeId);
+    director.act("retake picked");
+    expect(dock().text).toBe(
+      "From 0:00, while the Jester plays. The old take stays until you keep the new one.",
+    );
+    king().update.mockClear();
+    phone.context.started.length = 0;
+    await act(2, "open");
+    // Nobody meets themselves: the old king is neither heard nor seen.
+    expect(phone.context.started).toHaveLength(1);
+    expect(jester().object.visible).toBe(true);
+    phone.run(0.1);
+    expect(king().object.visible).toBe(false);
+  });
+});
+
+describe("a small figure", () => {
+  const squirrel = () => phone.figureOf("builtin:squirrel");
+  async function squirrelOver(surface: number | null): Promise<void> {
+    phone.stage.surfaceBelow.mockImplementation((point) => point && surface);
+    if (state() === "not-in-ar") {
+      await enter();
+      director.act("place");
+    }
+    director.pick("squirrel");
+    director.act("record");
+    await until("countdown");
+    phone.run(1);
+  }
+
+  it("stands on the bench in front of the phone, in the count and for good", async () => {
+    await squirrelOver(0.45);
+    const [asked] = phone.stage.surfaceBelow.mock.lastCall!;
+    expect(asked).toEqual([phone.x, 1.5, -0.4]);
+    expect(squirrel().update.mock.lastCall![0].feet).toEqual([
+      phone.x,
+      0.45,
+      -0.4,
+    ]);
+    phone.run(2);
+    await until("recording");
+    phone.run(1);
+    phone.speak();
+    phone.run(0.1);
+    // Nobody asks the phone any more once the take runs.
+    expect(phone.stage.surfaceBelow).toHaveBeenLastCalledWith(null);
+    director.take.press();
+    phone.run(0.6);
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    phone.run(0.5);
+    expect(squirrel().update.mock.lastCall![0].feet[1]).toBeCloseTo(0.45);
+    expect(dock().text).not.toMatch(/surface/);
+  });
+
+  it("stands on the floor where no surface is seen, and that is said once", async () => {
+    for (const times of [1, 0]) {
+      await squirrelOver(null);
+      phone.run(2);
+      await until("recording");
+      phone.run(1);
+      phone.speak();
+      director.take.press();
+      phone.run(0.6);
+      expect(state()).toBe("reviewing");
+      const said = dock().text.match(/No surface was seen below the Squirrel/g);
+      expect(said ?? []).toHaveLength(times);
+      await keep();
+      expect(squirrel().update.mock.lastCall![0].feet[1]).toBe(0);
+      director.act("next");
+    }
+  });
+
+  it("asks for no surface for the king", async () => {
+    await ready();
+    director.act("record");
+    await until("countdown");
+    phone.run(1);
+    for (const [point] of phone.stage.surfaceBelow.mock.calls) {
+      expect(point).toBe(null);
+    }
+  });
+});
+
+describe("changing the scene", () => {
+  async function both(): Promise<void> {
+    await enter();
+    director.act("place");
+    await perform("king", 2);
+    await perform("jester", 1);
+    director.act("next");
+  }
+  const actors = () => kept().map((take) => take.actorId);
+
+  it("takes a take out, back in and out again, and the disk follows", async () => {
+    // Why this test matters: a delete is one tap on a phone held in one hand.
+    await both();
+    const [king] = kept();
+    director.act("undo");
+    director.act("redo");
+    expect(actors()).toEqual(["king", "jester"]);
+    director.select(king!.takeId);
+    expect(labels()).toEqual(["Retake", "Delete"]);
+    director.act("delete");
+    expect(actors()).toEqual(["jester"]);
+    expect(labels()).toEqual(["Export the scene", "Undo delete King"]);
+    director.act("undo");
+    expect(actors().sort()).toEqual(["jester", "king"]);
+    expect(labels()).toEqual([
+      "Export the scene",
+      "Undo keep Jester",
+      "Redo delete King",
+    ]);
+    director.act("redo");
+    expect(actors()).toEqual(["jester"]);
+    await settled();
+    crash();
+    await openPage();
+    // A page's history ends with it; its takes do not.
+    expect(actors()).toEqual(["jester"]);
+    await enter();
+    director.act("place");
+    expect(labels()).toEqual(["Export the scene"]);
+  });
+
+  it("lets a deleted take be heard and seen no more", async () => {
+    await both();
+    director.select(kept()[0]!.takeId);
+    director.act("delete");
+    phone.context.started.length = 0;
+    director.seek(0);
+    director.playPause();
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(1));
+    phone.run(0.5);
+    expect(phone.figureOf("builtin:king").object.visible).toBe(false);
+    expect(phone.figureOf("builtin:jester").object.visible).toBe(true);
   });
 });
 
@@ -495,7 +780,7 @@ describe("keeping a take", () => {
     await act(1);
     await keep();
     expect(dock().text).toMatch(/may clear/);
-    expect(labels()).toEqual(["Another take", "Export the scene"]);
+    expect(labels()).toEqual(["Next character", "Export the scene"]);
     director.act("next");
     director.pick("king");
     await act(1);
@@ -554,6 +839,37 @@ describe("what is handed over", () => {
     expect(names.some((n) => n.startsWith(kept()[0]!.takeId))).toBe(true);
     director.act("done");
     expect(state()).toBe("takes");
+  });
+
+  it("holds no take that was dropped, replaced or deleted", async () => {
+    // Why this test matters: whoever hands the file on hands on a voice. What
+    // the person threw away is not to travel with it.
+    await enter();
+    director.act("place");
+    await perform("king", 1);
+    const replaced = kept()[0]!.takeId;
+    director.act("next");
+    director.select(replaced);
+    director.act("retake picked");
+    await act(1);
+    const dropped = draft()!.takeId;
+    director.act("retake");
+    await act(1);
+    await keep();
+    await perform("jester", 1);
+    await perform("squirrel", 1);
+    const [king, jester, squirrel] = kept().map((take) => take.takeId);
+    director.act("next");
+    director.select(jester!);
+    director.act("delete");
+    director.act("export");
+    await until("exported");
+    const names = await entries(0);
+    const folders = new Set(
+      names.filter((n) => n.includes("/")).map((n) => n.split("/")[0]),
+    );
+    expect([...folders].sort()).toEqual([king, squirrel].sort());
+    expect(new Set([replaced, dropped, king, jester, squirrel]).size).toBe(5);
   });
 
   it("says so when the file did not leave the page", async () => {

@@ -44,6 +44,12 @@ const said = {
   cutOff: vi.fn(),
   muted: vi.fn(),
 };
+/** The surface below a small figure, and who plays along. */
+const surfaceY = vi.fn<() => number | null>();
+const floored = vi.fn();
+const ready = vi.fn();
+const cue = vi.fn<(headS: number) => number>();
+let sizeM: number;
 let mutes: Pick<MicHealth, "timesMuted" | "mutedAtEnd">;
 const health = vi.fn();
 
@@ -83,6 +89,10 @@ beforeEach(async () => {
     ...mutes,
   }));
   outputDevice.mockResolvedValue("phone");
+  surfaceY.mockReturnValue(0.45);
+  ready.mockResolvedValue(undefined);
+  cue.mockReturnValue(0);
+  sizeM = 1.7;
   const context = new FakeAudioContext() as unknown as AudioContext;
   maker = createTakeMaker({
     device: { openMic, outputDevice },
@@ -92,7 +102,11 @@ beforeEach(async () => {
     scene: () => scene,
     step,
     session: () => theater().session,
-    sizeOf: () => ({ sizeM: 1.7, headM: 1.36 }),
+    sizeOf: () => ({ sizeM, headM: 0.8 * sizeM }),
+    surfaceY,
+    floored,
+    ready,
+    cue,
     ...said,
   });
   step({ type: "enter ar" });
@@ -164,6 +178,78 @@ describe("before a take", () => {
       surfaceY: 0,
       startPoint: [ended, 0],
     });
+  });
+
+  it.each([
+    ["on the bench below it", 0.45, 0.45],
+    ["on a step below the stage", -0.2, -0.2],
+    ["on the floor where nothing is seen", null, 0],
+  ])("stands a small figure %s", async (_where, seen, stood) => {
+    // Why this test matters: a squirrel acted on a bench and played back on
+    // the floor below it is another scene, and the take says it for good.
+    sizeM = 0.3;
+    surfaceY.mockReturnValue(seen);
+    await begin();
+    const ended = nowMs / 1000;
+    run(1);
+    FakeRecorder.last.slice([1]);
+    const { takeId } = theater().session;
+    const { stand } = (await scene.read(takeId!))!.start;
+    expect(stand.surfaceY).toBe(stood);
+    expect(stand.startPoint[0]).toBeCloseTo(ended);
+    expect(stand.startPoint[1]).toBeCloseTo(-0.4);
+    expect(floored.mock.calls).toEqual(seen === null ? [[takeId]] : []);
+    expect(logged(page, "surface")).toEqual([
+      { kind: "surface", takeId, isFound: seen !== null },
+    ]);
+  });
+
+  it("asks for no surface under a figure as large as a person", async () => {
+    await begin();
+    expect(surfaceY).not.toHaveBeenCalled();
+    expect(floored).not.toHaveBeenCalled();
+  });
+
+  it("waits with the count until the others can be played", async () => {
+    // Why this test matters: a king whose voice comes a second late leaves
+    // the jester to answer nobody.
+    let done = (): void => undefined;
+    ready.mockReturnValue(new Promise<void>((resolve) => (done = resolve)));
+    const asked = maker.record(0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(state()).toBe("ready");
+    done();
+    await asked;
+    expect(state()).toBe("countdown");
+  });
+
+  it("gives the others their cue, and begins when they are heard", async () => {
+    // Why this test matters: a take whose second 0 is not the second the
+    // person heard is out of step with the others for good.
+    cue.mockReturnValue(0.2);
+    await maker.record(4);
+    run(2.9);
+    expect(cue).not.toHaveBeenCalled();
+    const before = Date.now();
+    run(0.1);
+    await vi.waitFor(() => expect(cue).toHaveBeenCalledExactlyOnceWith(4));
+    expect(state()).toBe("countdown");
+    await until("recording");
+    expect(Date.now() - before).toBeGreaterThanOrEqual(190);
+    expect(cue).toHaveBeenCalledOnce();
+  });
+
+  it("records nothing when it is called off after the cue", async () => {
+    cue.mockReturnValue(0.1);
+    await maker.record(0);
+    run(3);
+    await vi.waitFor(() => expect(cue).toHaveBeenCalled());
+    maker.cancel();
+    await vi.waitFor(() =>
+      expect(logged(page, "take cancelled")).toHaveLength(1),
+    );
+    expect(state()).toBe("ready");
+    expect(draft()).toBe(null);
   });
 
   it("waits with the take for a phone that does not know its place", async () => {

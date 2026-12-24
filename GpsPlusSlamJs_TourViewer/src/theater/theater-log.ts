@@ -47,6 +47,7 @@ const ENTRIES = {
     baseLatencyS: "number",
     outputLatencyS: "number",
   },
+  surface: { takeId: "text", isFound: "flag" },
   "take stopped": {
     takeId: "text",
     lengthS: "number",

@@ -15,7 +15,7 @@ import { placeFigure, startPoint } from "./figure-place";
 import type { SoundSetting } from "./hearing";
 import type { PageRootState, TakeStatus } from "./page-slice";
 import { playedTakes } from "./page-view";
-import { createSceneSound } from "./scene-sound";
+import { createSceneSound, type VoicePart } from "./scene-sound";
 import { createStageShow, type ShownFigure } from "./stage-show";
 import type { StoredTake } from "./take-files";
 import { createTakeShelf } from "./take-shelf";
@@ -51,9 +51,18 @@ export interface ScenePlayer {
   /** Plays from the play head, or from the start when it is at the end, as
    *  soon as the takes are read; not if anything else was asked by then. */
   play(): void;
-  frame(frame: StageFrame): void;
+  /** Resolves when every take of the scene is read. Never rejects. */
+  ready(): Promise<void>;
+  /** Plays those who play along with a take that is about to begin, from
+   *  `headS` on and until something else is asked. Gives the seconds until
+   *  they are heard there; 0 when there is nobody. */
+  cue(headS: number): number;
+  /** Every frame. `surfaceY`: how high the person's own figure stands. */
+  frame(frame: StageFrame, surfaceY: number): void;
 }
 
+/** No sound takes longer to come out, whatever the browser says, seconds. */
+const LONGEST_DELAY_S = 1;
 /** So near the end is the end, seconds. */
 const AT_END_S = 0.01;
 /** Before the phone knew its place it hears from the middle of the stage. */
@@ -95,6 +104,15 @@ export function createScenePlayer({
     show.jump();
   }
 
+  /** Those of `takes` that can be played. */
+  const partsOf = (takes: readonly NewTake[]): VoicePart[] =>
+    takes.flatMap(({ takeId, startS, lengthS }) => {
+      const media = shelf.get(takeId);
+      if (media === null) return [];
+      const { buffer, gain, voiceAt: placeAt } = media;
+      return [{ startS, lengthS, buffer, gain, placeAt }];
+    });
+
   async function play(): Promise<void> {
     asked += 1;
     const mine = asked;
@@ -107,14 +125,15 @@ export function createScenePlayer({
     const endS = draft === null ? sceneLengthS(takes) : endOf(draft);
     const headS = sound.timeS();
     const fromS = headS < endS - AT_END_S ? headS : (draft?.startS ?? 0);
-    const parts = takes.flatMap(({ takeId, startS, lengthS }) => {
-      const media = shelf.get(takeId);
-      if (media === null) return [];
-      const { buffer, gain, voiceAt: placeAt } = media;
-      return [{ startS, lengthS, buffer, gain, placeAt }];
-    });
     if (fromS !== headS) show.jump();
-    sound.play(parts, fromS, endS, ears);
+    sound.play(partsOf(takes), fromS, endS, ears);
+  }
+
+  function cue(headS: number): number {
+    const parts = partsOf(playedTakes(state()));
+    seek(headS);
+    if (parts.length === 0) return 0;
+    return Math.min(LONGEST_DELAY_S, sound.play(parts, headS, Infinity, ears));
   }
 
   /** The figure of `take` at the play head; `null` while it is not on. */
@@ -131,26 +150,27 @@ export function createScenePlayer({
   }
 
   /** The person's own figure, where it would stand if the take began now. */
-  function yours(actorId: string, pose: Pose): ShownFigure {
+  function yours(actorId: string, pose: Pose, surfaceY: number): ShownFigure {
     const libraryId = libraryOf(actorId);
     const { size } = characterOf(libraryId);
-    const stand = { surfaceY: 0, startPoint: startPoint(pose, size.sizeM) };
+    const stand = { surfaceY, startPoint: startPoint(pose, size.sizeM) };
     const placed = placeFigure(pose, size, stand)(pose);
     return { actorId, libraryId, placed, mouth: "idle", isYou: true };
   }
 
-  function figures(pose: Pose | null): ShownFigure[] {
+  function figures(pose: Pose | null, surfaceY: number): ShownFigure[] {
     const { document, session } = state().theater;
-    if (session.state === "recording") return [];
-    if (session.state === "countdown") {
-      return pose === null ? [] : [yours(session.actorId!, pose)];
-    }
     // Where one take of an actor ends and the next one begins both are on:
     // the later one counts.
     const shown = new Map<string, ShownFigure>();
     for (const take of playedTakes(state())) {
       const figure = shownIn(take, take === document.draft);
       if (figure !== null) shown.set(take.actorId, figure);
+    }
+    // Nobody of these is the actor of the take that is counted down.
+    if (session.state === "countdown" && pose !== null) {
+      const actorId = session.actorId!;
+      shown.set(actorId, yours(actorId, pose, surfaceY));
     }
     return [...shown.values()];
   }
@@ -182,11 +202,17 @@ export function createScenePlayer({
     pause,
     seek,
     play: () => void play(),
-    frame({ dt, pose }) {
+    async ready() {
+      const { scene } = state().theater.document;
+      const takes = keptTakes(scene);
+      await Promise.all(takes.map((take) => shelf.statusOf(take.takeId)));
+    },
+    cue,
+    frame({ dt, pose }, surfaceY) {
       ears = pose ?? ears;
       sound.hasEnded();
       sound.hear(ears);
-      show.frame(figures(pose), dt, new Vector3(...ears.position));
+      show.frame(figures(pose, surfaceY), dt, new Vector3(...ears.position));
     },
   };
 }

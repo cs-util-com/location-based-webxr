@@ -36,13 +36,14 @@ const FADE_S = 0.01;
 
 interface SceneSound {
   /** Plays `parts` from the scene's second `fromS` until `toS`; `Infinity`
-   *  runs until it is paused. `ears` is the phone. */
+   *  runs until it is paused. `ears` is the phone. Gives the seconds until
+   *  `fromS` is heard. */
   play(
     parts: readonly VoicePart[],
     fromS: number,
     toS: number,
     ears: Pose,
-  ): void;
+  ): number;
   pause(): void;
   /** Stops, and stands at `s`. */
   seek(s: number): void;
@@ -117,6 +118,7 @@ export function createSceneSound(
       headS = fromS;
       run = { fromS, toS, at: context.currentTime + LEAD_S };
       for (const part of parts) start(part, run, ears);
+      return LEAD_S + outputDelayS(context);
     },
     pause,
     seek(s) {

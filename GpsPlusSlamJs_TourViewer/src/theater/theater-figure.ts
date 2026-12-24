@@ -13,7 +13,7 @@ import type { placeFigure } from "./figure-place";
 import { outlineOf, paintBackOver } from "./figure-picture";
 import { createFigureWarp } from "./figure-warp";
 import { createHeadBodyMap, type FigureSize } from "./head-body-map";
-import type { FigureSheet } from "./king-sheet";
+import type { FigureSheet } from "./sheet-paint";
 import type { Mouth } from "./voice-loudness";
 
 /** Fine enough for a face that slides within its outline. */

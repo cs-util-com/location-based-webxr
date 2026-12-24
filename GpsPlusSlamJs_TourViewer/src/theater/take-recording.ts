@@ -23,6 +23,9 @@ interface TakeOptions {
   /** The phone's movement, begun already; the caller adds each frame. */
   readonly track: TrackRecorder;
   readonly start: Pick<TakeStart, "actorId" | "startS" | "againId" | "stand">;
+  /** Asked for when the files are ready: the recorder starts when it
+   *  resolves. Does not reject. */
+  readonly cue: () => Promise<void>;
   /** The voice ends unasked: called once, with the reason in a few words. */
   readonly onLost: (reason: string) => void;
 }
@@ -61,6 +64,7 @@ export async function recordTake({
   context,
   track,
   start,
+  cue,
   onLost,
 }: TakeOptions): Promise<TakeRecording> {
   const clocks = (): Clocks => ({
@@ -76,6 +80,7 @@ export async function recordTake({
     outputLatencyS: known(context.outputLatency),
   });
 
+  await cue();
   const startedMs = performance.now();
   const startedS = context.currentTime;
   const movement = () => track.from(startedMs);

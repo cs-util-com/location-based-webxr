@@ -23,6 +23,8 @@ const ar = vi.hoisted((): Ar => ({
   update: null,
   reticle: { isVisible: vi.fn(), getWorldPosition: vi.fn(), dispose: vi.fn() },
 }));
+const below = vi.hoisted(() => ({ frame: vi.fn(), heightAt: vi.fn() }));
+vi.mock("./surface-below", () => ({ createSurfaceBelow: () => below }));
 vi.mock("gps-plus-slam-app-framework/ar", () => ({
   initAR: ar.initAR,
   getArWorldGroup: () => ar.world,
@@ -79,6 +81,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   ar.world = new Group();
   ar.initAR.mockResolvedValue(undefined);
+  below.heightAt.mockReturnValue(null);
   ar.reticle.isVisible.mockReturnValue(true);
   ar.reticle.getWorldPosition.mockImplementation((out: Vector3) =>
     out.copy(HIT).applyMatrix4(WEBXR_TO_NUE),
@@ -144,6 +147,36 @@ describe("the stage in AR", () => {
     expect(seen().pose).toBeNull();
     frame(new Vector3(2, 1.5, 0), 0, { emulatedPosition: true });
     expect(seen().pose).toBeNull();
+  });
+});
+
+describe("the surface below a small figure", () => {
+  it("is asked for where the figure is in the room, and told from the stage", async () => {
+    // Why this test matters: the stage lies turned and at its own height in
+    // the phone's coordinates. Without both the question goes to another
+    // corner of the room.
+    const stage = await open();
+    frame(new Vector3(4, 1.5, -3));
+    expect(stage.surfaceBelow([0, 1.4, 1])).toBe(null);
+    stage.place();
+    below.heightAt.mockReturnValue(0.35);
+    // The stage's floor is at -0.1: a bench of 0.45 m.
+    expect(stage.surfaceBelow([0, 1.4, 1])).toBeCloseTo(0.45);
+    // A metre ahead of the stage is a metre to the right in the room.
+    const [point] = below.heightAt.mock.lastCall! as [Vector3];
+    near(point.toArray(), [3, 1.3, -3]);
+    below.heightAt.mockReturnValue(null);
+    expect(stage.surfaceBelow([0, 1.4, 1])).toBe(null);
+    stage.surfaceBelow(null);
+    expect(below.heightAt).toHaveBeenLastCalledWith(null);
+  });
+
+  it("is looked for before the page hears of the frame", async () => {
+    await open();
+    frame(new Vector3(4, 1.5, -3));
+    expect(below.frame.mock.invocationCallOrder[0]).toBeLessThan(
+      onFrame.mock.invocationCallOrder[0]!,
+    );
   });
 });
 

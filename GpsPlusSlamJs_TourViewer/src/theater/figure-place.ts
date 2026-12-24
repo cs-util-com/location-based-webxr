@@ -18,7 +18,9 @@ const AHEAD_M = 0.4;
  *  in front: a phone that looks down by more than 73 degrees falls below. */
 const FLAT_ENOUGH = 0.3;
 
-const isSmall = (sizeM: number): boolean => sizeM < SMALL_BELOW_M;
+/** Whether a figure of this height is small: carried in front of the phone,
+ *  on the surface below it. */
+export const isCarried = (sizeM: number): boolean => sizeM < SMALL_BELOW_M;
 
 /**
  * Which way a person who holds the phone like `pose` faces, on the ground,
@@ -40,7 +42,7 @@ export function startPoint(
   first: Pose,
   sizeM: number,
 ): readonly [x: number, z: number] {
-  const ahead = facing(first).multiplyScalar(isSmall(sizeM) ? AHEAD_M : 0);
+  const ahead = facing(first).multiplyScalar(isCarried(sizeM) ? AHEAD_M : 0);
   return [first.position[0] + ahead.x, first.position[2] + ahead.z];
 }
 
@@ -70,13 +72,13 @@ export function placeFigure(
   { surfaceY, startPoint: [startX, startZ] }: FigureStand,
 ): (phone: Pose) => PlacedFigure {
   const [firstX, firstY, firstZ] = first.position;
-  const isCarried = isSmall(sizeM);
+  const isSmall = isCarried(sizeM);
   const lowestY = Math.min(0, surfaceY);
   return ({ position: [x, y, z], rotation }) => {
     const rise = y - firstY;
     // A person bends down; a small figure is carried down whole, off its
     // bench and no further than the floor.
-    const lowered = isCarried && rise < 0;
+    const lowered = isSmall && rise < 0;
     const feetY = lowered ? Math.max(lowestY, surfaceY + rise) : surfaceY;
     return {
       feet: [startX + x - firstX, feetY, startZ + z - firstZ],

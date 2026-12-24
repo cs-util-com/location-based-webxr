@@ -15,7 +15,7 @@ What stands on the stage: the figures of a frame, the stage's edge, and the mark
 ## Invariants & assumptions
 
 - One figure for each actor, made once and kept.
-- During the count the person's own figure is shown where it will stand. Within 0.3 m of the phone its picture is hidden, since it would fill the screen; the mark on the floor shows the place.
+- During the count the person's own figure is shown where it will stand. Within 0.3 m of the phone its picture is hidden, since it would fill the screen; the mark below it shows the place, on the surface that the figure stands on.
 
 ## Example
 

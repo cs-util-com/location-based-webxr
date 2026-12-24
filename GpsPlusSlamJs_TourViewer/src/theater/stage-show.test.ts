@@ -85,6 +85,21 @@ describe("the figure that the person is about to be", () => {
   const mark = (show: ReturnType<typeof createStageShow>) =>
     show.object.getObjectByName("your mark")!;
 
+  // Why: a mark on the floor below a bench says that the figure will stand
+  // there.
+  it("lies on the surface that the figure stands on", () => {
+    const show = createStageShow(make);
+    const { head } = shown().placed;
+    show.frame(
+      [shown({ isYou: true, placed: { feet: [1, 0.45, 2], head } })],
+      0.02,
+      VIEWER,
+    );
+    expect(mark(show).position.y).toBeCloseTo(0.46);
+    show.frame([shown({ isYou: true })], 0.02, VIEWER);
+    expect(mark(show).position.y).toBeCloseTo(0.01);
+  });
+
   // Why: the phone is where the figure's head is. Its picture would fill the
   // screen, and without any mark the person does not see where it will stand.
   it("is a mark on the floor while the phone is in it", () => {

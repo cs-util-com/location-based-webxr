@@ -50,6 +50,9 @@ interface PageState {
   readonly takes: Readonly<Record<string, TakeStatus>>;
   /** Takes for a part of which the microphone gave silence. */
   readonly silent: readonly string[];
+  /** The first take of a small figure under which no surface was seen. It
+   *  stands on the floor. */
+  readonly onFloor: string | null;
   /** AR sees the floor in the middle of the screen. */
   readonly hasSurface: boolean;
   readonly fileName: string | null;
@@ -73,6 +76,7 @@ const initialState: PageState = {
   mayBeCleared: false,
   takes: {},
   silent: [],
+  onFloor: null,
   hasSurface: false,
   fileName: null,
 };
@@ -140,6 +144,12 @@ const pageSlice = createSlice({
     muted: (s, { payload }: PayloadAction<string>) => ({
       ...s,
       silent: [...s.silent, payload],
+    }),
+    /** No surface was seen below the small figure of this take. Told once, so
+     *  only the first is held. */
+    floored: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      onFloor: s.onFloor ?? payload,
     }),
     /** The first waiting take was offered. */
     offered: (s) => ({ ...s, waiting: s.waiting.slice(1) }),
