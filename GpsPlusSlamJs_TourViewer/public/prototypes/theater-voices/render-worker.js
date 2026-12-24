@@ -7,17 +7,20 @@ let analysis = null;
 const jobs = {
   load({ samples, rate }) {
     const started = performance.now();
+    analysis = null;
     analysis = analyse(samples, rate);
     const ms = performance.now() - started;
     return { ms, span: speechSpan(samples, rate), voiceHz: analysis.voiceHz };
   },
   async render({ method, voice }) {
     if (!(method in METHODS) && method !== "none") throw new Error(`no method ${method}`);
-    if (!analysis) throw new Error("no recording");
+    // Kept: another recording may come in while this waits.
+    const mine = analysis;
+    if (!mine) throw new Error("no recording");
     // Signalsmith's engine is opened first, so that its time is not counted.
-    if (method === "stretch") await render(method, analyse(new Float32Array(64), analysis.rate), voice);
+    if (method === "stretch") await render(method, analyse(new Float32Array(64), mine.rate), voice);
     const started = performance.now();
-    const samples = await render(method, analysis, voice);
+    const samples = await render(method, mine, voice);
     return { ms: performance.now() - started, samples };
   },
 };

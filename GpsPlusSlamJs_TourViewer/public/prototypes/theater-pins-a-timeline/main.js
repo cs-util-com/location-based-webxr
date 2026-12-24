@@ -98,7 +98,9 @@ function pause() {
   isPlaying = false;
   // A stop right beside a pin means the pin.
   const near = pins()[selected].find((pin) => Math.abs(pin.t - t) < PIN_NEAR_S);
-  if (near) seek(near.t);
+  // Else to a whole hundredth: a tap on a dot goes to one, and has to find
+  // the pin that is made here.
+  seek(near ? near.t : t);
 }
 function seek(to) {
   t = Math.round(clamp(to, 0, LENGTH_S) * 100) / 100;

@@ -40,15 +40,26 @@ export function createWorkshop() {
     /** Hands over a recording and measures its pitch, once.
      *  @returns {Promise<{ ms: number, span: { from: number, to: number }, voiceHz: number }>} */
     async load(recording) {
-      const answer = await ask("load", recording);
-      held = { recording, worker };
-      return answer;
+      const answer = ask("load", recording);
+      // What the worker holds for all that is asked from now on: it answers in
+      // order.
+      const mine = { recording, worker };
+      held = mine;
+      try {
+        return await answer;
+      } catch (error) {
+        if (held === mine) held = null;
+        throw error;
+      }
     },
     /** @returns {Promise<{ ms: number, samples: Float32Array }>} */
     async render(recording, method, voice) {
-      if (held?.recording !== recording || held.worker !== worker || !worker) await this.load(recording);
+      const isHeld = held?.recording === recording && held.worker === worker && worker;
+      // Not waited for in between, or another recording could come first.
+      const loaded = isHeld ? null : this.load(recording);
       const { pitch, size, rough, tremble } = voice;
-      return ask("render", { method, voice: { pitch, size, rough, tremble } });
+      const made = ask("render", { method, voice: { pitch, size, rough, tremble } });
+      return (await Promise.all([made, loaded]))[0];
     },
   };
 }

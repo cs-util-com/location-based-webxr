@@ -3,6 +3,9 @@
 
 const RATE = 48000;
 export const LONGEST_S = 20;
+/** Decoding holds a whole file as plain sound: an hour of it would take more
+ *  memory than a phone gives a page. 20 s are far below this in any format. */
+const LARGEST_BYTES = 20e6;
 const FORMATS = ["audio/webm;codecs=opus", "audio/mp4;codecs=opus"];
 
 /**
@@ -23,6 +26,16 @@ export async function record(context, onEnd) {
       ...(phone ? { deviceId: { exact: phone.deviceId } } : {}),
     },
   });
+  try {
+    return listen(context, stream, onEnd);
+  } catch (error) {
+    // Else the phone goes on showing that it listens.
+    for (const track of stream.getTracks()) track.stop();
+    throw error;
+  }
+}
+
+function listen(context, stream, onEnd) {
   const ear = new AnalyserNode(context, { fftSize: 1024 });
   const source = context.createMediaStreamSource(stream);
   source.connect(ear);
@@ -64,6 +77,7 @@ export async function record(context, onEnd) {
 /** The first seconds of a recording or a file, as one channel.
  *  Rejects when the browser cannot read it. */
 export async function decode(blob) {
+  if (blob.size > LARGEST_BYTES) throw new Error("This file is too large. Try one below 20 MB.", { cause: "size" });
   const buffer = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await blob.arrayBuffer());
   const length = Math.min(buffer.length, LONGEST_S * RATE);
   const samples = new Float32Array(length);

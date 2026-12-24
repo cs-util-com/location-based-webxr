@@ -309,6 +309,8 @@ async function startTake() {
     await context.resume();
     take = await record(context, endTake);
     state.view = "recording";
+    // The page was left while the microphone opened: nobody is speaking.
+    if (document.hidden) return void endTake();
   } catch (error) {
     take = null;
     state.view = homeView();
@@ -343,7 +345,8 @@ $("file").querySelector("input").addEventListener("change", async (event) => {
   $("main").disabled = true;
   $("busy").textContent = "Reading the file";
   try {
-    const got = await decode(file).catch(() => {
+    const got = await decode(file).catch((error) => {
+      if (error.cause === "size") throw error;
       throw new Error("The browser cannot read sound from this file. Try an mp3, m4a or wav.");
     });
     await bring(got);
