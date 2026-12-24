@@ -76,12 +76,13 @@ describe("BuildingView's ambient occlusion", () => {
     expect(frameAo - capture).toBeLessThan(400);
   });
 
-  // Why this test matters: the AO's programs take over a second to link on a
-  // laptop. Not handed to the hold before the first city, the frame with that
-  // city stands still for them.
-  it("has its programs waited for before the first frames", () => {
-    expect(source).toMatch(
-      /createFirstDrawCompile\(\{[^}]*compileMore: \(\) => this\.ao\.compile\(\),/,
+  // Why this test matters: the AO's own programs took about half a second of
+  // the first frame. They are compiled in the hold before it only if the
+  // hold's draw runs the AO as the frame does.
+  it("is part of the draw that is compiled before the first frame", () => {
+    const hold = /createFirstDrawCompile\(\{[\s\S]*?\n {4}\}\);/.exec(source);
+    expect(hold?.[0]).toMatch(
+      /this\.renderer\.render\(this\.scene, this\.camera\);[\s\S]*this\.ao\.render\(\);/,
     );
   });
 

@@ -129,6 +129,8 @@ import {
 import { SceneContent, type ContentFrame } from "./scene-content.js";
 import type { WorldParts } from "./world-globe.js";
 import {
+  compileOnly,
+  compileUntilReady,
   createFirstDrawCompile,
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
@@ -1056,10 +1058,15 @@ export class BuildingView {
     this.container.dataset["ao"] = "off";
     this.firstDraw = createFirstDrawCompile({
       renderer: this.renderer,
-      scene: this.scene,
-      camera: this.camera,
-      prepare: () => this.prepareFrame(),
-      compileMore: () => this.ao.compile(),
+      draw: () => {
+        if (this.skyDue) this.atmosphere.redraw();
+        // The forests make their meshes when they are given the eye.
+        this.forests?.setEye(this.camera);
+        this.prepareFrame();
+        this.renderer.render(this.scene, this.camera);
+        // Nothing while the ambient occlusion is off.
+        this.ao.render();
+      },
       released: () => this.requestFrame(),
     });
 
@@ -1078,10 +1085,11 @@ export class BuildingView {
     // the azimuth was derived from the camera; the sun is physical since
     // DEC-R6-3, so it only moves when the time does. It must still run before
     // the first frame, or the scene has no environment map and every PBR
-    // surface renders unlit.
+    // surface renders unlit. Compiled only (`changeSky`): the first frame
+    // draws it.
     this.aimSun();
 
-    this.resize();
+    this.fitSize();
     // Held rather than constructed inline, so `dispose()` can actually
     // disconnect it. An observer that outlives disposal calls `setSize()` and
     // `updateProjectionMatrix()` on a renderer whose GL context is gone.
@@ -1518,7 +1526,7 @@ export class BuildingView {
    * Draws one frame, as the view draws on demand.
    */
   setWeather(look: WeatherLook | null): void {
-    this.atmosphere.setWeather(look);
+    this.changeSky(() => this.atmosphere.setWeather(look));
     this.requestFrame();
   }
 
@@ -1881,7 +1889,9 @@ export class BuildingView {
     const gpuWaitMs = recorder === undefined ? 0 : this.waitForGpu();
     const startedAt = performance.now();
     const allTables = this.atmosphere.rebuildsAirFor(light.haze.visibilityKm);
-    const direction = this.atmosphere.setLight(light, angles);
+    const direction = this.changeSky(() =>
+      this.atmosphere.setLight(light, angles),
+    );
     recorder?.sunStep({
       atMs: startedAt,
       gpuWaitMs,
@@ -1920,6 +1930,8 @@ export class BuildingView {
     // Without the grid the canvas is not the view: the frame that puts it
     // back must not be held.
     this.firstDraw.drawnOutside();
+    this.fitDueSize();
+    this.drawDueSky();
     return measureLightReadouts({
       grid: [this.cellMesh, this.cellOutlines],
       withMargin,
@@ -1971,7 +1983,32 @@ export class BuildingView {
 
   /** Points the sun at `this.sunAngles` on its own (the constructor's first aim). */
   private aimSun(): void {
-    this.finishSunStep(this.atmosphere.setSun(this.sunAngles));
+    this.finishSunStep(
+      this.changeSky(() => this.atmosphere.setSun(this.sunAngles)),
+    );
+  }
+
+  /** Whether the sky was only compiled so far (`changeSky`). */
+  private skyDue = true;
+
+  /**
+   * Every change of the sky goes through here. A change draws the sky's
+   * tables and bakes the environment, and the first of those draws waits
+   * for each of their shaders in turn, a second or more of standstill. So
+   * until the view draws, a change only starts the compiles, all at once;
+   * the hold before the first frame waits for them (`first-draw-compile.ts`)
+   * and `drawDueSky` draws the sky as last set.
+   */
+  private changeSky<T>(change: () => T): T {
+    return this.skyDue ? compileOnly(this.renderer, change) : change();
+  }
+
+  /** Before a draw: the sky's own, if it was only compiled so far. */
+  private drawDueSky(): void {
+    if (!this.skyDue) return;
+    this.atmosphere.redraw();
+    // After the draw: one that threw is tried again before the next frame.
+    this.skyDue = false;
   }
 
   /**
@@ -2073,6 +2110,15 @@ export class BuildingView {
     // sized for an element that had no size, which is a blank pane until
     // something else happens to resize it.
     this.container.style.visibility = "hidden";
+    // The session draws the scene without this view's frames, so a sky only
+    // compiled so far is drawn here, with the task's sun step in it. One
+    // that cannot be drawn stays due for the first frame after `resume`, and
+    // the steps of the AR start that follow this call still run.
+    try {
+      this.drawDueSky();
+    } catch (error) {
+      console.warn("The sky could not be drawn for the AR session.", error);
+    }
   }
 
   /**
@@ -2144,10 +2190,12 @@ export class BuildingView {
         this.frame = undefined;
         return;
       }
+      this.fitDueSize();
       try {
         // BEFORE `frame` is cleared, so a task that requests a frame (a sun
         // step does) is drawn in this one rather than chaining another.
         this.runFrameTask();
+        this.drawDueSky();
       } finally {
         this.frame = undefined;
         this.inFrame = true;
@@ -2371,6 +2419,7 @@ export class BuildingView {
       crowns: this.forestCrowns,
       detailM: this.forestDetailM,
       requestFrame: () => this.requestFrame(),
+      treesArrived: () => this.firstDraw.arrived("forests"),
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();
@@ -2466,25 +2515,41 @@ export class BuildingView {
   }
 
   /**
-   * Matches the renderer and camera to the container, and REPAINTS.
+   * The container has a new size: the next frame matches the renderer and
+   * the camera to it, and one is requested.
    *
-   * The repaint is not optional and is the whole of finding R2-3. `setSize`
-   * reallocates the drawing buffer, which clears it — so on a view that renders
-   * on demand (see `requestFrame`) a resize leaves the pane **blank** until
-   * something else happens to schedule a frame. The next thing that does is the
-   * user dragging the camera, which is exactly how the bug was reported: the
-   * picture comes back the moment you touch it.
+   * NOT AT ONCE, because `setSize` reallocates the drawing buffer, which
+   * clears it: the pane would be blank until that frame, and while frames
+   * are held for a compile that is a second or more. Until then the style
+   * sheet stretches the last picture. The request is not optional either: a
+   * view that renders on demand would otherwise keep the stretched picture
+   * until the user drags the camera.
    *
    * `requestFrame` coalesces, so the sheet-drag path calling this many times per
    * second still costs one frame per animation frame rather than one per event.
    */
   resize(): void {
+    this.sizeDue = true;
+    this.requestFrame();
+  }
+
+  /** Set by `resize`, taken by the next draw. */
+  private sizeDue = false;
+
+  /** Before a draw: takes the container's size if it changed. */
+  private fitDueSize(): void {
+    if (!this.sizeDue) return;
+    this.sizeDue = false;
+    this.fitSize();
+  }
+
+  /** Matches the renderer and the camera to the container; clears the canvas. */
+  private fitSize(): void {
     const { clientWidth, clientHeight } = this.container;
     if (clientWidth === 0 || clientHeight === 0) return;
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
-    this.requestFrame();
   }
 
   /**
@@ -2509,7 +2574,7 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
-    if (city.parts.length > 0) this.firstDraw.cityArrived();
+    if (city.parts.length > 0) this.firstDraw.arrived("city");
     if (stats.volumes > 0 && this.loadMarks.firstBuildingAtMs === undefined) {
       this.loadCostDue.building = true;
     }
@@ -3175,8 +3240,18 @@ export class BuildingView {
     this.cancelFrame();
     try {
       this.setCityShadows(tier);
+      const { renderer } = this;
       const failure = await compileAndCheckPrograms(
-        this.renderer,
+        {
+          debug: renderer.debug,
+          // Read when asked: three makes a new one when a lost context is
+          // restored.
+          get properties() {
+            return renderer.properties;
+          },
+          compileAsync: (scene, camera) =>
+            compileUntilReady(renderer, scene, camera),
+        },
         this.scene,
         this.camera,
       );

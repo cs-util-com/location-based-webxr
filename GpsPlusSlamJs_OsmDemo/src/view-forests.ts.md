@@ -14,9 +14,9 @@ It is a file of its own because `BuildingView` builds a `WebGLRenderer` and cann
 
 ## Public API
 
-- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa, crowns, detailM, requestFrame })`:
+- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa, crowns, detailM, requestFrame, treesArrived })`:
   - `renderer`: the library's renderer.
-  - `drawer`: the `ForestDrawer` handed to `createForestLayer`. It marks the tree count stale on every change.
+  - `drawer`: the `ForestDrawer` handed to `createForestLayer`. It marks the tree count stale on every change, and calls `treesArrived` for every tile that has trees: the view compiles their shaders before it draws the first.
   - `bindLayer(layer, enabled)`: the page's layer and the switch, for the AR pause and the perf log. It pauses the layer at once if AR is already on.
   - `setRung(setting)`: a rung the governor just moved to.
   - `setAr(inAr)`: AR entered or left. Only a change pauses or resumes the layer.
@@ -46,6 +46,7 @@ const forests = new ViewForests({
   crowns: knobs.forestCrowns,
   detailM: knobs.forestDetailM,
   requestFrame: () => this.requestFrame(),
+  treesArrived: () => this.firstDraw.arrived("forests"),
 });
 forests.bindLayer(layer, () => selectForests(store.getState()));
 // each frame, before the render:
@@ -58,6 +59,7 @@ forests.setEye(camera);
 
 - the forests tagged with their shadow layer;
 - the trees drawn counted at once after a tile arrives or leaves;
+- a tile with trees announced, one without not;
 - no trees counted while the forests are hidden;
 - the layer paused in AR and resumed after;
 - the eye handed to the renderer in the content's own space;

@@ -466,6 +466,7 @@ export type SkyLike = Pick<
   | "cloudUniforms"
   | "advanceClouds"
   | "visibilityKm"
+  | "redrawTables"
   | "dispose"
 >;
 
@@ -643,6 +644,15 @@ export class AtmosphereRig {
       this.applyFallback(direction);
     }
     return direction;
+  }
+
+  /**
+   * Draws the sky's tables and its environment again and re-reads every
+   * copy: for a view whose first change of the sky was only compiled.
+   */
+  redraw(): void {
+    this.sky?.redrawTables();
+    this.resync();
   }
 
   /** Holds a new sun and sets the night floor; the sky is left to the caller. */
