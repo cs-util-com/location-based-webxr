@@ -169,17 +169,26 @@ export function createTheaterStore({
   const isDeleted = async (sceneId: string): Promise<boolean> =>
     (await files.list(sceneId)).files.includes(DELETED_FILE);
 
-  /** From here on the scene counts as deleted. Rejects when it does not. */
+  const markOf = (sceneId: string): string => `${sceneId}/${DELETED_FILE}`;
+
+  /** From here on the scene counts as deleted. Rejects when it surely does
+   *  not: a mark nobody can look at or take away may be there, and what is
+   *  recorded in a marked scene would be deleted with it. */
   async function markDeleted(sceneId: string): Promise<void> {
-    const mark = `${sceneId}/${DELETED_FILE}`;
+    const mark = markOf(sceneId);
     try {
       await files.write(mark, "");
     } catch (e) {
       // A file that was made and not written says as much.
       const isMarked = await isDeleted(sceneId).catch(() => null);
-      if (isMarked === true) return;
-      if (isMarked === null) await files.remove(mark).catch(() => undefined);
-      throw e;
+      const isGone =
+        isMarked === null
+          ? await files.remove(mark).then(
+              () => true,
+              () => false,
+            )
+          : !isMarked;
+      if (isGone) throw e;
     }
   }
 
@@ -197,6 +206,8 @@ export function createTheaterStore({
     };
     await attempt(async () => {
       const { folders, files: names } = await files.list(sceneId);
+      // Without it the next page would open what is left.
+      if (!names.includes(DELETED_FILE)) await files.write(markOf(sceneId), "");
       for (const name of [...folders, ...names]) {
         if (name === DELETED_FILE) continue;
         await attempt(() => files.remove(`${sceneId}/${name}`));

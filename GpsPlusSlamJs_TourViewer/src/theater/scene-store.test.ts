@@ -1232,6 +1232,56 @@ describe("deleting the scene", () => {
     expect(outcomes.slice(2).every((outcome) => outcome === false)).toBe(true);
   });
 
+  describe("on a disk that does not even say whether it is marked", () => {
+    /** As `filled`; `steps` fail, and the scene's folder is not listed the
+     *  next `times`. */
+    async function sick(steps: RegExp, times: number) {
+      const all = await filled();
+      const { files } = all.page;
+      const { list } = files;
+      let left = times;
+      files.list = (folder) =>
+        folder === all.scene.sceneId && left-- > 0
+          ? Promise.reject(new Error("bad sector"))
+          : list(folder);
+      all.page.failOf = steps;
+      return all;
+    }
+
+    // Why this test matters: a person who reads that the scene could not be
+    // deleted records on in it. A mark that stays behind takes the new takes
+    // with it when the page opens the next time.
+    it("goes on with a deletion that it cannot take back", async () => {
+      const all = await sick(/(write|remove) .*scene-deleted/, Infinity);
+      expect(await all.scene.remove()).toBe(false);
+      await expect(all.scene.saveScene(NEW_SCENE)).rejects.toThrow("deleted");
+      all.page.die();
+      await expectNew(await openLast(all.bed.page()), all);
+    });
+
+    // Why this test matters: without a mark the next page opens what is
+    // there. That may be the whole scene, and never a half of it.
+    it.each([1, Infinity])(
+      "deletes nothing while no mark is there, not listed %s times",
+      async (times) => {
+        const all = await sick(/(create|remove) .*(scene-del|voice-1)/, times);
+        expect(await all.scene.remove()).toBe(false);
+        all.page.die();
+        await expectWhole(await openLast(all.bed.page()), all);
+      },
+    );
+
+    // Why this test matters: a mark that is surely gone leaves the scene as it
+    // was. The person is told so, and records on.
+    it("is refused when the mark could be taken away again", async () => {
+      const all = await sick(/write .*scene-deleted/, 1);
+      await expect(all.scene.remove()).rejects.toThrow("the disk is full");
+      await expectWhole(all.scene, all);
+      await all.scene.close();
+      await expectWhole(await openLast(all.bed.page()), all);
+    });
+  });
+
   // Why this test matters: a write on its way would make the folder anew,
   // with a voice in it.
   it("waits for what is being written, and takes no more", async () => {
