@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **A tower is no longer drawn as its top alone** (`mesh`): a raised
+  `building:part` that nothing holds up is lengthened down to the roof under
+  it or to the ground, and `solidBuildingFootprints` treats it the same way.
+  Bridges, roofs, balconies and other gaps the map means stay open. A roof part
+  between two houses without a height does not hold up the top it lies on.
 - **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
   dropped as "no rule" and now reads as 0.7. In the bundled table this gives
   `landuse=quarry` its factor 0.7, so scores on quarries go down.
