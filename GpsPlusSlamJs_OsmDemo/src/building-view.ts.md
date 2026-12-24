@@ -382,9 +382,10 @@ map scored.
   constructor's aim, a weather or a sun step now start all those compiles at
   once, the hold above waits for them too, and `drawDueSky` draws the sky
   as last set just before the first frame (or `measureLight`, or a
-  `suspend` for an AR session). Until then the exposure, the sun light and
-  the fog colour are those of empty tables: nothing may read them before the
-  first draw. **A new call that changes the sky must go through
+  `suspend` for an AR session). A draw that throws is tried again before the
+  next frame; `suspend` only warns about it, so the AR start goes on. Until
+  the sky is drawn, the exposure, the sun light and the fog colour are those
+  of empty tables: nothing may read them before the first draw. **A new call that changes the sky must go through
   `changeSky`.** Not covered: where the globe comes first
   (`drawsAlone`), frames are not held, so the first one draws the sky and
   waits for what is left of its links.

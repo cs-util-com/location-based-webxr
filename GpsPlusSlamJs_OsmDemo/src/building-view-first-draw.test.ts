@@ -168,6 +168,40 @@ describe("BuildingView's sky before the first frame", () => {
     expect(order).toEqual(["sky again", "drawn"]);
   });
 
+  // Why: an AR start calls `suspend` once and goes on with its own steps. A
+  // sky that cannot be drawn must not stop them, nor leave the shadow maps'
+  // memory taken and the map's canvas over the camera picture.
+  it("hides the view for an AR session also when the sky's draw throws", () => {
+    const { view } = viewWithSky(true);
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+    const lost = new Error("context lost");
+    const suspendShadows = vi.fn();
+    const frameTask = vi.fn();
+    const container = { style: { visibility: "" } };
+    Object.assign(view, {
+      atmosphere: {
+        redraw: () => {
+          throw lost;
+        },
+        setCloudShadows: vi.fn(),
+      },
+      cityShadows: { suspend: suspendShadows },
+      container,
+      frameTask,
+    });
+    try {
+      BuildingView.prototype.suspend.call(view);
+      expect(suspendShadows).toHaveBeenCalledTimes(1);
+      expect(frameTask).toHaveBeenCalledTimes(1);
+      expect(container.style.visibility).toBe("hidden");
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), lost);
+      // Still due: the first frame after the session draws it.
+      expect(view).toHaveProperty("skyDue", true);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   // Why: the hold waits only for the shaders its own draw uses; without the
   // sky in it, the first frame would wait for the sky's.
   it("has the sky in the draw that is compiled before the first frame", () => {

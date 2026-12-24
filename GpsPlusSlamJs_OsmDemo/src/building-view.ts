@@ -2097,8 +2097,6 @@ export class BuildingView {
     if (this.suspended) return;
     this.suspended = true;
     this.world?.release();
-    // The session draws the scene without this view's frames.
-    this.drawDueSky();
     this.atmosphere.setCloudShadows(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
@@ -2112,6 +2110,15 @@ export class BuildingView {
     // sized for an element that had no size, which is a blank pane until
     // something else happens to resize it.
     this.container.style.visibility = "hidden";
+    // The session draws the scene without this view's frames, so a sky only
+    // compiled so far is drawn here, with the task's sun step in it. One
+    // that cannot be drawn stays due for the first frame after `resume`, and
+    // the steps of the AR start that follow this call still run.
+    try {
+      this.drawDueSky();
+    } catch (error) {
+      console.warn("The sky could not be drawn for the AR session.", error);
+    }
   }
 
   /**
