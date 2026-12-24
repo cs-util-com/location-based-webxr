@@ -81,7 +81,7 @@ function lateNetwork(delayOf: Delay, heightOf: HeightOf) {
 function openPage(
   delayOf: Delay,
   heightOf: HeightOf = sameHeight,
-  { upgradeThrowsOnce = false }: { upgradeThrowsOnce?: boolean } = {},
+  { upgradeThrows }: { upgradeThrows?: "once" | "always" } = {},
 ) {
   const network = lateNetwork(delayOf, heightOf);
   const store = new MemoryBlobStore();
@@ -115,7 +115,10 @@ function openPage(
     worker: {
       call: (kind, payload, { signal }) => {
         if (kind === "terrain") return loads.load(payload, signal);
-        if (upgradeThrowsOnce && !upgradeThrown) {
+        if (
+          upgradeThrows === "always" ||
+          (upgradeThrows === "once" && !upgradeThrown)
+        ) {
           upgradeThrown = true;
           return Promise.reject(new Error("the worker threw"));
         }
@@ -158,6 +161,9 @@ function openPage(
 }
 
 const seconds = (s: number) => vi.advanceTimersByTimeAsync(s * 1000);
+
+/** The land beyond the near square is read at zoom 11, the near at 13. */
+const isFar = (url: string): boolean => url.includes("/11/");
 
 beforeEach(() => {
   // The page opens at 0, so the fake clock's time is the page's age.
@@ -231,14 +237,14 @@ describe("height tiles that come late", () => {
   }
 
   // Why this test matters: an upgrade can fail for a reason other than being
-  // overtaken (the worker throws). After a flat first reply that failure was
-  // the end: no further try and no notice, so the city stayed on flat ground
-  // for the whole visit with only a message about finer ground.
+  // overtaken (the worker throws). Without a further try after a flat first
+  // reply, the city would stay on flat ground for the whole visit with only a
+  // message about finer ground. The try waits its pause like any other.
   it("asks again when the upgrade after a flat first reply fails", async () => {
     const page = openPage(
       (_url, atMs) => (atMs < 60_000 ? Infinity : 1000),
       sameHeight,
-      { upgradeThrowsOnce: true },
+      { upgradeThrows: "once" },
     );
     void page.go(PLACE);
     await seconds(600);
@@ -246,19 +252,60 @@ describe("height tiles that come late", () => {
     expect(page.grounds()).toHaveLength(1);
     expect(page.grounds()[0]?.reachM).toBe(FAR_M);
     expect(page.held.grid?.datum).toBe(HEIGHT_M);
+    // The first reply at the 12 s deadline, a try 30 s after it that waits out
+    // the 45 s limit, and the next one 60 s after that.
+    expect(page.askedAtS()).toEqual([0, 42, 147]);
   });
 
   // Why this test matters: after a failed upgrade the tries must still end,
   // and the user must still learn once that the flat ground is not the real one.
   it("says once that the heights are missing when they never come after a failed upgrade", async () => {
     const page = openPage(() => Infinity, sameHeight, {
-      upgradeThrowsOnce: true,
+      upgradeThrows: "once",
     });
     void page.go(PLACE);
     await seconds(3600);
     expect(page.failures).toHaveLength(1);
-    expect(page.missing).toHaveLength(1);
+    // As above, then 147 + 45 + 120 = 312, and the last try ends 45 s later.
+    expect(page.askedAtS()).toEqual([0, 42, 147, 312]);
+    expect(page.missing).toEqual([357]);
     expect(page.grounds()).toEqual([]);
+  });
+
+  // Why this test matters: the same failure after a first reply WITH ground
+  // still leaves something due (here the land around the city). Without a
+  // further try that land would stay away until the user moves; and since the
+  // city stands on real heights, a notice of missing heights would be false.
+  it("asks again when the upgrade fails over real ground, and gives no notice", async () => {
+    const page = openPage((url) => (isFar(url) ? Infinity : 1000), sameHeight, {
+      upgradeThrows: "once",
+    });
+    void page.go(PLACE);
+    await seconds(3600);
+    expect(page.failures).toHaveLength(1);
+    expect(page.missing).toEqual([]);
+    // The first upgrade fails at 1 s, so the first try is at 31 s; each later
+    // one starts after the 45 s its predecessor waits for the land, plus 60 or
+    // 120 s. The try at 31 s
+    // cancels the first load's request for the land, which is still out, and
+    // asks for it anew.
+    expect(page.askedAtS()).toEqual([0, 31, 136, 301]);
+    expect(page.grounds().at(-1)?.reachM).toBe(NEAR_M);
+  });
+
+  // Why this test matters: when every upgrade fails, every try ends on the
+  // failure, the last one too. The city stands on real heights, so the notice
+  // that they are missing must not come at the end either, while each failure
+  // is still told.
+  it("gives no notice over real ground when every upgrade fails", async () => {
+    const page = openPage((url) => (isFar(url) ? Infinity : 1000), sameHeight, {
+      upgradeThrows: "always",
+    });
+    void page.go(PLACE);
+    await seconds(3600);
+    expect(page.failures).toHaveLength(4);
+    expect(page.missing).toEqual([]);
+    expect(page.grounds().at(-1)?.reachM).toBe(NEAR_M);
   });
 
   // Why this test matters: the page stays usable while it waits. A move loads
@@ -287,9 +334,6 @@ describe("height tiles that come late", () => {
     await seconds(10);
     expect(page.grounds()).toEqual([{ atS: 501, reachM: FAR_M }]);
   });
-
-  /** The land beyond the near square is read at zoom 11, the near at 13. */
-  const isFar = (url: string): boolean => url.includes("/11/");
 
   // Why this test matters: with only the land around the city missing the
   // ground ended at the near square until the user moved.
@@ -335,7 +379,6 @@ describe("near tiles that do not come together", () => {
   /** The tile north-west of the crossing, the only one of another height. */
   const inA = (url: string): boolean =>
     url.includes(`/13/${CORNER.x - 1}/${CORNER.y - 1}.`);
-  const isFar = (url: string): boolean => url.includes("/11/");
 
   const A_M = 540;
   /** The heights in the middle of the north-west, NE, SW and SE quarter. */

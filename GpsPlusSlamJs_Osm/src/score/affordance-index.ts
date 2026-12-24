@@ -95,11 +95,12 @@ import type { CellScore } from "./affordance-scorer.js";
  * caught: in `affordance-index.settled.test.ts` the chunk just below the rim of
  * a tile (`chunkBelowARim`) no longer waits for that tile at 0.0003, and at
  * 0.0001 `affordance-index.test.ts` scores a chunk differently in two batches.
- * What stands at the farthest corners of a chunk is held by
- * {@link LEAST_MARGIN_M}. It stays wide because `scoreChunks` pads the union
- * once per batch, so it costs little, and because it also says which tiles a
- * settled rating waits for: another margin settles other chunks from other
- * tiles.
+ * East and west, what stands at the farthest corners of a chunk is held by
+ * {@link LEAST_MARGIN_M}; north and south this margin alone holds it, so it must
+ * stay above those 3.9 m (0.000035 degrees of latitude). It stays wide
+ * because `scoreChunks` pads the union once per batch, so it costs little, and
+ * because it also says which tiles a settled rating waits for: another margin
+ * settles other chunks from other tiles.
  */
 const CHUNK_MARGIN_DEG = 0.0005;
 

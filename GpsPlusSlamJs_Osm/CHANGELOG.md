@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **A tile asked for again right after its last caller left is fetched anew**
+  (`source`): `InFlightRequests.join` handed out a request every caller had
+  just cancelled, so the new caller ended at once with that abort, and a
+  height tile seconds from landing was lost for that try. When the cancelled
+  request settled it also released the key of its successor.
 - **Heights that arrive after the first answer's limit are used**
   (`elevation`): `TerrainField.replacePosts` fills posts of the current window
   that hold nothing, or only the mean of an answer with a gap. It refused

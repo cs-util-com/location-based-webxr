@@ -77,9 +77,10 @@ and the same on the way in. Pure numbers;
   by the next stop, 3569 m, with 0.73 less in one step in one set of
   views and 0.74 less at most on the GPU on the way out (0.76 more on the way
   in): that reads as leaving the cloud, but it is a visible step.
-  - The fall's end (`clearFromM`) does not cure it. On the GPU on the way out at 50
-    degrees, 4 km gives 0.54 in the mean and 0.90 at most, 3.6 km 0.47 and
-    0.74, and 4 km adds a white stop; 3.2 km was not drawn on the GPU. Only a steep view (70 degrees) gains: 0.30 for 0.39.
+  - The fall's end (`clearFromM`) does not cure it. On the GPU on the way out
+    at 50 degrees, 4 km gives 0.54 in the mean and 0.90 at most, 3.6 km 0.47
+    and 0.74, and 4 km adds a white stop; 3.2 km was not drawn on the GPU.
+    Only a steep view (70 degrees) gains: 0.30 for 0.39.
   - The clouds' march on the CPU, along whole ways out over 1500 places, agrees:
     at 3.6 km a fall of more than half in 55 % of them, 0.98 at most, and 0.41
     at most in the mean over 100 places; at 3.2 and 4 km 45 and 55 %, 0.98 and

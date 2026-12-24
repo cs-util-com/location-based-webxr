@@ -34,6 +34,7 @@ const BONN: LatLng = { lat: 50.7339, lng: 7.0997 };
 /** No load of these tests fails; one that does must not pass in silence. */
 const unexpected = vi.fn();
 afterEach(() => {
+  vi.useRealTimers();
   const [failure] = unexpected.mock.calls;
   unexpected.mockClear();
   if (failure !== undefined) {
@@ -716,7 +717,10 @@ describe("createTerrainCycle - a load that fails", () => {
    */
   const LOAD = { centre: COLOGNE, frameOrigin: COLOGNE };
 
-  function cycleOf(call: (kind: string) => Promise<unknown>) {
+  function cycleOf(
+    call: (kind: string) => Promise<unknown>,
+    applyThrowsOn?: string,
+  ) {
     const onFailed = vi.fn();
     const onUpgradeFailed = vi.fn();
     const notes: string[] = [];
@@ -726,7 +730,10 @@ describe("createTerrainCycle - a load that fails", () => {
       >[0]["worker"],
       extentM: 100,
       spacingM: 10,
-      apply: (state) => notes.push(state.note),
+      apply: (state) => {
+        notes.push(state.note);
+        if (state.note === applyThrowsOn) throw new Error("drawing failed");
+      },
       onFailed,
       onUpgradeFailed,
       onHeightsMissing: unexpected,
@@ -776,7 +783,9 @@ describe("createTerrainCycle - a load that fails", () => {
   it("stays silent when a newer load overtook the upgrade", async () => {
     // The worker REFUSES an upgrade that a newer load overtook, and the refusal
     // arrives as a plain error on a signal nobody aborted. Reported, every
-    // quick second step would show a failure.
+    // quick second step would show a failure; taken as the end of the old
+    // load, it would load the OLD place again after a pause.
+    vi.useFakeTimers();
     let refuse!: (error: Error) => void;
     let loads = 0;
     const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
@@ -792,10 +801,35 @@ describe("createTerrainCycle - a load that fails", () => {
     await load(LOAD);
     await load({ centre: BONN, frameOrigin: BONN });
     refuse(new Error("Terrain upgrade superseded"));
-    await settle();
+    await vi.advanceTimersByTimeAsync(600_000);
 
     expect(onFailed).not.toHaveBeenCalled();
     expect(onUpgradeFailed).not.toHaveBeenCalled();
     expect(notes).toEqual(["load 1", "load 2"]);
+    expect(loads).toBe(2);
+  });
+
+  // Why this test matters: drawing a COMPLETE upgrade reply can throw too.
+  // Counted as missing heights, the page would load the same complete heights
+  // three more times and redraw the city each time.
+  it("asks for nothing more when drawing a complete upgrade fails", async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
+      // With ground, as the worker sends a reply that lacks nothing.
+      if (kind === "terrainUpgrade") {
+        return Promise.resolve({ ...reply("fine", false), field: {} });
+      }
+      loads += 1;
+      return Promise.resolve(reply("coarse", true));
+    }, "fine");
+
+    await load(LOAD);
+    await vi.advanceTimersByTimeAsync(600_000);
+
+    expect(onUpgradeFailed).toHaveBeenCalledTimes(1);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(notes).toEqual(["coarse", "fine"]);
+    expect(loads).toBe(1);
   });
 });
