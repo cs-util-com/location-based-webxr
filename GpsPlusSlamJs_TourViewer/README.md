@@ -33,6 +33,16 @@ nothing of it goes into the tour file. Opening that tour again offers
 "Show the scan again", which asks the browser to let the page read the
 file once more; a file moved or deleted since is said, and forgotten.
 
+**A link that opens the example:** `/tour/edit?start=example` opens the
+example tour by itself, with no click and no question: a loading line from
+the first paint, then the flight and the landing, as the start card's "The
+example tour" opens it. If the example cannot be fetched, the start card
+shows with the reason and the example chosen, so one press tries again. A
+visitor whose earlier changes to the example were not saved is offered them
+back first. The address stays, so a reload opens the example again; any
+other value of `start` shows the start card
+(`src/editor/start-link.ts`).
+
 A picture file brought into the tour (JPEG, PNG, WebP, GIF, AVIF) loses
 its metadata as it comes in, before anything stores it: where and when it
 was taken, the camera's other notes, comments and text. Its image data
