@@ -188,9 +188,8 @@ describe("startRecording", () => {
     FakeRecorder.last.chunk(5);
     FakeRecorder.last.chunk(0);
     const recorded = await recording.stop();
-    expect(recorded.chunks.map((c) => c.data.size)).toEqual([5, 1]);
+    expect(recorded.chunks.map((chunk) => chunk.size)).toEqual([5, 1]);
     expect(recorded.format).toBe("audio/mp4;codecs=opus");
-    expect(recorded.error).toBeNull();
   });
 
   // Why this test matters: a page that is killed in the middle of a take has
@@ -262,7 +261,6 @@ describe("startRecording", () => {
     FakeRecorder.last.stop();
     const recorded = await recording.stop();
     expect(recorded.chunks).toHaveLength(1);
-    expect(recorded.error).toBe("UnknownError");
   });
 });
 
@@ -284,14 +282,9 @@ function stubDecoder(limit = Infinity): void {
 }
 
 const recordedChunks = (count: number): Recorded => ({
-  timesliceMs: 100,
   format: "audio/webm",
   startedMs: 1000,
-  error: null,
-  chunks: Array.from({ length: count }, (_, i) => ({
-    t: 1000 + (i + 1) * 110,
-    data: new Blob(["x"]),
-  })),
+  chunks: Array.from({ length: count }, () => new Blob(["x"])),
 });
 
 describe("decodeChunks", () => {

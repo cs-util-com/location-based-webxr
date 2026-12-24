@@ -1,5 +1,5 @@
 /**
- * The phone as the theatre page sees it: AR, the microphone, the sound, the
+ * The phone as the theater page sees it: AR, the microphone, the sound, the
  * files and the way out for a file. A browser test puts others in their
  * place.
  *

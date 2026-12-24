@@ -117,12 +117,11 @@ export function recordableFormats(): string[] {
 }
 
 export interface Recorded {
-  readonly timesliceMs: number;
   readonly format: string;
   /** When `start()` was called, ms on the page's clock. */
   readonly startedMs: number;
-  readonly chunks: readonly { readonly t: number; readonly data: Blob }[];
-  readonly error: string | null;
+  /** Those with sound, in their order. */
+  readonly chunks: readonly Blob[];
 }
 
 export interface Recording {
@@ -148,8 +147,7 @@ export function startRecording(
     stream,
     mimeType === undefined ? {} : { mimeType },
   );
-  const chunks: { t: number; data: Blob }[] = [];
-  let error: string | null = null;
+  const chunks: Blob[] = [];
   /** Whether it was asked to end, or has already said that it did. */
   let isOver = false;
   const lost = (reason: string): void => {
@@ -159,14 +157,13 @@ export function startRecording(
   };
   recorder.addEventListener("dataavailable", (event) => {
     if (event.data.size > 0) {
-      chunks.push({ t: event.timeStamp, data: event.data });
+      chunks.push(event.data);
       onSlice?.(event.data);
     }
   });
   recorder.addEventListener("error", (event) => {
     const cause: unknown = event.error;
-    error = cause instanceof Error ? cause.name : "unknown";
-    lost(error);
+    lost(cause instanceof Error ? cause.name : "unknown");
   });
   for (const track of stream.getAudioTracks()) {
     track.addEventListener("ended", () => lost("microphone ended"));
@@ -189,13 +186,7 @@ export function startRecording(
       isOver = true;
       if (recorder.state !== "inactive") recorder.stop();
       await stopped;
-      return {
-        timesliceMs,
-        format: recorder.mimeType,
-        startedMs,
-        chunks,
-        error,
-      };
+      return { format: recorder.mimeType, startedMs, chunks };
     },
   };
 }
@@ -204,12 +195,10 @@ const DECODE_RATE = 48_000;
 
 /** A recording as sound; `null` when it cannot be decoded. */
 export async function decodeChunks(recorded: Recorded): Promise<Sound | null> {
-  const parts = recorded.chunks.map((c) => c.data);
-  if (parts.length === 0) return null;
+  const { chunks, format } = recorded;
+  if (chunks.length === 0) return null;
   try {
-    const bytes = await new Blob(parts, {
-      type: recorded.format,
-    }).arrayBuffer();
+    const bytes = await new Blob([...chunks], { type: format }).arrayBuffer();
     const context = new OfflineAudioContext(1, 1, DECODE_RATE);
     const buffer = await context.decodeAudioData(bytes);
     return { samples: buffer.getChannelData(0), rate: buffer.sampleRate };

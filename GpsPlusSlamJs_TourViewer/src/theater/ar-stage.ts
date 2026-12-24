@@ -1,5 +1,5 @@
 /**
- * The AR session of the theatre page and its stage: a spot of the floor whose
+ * The AR session of the theater page and its stage: a spot of the floor whose
  * own coordinates every take is recorded and played in.
  *
  * Sidecar: `ar-stage.ts.md`.
