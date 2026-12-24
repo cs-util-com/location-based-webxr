@@ -286,9 +286,8 @@ describe("height tiles that come late", () => {
     expect(page.missing).toEqual([]);
     // The first upgrade fails at 1 s, so the first try is at 31 s; each later
     // one starts after the 45 s its predecessor waits for the land, plus 60 or
-    // 120 s. The try at 31 s
-    // cancels the first load's request for the land, which is still out, and
-    // asks for it anew.
+    // 120 s. The try at 31 s cancels the first load's request for the land,
+    // which is still out, and asks for it anew.
     expect(page.askedAtS()).toEqual([0, 31, 136, 301]);
     expect(page.grounds().at(-1)?.reachM).toBe(NEAR_M);
   });
