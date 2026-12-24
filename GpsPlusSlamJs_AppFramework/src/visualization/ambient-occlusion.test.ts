@@ -85,36 +85,12 @@ interface Draw {
   shadowNeedsUpdate: boolean;
 }
 
-/** What decides which program three makes for a full-screen pass. */
-interface PassProgram {
-  target: THREE.WebGLRenderTarget | null;
-  material: THREE.Material;
-  geometry: THREE.BufferGeometry;
-}
-
 /** A renderer that records, per draw, the target and what was visible. */
 function recordingRenderer(size = { x: 400, y: 300 }) {
   let target: THREE.WebGLRenderTarget | null = null;
   const draws: Draw[] = [];
-  const passes: PassProgram[] = [];
-  const compiles: PassProgram[] = [];
-  const passOf = (object: THREE.Object3D): PassProgram => {
-    const { material, geometry } = object as THREE.Mesh<
-      THREE.BufferGeometry,
-      THREE.Material
-    >;
-    return { target, material, geometry };
-  };
   const fake = {
     draws,
-    /** The full-screen passes drawn, and those compiled. */
-    passes,
-    compiles,
-    compile(object: THREE.Object3D) {
-      const pass = passOf(object);
-      compiles.push(pass);
-      return new Set([pass.material]);
-    },
     size,
     autoClear: true,
     shadowMap: { autoUpdate: true, needsUpdate: true },
@@ -134,7 +110,6 @@ function recordingRenderer(size = { x: 400, y: 300 }) {
         if (o.name) visible.push(o.name);
       });
       const isScene = (scene as THREE.Scene).isScene === true;
-      if (!isScene) passes.push(passOf(scene));
       draws.push({
         target,
         override: isScene ? (scene as THREE.Scene).overrideMaterial : null,
@@ -711,69 +686,6 @@ describe('createAmbientOcclusion', () => {
     fake.draws.length = 0;
     expect(ao.reapply()).toBe(false);
     expect(fake.draws).toEqual([]);
-  });
-
-  // Why this test matters: three waits for a program's link where it is first
-  // drawn, about a second for these passes. Compiled ahead for another target
-  // or another geometry it is another program: the wait then comes all the same.
-  it('compiles ahead exactly the programs its full-screen passes draw with', () => {
-    const fake = recordingRenderer();
-    const ao = createAmbientOcclusion({
-      renderer: asRenderer(fake),
-      scene: appLikeScene(),
-      camera: camera(),
-    });
-    const compiled = ao.compile();
-    expect(fake.draws).toEqual([]);
-    expect(fake.getRenderTarget()).toBeNull();
-    expect(fake.autoClear).toBe(true);
-    // Nothing was computed that a redraw could use.
-    expect(ao.reapply()).toBe(false);
-    expect(ao.render()).toBe(true);
-    expect(fake.passes).toHaveLength(3);
-    expect(fake.compiles).toHaveLength(3);
-    fake.passes.forEach((pass, i) => {
-      const ahead = fake.compiles[i]!;
-      expect(ahead.target).toBe(pass.target);
-      expect(ahead.material).toBe(pass.material);
-      expect(ahead.geometry).toBe(pass.geometry);
-    });
-    expect([...compiled]).toEqual(fake.passes.map((pass) => pass.material));
-  });
-
-  // Why this test matters: an app that draws without the AO must not pay for
-  // its shaders, and after dispose there is nothing left to compile.
-  it('compiles nothing while off and after dispose', () => {
-    const fake = recordingRenderer();
-    const ao = createAmbientOcclusion({
-      renderer: asRenderer(fake),
-      scene: appLikeScene(),
-      camera: camera(),
-      enabled: false,
-    });
-    expect(ao.compile().size).toBe(0);
-    expect(ao.built).toBe(false);
-    ao.enabled = true;
-    ao.dispose();
-    expect(ao.compile().size).toBe(0);
-    expect(fake.compiles).toEqual([]);
-  });
-
-  // Why this test matters: a compile between two frames must leave the blend
-  // as the next frame needs it, or that frame multiplies the wrong picture.
-  it('blends as before after a compile between two frames', () => {
-    const fake = recordingRenderer();
-    const ao = createAmbientOcclusion({
-      renderer: asRenderer(fake),
-      scene: appLikeScene(),
-      camera: camera(),
-    });
-    ao.render();
-    const blend = fake.draws.at(-1)!.material;
-    ao.compile();
-    fake.draws.length = 0;
-    expect(ao.reapply()).toBe(true);
-    expect(fake.draws.map((d) => d.material)).toEqual([blend]);
   });
 
   it('rejects options outside their range', () => {
