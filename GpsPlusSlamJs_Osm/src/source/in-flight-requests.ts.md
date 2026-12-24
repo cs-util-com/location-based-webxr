@@ -17,8 +17,8 @@ call — **without** letting the first caller's `AbortSignal` govern the rest.
     can keep its own dedup counter. Deliberately not folded into `join`: the
     stat belongs to the caller, and the return type stays a plain promise.
   - `size: number` — keys with a request in flight. A request every caller
-    has left counts until it settles although `has` is false for it, and a
-    successor shares its key, so this is a rough gauge, not an exact count.
+    has left counts until it settles or a successor takes its key, although
+    `has` is false for it, and a successor shares its key, so this is a rough gauge, not an exact count.
 - Error modes: an already-aborted `signal` rejects immediately, dispatching
   nothing and joining nothing. A `dispatch` that throws synchronously is
   normalised into a rejected promise rather than escaping `join`.

@@ -811,7 +811,7 @@ describe("createTerrainCycle - a load that fails", () => {
 
   // Why this test matters: drawing a COMPLETE upgrade reply can throw too.
   // Counted as missing heights, the page would load the same complete heights
-  // three more times and redraw the city each time.
+  // again after a pause and redraw the city for nothing.
   it("asks for nothing more when drawing a complete upgrade fails", async () => {
     vi.useFakeTimers();
     let loads = 0;
