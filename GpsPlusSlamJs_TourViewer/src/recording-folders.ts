@@ -258,8 +258,12 @@ export async function listRecordingFolders(
     try {
       const folder = await dir.getDirectoryHandle(name);
       const actionFiles = await countActionFiles(folder);
+      // A marker whose bytes cannot be read is no marker: the recording is
+      // offered once more rather than never.
       const marker = parseMarker(
-        await createDraftFileStore(folder).getText(SAVED_MARKER_KEY),
+        await createDraftFileStore(folder)
+          .getText(SAVED_MARKER_KEY)
+          .catch(() => undefined),
       );
       folders.push({
         name,

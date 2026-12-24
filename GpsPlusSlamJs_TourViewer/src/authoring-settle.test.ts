@@ -26,7 +26,10 @@ import {
   finishFailed,
   finishRunning,
 } from "./finish-status.js";
-import { memoryDraftStore } from "./test-support/memory-draft-stores.js";
+import {
+  memoryDraftOps,
+  memoryDraftStore,
+} from "./test-support/memory-draft-stores.js";
 import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -324,8 +327,19 @@ function el() {
   };
 }
 
+/**
+ * Let what was started run on until no memory store is asked for anything
+ * more: a write reads the draft's meta before it lands, so a fixed number
+ * of turns would measure the length of that chain. Turns only, no timer:
+ * some tests here hold the clock. A write a test holds ends the wait.
+ */
 async function flush(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  for (let round = 0; round < 50; round += 1) {
+    const before = memoryDraftOps();
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    if (memoryDraftOps() === before) return;
+  }
+  throw new Error("the draft store never came to rest");
 }
 
 /**
@@ -358,7 +372,9 @@ function slowDraftStore() {
     mode,
     /** Land every write held so far, and what they set off. */
     release: async (): Promise<void> => {
-      for (let round = 0; round < 5; round += 1) {
+      // One at a time per draft: a landed write lets the next one start.
+      await flush();
+      while (held.length > 0) {
         for (const land of held.splice(0)) land();
         await flush();
       }

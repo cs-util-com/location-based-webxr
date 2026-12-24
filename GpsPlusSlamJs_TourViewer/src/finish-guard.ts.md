@@ -48,10 +48,11 @@ draftPersists, finishFailed, editWaits }`. `editWaits`: an edit waits
   and false whenever no tour is open (`creator-setup.ts` checks the
   session too, so a draft continuation that outlived its tour cannot
   report a backup):
-  false once the page noted a failed backup, and while no tour is open,
-  its manifest has not settled (a broken tour.json never opens a draft)
-  or its draft is still opening and has not taken the earlier work: the
-  work made then lives only in memory, so leaving with it asks.
+  false once the page noted a failed backup, while a backup write is on its
+  way, and while no tour is open, its manifest has not settled (a broken
+  tour.json never opens a draft) or its draft is still opening and has not
+  taken the earlier work: the work made then lives only in memory, so
+  leaving with it asks.
 - `beforeunload` (wired in `main.ts`) is partial on Android: a closed tab,
   a swipe-away or an OS discard do not fire it. The draft is what survives
   those - and with no tour open there is no draft, so nothing survives

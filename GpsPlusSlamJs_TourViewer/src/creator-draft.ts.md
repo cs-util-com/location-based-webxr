@@ -12,7 +12,7 @@ Split out of `creator-setup.ts` unchanged.
 
 - `wireCreatorDraft({ ctx, dom, openDraftStore, visitLog, codes, wizard, sessionLive, syncPreviews, render }): CreatorDraft`
   - `dom` (`CreatorDraftDom`): `sizeInput` (written to the meta, restored
-    from it), `draftOffer`, `draftOfferText` and the three answers
+    from it; its `input` event says that a size was typed), `draftOffer`, `draftOfferText` and the three answers
     `draftRestore` / `draftDismiss` / `draftDiscard`, whose clicks this
     module handles.
   - `visitLog` is `creator-setup.ts`'s page-side log: a restore fills it, a
@@ -40,28 +40,21 @@ Split out of `creator-setup.ts` unchanged.
     `ctx.tourDocument.follow`).
   - `saveSettings(record)` - writes the document's settings record (the
     tour's setting, details and moved stations; `SETTINGS_KEY`, the
-    desktop's file name and shape, `tour-document-draft.ts`) whole, in its
-    own queue; true before the namespace opens (nothing to write: no
-    edit lands before the draft is read, `draft-edit-gate.ts`), false
-    where the tour has no store.
+    desktop's file name and shape, `tour-document-draft.ts`) whole; true
+    before the namespace opens (nothing to write: no edit lands before the
+    draft is read, `draft-edit-gate.ts`), false where the tour has no
+    store.
   - `settingsUnsaved()` - true while the last `saveSettings` write of
-    this open did not land, or when `follow` failed to copy the settings
-    record to the new namespace within the same open (reset when the tour
-    closes; a write or copy of an earlier open sets nothing). The open's
-    writes settle in the order issued, so the last to settle decides:
-    `follow` calls `draftWrites.exclusive` synchronously right after
-    switching `draftStore`, and `saveSettings` queues its write on
-    `draftWrites` without an `await` before it, so every write issued
-    before `follow` lands before the copy and every write issued after
-    `follow` waits behind the copy and settles after it. `creator-setup.ts`
-    hands it to `ctx.tourDocument.follow`, so `followDocument` writes the
-    record again at the next edit. Kept in the draft, not the store: it
-    says whether an imperative storage write landed, which no view shows
-    and no action changes. Tests in `creator-draft-follow.test.ts`:
-    "is set when follow fails to copy the settings record to the new key",
-    "is set when reading the settings record rejects during follow",
-    "is set when writing the settings record rejects during follow", and
-    "a failed settings copy in follow after a close and reopen does not set the new open's flag".
+    this open did not land, or when `follow` failed to bring the draft
+    along within the same open (reset when the tour closes; a write or move
+    of an earlier open sets nothing). A folder's writes settle in the order
+    issued and a move holds the later ones, so the last to settle decides.
+    `creator-setup.ts` hands it to `ctx.tourDocument.follow`, so
+    `followDocument` writes the record again at the next edit. Kept in the
+    draft, not the store: it says whether an imperative storage write
+    landed, which no view shows and no action changes. Tests in
+    `creator-draft-follow.test.ts`, "the phone draft's flag for a settings
+    write that did not land".
   - `finished(ids, written)` - `creator-finish.ts` after a Finish wrote
     these objects: their versions in `written` are this device's own work.
     The ids (all of this load's Finishes) are kept for `uploaded`.
@@ -71,7 +64,7 @@ Split out of `creator-setup.ts` unchanged.
     review 4)
     (`archive-open.ts`): its namespace (`draftKeyForTour`) is emptied
     with `clear(META_KEY)`, the meta first so a reload midway finds no
-    draft, in the meta's queue (after any write queued for it). True when
+    draft, in the folder's queue (after any write issued for it). True when
     a draft was there (its meta); false for none or no persistence; never
     rejects. The refused tour never presented its draft, so no open
     tour's state is touched. The emptied directory itself stays (the store
@@ -86,36 +79,57 @@ Split out of `creator-setup.ts` unchanged.
     such a draft (`present` stamps its meta). Tests:
     `creator-setup.test.ts` ("a refused older tour's draft", among them
     one this version opened that holds older records and a deletion).
-  - `follow(tourUrl)` (debug-captures plan, Q-I) - the file a Finish
-    delivered of a tour opened from a file opens under another key once
-    its save wrote the tour's own id: the draft switches to that
-    namespace synchronously (every write from then on lands there), copies
-    every file of the old one into it inside the queue's `exclusive` task
-    (after every write already queued, before every one issued since - so
-    the old copy of a file never lands over a newer write; a photo's bytes
-    as a blob), and re-states the meta under the new key. The old
-    namespace keeps what it holds: the file is not known to be put
-    anywhere ("NOT cleared here" in `creator-finish.ts`), so the opened
-    file opened again offers what it did. True once the draft is under
-    `tourUrl` (or none is open) - also when another follow moved it to
-    the same key while this one waited for its open (two quick Finishes of
-    the same file; that follow's own copy reports its result); false when
-    a listed file could not be read or a write did not land, or another
-    tour opened or the draft moved to another key meanwhile.
-    `creator-setup.ts` calls it from the hand-off's `onDelivered` with
-    `tourFileKeyOfFile` of the delivered file, for a file-opened tour only,
-    and on a false or failed move (still the same tour) says no backup is
-    kept (`warnNoBackup`, r901 review #7): the saved file then opens under
-    a key that holds no draft. Named cost: a move never clears the old
-    namespace, so after a move that landed the draft's files - a placed
-    photo's bytes among them - are stored twice on the phone, each copy
-    until it is cleared where its own file is opened ("Delete it", or the
-    spent-draft sweep); the browser's storage quota bounds it.
+  - `follow(tourUrl)` - the file a Finish delivered of a tour opened from
+    a file opens under another key once its save wrote the tour's own id:
+    the draft moves to that namespace.
+    - It first waits for the open's own work (`present`), whose read and
+      spent commit name the old folder. Then it switches synchronously:
+      every write from then on goes to the new folder.
+    - The copy runs in the queue's `exclusive` task: after every write
+      already issued, before every one issued since, so the old copy of a
+      file never lands over a newer write. A photo's bytes go as a blob.
+      The meta is written last, with the new url and the printed size as
+      the field held it at the switch, or the draft's own (`saveMeta`).
+    - What the old meta rejects is not copied. While that meta cannot be
+      read nothing moves, and it says false.
+    - The new folder may hold a draft of its own (the saved file was opened
+      before). An entry both have becomes the moved one once the moved one is
+      there (`copyDraftEntry`), whatever the new folder's meta said about it.
+      An entry is what a record names (`draftRecordOf`): a photo's bytes that
+      a failed write left alone replace nothing.
+      The codes are the exception, being one record for all of them: the new
+      folder's own stay beside the moved ones (`moveCodes`), since nobody was
+      offered them in this visit. Of a code both have, the moved version
+      counts. The new folder's join `DraftOpen.codes`, so later writes keep
+      them and a Restore does not take them for its own. When they cannot be
+      read, the record stays as it is and the move says false.
+      What stays in the new folder is the rest of that draft, its rejections,
+      and every entry whose moved version could not be read or written. The
+      whole records there (settings, codes) were never read by this open, so
+      later writes treat them as unread (below) from the switch on, until the
+      moved ones land over them - for good where the old folder has none or
+      the copy breaks off, even before its first file.
+    - True once the draft is under `tourUrl` (or none is open), also when
+      another move took it there while this one waited, and also when the
+      tour closed after the switch: the copy is in the saved tour's folder.
+      False when a listed file could not be read, a write did not land, or
+      another tour opened or the draft went elsewhere before the switch.
+    - The old namespace keeps what it holds: the file is not known to be put
+      anywhere, so the opened file opened again offers what it did. Cost: a
+      moved draft's files, a photo's bytes among them, are stored twice on
+      the phone, each copy until it is cleared where its own file is opened
+      ("Delete it", or the spent-draft sweep); the browser's storage quota
+      bounds it.
+    - `creator-setup.ts` calls it from the hand-off's `onDelivered` with
+      `tourFileKeyOfFile` of the delivered file, for a file-opened tour
+      only, and on a false or failed move (still the same tour) says no
+      backup is kept (`warnNoBackup`): the saved file then opens under a key
+      that does not hold all of the draft.
   - `uploaded(written)` (follow-up F19, owner decision 2026-10-14) - the
     creator answered yes to "did you upload it?" (`creator-handoff.ts`),
     and `written` is the tour.json of the file the question was asked
     about, never a later Finish's (F19 review #2): every object a Finish of
-    this load wrote gets its version in `written` added as SEEN (`addDraftBaseKey`, in the id's queue), so a delete
+    this load wrote gets its version in `written` added as SEEN (`addDraftBaseKey`), so a delete
     made elsewhere afterwards is honoured instead of offered back. Resolves
     whether every note landed (true with nothing to note - and true on a
     phone without a draft store or before the tour's namespace exists,
@@ -148,24 +162,42 @@ Split out of `creator-setup.ts` unchanged.
     no meta, so without the stamp a draft of an older version's records
     plus such work read as older (`isOlderVersionDraft`) and refusing an
     older copy of the same tour cleared it, the deletion with it. That
-    write re-states the pruned rejections and rejects nothing new.
-  - `reset()` - a tour closed: the offer, the namespace and the
-    rejections go.
+    write drops the rejected ids the read saw no file of, which keeps the
+    list from growing, and rejects nothing new; then the files of what is
+    still rejected are swept. The whole draft is read in one task of the
+    folder's queue, so every write issued before it has landed. A file the
+    store fails to read costs itself, the creator is told
+    (`DRAFT_PART_UNREAD`), and the draft never counts as spent: it stays for
+    an open that reads it.
+  - `reset()` - a tour closed: the offer and the namespace go. Writes
+    already issued still run, into their own folder.
   - `saveMeta()` - rewrite the open tour's meta (tour, printed size from
-    the FIELD, the rejections), queued per namespace. Resolves true with
-    no tour open (nothing to write, nothing failed), false where the tour
-    has no store; a refused write may reject, as before the split.
+    the FIELD, the stored rejections). The stored size stays while the draft
+    holds work nobody decided on (offered, put off, or not read) and nobody
+    stated a size since the open: the field then shows the page's default or
+    another tour's size, and a Restore scales every pose by the draft's. The
+    meta an open and a move write follow the same rule. A size typed since
+    counts (`DraftOpen.sizeStated`), also the first one typed again, and so
+    does a measured one the page set, seen as another than the first at a meta
+    write. A field that holds no size (emptied, half typed) states none, so
+    the stored size stays, whether or not the draft is decided: the restored
+    one, or the last one recorded. Only where none is stored does the page's
+    default (`AUTHOR_DEFAULT_SIZE_M`) stand in. A size typed and taken out
+    again before any meta write is not remembered. Once the draft is deleted
+    the field counts, and with no size in it the default. Resolves true with
+    no tour open (nothing to write, nothing failed), false where the tour has
+    no store or the write did not land; never rejects.
   - `saveCodes(codes)` (plan M3b) - write the codes record
     (`draft-persistence.ts`'s `CODES_KEY`: the code in hand and every
-    code the hosted zip does not hold yet), in its own queue, the waiting
-    draft's codes re-stated after the page's. The document's listener
+    code the hosted zip does not hold yet), the waiting draft's codes
+    re-stated after the page's. The document's listener
     calls it (`creator-setup.ts` wires it into `follow`). True with no
     tour's draft open yet (`present` writes this page's codes then).
-  - `recordVisit(entry)` - fire-and-forget, in the id's queue; a visit
+  - `recordVisit(entry)` - fire-and-forget; a visit
     made before the namespace opens is written when it does (`present`).
   - `write(id, write)` - one AWAITED write for the object list's actions.
-  - `forgetObject(id)` - remove an id's files after any write queued for
-    it.
+  - `forgetObject(id)` - remove an id's files after any write issued
+    before it.
     Its base goes with them, so the versions this load's Finishes wrote
     and its uploads noted are kept in memory per id, and a record written
     again for a forgotten id (`writeObject`) gets them
@@ -180,9 +212,12 @@ Split out of `creator-setup.ts` unchanged.
     whose settings write is refused: the drop is still said").
     `persists()` is true only once the open tour's draft took
     the page's earlier work (`present` queued it into that open's store,
-    or ran to its end) and no such note was said, so it is false while
-    unstored work waits in memory - no tour open, its manifest not
-    settled, its draft still opening. A read that fails before the
+    or ran to its end), no such note was said and no write or move is on
+    its way, so it is false while unstored work waits in memory - no tour
+    open, its manifest not settled, its draft still opening, a photo still
+    being written or a write that never ends with everything queued behind
+    it. The queue of every folder counts, a closed tour's too: closing the
+    tab loses that write as well. A read that fails before the
     earlier work is queued leaves it false: that work is not stored. A
     slow hosted comparison after it does not hold it back. The leave
     guard reads it, with "a tour is open", as its one fact
@@ -270,93 +305,107 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
 - **"Delete it" shows its progress** (`async-ui-feedback`): the three
   answers are disabled and its label reads `DRAFT_DELETING` from the tap
   until the commit says how it went; a
-  commit that did not land re-enables them, reverts the in-memory
-  rejection, says so (its own note) and keeps the question, the waiting
-  edits still waiting.
+  commit that did not land re-enables them, says so (its own note) and
+  keeps the question, the waiting edits still waiting.
 - **Restoring brings the LEVEL and the SIZE back too**, not just the
   objects. The level is what makes Finish reachable without walking to the
   poster again; the size is rewritten from the framework default on every
-  load, so without it a re-entry would solve against 16 cm for a poster
-  printed at 20. A live measurement wins over a drafted one - it is newer.
-- **"Delete it" is committed by ONE meta write, and undone by a second if
-  that one fails.** The handler records the rejected ids in the meta file
-  and only then removes their object files, unawaited: a tab closed
-  before they went leaves them inert, because the next read refuses every
-  rejected id (`draft-shared-behaviour.test.ts`, "discard: a tab closed
-  right after the rejection landed ..."). If the write does not land, the
-  in-memory rejection is restored AND re-written behind any snapshot a mint
-  or finish already took - best-effort, since the store that refused may
-  refuse again - so a queued write cannot commit a discard the creator was
-  told had failed. It removes nothing in that case - and the
-  creator is told, in its OWN words and every time, because a discard that
-  silently did not happen is met again on the next open with no
-  explanation. Deliberately NOT the shared "not saving a backup copy"
-  notice: that one fires once per wiring, so an earlier refused write would
-  have left this branch mute, and its wording says nothing about the draft
-  the creator just tapped Delete on. So an interrupted or failing sweep cannot
-  bring the draft back, and a reload before the
-  write lands sees the draft exactly as it was - safe in both directions,
-  which neither earlier shape was. The ids come from what `readDraft`
-  returned, so a placement made while the offer sat on screen is never in
-  the list. The rejection is re-stated on every later meta write, and the
-  leftovers of a sweep that did not finish are swept on the next open.
-- **Meta writes are ORDERED PER NAMESPACE.** They all target one key in one
-  directory, and the mint and finish ones are never awaited, so an earlier
-  write landing later would overwrite a newer one - a rejection, or a
-  measured level replaced by the null it captured. Each write queues behind
-  the last for its own NAMESPACE - the trimmed url the directory is named
-  from, not the raw one, since two urls differing only in whitespace share a
-  directory and must therefore share a chain. That makes both properties
-  structural: a tour
-  whose write stalls blocks only itself, and the ordering survives any
-  interleaving of opens.
-- **So are an object's writes, PER ID** (M4 review #7; the M2c review's
-  filed #7). A placement's write is unawaited, so a quick delete of it
-  could land first and the object come back on the next open. Every write
-  and removal for one id - record, bytes, tombstone, a sweep - runs in that
-  id's queue (`gps-plus-slam-app-framework/utils/keyed-chain`, keys per tour namespace and id), so they
-  land in call order.
-- **A change to an id the meta rejects CLAIMS the id first**
-  (`writeForObject`, `claimObject`). The meta's rejected list outranks an object's
-  files, so an edit or delete of an object a spent draft or "Delete it" had
-  rejected was hidden by the next read and swept by the next open - the
-  edit lost, or the deleted object back. In the id's queue, each step
-  awaited: remove the rejected files, rewrite the meta without the id,
-  then write the change. A crash between steps leaves the rejection or
-  nothing for the id, never the rejected version. A sweep (discard, spent,
-  an unfinished earlier sweep) removes an id's files only if it is STILL
-  rejected when its turn comes, so a claim made meanwhile survives it.
-  The claim follows the store the write goes to, as a record's does
-  below (`claimElsewhere`): a write that runs after the tour closed or
-  after a `follow` moved the draft claims by that store's own meta. A
-  quick reopen of the same tour gets a new store object, so a claim
-  queued before it runs by the old store's meta too, and can land after
-  the reopen's read: such a claim also drops the id from the open list
-  (`draftRejected`), or the reopen's sweep, queued behind the edit,
-  removed it and its next meta write rejected the id again; and, once its
-  rewrite landed, from the disk's list (`diskRejected`), or the reopened
-  page's next edit of the id claimed it again and removed the claimed
-  edit's files, its photo among them.
-  The claim is made against the meta ON DISK too (`rejectedOnDisk`, then
-  each landed meta write's list), not only the pruned in-memory list: after
-  "Delete it" and a reload the pruned list no longer names an id whose files
-  are gone while the meta still rejects it, and an edit of it was hidden at
-  the next read and swept - deleted for good; a deletion came back at the
-  next Finish (found building M6 E2c, its milestone review #3).
+  load, so without it a re-entry would solve against that default for a
+  poster printed at another size. A live measurement wins over a drafted one - it is newer.
+- **One queue per draft folder** (`folders`, `inFolder`, a
+  `gps-plus-slam-app-framework/utils/keyed-chain`). Every read, write,
+  claim, rejection and sweep of a folder is one task there, keyed by
+  `draftKeyForTour` (two urls that differ only in surrounding blanks share
+  a directory and so a queue).
+  - Each task sees the disk as the tasks issued before it left it, and none
+    runs between another's steps. A placement's write and a quick delete of
+    it land in the order they were made; a reopen reads what the closed page
+    still had to write.
+  - **What a folder rejects is read from its meta in the task that needs it
+    and never kept in memory.** A copy in memory could be older than the
+    disk, or belong to another folder after a move or a reopen, and so
+    reject or free an id wrongly.
+  - Every meta write reads the stored meta, changes it and writes it within
+    its task (`recordMeta`, `claim`). A meta that cannot be read is left
+    alone, and the write reads as not landed.
+  - A task never waits for one issued after it, so the queue cannot lock
+    itself. A move is the one task that waits for every folder
+    (`exclusive`).
+  - Costs, accepted: a stalled write holds back the later writes of its own
+    folder and the read of that tour opened again (the edits made meanwhile
+    wait at the gate); a stalled write of any folder holds a move, and a
+    waiting move the later writes; photos of one tour are written one after
+    another; each write reads the small meta once more.
+  - Not covered: two tabs with the same tour OPEN. Each reads the disk
+    before it writes, so an older memory never undoes the other tab's work,
+    but one tab's write can still land between the other's read and write.
+- **"Delete it" is committed by ONE meta write** (`rejectDraft`). It adds
+  the ids the read saw on disk to the meta's rejections; only then are their
+  files removed, unawaited. A tab closed before they went leaves them inert,
+  because the next read refuses every rejected id, and the next open sweeps
+  them (`draft-shared-behaviour.test.ts`, "discard: a tab closed right
+  after the rejection landed ..."). A reload before it lands sees the draft
+  as it was.
+  - A commit that does not land changes nothing, on disk or in memory, so
+    there is nothing to take back. The creator is told in its OWN words and
+    every time: a discard that silently did not happen is met again at the
+    next open with no explanation. Deliberately not the shared "not saving a
+    backup copy" note, which is said once per wiring and says nothing about
+    the draft just tapped.
+  - What is made after the tap lands after the commit and claims what it
+    needs, so the sweep leaves it alone.
+- **A change to an id the meta rejects CLAIMS the id first** (`writeEntry`,
+  `claim`). The meta's rejected list outranks an object's files, so an edit
+  of a thing a spent draft or "Delete it" had rejected would be hidden by the
+  next read and swept by the next open. In one task, each step awaited:
+  remove the rejected files, rewrite the meta without the id, write the
+  change. A crash between two steps leaves the rejection or nothing for the
+  id, never the rejected version.
+  - A record file's entry (`SETTINGS_REJECTED`, `CODES_REJECTED`) is claimed
+    the same way.
+  - The meta is read again after the files went, and the sweep asks it again
+    before each removal: another tab may have rejected or claimed something
+    meanwhile.
+  - The rewrite keeps the stored url and size. A folder without a meta is no
+    draft, so the first write makes the missing one, with the size the field
+    held when the write was ISSUED: it can run after the tour closed, when
+    the field is another tour's.
+  - A meta that cannot be read or written still lets the change be written,
+    since it is newer than anything on disk, and the write reads as not
+    saved.
+- **What this open did not read is not written over**
+  (`DraftOpen.unread`): its read failed, or a move switched to a folder
+  that may hold a whole record and brought none of this open's over it.
+  Codes are read and merged at the first write; while they cannot be read,
+  nothing is written. After a move that did not bring the codes along, the
+  folder's own version of a code the draft had when it moved is the older one
+  and is not re-stated, as in a move that landed (`DraftOpen.carried`). Any
+  other version found there was never offered, so it is re-stated and is
+  offered again once the page no longer keeps that code. A settings record
+  holds the whole of the settings and cannot be merged, so it stays, the
+  write reads as not saved, and the older record is offered at the next open.
+  - An object follows the settings' rule. The page shows the file's version
+    of it, so an edit, a deletion or an undo of that one says nothing about
+    the older change that did not read: it stays, and the write reads as not
+    saved. When the draft's meta or its list did not read, nobody can say
+    which objects it holds, so every object with a file this open did not
+    write counts (`DraftOpen.written`).
+  - An object whose files are gone, by another tab or a rejection, is
+    written again. The base notes of a Finish and an upload are no change of
+    the record and are always taken.
+  - "Delete it" clears the marks, since what they name is rejected then.
 - **A write of the codes before the offer is answered keeps the stored
-  draft's codes** (M6 E2c review #3, a codes record since plan M3b): the
-  open reads the codes record first, in the codes queue, into its holder;
-  every later write of the codes runs after that read and re-states them
-  as they stand when it runs - `level` falls back to the draft's, its
-  `levels` after the page's (a live code with the same id wins) - until
-  Restore makes them the page's or a rejection of the draft LANDS; "Not
-  now" keeps them. "Delete it" queues, at the tap, a write of this page's
-  codes that waits for the meta's commit: a commit that is refused writes
-  nothing and keeps them (before M3b a refused discard forgot them, and
-  the next write dropped the draft's measured code); between the commit
-  and that write a reload offers the rejected codes again, the safe
-  direction. A spent draft re-states nothing: the codes are written
-  again, this page's only, once its commit landed.
+  draft's codes** (`DraftOpen.codes`): the open reads them, and every later
+  write re-states them as they stand when it runs - `level` falls back to
+  the draft's, its `levels` come after the page's (a live code with the same
+  id wins) - until Restore makes them the page's or a rejection of the draft
+  LANDS; "Not now" keeps them. The offer and this field come from ONE read
+  (`readDraft`'s): codes it failed to read are in neither, stay in
+  `DraftOpen.unread`, and the next write reads and keeps them. Restore takes
+  out only the codes the offer named, so ones a write or a move found later
+  stay the draft's, and it does so in the folder's queue: a write of the codes issued
+  before it still names the draft's. Each write names the `DraftOpen` it belongs
+  to, so one still queued when the tour closes carries its own tour's codes.
 - **Restore puts the whole draft back** (`restoreWork`): every edit
   waited for the answer, so the document holds nothing of this open's
   that the draft could outrank; the edits that waited are dropped, and
@@ -395,7 +444,7 @@ other note of the open, as is a captured photo whose bytes did not read
 no word at all); a record with a station that did not read is kept
 though spent, since a corrected file reads it again, until the next whole
 write. The
-document's listener writes it whole on each change, in its own queue. The
+document's listener writes it whole on each change. The
 phone offers and restores the WHOLE record, by the desktop's rule
 (`settings-record-offer.ts`, one module for both pages):
 
@@ -429,108 +478,25 @@ phone offers and restores the WHOLE record, by the desktop's rule
   editor since (the tour file moved on) put the older values back; the
   offer names what it would change, so the creator sees it before saying
   Restore.
-- **Read first, in the record's own queue**: the edits made meanwhile
-  wait, so the page's first write of the record follows the read.
 - **No pose rides along**: no edit lands while the stored record is
   undecided, so every record this page writes is the document's own,
-  whole. The per-open holder `present` makes (`CodesHolder`) holds the
-  codes only; every `writeCodes` call names the holder of the open it
-  writes for, so a write still queued when the tour closes carries its own
-  tour's codes.
+  whole.
 - **Removed** with a spent draft (after its meta commit; not while a
   station in it did not read, which a corrected file reads again) and by
   "Delete it", whose rejection always names the record
   (`SETTINGS_REJECTED`, in the same meta write as the objects' ids; the
-  next read prunes the entry once no file is left): a
-  tab closed before the removal leaves it inert, never offered again, and
-  the next open sweeps it. The removal is queued before the waiting edits
-  land, whose own record claims the rejection first (`claimRecord`:
-  removed, the meta rewritten without the entry, then written). The claim
-  follows the store the write goes to: while it is the open tour's, by
-  that tour's lists; once the tour closed or a Finish moved the draft
-  (`follow`) since the write was queued, or while its removal ran, by
-  that store's own meta (`claimElsewhere`), in a claims queue per
-  namespace of its own, outside `draftWrites`: a `follow` holds every
-  queue of `draftWrites` until the write ends, so a claim through the
-  meta's queue would wait for the move while the move waits for it. The
-  claims queue orders the claims among themselves: run at once, two
-  claims for one namespace (two objects edited after "Delete it", both
-  writes running once the tour closed) each read the meta and rewrote it
-  without their own entry, the later rewrite put the other's back, and
-  that write, reported landed, was hidden by the next read and swept.
-  `claimElsewhere` notes each id and entry it claims per store, and
-  `follow` drops exactly those from the moved list, so the new meta does
-  not reject the copied write; an id whose rejection stands (a spent
-  draft whose sweep did not land) stays rejected. The note is dropped
-  when the store opens again: its read holds every claim that landed
-  before it, and a later one of that namespace drops its id from the open
-  lists itself.
-  **The page's meta writes (`recordMeta`) run in the namespace's claims
-  queue too**, inside their `draftWrites` turn, so a claim's read and
-  rewrite never overlap one. (`forgetRefused`'s clear of an older
-  version's meta runs in `draftWrites` only: that meta is never one a
-  claim rewrites.) Before, a meta write the reopened page issued while
-  its read still rejected the id (its open-time write, a spent draft's
-  commit) could land after the old store's claim and put the rejection
-  back on disk, and the next open hid the claimed edit; and a claim that
-  read the meta before a newer rejection landed could write it away. The
-  order alone is not enough: a write issued before the claim and run
-  after it still carried the id, so the list a meta write states is taken
-  when it runs, as the list captured at the call minus what was claimed
-  since. While its store is still the open tour's, that is what the open
-  page has stopped rejecting (a claim, a refused commit's rollback); once
-  it is not (the tour closed, reopened or moved), it is every id a claim
-  in that namespace took after the call, through this store object or an
-  older one of the same namespace: each claim is numbered
-  (`claimCount`), `claimedInNamespace` keeps each claimed id's latest
-  number per namespace key, and the write drops the ids numbered above
-  the count it took at its call. Per store object alone the closed
-  branch missed a claim made through an older store: a reopen closed
-  again while its held first meta write waited let its spent commit,
-  queued behind, put back the rejection the older store's claim had just
-  removed. Ids claimed before the call are already out of the captured
-  list (the claim drops them from the open lists), and a rejection
-  committed after a claim is called after it, so neither is touched.
-  It never gains an id there: a rejection is committed by its own write,
-  never early by one queued before it. The nesting cannot close a cycle:
-  a claims task waits for nothing of `draftWrites`.
-  A spent reopen rebuilds its rejections from the ids its read saw on
-  disk after awaiting the hosted zip's codes; an id of the read's
-  rejections that a claim dropped from the open lists during those awaits
-  is left out of the rebuild and of the sweep, so the claimed edit stays.
-  Tests in `creator-draft-follow.test.ts`: "held past the claim", whose
-  "first" case pins the run-time list (the reopen's first write, held at
-  its put, already holds its list) and whose "last" case pins the queue
-  order (the spent commit has no later write to mend the disk); a test
-  that the fixture's reopen is spent (two meta writes, nothing offered),
-  which both cases rest on; "a meta write issued before the close and run
-  after the claim" pins the closed store's list; "a reopen closed while
-  its held meta write waits" pins the same list for a claim made through
-  an older store object of the namespace; "a claim that lands while
-  a spent reopen reads the hosted codes" pins the rebuild.
-  **Residual race:** a claim whose rewrite lands while the reopen's
-  `readDraft` runs (the read's lists, assigned after it, still reject the
-  id), and a Finish in the reopened page that starts before the old
-  store's claim runs (`claimedElsewhere` is keyed by the store object and
-  `follow` reads it from the new store, so the moved list still rejects
-  the id). Neither is covered by a test; closing them would mean running
-  the reopen's read in the namespace's claims queue as well. A
-  commit that lands after a close removes the record unless the tour was
-  reopened. A reopen whose settings read ran before the commit landed
-  refuses the record it read once its `readDraft` sees it rejected
-  (`rejectedOnDisk`), so the deleted record is never offered alone; that
-  open sweeps it.
+  next open prunes the entry once no file is left): a tab closed before
+  the removal leaves it inert, never offered again, and the next open sweeps
+  it. A record written afterwards claims the rejection first. A reopen's
+  read waits for a commit still on its way, so the deleted record is never
+  offered.
 - **The codes record goes with the draft too**: while the page holds no
-  code, the commit names `CODES_REJECTED`, so a tab closed right after it
-  leaves the old codes inert. While it holds one, the record holds the
-  page's codes beside the draft's, so the commit does not name it: a tab
-  closed before the rewrite would otherwise lose the page's codes; it
-  offers the deleted draft's codes again instead, beside the page's. The
-  codes write queued at the tap then writes this page's codes (an empty
-  record when it holds none), claiming the record back; every
-  later `writeCodes` claims it first by the same rule. An interrupted
-  removal of a spent record is safe: a record the opened tour carries is
-  spent again at the next open.
+  code, the commit names `CODES_REJECTED` and the sweep removes the file.
+  While it holds one, the record holds the page's codes beside the draft's,
+  so the commit does not name it (a tab closed before the rewrite would lose
+  the page's codes): once the commit landed, the record is rewritten with
+  the page's alone. A tab closed in between offers the deleted draft's codes
+  again, beside the page's.
 
 ## The question in the store
 
@@ -566,7 +532,7 @@ photo's bytes (`creator-document.ts.md`).
 ## Visits in the draft (authoring plan 2026-09-28-0953 M3b)
 
 - Each entry is written to the draft as its own file (`writeDraftVisit`,
-  in the id's queue like a placement, fire-and-forget, `noteNoPersistence`
+  fire-and-forget like a placement, `noteNoPersistence`
   on a refusal); entries made before the draft opened are written when it
   opens. A restored draft brings its visits back into the log; a dismissed
   one does not. A visit's id is a stored id, so a discard sweeps it with
@@ -609,29 +575,46 @@ content - spent when it holds the same text, kept and offered when it holds
 another, none, or cannot be read - pinned before the codes move into the
 store, plan 2026-10-20-1159 M3a), `creator-finish.test.ts` and
 `authoring-settle.test.ts` (the meta a mint or settle writes, the backup
-notice), plus the draft e2e specs. `follow` in isolation:
-`creator-draft-follow.test.ts` (a record written again after a forget
-keeping the versions a Finish wrote, so a reopen offers it; every file copied, a photo as a blob, the
-meta re-stated, later writes in the new namespace, the old one kept; a
-write issued during the copy never overwritten by it; an unreadable file
-reported; nothing opened for the same key; two follows to the same key at
-once both true, to two keys the later one false; and "Delete it"'s commit point holding the settings and codes records, all seen red first: a
-settings write that runs after the tour closed or after a `follow` claims
-the rejection, a reopen the commit lands in the middle of offers nothing,
-a tab closed right after the commit leaves the codes inert but keeps a
-code the page measured, and a code
-written after "Delete it" claims the codes record; an object edited after
-"Delete it" whose write runs after the tour closed, after a `follow`, or
-across a `follow` that starts during its claim's removal, or after the
-same tour reopened in the page, is offered at the next open, and the
-move ends; the reopen's first or last meta write held past the claim
-does not reject the id again, and an edit of the id after the claim
-landed keeps the claimed edit's photo); composed, two Finishes and the reopen of the saved file:
-`tour-document-parity.test.ts`. The gate: `draft-edit-gate.test.ts`
-(rows and a property);
-the rule across both pages, with random view / "Not now" / edit /
-Restore / "Delete it" / reopen sequences: `draft-shared-behaviour.test.ts`.
-The pure rules are in
-`authoring-draft.test.ts` and the on-disk shape in
-`draft-persistence.test.ts`. The sampled mutants of the region "draft"
-(`scripts/fixtures/creator-setup.mutants.json`) are killed.
+notice), plus the draft e2e specs.
+
+- `creator-draft-follow.test.ts`: `follow` in isolation (every file copied,
+  a photo as a blob, the meta re-stated, later writes in the new namespace,
+  the old one kept; a write issued during the copy never overwritten by it;
+  an unreadable file reported; two moves at once; a tour closed during the
+  move), a record written again after a forget keeping the versions a Finish
+  wrote, what the page says it could not read, "Delete it"'s commit point
+  holding the settings and codes records, the claim wherever its write runs
+  (after a close, a move, a reopen), and the settings flag.
+- `creator-draft-claims.test.ts`: every kind of edit made after "Delete it"
+  against every close, reopen, other tour, second "Delete it", failed meta
+  write and Finish between the edit and its write, read as the next open
+  finds it; reads and writes that fail; another tab's deletion or edit; a
+  move during a "Delete it", during the open's read, and into a folder that
+  has a draft of its own; the codes of both folders after a move, and after
+  the page's next write of them, and which version of a code counts when the
+  codes of a move did not land or a read failed; which printed size a draft
+  keeps: undecided, typed, typed back, set by the page, or an emptied field,
+  that one also once the draft is decided.
+  - Its last test is a property over any order of opening, closing,
+    answering, editing (written by hand and by the document's listener, as
+    Restore does), moving and reopening the saved file, with reads and
+    writes that fail once or for good, and with and without a draft in the
+    saved file's folder. It compares what the next open finds with what the
+    creator was told: work said to be saved is there, every code of it;
+    deleted work stays deleted; a move said to have failed leaves each entry
+    as the one or the other folder had it; no move costs the saved file's
+    folder a code.
+  - It also watches the disk: no record goes that the open neither read nor
+    wrote.
+  - Its four seeds are named in the test with the defects each finds. After
+    a change of the queue run other seeds too, a few hundred runs each; the
+    committed count is kept small for speed.
+- Composed, two Finishes and the reopen of the saved file:
+  `tour-document-parity.test.ts`.
+- The gate: `draft-edit-gate.test.ts` (rows and a property); the rule across
+  both pages, with random view / "Not now" / edit / Restore / "Delete it" /
+  reopen sequences: `draft-shared-behaviour.test.ts`.
+- The pure rules: `authoring-draft.test.ts`; the on-disk shape:
+  `draft-persistence.test.ts`.
+- The sampled mutants of the region "draft"
+  (`scripts/fixtures/creator-setup.mutants.json`) are killed.

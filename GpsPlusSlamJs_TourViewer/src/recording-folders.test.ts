@@ -13,7 +13,7 @@
  *
  * @vitest-environment node
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   exportSessionHandleAsZip,
   loadActionsFromZip,
@@ -274,6 +274,25 @@ describe("the saved marker", () => {
     );
     const listed = await listRecordingFolders(dir);
     expect(listed.map((f) => f.saved)).toEqual([false, false]);
+  });
+
+  // Why: the marker's read rejects when the file is there and cannot be
+  // read. Left out of the listing for it, the recording would never be
+  // offered to its author.
+  it("a marker whose bytes cannot be read counts as unsaved, and the folder is listed", async () => {
+    const dir = await recordingsDir();
+    const folder = await makeFolder(
+      "recording-2026-09-28_10-00-00utc",
+      [gpsAction(0, 47.5, 8.7)],
+      { "saved.blob": JSON.stringify({ savedAtMs: T0, actionFiles: 1 }) },
+    );
+    const marker = await folder.getFileHandle("saved.blob");
+    vi.spyOn(marker, "getFile").mockRejectedValue(
+      new DOMException("the read failed", "NotReadableError"),
+    );
+    vi.spyOn(folder, "getFileHandle").mockResolvedValue(marker);
+    const listed = await listRecordingFolders(dir);
+    expect(listed.map((f) => f.saved)).toEqual([false]);
   });
 });
 

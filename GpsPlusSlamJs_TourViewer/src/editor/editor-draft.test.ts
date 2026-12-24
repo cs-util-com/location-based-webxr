@@ -1922,6 +1922,78 @@ describe("createEditorDraft, the stations the page created", () => {
 });
 
 /**
+ * Why these tests matter: a file of the draft that is there and cannot be
+ * read is not a file that is missing. Everything an open reads and does not
+ * offer is removed, so taking the one for the other deletes work nobody has
+ * seen, and an open that rejects shows no tour at all. The visit goes
+ * without a backup instead, said, and the next open that reads offers it.
+ */
+describe("a draft whose files cannot be read", () => {
+  const VOICE: TourAsset = {
+    id: "c".repeat(64),
+    path: `content/${"c".repeat(64)}.mp3`,
+    kind: "audio",
+  };
+  const OPENED = tour(pin("a"), photo("p"));
+
+  /** A page that changed the settings, a note and a picture, and brought a
+   *  file in. */
+  async function leftDraft(b: MemoryDraftStores): Promise<string[]> {
+    const draft = draftIn(b);
+    await draft.open(K1, OPENED);
+    void draft.saveSettings({ needsNoGps: true });
+    void draft.saveObject(pin("a", "typed here"));
+    void draft.saveObject(photo("copy"), new Blob(["jpeg"]));
+    await draft.saveAsset(VOICE, new Blob(["mp3"]));
+    await draft.idle();
+    draft.close();
+    return [...(b.spaces.get(editorDraftKey(K1))?.keys() ?? [])].sort();
+  }
+
+  it.each([
+    ["settings", /^settings$/],
+    ["file list", /^assets$/],
+    ["file brought in", /^asset:/],
+    ["meta", /^meta$/],
+    ["note", /^object:a$/],
+    ["picture", /^photo:copy$/],
+  ])(
+    "keeps the draft when its %s cannot be read, says so, and offers it at the next open",
+    async (_what, key) => {
+      const b = memoryDraftStores();
+      const kept = await leftDraft(b);
+      b.failReadsOf = key;
+      const page = draftIn(b);
+      expect(await page.open(K1, OPENED)).toEqual({
+        offer: null,
+        superseded: null,
+        backedUp: false,
+      });
+      expect(page.unread()).toBe(1);
+      expect(page.said).toEqual(["storage"]);
+      expect(page.backsUp()).toBe(false);
+      // An edit of this visit is not written over what was not read.
+      void page.saveObject(pin("a", "typed later"));
+      void page.saveSettings({ needsNoGps: false });
+      await page.idle();
+      page.close();
+      await settled();
+      expect([...(b.spaces.get(editorDraftKey(K1))?.keys() ?? [])].sort()) //
+        .toEqual(kept);
+
+      b.failReadsOf = null;
+      const { offer } = await draftIn(b).open(K1, OPENED);
+      expect(offer?.settings?.needsNoGps).toBe(true);
+      expect(offer?.objects.map((o) => o.id).sort()).toEqual(["a", "copy"]);
+      expect(offer?.objects.find((o) => o.id === "a")).toMatchObject({
+        caption: "typed here",
+      });
+      expect(offer?.files?.map((f) => f.asset.id)).toEqual([VOICE.id]);
+    },
+  );
+});
+
+/**
  * Why these tests matter: a file brought into the tour (a
  * voice, a model) exists nowhere but in this page until a save writes it.
  * The draft keeps its bytes as `asset:<id>` beside a list of the assets,

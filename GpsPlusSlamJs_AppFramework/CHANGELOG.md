@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### ⚠️ Breaking changes
+
+- **`DraftFileStore` reads reject when a file is there and cannot be read**
+  (`storage/opfs-draft-store`): `getText` and `getBlob` resolve undefined
+  only for a file that does not exist, and `keys()` rejects when the
+  directory cannot be listed (was: undefined and `[]`). A caller that took a
+  failed read for "no draft" could write over the draft. Writes and removals
+  still never throw.
+
 ### Added
 
 - **`checkedVeilRiseDeg`** (`visualization/atmosphere/horizon-veil`, a deep
@@ -61,9 +70,8 @@
 - **`CheckedDraftFileStore`** (`storage`): what `openDraftNamespace` and
   `createDraftFileStore` now return, a `DraftFileStore` with two more calls.
   `read(key)` gives the file, `'absent'` or `'failed'`, and `listKeys()`
-  gives `undefined` when the listing failed, so that a caller does not take
-  a storage error for a file that is not there. The other calls are
-  unchanged.
+  gives `undefined` when the listing failed: what `getText`, `getBlob` and
+  `keys()` say by rejecting, for a caller that wants an answer instead.
 - **`LockHold.unanswered`** (`storage/save-target`): set when no lock manager
   answered `holdLock`, which `granted: false` alone did not tell from a name
   held elsewhere.

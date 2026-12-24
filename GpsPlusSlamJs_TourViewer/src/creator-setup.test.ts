@@ -683,47 +683,34 @@ describe("the rejection is committed by the meta write", () => {
     expect(ctx.placementNote).toContain("Could not delete the saved draft");
   });
 
-  it("queues a second meta write after a failed one, to overwrite a stale snapshot", async () => {
-    // Why this test matters: a mint or finish queued between the discard's
-    // dispatch and its failure has ALREADY copied the rejected ids into its
-    // own payload, so restoring the in-memory list cannot unbake it - that
-    // write would land later and commit a discard the creator was just told
-    // had failed. A second write, queued last, lands last and puts the old
-    // list back (PR #457 review, CodeRabbit).
-    //
-    // SCOPE, stated because it matters: this covers the MECHANISM - that a
-    // compensating write is issued - not the full scenario. Queuing a real
-    // mint mid-discard needs a stable QR pose, an alignment matrix and a
-    // zero reference, which is far more scaffolding than the one line it
-    // would guard.
-    const { store, metaPuts } = memoryStore(
+  it("does not commit a refused discard with a later meta write", async () => {
+    // Why this test matters: every meta write states the rejections. One
+    // that took them from a refused discard would land later and commit the
+    // discard the creator was just told had failed.
+    let refuseMeta = false;
+    const { store, files } = memoryStore(
       {
         [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16, level: null }),
         [objectKey("old-pin")]: recordText(pin("old-pin")),
       },
-      { putFails: true },
+      { failKeys: (key) => refuseMeta && key === META_KEY },
     );
     const { dom, setup } = wire(store);
 
     setup.presentDraftForTour(TOUR);
     await settle();
+    refuseMeta = true;
     dom.draftDiscard.click();
     await settle();
+    refuseMeta = false;
 
-    // The CONTENT, not the count. Written as a count first, this test passed
-    // with the restore itself deleted - two writes still happened, the
-    // second one re-committing the very rejection the branch reports as
-    // failed. The extra write is only the delivery; the restored list is
-    // the fix (PR #458 review).
-    expect(rejectedOf(metaPuts.at(-2)), "the attempt that failed").toEqual([
-      "old-pin",
-      SETTINGS_REJECTED,
-      CODES_REJECTED,
-    ]);
-    expect(
-      rejectedOf(metaPuts.at(-1)),
-      "and the one behind it, carrying the list back",
-    ).toEqual([]);
+    // The open's own meta write.
+    setup.resetFinishStep();
+    setup.presentDraftForTour(TOUR);
+    await settle();
+
+    expect(rejectedOf(String(files.get(META_KEY)))).toEqual([]);
+    expect(dom.draftOffer.hidden, "the draft is offered again").toBe(false);
   });
 
   it("still speaks when the shared persistence notice has been used up", async () => {
@@ -787,12 +774,15 @@ describe("the rejection is committed by the meta write", () => {
 
     setup.presentDraftForTour(TOUR);
     await settle();
-    dom.draftDiscard.click();
-    await settle();
-
-    // The held write lands LAST. Unqueued, it would overwrite the rejection
-    // with the empty list it captured back at open one.
+    // Nothing is read, and so nothing can be answered, before the held
+    // write lands: landing later, it would overwrite the rejection with the
+    // empty list of open one.
+    expect(dom.draftOffer.hidden, "the read waits for the held write").toBe(
+      true,
+    );
     releaseHeldPut();
+    await settle();
+    dom.draftDiscard.click();
     await settle();
 
     // Asserted on the META, not on what `readDraft` returns. The first
@@ -806,7 +796,7 @@ describe("the rejection is committed by the meta write", () => {
     expect(
       written.rejected,
       "a stale write must not overwrite the committed rejection",
-    ).toEqual(["old-pin", SETTINGS_REJECTED]);
+    ).toEqual(["old-pin", SETTINGS_REJECTED, CODES_REJECTED]);
   });
 
   it("does not let a stalled tour block a DIFFERENT tour's discard", async () => {
@@ -869,10 +859,12 @@ describe("the rejection is committed by the meta write", () => {
     files.set(objectKey("old-pin"), recordText(pin("old-pin")));
     setup.presentDraftForTour(TOUR);
     await settle();
-    dom.draftDiscard.click();
-    await settle();
-
+    expect(dom.draftOffer.hidden, "the read waits for the held write").toBe(
+      true,
+    );
     releaseHeldPut();
+    await settle();
+    dom.draftDiscard.click();
     await settle();
 
     // Read what is ON DISK, not the order the writes were ISSUED.
@@ -882,7 +874,7 @@ describe("the rejection is committed by the meta write", () => {
     expect(
       rejectedOf(String(files.get(META_KEY))),
       "the write from before the close must not land last",
-    ).toEqual(["old-pin", SETTINGS_REJECTED]);
+    ).toEqual(["old-pin", SETTINGS_REJECTED, CODES_REJECTED]);
   });
 
   it("keeps a tour's ordering across ANOTHER tour opened in between", async () => {
@@ -921,16 +913,18 @@ describe("the rejection is committed by the meta write", () => {
     files.set(objectKey("old-pin"), recordText(pin("old-pin")));
     setup.presentDraftForTour(TOUR);
     await settle();
-    dom.draftDiscard.click();
-    await settle();
-
+    expect(dom.draftOffer.hidden, "the read waits for the held write").toBe(
+      true,
+    );
     releaseHeldPut();
+    await settle();
+    dom.draftDiscard.click();
     await settle();
 
     expect(
       rejectedOf(String(files.get(META_KEY))),
       "A's stalled first write must still land BEFORE A's reopened ones",
-    ).toEqual(["old-pin", SETTINGS_REJECTED]);
+    ).toEqual(["old-pin", SETTINGS_REJECTED, CODES_REJECTED]);
   });
 
   it("treats two urls that differ only in whitespace as ONE namespace", async () => {
@@ -961,16 +955,18 @@ describe("the rejection is committed by the meta write", () => {
     files.set(objectKey("old-pin"), recordText(pin("old-pin")));
     setup.presentDraftForTour(TOUR);
     await settle();
-    dom.draftDiscard.click();
-    await settle();
-
+    expect(dom.draftOffer.hidden, "the read waits for the held write").toBe(
+      true,
+    );
     releaseHeldPut();
+    await settle();
+    dom.draftDiscard.click();
     await settle();
 
     expect(
       rejectedOf(String(files.get(META_KEY))),
       "one directory must mean one chain, however the url was spelled",
-    ).toEqual(["old-pin", SETTINGS_REJECTED]);
+    ).toEqual(["old-pin", SETTINGS_REJECTED, CODES_REJECTED]);
   });
 
   it("sweeps a rejection whose deletes never finished, on the next open", async () => {
@@ -1070,7 +1066,7 @@ describe("the spent-draft path", () => {
     // Why this test matters: the discard has had this commit point tested
     // since PR #456, and the spent path - which empties the same folder -
     // had nothing. A mutation sweep over every write path found it: the
-    // whole `draftRejected = stored.storedIds` line could be deleted and
+    // whole line that rejects the stored ids could be deleted and
     // the entire unit suite stayed green.
     //
     // `removeNeverSettles` is the interrupted sweep: the deletes are
@@ -1480,6 +1476,32 @@ describe("a placement reaches the draft", () => {
     ).toContain("not saving a backup copy");
   });
 
+  it("tells the creator when only the pin's own file is refused", async () => {
+    // Why this test matters: above, the tour's first meta write is refused
+    // too, and that one already gives the note. A disk that fills up later
+    // refuses the pin alone, and then only the placement can tell.
+    const { store } = memoryStore();
+    const { ctx, dom, setup } = wire(
+      {
+        ...store,
+        put: (key, data) =>
+          key.startsWith(objectKey(""))
+            ? Promise.resolve(false)
+            : store.put(key, data),
+      },
+      { placeable: true },
+    );
+    setup.presentDraftForTour(TOUR);
+    await settle();
+    expect(ctx.placementNote ?? "").not.toContain("backup copy");
+
+    dom.pinLabel.value = "Gate";
+    dom.pinSave.click();
+    await settle();
+
+    expect(ctx.placementNote).toContain("not saving a backup copy");
+  });
+
   // Why this test matters (code book plan M5d-2): the code in hand belongs
   // to the tour, and the close reaches the creator only through
   // `resetFinishStep` - this is what keeps one tour's code out of the next
@@ -1850,7 +1872,33 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect(setup.leaveNeedsConfirm()).toBe(true);
     expect(setup.leaveQuestion()).toMatch(/waits for your answer/);
     ctx.store.draftGate.release();
+    await settle();
     expect(setup.leaveNeedsConfirm(), "landed, in the draft").toBe(false);
+  });
+
+  // Why this test matters: a change is backed up once its file is written,
+  // not once the write was asked for. A photo's bytes take a while, and a
+  // write that never ends holds back everything behind it; closing the tab
+  // then lost the work with no question asked.
+  it("asks before leaving while a change is still being written", async () => {
+    let holding = false;
+    const { store, releaseHeldKeys } = memoryStore(
+      {},
+      { holdKeys: () => holding },
+    );
+    const { ctx, setup } = wire(store, { placeable: true });
+    tourManifestIs(ctx, "settled");
+    setup.presentDraftForTour(TOUR);
+    await settle();
+    holding = true;
+    expect(setup.renameTour("Castle walk")).toBeNull();
+    expect(setup.leaveNeedsConfirm(), "just made").toBe(true);
+    await settle();
+    expect(setup.leaveNeedsConfirm(), "still being written").toBe(true);
+    holding = false;
+    releaseHeldKeys();
+    await settle();
+    expect(setup.leaveNeedsConfirm(), "written").toBe(false);
   });
 
   it("keeps asking before leaving while the settled tour's draft is still opening", async () => {
@@ -3107,13 +3155,11 @@ describe("the waiting draft's codes and the spent rule (characterization, codes-
     expect(lastMeta(metaPuts).rejected).toEqual(["placed", SETTINGS_REJECTED]);
   });
 
-  // Why (plan M3b): with no code measured on this page, "Delete it"
-  // still writes the codes record - empty - over the rejected draft's, so
-  // the draft namespace keeps a codes file after the discard by design.
-  // What makes the old draft "gone" is that record's CONTENT, not its
-  // absence; the e2e "a draft is offered again after Not now, and gone
-  // after Delete it" asserts the same on real OPFS.
-  it("writes an empty codes record at Delete it when this page holds no code", async () => {
+  // Why: with no code measured on this page, "Delete it" rejects the
+  // draft's codes with the rest of it and removes their file; nothing of
+  // the draft stays behind. The e2e "a draft is offered again after Not
+  // now, and gone after Delete it" asserts the same on real OPFS.
+  it("rejects and removes the codes at Delete it when this page holds no code", async () => {
     const { store, files, codesPuts } = memoryStore({
       [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16 }),
       [CODES_KEY]: JSON.stringify({ level: a, levels: [a, b] }),
@@ -3126,11 +3172,9 @@ describe("the waiting draft's codes and the spent rule (characterization, codes-
 
     dom.draftDiscard.click();
     await settle();
-    expect(lastCodes(codesPuts)).toEqual({ level: null, levels: [] });
-    expect(JSON.parse(String(files.get(CODES_KEY)))).toEqual({
-      level: null,
-      levels: [],
-    });
+    expect(rejectedOf(String(files.get(META_KEY)))).toContain(CODES_REJECTED);
+    expect(codesPuts, "no record is written over them").toEqual([]);
+    expect(files.has(CODES_KEY)).toBe(false);
   });
 
   // Why (plan M3b): the codes of a rejected draft go only once its
@@ -3228,9 +3272,9 @@ describe("the waiting draft's codes and the spent rule (characterization, codes-
   // Why: the spent rule reads, per draft code, what the HOSTED zip stores
   // - its content, not the presence of the id (`hostedLevelJson`). A
   // draft whose objects and code the zip holds as they are is spent: its
-  // ids are rejected at the commit point and none of its codes is
-  // re-stated, so the next open offers nothing.
-  it("treats a draft whose code the hosted zip holds as it is as spent, rejecting its ids and re-stating none of its codes", async () => {
+  // ids and its codes are rejected at the commit point and their files
+  // go, so the next open offers nothing.
+  it("treats a draft whose code the hosted zip holds as it is as spent, rejecting its ids and its codes", async () => {
     const { store, files, metaPuts, codesPuts } = memoryStore({
       [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16 }),
       [CODES_KEY]: JSON.stringify({ level: a, levels: [a] }),
@@ -3243,10 +3287,13 @@ describe("the waiting draft's codes and the spent rule (characterization, codes-
     setup.presentDraftForTour(TOUR);
     await settle();
     expect(dom.draftOffer.hidden, "a spent draft is never offered").toBe(true);
-    expect(lastMeta(metaPuts).rejected).toEqual(["hosted"]);
-    const codes = lastCodes(codesPuts);
-    expect(codes.level).toBeNull();
-    expect(codes.levels).toEqual([]);
+    expect(lastMeta(metaPuts).rejected).toEqual([
+      "hosted",
+      SETTINGS_REJECTED,
+      CODES_REJECTED,
+    ]);
+    expect(codesPuts, "no code is written again").toEqual([]);
+    expect(files.has(CODES_KEY)).toBe(false);
     expect(files.has(objectKey("hosted"))).toBe(false);
   });
 

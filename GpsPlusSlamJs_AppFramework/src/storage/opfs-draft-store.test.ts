@@ -1,16 +1,20 @@
 /**
  * Why these tests matter. This store is a safety net for work that cannot
  * be redone - a creator's walk around a site, placing pins and photos at
- * real places. Two things must hold, and both are about FAILURE rather
+ * real places. Three things must hold, and all are about FAILURE rather
  * than success:
  *
- * 1. It never throws into its caller. A store that throws turns "your work
- *    is also saved" into "your tap failed", which is worse than no net.
+ * 1. No write or removal throws into its caller. A store that throws turns
+ *    "your work is also saved" into "your tap failed", which is worse than
+ *    no net.
  * 2. A failed write leaves the PREVIOUS content intact rather than a
  *    truncated file. `close()` is what commits an OPFS writable, so a
  *    hand-rolled write that closes on the error path swaps a half-written
  *    file over a good one - and a draft that reads back corrupt is
  *    indistinguishable from lost work.
+ * 3. A read or a listing that FAILS rejects; only a file that is not there
+ *    reads as undefined. A caller that takes "could not read it" for "there
+ *    is none" writes over the work it did not see.
  *
  * A fake directory handle keeps these in node, as the OSM tile store's own
  * tests do; the real OPFS path is exercised by the app's e2e.
@@ -25,7 +29,12 @@ import { fileNameFor } from './opfs-file-names.js';
 
 /** A directory handle backed by a Map, with injectable failures. */
 function fakeDirectory(
-  options: { failWrite?: boolean; failList?: boolean } = {}
+  options: {
+    failWrite?: boolean;
+    failList?: boolean;
+    /** The name of the error a file's read fails with. */
+    failRead?: string;
+  } = {}
 ) {
   const files = new Map<string, Blob>();
   const removed: string[] = [];
@@ -41,8 +50,12 @@ function fakeDirectory(
       return Promise.resolve({
         getFile() {
           const blob = files.get(name);
-          return blob === undefined
-            ? Promise.reject(new Error('not found'))
+          return options.failRead !== undefined || blob === undefined
+            ? Promise.reject(
+                Object.assign(new Error('no file'), {
+                  name: options.failRead ?? 'Error',
+                })
+              )
             : Promise.resolve(blob);
         },
         createWritable() {
@@ -151,9 +164,34 @@ describe('the draft file store', () => {
     expect(await store.getBlob('nothing')).toBeUndefined();
   });
 
-  it('lists nothing rather than throwing when the directory cannot be read', async () => {
+  it('reads a file removed between its handle and its bytes as undefined', async () => {
+    // Why this test matters: another tab may delete a draft while this one
+    // reads it. The file is gone, which is "no file", not a failure.
+    const options = { failRead: 'NotFoundError' };
+    const store = createDraftFileStore(fakeDirectory(options));
+    await store.put('meta', 'x');
+    expect(await store.getText('meta')).toBeUndefined();
+    expect(await store.getBlob('meta')).toBeUndefined();
+  });
+
+  it('rejects a read of a file that is there and cannot be read', async () => {
+    // Why this test matters: read as undefined, a meta that could not be
+    // opened looked like a tour without a draft. The caller then wrote a
+    // fresh one over it, and with it lost what the creator had deleted, the
+    // printed size and the older work beside it.
+    for (const failRead of ['NotReadableError', 'NotAllowedError']) {
+      const store = createDraftFileStore(fakeDirectory({ failRead }));
+      await store.put('meta', 'x');
+      await expect(store.getText('meta')).rejects.toThrow('no file');
+      await expect(store.getBlob('meta')).rejects.toThrow('no file');
+    }
+  });
+
+  it('rejects a listing that fails', async () => {
+    // Why this test matters: an empty or cut-short listing reads as "nothing
+    // else is here", so a restore would offer part of the work as all of it.
     const store = createDraftFileStore(fakeDirectory({ failList: true }));
-    expect(await store.keys()).toEqual([]);
+    await expect(store.keys()).rejects.toThrow('listing broke');
   });
 
   // Why this test matters: a caller that replaces or deletes a file because
@@ -174,9 +212,9 @@ describe('the draft file store', () => {
     );
     expect(await store.read('nothing')).toBe('failed');
     expect(await store.read('here')).toBe('failed');
-    // The older calls go on answering alike for both.
-    expect(await store.getText('here')).toBeUndefined();
-    expect(await store.getBlob('here')).toBeUndefined();
+    // The plain calls reject instead.
+    await expect(store.getText('here')).rejects.toThrow('busy');
+    await expect(store.getBlob('here')).rejects.toThrow('busy');
   });
 
   // Why this test matters: an empty or a cut-short list reads like files
@@ -194,7 +232,7 @@ describe('the draft file store', () => {
       throw new Error('listing broke');
     };
     expect(await store.listKeys()).toBeUndefined();
-    expect(await store.keys()).toEqual(['a']);
+    await expect(store.keys()).rejects.toThrow('listing broke');
   });
 
   it('ignores files it did not write', async () => {
