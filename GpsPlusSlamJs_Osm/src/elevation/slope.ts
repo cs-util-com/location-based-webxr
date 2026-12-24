@@ -20,7 +20,10 @@ import {
 /** The heights are read so far to each side: 30 m in all. */
 const SIDE_M = 15;
 
-/** The size of a height tile in the pixels of `toTilePixel`. */
+/**
+ * The size of a height tile, in the pixels of `toTilePixel` and in those of its
+ * image. `acrossTheRim` counts on both being the same.
+ */
 const TILE_PX = 256;
 
 /**
@@ -48,6 +51,14 @@ export interface SlopeSource {
 export function createSlopeSource(options: SlopeSourceOptions): SlopeSource {
   const heights = new TerrariumProvider({
     ...options,
+    decodePng: async (bytes) => {
+      const image = await options.decodePng(bytes);
+      if (image.width === TILE_PX && image.height === TILE_PX) return image;
+      // Counts as a tile that could not be read, so the slope is not known.
+      throw new Error(
+        `A height tile of ${image.width}x${image.height} pixels is not of the fixed source`,
+      );
+    },
     urlTemplate: TERRARIUM_URL_TEMPLATE,
     zoom: DEFAULT_TERRARIUM_ZOOM,
     sourceId: "slope",

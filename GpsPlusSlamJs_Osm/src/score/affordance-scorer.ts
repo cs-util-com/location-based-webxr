@@ -99,8 +99,10 @@ export function scoreFeature(
  * `heat(cell, category) = Π over features touching the cell ( Π over that
  * feature's tags ( ruleValue[tag][category] ) )`.
  *
- * Order-independent by construction: multiplication is commutative, and the
- * short-circuit only skips work whose result is already determined.
+ * Another order of features or tags gives the same product except for its last
+ * bits, because every step rounds. The short-circuit only skips work whose
+ * result is already determined. Whoever needs equal bits hands both over in one
+ * order, as `AffordanceIndex.settledRatings` does.
  */
 export function scoreCells(
   index: H3FeatureIndex,

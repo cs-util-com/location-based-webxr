@@ -143,6 +143,34 @@ is `undefined` and the tiles are listed.
   with the lake, somebody who started in its middle does not, and both have to
   get the same places. A chunk that is on the screen already is therefore scored
   again, and chunks with different tiles are scored apart.
+- **The same ratings to the last bit.** The factors of a rating are multiplied
+  in the order of the feature keys and, within a feature, of the tag keys. In
+  another order the product can differ in its last bit, and a rating at the limit
+  of a rule would then be ground for one person and none for another. The order in
+  a tile, and which of two copies with the same tags is held, therefore do not
+  matter. The ratings on the screen keep the order in which the data came.
+- **What else is asked for does not matter.** Each chunk is clipped to a box of
+  its own: its outline and 10 m. In the box around a whole request an area
+  between two clearings could count in one request and not in the next. The cells
+  of a chunk reach up to 3.9 m out of its outline (measured from 0 to 89.9
+  degrees). The margin is in metres, because 0.0005 degrees of longitude are
+  less than those 3.9 m above 86 degrees.
+- **It costs chunks times nearby features,** where one box for all goes through
+  the features once. For a call of 79 chunks (7 fields) it took 36 % and 41 %
+  longer than one box on two stored sites. That is no bound: on 15 stored pieces
+  of map the same call took between as long and 3.2 times as long, half of them
+  under 30 % longer (122 to 500 ms on the larger ones, one computer). It grows
+  with:
+  - **A whole region in one call.** Every chunk looks at the box of every feature
+    near the call, not near the chunk. 2,647 chunks (343 fields) took 1.7 to 4.2 s
+    on three sites that are mapped in their middle only. Ask in groups of
+    neighbouring fields, as the README does.
+  - **A very large outline.** It is clipped once per chunk instead of once. One
+    sea that covers everything made 79 chunks 3.2 times as slow as one box.
+  - **An element in two states.** The geometry is held for the merged copy only,
+    so the other one is converted anew for each chunk. With every element in two
+    states, the worst case, 79 chunks took 1.2 to 1.6 times as long as with one,
+    and 2,647 chunks up to 5 times.
 - **Known limit: an area around all these tiles stays unseen**, for everyone. The
   middle of a large lake rates as open ground until the query asks for the areas
   around a box as well. `ensureScored` and `update` show the lake once a tile
@@ -152,7 +180,15 @@ is `undefined` and the tiles are listed.
   walked. People whose tiles were fetched at different times can still differ.
 - **Fields near 180 degrees stay undecided.** A tile there has no box that could
   be asked for (`AntimeridianCellError`), so it never comes and is listed in
-  `missingTiles` for ever.
+  `missingTiles` for ever. Its corners east of the line are counted a turn on
+  (179.985 to 180.015), so its box holds all its ground. The lowest and the
+  highest longitude as they are would span the rest of the world. Only chunks
+  whose surroundings touch that box stay open.
+- **So do fields next to a pole.** The tile with the pole in it crosses 180
+  degrees as well. It counts as everything from its corners to the pole, all the
+  way round, so a chunk on any side of it waits for it.
+- **The tile a chunk belongs to is always needed**, so no chunk is ever settled
+  from no tile at all.
 - **It retains no chunk**, evicts nothing and does not notify. It keeps the
   features of the last four sets of tiles put together, as lists that point to
   the features of the tiles, until the next tile comes.
@@ -162,9 +198,11 @@ is `undefined` and the tiles are listed.
   overlap widely, and one tile whose box holds the whole surroundings knows every
   feature there. Asking for all keeps the answer the same when two tiles were
   fetched at different times.
-- `ratingOf` gives 1 where nothing says anything, `undefined` for a cell that was
-  not asked for, and throws `RangeError` for a category the index does not score:
-  a misspelt one would read as 1 everywhere.
+- **Whole chunks are rated.** `ratingOf` knows all 49 cells of the level 11 chunk
+  of every cell that was asked for, and gives `undefined` for a cell of any other
+  chunk.
+- `ratingOf` gives 1 where nothing says anything and throws `RangeError` for a
+  category the index does not score: a misspelt one would read as 1 everywhere.
 
 ## Invariants & assumptions
 
@@ -244,10 +282,10 @@ is `undefined` and the tiles are listed.
   - **Soundness rests on two things**, both pinned by tests: each chunk gets
     its OWN `byCell`/`kept`, and coverage is attributed through a `cellToChunk`
     partition (`childCells` of distinct res-11 chunks are disjoint, so no cell
-    reaches two buckets). Clipping to the union instead of to one chunk cannot
-    change a cell's coverage either — clipping is an intersection, so for any
-    cell inside the rectangle the covered area is identical, and the union
-    contains every per-chunk rectangle.
+    reaches two buckets). Clipping to the union instead of to one chunk changes
+    a cell's coverage in one case only: an area whose holes fill it whole in one
+    rectangle is dropped there and kept in a larger one. The screen accepts
+    that, `settledRatings` clips each chunk to its own box.
   - **A chunk's result must not depend on the batch it was scored in**, or
     scores would depend on the route the user walked. `affordance-index.test.ts`
     scores the same chunks in deliberately different groupings and compares.
@@ -334,8 +372,12 @@ const regions = buildRegions(
     feature exactly once now, the "`geometryBuilt` did not grow" assertions
     would pass vacuously on their own — deleting the cache entirely would not
     trip them.
-- `affordance-index.settled.test.ts`: which tiles are missing near a rim, a held
-  chunk that is out of date, nothing retained, and the errors.
+- `affordance-index.settled.test.ts`: which tiles are missing near a rim, an area
+  that only a far tile brought, a held chunk that is out of date, one area in two
+  states, any order of features and tags, chunks asked for alone and together,
+  the farthest cells of a chunk up to 89.9 degrees, both sides of 180 degrees,
+  the whole border of the tiles across it, every side of the tile around a pole,
+  nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
   as the reference point.

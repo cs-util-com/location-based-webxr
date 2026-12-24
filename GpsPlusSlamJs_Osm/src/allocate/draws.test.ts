@@ -23,6 +23,13 @@ describe("rowFor", () => {
     expect(rowFor(1, "a", "b")()).not.toBe(rowFor(2, "a", "b")());
   });
 
+  // Why this test matters: `checkRules` refuses such a name for this reason. An
+  // app that names its rows itself has to know that the error exists.
+  it("throws for half of a character in a name", () => {
+    expect(() => rowFor(1, "kiosk\uD800", "a")).toThrow(URIError);
+    expect(() => rowFor(1, "kiosk", "\uDC00")).toThrow(URIError);
+  });
+
   // Why this test matters: "one field in 4" is only true when the first
   // numbers of fields with nearly equal ids are spread evenly.
   it("spreads the first numbers of neighbouring ids evenly", () => {

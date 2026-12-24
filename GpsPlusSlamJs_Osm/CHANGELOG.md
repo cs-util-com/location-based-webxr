@@ -110,6 +110,13 @@
 
 ### Added
 
+- **Places that are the same for everyone** (`allocate`, `spatial`, `score`,
+  `elevation`): the new entry `osm-h3/allocate` spreads places of several kinds
+  over the map from plain rules, without a server. `createH3AllocationGrid` cuts
+  the map, `AffordanceIndex.settledRatings` gives ratings that no later tile
+  changes and that hang neither on the order in which the map came nor on what
+  else is asked for, and `createSlopeSource` says how steep the ground is. See
+  "Places" in the README.
 - **Old map cells can be cleaned up** (`source`):
   `CachingSource.trimStoredCells()` deletes the oldest stored cells above the
   option `maxStoredBytes` (`createCityTileSource`: 500 MB,

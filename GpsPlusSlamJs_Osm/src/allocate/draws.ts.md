@@ -12,7 +12,8 @@ with the same three get the same numbers, whatever they loaded before.
   names its rows itself.
 - `Draw`: a function that gives the next number, `0 <= n < 1`.
 
-None of them throws.
+`rowFor` throws a `URIError` for a kind or a field with half of a surrogate
+pair, which `checkRules` refuses in the name of a kind. The others never throw.
 
 ## Invariants & assumptions
 
@@ -35,5 +36,5 @@ if (row() < 0.25) {
 
 ## Tests
 
-`draws.test.ts`: pinned first numbers, names that must not run together, and
-how even the first numbers of many fields are.
+`draws.test.ts`: pinned first numbers, names that must not run together or
+cannot be written, and how even the first numbers of many fields are.

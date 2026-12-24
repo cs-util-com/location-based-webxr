@@ -17,9 +17,13 @@ can be dropped afterwards.
   - `{ known: true, found }`: plain data for `Allocation.learn`.
   - `{ known: false, unratedCells, unslopedCells }`: small cells `facts` knows
     nothing about yet. Nothing was decided.
-  - Throws what `outlineShape` throws for an outline that is no ground.
+  - Throws `RangeError` for what no app can mean: a seed that is no finite
+    number, a rating that is none, a slope that is none or below 0, a number of a
+    row outside of 0 to below 1, and what `outlineShape` throws for an outline
+    that is no ground. A rating below 0 is allowed and forbids ground, as 0 does.
 - `drawOf(setup, kind, field)`: the first number of a row.
 - `wantedKinds(setup, field)`: the kinds whose draw is below their share.
+- `checkSeed(setup)`: throws the `RangeError` for the seed.
 
 ## Invariants & assumptions
 
@@ -29,10 +33,19 @@ can be dropped afterwards.
   field that no kind wants needs no map data at all.
 - A promised kind is looked for in every field, because any of them can be the
   one that keeps the promise.
-- **At most 16 kinds** that want a field are looked at, the first by priority.
-  Promised kinds are not counted: their promise holds with any number of them.
-- The spots do not depend on shares, distances and promises. With `everyKind`
-  an app can keep them when a designer changes one of these.
+- **At most 16 kinds** without a promise that want a field are looked at, the
+  first by priority. Promised kinds are not counted and never dropped: they are
+  looked for in every field anyway, and a field they have no ground in is free
+  for the others.
+- **A wrong number is refused, not taken for "not known yet".** Nobody would
+  bring a better one, and the field would stay undecided for ever.
+- The spots do not depend on shares, distances, priorities and promises. With
+  `everyKind` an app can keep them when a designer changes one of these.
+- They do depend on everything else, so whoever stores them keys them by all of
+  it: the version of this package, the rating table and its columns, the contents
+  of the map tiles, the grid, the seed, `rowFor` and `outlineFor`, `isKeptFree`,
+  the slopes, and of each kind its name, `groundSizeM`, `ratingColumn`,
+  `minRating`, `maxSlopePercent` and `bestGroundFirst`.
 - A slope is asked for only for kinds with a `maxSlopePercent`. A slope that
   is not known leaves the whole field open: it is never taken for flat.
 
@@ -47,6 +60,8 @@ if (answer.known) allocation.learn(answer.found);
 
 ## Tests
 
-`wishes.test.ts`: nothing is asked for a field nobody wants, promises look
+`wishes.test.ts`: what stored spots depend on, nothing is asked for a field
+nobody wants, promises look
 everywhere, unknown ground, plain data, replaced rows and grounds, renamed
-kinds, the limit of 16.
+kinds, wrong ratings, slopes, rows and seeds, the limit of 16 with and without
+promises.
