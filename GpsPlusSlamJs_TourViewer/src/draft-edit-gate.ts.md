@@ -108,7 +108,8 @@ is the page's own.
   edits through (a smaller file is one, `assetOptimized`).
   `editor/draft-offer.ts` releases first for that reason.
 - **The count is in the store, the edits are not:** the question's
-  status (reading, offered, put off, deleting, restored) is the store's
+  status (none, reading, offered, declined, restored, broken) and whether
+  "Delete it" runs are the store's
   `tourDraft` slice (`tour-draft-slice.ts`), shared by both pages. The
   gate reports how many edits wait there
   (`tourDraftActions.editsWaitingChanged`) before it asks, and again at

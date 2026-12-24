@@ -41,7 +41,10 @@ passes the answers on; what they do is `draft-offer.ts`'s.
 
 ```ts
 const dialog = wireDraftDialog(dom);
-dialog.render({ text, deleting: false, failed: null }, () => answers);
+dialog.render(
+  { text, deleting: false, failed: null, reloadOnly: false },
+  () => answers,
+);
 ```
 
 ## Tests
