@@ -313,8 +313,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
-  the phone, take by take. No page shows it yet; `checks/voice-in-place/`
-  uses its recorded head movement.
+  the phone, take by take, and `theater/scene-store.ts`, which keeps the
+  takes on the device. No page shows it yet; `checks/voice-in-place/` uses
+  its recorded head movement.
 - `splat-trainer/` and `splat-view/`: making a splat from a recording, and
   reading and drawing a saved one
 

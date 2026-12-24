@@ -1,0 +1,57 @@
+# take-files.ts
+
+## Purpose
+
+The files of one take: how they are written while it is recorded, and how they are read back after whatever ended it.
+
+## Public API
+
+- `TakeStart` - what has to be known to place a take: its actor, its second in the scene, the take it was made again for, `stand` (where the figure stands), the kind of sound, both clocks, and what the browser says about its latencies.
+- `Clocks` - `{ voiceS, poseMs }`, the clock of the sound and the page's, read at one moment; `null` where not known.
+- `StoredTake` - a take as it can be played: `{ start, isWhole, lengthS, voiceChunks, poseChunks, voice, track }`.
+- `readTake(read) -> Promise<StoredTake | null>` - `null`: nothing says whose take it is. Rejects when a file is there but the disk does not give it.
+- `createTakeWriter(write, start, stored?) -> TakeWriter` - `stored` is a take that was cut off: only its end is written.
+  - `add(voice, track)` - a slice of the recorder and the track so far. Never throws.
+  - `end(lengthS, track)` - the recording is over.
+  - `flush()` - resolves when all there is so far is written. Rejects with the first failure; the next call goes on from the file that failed.
+  - `held(name)`, `unwritten()` - what is still in memory.
+  - `stop()` - writes nothing any more; resolves when a write that runs has ended.
+- `START_FILE` - without it a folder is no take.
+
+## Invariants & assumptions
+
+### Files
+
+- `take-start.json`, then for each slice `pose-<n>.f32` and `voice-<n>.<webm|mp4|ogg|bin>`, then `take.json` with the length and the number of both. All in one folder, both JSON files with `version: 1`.
+- They are written one after the other in this order. So whatever is there at any moment is a whole beginning of the take, and `take.json` says that all of it is there.
+- The movement of a slice is written before its voice: a slice of voice that is there has its movement.
+- Of the voice only the slices together are a file that can be played, and only from the first one on. A slice after a hole is of no use, so a take ends at the first slice that is missing or empty. The files behind it stay on the disk.
+- An empty slice from the recorder gets no file; its movement goes with the next one.
+- A slice that comes after the end is taken too, and `take.json` is written again.
+
+### Reading
+
+- `stand` is what the take is played from. The rule that found it (`figure-place.ts`) can change without moving an old take.
+- A take without an end is as long as the movement written with its last slice of voice; without movement, as its slices were asked to be. It is at least `SHORTEST_TAKE_S` long.
+- A start that lacks its actor, moment, place or kind of sound is none. Clocks, latencies, `sliceS` and `againId` may be missing.
+- `isWhole` is `false` too when `take.json` promises more than is there.
+
+### Memory
+
+- Everything stays in memory until `take.json` is written: a take on a full disk can still be played, written later or handed over. Three minutes are a few megabytes.
+
+## Example
+
+```ts
+const writer = createTakeWriter(write, start);
+await writer.flush(); // the start is there: the recorder may start
+recorder.ondataavailable = ({ data }) => {
+  writer.add(data, track.from(startedMs));
+  void writer.flush().catch(showNothing); // the write itself has told it
+};
+```
+
+## Tests
+
+- `take-files.test.ts` - starts that are none, lengths, ends that promise too much, a disk that fails, names of the sound files, and as a property: any files missing, empty or torn, what is left is all up to the first hole.
+- `scene-store.property.test.ts` - the same through a whole page that ends at any write.

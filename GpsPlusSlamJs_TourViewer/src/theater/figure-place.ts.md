@@ -7,12 +7,14 @@ Where a figure stands and where its head is, from where the phone was. A take ho
 ## Public API
 
 - `startPoint(first, sizeM) -> [x, z]` - the point of the ground over which the figure stands when its take begins with the phone at `first`. The caller finds the surface below it (floor, bench, rim).
-- `placeFigure(first, { sizeM, headM }, surfaceY) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point.
+- `FigureStand` - `{ surfaceY, startPoint }`, where a figure stands during one take: the height of its surface and the point of the ground below it.
+- `placeFigure(first, { sizeM, headM }, stand) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point.
 - Neither throws. All poses are in one frame whose y axis points up, the stage's.
 
 ## Invariants & assumptions
 
 - The first pose fixes the height: a phone held at 1.2 m or at 1.6 m gives the same figure. From then on every metre of the phone is a metre of the figure.
+- `startPoint` is asked once, before the recording. Its answer is kept with the take as `FigureStand`, and a take is played from that, never from the rule: a rule that is changed later does not move an old take.
 - From 1 m on a figure is played from inside: it stands under the phone, and a phone that goes down bends it.
 - A figure below 1 m is carried: it stands 0.4 m in front of the phone. The offset is fixed when the take begins. A turn of the phone turns the figure on the spot and does not swing it round, so it can look to the side without sliding.
 - A small figure that is lowered goes down whole, for it may come off a bench that is higher than itself. It stops at the floor (height 0), or at its own surface where that is lower. One that is lifted stays over its surface, and `head-body-map.ts` lifts its feet.
@@ -27,4 +29,4 @@ See `head-body-map.ts.md`.
 
 ## Tests
 
-- `figure-place.test.ts` - three figures at phone heights of 1.2, 1.4 and 1.6 m, three surfaces, a hop, a bench, a floor that stops a lowered figure, a phone that looks down, is tilted or held sideways, both sides of the 1 m limit.
+- `figure-place.test.ts` - three figures at phone heights of 1.2, 1.4 and 1.6 m, three surfaces, a hop, a bench, a floor that stops a lowered figure, a phone that looks down, is tilted or held sideways, both sides of the 1 m limit, and a take that stands where its `FigureStand` says.

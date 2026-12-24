@@ -32,6 +32,17 @@ const phoneAt = (
 const near = (wanted: readonly number[]): unknown[] =>
   wanted.map((w): unknown => expect.closeTo(w, 9));
 
+/** The figure of a new take, over a surface at the height `surfaceY`. */
+const placeOver = (
+  first: Pose,
+  figure: { readonly sizeM: number; readonly headM: number },
+  surfaceY: number,
+): ReturnType<typeof placeFigure> =>
+  placeFigure(first, figure, {
+    surfaceY,
+    startPoint: startPoint(first, figure.sizeM),
+  });
+
 describe("a figure of a person's size", () => {
   // The heights at which a person holds a phone, from the belly to the eyes.
   it.each(
@@ -42,7 +53,7 @@ describe("a figure of a person's size", () => {
     const figure = FIGURES[name];
     const first = phoneAt([2, h, -3], 30, -20);
     expect(startPoint(first, figure.sizeM)).toEqual(near([2, -3]));
-    const at = placeFigure(first, figure, 0);
+    const at = placeOver(first, figure, 0);
     // It stands on the floor under the phone, its head at its own height.
     const begun = at(first);
     expect(begun.feet).toEqual(near([2, 0, -3]));
@@ -56,14 +67,14 @@ describe("a figure of a person's size", () => {
   // Why this test matters: where a character looks is half of the acting.
   it("turns its head as the phone turns", () => {
     const turned = phoneAt([0, 1.4, 0], 75, -10, 5);
-    const at = placeFigure(phoneAt([0, 1.4, 0]), FIGURES.king, 0);
+    const at = placeOver(phoneAt([0, 1.4, 0]), FIGURES.king, 0);
     expect(at(turned).head.rotation).toEqual(turned.rotation);
   });
 
   // Why this test matters: a crouching king bends down; he does not sink
   // into the floor.
   it("keeps its feet on the floor when the phone goes down", () => {
-    const at = placeFigure(phoneAt([0, 1.4, 0]), FIGURES.king, 0.2);
+    const at = placeOver(phoneAt([0, 1.4, 0]), FIGURES.king, 0.2);
     const { feet, head } = at(phoneAt([0, 0.9, 0]));
     expect(feet).toEqual(near([0, 0.2, 0]));
     expect(head.position).toEqual(near([0, FIGURES.king.headM - 0.5, 0]));
@@ -82,7 +93,7 @@ describe("a small figure", () => {
     (h, surface) => {
       const first = phoneAt([1, h, 1], 90, -35);
       expect(startPoint(first, squirrel.sizeM)).toEqual(near([0.6, 1]));
-      const at = placeFigure(first, squirrel, surface);
+      const at = placeOver(first, squirrel, surface);
       expect(at(first).feet).toEqual(near([0.6, surface, 1]));
       expect(at(first).head.position).toEqual(near([0, squirrel.headM, 0]));
     },
@@ -93,7 +104,7 @@ describe("a small figure", () => {
   // to the side without sliding over the bench.
   it("moves one to one with the phone and turns on the spot", () => {
     const first = phoneAt([0, 1.2, 0]);
-    const at = placeFigure(first, squirrel, 0.45);
+    const at = placeOver(first, squirrel, 0.45);
     expect(at(phoneAt([0.3, 1.2, -0.2])).feet).toEqual(near([0.3, 0.45, -0.6]));
     const turned = at(phoneAt([0, 1.2, 0], 90));
     expect(turned.feet).toEqual(near([0, 0.45, -0.4]));
@@ -103,7 +114,7 @@ describe("a small figure", () => {
   // Why this test matters: a squirrel moves in hops. Without the lift it would
   // slide along the bench.
   it("is lifted by a hop", () => {
-    const at = placeFigure(phoneAt([0, 1.2, 0]), squirrel, 0.45);
+    const at = placeOver(phoneAt([0, 1.2, 0]), squirrel, 0.45);
     const { feet, head } = at(phoneAt([0, 1.3, 0]));
     expect(feet).toEqual(near([0, 0.45, -0.4]));
     expect(head.position).toEqual(near([0, squirrel.headM + 0.1, 0]));
@@ -116,7 +127,7 @@ describe("a small figure", () => {
   // squirrel is high. Held on the bench it would be squashed to less than
   // nothing.
   it("comes down whole from a bench", () => {
-    const at = placeFigure(phoneAt([0, 1.2, 0]), squirrel, 0.45);
+    const at = placeOver(phoneAt([0, 1.2, 0]), squirrel, 0.45);
     const { feet, head } = at(phoneAt([0, 0.75, -0.3]));
     expect(feet).toEqual(near([0, 0, -0.7]));
     expect(head.position).toEqual(near([0, squirrel.headM, 0]));
@@ -129,7 +140,7 @@ describe("a small figure", () => {
     ["a bench", 0.45, 0],
     ["a step below the stage", -0.2, -0.2],
   ])("does not sink below the floor from %s", (_name, surface, lowest) => {
-    const at = placeFigure(phoneAt([0, 1.2, 0]), squirrel, surface);
+    const at = placeOver(phoneAt([0, 1.2, 0]), squirrel, surface);
     const { feet, head } = at(phoneAt([0, 0.3, 0]));
     expect(feet).toEqual(near([0, lowest, -0.4]));
     expect(head.position).toEqual(near([0, squirrel.headM, 0]));
@@ -169,4 +180,14 @@ it.each([
 ])("a figure of %s m is small: %s", (sizeM, small) => {
   const [x, z] = startPoint(phoneAt([0, 1.4, 0]), sizeM);
   expect(Math.hypot(x, z)).toBeCloseTo(small ? 0.4 : 0, 9);
+});
+
+// Why this test matters: how far in front of the phone a small figure stands
+// may change. A take that was recorded before must stay where it was acted.
+it("stands where its take says, not where the rule would put it now", () => {
+  const first = phoneAt([0, 1.2, 0]);
+  const stand = { surfaceY: 0.45, startPoint: [0.1, -0.7] } as const;
+  const at = placeFigure(first, FIGURES.squirrel, stand);
+  expect(at(first).feet).toEqual(near([0.1, 0.45, -0.7]));
+  expect(at(phoneAt([1, 1.2, 0])).feet).toEqual(near([1.1, 0.45, -0.7]));
 });

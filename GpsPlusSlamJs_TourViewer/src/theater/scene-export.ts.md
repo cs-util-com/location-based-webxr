@@ -1,0 +1,29 @@
+# scene-export.ts
+
+## Purpose
+
+What a person takes away of a scene: all of it in one zip, or the log alone.
+
+## Public API
+
+- `exportScene(opened, scene, log, now) -> Promise<{ name, blob }>` - `scene.json`, `log.json` and a folder for each take. `scene` and `log` are given as they are now, so an unsaved change is in it. Rejects when a file cannot be read.
+- `exportLog(sceneId, log, now) -> { name, blob }` - the log's text as a file.
+- Neither writes to the device or asks where to save.
+
+## Invariants & assumptions
+
+- Takes with the state `deleted` have no files in the zip. Their entries in `scene.json` stay; they hold times, no sound and no movement.
+- Every other take is in it: kept, dropped, replaced and those nobody has decided about, also takes the disk did not take.
+- The files are those on the disk, byte for byte.
+- Names: `YYYY-MM-DD-HHMM-theater-<4>.zip` and `...-theater-log-<4>.json`, the four the end of the scene's name.
+- The zip holds a person's voice and movement. The log does not.
+
+## Example
+
+```ts
+const { name, blob } = await exportScene(opened, scene, log.text(), new Date());
+```
+
+## Tests
+
+- `scene-export.test.ts` - the zip read back and compared with the disk, a deleted take, a full disk, a file that cannot be read, and the log alone without a byte of a voice.

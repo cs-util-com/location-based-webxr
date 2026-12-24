@@ -16,6 +16,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `deleted` - taken out, or dropped before another take was kept, or its keep was undone.
 - `parseTheaterScene(value) -> TheaterScene` - a parsed file. Throws an `Error` that says where it is wrong.
 - `NEW_SCENE` - no takes; king, jester and squirrel.
+- `SHORTEST_TAKE_S` - 0.3 s: a figure that only blinks could not be tapped.
 - `keptTakes(scene)`, `takesReplacedBy(scene, take)`, `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
 - `isRecordable(state, take) -> boolean` - whether `takeRecorded(take)` would be accepted. Ask before the recording, not after.
 - `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete", actorId, changes }`.

@@ -83,6 +83,9 @@ export const NEW_SCENE: TheaterScene = {
   takes: [],
 };
 
+/** The shortest take: a figure that only blinks could not be tapped. */
+export const SHORTEST_TAKE_S = 0.3;
+
 // ---- questions about a scene ----
 
 type Span = Pick<NewTake, "actorId" | "startS" | "lengthS">;
@@ -242,7 +245,7 @@ function doStep(s: Doc, step: Draft<SceneStep>): void {
  *  there, its id is new and names a folder, and a scene file that holds it
  *  can be read back. `take` may come from a file that a crash left behind. */
 export const isRecordable = (
-  { scene, draft }: TheaterDocumentState,
+  { scene, draft }: Pick<TheaterDocumentState, "scene" | "draft">,
   take: NewTake,
 ): boolean =>
   draft === null &&

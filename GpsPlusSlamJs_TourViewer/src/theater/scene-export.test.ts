@@ -1,0 +1,126 @@
+/**
+ * Why these tests matter: a person hands these files to somebody else. A take
+ * they deleted must not be among them, and one they kept must be, also when
+ * the disk never took it.
+ */
+import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
+import { describe, expect, it } from "vitest";
+import {
+  bytesOf,
+  openLast,
+  record,
+  startOf,
+  theaterBed,
+  voiceOf,
+  withTake,
+} from "../test-support/theater-bed";
+import { exportLog, exportScene } from "./scene-export";
+
+const NOW = new Date(2026, 0, 2, 3, 4);
+
+async function filesIn(zip: Blob): Promise<Map<string, number[]>> {
+  const reader = new ZipReader(new BlobReader(zip));
+  const files = new Map<string, number[]>();
+  for (const entry of await reader.getEntries()) {
+    if (entry.directory) continue;
+    files.set(
+      entry.filename,
+      await bytesOf(await entry.getData(new BlobWriter())),
+    );
+  }
+  await reader.close();
+  return files;
+}
+
+const textOf = (bytes: number[] | undefined): string =>
+  new TextDecoder().decode(new Uint8Array(bytes ?? []));
+
+describe("the zip of a scene", () => {
+  it("holds every file of every take that is not deleted, byte for byte", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const store = await openLast(page);
+    const kept = await record(store, 2);
+    const deleted = await record(store, 1, { startS: 30 });
+    const undecided = await record(store, 1, { startS: 60 });
+    for (const take of [kept, deleted, undecided])
+      await store.save(take.takeId);
+    const scene = withTake(withTake(store.scene, kept), deleted, "deleted");
+
+    const { name, blob } = await exportScene(store, scene, "the log", NOW);
+    const files = await filesIn(blob);
+    const expected = ["scene.json", "log.json"];
+    for (const { takeId } of [kept, undecided]) {
+      const { files: names } = await bed.disk.list(
+        `${store.sceneId}/${takeId}`,
+      );
+      for (const file of names) {
+        const path = `${takeId}/${file}`;
+        expected.push(path);
+        const stored = await bed.disk.read(`${store.sceneId}/${path}`);
+        expect(files.get(path)).toEqual(await bytesOf(stored!));
+      }
+    }
+    expect([...files.keys()].sort()).toEqual(expected.sort());
+    expect(expected).toContain(`${kept.takeId}/voice-1.webm`);
+    expect(JSON.parse(textOf(files.get("scene.json")))).toEqual(scene);
+    expect(textOf(files.get("log.json"))).toBe("the log");
+    const tail = store.sceneId.slice(-4);
+    expect(name).toBe(`2026-01-02-0304-theater-${tail}.zip`);
+  });
+
+  // Why this test matters: on a full disk this is the only way a take gets
+  // out of the page.
+  it("holds a take the disk did not take", async () => {
+    const page = theaterBed().page();
+    const store = await openLast(page);
+    page.failOf = /write .*(pose|voice|take\.json)/;
+    const take = await record(store, 2);
+    await expect(store.save(take.takeId)).rejects.toThrow("the disk is full");
+    const { blob } = await exportScene(store, store.scene, "", NOW);
+    const files = await filesIn(blob);
+    const voice = [0, 1].flatMap(
+      (n) => files.get(`${take.takeId}/voice-${n}.webm`) ?? [],
+    );
+    expect(voice).toEqual(voiceOf(2));
+    expect(textOf(files.get(`${take.takeId}/take.json`))).toContain(
+      '"lengthS":2',
+    );
+    expect(textOf(files.get(`${take.takeId}/take-start.json`))).toContain(
+      '"actorId":"king"',
+    );
+  });
+
+  // Why this test matters: a zip with a hole that says nothing is worse than
+  // none.
+  it("is not made when a file cannot be read", async () => {
+    const page = theaterBed().page();
+    const store = await openLast(page);
+    const take = await record(store, 1);
+    await store.save(take.takeId);
+    page.unreadable = /voice-0/;
+    await expect(exportScene(store, store.scene, "", NOW)).rejects.toThrow(
+      "bad sector",
+    );
+  });
+});
+
+// Why this test matters: a person who sends the log to get help must not send
+// their voice with it. The made-up voice here is a word that can be found.
+it("the log alone holds nothing of a voice", async () => {
+  const page = theaterBed().page();
+  const store = await openLast(page);
+  const live = await store.begin(startOf());
+  const track = { times: [0, 0.5, 1], poses: [null, null, null] };
+  live.add(new Blob(["a spoken word"]), track);
+  live.end(1, { voiceS: 13.5, poseMs: 61_000 }, track);
+  await store.save(live.takeId);
+  const { name, blob } = exportLog(store.sceneId, page.log.text(), NOW);
+  expect(name).toBe(
+    `2026-01-02-0304-theater-log-${store.sceneId.slice(-4)}.json`,
+  );
+  const text = await blob.text();
+  expect(text).toBe(page.log.text());
+  expect(text).toContain("take stopped");
+  expect(text).not.toContain("spoken");
+});

@@ -24,7 +24,7 @@ How a recorded head moves a figure's body and head. The mapping is a port of `po
 ## Example
 
 ```ts
-const place = placeFigure(first, king, 0);
+const place = placeFigure(first, king, { surfaceY: 0, startPoint: [x, z] });
 const map = createHeadBodyMap(king);
 const { feet, head } = place(phone); // every frame
 rig.apply(feet, map(head, dt));

@@ -15,6 +15,7 @@ import {
   isRecordable,
   keptTakes,
   lastDropped,
+  SHORTEST_TAKE_S,
   theaterDocumentActions,
   theaterDocumentReducer,
   type NewTake,
@@ -116,9 +117,6 @@ type Steps = {
   readonly "let go"?: Step;
 };
 
-/** The shortest take: a figure that only blinks could not be tapped. */
-const SHORTEST_S = 0.3;
-
 const DEAF = "the microphone is not open";
 
 const { takeRecorded, takeKept, takeDropped, takeBroughtBack, takeDeleted } =
@@ -170,8 +168,8 @@ const endTake =
       takeRecorded({
         ...liveTake(s.session),
         lengthS: Number.isFinite(lengthS)
-          ? Math.max(SHORTEST_S, lengthS)
-          : SHORTEST_S,
+          ? Math.max(SHORTEST_TAKE_S, lengthS)
+          : SHORTEST_TAKE_S,
       }),
       "the take was not taken",
       then,
@@ -187,7 +185,7 @@ const liveTake = ({
   takeId: takeId ?? "",
   actorId: actorId ?? "",
   startS: headS,
-  lengthS: SHORTEST_S,
+  lengthS: SHORTEST_TAKE_S,
   againId,
 });
 

@@ -44,6 +44,15 @@ export function startPoint(
   return [first.position[0] + ahead.x, first.position[2] + ahead.z];
 }
 
+/** Where a figure stands during one take: fixed when the take begins and kept
+ *  with it. */
+export interface FigureStand {
+  /** The height of the surface it stands on. */
+  readonly surfaceY: number;
+  /** The point of the ground below the figure as the take begins. */
+  readonly startPoint: readonly [x: number, z: number];
+}
+
 interface PlacedFigure {
   /** Where it stands. */
   readonly feet: Pose["position"];
@@ -52,16 +61,14 @@ interface PlacedFigure {
 }
 
 /**
- * The figure of a take that begins with the phone at `first`, over a surface
- * at the height `surfaceY` below its `startPoint`. The result gives the
- * figure for each later pose of the phone.
+ * The figure of a take that begins with the phone at `first` and the figure
+ * on `stand`. The result gives the figure for each later pose of the phone.
  */
 export function placeFigure(
   first: Pose,
   { sizeM, headM }: FigureSize,
-  surfaceY: number,
+  { surfaceY, startPoint: [startX, startZ] }: FigureStand,
 ): (phone: Pose) => PlacedFigure {
-  const [startX, startZ] = startPoint(first, sizeM);
   const [firstX, firstY, firstZ] = first.position;
   const isCarried = isSmall(sizeM);
   const lowestY = Math.min(0, surfaceY);
