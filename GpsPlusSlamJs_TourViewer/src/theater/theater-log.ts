@@ -47,6 +47,11 @@ const ENTRIES = {
     baseLatencyS: "number",
     outputLatencyS: "number",
   },
+  "recorder started": {
+    takeId: "text",
+    offsetS: "number",
+    outputLatencyS: "number",
+  },
   surface: { takeId: "text", isFound: "flag" },
   "take stopped": {
     takeId: "text",

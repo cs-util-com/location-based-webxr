@@ -49,6 +49,8 @@ const surfaceY = vi.fn<() => number | null>();
 const floored = vi.fn();
 const ready = vi.fn();
 const cue = vi.fn<(headS: number) => number>();
+const heardS = vi.fn<() => number | null>();
+let context: FakeAudioContext;
 let sizeM: number;
 let mutes: Pick<MicHealth, "timesMuted" | "mutedAtEnd">;
 const health = vi.fn();
@@ -92,13 +94,14 @@ beforeEach(async () => {
   surfaceY.mockReturnValue(0.45);
   ready.mockResolvedValue(undefined);
   cue.mockReturnValue(0);
+  heardS.mockReturnValue(null);
   sizeM = 1.7;
-  const context = new FakeAudioContext() as unknown as AudioContext;
+  context = new FakeAudioContext();
   maker = createTakeMaker({
     device: { openMic, outputDevice },
     log: page.log,
     isProcessed: true,
-    context: () => context,
+    context: () => context as unknown as AudioContext,
     scene: () => scene,
     step,
     session: () => theater().session,
@@ -107,6 +110,7 @@ beforeEach(async () => {
     floored,
     ready,
     cue,
+    heardS,
     ...said,
   });
   step({ type: "enter ar" });
@@ -239,6 +243,27 @@ describe("before a take", () => {
     expect(waits.mock.calls.map(([, ms]) => ms)).toContain(200);
     waits.mockRestore();
     expect(cue).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["late", 4.25, 0.25],
+    ["in time", 4, 0],
+    ["beside nobody", null, null],
+  ])("logs how far off the recorder begins: %s", async (_, heard, offsetS) => {
+    // Why this test matters: a voice that answers late may be a person who
+    // took their time or a recorder that did. Only this number tells which.
+    context.outputLatency = 0.18;
+    heardS.mockReturnValue(heard);
+    await maker.record(4);
+    run(3);
+    await until("recording");
+    const { takeId } = theater().session;
+    const [entry, ...more] = logged(page, "recorder started");
+    expect(more).toEqual([]);
+    expect(entry).toMatchObject({ takeId, offsetS, outputLatencyS: 0.18 });
+    // What the take says of itself is the second it was meant for.
+    maker.interrupt("The page was left.");
+    expect(draft()!.startS).toBe(4);
   });
 
   it("records nothing when it is called off after the cue", async () => {

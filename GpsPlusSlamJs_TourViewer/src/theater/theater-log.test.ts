@@ -38,6 +38,7 @@ const FIELDS: Record<Kind, readonly string[]> = {
     "baseLatencyS",
     "outputLatencyS",
   ],
+  "recorder started": ["takeId", "offsetS", "outputLatencyS"],
   surface: ["takeId", "isFound"],
   "take stopped": [
     "takeId",

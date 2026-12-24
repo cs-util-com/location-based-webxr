@@ -204,6 +204,7 @@ export function createTheaterDirector(
     floored: (takeId) => dispatch(pageActions.floored(takeId)),
     ready: async () => player?.ready(),
     cue: (fromS) => player?.cue(fromS) ?? 0,
+    heardS: () => (player?.isPlaying() ? player.headS() : null),
     begun: () => dispatch(begun("microphone")),
     ended: (reason) => dispatch(ended(reason === undefined ? {} : { reason })),
     cutOff: (reason) => dispatch(cutOff(reason)),

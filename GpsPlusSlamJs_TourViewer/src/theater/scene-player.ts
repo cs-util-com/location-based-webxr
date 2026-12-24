@@ -51,7 +51,8 @@ export interface ScenePlayer {
   /** Plays from the play head, or from the start when it is at the end, as
    *  soon as the takes are read; not if anything else was asked by then. */
   play(): void;
-  /** Resolves when every take of the scene is read. Never rejects. */
+  /** Wakes the sound, and resolves when every take of the scene is read.
+   *  Never rejects. */
   ready(): Promise<void>;
   /** Plays those who play along with a take that is about to begin, from
    *  `headS` on and until something else is asked. Gives the seconds until
@@ -94,6 +95,10 @@ export function createScenePlayer({
       (actor) => actor.actorId === actorId,
     )?.libraryId ?? "";
 
+  /** A call or a locked screen may have stopped the sound. Not waited for:
+   *  the browser may never answer. */
+  const wake = (): void => void context.resume().catch(() => undefined);
+
   function pause(): void {
     asked += 1;
     sound.pause();
@@ -116,8 +121,7 @@ export function createScenePlayer({
   async function play(): Promise<void> {
     asked += 1;
     const mine = asked;
-    // A call or a locked screen may have stopped it.
-    void context.resume().catch(() => undefined);
+    wake();
     const takes = playedTakes(state());
     await Promise.all(takes.map((take) => shelf.statusOf(take.takeId)));
     if (mine !== asked) return;
@@ -130,6 +134,7 @@ export function createScenePlayer({
   }
 
   function cue(headS: number): number {
+    wake();
     const parts = partsOf(playedTakes(state()));
     seek(headS);
     if (parts.length === 0) return 0;
@@ -178,7 +183,7 @@ export function createScenePlayer({
   return {
     object: show.object,
     enter() {
-      void context.resume().catch(() => undefined);
+      wake();
       const { actors } = state().theater.document.scene;
       show.prepare(actors.filter((actor) => isOffered(actor.libraryId)));
     },
@@ -203,6 +208,7 @@ export function createScenePlayer({
     seek,
     play: () => void play(),
     async ready() {
+      wake();
       const { scene } = state().theater.document;
       const takes = keptTakes(scene);
       await Promise.all(takes.map((take) => shelf.statusOf(take.takeId)));

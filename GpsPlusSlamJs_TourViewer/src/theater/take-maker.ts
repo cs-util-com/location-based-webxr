@@ -50,6 +50,8 @@ interface MakerOptions {
   /** Lets them play from the scene's second `headS`, and gives the seconds
    *  until that is heard; 0 when nobody plays along. */
   readonly cue: (headS: number) => number;
+  /** The second of the scene that is heard now; `null` when nobody plays. */
+  readonly heardS: () => number | null;
   /** The microphone is asked for ... */
   readonly begun: () => void;
   /** ... and has answered, or why there is no take. */
@@ -184,6 +186,18 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (!isFound) o.floored(takeId);
   }
 
+  /** The take says the second it was meant for. This says how far beside it
+   *  the recorder really began. */
+  function logStart(takeId: string, startS: number): void {
+    const heardS = o.heardS();
+    const { outputLatency: outputLatencyS } = o.context();
+    log.add("recorder started", {
+      takeId,
+      offsetS: heardS === null ? null : heardS - startS,
+      outputLatencyS,
+    });
+  }
+
   async function logMic(opened: OpenMic): Promise<void> {
     const { processing } = opened.health(performance.now());
     const { sampleRate } = o.context();
@@ -227,6 +241,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
         onLost: (reason) => lost(reason === "microphone ended"),
       });
       const isWanted = before === ends;
+      if (isWanted) logStart(take.takeId, headS);
       if (isWanted && step({ type: "countdown end", takeId: take.takeId })) {
         countEndsMs = null;
         live = take;

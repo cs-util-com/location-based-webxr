@@ -7,7 +7,7 @@ Plays the voices of a scene on one clock, each from where its figure's mouth is.
 ## Public API
 
 - `createSceneSound(context, setting) -> SceneSound`
-  - `play(parts, fromS, toS, ears) -> seconds` - from one second of the scene to another; `Infinity` runs until it is paused. Gives how long it takes until `fromS` is heard.
+  - `play(parts, fromS, toS, ears) -> seconds` - from one second of the scene to another; `Infinity` runs until it is paused. Gives how long it takes until `fromS` is heard: the 50 ms below and the output's delay.
   - `pause()`, `seek(s)` - both stop; `seek` stands at `s`.
   - `isPlaying()`, `timeS()` - the second of the scene that is heard now.
   - `hasEnded()` - `true` once after it came to the end by itself, and stops there.
@@ -33,4 +33,4 @@ const t = sound.timeS();
 
 ## Tests
 
-- `scene-sound.test.ts` - when each part starts and where in it, the clock with and without a delay of the output, the end, pausing and seeking, a missing voice. The audio context is a fake that writes down what it is told.
+- `scene-sound.test.ts` - when each part starts and where in it, the clock and the time until the first sound with and without a delay of the output, the end, pausing and seeking, a missing voice. The audio context is a fake that writes down what it is told.

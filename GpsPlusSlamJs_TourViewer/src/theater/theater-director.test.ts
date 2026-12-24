@@ -393,6 +393,52 @@ describe("a second character", () => {
     expect(labels()).toEqual(["Next character"]);
   });
 
+  it("logs by how much its recorder began beside what was heard", async () => {
+    // Why this test matters: this is how a phone tells whether the wait for
+    // its loudspeaker was right.
+    await kingThenJester();
+    phone.context.outputLatency = 0.3;
+    director.act("record");
+    await until("countdown");
+    phone.run(3);
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    // 0.35 s until he is heard, and the recorder comes 0.1 s after that.
+    phone.wait(0.45);
+    await until("recording");
+    const { pages } = JSON.parse(director.logText()) as {
+      pages: { entries: Record<string, unknown>[] }[];
+    };
+    const entry = pages
+      .at(-1)!
+      .entries.filter(({ kind }) => kind === "recorder started")
+      .at(-1);
+    expect(entry).toMatchObject({ outputLatencyS: 0.3 });
+    expect(entry!["offsetS"]).toBeCloseTo(0.1, 6);
+    expect(s().theater.session.headS).toBe(0);
+  });
+
+  it.each([
+    ["before", true],
+    ["during", false],
+  ])(
+    "hears the first one although a call stopped the sound %s the count",
+    async (_, isBefore) => {
+      // Why this test matters: a phone that is silent and says nothing leaves
+      // the jester alone with a king who stands still.
+      await kingThenJester();
+      if (isBefore) await phone.context.suspend();
+      director.act("record");
+      await until("countdown");
+      if (!isBefore) await phone.context.suspend();
+      const inCount = phone.context.state;
+      expect(inCount).toBe(isBefore ? "running" : "suspended");
+      phone.run(3);
+      await until("recording");
+      expect(phone.context.state).toBe("running");
+      expect(phone.context.started).toHaveLength(1);
+    },
+  );
+
   it("starts at the second that is heard as it begins", async () => {
     await kingThenJester();
     director.seek(2);
