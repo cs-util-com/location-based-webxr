@@ -31,6 +31,8 @@ const state = {
   compare: { open: false, voice: "squirrel", way: WAYS[0], best: {}, failed: new Set() },
 };
 let take = null;
+/** A sentence is being read: no other may begin, or the page would leave it. */
+let isComing = false;
 
 // ---- what is to be heard ----
 
@@ -238,6 +240,11 @@ function note(text, { bad = false, act = null, stay = false } = {}) {
 
 // ---- a sentence comes in ----
 
+function coming(on) {
+  isComing = on;
+  $("again").disabled = on;
+}
+
 /** Takes a sound into the loop. The sentence before stays one tap away. */
 async function bring(soundIn) {
   const { samples, rate } = soundIn;
@@ -296,7 +303,7 @@ function micTrouble(error) {
 const homeView = () => (state.now ? "tune" : "start");
 
 async function startTake() {
-  if (take) return;
+  if (take || isComing) return;
   take = { opening: true };
   note("");
   player.pause();
@@ -323,6 +330,7 @@ async function endTake() {
   if (!take?.stop) return;
   const ended = take;
   take = null;
+  coming(true);
   $("main").setAttribute("aria-busy", "true");
   $("main").textContent = "Getting your voice ready";
   try {
@@ -335,13 +343,15 @@ async function endTake() {
     draw();
     note(error.message + (state.now ? " Your last sentence is still here." : ""), { bad: true });
   }
+  coming(false);
 }
 
 $("file").querySelector("input").addEventListener("change", async (event) => {
   const [file] = event.target.files;
   event.target.value = "";
-  if (!file || take) return;
+  if (!file || take || isComing) return;
   note("");
+  coming(true);
   $("main").disabled = true;
   $("busy").textContent = "Reading the file";
   try {
@@ -356,6 +366,7 @@ $("file").querySelector("input").addEventListener("change", async (event) => {
   }
   $("busy").textContent = "";
   $("main").disabled = false;
+  coming(false);
 });
 
 // ---- controls ----

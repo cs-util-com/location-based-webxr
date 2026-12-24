@@ -20,7 +20,6 @@ const SIZE = Object.freeze({ min: 0.5, max: 2 });
 const TURN_PER_PX = 0.016;
 const TILT_PER_PX = 0.009;
 const TILT_MAX = 0.8;
-/** A start this far above the ground is in the air. */
 
 const $ = (selector) => document.querySelector(selector);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
