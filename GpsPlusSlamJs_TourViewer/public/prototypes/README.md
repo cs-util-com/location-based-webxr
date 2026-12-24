@@ -542,6 +542,12 @@ wired into its logic: every interaction is faked.
   in code. `?interrupt=1` starts with a take that was cut off. They share
   `theater-flow-shared/`, whose `README.md` has the parts and the common names
   of states; its `index.html` is for checking those parts only.
+- `theater-pins-a-timeline/`, `theater-pins-b-path/` - how a recorded figure is
+  put right afterwards: a pin holds where it belongs at one moment, and its way
+  bends in between. One leads with the timeline, one with the way drawn in the
+  room.
+- `theater-voices/` - a sentence spoken into the phone as a character's voice:
+  sliders for pitch, size and roughness, and three methods to compare by ear.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.
