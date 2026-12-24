@@ -69,6 +69,8 @@ export type FlowEvent =
   | { readonly type: "retake" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
+  /** Looks at the takes in the bin again, the last one first. */
+  | { readonly type: "open bin" }
   | { readonly type: "export" }
   /** `pick`: only lets go of the take that is picked. */
   | { readonly type: "back"; readonly pick?: true }
@@ -208,6 +210,13 @@ const bringBack: Step = (s) =>
     look("reviewing")(next),
   );
 
+/** From here on `bringBack` leads through the whole bin. */
+const openBin: Step = (s) => {
+  const { binOffered } = theaterDocumentActions;
+  const document = theaterDocumentReducer(s.document, binOffered());
+  return bringBack({ ...s, document });
+};
+
 const choose: Steps["choose"] = (s, { actorId, headS }) => {
   const { scene } = s.document;
   if (!hasActor(scene, actorId)) return "nobody has this name";
@@ -329,6 +338,7 @@ const CHOOSING: Steps = {
   select,
   undo: history("undone"),
   redo: history("redone"),
+  "open bin": openBin,
 };
 const READY: Steps = {
   record,
@@ -389,6 +399,9 @@ const STEPS: Readonly<Record<FlowState, Steps>> = {
   exported: { back: (s) => go(s, "takes") },
 };
 
+/** What may bring back a take whose files are being deleted. */
+const BRINGS_BACK: readonly FlowEvent["type"][] = ["undo", "redo", "open bin"];
+
 /** Facts that lead nowhere by themselves, but where a take needs a voice. */
 const FACTS: Steps = { "mic opened": setMic(true), "mic closed": closeMic };
 
@@ -401,7 +414,7 @@ export function stepTheater(
   event: FlowEvent,
 ): { readonly state: TheaterState; readonly refusal: string | null } {
   const { state, isPurging } = s.session;
-  if (isPurging && (event.type === "undo" || event.type === "redo")) {
+  if (isPurging && BRINGS_BACK.includes(event.type)) {
     return { state: s, refusal: "takes are being deleted" };
   }
   const steps = { ...FACTS, ...ANYWHERE, ...STEPS[state] };

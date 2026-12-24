@@ -38,8 +38,9 @@ export interface NewTake {
 
 interface TheaterTake extends NewTake {
   /**
-   * `kept`: in the scene. `dropped`: not kept, offered until the next take is
-   * kept. `replaced`: a newer take stands in its place. `deleted`: taken out.
+   * `kept`: in the scene. `dropped`: not kept, or asked for from the bin;
+   * offered until the next take is kept. `replaced`: a newer take stands in its
+   * place. `deleted`: taken out.
    */
   readonly status: TakeStatus;
 }
@@ -121,6 +122,19 @@ export const lastDropped = (
     .filter((take) => take.status === "dropped")
     .filter((take) => actorId === undefined || take.actorId === actorId)
     .at(-1);
+
+/** The takes in the bin that no undo and no redo leads back to: nothing else
+ *  would, once the page that made the history is gone. */
+export function binToOffer({
+  scene,
+  past,
+  future,
+}: Pick<TheaterDocumentState, "scene" | "past" | "future">): TheaterTake[] {
+  const named = new Set(
+    [...past, ...future].flatMap((step) => step.changes.map((c) => c.takeId)),
+  );
+  return binnedTakes(scene).filter((take) => !named.has(take.takeId));
+}
 
 /** The first moment from `t` on at which the actor is not in the scene. */
 export function freeFrom(
@@ -326,6 +340,13 @@ const theaterDocumentSlice = createSlice({
       if (s.draft) s.scene.takes.unshift({ ...s.draft, status: "dropped" });
       const { status: _status, ...draft } = back;
       s.draft = draft;
+    },
+    /** Every take of `binToOffer` counts as dropped, so that
+     *  `takeBroughtBack` leads through all of them. */
+    binOffered(s) {
+      for (const { takeId } of binToOffer(s)) {
+        takeOf(s, takeId)!.status = "dropped";
+      }
     },
     takeDeleted(s, { payload }: PayloadAction<{ takeId: string }>) {
       const take = takeOf(s, payload.takeId);

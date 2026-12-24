@@ -316,6 +316,65 @@ describe("the dock", () => {
     expect(dockView(s, 0).acts[0]).toMatchObject({ isDisabled: true });
   });
 
+  /** The page after a reload: `kept`, and `binned` in the bin. */
+  function reloaded(
+    binned: readonly NewTake[],
+    kept: readonly NewTake[] = [],
+    ...steps: readonly (FlowEvent | PageAction)[]
+  ): PageRootState {
+    const start = pageOf([], kept);
+    const scene = binned.reduce(
+      (s, take) => withTake(s, take, "replaced"),
+      start.theater.document.scene,
+    );
+    const opened = theaterDocumentActions.sceneOpened(scene);
+    return pageOf([opened, ...IN_AR, ...steps]);
+  }
+  const BIN = "Bring back a take";
+
+  it("offers the bin where the takes are, and not beside an undo of it", () => {
+    // Why this test matters: a reload ends the undo list. A take that was
+    // replaced before it could then only be deleted for good.
+    const old = takeOf("old");
+    const now = takeOf("now");
+    expect(labels(reloaded([], [now]))).toEqual(["Export the scene"]);
+    const s = reloaded([old], [now]);
+    expect(labels(s)).toEqual(["Export the scene", BIN]);
+    expect(labels(reloaded([old]))).toEqual(["Move the stage", BIN]);
+    const select = { type: "select", takeId: "now" } as const;
+    expect(labels(reloaded([old], [now], select))).toEqual([
+      "Retake",
+      "Delete",
+    ]);
+    // What was deleted just now comes back by its own undo.
+    const deleted = pageOf(
+      [...IN_AR, { type: "select", takeId: "now" }, { type: "delete" }],
+      [now],
+    );
+    expect(labels(deleted)).toEqual(["Undo delete King"]);
+    const purging = dockView(reloaded([old], [now], purgeBegun()), 0);
+    expect(purging.acts.at(-1)).toMatchObject({ label: BIN, isDisabled: true });
+  });
+
+  it("leads through the bin, past a take without a sound", () => {
+    // Why this test matters: one take that cannot be kept must not stand
+    // before all the others.
+    const bin = [takeOf("a"), takeOf("b")];
+    const now = [takeOf("now")];
+    const open = { type: "open bin" } as const;
+    const s = reloaded(bin, now, open);
+    expect(s.theater.document.draft?.takeId).toBe("b");
+    const EARLIER = "Bring back an earlier take";
+    expect(labels(s)).toEqual(["Keep", "Retake", EARLIER]);
+    expect(dockView(s, 0).text).toContain("It replaces the old one.");
+    const mute = pageActions.takeRead({ takeId: "b", status: "voiceless" });
+    expect(labels(reloaded(bin, now, open, mute))).toEqual(["Retake", EARLIER]);
+    const next = reloaded(bin, now, open, mute, { type: "undo" });
+    expect(next.theater.document.draft?.takeId).toBe("a");
+    // Only the one without a sound is left.
+    expect(labels(next)).toEqual(["Keep", "Retake"]);
+  });
+
   it("shows a kept take whose files are gone, and how to replace it", () => {
     const gone = takeOf("gone");
     const s = pageOf(

@@ -343,6 +343,7 @@ export function createTheaterDirector(
     delete: () => step({ type: "delete" }),
     undo: () => step({ type: "undo" }),
     redo: () => step({ type: "redo" }),
+    "open bin": () => step({ type: "open bin" }),
     export: () => keeper.exportInAr(),
     "open and export": () => step({ type: "open" }) && keeper.exportInAr(),
     done: () => step({ type: "back" }),

@@ -16,7 +16,7 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `sceneDeleted` - only in `not-in-ar`; everything begins anew.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
-- `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo` and `redo` are refused in every state.
+- `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo`, `redo` and `open bin` are refused in every state.
 - `session`
   - `state` - `not-in-ar`, `placing`, `choosing`, `ready`, `retake`, `countdown`, `recording`, `recovering`, `reviewing`, `saving`, `kept`, `takes`, `exporting`, `exported`.
   - `actorId` - who is played. `againId` - the take that is made again; `null` once it is not in the scene. `pickedId` - the take that was tapped.
@@ -33,12 +33,13 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `back { pick: true }` - only lets go of the picked take.
   - `done`, `failed { takeId }` - the take that was saved, or `null` for the export.
   - `undo` - brings back a dropped take, or in `choosing` and `takes` takes back the last change.
+  - `open bin` - looks at the takes in the bin that no undo or redo leads to, the last one first; `undo` then leads to the next one.
 
 ## Steps
 
 - `not-in-ar`: `enter ar` to `placing`.
 - `placing`: `place` to `recovering` when a take waits, else to `takes` when the scene has some, else to `choosing`.
-- `choosing`: `choose` to `ready`; `select`, `undo`, `redo` to `takes`; `back` to where the takes were opened, or to `placing` while there is neither a take nor a character.
+- `choosing`: `choose` to `ready`; `select`, `undo`, `redo` to `takes`; `open bin` to `reviewing`; `back` to where the takes were opened, or to `placing` while there is neither a take nor a character.
 - `ready` and `retake` (a dropped or an old take of the character is there): `record` to `countdown`; `open` to `takes`; `undo` to `reviewing`.
 - `countdown`: `countdown end` to `recording`; `back`, `interrupt`, `mic closed` to `ready` or `retake`.
 - `recording`: `stop`, `timeout` to `reviewing`; `interrupt`, `mic closed` to `recovering`; `ar ended` to `not-in-ar`, the take waits.
@@ -46,7 +47,7 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `reviewing`: `keep` to `saving`; `retake` to `retake`; `undo` to `reviewing`, with the other take.
 - `saving`: `done` to `kept`; `failed` to `reviewing`.
 - `kept`: `next` to `choosing`; `open` to `takes`.
-- `takes`: `select`, `delete`, `undo`, `redo`, `back { pick: true }` to `takes`; `retake` to `retake`; `choose` to `ready`; `back` to `ready` or `retake`; `export` to `exporting`.
+- `takes`: `select`, `delete`, `undo`, `redo`, `back { pick: true }` to `takes`; `retake` to `retake`; `choose` to `ready`; `back` to `ready` or `retake`; `export` to `exporting`; `open bin` to `reviewing`.
 - `exporting`: `done` to `exported`; `failed` to `takes`. `exported`: `back` to `takes`.
 - Every state in AR: `ar ended` to `not-in-ar`. Every other state: `mic opened`, `mic closed` stay.
 

@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  binToOffer,
   freeFrom,
   keptTakes,
   lastDropped,
@@ -235,6 +236,60 @@ describe("a dropped take", () => {
       act.takeBroughtBack(),
     ]);
     expect(later.draft).toEqual(take("a"));
+  });
+
+  // Why this test matters: the undo list ends with the page. Without another
+  // way back, a take that was replaced or deleted before a reload could only
+  // be deleted for good.
+  it("is offered again from the bin after a restart, with all others in it", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(take("b")),
+      ...kept(take("c", { actorId: "jester" })),
+      act.takeDeleted({ takeId: "c" }),
+      ...dropped(take("d")),
+      ...kept(take("e", { startS: 50 })),
+    ]);
+    const bin = { a: "replaced", c: "deleted", d: "deleted" };
+    expect(statuses(state)).toEqual({ ...bin, b: "kept", e: "kept" });
+    let later = run([
+      act.sceneOpened(parseTheaterScene(state.scene)),
+      act.binOffered(),
+      act.takeBroughtBack(),
+    ]);
+    const seen: (string | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+      seen.push(later.draft?.takeId);
+      later = run([act.takeBroughtBack()], later);
+    }
+    expect(seen).toEqual(["d", "c", "a", "d"]);
+    // Kept, it takes its place again, and an undo leads back.
+    const back = run([act.takeBroughtBack()], later);
+    expect(back.draft?.takeId).toBe("a");
+    const again = run([act.takeKept({ takeId: "a" })], back);
+    expect(statuses(again)).toMatchObject({ a: "kept", b: "replaced" });
+    expect(statuses(run([act.undone()], again))).toMatchObject({
+      a: "deleted",
+      b: "kept",
+    });
+  });
+
+  // Why this test matters: an undo or a redo sets the take of its step. One
+  // that waits for its decision meanwhile is in no list, and the step would
+  // fail on it.
+  it("is not offered from the bin while an undo or a redo leads to it", () => {
+    const deleted = run([...kept(take("a")), act.takeDeleted({ takeId: "a" })]);
+    expect(binToOffer(deleted)).toEqual([]);
+    expect(reduce(deleted, act.binOffered())).toBe(deleted);
+    const undone = run([...kept(take("a")), act.undone()]);
+    expect(reduce(undone, act.binOffered())).toBe(undone);
+    // Another step ends the redo: now nothing else leads back.
+    const later = run(kept(take("b", { startS: 50 })), undone);
+    expect(binToOffer(later).map((t) => t.takeId)).toEqual(["a"]);
+    expect(statuses(run([act.binOffered()], later))).toEqual({
+      a: "dropped",
+      b: "kept",
+    });
   });
 
   // Why this test matters: whoever plays the king is offered the king's take,

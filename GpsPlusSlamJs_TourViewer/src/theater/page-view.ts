@@ -7,6 +7,7 @@
 
 import {
   binnedTakes,
+  binToOffer,
   keptTakes,
   lastDropped,
   takesReplacedBy,
@@ -36,6 +37,7 @@ export type ActId =
   | "delete"
   | "undo"
   | "redo"
+  | "open bin"
   | "export"
   | "open and export"
   | "done";
@@ -86,19 +88,30 @@ const undecided = ({ theater, page }: PageRootState): number =>
 const spanOf = (take: NewTake): string =>
   `${clock(take.startS)} to ${clock(endOf(take))}`;
 
-/** Offers the take that was dropped last, unless it holds no voice. */
+/** Offers the take that was dropped last, unless it holds no voice. While
+ *  another one waits, one without a voice only stands in the row with others:
+ *  asking again leads past it. */
 function bringBack(s: PageRootState): Act[] {
   const { scene, draft } = s.theater.document;
+  const hasVoice = ({ takeId }: NewTake): boolean =>
+    statusOf(s, takeId) !== "voiceless";
+  if (draft !== null) {
+    const isThere = scene.takes.some(
+      (t) => t.status === "dropped" && hasVoice(t),
+    );
+    return isThere ? [act("bring back", "Bring back an earlier take")] : [];
+  }
   const last = lastDropped(scene);
-  if (last === undefined || statusOf(s, last.takeId) === "voiceless") return [];
-  return [
-    act(
-      "bring back",
-      draft === null
-        ? `Bring back the ${nameOf(scene, last.actorId)}'s take`
-        : "Bring back the dropped take",
-    ),
-  ];
+  if (last === undefined || !hasVoice(last)) return [];
+  const name = nameOf(scene, last.actorId);
+  return [act("bring back", `Bring back the ${name}'s take`)];
+}
+
+/** Offers what is in the bin and no undo or redo leads to. */
+function fromBin({ theater }: PageRootState): Act[] {
+  if (binToOffer(theater.document).length === 0) return [];
+  const isDisabled = theater.session.isPurging;
+  return [act("open bin", "Bring back a take", { isDisabled })];
 }
 
 /** What was changed last, to be taken back or done again. */
@@ -176,7 +189,12 @@ function reviewView(s: PageRootState): View {
   const { takeId } = draft!;
   const again = act("retake", "Retake");
   const lost = whyLost(s);
-  if (lost !== null) return { text: lost, acts: [{ ...again, look: "main" }] };
+  if (lost !== null) {
+    return {
+      text: lost,
+      acts: [{ ...again, look: "main" }, ...bringBack(s)],
+    };
+  }
   const gone = takesReplacedBy(scene, draft!).length;
   const parts = [
     `The ${name}'s take, ${clock(draft!.lengthS)}. Not kept yet.`,
@@ -240,10 +258,17 @@ function takesView(s: PageRootState): View {
     };
   }
   return takes.length === 0
-    ? { text: "No takes. Tap a name to play it.", acts: undoButtons(s) }
+    ? {
+        text: "No takes. Tap a name to play it.",
+        acts: [...undoButtons(s), ...fromBin(s)],
+      }
     : {
         text: "Tap a take to change it, or a name to play it.",
-        acts: [main("export", "Export the scene"), ...undoButtons(s)],
+        acts: [
+          main("export", "Export the scene"),
+          ...undoButtons(s),
+          ...fromBin(s),
+        ],
       };
 }
 
@@ -279,8 +304,12 @@ const VIEWS: Readonly<
     }
     return {
       text: "Who do you play first? Tap a name.",
-      acts:
-        session.actorId === null ? [act("move stage", "Move the stage")] : [],
+      acts: [
+        ...(session.actorId === null
+          ? [act("move stage", "Move the stage")]
+          : []),
+        ...fromBin(s),
+      ],
     };
   },
   ready: readyView,

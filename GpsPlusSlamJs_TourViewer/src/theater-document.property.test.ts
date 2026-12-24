@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  binnedTakes,
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
@@ -37,6 +38,7 @@ type Simple =
   | "keep"
   | "drop"
   | "bring back"
+  | "offer the bin"
   | "undo"
   | "redo"
   | "open"
@@ -84,7 +86,7 @@ const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   );
 const ALL_EDITS = editsOf(
   picking("purge"),
-  simple("open", "open", "delete the scene"),
+  simple("offer the bin", "open", "open", "delete the scene"),
 );
 
 /** What a person did, as an action; a new take gets `id`. */
@@ -109,6 +111,8 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.takeDropped();
     case "bring back":
       return act.takeBroughtBack();
+    case "offer the bin":
+      return act.binOffered();
     case "delete":
       return act.takeDeleted({ takeId: picked(edit.pick) });
     case "purge":
@@ -183,6 +187,29 @@ describe("the scene, whatever is done to it", () => {
           if (isOpened || edit.do === "delete the scene") return;
           expect(lost.length).toBeLessThanOrEqual(edit.do === "purge" ? 1 : 0);
         });
+      }),
+    );
+  });
+
+  // Why this test matters: a take in the bin that nothing leads back to is as
+  // good as deleted, though the page says it is still there.
+  it("has a way back for every take in the bin", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const end = through(edits).at(-1)!;
+        const reached = new Set(
+          [...end.past, ...end.future].flatMap((step) =>
+            step.changes.map((change) => change.takeId),
+          ),
+        );
+        let s = reduce(end, act.binOffered());
+        for (let i = 0; i <= end.scene.takes.length; i++) {
+          s = reduce(s, act.takeBroughtBack());
+          if (s.draft) reached.add(s.draft.takeId);
+        }
+        for (const { takeId } of binnedTakes(end.scene)) {
+          expect(reached).toContain(takeId);
+        }
       }),
     );
   });

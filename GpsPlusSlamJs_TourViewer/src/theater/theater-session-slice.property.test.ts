@@ -67,6 +67,7 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
     { type: "retake" },
     { type: "undo" },
     { type: "redo" },
+    { type: "open bin" },
     { type: "export" },
     { type: "back" },
     { type: "back", pick: true },

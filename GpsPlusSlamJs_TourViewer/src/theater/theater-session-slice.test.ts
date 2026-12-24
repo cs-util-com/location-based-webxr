@@ -55,6 +55,11 @@ const KING = [...PLACED, choose("king")];
 const REVIEW = [...KING, ...act("a")];
 const KEPT = [...REVIEW, ...keep("a")];
 const TAKES: FlowEvent[] = [...KEPT, { type: "open" }];
+/** `a` was dropped before `b` was kept: no undo leads to it. */
+const BINNED: FlowEvent[] = [
+  ...[...REVIEW, RETAKE, ...act("b"), ...keep("b")],
+  { type: "open" },
+];
 const PICKED: FlowEvent[] = [...TAKES, { type: "select", takeId: "a" }];
 const UNDONE: FlowEvent[] = [...TAKES, { type: "undo" }];
 const RECOVERING = [...REVIEW, RETAKE, ...record("b"), INTERRUPT];
@@ -97,6 +102,7 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     retake: RETAKE,
     undo: { type: "undo" },
     redo: { type: "redo" },
+    "open bin": { type: "open bin" },
     export: { type: "export" },
     back: { type: "back" },
     "let go": { type: "back", pick: true },
@@ -110,7 +116,7 @@ const ALL_EVENTS = [
   ...["enter ar", "place", "choose", "record", "countdown end", "stop"],
   ...["timeout", "interrupt", "recover", "discard", "keep", "next", "open"],
   ...["select", "delete", "retake", "undo", "redo", "export", "back"],
-  ...["let go", "done", "failed", "ar ended"],
+  ...["let go", "done", "failed", "ar ended", "open bin"],
 ];
 
 type Row = readonly [
@@ -178,6 +184,9 @@ const ADDED: readonly Row[] = [
   ["placing", "place", "recovering", [...REVIEW, AR_ENDED, AGAIN[1]!]],
   ["placing", "place", "takes", [...KEPT, AR_ENDED, AGAIN[1]!]],
   ["choosing", "redo", "takes", [...UNDONE, ...AGAIN]],
+  // The bin, once undo and redo no longer lead to all of it.
+  ["choosing", "open bin", "reviewing", [...REVIEW, RETAKE, ...AGAIN]],
+  ["takes", "open bin", "reviewing", BINNED],
   // From every state in AR.
   ...PROTOTYPE.map(
     ([from, , , before]) => [from, "ar ended", "not-in-ar", before] as Row,
@@ -734,6 +743,7 @@ describe("steps with nothing to do", () => {
     ["undo", [...KING, { type: "open" }], { type: "undo" }],
     ["redo", TAKES, { type: "redo" }],
     ["bring back", KING, { type: "undo" }],
+    ["open the bin", TAKES, { type: "open bin" }],
     ["close", [...KEPT, ...AGAIN], { type: "back" }],
     ["choose", PLACED, choose("nobody")],
   ])("are refused: %s", (_name, before, event) => {
@@ -911,10 +921,11 @@ describe("theaterReducer", () => {
       [...UNDONE],
       [...REVIEW, RETAKE],
       RECOVERING,
+      BINNED,
     ];
     for (const before of befores) {
       const s = theaterReducer(run(START, ...before), purgeBegun());
-      for (const type of ["undo", "redo"] as const) {
+      for (const type of ["undo", "redo", "open bin"] as const) {
         expect(stepTheater(s, { type })).toEqual({
           state: s,
           refusal: "takes are being deleted",

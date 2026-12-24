@@ -610,7 +610,7 @@ describe("changing the scene", () => {
     expect(actors()).toEqual(["jester"]);
     await enter();
     director.act("place");
-    expect(labels()).toEqual(["Export the scene"]);
+    expect(labels()).toEqual(["Export the scene", "Bring back a take"]);
   });
 
   it("lets a deleted take be heard and seen no more", async () => {
@@ -1067,6 +1067,70 @@ describe("what is deleted for good", () => {
     await openPage();
     expect(start().text).toBe("The scene has 1 take.");
     expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+  });
+
+  // Why this test matters: a page that is opened again knows no undo. A take
+  // that was replaced or deleted before must still be there to be heard, kept
+  // and handed over, or it is lost though its files are on the phone.
+  it("is not lost before that: a reload leaves the way back", async () => {
+    await twoTakes();
+    const [second] = kept();
+    const first = s().theater.document.scene.takes[0]!.takeId;
+    await enter();
+    director.act("place");
+    director.select(second!.takeId);
+    director.act("delete");
+    phone.leaveAr();
+    await settled();
+    crash();
+
+    await openPage();
+    expect(kept()).toEqual([]);
+    expect(start().zipNote).toBe("");
+    await enter();
+    director.act("place");
+    expect(labels()).toContain("Bring back a take");
+    director.act("open bin");
+    expect(state()).toBe("reviewing");
+    expect(draft()?.takeId).toBe(second!.takeId);
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(1));
+    director.act("bring back");
+    expect(draft()?.takeId).toBe(first);
+    await keep();
+    phone.leaveAr();
+    await settled();
+
+    // On the disk, too: with its voice, and the other one still in the bin.
+    crash();
+    await openPage();
+    expect(kept().map((take) => take.takeId)).toEqual([first]);
+    await director.saveZip();
+    const zip = new ZipReader(new BlobReader(phone.files[0]!.blob));
+    const names = (await zip.getEntries()).map((entry) => entry.filename);
+    expect(names).toContain(`${first}/voice-0.webm`);
+    expect(names.join()).not.toContain(second!.takeId);
+    expect(await foldersOf()).toHaveLength(2);
+    await enter();
+    director.act("place");
+    expect(labels()).toEqual(["Export the scene", "Bring back a take"]);
+  });
+
+  // Why this test matters: between "Bring back" and "Keep" the take is in no
+  // list on the disk. A page that ends there must offer it again.
+  it("is not lost by a crash while it is looked at again", async () => {
+    await twoTakes();
+    const first = s().theater.document.scene.takes[0]!.takeId;
+    crash();
+    await openPage();
+    await enter();
+    director.act("place");
+    director.act("open bin");
+    expect(draft()?.takeId).toBe(first);
+    await settled();
+    crash();
+    await openPage();
+    expect(draft()?.takeId).toBe(first);
+    expect(await foldersOf()).toHaveLength(2);
   });
 
   // Why this test matters: a person who is told that a voice is gone must be
