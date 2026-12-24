@@ -52,6 +52,11 @@ type Edit =
       readonly again: number;
     }
   | { readonly do: "delete" | "purge"; readonly pick: number }
+  | {
+      readonly do: "pin" | "unpin";
+      readonly pick: number;
+      readonly atS: number;
+    }
   | { readonly do: Simple };
 
 const seconds = (max: number) =>
@@ -71,6 +76,11 @@ const simple = (...names: Simple[]): fc.Arbitrary<Edit> =>
   fc.record({ do: fc.constantFrom(...names) });
 const picking = (name: "delete" | "purge"): fc.Arbitrary<Edit> =>
   fc.record({ do: fc.constant(name), pick: fc.nat({ max: 20 }) });
+const pinning: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("pin", "pin", "unpin"),
+  pick: fc.nat({ max: 6 }),
+  atS: fc.integer({ min: -1, max: 3 }),
+});
 const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   fc.array(
     fc.oneof(
@@ -86,6 +96,8 @@ const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   );
 const ALL_EDITS = editsOf(
   picking("purge"),
+  pinning,
+  pinning,
   simple("offer the bin", "open", "open", "delete the scene"),
 );
 
@@ -115,6 +127,22 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.binOffered();
     case "delete":
       return act.takeDeleted({ takeId: picked(edit.pick) });
+    case "pin":
+      return act.pinSet({
+        takeId: picked(edit.pick),
+        pin: {
+          atS: edit.atS,
+          shift: [s.past.length, 0, 0],
+          turn: 0,
+          size: 1,
+          nod: 0,
+          roll: 0,
+          lookAt: null,
+        },
+        around: [0, 0],
+      });
+    case "unpin":
+      return act.pinRemoved({ takeId: picked(edit.pick), atS: edit.atS });
     case "purge":
       return act.takesPurged({ takeIds: [picked(edit.pick)] });
     case "undo":

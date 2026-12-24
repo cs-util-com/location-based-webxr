@@ -23,6 +23,7 @@ The recorded scenes of this device, a folder each, and which of them is opened.
 - A scene is open in one tab. Without that a second tab would take a take that runs for one that was cut off, so a browser without Web Locks opens none. The browser lets go of the lock when a page ends.
 - A folder's name begins with the time it was made, so that later ones sort last. A new name is after all others also when the clock was set back.
 - `scene.json` that is no scene is never written over: it is copied to `scene-refused-<name>.json`, then removed, and logged (`scene put aside`). A new scene begins in the same folder, and its takes, which no scene names now, are offered again; those that had been deleted but not purged are among them. The zip of the scene holds the copy.
+- A broken pin in a scene file does not refuse the file: it is left out, and logged as `value left out`.
   - When the copy cannot be written, opening rejects, nothing of it stays and `scene.json` is as it was.
 - `scene.json` that the disk does not give is not that: opening rejects and changes nothing.
 - A missing or empty `scene.json` is a new scene: the page ended while it was made.

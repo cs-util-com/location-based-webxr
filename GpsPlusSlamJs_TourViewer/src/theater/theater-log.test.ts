@@ -63,6 +63,7 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "take unusable": ["takeId", "reason", "detail"],
   "takes purged": ["asked", "gone", "failed"],
   "scene deleted": ["isAllGone"],
+  "value left out": ["where"],
   "scene put aside": ["file", "reason"],
   visibility: ["state"],
   storage: ["usedBytes", "quotaBytes", "persisted"],

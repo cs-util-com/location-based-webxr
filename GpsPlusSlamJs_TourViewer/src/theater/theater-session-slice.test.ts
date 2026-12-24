@@ -913,6 +913,41 @@ describe("theaterReducer", () => {
     expect(theaterReducer(saving, takeKept({ takeId: "a" }))).toBe(saving);
   });
 
+  it("lets a figure be pinned only where nobody acts or decides", () => {
+    // Why this test matters: a pin set while a take is counted down would
+    // move who plays along with it.
+    const pinSet = theaterDocumentActions.pinSet({
+      takeId: "a",
+      pin: {
+        atS: 1,
+        shift: [0, 1, 0],
+        turn: 0,
+        size: 1,
+        nod: 0,
+        roll: 0,
+        lookAt: null,
+      },
+      around: [0, 0],
+    });
+    for (const events of [KEPT, TAKES]) {
+      const s = theaterReducer(run(START, ...events), pinSet);
+      const [king] = s.document.scene.actors;
+      expect(king!.base).toMatchObject({ takeId: "a", shift: [0, 1, 0] });
+      expect(theaterReducer(s, purgeBegun())).not.toBe(s);
+      const busy = theaterReducer(s, purgeBegun());
+      expect(theaterReducer(busy, pinSet)).toBe(busy);
+    }
+    const counted = run(
+      START,
+      ...KEPT,
+      { type: "next" },
+      choose("jester"),
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    );
+    expect(theaterReducer(counted, pinSet)).toBe(counted);
+  });
+
   it("brings no take back while files are being deleted", () => {
     // Why this test matters: the undo of a delete would put a take back into
     // the scene whose voice is being deleted right then.

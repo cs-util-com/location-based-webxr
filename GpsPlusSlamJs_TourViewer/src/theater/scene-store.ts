@@ -144,7 +144,9 @@ export function createTheaterStore({
     if (file === null || file.size === 0) return NEW_SCENE;
     const text = await file.text();
     try {
-      return parseTheaterScene(JSON.parse(text));
+      return parseTheaterScene(JSON.parse(text), (where) =>
+        log.add("value left out", { where }),
+      );
     } catch (e) {
       const aside = await putAside(sceneId, file);
       await files.remove(path);

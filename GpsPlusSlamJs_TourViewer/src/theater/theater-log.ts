@@ -87,6 +87,7 @@ const ENTRIES = {
   "take unusable": { takeId: "text", reason: "text", detail: "text" },
   "takes purged": { asked: "number", gone: "number", failed: "number" },
   "scene deleted": { isAllGone: "flag" },
+  "value left out": { where: "text" },
   "scene put aside": { file: "text", reason: "text" },
   visibility: { state: "text" },
   storage: { usedBytes: "number", quotaBytes: "number", persisted: "flag" },

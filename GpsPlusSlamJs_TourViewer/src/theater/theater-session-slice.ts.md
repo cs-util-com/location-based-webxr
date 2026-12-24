@@ -14,6 +14,7 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `sceneOpened` - only before the stage is placed, and not while a take waits.
   - `takeRecorded` - an interrupted take that was found. Before the stage is placed it waits for `place`; in `choosing`, `kept`, `takes` and `retake` it leads to `recovering` at once. Not while another take waits.
   - `sceneDeleted` - only in `not-in-ar`; everything begins anew.
+  - `pinSet`, `pinRemoved`, `baseSet` - in `choosing`, `kept` and `takes`, and not during a purge: while a take is made or decided about its figures stay where they are.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
 - `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo`, `redo` and `open bin` are refused in every state.

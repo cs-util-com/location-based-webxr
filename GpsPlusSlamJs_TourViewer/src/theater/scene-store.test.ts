@@ -734,6 +734,26 @@ describe("the scene's file", () => {
     ]);
   });
 
+  it("is read without a pin that is broken, which the log says", async () => {
+    // Why this test matters: a figure that stands elsewhere is a small loss,
+    // but nobody would know why without a word in the log.
+    const bed = theaterBed();
+    const page = bed.page();
+    const { sceneId } = await openLast(page);
+    page.die();
+    const [king, ...others] = NEW_SCENE.actors;
+    const actors = [{ ...king, base: { atS: "now" } }, ...others];
+    const file = JSON.stringify({ ...NEW_SCENE, actors });
+    await bed.disk.write(`${sceneId}/scene.json`, file);
+
+    const next = bed.page();
+    expect((await openLast(next)).scene).toEqual(NEW_SCENE);
+    expect(logged(next, "value left out")).toEqual([
+      { kind: "value left out", where: "base of actor king" },
+    ]);
+    expect(logged(next, "scene put aside")).toEqual([]);
+  });
+
   // Why this test matters: a disk that is slow to answer is not a scene that
   // is broken. A new scene written over it would lose every choice.
   it("is left alone when the disk does not give it", async () => {

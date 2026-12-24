@@ -16,7 +16,9 @@ import {
   takesReplacedBy,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
+  type ActorBase,
   type NewTake,
+  type Pin,
   type TheaterDocumentState,
 } from "./theater-document";
 
@@ -441,6 +443,133 @@ describe("purging", () => {
   });
 });
 
+/** Where a figure stands that nobody moved, `atS` seconds into its take. */
+const pin = (atS: number, more: Partial<Pin> = {}): Pin => ({
+  atS,
+  shift: [0, 0, 0],
+  turn: 0,
+  size: 1,
+  nod: 0,
+  roll: 0,
+  lookAt: null,
+  ...more,
+});
+const pinned = (takeId: string, one: Pin): Action =>
+  act.pinSet({ takeId, pin: one, around: [1, 2] });
+const baseOf = ({ scene }: TheaterDocumentState, actorId = "king") =>
+  scene.actors.find((actor) => actor.actorId === actorId)!.base;
+const pinsOf = ({ scene }: TheaterDocumentState, takeId: string) =>
+  scene.takes.find((t) => t.takeId === takeId)!.pins;
+
+describe("pinning a figure", () => {
+  it("makes the first pin the actor's base, the next ones the take's", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(take("j", { actorId: "jester" })),
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      pinned("a", pin(-1)),
+    ]);
+    expect(baseOf(state)).toEqual({ ...pin(3), takeId: "a", around: [1, 2] });
+    expect(pinsOf(state, "a")).toEqual([pin(-1), pin(7)]);
+    expect(baseOf(state, "jester")).toBeUndefined();
+  });
+
+  it("changes a pin that is there already", () => {
+    const [up, right] = [
+      { shift: [0, 1, 0] as const },
+      { shift: [1, 0, 0] as const },
+    ];
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      pinned("a", pin(3.01, up)),
+      pinned("a", pin(6.98, right)),
+    ]);
+    expect(baseOf(state)!.shift).toEqual(up.shift);
+    expect(pinsOf(state, "a")).toEqual([pin(6.98, right)]);
+  });
+
+  it("is undone and done again, step by step", () => {
+    const states = [run(kept(take("a")))];
+    for (const next of [
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      pinned("a", pin(7, { size: 2 })),
+      act.pinRemoved({ takeId: "a", atS: 7 }),
+      act.pinRemoved({ takeId: "a", atS: 3 }),
+    ]) {
+      states.push(run([next], states.at(-1)));
+    }
+    const { past } = states.at(-1)!;
+    expect(past.map((step) => step.kind)).toEqual([
+      "keep",
+      ...Array.from({ length: 5 }, () => "pin"),
+    ]);
+    // Nothing is left of them in the file.
+    expect(states.at(-1)!.scene).toEqual(states[0]!.scene);
+    let s = states.at(-1)!;
+    for (const { scene } of states.slice(0, -1).reverse()) {
+      s = run([act.undone()], s);
+      expect(s.scene).toEqual(scene);
+    }
+    for (const { scene } of states.slice(1)) {
+      s = run([act.redone()], s);
+      expect(s.scene).toEqual(scene);
+    }
+  });
+
+  it("outlives a take that is made again", () => {
+    // Why this test matters: the squirrel sits on the sofa. Its next take has
+    // to begin there too.
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(3)),
+      ...kept(take("b", { againId: "a" })),
+    ]);
+    expect(baseOf(state)!.takeId).toBe("a");
+    // The old take is gone from the scene: only the actor leads to its base.
+    const base: ActorBase = {
+      ...pin(1),
+      takeId: "b",
+      around: [0, 0],
+    };
+    expect(
+      baseOf(run([act.baseSet({ actorId: "king", base })], state)),
+    ).toEqual(base);
+    const without = run([act.baseSet({ actorId: "king", base: null })], state);
+    expect(baseOf(without)).toBeUndefined();
+    expect(baseOf(run([act.undone()], without))!.takeId).toBe("a");
+  });
+
+  it.each([
+    ["a take that is not in the scene", pinned("b", pin(1))],
+    ["nothing", pinned("none", pin(1))],
+    ["a value that is no number", pinned("a", pin(NaN))],
+    ["a figure without a size", pinned("a", pin(1, { size: 0 }))],
+    ["an unknown actor", act.baseSet({ actorId: "me", base: null })],
+    ["no base away", act.baseSet({ actorId: "king", base: null })],
+    ["no pin away", act.pinRemoved({ takeId: "a", atS: 1 })],
+  ])("does nothing to %s", (_, action) => {
+    const before = run([...dropped(take("b")), ...kept(take("a"))]);
+    expect(reduce(before, action)).toBe(before);
+  });
+
+  it("is forgotten with a take that is purged, and no other step is", () => {
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      ...kept(take("b", { againId: "a" })),
+      act.takesPurged({ takeIds: ["a"] }),
+    ]);
+    expect(state.past.map((step) => step.kind)).toEqual(["pin", "keep"]);
+    const undone = run([act.undone(), act.undone()], state);
+    expect(baseOf(undone)).toBeUndefined();
+  });
+});
+
 describe("the first free moment of an actor", () => {
   // Why this test matters: the next take begins there. A moment inside a take
   // of the same character would replace it.
@@ -489,6 +618,72 @@ describe("a scene file", () => {
 
   // Why this test matters: a scene whose figure is not in this library is
   // still the person's recording. The host shows a placeholder.
+  it("is read back with its pins", () => {
+    const { scene } = run([
+      ...kept(take("a")),
+      pinned("a", pin(3, { lookAt: "jester" })),
+      pinned("a", pin(-2, { shift: [1, 2, 3], turn: 1, size: 2 })),
+    ]);
+    const leftOut: string[] = [];
+    const read = parseTheaterScene(JSON.parse(JSON.stringify(scene)), (where) =>
+      leftOut.push(where),
+    );
+    expect(read).toEqual(scene);
+    expect(leftOut).toEqual([]);
+  });
+
+  // Why this test matters: a refused file hides every take of the scene. That
+  // one figure stands elsewhere is nothing beside it.
+  it("loses only the pins that are broken, and says which", () => {
+    const { scene } = run([
+      ...kept(take("a")),
+      ...kept(take("b", { startS: 20 })),
+    ]);
+    const base = { ...pin(1), takeId: "a", around: [0, 0] };
+    const broken = {
+      ...scene,
+      actors: [
+        { ...scene.actors[0], base: { ...base, around: [0] } },
+        { ...scene.actors[1], base: { ...base, takeId: "../a" } },
+        { ...scene.actors[2], base },
+      ],
+      takes: [
+        {
+          ...scene.takes[0],
+          pins: [
+            pin(5),
+            null,
+            { ...pin(6), shift: [0, 0] },
+            { ...pin(6), shift: [0, "1", 0] },
+            { ...pin(6), size: -1 },
+            { ...pin(6), roll: null },
+            { ...pin(6), lookAt: 7 },
+            pin(5.01),
+            pin(2),
+          ],
+        },
+        { ...scene.takes[1], pins: "none" },
+      ],
+    };
+    const leftOut: string[] = [];
+    const read = parseTheaterScene(broken, (where) => leftOut.push(where));
+    expect(read.actors.map((actor) => actor.base)).toEqual([
+      undefined,
+      undefined,
+      base,
+    ]);
+    expect(read.takes.map((t) => t.pins)).toEqual([
+      [pin(2), pin(5)],
+      undefined,
+    ]);
+    expect(leftOut).toEqual([
+      "base of actor king",
+      "base of actor jester",
+      ...[2, 3, 4, 5, 6, 7, 8].map((i) => `pin ${i} of take a`),
+      "pins of take b",
+    ]);
+  });
+
   it("may name a figure nobody knows", () => {
     const actor = { libraryId: "somewhere-else:dragon" };
     expect(parseTheaterScene(withActor(actor)).actors[1]).toMatchObject(actor);

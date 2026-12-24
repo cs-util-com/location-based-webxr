@@ -458,10 +458,13 @@ const purging = (s: TheaterState, isPurging: boolean): TheaterState =>
  *  be offered at once. `retake` is where a discarded one leads. */
 const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 
+/** Where nobody acts and nothing waits: a figure can be put elsewhere. */
+const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
+
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
- * nobody is busy with another, a purge, and outside of AR that its scene was
+ * nobody is busy with another, pins where nobody is, a purge, and outside of AR that its scene was
  * deleted.
  */
 export function theaterReducer(
@@ -471,12 +474,19 @@ export function theaterReducer(
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
   if (purgeBegun.match(action)) return purging(s, true);
   const { sceneOpened, sceneDeleted, takesPurged } = theaterDocumentActions;
+  const { pinSet, pinRemoved, baseSet } = theaterDocumentActions;
   if (sceneDeleted.match(action)) {
     return s.session.state === "not-in-ar" ? initialState : s;
   }
   if (takesPurged.match(action)) {
     const document = theaterDocumentReducer(s.document, action);
     return purging(document === s.document ? s : { ...s, document }, false);
+  }
+  if ([pinSet, pinRemoved, baseSet].some((one) => one.match(action))) {
+    const { state, isPurging } = s.session;
+    if (!MAY_PIN.includes(state) || isPurging) return s;
+    const document = theaterDocumentReducer(s.document, action);
+    return document === s.document ? s : { ...s, document };
   }
   const isStart = ["not-in-ar", "placing"].includes(s.session.state);
   const isOffer = takeRecorded.match(action);
