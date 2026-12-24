@@ -125,6 +125,55 @@ describe("createCompileAhead", () => {
     expect(r.compile).toBe(compile);
   });
 
+  // Why: a pass binds its target or its override material, draws, and puts
+  // the old one back, often without a `finally`. A compile that throws out
+  // of such a pass leaves the wrong one bound for every later frame.
+  it("lets every pass put its state back when a compile throws, then says so", () => {
+    const { r } = fakeRenderer();
+    const { render, compile } = r;
+    const renderer = r as unknown as CompileAheadRenderer;
+    let failures = 0;
+    r.compile.mockImplementation(() => {
+      failures += 1;
+      throw new Error(`compile ${failures}`);
+    });
+    const scene = sceneOf("wall");
+    const ahead = createCompileAhead(renderer, { drawsReadyPasses: false });
+    expect(() =>
+      ahead.frame(() => {
+        r.target = "the pass's target";
+        renderer.render(scene, camera);
+        r.target = null;
+        scene.overrideMaterial = new Material();
+        renderer.render(scene, camera);
+        scene.overrideMaterial = null;
+      }),
+    ).toThrow("compile 1");
+    expect(failures).toBe(2);
+    expect(r.target).toBeNull();
+    expect(scene.overrideMaterial).toBeNull();
+    expect(r.render).toBe(render);
+    expect(r.compile).toBe(compile);
+  });
+
+  // Why: the frame's own error is then only what the failed compile led to.
+  // The first one is the reason to read in the log.
+  it("names the compile's error when the frame then throws as well", () => {
+    const { r } = fakeRenderer();
+    const { render } = r;
+    r.compile.mockImplementation(() => {
+      throw new Error("no program");
+    });
+    const ahead = createCompileAhead(r);
+    expect(() =>
+      ahead.frame(() => {
+        (r as unknown as CompileAheadRenderer).render(sceneOf("a"), camera);
+        throw new Error("nothing was drawn");
+      }),
+    ).toThrow("no program");
+    expect(r.render).toBe(render);
+  });
+
   // Why this test matters: with parallel compile a program links in the
   // background; showing the globe before it is ready moves the stall into
   // the first shown frame, the freeze this module exists to remove.

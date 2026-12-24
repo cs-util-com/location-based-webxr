@@ -2006,8 +2006,9 @@ export class BuildingView {
   /** Before a draw: the sky's own, if it was only compiled so far. */
   private drawDueSky(): void {
     if (!this.skyDue) return;
-    this.skyDue = false;
     this.atmosphere.redraw();
+    // After the draw: one that threw is tried again before the next frame.
+    this.skyDue = false;
   }
 
   /**
@@ -3236,7 +3237,11 @@ export class BuildingView {
       const failure = await compileAndCheckPrograms(
         {
           debug: renderer.debug,
-          properties: renderer.properties,
+          // Read when asked: three makes a new one when a lost context is
+          // restored.
+          get properties() {
+            return renderer.properties;
+          },
           compileAsync: (scene, camera) =>
             compileUntilReady(renderer, scene, camera),
         },

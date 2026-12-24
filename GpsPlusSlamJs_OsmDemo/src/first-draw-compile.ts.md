@@ -36,8 +36,9 @@ once they are ready.
   uses it for every change of the sky before its first draw.
 - `compileUntilReady(renderer, scene, camera)`: three's `compileAsync`, except
   that a material disposed meanwhile counts as ready, and that the scene is
-  compiled again after the wait until it brings no new material (the part that
-  came instead has its own). Rejects when a compile
+  compiled again after each wait until every program is ready at once (a part
+  that came instead brings its own, a new light gives a known material another
+  one). Rejects when a compile
   throws or takes longer than 15 s. The switch of the building shadows waits
   with it.
 - `released` is called once per hold, when the programs are ready, the time
@@ -50,7 +51,8 @@ once they are ready.
 - **A hold always ends.** A material disposed during the compile counts as
   ready: three's own `compileAsync` would throw in its timer on such a
   material and never resolve, and city parts are replaced while the page
-  loads. A compile that throws holds nothing and logs a warning.
+  loads. A compile that throws holds nothing and logs a warning; the rest of
+  `draw` still runs, so that its passes put their state back.
 - **The compile sees the materials as the frame does.** three makes one
   program per variant of a shader. A patch applied between this compile and
   the render, or another render target, gives programs that no frame uses;
@@ -80,7 +82,9 @@ once they are ready.
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
   disposed material, thrown compile, draw outside a frame, dispose), the
   compiles for the first city and the first forest, the wait for what the frame
-  draws besides the scene, and `compileOnly`.
+  draws besides the scene, and `compileOnly`; that neither draws a pass whose
+  programs are ready; `compileUntilReady`'s time limit, its thrown compile and
+  the other program of a known material.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
   nothing happens after dispose, and no frame is held after a draw outside a
   frame until a new city, for random orders of events.

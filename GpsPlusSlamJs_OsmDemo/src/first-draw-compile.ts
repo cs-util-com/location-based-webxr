@@ -69,18 +69,21 @@ export async function compileUntilReady(
   scene: THREE.Object3D,
   camera: THREE.Camera,
 ): Promise<void> {
-  const ahead = createCompileAhead(renderer);
   const endsAt = performance.now() + HOLD_LIMIT_MS;
-  let known: number;
+  let waited: boolean;
   do {
-    known = ahead.seen();
+    waited = false;
+    // A new one per compile: a material it already knows would not be waited
+    // for again when it got another program meanwhile.
+    const ahead = createCompileAhead(renderer);
     ahead.frame(() => renderer.compile(scene, camera));
     while (!ahead.done()) {
       if (performance.now() >= endsAt) throw new Error("not ready in time");
+      waited = true;
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
-    // Once more after a wait: the scene may hold new materials by now.
-  } while (ahead.seen() !== known);
+    // Once more after a wait: the scene may need new programs by now.
+  } while (waited);
 }
 
 export function createFirstDrawCompile(options: {

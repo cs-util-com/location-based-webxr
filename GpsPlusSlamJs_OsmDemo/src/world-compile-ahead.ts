@@ -33,7 +33,10 @@ export interface CompileAheadRenderer {
 }
 
 export interface CompileAhead {
-  /** Runs `draw` with every draw turned into a compile; throws as it does. */
+  /**
+   * Runs `draw` with every draw turned into a compile, and throws as it does.
+   * A compile that throws does not stop `draw`; its error comes out at the end.
+   */
   frame(draw: () => void): void;
   /** Whether every program the frames used is ready (linked or failed). */
   done(): boolean;
@@ -140,20 +143,33 @@ export function createCompileAhead(
       // so the originals go back as they were.
       // eslint-disable-next-line @typescript-eslint/unbound-method -- put back unbound as found, called with `.call`
       const { render, compile } = renderer;
+      const errors: unknown[] = [];
+      // A pass often puts its target or its override material back without a
+      // `finally`: a compile that threw out of it would leave them bound.
+      const compiles = (scene: THREE.Object3D, run: () => void): boolean => {
+        try {
+          underOverride(scene, run);
+          return true;
+        } catch (error) {
+          errors.push(error);
+          return false;
+        }
+      };
       renderer.render = (scene, camera) => {
         if (!drawsReadyPasses) {
-          underOverride(scene, () => {
+          compiles(scene, () => {
             take(compile.call(renderer, scene, camera));
           });
           return;
         }
         let before = new Map<unknown, Polled | undefined>();
         let now = before;
-        underOverride(scene, () => {
+        const compiled = compiles(scene, () => {
           before = programsOf(scene);
           take(compile.call(renderer, scene, camera));
           now = programsOf(scene);
         });
+        if (!compiled) return;
         let drawable = now.size > 0;
         for (const [m, program] of now) {
           if (program === undefined || program !== before.get(m)) {
@@ -182,10 +198,14 @@ export function createCompileAhead(
       };
       try {
         draw();
+      } catch (error) {
+        errors.push(error);
       } finally {
         renderer.render = render;
         renderer.compile = compile;
       }
+      // The first one: what came after may only follow from it.
+      if (errors.length > 0) throw errors[0];
     },
     done() {
       for (const m of waiting) {

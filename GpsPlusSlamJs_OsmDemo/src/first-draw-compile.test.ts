@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 
-import { compileOnly, createFirstDrawCompile } from "./first-draw-compile.js";
+import {
+  compileOnly,
+  compileUntilReady,
+  createFirstDrawCompile,
+} from "./first-draw-compile.js";
 import type { CompileAheadRenderer } from "./world-compile-ahead.js";
 
 /**
@@ -60,6 +64,33 @@ function setup(options: { timeoutMs?: number } = {}) {
   };
 }
 
+/**
+ * A renderer whose one material has its program ready before anything asks,
+ * and a pass that draws with it into a target of its own.
+ */
+function readyPass() {
+  const material = new THREE.ShaderMaterial();
+  const program = { isReady: () => true };
+  let target: string | null = null;
+  const pass = new THREE.Scene();
+  pass.add(new THREE.Mesh(new THREE.PlaneGeometry(), material));
+  const render = vi.fn();
+  const compile = vi.fn(() => new Set<THREE.Material>([material]));
+  const renderer: CompileAheadRenderer = {
+    compile,
+    render,
+    getRenderTarget: () => target,
+    debug: { checkShaderErrors: false, onShaderError: null },
+    properties: { get: () => ({ currentProgram: program }) },
+  };
+  const draw = () => {
+    target = "the pass's target";
+    renderer.render(pass, new THREE.PerspectiveCamera());
+    target = null;
+  };
+  return { renderer, render, compile, draw };
+}
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
@@ -86,6 +117,96 @@ describe("compileOnly", () => {
     ).toThrow("no context");
     renderer.render(scene, camera);
     expect(render).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * WHY THESE TESTS MATTER. Every pass of these frames draws again in the next
+ * real frame. Drawing one here because its programs happen to be ready costs
+ * the whole pass for nothing, and the hold exists to keep the page free.
+ */
+describe("a pass whose programs are ready", () => {
+  it("is not drawn by compileOnly", () => {
+    const { renderer, render, compile, draw } = readyPass();
+    compileOnly(renderer, draw);
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("is not drawn by the hold's compile", () => {
+    const { renderer, render, compile, draw } = readyPass();
+    createFirstDrawCompile({ renderer, draw, released: vi.fn() }).holds();
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(render).not.toHaveBeenCalled();
+  });
+});
+
+describe("compileUntilReady", () => {
+  // Why: the shadow switch holds every frame until this settles. A driver
+  // that never reports a program ready must end in a failure the switch can
+  // go back from, not in a picture that stands still for good.
+  it("rejects when the programs are not ready within 15 s", async () => {
+    const { renderer, scene, camera } = setup();
+    const settled = vi.fn();
+    const done = compileUntilReady(renderer, scene, camera).then(
+      () => {
+        settled("ready");
+      },
+      (error: unknown) => {
+        settled(String(error));
+      },
+    );
+    await vi.advanceTimersByTimeAsync(14_900);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(settled).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("not ready in time"),
+    );
+    await done;
+  });
+
+  it("rejects when the compile throws", async () => {
+    const { renderer, compile, scene, camera } = setup();
+    compile.mockImplementation(() => {
+      throw new Error("no context");
+    });
+    await expect(compileUntilReady(renderer, scene, camera)).rejects.toThrow(
+      "no context",
+    );
+  });
+
+  // Why: a light added meanwhile gives a material already waited for another
+  // program. Not waited for, it links in the next frame, the stall the
+  // switch holds its frames to avoid.
+  it("waits for another program of a material it already waited for", async () => {
+    const { renderer, compile, materials, scene, camera } = setup();
+    const material = materials[0]!;
+    const program = () => ({
+      ready: false,
+      isReady() {
+        return this.ready;
+      },
+    });
+    const first = program();
+    const second = program();
+    let current = first;
+    compile.mockImplementation(() => new Set([material]));
+    renderer.properties.get = () => ({ currentProgram: current });
+    const settled = vi.fn();
+    const done = compileUntilReady(renderer, scene, camera).then(settled);
+    compile.mockImplementation(() => {
+      current = second;
+      return new Set([material]);
+    });
+    first.ready = true;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(settled).not.toHaveBeenCalled();
+    second.ready = true;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(settled).toHaveBeenCalledTimes(1);
+    // It ends with the first compile that finds everything ready.
+    expect(compile).toHaveBeenCalledTimes(3);
+    await done;
   });
 });
 

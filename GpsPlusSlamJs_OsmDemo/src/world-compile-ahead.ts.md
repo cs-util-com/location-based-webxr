@@ -24,6 +24,7 @@ passes stay compiles, and a canvas draw is drawn again every frame anyway.
 - `CompileAhead`:
   - `frame(draw)`: runs `draw` with the renderer's `render` and `compile`
     collecting the materials; both are put back afterwards, also after a throw.
+    The first error, of a compile or of `draw` itself, is thrown at the end.
   - `done()`: every material seen has a program the driver reports ready
     (`isReady()`: `COMPLETION_STATUS` under `KHR_parallel_shader_compile`,
     true at once without it).
@@ -48,8 +49,14 @@ passes stay compiles, and a canvas draw is drawn again every frame anyway.
   `compile` decides, which takes hidden objects too.
 - **A material is ready when all its programs are**: on a plain and an
   instanced mesh it has two, and three names only the last as current.
-- **Materials, not programs**, are tracked: a material gets a new program
-  when it needs an update, and the old one would never report ready.
+- **Materials, not programs**, are tracked, and asked for the programs they
+  have now: three adds a program when a material needs an update. The older
+  ones stay with the material until it is disposed, and become ready too; a
+  disposed material has none and is not waited for. One already seen is not
+  waited for again when a later frame gives it another program.
+- **A compile that throws does not stop `draw`**: the passes in it often put
+  their target or override material back without a `finally`. The rest of
+  `draw` still runs, then the first error is thrown.
 - The renderer's methods are instance properties in three r185: they are
   saved and put back, never deleted.
 - Compile-only frames do not draw the one-shot passes whose programs they
@@ -84,7 +91,8 @@ if (ahead.done()) {
   names a program that did not link; leaves out the program of a pass that
   checks itself; draws such a pass only once its program is ready; counts
   what it saw; compiles an override material for the objects drawn with it and
-  waits for each of its programs; draws no pass when told not to. A fake
+  waits for each of its programs; draws no pass when told not to; lets every
+  pass put its state back when a compile throws, and throws the first error. A fake
   renderer.
 - Its use in the switch: `world-trial.test.ts` ("the switch to the globe and
   back").

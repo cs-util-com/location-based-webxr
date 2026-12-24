@@ -65,6 +65,7 @@ function minimalView(
   const heldAtFrame: boolean[] = [];
   let material = new THREE.MeshStandardMaterial();
   let current: FakeProgram | undefined;
+  let madeFor: { material: unknown; tier: string | undefined } | undefined;
   let ready = false;
   let disposed = false;
   const scene = new THREE.Scene();
@@ -81,9 +82,16 @@ function minimalView(
       render: () => undefined,
       getRenderTarget: () => null,
       compile: () => {
+        // As three: a material compiled again for the same lights keeps its
+        // program.
+        const tier = view.container.dataset["cityShadows"];
+        if (madeFor?.material === material && madeFor.tier === tier) {
+          return new Set([material]);
+        }
+        madeFor = { material, tier };
         ready = false;
         current = {
-          ...programFor(view.container.dataset["cityShadows"] as never),
+          ...programFor(tier as never),
           isReady: () => ready,
         };
         return new Set([material]);
@@ -204,6 +212,22 @@ describe("BuildingView.switchCityShadows, the switch's recompile", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(view.framesHeld).toBe(false);
     await expect(done).resolves.toContain("Replacement");
+    expect(tiers).toEqual(["high", "off"]);
+  });
+
+  // Why: three makes a new `properties` when it restores a lost context. The
+  // old one keeps the programs from before, so a check that still reads it
+  // keeps a tier the new context cannot draw.
+  it("checks the programs of a context restored during the compile", async () => {
+    vi.useFakeTimers();
+    const { view, tiers, finish, switchTo } = minimalView();
+    const done = switchTo("high");
+    view.renderer.properties = {
+      get: () => ({ currentProgram: unlinked("Restored") }),
+    };
+    finish();
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(done).resolves.toContain("Restored");
     expect(tiers).toEqual(["high", "off"]);
   });
 

@@ -63,6 +63,8 @@ function viewWithSky(skyDue: boolean) {
     atmosphere: {
       setSun: draws("sun"),
       setWeather: draws("weather"),
+      setLight: draws("light"),
+      rebuildsAirFor: () => false,
       redraw: draws("sky again"),
       setCloudShadows: vi.fn(),
     },
@@ -99,6 +101,52 @@ describe("BuildingView's sky before the first frame", () => {
     requestFrame();
     callbacks.shift()?.(32);
     expect(order).toEqual(["frame"]);
+  });
+
+  // Why: the time slider and the light dialog can move the sun before the
+  // first frame. Drawn at once, that step waits for each of the sky's
+  // shaders in turn, the standstill the first aim no longer has.
+  it("only compiles the sky for a sun step before the first frame", () => {
+    const { view, order } = viewWithSky(true);
+    const light = { haze: { visibilityKm: 40 } };
+    Object.assign(view, {
+      viewFog: { near: 0, far: 100 },
+      requestFrame: vi.fn(),
+    });
+    BuildingView.prototype.setSunAndLight.call(
+      view,
+      { elevationRad: 0.5, azimuthRad: 1 },
+      {} as never,
+      light as never,
+    );
+    expect(order).toEqual(["light", "compiled"]);
+  });
+
+  // Why: a lost context can make the one draw of the sky throw. Counted as
+  // drawn, the scene would keep empty tables, a black sky and no light, for
+  // good. And a sky that always throws must not stop the frames.
+  it("draws the sky again in the next frame after its draw threw", () => {
+    const { view, order, callbacks, requestFrame } = viewWithSky(true);
+    const redraw = vi.fn((): void => {
+      throw new Error("context lost");
+    });
+    Object.assign(view, {
+      atmosphere: { redraw },
+      frameTask: undefined,
+      runFrameTask: vi.fn(),
+    });
+    for (const attempt of [1, 2, 3]) {
+      requestFrame();
+      expect(() => callbacks.shift()?.(16 * attempt)).toThrow("context lost");
+      expect(redraw).toHaveBeenCalledTimes(attempt);
+      expect(order).toEqual(Array(attempt).fill("frame"));
+    }
+    redraw.mockImplementation(() => undefined);
+    requestFrame();
+    callbacks.shift()?.(64);
+    requestFrame();
+    callbacks.shift()?.(80);
+    expect(redraw).toHaveBeenCalledTimes(4);
   });
 
   it("draws the sky at once after the first frame", () => {
