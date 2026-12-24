@@ -8,6 +8,7 @@
 import {
   binnedTakes,
   binToOffer,
+  cutBy,
   keptTakes,
   lastDropped,
   takesReplacedBy,
@@ -372,20 +373,43 @@ export function playedTakes(s: PageRootState): readonly NewTake[] {
     return keptTakes(scene).filter((take) => take.actorId !== actorId);
   }
   const gone = new Set(fading(s).map((take) => take.takeId));
-  const kept = keptTakes(scene).filter((take) => !gone.has(take.takeId));
+  const kept = cutForNew(s).filter((take) => !gone.has(take.takeId));
   return draft === null ? kept : [...kept, draft];
 }
 
+/** The take that is made or waits, as far as it is known. */
+function coming({ theater }: PageRootState) {
+  const { document, session } = theater;
+  if (document.draft !== null) return document.draft;
+  if (!TAKING.includes(session.state)) return null;
+  const { actorId, againId, continuesId, headS } = session;
+  return {
+    ...{ actorId: actorId ?? "", startS: headS, lengthS: Infinity, againId },
+    ...(continuesId !== null && { continuesId }),
+  };
+}
+
+/** The takes of the scene, the one that the new take goes on from as short as
+ *  that would leave it. */
+function cutForNew(s: PageRootState): readonly NewTake[] {
+  const { scene } = s.theater.document;
+  const kept = keptTakes(scene);
+  const next = coming(s);
+  const cut = next && cutBy(scene, next);
+  if (cut === null) return kept;
+  return kept.map((take) =>
+    take.takeId === cut.takeId ? { ...take, lengthS: cut.to } : take,
+  );
+}
+
 /** The takes that the one being made would replace. */
-function fading({ theater }: PageRootState): readonly { takeId: string }[] {
-  const { scene, draft } = theater.document;
-  const { state, actorId, againId, headS } = theater.session;
-  if (draft !== null) return takesReplacedBy(scene, draft);
-  if (TAKING.includes(state)) {
-    const live = { actorId: actorId ?? "", startS: headS, lengthS: Infinity };
-    return takesReplacedBy(scene, { ...live, againId });
-  }
-  return keptTakes(scene).filter((take) => take.takeId === againId);
+function fading(s: PageRootState): readonly { takeId: string }[] {
+  const { document, session } = s.theater;
+  const next = coming(s);
+  if (next !== null) return takesReplacedBy(document.scene, next);
+  return keptTakes(document.scene).filter(
+    (take) => take.takeId === session.againId,
+  );
 }
 
 /** The strip at the bottom edge. */
@@ -395,8 +419,7 @@ export function stripModel(s: PageRootState): StripModel {
   const isMissing = (take: NewTake): boolean =>
     statusOf(s, take.takeId) === "missing";
   const fades = new Set(fading(s).map((take) => take.takeId));
-  const kept = keptTakes(scene);
-  const blocks: StripModel["blocks"][number][] = kept.map((take) => ({
+  const blocks: StripModel["blocks"][number][] = cutForNew(s).map((take) => ({
     take,
     look:
       take.takeId === pickedId

@@ -171,7 +171,7 @@ function go(
 
 /** `continuesId`, unless that take is not in the scene or `headS` is neither
  *  in it nor at its end. */
-function goesOnFrom(
+export function goesOnFrom(
   scene: TheaterScene,
   continuesId: string | null | undefined,
   headS: number,

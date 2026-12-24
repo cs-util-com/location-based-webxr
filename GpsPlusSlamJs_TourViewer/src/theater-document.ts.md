@@ -26,7 +26,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - `reachesPast(take, s)` - whether enough of a take is before the scene's second `s` to be cut there: `SHORTEST_TAKE_S`.
 - `cutBy(scene, take) -> { takeId, from, to } | null` - how keeping `take` cuts the one it goes on from; `null` when it does not.
 - `linksIn(value, takeId, leftOut?)` - `continuesId`, `joint` and `asActed` in a value from outside. What is broken is left out.
-- `keptTakes(scene)`, `binnedTakes(scene)` (all others), `takesReplacedBy(scene, take)`, `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
+- `keptTakes(scene)`, `binnedTakes(scene)` (all others), `takesReplacedBy(scene, take)`, `actedAfter(scene, take)` (the take it was acted to go on from, in the bin too), `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
 - `binToOffer(state)` - the binned takes that no step of `past` or `future` names, so that neither an undo nor a redo leads back to them. After a reload these are all of them.
 - `isRecordable(state, take) -> boolean` - whether `takeRecorded(take)` would be accepted. Ask before the recording, not after.
 - `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete" | "pin" | "rest", actorId, changes, pinned?, cut? }`.

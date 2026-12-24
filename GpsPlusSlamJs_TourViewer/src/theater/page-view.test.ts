@@ -72,6 +72,61 @@ const RECORDED: FlowEvent[] = [
 const labels = (s: PageRootState): string[] =>
   dockView(s, 0).acts.map((act) => act.label);
 
+describe("a take that goes on from another", () => {
+  const old = [
+    takeOf("a", { lengthS: 10 }),
+    takeOf("b", { startS: 20, lengthS: 5 }),
+    takeOf("j", { actorId: "jester" }),
+  ];
+  const FROM_4: FlowEvent[] = [
+    ...IN_AR,
+    { type: "select", takeId: "a" },
+    { type: "continue", headS: 4 },
+  ];
+  const TAKING_ON: FlowEvent[] = [
+    ...FROM_4,
+    { type: "mic opened" },
+    { type: "record", headS: 4 },
+    { type: "countdown end", takeId: "new" },
+  ];
+  const WAITS: FlowEvent[] = [...TAKING_ON, { type: "stop", lengthS: 3 }];
+
+  it("plays with the scene it would be kept in", () => {
+    // Why this test matters: the person decides by what they see. The old rest
+    // would speak at the same time as the new take.
+    const lengths = (s: PageRootState) =>
+      playedTakes(s).map(({ takeId, lengthS }) => [takeId, lengthS]);
+    expect(lengths(pageOf(WAITS, old))).toEqual([
+      ["a", 4],
+      ["j", 12],
+      ["new", 3],
+    ]);
+    expect(lengths(pageOf(TAKING_ON, old))).toEqual([["j", 12]]);
+    // Before that nothing is changed.
+    expect(lengths(pageOf(FROM_4, old))).toEqual([
+      ["a", 10],
+      ["b", 5],
+      ["j", 12],
+    ]);
+  });
+
+  it("shows on the strip what it would leave", () => {
+    const blocks = (steps: FlowEvent[]) =>
+      stripModel(pageOf(steps, old)).blocks.map(({ take, look }) => [
+        take.takeId,
+        take.lengthS,
+        look,
+      ]);
+    const others = [
+      ["a", 4, ""],
+      ["b", 5, "fades"],
+      ["j", 12, ""],
+    ];
+    expect(blocks(TAKING_ON)).toEqual(others);
+    expect(blocks(WAITS)).toEqual([...others, ["new", 3, "draft"]]);
+  });
+});
+
 describe("the dock", () => {
   it("offers one main thing in every state that asks for something", () => {
     const states = [

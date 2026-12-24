@@ -25,6 +25,7 @@ import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { createTheaterLog, errorFields } from "./theater-log";
 import {
+  goesOnFrom,
   stepTheater,
   theaterReducer,
   theaterStepped,
@@ -203,6 +204,11 @@ export function createTheaterDirector(
     step,
     session: () => theater().session,
     sizeOf,
+    goesOnFrom(startS) {
+      const { document, session } = theater();
+      return goesOnFrom(document.scene, session.continuesId, startS);
+    },
+    jointAt: (pose, stand) => player?.jointAt(pose, stand) ?? null,
     surfaceY: () => surfaceY,
     floored: (takeId) => dispatch(pageActions.floored(takeId)),
     ready: async () => player?.ready(),

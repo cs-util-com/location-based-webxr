@@ -15,6 +15,7 @@ import {
 } from "../test-support/theater-bed";
 import { FakeAudioContext } from "../test-support/theater-audio";
 import { FakeRecorder, fakeMicStream } from "../test-support/theater-recorder";
+import type { Joint } from "../theater-document";
 import type { HeldScene } from "./scene-store";
 import type { MicHealth } from "./mic-recorder";
 import { createTakeMaker, type TakeMaker } from "./take-maker";
@@ -47,6 +48,8 @@ const said = {
 /** The surface below a small figure, and who plays along. */
 const surfaceY = vi.fn<() => number | null>();
 const floored = vi.fn();
+const goesOnFrom = vi.fn<(headS: number) => string | null>();
+const jointAt = vi.fn<(...at: unknown[]) => Joint | null>();
 const ready = vi.fn();
 const runUp = vi.fn<(headS: number, leadS: number) => number | null>();
 const heardS = vi.fn<() => number | null>();
@@ -93,6 +96,8 @@ beforeEach(async () => {
   }));
   outputDevice.mockResolvedValue("phone");
   surfaceY.mockReturnValue(0.45);
+  goesOnFrom.mockReturnValue(null);
+  jointAt.mockReturnValue(null);
   ready.mockResolvedValue(undefined);
   runUp.mockReturnValue(null);
   heardS.mockReturnValue(null);
@@ -108,6 +113,8 @@ beforeEach(async () => {
     step,
     session: () => theater().session,
     sizeOf: () => ({ sizeM, headM: 0.8 * sizeM }),
+    goesOnFrom,
+    jointAt,
     surfaceY,
     floored,
     ready,
@@ -196,6 +203,37 @@ describe("before a take", () => {
       surfaceY: 0,
       startPoint: [ended, 0],
     });
+  });
+
+  it("says from its first second on which take it goes on from", async () => {
+    // Why this test matters: the page may be gone in the next moment. What it
+    // leaves behind has to be offered as what it is.
+    const joint: Joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] };
+    goesOnFrom.mockImplementation((headS) => `from-${headS}`);
+    jointAt.mockReturnValue(joint);
+    await maker.record(2);
+    run(3);
+    await until("recording");
+    const [phone, stand] = jointAt.mock.lastCall!;
+    expect(phone).toEqual(at(nowMs / 1000));
+    expect(theater().session.joint).toEqual(joint);
+    run(1);
+    FakeRecorder.last.slice([1]);
+    const { start } = (await scene.read(theater().session.takeId!))!;
+    expect(start).toMatchObject({ continuesId: "from-2", joint, stand });
+  });
+
+  it("does not record a take that cannot be joined, and lets go", async () => {
+    // Why this test matters: a throw in a frame of AR would leave the
+    // microphone open, and the count at 0 for good.
+    jointAt.mockImplementation(() => {
+      throw new Error("no joint");
+    });
+    await maker.record(0);
+    run(3.1);
+    expect(state()).toBe("ready");
+    expect(mic.close).toHaveBeenCalled();
+    expect(said.cutOff).toHaveBeenCalled();
   });
 
   it.each([

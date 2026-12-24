@@ -8,7 +8,8 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { StageFrame } from "./ar-stage";
-import { isCarried, startPoint } from "./figure-place";
+import type { Joint } from "../theater-document";
+import { isCarried, startPoint, type FigureStand } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import type { OpenMic } from "./mic-recorder";
 import type { OpenScene } from "./open-scene";
@@ -51,6 +52,11 @@ interface MakerOptions {
   readonly step: (event: FlowEvent) => boolean;
   readonly session: () => TheaterState["session"];
   readonly sizeOf: (actorId: string) => FigureSize;
+  /** The take that one at the scene's second `headS` goes on from. */
+  readonly goesOnFrom: (headS: number) => string | null;
+  /** How a take that begins now with the phone at `pose` is joined to that
+   *  one; `null` when it goes on from nothing, or that cannot be seen. */
+  readonly jointAt: (pose: Pose, stand: FigureStand) => Joint | null;
   /** The height of the surface below a small figure whose take would begin
    *  now; `null`: none is seen. */
   readonly surfaceY: () => number | null;
@@ -253,11 +259,17 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   /** The files of a take that starts at `headS`. */
   function prepare(headS: number): Promise<ReadyTake> {
     const { actorId, againId } = o.session();
+    const continuesId = o.goesOnFrom(headS);
     return prepareTake({
       scene: o.scene(),
       stream: mic!.stream,
       context: o.context(),
-      start: { actorId: actorId!, startS: Math.max(0, headS), againId },
+      start: {
+        actorId: actorId!,
+        startS: Math.max(0, headS),
+        againId,
+        ...(continuesId !== null && { continuesId }),
+      },
       onLost: (reason) => lost(reason === "microphone ended"),
     });
   }
@@ -302,17 +314,18 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     const { sizeM } = o.sizeOf(actorId!);
     const isSmall = isCarried(sizeM);
     const surfaceY = isSmall ? o.surfaceY() : 0;
+    const stand = {
+      surfaceY: surfaceY ?? 0,
+      startPoint: startPoint(pose, sizeM),
+    };
     track = recordTrack(timeMs, pose);
     try {
-      const take = ready.begin({
-        track,
-        stand: {
-          surfaceY: surfaceY ?? 0,
-          startPoint: startPoint(pose, sizeM),
-        },
-      });
-      logStart(take.takeId, headS);
-      if (!step({ type: "countdown end", takeId: take.takeId })) {
+      const joint = o.jointAt(pose, stand);
+      const joined = joint === null ? {} : { joint };
+      const take = ready.begin({ track, stand, ...joined });
+      const { takeId } = take;
+      logStart(takeId, headS);
+      if (!step({ type: "countdown end", takeId, ...joined })) {
         throw new Error("the take was refused");
       }
       count = null;

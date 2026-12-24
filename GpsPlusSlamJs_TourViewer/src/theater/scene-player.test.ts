@@ -3,8 +3,10 @@
  * of the others that this says is heard. What the player shows and plays is
  * tested through the whole flow in `theater-director.test.ts`.
  */
+import type { UnknownAction } from "@reduxjs/toolkit";
 import { Group } from "three";
-import { expect, it, vi } from "vitest";
+import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import { describe, expect, it, vi } from "vitest";
 import { FakeAudioContext } from "../test-support/theater-audio";
 import {
   openLast,
@@ -23,7 +25,11 @@ import { SOUND_SETTINGS } from "./hearing";
 import { pageReducer } from "./page-slice";
 import { createScenePlayer } from "./scene-player";
 import type { TheaterFigure } from "./theater-figure";
-import { theaterReducer } from "./theater-session-slice";
+import {
+  theaterReducer,
+  theaterStepped,
+  type FlowEvent,
+} from "./theater-session-slice";
 
 /** A player of the king's take, or of nobody's, that is ready to play. */
 async function playerOf(isAlone: boolean, base?: ActorBase) {
@@ -41,6 +47,7 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
   };
   const context = new FakeAudioContext();
   const update = vi.fn<TheaterFigure["update"]>();
+  const onStatus = vi.fn();
   const player = createScenePlayer({
     context: context as unknown as AudioContext,
     setting: SOUND_SETTINGS.b,
@@ -53,7 +60,7 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
     state: () => state,
     read: held.read,
     log: page.log,
-    onStatus: vi.fn(),
+    onStatus,
   });
   player.sync();
   await player.ready();
@@ -72,7 +79,23 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
     };
     state = { ...state, theater };
   };
-  return { context, player, update, pinned };
+  const reduce = (...actions: UnknownAction[]): void => {
+    const theater = actions.reduce(theaterReducer, state.theater);
+    state = { ...state, theater };
+  };
+  const steps = (...events: FlowEvent[]): void =>
+    reduce(...events.map(theaterStepped));
+  return {
+    context,
+    player,
+    update,
+    pinned,
+    steps,
+    reduce,
+    held,
+    take,
+    onStatus,
+  };
 }
 const moved: ActorBase = {
   atS: 0,
@@ -177,6 +200,151 @@ it("lets the voice go along with a king who is put elsewhere while he speaks", a
   pinned({ ...moved, shift: [3, 0, 0] });
   player.frame(frame, 0);
   expect(positionX.value - before).toBeCloseTo(3, 6);
+});
+
+describe("a take that goes on from the king's", () => {
+  // Why these tests matter: the person acts it anywhere in the room. Nobody
+  // who watches may see that he was ever gone.
+  const frame = { dt: 0.1, pose: null } as StageFrame;
+  const FACING: Pose["rotation"] = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+  /** The phone 9 m away, turned to its left. */
+  const pose: Pose = { position: [9, 1.6, 9], rotation: FACING };
+  const stand = { surfaceY: 0, startPoint: [9, 9] } as const;
+
+  /** The king's take of 2 s is picked, and goes on from 1.5. */
+  async function goingOn() {
+    const all = await playerOf(false);
+    const { player, steps, update, take } = all;
+    steps(
+      ...([{ type: "enter ar" }, { type: "place" }] as const),
+      ...([{ type: "select", takeId: take.takeId }] as const),
+      { type: "continue", headS: 1.5 },
+    );
+    /** What is seen of the king now. */
+    const king = (now: Partial<StageFrame> = {}) => {
+      update.mockClear();
+      player.frame({ ...frame, ...now }, 0);
+      expect(update).toHaveBeenCalledTimes(1);
+      return update.mock.lastCall![0];
+    };
+    player.seek(1.5);
+    const cut = king();
+    return { ...all, king, cut };
+  }
+
+  it("shows him during the count where he will go on", async () => {
+    const { king, cut, steps, player } = await goingOn();
+    steps({ type: "mic opened" }, { type: "record", headS: 1.5 });
+    player.runUp(1.5, 1);
+    expect(king({ pose })).toEqual(cut);
+    // Also while the phone does not know its place.
+    expect(king()).toEqual(cut);
+  });
+
+  it("begins there, cuts the one before and is silent about its rest", async () => {
+    const { king, cut, steps, player, held, context, take } = await goingOn();
+    steps({ type: "mic opened" }, { type: "record", headS: 1.5 });
+    const joint = player.jointAt(pose, stand)!;
+    expect(joint.turn).toBeCloseTo(-Math.PI / 2, 9);
+    expect(joint.around).toEqual([9, 9]);
+    const next = await record(held, 2, {
+      ...{ startS: 1.5, continuesId: take.takeId, joint },
+      stand: { surfaceY: 0.45, startPoint: [9, 9] },
+    });
+    steps(
+      { type: "countdown end", takeId: next.takeId, joint },
+      { type: "stop", lengthS: 2 },
+    );
+    player.sync();
+    player.seek(0);
+    player.play();
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    expect(context.started.map((one) => one.duration)).toEqual([1.5, 2]);
+    player.seek(1.5);
+    const { feet, head } = king();
+    feet.forEach((v, i) => expect(v).toBeCloseTo(cut.feet[i]!, 6));
+    head.rotation.forEach((v, i) =>
+      expect(v).toBeCloseTo(cut.head.rotation[i]!, 6),
+    );
+  });
+
+  it("has no joint where the recording before cannot be seen", async () => {
+    const { player, steps } = await goingOn();
+    player.leave();
+    expect(player.jointAt(pose, stand)).toBeNull();
+    steps({ type: "mic opened" }, { type: "record", headS: 9 });
+    player.sync();
+    await player.ready();
+    // The play head was moved out of the king's take: it is an ordinary one.
+    expect(player.jointAt(pose, stand)).toBeNull();
+  });
+});
+
+it("holds the recording that a take goes on from, also out of the scene", async () => {
+  // Why this test matters: the pins of a replaced take still place the one
+  // that goes on from it.
+  const { player, held, reduce, take, onStatus } = await playerOf(true);
+  const next = await record(held, 2, { startS: 1.5 });
+  const { sceneOpened } = theaterDocumentActions;
+  const older = withTake(NEW_SCENE, take, "deleted");
+  const scene = withTake(older, { ...next, continuesId: take.takeId });
+  reduce(sceneOpened(scene));
+  player.sync();
+  await player.ready();
+  for (const { takeId } of [take, next]) {
+    expect(onStatus).toHaveBeenCalledWith(takeId, "ready");
+  }
+});
+
+describe("a king who was put elsewhere", () => {
+  const frame = { dt: 0.1, pose: null } as StageFrame;
+  const base = {
+    ...moved,
+    shift: [3, 0, 0] as const,
+    around: [0, 0, 0] as const,
+  };
+  const poseAt = (x: number): Pose => ({
+    position: [x, 1.6, 0],
+    rotation: [0, 0, 0, 1],
+  });
+  // Why this test matters: what the person sees during the count is what they
+  // act towards. Acted at the new place it stays there, else it is moved.
+  it.each([
+    [0.5, 3.5],
+    [2, 2],
+  ])(
+    "is shown during the count at %s where he will play, at %s",
+    async (x, feetX) => {
+      const { player, update, pinned, steps } = await playerOf(true, base);
+      steps(
+        ...([{ type: "enter ar" }, { type: "place" }] as const),
+        ...([{ type: "choose", actorId: "king", headS: 0 }] as const),
+        ...([{ type: "mic opened" }, { type: "record", headS: 0 }] as const),
+      );
+      pinned(base);
+      player.frame({ ...frame, pose: poseAt(x) }, 0);
+      expect(update.mock.lastCall![0].feet[0]).toBeCloseTo(feetX, 9);
+    },
+  );
+
+  it.each([
+    [0.5, 3.5],
+    [2, 2],
+  ])("plays a take that waits and began at %s from %s", async (x, feetX) => {
+    const { player, update, reduce, held, pinned } = await playerOf(true);
+    const stand = { surfaceY: 0, startPoint: [x, 0] } as const;
+    const take = await record(held, 2, { startS: 0, stand });
+    pinned(base);
+    reduce(theaterDocumentActions.takeRecorded(take));
+    player.sync();
+    await player.ready();
+    await vi.waitFor(() => {
+      update.mockClear();
+      player.frame(frame, 0);
+      expect(update).toHaveBeenCalled();
+    });
+    expect(update.mock.lastCall![0].feet[0]).toBeCloseTo(feetX, 9);
+  });
 });
 
 it("does not go on with old ways when the new ones cannot be made", async () => {

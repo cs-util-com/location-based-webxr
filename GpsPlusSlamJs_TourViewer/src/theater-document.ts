@@ -206,6 +206,19 @@ const olderOf = (scene: TheaterScene, take: Coming): TheaterTake | undefined =>
       reachesPast(o, take.startS),
   );
 
+/** The take that `take` was acted to go on from, in the scene or in the bin:
+ *  its recording still says where. */
+export const actedAfter = (
+  { takes }: TheaterScene,
+  take: Pick<NewTake, "actorId" | "startS" | "continuesId">,
+): TheaterTake | undefined =>
+  takes.find(
+    (o) =>
+      o.takeId === take.continuesId &&
+      o.actorId === take.actorId &&
+      o.startS < take.startS,
+  );
+
 /** The takes that keeping `take` replaces: the same actor's that it overlaps
  *  (nobody meets themselves), and the one it was made again for. One that goes
  *  on from another replaces all that came after that one, unless it is only

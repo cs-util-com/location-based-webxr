@@ -12,7 +12,7 @@ What the theater page says and offers in each state: one main thing to do, and b
 - `startView(state) -> StartView` - the page before and after AR.
   - `deletes` - the buttons that ask whether to delete something, only for what there is.
   - `question` - the open question, in place of these buttons: what goes, the answer to the last step, and the buttons to save the recordings first, to delete, and to keep.
-- `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. While a take is made: the kept ones of all others.
+- `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. The one it goes on from is as short as keeping it would leave it, here and on the strip. While a take is made: the kept ones of all others.
 - `VOICELESS` - the words for a take without a sound.
 - None throws.
 

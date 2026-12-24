@@ -8,16 +8,23 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Vector3, type Object3D } from "three";
-import { keptTakes, type NewTake } from "../theater-document";
-import { createActorPath, type ActorPath } from "./actor-path";
+import {
+  actedAfter,
+  keptTakes,
+  type ActorBase,
+  type Joint,
+  type NewTake,
+} from "../theater-document";
+import { createActorPath, type ActorPath, type PathTake } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
 import { characterOf, isOffered } from "./characters";
-import { placeFigure, startPoint } from "./figure-place";
+import { placeFigure, startPoint, type FigureStand } from "./figure-place";
 import type { SoundSetting } from "./hearing";
+import { jointOf, recordingOf } from "./joint";
 import type { PageRootState, TakeStatus } from "./page-slice";
 import { playedTakes } from "./page-view";
 import { createSceneSound, type VoicePart } from "./scene-sound";
-import type { OtherAt } from "./pins";
+import { isActedAtBase, type OtherAt } from "./pins";
 import { createStageShow, type ShownFigure } from "./stage-show";
 import type { StoredTake } from "./take-files";
 import { voicePlace } from "./take-media";
@@ -65,6 +72,10 @@ export interface ScenePlayer {
    *  they stand still and are silent. Gives the seconds until they are heard
    *  at `headS`; `null` when there is nobody. */
   runUp(headS: number, leadS: number): number | null;
+  /** How the take that begins now, with the phone at `pose` and its figure on
+   *  `stand`, is joined to the one it goes on from; `null` when it goes on
+   *  from nothing, or that cannot be seen. */
+  jointAt(pose: Pose, stand: FigureStand): Joint | null;
   /** Every frame. `surfaceY`: how high the person's own figure stands. */
   frame(frame: StageFrame, surfaceY: number): void;
 }
@@ -73,6 +84,16 @@ export interface ScenePlayer {
 const AT_END_S = 0.01;
 /** Before the phone knew its place it hears from the middle of the stage. */
 const NOWHERE: Pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] };
+
+/** Whether a take that nobody decided about began where `base` has put the
+ *  figure: then it stays there, as it will once it is kept. */
+const wasActedAt = (
+  base: ActorBase | null,
+  take: Parameters<typeof recordingOf>[0],
+): boolean => {
+  const first = base && recordingOf(take)(0);
+  return first !== null && isActedAtBase(base!, first.feet);
+};
 
 export function createScenePlayer({
   context,
@@ -131,13 +152,32 @@ export function createScenePlayer({
       return [{ startS, lengthS, buffer, gain, placeAt }];
     });
 
+  /** The takes of the scene and the one that waits, with the ones they go on
+   *  from, which may be in the bin. */
+  function neededTakes(): NewTake[] {
+    const { scene, draft } = state().theater.document;
+    const needed = [...keptTakes(scene), ...(draft === null ? [] : [draft])];
+    // Grows as it is walked.
+    for (const take of needed) {
+      const older = actedAfter(scene, take);
+      if (older && needed.every((one) => one.takeId !== older.takeId)) {
+        needed.push(older);
+      }
+    }
+    return needed;
+  }
+  const allRead = async (): Promise<void> => {
+    const needed = neededTakes();
+    await Promise.all(needed.map((take) => shelf.statusOf(take.takeId)));
+  };
+
   async function play(): Promise<void> {
     asked += 1;
     const mine = asked;
     wake();
-    const takes = playedTakes(state());
-    await Promise.all(takes.map((take) => shelf.statusOf(take.takeId)));
+    await allRead();
     if (mine !== asked) return;
+    const takes = playedTakes(state());
     const { draft } = state().theater.document;
     const endS = draft === null ? sceneLengthS(takes) : endOf(draft);
     const nowS = headS();
@@ -172,28 +212,59 @@ export function createScenePlayer({
   /** What `paths` were made of. */
   let madeOf: readonly unknown[] = [];
 
-  /** The way of each actor who is on now. Made anew only when a take came,
-   *  went, was read or pinned: finding out takes longer than a frame has. */
-  function pathsNow(): typeof paths {
+  const baseOf = (actorId: string): ActorBase | null =>
+    state().theater.document.scene.actors.find(
+      (actor) => actor.actorId === actorId,
+    )?.base ?? null;
+
+  /** `take` with its recording and the ones it goes on from, as far as they
+   *  can be seen; `null` when it cannot itself. */
+  function pathTakeOf(take: NewTake): PathTake | null {
+    const media = shelf.get(take.takeId);
+    if (media === null) return null;
     const { scene, draft } = state().theater.document;
-    const takes = playedTakes(state()).flatMap((take) => {
-      const media = shelf.get(take.takeId);
-      return media === null
-        ? []
-        : [{ ...take, take, media, isDraft: take === draft }];
-    });
+    const before = actedAfter(scene, take);
+    const older = before === undefined ? null : pathTakeOf(before);
+    const isDraft = take.takeId === draft?.takeId;
+    const known = { ...take, media, isDraft };
+    if (older !== null && older.media.placedAt(0) !== null) {
+      return { ...known, older };
+    }
+    const isThere = isDraft && wasActedAt(baseOf(take.actorId), known);
+    return isThere ? { ...known, asActed: true } : known;
+  }
+
+  /** The take that the one that is counted down goes on from. */
+  function goneOnFrom(): NewTake | undefined {
+    const { document, session } = state().theater;
+    return keptTakes(document.scene).find(
+      (take) => take.takeId === session.continuesId,
+    );
+  }
+
+  /** The way of each actor who is on now. Made anew only when a take came,
+   *  went, was read or pinned, or after a step: finding out takes longer than
+   *  a frame has. During the count also of the one who will go on. */
+  function pathsNow(): typeof paths {
+    const { document, session } = state().theater;
+    const { scene } = document;
     const parts = [
-      ...scene.actors,
-      ...takes.flatMap(({ take, media, isDraft }) => [take, media, isDraft]),
+      document,
+      session,
+      ...neededTakes().map((take) => shelf.get(take.takeId)),
     ];
     const isSame =
       parts.length === madeOf.length && parts.every((v, i) => v === madeOf[i]);
     if (isSame) return paths;
+    const counted = session.state === "countdown" ? goneOnFrom() : undefined;
+    const takes = [...playedTakes(state()), ...(counted ? [counted] : [])];
     paths = new Map(
       scene.actors.map(({ actorId, libraryId, base }) => [
         actorId,
         createActorPath(
-          takes.filter((take) => take.actorId === actorId),
+          takes
+            .filter((take) => take.actorId === actorId)
+            .flatMap((take) => pathTakeOf(take) ?? []),
           characterOf(libraryId).size.headM,
           base,
         ),
@@ -209,7 +280,24 @@ export function createScenePlayer({
     const libraryId = libraryOf(actorId);
     const { size } = characterOf(libraryId);
     const stand = { surfaceY, startPoint: startPoint(pose, size.sizeM) };
-    const placed = placeFigure(pose, size, stand)(pose);
+    const first = placeFigure(pose, size, stand)(pose);
+    const base = baseOf(actorId);
+    const { headS: startS } = state().theater.session;
+    const now: PathTake = {
+      ...{ takeId: "", startS, lengthS: 0, isDraft: true },
+      media: {
+        placedAt: () => first,
+        mouthAt: () => "idle",
+        quiet: [],
+        recordedS: 0,
+      },
+    };
+    const isThere = wasActedAt(base, now);
+    const take = isThere ? { ...now, asActed: true as const } : now;
+    const { placed } = createActorPath([take], size.headM, base).at(
+      startS,
+      othersAt(startS),
+    )!;
     return { actorId, libraryId, placed, mouth: "idle", isYou: true };
   }
 
@@ -217,18 +305,22 @@ export function createScenePlayer({
     const { session } = state().theater;
     const shown: ShownFigure[] = [];
     for (const [actorId, path] of pathsNow()) {
-      const now = path.at(headS(), othersAt(headS()));
+      // Whoever goes on stands there already.
+      const isYou =
+        session.state === "countdown" && actorId === session.actorId;
+      const nowS = isYou ? session.headS : headS();
+      const now = path.at(nowS, othersAt(nowS));
       if (now === null) continue;
       shown.push({
         actorId,
         libraryId: libraryOf(actorId),
         placed: now.placed,
-        mouth: sound.isPlaying() ? now.mouth : "idle",
-        isYou: false,
+        mouth: sound.isPlaying() && !isYou ? now.mouth : "idle",
+        isYou,
       });
     }
-    // Nobody of these is the actor of the take that is counted down.
-    if (session.state === "countdown" && pose !== null) {
+    const isCount = session.state === "countdown";
+    if (isCount && pose !== null && shown.every((one) => !one.isYou)) {
       shown.push(yours(session.actorId!, pose, surfaceY));
     }
     return shown;
@@ -247,10 +339,8 @@ export function createScenePlayer({
       void context.suspend().catch(() => undefined);
     },
     sync() {
-      const { scene, draft } = state().theater.document;
-      const takes = [...keptTakes(scene), ...(draft === null ? [] : [draft])];
       shelf.hold(
-        takes.map(({ takeId, actorId }) => ({
+        neededTakes().map(({ takeId, actorId }) => ({
           takeId,
           libraryId: libraryOf(actorId),
         })),
@@ -264,11 +354,18 @@ export function createScenePlayer({
     play: () => void play(),
     async ready() {
       wake();
-      const { scene } = state().theater.document;
-      const takes = keptTakes(scene);
-      await Promise.all(takes.map((take) => shelf.statusOf(take.takeId)));
+      await allRead();
     },
     runUp,
+    jointAt(pose, stand) {
+      const { actorId, headS: startS } = state().theater.session;
+      const before = goneOnFrom();
+      const older = before === undefined ? null : pathTakeOf(before);
+      if (older === null) return null;
+      const { size } = characterOf(libraryOf(actorId!));
+      const first = placeFigure(pose, size, stand)(pose);
+      return jointOf({ startS, media: { placedAt: () => first }, older });
+    },
     frame({ dt, pose }, surfaceY) {
       ears = pose ?? ears;
       sound.hasEnded();

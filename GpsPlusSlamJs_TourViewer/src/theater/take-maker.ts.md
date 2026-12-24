@@ -14,7 +14,7 @@ One take from the tap that asks for it to its last slice: the microphone, the co
   - `interrupt(reason)`, `arEnded()` - end a take or its count at once.
   - `leftS()`, `ranS()` - the count and the time of the take.
   - `finished()` - resolves when the recorder has given the last slice.
-  - Of the options `surfaceY()` is the height of the surface below a small figure, `null` where none is seen, and `floored(takeId)` hears of a take that stands on the floor for that reason. `ready()`, `runUp(headS, leadS)` and `heardS()` are those of `scene-player.ts`. `hush()` silences the others, back at the second the take is meant for.
+  - Of the options `surfaceY()` is the height of the surface below a small figure, `null` where none is seen, and `floored(takeId)` hears of a take that stands on the floor for that reason. `ready()`, `runUp(headS, leadS)` and `heardS()` are those of `scene-player.ts`. `goesOnFrom(headS)` names the take that one from there goes on from, and `jointAt(pose, stand)` how it is joined to that one: both are in the files of the take from its first second on. `hush()` silences the others, back at the second the take is meant for.
   - `cutOff(reason)` hears why a take or its count ended without the person, and `muted(takeId)` that the microphone gave silence for at least part of a take.
 - `LONGEST_TAKE_S` - 180.
 - `micWords(error)`, `diskWords(error, otherwise)` - what the person is told.

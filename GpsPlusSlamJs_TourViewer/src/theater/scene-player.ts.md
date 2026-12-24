@@ -15,6 +15,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `heardS()` - the second that is heard now, below 0 while a scene is about to begin; `null` while nothing plays. `headS()` is never below 0.
   - `ready()` - wakes the sound, and resolves when the kept takes are read, as far as they can be.
   - `runUp(headS, leadS) -> seconds | null` - lets those who play along with a take that begins at `headS` play from `leadS` before it, until something else is asked. Gives the seconds until they are heard at `headS`, of which the sound's own delay is at most 1; `null` when nobody plays along.
+  - `jointAt(pose, stand) -> Joint | null` - how a take that begins now is joined to the one it goes on from (`joint.ts`); `null` when it goes on from nothing, or that one cannot be seen.
   - `frame(frame, surfaceY)` - every frame of AR. `surfaceY` is how high the person's own figure would stand.
 - None throws. A take that cannot be read is told through `onStatus`.
 
@@ -28,9 +29,11 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - While a take is counted down the others play up to it, each voice at its figure. Before second 0 they stand at their first pose and are silent.
 - **A take begins at the second that is heard.** `runUp` counts in how long the sound needs to come out, and the recorder waits for `heardS()`. Without that every voice would lie as much too late against those it answers.
 - The voices that play along come out of the loudspeaker while the microphone listens. What of them gets into the take is up to the browser's echo cancellation or to headphones.
-- During the count the person's figure stands where it would if the take began in this frame. While the take runs it is not shown: the person is it.
+- **During the count the person's figure stands where it will play.** One that goes on from a take stands where that one is cut, as its pins put it, wherever the person is. Any other stands where it would if the take began in this frame, put to where the base of its actor puts it; not when the person stands nearer to that place than to where the figure was first recorded: there the take will stay as it is acted. A take that waits for its decision is shown by the same rule. While the take runs it is not shown: the person is it.
 - A take that waits for its decision is seen also before its start, so that there is something to look at.
-- The ways of the figures are made anew only when a take comes, goes, has been read or is pinned.
+- The takes that others go on from are held too, also out of the bin: their recordings and pins still say where the later ones stand.
+- While a take waits that goes on from another, that one is heard and seen as short as it would become, and what the new one replaces not at all.
+- The ways of the figures are made anew only after a step and when a take has been read.
 - **A pinned figure is seen and heard at the same place**: the voice comes from the head of the figure that is drawn, also when that was moved, raised or made larger, and while it speaks.
 - When the ways cannot be made, every frame says so again: a figure that stands on where it was would look like a pin that does nothing.
 - Whom a figure looks at is asked for the same second, as that one stands without looking at anybody.
@@ -45,5 +48,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice.
+- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.
