@@ -78,7 +78,11 @@ function lateNetwork(delayOf: Delay, heightOf: HeightOf) {
 }
 
 /** The page's cycle over the worker's load. */
-function openPage(delayOf: Delay, heightOf: HeightOf = sameHeight) {
+function openPage(
+  delayOf: Delay,
+  heightOf: HeightOf = sameHeight,
+  { upgradeThrowsOnce = false }: { upgradeThrowsOnce?: boolean } = {},
+) {
   const network = lateNetwork(delayOf, heightOf);
   const store = new MemoryBlobStore();
   const shared = { store, decodePng, fetchImpl: network.fetchImpl };
@@ -106,12 +110,17 @@ function openPage(delayOf: Delay, heightOf: HeightOf = sameHeight) {
   const missing: number[] = [];
   /** Where the city stands: the place asked for last. */
   let place = PLACE;
+  let upgradeThrown = false;
   const load = createTerrainCycle({
     worker: {
-      call: (kind, payload, { signal }) =>
-        kind === "terrain"
-          ? loads.load(payload, signal)
-          : loads.upgrade(payload, signal),
+      call: (kind, payload, { signal }) => {
+        if (kind === "terrain") return loads.load(payload, signal);
+        if (upgradeThrowsOnce && !upgradeThrown) {
+          upgradeThrown = true;
+          return Promise.reject(new Error("the worker threw"));
+        }
+        return loads.upgrade(payload, signal);
+      },
     },
     extentM: NEAR_M,
     spacingM: 12,
@@ -220,6 +229,37 @@ describe("height tiles that come late", () => {
       expect(page.applied.every(({ atS }) => atS <= 45)).toBe(true);
     });
   }
+
+  // Why this test matters: an upgrade can fail for a reason other than being
+  // overtaken (the worker throws). After a flat first reply that failure was
+  // the end: no further try and no notice, so the city stayed on flat ground
+  // for the whole visit with only a message about finer ground.
+  it("asks again when the upgrade after a flat first reply fails", async () => {
+    const page = openPage(
+      (_url, atMs) => (atMs < 60_000 ? Infinity : 1000),
+      sameHeight,
+      { upgradeThrowsOnce: true },
+    );
+    void page.go(PLACE);
+    await seconds(600);
+    expect(page.failures).toHaveLength(1);
+    expect(page.grounds()).toHaveLength(1);
+    expect(page.grounds()[0]?.reachM).toBe(FAR_M);
+    expect(page.held.grid?.datum).toBe(HEIGHT_M);
+  });
+
+  // Why this test matters: after a failed upgrade the tries must still end,
+  // and the user must still learn once that the flat ground is not the real one.
+  it("says once that the heights are missing when they never come after a failed upgrade", async () => {
+    const page = openPage(() => Infinity, sameHeight, {
+      upgradeThrowsOnce: true,
+    });
+    void page.go(PLACE);
+    await seconds(3600);
+    expect(page.failures).toHaveLength(1);
+    expect(page.missing).toHaveLength(1);
+    expect(page.grounds()).toEqual([]);
+  });
 
   // Why this test matters: the page stays usable while it waits. A move loads
   // the new place at once, and the old place's tries end with it: one of them
