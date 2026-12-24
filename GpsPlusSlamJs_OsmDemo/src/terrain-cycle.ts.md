@@ -44,7 +44,8 @@
     last reply's `heightsMissing`. A reply with an upgrade pending names none,
     so one without ground counts as missing the near heights (`"near"`), one
     with ground as missing a part (`"part"`): asked for again, never noticed.
-    A reply with nothing pending (drawing it threw) lacks nothing: no try.
+    A reply with nothing pending that names none (drawing it threw) lacks
+    nothing: no try.
   - A new load ends the old place's tries and starts its own. Nothing is `busy`
     during a pause.
   - A further try's reply without ground is not applied, as every `apply`
@@ -95,7 +96,7 @@ subscribe(
 
 `terrain-cycle.test.ts`, against a provider whose every call the test holds open — the newest position wins even when an older load would have resolved later (only one load is ever in flight); the middle of a three-click burst is dropped; a DEM outage reports flat with an explicit note rather than sea level; the relief and missing-sample counts reach the note; and a rejecting provider still resolves with a flat field.
 
-Plus a load and an upgrade that throw (each reported to its own callback, nothing applied) and an upgrade refused because a newer load overtook it (silent, and the old place is never loaded again).
+Plus a load and an upgrade that throw (each reported to its own callback, nothing applied) an upgrade refused because a newer load overtook it (silent, and the old place is never loaded again), and a complete upgrade whose drawing throws (reported, no further try).
 
 `late-heights.test.ts` runs the cycle over the worker's real load and height sources, with only the network, the decoder and the clock faked: every tile 5 to 44 s late, outages that end, no answer at all, an upgrade that fails after a flat first reply (the ground comes later, or never) or over real ground (asked again, no notice, also when every upgrade fails), a move during a pause, only the far land missing, and near tiles that come at different times, from one source only, or not at all.
 

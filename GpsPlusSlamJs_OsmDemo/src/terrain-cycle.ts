@@ -318,7 +318,8 @@ export function createTerrainCycle(
       // again. A reply with an upgrade pending names no missing heights, but
       // something was due: one without ground counts as missing the near ones,
       // one with ground as missing a part, which asks again without a notice.
-      // A reply with nothing pending (`apply` threw on it) lacks nothing.
+      // A reply with nothing pending that names none (`apply` threw on it)
+      // lacks nothing.
       if (lastReply === undefined) return;
       finished(load, {
         ...lastReply,

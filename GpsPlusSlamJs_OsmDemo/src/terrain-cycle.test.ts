@@ -811,13 +811,15 @@ describe("createTerrainCycle - a load that fails", () => {
 
   // Why this test matters: drawing a COMPLETE upgrade reply can throw too.
   // Counted as missing heights, the page would load the same complete heights
-  // three more times and end with a false notice that they are missing.
+  // three more times and redraw the city each time.
   it("asks for nothing more when drawing a complete upgrade fails", async () => {
     vi.useFakeTimers();
     let loads = 0;
     const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
-      if (kind === "terrainUpgrade")
-        return Promise.resolve(reply("fine", false));
+      // With ground, as the worker sends a reply that lacks nothing.
+      if (kind === "terrainUpgrade") {
+        return Promise.resolve({ ...reply("fine", false), field: {} });
+      }
       loads += 1;
       return Promise.resolve(reply("coarse", true));
     }, "fine");
