@@ -4,6 +4,10 @@
 
 ### Added
 
+- **`checkedVeilRiseDeg`** (`visualization/atmosphere/horizon-veil`, a deep
+  import): the range check of a veil's rise (0 to 90 degrees) that
+  `horizonVeilRise` makes, for an app that must refuse a bad rise before it
+  changes anything.
 - **`ArSessionCallbacks.onRenderError`** (`ar/webxr-session`): called once per
   session for the first render that throws. Such a throw no longer ends the AR
   frame loop: tracking, captures and per-frame callbacks go on, and the render
@@ -69,8 +73,9 @@
 - **A haze with `alongView` takes its colour from the light along the line of
   sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
   at the camera's height, whose thin blue air turned land seen from 10 km up
-  as blue as water. It samples two more textures. A haze without the option
-  is unchanged.
+  as blue as water. It samples two more textures, and the sky's own only
+  while `setAlongView(false)` switches it off. A haze without the option is
+  unchanged.
 - **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
   (`visualization/occluder-sink`): a hand-written handle (a test double) must
   add it.

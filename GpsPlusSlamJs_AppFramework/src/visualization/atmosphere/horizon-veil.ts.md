@@ -9,6 +9,11 @@ step, while the sky higher up keeps its own colour.
 
 ## Public API
 
+- `checkedVeilRiseDeg(riseDeg: number): number`
+  - The one range check of a veil's rise: returns it when it is in 0..90
+    degrees, both ends included, otherwise throws a `RangeError` (also when it
+    is not finite). `horizonVeilRise` runs it; an app that sets several things
+    at once calls it first, so that a bad rise changes nothing.
 - `horizonVeilRise(riseDeg: number): number`
   - The shader's `rise` parameter, `sin(riseDeg)`: the direction's y
     component at which the weight has fallen to 1/e.
@@ -49,6 +54,13 @@ mapping.
 
 ## Tests
 
-- `horizon-veil.test.ts`: the formula at fixed points, the refusals, and a
+- `horizon-veil.test.ts`: the formula at fixed points, the refusals, the
+  rise's range at its two ends and just outside them, and a
   property test (fixed seed) that the weight is bounded, monotone in the
   elevation and 1 below the horizon.
+
+## Import path
+
+`gps-plus-slam-app-framework/visualization/atmosphere/horizon-veil`, a built
+subpath of the published package (OsmDemo checks its veils with
+`checkedVeilRiseDeg`).
