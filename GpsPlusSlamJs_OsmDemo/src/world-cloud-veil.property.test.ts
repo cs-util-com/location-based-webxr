@@ -183,7 +183,8 @@ describe("the drawn veil under a closed sky, from one zoom step to the next", ()
   // end (`clearFromM`, 3.2 to 4 km). So this holds the mean over many places at
   // what was measured (0.41): on a real GPU that reads as leaving a cloud. It
   // bounds the fall's shape, not where it ends: a fall that ends at 3.2 km has a
-  // lower mean (0.38) and passes too, though its worst step is larger.
+  // lower mean (0.38) and passes too, though its worst step under a closed sky
+  // is larger (0.88 against 0.73).
   it("falls to the fall's end (clearFromM) by the measured part, in the mean over places", () => {
     const places = Array.from({ length: 100 }, (_, i): Place => [
       (i * 1373.7) % 9000,

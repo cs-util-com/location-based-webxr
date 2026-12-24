@@ -69,8 +69,10 @@ step, state }`. Throws `RangeError` on a quality the shader cannot draw.
       does both today: the editor's haze takes 1 texture, so 13 and 14);
     - one of the globe's own tiles: 9 and 10.
 
-    So a new map in the sea, the haze, the clouds' shadow or the relief must
-    share a texture with another or replace one.
+    These counts are without the scene's own textures (an environment map,
+    a light's shadow map), which take units too. So a new map in the sea, the
+    haze, the clouds' shadow or the relief must share a texture with another
+    or replace one.
 
   - The framework's water (`water-surface-material.ts`, `water-polish.ts`)
     is not reused: it is a local plane of travelling waves on three's

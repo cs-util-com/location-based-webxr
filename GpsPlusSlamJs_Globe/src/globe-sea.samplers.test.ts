@@ -133,7 +133,7 @@ describe("the texture units of the programs with the sea", () => {
   // Why this test matters: a program with one texture more links on every
   // desktop and leaves the ground undrawn on a phone with 16 units. The next
   // map must take a unit from another, or share its texture.
-  it("fit the 16 units of a phone, whatever a page switches on", async () => {
+  it("fit the 16 units of a phone, without the scene's own textures", async () => {
     for (const imagery of BOTH) {
       for (const alongView of BOTH) {
         const page = { imagery, alongView };
