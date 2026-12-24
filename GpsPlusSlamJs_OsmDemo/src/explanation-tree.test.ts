@@ -29,6 +29,7 @@ const TABLE = parseRuleTable(
     "leisure_park,leisure,park,4",
     "landuse_meadow,landuse,meadow,2",
     "amenity_bench,amenity,bench,6",
+    "lanes_2,lanes,2,0.5",
     "landuse_cemetery,landuse,cemetery,0",
   ].join("\n"),
   { source: "test", fetchedAt: 0 },
@@ -122,6 +123,13 @@ describe("explanationTree — ordering and labelling", () => {
     const tree = treeFor([node(1, { name: "Melaten", wheelchair: "yes" })]);
     const states = tree.features[0]?.tags.map((t) => t.state);
     expect(states).toEqual(["ignored", "no-rule"]);
+  });
+
+  it("calls a tag scored when the table has a rule for it, on whatever list it is", () => {
+    // `lanes` is on the list of tags no rule is expected for. Its factor went
+    // into the score all the same, and the panel said "ignored" beside it.
+    const [tag] = treeFor([node(1, { lanes: "2" })]).features[0]!.tags;
+    expect(tag).toMatchObject({ state: "scored", factorLabel: "0.5" });
   });
 
   it("links each feature to its OSM browse page", () => {

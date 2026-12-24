@@ -22,6 +22,16 @@
   it or to the ground, and `solidBuildingFootprints` treats it the same way.
   Bridges, roofs, balconies and other gaps the map means stay open. A roof part
   between two houses without a height does not hold up the top it lies on.
+- **An edit of the rule sheet shows on the next load** (`rules`):
+  `loadRuleTable` used a stored table for 100 minutes without asking the sheet,
+  and refused a table in which a third of the rules or a category had changed,
+  then on every later load again. Every load now asks the sheet, and a valid
+  table is always used. A vanished category, a large change and rows left out
+  are named in a warning. **Breaking:** `checkDrift`, `DEFAULT_TTL_MS`,
+  `DEFAULT_MAX_RULE_DRIFT` and the options `ttlMs` and `maxRuleDrift` are gone.
+- **A category may have a name of any length** (`rules`): over 20 characters it
+  was no category, over 40 the whole table was refused. A page that is not the
+  sheet is now told by its missing `id` column.
 - **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
   dropped as "no rule" and now reads as 0.7. In the bundled table this gives
   `landuse=quarry` its factor 0.7, so scores on quarries go down.

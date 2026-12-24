@@ -225,12 +225,48 @@ describe("rows the parser refuses are COUNTED, not dropped", () => {
     expect(table.skipped.some((s) => s.reason.includes("fields"))).toBe(true);
   });
 
-  it("rejects an absurdly long column name rather than accepting it", () => {
-    // Ported from OsmRules.EnsureFieldNamesValid. A 40+ char column name means
-    // the CSV is not the sheet we think it is — most likely an HTML error page
-    // that happened to contain commas.
-    const bad = `id,${"x".repeat(41)},walkable\na,1,2`;
-    expect(() => parseRuleTable(bad, META)).toThrow(/40/);
+  it("tells a row that only documents a tag from one that was lost", () => {
+    // Hundreds of rows document a tag without a score. Mixed with a lost rule
+    // they would hide it.
+    const table = parseRuleTable(
+      [
+        "id,Key,Value,walkable",
+        "k_a,k,a,5",
+        "k_doc,k,doc,",
+        ",,,",
+        ",k,lost,3",
+        "k_b,k",
+      ].join("\n"),
+      META,
+    );
+    expect(table.skipped.map(({ id, ordinary }) => [id, ordinary])).toEqual([
+      ["line 6", undefined],
+      ["k_doc", true],
+      ["(empty)", true],
+      ["line 5", undefined],
+    ]);
+  });
+
+  it("names both rows of a duplicate id, of which the last counts", () => {
+    const table = parseRuleTable(
+      ["id,Key,Value,walkable", "k_a,k,a,5", "k_b,k,b,2", "k_a,k,a,7"].join(
+        "\n",
+      ),
+      META,
+    );
+    expect(table.rules["k_a"]).toEqual({ walkable: 7 });
+    expect(table.skipped).toEqual([
+      { id: "k_a", reason: expect.stringMatching(/rows 2 and 4/) as string },
+    ]);
+  });
+
+  it("does not call a scored row and its documentation a duplicate", () => {
+    const table = parseRuleTable(
+      ["id,Key,Value,walkable", "k_a,k,a,5", "k_a,k,a,"].join("\n"),
+      META,
+    );
+    expect(table.rules["k_a"]).toEqual({ walkable: 5 });
+    expect(table.skipped.every((s) => s.ordinary === true)).toBe(true);
   });
 });
 
@@ -307,37 +343,49 @@ describe("ruleTableKeys — what the Overpass filter should cover", () => {
   });
 });
 
-describe("an over-long column name is recorded, not silently dropped", () => {
-  /**
-   * WHY THIS MATTERS. The 40-char field-name check throws loudly; the 20-char
-   * category check used to `continue` with nothing recorded anywhere. A sheet
-   * edit adding a legitimately numeric column with a 21–40 char name would be
-   * treated as "not a category", and every cell would then score the identity
-   * for it — indistinguishable from unmapped ground, which is the failure mode
-   * this module makes visible everywhere else (see the `Count` blacklist and
-   * the "absent is not zero" rule).
-   */
-  it("names the column and the reason in `skipped`", () => {
-    const longName = "a".repeat(25);
+describe("columns", () => {
+  // Changed on purpose: a column name over 40 characters used to refuse the
+  // whole table, and one over 20 was no category. The sheet decides what a
+  // category is, so the length no longer matters. What the 40 kept out, a page
+  // that is not the sheet, is now told by its missing `id` column.
+  it.each([21, 25, 41])("takes a category name of %d characters", (length) => {
+    const name = "a".repeat(length);
     const table = parseRuleTable(
-      [`id,Key,Value,walkable,${longName}`, `k_a,k,a,5,9`].join("\n"),
-      { source: "test", fetchedAt: 0 },
+      [`id,Key,Value,walkable,${name}`, "k_a,k,a,5,9"].join("\n"),
+      META,
     );
-
-    expect(table.categories).toEqual(["walkable"]);
-    expect(
-      table.skipped.some(
-        (s) => s.id.includes(longName) && /20-char/.test(s.reason),
-      ),
-    ).toBe(true);
+    expect(table.categories).toEqual(["walkable", name]);
+    expect(ruleValue(table, "k_a", name)).toBe(9);
   });
 
-  it("still accepts a name exactly at the limit", () => {
-    const atLimit = "b".repeat(20);
+  it("refuses a table without an id column, as a login page has none", () => {
+    expect(() =>
+      parseRuleTable("<html lang=en>,<body>\nvar a = 1,2\n", META),
+    ).toThrow(/no id column/);
+  });
+
+  it("names a column that stands twice, of which the last counts", () => {
     const table = parseRuleTable(
-      [`id,Key,Value,${atLimit}`, `k_a,k,a,5`].join("\n"),
-      { source: "test", fetchedAt: 0 },
+      "id,Key,Value,walkable,walkable\nk_a,k,a,5,6\n",
+      META,
     );
-    expect(table.categories).toEqual([atLimit]);
+    expect(table.categories).toEqual(["walkable"]);
+    expect(table.rules["k_a"]).toEqual({ walkable: 6 });
+    expect(table.skipped).toEqual([
+      {
+        id: 'column "walkable"',
+        reason: expect.stringMatching(/twice/) as string,
+      },
+    ]);
+  });
+
+  it("names a column of text without any number, which is no category", () => {
+    // A new category whose only cells are typos looks like this.
+    const table = parseRuleTable(
+      "id,Key,Value,walkable,swimmable\nk_a,k,a,5,O.5\n",
+      META,
+    );
+    expect(table.categories).toEqual(["walkable"]);
+    expect(table.skipped.map((s) => s.id)).toEqual(['column "swimmable"']);
   });
 });

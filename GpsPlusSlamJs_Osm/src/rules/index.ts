@@ -24,10 +24,7 @@ export type {
 export {
   loadRuleTable,
   snapshotRuleTable,
-  checkDrift,
   RULE_TABLE_CSV_URL,
-  DEFAULT_TTL_MS,
-  DEFAULT_MAX_RULE_DRIFT,
 } from "./rule-table-loader.js";
 
 export {

@@ -21,6 +21,9 @@ import {
 } from "./rpc-client.js";
 import { failedBuildOf, type WorkerEnvelope } from "./protocol.js";
 
+/** Any valid payload: the client passes it on unread. */
+const INIT = { startAt: { lat: 0, lng: 0 } };
+
 /** A transport that records what was posted and lets a test reply by hand. */
 function fakeTransport() {
   const posted: WorkerEnvelope[] = [];
@@ -77,7 +80,7 @@ describe("createRpcClient", () => {
     const fake = fakeTransport();
     const client = createRpcClient(fake.transport);
 
-    const first = client.call("init", {});
+    const first = client.call("init", INIT);
     const second = client.call("explain", {
       cell: "abc",
       category: "walkable",
@@ -219,7 +222,7 @@ describe("createRpcClient", () => {
     // shape throws inside an event listener, where nothing catches it.
     const fake = fakeTransport();
     const client = createRpcClient(fake.transport);
-    const promise = client.call("init", {});
+    const promise = client.call("init", INIT);
 
     expect(() => {
       fake.reply(undefined);
@@ -262,7 +265,7 @@ describe("createRpcClient", () => {
     const client = createRpcClient(fake.transport);
 
     await expect(
-      client.call("init", {}, { signal: AbortSignal.abort() }),
+      client.call("init", INIT, { signal: AbortSignal.abort() }),
     ).rejects.toBeInstanceOf(RpcAbortError);
     expect(fake.posted).toHaveLength(0);
   });
@@ -276,7 +279,7 @@ describe("createRpcClient", () => {
     const controller = new AbortController();
     const remove = vi.spyOn(controller.signal, "removeEventListener");
 
-    const promise = client.call("init", {}, { signal: controller.signal });
+    const promise = client.call("init", INIT, { signal: controller.signal });
     fake.reply({ id: fake.posted[0]?.id, ok: true, value: "done" });
     await promise;
 
@@ -294,13 +297,13 @@ describe("createRpcClient", () => {
     // that never settles there keeps whatever awaited it alive with it.
     const fake = fakeTransport();
     const client = createRpcClient(fake.transport);
-    const promise = client.call("init", {});
+    const promise = client.call("init", INIT);
 
     client.dispose();
 
     await expect(promise).rejects.toThrow("disposed");
     expect(fake.terminated).toBe(true);
-    await expect(client.call("init", {})).rejects.toThrow("disposed");
+    await expect(client.call("init", INIT)).rejects.toThrow("disposed");
   });
 });
 
@@ -320,7 +323,7 @@ describe("createRpcClient — a fatal worker failure", () => {
     const fake = fakeTransport();
     const client = createRpcClient(fake.transport);
 
-    const init = client.call("init", {});
+    const init = client.call("init", INIT);
     const update = client.call("update", {
       position: { lat: 50.94, lng: 6.96 },
       category: "walkable",
@@ -339,7 +342,7 @@ describe("createRpcClient — a fatal worker failure", () => {
     // the `error` event's own diagnostics at worst.
     const fake = fakeTransport();
     const client = createRpcClient(fake.transport);
-    const pending = client.call("init", {});
+    const pending = client.call("init", INIT);
 
     client.fail("boom");
 
@@ -364,7 +367,7 @@ describe("createRpcClient — a fatal worker failure", () => {
     const client = createRpcClient(fake.transport);
     client.fail("gone");
 
-    const later = client.call("init", {});
+    const later = client.call("init", INIT);
 
     await expect(later).rejects.toThrow("gone");
     // And nothing was handed to a worker that will never answer it.
