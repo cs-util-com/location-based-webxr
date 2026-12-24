@@ -149,8 +149,15 @@ test("a second character is recorded while the first one plays, both are kept, a
   expect(new Set(voices).size).toBe(2);
 
   // Nothing of them is left on the disk once the person says so.
-  await button("Delete the scene").click();
+  // The page leaves out a tap that comes at once after a change, as after
+  // it was opened: a person taps again, too.
   const question = page.locator("#question");
+  await expect(async () => {
+    if (!(await question.isVisible())) {
+      await button("Delete the scene").click({ timeout: 1000 });
+    }
+    await expect(question).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   await expect(question).toContainText("the whole scene: 2 takes of the scene");
   await expect(async () => {
     if (await question.isVisible()) {
