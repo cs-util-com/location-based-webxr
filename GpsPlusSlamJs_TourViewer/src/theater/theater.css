@@ -1,0 +1,508 @@
+/* The theater page. In AR everything sits at the bottom edge, in the thumb's
+   reach: the dock with one filled button, and below it the strip. */
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  /* A pull at the top would load the page anew. */
+  overscroll-behavior: none;
+  background: #25222b;
+  color: #f5f0e6;
+  font:
+    15px/1.35 system-ui,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+button,
+summary {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #eeb63c;
+  outline-offset: 2px;
+}
+
+/* ---- before and after AR ---- */
+
+#start-page {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: max(10dvh, env(safe-area-inset-top)) 20px 40px;
+  font-size: 1.05rem;
+}
+#start-page h1 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+  line-height: 1.15;
+}
+.wide {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 14%);
+}
+.wide.main {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  margin-top: 28px;
+  border-radius: 30px;
+  background: #f5f0e6;
+  color: #25222b;
+  font-weight: 650;
+  font-size: 1.15rem;
+}
+.wide:disabled {
+  opacity: 0.55;
+}
+.wide[aria-busy="true"] {
+  opacity: 0.85;
+}
+#status {
+  min-height: 1.35em;
+  margin: 14px 0;
+}
+#status.bad,
+#trouble {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #8c2733;
+}
+#trouble p {
+  margin: 0 0 10px;
+}
+#start-page ul {
+  margin: 20px 0;
+  padding-left: 1.2em;
+}
+#start-page li {
+  margin-bottom: 8px;
+}
+#start-page summary {
+  min-height: 44px;
+  line-height: 44px;
+}
+#start-page details span {
+  display: block;
+  margin-top: 6px;
+  opacity: 0.8;
+  font-size: 0.95rem;
+}
+
+/* ---- in AR ---- */
+
+#ar-overlay {
+  position: fixed;
+  inset: 0;
+}
+/* AR puts its canvas here, as large as the window. The camera picture is
+   drawn elsewhere: the canvas must only take no room and no finger. */
+#ar-overlay > canvas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.deck {
+  position: fixed;
+  inset: auto 0 0;
+  padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.dock {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 0 8px 12px;
+}
+.dock p,
+.held-back {
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: rgb(37 34 43 / 78%);
+  text-align: center;
+  text-wrap: balance;
+  white-space: pre-line;
+}
+.dock p:empty {
+  display: none;
+}
+.dock p.bad,
+.held-back {
+  background: #8c2733;
+}
+.held-back {
+  position: fixed;
+  inset: calc(56px + env(safe-area-inset-top)) 16px auto;
+  white-space: normal;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.acts:empty {
+  display: none;
+}
+.acts button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(37 34 43 / 72%);
+  pointer-events: auto;
+}
+.acts .main {
+  min-height: 56px;
+  padding: 0 26px;
+  border-radius: 28px;
+  background: #f5f0e6;
+  color: #25222b;
+  font-weight: 650;
+  font-size: 1.05rem;
+}
+.acts .record {
+  background: #c62f3c;
+  color: #fff;
+}
+.acts .record::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+.acts button:disabled {
+  opacity: 0.85;
+}
+[aria-busy="true"] {
+  cursor: progress;
+}
+[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin: 0 10px -2px 0;
+  border: 2.5px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.count {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 0 24px;
+  font-size: 1.1rem;
+  text-align: center;
+  text-shadow: 0 2px 12px #000;
+  pointer-events: none;
+}
+.count b {
+  font-size: 7.5rem;
+  line-height: 1;
+}
+
+.strip {
+  --lane: 15px;
+  --names: 58px;
+
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  border-radius: 14px;
+  background: rgb(37 34 43 / 82%);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.strip > button {
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 1.05rem;
+}
+.lanes {
+  position: relative;
+  min-height: 44px;
+  padding: 14px 0 5px;
+  display: grid;
+  align-content: center;
+}
+.lane {
+  display: grid;
+  grid-template-columns: var(--names) 1fr;
+  height: var(--lane);
+}
+.lane > button {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.72rem;
+  line-height: 1;
+  text-align: left;
+  opacity: 0.75;
+}
+.lane.now > button {
+  opacity: 1;
+  font-weight: 700;
+}
+.track {
+  position: relative;
+  margin: 1.5px 0;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 9%);
+}
+.block {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--colour);
+  font-size: 0.75rem;
+}
+.block.draft {
+  outline: 2px dashed #fff;
+  outline-offset: -2px;
+}
+.block.fades {
+  opacity: 0.35;
+}
+.block.picked {
+  outline: 3px solid #fff;
+}
+/* Its files are gone. */
+.block.missing {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--colour) 0 4px,
+    #25222b 4px 8px
+  );
+}
+.over {
+  position: absolute;
+  inset: 0 0 0 var(--names);
+  pointer-events: none;
+}
+.head {
+  position: absolute;
+  top: 0;
+  bottom: 3px;
+  width: 2px;
+  margin-left: -1px;
+  background: #eeb63c;
+}
+.head b {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #eeb63c;
+  color: #25222b;
+  font:
+    700 0.68rem/13px system-ui,
+    sans-serif;
+  translate: -50%;
+}
+.thin .lane button,
+.still .lane button,
+.still {
+  pointer-events: none;
+}
+.open {
+  --lane: 44px;
+  --names: 96px;
+}
+.open .lane > button {
+  font-size: 0.9rem;
+  opacity: 1;
+}
+.open .lane > button::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--colour);
+}
+.open .lane.unused > button::before {
+  content: "+";
+  width: auto;
+  height: auto;
+  background: none;
+  font-weight: 700;
+  color: #eeb63c;
+}
+.open .track {
+  margin: 4px 0;
+  border-radius: 8px;
+}
+.open .block {
+  border-radius: 8px;
+}
+.open .block::after {
+  content: "";
+  position: absolute;
+  inset: -4px 50%;
+  min-width: 44px;
+  translate: -50%;
+}
+/* During a take: a few coloured lines at the very edge. */
+.line {
+  --lane: 5px;
+  --names: 0px;
+
+  grid-template-columns: 1fr;
+  background: none;
+  pointer-events: none;
+}
+.line > button,
+.line .lane > button,
+.line .head b {
+  display: none;
+}
+.line .lanes {
+  min-height: 0;
+  padding: 0;
+}
+.line .lane {
+  grid-template-columns: 1fr;
+}
+.line .track {
+  margin: 1px 0;
+}
+.lane.now .track {
+  background: rgb(255 255 255 / 20%);
+}
+.line .head {
+  bottom: 0;
+}
+
+.zone {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 5;
+  height: 38dvh;
+  padding: 0 0 34px;
+  border: 0;
+  background: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 6px;
+  text-shadow: 0 1px 4px #000;
+}
+.ring {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: conic-gradient(
+    #fff calc(var(--held, 0) * 1turn),
+    rgb(255 255 255 / 30%) 0
+  );
+  mask: radial-gradient(#000 0 17px, #0000 18px 30px, #000 31px);
+}
+.ring::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: #ff5c69;
+}
+.counting .ring {
+  display: none;
+}
+.rec {
+  position: fixed;
+  inset: calc(12px + env(safe-area-inset-top)) auto auto 50%;
+  translate: -50%;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: #c62f3c;
+  color: #fff;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rec::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #fff;
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.25;
+  }
+}
+#ar-overlay[data-flow="recording"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  border: 4px solid #e0404e;
+  pointer-events: none;
+}
+/* Held sideways there is little height: words beside the buttons. */
+@media (height <= 480px) {
+  .dock {
+    grid-auto-flow: column;
+    justify-content: center;
+    align-items: center;
+    padding-bottom: 8px;
+  }
+  .open {
+    --lane: 40px;
+  }
+  .acts .main {
+    min-height: 48px;
+  }
+  .count b {
+    font-size: 5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec::before {
+    animation: none;
+  }
+}

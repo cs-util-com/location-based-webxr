@@ -21,6 +21,9 @@ import type { StoredTake, TakeStart } from "../theater/take-files";
 import { createTheaterLog, type TheaterLog } from "../theater/theater-log";
 
 export interface TheaterPage {
+  /** What the page itself has of the device. */
+  readonly files: SceneFiles;
+  readonly locks: Pick<LockManager, "request">;
   readonly store: TheaterStore;
   readonly log: TheaterLog;
   /** Every change so far: `create|write|remove <path>`. */
@@ -44,6 +47,10 @@ export interface TheaterPage {
   release(): void;
   die(): void;
 }
+
+/** What a browser throws; the exception of jsdom is no `Error` here. */
+const failure = (message: string, name: string): Error =>
+  Object.assign(new Error(message), { name });
 
 /** The time every page's clock shows, unless it is told another. */
 const NOW_MS = Date.UTC(2026, 0, 2, 3, 4);
@@ -71,7 +78,7 @@ export function theaterBed() {
         alive();
       }
       if (self.failOf?.test(text)) {
-        throw new DOMException("the disk is full", "QuotaExceededError");
+        throw failure("the disk is full", "QuotaExceededError");
       }
     }
     const files: SceneFiles = {
@@ -82,7 +89,7 @@ export function theaterBed() {
       async read(path) {
         alive();
         if (self.unreadable?.test(path)) {
-          throw new DOMException("bad sector", "NotReadableError");
+          throw failure("bad sector", "NotReadableError");
         }
         return disk.read(path);
       },
@@ -125,13 +132,16 @@ export function theaterBed() {
     const log = createTheaterLog(new Date(NOW_MS), () => 0);
     const troubles: (string | null)[] = [];
     const keeps: boolean[] = [];
+    const locks = { request } as unknown as LockManager;
     const self: TheaterPage = {
+      files,
+      locks,
       log,
       troubles,
       keeps,
       store: createTheaterStore({
         files,
-        locks: { request } as unknown as LockManager,
+        locks,
         log,
         persist: () => {
           self.asked += 1;

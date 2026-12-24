@@ -1,0 +1,504 @@
+/**
+ * What the theatre page says and offers in each state: one main thing to do,
+ * and beside it only what belongs to the moment.
+ *
+ * Sidecar: `page-view.ts.md`.
+ */
+
+import {
+  keptTakes,
+  lastDropped,
+  takesReplacedBy,
+  type NewTake,
+  type TheaterScene,
+} from "../theater-document";
+import { characterOf, isOffered } from "./characters";
+import type { PageRootState, TakeStatus } from "./page-slice";
+import { LONGEST_TAKE_S } from "./take-maker";
+import type { FlowState } from "./theater-session-slice";
+import { clock, endOf } from "./timeline";
+import type { StripModel } from "./timeline-strip";
+
+/** What a tap on a button of the dock asks for. */
+export type ActId =
+  | "place"
+  | "move stage"
+  | "record"
+  | "bring back"
+  | "watch"
+  | "discard"
+  | "keep"
+  | "retake"
+  | "next"
+  | "retake picked"
+  | "export"
+  | "open and export"
+  | "done";
+
+export interface Act {
+  readonly id: ActId;
+  readonly label: string;
+  readonly look: "" | "main" | "main record";
+  readonly isBusy: boolean;
+  readonly isDisabled: boolean;
+}
+
+interface DockView {
+  readonly text: string;
+  /** It says that something went wrong. */
+  readonly isBad: boolean;
+  readonly acts: readonly Act[];
+}
+
+const act = (id: ActId, label: string, more: Partial<Act> = {}): Act => ({
+  id,
+  label,
+  look: "",
+  isBusy: false,
+  isDisabled: false,
+  ...more,
+});
+const main = (id: ActId, label: string, more: Partial<Act> = {}): Act =>
+  act(id, label, { look: "main", ...more });
+const busy = (id: ActId, label: string): Act =>
+  main(id, label, { isBusy: true, isDisabled: true });
+
+const nameOf = ({ actors }: TheaterScene, actorId: string | null): string =>
+  actors.find((actor) => actor.actorId === actorId)?.name ?? "";
+
+/** `null` where nothing is known, as for a take nobody looked at yet. */
+export const statusOf = (
+  { page }: PageRootState,
+  takeId: string | undefined,
+): TakeStatus | null => page.takes[takeId ?? ""] ?? null;
+
+/** Every take that still waits for a decision. */
+export const undecided = ({ theater, page }: PageRootState): number =>
+  page.waiting.length + (theater.document.draft === null ? 0 : 1);
+
+const spanOf = (take: NewTake): string =>
+  `${clock(take.startS)} to ${clock(endOf(take))}`;
+
+/** Offers the take that was dropped last, unless it holds no voice. */
+function bringBack(s: PageRootState): Act[] {
+  const { scene, draft } = s.theater.document;
+  const last = lastDropped(scene);
+  if (last === undefined || statusOf(s, last.takeId) === "voiceless") return [];
+  return [
+    act(
+      "bring back",
+      draft === null
+        ? `Bring back the ${nameOf(scene, last.actorId)}'s take`
+        : "Bring back the dropped take",
+    ),
+  ];
+}
+
+/** Why a take cannot be kept that has no sound. */
+export const VOICELESS =
+  "The microphone gave no sound, so this take cannot be kept.";
+
+type View = { readonly text: string; readonly acts: readonly Act[] };
+
+function readyView(s: PageRootState, headS: number): View {
+  const { document, session } = s.theater;
+  const { actorId, againId } = session;
+  const next = { actorId: actorId ?? "", startS: headS, lengthS: 0.1, againId };
+  const isAgain = takesReplacedBy(document.scene, next).length > 0;
+  const name = nameOf(document.scene, actorId);
+  return {
+    text: `From ${clock(headS)}.${isAgain ? " The old take stays until you keep the new one." : ""}`,
+    acts: [
+      s.page.busy === "microphone"
+        ? busy("record", "Opening the microphone")
+        : main("record", `Record the ${name}`, { look: "main record" }),
+      ...(s.page.busy === null ? bringBack(s) : []),
+    ],
+  };
+}
+
+function reviewView(s: PageRootState): View {
+  const { scene, draft } = s.theater.document;
+  const name = nameOf(scene, draft!.actorId);
+  const status = statusOf(s, draft!.takeId);
+  const again = act("retake", "Retake");
+  if (status === "voiceless" || status === "missing") {
+    return {
+      text:
+        status === "voiceless"
+          ? VOICELESS
+          : `The files of the ${name}'s take cannot be read.`,
+      acts: [{ ...again, look: "main" }],
+    };
+  }
+  const gone = takesReplacedBy(scene, draft!).length;
+  const parts = [
+    `The ${name}'s take, ${clock(draft!.lengthS)}. Not kept yet.`,
+    status === "mute" ? "Its voice cannot be played here." : "",
+    gone === 0
+      ? ""
+      : `It replaces ${gone === 1 ? "the old one" : `${gone} old ones`}.`,
+    "Step back to see it.",
+  ];
+  return {
+    text: parts.filter(Boolean).join(" "),
+    acts: [main("keep", "Keep"), again, ...bringBack(s)],
+  };
+}
+
+function recoveringView(s: PageRootState): View {
+  const { scene, draft } = s.theater.document;
+  const name = nameOf(scene, draft!.actorId);
+  const length = clock(draft!.lengthS);
+  const { reason } = s.page;
+  return {
+    // One that was cut off just now says why; any other is from before.
+    text:
+      reason === null
+        ? `The ${name}'s take of ${length} was never decided.`
+        : `${reason} The ${name}'s take is safe up to there: ${length}.`,
+    acts: [
+      main("watch", "Watch it"),
+      act("discard", "Discard"),
+      ...bringBack(s),
+    ],
+  };
+}
+
+function takesView(s: PageRootState): View {
+  const { scene } = s.theater.document;
+  const takes = keptTakes(scene);
+  const { pickedId } = s.theater.session;
+  const picked = takes.find((take) => take.takeId === pickedId);
+  if (picked !== undefined) {
+    const isGone = statusOf(s, picked.takeId) === "missing";
+    const name = `The ${nameOf(scene, picked.actorId)}'s take, ${spanOf(picked)}`;
+    return {
+      text: isGone
+        ? `${name}: its files cannot be read on this phone. Record it again.`
+        : name,
+      acts: [main("retake picked", "Retake")],
+    };
+  }
+  return takes.length === 0
+    ? { text: "No takes. Tap a name to play it.", acts: [] }
+    : {
+        text: "Tap a take to change it, or a name to play it.",
+        acts: [main("export", "Export the scene")],
+      };
+}
+
+const EMPTY: View = { text: "", acts: [] };
+
+const VIEWS: Readonly<
+  Record<FlowState, (s: PageRootState, headS: number) => View>
+> = {
+  "not-in-ar": () => EMPTY,
+  placing: ({ page }) => ({
+    text: page.hasSurface
+      ? "The ring is your stage. All takes share it."
+      : "Point the phone at the floor and move it a little.",
+    acts: [
+      main("place", "Put the stage here", { isDisabled: !page.hasSurface }),
+    ],
+  }),
+  choosing: ({ theater: { document, session } }) =>
+    keptTakes(document.scene).length > 0
+      ? { text: "Who do you play next? Tap a name.", acts: [] }
+      : {
+          text: "Who do you play first? Tap a name.",
+          acts:
+            session.actorId === null
+              ? [act("move stage", "Move the stage")]
+              : [],
+        },
+  ready: readyView,
+  retake: readyView,
+  countdown: () => EMPTY,
+  recording: () => EMPTY,
+  recovering: recoveringView,
+  reviewing: reviewView,
+  saving: () => ({ text: "", acts: [busy("keep", "Saving the take")] }),
+  kept: (s) => {
+    const { document, session } = s.theater;
+    const saved = `The ${nameOf(document.scene, session.actorId)}'s take is saved.`;
+    const another = main("next", "Another take");
+    return s.page.mayBeCleared
+      ? {
+          text: `${saved} This browser may clear recordings when the phone runs out of room. Export the scene to have a copy.`,
+          acts: [another, act("open and export", "Export the scene")],
+        }
+      : { text: saved, acts: [another] };
+  },
+  takes: takesView,
+  exporting: () => ({ text: "", acts: [busy("export", "Writing the file")] }),
+  exported: ({ page }) => ({
+    text: `Your scene is saved.\n${page.fileName ?? ""}`,
+    acts: [main("done", "Done")],
+  }),
+};
+
+/** The dock at the bottom of the screen in AR, with the play head at `headS`
+ *  of the scene. */
+export function dockView(s: PageRootState, headS: number): DockView {
+  const { state } = s.theater.session;
+  const { text, acts } = VIEWS[state](s, headS);
+  const { reason } = s.page;
+  // A take that was cut off says why within its own words.
+  const isBad = reason !== null && state !== "recovering";
+  return { text: isBad ? reason : text, isBad, acts };
+}
+
+const OPEN: readonly FlowState[] = ["choosing", "takes"];
+const TAKING: readonly FlowState[] = ["countdown", "recording"];
+const STILL: readonly FlowState[] = [
+  "saving",
+  "exporting",
+  "exported",
+  "recovering",
+];
+const CAN_OPEN: readonly FlowState[] = ["ready", "retake", "kept"];
+
+/** The takes that are seen and heard, the one that waits at the end: it
+ *  plays with the scene it would be kept in. */
+export function playedTakes(s: PageRootState): readonly NewTake[] {
+  const { scene, draft } = s.theater.document;
+  const gone = new Set(fading(s).map((take) => take.takeId));
+  const kept = keptTakes(scene).filter((take) => !gone.has(take.takeId));
+  return draft === null ? kept : [...kept, draft];
+}
+
+/** The takes that the one being made would replace. */
+function fading({ theater }: PageRootState): readonly { takeId: string }[] {
+  const { scene, draft } = theater.document;
+  const { state, actorId, againId, headS } = theater.session;
+  if (draft !== null) return takesReplacedBy(scene, draft);
+  if (TAKING.includes(state)) {
+    const live = { actorId: actorId ?? "", startS: headS, lengthS: Infinity };
+    return takesReplacedBy(scene, { ...live, againId });
+  }
+  return keptTakes(scene).filter((take) => take.takeId === againId);
+}
+
+/** The strip at the bottom edge. */
+export function stripModel(s: PageRootState): StripModel {
+  const { scene, draft } = s.theater.document;
+  const { state, actorId, pickedId, headS } = s.theater.session;
+  const isMissing = (take: NewTake): boolean =>
+    statusOf(s, take.takeId) === "missing";
+  const fades = new Set(fading(s).map((take) => take.takeId));
+  const kept = keptTakes(scene);
+  const blocks: StripModel["blocks"][number][] = kept.map((take) => ({
+    take,
+    look:
+      take.takeId === pickedId
+        ? "picked"
+        : fades.has(take.takeId)
+          ? "fades"
+          : "",
+    isMissing: isMissing(take),
+  }));
+  if (draft !== null) {
+    blocks.push({ take: draft, look: "draft", isMissing: isMissing(draft) });
+  }
+  const isOpen = OPEN.includes(state);
+  const isBusy = s.page.busy !== null;
+  const lanes = scene.actors.flatMap((actor) => {
+    const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
+    const isNow = actor.actorId === actorId;
+    const isShown = isUsed || isNow || (isOpen && isOffered(actor.libraryId));
+    const { colour } = characterOf(actor.libraryId);
+    const { name } = actor;
+    return isShown
+      ? [{ actorId: actor.actorId, name, colour, isUsed, isNow }]
+      : [];
+  });
+  return {
+    look: isBusy ? "still" : lookOf(state),
+    lanes,
+    blocks,
+    live:
+      state === "recording" ? { actorId: actorId ?? "", startS: headS } : null,
+    // Nothing to close before somebody is chosen; a take that waits for its
+    // decision comes first.
+    canOpen: isOpen ? actorId !== null : !isBusy && CAN_OPEN.includes(state),
+  };
+}
+
+function lookOf(state: FlowState): StripModel["look"] {
+  if (TAKING.includes(state)) return "line";
+  if (OPEN.includes(state)) return "open";
+  return STILL.includes(state) ? "still" : "thin";
+}
+
+// ---- while a take is made ----
+
+/** The end of a take is counted down from here, seconds. */
+const ENDING_S = 5;
+/** A take begins at the first place the phone knows after the count. Longer
+ *  than this without one is said. */
+const LOST_AFTER_S = 1;
+
+interface TakingView {
+  readonly count: { readonly big: string; readonly words: string } | null;
+  readonly running: { readonly name: string; readonly time: string } | null;
+  /** What a thumb on the lower part of the screen does. */
+  readonly thumb: string | null;
+}
+
+/** Over the picture of the camera: `leftS` until the take begins, below 0
+ *  while it waits for the phone, and `ranS` that it has run. */
+export function takingView(
+  { theater: { document, session } }: PageRootState,
+  leftS: number | null,
+  ranS: number,
+): TakingView {
+  const name = nameOf(document.scene, session.actorId);
+  if (session.state === "countdown") {
+    const isLost = leftS !== null && leftS < -LOST_AFTER_S;
+    return {
+      count: isLost
+        ? {
+            big: "",
+            words: "Move the phone a little, so that it finds its place.",
+          }
+        : {
+            big: String(Math.max(0, Math.ceil(leftS ?? 0))),
+            words: `You are the ${name}. The ${name} will stand where you are.`,
+          },
+      running: null,
+      thumb: "Tap to cancel",
+    };
+  }
+  if (session.state !== "recording") {
+    return { count: null, running: null, thumb: null };
+  }
+  const endsIn = LONGEST_TAKE_S - ranS;
+  const ending = endsIn <= ENDING_S ? `, ends in ${Math.ceil(endsIn)}` : "";
+  return {
+    count: null,
+    running: { name, time: `${clock(ranS)}${ending}` },
+    thumb: "Hold to end",
+  };
+}
+
+// ---- outside of AR ----
+
+export interface StartButton {
+  readonly label: string;
+  readonly isBusy: boolean;
+  readonly isDisabled: boolean;
+}
+
+interface StartView {
+  readonly text: string;
+  readonly isBad: boolean;
+  /** `retry`: opens the scene again; `start`: AR. */
+  readonly does: "start" | "retry";
+  readonly start: StartButton;
+  readonly zip: StartButton;
+  /** What the zip would hold that nobody has decided about. */
+  readonly zipNote: string;
+  readonly log: StartButton;
+  readonly newScene: StartButton;
+  /** What is not on the disk, and the way to write it. */
+  readonly trouble: {
+    readonly text: string;
+    readonly again: StartButton;
+  } | null;
+}
+
+const count = (n: number, one: string, many: string): string =>
+  n === 1 ? `1 ${one}` : `${n} ${many}`;
+
+function startText(s: PageRootState): string {
+  const { scene } = s.page;
+  if (scene.is === "opening") return "Opening your scene.";
+  if (scene.is === "busy") {
+    return "This scene is open in another tab. Close it there and try again.";
+  }
+  if (scene.is === "failed") return scene.why;
+  if (s.page.hasAr === false) {
+    return "There is no AR here. Open this page in Chrome on an Android phone.";
+  }
+  const waiting = undecided(s);
+  const kept = keptTakes(s.theater.document.scene).length;
+  const lines = [
+    kept === 0
+      ? "Nothing is recorded yet."
+      : `The scene has ${count(kept, "take", "takes")}.`,
+    waiting === 0
+      ? ""
+      : `${count(waiting, "take waits", "takes wait")} for your decision.`,
+    s.page.unusable === 0
+      ? ""
+      : `${count(s.page.unusable, "recording", "recordings")} cannot be read here. The saved file holds what is there.`,
+  ];
+  return lines.filter(Boolean).join(" ");
+}
+
+/** Its button that starts `kind`, and says so while it runs. */
+function startButton(
+  { page }: PageRootState,
+  kind: NonNullable<PageRootState["page"]["busy"]> | null,
+  [label, doing]: readonly [label: string, doing: string],
+  isUsable = page.scene.is === "open",
+): StartButton {
+  const isBusy = kind !== null && page.busy === kind;
+  return {
+    label: isBusy ? doing : label,
+    isBusy,
+    isDisabled: page.busy !== null || !isUsable,
+  };
+}
+
+/** Whether the open scene holds anything. */
+const isUsed = (s: PageRootState): boolean =>
+  s.page.scene.is === "open" &&
+  s.theater.document.scene.takes.length + undecided(s) + s.page.unusable > 0;
+
+/** The page before and after AR. */
+export function startView(s: PageRootState): StartView {
+  const { scene, reason, said } = s.page;
+  const isOpen = scene.is === "open";
+  const isStuck = scene.is === "busy" || scene.is === "failed";
+  const waiting = undecided(s);
+  return {
+    text: reason ?? said ?? startText(s),
+    isBad: reason !== null || isStuck,
+    does: isStuck ? "retry" : "start",
+    start: isStuck
+      ? startButton(s, null, ["Try again", ""], true)
+      : startButton(
+          s,
+          "starting",
+          ["Start AR", "Starting AR"],
+          isOpen && s.page.hasAr === true,
+        ),
+    zip: startButton(
+      s,
+      "zip",
+      ["Save the recordings", "Writing the file"],
+      isUsed(s),
+    ),
+    zipNote:
+      waiting === 0
+        ? ""
+        : `It also holds ${count(waiting, "take", "takes")} you have not decided about.`,
+    // It tells why a scene does not open, too.
+    log: startButton(s, "log", ["Save the log", "Writing the log"], true),
+    newScene: startButton(
+      s,
+      "new scene",
+      ["New scene", "Making a new scene"],
+      isUsed(s),
+    ),
+    trouble:
+      s.page.trouble === null
+        ? null
+        : {
+            text: s.page.trouble,
+            again: startButton(s, "writes", ["Write it again", "Writing"]),
+          },
+  };
+}

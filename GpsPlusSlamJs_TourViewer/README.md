@@ -314,8 +314,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   of three.
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
-  takes on the device. No page shows it yet; `checks/voice-in-place/` uses
-  its recorded head movement.
+  takes on the device. `theater.html` (`/tour/theater.html`) is its page,
+  `theater/theater-director.ts` runs it.
 - `splat-trainer/` and `splat-view/`: making a splat from a recording, and
   reading and drawing a saved one
 

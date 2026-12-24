@@ -1,0 +1,31 @@
+# theater-page.ts
+
+## Purpose
+
+Draws what the director says and hands it every tap, thumb and event of the browser. It decides nothing but whether a tap was meant for what it hit.
+
+## Public API
+
+- `startTheaterPage(doc, device?, search?, signal?)` - starts the page in the document of `theater.html`. Throws when an element is missing. `signal` ends what it hears of the window, for a test.
+
+## Invariants & assumptions
+
+- A tap within 350 ms after the question changed was meant for what stood there before and does nothing.
+- Buttons are made anew only when they change: words that follow the play head do not take a button from under a finger.
+- A hidden page and `pagehide` end a take at once. Leaving is warned of (`beforeunload`) while anything is held that is not on the disk.
+- Errors nobody expected go into the log of the scene, which the person can hand over. Error reporting starts first; what a report may carry is the framework's rule, and no take data is put into one.
+- The page records nothing of its own use.
+
+## Example
+
+```html
+<script type="module">
+  import { startTheaterPage } from "./src/theater/theater-page.ts";
+  startTheaterPage(document);
+</script>
+```
+
+## Tests
+
+- `theater-page.test.ts` - the real `theater.html` in jsdom with a fake phone: a take from start to kept with one hand, the count, the hold, interrupts, the strip, saving, trouble with the disk.
+- `playwright-tests/theater.spec.js` - in Chromium with real files and a real recorder: a reload in the middle of a take, and the take that is there afterwards.

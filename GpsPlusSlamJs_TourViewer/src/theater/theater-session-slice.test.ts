@@ -848,6 +848,28 @@ describe("theaterReducer", () => {
     }
   });
 
+  it("offers the next cut-off take as soon as one is discarded", () => {
+    // Why this test matters: whoever throws one take away would be asked for
+    // another try at once, and never learn that a second take was saved.
+    const next = takeRecorded({
+      takeId: "cut-2",
+      actorId: "jester",
+      startS: 4,
+      lengthS: 2,
+      againId: null,
+    });
+    const discarded = run(START, ...RECOVERING, { type: "discard" });
+    expect(discarded.session.state).toBe("retake");
+    const s = theaterReducer(discarded, next);
+    expect(s.session).toMatchObject({
+      state: "recovering",
+      actorId: "jester",
+      headS: 4,
+    });
+    // The one that was thrown away can still come back.
+    expect(statusesOf(s)).toEqual({ ...statusesOf(discarded) });
+  });
+
   it("lets nobody change the scene behind the flow's back", () => {
     // Why this test matters: a scene that changes under a take that is being
     // recorded or saved leaves the flow with a take that is not there.

@@ -6,6 +6,7 @@
  */
 
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
+import type { MicHealth } from "../../theater/mic-recorder";
 import type { DeviceFacts } from "../device-facts";
 import {
   isObject,
@@ -15,7 +16,6 @@ import {
   type Failure,
   type PageStorage,
 } from "../step-page";
-import type { MicHealth } from "./mic-recorder";
 import {
   bestShift,
   type AtLimit,

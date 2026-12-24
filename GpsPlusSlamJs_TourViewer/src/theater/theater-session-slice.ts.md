@@ -12,7 +12,7 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `theaterStepped(event)` - the same as an action. The page asks `stepTheater` when it wants to log the refusal.
 - `theaterReducer` - state `TheaterState`, `{ document, session }`; `document` is that of `../theater-document.ts`. Its actions from outside the flow:
   - `sceneOpened` - only before the stage is placed, and not while a take waits.
-  - `takeRecorded` - an interrupted take that was found. Before the stage is placed it waits for `place`; in `choosing`, `kept` and `takes` it leads to `recovering` at once. Not while another take waits.
+  - `takeRecorded` - an interrupted take that was found. Before the stage is placed it waits for `place`; in `choosing`, `kept`, `takes` and `retake` it leads to `recovering` at once. Not while another take waits.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
 - `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo` and `redo` are refused in every state.
@@ -57,7 +57,7 @@ The flow of recording a scene: in which state the person is, which event leads w
 - A recording always ends in a take, at least 0.3 s long.
 - A microphone that closes ends the recording, and the take waits: what comes after would have no voice. An `interrupt` for the same reason changes nothing more.
 - A `done` that comes after AR has ended keeps nothing; the take is offered again. Saving the same take twice must do no harm.
-- One take can wait. A page that finds several interrupted ones brings the next with `takeRecorded` when the first is decided and the state is `kept`, `choosing` or `takes`; after a `discard` the person is asked for another try first. It never puts the others into the scene as `dropped`: the next keep would delete them.
+- One take can wait. A page that finds several interrupted ones brings the next with `takeRecorded` as soon as the first is decided and the state is `kept`, `choosing`, `takes` or `retake`: after a `discard` before the person sees anything else, or they would be asked for another try and never learn of it. It never puts the others into the scene as `dropped`: the next keep would delete them.
 
 - A purge runs in the order `purgeBegun`, delete the files, `takesPurged` with those that are gone, also when there are none. Without the first a take could come back whose voice is being deleted; without the last none ever could.
 

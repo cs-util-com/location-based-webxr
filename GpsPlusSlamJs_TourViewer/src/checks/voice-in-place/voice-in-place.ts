@@ -6,20 +6,24 @@
  */
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import { soundSettingOf, type SoundSetting } from "../../theater/hearing";
+import {
+  decodeChunks,
+  openMic,
+  startRecording,
+} from "../../theater/mic-recorder";
 import {
   interpolatePose,
   recordTrack,
   type TrackRecorder,
 } from "../../theater/pose-track";
-import { decodeChunks, openMic, startRecording } from "../theater/mic-recorder";
-import { soundSettingOf, type SoundSetting } from "./hearing";
-import { createVoiceScene, type VoiceScene } from "./voice-scene";
 import {
   placeOf,
   playSweep,
   playVoice,
   type PlayingVoice,
-} from "./voice-sound";
+} from "../../theater/voice-sound";
+import { createVoiceScene, type VoiceScene } from "./voice-scene";
 
 export const TEXT = {
   start: "Start AR",

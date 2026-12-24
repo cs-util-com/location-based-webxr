@@ -441,9 +441,9 @@ const purging = (s: TheaterState, isPurging: boolean): TheaterState =>
     ? s
     : { ...s, session: { ...s.session, isPurging } };
 
-/** Where nothing is asked and nothing is recorded: a take that was cut off can
- *  be offered at once. */
-const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes"];
+/** Where nothing is recorded and no take is looked at: one that was cut off can
+ *  be offered at once. `retake` is where a discarded one leads. */
+const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 
 /**
  * The flow and the document. From outside the flow the document takes only a

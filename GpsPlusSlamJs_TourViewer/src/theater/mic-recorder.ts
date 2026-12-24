@@ -1,13 +1,24 @@
 /**
- * The microphone as the check page uses it: opened with the browser's voice
- * processing all on or all off, watched while it runs, recorded in chunks,
- * and the recording decoded. Sound stays in memory and is dropped after it
- * was measured.
+ * The microphone: opened with the browser's voice processing all on or all
+ * off, watched while it runs, recorded in chunks that are handed on as they
+ * come, and the recording decoded. Nothing here stores the sound.
  *
  * Sidecar: `mic-recorder.ts.md`.
  */
 
-import type { DurationMark, Sound } from "./audio-measures";
+/** Decoded sound: one channel, -1 to 1. */
+export interface Sound {
+  readonly samples: Float32Array;
+  readonly rate: number;
+}
+
+/** One moment of a recording. */
+export interface DurationMark {
+  /** How long the recorder had run, ms. */
+  readonly wallMs: number;
+  /** How much sound the file held by then, ms. */
+  readonly decodedMs: number;
+}
 
 /** Which microphone; its own name never leaves the page. */
 export type MicKind = "phone" | "bluetooth" | "wired" | "other";
@@ -146,9 +157,19 @@ export interface Recording {
   stop(): Promise<Recorded>;
 }
 
+/** What a recording says while it runs. */
+interface RecordingListener {
+  /** One chunk with sound, as soon as the browser gives it. */
+  readonly onSlice?: (voice: Blob) => void;
+  /** Called once when the microphone or the recorder ends unasked, with the
+   *  reason in a few words. A last chunk may still follow. */
+  readonly onLost?: (reason: string) => void;
+}
+
 export function startRecording(
   stream: MediaStream,
   timesliceMs: number,
+  { onSlice, onLost }: RecordingListener = {},
 ): Recording {
   const mimeType = recordableFormats()[0];
   const recorder = new MediaRecorder(
@@ -157,23 +178,43 @@ export function startRecording(
   );
   const chunks: { t: number; data: Blob }[] = [];
   let error: string | null = null;
+  /** Whether it was asked to end, or has already said that it did. */
+  let isOver = false;
+  const lost = (reason: string): void => {
+    if (isOver) return;
+    isOver = true;
+    onLost?.(reason);
+  };
   recorder.addEventListener("dataavailable", (event) => {
     if (event.data.size > 0) {
       chunks.push({ t: event.timeStamp, data: event.data });
+      onSlice?.(event.data);
     }
   });
   recorder.addEventListener("error", (event) => {
     const cause: unknown = event.error;
     error = cause instanceof Error ? cause.name : "unknown";
+    lost(error);
   });
+  for (const track of stream.getAudioTracks()) {
+    track.addEventListener("ended", () => lost("microphone ended"));
+  }
   // A track that ends stops the recorder by itself.
   const stopped = new Promise<void>((resolve) =>
-    recorder.addEventListener("stop", () => resolve(), { once: true }),
+    recorder.addEventListener(
+      "stop",
+      () => {
+        lost("recorder stopped");
+        resolve();
+      },
+      { once: true },
+    ),
   );
   const startedMs = performance.now();
   recorder.start(timesliceMs);
   return {
     async stop() {
+      isOver = true;
       if (recorder.state !== "inactive") recorder.stop();
       await stopped;
       return {

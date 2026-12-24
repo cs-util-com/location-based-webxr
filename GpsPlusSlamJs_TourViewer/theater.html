@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>AR theater</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/theater/theater.css" />
+  </head>
+  <body>
+    <main id="start-page">
+      <h1>AR theater</h1>
+      <p>
+        Act a character with your phone: your voice, your steps, your turns. A
+        figure then plays it back in your room.
+      </p>
+      <button id="start" class="wide main" type="button">Start AR</button>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="trouble" role="alert" hidden>
+        <p></p>
+        <button class="wide" type="button"></button>
+      </div>
+      <ul>
+        <li>
+          What you record stays in this browser on this phone. The file you save
+          is the copy that travels.
+        </li>
+        <li>With headphones you hear best where a voice comes from.</li>
+        <li>The phone's back gesture leaves AR.</li>
+      </ul>
+      <details>
+        <summary>Files and a new scene</summary>
+        <p>
+          <button id="zip" class="wide" type="button"></button>
+          <span id="zip-note"></span>
+        </p>
+        <p>
+          <button id="log" class="wide" type="button"></button>
+          <span>
+            Times, steps and errors of this scene, without your voice or your
+            movement.
+          </span>
+        </p>
+        <p>
+          <button id="new-scene" class="wide" type="button"></button>
+          <span>
+            The old one stays on this phone, but this page cannot open it again
+            yet. Save the recordings first.
+          </span>
+        </p>
+      </details>
+    </main>
+    <div id="ar-overlay" hidden>
+      <div class="rec" hidden><b></b> <span></span></div>
+      <p class="held-back" role="status" hidden></p>
+      <div class="count" role="status" hidden><b></b><span></span></div>
+      <button type="button" class="zone" hidden>
+        <i class="ring"></i><span></span>
+      </button>
+      <div class="deck">
+        <div class="dock">
+          <p role="status"></p>
+          <div class="acts"></div>
+        </div>
+        <section
+          class="strip"
+          aria-label="The scene's time, one lane per character"
+        ></section>
+      </div>
+    </div>
+    <script type="module">
+      import { startTheaterPage } from "./src/theater/theater-page.ts";
+
+      startTheaterPage(document);
+    </script>
+  </body>
+</html>

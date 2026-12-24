@@ -6,7 +6,7 @@
  */
 
 import { MathUtils } from "three";
-import { clamp01 } from "../../landing/clamp01";
+import { clamp01 } from "../landing/clamp01";
 
 /** A low-pass filter up here takes nothing away. */
 export const OPEN_HZ = 20_000;

@@ -13,7 +13,7 @@ import type {
   StepResult,
   SwingsResult,
 } from "../checks/theater/check-results";
-import type { MicHealth } from "../checks/theater/mic-recorder";
+import type { MicHealth } from "../theater/mic-recorder";
 import { POSE_BOUNDS } from "../checks/theater/pose-rate-sweep";
 import {
   analyseMotion,

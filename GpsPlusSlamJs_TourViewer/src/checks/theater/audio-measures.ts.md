@@ -6,7 +6,7 @@ Reads out of a decoded recording how loud it is, whether parts are missing, wher
 
 ## Public API
 
-- `Sound { samples, rate }` - one channel, -1 to 1.
+- A `Sound` and a `DurationMark` are those of `src/theater/mic-recorder.ts`.
 - `cut(sound, fromS, toS)`, `levelDb(sound)`.
 - `findSilentRuns(sound, limit, minMs) -> { count, longestMs }`.
 - `measureDeficit(marks) -> { marks, growthMs }` - time passed against sound held.

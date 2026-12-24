@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { Segment, SegmentKind } from "./ar-script";
 import type { SegmentTime } from "./ar-session";
-import type { Sound } from "./audio-measures";
+import type { Sound } from "../../theater/mic-recorder";
 import type { PoseSample } from "./pose-measures";
 import { POSE_BOUNDS } from "./pose-rate-sweep";
 import {

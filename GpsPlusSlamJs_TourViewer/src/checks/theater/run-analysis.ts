@@ -7,6 +7,7 @@
  */
 
 import { createFrameHistogram } from "gps-plus-slam-app-framework/utils/frame-histogram";
+import type { DurationMark, Sound } from "../../theater/mic-recorder";
 import { LEAD_MS, type SegmentKind } from "./ar-script";
 import type { ArRun, SegmentTime } from "./ar-session";
 import {
@@ -17,9 +18,7 @@ import {
   measureDeficit,
   measureLeak,
   type DurationDeficit,
-  type DurationMark,
   type SilentRuns,
-  type Sound,
   type ToneLeak,
 } from "./audio-measures";
 import {

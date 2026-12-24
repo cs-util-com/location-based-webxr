@@ -7,8 +7,8 @@ import {
   levelDb,
   measureDeficit,
   measureLeak,
-  type Sound,
 } from "./audio-measures";
+import type { Sound } from "../../theater/mic-recorder";
 
 const RATE = 48_000;
 

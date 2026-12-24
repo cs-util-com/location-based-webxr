@@ -1,0 +1,261 @@
+/**
+ * The theater page: draws what the director says and hands it every tap,
+ * thumb and event of the browser. It decides nothing but whether a tap was
+ * meant for what it hit.
+ *
+ * Sidecar: `theater-page.ts.md`.
+ */
+
+import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
+import { onHold } from "./hold-area";
+import {
+  dockView,
+  startView,
+  stripModel,
+  takingView,
+  type Act,
+  type StartButton,
+} from "./page-view";
+import { theaterDevice, type TheaterDevice } from "./theater-device";
+import { createTheaterDirector } from "./theater-director";
+import { createStrip } from "./timeline-strip";
+
+// First, so that an error of this page is reported from here on. What a
+// report may carry: the framework's `utils/sentry-options.ts.md`.
+startErrorReporting({ app: "tour-viewer", prod: import.meta.env.PROD });
+
+/** A tap that comes sooner after a change was meant for what stood there
+ *  before, ms. */
+const SETTLE_MS = 350;
+
+function setText(element: Element, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function setButton(
+  button: HTMLButtonElement,
+  { label, isBusy, isDisabled }: StartButton,
+): void {
+  setText(button, label);
+  button.disabled = isDisabled;
+  button.setAttribute("aria-busy", String(isBusy));
+}
+
+/** Runs `draw` with a value only when it is another one than the last. */
+function whenChanged<T>(draw: (value: T) => void): (value: T) => void {
+  let last: string | undefined;
+  return (value) => {
+    const key = JSON.stringify(value);
+    if (key === last) return;
+    last = key;
+    draw(value);
+  };
+}
+
+/** Starts the page in `doc`. `signal` ends what it hears of the window; only
+ *  a test needs that. */
+export function startTheaterPage(
+  doc: Document,
+  device: TheaterDevice = theaterDevice(),
+  search: string = location.search,
+  signal: AbortSignal = new AbortController().signal,
+): void {
+  const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => {
+    const element = doc.querySelector<T>(selector);
+    if (element === null) throw new Error(`the page has no ${selector}`);
+    return element;
+  };
+  const director = createTheaterDirector(device, search);
+  const { take } = director;
+  const flow = () => director.getState().theater.session.state;
+
+  // ---- before and after AR ----
+
+  const startPage = $("#start-page");
+  const start = $<HTMLButtonElement>("#start");
+  const status = $("#status");
+  const trouble = $("#trouble");
+  const writeAgain = $<HTMLButtonElement>("#trouble button");
+  const zip = $<HTMLButtonElement>("#zip");
+  const log = $<HTMLButtonElement>("#log");
+  const newScene = $<HTMLButtonElement>("#new-scene");
+  const overlay = $("#ar-overlay");
+
+  const drawStart = whenChanged((view: ReturnType<typeof startView>) => {
+    setText(status, view.text);
+    status.className = view.isBad ? "bad" : "";
+    setButton(start, view.start);
+    setButton(zip, view.zip);
+    setText($("#zip-note"), view.zipNote);
+    setButton(log, view.log);
+    setButton(newScene, view.newScene);
+    trouble.hidden = view.trouble === null;
+    setText($("#trouble p"), view.trouble?.text ?? "");
+    if (view.trouble !== null) setButton(writeAgain, view.trouble.again);
+  });
+
+  start.addEventListener("click", () => {
+    if (startView(director.getState()).does === "retry") void director.open();
+    else void director.start(overlay);
+  });
+  zip.addEventListener("click", () => void director.saveZip());
+  log.addEventListener("click", () => void director.saveLog());
+  newScene.addEventListener("click", () => void director.newScene());
+  writeAgain.addEventListener("click", () => void director.writeAgain());
+
+  // ---- in AR ----
+
+  const dockText = $(".dock p");
+  const actsBox = $(".acts");
+  const stripBox = $(".strip");
+  const zone = $<HTMLButtonElement>(".zone");
+  const count = $(".count");
+  const rec = $(".rec");
+  const heldBack = $(".held-back");
+
+  let changedAtMs = -Infinity;
+  /** The thumb was lifted too early. */
+  let hasLetGo = false;
+
+  const isMeant = (): boolean => performance.now() - changedAtMs >= SETTLE_MS;
+  /** What a tap does, unless it was meant for what stood there before. */
+  const onTap =
+    <A extends unknown[]>(run: (...args: A) => void) =>
+    (...args: A): void => {
+      if (isMeant()) run(...args);
+    };
+
+  const strip = createStrip(stripBox, {
+    seek: (s) => director.seek(s),
+    select: onTap((takeId: string) => director.select(takeId)),
+    pick: onTap((actorId: string) => director.pick(actorId)),
+    toggle: onTap(() => director.toggle()),
+    playPause: () => director.playPause(),
+  });
+
+  function buttonOf({ id, label, look, isBusy, isDisabled }: Act): HTMLElement {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = look;
+    setButton(button, { label, isBusy, isDisabled });
+    button.addEventListener(
+      "click",
+      onTap(() => director.act(id)),
+    );
+    return button;
+  }
+  // The words follow the play head; the buttons must not be made anew under a
+  // finger.
+  const drawActs = whenChanged((acts: readonly Act[]) =>
+    actsBox.replaceChildren(...acts.map(buttonOf)),
+  );
+  function drawDock(): void {
+    const view = dockView(director.getState(), director.headS());
+    setText(dockText, view.text);
+    dockText.className = view.isBad ? "bad" : "";
+    drawActs(view.acts);
+  }
+
+  /** Another state, take or pick: another question to answer. */
+  const drawQuestion = whenChanged(
+    ({ state }: { state: string; about: unknown }) => {
+      changedAtMs = performance.now();
+      hasLetGo = false;
+      overlay.dataset["flow"] = state;
+      startPage.hidden = state !== "not-in-ar";
+      overlay.hidden = state === "not-in-ar";
+      stripBox.hidden = state === "placing";
+    },
+  );
+  const drawStrip = whenChanged((model: ReturnType<typeof stripModel>) =>
+    strip.render(model),
+  );
+
+  /** Fills the two parts of `box`, or hides it. */
+  function fill(box: Element, parts: readonly [string, string] | null): void {
+    box.toggleAttribute("hidden", parts === null);
+    if (parts === null) return;
+    parts.forEach((text, i) => setText(box.children[i]!, text));
+  }
+
+  /** Over the picture of the camera, while a take is made. */
+  function drawTaking(): void {
+    const view = takingView(director.getState(), take.leftS(), take.ranS());
+    const { count: counted, running, thumb } = view;
+    fill(count, counted && [counted.big, counted.words]);
+    fill(rec, running && [running.name, running.time]);
+    zone.hidden = thumb === null;
+    zone.classList.toggle("counting", counted !== null);
+    const words = hasLetGo ? "Keep holding to end" : (thumb ?? "");
+    setText(zone.lastElementChild!, words);
+    zone.style.setProperty("--held", String(take.held()));
+  }
+
+  function draw(): void {
+    const s = director.getState();
+    const { document, session } = s.theater;
+    const about = [document.draft?.takeId, session.pickedId];
+    drawQuestion({ state: session.state, about });
+    drawStart(startView(s));
+    const text = s.page.trouble ?? "";
+    heldBack.hidden = text === "";
+    setText(heldBack, text);
+    drawStrip(stripModel(s));
+    drawDock();
+    drawTaking();
+  }
+  director.subscribe(draw);
+  director.onFrame(() => {
+    drawDock();
+    drawTaking();
+    strip.frame(director.headS(), director.isPlaying());
+  });
+
+  zone.addEventListener(
+    "click",
+    onTap(() => take.cancel()),
+  );
+  // Ending a take is a hold and no tap: nothing to settle.
+  onHold(
+    zone,
+    () => take.press(),
+    () => {
+      take.release();
+      hasLetGo = flow() === "recording";
+    },
+  );
+
+  // ---- the browser ----
+
+  doc.addEventListener(
+    "visibilitychange",
+    () => {
+      if (doc.visibilityState === "hidden") director.left();
+      else director.returned();
+    },
+    { signal },
+  );
+  const { defaultView: window } = doc;
+  window?.addEventListener("pagehide", () => director.left(), { signal });
+  window?.addEventListener(
+    "beforeunload",
+    (event) => {
+      // What could not be written exists only here.
+      if (director.getState().page.trouble !== null) event.preventDefault();
+    },
+    { signal },
+  );
+  window?.addEventListener(
+    "error",
+    (event) => director.broken("window", event.error),
+    { signal },
+  );
+  window?.addEventListener(
+    "unhandledrejection",
+    (event) => director.broken("promise", event.reason),
+    { signal },
+  );
+
+  draw();
+  void director.open();
+}

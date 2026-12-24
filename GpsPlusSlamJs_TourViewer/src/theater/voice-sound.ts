@@ -7,8 +7,8 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { MathUtils, Quaternion, Vector3 } from "three";
-import type { Sound } from "../theater/audio-measures";
 import { closeness, hearingOf, type SoundSetting, type Spot } from "./hearing";
+import type { Sound } from "./mic-recorder";
 
 /** Between two rounds of the recording. */
 const PAUSE_S = 1.5;
@@ -17,7 +17,7 @@ const PAUSE_S = 1.5;
  * to a close voice the graph raises it, a low voice to at most 0.93, so that
  * hardly anything of it reaches `SOFT_CUT.from`.
  */
-const PEAK = 0.65;
+export const PEAK = 0.65;
 /** A bright sound is raised more. Its tops are bent, or a phone cuts them. */
 const SOFT_CUT = {
   /** Up to here nothing changes. */
@@ -29,7 +29,7 @@ const SOFT_CUT = {
   steps: 4097,
 } as const;
 /** A recording that never gets louder than this holds no voice. */
-const SILENCE = 0.003;
+export const SILENCE = 0.003;
 /** A frame's step is spread over this time, or it would crackle. */
 const EASE_S = 0.03;
 /** The flattest low-pass there is: no tone is raised before the cut, dB. */
@@ -73,8 +73,12 @@ export function spotOf(
   };
 }
 
-/** Keeps each ear below full scale. */
-function softCut(context: BaseAudioContext) {
+/** Where all voices come together: keeps each ear below full scale. Connect
+ *  each voice to `input`, and `output` to what is heard. */
+export function createVoiceBus(context: BaseAudioContext): {
+  readonly input: AudioNode;
+  readonly output: AudioNode;
+} {
   const { from, to, reach, steps } = SOFT_CUT;
   const input = context.createGain();
   // The node takes -1 to 1 only.
@@ -90,6 +94,67 @@ function softCut(context: BaseAudioContext) {
   input.connect(output);
   return { input, output };
 }
+
+/** One voice's way from its recording to the ears. */
+interface VoiceSpot {
+  readonly input: AudioNode;
+  readonly output: AudioNode;
+  /** Every frame: where the speaker is by now, and the phone that hears. */
+  readonly move: (voice: Place, ears: Pose) => void;
+}
+
+/** Lets a voice sound from `voice` for a phone at `ears`. */
+export function createVoiceSpot(
+  context: BaseAudioContext,
+  setting: SoundSetting,
+  voice: Place,
+  ears: Pose,
+): VoiceSpot {
+  const dull = context.createBiquadFilter();
+  dull.type = "lowpass";
+  dull.Q.value = FLAT_Q_DB;
+  const level = context.createGain();
+  // Only the direction: how loud is this module's own arithmetic. The ears
+  // stay at the node's zero, and the voice is placed around them.
+  const around = context.createPanner();
+  around.panningModel = "HRTF";
+  around.rolloffFactor = 0;
+  const side = context.createStereoPanner();
+
+  const hear = (
+    from: Place,
+    by: Pose,
+    set: (param: AudioParam, to: number) => void,
+  ): void => {
+    const spot = spotOf(from, by);
+    const { distanceM, towards } = spot;
+    const { gain, cutoffHz } = hearingOf(setting, spot);
+    set(level.gain, gain);
+    set(dull.frequency, cutoffHz);
+    const right = distanceM > 0 ? towards.x / distanceM : 0;
+    set(side.pan, setting.side * right * closeness(setting, distanceM));
+    // The node eases a new direction in by itself.
+    around.positionX.value = towards.x;
+    around.positionY.value = towards.y;
+    around.positionZ.value = towards.z;
+  };
+  hear(voice, ears, (param, to) => (param.value = to));
+
+  dull.connect(level).connect(around).connect(side);
+  return {
+    input: dull,
+    output: side,
+    move: (from, by) =>
+      hear(from, by, (param, to) =>
+        param.setTargetAtTime(to, context.currentTime, EASE_S),
+      ),
+  };
+}
+
+/** How long what leaves the graph now takes until it is heard, seconds; 0
+ *  where the browser does not say. */
+export const outputDelayS = (context: BaseAudioContext): number =>
+  "outputLatency" in context ? Number(context.outputLatency) || 0 : 0;
 
 export interface PlayingVoice {
   /** Every frame: where the speaker is by now, and the phone that hears. */
@@ -121,56 +186,19 @@ export function playVoice(
 
   const meter = context.createAnalyser();
   const now = new Float32Array(meter.fftSize);
-  const dull = context.createBiquadFilter();
-  dull.type = "lowpass";
-  dull.Q.value = FLAT_Q_DB;
-  const level = context.createGain();
-  // Only the direction: how loud is this module's own arithmetic. The ears
-  // stay at the node's zero, and the voice is placed around them.
-  const around = context.createPanner();
-  around.panningModel = "HRTF";
-  around.rolloffFactor = 0;
-  const side = context.createStereoPanner();
-  const cut = softCut(context);
+  const spot = createVoiceSpot(context, setting, voice, ears);
+  const bus = createVoiceBus(context);
 
-  const hear = (
-    from: Place,
-    by: Pose,
-    set: (param: AudioParam, to: number) => void,
-  ): void => {
-    const spot = spotOf(from, by);
-    const { distanceM, towards } = spot;
-    const { gain, cutoffHz } = hearingOf(setting, spot);
-    set(level.gain, gain);
-    set(dull.frequency, cutoffHz);
-    const right = distanceM > 0 ? towards.x / distanceM : 0;
-    set(side.pan, setting.side * right * closeness(setting, distanceM));
-    // The node eases a new direction in by itself.
-    around.positionX.value = towards.x;
-    around.positionY.value = towards.y;
-    around.positionZ.value = towards.z;
-  };
-  hear(voice, ears, (param, to) => (param.value = to));
-
-  source
-    .connect(meter)
-    .connect(dull)
-    .connect(level)
-    .connect(around)
-    .connect(side)
-    .connect(cut.input);
-  cut.output.connect(context.destination);
+  source.connect(meter).connect(spot.input);
+  spot.output.connect(bus.input);
+  bus.output.connect(context.destination);
   const startedAt = context.currentTime;
   source.start();
   return {
-    move: (from, by) =>
-      hear(from, by, (param, to) =>
-        param.setTargetAtTime(to, context.currentTime, EASE_S),
-      ),
+    move: spot.move,
     seconds() {
       // What is heard now left the graph a moment ago.
-      const late = "outputLatency" in context ? context.outputLatency : 0;
-      const heardS = context.currentTime - (late || 0) - startedAt;
+      const heardS = context.currentTime - outputDelayS(context) - startedAt;
       return Math.max(0, heardS) % buffer.duration;
     },
     loudness() {

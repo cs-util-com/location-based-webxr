@@ -29,7 +29,7 @@ import {
   type OpenMic,
   type Recorded,
   type Recording,
-} from "./mic-recorder";
+} from "../../theater/mic-recorder";
 import { createCheckScene, createToneCast, tonesOf } from "./placeholder-cast";
 import type { AccelerationSample } from "./pose-measures";
 import { neededRateForAll, POSE_BOUNDS } from "./pose-rate-sweep";

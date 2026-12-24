@@ -71,7 +71,7 @@ async function heard(page, names, places) {
   await directionsLoaded(page);
   return page.evaluate(
     async ({ names, places }) => {
-      const folder = "/src/checks/voice-in-place/";
+      const folder = "/src/theater/";
       const { placeOf, playVoice } = await import(`${folder}voice-sound.ts`);
       const { SOUND_SETTINGS } = await import(`${folder}hearing.ts`);
       const RATE = 48_000;

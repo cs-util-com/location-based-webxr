@@ -1,0 +1,30 @@
+# stage-show.ts
+
+## Purpose
+
+What stands on the stage: the figures of a frame, the stage's edge, and the mark on which the person's own figure will stand.
+
+## Public API
+
+- `createStageShow(makeFigure) -> StageShow`
+  - `object` - to be put on the stage.
+  - `prepare(actors)` - makes their figures ahead of time.
+  - `frame(figures, dt, viewer)` - shows these and no others.
+  - `jump()` - the next frame is another moment of the scene.
+
+## Invariants & assumptions
+
+- One figure for each actor, made once and kept.
+- During the count the person's own figure is shown where it will stand. Within 0.3 m of the phone its picture is hidden, since it would fill the screen; the mark on the floor shows the place.
+
+## Example
+
+```ts
+const show = createStageShow(device.createFigure);
+stage.content.add(show.object);
+show.frame([figure], dt, phonePosition);
+```
+
+## Tests
+
+- `stage-show.test.ts` - figures made only once, who is seen, a jump, one's own figure near and far.

@@ -181,13 +181,19 @@ class FakeRecorder extends EventTarget {
   }
 }
 
+function fakeStream(): { stream: MediaStream; track: EventTarget } {
+  const track = new EventTarget();
+  const stream = { getAudioTracks: () => [track] } as unknown as MediaStream;
+  return { stream, track };
+}
+
 describe("startRecording", () => {
   // Why this test matters: the last chunk arrives only after stop(), and an
   // empty one carries no sound but would count as a piece that came in time.
   it("keeps every chunk with sound, the last one included", async () => {
     vi.stubGlobal("MediaRecorder", FakeRecorder);
     expect(recordableFormats()).toEqual(["audio/mp4;codecs=opus"]);
-    const recording = startRecording({} as MediaStream, 250);
+    const recording = startRecording(fakeStream().stream, 250);
     FakeRecorder.last.chunk(5);
     FakeRecorder.last.chunk(0);
     const recorded = await recording.stop();
@@ -196,11 +202,67 @@ describe("startRecording", () => {
     expect(recorded.error).toBeNull();
   });
 
+  // Why this test matters: a page that is killed in the middle of a take has
+  // only what was handed on before; the slices must not wait for the end.
+  it("hands each slice on as it comes, the last one after the stop", async () => {
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    const sizes: number[] = [];
+    const onLost = vi.fn();
+    const recording = startRecording(fakeStream().stream, 250, {
+      onSlice: (voice) => sizes.push(voice.size),
+      onLost,
+    });
+    FakeRecorder.last.chunk(5);
+    FakeRecorder.last.chunk(0);
+    expect(sizes).toEqual([5]);
+    await recording.stop();
+    expect(sizes).toEqual([5, 1]);
+    // It ended because it was asked to.
+    expect(onLost).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: a call, another app or a broken recorder takes the
+  // microphone away. A person who is not told goes on acting for nobody.
+  it.each<[string, string, (track: EventTarget) => void]>([
+    [
+      "the microphone is taken away",
+      "microphone ended",
+      (track) => void track.dispatchEvent(new Event("ended")),
+    ],
+    [
+      "the recorder breaks",
+      "UnknownError",
+      () =>
+        void FakeRecorder.last.dispatchEvent(
+          Object.assign(new Event("error"), {
+            error: new DOMException("", "UnknownError"),
+          }),
+        ),
+    ],
+    [
+      "the recorder stops by itself",
+      "recorder stopped",
+      () => FakeRecorder.last.stop(),
+    ],
+  ])("says once that %s", async (_, reason, happen) => {
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    const { stream, track } = fakeStream();
+    const onLost = vi.fn();
+    const recording = startRecording(stream, 250, { onLost });
+    happen(track);
+    expect(onLost.mock.calls).toEqual([[reason]]);
+    // What a browser fires after it: the last slice and the stop.
+    if (FakeRecorder.last.state !== "inactive") FakeRecorder.last.stop();
+    await recording.stop();
+    track.dispatchEvent(new Event("ended"));
+    expect(onLost).toHaveBeenCalledOnce();
+  });
+
   // Why this test matters: a track that ends stops the recorder by itself;
   // stopping it again throws, and waiting for "stop" again never returns.
   it("returns when the recorder had stopped by itself", async () => {
     vi.stubGlobal("MediaRecorder", FakeRecorder);
-    const recording = startRecording({} as MediaStream, 250);
+    const recording = startRecording(fakeStream().stream, 250);
     FakeRecorder.last.dispatchEvent(
       Object.assign(new Event("error"), {
         error: new DOMException("", "UnknownError"),

@@ -1,0 +1,156 @@
+/**
+ * What the theatre page knows beside the scene and its flow: whether the
+ * scene is open, what runs at the moment, what the person has to be told, and
+ * which takes can be played.
+ *
+ * Sidecar: `page-slice.ts.md`.
+ */
+
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { NewTake } from "../theater-document";
+import type { TheaterState } from "./theater-session-slice";
+
+type SceneStatus =
+  | { readonly is: "opening" }
+  | { readonly is: "open" }
+  /** Another tab has it. */
+  | { readonly is: "busy" }
+  | { readonly is: "failed"; readonly why: string };
+
+/** One thing at a time, each started by a tap. */
+type BusyWith =
+  "starting" | "microphone" | "zip" | "log" | "new scene" | "writes";
+
+/** What came of reading a take:
+ *  - `reading`: not known yet.
+ *  - `ready`: it can be seen and heard.
+ *  - `mute`: it can be seen; its voice cannot be played here.
+ *  - `voiceless`: the recorder never gave a sound.
+ *  - `missing`: its files are gone or cannot be read. */
+export type TakeStatus = "reading" | "ready" | "mute" | "voiceless" | "missing";
+
+interface PageState {
+  /** `null`: not known yet. */
+  readonly hasAr: boolean | null;
+  readonly scene: SceneStatus;
+  readonly busy: BusyWith | null;
+  /** Why the last step failed, or a take was cut off; until the next step. */
+  readonly reason: string | null;
+  /** Something said once that is no failure. */
+  readonly said: string | null;
+  /** Takes that a page left behind and that were not offered yet. */
+  readonly waiting: readonly NewTake[];
+  /** Folders whose take cannot be offered. */
+  readonly unusable: number;
+  /** Why something is not on the disk; `null` when everything is. */
+  readonly trouble: string | null;
+  /** The browser may clear the recordings, and nobody has been told. */
+  readonly mayBeCleared: boolean;
+  readonly takes: Readonly<Record<string, TakeStatus>>;
+  /** AR sees the floor in the middle of the screen. */
+  readonly hasSurface: boolean;
+  readonly fileName: string | null;
+}
+
+export interface PageRootState {
+  readonly theater: TheaterState;
+  readonly page: PageState;
+}
+
+const initialState: PageState = {
+  hasAr: null,
+  scene: { is: "opening" },
+  busy: null,
+  reason: null,
+  said: null,
+  waiting: [],
+  unusable: 0,
+  trouble: null,
+  mayBeCleared: false,
+  takes: {},
+  hasSurface: false,
+  fileName: null,
+};
+
+const pageSlice = createSlice({
+  name: "theaterPage",
+  initialState,
+  reducers: {
+    /** Another scene, or why there is none. What was known of the last one
+     *  is forgotten, not what the phone can do. */
+    sceneChanged: (
+      s,
+      {
+        payload: { scene, waiting = [], unusable = 0 },
+      }: PayloadAction<{
+        scene: SceneStatus;
+        waiting?: readonly NewTake[];
+        unusable?: number;
+      }>,
+    ) => ({
+      ...initialState,
+      hasAr: s.hasAr,
+      busy: s.busy,
+      trouble: s.trouble,
+      mayBeCleared: s.mayBeCleared,
+      scene,
+      waiting,
+      unusable,
+    }),
+    arProbed: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      hasAr: payload,
+    }),
+    /** A step begins: what was said about the last one is over. */
+    begun: (s, { payload }: PayloadAction<BusyWith | null>) => ({
+      ...s,
+      busy: payload,
+      reason: null,
+      said: null,
+    }),
+    ended: (
+      s,
+      { payload }: PayloadAction<{ reason?: string; said?: string }>,
+    ) => ({
+      ...s,
+      busy: null,
+      reason: payload.reason ?? null,
+      said: payload.said ?? null,
+    }),
+    /** Something went wrong beside the step that runs, if one does. */
+    warned: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      reason: payload,
+    }),
+    /** The first waiting take was offered. */
+    offered: (s) => ({ ...s, waiting: s.waiting.slice(1) }),
+    troubled: (s, { payload }: PayloadAction<string | null>) => ({
+      ...s,
+      trouble: payload,
+    }),
+    persistAnswered: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      mayBeCleared: !payload,
+    }),
+    /** Said once is enough. */
+    clearingTold: (s) => ({ ...s, mayBeCleared: false }),
+    takeRead: (
+      s,
+      { payload }: PayloadAction<{ takeId: string; status: TakeStatus }>,
+    ) => ({
+      ...s,
+      takes: { ...s.takes, [payload.takeId]: payload.status },
+    }),
+    surfaceSeen: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      hasSurface: payload,
+    }),
+    fileWritten: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      fileName: payload,
+    }),
+  },
+});
+
+export const pageActions = pageSlice.actions;
+export const pageReducer = pageSlice.reducer;

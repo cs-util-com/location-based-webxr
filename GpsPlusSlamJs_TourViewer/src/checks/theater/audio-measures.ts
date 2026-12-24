@@ -10,11 +10,7 @@
 
 import { interpolatingMedian } from "gps-plus-slam-app-framework/utils/median";
 import { nearestRankPercentile } from "gps-plus-slam-app-framework/utils/percentile";
-
-export interface Sound {
-  readonly samples: Float32Array;
-  readonly rate: number;
-}
+import type { DurationMark, Sound } from "../../theater/mic-recorder";
 
 /** -120 dB: below any microphone, so a silent part still has a level. */
 const FLOOR = 1e-6;
@@ -69,13 +65,6 @@ export function findSilentRuns(
     lastLoud = i;
   });
   return { count, longestMs };
-}
-
-export interface DurationMark {
-  /** How long the recorder had run, ms. */
-  readonly wallMs: number;
-  /** How much sound the file held by then, ms. */
-  readonly decodedMs: number;
 }
 
 export interface DurationDeficit {

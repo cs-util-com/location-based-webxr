@@ -10,7 +10,7 @@ A small AR page to judge one thing by ear: does a recorded voice sound as if it 
 - In AR, one button: "Record voice", then "Done". The voice plays at once from a king who stands where the phone was and moves as it did, again and again with a short pause, until "Record again" or the end of AR.
 - The king is seen from every side: a face in front, a blue cloak behind. Rings before his mouth widen to the side he speaks to and light up with the voice.
 - Behind him the voice is quieter and duller, and also when the listener turns away.
-- `?sound=a` is the plain sound of the browser, `?sound=b` (the default) is stronger, `?sound=c` the strongest. `src/checks/voice-in-place/hearing.ts.md` has the numbers.
+- `?sound=a` is the plain sound of the browser, `?sound=b` (the default) is stronger, `?sound=c` the strongest. `src/theater/hearing.ts.md` has the numbers.
 - `?check=tone` plays a tone from left to right before the microphone opens for the first time and again after each recording, to tell whether the phone plays stereo.
 - No AR, no microphone and an empty recording are each said in words.
 - The voice and the movement are in memory only.
@@ -18,7 +18,7 @@ A small AR page to judge one thing by ear: does a recorded voice sound as if it 
 
 ## Code
 
-- `src/checks/voice-in-place/voice-in-place.ts` (the page), `hearing.ts` and `voice-sound.ts` (the sound), `voice-scene.ts`, `king-figure.ts` and `king-pictures.ts` (what is seen); `src/theater/pose-track.ts` (the movement).
+- `src/checks/voice-in-place/voice-in-place.ts` (the page), `voice-scene.ts`, `king-figure.ts` and `king-pictures.ts` (what is seen); in `src/theater/`: `mic-recorder.ts` (the recording), `hearing.ts` and `voice-sound.ts` (the sound), `pose-track.ts` (the movement).
 
 ## Tests
 
