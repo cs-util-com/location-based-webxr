@@ -243,6 +243,9 @@ export function createTourSaves(input: {
   /** Whether a job is making the file of asset `id` smaller now (queued
    *  or running), so that refusal can say so; absent: it says so always. */
   readonly shrinking?: (id: string) => boolean;
+  /** Why the document may not be written now, or null: asked where a save
+   *  takes its snapshot, so no way to write the tour gets past it. */
+  readonly refuses?: () => string | null;
 }): TourSaves {
   const { tour, generation } = input;
   let newest: NewestBytes | null = null;
@@ -261,6 +264,8 @@ export function createTourSaves(input: {
   );
 
   function snapshotOf(state: TourDocumentState): TourSaveSnapshot {
+    const refused = input.refuses?.() ?? null;
+    if (refused !== null) throw new Error(refused);
     const manifest = manifestNow(state);
     if (manifest === null) throw new Error("no tour is open to save");
     return {

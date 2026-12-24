@@ -45,7 +45,7 @@ interface Editor3dStore {
 
 /** The page's edits the view asks for (`tour-gesture.ts`'s page, less
  *  the store the view reads itself). */
-type Editor3dEdits = Omit<TourInputPage, "dispatch" | "selected"> & {
+export type Editor3dEdits = Omit<TourInputPage, "dispatch" | "selected"> & {
   /** A model's own edit (a note or a section placed by a click on it):
    *  true when written; a refusal is said by the page. */
   model(id: string, edit: ModelEdit): boolean;
@@ -160,7 +160,8 @@ export interface Editor3dView {
    *  ground not loaded yet). */
   centre(): GroundPlace | null;
   /** Turn the selection `deg` clockwise about up, as one edit through the
-   *  page (the bar's Align to station); false for one without a pose. */
+   *  page (the bar's Align to station); false for one without a pose, and
+   *  when the page refused it. */
   turn(selection: string, deg: number): boolean;
   /** A station's ring and radius dots drawn at `radiusM` (null: as the
    *  tour has them); no edit. The inspector's slider, during its drag. */

@@ -18,7 +18,7 @@ body stays the tour's Markdown; a creator never needs to know it.
 - `createLongTextWriter(deps)` -> `LongTextWriter`:
   - deps: `document`, `kept` (`kept-store.ts`), `writeBody(blockId,
 body)` and `writeView(blockId, view)` (each one undo step of the
-    tour, `"written" | "refused"`), `loadPicture(path)`, `say(text)`,
+    tour, `TypedEditOutcome`), `loadPicture(path)`, `say(text)`,
     `onText?(body)` (each change, for the preview), `onShow?(from, to,
 body)` (a part gone to: the preview flashes it), `createUrl?`,
     `revokeUrl?`;
@@ -29,6 +29,8 @@ body)` (a part gone to: the preview flashes it), `createUrl?`,
     and starts afresh; the same text with another body from outside
     (the tour's undo) is shown; `null` writes the typing and lets the
     picture thumbnails go;
+  - `unsaved(tour)` - the ids of the texts of that tour typed here that it
+    does not hold: refused, dropped, or typed and not yet written.
   - `flush()` - typing not yet written is written now (the page calls it
     through the shell before a save);
   - `destroy()`.
@@ -55,6 +57,11 @@ body)` (a part gone to: the preview flashes it), `createUrl?`,
   text, "Not saved" when it refused it (over its cap; the page says why).
   An emptied text is written only when the writer is left (blur, another
   selection, hide), since the tour refuses it.
+- While the draft question is open (`deps.draftGate`) no text is changed: the
+  toolbar, its keys, a list's Enter and Tab, a picture and "Make it plain
+  text" ask first, the typing itself is held by the page (`../edit-lock.ts`),
+  and the Narration section starts nothing. A text typed just before the
+  question came up is kept as "Not saved" through every answer.
 - One form of the text (`norm`): NFC (as every field, `input-text.ts`),
   plain line ends, trimmed (the tour stores it so). The writer writes it,
   keeps the tour's text in it and compares in it: a text differing only
@@ -65,7 +72,10 @@ body)` (a part gone to: the preview flashes it), `createUrl?`,
   UTF-16 units of the normalized text) the stat line adds "N of 32,000".
   A text the tour refused is kept per block in memory and shown again,
   "Not saved", when its block is selected again, until it is written or
-  the tour's own text for that block changes (an undo, another tour).
+  the tour's own text for that block changes (an undo). It is kept for
+  the tour it was typed in (`InspectorLongText.tour`): another version of a
+  file has the same block ids, and neither a kept text nor typing under way
+  goes into it.
   An emptied (whitespace-only) text is never kept: the tour refuses it,
   and coming back shows the tour's text again.
 - Picture thumbnails are blob addresses kept by the picture's path; they
@@ -109,6 +119,8 @@ system zeroes margins, so every gap is set there.
 - `long-text-writer.test.ts` (jsdom): the save line's states for a
   written and a refused text, the trimmed store, the toolbar and keys,
   the parts, the view picker, and the invariant.
+- `../editor-shell/editor-shell-kept-texts.test.ts` - a text typed when the
+  draft question comes up, in the real shell, through each answer.
 - The layout in a browser: `playwright-tests/editor3d-long-text.spec.js`.
 
 ## Narration section

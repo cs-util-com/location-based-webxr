@@ -61,8 +61,9 @@ export interface TourInputPage extends Omit<
   | "groundMenu"
 > {
   dispatch(action: UnknownAction): void;
-  /** Write a gesture's edit (one undo step). */
-  commit(edit: PlaceEdit): void;
+  /** Write a gesture's edit (one undo step). False: the page refused it
+   *  and said why. */
+  commit(edit: PlaceEdit): boolean;
   /** The ground menu at `point`, for the ground's place there (its
    *  ellipsoidal height; null where no ground has loaded) and the station
    *  whose found circle holds it (`station:<id>`; null: none). */
@@ -157,8 +158,9 @@ export function inputPageOf(
     select(id) {
       page.select(id);
     },
+    mayEdit: () => page.mayEdit(),
     commit(edit) {
-      page.commit(placeEditOf(edit));
+      return page.commit(placeEditOf(edit));
     },
     remove(selection) {
       page.remove(selection);

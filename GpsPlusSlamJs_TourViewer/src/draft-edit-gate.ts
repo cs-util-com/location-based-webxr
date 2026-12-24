@@ -1,8 +1,10 @@
 /**
  * The edit gate of a page's draft question: while a draft of the open tour
- * is undecided (offered, or put off with "Not now"), every edit of the
- * tour document waits for the creator's answer instead of landing on top
- * of the draft. The page asks at the first waiting edit. "Delete it" lets
+ * is undecided (offered, or put off), no edit of the tour document lands on
+ * top of the draft. On the desktop each one is refused and the question
+ * shown (mode "refuse"). On the phone, where a placement is made while the
+ * draft is still read, it waits for the creator's answer (mode "wait"):
+ * the page asks at the first waiting edit. "Delete it" lets
  * the waiting edits through after its own change; Restore and a put-off
  * drop them (a waiting edit was built from the document before the draft
  * came back, so replaying it after a Restore would write its old values
@@ -14,7 +16,12 @@ import type { Middleware, UnknownAction } from "@reduxjs/toolkit";
 import { isAnyOf } from "@reduxjs/toolkit";
 
 import { tourDocumentActions } from "./tour-document.js";
-import { tourDraftActions } from "./tour-draft-slice.js";
+import {
+  selectDraftUndecided,
+  selectTourDraft,
+  tourDraftActions,
+  type TourDraftState,
+} from "./tour-draft-slice.js";
 
 /** The question's words when an edit waits for it: said after the
  *  offer's own, on both pages. */
@@ -46,6 +53,32 @@ export const DRAFT_DELETING = "Deleting...";
 /** Said while an edit waits for a draft still being read. */
 export const DRAFT_BEING_READ = "Reading saved work for this tour...";
 
+/** Said in AR for a change that is refused, not held, while the draft is
+ *  undecided (the offer is out of sight there). */
+export const DRAFT_DECIDE_BEFORE_EDIT =
+  "Unsaved work for this tour is on this device. Leave AR and choose Restore or Delete it first, then make this change.";
+
+/** Why the desktop refuses a change while the question is open there. */
+export const DRAFT_ANSWER_FIRST =
+  "Choose first what happens to your earlier work, then make this change.";
+
+/** Why a change that must not wait is refused now, in AR's words, or null
+ *  when it may be made: a change built from the whole item as it stands
+ *  would, let through later, write over an earlier one that waited. */
+export function refusedByDraft(store: {
+  readonly draftGate: Pick<DraftEditGate, "holding">;
+  readonly getState: () => { readonly tourDraft: TourDraftState };
+}): string | null {
+  if (!store.draftGate.holding()) return null;
+  const state = store.getState();
+  if (selectTourDraft(state).deleting) {
+    return `${DRAFT_DELETING} Try again in a moment.`;
+  }
+  return selectDraftUndecided(state)
+    ? DRAFT_DECIDE_BEFORE_EDIT
+    : `${DRAFT_BEING_READ} Try again in a moment.`;
+}
+
 /** What a held edit's dispatch returns instead of the action. */
 export interface HeldEdit {
   readonly kind: "held";
@@ -64,6 +97,12 @@ export function isHeldEdit(value: unknown): value is HeldEdit {
   );
 }
 
+/** What becomes of an edit while the draft is undecided: it waits for the
+ *  answer (the phone, where a placement is made while the draft is still
+ *  read), or it is refused and the question shown (the desktop, where the
+ *  question is answered before anything is changed). */
+export type DraftGateMode = "wait" | "refuse";
+
 export interface DraftEditGate {
   /** The store's middleware; installed before the document's listeners,
    *  so a held edit reaches neither the reducer nor the draft. */
@@ -71,10 +110,16 @@ export interface DraftEditGate {
   /** Edits wait from now on. `ask` runs at the first edit that waits
    *  (again after each `drop`), inside that dispatch, after the count
    *  of waiting edits reached the store: it shows the question and must
-   *  not dispatch an edit of the document. */
-  hold(ask: () => void): void;
+   *  not dispatch an edit of the document. With `mode` "refuse" none
+   *  waits: every edit is refused, `ask` run each time (`mayEdit`). */
+  hold(ask: () => void, mode?: DraftGateMode): void;
+  /** Whether a change may be started now. No while edits are refused:
+   *  `ask` has then shown the question. The one answer every entrance to
+   *  a change asks for before it takes a key, a file or a drag. */
+  mayEdit(): boolean;
   /** Holding stops, and the waiting edits are dispatched in the order
-   *  they were made ("Delete it"). Their number. */
+   *  they were made ("Delete it"), each taken off as it lands. Their
+   *  number. */
   release(): number;
   /** The waiting edits are dropped, none applied (Restore, "Not now");
    *  still holding, so the next edit asks again. Their number. */
@@ -97,7 +142,9 @@ export const DRAFT_GATE_PASSES: ReadonlySet<string> = new Set(
     // The answer's own change.
     tourDocumentActions.restored,
     // Nothing of this open is in the history while the draft is
-    // undecided, so these change nothing then (pinned in the suite).
+    // undecided, so these change nothing then (pinned in the suite). After
+    // a desktop Restore that broke off something is: the desktop's session
+    // refuses both itself until the page is reloaded.
     tourDocumentActions.undone,
     tourDocumentActions.redone,
     // The file's save: what it writes is the document, never the draft.
@@ -162,17 +209,16 @@ interface Waiting {
 
 export function createDraftEditGate(): DraftEditGate {
   let ask: (() => void) | null = null;
-  let waiting: Waiting[] = [];
+  let mode: DraftGateMode = "wait";
+  let waiting: readonly Waiting[] = [];
   let dispatchOne: ((action: UnknownAction) => unknown) | null = null;
   let stateNow: (() => unknown) | null = null;
 
   /** The count in the store's draft question (`tourDraft`): the pages
    *  say an edit waits from there. The held actions and their promises
    *  stay here - resources, not state. */
-  function report(): void {
-    dispatchOne?.(
-      tourDraftActions.editsWaitingChanged({ count: waiting.length }),
-    );
+  function report(count = waiting.length): void {
+    dispatchOne?.(tourDraftActions.editsWaitingChanged({ count }));
   }
 
   function dropAll(): number {
@@ -193,6 +239,10 @@ export function createDraftEditGate(): DraftEditGate {
         return next(action);
       }
       if (ask === null || !waitsForTheDraft(action)) return next(action);
+      if (mode === "refuse") {
+        ask();
+        return undefined;
+      }
       let settle: Waiting["settle"] = () => undefined;
       const landed = new Promise<{ readonly before: unknown } | null>(
         (resolve) => {
@@ -200,7 +250,7 @@ export function createDraftEditGate(): DraftEditGate {
         },
       );
       const first = waiting.length === 0;
-      waiting.push({ action, settle });
+      waiting = [...waiting, { action, settle }];
       report();
       if (first) ask();
       const held: HeldEdit = { kind: "held", landed };
@@ -210,16 +260,22 @@ export function createDraftEditGate(): DraftEditGate {
 
   return {
     middleware,
-    hold(asking) {
+    hold(asking, holdMode = "wait") {
       ask = asking;
+      mode = holdMode;
+    },
+    mayEdit() {
+      if (ask === null || mode === "wait") return true;
+      ask();
+      return false;
     },
     release() {
       ask = null;
       const replay = waiting;
-      waiting = [];
-      if (replay.length > 0) report();
-      for (const w of replay) {
+      if (replay.length > 0) report(0);
+      for (const [i, w] of replay.entries()) {
         const before = stateNow?.();
+        waiting = replay.slice(i + 1);
         dispatchOne?.(w.action);
         w.settle({ before });
       }

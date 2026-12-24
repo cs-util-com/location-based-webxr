@@ -57,6 +57,8 @@ let edits: NarrationChange[];
 /** Set to hold the next edit until released. */
 let gate: { release: (outcome: TypedEditOutcome) => void } | null;
 let holdNext: boolean;
+/** Whether the page lets a change start. */
+let mayEdit: boolean;
 let refuseNext: boolean;
 let section: NarrationSection;
 
@@ -115,6 +117,7 @@ function make(over: Partial<NarrationSectionDeps> = {}): NarrationSection {
         };
       });
     },
+    mayEdit: () => mayEdit,
     say: (text) => said.push(text),
     onSummary: () => undefined,
     onShow: (from, to, plain) => shown.push([from, to, plain]),
@@ -157,6 +160,7 @@ beforeEach(async () => {
   edits = [];
   gate = null;
   holdNext = false;
+  mayEdit = true;
   refuseNext = false;
   section = make();
   document.body.replaceChildren(section.node);
@@ -579,6 +583,20 @@ describe("a text edited after the voice was lined up", () => {
       "Lined up again",
     );
     expect(said.at(-1)).toContain("Lined up again");
+  });
+
+  // Why: lining up is a job of its own before the tour is asked. While the
+  // page takes no change it must not start, nor say that it lined up.
+  it("starts no lining up while the page lets no change start", async () => {
+    mayEdit = false;
+    const before = said.length;
+    const made = edits.length;
+    btn("lineup")?.click();
+    expect(btn("lineup")?.textContent).toBe("Line the voice up again");
+    await flush();
+    expect(q('[data-testid="narration-stale"]')).not.toBeNull();
+    expect(edits).toHaveLength(made);
+    expect(said).toHaveLength(before);
   });
 
   it("keeps the notice when the tour refuses the lining up", async () => {

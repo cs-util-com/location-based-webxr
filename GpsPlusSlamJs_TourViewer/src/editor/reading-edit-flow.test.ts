@@ -1,36 +1,30 @@
 /**
  * Why these tests matter: Paste and a folder's Duplicate read pictures
- * before they write, and while a draft is undecided their edit waits for
- * the creator's answer. The page must show that work is running (a held
+ * before they write. The page must show that work is running (a held
  * toast marked busy, the busy flag that keeps a second paste out), clear
- * both however it ends, say a refusal, and never say "Pasted" for an
- * edit that has not landed - nor for one dropped, nor into a tour the
- * creator switched away from.
+ * both however it ends, say a refusal, and never say "Pasted" for one that
+ * was refused, nor into a tour the creator switched away from.
  */
 import { describe, expect, it } from "vitest";
 
-import type { EditorHeld } from "./editor-session.js";
 import {
   EDIT_STILL_RUNNING,
-  type HeldEditFlow,
-  runHeldEdit,
-} from "./held-edit-flow.js";
+  type ReadingEditFlow,
+  runReadingEdit,
+} from "./reading-edit-flow.js";
 
 interface Made {
   readonly kind: "made";
   readonly id: string;
 }
 
-type Outcome =
-  | Made
-  | EditorHeld<Made>
-  | { readonly kind: "refused"; readonly reason: string };
+type Outcome = Made | { readonly kind: "refused"; readonly reason: string };
 
 /** A flow over `outcome`, recording what the page was told, in order. */
 function harness(outcome: () => Promise<Outcome>) {
   const log: string[] = [];
   let current = true;
-  const flow: HeldEditFlow<Made> = {
+  const flow: ReadingEditFlow<Made> = {
     working: "Pasting...",
     run: outcome,
     current: () => current,
@@ -59,7 +53,7 @@ describe("an edit that reads first", () => {
   it("shows a busy held toast while it runs, then says what it made", async () => {
     const read = deferred<Outcome>();
     const { flow, log } = harness(() => read.promise);
-    const running = runHeldEdit(flow);
+    const running = runReadingEdit(flow);
     expect(log).toEqual([
       "busy true",
       "toast Pasting... (held)",
@@ -83,7 +77,7 @@ describe("an edit that reads first", () => {
         reason: "The picture could not be read",
       }),
     );
-    await runHeldEdit(flow);
+    await runReadingEdit(flow);
     expect(log).toContain("toast The picture could not be read");
     expect(log.some((l) => l.startsWith("made"))).toBe(false);
     expect(log.slice(-2)).toEqual(["removed Pasting...", "busy false"]);
@@ -91,14 +85,14 @@ describe("an edit that reads first", () => {
 
   it("clears the busy flag and the toast when the edit throws", async () => {
     const { flow, log } = harness(() => Promise.reject(new Error("boom")));
-    await expect(runHeldEdit(flow)).rejects.toThrow("boom");
+    await expect(runReadingEdit(flow)).rejects.toThrow("boom");
     expect(log.slice(-2)).toEqual(["removed Pasting...", "busy false"]);
   });
 
   it("says nothing for a tour switched while it ran", async () => {
     const read = deferred<Outcome>();
     const { flow, log, switchTour } = harness(() => read.promise);
-    const running = runHeldEdit(flow);
+    const running = runReadingEdit(flow);
     switchTour();
     read.resolve({ kind: "made", id: "c1" });
     await running;
@@ -114,46 +108,7 @@ describe("an edit asked for while another runs", () => {
     const { flow, log } = harness(() => {
       throw new Error("must not run");
     });
-    await runHeldEdit({ ...flow, running: () => true });
+    await runReadingEdit({ ...flow, running: () => true });
     expect(log).toEqual([`toast ${EDIT_STILL_RUNNING}`]);
-  });
-});
-
-describe("an edit held by the draft question", () => {
-  it("says nothing until it lands, then what it made; the busy flag is off meanwhile", async () => {
-    const landing = deferred<Made | null>();
-    const { flow, log } = harness(() =>
-      Promise.resolve({ kind: "held", landed: landing.promise }),
-    );
-    const running = runHeldEdit(flow);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(log).toEqual([
-      "busy true",
-      "toast Pasting... (held)",
-      "aria-busy=true",
-      "refresh",
-      "removed Pasting...",
-      "busy false",
-    ]);
-    landing.resolve({ kind: "made", id: "c1" });
-    await running;
-    expect(log.slice(6)).toEqual(["refresh", "made c1"]);
-  });
-
-  it("says nothing when it is dropped, or lands in a tour switched away from", async () => {
-    for (const end of ["dropped", "switched"] as const) {
-      const landing = deferred<Made | null>();
-      const { flow, log, switchTour } = harness(() =>
-        Promise.resolve({ kind: "held", landed: landing.promise }),
-      );
-      const running = runHeldEdit(flow);
-      await Promise.resolve();
-      if (end === "switched") switchTour();
-      landing.resolve(end === "dropped" ? null : { kind: "made", id: "c1" });
-      await running;
-      expect(log.some((l) => l.startsWith("made"))).toBe(false);
-      expect(log.at(-1)).toBe("busy false");
-    }
   });
 });

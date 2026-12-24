@@ -1,25 +1,17 @@
 /**
- * The desktop editor's draft offer (`draft-offer.ts`): its three answers
+ * The desktop editor's draft question (`draft-offer.ts`): its three answers
  * on the store's real edit gate.
  *
- * Why this suite matters: the offer's answers decide what happens to an
- * edit that waited for them, and "Delete it" runs storage work the creator
- * expects to land (async-ui-feedback). These rows pin, without a DOM:
- * Restore drops a waiting edit and says so (replaying it would write its
- * old values over the restored draft); "Delete it" shows its progress,
- * reverts on failure with the question kept, and replays the waiting
- * edits on success; "Not now" drops a waiting edit and says so; and a
- * re-show while "Delete it" runs keeps the answers off.
+ * Why this suite matters: the question is answered before anything is
+ * edited, so these rows pin, without a DOM: an edit changes nothing and
+ * brings the question back until it is answered; Restore opens the gate
+ * before the work comes back, or a part of it would be refused; "Delete
+ * it" shows its progress and keeps the question when it fails; and "Just
+ * look" leaves the tour as it is in its file.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TourPin } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
-import {
-  DRAFT_EDIT_MAKE_AGAIN,
-  DRAFT_EDIT_NOT_APPLIED,
-  DRAFT_EDIT_WAITS,
-  isHeldEdit,
-} from "../draft-edit-gate.js";
 import { tourOf } from "../test-support/tour-of.js";
 import {
   documentObjects,
@@ -48,6 +40,8 @@ function setup(
   discard: () => Promise<boolean> = () => Promise.resolve(true),
   /** Runs between the question's start and the offer (the read's await). */
   whileReading: (store: TourViewerStore) => void = () => undefined,
+  /** Runs in Restore after its first edit: throws where one fails. */
+  midRestore: () => void = () => undefined,
 ) {
   const store = createTourViewerStore();
   store.dispatch(tourDocumentActions.opened({ manifest: tourOf([pin("a")]) }));
@@ -56,15 +50,16 @@ function setup(
   const question = selectTourDraft(store.getState()).generation;
   whileReading(store);
   const views: (DraftOfferView | null)[] = [];
-  const said: { text: string; error: boolean }[] = [];
-  const changes: { count: number; restored: boolean }[] = [];
+  const said: string[] = [];
+  const changes: number[] = [];
+  const reloads = { count: 0 };
   let current = true;
   const offer = createDraftOffer({
     store,
     question,
     text: "1 earlier change is on this device.",
     render: (view) => views.push(view),
-    say: (text, error = false) => said.push({ text, error }),
+    say: (text) => said.push(text),
     current: () => current,
     restore: () => {
       store.dispatch(
@@ -74,11 +69,17 @@ function setup(
           what: "the restored draft",
         }),
       );
+      midRestore();
       return { count: 1, line: "1 earlier change is back - not saved yet." };
     },
     discard,
     discardFailed: "Could not delete it.",
-    changed: (count, restored) => changes.push({ count, restored }),
+    restoreFailed: "Could not restore it.",
+    reload: () => {
+      reloads.count += 1;
+      return Promise.resolve();
+    },
+    changed: (count) => changes.push(count),
   });
   const caption = () => {
     const o = documentObjects(selectTourDocument(store.getState())).find(
@@ -97,6 +98,7 @@ function setup(
     views,
     said,
     changes,
+    reloads,
     caption,
     edit,
     leave: () => {
@@ -105,153 +107,209 @@ function setup(
   };
 }
 
-describe("the desktop draft offer", () => {
-  // Why: the offer shows at once, and the first edit shows it again with
-  // words saying the edit waits; nothing of the edit is applied.
-  it("shows the offer, and again with the waiting words at the first edit", () => {
-    const { views, edit, caption } = setup();
-    expect(views.at(-1)).toEqual({
-      text: "1 earlier change is on this device.",
-      deleting: false,
+const TEXT = "1 earlier change is on this device.";
+const SHOWN: DraftOfferView = {
+  text: TEXT,
+  deleting: false,
+  failed: null,
+  reloadOnly: false,
+};
+
+/** A removal the test ends itself. */
+function pending() {
+  let finish: (ok: boolean) => void = () => undefined;
+  const discard = () =>
+    new Promise<boolean>((resolve) => {
+      finish = resolve;
     });
-    expect(isHeldEdit(edit("The gate"))).toBe(true);
-    expect(views.at(-1)).toEqual({
-      text: `1 earlier change is on this device. ${DRAFT_EDIT_WAITS}`,
-      deleting: false,
-    });
+  return { discard, finish: (ok: boolean) => finish(ok) };
+}
+
+describe("the desktop draft question", () => {
+  // Why: an edit made before the answer must be in no tour and wait
+  // nowhere; after "Just look" it has to bring the question back.
+  it("until it is answered an edit changes nothing, and asks again after Just look", () => {
+    const { views, edit, caption, offer, store } = setup();
+    expect(views).toEqual([SHOWN]);
+    edit("The gate");
     expect(caption()).toBe("pin a");
+    offer.justLook();
+    expect(views.at(-1)).toBeNull();
+    expect(store.draftGate.holding()).toBe(true);
+    edit("The well");
+    expect(views.at(-1)).toEqual(SHOWN);
+    expect(caption()).toBe("pin a");
+    expect(store.draftGate.waiting()).toBe(false);
+    offer.justLook();
+    expect(store.draftGate.mayEdit()).toBe(false);
+    expect(views.at(-1)).toEqual(SHOWN);
   });
 
-  // Why: a waiting edit was built from the document before the draft
-  // came back; replayed after Restore it would put its old values over
-  // the draft's. Restore drops it and says plainly that it was not
-  // applied.
-  it("Restore puts the draft back, drops the waiting edit and says so", () => {
-    const { offer, views, said, changes, edit, caption, store } = setup();
+  // Why: after Restore the tour is the draft's, whole, and open to edits;
+  // no earlier try to edit may come in on top of it.
+  it("Restore puts the draft back, says so, and opens the tour to edits", () => {
+    const { offer, views, said, changes, edit, caption } = setup();
     edit("The gate");
     offer.restore();
     expect(caption()).toBe("From the draft");
     expect(views.at(-1)).toBeNull();
-    expect(said).toEqual([
-      {
-        text: `1 earlier change is back - not saved yet. ${DRAFT_EDIT_MAKE_AGAIN}`,
-        error: false,
+    expect(said).toEqual(["1 earlier change is back - not saved yet."]);
+    expect(changes).toEqual([1]);
+    edit("The gate");
+    expect(caption()).toBe("The gate");
+  });
+
+  // Why: a smaller file is put back with an edit of its own kind, which the
+  // gate refuses like any other. With the gate still closed the file would
+  // stay the large one while the page says it is back.
+  it("Restore opens the gate first: a smaller file comes back too", () => {
+    const store = createTourViewerStore();
+    const large = { id: "v", path: "content/v.wav", kind: "audio" } as const;
+    const small = { ...large, path: "content/v.opus" };
+    store.dispatch(
+      tourDocumentActions.opened({
+        manifest: { ...tourOf([pin("a")]), assets: [large] },
+      }),
+    );
+    store.dispatch(tourDraftActions.readStarted());
+    let mayEdit = false;
+    const offer = createDraftOffer({
+      store,
+      question: selectTourDraft(store.getState()).generation,
+      text: TEXT,
+      render: () => undefined,
+      say: () => undefined,
+      current: () => true,
+      restore: () => {
+        mayEdit = store.draftGate.mayEdit();
+        store.dispatch(
+          tourDocumentActions.assetOptimized({
+            id: small.id,
+            path: small.path,
+          }),
+        );
+        return { count: 1, line: "back" };
       },
-    ]);
-    expect(changes).toEqual([{ count: 1, restored: true }]);
-    expect(store.draftGate.holding()).toBe(false);
-    // Made again, it lands.
-    expect(isHeldEdit(edit("The gate"))).toBe(false);
-    expect(caption()).toBe("The gate");
-  });
-
-  // Why: with nothing waiting, Restore says only what came back.
-  it("Restore with nothing waiting says only what came back", () => {
-    const { offer, said } = setup();
+      discard: () => Promise.resolve(true),
+      discardFailed: "",
+      restoreFailed: "",
+      reload: () => Promise.resolve(),
+      changed: () => undefined,
+    });
     offer.restore();
-    expect(said.map((s) => s.text)).toEqual([
-      "1 earlier change is back - not saved yet.",
-    ]);
+    expect(mayEdit).toBe(true);
+    expect(selectTourDocument(store.getState()).addedAssets).toEqual([small]);
   });
 
-  // Why: "Not now" applies nothing; a waiting edit is cancelled and the
-  // page says so, and the next edit asks again.
-  it("Not now drops the waiting edit, says so, and the next edit asks again", () => {
-    const { offer, views, said, edit, caption } = setup();
-    offer.notNow();
-    expect(said).toEqual([]);
-    edit("The gate");
-    offer.notNow();
-    expect(views.at(-1)).toBeNull();
-    expect(said.map((s) => s.text)).toEqual([DRAFT_EDIT_NOT_APPLIED]);
-    expect(caption()).toBe("pin a");
-    edit("The well");
-    expect(views.at(-1)?.text).toContain(DRAFT_EDIT_WAITS);
-  });
-
-  // Why (async-ui-feedback): "Delete it" shows its progress (every answer
-  // off) until the removal says how it went; a landed one hides the offer
-  // and lets the waiting edit through, built from the state that stays.
-  it("Delete it shows its progress, then replays the waiting edit", async () => {
-    let finish: (ok: boolean) => void = () => undefined;
-    const { offer, views, changes, edit, caption } = setup(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finish = resolve;
-        }),
-    );
-    edit("The gate");
+  // Why (async UI): "Delete it" shows its progress, every answer off,
+  // until the removal says how it went; a landed one ends the question and
+  // the tour of the file can be edited.
+  it("Delete it shows its progress, then the tour can be edited", async () => {
+    const removal = pending();
+    const { offer, views, changes, edit, caption } = setup(removal.discard);
     const running = offer.deleteIt();
-    expect(views.at(-1)?.deleting).toBe(true);
-    // A second answer meanwhile does nothing.
+    expect(views.at(-1)).toEqual({ ...SHOWN, deleting: true });
+    // Another answer or an edit meanwhile does nothing.
     offer.restore();
-    offer.notNow();
-    expect(views.at(-1)?.deleting).toBe(true);
-    finish(true);
+    offer.justLook();
+    edit("The gate");
+    expect(views.at(-1)).toEqual({ ...SHOWN, deleting: true });
+    removal.finish(true);
     await running;
     expect(views.at(-1)).toBeNull();
+    expect(caption()).toBe("pin a");
+    expect(changes).toEqual([]);
+    edit("The gate");
     expect(caption()).toBe("The gate");
-    expect(changes).toEqual([{ count: 1, restored: false }]);
   });
 
-  // Why (async-ui-feedback): a removal that did not land reverts the
-  // progress, is said as an error, and keeps the question: the edit still
-  // waits, unapplied.
-  it("a Delete it that fails turns the answers back on, says so, and keeps the edit waiting", async () => {
-    const { offer, views, said, edit, caption, store } = setup(() =>
-      Promise.resolve(false),
-    );
-    edit("The gate");
+  // Why (async UI): a removal that did not land leaves the draft where it
+  // was: said in the question, every answer offered again, no edit taken.
+  it("a Delete it that fails says so in the question and offers all answers again", async () => {
+    let ok = false;
+    const { offer, views, edit, caption } = setup(() => Promise.resolve(ok));
     await offer.deleteIt();
-    expect(views.at(-1)).toEqual({
-      text: `1 earlier change is on this device. ${DRAFT_EDIT_WAITS}`,
-      deleting: false,
-    });
-    expect(said).toEqual([{ text: "Could not delete it.", error: true }]);
-    expect(caption()).toBe("pin a");
-    expect(store.draftGate.waiting()).toBe(true);
-  });
-
-  // Why: an edit made while "Delete it" runs shows the offer again; that
-  // re-show must keep the answers off, or a second answer could race the
-  // first.
-  it("a re-show while Delete it runs keeps the answers off", async () => {
-    let finish: (ok: boolean) => void = () => undefined;
-    const { offer, views, edit } = setup(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const running = offer.deleteIt();
+    expect(views.at(-1)).toEqual({ ...SHOWN, failed: "Could not delete it." });
     edit("The gate");
-    expect(views.at(-1)).toEqual({
-      text: `1 earlier change is on this device. ${DRAFT_EDIT_WAITS}`,
-      deleting: true,
-    });
-    finish(true);
-    await running;
+    expect(caption()).toBe("pin a");
+    offer.justLook();
+    edit("The gate");
+    expect(views.at(-1)).toEqual(SHOWN);
+    ok = true;
+    await offer.deleteIt();
+    expect(views.at(-1)).toBeNull();
   });
 
-  // Why: the offer IS the store's draft question (`tourDraft`): its
-  // status moves with each answer, and the view is drawn from it - a
-  // put-off offer asked about again elsewhere (the phone page's AR start,
-  // an edit) shows here without this module's help.
+  // Why: a Restore that breaks off leaves a part of the earlier work in the
+  // tour. Whatever went on from there could write that part into the file or
+  // lose the draft, so every answer and every edit is off, and only the
+  // reload runs, which leads back to the whole choice.
+  it("after a Restore that throws nothing goes on but the reload", async () => {
+    const discarded = vi.fn(() => Promise.resolve(true));
+    const { offer, views, said, changes, edit, caption, store, reloads } =
+      setup(discarded, undefined, () => {
+        throw new Error("no room");
+      });
+    await offer.reload();
+    expect(reloads.count).toBe(0);
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    offer.restore();
+    const broken = {
+      ...SHOWN,
+      failed: "Could not restore it.",
+      reloadOnly: true,
+    };
+    expect(views.at(-1)).toEqual(broken);
+    edit("The gate");
+    offer.restore();
+    offer.justLook();
+    await offer.deleteIt();
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+    expect(discarded).not.toHaveBeenCalled();
+    expect(caption()).toBe("From the draft");
+    expect(store.draftGate.mayEdit()).toBe(false);
+    expect(views.at(-1)).toEqual(broken);
+    expect(selectTourDraft(store.getState()).status).toBe("broken");
+    expect([said, changes]).toEqual([[], []]);
+    await offer.reload();
+    expect(reloads.count).toBe(1);
+  });
+
+  // Why: what made Restore throw may be a listener of the store that throws
+  // at every change. It then also stops the news that Restore broke off
+  // from reaching the dialog, which stood there with three dead answers and
+  // no reload.
+  it("offers the reload also when a listener of the store keeps throwing", async () => {
+    let throwing = false;
+    const { offer, views, reloads } = setup(undefined, (s) => {
+      s.subscribe(() => {
+        if (throwing) throw new Error("a broken listener");
+      });
+    });
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    throwing = true;
+    expect(() => offer.restore()).not.toThrow();
+    expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
+    expect(views).toEqual([
+      SHOWN,
+      { ...SHOWN, failed: "Could not restore it.", reloadOnly: true },
+    ]);
+    await offer.reload();
+    expect(reloads.count).toBe(1);
+  });
+
+  // Why: the question IS the store's (`tourDraft`): its status moves with
+  // each answer, and the view is drawn from it.
   it("is the store's draft question: each answer moves its status, and the view follows it", () => {
     const { store, question, offer, views } = setup();
     const draft = () => selectTourDraft(store.getState());
-    expect(draft()).toMatchObject({
-      status: "offered",
-      text: "1 earlier change is on this device.",
-    });
-    offer.notNow();
+    expect(draft()).toMatchObject({ status: "offered", text: TEXT });
+    offer.justLook();
     expect(draft().status).toBe("declined");
-    expect(views.at(-1)).toBeNull();
     store.dispatch(tourDraftActions.reshown({ generation: question }));
-    expect(views.at(-1)).toEqual({
-      text: "1 earlier change is on this device.",
-      deleting: false,
-    });
+    expect(views.at(-1)).toEqual(SHOWN);
     offer.restore();
     expect(draft().status).toBe("restored");
   });
@@ -259,35 +317,44 @@ describe("the desktop draft offer", () => {
   // Why: a read of the next tour starts a new question; the old offer goes
   // from the screen, and its answers change nothing any more.
   it("goes when the next tour's draft is read, and its answers do nothing then", async () => {
-    const { store, offer, views, changes, edit } = setup();
-    edit("The gate");
+    const { store, offer, views, changes } = setup();
     store.dispatch(tourDraftActions.readStarted());
     expect(views.at(-1)).toBeNull();
     offer.restore();
-    offer.notNow();
+    offer.justLook();
     await offer.deleteIt();
     expect(views.at(-1)).toBeNull();
     expect(changes).toEqual([]);
     expect(selectTourDraft(store.getState()).status).toBe("reading");
   });
 
+  // Why: a removal still running when another tour opens must not open that
+  // tour's gate: its own question is not answered.
+  it("a Delete it that ends after the next tour's question began leaves that one closed", async () => {
+    const removal = pending();
+    const { store, offer } = setup(removal.discard);
+    const running = offer.deleteIt();
+    store.dispatch(tourDraftActions.readStarted());
+    removal.finish(true);
+    await running;
+    expect(store.draftGate.holding()).toBe(true);
+  });
+
   // Why: the store refuses the offer when its question moved on while the
-  // draft was read (the question ended, or the next read started). The
-  // gate must not hold then: no answer of this offer can release it, so
-  // every later edit would wait for good.
-  it("an offer the store refuses holds no edit, shows nothing, and its answers do nothing", async () => {
+  // draft was read. The gate must not hold then: no answer of this offer
+  // can open it, so the tour could never be edited.
+  it("an offer the store refuses holds nothing, shows nothing, and its answers do nothing", async () => {
     const { store, offer, views, changes, caption, edit } = setup(
       undefined,
       (s: TourViewerStore) => {
         s.dispatch(tourDraftActions.questionEnded());
       },
     );
-    expect(selectTourDraft(store.getState()).status).toBe("none");
     expect(views).toEqual([]);
-    expect(isHeldEdit(edit("The gate"))).toBe(false);
+    edit("The gate");
     expect(caption()).toBe("The gate");
     offer.restore();
-    offer.notNow();
+    offer.justLook();
     await offer.deleteIt();
     expect(views).toEqual([]);
     expect(changes).toEqual([]);

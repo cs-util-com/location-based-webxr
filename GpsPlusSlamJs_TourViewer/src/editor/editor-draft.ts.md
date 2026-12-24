@@ -102,12 +102,17 @@ editor's own namespace, one tab at a time.
     tour shows.
   - `restored()` - the session applied the offer (its writes rewrote what
     it applied).
-  - `discard()` - "Delete it": the offer's ids, minus those written since
-    the open, and an offered settings record (`SETTINGS_REJECTED`),
-    rejected in the meta (the commit point), then the record and the ids'
-    files removed; false when the meta write did not land - the meta is
-    put back and the offer re-armed, so a key move before the next open
-    still carries it. The removals are not awaited, and that is safe: once
+  - `discard()` - "Delete it": every id of the offer (none is this page's
+    own: no edit is taken while the question is open, and a Restore writes
+    here only once all of it came through), and an offered settings record
+    (`SETTINGS_REJECTED`), rejected in the meta (the commit point), then the
+    record and the ids' files removed; false when the meta write did not
+    land - the meta is put back. The offer stands until the rejection
+    landed, so a save that lands meanwhile keeps the draft's files, and one
+    into another file carries the offer along: the deletion then runs in
+    every place the draft was carried to, after the carried records landed
+    there, and it is done only when it landed in all of them. Only the
+    settings record's removal is awaited, and that is safe: once
     the meta rejects them, the next read refuses the record and the files
     whether or not they were removed (the next open removes what is left),
     and a removal that throws is caught (pinned in
@@ -134,7 +139,11 @@ editor's own namespace, one tab at a time.
     everything - nothing is spent - and the old namespace keeps what it
     holds (a download clears nothing). A no-op for the
     key it has.
-  - `backsUp()`, `close()`, `idle()`.
+  - `backsUp()`, `idle()`.
+  - `close()` - lets the hold go after the queued writes. An offer still
+    undecided stays stored as it is.
+  - `letGo()` - after a `close()`: a promise that ends once the browser has
+    let the lock go, and never rejects.
   - `forget(fileKey)` - the file was refused as an older format (a bare
     content key, `isTourContentKey`, deletes nothing and reads false: it
     names the recording, which another tour may share): its
@@ -227,7 +236,7 @@ editor's own namespace, one tab at a time.
   another key** (`moved`, Q-I: only the first save of a tour without an
   id, since every later one carries the same id), which carries the same
   way and leaves the old namespace whole. The switch is synchronous: later writes go to
-  the new namespace; pending changes and an unanswered (or "Not now")
+  the new namespace; pending changes and an unanswered (or put-off)
   offer are written there with their bases. The old namespace is emptied
   (behind its own queued writes, its meta last) ONLY once every carried
   record and the new meta landed - a tab closed right
@@ -279,8 +288,8 @@ editor's own namespace, one tab at a time.
   lasts until the next whole write of the record, which holds only what read;
   a landed write that carries it clears it; a key move carries it (and an
   unanswered offer's), and the old namespace's goes with it; "Delete it"
-  rejects an offered one in the meta's commit point and removes it after,
-  unawaited: a rejected record is never offered again, and a setting
+  rejects an offered one in the meta's commit point and removes it after:
+  a rejected record is never offered again, and a setting
   saved later claims it.
   **The value last set here is kept** (`settingsWanted`), whether or not
   its record is, and the keep is decided again by each build and each
@@ -304,7 +313,7 @@ editor's own namespace, one tab at a time.
   frames; "differs" compares each named station's pose with the file's
   (`changedStations`, ids the file does not carry ignored); a pose that does
   not read (`parseGeoPose`) makes the record unreadable, and it goes.
-  **No pose rides along**: every edit waits while the offer is
+  **No pose rides along**: no edit is taken while the offer is
   undecided (`draft-edit-gate.ts`), so no record is written over an
   undecided one; Restore and a landed "Delete it" come first, and the
   record written after them is the page's own, whole.
@@ -388,12 +397,16 @@ spent by a file that carries them, an old record offering only its
 setting, both named together, an unreadable details part, a cover naming
 a photo the file lacks spent and never offered); "Delete it"
 done only once the record went, failing when its removal does not land,
-and re-arming the offer so a key move still carries it); `restoredLine`'s
+and leaving the offer standing so a key move still carries it); `restoredLine`'s
 words for notes, the setting, and both; the same tour
 reopened in the same tab; a moved photo note and the undo of a delete of
 one (no bytes); the old namespace kept until the carried records landed,
-and kept when they did not; "Delete it" right after a key move; a closed
-tour's late write dropped; the hold kept until the queued writes landed;
+and kept when they did not; "Delete it" right after a key move; a save that lands while "Delete it"
+waits for its meta write, in place and into another file, when the write
+then fails (the draft is offered whole at the next open) and when it lands
+(nothing is offered, in the old file or the new one); a closed
+tour's late write dropped; the hold kept until the queued writes landed; `letGo()` ending only once they
+landed and the lock was let go, and a close leaving an undecided offer whole;
 the stations through the real draft (`editor-session-stations.test.ts`:
 renamed, added, copied, deleted and reordered stations, and a copied
 photo's picture, back after a reload as the save had them; an added
@@ -422,7 +435,7 @@ A smaller file replaces an asset's bytes under the same id. The key lifecycle:
   - For an asset of the file on disk, the original is in that file; nothing is kept (`originalKept: false`).
 - Write order of a swap: the new bytes, then the list (taken when the write is queued, never when it runs), then the keys only the previous entry used. A crash between any two writes leaves every listed record with the bytes of its own path (`editor-draft-swap.test.ts`).
 - `swapAsset(asset, blob)`: `blob` undefined goes back to the plain entry, or, with no bytes kept, the entry goes. The very Blob the entry holds as its original at the same path brings the plain entry back (no put). Any other bytes - also the original of an asset of the file on disk, read back from that file - are kept as the entry's own, because a save still running may write the smaller file over the file on disk.
-- `landed(written, fileKey, wrote?)` spends an entry only when the written tour lists the id AT the entry's path AND the write carried the entry's own bytes: `wrote` (the save's `wrote`, id to the Blob it wrote) holds that very Blob, or, without an entry in `wrote`, the entry has no original (the file on disk already held it). Listed at the other path, or written with other bytes (a save already running when the swap or "use the original" came), everything is kept.
+- `landed(written, fileKey, wrote?)` spends an entry only when the written tour lists the id AT the entry's path AND the write carried the entry's own bytes: `wrote` (the save's `wrote`, id to the Blob it wrote) holds that very Blob, or, without an entry in `wrote`, the entry has no original (the file on disk already held it). Listed at the other path, or written with other bytes (a save already running when the swap or "use the original" came), everything is kept. A file of a draft that still waits for its answer is never spent: the write knew nothing of it (the desktop writes in place then too, when the recording is moved out), and the draft may hold its only copy.
 - `open` skips a listed entry only when the opened file lists the same id and path AND, given `entryInFile` (path to the size and CRC-32 of the opened file's entry there; the page passes the archive's entries), that entry holds the draft's bytes at that path - the same size and the same CRC-32 - the smaller file's for a smaller entry, the file's own for a plain one. A save that ran while the creator swapped or chose the original can land other bytes at the same path, and the path alone would drop the draft's file, or offer a smaller file the downloaded file already holds on every reload. The size alone is no proof either: two smaller files of one original (one saved, then "use the original" and the file made smaller again) or two WAVs of one length share a size, and a size match dropped the newer file for the older bytes on disk. An entry without a CRC-32 keeps the draft's file. Without `entryInFile` only a plain entry without an original is skipped by its path. A plain entry for which the creator chose "use the original" carries `originalChosen` (`swapAsset(asset, blob, true)`), offered back with the file so the shelf does not queue it again; a smaller entry carries a made model's `detail` (`swapAsset(asset, blob, originalChosen, detail)`), written into the list and read back through `shelfDetailOf` (a detail that does not check is dropped, the file kept); an entry whose smaller bytes are gone falls back to its kept original (told: `unreadDraft`). A plain entry whose bytes are gone while the opened file holds an entry at its path (an open's `tidyFiles` removes the bytes before it rewrites the list, and a reload came between) is not told: the file on disk carries it. A swap of an asset the opened file carries makes the offer non-null and counts as a change in its words. `tidyFiles` and `dropFiles` use every key of each entry; a key move carries the original's bytes too.
 - Tests: `editor-draft-swap.test.ts`.
 

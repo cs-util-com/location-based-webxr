@@ -77,6 +77,8 @@ function setup(
     keysFree?: boolean;
     world?: GestureWorld;
     clickPx?: number;
+    /** Whether a change may start (default: yes). */
+    mayEdit?: () => boolean;
     /** More targets by selection (the pin is always one). */
     targets?: Readonly<Record<string, GestureTarget>>;
   } = {},
@@ -111,9 +113,11 @@ function setup(
     select: vi.fn((id: string | null) => {
       selected = id;
     }),
+    mayEdit: options.mayEdit ?? (() => true),
     commit: (edit) => {
       commits.push(edit);
       log.push("commit");
+      return true;
     },
     remove: vi.fn(),
     duplicate: vi.fn(),
@@ -308,6 +312,71 @@ describe("a drag of the gizmo", () => {
     code.element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }));
     expect(code.dispatched).toHaveLength(0);
     code.input.dispose();
+  });
+});
+
+// Why: while the page's question about an earlier draft is open, nothing may
+// be changed. A drag or a held key refused only at its end would let the
+// person move an item and then put it back in front of them.
+describe("while the page lets no change start", () => {
+  it("a press on a handle starts no drag and leaves nothing behind", () => {
+    let may = false;
+    const mayEdit = vi.fn(() => may);
+    const t = setup({ handle: "move", pick: "other", mayEdit });
+    const down = pointer("pointerdown", { x: 0, y: 0 });
+    t.element.dispatchEvent(down);
+    expect(mayEdit).toHaveBeenCalledTimes(1);
+    expect(down.defaultPrevented).toBe(true);
+    // The page's question lies over the scene: the release may miss it.
+    window.dispatchEvent(
+      pointer("pointermove", { x: 9, y: 0 }, { buttons: 1 }),
+    );
+    window.dispatchEvent(pointer("pointerup", { x: 9, y: 0 }));
+    expect(t.dispatched).toEqual([]);
+    expect(t.commits).toEqual([]);
+    expect(t.log).toEqual([]);
+    expect(t.page.select).not.toHaveBeenCalled();
+    // Answered, the next press is a drag like any other.
+    may = true;
+    t.element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }));
+    expect(t.dispatched).toEqual([
+      editorViewActions.gestureStarted({ id: "pin", handle: "move" }),
+    ]);
+    window.dispatchEvent(pointer("pointerup", { x: 0, y: 0 }));
+    t.input.dispose();
+  });
+
+  it("a finger on a handle, its release lost, does not count as a second finger later", () => {
+    let may = false;
+    const t = setup({ handle: "move", mayEdit: () => may });
+    const touch = (id: number) => ({ touch: true, id });
+    t.element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }, touch(1)));
+    may = true;
+    t.element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }, touch(2)));
+    expect(t.dispatched).toEqual([
+      editorViewActions.gestureStarted({ id: "pin", handle: "move" }),
+    ]);
+    t.input.dispose();
+  });
+
+  it("an arrow, a turn and a lift preview nothing and write nothing", () => {
+    const mayEdit = vi.fn(() => false);
+    const t = setup({ mayEdit });
+    for (const code of ["ArrowRight", "KeyQ", "PageUp"]) tap(code);
+    expect(mayEdit).toHaveBeenCalledTimes(3);
+    expect(t.log).toEqual([]);
+    expect(t.commits).toEqual([]);
+    t.input.dispose();
+  });
+
+  it("a press beside the handles and a look at another item ask nothing", () => {
+    const mayEdit = vi.fn(() => false);
+    const t = setup({ handle: null, pick: "other", mayEdit });
+    t.element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }));
+    window.dispatchEvent(pointer("pointerup", { x: 0, y: 0 }));
+    expect(mayEdit).not.toHaveBeenCalled();
+    expect(t.page.select).toHaveBeenCalledWith("other");
+    t.input.dispose();
   });
 });
 

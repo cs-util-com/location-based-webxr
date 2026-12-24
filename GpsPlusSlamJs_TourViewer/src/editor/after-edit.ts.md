@@ -20,7 +20,7 @@ against.
 - `SessionWrite` - one write into the open session: `(session) =>` an
   outcome with a `kind`, or `{ kind: "refused", reason }`.
 - `TypedEditSteps` - the page's steps: `session()` (null: no tour open),
-  `endUndo()`, `refresh()`, `say(text)`, `changed()`.
+  `endUndo()`, `refresh()`, `say(text)` and `changed()`.
 - `writeTypedEdit(steps, write): TypedEditOutcome`
   - no tour open: `"refused"`, nothing run (not even `endUndo`);
   - else `endUndo`, `write`, `refresh`, then:
@@ -36,8 +36,7 @@ against.
   `editBlockField`, `editBlockView`, `editPictureTag`,
   `editPictureViewpoint`, `editModel`, `groundItems`, `renameStory`,
   `setStoryAdvance`, `setStoryStep`) with the command's arguments as
-  given. `groundItems` returns nothing; the others return `write`'s
-  outcome.
+  given, and returning `write`'s outcome.
 
 ## Invariants & assumptions
 
@@ -52,7 +51,13 @@ against.
 
 ```ts
 const outcome = writeTypedEdit(
-  { session: () => editor, endUndo, refresh, say: toast, changed: tourChanged },
+  {
+    session: () => editor,
+    endUndo,
+    refresh,
+    say: toast,
+    changed: tourChanged,
+  },
   (session) => session.editText(id, text),
 );
 ```

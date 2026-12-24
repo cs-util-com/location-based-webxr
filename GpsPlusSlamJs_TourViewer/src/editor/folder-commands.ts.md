@@ -60,8 +60,11 @@ its items' centre` when the format would refuse it there (something
 - The rules are the tour document's (`groupRefusal`, `folderDropRefusal`);
   the commands only check first so the refusal can be said in words
   (`folderRefusalLine`: "Not possible here: ...").
-- Whether the tour took an action is told by identity: a refused folder
-  action returns the same state object.
+- Whether the tour took an action is told by its `revision`, not by the
+  state object: a refused folder action keeps the revision.
+- These commands dispatch without the session, so the page puts
+  `HELD_FOLDERS` (`edit-entrances.ts`) in front of them: none runs while the
+  draft question is open.
 - Every outcome is said, so a change in a folded station is never silent:
   "Grouped N items into a folder - type its name", "Ungrouped - N items
   stay where they are", `"X" now in "F" - kept its place in the scene`,

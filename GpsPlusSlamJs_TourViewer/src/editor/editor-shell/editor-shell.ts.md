@@ -6,7 +6,7 @@ The 3D view's studio shell: the top bar's studio controls
 (Undo, Redo, Help), the Edit menu (Undo and Redo, where
 those fold at a phone's width; Copy, Cut, Paste, Duplicate and Delete, drawn
 for the selection by `drawEditItems` from `edit-commands.ts`, Paste and Duplicate disabled
-with `EDIT_STILL_RUNNING` (`../held-edit-flow.ts`), "A paste or a duplicate is still running",
+with `EDIT_STILL_RUNNING` (`../reading-edit-flow.ts`), "A paste or a duplicate is still running",
 while one of them reads its pictures: the store's `duplicating`), the View menu's Top view and Frame, the tree
 dock at the left, the inspector dock at the right, the compass and the
 zoom buttons at the bottom right, the bottom bar's toggles and the
@@ -196,8 +196,7 @@ to a station, a story's name in the head takes the focus, selected.
   - `deps.edits` (`ShellEditCommands`) - the inspector's edits:
     `station(stationId, edit)`, `text(id, text)`, `block(id, field,
 value)` (a block's other text field, B2c), `scene(edit)` (a pose
-    or a size, as the gestures write it; returns whether it was written,
-    false when the page refused it and said why), `groundItems(items)` (heights,
+    or a size, as the gestures write it), `groundItems(items)` (heights,
     one step), `addItem(stationId, kind)` (a short text or a long text,
     from the tree's add in place and the palette);
   - `deps.say(text)` - a passing line (the page's toast);
@@ -489,24 +488,47 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   undo step per field. The field is set back to the tour's value before
   the edit is written, so the redraw shows what the tour now holds (a
   value that is no number is said, and the tour's value stays). A text
-  the page refuses (over the format's cap; its station, pin text and
-  block commands return `TypedEditOutcome`, `"refused"`) is said by the
+  or a number the page refuses (over the format's cap, or to be chosen
+  first; every command here returns `TypedEditOutcome`, `"refused"`, and
+  the view's `turn` false) is said by the
   page and put back in the field, so the typing is kept to be shortened.
   The same text in the same field of the same selection is not sent again
-  until it changes (the shell remembers the last refusal, so a draw in
-  between does not forget it): Enter and then leaving the field say the
-  refusal once.
-  That text lasts only until the inspector is drawn again: a refusal on
-  Enter keeps the focus in the field, and a draw carries focused, typed
-  text over; a refusal when the field is left lets the focus go where it
-  was going, and the next draw (any store change, an autosave's status
-  among them) shows the tour's value. The focus is not pulled back into
-  the refused field: when it was left for another selection, the draw for
-  that selection would carry the refused text into the new selection's
-  field of the same name. Escape in a changed field puts the tour's value back and goes
+  until it or the tour changes, or Escape gives it up (the shell remembers
+  the last refusal, so a draw in between does not forget it): Enter and
+  then leaving the field say the refusal once.
+- **While the draft question is open nothing is changed from here:** the
+  tree's add menu, the menus, a drag in the tree, an armed pick and every
+  `data-act` that edits ask `draftGate.mayEdit()` first; the fields are held
+  by the page (`../edit-lock.ts`) and the commands by their tables
+  (`../edit-entrances.ts`).
+- **A text that is not in the tour says so:** a field that shows a refused
+  text carries "Not saved" (`markNotSaved`), the words of the long
+  text's writer, until the text is entered, typed back or given up.
+  `unsaved()` is true while such a text exists, shown or kept for an item
+  that is not selected, the writer's included, or while a field is typed in;
+  the page asks before leaving then. `dirty()` stays "typed in now": it
+  holds the autosave, which must not wait for a text no save can take.
+- **A refused pick goes back:** nothing is drawn again after a refusal, so
+  a choice's jump picker and a quiz's right-answer radio, which keep what
+  was picked, are put back to the tour's value.
+- **A refused text stays through the next draws** of the same selection and
+  field (an autosave's status, a look at another item), until it is
+  entered, Escape takes it off or the tour's value there changes. A text
+  typed just before the draft question came up stays through its answer,
+  whatever that changes there. A text typed for a
+  model's note or section goes with that note or section
+  (`kept-rows.ts`), whatever its place in the list is by then, also over
+  edits made while the view was closed; when it is gone, that is said and
+  the text is given up, never shown in another row. A refusal when the
+  field is left lets the focus go where it was going. When the field was
+  left for another selection, the text is only kept, and not put into the
+  field that the next item's draw takes over. Escape in a changed field puts the tour's value back and goes
   no further (the page's Escape would deselect). Text still typed when
-  the selection changes or the view hides is committed to the selection
-  it was typed for.
+  the selection changes, the page saves or the view hides is committed to
+  the selection it was typed for: in a story's open card that is the card's
+  step (`cardOf`), not the story, which has no such field. A text whose
+  field the tour does not have (`inspectorEdit`'s `nowhere`) is said and kept
+  like a refused one, never taken for a written one.
 - **A draw is not "leaving" a field.** Chromium fires `focusout` on a
   focused field a draw takes out of the page, synchronously, in the
   middle of the draw; the focusout handler commits only while no draw
@@ -638,6 +660,10 @@ deselecting and folding, the folds and a layer kept across a trip to the
 map, Top view from View and by T, the zoom steps and the Performance
 tab's view and draw calls, the bottom panel's toggles and panel at a
 phone, a phone in landscape and a desktop (positions and gaps, Ctrl+J).
+
+A text typed when the draft question comes up, through "Delete it", Restore
+and "Just look", with a real session and the real edit gate, and the refused
+texts of a model's rows: `editor-shell-kept-texts.test.ts`.
 
 The shell itself under jsdom, on `edit.html`'s markup and a real store
 with the page's commands as spies (`editor-shell.test.ts`): text typed

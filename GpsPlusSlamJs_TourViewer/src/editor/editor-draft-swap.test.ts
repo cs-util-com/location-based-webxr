@@ -42,7 +42,7 @@ const K1 = "local-file:00000000000000000000000000000001";
 const K2 = "local-file:00000000000000000000000000000002";
 const SPACE = editorDraftKey(K1);
 
-const ESSAY: TourObject = {
+const ESSAY: TourObject & { readonly kind: "longText" } = {
   id: "e",
   kind: "longText",
   view: "reading",
@@ -328,6 +328,244 @@ describe("the draft of a smaller file", () => {
     await later.idle();
     later.close();
     expect(await offeredAfterReload(fresh, written)).toEqual([]);
+  });
+
+  /** A sound brought in and made smaller at the same path; "use the
+   *  original" taken while the save of the smaller one ran; the tab closed.
+   *  The file holds the smaller sound, the draft the original as a plain
+   *  file. */
+  async function originalInDraftOnly() {
+    const stores = memoryDraftStores();
+    const draft = draftOf(stores);
+    const small = new Blob(["RIF"]);
+    await draft.open(K1, opened());
+    await draft.saveAsset(WAV, RIFF);
+    await draft.saveObject(ESSAY);
+    await draft.swapAsset(WAV, small);
+    await draft.swapAsset(WAV, RIFF, true);
+    const tour = { ...tourOf([PIN, ESSAY]), assets: [WAV] };
+    draft.writes().built(tour);
+    draft.writes().landed(tour, K1, new Map([[ID, small]]));
+    await draft.idle();
+    draft.close();
+    return { stores, tour, inFile: entryAt(WAV.path, "RIF") };
+  }
+
+  // Why: a tour saved with the smaller sound, then "use the original" (the
+  // same path, a plain file), then the tab closed. The original is in the
+  // draft alone. With the question still open the tour can be written (the
+  // recording moved out of it), and that write carries none of these bytes:
+  // it must not take the file the older draft holds, or nothing is left to
+  // restore. A write into another file moves the draft, whole, with it.
+  it.each([
+    ["in place", K1],
+    ["into another file", K2],
+  ])(
+    "a write %s while the older draft is undecided leaves that draft its file",
+    async (_where, key) => {
+      const { stores, tour, inFile } = await originalInDraftOnly();
+      const looking = draftOf(stores);
+      const { offer } = await looking.open(K1, tour, inFile);
+      expect(offer?.files).toHaveLength(1);
+      looking.writes().built(tour);
+      looking.writes().landed(tour, key, new Map());
+      await looking.idle();
+      looking.close();
+
+      expect(await offeredAfterReload(stores, tour, key, inFile)).toEqual([
+        { path: WAV.path, text: "RIFF" },
+      ]);
+    },
+  );
+
+  /** The stores, with the first rejection written to K1's meta held until
+   *  `finish` lands or refuses it: "Delete it" on its way to the disk. A
+   *  rejection written to a namespace in `refuseIn` never lands. */
+  function heldRejection(stores: MemoryDraftStores, refuseIn: string[] = []) {
+    let finish: (ok: boolean) => void = () => undefined;
+    let isHeld: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      isHeld = resolve;
+    });
+    let armed = true;
+    const open = async (key: string): Promise<DraftFileStore | undefined> => {
+      const store = await stores.open(key);
+      return {
+        ...store,
+        put: async (k, data) => {
+          const rejects =
+            k === "meta" &&
+            typeof data === "string" &&
+            data.includes(`"${ESSAY.id}"`);
+          if (rejects && refuseIn.includes(key)) return false;
+          if (!rejects || !armed || key !== SPACE) return store.put(k, data);
+          armed = false;
+          const ok = new Promise<boolean>((resolve) => {
+            finish = resolve;
+          });
+          isHeld();
+          return (await ok) ? store.put(k, data) : false;
+        },
+      };
+    };
+    return { open, held, finish: (ok: boolean) => finish(ok) };
+  }
+
+  /** `originalInDraftOnly` with the essay's text changed there too, and new
+   *  details: an offer of each kind of record. */
+  async function undecidedWork() {
+    const { stores, tour, inFile } = await originalInDraftOnly();
+    const draft = draftOf(stores);
+    await draft.open(K1, tour, inFile);
+    await draft.saveObject({ ...ESSAY, title: "Earlier" });
+    await draft.saveSettings({
+      needsNoGps: false,
+      details: { title: "Earlier tour" },
+    });
+    await draft.idle();
+    draft.close();
+    return { stores, tour, inFile };
+  }
+
+  /** What a reload offers, all of it. */
+  async function wholeOffer(
+    stores: MemoryDraftStores,
+    tour: TourManifest,
+    key: string,
+    inFile: (path: string) => InFile | undefined,
+  ) {
+    const again = draftOf(stores);
+    const { offer } = await again.open(key, tour, inFile);
+    await again.idle();
+    again.close();
+    return offer === null
+      ? null
+      : {
+          objects: offer.objects.map((o) => ("title" in o ? o.title : o.id)),
+          title: offer.settings?.details?.title,
+          files: await Promise.all(
+            (offer.files ?? []).map((f) => f.blob.text()),
+          ),
+        };
+  }
+
+  // Why: a tour can be written while "Delete it" is on its way to the disk.
+  // When the deletion then fails, the page says the work is still there and
+  // asks again: it has to be true, for the file and the records, where the
+  // draft was and where that write took it.
+  it.each([
+    ["in place", K1],
+    ["into another file", K2],
+  ])(
+    "a write %s while a deletion runs that then fails leaves the draft whole",
+    async (_where, key) => {
+      const { stores, tour, inFile } = await undecidedWork();
+      const slow = heldRejection(stores);
+      const looking = draftOf(slow);
+      expect((await looking.open(K1, tour, inFile)).offer).not.toBeNull();
+      const deleting = looking.discard();
+      await slow.held;
+      looking.writes().built(tour);
+      looking.writes().landed(tour, key, new Map());
+      slow.finish(false);
+      expect(await deleting).toBe(false);
+      await looking.idle();
+      looking.close();
+
+      expect(await wholeOffer(stores, tour, key, inFile)).toEqual({
+        objects: ["Earlier"],
+        title: "Earlier tour",
+        files: ["RIFF"],
+      });
+    },
+  );
+
+  // Why: the other way round: the write carries the draft along, and the
+  // deletion lands. What was deleted must be gone where it was carried to,
+  // and where it had been, or the next open offers it again.
+  it.each([
+    ["in place", K1, "landed"],
+    ["into another file", K2, "landed"],
+    ["as a download", K2, "moved"],
+  ] as const)(
+    "a write %s while a deletion runs that lands: nothing is offered again",
+    async (_where, key, how) => {
+      const { stores, tour, inFile } = await undecidedWork();
+      const slow = heldRejection(stores);
+      const looking = draftOf(slow);
+      await looking.open(K1, tour, inFile);
+      const deleting = looking.discard();
+      await slow.held;
+      looking.writes().built(tour);
+      if (how === "landed") looking.writes().landed(tour, key, new Map());
+      else looking.writes().moved(key);
+      slow.finish(true);
+      expect(await deleting).toBe(true);
+      await looking.idle();
+      looking.close();
+
+      expect(await wholeOffer(stores, tour, key, inFile)).toBeNull();
+      expect(await wholeOffer(stores, tour, K1, inFile)).toBeNull();
+    },
+  );
+
+  // Why: the tour can be closed while the deletion is on its way. It lands
+  // all the same, and must take the draft's file with it: a file the tour
+  // lists is offered on its own, without any record naming it.
+  it("a tour closed while a deletion runs that lands: nothing is offered again", async () => {
+    const { stores, tour, inFile } = await undecidedWork();
+    const slow = heldRejection(stores);
+    const looking = draftOf(slow);
+    await looking.open(K1, tour, inFile);
+    const deleting = looking.discard();
+    await slow.held;
+    looking.close();
+    slow.finish(true);
+    expect(await deleting).toBe(true);
+    await looking.idle();
+    expect(await wholeOffer(stores, tour, K1, inFile)).toBeNull();
+    expect([...(stores.spaces.get(SPACE)?.keys() ?? [])]).not.toContain(
+      `asset:${ID}`,
+    );
+  });
+
+  // Why: the draft was carried into the new file's place, and the deletion
+  // lands in the old one only. The page then says it failed: all of it must
+  // still be there to choose again.
+  it("a deletion that lands only where the draft was says it failed, and keeps it whole", async () => {
+    const { stores, tour, inFile } = await undecidedWork();
+    const slow = heldRejection(stores, [editorDraftKey(K2)]);
+    const looking = draftOf(slow);
+    await looking.open(K1, tour, inFile);
+    const deleting = looking.discard();
+    await slow.held;
+    looking.writes().built(tour);
+    looking.writes().landed(tour, K2, new Map());
+    slow.finish(true);
+    expect(await deleting).toBe(false);
+    await looking.idle();
+    looking.close();
+    expect(await wholeOffer(stores, tour, K2, inFile)).toEqual({
+      objects: ["Earlier"],
+      title: "Earlier tour",
+      files: ["RIFF"],
+    });
+  });
+
+  // Why: the file is held back only while the question is open. Restored
+  // and written, it is the file's own, and must not be offered again.
+  it("a write after Restore spends the restored file", async () => {
+    const { stores, tour, inFile } = await originalInDraftOnly();
+    const again = draftOf(stores);
+    const { offer } = await again.open(K1, tour, inFile);
+    const blob = offer?.files?.[0]?.blob;
+    expect(blob).toBeDefined();
+    again.restored();
+    again.writes().built(tour);
+    again.writes().landed(tour, K1, new Map([[ID, blob!]]));
+    await again.idle();
+    again.close();
+    expect(await offeredAfterReload(stores, tour)).toEqual([]);
   });
 
   it("carries the smaller file and the original when a download moves the key", async () => {

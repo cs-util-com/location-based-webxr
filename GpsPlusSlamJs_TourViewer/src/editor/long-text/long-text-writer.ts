@@ -24,6 +24,7 @@ import {
   typedParts,
   type TypedPart,
 } from "./typed-parts.js";
+import { NOT_SAVED } from "../editor-shell/inspector-fields.js";
 import type { KeptStore } from "./kept-store.js";
 import { mirrorRuns } from "./mirror-marks.js";
 import {
@@ -46,6 +47,7 @@ import {
 import { readMinutes, wordCount } from "../../long-text-sheet.js";
 import { shellIcon, type ShellIcon } from "gps-plus-slam-editor-kit/chrome";
 import type { InspectorLongText } from "../editor-shell/inspector-model.js";
+import type { DraftEditGate } from "../../draft-edit-gate.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import {
   createNarrationSection,
@@ -100,6 +102,9 @@ export interface LongTextWriterDeps {
   >;
   /** A tour file's content (a picture's thumbnail). */
   readonly loadPicture: (path: string) => Promise<Blob>;
+  /** The page's edit gate: no text is changed while the draft question is
+   *  open (none given: always free). */
+  readonly draftGate?: Pick<DraftEditGate, "holding" | "mayEdit">;
   /** A passing line (the page's toast). */
   readonly say: (text: string) => void;
   /** The text as it stands now, typed and not yet written (the preview). */
@@ -117,6 +122,9 @@ export interface LongTextWriter {
   update(model: InspectorLongText | null): void;
   /** Text typed and not yet written goes into the tour now. */
   flush(): void;
+  /** The texts of the tour `tour` typed here that it does not hold (the
+   *  shown one before its pause included), by block id. */
+  unsaved(tour: number): readonly string[];
   /** The text area, for focus. */
   readonly area: HTMLTextAreaElement;
   /** Releases its thumbnails and timers. */
@@ -428,6 +436,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
           document: doc,
           read: deps.narration.read,
           edit: deps.narration.edit,
+          mayEdit: () => deps.draftGate?.mayEdit() ?? true,
           ...(deps.narration.durationOf === undefined
             ? {}
             : { durationOf: deps.narration.durationOf }),
@@ -458,11 +467,34 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
   /** The body the tour holds, as last seen (`norm`'s form). */
   let known = "";
   const same = (a: string, b: string) => norm(a) === norm(b);
-  /** A text the tour refused (over its cap), per block: shown again when
-   *  its block is, until it is written or the tour's own text changes
-   *  (`base`, the text it was refused over: an undo, another tour). An
-   *  emptied text is never kept (`commit`). */
-  const refused = new Map<string, { text: string; base: string }>();
+  /** A text the tour did not take, per block of its tour (`unsavedKey`:
+   *  another version of a tour has the same ids). Shown again when its block
+   *  is, until it is written or the tour's own text changes (`base`, the
+   *  text it was typed over: an undo). `base` is null while the draft
+   *  question is open: a text typed just before it came up stays through
+   *  the change its answer makes. An emptied text is never kept
+   *  (`commit`). */
+  const unsaved = new Map<
+    string,
+    { readonly text: string; readonly base: string | null }
+  >();
+  const unsavedKey = (of: InspectorLongText): string =>
+    JSON.stringify([of.tour, of.blockId]);
+  /** `base` as an unsaved text remembers it (`unsaved`). */
+  const baseNow = (base: string): string | null =>
+    deps.draftGate?.holding() === true ? null : base;
+  /** What `next` shows of the text kept for it (`known` is its body): the
+   *  text to show in its place, or null. */
+  const keptFor = (next: InspectorLongText): string | null => {
+    const kept = unsaved.get(unsavedKey(next));
+    if (kept === undefined) return null;
+    if (kept.base === null || kept.base === known) {
+      unsaved.set(unsavedKey(next), { ...kept, base: baseNow(known) });
+      return kept.text;
+    }
+    unsaved.delete(unsavedKey(next));
+    return null;
+  };
   let parts: TypedPart[] = [];
   let current = -1;
   let asked: LongTextSegment | null = null;
@@ -652,14 +684,18 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
   }
 
   // --- writing into the tour ----------------------------------------------------
+  const shows = (blockId: string): boolean => model?.blockId === blockId;
   function commit(force: boolean): void {
     if (saveTimer !== null) {
       win.clearTimeout(saveTimer);
       saveTimer = null;
     }
-    if (model === null) return;
-    const value = norm(area.value);
+    // A write under way that takes another item in: this text is its own.
+    if (model === null || committing) return;
+    const text = area.value;
+    const value = norm(text);
     if (value === known) {
+      unsaved.delete(unsavedKey(model));
       save.textContent = "Saved";
       return;
     }
@@ -667,6 +703,8 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     // it, and a pause while rewriting should not say so.
     if (!force && value === "") return;
     const { blockId } = model;
+    const key = unsavedKey(model);
+    const base = known;
     committing = true;
     let outcome: TypedEditOutcome;
     try {
@@ -674,12 +712,14 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     } finally {
       committing = false;
     }
-    save.textContent = outcome === "written" ? "Saved" : "Not saved";
     // An emptied text is never kept: it would hide the tour's text with
     // no way back, so coming back shows the tour's text again.
-    if (outcome === "written" || value === "") refused.delete(blockId);
-    else refused.set(blockId, { text: area.value, base: known });
-    if (outcome === "written") known = value;
+    if (outcome === "written" || value === "") unsaved.delete(key);
+    else unsaved.set(key, { text, base: baseNow(base) });
+    // The write may have shown another item already: the rest is its own.
+    if (!shows(blockId)) return;
+    save.textContent = outcome === "refused" ? NOT_SAVED : "Saved";
+    if (outcome !== "refused") known = value;
   }
 
   function changed(): void {
@@ -708,7 +748,8 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
           text: string;
           select?: readonly [number, number] | null;
         },
-  ): void {
+  ): boolean {
+    if (!(deps.draftGate?.mayEdit() ?? true)) return false;
     const before = area.value;
     const expected =
       before.slice(0, edit.from) + edit.text + before.slice(edit.to);
@@ -738,6 +779,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
       area.setSelectionRange(edit.from + select[0], edit.from + select[1]);
     }
     onCaret();
+    return true;
   }
 
   function onCaret(): void {
@@ -841,7 +883,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     if (target !== null) {
       const edit = tourPictureEdit(area.value, target, id);
       current = -1;
-      apply(edit);
+      if (!apply(edit)) return;
       deps.say(`Put in the tour's picture ${picture.label}.`);
       return;
     }
@@ -854,7 +896,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
       `![${alt}](asset:${id})`,
     );
     const at = edit.text.indexOf("![") + 2;
-    apply({ ...edit, select: [at, at + alt.length] });
+    if (!apply({ ...edit, select: [at, at + alt.length] })) return;
     deps.say(
       `Picture ${picture.label} added. The words in [ ] describe it for visitors who cannot see it.`,
     );
@@ -1113,8 +1155,9 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
         const part = parts[current];
         if (part === undefined || !hasPlainTextFix(value, part)) return;
         const fix = plainTextEdit(value, part);
+        const select = [fix.text.length, fix.text.length] as const;
         current = -1;
-        apply({ ...fix, select: [fix.text.length, fix.text.length] });
+        if (!apply({ ...fix, select })) return;
         deps.say(
           `${TYPED_PART_TEXT[part.kind].title} is plain text now. Ctrl+Z in the text undoes it.`,
         );
@@ -1185,9 +1228,13 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
         body: next.body,
         key: next.narrationKey,
       });
-      const other = model?.blockId !== next.blockId;
-      if (other) {
-        commit(true);
+      const newTour = model !== null && model.tour !== next.tour;
+      if (newTour || model?.blockId !== next.blockId) {
+        // Another tour is open: what was typed is not that one's text.
+        if (newTour) {
+          if (saveTimer !== null) win.clearTimeout(saveTimer);
+          saveTimer = null;
+        } else commit(true);
         closePops();
         list.hidden = true;
         asked = null;
@@ -1197,23 +1244,29 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
         narrBody.hidden = true;
         model = next;
         known = norm(next.body);
-        const kept = refused.get(next.blockId);
-        const again = kept !== undefined && kept.base === known;
-        if (!again) refused.delete(next.blockId);
-        area.value = again ? kept.text : next.body;
-        save.textContent = again ? "Not saved" : "Saved";
+        const kept = keptFor(next);
+        area.value = kept ?? next.body;
+        save.textContent = kept === null ? "Saved" : NOT_SAVED;
         drawAll();
         return;
       }
       model = next;
       const body = norm(next.body);
+      if (unsaved.get(unsavedKey(next))?.base === null) {
+        // Typed just before the draft question: it stays, not saved, also
+        // when the answer brought another text.
+        known = body;
+        keptFor(next);
+        drawAll();
+        return;
+      }
       if (body !== known) {
         known = body;
         // The tour's text changed from outside (its undo, a write taking
         // spaces off): shown, unless it is this writer's own write.
         if (!committing && !same(area.value, next.body)) {
           area.value = next.body;
-          refused.delete(next.blockId);
+          unsaved.delete(unsavedKey(next));
           save.textContent = "Saved";
         }
       }
@@ -1221,6 +1274,19 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     },
     flush() {
       commit(true);
+    },
+    unsaved(tour) {
+      const blocks = new Set<string>();
+      for (const key of unsaved.keys()) {
+        const [of, blockId] = JSON.parse(key) as [number | null, string];
+        if (of === tour) blocks.add(blockId);
+      }
+      // An emptied text is no text to lose (`commit`).
+      const typed = norm(area.value);
+      if (model?.tour === tour && typed !== known && typed !== "") {
+        blocks.add(model.blockId);
+      }
+      return [...blocks];
     },
     destroy() {
       if (saveTimer !== null) win.clearTimeout(saveTimer);

@@ -1391,90 +1391,6 @@ describe("the editor session's paste", () => {
     await session.close();
   });
 
-  // Why: while a draft is undecided, an edit waits for the creator's answer
-  // (`draft-edit-gate.ts`). A paste that waits is not made yet, so it must
-  // not be reported as made: the page would say "Pasted" and select copies
-  // the tour may never hold. It is reported held, and what lands says.
-  it("reports a paste that waits for the draft question as held, and what it made only once it lands", async () => {
-    const { session, store, editor, steps } = await withFolder();
-    const was = steps();
-    store.draftGate.hold(() => undefined);
-    const plan = {
-      toStationId: stationIdOf("a"),
-      objects: ["b"],
-      folders: [{ stationId: stationIdOf("f"), folderId: "grp" }],
-    };
-    const dropped = await editor.paste(plan);
-    if (dropped.kind !== "held") throw new Error(JSON.stringify(dropped));
-    store.draftGate.drop();
-    expect(await dropped.landed).toBeNull();
-    expect(steps()).toBe(was);
-
-    store.draftGate.hold(() => undefined);
-    const kept = await editor.paste(plan);
-    if (kept.kind !== "held") throw new Error(JSON.stringify(kept));
-    store.draftGate.release();
-    const landed = await kept.landed;
-    if (landed === null) throw new Error("not landed");
-    expect(steps()).toBe(was + 1);
-    const tour = manifestToWrite(store.getState().tourDocument);
-    const [note] = landed.objects;
-    expect(
-      tour === null ? undefined : tourObjects(tour).find((o) => o.id === note),
-    ).toBeDefined();
-    await session.close();
-  });
-
-  // Why: Duplicate of a folder reads its pictures and writes the same way,
-  // so it waits for the draft question the same way.
-  it("reports a folder duplicate that waits for the draft question as held, null when it is dropped", async () => {
-    const { session, store, editor, steps } = await withFolder();
-    const was = steps();
-    store.draftGate.hold(() => undefined);
-    const dropped = await editor.duplicateFolder("grp");
-    if (dropped.kind !== "held") throw new Error(JSON.stringify(dropped));
-    store.draftGate.drop();
-    expect(await dropped.landed).toBeNull();
-    store.draftGate.hold(() => undefined);
-    const kept = await editor.duplicateFolder("grp");
-    if (kept.kind !== "held") throw new Error(JSON.stringify(kept));
-    store.draftGate.release();
-    expect(await kept.landed).toMatchObject({ kind: "duplicated" });
-    expect(steps()).toBe(was + 1);
-    await session.close();
-  });
-
-  // Why: a note's and a station's Duplicate read pictures and write the
-  // same way, so they wait for the draft question the same way; reported
-  // as made, the page would select a copy the tour may never hold.
-  it("reports a note's and a station's duplicate that waits for the draft question as held, null when it is dropped", async () => {
-    const { session, store, editor, steps } = await withFolder();
-    const was = steps();
-    for (const duplicate of [
-      () => editor.duplicateObject("b"),
-      () => editor.duplicateStation(stationIdOf("f")),
-    ]) {
-      store.draftGate.hold(() => undefined);
-      const dropped = await duplicate();
-      if (dropped.kind !== "held") throw new Error(JSON.stringify(dropped));
-      store.draftGate.drop();
-      expect(await dropped.landed).toBeNull();
-      expect(steps()).toBe(was);
-    }
-    store.draftGate.hold(() => undefined);
-    const note = await editor.duplicateObject("b");
-    if (note.kind !== "held") throw new Error(JSON.stringify(note));
-    store.draftGate.release();
-    expect(await note.landed).toMatchObject({ kind: "duplicated" });
-    store.draftGate.hold(() => undefined);
-    const station = await editor.duplicateStation(stationIdOf("f"));
-    if (station.kind !== "held") throw new Error(JSON.stringify(station));
-    store.draftGate.release();
-    expect(await station.landed).toMatchObject({ kind: "duplicated" });
-    expect(steps()).toBe(was + 2);
-    await session.close();
-  });
-
   // Why: a Paste of copied stations puts the copies after the station the
   // selection names, in the order copied, as ONE undo step; a copied photo
   // needs its own picture, or the save writes a tour the reader refuses.
@@ -1504,11 +1420,10 @@ describe("the editor session's paste", () => {
     await session.close();
   });
 
-  // Why: the stations' paste reads pictures like a Duplicate, so it waits
-  // for the draft question the same way; and a copied station deleted
-  // since is refused rather than pasted as a partial set.
-  it("holds a stations' paste for the draft question and refuses a station the tour lacks", async () => {
-    const { session, store, editor, steps } = await withFolder();
+  // Why: a copied station deleted since is refused rather than pasted as a
+  // partial set.
+  it("refuses a stations' paste that names a station the tour lacks", async () => {
+    const { session, editor, steps } = await withFolder();
     const was = steps();
     expect(
       await editor.pasteStations({
@@ -1516,57 +1431,7 @@ describe("the editor session's paste", () => {
         stations: [stationIdOf("f"), "gone"],
       }),
     ).toMatchObject({ kind: "refused" });
-    store.draftGate.hold(() => undefined);
-    const held = await editor.pasteStations({
-      afterStationId: stationIdOf("a"),
-      stations: [stationIdOf("f")],
-    });
-    if (held.kind !== "held") throw new Error(JSON.stringify(held));
-    store.draftGate.release();
-    expect(await held.landed).toMatchObject({ kind: "pasted" });
-    expect(steps()).toBe(was + 1);
-    await session.close();
-  });
-
-  // Why: a Paste of a cut moves items or stations with no picture to
-  // read, yet the draft question holds its edit all the same. Reported as
-  // made, the page would empty the clipboard and say "Moved" for a move
-  // the tour may never hold; held, it says so only once the move lands.
-  it("reports a cut's move and a stations' reorder that wait for the draft question as held, null when dropped", async () => {
-    const { session, store, editor, steps } = await withFolder();
-    const was = steps();
-    const order = (
-      manifestToWrite(store.getState().tourDocument)?.stations ?? []
-    )
-      .map((s) => s.id)
-      .reverse();
-    store.draftGate.hold(() => undefined);
-    const unordered = editor.reorderStations(order);
-    if (unordered.kind !== "held") throw new Error(JSON.stringify(unordered));
-    store.draftGate.drop();
-    expect(await unordered.landed).toBeNull();
-    store.draftGate.hold(() => undefined);
-    const reordered = editor.reorderStations(order);
-    if (reordered.kind !== "held") throw new Error(JSON.stringify(reordered));
-    store.draftGate.release();
-    expect(await reordered.landed).toEqual({ kind: "reordered" });
-    expect(steps()).toBe(was + 1);
-    const move = () =>
-      editor.moveChildren([
-        { id: "b", to: { place: "station", station: stationIdOf("a") } },
-      ]);
-    store.draftGate.hold(() => undefined);
-    const dropped = move();
-    if (dropped.kind !== "held") throw new Error(JSON.stringify(dropped));
-    store.draftGate.drop();
-    expect(await dropped.landed).toBeNull();
-    expect(steps()).toBe(was + 1);
-    store.draftGate.hold(() => undefined);
-    const moved = move();
-    if (moved.kind !== "held") throw new Error(JSON.stringify(moved));
-    store.draftGate.release();
-    expect(await moved.landed).toMatchObject({ kind: "moved" });
-    expect(steps()).toBe(was + 2);
+    expect(steps()).toBe(was);
     await session.close();
   });
 
@@ -1652,30 +1517,12 @@ describe("the editor session's paste", () => {
         caption: "Welcome",
       },
     );
-    // Held by the draft question, a stories' paste is said only once it
-    // lands, and not at all when it is dropped.
-    const plan = {
-      toStationId: stationIdOf("f"),
-      afterStory: null,
-      stories: ["welcome"],
-    };
-    store.draftGate.hold(() => undefined);
-    const dropped = editor.pasteStories(plan);
-    if (dropped.kind !== "held") throw new Error(JSON.stringify(dropped));
-    store.draftGate.drop();
-    expect(await dropped.landed).toBeNull();
-    store.draftGate.hold(() => undefined);
-    const kept = editor.pasteStories(plan);
-    if (kept.kind !== "held") throw new Error(JSON.stringify(kept));
-    store.draftGate.release();
-    expect(await kept.landed).toMatchObject({ kind: "pasted" });
     await session.close();
   });
 
-  // Why: a story's Duplicate writes through the same draft gate. Reported
-  // as made while it waits, the page would say "Duplicated" and select a
-  // copy the tour may never hold; it is held, and what lands says.
-  it("reports a story's duplicate that waits for the draft question as held, null when it is dropped", async () => {
+  // Why: Duplicate names the copy it made, which the page then selects. A
+  // copy under the story's own id would make two stories of one.
+  it("duplicates a story under a new id, as one step", async () => {
     const { session, manifest } = await opened((m) => ({
       ...m,
       stations: m.stations.map((s) =>
@@ -1694,28 +1541,14 @@ describe("the editor session's paste", () => {
       levels: new Map(),
       store,
     });
-    const steps = () => store.getState().tourDocument.past.length;
-    store.draftGate.hold(() => undefined);
-    const dropped = editor.duplicateStory("tale");
-    if (dropped.kind !== "held") throw new Error(JSON.stringify(dropped));
-    store.draftGate.drop();
-    expect(await dropped.landed).toBeNull();
-    expect(steps()).toBe(0);
-    store.draftGate.hold(() => undefined);
-    const kept = editor.duplicateStory("tale");
-    if (kept.kind !== "held") throw new Error(JSON.stringify(kept));
-    store.draftGate.release();
-    const landed = await kept.landed;
-    if (landed === null) throw new Error("not landed");
-    expect(landed.kind).toBe("duplicated");
-    expect(landed.id).not.toBe("tale");
-    expect(steps()).toBe(1);
+    const made = editor.duplicateStory("tale");
+    if (made.kind !== "duplicated") throw new Error(JSON.stringify(made));
+    expect(made.id).not.toBe("tale");
+    expect(store.getState().tourDocument.past).toHaveLength(1);
     const tour = manifestToWrite(store.getState().tourDocument);
     expect(
-      tour?.stations
-        .flatMap((s) => tourStories(s))
-        .some((story) => story.id === landed.id),
-    ).toBe(true);
+      tour?.stations.flatMap((s) => tourStories(s)).map((story) => story.id),
+    ).toContain(made.id);
     await session.close();
   });
 
