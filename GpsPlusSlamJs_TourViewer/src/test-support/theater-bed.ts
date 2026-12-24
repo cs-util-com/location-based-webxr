@@ -29,6 +29,10 @@ export interface TheaterPage {
   readonly troubles: (string | null)[];
   /** How often the browser was asked to keep the storage. */
   asked: number;
+  /** What the browser answers to that. */
+  persist: () => Promise<boolean>;
+  /** What the page was told of the answer. */
+  readonly keeps: boolean[];
   /** The page dies as it is about to take this step (0-based). */
   dieAt: number | null;
   /** Every step this matches fails; `create` has happened by then. */
@@ -120,23 +124,27 @@ export function theaterBed() {
     };
     const log = createTheaterLog(new Date(NOW_MS), () => 0);
     const troubles: (string | null)[] = [];
+    const keeps: boolean[] = [];
     const self: TheaterPage = {
       log,
       troubles,
+      keeps,
       store: createTheaterStore({
         files,
         locks: { request } as unknown as LockManager,
         log,
         persist: () => {
           self.asked += 1;
-          return Promise.resolve(true);
+          return self.persist();
         },
+        onPersisted: (isKept) => keeps.push(isKept),
         onTrouble: (trouble) => troubles.push(trouble?.message ?? null),
         now,
         random: () => 0.5,
       }),
       steps: [],
       asked: 0,
+      persist: () => Promise.resolve(true),
       dieAt: null,
       failOf: null,
       unreadable: null,

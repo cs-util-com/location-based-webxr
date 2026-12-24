@@ -52,10 +52,11 @@ const FIELDS: Record<Kind, readonly string[]> = {
     "frameMsP95",
     "frameMsMax",
   ],
+  "take cancelled": ["takeId"],
   "voice decoded": ["takeId", "voiceLengthS", "poseSpanS", "driftS"],
   "clock broken": ["takeId", "lengthS"],
   "take found": ["takeId", "isWhole", "lengthS", "voiceChunks", "poseChunks"],
-  "take unusable": ["takeId", "reason"],
+  "take unusable": ["takeId", "reason", "detail"],
   "scene put aside": ["file", "reason"],
   visibility: ["state"],
   storage: ["usedBytes", "quotaBytes", "persisted"],
@@ -148,7 +149,7 @@ describe("a long log", () => {
   it("keeps the newest entries and says how many are gone", () => {
     const log = newLog();
     for (let i = 0; i < 2003; i++) {
-      log.add("take unusable", { takeId: `t${i}`, reason: null });
+      log.add("take unusable", { takeId: `t${i}`, reason: null, detail: null });
     }
     const [page] = read(log).pages;
     expect(page?.dropped).toBe(3);

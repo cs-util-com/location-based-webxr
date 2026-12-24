@@ -61,6 +61,7 @@ const ENTRIES = {
     frameMsP95: "number",
     frameMsMax: "number",
   },
+  "take cancelled": { takeId: "text" },
   "voice decoded": {
     takeId: "text",
     voiceLengthS: "number",
@@ -75,7 +76,7 @@ const ENTRIES = {
     voiceChunks: "number",
     poseChunks: "number",
   },
-  "take unusable": { takeId: "text", reason: "text" },
+  "take unusable": { takeId: "text", reason: "text", detail: "text" },
   "scene put aside": { file: "text", reason: "text" },
   visibility: { state: "text" },
   storage: { usedBytes: "number", quotaBytes: "number", persisted: "flag" },

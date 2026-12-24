@@ -311,9 +311,9 @@ describe('releaseUnfinished', () => {
     await addSession(scenario, S1);
     const order: string[] = [];
     const removeEntry = scenario.removeEntry.bind(scenario);
-    vi.spyOn(scenario, 'removeEntry').mockImplementation((name: string) => {
+    vi.spyOn(scenario, 'removeEntry').mockImplementation((name, options) => {
       order.push('delete');
-      return removeEntry(name);
+      return removeEntry(name, options);
     });
     const own = {
       ...deps,

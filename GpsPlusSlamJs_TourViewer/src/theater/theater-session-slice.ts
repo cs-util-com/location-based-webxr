@@ -93,6 +93,8 @@ interface TheaterSession {
   readonly takeId: string | null;
   readonly stagePlaced: boolean;
   readonly micOpen: boolean;
+  /** Files of takes are being deleted: none may come back meanwhile. */
+  readonly isPurging: boolean;
 }
 
 export interface TheaterState {
@@ -398,7 +400,10 @@ export function stepTheater(
   s: TheaterState,
   event: FlowEvent,
 ): { readonly state: TheaterState; readonly refusal: string | null } {
-  const { state } = s.session;
+  const { state, isPurging } = s.session;
+  if (isPurging && (event.type === "undo" || event.type === "redo")) {
+    return { state: s, refusal: "takes are being deleted" };
+  }
   const steps = { ...FACTS, ...ANYWHERE, ...STEPS[state] };
   const isLetGo = event.type === "back" && event.pick === true;
   const step = steps[isLetGo ? "let go" : event.type] as
@@ -412,6 +417,10 @@ export function stepTheater(
 /** One event of the flow. A refused one changes nothing. */
 export const theaterStepped = createAction<FlowEvent>("theater/stepped");
 
+/** The files of takes are about to be deleted. Until `takesPurged`, which has
+ *  to follow whatever came of it, no take comes back by an undo or a redo. */
+export const purgeBegun = createAction("theater/purgeBegun");
+
 const initialState: TheaterState = {
   document: theaterDocumentReducer(undefined, { type: "" }),
   session: {
@@ -423,8 +432,14 @@ const initialState: TheaterState = {
     takeId: null,
     stagePlaced: false,
     micOpen: false,
+    isPurging: false,
   },
 };
+
+const purging = (s: TheaterState, isPurging: boolean): TheaterState =>
+  s.session.isPurging === isPurging
+    ? s
+    : { ...s, session: { ...s.session, isPurging } };
 
 /** Where nothing is asked and nothing is recorded: a take that was cut off can
  *  be offered at once. */
@@ -440,12 +455,17 @@ export function theaterReducer(
   action: UnknownAction,
 ): TheaterState {
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
+  if (purgeBegun.match(action)) return purging(s, true);
   const { sceneOpened, takesPurged } = theaterDocumentActions;
+  if (takesPurged.match(action)) {
+    const document = theaterDocumentReducer(s.document, action);
+    return purging(document === s.document ? s : { ...s, document }, false);
+  }
   const isStart = ["not-in-ar", "placing"].includes(s.session.state);
   const isOffer = takeRecorded.match(action);
   const isOfferNow = isOffer && MAY_OFFER.includes(s.session.state);
   const isOpening = isStart && (isOffer || sceneOpened.match(action));
-  if (!takesPurged.match(action) && !isOpening && !isOfferNow) return s;
+  if (!isOpening && !isOfferNow) return s;
   const document = theaterDocumentReducer(s.document, action);
   if (document === s.document) return s;
   const next = { ...s, document };

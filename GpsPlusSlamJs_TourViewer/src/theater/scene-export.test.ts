@@ -91,6 +91,50 @@ describe("the zip of a scene", () => {
     );
   });
 
+  // Why this test matters: a browser keeps a file of its own beside one it
+  // writes. In the zip it would be half of a voice under a name nobody knows.
+  it("holds only files that this code writes", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const store = await openLast(page);
+    const { takeId } = await record(store, 1);
+    await store.save(takeId);
+    const folder = `${store.sceneId}/${takeId}`;
+    for (const name of ["voice-1.webm.crswap", "voice-x.webm", "note.txt"]) {
+      await bed.disk.write(`${folder}/${name}`, "abc");
+    }
+    const { blob } = await exportScene(store, store.scene, "", NOW);
+    expect([...(await filesIn(blob)).keys()].sort()).toEqual(
+      [
+        "log.json",
+        "scene.json",
+        `${takeId}/pose-0.f32`,
+        `${takeId}/take-start.json`,
+        `${takeId}/take.json`,
+        `${takeId}/voice-0.webm`,
+      ].sort(),
+    );
+  });
+
+  // Why this test matters: a scene file that was refused may be the only thing
+  // that says which takes belong together. Somebody else may read it.
+  it("holds the scene files that were put aside, as they were", async () => {
+    const bed = theaterBed();
+    const first = bed.page();
+    const { sceneId } = await openLast(first);
+    first.die();
+    await bed.disk.write(`${sceneId}/scene.json`, "no scene");
+    const store = await openLast(bed.page());
+    await bed.disk.write(`${sceneId}/scene-refused-1.json.crswap`, "half");
+    const { blob } = await exportScene(store, store.scene, "", NOW);
+    const files = await filesIn(blob);
+    const [aside, ...others] = [...files.keys()].filter((name) =>
+      name.startsWith("scene-refused-"),
+    );
+    expect(others).toEqual([]);
+    expect(textOf(files.get(aside!))).toBe("no scene");
+  });
+
   // Why this test matters: a zip with a hole that says nothing is worse than
   // none.
   it("is not made when a file cannot be read", async () => {

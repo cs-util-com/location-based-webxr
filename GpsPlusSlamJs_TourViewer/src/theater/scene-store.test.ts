@@ -184,6 +184,46 @@ describe("a take", () => {
     },
   );
 
+  // Why this test matters: a phone call stops the clock of the sound and not
+  // the recorder. A minute of acting would play for 0.3 seconds, for ever.
+  // Any limit from half a second to five tells these two groups apart.
+  it.each([0.5, 1, 5])(
+    "has the length of its track when the clock stood still, with slices of %s s",
+    async (sliceS) => {
+      const page = theaterBed().page();
+      const scene = await openLast(page);
+      const lengthOf = async (clockS: number, trackS: number) => {
+        const live = await scene.begin(startOf({ sliceS }));
+        live.add(sliceOf(0), trackOf(trackS));
+        return live.end(clockS, NO_CLOCKS, trackOf(trackS));
+      };
+      for (const stoodAtS of [0, 1, 20]) {
+        expect(await lengthOf(stoodAtS, 60)).toBe(60);
+      }
+      expect(logged(page, "clock broken")).toHaveLength(3);
+      // The last frame and the last sound are never at the same moment, and
+      // the phone may be lost for as long as it likes.
+      expect(await lengthOf(59.7, 60)).toBe(59.7);
+      expect(await lengthOf(60.3, 60)).toBe(60.3);
+      expect(await lengthOf(60, 2)).toBe(60);
+      expect(logged(page, "clock broken")).toHaveLength(3);
+    },
+  );
+
+  // Why this test matters: a slice is what the recorder and the track may be
+  // apart at the end. One frame more is a clock that stood still.
+  it("may be shorter than its track by one slice and no more", async () => {
+    const scene = await openLast(theaterBed().page());
+    for (const [clockS, lengthS] of [
+      [7, 7],
+      [6.99, 8],
+    ] as const) {
+      const live = await scene.begin(startOf());
+      live.add(sliceOf(0), trackOf(8));
+      expect(live.end(clockS, NO_CLOCKS, trackOf(8))).toBe(lengthS);
+    }
+  });
+
   // Why this test matters: a stop and the end of AR come together. The second
   // must not change the take or write it again.
   it("ends once", async () => {
@@ -212,6 +252,61 @@ describe("a take", () => {
     expect(logged(page, "take stopped")).toMatchObject([
       { voiceS: 14.75, poseMs: 62_000, clockDriftS: 0.25, poseSpanS: 2 },
     ]);
+  });
+});
+
+describe("a take that nobody acts", () => {
+  // Why this test matters: AR can end while the start is written. A take
+  // that nobody holds would keep the scene from ever being closed, and the next
+  // page would find an empty folder.
+  it("is called off and leaves nothing behind", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const scene = await openLast(page);
+    const live = await scene.begin(startOf());
+    await expect(scene.close()).rejects.toThrow("still runs");
+    await live.cancel();
+    expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
+    // What the recorder still gives makes no folder anew.
+    live.add(sliceOf(0), trackOf(1));
+    live.end(1, NO_CLOCKS, trackOf(1));
+    await settle();
+    expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
+    expect(await scene.read(live.takeId)).toBeNull();
+    expect(logged(page, "take cancelled")).toEqual([
+      { kind: "take cancelled", takeId: live.takeId },
+    ]);
+    expect(logged(page, "take stopped")).toEqual([]);
+    await scene.close();
+  });
+
+  // Why this test matters: calling off deletes. A voice is only ever deleted
+  // by a person.
+  it("is not called off once it has a voice", async () => {
+    const scene = await openLast(theaterBed().page());
+    const live = await scene.begin(startOf());
+    live.add(sliceOf(0), trackOf(1));
+    await expect(live.cancel()).rejects.toThrow("has a voice");
+    live.end(1, NO_CLOCKS, trackOf(1));
+    await scene.save(live.takeId);
+    expect(await playedOf(await scene.read(live.takeId))).toMatchObject({
+      voice: voiceOf(1),
+    });
+  });
+
+  // Why this test matters: the page has nothing to do about it, and the scene
+  // must not stay open for an empty folder.
+  it("is no reason to keep the scene open when its folder stays", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const scene = await openLast(page);
+    const live = await scene.begin(startOf());
+    page.failOf = /^remove/;
+    await live.cancel();
+    await scene.close();
+    const { found, unusable } = await openLast(bed.page());
+    expect(found).toEqual([]);
+    expect(unusable).toEqual([{ takeId: live.takeId, reason: "empty" }]);
   });
 });
 
@@ -314,6 +409,30 @@ describe("a disk that is full during a take", () => {
     live.end(3, NO_CLOCKS, trackOf(3));
     await expect(scene.close()).rejects.toThrow("the disk is full");
     expect(await bed.page().store.openLast()).toBe("busy");
+  });
+
+  // Why this test matters: the scene's file is small and holds every choice.
+  // It may still fit where a voice no longer does.
+  it("keeps nothing else of the scene from being written", async () => {
+    const { bed, page, scene, live } = await filled();
+    live.end(3, NO_CLOCKS, trackOf(3));
+    page.failOf = /write .*(pose|voice|take\.json)/;
+    const other = await record(scene, 1, { startS: 20 });
+    const wanted = withTake(scene.scene, other);
+    await settle();
+    page.failOf = /write/;
+    await expect(scene.saveScene(wanted)).rejects.toThrow("the disk is full");
+    await expect(scene.saveLog("the log")).rejects.toThrow("the disk is full");
+    page.steps.length = 0;
+    // Room for the small ones and for the other take.
+    page.failOf = new RegExp(`write .*${live.takeId}/`);
+    await expect(scene.flush()).rejects.toThrow("the disk is full");
+    const [first] = page.steps.filter((step) => step.startsWith("write"));
+    expect(first).toBe(`write ${scene.sceneId}/scene.json`);
+    const at = (name: string) => bed.disk.read(`${scene.sceneId}/${name}`);
+    expect(await (await at("scene.json"))?.text()).toBe(JSON.stringify(wanted));
+    expect(await (await at("log.json"))?.text()).toBe("the log");
+    expect(await at(`${other.takeId}/take.json`)).not.toBeNull();
   });
 
   // Why this test matters: the recording is still in the page. It is on the
@@ -423,6 +542,7 @@ describe("a take that was cut off", () => {
     const page = bed.page();
     const first = await openLast(page);
     const mute = await first.begin(startOf());
+    mute.add(new Blob([]), trackOf(1));
     const torn = await first.begin(startOf());
     torn.add(sliceOf(0), trackOf(1));
     const stranger = await first.begin(startOf({ actorId: "nobody" }));
@@ -436,14 +556,85 @@ describe("a take that was cut off", () => {
     const scene = await openLast(next);
     expect(scene.found).toEqual([]);
     const ids = [stranger.takeId, torn.takeId, mute.takeId];
-    expect(scene.unusable).toEqual(ids);
-    expect(logged(next, "take unusable").map(({ reason }) => reason)).toEqual([
-      "not a take of this scene",
-      "no start",
-      "no voice",
+    expect(scene.unusable).toEqual([
+      { takeId: stranger.takeId, reason: "foreign" },
+      { takeId: torn.takeId, reason: "foreign" },
+      { takeId: mute.takeId, reason: "empty" },
+    ]);
+    const entries = logged(next, "take unusable");
+    expect(entries.map(({ reason, detail }) => [reason, detail])).toEqual([
+      ["foreign", "not a take of this scene"],
+      ["foreign", "no start"],
+      ["empty", "no voice"],
     ]);
     const { folders } = await bed.disk.list(first.sceneId);
     expect([...folders].sort()).toEqual([...ids].sort());
+  });
+
+  // Why this test matters: `empty` is what a page may delete without asking.
+  // Everything else in a folder may be somebody's voice, also where only a
+  // later version of the page can play it.
+  it.each<[string, Record<string, string | null>, string]>([
+    [
+      "nothing in it",
+      { "take-start.json": null, "voice-0.webm": null },
+      "empty",
+    ],
+    [
+      "a start that was made and never written",
+      { "take-start.json": "", "voice-0.webm": null },
+      "empty",
+    ],
+    ["a start and no voice", { "voice-0.webm": null }, "empty"],
+    [
+      "a start and a slice that was made and never written",
+      { "voice-0.webm": "" },
+      "empty",
+    ],
+    [
+      "what a browser left of a write",
+      { "voice-0.webm": null, "voice-0.webm.crswap": "abc" },
+      "empty",
+    ],
+    // Its start is the first file that is deleted, and nothing else does it.
+    ["a deletion that was not finished", { "take-start.json": null }, "empty"],
+    [
+      "a start that was never written, and a voice",
+      { "take-start.json": "" },
+      "foreign",
+    ],
+    [
+      "a start of a later version",
+      { "take-start.json": '{"version":2}', "voice-0.webm": null },
+      "foreign",
+    ],
+    [
+      "a file of a later version",
+      { "take-start.json": null, "begin.json": "{}" },
+      "foreign",
+    ],
+    [
+      "a voice whose first slice is gone",
+      { "voice-0.webm": null, "voice-1.webm": "abc" },
+      "foreign",
+    ],
+  ])("with %s is told apart", async (_name, files, reason) => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const first = await openLast(page);
+    const { takeId } = await first.begin(startOf());
+    page.die();
+    const folder = `${first.sceneId}/${takeId}`;
+    for (const [name, text] of Object.entries({
+      "voice-0.webm": "abc",
+      ...files,
+    })) {
+      if (text === null) await bed.disk.remove(`${folder}/${name}`);
+      else await bed.disk.write(`${folder}/${name}`, text);
+    }
+    const scene = await openLast(bed.page());
+    expect(scene.found).toEqual([]);
+    expect(scene.unusable).toEqual([{ takeId, reason }]);
   });
 
   // Why this test matters: one bad file must not take the others with it. Its
@@ -460,7 +651,12 @@ describe("a take that was cut off", () => {
     next.unreadable = new RegExp(`${bad.takeId}/voice-1`);
     const scene = await openLast(next);
     expect(scene.found.map(({ takeId }) => takeId)).toEqual([good.takeId]);
-    expect(scene.unusable).toEqual([bad.takeId]);
+    expect(scene.unusable).toEqual([
+      { takeId: bad.takeId, reason: "unreadable" },
+    ]);
+    expect(logged(next, "take unusable")).toMatchObject([
+      { reason: "unreadable", detail: "bad sector" },
+    ]);
   });
 
   // Why this test matters: the last thing a person did is what they come back
@@ -572,6 +768,12 @@ describe("the scene's file", () => {
     await expect(next.store.openLast()).rejects.toThrow("the disk is full");
     const file = await bed.disk.read(`${sceneId}/scene.json`);
     expect(await file?.text()).toBe("no scene");
+    expect((await bed.disk.list(sceneId)).files).toEqual(["scene.json"]);
+    // The copy is given up, so the page is told of the next full disk again.
+    expect(next.troubles).toEqual(["the disk is full", null]);
+    next.failOf = /write/;
+    await expect(next.store.openNew()).rejects.toThrow("the disk is full");
+    expect(next.troubles.slice(2)).toEqual(["the disk is full", null]);
   });
 });
 
@@ -604,6 +806,7 @@ describe("which scene is opened", () => {
       locks: undefined,
       log: bed.page().log,
       persist: () => Promise.resolve(true),
+      onPersisted: () => undefined,
       onTrouble: () => undefined,
     });
     await expect(store.openLast()).rejects.toThrow("another tab");
@@ -657,11 +860,11 @@ describe("a purge", () => {
     );
     document = reduce(document, act.takeRecorded(waiting));
     const all = [kept, deleted, waiting, live, { takeId: "../x" }];
-    const gone = await scene.purge(
-      document,
+    const purged = await scene.purge(
+      () => document,
       all.map(({ takeId }) => takeId),
     );
-    expect(gone).toEqual([deleted.takeId]);
+    expect(purged).toEqual({ gone: [deleted.takeId], failed: [] });
     const { folders } = await bed.disk.list(scene.sceneId);
     expect([...folders].sort()).toEqual(
       [kept, waiting, live].map(({ takeId }) => takeId).sort(),
@@ -678,10 +881,12 @@ describe("a purge", () => {
     page.holdOf = /write .*voice-0/;
     const { takeId } = await record(scene, 3);
     await settle();
-    const purging = scene.purge(documentOf(scene.scene), [takeId]);
-    await settle();
+    const saving = scene.save(takeId);
+    const purging = scene.purge(() => documentOf(scene.scene), [takeId]);
     page.release();
-    expect(await purging).toEqual([takeId]);
+    // Not all of it is there, and nobody may think so.
+    await expect(saving).rejects.toThrow("deleted");
+    expect(await purging).toEqual({ gone: [takeId], failed: [] });
     await settle();
     expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
     await scene.close();
@@ -695,10 +900,144 @@ describe("a purge", () => {
     await (await openLast(page)).begin(startOf());
     page.die();
     const scene = await openLast(bed.page());
-    expect(scene.unusable).toHaveLength(1);
+    const ids = scene.unusable.map(({ takeId }) => takeId);
+    expect(ids).toHaveLength(1);
     const document = documentOf(scene.scene);
-    expect(await scene.purge(document, scene.unusable)).toEqual(scene.unusable);
+    expect(await scene.purge(() => document, ids)).toEqual({
+      gone: ids,
+      failed: [],
+    });
     expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
+  });
+
+  /** A scene with three deleted takes. */
+  async function binned() {
+    const bed = theaterBed();
+    const page = bed.page();
+    const scene = await openLast(page);
+    const takes = [
+      await record(scene, 2),
+      await record(scene, 2, { startS: 20 }),
+      await record(scene, 2, { startS: 40 }),
+    ];
+    let stored = scene.scene;
+    for (const take of takes) {
+      await scene.save(take.takeId);
+      stored = withTake(stored, take, "deleted");
+    }
+    const ids = takes.map(({ takeId }) => takeId);
+    return { bed, page, scene, ids, document: documentOf(stored) };
+  }
+
+  // Why this test matters: an undo while other files are being deleted puts a
+  // take back into the scene. Without its files it would stand there mute.
+  it("leaves a take that comes back into the scene while it runs", async () => {
+    const { page, scene, ids, document: before } = await binned();
+    let document = before;
+    page.holdOf = new RegExp(`remove .*${ids[0]}`);
+    const purging = scene.purge(() => document, ids);
+    await settle();
+    document = documentOf({
+      ...before.scene,
+      takes: before.scene.takes.map((take) =>
+        take.takeId === ids[1] ? { ...take, status: "kept" } : take,
+      ),
+    });
+    page.release();
+    expect(await purging).toEqual({ gone: [ids[0], ids[2]], failed: [] });
+    expect(await playedOf(await scene.read(ids[1]!))).toMatchObject({
+      isWhole: true,
+      voice: voiceOf(2),
+    });
+  });
+
+  // Why this test matters: the same take can come back while its own last
+  // write ends. It then goes on to the disk like any other.
+  it("lets a take be written on that comes back before its first file goes", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const scene = await openLast(page);
+    page.holdOf = /write .*voice-0/;
+    const take = await record(scene, 3);
+    await settle();
+    let document = documentOf(withTake(scene.scene, take, "deleted"));
+    const purging = scene.purge(() => document, [take.takeId]);
+    await settle();
+    document = documentOf(withTake(scene.scene, take));
+    page.release();
+    expect(await purging).toEqual({ gone: [], failed: [] });
+    await scene.close();
+    const again = await openLast(bed.page());
+    expect(await playedOf(await again.read(take.takeId))).toMatchObject({
+      isWhole: true,
+      voice: voiceOf(3),
+    });
+  });
+
+  // Why this test matters: the page has to know which takes are gone although
+  // the disk refused one, or an undo would bring back a take without a file.
+  it("goes on after a take that cannot be deleted, and says which are gone", async () => {
+    const { bed, page, scene, ids, document } = await binned();
+    page.failOf = new RegExp(`remove .*${ids[1]}/take-start`);
+    expect(await scene.purge(() => document, ids)).toEqual({
+      gone: [ids[0], ids[2]],
+      failed: [ids[1]],
+    });
+    expect(logged(page, "error")).toMatchObject([
+      { where: "purge", message: "the disk is full" },
+    ]);
+    // Nothing of it was deleted: it can still come back, or be purged later.
+    expect((await scene.read(ids[1]!))?.isWhole).toBe(true);
+    page.failOf = null;
+    expect(await scene.purge(() => document, ids)).toMatchObject({
+      failed: [],
+    });
+    expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
+  });
+
+  // Why this test matters: a take whose slices never reached the disk must not
+  // be called saved because its deletion failed.
+  it("does not make a take look saved that it could not delete", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const scene = await openLast(page);
+    page.failOf = /write .*voice-1|remove .*take-start/;
+    const { takeId } = await record(scene, 2);
+    await settle();
+    const nothing = documentOf(scene.scene);
+    expect(await scene.purge(() => nothing, [takeId])).toEqual({
+      gone: [],
+      failed: [takeId],
+    });
+    await expect(scene.save(takeId)).rejects.toThrow("the disk is full");
+    await expect(scene.close()).rejects.toThrow("the disk is full");
+    page.failOf = null;
+    await scene.save(takeId);
+    await scene.close();
+    const again = await openLast(bed.page());
+    expect(await playedOf(await again.read(takeId))).toMatchObject({
+      isWhole: true,
+      voice: voiceOf(2),
+    });
+  });
+
+  // Why this test matters: half of a take is no take. It must leave the scene,
+  // and what is left of the voice must go as soon as the disk lets it.
+  it("counts a take as gone once its start is, though the rest stays", async () => {
+    const { bed, page, scene, ids, document } = await binned();
+    page.failOf = new RegExp(`remove .*${ids[1]}/voice-0`);
+    expect(await scene.purge(() => document, ids)).toEqual({
+      gone: ids,
+      failed: [ids[1]],
+    });
+    await expect(scene.save(ids[1]!)).rejects.toThrow("no such take");
+    await scene.close();
+    const again = await openLast(bed.page());
+    expect(again.found).toEqual([]);
+    expect(again.unusable).toEqual([{ takeId: ids[1], reason: "empty" }]);
+    const nothing = documentOf(again.scene);
+    await again.purge(() => nothing, [ids[1]!]);
+    expect((await bed.disk.list(again.sceneId)).folders).toEqual([]);
   });
 });
 
@@ -713,6 +1052,27 @@ describe("the storage", () => {
     await record(scene, 1);
     expect(page.asked).toBe(1);
     expect(logged(page, "storage")).toMatchObject([{ persisted: true }]);
+    expect(page.keeps).toEqual([true]);
+  });
+
+  // Why this test matters: a person who is not told believes the takes are
+  // safe. And whatever this question does, it is no reason not to record.
+  it.each<[string, () => Promise<boolean>]>([
+    ["says no", () => Promise.resolve(false)],
+    ["fails", () => Promise.reject(new Error("no answer"))],
+    [
+      "breaks",
+      () => {
+        throw new TypeError("persist is not a function");
+      },
+    ],
+  ])("is said not to be kept when the browser %s", async (_name, persist) => {
+    const page = theaterBed().page();
+    page.persist = persist;
+    const scene = await openLast(page);
+    const take = await record(scene, 1);
+    await scene.save(take.takeId);
+    expect(page.keeps).toEqual([false]);
   });
 
   // Why this test matters: the page that went wrong is not the one that is

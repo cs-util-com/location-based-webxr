@@ -8,6 +8,7 @@ import {
   theaterDocumentActions,
 } from "../theater-document";
 import {
+  purgeBegun,
   stepTheater,
   theaterReducer,
   type FlowEvent,
@@ -17,7 +18,8 @@ import {
 
 /** One thing that happens: something that is possible now, or anything. */
 interface Happening {
-  readonly kind: "step" | "anything" | "purge" | "found" | "opened";
+  readonly kind:
+    "step" | "anything" | "purge begins" | "purge" | "found" | "opened";
   readonly pick: number;
   readonly actorId: string;
   readonly seconds: number;
@@ -26,7 +28,10 @@ const happening: fc.Arbitrary<Happening> = fc.record({
   kind: fc.oneof(
     { weight: 12, arbitrary: fc.constant("step" as const) },
     { weight: 2, arbitrary: fc.constant("anything" as const) },
-    { weight: 1, arbitrary: fc.constantFrom("purge", "found", "opened") },
+    {
+      weight: 1,
+      arbitrary: fc.constantFrom("purge begins", "purge", "found", "opened"),
+    },
   ),
   pick: fc.nat({ max: 10_000 }),
   actorId: fc.constantFrom(...NEW_SCENE.actors.map((actor) => actor.actorId)),
@@ -120,6 +125,9 @@ interface Moment {
 function happen(before: TheaterState, h: Happening, id: string): Moment {
   const { takesPurged, takeRecorded, sceneOpened } = theaterDocumentActions;
   const other = { before, refusal: null, what: h.kind, purged: [] };
+  if (h.kind === "purge begins") {
+    return { ...other, after: theaterReducer(before, purgeBegun()) };
+  }
   if (h.kind === "purge") {
     const purged = idsOf(before).filter((_, n) => n % 3 === h.pick % 3);
     const after = theaterReducer(before, takesPurged({ takeIds: purged }));
@@ -146,7 +154,11 @@ function rules({ before, after, refusal, what, purged }: Moment) {
   const waits = after.document.draft !== null;
   const begins = was.state !== "recording" && now.state === "recording";
   const ends = was.state === "recording" && now.state !== "recording";
-  const isOutside = ["purge", "found", "opened"].includes(what);
+  const isOutside = ["purge begins", "purge", "found", "opened"].includes(what);
+  const wanted = ({ document }: TheaterState): string[] =>
+    [...keptTakes(document.scene), document.draft].flatMap((take) =>
+      take ? [take.takeId] : [],
+    );
   // The takes of a scene that is closed are in its file; the one that waits
   // is in none.
   const isClosed = what === "opened" && before.document.draft === null;
@@ -172,6 +184,12 @@ function rules({ before, after, refusal, what, purged }: Moment) {
       isClosed ||
       DECISIONS.includes(what) ||
       keptIds(after) === keptIds(before),
+    "no take comes back while files are being deleted":
+      isOutside ||
+      !was.isPurging ||
+      wanted(after).every(
+        (id) => wanted(before).includes(id) || id === was.takeId,
+      ),
     "the scene is one that can be read":
       after.document.scene === before.document.scene || isFile(after),
   };

@@ -13,8 +13,9 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `theaterReducer` - state `TheaterState`, `{ document, session }`; `document` is that of `../theater-document.ts`. Its actions from outside the flow:
   - `sceneOpened` - only before the stage is placed, and not while a take waits.
   - `takeRecorded` - an interrupted take that was found. Before the stage is placed it waits for `place`; in `choosing`, `kept` and `takes` it leads to `recovering` at once. Not while another take waits.
-  - `takesPurged` - at any time.
+  - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
+- `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo` and `redo` are refused in every state.
 - `session`
   - `state` - `not-in-ar`, `placing`, `choosing`, `ready`, `retake`, `countdown`, `recording`, `recovering`, `reviewing`, `saving`, `kept`, `takes`, `exporting`, `exported`.
   - `actorId` - who is played. `againId` - the take that is made again; `null` once it is not in the scene. `pickedId` - the take that was tapped.
@@ -23,7 +24,7 @@ The flow of recording a scene: in which state the person is, which event leads w
     - when `reviewing` begins, to play the take, and when `recording` begins.
     - After every other step the play head stays: an interruption, `back`, `open`, `next`, `select`, `delete`, an undo or redo of the scene.
   - `takeId` - the take that is being recorded.
-  - `stagePlaced`, `micOpen`.
+  - `stagePlaced`, `micOpen`, `isPurging`.
 - `FlowEvent` - what the page reports. With more than a name:
   - `choose { actorId, headS }`, `record { headS }` - `headS` is where the play head is.
   - `countdown end { takeId }` - the id of the new take.
@@ -58,6 +59,8 @@ The flow of recording a scene: in which state the person is, which event leads w
 - A `done` that comes after AR has ended keeps nothing; the take is offered again. Saving the same take twice must do no harm.
 - One take can wait. A page that finds several interrupted ones brings the next with `takeRecorded` when the first is decided and the state is `kept`, `choosing` or `takes`; after a `discard` the person is asked for another try first. It never puts the others into the scene as `dropped`: the next keep would delete them.
 
+- A purge runs in the order `purgeBegun`, delete the files, `takesPurged` with those that are gone, also when there are none. Without the first a take could come back whose voice is being deleted; without the last none ever could.
+
 ## Examples
 
 ```ts
@@ -70,5 +73,5 @@ if (refusal !== null) log(`record refused: ${refusal}`);
 - `theater-session-slice.test.ts`
   - Each step from a state that a person can reach; every other event in every state is refused.
   - The steps equal those of the prototype page, which runs in the test.
-  - A retake that is cut off, what a new take replaces, when a recording may begin, a microphone that closes, AR that ends, interrupted takes one after the other, late answers, the picked take, what the reducer lets in from outside.
+  - A retake that is cut off, what a new take replaces, when a recording may begin, a microphone that closes, AR that ends, interrupted takes one after the other, late answers, the picked take, no way back while files are deleted, what the reducer lets in from outside.
 - `theater-session-slice.property.test.ts` - whatever happens in whatever order: no take is lost, a take waits only where the person is asked, only a decision changes the scene, and the scene can always be read back.

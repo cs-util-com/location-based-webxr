@@ -11,7 +11,13 @@ import {
   parseTheaterScene,
   type TheaterScene,
 } from "../theater-document";
-import { LOG_FILE, openScene, SCENE_FILE, type OpenScene } from "./open-scene";
+import {
+  LOG_FILE,
+  openScene,
+  refusedFile,
+  SCENE_FILE,
+  type OpenScene,
+} from "./open-scene";
 import type { SceneFiles } from "./scene-files";
 import { watchWrites } from "./scene-writes";
 import { errorFields, type TheaterLog } from "./theater-log";
@@ -22,6 +28,9 @@ interface TheaterStoreOptions {
   readonly log: Pick<TheaterLog, "add" | "continueFrom">;
   /** Asks the browser not to clear the storage; called at the first take. */
   readonly persist: () => Promise<boolean>;
+  /** Its answer. `false`, also when it gave none: the browser may clear the
+   *  recordings when it needs the room. */
+  readonly onPersisted: (isKept: boolean) => void;
   /** The first write that fails, to be shown at once; `null` when nothing
    *  that failed is missing any more. */
   readonly onTrouble: (trouble: Error | null) => void;
@@ -72,6 +81,7 @@ export function createTheaterStore({
   locks,
   log,
   persist,
+  onPersisted,
   onTrouble,
   now = Date.now,
   random = Math.random,
@@ -84,11 +94,31 @@ export function createTheaterStore({
   function askToPersist(): void {
     if (hasAsked) return;
     hasAsked = true;
-    persist().then(
-      (persisted) =>
-        log.add("storage", { usedBytes: null, quotaBytes: null, persisted }),
-      (e: unknown) => log.add("error", errorFields("persist", e)),
-    );
+    // A browser that lacks it throws at once: no reason not to record.
+    void Promise.resolve()
+      .then(persist)
+      .catch((e: unknown) => {
+        log.add("error", errorFields("persist", e));
+        return false;
+      })
+      .then((persisted) => {
+        log.add("storage", { usedBytes: null, quotaBytes: null, persisted });
+        onPersisted(persisted);
+      });
+  }
+
+  /** A copy of a file that holds no scene, whole or not at all. */
+  async function putAside(sceneId: string, file: Blob): Promise<string> {
+    const aside = refusedFile(newName([]));
+    const path = `${sceneId}/${aside}`;
+    try {
+      await writes.write(path, file);
+    } catch (e) {
+      writes.forget(path);
+      await files.remove(path).catch(() => undefined);
+      throw e;
+    }
+    return aside;
   }
 
   const sceneIds = async (): Promise<string[]> =>
@@ -105,8 +135,7 @@ export function createTheaterStore({
     try {
       return parseTheaterScene(JSON.parse(text));
     } catch (e) {
-      const aside = `scene-refused-${newName([])}.json`;
-      await writes.write(`${sceneId}/${aside}`, file);
+      const aside = await putAside(sceneId, file);
       await files.remove(path);
       const reason = e instanceof Error ? e.message : String(e);
       log.add("scene put aside", { file: aside, reason });

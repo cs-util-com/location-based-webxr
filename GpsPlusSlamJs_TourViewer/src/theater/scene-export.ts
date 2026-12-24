@@ -19,10 +19,11 @@ interface HandedFile {
 const nameOf = (kind: string, sceneId: string, now: Date): string =>
   datedFileName(kind.replace("*", sceneId.slice(-4)), now, "prefix");
 
-/** `scene` and `log` as they are now, and every file of every take that is
- *  not deleted. Rejects when a file cannot be read. */
+/** `scene` and `log` as they are now, every file of every take that is not
+ *  deleted, and the scene files that could not be read as one. Rejects when a
+ *  file cannot be read. */
 export async function exportScene(
-  opened: Pick<OpenScene, "sceneId" | "takeFiles">,
+  opened: Pick<OpenScene, "sceneId" | "takeFiles" | "refusedScenes">,
   scene: TheaterScene,
   log: string,
   now: Date,
@@ -34,6 +35,7 @@ export async function exportScene(
   const blob = await packFilesAsZip([
     { path: SCENE_FILE, data: JSON.stringify(scene) },
     { path: LOG_FILE, data: log },
+    ...(await opened.refusedScenes()),
     ...files,
   ]);
   return { name: nameOf("theater-*.zip", opened.sceneId, now), blob };

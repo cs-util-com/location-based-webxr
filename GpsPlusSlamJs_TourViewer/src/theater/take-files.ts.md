@@ -13,10 +13,11 @@ The files of one take: how they are written while it is recorded, and how they a
 - `createTakeWriter(write, start, stored?) -> TakeWriter` - `stored` is a take that was cut off: only its end is written.
   - `add(voice, track)` - a slice of the recorder and the track so far. Never throws.
   - `end(lengthS, track)` - the recording is over.
-  - `flush()` - resolves when all there is so far is written. Rejects with the first failure; the next call goes on from the file that failed.
+  - `flush()` - resolves when all there is so far is written. Rejects with the first failure, and when the writer was stopped before all was written; the next call goes on from there.
   - `held(name)`, `unwritten()` - what is still in memory.
-  - `stop()` - writes nothing any more; resolves when a write that runs has ended.
+  - `stop()` - writes nothing until `goOn()`; resolves when a write that runs has ended.
 - `START_FILE` - without it a folder is no take.
+- `isTakeFile(name)`, `isVoiceFile(name)` - whether a file of this name is one of those below.
 
 ## Invariants & assumptions
 

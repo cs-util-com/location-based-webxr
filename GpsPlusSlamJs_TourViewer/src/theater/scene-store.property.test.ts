@@ -24,8 +24,9 @@ import {
 } from "../test-support/theater-bed";
 
 /** What becomes of a take: nobody decides, it is thrown away with its files,
- *  or it comes into the scene and stays, or is taken out, or is purged. */
-type Fate = "waits" | "thrown away" | "kept" | "deleted" | "purged";
+ *  or it comes into the scene and stays, or is taken out, or is purged. Or it
+ *  stays, and then the scene's file is spoilt and the scene opened again. */
+type Fate = "waits" | "thrown away" | "kept" | "deleted" | "purged" | "spoilt";
 
 interface Act {
   readonly slices: number;
@@ -37,7 +38,10 @@ interface Told {
   readonly takes: NewTake[];
   readonly acts: Map<string, Act>;
   readonly kept: Set<string>;
+  readonly deleted: Set<string>;
   readonly purged: Set<string>;
+  /** What the scene's file was spoilt with. */
+  readonly spoilt: string[];
 }
 
 const EVERY_FATE: readonly Fate[] = [
@@ -46,6 +50,8 @@ const EVERY_FATE: readonly Fate[] = [
   "kept",
   "deleted",
   "purged",
+  "spoilt",
+  "waits",
 ];
 const twoSlices = (fate: Fate): Act => ({ slices: 2, fate });
 
@@ -63,6 +69,7 @@ async function over(): Promise<void> {
 
 /** An evening, up to its end or the page's. */
 async function playedBy(
+  { disk }: Pick<ReturnType<typeof theaterBed>, "disk">,
   page: TheaterPage,
   acts: readonly Act[],
 ): Promise<Told> {
@@ -70,10 +77,12 @@ async function playedBy(
     takes: [],
     acts: new Map(),
     kept: new Set(),
+    deleted: new Set(),
     purged: new Set(),
+    spoilt: [],
   };
   try {
-    const store = await openLast(page);
+    let store = await openLast(page);
     let scene: TheaterScene = store.scene;
     for (const [i, { slices, fate }] of acts.entries()) {
       const start = startOf({ startS: i * 10 });
@@ -88,9 +97,8 @@ async function playedBy(
       await store.save(takeId);
       const purge = async (): Promise<void> => {
         const document = { ...reduce(undefined, { type: "" }), scene };
-        for (const id of await store.purge(document, [takeId])) {
-          told.purged.add(id);
-        }
+        const { gone } = await store.purge(() => document, [takeId]);
+        for (const id of gone) told.purged.add(id);
       };
       if (fate === "waits") continue;
       if (fate === "thrown away") {
@@ -98,13 +106,24 @@ async function playedBy(
         continue;
       }
       await store.saveScene(withTake(scene, take));
-      if (fate === "kept") {
+      if (fate === "kept" || fate === "spoilt") {
         scene = withTake(scene, take);
         told.kept.add(takeId);
+        if (fate === "kept") continue;
+        await store.close();
+        const text = `no scene ${i}`;
+        await disk.write(`${store.sceneId}/scene.json`, text);
+        // No scene says any more what was kept or deleted.
+        told.kept.clear();
+        told.deleted.clear();
+        told.spoilt.push(text);
+        store = await openLast(page);
+        scene = store.scene;
         continue;
       }
       const deleted = withTake(scene, take, "deleted");
       await store.saveScene(deleted);
+      told.deleted.add(takeId);
       if (fate === "deleted") {
         scene = deleted;
         continue;
@@ -131,6 +150,7 @@ function slicesAfter(steps: readonly string[], takeId: string): number {
 
 /** What the next page has to find of an evening that was cut off. */
 async function expectNothingLost(
+  { disk }: Pick<ReturnType<typeof theaterBed>, "disk">,
   page: TheaterPage,
   told: Told,
   steps: readonly string[],
@@ -138,6 +158,17 @@ async function expectNothingLost(
   const next = await openLast(page);
   const named = new Map(next.scene.takes.map((t) => [t.takeId, t.status]));
   for (const takeId of told.kept) expect(named.get(takeId)).toBe("kept");
+  for (const takeId of [...told.deleted, ...told.purged]) {
+    expect(named.get(takeId)).not.toBe("kept");
+  }
+  const { files } = await disk.list(next.sceneId);
+  const aside = files.filter((name) => name.startsWith("scene-refused-"));
+  const texts = await Promise.all(
+    aside.map(async (name) =>
+      (await disk.read(`${next.sceneId}/${name}`))?.text(),
+    ),
+  );
+  for (const text of told.spoilt) expect(texts).toContain(text);
   for (const [takeId, status] of named) {
     if (status !== "kept") continue;
     const { slices } = told.acts.get(takeId)!;
@@ -168,17 +199,18 @@ describe("a page that is gone at any moment", () => {
       fc.asyncProperty(
         fc.array(act, { minLength: 1, maxLength: 3, size: "max" }),
         async (acts) => {
-          const whole = theaterBed().page();
-          await playedBy(whole, acts);
+          const complete = theaterBed();
+          const whole = complete.page();
+          await playedBy(complete, whole, acts);
           for (let dieAt = 0; dieAt <= whole.steps.length; dieAt++) {
             const bed = theaterBed();
             const page = bed.page();
             page.dieAt = dieAt;
-            const told = await playedBy(page, acts);
+            const told = await playedBy(bed, page, acts);
             page.die();
 
             expect(page.steps).toHaveLength(dieAt);
-            await expectNothingLost(bed.page(), told, page.steps);
+            await expectNothingLost(bed, bed.page(), told, page.steps);
           }
         },
       ),

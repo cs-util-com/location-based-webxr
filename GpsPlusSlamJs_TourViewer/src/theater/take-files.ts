@@ -61,6 +61,15 @@ export interface StoredTake extends TakeEnd {
 export const START_FILE = "take-start.json";
 const END_FILE = "take.json";
 const poseFile = (n: number): string => `pose-${n}.f32`;
+const VOICE_FILE = /^voice-\d+\.(webm|mp4|ogg|bin)$/;
+export const isVoiceFile = (name: string): boolean => VOICE_FILE.test(name);
+/** Whether a file of this name is one of a take. A browser keeps others
+ *  beside a file while it writes it. */
+export const isTakeFile = (name: string): boolean =>
+  name === START_FILE ||
+  name === END_FILE ||
+  isVoiceFile(name) ||
+  /^pose-\d+\.f32$/.test(name);
 function voiceFile(n: number, mimeType: string): string {
   const kind = /^audio\/(webm|mp4|ogg)\b/.exec(mimeType)?.[1] ?? "bin";
   return `voice-${n}.${kind}`;
@@ -227,14 +236,18 @@ export interface TakeWriter {
   /** The recording is over; what is still missing of `track` is taken too. */
   end(lengthS: number, track: PoseTrack): void;
   /** Resolves when all there is so far has been written. Rejects with the
-   *  first failure; the next call goes on from there. */
+   *  first failure, and when it was stopped before that; the next call goes on
+   *  from there. */
   flush(): Promise<void>;
   /** The file as it is held here; `null` once all is written. */
   held(name: string): Blob | null;
   /** What has not been written. */
   unwritten(): readonly TakeFile[];
-  /** Writes nothing any more; resolves when a write that runs has ended. */
+  /** Writes nothing until `goOn`; resolves when a write that runs has
+   *  ended. */
   stop(): Promise<void>;
+  /** `flush` writes again. */
+  goOn(): void;
 }
 
 /**
@@ -263,12 +276,13 @@ export function createTakeWriter(
     // Lets `flush` note that this runs before it can end.
     await Promise.resolve();
     try {
-      while (written < files.length && !isStopped) {
+      while (written < files.length) {
+        if (isStopped) throw new Error("the take is being deleted");
         const { name, data } = files[written]!;
         await write(name, data);
         written += 1;
       }
-      if (lengthS === null || written < files.length) return;
+      if (lengthS === null) return;
       // All of it can be read from the disk now.
       files.length = 0;
       written = 0;
@@ -324,6 +338,9 @@ export function createTakeWriter(
     async stop() {
       isStopped = true;
       await running?.catch(() => undefined);
+    },
+    goOn() {
+      isStopped = false;
     },
   };
 }

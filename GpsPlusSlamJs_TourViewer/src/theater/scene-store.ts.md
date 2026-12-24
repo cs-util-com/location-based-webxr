@@ -6,8 +6,9 @@ The recorded scenes of this device, a folder each, and which of them is opened.
 
 ## Public API
 
-- `createTheaterStore({ files, locks, log, persist, onTrouble, now?, random? }) -> TheaterStore`
+- `createTheaterStore({ files, locks, log, persist, onPersisted, onTrouble, now?, random? }) -> TheaterStore`
   - `persist` - asks the browser not to clear the storage, `() => navigator.storage.persist()`.
+  - `onPersisted(isKept)` - its answer. `false`, also when it gave none or the browser lacks it: the browser may clear the recordings when it needs the room, and the person should take a copy.
   - `onTrouble(error | null)` - the first write that fails, to be shown at once; `null` when nothing is missing any more.
 - `openLast()` - the scene made last, or a new one where there is none. `openNew()` - an empty one beside the others. Both give a `HeldScene`, or `"busy"` when another tab has it.
 - They reject with an `Error` whose message can be shown when the browser has no Web Locks or does not answer, and with the disk's own when it does not give or take a file.
@@ -17,11 +18,12 @@ The recorded scenes of this device, a folder each, and which of them is opened.
 
 - A scene is open in one tab. Without that a second tab would take a take that runs for one that was cut off, so a browser without Web Locks opens none. The browser lets go of the lock when a page ends.
 - A folder's name begins with the time it was made, so that later ones sort last. A new name is after all others also when the clock was set back.
-- `scene.json` that is no scene is never written over: it is copied to `scene-refused-<name>.json`, then removed, and logged (`scene put aside`). A new scene begins in the same folder, and its takes, which no scene names now, are offered again; those that had been deleted but not purged are among them.
+- `scene.json` that is no scene is never written over: it is copied to `scene-refused-<name>.json`, then removed, and logged (`scene put aside`). A new scene begins in the same folder, and its takes, which no scene names now, are offered again; those that had been deleted but not purged are among them. The zip of the scene holds the copy.
+  - When the copy cannot be written, opening rejects, nothing of it stays and `scene.json` is as it was.
 - `scene.json` that the disk does not give is not that: opening rejects and changes nothing.
 - A missing or empty `scene.json` is a new scene: the page ended while it was made.
 - A new scene's file is written at once, for it is the one the next page opens. When that fails the folder goes again.
-- `persist` is called at the first take of a page, not when it opens: some browsers ask the person then.
+- `persist` is called at the first take of a page, not when it opens: some browsers ask the person then. Whatever becomes of the question, the take begins.
 - `log.json` of the scene is read when it opens, so the log goes on over pages.
 
 ## Example
@@ -42,4 +44,4 @@ if (opened !== "busy")
 ## Tests
 
 - `scene-store.test.ts` - a take from its start to its purge, a disk that is full, takes that were cut off, scenes that are none, two tabs, a clock set back.
-- `scene-store.property.test.ts` - an evening of takes that are kept, deleted, purged or left, ended at every single write: kept takes are whole, the others come back as far as they were written, purged ones never. Scenes read back equal to the last one saved.
+- `scene-store.property.test.ts` - an evening of takes that are kept, deleted, purged or left, and of a scene file that is spoilt, ended at every single write: kept takes are whole, the others come back as far as they were written, deleted ones are not kept, purged ones never come back, a refused file is never lost. Scenes read back equal to the last one saved.

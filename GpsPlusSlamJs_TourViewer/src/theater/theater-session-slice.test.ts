@@ -6,6 +6,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import {
+  purgeBegun,
   stepTheater,
   theaterReducer,
   theaterStepped,
@@ -867,6 +868,37 @@ describe("theaterReducer", () => {
     }
     const saving = run(START, ...REVIEW, { type: "keep" });
     expect(theaterReducer(saving, takeKept({ takeId: "a" }))).toBe(saving);
+  });
+
+  it("brings no take back while files are being deleted", () => {
+    // Why this test matters: the undo of a delete would put a take back into
+    // the scene whose voice is being deleted right then.
+    const befores: FlowEvent[][] = [
+      [...PICKED, { type: "delete" }],
+      [...UNDONE],
+      [...REVIEW, RETAKE],
+      RECOVERING,
+    ];
+    for (const before of befores) {
+      const s = theaterReducer(run(START, ...before), purgeBegun());
+      for (const type of ["undo", "redo"] as const) {
+        expect(stepTheater(s, { type })).toEqual({
+          state: s,
+          refusal: "takes are being deleted",
+        });
+      }
+      // Whatever came of it, the way back is open again.
+      const over = theaterReducer(s, takesPurged({ takeIds: [] }));
+      expect(over).toEqual(run(START, ...before));
+      expect(theaterReducer(over, takesPurged({ takeIds: [] }))).toBe(over);
+    }
+  });
+
+  it("goes on with everything else while files are being deleted", () => {
+    // Why this test matters: a slow disk is no reason to wait with acting.
+    const s = theaterReducer(run(START, ...PICKED), purgeBegun());
+    const kept = run(s, { type: "delete" }, choose("jester"), ...act("b"));
+    expect(run(kept, ...keep("b")).session.isPurging).toBe(true);
   });
 
   it("purges at any time", () => {
