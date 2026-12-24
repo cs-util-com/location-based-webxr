@@ -6,6 +6,7 @@ import {
   JUMP_REACH_M,
   JUMP_S,
   LOOK_S,
+  STAY_M,
   airStretches,
   changePin,
   correctionAt,
@@ -46,7 +47,7 @@ describe("where a pinned figure is", () => {
   it("moves the whole path with a single pin", () => {
     // Why this test matters: the first grip has to bring all of the take
     // along, not only the moment it was made at.
-    const pins = placeAt(squirrel, [], 8, TABLE);
+    const pins = placeAt(squirrel, [], 8, { x: 0.6, y: 0, z: 0.9 });
     const shift = correctionAt(squirrel, pins, 8);
     for (let t = 0; t <= LENGTH_S; t += 0.5) near(correctionAt(squirrel, pins, t), place(shift));
   });
@@ -54,7 +55,8 @@ describe("where a pinned figure is", () => {
   it("holds the nearest correction before the first and after the last pin", () => {
     // Why this test matters: outside the pins there is nothing to bend to.
     near(correctionAt(squirrel, story, 0), place(story[0]));
-    near(correctionAt(squirrel, story, LENGTH_S), place(story[2]));
+    const end = figureAt(squirrel, story, LENGTH_S, { groundAt });
+    expect(Math.hypot(end.x - CHAIR.x, end.y - CHAIR.y, end.z - CHAIR.z)).toBeLessThan(0.05);
   });
 
   it("leaves the recording as it is without pins", () => {
@@ -128,6 +130,40 @@ describe("the way between two pins", () => {
     expect(landing.y).toBeCloseTo(groundAt(landing.x, landing.z), 6);
   });
 
+  it("jumps between two raised pins of the same height", () => {
+    // Why this test matters: from the sofa to a chair just as high there is
+    // nothing to walk on, however far the recording walked.
+    const take = walker(6, 9, 0.6);
+    const pins = [[4, 0], [12, 1.5]].reduce((all, [t, x]) => placeAt(take, all, t, { x, y: 0.45, z: 0 }), []);
+    const jump = jumpsBetween(take, ...pins);
+    // The held figure has come up to STAY_M nearer by then.
+    expect(jump).toMatchObject({ isHop: true, hops: 2 });
+    const before = figureAt(take, pins, jump.from - 0.01);
+    expect(before.x).toBeLessThan(STAY_M);
+    expect(figureAt(take, pins, jump.to - JUMP_S / 2).y).toBeGreaterThan(0.45);
+  });
+
+  it("blends between raised pins that are nearly at one place", () => {
+    // Why this test matters: a pin that nudges a seated figure must not make
+    // it hop.
+    const still = walker(0, 0, 0);
+    const pins = [[2, 0], [6, 0.09]].reduce((all, [t, x]) => placeAt(still, all, t, { x, y: 0.45, z: 0 }), []);
+    expect(jumpsBetween(still, ...pins).isHop).toBe(false);
+    for (let t = 2; t <= 6; t += 0.05) expect(figureAt(still, pins, t).y).toBeCloseTo(0.45, 9);
+  });
+
+  it("rises above both ends of a jump", () => {
+    // Why this test matters: an arc below the higher end goes through the
+    // table's edge.
+    for (const [y0, y1] of [[0, 0.62], [0.62, 0], [0.45, 0.45]]) {
+      const still = walker(0, 0, 0);
+      const pins = placeAt(still, placeAt(still, [], 1, { x: 0, y: y0, z: 0 }), 5, { x: 0.4, y: y1, z: 0 });
+      const { from, to } = jumpsBetween(still, ...pins);
+      const heights = Array.from({ length: 61 }, (_, i) => figureAt(still, pins, from + ((to - from) * i) / 60).y);
+      expect(Math.max(...heights)).toBeGreaterThan(Math.max(y0, y1) + 0.1);
+    }
+  });
+
   it("only blends when turn or size differ and the place does not", () => {
     // Why this test matters: a figure that hops because its head was tilted
     // looks broken.
@@ -147,6 +183,38 @@ describe("the way between two pins", () => {
     expect(jump.from).toBeGreaterThanOrEqual(8);
     near(place(figureAt(squirrel, pins, 8)), TABLE);
     near(place(figureAt(squirrel, pins, 8.5)), CHAIR);
+  });
+});
+
+describe("a raised figure", () => {
+  const take = walker(8, 12, 0.5);
+  const pins = placeAt(take, [], 9, TABLE);
+  const from = (t) => figureAt(take, pins, t).x - TABLE.x;
+
+  it("stays near its pin while the recording walks on", () => {
+    // Why this test matters: it would walk off the table through the air.
+    near(place(figureAt(take, pins, 9)), TABLE);
+    for (let t = 0; t <= 20; t += 0.25) expect(Math.abs(from(t))).toBeLessThanOrEqual(STAY_M);
+    expect(from(20)).toBeGreaterThan(0.9 * STAY_M);
+  });
+
+  it("still takes its small steps as they were acted, without a hard edge", () => {
+    // Why this test matters: a figure frozen on its pin has lost the acting,
+    // and one that stops dead at a border looks held.
+    expect(from(9.02) / 0.01).toBeCloseTo(1, 2);
+    const steps = Array.from({ length: 30 }, (_, i) => from(9.1 + i / 10) - from(9 + i / 10));
+    steps.slice(1).forEach((step, i) => {
+      expect(step).toBeGreaterThan(0);
+      expect(step).toBeLessThanOrEqual(steps[i]);
+    });
+  });
+
+  it("keeps its place when a pin is added that changes nothing", () => {
+    // Why this test matters: the new pin holds what is seen, which is the
+    // limited step and not the recorded one.
+    const more = changePin(take, pins, 11, {});
+    near(place(figureAt(take, more, 11)), place(figureAt(take, pins, 11)));
+    expect(jumpsBetween(take, ...more).isHop).toBe(false);
   });
 });
 
@@ -177,12 +245,14 @@ describe("over the whole take", () => {
   });
 
   it("names the stretches that hang in the air, and none in the finished story", () => {
-    // Why this test matters: after the first pin the start of the path is
-    // lifted with the rest; the strip shows where, so it can be put down.
+    // Why this test matters: a pin near the table's edge can still leave
+    // part of the way beside it; the strip shows where.
     expect(airStretches(squirrel, story, groundAt)).toEqual([]);
-    const lifted = airStretches(squirrel, placeAt(squirrel, [], 8, TABLE), groundAt);
-    expect(lifted[0].from).toBe(0);
-    expect(lifted[0].to).toBeGreaterThan(4);
+    // From the middle of the table the steps do not reach its edge.
+    expect(airStretches(squirrel, placeAt(squirrel, [], 8, TABLE), groundAt)).toEqual([]);
+    const atEdge = airStretches(squirrel, placeAt(squirrel, [], 8, { ...TABLE, z: 0.2 }), groundAt);
+    expect(atEdge[0].from).toBe(0);
+    expect(atEdge[0].to).toBeGreaterThan(4);
   });
 });
 

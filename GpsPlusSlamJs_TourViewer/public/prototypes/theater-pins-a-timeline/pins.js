@@ -2,11 +2,17 @@
 // pin holds the difference to it, and every picture is worked out anew from
 // the recording, the pins and the moment alone. Metres, seconds, radians.
 
-/** Corrections whose heights differ by more than this are joined by a jump. */
+/** A correction higher than this raises the figure, and corrections whose
+ *  heights differ by more than this are joined by a jump. */
 export const JUMP_RISE_M = 0.1;
 /** One jump: how long it takes, and how far it goes at most. */
 export const JUMP_S = 0.6;
 export const JUMP_REACH_M = 0.8;
+/** A raised figure keeps this near to its pin's place, however far the
+ *  recording walks: what it was put on ends somewhere. */
+export const STAY_M = 0.25;
+/** Raised pins nearer to each other than this need no jump. */
+const SAME_PLACE_M = 0.1;
 /** A jump rises above its higher end by this part of its length, at most this
  *  much. */
 const JUMP_ARC = 0.35;
@@ -79,18 +85,38 @@ export function prepareTake(sample, lengthS) {
 
 const apart = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 
+const isRaised = (pin) => pin.y > JUMP_RISE_M;
+
+/** What the pin `pin` alone makes of the moment `t`: its own correction, less
+ *  what a raised figure does not walk. At the pin's moment nothing is less. */
+function heldBy(take, pin, t) {
+  if (!isRaised(pin)) return pin;
+  const then = take.sample(pin.t);
+  const now = take.sample(t);
+  const x = now.x - then.x;
+  const z = now.z - then.z;
+  const way = Math.hypot(x, z);
+  if (way < 1e-9) return pin;
+  // As acted near the pin, slower the further off, never beyond STAY_M.
+  const less = (STAY_M * Math.tanh(way / STAY_M)) / way - 1;
+  return { ...pin, x: pin.x + x * less, z: pin.z + z * less };
+}
+
 /**
  * Whether the figure jumps from pin `a` to pin `b`, and when.
- * @returns {{ from: number, to: number, hops: number, dist: number } | null}
- *   null when it walks: then the correction grows with the walked way
+ * @returns {{ from: number, to: number, hops: number, dist: number, isHop: boolean } | null}
+ *   null when it walks: then the correction grows with the walked way. A
+ *   change without `isHop` only blends, over the time of one jump.
  */
 export function jumpsBetween(take, a, b) {
   const rise = Math.abs(b.y - a.y);
   const walked = take.walked(b.t) - take.walked(a.t);
-  if (rise <= JUMP_RISE_M && walked >= Math.max(WALK_MIN_M, apart(a, b) / WALK_CARRIES)) return null;
-  const dist = Math.hypot(apart(a, b), rise);
+  const isOnFloor = !isRaised(a) && !isRaised(b);
+  if (isOnFloor && rise <= JUMP_RISE_M && walked >= Math.max(WALK_MIN_M, apart(a, b) / WALK_CARRIES)) return null;
+  const dist = Math.hypot(apart(heldBy(take, a, b.t), b), rise);
+  const isHop = dist >= (isRaised(a) && isRaised(b) ? SAME_PLACE_M : 0.01);
   const hops = Math.max(1, Math.ceil(dist / JUMP_REACH_M - 1e-9));
-  return { from: Math.max(a.t, b.t - hops * JUMP_S), to: b.t, hops, dist };
+  return { from: Math.max(a.t, b.t - hops * JUMP_S), to: b.t, hops, dist, isHop };
 }
 
 function blend(a, b, w) {
@@ -98,18 +124,26 @@ function blend(a, b, w) {
 }
 
 function jumping(take, a, b, jump, t, groundAt) {
-  const { from, to, hops, dist } = jump;
+  const { from, to, hops, dist, isHop } = jump;
   const u = (t - from) / (to - from);
   const now = blend(a, b, smooth(u));
-  now.x = mix(a.x, b.x, u);
-  now.z = mix(a.z, b.z, u);
+  /** The place of the correction at the moment `at`. */
+  const across = (at) => {
+    const [p, q] = [heldBy(take, a, at), heldBy(take, b, at)];
+    const w = (at - from) / (to - from);
+    return { x: mix(p.x, q.x, w), z: mix(p.z, q.z, w) };
+  };
+  Object.assign(now, across(t));
+  if (!isHop) return now;
   /** The height of the correction where hop `k` starts. */
   const landing = (k) => {
     if (k === 0) return a.y;
     if (k === hops) return b.y;
     if (!groundAt) return Math.min(a.y, b.y);
-    const own = take.sample(mix(from, to, k / hops));
-    return groundAt(own.x + mix(a.x, b.x, k / hops), own.z + mix(a.z, b.z, k / hops)) - own.y;
+    const at = mix(from, to, k / hops);
+    const own = take.sample(at);
+    const c = across(at);
+    return groundAt(own.x + c.x, own.z + c.z) - own.y;
   };
   const hop = Math.min(hops - 1, Math.floor(u * hops));
   const y0 = landing(hop);
@@ -118,7 +152,7 @@ function jumping(take, a, b, jump, t, groundAt) {
   const top = Math.max(y0, y1) + Math.min(JUMP_ARC_MAX_M, (JUMP_ARC * dist) / hops);
   const up = Math.sqrt(top - y0);
   now.y = top - (up - (u * hops - hop) * (up + Math.sqrt(top - y1))) ** 2;
-  now.air = dist > 0.01;
+  now.air = true;
   return now;
 }
 
@@ -129,12 +163,12 @@ function jumping(take, a, b, jump, t, groundAt) {
 export function correctionAt(take, pins, t, { groundAt } = {}) {
   if (pins.length === 0) return NONE;
   const next = pins.findIndex((pin) => pin.t > t);
-  if (next === 0) return pins[0];
-  const a = pins.at(next - 1);
-  if (next < 0 || a.t === t) return pins.at(next < 0 ? -1 : next - 1);
+  if (next === 0) return heldBy(take, pins[0], t);
+  const a = pins.at(next < 0 ? -1 : next - 1);
+  if (next < 0) return heldBy(take, a, t);
   const b = pins[next];
   const jump = jumpsBetween(take, a, b);
-  if (jump) return t <= jump.from ? a : jumping(take, a, b, jump, t, groundAt);
+  if (jump) return t <= jump.from ? heldBy(take, a, t) : jumping(take, a, b, jump, t, groundAt);
   const start = take.walked(a.t);
   return blend(a, b, (take.walked(t) - start) / (take.walked(b.t) - start));
 }

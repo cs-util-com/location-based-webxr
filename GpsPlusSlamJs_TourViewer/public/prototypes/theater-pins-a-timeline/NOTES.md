@@ -5,7 +5,7 @@ Correcting an acted take afterwards. The squirrel was acted with the phone in th
 - **The strip is the main tool.** One lane per character; a pin is a numbered dot on the take. A thumb anywhere on the lanes drags the play head, which holds on to a dot when it comes near. A tap on a dot goes to its moment and selects its figure.
 - **The play head says what is edited.** On a dot, a move changes that pin; anywhere else it makes a new one. There is no editing mode besides that. The few actions of a pin (look at, tilt head, remove) grow out of the dot in one small strip.
 - **In the room:** one finger on a figure moves it, and it lands on what is under it; beside a figure it turns the view. Two fingers near the figure size and turn it, elsewhere they bring the view closer. With a mouse: the wheel over the figure sizes it, with Shift it turns it.
-- **Striped parts of the take:** there the figure hangs in the air. That happens after the first pin, which lifts the whole path with it. The stripes say where a second pin is missing.
+- **Striped parts of the take:** there the figure hangs in the air, because it was pinned near an edge and its steps lead beside it. From the middle of the table they do not appear.
 - **Small arcs on the take** are the jumps that come by themselves before a pin.
 - **In the room** the golden dots are the way as corrected, the pale ones the way as acted.
 - **Undo** takes back every change, "Start over" included, and goes to the moment of the change.
@@ -16,13 +16,16 @@ Correcting an acted take afterwards. The squirrel was acted with the phone in th
 The recording never changes. A pin holds the difference to it: shift, turn, size, nod, roll, and whom the figure looks at. Each picture is worked out from the recording, the pins and the moment alone, so a seek shows what playing shows.
 
 - One pin: the same correction for the whole take. Before the first and after the last pin the nearest one holds.
-- Two pins on one height, and the recording walks in between: the correction grows with the walked way.
-- Another height, or the recording stands: the first correction holds, then the figure jumps and lands at the second pin's moment.
+- A pin that raises the figure keeps it within 0.25 m of the pin's place: small steps stay as acted, longer ways are softly limited. At the pin's moment it is exactly at the pin.
+- Two pins that both leave the figure on the floor, and the recording walks far enough in between: the correction grows with the walked way.
+- Every other case: the first correction holds, then the figure jumps, above both ends, and lands at the second pin's moment. So it does between two raised pins of the same height; raised pins closer than 0.1 m blend.
 
 The constants:
 
-- `JUMP_RISE_M`: 0.1 m; more difference in height than this is a jump
+- `JUMP_RISE_M`: 0.1 m; a correction higher than this raises the figure; more difference in height than this is a jump
 - `JUMP_S`, `JUMP_REACH_M`: 0.6 s, 0.8 m; one jump; longer ways take several
+- `STAY_M`: 0.25 m; how far a raised figure gets from its pin's place
+- `SAME_PLACE_M`: 0.1 m; raised pins nearer than this blend
 - `JUMP_ARC`, `JUMP_ARC_MAX_M`: 0.35, 0.18 m; how high a jump rises above its higher end
 - `STILL_MPS`: 0.09 m/s; slower is a hand's sway, not a walk
 - `WALK_MIN_M`, `WALK_CARRIES`: 0.2 m, 3; "moves in between": at least this far, and at least a third of the change
@@ -46,7 +49,7 @@ Added to the rules where they were silent:
 
 ## Known weaknesses
 
-- **While a correction holds, the recorded steps go on.** A figure pinned to the table walks through the air when the recording walks further than the table reaches. Here the acted way along the table is short, so it stays on top; a real take will often be longer. The stripes show it, but the rule itself does not prevent it.
+- A raised figure pinned less than 0.25 m from an edge can still step beside it; the stripes show where.
 - The finger covers the small figure while it is dragged; only the ring around it stays visible.
 - The dots of two pins less than about two seconds apart overlap on a phone held upright.
 - A pin cannot be moved in time; remove it and pin again.

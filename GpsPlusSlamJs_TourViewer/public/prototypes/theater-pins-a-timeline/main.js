@@ -87,7 +87,9 @@ function pinned(who, base) {
   const list = pins()[who];
   const at = list.findIndex((pin) => pin.t === t);
   const [a, b] = at === 0 ? list : [list[at - 1], list[at]];
-  const way = jumpsBetween(takes[who], a, b) ? "jumps" : "walks";
+  const jump = jumpsBetween(takes[who], a, b);
+  if (jump && !jump.isHop) return `Pinned at ${clock(t)}.`;
+  const way = jump ? "jumps" : "walks";
   return `Pinned at ${clock(t)}. From pin to pin it ${way} by itself.`;
 }
 
@@ -306,7 +308,7 @@ function drawPaths() {
     WHOS.map((who) => {
       const list = pins()[who];
       const jumps = list.slice(1).map((pin, i) => jumpsBetween(takes[who], list[i], pin));
-      return [who, { pins: list, jumps: jumps.filter((jump) => jump && jump.dist > 0.01), air: airStretches(takes[who], list, groundAt) }];
+      return [who, { pins: list, jumps: jumps.filter((jump) => jump?.isHop), air: airStretches(takes[who], list, groundAt) }];
     }),
   );
   const moments = Array.from({ length: LENGTH_S * 10 + 1 }, (_, i) => i / 10);
