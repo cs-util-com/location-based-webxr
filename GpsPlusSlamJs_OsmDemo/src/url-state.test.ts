@@ -329,15 +329,15 @@ describe("the camera target in the URL", () => {
     const link = (target: { lat: number; lng: number }) =>
       `clat=${target.lat}&clng=${target.lng}&cdist=900&cyaw=45&cpitch=30`;
     const angles = { yawDeg: 45, pitchDeg: 30 };
-    expect(parseCameraTarget(`?${link(inside)}`)).toEqual({
+    expect(parseCameraTarget(`?world=off&${link(inside)}`)).toEqual({
       target: inside,
       distanceM: 900,
     });
-    expect(parseCameraAngles(`?${link(inside)}`)).toEqual(angles);
-    expect(parseCameraTarget(`?${link(outside)}`)).toBeUndefined();
-    expect(parseCameraAngles(`?${link(outside)}`)).toEqual({});
-    for (const mode of ["zoom", "on"]) {
-      const globe = `?world=${mode}&${link(outside)}`;
+    expect(parseCameraAngles(`?world=off&${link(inside)}`)).toEqual(angles);
+    expect(parseCameraTarget(`?world=off&${link(outside)}`)).toBeUndefined();
+    expect(parseCameraAngles(`?world=off&${link(outside)}`)).toEqual({});
+    for (const world of ["", "world=zoom&", "world=on&"]) {
+      const globe = `?${world}${link(outside)}`;
       expect(parseCameraTarget(globe)).toEqual({
         target: outside,
         distanceM: 900,
@@ -351,13 +351,15 @@ describe("the camera target in the URL", () => {
     // 4,800 m without the globe) already drops the target, and the angles of
     // that distant target must go with it; the README says they are ignored.
     // Both sides of the cap, so the distance cannot decide it.
-    const far = "lat=46.98&lng=7.78&clat=47.1&clng=7.78&cyaw=45&cpitch=30";
+    const far =
+      "world=off&lat=46.98&lng=7.78&clat=47.1&clng=7.78&cyaw=45&cpitch=30";
     for (const cdist of [MAX_DISTANCE_M, MAX_DISTANCE_M + 1, 30000]) {
       expect(parseCameraTarget(`?${far}&cdist=${cdist}`)).toBeUndefined();
       expect(parseCameraAngles(`?${far}&cdist=${cdist}`)).toEqual({});
     }
     // A near target keeps its angles even when its distance is refused.
-    const near = "lat=46.98&lng=7.78&clat=46.98&clng=7.78&cyaw=45&cpitch=30";
+    const near =
+      "world=off&lat=46.98&lng=7.78&clat=46.98&clng=7.78&cyaw=45&cpitch=30";
     expect(parseCameraTarget(`?${near}&cdist=30000`)).toBeUndefined();
     expect(parseCameraAngles(`?${near}&cdist=30000`)).toEqual({
       yawDeg: 45,
@@ -367,7 +369,7 @@ describe("the camera target in the URL", () => {
 
   it("keeps a named place when the camera points outside its city", () => {
     // Why this test matters: a site can supply the city even with a blank pair.
-    const place = "?lat=&lng=&site=london-tower-bridge";
+    const place = "?world=off&lat=&lng=&site=london-tower-bridge";
     const search = `${place}&clat=0&clng=2&cdist=900&cyaw=90`;
     expect(parseStartPosition(search)).toEqual(parseStartPosition(place));
     expect(parseCameraTarget(search)).toBeUndefined();
@@ -511,17 +513,29 @@ describe("the camera target in the URL", () => {
   it("refuses a distance beyond the far plane, which would restore a view of nothing", () => {
     expect(
       parseCameraTarget(
-        `${AT_BRIDGE}&clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M + 1}`,
+        `${AT_BRIDGE}&world=off&clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M + 1}`,
       ),
     ).toBeUndefined();
     expect(
       parseCameraTarget(
-        `${AT_BRIDGE}&clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M}`,
+        `${AT_BRIDGE}&world=off&clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M}`,
       ),
     ).not.toBeUndefined();
     expect(
-      parseCameraTarget(`${AT_BRIDGE}&clat=51.5&clng=-0.07&cdist=1e9`),
+      parseCameraTarget(
+        `${AT_BRIDGE}&world=off&clat=51.5&clng=-0.07&cdist=1e9`,
+      ),
     ).toBeUndefined();
+  });
+
+  it("with the globe refuses only a distance beyond its own bound", () => {
+    // Why this test matters: without a key the globe is there, and its bound
+    // is then the one that has to catch a truncated or hand-edited distance.
+    const at = (m: number) =>
+      parseCameraTarget(`${AT_BRIDGE}&clat=51.5&clng=-0.07&cdist=${m}`);
+    expect(at(MAX_DISTANCE_M + 1)?.distanceM).toBe(MAX_DISTANCE_M + 1);
+    expect(at(MAX_WORLD_DISTANCE_M)?.distanceM).toBe(MAX_WORLD_DISTANCE_M);
+    expect(at(MAX_WORLD_DISTANCE_M + 1)).toBeUndefined();
   });
 
   /**
@@ -1108,13 +1122,15 @@ describe("the orbit boot override (read-only, orbit=<seconds>)", () => {
 });
 
 describe("the globe's boot keys (read-only, world and zoomrun)", () => {
-  // WHY: a link that does not name the globe exactly must never load it.
-  it("accepts `zoom` and `on` only", () => {
-    expect(worldAtBoot("?world=zoom")).toBe("zoom");
-    expect(worldAtBoot("?world=on")).toBe("on");
-    for (const search of ["", "?world", "?world=1", "?world=ON", "?w=on"]) {
-      expect(worldAtBoot(search)).toBeUndefined();
+  // WHY: the whole Earth is the page's normal view. A link without the key, or
+  // with a mistyped one, must open it; only `off` gives the city alone.
+  it("is `on` for every link but `zoom` and `off`", () => {
+    for (const search of ["", "?world", "?world=1", "?world=OFF", "?w=off"]) {
+      expect(worldAtBoot(search)).toBe("on");
     }
+    expect(worldAtBoot("?world=on")).toBe("on");
+    expect(worldAtBoot("?world=zoom")).toBe("zoom");
+    expect(worldAtBoot("?world=off")).toBeUndefined();
   });
 
   it("accepts a run of 20 to 600 seconds and ignores anything else", () => {
@@ -1132,7 +1148,7 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
     const far = "clat=46&clng=7&cdist=30000";
     expect(parseCameraTarget(`?world=zoom&${far}`)?.distanceM).toBe(30_000);
     expect(parseCameraTarget(`?world=on&${far}`)?.distanceM).toBe(30_000);
-    expect(parseCameraTarget(`?${far}`)).toBeUndefined();
+    expect(parseCameraTarget(`?${far}`)?.distanceM).toBe(30_000);
     expect(parseCameraTarget(`?world=off&${far}`)).toBeUndefined();
     const beyond = `?world=zoom&clat=46&clng=7&cdist=${MAX_WORLD_DISTANCE_M + 1}`;
     expect(parseCameraTarget(beyond)).toBeUndefined();
@@ -1171,7 +1187,8 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
     expect(parseCameraTarget(written)?.distanceM).toBe(30_000);
     // Without the globe the target must lie in the city it names.
     expect(
-      parseCameraTarget(cameraQuery("?lat=46&lng=7", camera))?.distanceM,
+      parseCameraTarget(cameraQuery("?world=off&lat=46&lng=7", camera))
+        ?.distanceM,
     ).toBe(MAX_DISTANCE_M);
   });
 });

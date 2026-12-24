@@ -75,8 +75,9 @@
  * (see {@link orbitSecondsAtBoot}); `groundswitch=<seconds>` switches the
  * ground to `cpu-painted` that far into the orbit, so the first switch's
  * frame lands among its timed frames (see {@link groundSwitchSecondsAtBoot}).
- * `world=zoom` loads the globe once the camera is far out and `world=on`
- * after the first load (see {@link worldAtBoot}), and `zoomrun=<seconds>`
+ * The whole Earth is drawn around the city unless `world=off` leaves it out;
+ * `world=zoom` loads it once the camera is far out (see {@link worldAtBoot}),
+ * and `zoomrun=<seconds>`
  * drives the camera out to the whole Earth and back, hands off (see
  * {@link zoomRunSecondsAtBoot}).
  * `cloudshadow=<1 to 3>` lets the city's clouds cast shadows (see
@@ -207,7 +208,7 @@ const MIN_DISTANCE_M = 1;
  */
 export const MAX_DISTANCE_M = 4800;
 
-/** The same bound with the globe around the city (`?world`), which is drawn
+/** The same bound with the globe around the city, which is drawn
  *  far beyond the city's own far plane. */
 export const MAX_WORLD_DISTANCE_M = 100_000;
 
@@ -459,7 +460,7 @@ export function parseCameraTarget(search: string): CameraInUrl | undefined {
 
 /**
  * Where the page loads the city for a query: the usable place it names; else,
- * when it names a place that is not usable, or has the globe switched on,
+ * when it names a place that is not usable, or the globe is on,
  * the target of a usable camera; else `DEFAULT_START`. Without the globe only
  * a link that names a place falls back to its camera target: the app writes
  * camera keys into a bare address before any place key, so a reload of that
@@ -897,13 +898,15 @@ export function groundSwitchSecondsAtBoot(search: string): number | undefined {
 }
 
 /**
- * The globe around the city, a trial (`world`): `zoom` loads it once the
- * camera is more than 2 km from its target, `on` after the first load; any
- * other value, or none, never loads it. Read-only (see the header).
+ * The globe around the city (`world`): it is there at every distance, unless
+ * the link says `off` (undefined: the city alone, for tests and comparisons)
+ * or `zoom` (loaded once the camera is more than 2 km from its target). Any
+ * other value counts as none. Read-only (see the header).
  */
 export function worldAtBoot(search: string): WorldMode | undefined {
   const value = new URLSearchParams(search).get("world");
-  return value === "zoom" || value === "on" ? value : undefined;
+  if (value === "off") return undefined;
+  return value === "zoom" ? value : "on";
 }
 
 /**

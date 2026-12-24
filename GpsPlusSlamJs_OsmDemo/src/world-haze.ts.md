@@ -3,7 +3,7 @@
 ## Purpose
 
 The globe's haze on the demo's materials for one frame, while the globe draws
-around the city (`?world`, a trial). Uniforms only, so nothing compiles.
+around the city (`?world`). Uniforms only, so nothing compiles.
 
 ## Public API
 

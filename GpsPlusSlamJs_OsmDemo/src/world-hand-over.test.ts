@@ -57,12 +57,18 @@ describe("globeIsSure", () => {
     expect(globeIsSure({ ...link, standAtM: RULE.outM + 1 })).toBe(true);
   });
 
-  it("does not hold for a link that opens the city, nor with the data saver on", () => {
+  // WHY: with `on` the page never shows the city alone, so holding the globe
+  // back would save no byte and only leave the page empty for longer.
+  it("holds for `on` with the data saver on too", () => {
+    expect(globeIsSure({ ...link, mode: "on", savesData: true })).toBe(true);
+  });
+
+  it("does not hold for a link that opens the city, nor with `zoom` and the data saver on", () => {
     expect(globeIsSure(link)).toBe(false);
     expect(globeIsSure({ ...link, standAtM: RULE.outM })).toBe(false);
     expect(
       globeIsSure({
-        mode: "on",
+        ...link,
         runSeconds: 20,
         standAtM: 3e7,
         savesData: true,
@@ -78,9 +84,14 @@ describe("cityComesFirst", () => {
   // Why this matters: the page and the trial ask this at two places. The city
   // is the whole view only where the zoom hands it back to the city.
   it("holds up to the distance under which the city draws alone", () => {
-    expect(cityComesFirst(0)).toBe(true);
-    expect(cityComesFirst(RULE.backM)).toBe(true);
-    expect(cityComesFirst(RULE.backM + 1)).toBe(false);
+    expect(cityComesFirst("zoom", 0)).toBe(true);
+    expect(cityComesFirst("zoom", RULE.backM)).toBe(true);
+    expect(cityComesFirst("zoom", RULE.backM + 1)).toBe(false);
+  });
+
+  // WHY: the city alone ends a few kilometres out. With `on` nobody may see it.
+  it("never holds with `on`", () => {
+    expect(cityComesFirst("on", 0)).toBe(false);
   });
 });
 

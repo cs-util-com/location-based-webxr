@@ -67,11 +67,11 @@ describe("the city and camera at boot", () => {
     }
   });
 
-  it("keeps the default start for an address that names no place", () => {
+  it("keeps the default start for an address without the globe that names no place", () => {
     // Why this test matters: the app writes camera keys into a bare address
     // before any place key, so a reload of that address must not move the user
     // to wherever the view was looking.
-    const nearDefault = "clat=40.7700&clng=-73.9700&cdist=900";
+    const nearDefault = "world=off&clat=40.7700&clng=-73.9700&cdist=900";
     expect(parseStartPosition(`?${nearDefault}`)).toEqual(DEFAULT_START);
   });
 
@@ -80,8 +80,8 @@ describe("the city and camera at boot", () => {
     // a link showed bare land in one country and loaded the city in another.
     const camera = "clat=46.97630&clng=7.75056&cdist=3000";
     const target = { lat: 46.9763, lng: 7.75056 };
-    for (const mode of ["zoom", "on"]) {
-      expect(parseStartPosition(`?world=${mode}&${camera}`)).toEqual(target);
+    for (const world of ["", "world=zoom&", "world=on&"]) {
+      expect(parseStartPosition(`?${world}${camera}`)).toEqual(target);
     }
     // A camera that cannot be used names nothing.
     expect(parseStartPosition("?world=on&clat=46.97&cdist=3000")).toEqual(
@@ -98,17 +98,17 @@ describe("the city and camera at boot", () => {
       target: farTarget,
       distanceM: 30000,
     });
-    expect(parseCameraTarget(`?${far}30000`)).toBeUndefined();
+    expect(parseCameraTarget(`?world=off&${far}30000`)).toBeUndefined();
     // A shorter distance isolates the target limit from the city distance cap.
     const tilted = `${far}3000&cyaw=45&cpitch=30`;
-    for (const mode of ["zoom", "on"]) {
-      expect(parseStartView(`?world=${mode}&${tilted}`)).toEqual({
+    for (const world of ["", "world=zoom&", "world=on&"]) {
+      expect(parseStartView(`?${world}${tilted}`)).toEqual({
         start: place,
         camera: { target: farTarget, distanceM: 3000 },
         angles,
       });
     }
-    expect(parseStartView(`?${tilted}`)).toEqual({
+    expect(parseStartView(`?world=off&${tilted}`)).toEqual({
       start: place,
       camera: undefined,
       angles: {},
@@ -135,7 +135,9 @@ describe("the city and camera at boot", () => {
 
   it("opens the default view when the target is thousands of kilometres away", () => {
     // Why this test matters: stale angles and distance must go with a stale target.
-    expect(parseStartView(`?lat=40.7677&lng=-73.9807&${view}`)).toEqual({
+    expect(
+      parseStartView(`?world=off&lat=40.7677&lng=-73.9807&${view}`),
+    ).toEqual({
       start: { lat: 40.7677, lng: -73.9807 },
       camera: undefined,
       angles: {},
@@ -157,14 +159,16 @@ describe("the city and camera at boot", () => {
           "cdist=",
           "debug=1",
         ]) {
-          expect(parseStartView(`?${place}&${keys}&${cdist}`)).toEqual({
+          expect(
+            parseStartView(`?world=off&${place}&${keys}&${cdist}`),
+          ).toEqual({
             start: DEFAULT_START,
             camera: undefined,
             angles: {},
           });
         }
         expect(
-          parseStartView(`?${place}&${keys}&cdist=${MAX_DISTANCE_M}`),
+          parseStartView(`?world=off&${place}&${keys}&cdist=${MAX_DISTANCE_M}`),
         ).toEqual({
           start: { lat: 2, lng: 3 },
           camera: { target: { lat: 2, lng: 3 }, distanceM: MAX_DISTANCE_M },
@@ -186,16 +190,18 @@ describe("the city and camera at boot", () => {
     expect(distanceMetres(pastEdge, target)).toBeGreaterThan(
       OUTER_RING.extentM,
     );
-    expect(parseStartView(`?lat=46.9822&lng=7.7769&${view}`)).toEqual({
-      start: { lat: 46.9822, lng: 7.7769 },
-      camera,
-      angles,
-    });
-    expect(parseStartView(`?lat=47.0263&lng=7.75056&${view}`).camera).toEqual(
-      camera,
+    expect(parseStartView(`?world=off&lat=46.9822&lng=7.7769&${view}`)).toEqual(
+      {
+        start: { lat: 46.9822, lng: 7.7769 },
+        camera,
+        angles,
+      },
     );
     expect(
-      parseStartView(`?lat=47.0273&lng=7.75056&${view}`).camera,
+      parseStartView(`?world=off&lat=47.0263&lng=7.75056&${view}`).camera,
+    ).toEqual(camera);
+    expect(
+      parseStartView(`?world=off&lat=47.0273&lng=7.75056&${view}`).camera,
     ).toBeUndefined();
   });
 });

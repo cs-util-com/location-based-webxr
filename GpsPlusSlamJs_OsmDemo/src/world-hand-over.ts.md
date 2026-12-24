@@ -2,22 +2,23 @@
 
 ## Purpose
 
-The numbers and formulas of the zoom from the city to the globe (the trial
-behind `?world`): when the globe draws, how lens, clip range and looks change
+The numbers and formulas of the zoom from the city to the globe (`?world`): when the globe draws, how lens, clip range and looks change
 on the way, the hole in the globe's terrain, the wall at the near ground's
 edge, and the hands-off run's distances. Pure: no scene, no clock.
 
 ## Public API
 
-- `WorldMode`: `"zoom"` (the globe once the camera is far out) or `"on"`.
+- `WorldMode`: `"zoom"` (the globe once the camera is far out) or `"on"`, the
+  page's default (at every distance, and the city never alone).
 - `WORLD_HAND_OVER`: the trial's constants, each explained at its field.
 - `wantsGlobe(mode, distanceM, drawn)`: out over 2000 m, back under 1500 m,
   so a camera that rests at the border does not switch to and fro.
 - `globeIsSure(link)`: whether the link shows the globe for certain (`on`, a
-  run, or a camera beyond the switch), so that it comes before the city; never
-  with the data saver on.
-- `cityComesFirst(distanceM)`: up to 1500 m, where the city is the whole view:
-  a page that opens there shows the city before the globe.
+  run, or a camera beyond the switch), so that it comes before the city; with
+  the data saver on only `on`.
+- `cityComesFirst(mode, distanceM)`: with `zoom` up to 1500 m, where the city is
+  the whole view: a page that opens there shows the city before the globe. Never
+  with `on`.
 - `WorldLevel` (0 the globe's own picture, 1 with the land, 2 with the city),
   `firstLevel(distanceM)`, `nextLevel(level, now)` and `globeReady(level, now)`
   with `WorldLoaded`: the steps the world is built up in and when each may be

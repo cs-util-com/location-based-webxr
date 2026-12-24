@@ -2,10 +2,11 @@
 
 ## Purpose
 
-One world from the street to the whole Earth, a trial behind `?world`: when
+One world from the street to the whole Earth, around the city: when
 the globe ([`world-globe.ts`](./world-globe.ts.md)) is loaded, drawn and put
 to rest, how far the controls reach meanwhile, and the hands-off run out and
-back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
+back (`zoomrun=<seconds>`). With `on`,
+the page's default, the city is never drawn alone unless the globe fails.
 
 ## Public API
 
@@ -26,9 +27,6 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   for it with `world=on` and with a far link, whose address is written then) and
   `linkDistanceM()` (the link's distance while the camera is still to go there,
   which the page keeps in the address; undefined after a failure).
-- `globeIsSure`, `cityComesFirst`: rules of
-  [`world-hand-over.ts`](./world-hand-over.ts.md), handed on for the page, which
-  must not import that file without the switch.
 - `WORLD_TRIAL`: the waiting distance, the load's shortest and longest time,
   how long the first picture and the city wait for the land, the time between
   two frames beside the first load, the run's turning point and hold.
@@ -37,15 +35,24 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 
 - **Nothing of the globe is asked for before it is wanted**: with `zoom` and no
   run not before the camera is 2 km from its target.
-- **Near the ground the city comes first.** A page that opens at 1500 m or
-  nearer (`cityComesFirst`) draws the city's own frames, as without the switch,
+- **With `on` the city is never drawn alone**: not while the globe loads, not
+  with houses on screen, the data saver on or after AR. The stage is `loading`
+  from the start, every frame before the globe's first is empty under its label
+  (`drawsAlone()` is true, so the city's own shaders are not waited for), and
+  the globe is asked for at once at every distance. Once the first load is over
+  (after AR) it comes back whole, with the city in it. The city alone shows
+  only when the globe has failed, and the label says so.
+- **Near the ground with `zoom` the city comes first.** A page that opens at
+  1500 m or nearer (`cityComesFirst`) draws the city's own frames, as with
+  `world=off`,
   and asks for nothing of the globe, not even its code, until its first houses
   are drawn: the globe's programs would stand in the driver's queue before the
   city's. The houses' own frame asks for the globe, which then comes whole under
   them, coarse and paced. Three things end the wait sooner: the camera
   goes beyond 1500 m (then the Earth comes first, as below), a start that brings
   no city, and AR, after which nobody waits for the globe.
-- **From farther out the Earth comes before the city** where the link is sure to
+- **The Earth comes before the city** with `on`, and with `zoom` from farther
+  out where the link is sure to
   show the globe (`globeIsSure`: `on`, a `zoomrun`, or a link's camera beyond
   the 2 km of the switch): the city's data takes longest of all to come, and
   from there the Earth is the view. It is built up in three levels:
@@ -93,9 +100,10 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   failed for good), and level 1 from the moment its land is in (a program may
   never report ready). With the camera at rest the first picture therefore
   comes within about 26 s after the globe was made.
-- **With the browser's data saver on nothing is asked for early**: `on` waits
-  for `start()`, `zoom` for the way out.
-- **After AR nobody waits for the globe any more.** Asked for again while the
+- **With the browser's data saver on `zoom` asks for nothing early** but waits for
+  the way out. `on` asks at once all the same: it shows no city alone, so
+  waiting would leave the page empty and save nothing.
+- **After AR with `zoom` nobody waits for the globe any more.** Asked for again while the
   first load still runs, it comes after the first houses, coarse, paced and
   without a longest wait until that load is over.
 - **A start that brings no city ends the waits too.** No `start()` follows it,
@@ -163,8 +171,7 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   with the city's own frames and its own zoom limit, and one `console.warn`. A
   camera farther out than 6 km is brought back to 6 km, as that own limit may be
   none. The renderer's target goes back to the canvas, as a throw between two
-  passes leaves a texture there. When this file itself does not arrive within
-  5 s, `main.ts` goes on without the trial.
+  passes leaves a texture there.
 - Beyond 4 km a drag turns the view in place of moving the map, the zoom is
   twice as fast, and the camera stays above the horizon. All of the controls'
   own values come back.
@@ -199,7 +206,11 @@ world.start(); // once the first load is done
 
 ## Tests
 
-- `world-trial.test.ts`: no request before the camera is out; a link that will
+- `world-trial.test.ts`: `on` never shows the city alone: near the ground, with
+  houses there, with the data saver, at the city's zoom limit, on the way to the
+  whole Earth and back, after AR in and after the first load, without land, and
+  what is left when the globe fails; no request with `zoom` before the camera is
+  out; a link that will
   need the globe: at once, the run with it, coarse and paced until the load is
   over, also under a moving camera, but every frame of a shown Earth; silent
   under a city near the ground, the longest wait from the load's end, nothing
@@ -231,7 +242,8 @@ world.start(); // once the first load is done
   AR's release and the globe's return, and a load on the way out with data saver
   on (fake renderer with programs that link after some frames).
 - `playwright-tests/scene-frame.spec.js`, "one world to the whole Earth": no
-  globe request without the switch or before the zoom-out; the city without this
-  file, refused or hanging; the whole way out and back in a browser.
+  globe request with `world=off`, nor with `world=zoom` before the zoom-out; the
+  page without a key opens in the globe and never shows the city alone; the
+  whole way out and back in a browser.
 
 No test data required.

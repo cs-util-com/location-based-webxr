@@ -1,5 +1,5 @@
 /**
- * The city's ground beside the globe (`?world`, a trial): a patch on the
+ * The city's ground beside the globe (`?world`): a patch on the
  * ground's materials that puts the painted map over the base colour the globe
  * has around the city (the framework's `ground-base-colour.ts`), by the
  * weights of `world-ground.ts`. At street level the patch is switched off and

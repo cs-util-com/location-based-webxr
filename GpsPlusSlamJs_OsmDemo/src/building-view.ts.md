@@ -565,7 +565,7 @@ affordance slabs in the table while losing to them on screen.
 
 ## `setWorld(make)` and the `stencil` option
 
-For the trial `?world` ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
+For the globe around the city (`?world`, [`world-trial.ts`](./world-trial.ts.md)). `make` gets
 the view's renderer, scene, camera, controls and ground and returns a
 `WorldDrawer`. Each frame asks it to move the camera before the controls'
 update and to draw; when it drew, the view's own render and the ambient

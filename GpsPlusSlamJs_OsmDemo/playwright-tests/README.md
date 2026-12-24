@@ -77,6 +77,15 @@ a substring of the URL. `/overpass/` looks obviously right and intercepts the
 app's own `overpass-source.js` module, which the browser then refuses for its
 MIME type — leaving the app stuck on "starting…" with no other symptom.
 
+## What every page opens with
+
+`fixtures.js` adds pins to every address a test's `page` opens, each unless the
+test names the key itself: a fixed date, no forests, one ground and one colour
+scheme, and `world=off`. So most tests see **the city without the globe**, which
+no visitor does: they measure the city's own frame, and the software renderer
+needs seconds for a frame of the globe. A test about what a visitor gets adds
+`look=app`, which leaves the look and the globe to the page.
+
 ## Positioning
 
 The park fixture is centred ~2 km from the demo's default start, where the

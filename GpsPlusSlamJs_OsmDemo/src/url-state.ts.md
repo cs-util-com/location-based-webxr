@@ -19,7 +19,7 @@
   guard.
 - `startPlace(params, search, warn?): LatLng` names where the page loads the
   city: the usable place in the address; else, when it names a place that is
-  not usable or carries the globe's switch (`world`), the target of a usable
+  not usable or the globe is on (no `world=off`), the target of a usable
   camera; else `DEFAULT_START`.
   `parseStartPosition` returns it, and the ground limit below measures from
   it, so the two cannot disagree about the city. Two module-internal helpers
@@ -29,7 +29,7 @@
   whether `lat`, `lng` or `site` is present at all, usable or not, and without
   the globe only then does the camera target stand in.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
-  incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
+  incomplete or invalid camera. With `world=off` it also rejects
   a target farther than `OUTER_RING.extentM` from the start place.
   This great-circle distance is separate from `cdist`, which
   measures from the camera to its target.
@@ -114,7 +114,8 @@
   switches nothing (the perf log's `ground.changes` stays empty), and a
   `groundswitch` at or past the `orbit` length never fires.
 - `worldAtBoot(search): WorldMode | undefined` - `world`, the globe around the
-  city, a trial: `zoom` or `on`; anything else never loads it. With it `cdist`
+  city: undefined for `off` (the city alone, for tests and comparisons), `zoom`
+  for `zoom`, `on` for anything else and for none. With the globe `cdist`
   may be up to `MAX_WORLD_DISTANCE_M` (100 km), read and written.
 - `cityDistanceM(distanceM): number` - how far out the page opens for it: no
   farther than the city alone is drawn (`MAX_DISTANCE_M`), since the globe
@@ -131,7 +132,7 @@
   look of the clouds' shadows on the city, 1 to 3; anything else is none.
 - `zoomRunSecondsAtBoot(search): number | undefined` - `zoomrun`, the length of
   the hands-off run to the whole Earth and back, 20 to 600 seconds; anything
-  else ignored. Acts only with `world` and without `orbit`.
+  else ignored. Acts only with the globe (not with `world=off`) and without `orbit`.
 
 ## The camera target (DEC-R13-7), and why it is a safe partial reversal
 
@@ -159,11 +160,11 @@ kann"_.
 - **The place and camera readers share `startPlace`.** When the address names a
   place (`lat`, `lng` or `site`) that is not usable, `parseStartPosition` uses
   the target to load the city: `?lat=&lng=&clat=2&clng=3&cdist=900` opens at
-  the target, while `?clat=2&clng=3&cdist=900` names no place and opens at the
-  default place. Adding `&lat=0&lng=0` opens at the explicit place with the
-  default view. With `world` a camera without a place is enough: a globe link
+  the target, while with `world=off` `?clat=2&clng=3&cdist=900` names no place and opens at
+  the default place. Adding `&lat=0&lng=0` opens at the explicit place with the
+  default view. With the globe a camera without a place is enough: a link
   shows any point of the Earth, and with the city left at the default place it
-  opened over bare ground. What this costs: a page opened with `world` and no
+  opened over bare ground. What this costs: a page opened with the globe and no
   place, panned and then reloaded opens the city at the view's target.
 - **The ground limit is measured from the start place,** where the page loads
   the city. Without the globe, `parseCameraTarget` drops a target more than
@@ -273,7 +274,7 @@ writePlace(placeUrl, { position });
   everything else ignored; `groundswitch` within 0 to 600 s and everything
   else ignored; a property that every writer, in any order, keeps all four
   as given; `world`, `cloudshadow`, `clouds` and `zoomrun` read as given and everything else
-  ignored; `cdist` to 100 km with `world` and to 4.8 km without.
+  ignored; `cdist` to 100 km with the globe and to 4.8 km with `world=off`.
 
 No test data required.
 

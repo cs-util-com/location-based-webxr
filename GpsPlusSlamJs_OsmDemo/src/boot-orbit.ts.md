@@ -23,8 +23,8 @@ lands.
   `BootOrbit`: once all three are done it calls `world.start()`, once. When
   `boot` has settled, rejected too, it calls `world.bootEnded()`: a boot
   without a city starts nothing, and the globe must not wait for that. Only
-  with `?world` (`world-trial.ts`).
-- `orbitBesideGlobe(view, world, waits)`: the orbit's view with `?world`.
+  with the globe (`world-trial.ts`).
+- `orbitBesideGlobe(view, world, waits)`: the orbit's view with the globe.
   Where `waits()` is true at the start, the turn starts only once
   `world.whenDrawn` calls back (the globe is drawn or has failed), because it
   keeps the distance it starts with: with `world=on`, and while a far link's

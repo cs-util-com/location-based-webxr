@@ -456,20 +456,19 @@ and the failure message it shows when a tile cannot be fetched.
   20 km once the city's first part has come, follows every
   `setTerrain`, and is told when AR starts and ends. With the browser's data
   saver on, or without the key, it is not made.
-- **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
-  `world-trial.ts`, beside the worker's start; when that file does not
-  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted; when the
-  link is sure to show it (`globeIsSure`) and opens beyond 1500 m
-  (`cityComesFirst`), `loadWorldCode` fetches the globe's code already beside
-  the worker's start; the view's
+- **The globe around the city** (`worldAtBoot`: unless `world=off`). Its
+  controller, `world-trial.ts`, is part of the page's own code, so no slow file
+  can leave the city alone. The controller imports the globe once it is wanted;
+  when the link is sure to show it (`globeIsSure`, always without a key) and the
+  city does not come first (`cityComesFirst`), `fetchSureGlobe` fetches the
+  globe's code already beside the worker's start; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
   zoom finer, and the view's haze is built able to take the mean air density
-  along the line of sight (`hazeAlongView`, `building-view.ts`). Without it
-  no further file is asked for. With `world=on` the
+  along the line of sight (`hazeAlongView`, `building-view.ts`). With
+  `world=off` no further file is asked for. By default the
   orbit starts once the globe is drawn, so its frames are the globe's. When the
   globe fails, or its code does not arrive in time, the orbit still runs, with
-  the city's own frames: the log's `world` section then ends in `failed`, or is
-  missing.
+  the city's own frames: the log's `world` section then ends in `failed`.
 - **Why the ring's status is not store state.** It is a diagnostic, not app
   state a user acts on: the ring shows no state of its own on the page, no
   control reads it and nothing in the store depends on it. Its three readers are the scene

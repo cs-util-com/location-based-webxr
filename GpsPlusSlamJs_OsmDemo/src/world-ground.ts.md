@@ -3,7 +3,7 @@
 ## Purpose
 
 How the ground's colours and the light change with the camera's distance while
-the globe stands around the city (`?world`, a trial). Pure numbers;
+the globe stands around the city (`?world`). Pure numbers;
 [`ground-base.ts`](./ground-base.ts.md) and
 [`world-globe.ts`](./world-globe.ts.md) draw them.
 

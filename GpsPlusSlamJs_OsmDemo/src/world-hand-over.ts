@@ -1,5 +1,5 @@
 /**
- * The numbers of the zoom from the city to the globe (`?world`, a trial):
+ * The numbers of the zoom from the city to the globe (`?world`):
  * when the globe draws, how the camera's lens and clip range change on the
  * way, how wide the hole in the globe's terrain is, and the hands-off run's
  * distances. Pure: no scene, no clock.
@@ -67,7 +67,8 @@ export function wantsGlobe(
 
 /**
  * Whether the page's link shows the globe for certain, so that it loads at
- * once and comes before the city. Never with the browser's data saver on.
+ * once and comes before the city. With the browser's data saver on only `on`
+ * does: it shows no city alone, so waiting would save nothing.
  */
 export function globeIsSure(link: {
   readonly mode: WorldMode;
@@ -75,20 +76,20 @@ export function globeIsSure(link: {
   readonly standAtM: number | undefined;
   readonly savesData: boolean;
 }): boolean {
+  if (link.mode === "on") return true;
   if (link.savesData) return false;
   return (
-    link.mode === "on" ||
-    link.runSeconds !== undefined ||
-    (link.standAtM ?? 0) > WORLD_HAND_OVER.outM
+    link.runSeconds !== undefined || (link.standAtM ?? 0) > WORLD_HAND_OVER.outM
   );
 }
 
 /**
  * Whether a page that opens this near its place shows the city before the
- * globe: there the city is the whole view. From farther out the globe is.
+ * globe: with `zoom` the city is the whole view there. `on` never shows the
+ * city alone.
  */
-export function cityComesFirst(distanceM: number): boolean {
-  return distanceM <= WORLD_HAND_OVER.backM;
+export function cityComesFirst(mode: WorldMode, distanceM: number): boolean {
+  return mode === "zoom" && distanceM <= WORLD_HAND_OVER.backM;
 }
 
 /**

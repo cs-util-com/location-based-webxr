@@ -1,5 +1,5 @@
 /**
- * The globe around the demo's city, for the trial `?world`: the globe
+ * The globe around the demo's city (`?world`): the globe
  * package's view, relief, air and clouds on the demo's own renderer, with the
  * demo's scene drawn into the same frame and a hole in the globe's terrain
  * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, once

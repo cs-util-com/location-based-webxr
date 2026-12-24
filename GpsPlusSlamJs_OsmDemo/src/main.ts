@@ -146,7 +146,6 @@ import { followCityShadows, parseCityShadows } from "./city-shadows.js";
 import { effectiveShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
 import { createArToast } from "./ar-toast.js";
-import { arrivesWithin } from "./arrives-within.js";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { createLoadingAnnouncer } from "./loading-announcer.js";
@@ -213,8 +212,12 @@ import { createAgentCycle } from "./agent-cycle.js";
 import { createExplainCycle } from "./explain-cycle.js";
 import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
-import type { WorldMode } from "./world-hand-over.js";
-import type { WorldTrial, WorldTrialOptions } from "./world-trial.js";
+import {
+  cityComesFirst,
+  globeIsSure,
+  type WorldMode,
+} from "./world-hand-over.js";
+import { createWorldTrial, type WorldTrial } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
@@ -431,8 +434,8 @@ async function main(): Promise<void> {
   const dataSaver = savesData(navigator);
   const ringOn = ringAtBoot(window.location.search, dataSaver);
   const skipNeighbours = dataSaver && !ringOn;
-  // ONE WORLD TO THE WHOLE EARTH, A TRIAL (`?world=zoom|on`): without the key
-  // none of its code is loaded.
+  // ONE WORLD TO THE WHOLE EARTH, unless the link says `world=off`: then
+  // nothing of the globe is loaded.
   const worldMode = worldAtBoot(window.location.search);
   let ringFollowUp: RingFollowUp | undefined;
   const setRefreshBusy = busyThen(
@@ -496,11 +499,7 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
-  // Fetched beside the worker's start and waited for here, before the site
-  // picker exists: a wait at the boot below would let a site picked meanwhile
-  // part the first terrain from the first refresh.
-  const worldCode =
-    worldMode === undefined ? undefined : loadWorldCode(worldMode);
+  if (worldMode !== undefined) fetchSureGlobe(worldMode);
   const loaded = await worker.call("init", {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
@@ -508,7 +507,6 @@ async function main(): Promise<void> {
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldMode === undefined ? {} : { besideGlobe: true }),
   });
-  const createWorldTrial = await worldCode;
   // Which TIER the table came from is worth showing: a demo silently running on
   // the checked-in snapshot looks identical to one running on the live sheet,
   // and they are different claims about what is being judged.
@@ -4322,9 +4320,9 @@ async function main(): Promise<void> {
   // below exactly as a map click's would be.
   loadingAnnouncer.arm();
   const world =
-    worldMode === undefined || createWorldTrial === undefined
+    worldMode === undefined
       ? undefined
-      : openWorld(createWorldTrial, {
+      : openWorld({
           mode: worldMode,
           runSeconds: worldRunSeconds(window.location.search),
           standAtM: startCamera?.distanceM,
@@ -4388,11 +4386,6 @@ async function main(): Promise<void> {
   await boot;
 }
 
-type CreateWorldTrial = (options: WorldTrialOptions) => WorldTrial;
-
-/** The city's start waits no longer than this for the trial's small file. */
-const WORLD_CODE_WAIT_MS = 5000;
-
 /** The hands-off run's seconds; an `orbit` in the link comes instead of it. */
 function worldRunSeconds(search: string): number | undefined {
   return orbitSecondsAtBoot(search) === undefined
@@ -4400,53 +4393,37 @@ function worldRunSeconds(search: string): number | undefined {
     : undefined;
 }
 
-/** The trial's controller; undefined, with a warning, when it does not load:
- *  the city goes on without it. */
-async function loadWorldCode(
-  mode: WorldMode,
-): Promise<CreateWorldTrial | undefined> {
-  try {
-    const code = await arrivesWithin(
-      import("./world-trial.js"),
-      WORLD_CODE_WAIT_MS,
-    );
-    // The globe's own code beside the worker's start too, when the link is
-    // sure to show it before the city; the trial asks for it again and handles
-    // its failure.
-    const search = window.location.search;
-    const standAtM = parseCameraTarget(search)?.distanceM;
-    const sure = code.globeIsSure({
-      mode,
-      runSeconds: worldRunSeconds(search),
-      standAtM,
-      savesData: savesData(navigator),
-    });
-    // Without a distance in the link the page opens near the ground.
-    if (sure && !code.cityComesFirst(standAtM ?? 0)) {
-      void import("./world-globe.js").catch(() => undefined);
-    }
-    return code.createWorldTrial;
-  } catch (error) {
-    console.warn("The globe's code did not load, the city stays:", error);
-    return undefined;
+/**
+ * The globe's code beside the worker's start, when the link is sure to show it
+ * before the city; the trial asks for it again and handles its failure.
+ */
+function fetchSureGlobe(mode: WorldMode): void {
+  const search = window.location.search;
+  const standAtM = parseCameraTarget(search)?.distanceM;
+  const sure = globeIsSure({
+    mode,
+    runSeconds: worldRunSeconds(search),
+    standAtM,
+    savesData: savesData(navigator),
+  });
+  // Without a distance in the link the page opens near the ground.
+  if (sure && !cityComesFirst(mode, standAtM ?? 0)) {
+    void import("./world-globe.js").catch(() => undefined);
   }
 }
 
 /** Gives the view the trial, which loads the globe when it is wanted. */
-function openWorld(
-  createWorldTrial: CreateWorldTrial,
-  options: {
-    readonly mode: WorldMode;
-    readonly runSeconds: number | undefined;
-    readonly standAtM: number | undefined;
-    readonly view: BuildingView;
-    readonly anchor: () => LatLng;
-    readonly sunMs: () => number;
-    readonly coarsePointer: boolean;
-    readonly liveClouds: boolean;
-    readonly savesData: boolean;
-  },
-): WorldTrial {
+function openWorld(options: {
+  readonly mode: WorldMode;
+  readonly runSeconds: number | undefined;
+  readonly standAtM: number | undefined;
+  readonly view: BuildingView;
+  readonly anchor: () => LatLng;
+  readonly sunMs: () => number;
+  readonly coarsePointer: boolean;
+  readonly liveClouds: boolean;
+  readonly savesData: boolean;
+}): WorldTrial {
   const { mode, runSeconds, standAtM, view, ...globe } = options;
   return view.setWorld((parts, requestFrame) =>
     createWorldTrial({

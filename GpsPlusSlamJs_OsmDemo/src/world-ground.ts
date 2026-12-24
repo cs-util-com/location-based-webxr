@@ -1,6 +1,6 @@
 /**
  * How the ground's colours and the light change with the camera's distance
- * while the globe stands around the city (`?world`, a trial): the base colour
+ * while the globe stands around the city (`?world`): the base colour
  * city and globe share, the weight of the painted map, and the middle-distance
  * brightness lift. Pure numbers; `ground-base.ts` and `world-globe.ts` draw
  * them.

@@ -3,7 +3,7 @@
 ## Purpose
 
 A wait with an end. A request that hangs never rejects, so whoever awaits it
-waits for ever; the city's start must not do that for an optional file.
+waits for ever; the page must not do that for the globe's code.
 
 ## Public API
 
@@ -20,9 +20,9 @@ waits for ever; the city's start must not do that for an optional file.
 ## Examples
 
 ```ts
-const { createWorldTrial } = await arrivesWithin(
-  import("./world-trial.js"),
-  5000,
+const { createWorldGlobe } = await arrivesWithin(
+  import("./world-globe.js"),
+  30_000,
 );
 ```
 

@@ -217,14 +217,18 @@ describe("the world around the city (`?world`)", () => {
     );
   });
 
-  it("is imported by the page only behind the switch", () => {
-    const main = readFileSync(path.join(HERE, "main.ts"), "utf-8");
-    // Waited for with a time limit, so no `await` stands right before it.
-    expect(main).toMatch(/^\s+import\("\.\/world-trial\.js"\),$/m);
+  // Why this test matters: the globe's code is as large as the page's own. In
+  // the page's first file it would hold back the city and `world=off` alike.
+  it("has its globe in a file of its own, and its rules with the page", () => {
+    const read = (file: string) => readFileSync(path.join(HERE, file), "utf-8");
+    const main = read("main.ts");
     expect(main).toContain('await import("./world-globe.js")');
-    const statically = /^import (?!type )[^;]*?from "\.\/world-[^"]*";/m;
-    for (const source of [SOURCE, main]) {
-      expect(source).not.toMatch(statically);
+    // With the page, so that no slow file leaves the city alone.
+    expect(main).toMatch(/^import [^;]*?from "\.\/world-trial\.js";/m);
+    const globe = /^import (?!type )[^;]*?from "\.\/world-globe\.js";/m;
+    for (const source of [SOURCE, main, read("world-trial.ts")]) {
+      expect(source).not.toMatch(globe);
+      expect(source).not.toMatch(/^import [^;]*?from "gps-plus-slam-globe/m);
     }
   });
 });

@@ -1,6 +1,6 @@
 /**
  * The globe's haze on the demo's materials, for one drawn frame of the globe
- * around the city (`?world`, a trial): uniforms only, so nothing compiles,
+ * around the city (`?world`): uniforms only, so nothing compiles,
  * and put back after it.
  *
  * @see world-haze.ts.md
