@@ -15,6 +15,8 @@ A limit for work that may never end and says nothing then.
 
 - Counted in ticks of half a second while the page is seen. A hidden page is
   slowed down and draws no frame, and a computer that slept has not waited.
+- Nothing stays on `signal` once the work has settled, so one signal can serve
+  every load of a page.
 - The work is not stopped: nothing can stop a load of the renderer's.
 
 ## Example

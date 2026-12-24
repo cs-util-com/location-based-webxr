@@ -193,6 +193,53 @@ describe("the line", () => {
     key("keydown", "PageUp", line);
     expect(state().leap?.toM).toBe(30);
   });
+
+  // A target nobody can stand at snaps back to where the person is, and the
+  // key then does nothing however often it is pressed.
+  it("goes past what cannot be shown by page up", () => {
+    const { line, key, state } = setup({
+      stretches: [
+        walkStretch(1),
+        walkStretch(2, { splat: null }),
+        walkStretch(3),
+      ],
+      startAt: 10,
+    });
+    key("keydown", "PageUp", line);
+    expect(state().leap?.toM).toBe(60);
+  });
+
+  it("goes by page up to the first walked metre of a stretch that begins in a gap", () => {
+    const { line, key, state } = setup({
+      pieces: [
+        { fromM: 0, toM: 28 },
+        { fromM: 40, toM: 90 },
+      ],
+      startAt: 28,
+    });
+    key("keydown", "PageUp", line);
+    expect(state().leap?.toM).toBe(40);
+  });
+
+  // The browser's own menu may take the "up" of a right click, and the line
+  // would then follow the mouse with no button held.
+  it("takes no other button than the first", () => {
+    const { line, state } = setup();
+    const press = (button: number): void => {
+      line.dispatchEvent(
+        new PointerEvent("pointerdown", { clientX: 600, button, pointerId: 1 }),
+      );
+    };
+    press(2);
+    expect(hands?.dragged()).toBe(false);
+    expect(hands?.busy()).toBe(false);
+    line.dispatchEvent(
+      new PointerEvent("pointerup", { clientX: 600, button: 2, pointerId: 1 }),
+    );
+    expect(state().leap).toBeNull();
+    press(0);
+    expect(hands?.busy()).toBe(true);
+  });
 });
 
 describe("keys and the wheel", () => {

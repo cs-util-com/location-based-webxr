@@ -23,7 +23,7 @@ Hands`:
 - **Keys:** up and down or W and S walk, left and right look round, A and D
   step aside, U rises, space does the main action or stops, Escape comes back
   from everything. On the line, when it has the focus: arrows a metre, page up
-  and down a stretch, home and end.
+  and down to the next stretch that can be shown, home and end.
 - **Without a line** (`pieces: null`) a drag turns the stretch, the wheel, a
   pinch and up and down come nearer, and the line goes from stretch to stretch:
   its arrows and page keys to the middle of the next one that can be shown,
@@ -32,6 +32,7 @@ Hands`:
 ## Invariants & assumptions
 
 - A movement is judged once, after 8 pixels, and then does one thing.
+- Only the first button of a mouse takes the picture or the line.
 - Any hand stops a walk that goes by itself and closes the card.
 - The page never scrolls or zooms while a walk is in view, except in the card.
 - What a step may do is the store's rule, not this module's.
