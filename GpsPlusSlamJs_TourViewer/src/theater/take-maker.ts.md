@@ -27,6 +27,7 @@ One take from the tap that asks for it to its last slice: the microphone, the co
   - that frame comes more than 0.15 s late: a page that hung;
   - the sound's clock has stood still for 0.5 s, as in a call;
   - the phone does not know its place then: it waits for that, and counts once it is back.
+- So a take that is stored for a second begins 0 to 0.15 s after it, and its voice lies up to that much too early beside those it answers. Mostly that is the wait for one frame, 0.03 s on a phone that draws 30 a second.
 - Where nobody plays along there is no second to miss: the take waits for the phone's place and begins.
 - How far beside its second the recorder really began is still logged (`recorder started`).
 - The others are read before the microphone opens, so the count is not followed by a wait for them.
