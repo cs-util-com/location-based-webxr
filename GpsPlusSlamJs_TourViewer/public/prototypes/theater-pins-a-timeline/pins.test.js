@@ -28,9 +28,9 @@ const story = [
   [15.4, CHAIR],
 ].reduce((pins, [t, place]) => placeAt(squirrel, pins, t, place, { groundAt }), []);
 const place = ({ x, y, z }) => ({ x, y, z });
-const near = (got, want) => {
-  for (const key of Object.keys(want)) expect(got[key]).toBeCloseTo(want[key], 9);
-};
+/** The largest difference between two places, metres. */
+const apart = (got, want) => Math.max(...Object.keys(want).map((key) => Math.abs(got[key] - want[key])));
+const SAME_M = 1e-9;
 /** A take that walks `speed` m/s between two moments and stands otherwise. */
 const walker = (from, to, speed) =>
   prepareTake((t) => ({ x: speed * (Math.min(to, Math.max(from, t)) - from), y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, rise: 0 }), 20);
@@ -40,7 +40,7 @@ describe("where a pinned figure is", () => {
     // Why this test matters: a figure that is not where the finger left it
     // makes every further correction pointless.
     for (const [t, want] of [[2, FLOOR], [8, TABLE], [15.4, CHAIR]]) {
-      near(place(figureAt(squirrel, story, t, { groundAt })), want);
+      expect(apart(place(figureAt(squirrel, story, t, { groundAt })), want)).toBeLessThan(SAME_M);
     }
   });
 
@@ -49,12 +49,12 @@ describe("where a pinned figure is", () => {
     // along, not only the moment it was made at.
     const pins = placeAt(squirrel, [], 8, { x: 0.6, y: 0, z: 0.9 });
     const shift = correctionAt(squirrel, pins, 8);
-    for (let t = 0; t <= LENGTH_S; t += 0.5) near(correctionAt(squirrel, pins, t), place(shift));
+    for (let t = 0; t <= LENGTH_S; t += 0.5) expect(apart(correctionAt(squirrel, pins, t), place(shift))).toBeLessThan(SAME_M);
   });
 
   it("holds the nearest correction before the first and after the last pin", () => {
     // Why this test matters: outside the pins there is nothing to bend to.
-    near(correctionAt(squirrel, story, 0), place(story[0]));
+    expect(apart(correctionAt(squirrel, story, 0), place(story[0]))).toBeLessThan(SAME_M);
     const end = figureAt(squirrel, story, LENGTH_S, { groundAt });
     expect(Math.hypot(end.x - CHAIR.x, end.y - CHAIR.y, end.z - CHAIR.z)).toBeLessThan(0.05);
   });
@@ -63,7 +63,7 @@ describe("where a pinned figure is", () => {
     // Why this test matters: the recording must never be lost or changed.
     for (const t of [0, 5.2, 13, 20]) {
       const recorded = RECORDED.squirrel(t);
-      near(place(figureAt(squirrel, [], t)), place(recorded));
+      expect(apart(place(figureAt(squirrel, [], t)), place(recorded))).toBeLessThan(SAME_M);
       expect(figureAt(squirrel, [], t).size).toBe(1);
     }
   });
@@ -77,8 +77,8 @@ describe("the way between two pins", () => {
     let pins = placeAt(take, [], 2, { x: 0, y: 0, z: 0 });
     pins = placeAt(take, pins, 12, { x: 1.6, y: 0, z: 0.4 });
     expect(jumpsBetween(take, ...pins)).toBeNull();
-    for (const t of [3, 4.5, 5.7]) near(figureAt(take, pins, t), { x: 0, z: 0 });
-    for (const t of [8.3, 10, 11.9]) near(figureAt(take, pins, t), { x: 1.6, z: 0.4 });
+    for (const t of [3, 4.5, 5.7]) expect(apart(figureAt(take, pins, t), { x: 0, z: 0 })).toBeLessThan(SAME_M);
+    for (const t of [8.3, 10, 11.9]) expect(apart(figureAt(take, pins, t), { x: 1.6, z: 0.4 })).toBeLessThan(SAME_M);
     const half = figureAt(take, pins, 7);
     expect(half.x).toBeCloseTo(0.8, 1);
   });
@@ -102,7 +102,7 @@ describe("the way between two pins", () => {
     const jump = jumpsBetween(squirrel, story[0], story[1]);
     expect(jump.to).toBe(8);
     expect(jump.to - jump.from).toBeCloseTo(jump.hops * JUMP_S, 9);
-    near(correctionAt(squirrel, story, jump.from - 0.01), place(story[0]));
+    expect(apart(correctionAt(squirrel, story, jump.from - 0.01), place(story[0]))).toBeLessThan(SAME_M);
     const mid = correctionAt(squirrel, story, (jump.from + jump.to) / 2 + 0.1, { groundAt });
     expect(mid.y).toBeGreaterThan(0.3);
   });
@@ -169,7 +169,7 @@ describe("the way between two pins", () => {
     // looks broken.
     let pins = changePin(squirrel, [], 1, {});
     pins = changePin(squirrel, pins, 4, { roll: 0.4, logSize: Math.log(1.5) });
-    for (let t = 1; t <= 4; t += 0.05) near(correctionAt(squirrel, pins, t), { x: 0, y: 0, z: 0 });
+    for (let t = 1; t <= 4; t += 0.05) expect(apart(correctionAt(squirrel, pins, t), { x: 0, y: 0, z: 0 })).toBeLessThan(SAME_M);
     expect(figureAt(squirrel, pins, 4).size).toBeCloseTo(1.5, 9);
     expect(figureAt(squirrel, pins, 3.7).size).toBeGreaterThan(1);
   });
@@ -181,8 +181,8 @@ describe("the way between two pins", () => {
     pins = placeAt(squirrel, pins, 8.5, CHAIR);
     const jump = jumpsBetween(squirrel, ...pins);
     expect(jump.from).toBeGreaterThanOrEqual(8);
-    near(place(figureAt(squirrel, pins, 8)), TABLE);
-    near(place(figureAt(squirrel, pins, 8.5)), CHAIR);
+    expect(apart(place(figureAt(squirrel, pins, 8)), TABLE)).toBeLessThan(SAME_M);
+    expect(apart(place(figureAt(squirrel, pins, 8.5)), CHAIR)).toBeLessThan(SAME_M);
   });
 });
 
@@ -193,7 +193,7 @@ describe("a raised figure", () => {
 
   it("stays near its pin while the recording walks on", () => {
     // Why this test matters: it would walk off the table through the air.
-    near(place(figureAt(take, pins, 9)), TABLE);
+    expect(apart(place(figureAt(take, pins, 9)), TABLE)).toBeLessThan(SAME_M);
     for (let t = 0; t <= 20; t += 0.25) expect(Math.abs(from(t))).toBeLessThanOrEqual(STAY_M);
     expect(from(20)).toBeGreaterThan(0.9 * STAY_M);
   });
@@ -213,7 +213,7 @@ describe("a raised figure", () => {
     // Why this test matters: the new pin holds what is seen, which is the
     // limited step and not the recorded one.
     const more = changePin(take, pins, 11, {});
-    near(place(figureAt(take, more, 11)), place(figureAt(take, pins, 11)));
+    expect(apart(place(figureAt(take, more, 11)), place(figureAt(take, pins, 11)))).toBeLessThan(SAME_M);
     expect(jumpsBetween(take, ...more).isHop).toBe(false);
   });
 });

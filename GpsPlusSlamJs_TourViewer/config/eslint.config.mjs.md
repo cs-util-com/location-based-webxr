@@ -25,6 +25,8 @@ Prettier-compatibility layer.
 - Type-aware linting reads `../tsconfig.eslint.json` (src + config + tests).
 - `vite.config.ts` is ignored: it is a root `.ts` file intentionally kept
   outside the type-aware project, so linting it with `project` would error.
+- `public/prototypes/*/vendor/**` is ignored: a library's file kept there is
+  unchanged from its package.
 
 ## Usage
 

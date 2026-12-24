@@ -12,18 +12,26 @@ const PLAIN = { pitch: 0, size: 0, rough: 0, tremble: 0 };
 const SPEAKERS = [90, 160, 250];
 const VOICES = [[-8, -6], [-8, 7], [12, -6], [12, 7], [10, 5], [-5, -4], [0, 5], [6, 0]];
 
+/** How far each vowel is from its pitch, as a part of it, and what the tracker
+ *  says in the middle of everything else, where 0 is right. */
+function heard(track, parts) {
+  const at = (part) => track.f0[Math.round(((part.from + part.to) >> 1) / track.hop)];
+  const vowels = parts.filter((part) => part.kind === "vowel");
+  return {
+    off: vowels.map((part) => Math.abs(at(part) / part.pitchAt((part.from + part.to) >> 1) - 1)),
+    others: parts.filter((part) => part.kind !== "vowel").map(at),
+  };
+}
+
 describe("the pitch tracker", () => {
   // Why this test matters: every pitch mark, and so the whole voice, hangs on
   // this; half or double the pitch turns a sentence into croaks.
   it.each(BASES)("follows a falling voice from %i Hz and leaves hiss and pauses out", (f0) => {
     const { samples, rate, parts } = makeSpeech({ f0, fall: 0.12 });
-    const track = trackPitch(samples, rate);
-    const at = (n) => track.f0[Math.round(n / track.hop)];
-    for (const part of parts) {
-      const middle = (part.from + part.to) >> 1;
-      if (part.kind === "vowel") expect(Math.abs(at(middle) / part.pitchAt(middle) - 1)).toBeLessThan(0.01);
-      else expect(at(middle)).toBe(0);
-    }
+    const { off, others } = heard(trackPitch(samples, rate), parts);
+    expect(Math.max(...off)).toBeLessThan(0.01);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.every((f0) => f0 === 0), String(others)).toBe(true);
   });
 });
 
@@ -34,13 +42,10 @@ describe("the pitch tracker in a room", () => {
     const { samples, rate, parts } = makeSpeech({ f0, fall: 0.12 });
     const roll = noise(3);
     const noisy = samples.map((v) => v + 0.012 * roll());
-    const track = trackPitch(noisy, rate);
-    const at = (n) => track.f0[Math.round(n / track.hop)];
-    for (const part of parts) {
-      const middle = (part.from + part.to) >> 1;
-      if (part.kind === "vowel") expect(Math.abs(at(middle) / part.pitchAt(middle) - 1)).toBeLessThan(0.02);
-      else expect(at(middle), part.kind).toBe(0);
-    }
+    const { off, others } = heard(trackPitch(noisy, rate), parts);
+    expect(Math.max(...off)).toBeLessThan(0.02);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.every((f0) => f0 === 0), String(others)).toBe(true);
   });
 });
 
@@ -155,9 +160,10 @@ describe("what happens around every method", () => {
     const hiss = parts.find((p) => p.kind === "hiss");
     const turn = (n) => rough[n] / smooth[n];
     const a = turn(hiss.from + 2000);
-    for (let n = hiss.from + 1000; n < hiss.from + 5000; n += 111) {
-      if (Math.abs(smooth[n]) > 1e-3) expect(turn(n) / a).toBeCloseTo(1, 2);
-    }
+    const loud = [];
+    for (let n = hiss.from + 1000; n < hiss.from + 5000; n += 111) if (Math.abs(smooth[n]) > 1e-3) loud.push(n);
+    expect(loud.length).toBeGreaterThan(0);
+    for (const n of loud) expect(turn(n) / a).toBeCloseTo(1, 2);
   });
 
   // Why this test matters: the loop must not start with the seconds between
