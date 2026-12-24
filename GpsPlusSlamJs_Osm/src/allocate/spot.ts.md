@@ -17,7 +17,7 @@ places never move a spot.
   counts as forbidden here.
 - `hundredthsOf(rating)`: a rating in whole hundredths.
 - `GroundFacts`: what the app answers per small cell. `undefined` always means
-  "not known yet".
+  "not known yet". `findSpots` looks at every number before it comes here.
 - `Spot`: plain data that can go to and from a worker.
 
 ## Invariants & assumptions
@@ -33,10 +33,17 @@ places never move a spot.
 - `bestGroundFirst` compares the mean rating under the ground in whole
   hundredths. The mean and not the lowest cell, because `minRating` already
   answers for the lowest. Of equal ones the earlier try is taken.
-- **Two devices round alike.** A rating is a product whose last bit depends on
-  the order of its factors, and that order depends on which map tile came
-  first. `hundredthsOf` drops the last bits before it rounds. Slopes are
-  compared in whole percent.
+- **Two devices round alike when their ratings are alike.** A rating is a
+  product whose last bit depends on the order of its factors. `hundredthsOf`
+  drops the last bits before it rounds, so 1.155 counts the same either way. It
+  still has a limit of its own (0.994999995 is 100 hundredths, one bit less is
+  99), so whoever gives the ratings multiplies them in one order.
+  `AffordanceIndex.settledRatings` does.
+- **A slope counts in whole percent,** and `checkRules` takes no other limit. So
+  10 lets everything below 10.5 pass.
+- **A ground that lies on no small cell is no spot.** One of up to 2 cm can lie
+  just on the line between two cells, where the touching rule finds none. That
+  try is dropped, the next one starts elsewhere.
 - A numbers' row is used up to the same place by a circle and an outline.
 
 ## Examples
@@ -50,5 +57,6 @@ if (ratings.length === 0) spotIn(flat, kind, facts, circleShape(10), row);
 ## Tests
 
 `spot.test.ts`: pinned spots, whole on good ground and inside the margin
-(property), best ground first, each reason to find none, unknown cells, and the
-order of factors.
+(property), best ground first, each reason to find none, unknown cells, the
+limit of a slope, the order of factors, and the limit where rounding
+does not hide it.

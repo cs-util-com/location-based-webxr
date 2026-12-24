@@ -187,8 +187,10 @@ a saturated server.
 plain data how often a kind occurs, how large its ground is, what the ground has
 to be like, how far apart places stay, and which kind every region is promised.
 The map is cut into fields of about 130 m, and a field holds at most one place.
-No server is asked: the same rules, seed and map data give the same places, in
-whatever order the map came in.
+No server is asked: the same version of this package, rules, seed, rating table
+and map data give the same places, in whatever order the map came in. An update
+of the package can move places, and the table is loaded apart from the map, so an
+app whose users have to see equal places pins one version of each.
 
 ```ts
 import { cellToParent } from "h3-js";
@@ -251,6 +253,11 @@ function placeIn(field: string) {
   still change the place. Once a field is decided, no tile that comes later
   changes it. Use `settledRatings`, not the ratings on the screen: those may
   still change.
+- **Keep the groups per call small.** `settledRatings` clips the map once per
+  chunk (about 50 m wide), so that a rating does not hang on what else is asked
+  for. For seven fields (79 chunks) that took 36 % and 41 % longer than one box
+  for all of them, on two stored sites. A whole region or map tile per call costs
+  much more: 343 fields (2,647 chunks) took 1.7 to 4.2 seconds.
 - **A promise reaches far.** A region that is promised a place looks at all its
   fields, and at those within the largest distance around it. Choose a small
   region and short distances where that costs too much. `checkRules` refuses
@@ -263,9 +270,19 @@ function placeIn(field: string) {
   round the last bit of a sine differently. That takes a distance within about a
   millionth of a millimetre of the one the rules ask for.
 - **At 180 degrees nothing is decided.** The box of a map tile cannot cross that
-  line, so a strip of fields along it, some kilometres wide, stays undecided.
-- **Changed rules or map data need a new allocation.** The spots can be used
-  again when they were found with `everyKind`.
+  line, so a strip of fields along it, some kilometres wide, stays undecided. So
+  does the ground around each pole.
+- **Changed rules or map data need a new allocation.** Spots found with
+  `everyKind` can be handed to it again when only shares, distances, priorities
+  or promises changed. Anything else can move a spot, so stored spots are keyed
+  by all of it: the version of this package, the rating table and its columns,
+  the contents of the map tiles, the grid, the seed, the app's own rows and
+  outlines (`rowFor`, `outlineFor`), the ground it keeps free (`isKeptFree`), the
+  slopes, and of each kind its name, `groundSizeM`, `ratingColumn`, `minRating`,
+  `maxSlopePercent` and `bestGroundFirst`.
+- **A wrong number is an error.** `findSpots` throws a `RangeError` for a rating
+  that is no finite number, a slope below 0 and the like, and `decide` throws one
+  for a wrong number of `rowFor`. "Not known yet" is `undefined`.
 
 ## Forests: tiles and their renderer
 

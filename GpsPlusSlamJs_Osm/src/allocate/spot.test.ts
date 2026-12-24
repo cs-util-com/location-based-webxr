@@ -158,6 +158,21 @@ describe("spotIn", () => {
     ).toBeNull();
   });
 
+  // Why this test matters: a slope counts in whole percent, so that a last bit
+  // seldom decides. Nothing may pass that lies half a percent above the limit.
+  it.each([
+    [10, 10.49, true],
+    [10, 10.5, false],
+    [10, 10.51, false],
+    [11, 10.51, true],
+    [11, 11.49, true],
+    [0, 0.49, true],
+    [0, 0.5, false],
+  ])("with a limit of %d percent, %d percent passes: %s", (limit, is, ok) => {
+    const facts = { ...evenGround(), slopePercentOf: () => is };
+    expect(spotWith({ maxSlopePercent: limit }, facts) !== null).toBe(ok);
+  });
+
   // Why this test matters: a field with good ground that is too small for the
   // ground of the kind has no room, however often one tries.
   it("finds none where the good ground is too small", () => {
@@ -194,15 +209,30 @@ describe("hundredthsOf", () => {
   // another last bit. A rating that counts as 1.15 on one phone and as 1.16 on
   // another gives two maps.
   it("does not see the order in which a rating was multiplied", () => {
-    const factors = [0.5, 0.7, 1.05, 1.1, 1.5, 2.1, 3];
-    for (const a of factors) {
-      for (const b of factors) {
-        for (const c of factors) {
-          expect(hundredthsOf(a * b * c)).toBe(hundredthsOf(c * b * a));
-          expect(hundredthsOf(a * b * c)).toBe(hundredthsOf(b * (c * a)));
-        }
-      }
-    }
+    const factor = fc.oneof(
+      fc.constantFrom(0.5, 0.7, 1.05, 1.1, 1.5, 2.1, 3),
+      fc.double({ min: 0.01, max: 10, noNaN: true }),
+      fc.integer({ min: 1, max: 1e9 }).map((n) => n / 1e8),
+    );
+    fc.assert(
+      fc.property(factor, factor, factor, (a, b, c) => {
+        const rating = a * b * c;
+        // The one place where it does see it: the test below.
+        const fromLimit = ((rating * 1e8) % 1e6) - 499_999.5;
+        if (Math.abs(fromLimit) < 0.001) return;
+        expect(hundredthsOf(rating)).toBe(hundredthsOf(c * b * a));
+        expect(hundredthsOf(rating)).toBe(hundredthsOf(b * (c * a)));
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  // Why this test matters: every rounding has a limit, and at it the last bit
+  // still decides. Whoever multiplies a rating therefore needs a fixed order of
+  // the factors, as `settledRatings` has one; rounding alone is not enough.
+  it("sees the order at its own limit", () => {
+    expect(hundredthsOf(1.5 * 1.5 * 0.44222222)).toBe(100);
+    expect(hundredthsOf(0.44222222 * 1.5 * 1.5)).toBe(99);
   });
 });
 

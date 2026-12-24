@@ -27,7 +27,10 @@ export interface KindRule {
   readonly ratingColumn?: string;
   /** The lowest rating a small cell under the ground may have. Blank means 1. */
   readonly minRating?: number;
-  /** The steepest slope under the ground in percent. Blank means any. */
+  /**
+   * The steepest slope under the ground, in whole percent, as slopes are
+   * counted. Blank means any.
+   */
   readonly maxSlopePercent?: number;
   /** Take the best rated ground of a field, not the first that fits. */
   readonly bestGroundFirst?: boolean;
@@ -182,8 +185,8 @@ const NUMBERS: Readonly<Record<string, NumberRule>> = {
     say: "a rating from 0.01, where 1 is average ground",
   },
   maxSlopePercent: {
-    fits: (value) => value >= 0,
-    say: "percent from 0",
+    fits: (value) => Number.isInteger(value) && value >= 0,
+    say: "a whole number of percent from 0",
   },
 };
 
@@ -193,6 +196,7 @@ const KIND_PROPERTIES: ReadonlySet<string> = new Set([
   "ratingColumn",
   "bestGroundFirst",
 ]);
+const RULES_PROPERTIES: ReadonlySet<string> = new Set(["kinds", "pairs"]);
 const PAIR_PROPERTIES: ReadonlySet<string> = new Set(["kinds", "rule"]);
 
 /**
@@ -206,6 +210,11 @@ export function checkRules(
   const mistakes: Mistakes = [];
   const kinds = rowsOf(rules, "kinds", mistakes);
   const pairs = rowsOf(rules, "pairs", mistakes);
+  if (isRow(rules)) {
+    checkNames(rules, RULES_PROPERTIES, (property, message) => {
+      mistakes.push({ kinds: [], property, message });
+    });
+  }
 
   if (kinds.length > MOST_KINDS) {
     const message = `has ${kinds.length} kinds; at most ${MOST_KINDS} are possible`;
@@ -234,8 +243,9 @@ export function checkRules(
  * A measure of how far away a field can lie that decides about another one. A
  * place looks at the places near it, those at the ones near them, and so on
  * through the kinds. It can be more in the worst case, because a kind looks at
- * itself and at stronger ones, each time up to its largest distance. Regions lie inside each other and never look at one of their own
- * size, so only the widest one counts.
+ * itself and at stronger ones, each time up to its largest distance. Regions lie
+ * inside each other and never look at one of their own size, so only the widest
+ * one counts.
  */
 function reachOf(rules: CheckedRules): number {
   const { kinds } = rules;
@@ -282,18 +292,20 @@ function rowsOf(
     mistakes.push({ kinds: [], property: name, message: "has to be a list" });
     return [];
   }
-  return list.filter((row: unknown): row is Row => {
-    const isRow = typeof row === "object" && row !== null;
-    if (!isRow) {
-      mistakes.push({
-        kinds: [],
-        property: name,
-        message: `holds ${shown(row)}, which is no entry`,
-      });
-    }
-    return isRow;
+  // `Array.from` gives a gap in the list as an entry; `filter` alone skips it.
+  return Array.from(list as unknown[]).filter((row): row is Row => {
+    if (isRow(row)) return true;
+    mistakes.push({
+      kinds: [],
+      property: name,
+      message: `holds ${shown(row)}, which is no entry`,
+    });
+    return false;
   });
 }
+
+const isRow = (value: unknown): value is Row =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 function checkKind(row: Row, options: CheckOptions, mistakes: Mistakes): void {
   const name = row["kind"];
@@ -373,8 +385,14 @@ function checkSame(
   message: string,
   mistakes: Mistakes,
 ): void {
-  for (const value of new Set(rows.map((row) => row[property]))) {
-    const same = rows.filter((row) => row[property] === value);
+  const byValue = new Map<unknown, Row[]>();
+  for (const row of rows) {
+    const value = row[property];
+    const same = byValue.get(value);
+    if (same === undefined) byValue.set(value, [row]);
+    else same.push(row);
+  }
+  for (const [value, same] of byValue) {
     if (value === undefined || same.length < 2) continue;
     mistakes.push({
       kinds: same.map(({ kind }) =>
@@ -394,7 +412,8 @@ function checkPairs(
   const seen = new Set<string>();
   for (const pair of pairs) {
     const both: unknown = pair["kinds"];
-    if (!Array.isArray(both) || both.length !== 2 || !both.every(isText)) {
+    const kinds = Array.isArray(both) ? Array.from(both as unknown[]) : [];
+    if (kinds.length !== 2 || !kinds.every(isText)) {
       mistakes.push({
         kinds: [],
         property: "kinds",
@@ -402,7 +421,6 @@ function checkPairs(
       });
       continue;
     }
-    const kinds: readonly string[] = both;
     const wrong: Wrong = (property, message) => {
       mistakes.push({ kinds, property, message });
     };

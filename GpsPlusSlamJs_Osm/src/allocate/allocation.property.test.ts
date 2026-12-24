@@ -345,7 +345,10 @@ function solveWhole(
   const spots = new Map(fields.map((field) => [field, spotsIn(field).spots]));
   const draw = (kind: string, field: string) =>
     rowFor(setup.seed, kind, field)();
-  const taken = new Map<string, { kind: string; promised: boolean }>();
+  const taken = new Map<
+    string,
+    { kind: string; promised: boolean; cm: number }
+  >();
   const missing = (kind: string, field: string, other: string): number => {
     const kindThere = taken.get(other)?.kind ?? kind;
     const wanted = distanceM(kind, kindThere);
@@ -412,7 +415,7 @@ function solveWhole(
             };
           })
           .sort((a, b) => a.cm - b.cm || a.draw - b.draw);
-        if (best) taken.set(best.field, { kind, promised: true });
+        if (best) taken.set(best.field, { kind, promised: true, cm: best.cm });
       }
     }
   }
@@ -446,12 +449,14 @@ function solveWhole(
           missing(kind, field, one) === 0,
       ),
     );
-    for (const field of winners) taken.set(field, { kind, promised: false });
+    for (const field of winners) {
+      taken.set(field, { kind, promised: false, cm: 0 });
+    }
   }
   return new Map(
-    [...taken].map(([field, { kind, promised: byPromise }]) => [
+    [...taken].map(([field, { kind, promised: byPromise, cm }]) => [
       field,
-      `${kind} ${byPromise ? "promised" : "by chance"}`,
+      `${kind} ${byPromise ? "promised" : "by chance"}, ${cm} cm missing`,
     ]),
   );
 }
@@ -482,6 +487,7 @@ describe("createAllocation, against the whole map solved at once", () => {
           })),
       };
     });
+    let short = 0;
     fc.assert(
       fc.property(worldArb, nearRules, ({ seed, ground }, rules) => {
         const setup = setupOf(rules, seed);
@@ -493,11 +499,15 @@ describe("createAllocation, against the whole map solved at once", () => {
           const mine =
             answer.state === "empty"
               ? undefined
-              : `${answer.kind} ${answer.promised ? "promised" : "by chance"}`;
+              : `${answer.kind} ${answer.promised ? "promised" : "by chance"}, ` +
+                `${Math.round(answer.missingM * 100)} cm missing`;
+          if (mine !== undefined && !mine.includes(" 0 cm")) short++;
           expect(mine).toBe(whole.get(field));
         }
       }),
       { numRuns: 20 },
     );
+    // Otherwise no missing metres were compared.
+    expect(short).toBeGreaterThan(0);
   });
 });

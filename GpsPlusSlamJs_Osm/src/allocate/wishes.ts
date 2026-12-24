@@ -70,7 +70,10 @@ export interface SpotsOptions {
   readonly everyKind?: boolean;
 }
 
-/** So many kinds that want one field are looked at, the first by priority. */
+/**
+ * So many kinds without a promise that want one field are looked at, the first
+ * by priority. Promised kinds are looked at in every field in any case.
+ */
 const MOST_WISHES = 16;
 
 /** The draw of a kind in a field: whether it wants it, and who goes first. */
@@ -87,27 +90,40 @@ export function wantedKinds(
   setup: AllocationSetup,
   field: string,
 ): readonly CheckedKind[] {
-  return setup.rules.kinds
-    .filter(({ kind, share }) => drawOf(setup, kind, field) < share)
-    .slice(0, MOST_WISHES);
+  let ordinary = 0;
+  return setup.rules.kinds.filter(({ kind, share, promise }) => {
+    if (drawOf(setup, kind, field) >= share) return false;
+    return promise !== undefined || ++ordinary <= MOST_WISHES;
+  });
+}
+
+/** @throws RangeError for a seed that gives every field the same row. */
+export function checkSeed({ seed }: AllocationSetup): void {
+  if (Number.isFinite(seed)) return;
+  throw new RangeError(`The seed is ${seed}; it has to be a number`);
 }
 
 /**
  * Looks at the ground of one field and finds the spots there. The ground can
  * be dropped afterwards.
+ *
+ * @throws RangeError for a seed, a rating, a slope or a number of a row that
+ * cannot be one.
  */
 export function findSpots(
   setup: AllocationSetup,
   field: string,
-  facts: GroundFacts,
+  given: GroundFacts,
   { everyKind = false }: SpotsOptions = {},
 ): SpotsAnswer {
+  checkSeed(setup);
   const wanted = new Set(everyKind ? [] : wantedKinds(setup, field));
   const kinds = setup.rules.kinds.filter(
     (kind) => everyKind || kind.promise !== undefined || wanted.has(kind),
   );
   if (kinds.length === 0) return { known: true, found: { field, spots: {} } };
 
+  const facts = checkedFacts(given);
   const flat = flatFieldOf(setup.grid, field);
   const unrated = new Set<string>();
   const unsloped = new Set<string>();
@@ -134,7 +150,42 @@ export function findSpots(
 }
 
 function rowOf(setup: AllocationSetup, kind: string, field: string): Draw {
-  return setup.rowFor?.(kind, field) ?? rowFor(setup.seed, kind, field);
+  const own = setup.rowFor?.(kind, field);
+  if (own === undefined) return rowFor(setup.seed, kind, field);
+  return () => {
+    const number = own();
+    if (number >= 0 && number < 1) return number;
+    throw new RangeError(
+      `The row of ${kind} in ${field} gives ${number}; it has to be a number from 0 to below 1`,
+    );
+  };
+}
+
+/**
+ * What an app says about the ground, with every number looked at. A wrong one
+ * is a mistake of the app and not "not known yet": nobody would bring a better
+ * one, and the field would stay open for ever.
+ */
+function checkedFacts(facts: GroundFacts): GroundFacts {
+  return {
+    ratingOf(cell, column) {
+      const rating = facts.ratingOf(cell, column);
+      if (rating === undefined || Number.isFinite(rating)) return rating;
+      throw new RangeError(
+        `The rating "${column}" of ${cell} is ${rating}; it has to be a number`,
+      );
+    },
+    slopePercentOf(cell) {
+      const slope = facts.slopePercentOf?.(cell);
+      if (slope === undefined || (Number.isFinite(slope) && slope >= 0)) {
+        return slope;
+      }
+      throw new RangeError(
+        `The slope of ${cell} is ${slope}; it has to be percent from 0`,
+      );
+    },
+    isKeptFree: (cell) => facts.isKeptFree?.(cell) ?? false,
+  };
 }
 
 function shapeOf(

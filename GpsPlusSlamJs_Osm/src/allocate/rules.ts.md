@@ -25,10 +25,13 @@ the filled-in form the other files read. No kind is known by name.
 
 - **A set with one mistake is not used in part.**
 - Refused as well, because it would be ignored in silence otherwise: a property
-  nobody reads, `atLeast` without a region, two kinds with one priority, a pair
+  nobody reads, in the rule set (`pair` for `pairs`), a kind or a pair, a gap in a
+  list, `atLeast` without a region, two kinds with one priority, a pair
   that stands twice.
 - `"inside"` is refused as "not supported yet".
 - `minRating` starts at 0.01: a rating of 0 forbids ground for every kind.
+- `maxSlopePercent` is a whole number. Slopes are counted in whole percent
+  (`spot.ts.md`), so a fraction in the limit would do nothing.
 - A name with blanks around it is refused, because nobody sees the difference,
   and one with half of a surrogate pair, because the draws cannot write it.
 - **A ground above 79 m is refused.** The narrowest field of the H3 grid is
@@ -71,5 +74,6 @@ if (!check.ok) show(check.mistakes);
 ## Tests
 
 `rules.test.ts`: the defaults, the whole list of mistakes at once, what would
-leave the order open, promises no region can keep, the limits of ground, reach
-and kinds, names, and values that are no rule set.
+leave the order open, promises no region can keep, slopes in whole percent, the
+limits of ground, reach and kinds, a list that is far too long, names, gaps in a
+list, and values that are no rule set.

@@ -147,6 +147,28 @@ describe("checkRules", () => {
     expect(promise({ atLeastOnePerKm: 0.3, atLeast: 7 })).toEqual([]);
   });
 
+  // Why this test matters: a slope counts in whole percent, so a limit of 10.9
+  // would refuse 10.6 and one of 0.5 would refuse 0.5. Whoever writes a fraction
+  // has to be told that it does nothing.
+  it("takes a steepest slope in whole percent only", () => {
+    const limited = (maxSlopePercent: number) =>
+      checkRules({ kinds: [{ ...kiosk, maxSlopePercent }] });
+    for (const whole of [0, 1, 10, 100]) {
+      expect(limited(whole).ok).toBe(true);
+    }
+    for (const wrong of [0.5, 10.5, 10.9, -1, Number.NaN, Infinity]) {
+      const check = limited(wrong);
+      if (check.ok) throw new Error(`accepted ${wrong}`);
+      expect(check.mistakes).toEqual([
+        {
+          kinds: ["kiosk"],
+          property: "maxSlopePercent",
+          message: `is ${wrong}; write a whole number of percent from 0`,
+        },
+      ]);
+    }
+  });
+
   // Why this test matters: a misspelt property or rating would otherwise be
   // read as "not set" and the app would get places its author forbade.
   it("refuses a property or a rating that does not exist", () => {
@@ -158,11 +180,45 @@ describe("checkRules", () => {
     ]);
   });
 
+  // Why this test matters: "pair" for "pairs" looks right to whoever wrote it.
+  // Passed over in silence, it takes away every distance between two kinds.
+  it("refuses a list that does not exist", () => {
+    const pair = [{ kinds: ["kiosk", "stage"], rule: 30 }];
+    expect(mistakesOf({ kinds: [kiosk, stage], pair })).toEqual([".pair"]);
+    expect(mistakesOf({ kinds: [kiosk, stage], pairs: pair })).toEqual([]);
+  });
+
+  // Why this test matters: a list with a gap comes from code that fills it by
+  // number. `filter` and `forEach` pass over a gap and `map` keeps it, so it can
+  // get through a check and fail afterwards. This check promises never to throw.
+  it("names the gaps in a list", () => {
+    const gappy = <T>(...rows: T[]) => {
+      const list = new Array<T>(rows.length + 1);
+      for (const [i, row] of rows.entries()) list[i + 1] = row;
+      return list;
+    };
+    expect(mistakesOf({ kinds: gappy(kiosk, stage) })).toEqual([".kinds"]);
+    expect(
+      mistakesOf({
+        kinds: [kiosk, stage],
+        pairs: gappy({ kinds: ["kiosk", "stage"], rule: 30 }),
+      }),
+    ).toEqual([".pairs"]);
+    expect(
+      mistakesOf({
+        kinds: [kiosk, stage],
+        pairs: [{ kinds: gappy("kiosk"), rule: 30 }],
+      }),
+    ).toEqual([".kinds"]);
+  });
+
   // Why this test matters: rules come from files and links, so a value that is
   // no rule at all has to end in the same list, not in a thrown TypeError.
   it.each([
     [undefined, [".kinds"]],
     [{}, [".kinds"]],
+    ["kinds", [".kinds"]],
+    [[kiosk], [".kinds"]],
     [{ kinds: [null], pairs: 3 }, [".kinds", ".pairs"]],
     [{ kinds: [{}] }, [".kind", ".priority", ".groundSizeM", ".oneFieldIn"]],
     [{ kinds: [kiosk], pairs: [{ rule: 3 }] }, [".kinds"]],
@@ -232,6 +288,21 @@ describe("checkRules, on how far a rule set reaches", () => {
   it("refuses more than 32 kinds", () => {
     expect(mistakesOf({ kinds: kindsOf(32) })).toEqual([]);
     expect(mistakesOf({ kinds: kindsOf(33) })).toEqual([".kinds"]);
+  });
+
+  // Why this test matters: rules come from links too. If each kind is compared
+  // with every other one, a list of 100,000 holds up the page to be refused.
+  it("reads a list that is far too long only a few times", () => {
+    let reads = 0;
+    const kinds = kindsOf(2000).map((row) => ({
+      ...row,
+      get priority() {
+        reads++;
+        return row.priority;
+      },
+    }));
+    expect(mistakesOf({ kinds })).toEqual([".kinds"]);
+    expect(reads).toBeLessThan(kinds.length * 5);
   });
 });
 

@@ -66,20 +66,20 @@ and the same on the way in. Pure numbers;
     With the law it is back at 3.6 km.
   - At a share of 0.2 a veil of 0 to 0.4 is left from 4 to 6 km up at most
     places, 0.8 at worst, as the clouds drift: more than the march on the CPU
-    gives, and the city is still readable through it. At 0.1 it was 0.26 at
-    most.
+    gives; the city is readable at most places, not at the worst. At 5 and
+    6.8 km up a share of 0.1 left 0.26 at most, against 0.39 at 0.2.
   - The bundled map over a cloudy place: one veiled step, then clear.
 - Known limit: under a closed sky the camera still passes three stops of the
   wheel in white, 2907, 3060 and 3221 m up (from 1000 m away at 50 degrees, over
   a place at the sea), while it goes through the deck, as in a real cloud. Both
   ends are quick. The city goes at the deck's underside, a veil of 0.35 to
   0.78 more in one step, which the law does not change. It comes back
-  by the next stop, 3569 m, with 0.73 less in one step in the views measured
-  first and 0.74 less at most on the GPU on the way out (0.76 more on the way
+  by the next stop, 3569 m, with 0.73 less in one step in one set of
+  views and 0.74 less at most on the GPU on the way out (0.76 more on the way
   in): that reads as leaving the cloud, but it is a visible step.
-  - The fall's end (`clearFromM`) does not cure it. On the GPU at 50 degrees 4 km
-    gives 0.54 in the mean and 0.90 at most, 3.6 km 0.47 and 0.74, and
-    4 km adds a white stop. Only a steep view (70 degrees) gains: 0.30 for 0.39.
+  - The fall's end (`clearFromM`) does not cure it. On the GPU on the way out at 50
+    degrees, 4 km gives 0.54 in the mean and 0.90 at most, 3.6 km 0.47 and
+    0.74, and 4 km adds a white stop; 3.2 km was not drawn on the GPU. Only a steep view (70 degrees) gains: 0.30 for 0.39.
   - The clouds' march on the CPU, along whole ways out over 1500 places, agrees:
     at 3.6 km a fall of more than half in 55 % of them, 0.98 at most, and 0.41
     at most in the mean over 100 places; at 3.2 and 4 km 45 and 55 %, 0.98 and
