@@ -199,9 +199,9 @@ describe("the scene, whatever is done to it", () => {
         const end = through(edits).at(-1)!;
         const reached = new Set<string>();
         for (const next of [act.undone(), act.redone()]) {
-          for (let s = end, before; s !== before;) {
+          let s = end;
+          for (let i = 0; i <= end.past.length + end.future.length; i++) {
             for (const { takeId } of keptTakes(s.scene)) reached.add(takeId);
-            before = s;
             s = reduce(s, next);
           }
         }
