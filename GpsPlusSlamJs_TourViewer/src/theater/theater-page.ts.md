@@ -11,7 +11,7 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 ## Invariants & assumptions
 
 - A tap within 350 ms after the question changed was meant for what stood there before and does nothing. So a finger that taps twice opens the question whether to delete something, and does not answer it.
-- The focus goes to that question when it opens, and afterwards to what came of it, or back to where it was asked.
+- The focus goes to that question when it opens, and afterwards back to where it was asked. What came of it is read out as the page's status.
 - Buttons are made anew only when they change: words that follow the play head do not take a button from under a finger.
 - A hidden page and `pagehide` end a take at once. Leaving is warned of (`beforeunload`) while a take runs, while one is saved, and while anything is held that is not on the disk.
 - The place that a thumb holds gets a click after every touch. It calls off a count and does nothing to a take.
@@ -31,4 +31,4 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 
 - `theater-page.test.ts` - the real `theater.html` in jsdom with a fake phone: a take from start to kept with one hand, the count, the hold, interrupts, the strip, saving, trouble with the disk, deleting only by an answer.
 - `playwright-tests/theater.spec.js` - in Chromium with real files and a real recorder: a reload in the middle of a take, the take that is there afterwards, a second take while the first plays, and a disk without them after the scene is deleted. A reload tells the page that it goes, a crash does not; that one is tested in `theater-director.test.ts`.
-- `playwright-tests/theater-layout.spec.js` - where everything is, in ten states at three sizes, compared with the prototype.
+- `playwright-tests/theater-layout.spec.js` - where everything is, in ten states at three sizes, compared with the prototype, and with the word that the browser may clear the recordings, which the prototype does not have.

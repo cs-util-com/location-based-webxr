@@ -19,6 +19,7 @@ What the theater page says and offers in each state: one main thing to do, and b
 ## Invariants & assumptions
 
 - **Nobody meets themselves.** An earlier take of the character that is being recorded does not play along: the figure would stand there twice.
+- The words before a take name whom the person has beside them: only takes that play from there on, and none whose files are gone or that has no sound.
 - After a take is kept the main button leads to the next character while there is one without a take.
 - A deleted take can be brought back until the page goes: undo and redo name whose take they mean. Neither can be used while files are being deleted.
 - That a small figure stands on the floor, since no surface was seen below it, is said once.
@@ -30,9 +31,9 @@ What the theater page says and offers in each state: one main thing to do, and b
 - A take during which the microphone was silent, as in a call, says so before it is kept. It can be kept.
 - The zip is offered while there is a take in it: a kept one, one that waits, or one that cannot be read here. The words beside it say what it holds, and that takes that were dropped or replaced are not in it.
 - There is no way to a new scene beside the old one: the page opens only the scene made last, so the takes of the old one would be out of reach. Deleting the scene is the way to start over.
-- **A question names everything that goes**, counted, before it goes. The file is offered first where it holds any of it; the takes in the bin are in no file.
+- **A question names everything that goes**, counted, before it goes. The file is offered first where it holds any of it. The takes in the bin are in no file: the question says so when it offers one, and when the bin is what goes. The question about what cannot be read says that it may come back when the page is opened again.
 - While a question is open, what the last step said stands in the question and not in the status of the page.
-- The last 5 s of the longest take are counted down. A phone that finds no place for 1 s after the count is told to move.
+- The last 5 s of the longest take are counted down. A phone that finds no place for 2 s after the count is told to move; until then it may be the others that take up to a second to be heard.
 
 ## Example
 

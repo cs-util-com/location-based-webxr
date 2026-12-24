@@ -119,6 +119,10 @@ describe("before AR", () => {
   it("tells where the recordings stay before anyone records", () => {
     expect($("#start-page").textContent).toMatch(/stays in this browser/);
     expect($("#start-page").textContent).toMatch(/copy that travels/);
+    // Without them the first voice is in the second one's take as well.
+    expect($("#start-page").textContent).toMatch(
+      /Use headphones from the second character on: without them the\s+microphone hears the others too\./,
+    );
     expect($("#status").textContent).toBe("Nothing is recorded yet.");
     expect(overlay().hidden).toBe(true);
   });
@@ -477,6 +481,8 @@ describe("files", () => {
     settle();
     named("Keep it").click();
     expect(question.hidden).toBe(true);
+    // Back to where it was asked, also after the answer yes.
+    expect(document.activeElement).toBe($("summary"));
     expect($("#zip-note").textContent).toMatch(/1 take you have not decided/);
 
     settle();
@@ -488,6 +494,7 @@ describe("files", () => {
       expect($("#status").textContent).toBe("The scene is deleted."),
     );
     expect(question.hidden).toBe(true);
+    expect(document.activeElement).toBe($("summary"));
     expect($("#zip-note").textContent).toBe("");
     const [sceneId] = (await bed.disk.list("")).folders;
     expect((await bed.disk.list(sceneId!)).folders).toEqual([]);

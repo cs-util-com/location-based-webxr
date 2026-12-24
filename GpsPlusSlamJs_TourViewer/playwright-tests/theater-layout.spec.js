@@ -10,6 +10,9 @@
  * It leaves a picture of the page and one of the prototype of each state in
  * the test's output, to be looked at side by side. AR's picture is not in
  * them: the page has none here.
+ *
+ * What the page says and the prototype does not, that the browser may clear
+ * the recordings, is looked at in the page alone.
  */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -235,5 +238,33 @@ for (const size of SIZES) {
         );
       });
     }
+  });
+
+  test(`the word that recordings may be cleared has its room at ${name}`, async ({
+    page,
+  }, testInfo) => {
+    // Why this test matters: it is the longest text of the dock and brings a
+    // second button. On a narrow phone they must not push each other out.
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await replaceTheDevice(page);
+    await page.addInitScript(() => {
+      navigator.storage.persist = () => Promise.resolve(false);
+    });
+    await page.goto("/theater.html");
+    await page.getByRole("button", { name: "Start AR" }).click();
+    const { button, isIn, tap, act, hold } = handOn(page);
+    await isIn("placing");
+    await tap("Put the stage here", "choosing");
+    await tap("Add the King", "ready");
+    await act("King");
+    await hold();
+    await tap("Keep", "kept");
+    await expect(button("Export the scene")).toBeVisible();
+    const look = await lookOf(page);
+    const path = `${name}-kept-not-persisted-page.png`;
+    await page.screenshot({ path: testInfo.outputPath(path) });
+    expect(look.others).toHaveLength(1);
+    expectInPlace("kept-not-persisted", look, size);
   });
 }

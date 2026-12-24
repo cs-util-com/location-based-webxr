@@ -247,6 +247,24 @@ describe("the dock", () => {
     );
   });
 
+  it.each([
+    ["missing", "From 0:00, while the Squirrel plays."],
+    ["voiceless", "From 0:00, while the Squirrel plays."],
+    ["mute", "From 0:00, while the Jester and the Squirrel play."],
+    ["reading", "From 0:00, while the Jester and the Squirrel play."],
+  ] as const)("names a take that is %s only if it plays", (status, words) => {
+    // Why this test matters: a person who waits for a jester that never
+    // speaks has lost the take. One without a sound is still seen.
+    const s = pageOf(
+      [...CHOSEN, pageActions.takeRead({ takeId: "j", status })],
+      [
+        takeOf("j", { actorId: "jester" }),
+        takeOf("q", { actorId: "squirrel" }),
+      ],
+    );
+    expect(dockView(s, 0).text).toBe(words);
+  });
+
   it("warns of what a take replaces before it is kept", () => {
     const old = [
       takeOf("a", { lengthS: 5 }),
@@ -511,17 +529,17 @@ describe("the page before AR", () => {
   it.each([
     [
       "bin",
-      "This deletes 2 takes that you dropped, replaced or deleted, with voice and movement. This cannot be undone.",
+      "This deletes 2 takes that you dropped, replaced or deleted, with voice and movement. No file holds what you dropped, replaced or deleted. This cannot be undone.",
       false,
     ],
     [
       "lost",
-      "This deletes 2 recordings that cannot be read here, with whatever voice and movement is in there. This cannot be undone.",
+      "This deletes 2 recordings that cannot be read here, with whatever voice and movement is in there. Opening the page again may bring them back. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
       true,
     ],
     [
       "scene",
-      "This deletes the whole scene: 1 take of the scene, 1 take you have not decided about, 2 takes that you dropped, replaced or deleted, and 2 recordings that cannot be read here, with voice and movement. This cannot be undone.",
+      "This deletes the whole scene: 1 take of the scene, 1 take you have not decided about, 2 takes that you dropped, replaced or deleted, and 2 recordings that cannot be read here, with voice and movement. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
       true,
     ],
   ] as const)(
@@ -541,6 +559,23 @@ describe("the page before AR", () => {
       expect(view.deletes).toEqual([]);
     },
   );
+
+  it("speaks of the bin in a question only when something is in it", () => {
+    // Why this test matters: a sentence about takes that nobody dropped makes
+    // a person look for them.
+    const textOf = (s: PageRootState) => startView(s).question?.text;
+    const scene = pageOf([pageActions.asked("scene")], [takeOf("a")]);
+    expect(textOf(scene)).toBe(
+      "This deletes the whole scene: 1 take of the scene, with voice and movement. This cannot be undone.",
+    );
+    const lost = pageActions.sceneChanged({
+      scene: { is: "open" },
+      unusable: ["lost-1"],
+    });
+    expect(textOf(pageOf([lost, pageActions.asked("lost")]))).toBe(
+      "This deletes 1 recording that cannot be read here, with whatever voice and movement is in there. Opening the page again may bring it back. This cannot be undone.",
+    );
+  });
 
   it("keeps the question while the file is written and while it deletes", () => {
     // Why this test matters: the file is the last chance. A question that went
@@ -624,7 +659,8 @@ describe("while a take is made", () => {
       [2.01, "3"],
       [0.2, "1"],
       [0, "0"],
-      [-0.9, "0"],
+      [-1, "0"],
+      [-1.9, "0"],
     ] as const) {
       expect(takingView(COUNTING, leftS, 0)).toEqual({
         count: {
@@ -650,7 +686,10 @@ describe("while a take is made", () => {
   });
 
   it("says what is missing when the count is over and nothing begins", () => {
-    expect(takingView(COUNTING, -1.1, 0).count).toEqual({
+    // Why this test matters: the takes that play along may need a second to
+    // be heard. The phone knows its place then, and somebody who shakes it
+    // about leaves the mark.
+    expect(takingView(COUNTING, -2.1, 0).count).toEqual({
       big: "",
       words: "Move the phone a little, so that it finds its place.",
     });

@@ -132,9 +132,8 @@ export function startTheaterPage(
     // The question offers the same file itself.
     zipPart.hidden = asked !== null;
     if (asked === null) {
-      // To what came of it, or to where it was asked.
-      if (wasOpen)
-        (director.getState().page.said === null ? files : status).focus();
+      // Back to where it was asked.
+      if (wasOpen) files.focus();
       return;
     }
     setText($("#question-text"), asked.text);

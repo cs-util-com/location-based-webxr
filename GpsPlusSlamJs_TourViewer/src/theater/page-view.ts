@@ -119,11 +119,15 @@ function undoButtons({ theater }: PageRootState): Act[] {
   });
 }
 
-/** Whose voices the person hears from `headS` on: ", while the King plays". */
-function along({ theater }: PageRootState, headS: number): string {
-  const { document, session } = theater;
+/** Statuses of a take of which nothing is seen or heard. */
+const NOT_THERE: readonly (TakeStatus | null)[] = ["missing", "voiceless"];
+
+/** Whom the person has beside them from `headS` on: ", while the King plays". */
+function along(s: PageRootState, headS: number): string {
+  const { document, session } = s.theater;
   const ids = keptTakes(document.scene)
     .filter((t) => t.actorId !== session.actorId && endOf(t) > headS)
+    .filter((t) => !NOT_THERE.includes(statusOf(s, t.takeId)))
     .map((take) => take.actorId);
   const names = [...new Set(ids)].map(
     (actorId) => `the ${nameOf(document.scene, actorId)}`,
@@ -410,9 +414,10 @@ function lookOf(state: FlowState): StripModel["look"] {
 
 /** The end of a take is counted down from here, seconds. */
 const ENDING_S = 5;
-/** A take begins at the first place the phone knows after the count. Longer
- *  than this without one is said. */
-const LOST_AFTER_S = 1;
+/** A take begins at the first place the phone knows after the count, and when
+ *  those who play along are heard, which may take a second. Longer than this
+ *  without one is said. */
+const LOST_AFTER_S = 2;
 
 interface TakingView {
   readonly count: { readonly big: string; readonly words: string } | null;
@@ -605,20 +610,22 @@ const DELETES: Readonly<
     {
       readonly label: string;
       readonly parts: readonly Part[];
-      readonly asks: (what: string) => string;
+      /** `what` goes, `n` of them. */
+      readonly asks: (what: string, n: number) => string;
     }
   >
 > = {
   bin: {
     label: "Empty the bin",
     parts: ["binned"],
-    asks: (what) => `This deletes ${what}, with voice and movement.`,
+    asks: (what) =>
+      `This deletes ${what}, with voice and movement. No file holds what you dropped, replaced or deleted.`,
   },
   lost: {
     label: "Delete what cannot be read",
     parts: ["unusable"],
-    asks: (what) =>
-      `This deletes ${what}, with whatever voice and movement is in there.`,
+    asks: (what, n) =>
+      `This deletes ${what}, with whatever voice and movement is in there. Opening the page again may bring ${n === 1 ? "it" : "them"} back.`,
   },
   scene: {
     label: "Delete the scene",
@@ -647,16 +654,25 @@ const zipButton = (s: PageRootState): StartButton =>
 function questionOf(s: PageRootState, asking: Deletes): QuestionView {
   const { parts, asks } = DELETES[asking];
   const { reason, said } = s.page;
-  // The file holds nothing of the bin.
-  const isSaved = partsInWords(
-    s,
-    parts.filter((part) => ZIPPED.includes(part)),
-  );
+  const counts = countsOf(s);
+  const n = parts.reduce((sum, part) => sum + counts[part], 0);
+  const hasFile =
+    partsInWords(
+      s,
+      parts.filter((part) => ZIPPED.includes(part)),
+    ) !== "";
+  const text = [
+    asks(partsInWords(s, parts), n),
+    hasFile && counts.binned > 0
+      ? "The file does not hold the takes that you dropped, replaced or deleted."
+      : "",
+    "This cannot be undone.",
+  ];
   return {
-    text: `${asks(partsInWords(s, parts))} This cannot be undone.`,
+    text: text.filter(Boolean).join(" "),
     answer: reason ?? said ?? "",
     isBad: reason !== null,
-    zip: isSaved === "" ? null : zipButton(s),
+    zip: hasFile ? zipButton(s) : null,
     yes: startButton(s, asking, ["Delete for good", "Deleting"]),
     no: startButton(s, null, ["Keep it", ""]),
   };
