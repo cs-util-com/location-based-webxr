@@ -13,12 +13,23 @@ import type { FigureSize } from "./head-body-map";
 import type { OpenMic } from "./mic-recorder";
 import type { OpenScene } from "./open-scene";
 import { recordTrack, type TrackRecorder } from "./pose-track";
-import { recordTake, type Reached, type TakeRecording } from "./take-recording";
+import {
+  prepareTake,
+  type Reached,
+  type ReadyTake,
+  type TakeRecording,
+} from "./take-recording";
 import { errorFields, type TheaterLog } from "./theater-log";
 import type { FlowEvent, TheaterState } from "./theater-session-slice";
 
 /** Time to walk to the mark. */
 const COUNT_S = 3;
+/** So far behind the second it is meant for a take may begin: two frames of a
+ *  phone that draws 15 a second. Later it counts again. */
+const LATE_S = 0.15;
+/** The page's clock is so far ahead of the sound's only when that one stands
+ *  still, as in a call. */
+const STILL_S = 0.5;
 /** How long a thumb rests to end a take. */
 const HOLD_MS = 600;
 export const LONGEST_TAKE_S = 180;
@@ -47,11 +58,14 @@ interface MakerOptions {
   readonly floored: (takeId: string) => void;
   /** Resolves when those who play along can be played. Never rejects. */
   readonly ready: () => Promise<void>;
-  /** Lets them play from the scene's second `headS`, and gives the seconds
-   *  until that is heard; 0 when nobody plays along. */
-  readonly cue: (headS: number) => number;
-  /** The second of the scene that is heard now; `null` when nobody plays. */
+  /** Lets them play from `leadS` before the scene's second `headS`, and gives
+   *  the seconds until `headS` is heard; `null` when nobody plays along. */
+  readonly runUp: (headS: number, leadS: number) => number | null;
+  /** The second of the scene that is heard now, below 0 before its start;
+   *  `null` when nobody plays. */
   readonly heardS: () => number | null;
+  /** Silences them, back at the second the take is meant for. */
+  readonly hush: () => void;
   /** The microphone is asked for ... */
   readonly begun: () => void;
   /** ... and has answered, or why there is no take. */
@@ -89,9 +103,6 @@ export interface TakeMaker {
   finished(): Promise<void>;
 }
 
-const sleep = (seconds: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-
 const nameOf = (e: unknown): string =>
   e instanceof Error ? e.name : "unknown";
 
@@ -109,13 +120,27 @@ export const diskWords = (e: unknown, otherwise: string): string =>
     ? "There is no room left on this phone. Free some space, then try again."
     : otherwise;
 
+/** A take that is counted down. */
+interface Count {
+  readonly take: ReadyTake;
+  /** When its second 0 is meant to be, on the page's clock. */
+  readonly endsMs: number;
+  /** Somebody plays along, and the sound's clock says when it begins. */
+  readonly isAlong: boolean;
+  /** The moment has passed and the phone was lost: it counts again once the
+   *  phone knows its place. */
+  readonly isMissed: boolean;
+}
+
 export function createTakeMaker(o: MakerOptions): TakeMaker {
   const { device, log, step } = o;
   /** Counts the ends: what began before one of them is called off. */
   let ends = 0;
   let isOpening = false;
+  /** While the files of the next take are made. */
+  let isPreparing = false;
   let mic: OpenMic | null = null;
-  let countEndsMs: number | null = null;
+  let count: Count | null = null;
   /** Runs from the end of the count on. */
   let track: TrackRecorder | null = null;
   let live: TakeRecording | null = null;
@@ -134,11 +159,30 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   /** Ends the count; gives whether there was one. The track of a take that
    *  runs is not its own. */
   function endCount(event: FlowEvent): boolean {
-    if (countEndsMs === null) return false;
+    if (count === null) return false;
     ends += 1;
-    countEndsMs = track = null;
+    letGo(count.take);
+    count = track = null;
     step(event);
     closeMic();
+    return true;
+  }
+
+  /** Nobody acts it. */
+  const letGo = (take: ReadyTake): void =>
+    void take
+      .cancel()
+      .catch((e: unknown) => log.add("error", errorFields("cancel a take", e)));
+
+  /** Calls off a take before its count; gives whether one was asked for. */
+  function callOff(reason?: string): boolean {
+    // A microphone that opens later is not wanted any more.
+    ends += 1;
+    if (!isOpening) return false;
+    isOpening = false;
+    if (isPreparing) closeMic();
+    isPreparing = false;
+    if (reason !== undefined) o.ended(reason);
     return true;
   }
 
@@ -170,6 +214,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     const reason = isMic
       ? "The microphone was taken away."
       : "The recorder stopped.";
+    if (isPreparing) return void callOff(reason);
     if (live !== null) endTake(isMic ? "mic closed" : "interrupt");
     // Nothing runs: it was the microphone of the last take.
     else if (!endCount({ type: "mic closed", lengthS: 0 })) return;
@@ -205,55 +250,80 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     log.add("microphone", { ...processing, outputDevice, sampleRate });
   }
 
+  /** The files of a take that starts at `headS`. */
+  function prepare(headS: number): Promise<ReadyTake> {
+    const { actorId, againId } = o.session();
+    return prepareTake({
+      scene: o.scene(),
+      stream: mic!.stream,
+      context: o.context(),
+      start: { actorId: actorId!, startS: Math.max(0, headS), againId },
+      onLost: (reason) => lost(reason === "microphone ended"),
+    });
+  }
+
+  /** Counts from three, while the others play up to the take's start. */
+  function startCount(take: ReadyTake): void {
+    const waitS = o.runUp(o.session().headS, COUNT_S);
+    const endsMs = performance.now() + (waitS ?? COUNT_S) * 1000;
+    count = { take, endsMs, isAlong: waitS !== null, isMissed: false };
+  }
+
+  /** Looks at the count in a frame with the phone at `pose`. The take begins
+   *  at the second it is meant for, or it is counted again: its voice is
+   *  never stored beside that second. */
+  function countOn(timeMs: number, pose: Pose | null): void {
+    if (count === null) return;
+    const { take, endsMs, isAlong, isMissed } = count;
+    const overS = (performance.now() - endsMs) / 1000;
+    if (isMissed) {
+      if (pose !== null) startCount(take);
+      return;
+    }
+    if (!isAlong) {
+      if (overS >= 0 && pose !== null) begin(take, timeMs, pose);
+      return;
+    }
+    const heardS = o.heardS();
+    const offsetS = heardS === null ? null : heardS - o.session().headS;
+    if (overS > STILL_S || (offsetS ?? 0) > LATE_S) {
+      log.add("counted again", { isLost: pose === null, offsetS });
+      o.hush();
+      if (pose === null) count = { ...count, isMissed: true };
+      else startCount(take);
+    } else if (offsetS !== null && offsetS >= 0 && pose !== null) {
+      begin(take, timeMs, pose);
+    }
+  }
+
   /** The count is over and the phone is at `pose`. */
-  async function begin(timeMs: number, pose: Pose): Promise<void> {
-    const before = ends;
-    const { actorId, againId, headS } = o.session();
+  function begin(ready: ReadyTake, timeMs: number, pose: Pose): void {
+    const { actorId, headS } = o.session();
     const { sizeM } = o.sizeOf(actorId!);
-    track = recordTrack(timeMs, pose);
     const isSmall = isCarried(sizeM);
     const surfaceY = isSmall ? o.surfaceY() : 0;
-    const fail = (e: unknown): void => {
-      log.add("error", errorFields("begin a take", e));
-      if (before !== ends) return;
-      endCount({ type: "back" });
-      o.cutOff(diskWords(e, "The recording did not start. Try again."));
-    };
+    track = recordTrack(timeMs, pose);
     try {
-      const take = await recordTake({
-        scene: o.scene(),
-        stream: mic!.stream,
-        context: o.context(),
+      const take = ready.begin({
         track,
-        start: {
-          actorId: actorId!,
-          startS: headS,
-          againId,
-          stand: {
-            surfaceY: surfaceY ?? 0,
-            startPoint: startPoint(pose, sizeM),
-          },
+        stand: {
+          surfaceY: surfaceY ?? 0,
+          startPoint: startPoint(pose, sizeM),
         },
-        async cue() {
-          const waitS = before === ends ? o.cue(headS) : 0;
-          if (waitS > 0) await sleep(waitS);
-        },
-        onLost: (reason) => lost(reason === "microphone ended"),
       });
-      const isWanted = before === ends;
-      if (isWanted) logStart(take.takeId, headS);
-      if (isWanted && step({ type: "countdown end", takeId: take.takeId })) {
-        countEndsMs = null;
-        live = take;
-        liveSinceMs = performance.now();
-        timer = setInterval(tick, TICK_MS);
-        tellSurface(take.takeId, isSmall, surfaceY !== null);
-        return;
+      logStart(take.takeId, headS);
+      if (!step({ type: "countdown end", takeId: take.takeId })) {
+        throw new Error("the take was refused");
       }
-      await take.cancel();
-      if (isWanted) fail(new Error("the take was refused"));
+      count = null;
+      live = take;
+      liveSinceMs = performance.now();
+      timer = setInterval(tick, TICK_MS);
+      tellSurface(take.takeId, isSmall, surfaceY !== null);
     } catch (e) {
-      fail(e);
+      log.add("error", errorFields("begin a take", e));
+      endCount({ type: "back" });
+      o.cutOff("The recording did not start. Try again.");
     }
   }
 
@@ -273,8 +343,10 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     });
   }
 
+  /** The sound of the others takes a moment to come out: until then it
+   *  says three. */
   const leftS = (): number | null =>
-    countEndsMs === null ? null : (countEndsMs - performance.now()) / 1000;
+    count && Math.min(COUNT_S, (count.endsMs - performance.now()) / 1000);
 
   return {
     async record(headS) {
@@ -295,22 +367,29 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
         }
         void logMic(opened);
         step({ type: "mic opened" });
-        isOpening = false;
-        o.ended();
-        if (!step({ type: "record", headS })) return closeMic();
-        countEndsMs = performance.now() + COUNT_S * 1000;
       } catch (e) {
         log.add("permission", { name: "microphone", answer: nameOf(e) });
+        if (before === ends) callOff(micWords(e));
+        return;
+      }
+      isPreparing = true;
+      try {
+        const take = await prepare(headS);
+        if (before !== ends) return letGo(take);
+        isOpening = isPreparing = false;
+        o.ended();
+        if (step({ type: "record", headS })) return startCount(take);
+        letGo(take);
+        closeMic();
+      } catch (e) {
+        log.add("error", errorFields("prepare a take", e));
         if (before !== ends) return;
-        isOpening = false;
-        o.ended(micWords(e));
+        callOff(diskWords(e, "The recording did not start. Try again."));
       }
     },
     frame({ timeMs, pose }) {
       track?.add(timeMs, pose);
-      const left = leftS();
-      const isDue = left !== null && left <= 0;
-      if (track === null && pose !== null && isDue) void begin(timeMs, pose);
+      countOn(timeMs, pose);
       tick();
     },
     cancel: () => void endCount({ type: "back" }),
@@ -322,19 +401,16 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     interrupt(reason) {
       if (live !== null) endTake("interrupt");
       else if (!endCount({ type: "interrupt", lengthS: 0 })) {
-        // A microphone that opens later is not wanted any more.
-        ends += 1;
-        if (isOpening) o.ended(reason);
-        isOpening = false;
+        callOff(reason);
         return;
       }
       o.cutOff(reason);
     },
     arEnded() {
       if (live !== null) return endTake("ar ended");
-      ends += 1;
-      isOpening = false;
-      countEndsMs = track = null;
+      callOff();
+      if (count !== null) letGo(count.take);
+      count = track = null;
       step({ type: "ar ended", lengthS: 0 });
       closeMic();
     },

@@ -34,6 +34,8 @@ import { errorFields, trackFacts, type TheaterLog } from "./theater-log";
  *  `end` neither throw nor wait. */
 interface LiveTake {
   readonly takeId: string;
+  /** The recorder starts now, and the figure stands there. */
+  acted(now: Pick<TakeStart, "stand" | "clocks">): void;
   /** One slice of the recorder and the track so far. */
   add(voice: Blob, track: PoseTrack): void;
   /** Ends it, once the recorder has given its last slice, and gives its
@@ -215,6 +217,10 @@ function liveTake(
 
   return {
     takeId,
+    acted(now) {
+      writer.restart(now);
+      write();
+    },
     add(voice, track) {
       if (isCancelled) return;
       writer.add(voice, track);

@@ -52,6 +52,7 @@ const ENTRIES = {
     offsetS: "number",
     outputLatencyS: "number",
   },
+  "counted again": { isLost: "flag", offsetS: "number" },
   surface: { takeId: "text", isFound: "flag" },
   "take stopped": {
     takeId: "text",

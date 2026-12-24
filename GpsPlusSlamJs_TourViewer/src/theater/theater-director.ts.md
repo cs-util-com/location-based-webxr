@@ -23,7 +23,7 @@ The theater page without its looks: every step of the flow and what follows from
 - The flow is decided in `theater-session-slice.ts` alone. An event that leads nowhere is written into the log and changes nothing.
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
 - **Sound runs in AR only.** The tap that starts AR wakes it, and it stops again when AR ends or does not start.
-- **A second take is recorded while the first ones play**, from the play head on. Calling off the count, or anything that ends the take, stops them.
+- **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.
 - The surface below a small figure is looked for during the count only.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
 - Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.

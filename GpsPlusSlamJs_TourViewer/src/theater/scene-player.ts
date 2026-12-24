@@ -1,6 +1,6 @@
 /**
- * What is seen and heard of the scene in AR: the figures of its takes where
- * the play head is, their voices, and the person's own figure during the
+ * What is seen and heard of the scene in AR: its figures where the play head
+ * is, from their first take to the end of the scene, their voices, and the person's own figure during the
  * count.
  *
  * Sidecar: `scene-player.ts.md`.
@@ -9,6 +9,7 @@
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Vector3, type Object3D } from "three";
 import { keptTakes, type NewTake } from "../theater-document";
+import { createActorPath, type ActorPath } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
 import { characterOf, isOffered } from "./characters";
 import { placeFigure, startPoint } from "./figure-place";
@@ -42,8 +43,11 @@ export interface ScenePlayer {
   leave(): void;
   /** Holds the takes the scene has now. */
   sync(): void;
-  /** The second of the scene that is heard and seen. */
+  /** The second of the scene that is seen. */
   headS(): number;
+  /** The one that is heard, below 0 while a scene is about to begin; `null`
+   *  while nothing plays. */
+  heardS(): number | null;
   isPlaying(): boolean;
   pause(): void;
   /** Stops, and stands at `s`. */
@@ -54,10 +58,11 @@ export interface ScenePlayer {
   /** Wakes the sound, and resolves when every take of the scene is read.
    *  Never rejects. */
   ready(): Promise<void>;
-  /** Plays those who play along with a take that is about to begin, from
-   *  `headS` on and until something else is asked. Gives the seconds until
-   *  they are heard there; 0 when there is nobody. */
-  cue(headS: number): number;
+  /** Plays those who play along with a take that is about to begin at `headS`,
+   *  from `leadS` before it and until something else is asked; before second 0
+   *  they stand still and are silent. Gives the seconds until they are heard
+   *  at `headS`; `null` when there is nobody. */
+  runUp(headS: number, leadS: number): number | null;
   /** Every frame. `surfaceY`: how high the person's own figure stands. */
   frame(frame: StageFrame, surfaceY: number): void;
 }
@@ -127,31 +132,57 @@ export function createScenePlayer({
     if (mine !== asked) return;
     const { draft } = state().theater.document;
     const endS = draft === null ? sceneLengthS(takes) : endOf(draft);
-    const headS = sound.timeS();
-    const fromS = headS < endS - AT_END_S ? headS : (draft?.startS ?? 0);
-    if (fromS !== headS) show.jump();
+    const nowS = headS();
+    const fromS = nowS < endS - AT_END_S ? nowS : (draft?.startS ?? 0);
+    if (fromS !== nowS) show.jump();
     sound.play(partsOf(takes), fromS, endS, ears);
   }
 
-  function cue(headS: number): number {
+  function runUp(headS: number, leadS: number): number | null {
     wake();
     const parts = partsOf(playedTakes(state()));
-    seek(headS);
-    if (parts.length === 0) return 0;
-    return Math.min(LONGEST_DELAY_S, sound.play(parts, headS, Infinity, ears));
+    if (parts.length === 0) return null;
+    asked += 1;
+    show.jump();
+    const waitS = sound.play(parts, headS - leadS, Infinity, ears);
+    return leadS + Math.min(LONGEST_DELAY_S, waitS);
   }
 
-  /** The figure of `take` at the play head; `null` while it is not on. */
-  function shownIn(take: NewTake, isDraft: boolean): ShownFigure | null {
-    const { takeId, actorId, startS, lengthS } = take;
-    const t = sound.timeS() - startS;
-    if (!isDraft && (t < 0 || t > lengthS)) return null;
-    const media = shelf.get(takeId);
-    const placed = media?.placedAt(Math.min(lengthS, Math.max(0, t)));
-    if (!media || !placed) return null;
-    const mouth = sound.isPlaying() ? media.mouthAt(t) : "idle";
-    const libraryId = libraryOf(actorId);
-    return { actorId, libraryId, placed, mouth, isYou: false };
+  const headS = (): number => Math.max(0, sound.timeS());
+
+  let paths: ReadonlyMap<string, ActorPath> = new Map();
+  /** What `paths` were made of. */
+  let madeOf: readonly unknown[] = [];
+
+  /** The way of each actor who is on now. Made anew only when a take came,
+   *  went or was read: finding out takes longer than a frame has. */
+  function pathsNow(): typeof paths {
+    const { scene, draft } = state().theater.document;
+    const takes = playedTakes(state()).flatMap((take) => {
+      const media = shelf.get(take.takeId);
+      return media === null
+        ? []
+        : [{ ...take, take, media, isDraft: take === draft }];
+    });
+    const parts = takes.flatMap(({ take, media, isDraft }) => [
+      take,
+      media,
+      isDraft,
+    ]);
+    const isSame =
+      parts.length === madeOf.length && parts.every((v, i) => v === madeOf[i]);
+    if (isSame) return paths;
+    madeOf = parts;
+    paths = new Map(
+      scene.actors.map(({ actorId, libraryId }) => [
+        actorId,
+        createActorPath(
+          takes.filter((take) => take.actorId === actorId),
+          characterOf(libraryId).size.headM,
+        ),
+      ]),
+    );
+    return paths;
   }
 
   /** The person's own figure, where it would stand if the take began now. */
@@ -164,20 +195,24 @@ export function createScenePlayer({
   }
 
   function figures(pose: Pose | null, surfaceY: number): ShownFigure[] {
-    const { document, session } = state().theater;
-    // Where one take of an actor ends and the next one begins both are on:
-    // the later one counts.
-    const shown = new Map<string, ShownFigure>();
-    for (const take of playedTakes(state())) {
-      const figure = shownIn(take, take === document.draft);
-      if (figure !== null) shown.set(take.actorId, figure);
+    const { session } = state().theater;
+    const shown: ShownFigure[] = [];
+    for (const [actorId, path] of pathsNow()) {
+      const now = path.at(headS());
+      if (now === null) continue;
+      shown.push({
+        actorId,
+        libraryId: libraryOf(actorId),
+        placed: now.placed,
+        mouth: sound.isPlaying() ? now.mouth : "idle",
+        isYou: false,
+      });
     }
     // Nobody of these is the actor of the take that is counted down.
     if (session.state === "countdown" && pose !== null) {
-      const actorId = session.actorId!;
-      shown.set(actorId, yours(actorId, pose, surfaceY));
+      shown.push(yours(session.actorId!, pose, surfaceY));
     }
-    return [...shown.values()];
+    return shown;
   }
 
   return {
@@ -202,7 +237,8 @@ export function createScenePlayer({
         })),
       );
     },
-    headS: () => sound.timeS(),
+    headS,
+    heardS: () => (sound.isPlaying() ? sound.timeS() : null),
     isPlaying: () => sound.isPlaying(),
     pause,
     seek,
@@ -213,7 +249,7 @@ export function createScenePlayer({
       const takes = keptTakes(scene);
       await Promise.all(takes.map((take) => shelf.statusOf(take.takeId)));
     },
-    cue,
+    runUp,
     frame({ dt, pose }, surfaceY) {
       ears = pose ?? ears;
       sound.hasEnded();

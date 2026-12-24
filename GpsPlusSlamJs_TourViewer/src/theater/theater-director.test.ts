@@ -94,7 +94,9 @@ async function act(
   director.act("record");
   await until("countdown");
   phone.run(3);
-  await until("recording");
+  // Those who play along are heard a moment later.
+  if (state() === "countdown") phone.run(0.1);
+  expect(state()).toBe("recording");
   phone.page.failOf = failOf;
   for (let i = 0; i < seconds; i++) {
     phone.run(1);
@@ -360,15 +362,18 @@ describe("a second character", () => {
     director.act("record");
     await until("countdown");
     phone.run(1);
-    // The king stands at his start, silent, and the jester at the phone.
-    expect(phone.context.started).toHaveLength(0);
+    // The king stands at his start, still silent, and the jester at the
+    // phone: the scene begins with the take, and nothing is before it.
+    const [voice] = phone.context.started;
+    expect(voice).toMatchObject({ offset: 0 });
+    expect(voice!.when - phone.context.currentTime).toBeCloseTo(2.05, 6);
+    expect(director.headS()).toBe(0);
     expect(king().object.visible).toBe(true);
     expect(feetOf(king())[0]).toBeCloseTo((await mappedFeet("king", 0))[0]!);
     expect(feetOf(jester())[0]).toBeCloseTo(phone.x);
-    phone.run(2);
+    phone.run(2.1);
     await until("recording");
     expect(phone.context.started).toHaveLength(1);
-    expect(phone.context.started[0]).toMatchObject({ offset: 0 });
     for (let second = 0; second < 3; second++) {
       phone.run(1);
       phone.speak(second);
@@ -406,11 +411,11 @@ describe("a second character", () => {
     phone.context.outputLatency = 0.3;
     director.act("record");
     await until("countdown");
-    phone.run(3);
-    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
-    // 0.35 s until he is heard, and the recorder comes 0.1 s after that.
-    phone.wait(0.45);
-    await until("recording");
+    // 0.35 s until he is heard, and the recorder comes 0.05 s after that.
+    phone.run(3.3);
+    expect(state()).toBe("countdown");
+    phone.run(0.1);
+    expect(state()).toBe("recording");
     const { pages } = JSON.parse(director.logText()) as {
       pages: { entries: Record<string, unknown>[] }[];
     };
@@ -419,7 +424,7 @@ describe("a second character", () => {
       .entries.filter(({ kind }) => kind === "recorder started")
       .at(-1);
     expect(entry).toMatchObject({ outputLatencyS: 0.3 });
-    expect(entry!["offsetS"]).toBeCloseTo(0.1, 6);
+    expect(entry!["offsetS"]).toBeCloseTo(0.05, 6);
     expect(s().theater.session.headS).toBe(0);
   });
 
@@ -438,10 +443,14 @@ describe("a second character", () => {
       if (!isBefore) await phone.context.suspend();
       const inCount = phone.context.state;
       expect(inCount).toBe(isBefore ? "running" : "suspended");
-      phone.run(3);
+      phone.run(3.1);
+      // Where the sound's clock stood still the count begins anew with it.
+      expect(state()).toBe(isBefore ? "recording" : "countdown");
+      if (!isBefore) phone.run(3.6);
       await until("recording");
       expect(phone.context.state).toBe("running");
-      expect(phone.context.started).toHaveLength(1);
+      expect(phone.context.started).toHaveLength(isBefore ? 1 : 2);
+      expect(phone.context.started.at(-1)!.stoppedAt).toBe(null);
     },
   );
 
@@ -450,16 +459,25 @@ describe("a second character", () => {
     director.seek(2);
     director.act("record");
     await until("countdown");
-    phone.run(3);
+    // One second of silence, then the king plays the two before the take.
+    expect(phone.context.started[0]).toMatchObject({ offset: 0 });
+    phone.run(2);
+    expect(director.headS()).toBeCloseTo(0.95, 6);
+    expect(feetOf(king())[0]).toBeCloseTo((await mappedFeet("king", 0.95))[0]!);
+    phone.run(1.1);
     await until("recording");
-    expect(phone.context.started[0]).toMatchObject({ offset: 2 });
+    expect(kingS()).toBeCloseTo(2.05, 6);
     expect(s().theater.session.headS).toBe(2);
     phone.run(1);
     phone.speak(1);
-    // Past his end the king leaves the stage and the jester goes on.
+    // Past his end the king stands where he stopped, his mouth shut, and the
+    // jester goes on.
     phone.run(2);
     phone.speak(2);
-    expect(king().object.visible).toBe(false);
+    expect(king().object.visible).toBe(true);
+    expect(king().update.mock.lastCall![2]).toBe("idle");
+    const [endX] = await mappedFeet("king", 4);
+    expect(Math.abs(feetOf(king())[0] - endX!)).toBeLessThan(0.05);
     expect(state()).toBe("recording");
     expect(director.headS()).toBeCloseTo(5, 0);
   });
@@ -473,15 +491,17 @@ describe("a second character", () => {
       // Why this test matters: a scene that plays on by itself would be in the
       // next take's microphone.
       await kingThenJester();
-      // The sound takes long to come out: time enough for a tap.
-      phone.context.outputLatency = 0.3;
+      director.seek(2.5);
       director.act("record");
       await until("countdown");
-      phone.run(3);
-      await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+      phone.run(2);
+      expect(director.isPlaying()).toBe(true);
+      expect(director.headS()).toBeCloseTo(1.45, 6);
       ends();
       expect(state()).toBe("ready");
       expect(director.isPlaying()).toBe(false);
+      // The next count begins where this one did, not where it was left.
+      expect(director.headS()).toBe(2.5);
       expect(phone.context.started[0]!.stoppedAt).not.toBe(null);
       await settled();
       expect(kept()).toHaveLength(1);

@@ -86,7 +86,7 @@ export function theaterPhone(page: TheaterPage) {
     /** Lets time pass without a frame. */
     wait(seconds: number): void {
       nowMs += seconds * 1000;
-      context.currentTime += seconds;
+      if (context.state === "running") context.currentTime += seconds;
     },
     /** Frames of AR for `seconds`; the recorder gives a slice each second. */
     run(seconds: number, { lost = false } = {}): void {

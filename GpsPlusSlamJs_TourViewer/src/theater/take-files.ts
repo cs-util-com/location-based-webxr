@@ -228,6 +228,8 @@ const jsonFile = (name: string, value: object): TakeFile => ({
 /** The files of one take on their way to the disk. */
 export interface TakeWriter {
   readonly start: TakeStart;
+  /** The start as it really was. Written before any slice that comes later. */
+  restart(now: Pick<TakeStart, "stand" | "clocks">): void;
   readonly hasEnded: boolean;
   readonly voiceChunks: number;
   /** A slice of the voice and the track so far. A slice without a sound in
@@ -251,15 +253,16 @@ export interface TakeWriter {
 }
 
 /**
- * Writes `start` at the first `flush` and then the slices as they come.
- * `write` writes one whole file. `stored` is a take that was cut off: its
+ * Writes the start `first` at the first `flush` and then the slices as they
+ * come. `write` writes one whole file. `stored` is a take that was cut off: its
  * files are there, only its end is missing.
  */
 export function createTakeWriter(
   write: (name: string, data: Blob) => Promise<void>,
-  start: TakeStart,
+  first: TakeStart,
   stored: TakeEnd | null = null,
 ): TakeWriter {
+  let start = first;
   const files: TakeFile[] = [];
   let written = 0;
   let voiceChunks = stored?.voiceChunks ?? 0;
@@ -309,7 +312,13 @@ export function createTakeWriter(
   );
 
   return {
-    start,
+    get start() {
+      return start;
+    },
+    restart(now) {
+      start = { ...start, ...now };
+      files.push(jsonFile(START_FILE, start));
+    },
     get hasEnded() {
       return lengthS !== null;
     },

@@ -48,8 +48,9 @@ const said = {
 const surfaceY = vi.fn<() => number | null>();
 const floored = vi.fn();
 const ready = vi.fn();
-const cue = vi.fn<(headS: number) => number>();
+const runUp = vi.fn<(headS: number, leadS: number) => number | null>();
 const heardS = vi.fn<() => number | null>();
+const hush = vi.fn();
 let context: FakeAudioContext;
 let sizeM: number;
 let mutes: Pick<MicHealth, "timesMuted" | "mutedAtEnd">;
@@ -93,8 +94,9 @@ beforeEach(async () => {
   outputDevice.mockResolvedValue("phone");
   surfaceY.mockReturnValue(0.45);
   ready.mockResolvedValue(undefined);
-  cue.mockReturnValue(0);
+  runUp.mockReturnValue(null);
   heardS.mockReturnValue(null);
+  hush.mockReturnValue(undefined);
   sizeM = 1.7;
   context = new FakeAudioContext();
   maker = createTakeMaker({
@@ -109,8 +111,9 @@ beforeEach(async () => {
     surfaceY,
     floored,
     ready,
-    cue,
+    runUp,
     heardS,
+    hush,
     ...said,
   });
   step({ type: "enter ar" });
@@ -123,13 +126,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** One frame, `ms` after the last one. */
+function frame(ms: number, known = true): void {
+  nowMs += ms;
+  const pose = known ? at(nowMs / 1000) : null;
+  maker.frame({ timeMs: nowMs, dt: ms / 1000, pose });
+}
 /** A frame every 100 ms for `seconds`, the phone sliding along x. */
 function run(seconds: number, known = true): void {
-  for (let i = 0; i < Math.round(seconds * 10); i++) {
-    nowMs += 100;
-    const pose = known ? at(nowMs / 1000) : null;
-    maker.frame({ timeMs: nowMs, dt: 0.1, pose });
-  }
+  for (let i = 0; i < Math.round(seconds * 10); i++) frame(100, known);
+}
+/** Others play along: heard `delayS` after they were asked to. */
+function playAlong(delayS: number): void {
+  runUp.mockImplementation((headS, leadS) => {
+    const sinceMs = nowMs;
+    heardS.mockImplementation(
+      () => headS - leadS + Math.max(0, (nowMs - sinceMs) / 1000 - delayS),
+    );
+    return leadS + delayS;
+  });
+  hush.mockImplementation(() => void heardS.mockReturnValue(null));
 }
 const until = (wanted: string) =>
   vi.waitFor(() => expect(state()).toBe(wanted));
@@ -150,8 +166,6 @@ describe("before a take", () => {
     run(2.9);
     expect(maker.leftS()).toBeCloseTo(0.1);
     expect(state()).toBe("countdown");
-    // Nothing is on the disk before somebody is recorded.
-    expect(page.steps.some((s) => s.includes("take-start"))).toBe(false);
     run(0.1);
     await until("recording");
     expect(theater().session.headS).toBe(2);
@@ -227,56 +241,104 @@ describe("before a take", () => {
     expect(state()).toBe("countdown");
   });
 
-  it("gives the others their cue, and begins when they are heard", async () => {
-    // Why this test matters: a take whose second 0 is not the second the
-    // person heard is out of step with the others for good.
-    cue.mockReturnValue(0.2);
-    await maker.record(4);
-    run(2.9);
-    expect(cue).not.toHaveBeenCalled();
-    const waits = vi.spyOn(globalThis, "setTimeout");
-    run(0.1);
-    await vi.waitFor(() => expect(cue).toHaveBeenCalledExactlyOnceWith(4));
+  it("has the files ready before it counts", async () => {
+    // Why this test matters: a disk that takes its time after the count would
+    // begin the take behind the others, who play already.
+    page.holdOf = /start/;
+    const asked = maker.record(4);
+    await vi.waitFor(() => expect(page.steps.at(-1)).toMatch(/start/));
+    run(5);
+    expect(state()).toBe("ready");
+    expect(runUp).not.toHaveBeenCalled();
+    page.release();
+    await asked;
     expect(state()).toBe("countdown");
-    await until("recording");
-    // It waits as long as the others take to be heard.
-    expect(waits.mock.calls.map(([, ms]) => ms)).toContain(200);
-    waits.mockRestore();
-    expect(cue).toHaveBeenCalledOnce();
+    expect(maker.leftS()).toBe(3);
   });
 
-  it.each([
-    ["late", 4.25, 0.25],
-    ["in time", 4, 0],
-    ["beside nobody", null, null],
-  ])("logs how far off the recorder begins: %s", async (_, heard, offsetS) => {
-    // Why this test matters: a voice that answers late may be a person who
-    // took their time or a recorder that did. Only this number tells which.
+  it("lets the others play ahead, and begins at the second that is heard", async () => {
+    // Why this test matters: a take whose second 0 is not the second the
+    // person heard is out of step with the others for good.
+    playAlong(0.25);
     context.outputLatency = 0.18;
-    heardS.mockReturnValue(heard);
     await maker.record(4);
-    run(3);
-    await until("recording");
+    expect(runUp).toHaveBeenCalledExactlyOnceWith(4, 3);
+    // It counts from three, although the sound takes a moment to come out.
+    expect(maker.leftS()).toBe(3);
+    run(3.2);
+    expect(state()).toBe("countdown");
+    run(0.1);
+    expect(state()).toBe("recording");
     const { takeId } = theater().session;
     const [entry, ...more] = logged(page, "recorder started");
     expect(more).toEqual([]);
-    expect(entry).toMatchObject({ takeId, offsetS, outputLatencyS: 0.18 });
+    expect(entry).toMatchObject({ takeId, outputLatencyS: 0.18 });
+    expect(entry!["offsetS"]).toBeCloseTo(0.05, 6);
     // What the take says of itself is the second it was meant for.
     maker.interrupt("The page was left.");
     expect(draft()!.startS).toBe(4);
+    expect(runUp).toHaveBeenCalledOnce();
   });
 
-  it("records nothing when it is called off after the cue", async () => {
-    cue.mockReturnValue(0.1);
-    await maker.record(0);
+  it("logs no distance beside nobody", async () => {
+    await begin();
+    expect(logged(page, "recorder started")).toMatchObject([{ offsetS: null }]);
+  });
+
+  it.each([
+    ["a frame that comes too late", () => frame(400), 0.35],
+    ["a sound that stopped", () => run(0.6), null],
+  ])("counts again after %s", async (_, happens, offsetS) => {
+    // Why this test matters: the take says which second it began at. A voice
+    // that began at another one answers too early for good.
+    playAlong(0.05);
+    await maker.record(4);
     run(3);
-    await vi.waitFor(() => expect(cue).toHaveBeenCalled());
-    maker.cancel();
-    await vi.waitFor(() =>
-      expect(logged(page, "take cancelled")).toHaveLength(1),
-    );
-    expect(state()).toBe("ready");
-    expect(draft()).toBe(null);
+    if (offsetS === null) heardS.mockReturnValue(3.9);
+    happens();
+    expect(state()).toBe("countdown");
+    expect(FakeRecorder.last?.state).not.toBe("recording");
+    expect(maker.leftS()).toBe(3);
+    expect(hush).toHaveBeenCalledOnce();
+    expect(runUp.mock.calls).toEqual([
+      [4, 3],
+      [4, 3],
+    ]);
+    expect(logged(page, "counted again")).toMatchObject([{ isLost: false }]);
+    run(3.1);
+    expect(state()).toBe("recording");
+    const [entry] = logged(page, "recorder started");
+    expect(entry!["offsetS"]).toBeCloseTo(0.05, 6);
+    // The files of the first count serve the second one.
+    expect(logged(page, "take started")).toHaveLength(1);
+  });
+
+  it("stops and counts again when the phone is lost as it should begin", async () => {
+    // Why this test matters: a take without a first pose has no place, and
+    // the others do not wait for one.
+    playAlong(0.05);
+    await maker.record(4);
+    run(3);
+    run(2, false);
+    expect(state()).toBe("countdown");
+    expect(hush).toHaveBeenCalledOnce();
+    expect(runUp).toHaveBeenCalledOnce();
+    expect(maker.leftS()).toBeLessThan(-1.5);
+    expect(logged(page, "counted again")).toMatchObject([{ isLost: true }]);
+    run(0.1);
+    expect(runUp).toHaveBeenCalledTimes(2);
+    expect(maker.leftS()).toBe(3);
+    run(3.1);
+    expect(state()).toBe("recording");
+  });
+
+  it("counts on while the phone is lost and found before the end", async () => {
+    playAlong(0.05);
+    await maker.record(4);
+    run(1, false);
+    run(2.1);
+    expect(state()).toBe("recording");
+    expect(runUp).toHaveBeenCalledOnce();
   });
 
   it("waits with the take for a phone that does not know its place", async () => {
@@ -343,19 +405,50 @@ describe("before a take", () => {
   it.each([
     ["an interrupt", () => maker.interrupt("The page was left.")],
     ["a tap", () => maker.cancel()],
+    [
+      "a microphone that ends",
+      () => mic.track.dispatchEvent(new Event("ended")),
+    ],
+  ])("leaves no take behind at %s while it counts", async (_, stop) => {
+    await maker.record(0);
+    run(1);
+    stop();
+    await vi.waitFor(() =>
+      expect(logged(page, "take cancelled")).toHaveLength(1),
+    );
+    await vi.waitFor(() => expect(page.steps.at(-1)).toMatch(/^remove/));
+    expect(state()).toBe("ready");
+    expect(draft()).toBe(null);
+  });
+
+  it.each([
+    [
+      "an interrupt",
+      () => maker.interrupt("The page was left."),
+      "The page was left.",
+    ],
+    [
+      "a microphone that ends",
+      () => mic.track.dispatchEvent(new Event("ended")),
+      "The microphone was taken away.",
+    ],
+    ["the end of AR", () => maker.arEnded(), null],
   ])(
     "leaves no take behind at %s while the files are made",
-    async (_, stop) => {
+    async (_, stop, reason) => {
       page.holdOf = /start/;
-      await maker.record(0);
-      run(3);
+      const asked = maker.record(0);
       await vi.waitFor(() => expect(page.steps.at(-1)).toMatch(/start/));
       stop();
+      expect(mic.close).toHaveBeenCalledOnce();
+      expect(theater().session.micOpen).toBe(false);
+      expect(said.ended.mock.calls).toEqual(reason === null ? [] : [[reason]]);
       page.release();
+      await asked;
       await vi.waitFor(() =>
         expect(logged(page, "take cancelled")).toHaveLength(1),
       );
-      expect(state()).toBe("ready");
+      expect(state()).not.toBe("countdown");
       expect(draft()).toBe(null);
     },
   );
@@ -363,9 +456,9 @@ describe("before a take", () => {
   it("says why no take begins when the disk is full", async () => {
     page.failOf = /start/;
     await maker.record(0);
-    run(3);
-    await until("ready");
-    expect(said.cutOff).toHaveBeenCalledWith(expect.stringMatching(/room/));
+    // Known before the person has walked to the mark.
+    expect(state()).toBe("ready");
+    expect(said.ended).toHaveBeenCalledWith(expect.stringMatching(/room/));
     expect(mic.close).toHaveBeenCalled();
     page.failOf = null;
     await begin();

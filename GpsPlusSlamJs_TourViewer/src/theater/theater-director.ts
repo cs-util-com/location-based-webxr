@@ -76,7 +76,7 @@ export interface TheaterDirector {
 
 const OPEN: readonly FlowState[] = ["choosing", "takes"];
 /** The scene plays on: the first three change only what the strip shows, and
- *  a take begins while the others play. */
+ *  a take begins while the others play already. */
 const PLAYS_ON: readonly FlowEvent["type"][] = [
   "open",
   "back",
@@ -163,13 +163,16 @@ export function createTheaterDirector(
     const { scene } = theater().document;
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
-    // A count that is called off has given the others their cue.
+    if (!PLAYS_ON.includes(event.type)) player?.pause();
+    // The others played up to a take that does not come.
     const isCount = before.session.state === "countdown";
-    const isOn = PLAYS_ON.includes(event.type);
-    if (!isOn || (isCount && event.type === "back")) player?.pause();
+    if (isCount && event.type !== "countdown end") hush();
     const hasOffered = mayOffer(event, to) && keeper.offerNext();
     if (player !== null) show(player, event, to, hasOffered);
   }
+
+  /** Stops where the next take begins. */
+  const hush = (): void => player?.seek(theater().session.headS);
 
   function show(
     on: ScenePlayer,
@@ -203,8 +206,9 @@ export function createTheaterDirector(
     surfaceY: () => surfaceY,
     floored: (takeId) => dispatch(pageActions.floored(takeId)),
     ready: async () => player?.ready(),
-    cue: (fromS) => player?.cue(fromS) ?? 0,
-    heardS: () => (player?.isPlaying() ? player.headS() : null),
+    runUp: (toS, leadS) => player?.runUp(toS, leadS) ?? null,
+    heardS: () => player?.heardS() ?? null,
+    hush,
     begun: () => dispatch(begun("microphone")),
     ended: (reason) => dispatch(ended(reason === undefined ? {} : { reason })),
     cutOff: (reason) => dispatch(cutOff(reason)),

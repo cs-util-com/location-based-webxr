@@ -15,6 +15,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
   - `unreadable` - the disk did not give it this time. It may be a good take.
   - `foreign` - something in it that this page cannot use: a take of a later version, an actor the scene does not have, a voice whose first slice is gone.
 - `begin(start) -> Promise<LiveTake>` - resolves when the start is on the disk. Only then may the recorder start. Rejects when it cannot be written, and leaves no folder.
+- `LiveTake.acted({ stand, clocks })` - the recorder starts now, and the figure stands there: writes the start anew. Never throws and never waits.
 - `LiveTake.add(voice, track)` and `LiveTake.end(lengthS, clocks, track, trackS?) -> number` - never throw and never wait. `end` gives the length of the take in seconds; give that to the document. `trackS` is how far the track had come when `lengthS` was read, all of it unless given. Called again it changes nothing.
 - `LiveTake.cancel()` - for a take that nobody acts, as when AR ends while `begin` waits. Deletes its folder and logs it. Resolves also when the disk leaves the folder, which is `empty` then. Rejects once a slice of voice has come. A take that is neither ended nor cancelled keeps the scene from being closed.
 - `save(takeId)` - resolves when all of the take is on the disk. A second call joins the one that runs; one for a take that is there is done at once. Closes a take that was cut off. Rejects when a write fails, when the take still runs, when it is being deleted and when there is no such take.

@@ -11,6 +11,7 @@ The files of one take: how they are written while it is recorded, and how they a
 - `StoredTake` - a take as it can be played: `{ start, isWhole, lengthS, voiceChunks, poseChunks, voice, track }`.
 - `readTake(read) -> Promise<StoredTake | null>` - `null`: nothing says whose take it is. Rejects when a file is there but the disk does not give it.
 - `createTakeWriter(write, start, stored?) -> TakeWriter` - `stored` is a take that was cut off: only its end is written.
+  - `restart({ stand, clocks })` - the start as it really was, once the take begins. Written over the first one, before every later slice.
   - `add(voice, track)` - a slice of the recorder and the track so far. Never throws.
   - `end(lengthS, track)` - the recording is over.
   - `flush()` - resolves when all there is so far is written. Rejects with the first failure, and when the writer was stopped before all was written; the next call goes on from there.
