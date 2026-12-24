@@ -43,7 +43,7 @@ import {
   type PngDecoder,
   type RacingElevationProvider,
 } from "osm-h3";
-import { DEFAULT_REQUEST_TIMEOUT_MS } from "osm-h3/source/overpass-source";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "osm-h3/source";
 
 import type { AttributionEntry } from "./attribution-view.js";
 
