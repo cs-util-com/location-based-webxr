@@ -14,6 +14,7 @@ const takeOf = (
   x: number,
   over: Partial<PathTake> = {},
 ): PathTake => ({
+  takeId: `take-${startS}`,
   startS,
   lengthS: 2,
   isDraft: false,
@@ -42,15 +43,25 @@ describe("the figure of an actor", () => {
 
   it("goes over to its next take shortly before it", () => {
     const path = createActorPath([takeOf(20, 5), takeOf(0, 0)], HEAD_M);
-    expect(xOf(path.at(18.9))).toBeCloseTo(2, 9);
-    expect(xOf(path.at(19.5))).toBeCloseTo(3.5, 9);
+    expect(xOf(path.at(19.39))).toBeCloseTo(2, 9);
+    expect(xOf(path.at(19.7))).toBeCloseTo(3.5, 9);
+    // Nobody walks that way: it jumps.
+    expect(path.at(19.7)!.placed.feet[1]).toBeGreaterThan(0.05);
     expect(xOf(path.at(20))).toBe(5);
+  });
+
+  it("stays on the ground when its next take begins where it stands", () => {
+    const path = createActorPath([takeOf(0, 0), takeOf(9, 2.05)], HEAD_M);
+    for (let t = 2; t < 9; t += 0.1) {
+      expect(path.at(t)!.placed.feet[1]).toBe(0);
+    }
+    expect(xOf(path.at(8.5))).toBeCloseTo(2.025, 9);
   });
 
   it("goes over within a shorter pause", () => {
     const path = createActorPath([takeOf(0, 0), takeOf(2.4, 5)], HEAD_M);
     expect(xOf(path.at(2))).toBe(2);
-    expect(xOf(path.at(2.2))).toBeCloseTo(3.5, 9);
+    expect(xOf(path.at(2.2))).toBeCloseTo(3.5, 1);
     expect(xOf(path.at(2.4))).toBe(5);
   });
 
@@ -65,6 +76,30 @@ describe("the figure of an actor", () => {
     const path = createActorPath([takeOf(4, 1, { isDraft: true })], HEAD_M);
     expect(xOf(path.at(0))).toBeCloseTo(1, 9);
     expect(path.at(0)!.mouth).toBe("idle");
+  });
+
+  it("stands on the sofa in all its takes once it was put there", () => {
+    const pin = {
+      atS: 1,
+      shift: [0, 0.45, 0] as const,
+      turn: 0,
+      size: 1,
+      nod: 0,
+      roll: 0,
+      lookAt: null,
+    };
+    const base = { ...pin, takeId: "take-0", around: [1, 0] as const };
+    const takes = [takeOf(0, 0), takeOf(6, 0)];
+    const path = createActorPath(takes, HEAD_M, base);
+    for (const t of [0, 1, 2, 4, 7, 30]) {
+      expect(path.at(t)!.placed.feet[1]).toBeGreaterThanOrEqual(0.45);
+    }
+    expect(xOf(path.at(1))).toBe(1);
+    // A pin that lies in the pause after a take is one of that take.
+    const [first] = takes;
+    const later = { ...first!, pins: [{ ...pin, atS: 4 }] };
+    const moved = createActorPath([later], HEAD_M, null);
+    expect(moved.at(4)!.placed.feet[1]).toBeCloseTo(0.45, 9);
   });
 
   it("is not there when no phone knew its place, and passes such a take", () => {

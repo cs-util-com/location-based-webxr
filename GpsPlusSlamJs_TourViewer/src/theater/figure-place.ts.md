@@ -8,8 +8,8 @@ Where a figure stands and where its head is, from where the phone was. A take ho
 
 - `startPoint(first, sizeM) -> [x, z]` - the point of the ground over which the figure stands when its take begins with the phone at `first`. The caller finds the surface below it (floor, bench, rim).
 - `FigureStand` - `{ surfaceY, startPoint }`, where a figure stands during one take: the height of its surface and the point of the ground below it.
-- `placeFigure(first, { sizeM, headM }, stand) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point.
-- `mixPlaced(a, b, k) -> PlacedFigure` - from `a` (0) to `b` (1): on a straight line, turning the short way.
+- `placeFigure(first, { sizeM, headM }, stand) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point. `size`, where given, makes it larger about its feet; `head` stays that of its own size.
+- `mixPlaced(a, b, k) -> PlacedFigure` - from `a` (0) to `b` (1): on a straight line, turning the short way, its size in even steps.
 - `isCarried(sizeM)` - whether a figure of this size is held in front of the phone, on whatever surface is there, and not played from inside.
 - None throws. All poses are in one frame whose y axis points up, the stage's.
 
@@ -23,6 +23,7 @@ Where a figure stands and where its head is, from where the phone was. A take ho
 - "In front" is where the camera looks, however the phone is turned about that line. From about 73 degrees down on it is where the top of the phone points: what is left of the camera's direction on the ground is then below 0.3 of its length, and near nothing it is noise. The tests hold for any limit from 0.18 to 0.34, that is, from 70 to 79 degrees.
 - A phone that is held sideways and looks straight down puts a small figure to the side of the person: nothing in its pose says where they stand.
 - The tilt at which the phone is held is not taken off: a phone that looks down makes a figure that looks down.
+- How large a figure is made does not change whether it is carried.
 - 0.4 m and 1 m are choices, not yet tried on a phone.
 
 ## Example

@@ -122,6 +122,30 @@ describe("the figure of a take", () => {
     expect(pictureOf(figure).rotation.y).toBeCloseTo(Math.PI / 2, 9);
   });
 
+  it("is as large as it is put, from its feet up", () => {
+    const figure = createTheaterFigure(paintKingSheet(), {
+      sizeM: SIZE_M,
+      headM: HEAD_M,
+    });
+    const head = {
+      position: [0, HEAD_M, 0] as const,
+      rotation: [0, 0, 0, 1] as const,
+    };
+    const viewer = new Vector3(0, 1.5, 3);
+    const placed = {
+      feet: [1, 0.4, 2] as [number, number, number],
+      head: {
+        position: [...head.position] as [number, number, number],
+        rotation: [...head.rotation] as [number, number, number, number],
+      },
+    };
+    figure.update({ ...placed, size: 1.5 }, 0.1, "idle", viewer);
+    expect(figure.object.scale.toArray()).toEqual([1.5, 1.5, 1.5]);
+    expect(figure.object.position.toArray()).toEqual([1, 0.4, 2]);
+    figure.update(placed, 0.1, "idle", viewer);
+    expect(figure.object.scale.toArray()).toEqual([1, 1, 1]);
+  });
+
   it("speaks with its mouth, and shows its back to who is behind it", () => {
     // Why this test matters: a face at the back of a head that looks away
     // would be the first thing to be seen.

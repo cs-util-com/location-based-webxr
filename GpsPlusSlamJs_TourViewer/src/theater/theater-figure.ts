@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { paintFigure } from "../character-canvas";
 import { canvasTexture } from "../world-part";
-import type { placeFigure } from "./figure-place";
+import type { PlacedFigure } from "./figure-place";
 import { outlineOf, paintBackOver } from "./figure-picture";
 import { createFigureWarp } from "./figure-warp";
 import { createHeadBodyMap, type FigureSize } from "./head-body-map";
@@ -30,14 +30,16 @@ const SHADOW = {
   liftM: 0.006,
 } as const;
 
-/** Where it stands and where its head is. */
-type Placed = ReturnType<ReturnType<typeof placeFigure>>;
-
 export interface TheaterFigure {
   readonly object: THREE.Group;
   /** Every frame it is seen in: where it is by now, `dt` seconds after the
    *  last one, how its mouth stands, and who looks, in the same space. */
-  update(placed: Placed, dt: number, mouth: Mouth, viewer: THREE.Vector3): void;
+  update(
+    placed: PlacedFigure,
+    dt: number,
+    mouth: Mouth,
+    viewer: THREE.Vector3,
+  ): void;
   /** The next `update` is another moment: it stands there at once instead of
    *  turning there. */
   jump(): void;
@@ -131,8 +133,9 @@ export function createTheaterFigure(
   let map = createHeadBodyMap(size);
   return {
     object,
-    update({ feet, head }, dt, mouth, viewer) {
+    update({ feet, head, size: times = 1 }, dt, mouth, viewer) {
       object.position.set(...feet);
+      object.scale.setScalar(times);
       const channels = map(head, dt);
       const toViewer = Math.atan2(viewer.x - feet[0], viewer.z - feet[2]);
       picture.rotation.y = toViewer;

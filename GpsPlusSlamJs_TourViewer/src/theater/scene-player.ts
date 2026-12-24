@@ -17,8 +17,10 @@ import type { SoundSetting } from "./hearing";
 import type { PageRootState, TakeStatus } from "./page-slice";
 import { playedTakes } from "./page-view";
 import { createSceneSound, type VoicePart } from "./scene-sound";
+import type { FeetOf } from "./pins";
 import { createStageShow, type ShownFigure } from "./stage-show";
 import type { StoredTake } from "./take-files";
+import { voicePlace } from "./take-media";
 import { createTakeShelf } from "./take-shelf";
 import type { TheaterFigure } from "./theater-figure";
 import type { TheaterLog } from "./theater-log";
@@ -116,10 +118,16 @@ export function createScenePlayer({
 
   /** Those of `takes` that can be played. */
   const partsOf = (takes: readonly NewTake[]): VoicePart[] =>
-    takes.flatMap(({ takeId, startS, lengthS }) => {
+    takes.flatMap(({ takeId, actorId, startS, lengthS }) => {
       const media = shelf.get(takeId);
       if (media === null) return [];
-      const { buffer, gain, voiceAt: placeAt } = media;
+      const { buffer, gain, placedAt } = media;
+      const path = pathsNow().get(actorId);
+      const isSeen = placedAt(0) !== null;
+      const placeAt = (t: number) =>
+        voicePlace(
+          (isSeen && path?.at(startS + t, feetOf(startS + t))?.placed) || null,
+        );
       return [{ startS, lengthS, buffer, gain, placeAt }];
     });
 
@@ -150,12 +158,18 @@ export function createScenePlayer({
 
   const headS = (): number => Math.max(0, sound.timeS());
 
+  /** Where an actor is at a second of the scene. */
+  const feetOf =
+    (sceneS: number): FeetOf =>
+    (actorId) =>
+      paths.get(actorId)?.at(sceneS)?.placed.feet ?? null;
+
   let paths: ReadonlyMap<string, ActorPath> = new Map();
   /** What `paths` were made of. */
   let madeOf: readonly unknown[] = [];
 
   /** The way of each actor who is on now. Made anew only when a take came,
-   *  went or was read: finding out takes longer than a frame has. */
+   *  went, was read or pinned: finding out takes longer than a frame has. */
   function pathsNow(): typeof paths {
     const { scene, draft } = state().theater.document;
     const takes = playedTakes(state()).flatMap((take) => {
@@ -164,21 +178,21 @@ export function createScenePlayer({
         ? []
         : [{ ...take, take, media, isDraft: take === draft }];
     });
-    const parts = takes.flatMap(({ take, media, isDraft }) => [
-      take,
-      media,
-      isDraft,
-    ]);
+    const parts = [
+      ...scene.actors,
+      ...takes.flatMap(({ take, media, isDraft }) => [take, media, isDraft]),
+    ];
     const isSame =
       parts.length === madeOf.length && parts.every((v, i) => v === madeOf[i]);
     if (isSame) return paths;
     madeOf = parts;
     paths = new Map(
-      scene.actors.map(({ actorId, libraryId }) => [
+      scene.actors.map(({ actorId, libraryId, base }) => [
         actorId,
         createActorPath(
           takes.filter((take) => take.actorId === actorId),
           characterOf(libraryId).size.headM,
+          base,
         ),
       ]),
     );
@@ -198,7 +212,7 @@ export function createScenePlayer({
     const { session } = state().theater;
     const shown: ShownFigure[] = [];
     for (const [actorId, path] of pathsNow()) {
-      const now = path.at(headS());
+      const now = path.at(headS(), feetOf(headS()));
       if (now === null) continue;
       shown.push({
         actorId,

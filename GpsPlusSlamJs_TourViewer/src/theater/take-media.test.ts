@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { bufferOf } from "../test-support/theater-audio";
 import { startOf, trackOf } from "../test-support/theater-bed";
 import type { StoredTake } from "./take-files";
-import { loadTake } from "./take-media";
+import { loadTake, voicePlace } from "./take-media";
 
 const KING = { sizeM: 1.7, headM: 1.36 };
 const RATE = 1000;
@@ -40,10 +40,18 @@ describe("a take that is played", () => {
       const { feet, head } = media.placedAt(t)!;
       expect(feet[0]).toBeCloseTo(t, 6);
       const mouth = new Vector3(...feet).add(new Vector3(...head.position));
-      expect(media.voiceAt(t).position.distanceTo(mouth)).toBeLessThan(1e-9);
+      expect(
+        voicePlace(media.placedAt(t)).position.distanceTo(mouth),
+      ).toBeLessThan(1e-9);
     }
     // The way the phone looked is the way it speaks.
-    expect(media.voiceAt(0).facing.z).toBeCloseTo(-1, 6);
+    expect(voicePlace(media.placedAt(0)).facing.z).toBeCloseTo(-1, 6);
+  });
+
+  it("speaks from its head when it was made larger", async () => {
+    const figure = (await loadTake(storedOf(), KING, spoken)).placedAt(1)!;
+    const { position } = voicePlace({ ...figure, size: 2 });
+    expect(position.toArray()).toEqual([1, 2 * KING.headM, 0]);
   });
 
   it("opens its mouth when it speaks", async () => {
@@ -87,6 +95,8 @@ describe("a take that is played", () => {
     const track = { times: [0, 1], poses: [null, null] };
     const media = await loadTake(storedOf({ track }), KING, spoken);
     expect(media.placedAt(0)).toBeNull();
-    expect(media.voiceAt(0).position.toArray()).toEqual([0, 1.5, 0]);
+    expect(voicePlace(media.placedAt(0)).position.toArray()).toEqual([
+      0, 1.5, 0,
+    ]);
   });
 });

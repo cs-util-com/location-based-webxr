@@ -59,8 +59,11 @@ export interface FigureStand {
 export interface PlacedFigure {
   /** Where it stands. */
   readonly feet: Pose["position"];
-  /** Its head above that point, turned as the phone. */
+  /** Its head above that point, turned as the phone, for a figure of its
+   *  own size. */
   readonly head: Pose;
+  /** Times its own size, about its feet; 1 unless given. */
+  readonly size?: number;
 }
 
 /**
@@ -95,8 +98,11 @@ export function mixPlaced(
   k: number,
 ): PlacedFigure {
   const feet = a.feet.map((v, i) => v + (b.feet[i]! - v) * k);
-  return {
+  const mixed = {
     feet: feet as [number, number, number],
     head: mixPoses(a.head, b.head, k),
   };
+  if (a.size === undefined && b.size === undefined) return mixed;
+  const [from, to] = [Math.log(a.size ?? 1), Math.log(b.size ?? 1)];
+  return { ...mixed, size: Math.exp(from + (to - from) * k) };
 }

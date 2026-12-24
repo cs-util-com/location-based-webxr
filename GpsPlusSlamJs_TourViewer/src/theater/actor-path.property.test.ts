@@ -7,6 +7,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createActorPath, type PathTake } from "./actor-path";
 import type { PlacedFigure } from "./figure-place";
+import { JUMP_S } from "./pins";
 import type { QuietStretch } from "./quiet-stretches";
 
 const HEAD_M = 1.36;
@@ -55,7 +56,8 @@ const takes: fc.Arbitrary<PathTake[]> = fc
       });
       const mouthAt = () => "talk-a" as const;
       const media = { placedAt, mouthAt, quiet: stretches };
-      return { startS, lengthS, media, isDraft: false };
+      const takeId = `take-${startS}`;
+      return { takeId, startS, lengthS, media, isDraft: false };
     });
   });
 
@@ -83,8 +85,8 @@ describe("an actor's way through the scene", () => {
       fc.property(takes, (some) => {
         const path = createActorPath(some, HEAD_M);
         const farthest = Math.hypot(6, 6 * WALK);
-        // The quickest moment of going over, and the walk that it leaves.
-        const mostM = (1.5 * farthest + 2 * WALK) * FRAME_S;
+        // As quick as a jump, and the walk that it leaves.
+        const mostM = (farthest / JUMP_S + 2 * WALK) * FRAME_S;
         const frames = Array.from(
           { length: 45 / FRAME_S },
           (_, i) => path.at(i * FRAME_S)?.placed,

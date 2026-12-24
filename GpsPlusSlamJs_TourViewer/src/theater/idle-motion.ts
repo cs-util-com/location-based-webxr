@@ -99,6 +99,7 @@ export function idleFrom(at: PlacedFigure, offset: HeadOffset): PlacedFigure {
     new Euler(offset.pitch, yaw + offset.yaw, offset.roll, "YXZ"),
   );
   return {
+    ...at,
     feet: [
       x + cos * offset.x + sin * offset.z,
       y,

@@ -9,9 +9,9 @@ Makes of a stored take what is played: the decoded voice, the figure's place and
 - `loadTake(stored, size, decode) -> Promise<TakeMedia>` - never rejects: a voice that cannot be decoded gives `buffer: null` and leaves the figure.
   - `gain` - so that all voices are equally loud.
   - `placedAt(t)` - the figure; `null` when the phone never knew its place.
-  - `voiceAt(t)` - where the voice comes from, and where it faces.
   - `mouthAt(t)` - the picture of the mouth.
   - `quiet` - the moments in which the figure stands and says nothing (`quiet-stretches.ts`); none where the voice cannot be decoded.
+- `voicePlace(figure | null) -> Place` - where the voice of a placed figure comes from, and where it faces; `null`: from the middle of the stage.
 
 ## Invariants & assumptions
 
@@ -27,4 +27,4 @@ const media = await loadTake(stored, size, (b) => context.decodeAudioData(b));
 
 ## Tests
 
-- `take-media.test.ts` - a tone and a made-up track: place and voice, the mouth, its quiet moments, after the end of the track, a voice that cannot be decoded, a phone without a place.
+- `take-media.test.ts` - a tone and a made-up track: place and voice, also of one that was made larger, the mouth, its quiet moments, after the end of the track, a voice that cannot be decoded, a phone without a place.

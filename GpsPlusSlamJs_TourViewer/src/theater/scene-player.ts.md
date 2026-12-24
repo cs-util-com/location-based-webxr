@@ -30,7 +30,9 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - The voices that play along come out of the loudspeaker while the microphone listens. What of them gets into the take is up to the browser's echo cancellation or to headphones.
 - During the count the person's figure stands where it would if the take began in this frame. While the take runs it is not shown: the person is it.
 - A take that waits for its decision is seen also before its start, so that there is something to look at.
-- The ways of the figures are made anew only when a take comes, goes or has been read.
+- The ways of the figures are made anew only when a take comes, goes, has been read or is pinned.
+- **A pinned figure is seen and heard at the same place**: the voice comes from the head of the figure that is drawn, also when that was moved, raised or made larger.
+- Whom a figure looks at is asked for the same second, as that one stands without looking at anybody.
 
 ## Example
 
@@ -42,5 +44,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0.
+- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.

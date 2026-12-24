@@ -38,7 +38,7 @@ export class FakeAudioContext {
   outputLatency = 0;
   destination = node();
   readonly started: StartedSource[] = [];
-  readonly panners: { positionX: { value: number } }[] = [];
+  readonly panners: Record<"positionX" | "positionY", { value: number }>[] = [];
   /** What the next recording is decoded to; throws for one that is none. */
   decode: (bytes: ArrayBuffer) => { samples: Float32Array; rate: number } =
     () => ({ samples: new Float32Array(480).fill(0.5), rate: 100 });
@@ -71,7 +71,7 @@ export class FakeAudioContext {
       positionX: param(),
       positionY: param(),
       positionZ: param(),
-    }) as unknown as { positionX: { value: number } };
+    }) as unknown as FakeAudioContext["panners"][number];
     this.panners.push(panner);
     return panner;
   };

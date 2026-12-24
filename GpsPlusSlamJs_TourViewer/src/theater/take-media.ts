@@ -22,8 +22,6 @@ export interface TakeMedia {
   /** The figure `t` seconds into the take; `null` for a take in which the
    *  phone never knew its place. */
   readonly placedAt: (t: number) => PlacedFigure | null;
-  /** Where its voice comes from. */
-  readonly voiceAt: (t: number) => Place;
   readonly mouthAt: (t: number) => Mouth;
   /** In which it stands and says nothing, the longest first. */
   readonly quiet: readonly QuietStretch[];
@@ -31,6 +29,21 @@ export interface TakeMedia {
 
 /** A take nobody can see speaks from the middle of the stage. */
 const NOWHERE: Pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] };
+
+/** Where the voice of `figure` comes from: from its head. */
+export function voicePlace(figure: PlacedFigure | null): Place {
+  if (figure === null) return placeOf(NOWHERE);
+  const { feet, head, size = 1 } = figure;
+  const [x, y, z] = head.position.map((v) => v * size) as [
+    number,
+    number,
+    number,
+  ];
+  return placeOf({
+    position: [feet[0] + x, feet[1] + y, feet[2] + z],
+    rotation: head.rotation,
+  });
+}
 
 /** Never rejects: a voice that cannot be decoded leaves the figure. */
 export async function loadTake(
@@ -61,16 +74,6 @@ export async function loadTake(
     buffer,
     gain: measured?.gain ?? 1,
     placedAt,
-    voiceAt(t) {
-      const placed = placedAt(t);
-      if (placed === null) return placeOf(NOWHERE);
-      const { feet, head } = placed;
-      const [x, y, z] = head.position;
-      return placeOf({
-        position: [feet[0] + x, feet[1] + y, feet[2] + z],
-        rotation: head.rotation,
-      });
-    },
     mouthAt: (t) => mouthOf(measured?.at(t) ?? 0),
     quiet: quietStretches(
       track,

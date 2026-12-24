@@ -12,30 +12,40 @@ import {
   theaterBed,
   withTake,
 } from "../test-support/theater-bed";
-import { NEW_SCENE, theaterDocumentActions } from "../theater-document";
+import {
+  NEW_SCENE,
+  theaterDocumentActions,
+  type ActorBase,
+} from "../theater-document";
+import type { StageFrame } from "./ar-stage";
 import { SOUND_SETTINGS } from "./hearing";
 import { pageReducer } from "./page-slice";
 import { createScenePlayer } from "./scene-player";
+import type { TheaterFigure } from "./theater-figure";
 import { theaterReducer } from "./theater-session-slice";
 
 /** A player of the king's take, or of nobody's, that is ready to play. */
-async function playerOf(isAlone: boolean) {
+async function playerOf(isAlone: boolean, base?: ActorBase) {
   const page = theaterBed().page();
   const held = await openLast(page);
   const take = await record(held, 2, { startS: 0 });
-  const scene = isAlone ? NEW_SCENE : withTake(NEW_SCENE, take);
+  const actors = NEW_SCENE.actors.map((actor) =>
+    base && actor.actorId === "king" ? { ...actor, base } : actor,
+  );
+  const scene = isAlone ? NEW_SCENE : withTake({ ...NEW_SCENE, actors }, take);
   const { sceneOpened } = theaterDocumentActions;
   const state = {
     theater: theaterReducer(undefined, sceneOpened(scene)),
     page: pageReducer(undefined, { type: "" }),
   };
   const context = new FakeAudioContext();
+  const update = vi.fn<TheaterFigure["update"]>();
   const player = createScenePlayer({
     context: context as unknown as AudioContext,
     setting: SOUND_SETTINGS.b,
     createFigure: () => ({
       object: new Group(),
-      update: vi.fn(),
+      update,
       jump: vi.fn(),
       showPicture: vi.fn(),
     }),
@@ -46,7 +56,7 @@ async function playerOf(isAlone: boolean) {
   });
   player.sync();
   await player.ready();
-  return { context, player };
+  return { context, player, update };
 }
 
 // Why this test matters: some browsers give a delay that no loudspeaker has.
@@ -99,4 +109,39 @@ it("waits for nobody where nobody plays along", async () => {
   expect(player.runUp(3, 3)).toBeNull();
   expect(player.heardS()).toBeNull();
   expect(player.headS()).toBe(3);
+});
+
+it("lets a pinned king be seen and heard where he was put", async () => {
+  // Why this test matters: a voice that stays where it was recorded comes
+  // from an empty place beside the sofa.
+  const frame = { dt: 0.1, pose: null } as StageFrame;
+  const heard = async (base?: ActorBase) => {
+    const { context, player, update } = await playerOf(false, base);
+    player.runUp(1, 0);
+    context.currentTime += 0.55;
+    player.frame(frame, 0);
+    const { positionX, positionY } = context.panners.at(-1)!;
+    const [placed] = update.mock.lastCall!;
+    return { placed, x: positionX.value, y: positionY.value };
+  };
+  const before = await heard();
+  const base: ActorBase = {
+    atS: 0,
+    shift: [3, 0.45, 0],
+    turn: 0,
+    size: 2,
+    nod: 0,
+    roll: 0,
+    lookAt: null,
+    takeId: "another",
+    around: [before.placed.feet[0], before.placed.feet[2]],
+  };
+  const after = await heard(base);
+  expect(after.placed.feet[0]).toBeCloseTo(before.placed.feet[0] + 3, 6);
+  expect(after.placed.size).toBeCloseTo(2, 9);
+  expect(after.x - before.x).toBeCloseTo(3, 6);
+  expect(after.y - before.y).toBeCloseTo(
+    0.45 + before.placed.head.position[1],
+    6,
+  );
 });

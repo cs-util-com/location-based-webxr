@@ -315,7 +315,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
   takes on the device. A figure stays on the stage from its first take to the
-  end of the scene (`theater/actor-path.ts`). `theater.html` (`/tour/theater.html`) is its page,
+  end of the scene (`theater/actor-path.ts`), and can be pinned to a place at
+  any moment (`theater/pins.ts`). `theater.html` (`/tour/theater.html`) is its page,
   `theater/theater-director.ts` runs it.
 - `splat-trainer/` and `splat-view/`: making a splat from a recording, and
   reading and drawing a saved one
