@@ -51,9 +51,12 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 
 - **Distance or height.** Distances run from the camera to its target;
   `heightM` is the height the shadow shares go by (over the place's ground
-  with `cloudshadow`). The looks go by the first, the shadows by the second,
-  the near scene's order against the clouds by the height over the sea. Over the sea, a place 3400 m high stood above the
-  whole hand-over, its streets under the globe's shadow.
+  with `cloudshadow`). The looks go by the first, the shadows' hand-over by the
+  second. By the height over the sea go the near scene's order against the clouds
+  and the thinning of the clouds ([`world-cloud-veil.ts`](./world-cloud-veil.ts.md)),
+  which the city's shadows take as a further factor. A hand-over by the height
+  over the sea would put a place 3400 m high above the whole of it, its streets
+  under the globe's shadow.
 - The near plane is a hundredth of the height, at least 0.5 m; with it a
   24-bit depth buffer resolves, at twice the height, under a metre up to
   10 km and under a ten thousandth of the height above.

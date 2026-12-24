@@ -51,11 +51,23 @@ the globe is wanted or a link will want it for certain.
   the globe's mesh is coarser than its heights. It has the ground's base
   colour and is lit as flat ground, so it does not stand out as a line.
 - **The clouds** must not cover the city: the ground and every shadow-casting
-  mesh stand in the clouds' depth as copies that share their geometry. Instanced
-  trees cannot, so below 2000 m the near scene is drawn after the clouds instead
-  (`world-hand-over.ts`), counted from the sea. The two heights between which
-  the globe's shadows take over from the city's count from the place's ground
-  with `cloudshadow`, from the sea without it.
+  mesh stand in the clouds' depth as copies that share their geometry.
+  Instanced trees cannot, so below 2000 m the near scene is
+  drawn after the clouds instead (`world-hand-over.ts`), counted from the sea.
+  The two heights between which the globe's shadows take over from the
+  city's count from the place's ground with `cloudshadow`, from the sea
+  without it.
+- **The clouds thin out while the camera looks down through them**: their
+  cover takes a share by the camera's height over the sea
+  ([`world-cloud-veil.ts`](./world-cloud-veil.ts.md)), their shadows and the
+  shell with it. With `cloudshadow` the city's own shadows take the share too,
+  times the hand-over's, so none is whole while the globe draws few clouds.
+  Known limit: the thinning goes by the height over the sea, the hand-over by
+  the height over the ground. On high ground the globe can come in with the
+  camera already above the deck: with `world=zoom&cloudshadow=2` at a place
+  2240 m high, seen at 50 degrees, the city's shadows drop to a fifth in the
+  frame of the switch. The clouds that cast them are thinned as much there, so
+  whole shadows would be the larger fault.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built in the middle of the zoom-out,
   they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).
@@ -114,7 +126,10 @@ globe.dispose();
 
 - `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
-  that air's haze.
+  that air's haze; and the clouds' cover takes the share of the frame's own
+  height at the air's own step, from 900 m to 30 km and back; and the city's
+  own cloud shadows take that share times the hand-over's, at the sea and over
+  ground 2240 m high, where the two go by different heights.
 - There too: the globe's view borrows the demo's renderer; the relief is a
   phone's on a phone held sideways and a desktop's on a scaled laptop; a
   clean-up step that throws is warned about and everything else is freed.

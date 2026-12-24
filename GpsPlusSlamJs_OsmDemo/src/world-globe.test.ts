@@ -9,10 +9,13 @@ import {
   EARTH_ATMOSPHERE,
   mieExtinctionForVisibility,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
+import type { Heightfield } from "osm-h3";
 
+import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import type * as GlobeEditor from "gps-plus-slam-globe/editor";
 
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
+import { cloudShadowShares } from "./world-hand-over.js";
 
 /** The camera's height in these frames, metres. */
 const HEIGHT_M = 900;
@@ -23,6 +26,14 @@ const HEIGHT_M = 900;
  * was made with until a step names another, as the real one does.
  */
 const air = vi.hoisted(() => ({ visibilityKm: 60 }));
+/**
+ * What the globe's clouds were last made with, and the cover share they got
+ * in the air's last step: the real clouds ask for it there, not later.
+ */
+const clouds = vi.hoisted(() => ({
+  options: undefined as { coverShare?: () => number } | undefined,
+  steppedShare: undefined as number | undefined,
+}));
 /** The device class the relief was last made for. */
 const relief = vi.hoisted(() => ({ device: "" }));
 /** The renderer the globe's view was lent. */
@@ -45,7 +56,9 @@ vi.mock("gps-plus-slam-globe/view", async () => {
     createGlobeImagery: nothing,
     createGroundCutFollower: () => ({ follow: nothing, dispose: nothing }),
     creditsFor: () => [],
-    globeViewClouds: nothing,
+    globeViewClouds: (_view: unknown, options: typeof clouds.options) => {
+      clouds.options = options;
+    },
     globeZoomOutLimitM: () => 1,
     resolveGlobeQuality: () => "high",
     mountGlobeRelief: () => ({
@@ -73,6 +86,10 @@ vi.mock("gps-plus-slam-globe/view", async () => {
           surfaceUniforms: {
             uGroundReturn: { value: new three.Vector2() },
             uGroundOn: { value: 0 },
+            uGroundNear: { value: new three.Vector3() },
+            uGroundMix: { value: 0 },
+            uGroundGain: { value: 0 },
+            uGroundAt: { value: new three.Vector3() },
           },
           activeSources: () => [],
         },
@@ -104,6 +121,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
       },
       step(frame: { visibilityKm?: number }) {
         air.visibilityKm = frame.visibilityKm ?? air.visibilityKm;
+        clouds.steppedShare = clouds.options?.coverShare?.();
       },
       state: () => ({ weight: 1, groundSky: {} }),
       hazeSource: () => skyOf(air.visibilityKm),
@@ -252,6 +270,115 @@ describe("createWorldGlobe", () => {
       const expected = hazeExtinctionPerMetre(visibilityKm, HEIGHT_M / 1000);
       seen[0]!.city.forEach((value, i) =>
         expect(value, `${visibilityKm} km`).toBeCloseTo(expected[i]!, 12),
+      );
+    }
+    globe.dispose();
+  });
+
+  // Why this test matters: the clouds between the camera and the place thin
+  // out by the camera's height over the sea. A globe that does not hand that
+  // share on, or hands on a height from an earlier frame, stays veiled while
+  // every test of the law itself passes. The share is read inside the air's
+  // step: after the frame a height that came too late looks right.
+  it("thins the globe's clouds by the camera's height at every frame", () => {
+    const { parts } = demo(60, () => undefined);
+    const globe = createWorldGlobe({
+      parts,
+      anchor: () => ({ lat: 0, lng: 0 }),
+      sunMs: () => 0,
+      coarsePointer: false,
+      groundBase: {
+        follow: () => undefined,
+        setExtent: () => undefined,
+        setCut: () => undefined,
+        paintBare: () => undefined,
+        near: new THREE.Vector3(),
+      },
+    });
+    for (const heightM of [HEIGHT_M, 3000, 5000, 11_000, 30_000, HEIGHT_M]) {
+      parts.camera.position.y = heightM;
+      clouds.steppedShare = undefined;
+      globe.frame(heightM, true, 2);
+      expect(clouds.steppedShare, `${heightM} m`).toBe(
+        cloudCoverShareAt(heightM),
+      );
+    }
+    globe.dispose();
+  });
+
+  // Why this test matters: with the city's own cloud shadows on, they stay
+  // until 4 km over the ground, where the globe already draws a fifth of its
+  // cover. Whole shadows of clouds that are not in the picture would darken
+  // the streets; the share has to be the clouds' and the hand-over's at once.
+  it("thins the city's cloud shadows with the globe's clouds", () => {
+    const { parts, atmosphere } = demo(60, () => undefined);
+    const setCloudShadowShare = vi.fn<(share: number) => void>();
+    Object.assign(atmosphere, { castsCloudShadows: true, setCloudShadowShare });
+    const globe = createWorldGlobe({
+      parts,
+      anchor: () => ({ lat: 0, lng: 0 }),
+      sunMs: () => 0,
+      coarsePointer: false,
+      groundBase: {
+        follow: () => undefined,
+        setExtent: () => undefined,
+        setCut: () => undefined,
+        paintBare: () => undefined,
+        near: new THREE.Vector3(),
+      },
+    });
+    // Under the deck, in it, above it with some of the city's shadow left,
+    // and where the globe's shadows have taken over.
+    for (const heightM of [HEIGHT_M, 3000, 3700, 5000]) {
+      parts.camera.position.y = heightM;
+      globe.frame(heightM, true, 2);
+      expect(setCloudShadowShare.mock.lastCall?.[0], `${heightM} m`).toBe(
+        cloudShadowShares(heightM).city * cloudCoverShareAt(heightM),
+      );
+    }
+    globe.dispose();
+  });
+
+  // Why this test matters: at the sea both heights are one number. On high
+  // ground the clouds thin by the height over the sea, where their deck is,
+  // while the two shadows change over by the height over the ground. A frame
+  // that mixes them up clears the sky at the wrong height there, and only
+  // there.
+  it("tells the height over the sea from the height over high ground", () => {
+    const { parts, atmosphere } = demo(60, () => undefined);
+    const setCloudShadowShare = vi.fn<(share: number) => void>();
+    Object.assign(atmosphere, { castsCloudShadows: true, setCloudShadowShare });
+    const datum = 2240;
+    const field = {
+      side: 2,
+      extentM: 2400,
+      heights: new Float32Array(4).fill(datum),
+      datum,
+    } as unknown as Heightfield;
+    Object.assign(parts, { terrain: () => field });
+    const globe = createWorldGlobe({
+      parts,
+      anchor: () => ({ lat: 0, lng: 0 }),
+      sunMs: () => 0,
+      coarsePointer: false,
+      groundBase: {
+        follow: () => undefined,
+        setExtent: () => undefined,
+        setCut: () => undefined,
+        paintBare: () => undefined,
+        near: new THREE.Vector3(),
+      },
+    });
+    // Under the deck, in it, and twice above it while the city's shadows go.
+    for (const altitudeM of [2700, 3300, 5000, 5800]) {
+      // The demo's scene stands on its ground, the camera with it.
+      parts.camera.position.y = altitudeM - datum;
+      clouds.steppedShare = undefined;
+      globe.frame(altitudeM - datum, true, 2);
+      const cover = cloudCoverShareAt(altitudeM);
+      expect(clouds.steppedShare, `${altitudeM} m`).toBe(cover);
+      expect(setCloudShadowShare.mock.lastCall?.[0], `${altitudeM} m`).toBe(
+        cloudShadowShares(altitudeM - datum).city * cover,
       );
     }
     globe.dispose();

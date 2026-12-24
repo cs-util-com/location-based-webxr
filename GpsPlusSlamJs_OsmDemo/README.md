@@ -227,7 +227,8 @@ Read-only link keys, read once at boot and never written back:
   ground can see: 1 is the usual, 2 lighter, 3 from clouds twice as large. Not
   in AR, and not on a device whose sky has no clouds. A view at rest goes on
   drawing about 10 frames a second. With `world` the globe's own cloud shadows
-  take over between 2 and 4 km over the ground.
+  take over between 2 and 4 km over the ground, and the city's weaken with the
+  clouds that thin out above 2.8 km over the sea.
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
@@ -264,7 +265,9 @@ Read-only link keys, read once at boot and never written back:
   city and globe. The haze takes the mean air density between the camera and
   the land it looks at, and the light scattered on that way: from about 10 km
   out the land lies under a pale blue haze, the denser the lower the
-  visibility in the weather. With `world` a link's `cdist` goes to 100 km
+  visibility in the weather. The clouds thin out while the camera is 3 to 20 km
+  up, the most between 3.6 and 6 km, so that they do not hide the place it looks
+  at; seen from below they are unchanged. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
   `?world=zoom&lat=46.98&lng=7.78&clat=46.98&clng=7.78&cdist=30000`, where
   `lat` and `lng` say where the city is built);
