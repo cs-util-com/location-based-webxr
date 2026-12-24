@@ -92,11 +92,14 @@ import type { CellScore } from "./affordance-scorer.js";
  *
  * **It is far more than the children need.** They reach up to 3.9 m out of the
  * box of their chunk (measured from 0 to 89.9 degrees). Too small a margin is
- * caught: `affordance-index.settled.test.ts` puts something at the farthest
- * corners of a chunk, and `affordance-index.test.ts` compares a chunk scored in
- * two batches. It stays wide because `scoreChunks` pads the union once per
- * batch, so it costs little, and because it also says which tiles a settled
- * rating waits for: another margin settles other chunks from other tiles.
+ * caught: in `affordance-index.settled.test.ts` the chunk just below the rim of
+ * a tile (`chunkBelowARim`) no longer waits for that tile at 0.0003, and at
+ * 0.0001 `affordance-index.test.ts` scores a chunk differently in two batches.
+ * What stands at the farthest corners of a chunk is held by
+ * {@link LEAST_MARGIN_M}. It stays wide because `scoreChunks` pads the union
+ * once per batch, so it costs little, and because it also says which tiles a
+ * settled rating waits for: another margin settles other chunks from other
+ * tiles.
  */
 const CHUNK_MARGIN_DEG = 0.0005;
 
