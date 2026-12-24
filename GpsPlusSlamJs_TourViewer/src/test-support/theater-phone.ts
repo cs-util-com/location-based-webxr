@@ -123,9 +123,6 @@ export function theaterPhone(page: TheaterPage) {
           stream: self.mic.stream,
           close: self.closeMic,
           health: () => ({
-            kind: "phone",
-            endedEarly: false,
-            mutes: [],
             ...self.mutes,
             processing,
           }),

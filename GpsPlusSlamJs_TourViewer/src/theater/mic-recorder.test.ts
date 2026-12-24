@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeChunks,
-  durationMarks,
   micKind,
   openMic,
   recordableFormats,
@@ -97,10 +96,7 @@ describe("openMic", () => {
     track.dispatchEvent(new Event("mute"));
     Object.assign(track, { muted: true, readyState: "ended" });
     expect(mic.health(from)).toEqual({
-      kind: "phone",
-      endedEarly: true,
       timesMuted: 1,
-      mutes: [{ atMs: expect.any(Number), forMs: null }],
       mutedAtEnd: true,
       processing: {
         echoCancellation: true,
@@ -141,11 +137,6 @@ describe("openMic", () => {
       become("unmute");
       expect(mic.health(from)).toMatchObject({
         timesMuted: 1,
-        mutes: [
-          { atMs: -1000, forMs: 400 },
-          { atMs: 1000, forMs: 200 },
-          { atMs: 2000, forMs: 300 },
-        ],
         mutedAtEnd: false,
       });
     } finally {
@@ -303,35 +294,21 @@ const recordedChunks = (count: number): Recorded => ({
   })),
 });
 
-describe("durationMarks", () => {
-  // Why this test matters: growth is read between these marks; each must
-  // pair the time of its last chunk with the sound decoded up to there.
-  it("pairs the time passed with the sound held, at four moments", async () => {
+describe("decodeChunks", () => {
+  // Why this test matters: the first chunk alone holds the header of the
+  // file. A voice is read only from all of them, in their order.
+  it("reads all chunks of a recording as one sound", async () => {
     stubDecoder();
-    const marks = await durationMarks(recordedChunks(8));
-    expect(marks.map((m) => [m.wallMs, Math.round(m.decodedMs)])).toEqual([
-      [220, 200],
-      [440, 400],
-      [660, 600],
-      [880, 800],
-    ]);
+    const sound = await decodeChunks(recordedChunks(8));
+    expect(sound).toMatchObject({ rate: 1000 });
+    expect(sound?.samples).toHaveLength(800);
   });
 
-  // Why this test matters: a recording of one chunk gives the same moment
-  // four times, and no growth between them reads as a flawless recording.
-  it("measures each moment once", async () => {
-    stubDecoder();
-    expect(await durationMarks(recordedChunks(1))).toHaveLength(1);
-    expect(await durationMarks(recordedChunks(2))).toHaveLength(2);
-  });
-
-  // Why this test matters: an unreadable recording must leave a gap in the
-  // numbers, not lose the whole step.
-  it("leaves out what cannot be decoded", async () => {
+  // Why this test matters: an unreadable recording has to be told, not thrown
+  // at a page that waits for it.
+  it("gives nothing for what cannot be decoded", async () => {
     stubDecoder(4);
-    expect(await durationMarks(recordedChunks(8))).toHaveLength(2);
     expect(await decodeChunks(recordedChunks(8))).toBeNull();
     expect(await decodeChunks(recordedChunks(0))).toBeNull();
-    expect(await durationMarks(recordedChunks(0))).toEqual([]);
   });
 });

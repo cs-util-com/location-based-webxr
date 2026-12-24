@@ -12,14 +12,6 @@ export interface Sound {
   readonly rate: number;
 }
 
-/** One moment of a recording. */
-export interface DurationMark {
-  /** How long the recorder had run, ms. */
-  readonly wallMs: number;
-  /** How much sound the file held by then, ms. */
-  readonly decodedMs: number;
-}
-
 /** Which microphone; its own name never leaves the page. */
 export type MicKind = "phone" | "bluetooth" | "wired" | "other";
 
@@ -30,21 +22,10 @@ export function micKind(label: string): MicKind {
   return "other";
 }
 
-/** One time the phone gave silence instead of the microphone's sound. */
-interface Mute {
-  /** After the measured part began; negative: before it. */
-  readonly atMs: number;
-  /** `null`: it had not ended. */
-  readonly forMs: number | null;
-}
-
 export interface MicHealth {
-  readonly kind: MicKind;
-  readonly endedEarly: boolean;
-  /** Only those that spoil what is measured. */
+  /** How often the phone gave silence instead of the microphone's sound, long
+   *  enough to spoil what is measured. */
   readonly timesMuted: number;
-  /** The first ones, whatever they spoil. */
-  readonly mutes: readonly Mute[];
   readonly mutedAtEnd: boolean;
   /** What the browser really set, which may differ from what was asked. */
   readonly processing: {
@@ -63,11 +44,9 @@ export interface OpenMic {
 
 /**
  * A microphone may be muted for a moment while it starts. Each mute is judged
- * alone rather than summed: a single long gap spoils a click, while repeated
- * shorter mutes remain visible in `mutes` (with their times) for the file.
+ * alone rather than summed: a single long gap spoils a word.
  */
 const MUTE_SPOILS_MS = 300;
-const MUTES_TOLD = 10;
 
 const flag = (value: unknown): boolean | null =>
   typeof value === "boolean" ? value : null;
@@ -77,8 +56,7 @@ const flag = (value: unknown): boolean | null =>
  * headset would otherwise offer its own), else the default one. "Headset
  * earpiece" is the phone's too but is not asked for: Chrome on Android moves
  * the sound along with the microphone, and that one plays at the ear. The same
- * can move the sound of connected earphones to the phone's speaker, so the
- * page asks where the clicks were heard.
+ * can move the sound of connected earphones to the phone's speaker.
  */
 export async function openMic(
   devices: Pick<MediaDevices, "getUserMedia" | "enumerateDevices">,
@@ -112,17 +90,11 @@ export async function openMic(
     health(measuredFromMs) {
       const set = track.getSettings();
       return {
-        kind: micKind(track.label),
-        endedEarly: track.readyState === "ended",
         timesMuted: mutes.filter(
           ({ from, to }) =>
             to === null ||
             to - Math.max(from, measuredFromMs) >= MUTE_SPOILS_MS,
         ).length,
-        mutes: mutes.slice(0, MUTES_TOLD).map(({ from, to }) => ({
-          atMs: from - measuredFromMs,
-          forMs: to === null ? null : to - from,
-        })),
         mutedAtEnd: track.muted,
         processing: {
           echoCancellation: flag(set.echoCancellation),
@@ -230,12 +202,9 @@ export function startRecording(
 
 const DECODE_RATE = 48_000;
 
-/** The first `count` chunks as sound; `null` when they cannot be decoded. */
-export async function decodeChunks(
-  recorded: Recorded,
-  count = recorded.chunks.length,
-): Promise<Sound | null> {
-  const parts = recorded.chunks.slice(0, count).map((c) => c.data);
+/** A recording as sound; `null` when it cannot be decoded. */
+export async function decodeChunks(recorded: Recorded): Promise<Sound | null> {
+  const parts = recorded.chunks.map((c) => c.data);
   if (parts.length === 0) return null;
   try {
     const bytes = await new Blob(parts, {
@@ -247,27 +216,4 @@ export async function decodeChunks(
   } catch {
     return null;
   }
-}
-
-const MARK_PARTS = [0.25, 0.5, 0.75, 1] as const;
-
-/** How much sound the file held at four moments of the recording. */
-export async function durationMarks(
-  recorded: Recorded,
-): Promise<DurationMark[]> {
-  const marks: DurationMark[] = [];
-  // A short recording has fewer moments; a repeated one shows no growth.
-  const counts = new Set(
-    MARK_PARTS.map((part) => Math.round(recorded.chunks.length * part)),
-  );
-  for (const count of counts) {
-    const last = recorded.chunks[count - 1];
-    const sound = await decodeChunks(recorded, count);
-    if (last === undefined || sound === null) continue;
-    marks.push({
-      wallMs: last.t - recorded.startedMs,
-      decodedMs: (sound.samples.length / sound.rate) * 1000,
-    });
-  }
-  return marks;
 }

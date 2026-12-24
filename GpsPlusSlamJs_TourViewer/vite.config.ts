@@ -90,11 +90,6 @@ export default defineConfig({
         // A small play that one person acts in AR, character by character
         // (`theater.html.md`), linked from nothing yet.
         theater: fileURLToPath(new URL("theater.html", import.meta.url)),
-        // How well a phone records voice and motion in AR, step by step
-        // (`theater-check.html.md`), linked from nothing.
-        theaterCheck: fileURLToPath(
-          new URL("theater-check.html", import.meta.url),
-        ),
         // Whether two phones connect without internet
         // (`two-phones-check.html.md`), linked from nothing.
         twoPhonesCheck: fileURLToPath(

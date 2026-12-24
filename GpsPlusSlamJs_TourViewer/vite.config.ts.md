@@ -23,9 +23,8 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   (`splat-view-check.html.md`);
   `theater.html`, a small play that one person acts in AR
   (`theater.html.md`);
-  `theater-check.html`, the voice and motion check for a phone
-  (`theater-check.html.md`); `two-phones-check.html`, whether two phones
-  connect without internet (`two-phones-check.html.md`);
+  `two-phones-check.html`, whether two phones connect without internet
+  (`two-phones-check.html.md`);
   `voice-in-place.html`, a recorded voice that sounds from its place in AR
   (`voice-in-place.html.md`); `ar-gestures.html`, moving, turning, sizing and
   lifting an item in AR with the fingers (`ar-gestures.html.md`). And `edit.html`, the desktop editor (`edit.html.md`),
