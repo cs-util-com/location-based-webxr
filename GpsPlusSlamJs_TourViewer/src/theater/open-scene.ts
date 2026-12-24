@@ -9,6 +9,7 @@
 import {
   isRecordable,
   keptTakes,
+  linksIn,
   SHORTEST_TAKE_S,
   type NewTake,
   type TheaterDocumentState,
@@ -19,6 +20,7 @@ import type { SceneFiles } from "./scene-files";
 import { newestFile, type watchWrites } from "./scene-writes";
 import {
   createTakeWriter,
+  cutFiles,
   isTakeFile,
   isVoiceFile,
   readTake,
@@ -35,7 +37,7 @@ import { errorFields, trackFacts, type TheaterLog } from "./theater-log";
 interface LiveTake {
   readonly takeId: string;
   /** The recorder starts now, and the figure stands there. */
-  acted(now: Pick<TakeStart, "stand" | "clocks">): void;
+  acted(now: Pick<TakeStart, "stand" | "clocks" | "joint">): void;
   /** One slice of the recorder and the track so far. */
   add(voice: Blob, track: PoseTrack): void;
   /** Ends it, once the recorder has given its last slice, and gives its
@@ -99,8 +101,12 @@ export interface OpenScene {
   saveScene(scene: TheaterScene): Promise<void>;
   saveLog(text: string): Promise<void>;
   /** Every file of every take but those `without`, also what could not be
-   *  written. */
-  takeFiles(without: ReadonlySet<string>): Promise<SceneFile[]>;
+   *  written. Of a take that is in `lengths` no voice behind that many
+   *  seconds. */
+  takeFiles(
+    without: ReadonlySet<string>,
+    lengths?: ReadonlyMap<string, number>,
+  ): Promise<SceneFile[]>;
   /** The scene files that held no scene and were put aside. */
   refusedScenes(): Promise<SceneFile[]>;
   /** Deletes the files of those of `takeIds` that the scene lets go of.
@@ -167,6 +173,7 @@ function offerOf(
     startS,
     lengthS: take.lengthS,
     againId: isKnown ? againId : null,
+    ...linksIn(take.start, takeId),
   };
   if (!isRecordable({ scene, draft: null }, offer)) {
     return "not a take of this scene";
@@ -395,7 +402,10 @@ export async function openScene(
 
   /** The files of one take, those that are not on the disk as they are held
    *  here. */
-  async function filesOf(takeId: string): Promise<SceneFile[]> {
+  async function filesOf(
+    takeId: string,
+    lengthS: number,
+  ): Promise<SceneFile[]> {
     const data = new Map<string, Blob>();
     const listed = (await files.list(pathOf(takeId))).files;
     for (const name of listed.filter(isTakeFile)) {
@@ -405,9 +415,10 @@ export async function openScene(
     for (const file of writers.get(takeId)?.unwritten() ?? []) {
       data.set(file.name, file.data);
     }
-    return [...data].map(([name, file]) => ({
-      path: `${takeId}/${name}`,
-      data: file,
+    const all = [...data].map(([name, file]) => ({ name, data: file }));
+    return (await cutFiles(all, lengthS)).map((file) => ({
+      path: `${takeId}/${file.name}`,
+      data: file.data,
     }));
   }
 
@@ -448,11 +459,14 @@ export async function openScene(
     read,
     saveScene: (next) => sceneFile.save(JSON.stringify(next)),
     saveLog: (text) => logFile.save(text),
-    async takeFiles(without) {
+    async takeFiles(without, lengths = new Map()) {
       const { folders: now } = await files.list(sceneId);
       const takeIds = [...new Set([...now, ...writers.keys()])].sort();
       const wanted = takeIds.filter((takeId) => !without.has(takeId));
-      return (await Promise.all(wanted.map(filesOf))).flat();
+      const ofTakes = wanted.map((takeId) =>
+        filesOf(takeId, lengths.get(takeId) ?? Infinity),
+      );
+      return (await Promise.all(ofTakes)).flat();
     },
     async refusedScenes() {
       const refused: SceneFile[] = [];

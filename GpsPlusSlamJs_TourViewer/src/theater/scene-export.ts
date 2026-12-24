@@ -1,14 +1,14 @@
 /**
  * What a person takes away of a scene: all of it in one zip, or the log
  * alone. The voice and the movement of a take that somebody decided against
- * stay out.
+ * stay out, and the voice behind the cut of one that was shortened.
  *
  * Sidecar: `scene-export.ts.md`.
  */
 
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage/pack-files-as-zip";
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
-import type { TheaterScene } from "../theater-document";
+import { keptTakes, type TheaterScene } from "../theater-document";
 import { LOG_FILE, SCENE_FILE, type OpenScene } from "./open-scene";
 
 interface HandedFile {
@@ -32,6 +32,7 @@ export async function exportScene(
   const refused = scene.takes.filter((take) => take.status !== "kept");
   const files = await opened.takeFiles(
     new Set(refused.map((take) => take.takeId)),
+    new Map(keptTakes(scene).map((take) => [take.takeId, take.lengthS])),
   );
   const blob = await packFilesAsZip([
     { path: SCENE_FILE, data: JSON.stringify(scene) },

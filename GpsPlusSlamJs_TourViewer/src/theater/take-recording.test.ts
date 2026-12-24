@@ -100,6 +100,26 @@ describe("recording a take", () => {
     expect(stored!.track.times).toEqual([0, 1, 2]);
   });
 
+  // Why this test matters: a page can be closed right after the first word.
+  it("says how it is joined to the one it goes on from as it begins", async () => {
+    const joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] } as const;
+    const ready = await prepareTake({
+      scene,
+      stream: fakeMicStream().stream,
+      context: new FakeAudioContext() as unknown as AudioContext,
+      start: { ...START, continuesId: "take-1" },
+      onLost: vi.fn(),
+    });
+    const track = recordTrack(nowMs, at(0));
+    const take = ready.begin({ track, stand: STAND, joint });
+    act({ track }, 1);
+    expect((await read(take))!.start).toMatchObject({
+      continuesId: "take-1",
+      joint,
+      stand: STAND,
+    });
+  });
+
   it("counts from the moment the recorder starts, not from the files", async () => {
     // Why this test matters: the person walks to the mark after the files are
     // there. The voice's second 0 is the recorder's, the figure stands where

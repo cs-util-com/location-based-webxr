@@ -24,7 +24,10 @@ interface TakeOptions {
   readonly scene: Pick<OpenScene, "begin">;
   readonly stream: MediaStream;
   readonly context: AudioContext;
-  readonly start: Pick<TakeStart, "actorId" | "startS" | "againId">;
+  readonly start: Pick<
+    TakeStart,
+    "actorId" | "startS" | "againId" | "continuesId"
+  >;
   /** The voice ends unasked: called once, with the reason in a few words. */
   readonly onLost: (reason: string) => void;
 }
@@ -38,7 +41,7 @@ export interface Reached {
 }
 
 /** What is known only as a take begins. */
-interface TakeBegin {
+interface TakeBegin extends Pick<TakeStart, "joint"> {
   /** The phone's movement, begun already; the caller adds each frame. */
   readonly track: TrackRecorder;
   readonly stand: FigureStand;
@@ -104,7 +107,7 @@ export async function prepareTake({
     return stopping;
   };
 
-  function begin({ track, stand }: TakeBegin): TakeRecording {
+  function begin({ track, ...placed }: TakeBegin): TakeRecording {
     const startedMs = performance.now();
     const startedS = context.currentTime;
     const movement = () => track.from(startedMs);
@@ -112,7 +115,7 @@ export async function prepareTake({
       onSlice: (voice) => live.add(voice, movement()),
       onLost,
     });
-    live.acted({ stand, clocks: clocks() });
+    live.acted({ ...placed, clocks: clocks() });
 
     // One of the clocks may stand still: the sound's while the phone rings.
     const elapsedS = (): number =>

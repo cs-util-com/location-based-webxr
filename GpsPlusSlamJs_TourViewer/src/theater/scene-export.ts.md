@@ -14,7 +14,9 @@ What a person takes away of a scene: the takes they kept or have not decided abo
 
 - **Takes that somebody decided against, `dropped`, `replaced` or `deleted`, have no files in the zip**: nobody expects their voice in a file that they hand on. Their entries in `scene.json` stay; they hold times, no sound and no movement.
 - Kept takes are in it and those the scene does not name: takes nobody has decided about, and folders that cannot be read as a take. So are takes the disk did not take.
-- The files are those on the disk, byte for byte, and only those this code writes: no swap file of a browser.
+- **Of a kept take that was cut, the slices of voice behind the cut are not in it**, and its `take.json` says so: whoever opens the zip has a whole, shorter take and no rest to bring back. Up to one second behind the cut stays, the slice in which it lies. The movement stays whole.
+- A kept take may go on from one that is not in the scene any more. That one is not in the zip, so there the figure begins where the actor's base puts it.
+- All other files are those on the disk, byte for byte, and only those this code writes: no swap file of a browser.
 - Names: `YYYY-MM-DD-HHMM-theater-<4>.zip` and `...-theater-log-<4>.json`, the four the end of the scene's name.
 - The zip holds a person's voice and movement. The log does not.
 
@@ -26,4 +28,4 @@ const { name, blob } = await exportScene(opened, scene, log.text(), new Date());
 
 ## Tests
 
-- `scene-export.test.ts` - the zip read back and compared with the disk, takes that were decided against, files that are not ours, a scene file that was put aside, a full disk, a file that cannot be read, and the log alone without a byte of a voice.
+- `scene-export.test.ts` - the zip read back and compared with the disk, takes that were decided against, takes that were cut, files that are not ours, a scene file that was put aside, a full disk, a file that cannot be read, and the log alone without a byte of a voice.

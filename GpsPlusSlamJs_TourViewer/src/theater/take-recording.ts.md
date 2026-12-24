@@ -9,7 +9,7 @@ Records one take: its files are made first, then the microphone goes in slices o
 - `prepareTake({ scene, stream, context, start, onLost }) -> Promise<ReadyTake>` - resolves when the first file is on the disk. Rejects when the disk takes none, and leaves no take behind.
   - `onLost(reason)` - the microphone ended or the recorder failed. The caller ends the take.
 - `ReadyTake`
-  - `begin({ track, stand }) -> TakeRecording` - starts the recorder, at once. Throws when the browser cannot record; the take can still be cancelled then.
+  - `begin({ track, stand, joint? }) -> TakeRecording` - starts the recorder, at once. `joint` ties it to the take it goes on from. Throws when the browser cannot record; the take can still be cancelled then.
   - `cancel()` - stops the recorder and deletes a take that nobody will act. Rejects once it has a voice.
 - `TakeRecording`
   - `takeId`, `elapsedS()`.
@@ -21,7 +21,7 @@ Records one take: its files are made first, then the microphone goes in slices o
 ## Invariants & assumptions
 
 - The length that `end` returns is the one to put into the scene. It is the one written into the take's files, so a take that is found later has the same.
-- A take begins when `begin` is called. Where its figure stands is known only then: the start file is written once more, before the first slice, with the place and both clocks. A page that dies earlier leaves a take without a voice, which is not offered.
+- A take begins when `begin` is called. Where its figure stands is known only then: the start file is written once more, before the first slice, with the place, the joint and both clocks. A page that dies earlier leaves a take without a voice, which is not offered.
 - The time is the larger of the page's clock and the sound's: either may stand still on a phone.
 - A slice that comes late still belongs to the take, so `finish` is waited for before the take is read.
 - `take.json`, which says that a take is whole, is written when it ends, before the recorder gives its last slice. A page that dies in between leaves a take that counts as whole and lacks the end of its voice, up to one slice (1 s).

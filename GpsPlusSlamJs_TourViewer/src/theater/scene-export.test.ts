@@ -74,6 +74,37 @@ describe("the zip of a scene", () => {
     expect(name).toBe(`2026-01-02-0304-theater-${tail}.zip`);
   });
 
+  // Why this test matters: the end of a take that was cut off is a voice
+  // somebody decided against, like that of a take they dropped.
+  it("holds no voice behind the cut of a take, written or not", async () => {
+    const page = theaterBed().page();
+    const store = await openLast(page);
+    const written = await record(store, 4);
+    await store.save(written.takeId);
+    page.failOf = /write .*(pose|voice|take\.json)/;
+    const unwritten = await record(store, 4, { startS: 60 });
+    const scene = [written, unwritten].reduce(
+      (now, take) => withTake(now, { ...take, lengthS: 1.5 }),
+      store.scene,
+    );
+    const { blob } = await exportScene(store, scene, "", NOW);
+    const files = await filesIn(blob);
+    for (const { takeId } of [written, unwritten]) {
+      const voices = [...files.keys()].filter((name) =>
+        name.startsWith(`${takeId}/voice`),
+      );
+      expect(voices).toEqual([
+        `${takeId}/voice-0.webm`,
+        `${takeId}/voice-1.webm`,
+      ]);
+      const end = JSON.parse(textOf(files.get(`${takeId}/take.json`)));
+      expect(end).toMatchObject({ lengthS: 1.5, voiceChunks: 2 });
+    }
+    // On the phone all of it is still there.
+    const stored = await store.read(written.takeId);
+    expect(stored).toMatchObject({ lengthS: 4, voiceChunks: 4 });
+  });
+
   // Why this test matters: on a full disk this is the only way a take gets
   // out of the page.
   it("holds a take the disk did not take", async () => {

@@ -508,6 +508,37 @@ describe("a take that was cut off", () => {
     ]);
   });
 
+  // Why this test matters: a page that is closed while a take goes on from
+  // another one leaves only this folder. Offered as an ordinary take it would
+  // stand elsewhere, and take the older one out of the scene.
+  it("still goes on from the one it was made for", async () => {
+    const bed = theaterBed();
+    const page = bed.page();
+    const store = await openLast(page);
+    const older = await record(store, 4, { startS: 2 });
+    await store.save(older.takeId);
+    await store.saveScene(withTake(store.scene, older));
+    const start = startOf({ startS: 4, continuesId: older.takeId });
+    const live = await store.begin(start);
+    const joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] } as const;
+    live.acted({ stand: start.stand, clocks: start.clocks, joint });
+    live.add(sliceOf(0), trackOf(1));
+    await settle();
+    page.die();
+    const { found } = await openLast(bed.page());
+    expect(found).toEqual([
+      {
+        takeId: live.takeId,
+        actorId: "king",
+        startS: 4,
+        lengthS: 1,
+        againId: null,
+        continuesId: older.takeId,
+        joint,
+      },
+    ]);
+  });
+
   // Why this test matters: a sound file can be cut at the end, but not in the
   // middle. What is after a hole cannot be played, and what is before it can.
   it.each([
