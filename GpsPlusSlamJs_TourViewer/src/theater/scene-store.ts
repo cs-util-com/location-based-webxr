@@ -300,7 +300,7 @@ export function createTheaterStore({
 
   async function openNew(): Promise<HeldScene | "busy"> {
     const sceneId = newName(await sceneIds());
-    return held(sceneId, () => make(sceneId));
+    return held<never>(sceneId, () => make(sceneId));
   }
 
   /** The scene, or `"passed"` when another tab deleted it while this one was
