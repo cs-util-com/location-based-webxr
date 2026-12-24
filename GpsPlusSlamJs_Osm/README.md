@@ -253,6 +253,11 @@ function placeIn(field: string) {
   still change the place. Once a field is decided, no tile that comes later
   changes it. Use `settledRatings`, not the ratings on the screen: those may
   still change.
+- **Keep the groups per call small.** `settledRatings` clips the map once per
+  chunk (about 50 m wide), so that a rating does not hang on what else is asked
+  for. For seven fields (79 chunks) that took 36 % and 41 % longer than one box
+  for all of them, on two stored sites. A whole region or map tile per call costs
+  much more: 343 fields (2,647 chunks) took 1.7 to 4.2 seconds.
 - **A promise reaches far.** A region that is promised a place looks at all its
   fields, and at those within the largest distance around it. Choose a small
   region and short distances where that costs too much. `checkRules` refuses
