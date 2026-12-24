@@ -130,6 +130,10 @@ export const NEW_SCENE: TheaterScene = {
   takes: [],
 };
 
+/** No scene is so long: a pin further from its take is no pin, seconds. The
+ *  way up to a pin is walked in small steps. */
+const FARTHEST_PIN_S = 3600;
+
 /** Two pins of a take are further apart: nearer than this it is the same
  *  one, seconds. */
 export const SAME_MOMENT_S = 0.05;
@@ -229,6 +233,7 @@ function pinIn(value: unknown): Pin | null {
   const { atS, shift, turn, size, nod, roll, lookAt = null } = value;
   const areNumbers =
     isFiniteNumber(atS) &&
+    Math.abs(atS) <= FARTHEST_PIN_S &&
     isFiniteNumber(turn) &&
     isFiniteNumber(nod) &&
     isFiniteNumber(roll);

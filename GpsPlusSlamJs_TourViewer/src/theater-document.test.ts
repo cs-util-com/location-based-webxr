@@ -547,6 +547,7 @@ describe("pinning a figure", () => {
     ["a take that is not in the scene", pinned("b", pin(1))],
     ["nothing", pinned("none", pin(1))],
     ["a value that is no number", pinned("a", pin(NaN))],
+    ["a moment no scene has", pinned("a", pin(1e7))],
     ["a figure without a size", pinned("a", pin(1, { size: 0 }))],
     ["an unknown actor", act.baseSet({ actorId: "me", base: null })],
     ["no base away", act.baseSet({ actorId: "king", base: null })],
@@ -658,6 +659,9 @@ describe("a scene file", () => {
             { ...pin(6), size: -1 },
             { ...pin(6), roll: null },
             { ...pin(6), lookAt: 7 },
+            // The way to such a moment is looked at in steps of 0.1 s.
+            pin(1e10),
+            pin(-1e7),
             pin(5.01),
             pin(2),
           ],
@@ -679,7 +683,7 @@ describe("a scene file", () => {
     expect(leftOut).toEqual([
       "base of actor king",
       "base of actor jester",
-      ...[2, 3, 4, 5, 6, 7, 8].map((i) => `pin ${i} of take a`),
+      ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `pin ${i} of take a`),
       "pins of take b",
     ]);
   });

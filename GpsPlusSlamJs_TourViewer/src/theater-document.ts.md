@@ -16,7 +16,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `dropped` - not kept, or asked for from the bin; can be brought back until the next take is kept.
   - `replaced` - a newer take stands in its place.
   - `deleted` - taken out, or dropped before another take was kept, or its keep was undone.
-- `parseTheaterScene(value, leftOut?) -> TheaterScene` - a parsed file. Throws an `Error` that says where it is wrong. A broken pin or base is left out instead, and `leftOut(where)` hears of each.
+- `parseTheaterScene(value, leftOut?) -> TheaterScene` - a parsed file. Throws an `Error` that says where it is wrong. A broken pin or base is left out instead, and `leftOut(where)` hears of each. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
 - `NEW_SCENE` - no takes; king, jester and squirrel.
 - `SAME_MOMENT_S` - 0.05: two pins of a take that are nearer in time are the same one.
 - `SHORTEST_TAKE_S` - 0.3 s: a figure that only blinks could not be tapped.
