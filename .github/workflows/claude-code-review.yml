@@ -80,9 +80,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          # Claude reads the diff through `gh pr diff` (the REST API), not local
-          # git history, so a shallow clone is enough.
-          fetch-depth: 1
+          # Claude reads the diff through `gh pr diff` (the REST API) where it
+          # can. GitHub refuses that once a diff passes 20 000 lines (HTTP 406),
+          # so the whole history is fetched: the action checks out the PR head,
+          # and the bot can then run `git diff origin/<base>...HEAD`, which
+          # needs the merge base.
+          fetch-depth: 0
 
       - name: Review with Claude
         id: review
@@ -126,7 +129,9 @@ jobs:
           # mode, where a safety review may allow calls no rule names. The
           # earlier mode allows only what is listed: `--allowedTools` below
           # plus the tools the action adds itself (Read, Glob, Grep, LS, its
-          # comment and CI tools and its git wrappers).
+          # comment and CI tools and its git wrappers). Read-only git commands
+          # need no rule. No git rule is listed: `git diff` and `git log` also
+          # write any file given to `--output`.
           claude_args: |
             --model claude-opus-5-5
             --permission-mode acceptEdits
