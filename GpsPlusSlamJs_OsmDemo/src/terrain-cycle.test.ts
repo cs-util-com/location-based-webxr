@@ -776,7 +776,9 @@ describe("createTerrainCycle - a load that fails", () => {
   it("stays silent when a newer load overtook the upgrade", async () => {
     // The worker REFUSES an upgrade that a newer load overtook, and the refusal
     // arrives as a plain error on a signal nobody aborted. Reported, every
-    // quick second step would show a failure.
+    // quick second step would show a failure; taken as the end of the old
+    // load, it would load the OLD place again after a pause.
+    vi.useFakeTimers();
     let refuse!: (error: Error) => void;
     let loads = 0;
     const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
@@ -792,10 +794,12 @@ describe("createTerrainCycle - a load that fails", () => {
     await load(LOAD);
     await load({ centre: BONN, frameOrigin: BONN });
     refuse(new Error("Terrain upgrade superseded"));
-    await settle();
+    await vi.advanceTimersByTimeAsync(600_000);
+    vi.useRealTimers();
 
     expect(onFailed).not.toHaveBeenCalled();
     expect(onUpgradeFailed).not.toHaveBeenCalled();
     expect(notes).toEqual(["load 1", "load 2"]);
+    expect(loads).toBe(2);
   });
 });

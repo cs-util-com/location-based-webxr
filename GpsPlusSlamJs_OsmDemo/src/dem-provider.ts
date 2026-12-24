@@ -114,8 +114,8 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
  * measured at 3.0-21.7 s on one connection, so a limit of a few seconds would
  * mean that the LiDAR-derived heights are never served there.
  *
- * About twice the measured worst tile (21.7 s), so a slow tile still lands
- * and only a request that never settles is cut off.
+ * About twice the measured worst tile (21.7 s), so a slow tile still lands;
+ * a request slower than that is cut off.
  *
  * **It is NOT what keeps the terrain gate from firing**: that is
  * {@link PUBLISH_DEADLINE_MS}. Nor is it the fast source's limit: when that

@@ -163,8 +163,9 @@ export interface TerrainCycleOptions {
    */
   readonly onFailed: (error: unknown) => void;
   /**
-   * Told of an upgrade that threw, never of a superseded one. The ground of
-   * the load stays: only its better heights are missing.
+   * Told of an upgrade that threw, never of a superseded one, once per try.
+   * The load's ground stays as it is, flat if it had none, and the place is
+   * asked for again like after a last reply that lacks heights.
    */
   readonly onUpgradeFailed: (error: unknown) => void;
   /**
@@ -314,14 +315,15 @@ export function createTerrainCycle(
       if (currentLoad !== load) return;
       onUpgradeFailed(error);
       // ANY OTHER FAILURE ENDS THE LOAD like a last reply, or nothing would ask
-      // again. A reply with an upgrade pending names no missing heights, so one
-      // without ground counts as missing the near ones.
+      // again. A reply with an upgrade pending names no missing heights, but
+      // something was due: one without ground counts as missing the near ones,
+      // one with ground as missing a part, which asks again without a notice.
       if (lastReply === undefined) return;
       finished(load, {
         ...lastReply,
         heightsMissing:
           lastReply.heightsMissing ??
-          (lastReply.field === undefined ? "near" : undefined),
+          (lastReply.field === undefined ? "near" : "part"),
       });
     },
   );
