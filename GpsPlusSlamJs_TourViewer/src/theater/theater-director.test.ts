@@ -1,0 +1,1323 @@
+/**
+ * Why these tests matter: a person acts a take once. From the first tap to
+ * the zip nothing they recorded may be lost, shown as kept when it is not, or
+ * hidden behind something else, and nothing may start without them.
+ */
+import { BlobReader, ZipReader } from "@zip.js/zip.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { openLast, record, theaterBed } from "../test-support/theater-bed";
+import { FakeRecorder } from "../test-support/theater-recorder";
+import { keptTakes } from "../theater-document";
+import { characterOf } from "./characters";
+import { placeFigure } from "./figure-place";
+import { dockView, startView, stripModel } from "./page-view";
+import { interpolatePose } from "./pose-track";
+import { readTake } from "./take-files";
+import {
+  createTheaterDirector,
+  type TheaterDirector,
+} from "./theater-director";
+import type { FlowState } from "./theater-session-slice";
+
+let bed: ReturnType<typeof theaterBed>;
+let phone: TheaterPhone;
+let director: TheaterDirector;
+const overlay = {} as HTMLElement;
+
+const s = () => director.getState();
+const state = (): FlowState => s().theater.session.state;
+const kept = () => keptTakes(s().theater.document.scene);
+const draft = () => s().theater.document.draft;
+const until = (wanted: FlowState) =>
+  vi.waitFor(() => expect(state()).toBe(wanted));
+const dock = () => dockView(s(), director.headS());
+const labels = () => dock().acts.map((act) => act.label);
+const start = () => startView(s());
+/** What the page wrote so far is on the disk. */
+const settled = () =>
+  vi.waitFor(async () => {
+    const before = phone.page.steps.length;
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(phone.page.steps.length).toBe(before);
+  });
+
+/** A page on the same phone storage as the last one. */
+async function openPage(search = ""): Promise<void> {
+  phone = theaterPhone(bed.page());
+  director = createTheaterDirector(phone.device, search);
+  await director.open();
+}
+async function enter(): Promise<void> {
+  await director.start(overlay);
+  expect(state()).toBe("placing");
+  phone.run(0.1);
+}
+/** Into AR, with the king chosen. */
+async function ready(): Promise<void> {
+  await enter();
+  director.act("place");
+  director.pick("king");
+  expect(state()).toBe("ready");
+}
+/** Acts and keeps a take of `seconds` from the scene's start. */
+async function perform(actorId: string, seconds: number): Promise<void> {
+  if (state() === "kept") director.act("next");
+  director.seek(0);
+  director.pick(actorId);
+  await act(seconds);
+  await keep();
+}
+/** Where the figure of a kept take has to stand at its second `t`: the
+ *  movement that is on the disk, by the rule for a figure of its size. */
+async function mappedFeet(
+  actorId: string,
+  t: number,
+): Promise<readonly number[]> {
+  const { takeId } = kept().find((take) => take.actorId === actorId)!;
+  const [sceneId] = (await bed.disk.list("")).folders;
+  const stored = (await readTake((name) =>
+    bed.disk.read(`${sceneId}/${takeId}/${name}`),
+  ))!;
+  const poseAt = (at: number) =>
+    interpolatePose(stored.track, at, { hold: true })!;
+  const { size } = characterOf(`builtin:${actorId}`);
+  return placeFigure(poseAt(0), size, stored.start.stand)(poseAt(t)).feet;
+}
+/** Acts a take of `seconds`, up to its end. From its begin on the writes
+ *  `failOf` matches fail. */
+async function act(
+  seconds: number,
+  end: "hold" | "open" = "hold",
+  failOf: RegExp | null = null,
+): Promise<void> {
+  director.act("record");
+  await until("countdown");
+  phone.run(3);
+  await until("recording");
+  phone.page.failOf = failOf;
+  for (let i = 0; i < seconds; i++) {
+    phone.run(1);
+    phone.speak(i);
+  }
+  if (end !== "hold") return;
+  director.take.press();
+  phone.run(0.6);
+  expect(state()).toBe("reviewing");
+}
+async function keep(): Promise<void> {
+  director.act("keep");
+  await until("kept");
+}
+/** The page is gone without a word, as after a crash. */
+const crash = () => phone.page.die();
+
+/** Takes of these many seconds that a page recorded before it was gone, and
+ *  the next page. */
+async function leaveBehind(...seconds: number[]): Promise<void> {
+  crash();
+  const page = bed.page();
+  const scene = await openLast(page);
+  for (const slices of seconds) await record(scene, slices);
+  await scene.flush();
+  page.die();
+  await openPage();
+}
+
+beforeEach(async () => {
+  bed = theaterBed();
+  await openPage();
+});
+afterEach(() => {
+  phone.leaveAr();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("starting AR", () => {
+  it("asks for the microphone first, so that no question appears in AR", async () => {
+    await enter();
+    const { openMic, openAr } = phone.device;
+    expect(openMic.mock.invocationCallOrder[0]).toBeLessThan(
+      openAr.mock.invocationCallOrder[0]!,
+    );
+    expect(phone.closeMic).toHaveBeenCalledTimes(1);
+    expect(openMic).toHaveBeenCalledWith(true);
+    expect(director.logText()).toContain('"answer":"granted"');
+    expect(director.logText()).toContain("hit-test");
+  });
+
+  it("leaves the voice as it is where the address asks for that", async () => {
+    crash();
+    await openPage("?voice=raw");
+    await enter();
+    expect(phone.device.openMic).toHaveBeenCalledWith(false);
+  });
+
+  it("does not start without a microphone, and says why", async () => {
+    phone.device.openMic.mockRejectedValueOnce(
+      new DOMException("no", "NotAllowedError"),
+    );
+    await director.start(overlay);
+    expect(phone.device.openAr).not.toHaveBeenCalled();
+    expect(start()).toMatchObject({ isBad: true });
+    expect(start().text).toMatch(/not allowed/);
+    await enter();
+  });
+
+  it("asks for another tap when the question took too long", async () => {
+    // Why this test matters: the browser starts AR only shortly after a tap.
+    // Asked too late it refuses, which reads as a broken phone.
+    phone.device.isTapFresh.mockReturnValueOnce(false);
+    await director.start(overlay);
+    expect(phone.device.openAr).not.toHaveBeenCalled();
+    expect(start()).toMatchObject({ isBad: false });
+    expect(start().text).toMatch(/once more/);
+  });
+
+  it("says that AR did not start, and can be asked again", async () => {
+    phone.device.openAr.mockRejectedValueOnce(new Error("no session"));
+    await director.start(overlay);
+    expect(start().text).toMatch(/AR did not start/);
+    expect(state()).toBe("not-in-ar");
+    await enter();
+  });
+});
+
+describe("one character", () => {
+  it("is recorded, looked at, kept, and there again on the next day", async () => {
+    await ready();
+    await act(3);
+    expect(draft()!.lengthS).toBeCloseTo(3);
+    await keep();
+    expect(kept()).toHaveLength(1);
+    crash();
+    await openPage();
+    expect(kept()).toHaveLength(1);
+    expect(draft()).toBe(null);
+    await enter();
+    director.act("place");
+    expect(state()).toBe("takes");
+  });
+
+  it("shows during the count where the figure will stand", async () => {
+    await ready();
+    phone.run(0.1);
+    expect(phone.figure.update).not.toHaveBeenCalled();
+    director.act("record");
+    await until("countdown");
+    phone.run(1);
+    const [placed] = phone.figure.update.mock.lastCall!;
+    expect(placed.feet[0]).toBeCloseTo(phone.x);
+    phone.run(2);
+    await until("recording");
+    phone.figure.update.mockClear();
+    phone.run(1);
+    // The person is the figure: it would stand in the camera.
+    expect(phone.figure.update).not.toHaveBeenCalled();
+  });
+
+  it("speaks and moves as soon as the take can be played", async () => {
+    await ready();
+    const from = phone.x + 3;
+    await act(3);
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(1));
+    expect(phone.context.started[0]).toMatchObject({ offset: 0 });
+    expect(director.isPlaying()).toBe(true);
+    phone.run(2);
+    expect(director.headS()).toBeCloseTo(1.9, 0);
+    const [placed, , mouth] = phone.figure.update.mock.lastCall!;
+    expect(placed.feet[0]).toBeCloseTo(from + director.headS(), 0);
+    expect(mouth).not.toBe("idle");
+    phone.run(3);
+    expect(director.isPlaying()).toBe(false);
+  });
+
+  it("does not begin to speak after the person went on", async () => {
+    await ready();
+    await act(2);
+    director.act("retake");
+    await settled();
+    expect(phone.context.started).toHaveLength(0);
+    expect(state()).toBe("retake");
+  });
+
+  it("does not begin to speak late, after the play head was moved", async () => {
+    await ready();
+    await act(2);
+    await keep();
+    crash();
+    await openPage();
+    await enter();
+    director.act("place");
+    // The take is still being read.
+    director.playPause();
+    director.seek(1);
+    await vi.waitFor(() =>
+      expect(Object.values(s().page.takes)).toEqual(["ready"]),
+    );
+    await settled();
+    expect(director.isPlaying()).toBe(false);
+    expect(phone.context.started).toHaveLength(0);
+  });
+
+  it("comes back after a retake, and replaces only what is kept", async () => {
+    await ready();
+    await act(2);
+    const first = draft()!.takeId;
+    director.act("retake");
+    await act(3);
+    const second = draft()!.takeId;
+    director.act("bring back");
+    expect(draft()!.takeId).toBe(first);
+    director.act("bring back");
+    expect(draft()!.takeId).toBe(second);
+    await keep();
+    expect(kept().map((take) => take.takeId)).toEqual([second]);
+  });
+
+  it("is played again from its start by the button of the strip", async () => {
+    await ready();
+    await act(2);
+    await keep();
+    phone.context.started.length = 0;
+    director.playPause();
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    expect(phone.context.started).toHaveLength(1);
+    director.playPause();
+    expect(director.isPlaying()).toBe(false);
+    director.seek(1);
+    expect(director.headS()).toBe(1);
+  });
+
+  it("is made again in its place", async () => {
+    await ready();
+    await act(2);
+    await keep();
+    const [old] = kept();
+    director.act("next");
+    director.select(old!.takeId);
+    expect(labels()).toEqual(["Retake", "Delete"]);
+    director.act("retake picked");
+    expect(director.headS()).toBe(old!.startS);
+    await act(1);
+    await keep();
+    expect(kept()).toHaveLength(1);
+    expect(kept()[0]!.takeId).not.toBe(old!.takeId);
+  });
+
+  it("begins the next take where the last one of the character ends", async () => {
+    await ready();
+    await act(2);
+    await keep();
+    director.act("next");
+    director.pick("king");
+    expect(director.headS()).toBeCloseTo(kept()[0]!.lengthS);
+    // The figure of the last take would stand in the way, on the very spot.
+    director.act("record");
+    await until("countdown");
+    phone.run(3);
+    await until("recording");
+    phone.figure.update.mockClear();
+    phone.run(1);
+    expect(phone.figure.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("a second character", () => {
+  const king = () => phone.figureOf("builtin:king");
+  const jester = () => phone.figureOf("builtin:jester");
+  /** The second of the king's take that is heard now. */
+  const kingS = (): number => {
+    const { when, offset } = phone.context.started.at(-1)!;
+    return Math.max(0, phone.context.currentTime - when) + offset;
+  };
+  const feetOf = (figure: ReturnType<typeof king>) =>
+    figure.update.mock.lastCall![0].feet;
+
+  async function kingThenJester(): Promise<void> {
+    await enter();
+    director.act("place");
+    await perform("king", 4);
+    director.act("next");
+    director.seek(0);
+    director.pick("jester");
+    expect(dock().text).toBe("From 0:00, while the King plays.");
+    phone.context.started.length = 0;
+  }
+
+  it("is recorded while the first one plays, each voice at its figure", async () => {
+    // Why this test matters: this is the scene. The jester answers what he
+    // hears and walks around whom he sees, so the king has to be where he was
+    // acted and as far as his voice.
+    await kingThenJester();
+    director.act("record");
+    await until("countdown");
+    phone.run(1);
+    // The king stands at his start, silent, and the jester at the phone.
+    expect(phone.context.started).toHaveLength(0);
+    expect(king().object.visible).toBe(true);
+    expect(feetOf(king())[0]).toBeCloseTo((await mappedFeet("king", 0))[0]!);
+    expect(feetOf(jester())[0]).toBeCloseTo(phone.x);
+    phone.run(2);
+    await until("recording");
+    expect(phone.context.started).toHaveLength(1);
+    expect(phone.context.started[0]).toMatchObject({ offset: 0 });
+    for (let second = 0; second < 3; second++) {
+      phone.run(1);
+      phone.speak(second);
+      const t = kingS();
+      expect(t).toBeGreaterThan(second + 0.8);
+      const feet = await mappedFeet("king", t);
+      feetOf(king()).forEach((v, i) => expect(v).toBeCloseTo(feet[i]!, 2));
+      // His voice comes from there, as heard by the phone.
+      const { value } = phone.context.panners.at(-1)!.positionX;
+      expect(value).toBeCloseTo(feet[0]! - phone.x, 1);
+      expect(king().update.mock.lastCall![2]).not.toBe("idle");
+      // The person is the jester: he would stand in the camera.
+      expect(jester().object.visible).toBe(false);
+    }
+    expect(director.isPlaying()).toBe(true);
+
+    director.take.press();
+    phone.run(0.6);
+    expect(state()).toBe("reviewing");
+    phone.context.started.length = 0;
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(2));
+    phone.run(1);
+    expect(king().object.visible).toBe(true);
+    expect(jester().object.visible).toBe(true);
+    await keep();
+    expect(kept().map((take) => take.actorId)).toEqual(["king", "jester"]);
+    expect(kept().map((take) => take.startS)).toEqual([0, 0]);
+    expect(labels()).toEqual(["Next character"]);
+  });
+
+  it("logs by how much its recorder began beside what was heard", async () => {
+    // Why this test matters: this is how a phone tells whether the wait for
+    // its loudspeaker was right.
+    await kingThenJester();
+    phone.context.outputLatency = 0.3;
+    director.act("record");
+    await until("countdown");
+    phone.run(3);
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    // 0.35 s until he is heard, and the recorder comes 0.1 s after that.
+    phone.wait(0.45);
+    await until("recording");
+    const { pages } = JSON.parse(director.logText()) as {
+      pages: { entries: Record<string, unknown>[] }[];
+    };
+    const entry = pages
+      .at(-1)!
+      .entries.filter(({ kind }) => kind === "recorder started")
+      .at(-1);
+    expect(entry).toMatchObject({ outputLatencyS: 0.3 });
+    expect(entry!["offsetS"]).toBeCloseTo(0.1, 6);
+    expect(s().theater.session.headS).toBe(0);
+  });
+
+  it.each([
+    ["before", true],
+    ["during", false],
+  ])(
+    "hears the first one although a call stopped the sound %s the count",
+    async (_, isBefore) => {
+      // Why this test matters: a phone that is silent and says nothing leaves
+      // the jester alone with a king who stands still.
+      await kingThenJester();
+      if (isBefore) await phone.context.suspend();
+      director.act("record");
+      await until("countdown");
+      if (!isBefore) await phone.context.suspend();
+      const inCount = phone.context.state;
+      expect(inCount).toBe(isBefore ? "running" : "suspended");
+      phone.run(3);
+      await until("recording");
+      expect(phone.context.state).toBe("running");
+      expect(phone.context.started).toHaveLength(1);
+    },
+  );
+
+  it("starts at the second that is heard as it begins", async () => {
+    await kingThenJester();
+    director.seek(2);
+    director.act("record");
+    await until("countdown");
+    phone.run(3);
+    await until("recording");
+    expect(phone.context.started[0]).toMatchObject({ offset: 2 });
+    expect(s().theater.session.headS).toBe(2);
+    phone.run(1);
+    phone.speak(1);
+    // Past his end the king leaves the stage and the jester goes on.
+    phone.run(2);
+    phone.speak(2);
+    expect(king().object.visible).toBe(false);
+    expect(state()).toBe("recording");
+    expect(director.headS()).toBeCloseTo(5, 0);
+  });
+
+  it.each([
+    ["a tap", () => director.take.cancel()],
+    ["the page being left", () => director.left()],
+  ])(
+    "is not talked over by the first after %s ends the count",
+    async (_, ends) => {
+      // Why this test matters: a scene that plays on by itself would be in the
+      // next take's microphone.
+      await kingThenJester();
+      // The sound takes long to come out: time enough for a tap.
+      phone.context.outputLatency = 0.3;
+      director.act("record");
+      await until("countdown");
+      phone.run(3);
+      await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+      ends();
+      expect(state()).toBe("ready");
+      expect(director.isPlaying()).toBe(false);
+      expect(phone.context.started[0]!.stoppedAt).not.toBe(null);
+      await settled();
+      expect(kept()).toHaveLength(1);
+      expect(draft()).toBe(null);
+    },
+  );
+
+  it("still plays along after the king was made again", async () => {
+    await kingThenJester();
+    await act(2);
+    await keep();
+    const old = kept().find((take) => take.actorId === "king")!;
+    director.act("next");
+    director.select(old.takeId);
+    director.act("retake picked");
+    expect(dock().text).toBe(
+      "From 0:00, while the Jester plays. The old take stays until you keep the new one.",
+    );
+    king().update.mockClear();
+    phone.context.started.length = 0;
+    await act(2, "open");
+    // Nobody meets themselves: the old king is neither heard nor seen.
+    expect(phone.context.started).toHaveLength(1);
+    expect(jester().object.visible).toBe(true);
+    phone.run(0.1);
+    expect(king().object.visible).toBe(false);
+  });
+});
+
+describe("a small figure", () => {
+  const squirrel = () => phone.figureOf("builtin:squirrel");
+  async function squirrelOver(surface: number | null): Promise<void> {
+    phone.stage.surfaceBelow.mockImplementation((point) => point && surface);
+    if (state() === "not-in-ar") {
+      await enter();
+      director.act("place");
+    }
+    director.pick("squirrel");
+    director.act("record");
+    await until("countdown");
+    phone.run(1);
+  }
+
+  it("stands on the bench in front of the phone, in the count and for good", async () => {
+    await squirrelOver(0.45);
+    const [asked] = phone.stage.surfaceBelow.mock.lastCall!;
+    expect(asked).toEqual([phone.x, 1.5, -0.4]);
+    expect(squirrel().update.mock.lastCall![0].feet).toEqual([
+      phone.x,
+      0.45,
+      -0.4,
+    ]);
+    phone.run(2);
+    await until("recording");
+    phone.run(1);
+    phone.speak();
+    phone.run(0.1);
+    // Nobody asks the phone any more once the take runs.
+    expect(phone.stage.surfaceBelow).toHaveBeenLastCalledWith(null);
+    director.take.press();
+    phone.run(0.6);
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    phone.run(0.5);
+    expect(squirrel().update.mock.lastCall![0].feet[1]).toBeCloseTo(0.45);
+    expect(dock().text).not.toMatch(/surface/);
+  });
+
+  it("stands on the floor where no surface is seen, and that is said once", async () => {
+    for (const times of [1, 0]) {
+      await squirrelOver(null);
+      phone.run(2);
+      await until("recording");
+      phone.run(1);
+      phone.speak();
+      director.take.press();
+      phone.run(0.6);
+      expect(state()).toBe("reviewing");
+      const said = dock().text.match(/No surface was seen below the Squirrel/g);
+      expect(said ?? []).toHaveLength(times);
+      await keep();
+      expect(squirrel().update.mock.lastCall![0].feet[1]).toBe(0);
+      director.act("next");
+    }
+  });
+
+  it("asks for no surface for the king", async () => {
+    await ready();
+    director.act("record");
+    await until("countdown");
+    phone.run(1);
+    for (const [point] of phone.stage.surfaceBelow.mock.calls) {
+      expect(point).toBe(null);
+    }
+  });
+});
+
+describe("changing the scene", () => {
+  async function both(): Promise<void> {
+    await enter();
+    director.act("place");
+    await perform("king", 2);
+    await perform("jester", 1);
+    director.act("next");
+  }
+  const actors = () => kept().map((take) => take.actorId);
+
+  it("takes a take out, back in and out again, and the disk follows", async () => {
+    // Why this test matters: a delete is one tap on a phone held in one hand.
+    await both();
+    const [king] = kept();
+    director.act("undo");
+    director.act("redo");
+    expect(actors()).toEqual(["king", "jester"]);
+    director.select(king!.takeId);
+    expect(labels()).toEqual(["Retake", "Delete"]);
+    director.act("delete");
+    expect(actors()).toEqual(["jester"]);
+    expect(labels()).toEqual(["Export the scene", "Undo delete King"]);
+    director.act("undo");
+    expect(actors().sort()).toEqual(["jester", "king"]);
+    expect(labels()).toEqual([
+      "Export the scene",
+      "Undo keep Jester",
+      "Redo delete King",
+    ]);
+    director.act("redo");
+    expect(actors()).toEqual(["jester"]);
+    await settled();
+    crash();
+    await openPage();
+    // A page's history ends with it; its takes do not.
+    expect(actors()).toEqual(["jester"]);
+    await enter();
+    director.act("place");
+    expect(labels()).toEqual(["Export the scene", "Bring back a take"]);
+  });
+
+  it("lets a deleted take be heard and seen no more", async () => {
+    await both();
+    director.select(kept()[0]!.takeId);
+    director.act("delete");
+    phone.context.started.length = 0;
+    director.seek(0);
+    director.playPause();
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(1));
+    phone.run(0.5);
+    expect(phone.figureOf("builtin:king").object.visible).toBe(false);
+    expect(phone.figureOf("builtin:jester").object.visible).toBe(true);
+  });
+});
+
+describe("a take that was cut off", () => {
+  it.each([
+    ["the page is left", () => director.left()],
+    ["the phone loses its place for good", () => phone.loseSpace(false)],
+    [
+      "the microphone ends",
+      () => phone.mic.track.dispatchEvent(new Event("ended")),
+    ],
+    [
+      "the recorder fails",
+      () =>
+        FakeRecorder.last.dispatchEvent(
+          Object.assign(new Event("error"), { error: new Error("x") }),
+        ),
+    ],
+  ])("waits for its decision when %s", async (_name, happens) => {
+    await ready();
+    await act(2, "open");
+    happens();
+    expect(state()).toBe("recovering");
+    expect(dock().text).toMatch(
+      /^The .*\. The King's take is safe up to there: 0:02\.$/,
+    );
+    director.act("watch");
+    await keep();
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("is not called safe because the place is lost afterwards", async () => {
+    await ready();
+    await act(2, "open");
+    director.left();
+    phone.loseSpace(false);
+    expect(state()).toBe("recovering");
+    expect(dock()).toMatchObject({ isBad: true });
+    expect(dock().text).toMatch(/lost its place/);
+    expect(dock().text).not.toMatch(/safe/);
+  });
+
+  it("without a voice is said to be lost, not safe", async () => {
+    await ready();
+    await act(0, "open");
+    phone.run(1);
+    director.left();
+    await vi.waitFor(() => expect(dock().text).toMatch(/gave no sound/));
+    expect(dock().text).not.toMatch(/safe/);
+    expect(labels()).toEqual(["Discard"]);
+  });
+
+  it("goes on when the phone finds its place by a known step", async () => {
+    await ready();
+    await act(1, "open");
+    phone.loseSpace(true);
+    expect(state()).toBe("recording");
+    expect(director.logText()).toContain("space reset");
+  });
+
+  it("waits outside of AR when AR ends, and is asked about in the next one", async () => {
+    await ready();
+    await act(2, "open");
+    phone.leaveAr();
+    expect(state()).toBe("not-in-ar");
+    expect(start().text).toContain("1 take waits for your decision");
+    await enter();
+    director.act("place");
+    expect(state()).toBe("recovering");
+    expect(dock().text).toContain("waits for your decision");
+  });
+
+  it("is offered by the next page after a crash", async () => {
+    await ready();
+    await act(2, "open");
+    await settled();
+    crash();
+    await openPage();
+    expect(start().text).toContain("1 take waits for your decision");
+    await enter();
+    director.act("place");
+    expect(state()).toBe("recovering");
+    director.act("watch");
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    await keep();
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("offers the next one in the same moment in which one is discarded", async () => {
+    // Why this test matters: with a moment in between, a tap meant for the
+    // first answers the question about the second.
+    await leaveBehind(1, 2, 3);
+    expect(start().text).toContain("3 takes wait");
+    await enter();
+    director.act("place");
+    const seen: string[] = [];
+    for (const _ of [1, 2, 3]) {
+      expect(state()).toBe("recovering");
+      seen.push(draft()!.takeId);
+      director.act("discard");
+    }
+    expect(new Set(seen).size).toBe(3);
+    expect(state()).toBe("retake");
+    expect(draft()).toBe(null);
+  });
+
+  it("does not put another one before a person who makes one again", async () => {
+    await leaveBehind(1, 2);
+    await enter();
+    director.act("place");
+    director.act("watch");
+    director.act("retake");
+    expect(state()).toBe("retake");
+    await act(1);
+    await keep();
+    director.act("next");
+    expect(state()).toBe("recovering");
+  });
+
+  it("without a voice is never offered, and its folder is cleared away", async () => {
+    await ready();
+    await act(0, "open");
+    await settled();
+    crash();
+    await openPage();
+    expect(start().text).toBe("Nothing is recorded yet.");
+    const [sceneId] = (await bed.disk.list("")).folders;
+    await vi.waitFor(async () =>
+      expect((await bed.disk.list(sceneId!)).folders).toEqual([]),
+    );
+  });
+});
+
+describe("keeping a take", () => {
+  it("is asked with the word that the microphone was silent", async () => {
+    // Why this test matters: a phone call mutes the microphone and ends
+    // nothing; the take looks like any other.
+    await ready();
+    phone.mutes = { timesMuted: 1, mutedAtEnd: true };
+    await act(2);
+    expect(dock().text).toMatch(/microphone was silent/);
+    expect(director.logText()).toContain('"timesMuted":1,"mutedAtEnd":true');
+    phone.mutes = { timesMuted: 0, mutedAtEnd: false };
+    director.act("retake");
+    await act(2);
+    expect(dock().text).not.toMatch(/microphone was silent/);
+  });
+
+  it("is refused for one without a voice, whatever the page knows", async () => {
+    await ready();
+    await act(0, "open");
+    director.take.press();
+    phone.run(0.6);
+    director.act("keep");
+    await until("reviewing");
+    expect(kept()).toHaveLength(0);
+    expect(dock().text).toMatch(/gave no sound/);
+    await vi.waitFor(() => expect(labels()).toEqual(["Retake"]));
+  });
+
+  it("says when there is no room, keeps nothing half, and works when there is", async () => {
+    await ready();
+    await act(2, "open", /write/);
+    director.take.press();
+    phone.run(0.6);
+    await settled();
+    expect(s().page.trouble).toMatch(/room/);
+    director.act("keep");
+    await vi.waitFor(() => expect(dock()).toMatchObject({ isBad: true }));
+    expect(state()).toBe("reviewing");
+    expect(dock().text).toMatch(/room/);
+    phone.page.failOf = null;
+    await keep();
+    expect(s().page.trouble).toBe(null);
+    crash();
+    await openPage();
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("is not done when only its voice cannot be written", async () => {
+    // Why this test matters: the scene file is small and may still find room.
+    // It must not name a take that is not whole on the disk.
+    await ready();
+    await act(2, "open", /write [^/]+\/[^/]+\//);
+    director.take.press();
+    phone.run(0.6);
+    director.act("keep");
+    await vi.waitFor(() => expect(dock()).toMatchObject({ isBad: true }));
+    expect(state()).toBe("reviewing");
+    expect(kept()).toHaveLength(0);
+    await settled();
+    crash();
+    await openPage();
+    expect(kept()).toHaveLength(0);
+  });
+
+  it("tells once that the browser may clear the recordings", async () => {
+    phone.device.persist.mockResolvedValue(false);
+    await ready();
+    await act(1);
+    await keep();
+    expect(dock().text).toMatch(/may clear/);
+    expect(labels()).toEqual(["Next character", "Export the scene"]);
+    director.act("next");
+    director.pick("king");
+    await act(1);
+    await keep();
+    expect(dock().text).not.toMatch(/may clear/);
+  });
+
+  it("shows a kept take whose files are gone, and plays the others", async () => {
+    // Why this test matters: a crash in the middle of a deletion or a full
+    // disk leaves a scene that names what is not there.
+    await ready();
+    await act(2);
+    await keep();
+    director.act("next");
+    director.pick("king");
+    await act(2);
+    await keep();
+    const [gone] = kept();
+    crash();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    await bed.disk.remove(`${sceneId}/${gone!.takeId}`);
+    await openPage();
+    await enter();
+    director.act("place");
+    await vi.waitFor(() =>
+      expect(stripModel(s()).blocks.map((b) => b.isMissing)).toEqual([
+        true,
+        false,
+      ]),
+    );
+    director.playPause();
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(1));
+    phone.run(1);
+    director.select(gone!.takeId);
+    expect(dock().text).toMatch(/cannot be read/);
+  });
+});
+
+describe("what is handed over", () => {
+  const entries = async (n: number): Promise<string[]> => {
+    const reader = new ZipReader(new BlobReader(phone.files[n]!.blob));
+    return (await reader.getEntries()).map((entry) => entry.filename);
+  };
+
+  it("is the scene with every take and the log", async () => {
+    await ready();
+    await act(1);
+    await keep();
+    director.act("open and export");
+    await until("exported");
+    const [file] = phone.files;
+    expect(file!.name).toMatch(/^\d{4}-\d\d-\d\d-\d{4}-theater-/);
+    expect(dock().text).toContain(file!.name);
+    const names = await entries(0);
+    expect(names).toEqual(expect.arrayContaining(["scene.json", "log.json"]));
+    expect(names.some((n) => n.startsWith(kept()[0]!.takeId))).toBe(true);
+    director.act("done");
+    expect(state()).toBe("takes");
+  });
+
+  it("holds no take that was dropped, replaced or deleted", async () => {
+    // Why this test matters: whoever hands the file on hands on a voice. What
+    // the person threw away is not to travel with it.
+    await enter();
+    director.act("place");
+    await perform("king", 1);
+    const replaced = kept()[0]!.takeId;
+    director.act("next");
+    director.select(replaced);
+    director.act("retake picked");
+    await act(1);
+    const dropped = draft()!.takeId;
+    director.act("retake");
+    await act(1);
+    await keep();
+    await perform("jester", 1);
+    await perform("squirrel", 1);
+    const [king, jester, squirrel] = kept().map((take) => take.takeId);
+    director.act("next");
+    director.select(jester!);
+    director.act("delete");
+    director.act("export");
+    await until("exported");
+    const names = await entries(0);
+    const folders = new Set(
+      names.filter((n) => n.includes("/")).map((n) => n.split("/")[0]),
+    );
+    expect([...folders].sort()).toEqual([king, squirrel].sort());
+    expect(new Set([replaced, dropped, king, jester, squirrel]).size).toBe(5);
+  });
+
+  it("says so when the file did not leave the page", async () => {
+    await ready();
+    await act(1);
+    await keep();
+    phone.device.handOver.mockResolvedValueOnce(false);
+    director.act("open and export");
+    await vi.waitFor(() => expect(dock().isBad).toBe(true));
+    expect(state()).toBe("takes");
+    expect(dock().text).toMatch(/not saved/);
+  });
+
+  it("can be saved without AR, with the takes that nobody decided about", async () => {
+    await ready();
+    await act(1, "open");
+    phone.leaveAr();
+    expect(start().zipNote).toContain("1 take you have not decided about");
+    await director.saveZip();
+    expect(start().text).toContain(phone.files[0]!.name);
+    expect((await entries(0)).some((n) => n.includes("/"))).toBe(true);
+  });
+
+  it("is the log alone, by one tap, also when no scene opens", async () => {
+    crash();
+    phone = theaterPhone(bed.page());
+    phone.device.files.mockRejectedValue(new Error("no files here"));
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    expect(start().text).toBe("no files here");
+    expect(start().log.isDisabled).toBe(false);
+    await director.saveLog();
+    const [file] = phone.files;
+    expect(file!.name).toMatch(/^\d{4}-.*\.json$/);
+    expect(await file!.blob.text()).toContain("no files here");
+  });
+});
+
+describe("a scene", () => {
+  it("in another tab is not opened twice", async () => {
+    const mine = director;
+    phone = theaterPhone(bed.page());
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    expect(start()).toMatchObject({ does: "retry" });
+    expect(start().text).toMatch(/another tab/);
+    expect(mine.getState().page.scene.is).toBe("open");
+  });
+});
+
+it("warns without ending anything when the stage may have moved", async () => {
+  await ready();
+  await act(1);
+  await keep();
+  phone.loseSpace(false);
+  expect(state()).toBe("kept");
+  expect(dock().text).toMatch(/lost its place/);
+  director.act("next");
+  expect(dock().isBad).toBe(false);
+});
+
+it("moves the stage while nobody has acted on it", async () => {
+  await enter();
+  director.act("place");
+  expect(labels()).toEqual(["Move the stage"]);
+  director.act("move stage");
+  expect(state()).toBe("placing");
+  expect(phone.stage.unplace).toHaveBeenCalled();
+});
+
+it("waits for a floor", async () => {
+  phone.stage.hasSurface.mockReturnValue(false);
+  await enter();
+  expect(dock().acts[0]).toMatchObject({ isDisabled: true });
+  phone.stage.hasSurface.mockReturnValue(true);
+  phone.run(0.1);
+  expect(dock().acts[0]).toMatchObject({ isDisabled: false });
+});
+
+it("keeps a log without a place, a turn or a sound", async () => {
+  await ready();
+  await act(2);
+  await keep();
+  const pages = (JSON.parse(director.logText()) as { pages: unknown[] }).pages;
+  const text = JSON.stringify(pages);
+  expect(text).toContain('"take stopped"');
+  expect(text).toContain('"to":"kept"');
+  expect(text).not.toMatch(/position|rotation|startPoint|"feet"/);
+});
+
+it("saves what is missing at a tap", async () => {
+  await ready();
+  await act(1, "open", /write/);
+  phone.leaveAr();
+  await vi.waitFor(() => expect(s().page.trouble).not.toBe(null));
+  await director.writeAgain();
+  expect(start().isBad).toBe(true);
+  phone.page.failOf = null;
+  await director.writeAgain();
+  expect(s().page.trouble).toBe(null);
+  expect(start().isBad).toBe(false);
+});
+
+describe("what is deleted for good", () => {
+  const foldersOf = async (): Promise<readonly string[]> => {
+    const [sceneId] = (await bed.disk.list("")).folders;
+    return (await bed.disk.list(sceneId!)).folders;
+  };
+  /** A kept take, and one that was replaced by it. */
+  async function twoTakes(): Promise<void> {
+    await ready();
+    await act(2);
+    await keep();
+    director.act("next");
+    director.pick("king");
+    director.toggle();
+    director.select(kept()[0]!.takeId);
+    director.act("retake picked");
+    await act(1);
+    await keep();
+    phone.leaveAr();
+    await settled();
+  }
+
+  // Why this test matters: a replaced take is somebody's voice and stays on
+  // the phone. This is how a person gets rid of it, and of nothing else.
+  it("is the bin, and no take of the scene", async () => {
+    await twoTakes();
+    expect(await foldersOf()).toHaveLength(2);
+    director.ask("bin");
+    expect(start().question?.text).toMatch(/^This deletes 1 take that you/);
+    // Asked, and nothing done yet.
+    await settled();
+    expect(await foldersOf()).toHaveLength(2);
+    await director.confirm();
+    expect(start()).toMatchObject({
+      text: "The bin is empty.",
+      question: null,
+      isBad: false,
+    });
+    expect(await foldersOf()).toEqual([kept()[0]!.takeId]);
+    // Nothing leads back to it, here and on the next day.
+    expect(s().theater.document.scene.takes).toHaveLength(1);
+    await enter();
+    director.act("place");
+    director.pick("king");
+    expect(labels()).toEqual(["Record the King"]);
+    crash();
+    await openPage();
+    expect(start().text).toBe("The scene has 1 take.");
+    expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+  });
+
+  // Why this test matters: a page that is opened again knows no undo. A take
+  // that was replaced or deleted before must still be there to be heard, kept
+  // and handed over, or it is lost though its files are on the phone.
+  it("is not lost before that: a reload leaves the way back", async () => {
+    await twoTakes();
+    const [second] = kept();
+    const first = s().theater.document.scene.takes[0]!.takeId;
+    await enter();
+    director.act("place");
+    director.select(second!.takeId);
+    director.act("delete");
+    phone.leaveAr();
+    await settled();
+    crash();
+
+    await openPage();
+    expect(kept()).toEqual([]);
+    expect(start().zipNote).toBe("");
+    await enter();
+    director.act("place");
+    expect(labels()).toContain("Bring back a take");
+    director.act("open bin");
+    expect(state()).toBe("reviewing");
+    expect(draft()?.takeId).toBe(second!.takeId);
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(1));
+    director.act("bring back");
+    expect(draft()?.takeId).toBe(first);
+    await keep();
+    phone.leaveAr();
+    await settled();
+
+    // On the disk, too: with its voice, and the other one still in the bin.
+    crash();
+    await openPage();
+    expect(kept().map((take) => take.takeId)).toEqual([first]);
+    await director.saveZip();
+    const zip = new ZipReader(new BlobReader(phone.files[0]!.blob));
+    const names = (await zip.getEntries()).map((entry) => entry.filename);
+    expect(names).toContain(`${first}/voice-0.webm`);
+    expect(names.join()).not.toContain(second!.takeId);
+    expect(await foldersOf()).toHaveLength(2);
+    await enter();
+    director.act("place");
+    expect(labels()).toEqual(["Export the scene", "Bring back a take"]);
+  });
+
+  // Why this test matters: between "Bring back" and "Keep" the take is in no
+  // list on the disk. A page that ends there must offer it again.
+  it("is not lost by a crash while it is looked at again", async () => {
+    await twoTakes();
+    const first = s().theater.document.scene.takes[0]!.takeId;
+    crash();
+    await openPage();
+    await enter();
+    director.act("place");
+    director.act("open bin");
+    expect(draft()?.takeId).toBe(first);
+    await settled();
+    crash();
+    await openPage();
+    expect(draft()?.takeId).toBe(first);
+    expect(await foldersOf()).toHaveLength(2);
+  });
+
+  // Why this test matters: a person who is told that a voice is gone must be
+  // able to rely on it.
+  it("says what could not be deleted, and can be asked again", async () => {
+    await twoTakes();
+    director.ask("bin");
+    phone.page.failOf = /remove .*take-start/;
+    await director.confirm();
+    expect(start()).toMatchObject({
+      text: "The scene has 1 take.",
+      isBad: false,
+    });
+    expect(start().question).toMatchObject({
+      answer: "1 take could not be deleted. Try again.",
+      isBad: true,
+    });
+    expect(start().question?.yes.isDisabled).toBe(false);
+    expect(await foldersOf()).toHaveLength(2);
+
+    phone.page.failOf = /remove .*voice/;
+    await director.confirm();
+    expect(start().text).toBe(
+      "The bin is empty. Some of the files are still on this phone. They are deleted when this page opens the next time.",
+    );
+    phone.page.failOf = null;
+    await settled();
+    crash();
+    await openPage();
+    await vi.waitFor(async () => expect(await foldersOf()).toHaveLength(1));
+  });
+
+  // Why this test matters: a page that ends between the files and the scene
+  // leaves a name without files. Nothing is left to delete, and the bin must
+  // still become empty.
+  it("is a name in the bin whose files are gone already", async () => {
+    await twoTakes();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const [first] = s().theater.document.scene.takes;
+    crash();
+    await bed.disk.remove(`${sceneId}/${first!.takeId}`);
+    await openPage();
+    director.ask("bin");
+    await director.confirm();
+    expect(start().text).toBe("The bin is empty.");
+    expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+    crash();
+    await openPage();
+    expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+  });
+
+  // Why this test matters: what this page cannot read can be the only copy of
+  // a take. It goes only when somebody says so.
+  it("is what cannot be read, only after a question", async () => {
+    await leaveBehind(2);
+    crash();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const [takeId] = await foldersOf();
+    await bed.disk.write(`${sceneId}/${takeId}/take-start.json`, "{}");
+    await openPage();
+    await settled();
+    expect(await foldersOf()).toEqual([takeId]);
+    expect(start().text).toContain("1 recording cannot be read here.");
+    director.ask("lost");
+    await director.confirm();
+    expect(start().text).toBe("The recording is deleted.");
+    expect(await foldersOf()).toEqual([]);
+    expect(start().deletes).toEqual([]);
+    expect(start().zipNote).toBe("");
+  });
+
+  // Why this test matters: it is the way to start over, and it takes
+  // everything, the take that nobody has decided about, too.
+  it("is the whole scene, and the page goes on with a new one", async () => {
+    await twoTakes();
+    await enter();
+    director.act("place");
+    director.pick("king");
+    await act(1);
+    phone.leaveAr();
+    await settled();
+    const [old] = (await bed.disk.list("")).folders;
+    director.ask("scene");
+    expect(start().question?.text).toContain("1 take you have not decided");
+    await director.saveZip();
+    expect(phone.files).toHaveLength(1);
+    await director.confirm();
+    expect(start()).toMatchObject({
+      text: "The scene is deleted.",
+      question: null,
+      deletes: [],
+      zipNote: "",
+    });
+    const folders = (await bed.disk.list("")).folders;
+    expect(folders).toHaveLength(1);
+    expect(folders).not.toContain(old);
+    expect(draft()).toBeNull();
+
+    // The new one is as good as the first.
+    await ready();
+    await act(1);
+    await keep();
+    expect(labels()).toEqual(["Next character"]);
+    crash();
+    await openPage();
+    expect(start().text).toBe("The scene has 1 take.");
+  });
+
+  // Why this test matters: a scene that is still there must not look deleted,
+  // nor one that is gone as if it could be played.
+  it("is all or nothing when the disk refuses", async () => {
+    await twoTakes();
+    director.ask("scene");
+    phone.page.failOf = /create .*scene-deleted/;
+    await director.confirm();
+    expect(start().question).toMatchObject({
+      answer:
+        "There is no room left on this phone. Free some space, then try again.",
+      isBad: true,
+    });
+    expect(kept()).toHaveLength(1);
+
+    phone.page.failOf = /remove .*voice/;
+    await director.confirm();
+    expect(start().text).toBe(
+      "The scene is deleted. Some of the files are still on this phone. They are deleted when this page opens the next time.",
+    );
+    expect(kept()).toEqual([]);
+    phone.page.failOf = null;
+    crash();
+    await openPage();
+    expect(start().text).toBe("Nothing is recorded yet.");
+    expect((await bed.disk.list("")).folders).toHaveLength(1);
+  });
+
+  // Why this test matters: whoever reads that their voice is deleted does not
+  // look for it any more. The page has to say what it knows, and no more.
+  it.each([
+    [
+      1,
+      "The scene could not be deleted. What was not saved before is gone. Try again.",
+      1,
+    ],
+    [
+      Infinity,
+      "It is not certain that the scene is deleted. Open this page again to see whether it is still there.",
+      0,
+    ],
+  ])(
+    "is not told as done when the mark cannot be set nor looked for %s times",
+    async (times, said, takes) => {
+      await twoTakes();
+      const [sceneId] = (await bed.disk.list("")).folders;
+      const { files } = phone.page;
+      const { list } = files;
+      let left = times;
+      files.list = (folder) =>
+        folder === sceneId && left-- > 0
+          ? Promise.reject(new Error("bad sector"))
+          : list(folder);
+      phone.page.failOf = /(create|remove) .*scene-deleted/;
+      director.ask("scene");
+      await director.confirm();
+      expect(start().text).toContain(said);
+      expect(start().text).not.toContain("The scene is deleted");
+      expect(kept()).toHaveLength(takes);
+      phone.page.failOf = null;
+      files.list = list;
+      crash();
+      await openPage();
+      expect(kept()).toHaveLength(1);
+    },
+  );
+
+  // Why this test matters: an answer without a question is a slip, and a
+  // question from before AR is not about what was recorded since.
+  it("is nothing without a question", async () => {
+    await twoTakes();
+    await director.confirm();
+    director.ask("scene");
+    director.ask(null);
+    await director.confirm();
+    director.ask("scene");
+    await enter();
+    phone.leaveAr();
+    expect(start().question).toBeNull();
+    await director.confirm();
+    expect(await foldersOf()).toHaveLength(2);
+  });
+});

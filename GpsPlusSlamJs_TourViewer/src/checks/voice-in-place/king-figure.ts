@@ -7,8 +7,8 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import * as THREE from "three";
+import { placeOf } from "../../theater/voice-sound";
 import type { KingPictures, Pictures } from "./king-pictures";
-import { placeOf } from "./voice-sound";
 
 /** The body's picture ends this far below the mouth: the feet. */
 const MOUTH_ABOVE_FEET_M = 1.5;

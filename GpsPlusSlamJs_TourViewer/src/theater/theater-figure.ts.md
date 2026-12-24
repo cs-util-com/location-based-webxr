@@ -1,0 +1,32 @@
+# theater-figure.ts
+
+## Purpose
+
+One figure on the stage: its picture on a bent grid, its shadow, and its movement from frame to frame.
+
+## Public API
+
+- `createTheaterFigure(sheet, size) -> TheaterFigure`
+  - `object` - to be put on the stage; `object.visible` shows it.
+  - `update(placed, dt, mouth, viewer)` - every frame: where it stands and looks, its mouth, and from where it is seen.
+  - `jump()` - the next frame is another moment: nothing swings over from this one.
+  - `showPicture(isShown)` - the picture alone; the shadow stays.
+- Throws when the browser gives no canvas.
+
+## Invariants & assumptions
+
+- Making one takes a moment, as its pictures are copied for the back and sent to the graphics chip. It is made before it is needed.
+- The picture turns about the vertical axis to the viewer. Where the figure itself looks is drawn into it by `figure-warp.ts`.
+- A pixel is either there or not, so figures need no order of drawing.
+
+## Example
+
+```ts
+const figure = createTheaterFigure(paintKingSheet(), size);
+stage.add(figure.object);
+figure.update(placed, dt, "talk-a", viewer);
+```
+
+## Tests
+
+- `theater-figure.test.ts` - its height, its place, facing the viewer, mouth and back, a rise off the ground, a jump, the shadow alone.

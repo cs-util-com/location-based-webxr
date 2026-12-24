@@ -12,15 +12,23 @@ import { fileURLToPath } from "node:url";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decodeChunks, openMic, startRecording } from "../theater/mic-recorder";
+import { SOUND_SETTINGS } from "../../theater/hearing";
+import {
+  decodeChunks,
+  openMic,
+  startRecording,
+} from "../../theater/mic-recorder";
+import {
+  playSweep,
+  playVoice,
+  type PlayingVoice,
+} from "../../theater/voice-sound";
 import { TEXT, startVoiceInPlace } from "./voice-in-place";
-import { SOUND_SETTINGS } from "./hearing";
 import { createVoiceScene, type VoiceScene } from "./voice-scene";
-import { playSweep, playVoice, type PlayingVoice } from "./voice-sound";
 
-vi.mock("../theater/mic-recorder");
+vi.mock("../../theater/mic-recorder");
 vi.mock("./voice-scene");
-vi.mock("./voice-sound", async (original) => ({
+vi.mock("../../theater/voice-sound", async (original) => ({
   ...(await original<object>()),
   playVoice: vi.fn(),
   playSweep: vi.fn(),

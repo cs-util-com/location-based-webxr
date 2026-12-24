@@ -1,0 +1,43 @@
+# theater-director.ts
+
+## Purpose
+
+The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
+
+## Public API
+
+- `createTheaterDirector(device, search) -> TheaterDirector` - `search` is the query of the page's address: `voice=raw` leaves the voice as it is, the other settings are those of `hearing.ts`.
+  - `getState()`, `subscribe(heard)`, `onFrame(heard)`.
+  - `open()` - the last scene; also to try again.
+  - `start(overlay)` - from a tap: microphone, then AR.
+  - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
+  - `take` - the count and the thumb.
+  - `saveZip()`, `saveLog()`, `writeAgain()` - outside of AR.
+  - `ask(what | null)`, `confirm()` - the question whether to delete `bin`, `lost` or `scene` for good, and the answer yes. `ask` is ignored while something runs.
+  - `left()`, `returned()` - the page is hidden, or back.
+  - `broken(where, thrown)` - an error nobody expected, for the log.
+- None throws or rejects: what goes wrong is in the state, in words, and in the log.
+
+## Invariants & assumptions
+
+- The flow is decided in `theater-session-slice.ts` alone. An event that leads nowhere is written into the log and changes nothing.
+- The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
+- **A second take is recorded while the first ones play**, from the play head on. Calling off the count, or anything that ends the take, stops them.
+- The surface below a small figure is looked for during the count only.
+- **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
+- Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.
+- A question that is open when AR starts is forgotten: what is recorded since was not asked about.
+- The log is written after every step, so that what happened last is there after a crash.
+- A state that the browser may clear the recordings is told once, where a take was kept, together with the export.
+
+## Example
+
+```ts
+const director = createTheaterDirector(theaterDevice(), location.search);
+director.subscribe(draw);
+await director.open();
+```
+
+## Tests
+
+- `theater-director.test.ts` - the flow on the scene's real files, with a fake phone, recorder and sound. Voices are tones, poses are made up.

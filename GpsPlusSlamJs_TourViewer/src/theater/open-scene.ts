@@ -1,0 +1,491 @@
+/**
+ * One scene while a page has it: its takes on their way to the disk, the
+ * takes a page left behind, what is read back for playing and for handing
+ * over, and the purge.
+ *
+ * Sidecar: `open-scene.ts.md`.
+ */
+
+import {
+  isRecordable,
+  keptTakes,
+  SHORTEST_TAKE_S,
+  type NewTake,
+  type TheaterDocumentState,
+  type TheaterScene,
+} from "../theater-document";
+import type { PoseTrack } from "./pose-track";
+import type { SceneFiles } from "./scene-files";
+import { newestFile, type watchWrites } from "./scene-writes";
+import {
+  createTakeWriter,
+  isTakeFile,
+  isVoiceFile,
+  readTake,
+  START_FILE,
+  type Clocks,
+  type StoredTake,
+  type TakeStart,
+  type TakeWriter,
+} from "./take-files";
+import { errorFields, trackFacts, type TheaterLog } from "./theater-log";
+
+/** A take while it is recorded. Its files are written as they come; `add` and
+ *  `end` neither throw nor wait. */
+interface LiveTake {
+  readonly takeId: string;
+  /** One slice of the recorder and the track so far. */
+  add(voice: Blob, track: PoseTrack): void;
+  /** Ends it, once the recorder has given its last slice, and gives its
+   *  length in seconds. Where `lengthS` is none, or the clock it was read from
+   *  stood still, that is `trackS`: how far the track had come when `lengthS`
+   *  was read, all of it unless given. */
+  end(
+    lengthS: number,
+    clocks: Clocks,
+    track: PoseTrack,
+    trackS?: number | null,
+  ): number;
+  /** Nobody acts it after all: deletes it. Resolves also when the disk leaves
+   *  its folder. Rejects once it has a slice of voice. */
+  cancel(): Promise<void>;
+}
+
+/** A folder that holds no take that can be offered. */
+interface Unusable {
+  readonly takeId: string;
+  /** Why not:
+   *  - `empty`: there is no voice in it, or its deletion had begun. Only this
+   *    one may be deleted without asking.
+   *  - `unreadable`: the disk did not give it this time.
+   *  - `foreign`: there is something in it that this page cannot use, such as
+   *    a take of a later version or of an actor the scene does not have. */
+  readonly reason: "empty" | "unreadable" | "foreign";
+}
+
+export interface Purged {
+  /** No takes any more. The caller takes them out of the scene. */
+  readonly gone: readonly string[];
+  /** Some of the files of these are still on the disk. One that is in `gone`
+   *  too cannot be played any more; any other is as it was. */
+  readonly failed: readonly string[];
+}
+
+/** One file as it is to be handed over. */
+interface SceneFile {
+  readonly path: string;
+  readonly data: Blob;
+}
+
+export interface OpenScene {
+  readonly sceneId: string;
+  /** As it was read. */
+  readonly scene: TheaterScene;
+  /** The takes the scene does not name, the newest first, to be offered one
+   *  after the other. */
+  readonly found: readonly NewTake[];
+  /** Folders of takes that cannot be offered. They stay until a purge. */
+  readonly unusable: readonly Unusable[];
+  /** Resolves when the start is on the disk: only then may the recorder
+   *  start. Rejects when it cannot be written. */
+  begin(start: TakeStart): Promise<LiveTake>;
+  /** Resolves when all of the take is on the disk. Asking again is fine. */
+  save(takeId: string): Promise<void>;
+  /** The take as it can be played, also while it is not on the disk yet;
+   *  `null` when there is none. */
+  read(takeId: string): Promise<StoredTake | null>;
+  saveScene(scene: TheaterScene): Promise<void>;
+  saveLog(text: string): Promise<void>;
+  /** Every file of every take but those `without`, also what could not be
+   *  written. */
+  takeFiles(without: ReadonlySet<string>): Promise<SceneFile[]>;
+  /** The scene files that held no scene and were put aside. */
+  refusedScenes(): Promise<SceneFile[]>;
+  /** Deletes the files of those of `takeIds` that the scene lets go of.
+   *  `documentNow` is asked again before each take: one that comes back into
+   *  the scene meanwhile stays. */
+  purge(
+    documentNow: () => TheaterDocumentState,
+    takeIds: readonly string[],
+  ): Promise<Purged>;
+  /** Writes what is missing, as much of it as the disk takes, the scene
+   *  first. Rejects while something of the scene is not on the disk. */
+  flush(): Promise<void>;
+  /** The scene is deleted: nothing of it is written any more. Resolves when
+   *  the last write has ended. */
+  over(): Promise<void>;
+}
+
+export const SCENE_FILE = "scene.json";
+export const LOG_FILE = "log.json";
+/** A folder that holds this file is a scene somebody deleted, whatever else
+ *  is still in it. */
+export const DELETED_FILE = "scene-deleted";
+/** Where a file that holds no scene is put. */
+export const refusedFile = (name: string): string =>
+  `scene-refused-${name}.json`;
+const REFUSED_FILE = /^scene-refused-[0-9a-z-]+\.json$/;
+
+/** The end of the name under which a browser writes a file. */
+const SWAP = ".crswap";
+
+/** What a scene needs of the store it belongs to. */
+interface SceneTools {
+  readonly files: SceneFiles;
+  readonly writes: ReturnType<typeof watchWrites>;
+  readonly log: Pick<TheaterLog, "add">;
+  /** A new folder name, later than all of `names`. */
+  readonly nameAfter: (names: Iterable<string>) => string;
+  /** Called at each take. */
+  readonly onTake: () => void;
+}
+
+/** A take a page left behind, and what the log says of it. */
+interface FoundTake {
+  readonly offer: NewTake;
+  readonly facts: Pick<
+    StoredTake,
+    "isWhole" | "lengthS" | "voiceChunks" | "poseChunks"
+  >;
+}
+
+/** The take of a folder that `scene` does not name, or why it is none. */
+function offerOf(
+  scene: TheaterScene,
+  takeId: string,
+  take: StoredTake | null,
+): FoundTake | string {
+  if (take === null) return "no start";
+  if (take.voiceChunks === 0) return "no voice";
+  const { actorId, startS, againId } = take.start;
+  const isKnown = scene.takes.some((o) => o.takeId === againId);
+  const offer: NewTake = {
+    takeId,
+    actorId,
+    startS,
+    lengthS: take.lengthS,
+    againId: isKnown ? againId : null,
+  };
+  if (!isRecordable({ scene, draft: null }, offer)) {
+    return "not a take of this scene";
+  }
+  const { isWhole, lengthS, voiceChunks, poseChunks } = take;
+  return { offer, facts: { isWhole, lengthS, voiceChunks, poseChunks } };
+}
+
+/** Whether `document` still needs the files of a take. */
+const isWanted = (
+  { scene, draft }: TheaterDocumentState,
+  takeId: string,
+): boolean =>
+  draft?.takeId === takeId ||
+  keptTakes(scene).some((take) => take.takeId === takeId);
+
+/** How much longer the clock of the sound took than the page's, seconds. */
+function clockDriftS(from: Clocks, to: Clocks): number | null {
+  if (from.voiceS === null || to.voiceS === null) return null;
+  if (from.poseMs === null || to.poseMs === null) return null;
+  return to.voiceS - from.voiceS - (to.poseMs - from.poseMs) / 1000;
+}
+
+/** `writer` as the page that records sees it. */
+function liveTake(
+  takeId: string,
+  writer: TakeWriter,
+  log: Pick<TheaterLog, "add">,
+  remove: () => Promise<void>,
+): LiveTake {
+  let length: number | null = null;
+  let isCancelled = false;
+  // A failure is told where it happens; the next slice and the save go on
+  // from there.
+  const write = (): void => void writer.flush().catch(() => undefined);
+
+  function usableLength(lengthS: number, trackS: number | null): number {
+    const { sliceS } = writer.start;
+    // A clock that stands still, as in a phone call, is behind the track.
+    const isBehind = (trackS ?? 0) - lengthS > sliceS;
+    if (Number.isFinite(lengthS) && lengthS >= 0 && !isBehind) {
+      return Math.max(SHORTEST_TAKE_S, lengthS);
+    }
+    log.add("clock broken", { takeId, lengthS: String(lengthS) });
+    const heard = writer.voiceChunks * sliceS;
+    return Math.max(SHORTEST_TAKE_S, trackS ?? heard);
+  }
+
+  return {
+    takeId,
+    add(voice, track) {
+      if (isCancelled) return;
+      writer.add(voice, track);
+      write();
+    },
+    async cancel() {
+      if (writer.voiceChunks > 0) throw new Error("the take has a voice");
+      isCancelled = true;
+      length ??= SHORTEST_TAKE_S;
+      log.add("take cancelled", { takeId });
+      await remove();
+    },
+    end(lengthS, clocks, track, trackS = track.times.at(-1) ?? null) {
+      if (length !== null) return length;
+      length = usableLength(lengthS, trackS);
+      writer.end(length, track);
+      write();
+      log.add("take stopped", {
+        takeId,
+        lengthS: length,
+        voiceChunks: writer.voiceChunks,
+        ...clocks,
+        clockDriftS: clockDriftS(writer.start.clocks, clocks),
+        ...trackFacts(track),
+      });
+      return length;
+    },
+  };
+}
+
+/** Opens the folder `sceneId`, whose file held `scene`. */
+export async function openScene(
+  sceneId: string,
+  scene: TheaterScene,
+  { files, writes, log, nameAfter, onTake }: SceneTools,
+): Promise<OpenScene> {
+  const pathOf = (name: string): string => `${sceneId}/${name}`;
+  let isOver = false;
+  const underWay = new Set<Promise<void>>();
+  /** Every write of the scene. */
+  async function put(name: string, data: Blob | string): Promise<void> {
+    if (isOver) throw new Error("the scene is deleted");
+    const writing = writes.write(pathOf(name), data);
+    underWay.add(writing);
+    try {
+      await writing;
+    } finally {
+      underWay.delete(writing);
+    }
+  }
+  const writers = new Map<string, TakeWriter>();
+  const writeTo =
+    (takeId: string) =>
+    (name: string, data: Blob): Promise<void> =>
+      put(`${takeId}/${name}`, data);
+  const read = (takeId: string): Promise<StoredTake | null> =>
+    readTake(
+      async (name) =>
+        writers.get(takeId)?.held(name) ??
+        files.read(`${pathOf(takeId)}/${name}`),
+    );
+
+  const found: NewTake[] = [];
+  const unusable: Unusable[] = [];
+
+  /** Whether nothing of worth is lost with a folder: it holds only files this
+   *  code writes, and no voice. A start is the first file that is written and
+   *  the first that is deleted, so without one the deletion had begun. */
+  async function isEmpty(takeId: string, hasStart: boolean): Promise<boolean> {
+    const listed = (await files.list(pathOf(takeId))).files;
+    const names = listed.filter((name) => !name.endsWith(SWAP));
+    if (!names.every(isTakeFile)) return false;
+    if (!names.includes(START_FILE)) return true;
+    for (const name of names) {
+      // A start that is there and says nothing is of another version.
+      if (!isVoiceFile(name) && (hasStart || name !== START_FILE)) continue;
+      const file = await files.read(`${pathOf(takeId)}/${name}`);
+      if (file !== null && file.size > 0) return false;
+    }
+    return true;
+  }
+
+  /** Offers the take of a folder, or notes why not. */
+  async function find(takeId: string): Promise<void> {
+    const refuse = (reason: Unusable["reason"], detail: string): void => {
+      unusable.push({ takeId, reason });
+      log.add("take unusable", { takeId, reason, detail });
+    };
+    try {
+      const stored = await read(takeId);
+      const take = offerOf(scene, takeId, stored);
+      if (typeof take !== "string") {
+        found.push(take.offer);
+        log.add("take found", { takeId, ...take.facts });
+        return;
+      }
+      const isVoiceless = stored === null || stored.voiceChunks === 0;
+      const isGone = isVoiceless && (await isEmpty(takeId, stored !== null));
+      refuse(isGone ? "empty" : "foreign", take);
+    } catch (e) {
+      refuse("unreadable", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** The writer of a take that is not on the disk as a whole; `null` when it
+   *  is. One that was cut off gets its end only now: until somebody wants it
+   *  it stays what it is. */
+  async function writerOf(takeId: string): Promise<TakeWriter | null> {
+    const take = writers.has(takeId) ? null : await read(takeId);
+    const known = writers.get(takeId);
+    if (known !== undefined) return known;
+    if (take?.isWhole === true) return null;
+    if (take === null || take.voiceChunks === 0) {
+      throw new Error("there is no such take");
+    }
+    const writer = createTakeWriter(writeTo(takeId), take.start, take);
+    writers.set(takeId, writer);
+    return writer;
+  }
+
+  const named = scene.takes.map((take) => take.takeId);
+  const { folders } = await files.list(sceneId);
+  for (const takeId of [...folders].sort().reverse()) {
+    if (!named.includes(takeId)) await find(takeId);
+  }
+  /** Every name a take of this scene ever had: none is given again. */
+  const names = new Set([...folders, ...named]);
+
+  const sceneFile = newestFile((text) => put(SCENE_FILE, text));
+  const logFile = newestFile((text) => put(LOG_FILE, text));
+
+  /** Nobody asks for this take any more. */
+  function letGo(takeId: string): void {
+    writers.delete(takeId);
+    writes.forget(pathOf(takeId));
+  }
+
+  /** Deletes one take that the scene lets go of; `null` when it does not. */
+  async function purgeOne(
+    documentNow: () => TheaterDocumentState,
+    takeId: string,
+  ): Promise<{ readonly isGone: boolean; readonly hasFailed: boolean } | null> {
+    const writer = writers.get(takeId);
+    if (writer?.hasEnded === false || !names.has(takeId)) return null;
+    if (isWanted(documentNow(), takeId)) return null;
+    await writer?.stop();
+    const goOn = (): void => {
+      writer?.goOn();
+      // A failure is told where it happens.
+      void writer?.flush().catch(() => undefined);
+    };
+    // Asked again: the last write may have taken its time.
+    if (isWanted(documentNow(), takeId)) {
+      goOn();
+      return null;
+    }
+    let isGone = false;
+    try {
+      // Without its start a folder is no take: one of which the rest is not
+      // deleted any more is not offered again.
+      await files.remove(`${pathOf(takeId)}/${START_FILE}`);
+      isGone = true;
+      letGo(takeId);
+      await files.remove(pathOf(takeId));
+      return { isGone, hasFailed: false };
+    } catch (e) {
+      log.add("error", errorFields("purge", e));
+      if (!isGone) goOn();
+      return { isGone, hasFailed: true };
+    }
+  }
+
+  /** The files of one take, those that are not on the disk as they are held
+   *  here. */
+  async function filesOf(takeId: string): Promise<SceneFile[]> {
+    const data = new Map<string, Blob>();
+    const listed = (await files.list(pathOf(takeId))).files;
+    for (const name of listed.filter(isTakeFile)) {
+      const file = await files.read(`${pathOf(takeId)}/${name}`);
+      if (file !== null) data.set(name, file);
+    }
+    for (const file of writers.get(takeId)?.unwritten() ?? []) {
+      data.set(file.name, file.data);
+    }
+    return [...data].map(([name, file]) => ({
+      path: `${takeId}/${name}`,
+      data: file,
+    }));
+  }
+
+  return {
+    sceneId,
+    scene,
+    found,
+    unusable,
+    async begin(start) {
+      const takeId = nameAfter(names);
+      names.add(takeId);
+      onTake();
+      const writer = createTakeWriter(writeTo(takeId), start);
+      try {
+        await writer.flush();
+      } catch (e) {
+        letGo(takeId);
+        await files.remove(pathOf(takeId)).catch(() => undefined);
+        throw e;
+      }
+      writers.set(takeId, writer);
+      const { mimeType, sliceS, clocks, baseLatencyS, outputLatencyS } = start;
+      const latencies = { baseLatencyS, outputLatencyS };
+      const facts = { takeId, mimeType, sliceS, ...clocks, ...latencies };
+      log.add("take started", facts);
+      return liveTake(takeId, writer, log, async () => {
+        await writer.stop();
+        letGo(takeId);
+        // A start without a voice is not offered and may be deleted later.
+        await files.remove(pathOf(takeId)).catch(() => undefined);
+      });
+    },
+    async save(takeId) {
+      const writer = await writerOf(takeId);
+      if (writer?.hasEnded === false) throw new Error("the take still runs");
+      await writer?.flush();
+    },
+    read,
+    saveScene: (next) => sceneFile.save(JSON.stringify(next)),
+    saveLog: (text) => logFile.save(text),
+    async takeFiles(without) {
+      const { folders: now } = await files.list(sceneId);
+      const takeIds = [...new Set([...now, ...writers.keys()])].sort();
+      const wanted = takeIds.filter((takeId) => !without.has(takeId));
+      return (await Promise.all(wanted.map(filesOf))).flat();
+    },
+    async refusedScenes() {
+      const refused: SceneFile[] = [];
+      for (const path of (await files.list(sceneId)).files) {
+        if (!REFUSED_FILE.test(path)) continue;
+        const data = await files.read(pathOf(path));
+        if (data !== null) refused.push({ path, data });
+      }
+      return refused;
+    },
+    async purge(documentNow, takeIds) {
+      const gone: string[] = [];
+      const failed: string[] = [];
+      for (const takeId of takeIds) {
+        const purged = await purgeOne(documentNow, takeId);
+        if (purged?.isGone) gone.push(takeId);
+        if (purged?.hasFailed) failed.push(takeId);
+      }
+      return { gone, failed };
+    },
+    async flush() {
+      const ofTakes = [...writers.values()].map((writer) => async () => {
+        if (!writer.hasEnded) throw new Error("a take still runs");
+        await writer.flush();
+      });
+      const all = [() => sceneFile.flush(), ...ofTakes, () => logFile.flush()];
+      const outcomes: Promise<void>[] = [];
+      for (const write of all) {
+        const outcome = write();
+        outcomes.push(outcome);
+        await outcome.catch(() => undefined);
+      }
+      // All have ended: this rejects with the first that failed.
+      await Promise.all(outcomes);
+    },
+    async over() {
+      isOver = true;
+      await Promise.allSettled(underWay);
+      writes.forget(sceneId);
+    },
+  };
+}

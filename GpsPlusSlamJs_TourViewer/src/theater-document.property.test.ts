@@ -1,0 +1,272 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import {
+  binnedTakes,
+  keptTakes,
+  NEW_SCENE,
+  parseTheaterScene,
+  theaterDocumentActions as act,
+  theaterDocumentReducer as reduce,
+  type TheaterDocumentState,
+} from "./theater-document";
+
+interface OldTake {
+  id: string;
+  character: string;
+  startS: number;
+  lengthS: number;
+}
+/** The history of the prototype page the flow is a port of, run as it is. */
+const prototype = (await import(
+  /* @vite-ignore */ new URL(
+    "../public/prototypes/theater-flow-b-timeline/scene.js",
+    import.meta.url,
+  ).href
+)) as unknown as {
+  createHistory: () => {
+    takes: OldTake[];
+    keep(take: OldTake, againId: string | null, label: string): void;
+    remove(id: string, label: string): void;
+    undoable: string | null;
+    redoable: string | null;
+    undo(): void;
+    redo(): void;
+  };
+};
+
+type Simple =
+  | "keep"
+  | "drop"
+  | "bring back"
+  | "offer the bin"
+  | "undo"
+  | "redo"
+  | "open"
+  | "delete the scene";
+type Edit =
+  | {
+      readonly do: "record";
+      readonly actorId: string;
+      readonly startS: number;
+      readonly lengthS: number;
+      readonly again: number;
+    }
+  | { readonly do: "delete" | "purge"; readonly pick: number }
+  | { readonly do: Simple };
+
+const seconds = (max: number) =>
+  fc.oneof(
+    // Whole ones, so that takes touch.
+    fc.integer({ min: 1, max }),
+    fc.double({ min: 0.3, max, noNaN: true }),
+  );
+const record: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("record" as const),
+  actorId: fc.constantFrom(...NEW_SCENE.actors.map((actor) => actor.actorId)),
+  startS: seconds(30),
+  lengthS: seconds(20),
+  again: fc.nat({ max: 6 }),
+});
+const simple = (...names: Simple[]): fc.Arbitrary<Edit> =>
+  fc.record({ do: fc.constantFrom(...names) });
+const picking = (name: "delete" | "purge"): fc.Arbitrary<Edit> =>
+  fc.record({ do: fc.constant(name), pick: fc.nat({ max: 20 }) });
+const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
+  fc.array(
+    fc.oneof(
+      record,
+      record,
+      simple("keep"),
+      simple("keep"),
+      simple("drop", "bring back", "undo", "undo", "redo"),
+      picking("delete"),
+      ...more,
+    ),
+    { maxLength: 40, size: "max" },
+  );
+const ALL_EDITS = editsOf(
+  picking("purge"),
+  simple("offer the bin", "open", "open", "delete the scene"),
+);
+
+/** What a person did, as an action; a new take gets `id`. */
+function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
+  const picked = (pick: number): string =>
+    s.scene.takes[pick]?.takeId ?? "none";
+  switch (edit.do) {
+    case "record": {
+      const { actorId, startS, lengthS, again } = edit;
+      const againId = keptTakes(s.scene)[again]?.takeId ?? null;
+      return act.takeRecorded({
+        takeId: id,
+        actorId,
+        startS,
+        lengthS,
+        againId,
+      });
+    }
+    case "keep":
+      return act.takeKept({ takeId: s.draft?.takeId ?? "none" });
+    case "drop":
+      return act.takeDropped();
+    case "bring back":
+      return act.takeBroughtBack();
+    case "offer the bin":
+      return act.binOffered();
+    case "delete":
+      return act.takeDeleted({ takeId: picked(edit.pick) });
+    case "purge":
+      return act.takesPurged({ takeIds: [picked(edit.pick)] });
+    case "undo":
+      return act.undone();
+    case "redo":
+      return act.redone();
+    case "open":
+      return act.sceneOpened(NEW_SCENE);
+    case "delete the scene":
+      return act.sceneDeleted();
+  }
+}
+
+/** Every state on the way through `edits`, the empty scene first. */
+function through(edits: readonly Edit[]): TheaterDocumentState[] {
+  const states = [reduce(undefined, { type: "start" })];
+  edits.forEach((edit, i) => {
+    const s = states.at(-1)!;
+    states.push(reduce(s, actionOf(s, edit, `take-${i}`)));
+  });
+  return states;
+}
+
+const undoAll = (s: TheaterDocumentState): TheaterDocumentState =>
+  s.past.length > 0 ? undoAll(reduce(s, act.undone())) : s;
+const redoAll = (s: TheaterDocumentState): TheaterDocumentState =>
+  s.future.length > 0 ? redoAll(reduce(s, act.redone())) : s;
+
+describe("the scene, whatever is done to it", () => {
+  // Why this test matters: one figure in two places at once cannot be played,
+  // and a scene file that holds it is refused. So a scene that could not be
+  // read back must never come about, after any edit, undo or purge.
+  it("has one character in one place at a time, and is read back equal", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        for (const { scene } of through(edits)) {
+          for (const a of keptTakes(scene)) {
+            for (const b of keptTakes(scene)) {
+              const apart =
+                a === b ||
+                a.actorId !== b.actorId ||
+                a.startS + a.lengthS <= b.startS ||
+                b.startS + b.lengthS <= a.startS;
+              expect(apart, `${a.takeId} and ${b.takeId}`).toBe(true);
+            }
+          }
+          const read: unknown = JSON.parse(JSON.stringify(scene));
+          expect(parseTheaterScene(read)).toEqual(scene);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: a take that no list names is a recording that can
+  // neither be brought back nor deleted. The takes of a scene that is closed
+  // are in its file; the one that waits is in none.
+  it("loses no take but by a purge or with its scene", () => {
+    const idsOf = ({ scene, draft }: TheaterDocumentState): string[] => [
+      ...scene.takes.map((t) => t.takeId),
+      ...(draft ? [draft.takeId] : []),
+    ];
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const states = through(edits);
+        edits.forEach((edit, i) => {
+          const after = idsOf(states[i + 1]!);
+          expect(new Set(after).size).toBe(after.length);
+          const lost = idsOf(states[i]!).filter((id) => !after.includes(id));
+          const isOpened = edit.do === "open" && states[i]!.draft === null;
+          if (isOpened || edit.do === "delete the scene") return;
+          expect(lost.length).toBeLessThanOrEqual(edit.do === "purge" ? 1 : 0);
+        });
+      }),
+    );
+  });
+
+  // Why this test matters: a take in the bin that nothing leads back to is as
+  // good as deleted, though the page says it is still there.
+  it("has a way back for every take in the bin", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const end = through(edits).at(-1)!;
+        const reached = new Set<string>();
+        for (const next of [act.undone(), act.redone()]) {
+          let s = end;
+          for (let i = 0; i <= end.past.length + end.future.length; i++) {
+            for (const { takeId } of keptTakes(s.scene)) reached.add(takeId);
+            s = reduce(s, next);
+          }
+        }
+        let s = reduce(end, act.binOffered());
+        for (let i = 0; i <= end.scene.takes.length; i++) {
+          s = reduce(s, act.takeBroughtBack());
+          if (s.draft) reached.add(s.draft.takeId);
+        }
+        for (const { takeId } of binnedTakes(end.scene)) {
+          expect(reached).toContain(takeId);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: undo is the way back from a mistake. It has to
+  // lead back through every step and forth again to the same scene, also
+  // when takes were purged in between.
+  it("comes back to itself through all undos and redos", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const end = redoAll(through(edits).at(-1)!);
+        expect(redoAll(undoAll(end)).scene).toEqual(end.scene);
+        // Every step finds what the one before it left.
+        for (let s = end; s.past.length > 0; s = reduce(s, act.undone())) {
+          for (const { takeId, to } of s.past.at(-1)!.changes) {
+            const take = s.scene.takes.find((t) => t.takeId === takeId);
+            expect(take?.status).toBe(to);
+          }
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: the slice is a port of the prototype's history. It
+  // keeps entries that the prototype threw away, and must still show the same
+  // scene after a keep, a delete, an undo and a redo.
+  it("shows the takes the prototype showed", () => {
+    fc.assert(
+      fc.property(editsOf(), (edits) => {
+        const states = through(edits);
+        const old = prototype.createHistory();
+        edits.forEach((edit, i) => {
+          const before = states[i]!;
+          const after = states[i + 1]!;
+          if (after !== before) {
+            if (edit.do === "keep") {
+              const { takeId, actorId, againId, ...span } = before.draft!;
+              old.keep(
+                { id: takeId, character: actorId, ...span },
+                againId,
+                "",
+              );
+            } else if (edit.do === "delete") {
+              old.remove(before.scene.takes[edit.pick]!.takeId, "");
+            } else if (edit.do === "undo") old.undo();
+            else if (edit.do === "redo") old.redo();
+          }
+          expect(keptTakes(after.scene).map((t) => t.takeId)).toEqual(
+            old.takes.map((t) => t.id),
+          );
+          expect(after.past.length > 0).toBe(old.undoable !== null);
+          expect(after.future.length > 0).toBe(old.redoable !== null);
+        });
+      }),
+    );
+  });
+});

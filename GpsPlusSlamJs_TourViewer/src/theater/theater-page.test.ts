@@ -1,0 +1,584 @@
+// @vitest-environment jsdom
+/**
+ * Why these tests matter: this page is all a person has while they act, one
+ * hand on the phone and no eye on it. A tap that lands on the next question,
+ * a hold that does not end the take, a call that ends the page without
+ * ending the take, or a failure nobody says is a recording lost.
+ */
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { strictSentryOptions } from "gps-plus-slam-app-framework/utils/sentry-options";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { theaterBed } from "../test-support/theater-bed";
+import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { readTake } from "./take-files";
+import { startTheaterPage } from "./theater-page";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const HTML = readFileSync(resolve(HERE, "../../theater.html"), "utf8");
+const [, BODY] = /<body>([\s\S]*)<script type="module">/.exec(HTML)!;
+
+let bed: ReturnType<typeof theaterBed>;
+let phone: TheaterPhone;
+/** Listeners on what outlives a page of this test. */
+let stopped: AbortController;
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string): T =>
+  document.querySelector<T>(selector)!;
+const overlay = () => $("#ar-overlay");
+const flow = () => overlay().dataset["flow"];
+const words = () => $(".dock p").textContent;
+const acts = () => [...document.querySelectorAll<HTMLButtonElement>(".acts *")];
+const named = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => (b.getAttribute("aria-label") ?? b.textContent) === label,
+  )!;
+const until = (wanted: string) => vi.waitFor(() => expect(flow()).toBe(wanted));
+
+/** Time enough for a finger to leave the last question. */
+const settle = () => phone.wait(0.4);
+function tap(label: string): void {
+  settle();
+  named(label).click();
+}
+const finger = (type: string, clientX = 10, clientY = 10): void => {
+  const at = { clientX, clientY, bubbles: true };
+  const event = new MouseEvent(type, at);
+  $(".zone").dispatchEvent(Object.assign(event, { pointerId: 1 }));
+};
+const hides = (state: DocumentVisibilityState): void => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+async function openPage(search = ""): Promise<void> {
+  stopped?.abort();
+  stopped = new AbortController();
+  document.body.innerHTML = BODY!;
+  phone = theaterPhone(bed.page());
+  startTheaterPage(document, phone.device, search, stopped.signal);
+  await vi.waitFor(() =>
+    expect($("#status").textContent).not.toBe("Opening your scene."),
+  );
+}
+async function enter(): Promise<void> {
+  $("#start").click();
+  await until("placing");
+  phone.run(0.1);
+}
+/** The king is chosen. */
+async function ready(): Promise<void> {
+  await enter();
+  tap("Put the stage here");
+  tap("Add the King");
+  expect(flow()).toBe("ready");
+}
+async function recording(): Promise<void> {
+  tap("Record the King");
+  await until("countdown");
+  phone.run(3);
+  await until("recording");
+}
+async function reviewing(seconds = 2): Promise<void> {
+  await ready();
+  await recording();
+  for (let i = 0; i < seconds; i++) {
+    phone.run(1);
+    phone.speak(i);
+  }
+  finger("pointerdown");
+  phone.run(0.6);
+  expect(flow()).toBe("reviewing");
+}
+
+beforeEach(async () => {
+  // Those of jsdom cannot be read.
+  vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("File", NodeFile);
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  bed = theaterBed();
+  await openPage();
+});
+afterEach(() => {
+  phone.leaveAr();
+  stopped.abort();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** Whether the browser would ask before the page goes. */
+const warns = (): boolean => {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+describe("before AR", () => {
+  it("tells where the recordings stay before anyone records", () => {
+    expect($("#start-page").textContent).toMatch(/stays in this browser/);
+    expect($("#start-page").textContent).toMatch(/copy that travels/);
+    // Without them the first voice is in the second one's take as well.
+    expect($("#start-page").textContent).toMatch(
+      /Use headphones from the second character on: without them the\s+microphone hears the others too\./,
+    );
+    expect($("#status").textContent).toBe("Nothing is recorded yet.");
+    expect(overlay().hidden).toBe(true);
+  });
+
+  it("says that AR starts, and shows only one of the two at a time", async () => {
+    let answer = (): void => undefined;
+    const { openMic } = phone.device;
+    const open = openMic.getMockImplementation()!;
+    openMic.mockImplementationOnce(async (processing) => {
+      await new Promise<void>((go) => (answer = go));
+      return open(processing);
+    });
+    $("#start").click();
+    expect($("#start").textContent).toBe("Starting AR");
+    expect($("#start").getAttribute("aria-busy")).toBe("true");
+    $("#start").click();
+    expect(openMic).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => {
+      answer();
+      expect(flow()).toBe("placing");
+    });
+    expect(overlay().hidden).toBe(false);
+    expect($("#start-page").hidden).toBe(true);
+    phone.leaveAr();
+    expect(overlay().hidden).toBe(true);
+    expect($("#start-page").hidden).toBe(false);
+    expect(named("Start AR")).toBeDefined();
+  });
+
+  it("shows why AR did not start, and can be asked again", async () => {
+    phone.device.openAr.mockRejectedValueOnce(new Error("no session"));
+    $("#start").click();
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toMatch(/did not start/),
+    );
+    expect($("#status").className).toBe("bad");
+    await enter();
+    phone.leaveAr();
+    expect($("#status").className).toBe("");
+  });
+
+  it("opens the scene again where another tab had it", async () => {
+    const other = phone.page;
+    await openPage();
+    expect($("#status").textContent).toMatch(/another tab/);
+    other.die();
+    named("Try again").click();
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe("Nothing is recorded yet."),
+    );
+  });
+});
+
+describe("a take", () => {
+  it("is acted, looked at and kept, with one hand", async () => {
+    await reviewing(3);
+    expect(words()).toMatch(/^The King's take, 0:0[23]\. Not kept yet\./);
+    tap("Keep");
+    expect(acts()[0]).toMatchObject({ disabled: true });
+    expect(acts()[0]!.getAttribute("aria-busy")).toBe("true");
+    await until("kept");
+    expect(words()).toBe("The King's take is saved.");
+    phone.leaveAr();
+    expect($("#status").textContent).toBe("The scene has 1 take.");
+  });
+
+  it("is counted in, and called off by a tap", async () => {
+    await ready();
+    tap("Record the King");
+    await until("countdown");
+    phone.run(0.1);
+    expect($(".count").textContent).toMatch(/^3You are the King\./);
+    phone.run(1);
+    expect($(".count b").textContent).toBe("2");
+    expect($(".zone").textContent).toContain("Tap to cancel");
+    expect($(".zone").classList.contains("counting")).toBe(true);
+    $(".zone").click();
+    expect(flow()).toBe("ready");
+    expect($(".zone").hidden).toBe(true);
+    expect($(".count").hidden).toBe(true);
+  });
+
+  it("shows that it runs, and grows on the strip", async () => {
+    await ready();
+    await recording();
+    phone.run(2);
+    expect($(".rec").hidden).toBe(false);
+    expect($(".rec").textContent).toMatch(/^King 0:0[12]$/);
+    expect($(".strip").className).toBe("strip line");
+    expect($(".block").style.width).not.toBe("0%");
+  });
+
+  it("ends only by a thumb that rests, and says so when it does not", async () => {
+    await ready();
+    await recording();
+    phone.run(1);
+    finger("pointerdown");
+    phone.run(0.3);
+    expect(Number($(".zone").style.getPropertyValue("--held"))).toBeCloseTo(
+      0.5,
+    );
+    finger("pointerup");
+    phone.run(1);
+    expect(flow()).toBe("recording");
+    expect($(".zone").textContent).toContain("Keep holding to end");
+    expect($(".zone").style.getPropertyValue("--held")).toBe("0");
+    finger("pointerdown");
+    phone.run(0.6);
+    expect(flow()).toBe("reviewing");
+    expect($(".rec").hidden).toBe(true);
+    tap("Retake");
+    await recording();
+    expect($(".zone").textContent).toContain("Hold to end");
+  });
+
+  it("moves to its end when a thumb was lifted too early", async () => {
+    // Why this test matters: a browser follows a finger's down and up with a
+    // click. The one that calls off a count must do nothing to a take: the
+    // voice would go on while the figure stands still from the tap on.
+    await ready();
+    await recording();
+    phone.run(1);
+    phone.speak();
+    finger("pointerdown");
+    phone.run(0.2);
+    finger("pointerup");
+    $(".zone").click();
+    phone.run(3);
+    phone.speak();
+    finger("pointerdown");
+    phone.run(0.6);
+    expect(flow()).toBe("reviewing");
+    tap("Keep");
+    await until("kept");
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const [takeId] = (await bed.disk.list(sceneId!)).folders;
+    const stored = await readTake((name) =>
+      bed.disk.read(`${sceneId}/${takeId}/${name}`),
+    );
+    expect(stored!.lengthS).toBeGreaterThan(4);
+    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(stored!.lengthS);
+  });
+
+  it("is not left without a question while it runs or is saved", async () => {
+    // Why this test matters: a back gesture ends the page. What was acted up
+    // to there is safe, the rest of the play is not.
+    await ready();
+    expect(warns()).toBe(false);
+    await recording();
+    expect(warns()).toBe(true);
+    phone.run(1);
+    phone.speak();
+    finger("pointerdown");
+    phone.run(0.6);
+    expect(flow()).toBe("reviewing");
+    expect(warns()).toBe(false);
+    tap("Keep");
+    expect(flow()).toBe("saving");
+    expect(warns()).toBe(true);
+    await until("kept");
+    expect(warns()).toBe(false);
+  });
+
+  it.each([
+    ["is hidden", () => hides("hidden")],
+    ["goes", () => window.dispatchEvent(new Event("pagehide"))],
+  ])("is cut off and safe when the page %s", async (_name, happens) => {
+    await ready();
+    await recording();
+    phone.run(1);
+    phone.speak();
+    happens();
+    expect(flow()).toBe("recovering");
+    expect(words()).toMatch(/^The page was left\. .* is safe up to there/);
+    hides("visible");
+    expect(flow()).toBe("recovering");
+    tap("Watch it");
+    expect(flow()).toBe("reviewing");
+  });
+});
+
+describe("a second character", () => {
+  it("is acted while the first one plays, and both are played", async () => {
+    // Why this test matters: this is what the page is for, done with nothing
+    // but what is on the screen.
+    await reviewing(3);
+    finger("pointerup");
+    tap("Keep");
+    await until("kept");
+    tap("Next character");
+    expect(flow()).toBe("choosing");
+    expect(words()).toBe("Who do you play next? Tap a name.");
+    expect(named("Play the King")).toBeDefined();
+    expect(named("Add the Squirrel")).toBeDefined();
+    tap("Add the Jester");
+    expect(flow()).toBe("ready");
+    expect(words()).toBe("From 0:00, while the King plays.");
+
+    phone.context.started.length = 0;
+    tap("Record the Jester");
+    await until("countdown");
+    phone.run(0.1);
+    expect($(".count").textContent).toMatch(/You are the Jester\./);
+    phone.run(3);
+    await until("recording");
+    expect(phone.context.started).toHaveLength(1);
+    phone.run(1);
+    phone.speak();
+    const king = phone.figureOf("builtin:king");
+    const [placed, , mouth] = king.update.mock.lastCall!;
+    expect(king.object.visible).toBe(true);
+    expect(mouth).not.toBe("idle");
+    // He was acted before the jester's take and is a second into his own.
+    const start = king.update.mock.calls.at(-15)![0].feet[0];
+    expect(placed.feet[0] - start).toBeGreaterThan(0.7);
+    expect(phone.x - placed.feet[0]).toBeGreaterThan(3);
+
+    finger("pointerdown");
+    phone.run(0.6);
+    expect(flow()).toBe("reviewing");
+    phone.context.started.length = 0;
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(2));
+    tap("Keep");
+    await until("kept");
+    tap("Open the takes");
+    const lanes = document.querySelectorAll(".strip .block");
+    expect(lanes).toHaveLength(2);
+    expect(acts().map((button) => button.textContent)).toEqual([
+      "Export the scene",
+      "Undo keep Jester",
+    ]);
+    phone.leaveAr();
+    expect($("#status").textContent).toBe("The scene has 2 takes.");
+  });
+});
+
+describe("a tap", () => {
+  it("that comes with the last one does not answer the next question", async () => {
+    // Why this test matters: "Retake" lies where "Keep" was a moment ago.
+    await reviewing();
+    named("Retake").click();
+    expect(flow()).toBe("reviewing");
+    tap("Retake");
+    named("Record the King").click();
+    expect(flow()).toBe("retake");
+    tap("Record the King");
+    await until("countdown");
+  });
+
+  it("is not taken away under the finger while words change", async () => {
+    // Why this test matters: a button that is made anew between the finger's
+    // down and up gets no click.
+    await ready();
+    const record = named("Record the King");
+    phone.run(1);
+    expect(named("Record the King")).toBe(record);
+  });
+
+  it("on the strip opens the takes, picks one and lets go", async () => {
+    await reviewing();
+    tap("Keep");
+    await until("kept");
+    tap("Open the takes");
+    expect(flow()).toBe("takes");
+    settle();
+    $(".block").click();
+    expect(words()).toMatch(/^The King's take, 0:00 to/);
+    settle();
+    $(".block").click();
+    expect(words()).toMatch(/^Tap a take/);
+    tap("Play the King");
+    expect(flow()).toBe("ready");
+    phone.run(0.1);
+    expect(words()).toMatch(/^From 0:02/);
+  });
+
+  it("on play plays, and says so", async () => {
+    await reviewing();
+    await vi.waitFor(() => expect(phone.context.started).toHaveLength(1));
+    phone.run(0.1);
+    named("Pause").click();
+    phone.run(0.1);
+    expect(named("Play the scene")).toBeDefined();
+  });
+});
+
+describe("files", () => {
+  it("are saved by one tap, with what came of it in words", async () => {
+    await reviewing();
+    phone.leaveAr();
+    expect($("#zip-note").textContent).toMatch(/1 take you have not decided/);
+    named("Save the recordings").click();
+    expect(named("Writing the file")).toMatchObject({ disabled: true });
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe(
+        `Saved as ${phone.files[0]!.name}.`,
+      ),
+    );
+    phone.device.handOver.mockResolvedValueOnce(false);
+    named("Save the log").click();
+    await vi.waitFor(() => expect($("#status").className).toBe("bad"));
+    expect(named("Save the log").disabled).toBe(false);
+  });
+
+  it("leave the log in sight, one tap away", () => {
+    // Why this test matters: it is asked for when something went wrong. A
+    // person in trouble does not open a closed section to look for it.
+    expect($("#log").closest("details")).toBe(null);
+    expect($("#zip").closest("details")).not.toBe(null);
+  });
+
+  it("are never hidden behind a new scene", async () => {
+    // Why this test matters: the page opens only the scene made last. Behind
+    // a new one every kept take would be out of reach.
+    await reviewing();
+    tap("Keep");
+    await until("kept");
+    phone.leaveAr();
+    expect(document.body.textContent).not.toMatch(/new scene/i);
+    const buttons = document.querySelectorAll<HTMLButtonElement>(
+      "#start-page button:not(#start)",
+    );
+    for (const button of buttons) {
+      button.click();
+      await vi.waitFor(() =>
+        expect($("#start").getAttribute("disabled")).toBe(null),
+      );
+    }
+    expect((await bed.disk.list("")).folders).toHaveLength(1);
+    expect($("#zip-note").textContent).toMatch(/^It holds 1 take of the scene/);
+  });
+
+  it("are deleted only by an answer to a question that names them", async () => {
+    // Why this test matters: this takes a voice off the phone for good. A
+    // finger that taps twice must not do it.
+    const question = $("#question");
+    expect(question.hidden).toBe(true);
+    await reviewing();
+    phone.leaveAr();
+    settle();
+    named("Delete the scene").click();
+    expect(question.hidden).toBe(false);
+    expect(question.textContent).toContain(
+      "1 take you have not decided about, with voice and movement.",
+    );
+    expect(document.activeElement).toBe(question);
+    expect(named("Delete the scene").hidden).toBe(true);
+    const visible = [...question.querySelectorAll("button")];
+    expect(visible.map((button) => button.textContent)).toEqual([
+      "Save the recordings",
+      "Delete for good",
+      "Keep it",
+    ]);
+    // The second tap of a finger that taps twice.
+    named("Delete for good").click();
+    settle();
+    named("Keep it").click();
+    expect(question.hidden).toBe(true);
+    // Back to where it was asked, also after the answer yes.
+    expect(document.activeElement).toBe($("summary"));
+    expect($("#zip-note").textContent).toMatch(/1 take you have not decided/);
+
+    settle();
+    named("Delete the scene").click();
+    settle();
+    named("Delete for good").click();
+    expect(named("Deleting")).toMatchObject({ disabled: true });
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe("The scene is deleted."),
+    );
+    expect(question.hidden).toBe(true);
+    expect(document.activeElement).toBe($("summary"));
+    expect($("#zip-note").textContent).toBe("");
+    const [sceneId] = (await bed.disk.list("")).folders;
+    expect((await bed.disk.list(sceneId!)).folders).toEqual([]);
+  });
+});
+
+describe("a phone without room", () => {
+  it("is told of in AR and outside, and leaving is warned of until all is written", async () => {
+    // Why this test matters: until then the take exists only in this page.
+    await ready();
+    expect(warns()).toBe(false);
+    await recording();
+    phone.page.failOf = /write/;
+    phone.run(1);
+    phone.speak();
+    await vi.waitFor(() => expect($(".held-back").hidden).toBe(false));
+    expect($(".held-back").textContent).toMatch(/no room left/);
+    expect(warns()).toBe(true);
+    phone.leaveAr();
+    expect(warns()).toBe(true);
+    expect($("#trouble").hidden).toBe(false);
+    const again = $<HTMLButtonElement>("#trouble button");
+    again.click();
+    expect(again).toMatchObject({ textContent: "Writing", disabled: true });
+    await vi.waitFor(() => expect($("#status").className).toBe("bad"));
+    expect(warns()).toBe(true);
+    phone.page.failOf = null;
+    again.click();
+    await vi.waitFor(() => expect($("#trouble").hidden).toBe(true));
+    expect(warns()).toBe(false);
+  });
+});
+
+it("writes what nobody expected into the log", async () => {
+  window.dispatchEvent(
+    new ErrorEvent("error", { error: new RangeError("boom") }),
+  );
+  window.dispatchEvent(
+    Object.assign(new Event("unhandledrejection"), {
+      reason: new TypeError("late"),
+    }),
+  );
+  named("Save the log").click();
+  await vi.waitFor(() => expect(phone.files).toHaveLength(1));
+  const log = await phone.files[0]!.blob.text();
+  expect(log).toContain("RangeError");
+  expect(log).toContain("TypeError");
+});
+
+describe("what leaves the phone by itself", () => {
+  it("is no recording of the page's use: none is wired in", () => {
+    // Why this test matters: the tour maker's troubleshooting recording holds
+    // positions and pictures. A voice and a body must not get into one.
+    const seen = new Set<string>();
+    const IMPORTS = /^(?:import|export) (?!type )(?:[^";]*from )?"(\.[^"]+)"/gm;
+    const visit = (file: string): void => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const [, path] of readFileSync(file, "utf8").matchAll(IMPORTS)) {
+        const at = resolve(dirname(file), path!);
+        if (!/\.(css|json)$/.test(at)) visit(at.replace(/(\.[jt]s)?$/, ".ts"));
+      }
+    };
+    visit(resolve(HERE, "theater-page.ts"));
+    expect(seen.size).toBeGreaterThan(20);
+    expect([...seen].filter((f) => /authoring|housekeeping/.test(f))).toEqual(
+      [],
+    );
+  });
+
+  it("is an error report without anything of a take", async () => {
+    // Why this test matters: a report notes what was tapped, by the name a
+    // button gives itself, and a block of the strip is named by its take.
+    await reviewing();
+    tap("Keep");
+    await until("kept");
+    const { beforeBreadcrumb } = strictSentryOptions("tour-viewer");
+    const crumbs = [...document.querySelectorAll("[aria-label]")].map((e) =>
+      beforeBreadcrumb!({
+        category: "ui.click",
+        message: `div.lanes > button.${e.className}[aria-label="${e.getAttribute("aria-label")}"]`,
+      }),
+    );
+    expect(crumbs.length).toBeGreaterThan(4);
+    expect(JSON.stringify(crumbs)).not.toMatch(/King|0:0/);
+  });
+});
