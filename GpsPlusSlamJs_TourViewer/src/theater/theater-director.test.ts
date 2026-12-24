@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { openLast, record, theaterBed } from "../test-support/theater-bed";
 import { FakeRecorder } from "../test-support/theater-recorder";
-import { keptTakes } from "../theater-document";
+import { keptTakes, parseTheaterScene } from "../theater-document";
 import { characterOf } from "./characters";
 import { placeFigure } from "./figure-place";
 import { dockView, startView, stripModel } from "./page-view";
@@ -870,6 +870,59 @@ describe("keeping a take", () => {
     await openPage();
     expect(kept()).toEqual([before]);
     expect(draft()).not.toBe(null);
+  });
+
+  it.each([
+    ["comes too late", null],
+    ["fails", /take\.json/],
+  ])("stays done when an earlier Keep %s after it", async (_, failOf) => {
+    // Why this test matters: a slow disk still writes the first take when AR
+    // is entered again and another take is kept. What the first Keep then
+    // writes knows nothing of the second take: written last, the next page
+    // asks again about a take that this one showed as kept.
+    await ready();
+    const { page } = phone;
+    const scenes: string[] = [];
+    const { write } = page.files;
+    page.files.write = async (path, data) => {
+      await write(path, data);
+      if (path.endsWith("/scene.json")) scenes.push(data as string);
+    };
+    page.holdOf = /write .*take\.json/;
+    await act(1);
+    await settled();
+    director.act("keep");
+    expect(state()).toBe("saving");
+    phone.leaveAr();
+    await enter();
+    director.act("place");
+    director.act("discard");
+    page.holdOf = null;
+    director.pick("king");
+    await act(1);
+    await settled();
+    const second = draft()!.takeId;
+    page.holdOf = /write .*scene\.json/;
+    director.act("keep");
+    await settled();
+    expect(state()).toBe("saving");
+    page.failOf = failOf;
+    page.release(/take\.json/);
+    await settled();
+    page.failOf = null;
+    page.release();
+    await until("kept");
+    await settled();
+    const asKept = scenes.map((text) => {
+      const scene = parseTheaterScene(JSON.parse(text));
+      return keptTakes(scene).some((take) => take.takeId === second);
+    });
+    expect(asKept).toContain(true);
+    // A page may be gone between any two writes.
+    expect(asKept.slice(asKept.indexOf(true))).not.toContain(false);
+    crash();
+    await openPage();
+    expect(kept().map((take) => take.takeId)).toEqual([second]);
   });
 
   it("tells once that the browser may clear the recordings", async () => {
