@@ -91,9 +91,8 @@ Three numbers now, each bounding something different:
 
 - **`FALLBACK_DEM_TIMEOUT_MS` (8 s)** — one AWS tile request. A last resort
   against a hang on the source the user actually waits for.
-- **`PRIMARY_DEM_TIMEOUT_MS` (45 s)** — one Mapterhorn tile request, the
-  limit of a map cell's request (`DEFAULT_REQUEST_TIMEOUT_MS` of the library),
-  so both kinds of tile follow one rule. An answer cut off here is lost. **Nobody
+- **`PRIMARY_DEM_TIMEOUT_MS` (45 s)** — one Mapterhorn tile request, about
+  twice the measured worst tile (21.7 s). An answer cut off here is lost. **Nobody
   waits for this**, so it is a pure anti-hang guard on a request whose only job
   is to arrive eventually as an upgrade. It has to be long for the same
   reason: with a limit of 3 s the race could never be won, since every measured

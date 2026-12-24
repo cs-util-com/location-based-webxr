@@ -241,6 +241,8 @@ export function createTerrainCycle(
   /** Further tries started for `currentLoad`. */
   let tries = 0;
   let nextTry: ReturnType<typeof setTimeout> | undefined;
+  /** The last reply for `currentLoad`, shown or not. */
+  let lastReply: TerrainState | undefined;
 
   /**
    * Applies a reply, except a further try's without ground: that one leaves
@@ -251,6 +253,7 @@ export function createTerrainCycle(
    * says that the standing city does not fit that grid.
    */
   const show = (state: TerrainState): void => {
+    lastReply = state;
     if (tries === 0 || state.field !== undefined) apply(state);
   };
 
@@ -308,7 +311,18 @@ export function createTerrainCycle(
     (error, load) => {
       // The worker refuses an upgrade that a newer load overtook, and the refusal
       // is a plain error on a signal nobody aborted. The same check as above.
-      if (currentLoad === load) onUpgradeFailed(error);
+      if (currentLoad !== load) return;
+      onUpgradeFailed(error);
+      // ANY OTHER FAILURE ENDS THE LOAD like a last reply, or nothing would ask
+      // again. A reply with an upgrade pending names no missing heights, so one
+      // without ground counts as missing the near ones.
+      if (lastReply === undefined) return;
+      finished(load, {
+        ...lastReply,
+        heightsMissing:
+          lastReply.heightsMissing ??
+          (lastReply.field === undefined ? "near" : undefined),
+      });
     },
   );
 

@@ -14,9 +14,6 @@ assumptions" below.
   `random`, `now`, `monotonicNow`, `sleepImpl`, `selectKeys`, `budget`,
   `maxAttemptLog`.
 - `DEFAULT_OVERPASS_ENDPOINTS`.
-- `DEFAULT_REQUEST_TIMEOUT_MS` (45 s), the per-request limit when
-  `requestTimeoutMs` is not given; the demo's height provider waits as long
-  for a height tile.
 - `PermanentOverpassError`.
 - `partialOverpassRemark(payload)` - the top-level `remark` of a partial
   answer (Overpass's mark of one) as one line of at most 200 characters
