@@ -13,7 +13,8 @@ was refused, and what became of each of its stretches.
 refusal }`. `refusal` is the sentence for the person, or null.
 - `splatViewReducer`, and `splatViewActions`: `fileOpening`, `fileRefused`,
   `fileOpened` (the manifest's stretch numbers), `stretchLoading`,
-  `stretchLoaded`, `stretchRefused`, `stretchShown`.
+  `stretchLoaded`, `stretchLetGo` (given back: waiting again),
+  `stretchRefused`, `stretchShown`.
 
 ## Invariants & assumptions
 
@@ -21,14 +22,15 @@ refusal }`. `refusal` is the sentence for the person, or null.
   that was replaced meanwhile changes nothing, so a page may let an old
   read run out.
 - A step out of order is ignored (a stretch is loaded only from `loading`,
-  a file refused only from `reading`).
+  let go only from `loaded`, a file refused only from `reading`).
 - A stretch can be hidden at any time, also before it is loaded.
 - The file, the splats and the three.js objects are not in the store;
   `splat-layer.ts` holds them.
 
 ## Tests
 
-`splat-view-slice.test.ts`: the steps of a stretch, a refused file, late
-steps of a replaced file, hiding through a load.
+`splat-view-slice.test.ts`: the steps of a stretch, letting one go, a refused
+file, late steps of a replaced file, hiding through a load.
 `splat-view-slice.property.test.ts`: for steps in any order, one of a
-replaced file changes nothing, and a status only moves forward.
+replaced file changes nothing, and a status only moves forward, or back to
+waiting when a stretch is let go.

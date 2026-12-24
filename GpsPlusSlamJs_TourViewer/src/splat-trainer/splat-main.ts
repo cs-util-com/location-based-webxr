@@ -16,6 +16,7 @@ import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device
 import { writeFileOrAbort } from "gps-plus-slam-app-framework/storage/write-file-or-abort";
 
 import { guardRun } from "../run-guard.js";
+import { pageStorage } from "../page-storage.js";
 import { deviceFacts } from "../checks/device-facts.js";
 import {
   type AdapterFacts,
@@ -43,6 +44,8 @@ import { refusesDevice } from "./trainer-device.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
+import { offerWalk, pageName, viewerLinks } from "../splat-viewer/hand-over.js";
+import { partsToLookAt } from "./save-package.js";
 import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
@@ -57,15 +60,6 @@ type LoggedNavigator = Navigator & {
   readonly gpu?: { requestAdapter(o: object): Promise<AdapterFacts | null> };
   readonly getBattery?: () => Promise<BatteryFacts>;
 };
-
-/** `localStorage`, or null where reading it throws (storage forbidden). */
-function pageStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** Puts what the browser says of itself and the graphics card in the log. */
 function logDevice(log: RunLog): void {
@@ -147,6 +141,16 @@ if (root !== null) {
     keepLook: lookKeeper(browserLookTools),
     ...(real ? { onSave: (note) => recorder.saving(note) } : {}),
   });
+  // The finished stretches are shown by the viewer page in a tab of its own.
+  const from = pageName();
+  const viewer = viewerLinks(from);
+  const stopOffering = offerWalk(from, (stretch) =>
+    partsToLookAt(
+      controller.store.getState(),
+      controller.sides.splats,
+      stretch,
+    ),
+  );
   const isPhone = refusesDevice(choice.trainer, {
     narrow: window.matchMedia("(max-width: 700px)").matches,
     mobile: (navigator as MobileHintNavigator).userAgentData?.mobile,
@@ -158,7 +162,13 @@ if (root !== null) {
     win: window,
     isPhone,
     decode: (blob) => createImageBitmap(blob),
-    ...(real ? { log } : {}),
+    ...(real
+      ? {
+          log,
+          // No link where the viewer could not get the walk.
+          ...(viewer === undefined ? {} : { viewer }),
+        }
+      : {}),
   });
   if (!isPhone) void controller.probe();
   if (real && !isPhone) {
@@ -176,6 +186,7 @@ if (root !== null) {
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     stopRecording();
+    stopOffering();
     page.dispose();
     controller.dispose();
   });

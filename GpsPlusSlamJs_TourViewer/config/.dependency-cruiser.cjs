@@ -135,7 +135,7 @@ module.exports = {
       },
     },
     // ...and the module that names it stays with the pages that draw
-    // splats: today the check page.
+    // splats: the viewer and the check page.
     {
       name: "splat-layer-only-from-splat-pages",
       severity: "error",
@@ -144,6 +144,7 @@ module.exports = {
         pathNot: [
           "\\.test\\.ts$",
           "^src/splat-view/",
+          "^src/splat-viewer/",
           "^src/checks/splat-view/",
         ],
       },

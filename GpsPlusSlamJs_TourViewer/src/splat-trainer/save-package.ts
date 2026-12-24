@@ -21,11 +21,13 @@ import {
   type PackageManifest,
   stretchPath,
 } from "../splat-view/splat-package-format.js";
+import type { SplatParts } from "../splat-view/read-splat-package.js";
 import { toHundredth } from "./splat-math.js";
 import {
   stretchNo,
   type TrainerPageState,
   windowsInFile,
+  type WindowState,
 } from "./trainer-page-slice.js";
 
 /** `<recording name>-splat.zip`, from a name a person chose: kept to safe characters. */
@@ -43,6 +45,7 @@ const round1 = (x: number): number => Math.round(x * 10) / 10;
 function packageManifest(
   state: TrainerPageState,
   splats: ReadonlyMap<string, Blob>,
+  windows: readonly WindowState[] = windowsInFile(state),
 ): PackageManifest {
   const census = state.recording?.census ?? null;
   // Decided by the trainer, not by which splats happen to exist: a
@@ -66,7 +69,7 @@ function packageManifest(
             photoHeight: census.frameHeight,
           },
     line: state.recording?.line ?? null,
-    stretches: windowsInFile(state).map((w) => ({
+    stretches: windows.map((w) => ({
       number: stretchNo(w),
       // As fine as the line's metres, so that each point of the line falls
       // into its own stretch.
@@ -81,6 +84,38 @@ function packageManifest(
       heldOutDb: w.metrics?.heldOutDb ?? null,
       splat: splats.has(w.id) ? stretchPath(stretchNo(w)) : null,
     })),
+  };
+}
+
+/**
+ * What the viewer is handed to look at, unpacked: the walk as it would be
+ * saved, and with it the stretch `look` (its number) when it would be left
+ * out, so that somebody can look before they decide. Null when that stretch,
+ * or any at all, has no splat, and when that stretch was thrown away: a link
+ * opened earlier asks for it again at each reload.
+ */
+export function partsToLookAt(
+  state: TrainerPageState,
+  splats: ReadonlyMap<string, Blob>,
+  look: number | null,
+): SplatParts | null {
+  const inFile = windowsInFile(state);
+  const windows = state.windows.filter(
+    (w) =>
+      splats.has(w.id) &&
+      (inFile.includes(w) ||
+        (stretchNo(w) === look && w.decision !== "discard")),
+  );
+  const found = windows.some((w) => look === null || stretchNo(w) === look);
+  if (!found) return null;
+  return {
+    manifest: packageManifest(state, splats, windows),
+    splats: new Map(
+      windows.flatMap((w) => {
+        const ply = splats.get(w.id);
+        return ply === undefined ? [] : [[stretchNo(w), ply] as const];
+      }),
+    ),
   };
 }
 
