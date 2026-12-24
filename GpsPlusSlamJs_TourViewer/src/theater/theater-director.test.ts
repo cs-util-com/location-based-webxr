@@ -162,6 +162,7 @@ describe("starting AR", () => {
     expect(phone.device.openAr).not.toHaveBeenCalled();
     expect(start()).toMatchObject({ isBad: true });
     expect(start().text).toMatch(/not allowed/);
+    expect(phone.context.state).toBe("suspended");
     await enter();
   });
 
@@ -173,6 +174,7 @@ describe("starting AR", () => {
     expect(phone.device.openAr).not.toHaveBeenCalled();
     expect(start()).toMatchObject({ isBad: false });
     expect(start().text).toMatch(/once more/);
+    expect(phone.context.state).toBe("suspended");
   });
 
   it("says that AR did not start, and can be asked again", async () => {
@@ -180,7 +182,11 @@ describe("starting AR", () => {
     await director.start(overlay);
     expect(start().text).toMatch(/AR did not start/);
     expect(state()).toBe("not-in-ar");
+    // Nobody hears a scene on the start page: a sound that runs on there only
+    // costs the phone's battery.
+    expect(phone.context.state).toBe("suspended");
     await enter();
+    expect(phone.context.state).toBe("running");
   });
 });
 
@@ -818,6 +824,32 @@ describe("keeping a take", () => {
     crash();
     await openPage();
     expect(kept()).toHaveLength(0);
+  });
+
+  it("stays undone on the disk too when only the scene cannot be written", async () => {
+    // Why this test matters: the page says that the take waits. What is
+    // written later must say the same, or the next page shows a take as kept
+    // that this one still asked about.
+    await ready();
+    await act(1);
+    await keep();
+    const [before] = kept();
+    director.act("next");
+    director.pick("king");
+    await act(1);
+    await settled();
+    phone.page.failOf = /write [^/]+\/scene\.json/;
+    director.act("keep");
+    await vi.waitFor(() => expect(dock()).toMatchObject({ isBad: true }));
+    expect(state()).toBe("reviewing");
+    phone.leaveAr();
+    phone.page.failOf = null;
+    await director.writeAgain();
+    expect(s().page.trouble).toBe(null);
+    crash();
+    await openPage();
+    expect(kept()).toEqual([before]);
+    expect(draft()).not.toBe(null);
   });
 
   it("tells once that the browser may clear the recordings", async () => {
