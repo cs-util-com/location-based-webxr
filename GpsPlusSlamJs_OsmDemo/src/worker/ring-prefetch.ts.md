@@ -22,8 +22,10 @@ in the city until the user moves.
     has settled (until then the queue counts the cell as being had).
   - `updating` says whether an update runs; `schedule(run, ms)` is the
     worker's `setTimeout`, a fake clock in the tests.
-- `RING_RETRY_PAUSES_MS`: 30 s, 60 s, 120 s, the pause before each further
-  try. Their count is the number of further tries.
+
+The pause before each further try is `RETRY_PAUSES_MS`
+([`retry-pauses.ts`](../retry-pauses.ts.md)): 30 s, 60 s, 120 s, so three
+further tries.
 
 ## Invariants & assumptions
 

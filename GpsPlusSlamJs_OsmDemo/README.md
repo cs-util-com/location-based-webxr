@@ -205,7 +205,8 @@ Read-only link keys, read once at boot and never written back:
   there to 5.6 km, which covers the neighbour ring. The outer heights come
   from Mapterhorn alone and are used whole or not at all: if one tile fails,
   or they differ from the near ones by more than 30 m along the seam, the
-  ground ends at 2.4 km and the next load tries again. With `world` the
+  ground ends at 2.4 km. After a failed tile the page tries again by itself (see
+  Network). With `world` the
   ground's rim is brought to the globe's heights (Mapterhorn at zoom 14,
   read along the rim and lowered by the Earth's curve under the flat scene),
   over a band of 300 m inside it, so the two meet without a step where both
@@ -408,6 +409,13 @@ and "Legal" the site's legal notice and privacy page. What each
 provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
+
+Ground heights that take longer than 12 s leave the city on flat ground for
+now; an answer within 45 s then moves ground, houses and camera to the real
+height. Without one the page asks again after 30, 60 and 120 s, and then says
+that the ground heights are missing. A single tile that does not come is asked
+for again the same way, without a word: its part of the ground takes the mean
+height of the rest meanwhile. Moving to another place starts anew.
 
 `pnpm run measure:heights` measures on real height tiles how many of the drawn
 cells a step of the user changes

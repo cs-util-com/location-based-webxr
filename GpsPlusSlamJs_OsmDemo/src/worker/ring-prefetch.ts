@@ -19,14 +19,10 @@
 
 import type { OsmTileResult } from "osm-h3";
 
+import { RETRY_PAUSES_MS } from "../retry-pauses.js";
 import { cellUnder } from "./cell-order.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
 import { ringPrefetchFetch, type RingCells } from "./ring-cells.js";
-
-/** The pause before each further try of a failed cell. */
-export const RING_RETRY_PAUSES_MS: readonly number[] = [
-  30_000, 60_000, 120_000,
-];
 
 export interface RingPrefetch {
   /** The queue the worker's updates steer, as without the ring. */
@@ -92,7 +88,7 @@ export function createRingPrefetch(options: {
       tries.clear();
     }
     const tried = tries.get(tile) ?? 0;
-    const pause = RING_RETRY_PAUSES_MS[tried];
+    const pause = RETRY_PAUSES_MS[tried];
     if (pause === undefined) return;
     tries.set(tile, tried + 1);
     const failedAt = ring.visit;

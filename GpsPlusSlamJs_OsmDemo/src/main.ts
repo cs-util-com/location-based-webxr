@@ -194,6 +194,7 @@ import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
 import { createFarLandCycle, savesData } from "./far-land-cycle.js";
 import { createCityArrival } from "./city-arrival.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
+import { HEIGHTS_MISSING_NOTICE } from "./terrain-note.js";
 import { questBeaconPlacements } from "./quest-beacon-placement.js";
 import { fixedScale, heatColour } from "./heat-colours.js";
 import {
@@ -3402,6 +3403,11 @@ async function main(): Promise<void> {
     outer: OUTER_RING,
     onFailed: reportFailed("terrain"),
     onUpgradeFailed: reportFailed("loading the finer ground"),
+    onHeightsMissing: () => {
+      // Also in the AR view: a session composites nothing else of the page.
+      if (arSession !== undefined) arToast.show(HEIGHTS_MISSING_NOTICE);
+      store.dispatch(actions.nonFatalError(HEIGHTS_MISSING_NOTICE));
+    },
     apply: ({
       field,
       note,

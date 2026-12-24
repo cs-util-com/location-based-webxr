@@ -142,6 +142,10 @@ export interface TerrainField {
    * current window standing on two sources at once. AWS SRTM and national LiDAR
    * differ by metres, so a half-replaced window is a visible step in otherwise
    * flat ground.
+   *
+   * A post of the window that holds NOTHING, or only the mean of its batch, is
+   * filled at once: there is no measured height to replace, only an answer
+   * that came after the first one's limit.
    */
   replacePosts(
     positions: readonly LatLng[],
@@ -158,8 +162,10 @@ export interface TerrainField {
    */
   heldPositions(): readonly LatLng[];
   /**
-   * Posts currently holding an INVENTED height — the mean of whatever answered
-   * in their batch — rather than a measured one.
+   * Posts of the current window (the last `ensureAround`'s) holding an INVENTED
+   * height (the mean of whatever answered in their batch) rather than a
+   * measured one. Posts that hold nothing are not in it; `sampleGrid` counts
+   * those in `missing`.
    *
    * Surfaced because nothing else distinguishes the two, in the data or in any
    * readout, which is how the hazard sat unnoticed. It is carried across the
@@ -386,6 +392,10 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
     evictBeyond(origin, viewPosts);
   }
 
+  /** Whether a post holds a height some source measured, not a mean fill. */
+  const holdsMeasured = (postKey: string): boolean =>
+    posts.has(postKey) && !meanFilled.has(postKey);
+
   /** The window's posts not yet held, or held only as a mean fill. */
   function missingPosts(
     origin: { x: number; y: number },
@@ -401,7 +411,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
         // EXCEPT a post we INVENTED. A mean-filled post is not an answer, it is
         // a placeholder that happens to be stored the same way, and skipping it
         // here is what made the wrong height permanent.
-        if (posts.has(key(x, y)) && !meanFilled.has(key(x, y))) continue;
+        if (holdsMeasured(key(x, y))) continue;
         missing.push({ x, y });
       }
     }
@@ -411,6 +421,9 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
   /**
    * Stores a batch's heights; a gap takes the batch's mean and is marked so
    * a later load replaces it. False when the batch measured nothing.
+   *
+   * NEVER THE MEAN OVER A MEASURED HEIGHT: an earlier batch's late answer can
+   * fill a post while this batch, which asked for it too, is on its way.
    */
   function storePosts(
     missing: readonly { x: number; y: number }[],
@@ -431,6 +444,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       const height = heights[index];
       const postKey = key(pixel.x, pixel.y);
       const measured = height !== undefined && Number.isFinite(height);
+      if (!measured && holdsMeasured(postKey)) return;
       posts.set(postKey, measured ? height : mean);
       // Provenance recorded at the ONE place a post is written, so the two sets
       // cannot drift from the map they describe. A post that was invented and
@@ -646,10 +660,11 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
   }
 
   /**
-   * All of the current window, or none of it.
+   * Fills the window's posts without a measured height at once, and replaces
+   * measured ones only for the whole window or not at all.
    *
-   * THE RULE IS ABOUT THE WINDOW, NOT THE BATCH, and that distinction is the
-   * whole correctness argument. `ensureAround` only ever asks the provider for
+   * THE SECOND RULE IS ABOUT THE WINDOW, NOT THE BATCH, and that distinction is
+   * the whole correctness argument. `ensureAround` only ever asks the provider for
    * the posts it is MISSING, so on a second load near the first the batch is
    * just the new rim. Replacing per batch would leave the interior on one
    * source and the rim on another — a visible step in the ground, produced by
@@ -686,11 +701,58 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       if (posts.has(postKey)) pendingUpgrade.set(postKey, height);
     }
 
-    if (!windowUpgraded(lastWindow)) return false;
-
-    if (applyUpgrade() === 0) return false;
+    // After the loop above, which must see the unheld posts as not held.
+    let written = fillGaps(lastWindow, incoming);
+    if (windowUpgraded(lastWindow)) written += applyUpgrade();
+    if (written === 0) return false;
     anyData = true;
     return true;
+  }
+
+  /**
+   * Stores `incoming` where the window has no measured height; the count
+   * stored.
+   *
+   * A batch that no source answered in time leaves its posts out of the
+   * lattice, and one that was answered in part fills the rest with a mean, so
+   * the late answer has no measured height to replace. It is taken as the
+   * first answer it would have been, also beside posts of the other source:
+   * in time it would have been stored there too, and the mean it replaces can
+   * be farther off than the two sources ever are.
+   */
+  function fillGaps(
+    window: { origin: { x: number; y: number }; reach: number },
+    incoming: ReadonlyMap<string, number>,
+  ): number {
+    let filled = 0;
+    for (const [postKey, height] of incoming) {
+      if (holdsMeasured(postKey) || !isInWindow(postKey, window)) continue;
+      posts.set(postKey, height);
+      upgraded.add(postKey);
+      meanFilled.delete(postKey);
+      pendingUpgrade.delete(postKey);
+      filled += 1;
+    }
+    return filled;
+  }
+
+  /** Whether post `postKey` lies in `window`. */
+  function isInWindow(
+    postKey: string,
+    { origin, reach }: { origin: { x: number; y: number }; reach: number },
+  ): boolean {
+    const [x = 0, y = 0] = postKey.split("/").map(Number);
+    return Math.abs(x - origin.x) <= reach && Math.abs(y - origin.y) <= reach;
+  }
+
+  /** The made-up posts of the current window; those of a place left are not. */
+  function countMeanFilled(): number {
+    if (lastWindow === undefined) return 0;
+    let count = 0;
+    for (const postKey of meanFilled) {
+      if (isInWindow(postKey, lastWindow)) count += 1;
+    }
+    return count;
   }
 
   /**
@@ -745,7 +807,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       return posts.size;
     },
     get meanFilledCount() {
-      return meanFilled.size;
+      return countMeanFilled();
     },
   };
 }

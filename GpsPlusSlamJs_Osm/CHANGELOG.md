@@ -4,6 +4,14 @@
 
 ### Fixed
 
+- **Heights that arrive after the first answer's limit are used**
+  (`elevation`): `TerrainField.replacePosts` fills posts of the current window
+  that hold nothing, or only the mean of an answer with a gap. It refused
+  them, so a place where no source had answered in time, or only in part,
+  stayed without measured heights although they came later.
+- **`TerrainField.meanFilledCount` counts the current window only**
+  (`elevation`): it counted every held post, also at places that were left, so
+  it could not say whether the ground in use has a gap.
 - **A tower is no longer drawn as its top alone** (`mesh`): a raised
   `building:part` that nothing holds up is lengthened down to the roof under
   it or to the ground, and `solidBuildingFootprints` treats it the same way.

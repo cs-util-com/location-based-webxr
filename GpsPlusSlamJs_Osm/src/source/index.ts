@@ -48,6 +48,7 @@ export {
   PermanentOverpassError,
   RateLimitedError,
   DEFAULT_OVERPASS_ENDPOINTS,
+  DEFAULT_REQUEST_TIMEOUT_MS,
 } from "./overpass-source.js";
 
 export type { CachingSourceOptions, EnsureOptions } from "./caching-source.js";

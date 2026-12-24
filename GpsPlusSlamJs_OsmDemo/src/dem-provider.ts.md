@@ -23,7 +23,7 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` �
   - `fetchImpl` — the network, defaulting to global `fetch`. Injected so tests
     can count and script requests per host.
   - `primaryTimeoutMs` / `fallbackTimeoutMs` — per-tile deadlines, defaulting to
-    `PRIMARY_DEM_TIMEOUT_MS` (**30 s**) and `FALLBACK_DEM_TIMEOUT_MS` (8 s).
+    `PRIMARY_DEM_TIMEOUT_MS` (**45 s**) and `FALLBACK_DEM_TIMEOUT_MS` (8 s).
   - `publishTimeoutMs` — the bound on the whole composition, default
     `PUBLISH_DEADLINE_MS` (12 s). **This is the one that keeps the terrain gate
     from firing**, not the per-source deadlines.
@@ -91,22 +91,22 @@ Three numbers now, each bounding something different:
 
 - **`FALLBACK_DEM_TIMEOUT_MS` (8 s)** — one AWS tile request. A last resort
   against a hang on the source the user actually waits for.
-- **`PRIMARY_DEM_TIMEOUT_MS` (30 s)** — one Mapterhorn tile request. **Nobody
+- **`PRIMARY_DEM_TIMEOUT_MS` (45 s)** — one Mapterhorn tile request, the
+  limit of a map cell's request (`DEFAULT_REQUEST_TIMEOUT_MS` of the library),
+  so both kinds of tile follow one rule. An answer cut off here is lost. **Nobody
   waits for this**, so it is a pure anti-hang guard on a request whose only job
-  is to arrive eventually as an upgrade. It was 3 s until the race landed;
-  leaving it there would have shipped a race that can never be won, since every
-  measured Mapterhorn tile exceeds 3 s.
+  is to arrive eventually as an upgrade. It has to be long for the same
+  reason: with a limit of 3 s the race could never be won, since every measured
+  Mapterhorn tile exceeds that.
 - **`PUBLISH_DEADLINE_MS` (12 s)** — the whole composition, and **the only one
   that keeps the terrain gate from firing**.
 
-**Why the third exists, which the first version of the race did not have.** The
-per-source deadlines do not bound the composition. `racingProvider` waits for a
-usable answer from EITHER arm and gives up only when BOTH are spent — so a fast
-source that answers "no coverage" at 8 s leaves the batch waiting on the
-preferred arm until its 30 s. Against a 15 s gate that re-creates the reported
-bug exactly: the gate fires, the mesh is built flat, and there is no elevation.
-The milestone review caught it; four texts had asserted the opposite, including
-`lessons-learned.md`.
+**Why the third exists.** The per-source deadlines do not bound the
+composition. `racingProvider` waits for a usable answer from EITHER arm and
+gives up only when BOTH are spent, so a fast source that answers "no coverage"
+at 8 s leaves the batch waiting on the preferred arm until its 45 s. The 15 s
+gate would fire before that, the mesh be built flat, and there would be no
+elevation.
 
 Expiring the publish deadline publishes an absence and **keeps the upgrade**, so
 a merely-slow preferred source is not discarded, only deferred.
@@ -116,7 +116,7 @@ as a `TimeoutError`, not an `AbortError`. `TerrariumProvider.load` rethrows
 aborts and degrades everything else, so an `AbortController`-based deadline
 would reject the whole batch while looking like a fix. See `terrarium.ts.md`.
 
-## The partly-answered window, and why the race is NOT its fix
+## The partly-answered window
 
 **A window where some positions came back `undefined` is filled with the MEAN of
 the ones that answered.** That was permanent until 2026-08-19: mean-filled posts
@@ -125,12 +125,11 @@ were written with the same `posts.set` as measured ones and then skipped by
 neighbours succeeded left thousands of posts holding a plausible, wrong height
 for the life of the page.
 
-**It is fixed, but not by `replacePosts`**, and the distinction matters.
-Mean-fill requires **both**
-sources to fail for a tile — and when both fail there is no better answer to
-upgrade from, so no upgrade ever revisits those posts. `terrain-field.ts` now
-tracks invented posts explicitly and re-requests them on a later pass, which is
-the only shape that reaches them.
+**Two things replace such a mean.** Mapterhorn's late answer, when only AWS
+lacked the tile: `replacePosts` puts it in at once. When **both** sources fail
+for a tile there is no late answer; `terrain-field.ts` tracks invented posts and
+asks for them again on a later pass, which the page starts by itself after 30,
+60 and 120 s ([`terrain-cycle.ts`](./terrain-cycle.ts.md)).
 
 ## Invariants & assumptions
 
@@ -239,14 +238,12 @@ therefore leaves no gap, so the fallback was unreachable rather than broken —
 which is what the twelfth testing session saw as "15 s of waiting and then no
 elevation at all".
 
-**Why the deadlines inverted.** Round one bounded the primary at 3 s, which made
-the fallback reachable and fixed the stall. It also made the primary unwinnable:
-Mapterhorn measured 3.0–21.7 s per tile from the reporting machine, so the LiDAR
-heights were never served. Under the race nothing waits for the primary, so its
-deadline stopped being a latency control and became a pure anti-hang guard —
-hence **30 s**, above the measured worst case. The FAST source's 8 s deadline is
-now the whole guarantee that something is published before the terrain gate's
-15 s fires.
+**Why the primary's deadline is the long one.** Mapterhorn measured 3.0–21.7 s
+per tile on one connection, so a short limit would mean that its LiDAR heights
+are never served there. Under the race nothing waits for the primary, so its
+deadline is no latency control but a pure anti-hang guard: **45 s**, twice the
+measured worst case. That something is published before the terrain gate's 15 s
+is the publish deadline's job (12 s), not a source's.
 
 - Keeping the primary at 3 s would ship a race that can never be won.
 - `dem-provider.test.ts` asserts the new relationships, and its comment records
@@ -262,13 +259,9 @@ from, the one thing it exists for. `PREFERRED_DEM_SOURCE_ID` and
 `racing-provider.ts.md` — the old primary-vs-fallback ratio becomes
 arithmetically undefined when both sources answer every position.
 
-### Known hazard, now fixed rather than filed
+### The count of made-up heights
 
-The partly-answered window that got mean-filled permanently is fixed in
-`terrain-field.ts`: invented posts are tracked and re-requested on a later
-pass, and their count is carried on `TerrainResult.meanFilledPosts` — reported
-across the worker boundary, **not yet shown to anyone**, which is a filed
-decision rather than an omission: the twelfth testing session asked for less
-diagnostic text, not more. It is **not** fixed by `replacePosts` —
-mean-fill requires both sources to fail, which is exactly when there is no
-better answer to upgrade to.
+`TerrainResult.meanFilledPosts` carries how many posts of the window hold such
+a mean. The worker reads it to say that heights are missing
+(`TerrainResult.heightsMissing`); no readout shows it, so that the page carries
+less diagnostic text.

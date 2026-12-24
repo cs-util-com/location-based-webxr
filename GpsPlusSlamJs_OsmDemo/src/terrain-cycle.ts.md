@@ -4,7 +4,7 @@
 
 ## Public API
 
-- `createTerrainCycle({ worker, extentM, spacingM, outer?, apply, onFailed, onUpgradeFailed })` → `LatestOnly<TerrainLoad>`
+- `createTerrainCycle({ worker, extentM, spacingM, outer?, apply, onFailed, onUpgradeFailed, onHeightsMissing })` → `LatestOnly<TerrainLoad>`
   - Called with `{ centre, frameOrigin }` — where the user is, and where the
     scene's ENU frame is anchored. **TWO values, not one:** they were a single
     `centre` while the frame followed the user, and once the scene got a fixed
@@ -13,11 +13,12 @@
     city by the step distance on every step. `terrain-window.ts` owns what the
     worker then does with the pair.
   - Reports the loaded field through `apply` exactly once per load that is not
-    superseded.
+    superseded, and once per later answer of it.
+  - Takes a new object per load: the same object again counts as a further try.
   - Coalesced through `latestOnly`: at most one load in flight, only the newest waiting position survives, never rejects.
 - `interface TerrainState` — `field` (`Heightfield | undefined`; `undefined` means the ground stays flat), `note` (one status-line phrase, never empty), `demSourceId` (which DEM composition sampled the field — the worker provider's `sourceId`, applied atomically with the field for the same reason the note is), `demStats` (which member of that composition actually served, as position counts — the worker's snapshot, optional, applied atomically for the same reason again) and `centreEnu` (where the window was sampled, in the scene’s frame).
   - **`centreEnu` is reported even when `field` is `undefined`**, and that is the point of it being a separate value. The ground plane follows this centre and the plane is FINITE — it reaches `TERRAIN_EXTENT_M` and stops — so one left behind during a DEM outage stops covering the user as soon as they walk past that, and the 5 km re-anchor threshold puts that well inside a single anchor. Raised in review on #269, where the code returned early instead: that fixed the appearance (moving a flat plane is invisible) and missed the coverage.
-- `interface TerrainCycleOptions`: `worker` (the narrowed RPC surface), `extentM`, `spacingM`, `outer` (the ground beyond the square, sent with the load and its upgrade; absent asks for the square alone), `apply`, `onFailed` (a load threw) and `onUpgradeFailed` (an upgrade threw, the loaded ground stays), both required. The SAMPLING is the worker's; this module is the coalescing wrapper around an RPC call, and `apply` receives `HeightfieldData` (not `Heightfield`: `heightAt` is a method and structured clone drops methods silently).
+- `interface TerrainCycleOptions`: `worker` (the narrowed RPC surface), `extentM`, `spacingM`, `outer` (the ground beyond the square, sent with the load and its upgrade; absent asks for the square alone), `apply`, `onFailed` (a load threw) and `onUpgradeFailed` (an upgrade threw, the loaded ground stays), both required, and `onHeightsMissing` (no try is left and the ground under the user has no heights), required too. The SAMPLING is the worker's; this module is the coalescing wrapper around an RPC call, and `apply` receives `HeightfieldData` (not `Heightfield`: `heightAt` is a method and structured clone drops methods silently).
 
 ## Invariants & assumptions
 
@@ -29,6 +30,27 @@
 - **The note always says something.** `terrain ±N m` (plus `(missing/total samples missing)` when posts were filled) or `terrain unavailable — ground is flat`. The relief is the one number distinguishing "loaded, and this place is flat" from "did not load" — two facts that render identically.
 - **Never rejects.** `buildHeightfield` already swallows a provider failure into a flat field, and anything else goes to `onFailed` or `onUpgradeFailed`. A DEM outage costs the relief, not the 3D view.
 - **An error is reported, and the old ground stays.** `onFailed` is told of a load that threw and `onUpgradeFailed` of an upgrade, so the page can say that only the finer ground is missing. Neither is told of a superseded one. The worker refuses an upgrade that a newer load overtook, and that refusal is a plain error on a signal nobody aborted, so it is told apart by the load it belongs to.
+
+- **Missing heights are asked for again while the page is open**
+  ([`late-heights.test.ts`](./late-heights.test.ts) has the whole course):
+  - An answer that comes within its request's limit (45 s) is applied as an
+    upgrade. The page draws flat ground after 12 s without one.
+  - When nothing is due any more and the reply says `heightsMissing`, the same
+    place is loaded again after 30, 60 and 120 s (`RETRY_PAUSES_MS`), counted
+    from the end of the last try. So a place without any answer is asked for at
+    0, 75, 180 and 345 s, and given up at 390 s.
+  - A new load ends the old place's tries and starts its own. Nothing is `busy`
+    during a pause.
+  - A further try's reply without ground is not applied, as every `apply`
+    redraws the city. Each reply with ground is, also when only a part of it
+    is new or nothing: the worker builds on its new grid from then on, and
+    the reply's `meshOutdated` is what lets the standing city follow.
+  - `onHeightsMissing` is told once, after the last try, and only when the
+    ground under the user has no heights at all: its notice says that the
+    ground is flat. A part of that ground, or land farther out, is asked for
+    again in silence: a tile over open sea may not exist.
+  - A load that threw is not asked for again; `onFailed` has it.
+  - Known limit: AWS alone answering after more than its 8 s is not used.
 
 ## Examples
 
@@ -48,6 +70,7 @@ const loadTerrain = createTerrainCycle({
   onFailed: (error) => reportFailure("terrain", error, notify),
   onUpgradeFailed: (error) =>
     reportFailure("loading the finer ground", error, notify),
+  onHeightsMissing: () => notify(HEIGHTS_MISSING_NOTICE),
 });
 
 subscribe(
@@ -67,6 +90,8 @@ subscribe(
 `terrain-cycle.test.ts`, against a provider whose every call the test holds open — the newest position wins even when an older load would have resolved later (only one load is ever in flight); the middle of a three-click burst is dropped; a DEM outage reports flat with an explicit note rather than sea level; the relief and missing-sample counts reach the note; and a rejecting provider still resolves with a flat field.
 
 Plus a load and an upgrade that throw (each reported to its own callback, nothing applied) and an upgrade refused because a newer load overtook it (silent).
+
+`late-heights.test.ts` runs the cycle over the worker's real load and height sources, with only the network, the decoder and the clock faked: every tile 5 to 44 s late, outages that end, no answer at all, a move during a pause, only the far land missing, and near tiles that come at different times, from one source only, or not at all.
 
 Plus the frame-forwarding pair: `centre` and `frameOrigin` reach the worker as DISTINCT values (Cologne against Bonn, ~26 km apart, so a drop or a swap is unmissable), and the window centre still reaches `apply` when the DEM produced nothing. The rest of the file deliberately holds the two equal, it is about ordering, which is precisely why that hole existed: with one value, dropping or swapping the pair changed nothing any assertion could see.
 
