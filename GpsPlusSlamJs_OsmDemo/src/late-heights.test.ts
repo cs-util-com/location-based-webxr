@@ -252,7 +252,9 @@ describe("height tiles that come late", () => {
     expect(page.grounds()).toHaveLength(1);
     expect(page.grounds()[0]?.reachM).toBe(FAR_M);
     expect(page.held.grid?.datum).toBe(HEIGHT_M);
-    expect(page.askedAtS()).toEqual([0, 42, 110]);
+    // The first reply at the 12 s deadline, a try 30 s after it that waits out
+    // the 45 s limit, and the next one 60 s after that.
+    expect(page.askedAtS()).toEqual([0, 42, 147]);
   });
 
   // Why this test matters: after a failed upgrade the tries must still end,
@@ -264,8 +266,8 @@ describe("height tiles that come late", () => {
     void page.go(PLACE);
     await seconds(3600);
     expect(page.failures).toHaveLength(1);
-    expect(page.askedAtS()).toEqual([0, 42, 110, 275]);
-    expect(page.missing).toEqual([320]);
+    expect(page.askedAtS()).toEqual([0, 42, 147, 312]);
+    expect(page.missing).toEqual([357]);
     expect(page.grounds()).toEqual([]);
   });
 
@@ -281,22 +283,24 @@ describe("height tiles that come late", () => {
     await seconds(3600);
     expect(page.failures).toHaveLength(1);
     expect(page.missing).toEqual([]);
-    // On the pauses of 30, 60 and 120 s: the try at 31 s finds the land's first
-    // request still out and asks for nothing, the one at 91 s waits out the
-    // 45 s limit.
-    expect(page.askedAtS()).toEqual([0, 91, 256]);
+    // The first reply at 1 s, then each try 45 s for the land plus its pause
+    // of 30, 60 and 120 s. The try at 31 s asks anew although the first load's
+    // request is still out: that one was cancelled with its load.
+    expect(page.askedAtS()).toEqual([0, 31, 136, 301]);
     expect(page.grounds().at(-1)?.reachM).toBe(NEAR_M);
   });
 
   // Why this test matters: when every upgrade fails, every try ends on the
   // failure, the last one too. The city stands on real heights, so the notice
-  // that they are missing must not come at the end either.
+  // that they are missing must not come at the end either, while each failure
+  // is still told.
   it("gives no notice over real ground when every upgrade fails", async () => {
     const page = openPage((url) => (isFar(url) ? Infinity : 1000), sameHeight, {
       upgradeThrows: "always",
     });
     void page.go(PLACE);
     await seconds(3600);
+    expect(page.failures).toHaveLength(4);
     expect(page.missing).toEqual([]);
     expect(page.grounds().at(-1)?.reachM).toBe(NEAR_M);
   });
@@ -372,7 +376,6 @@ describe("near tiles that do not come together", () => {
   /** The tile north-west of the crossing, the only one of another height. */
   const inA = (url: string): boolean =>
     url.includes(`/13/${CORNER.x - 1}/${CORNER.y - 1}.`);
-  const isFar = (url: string): boolean => url.includes("/11/");
 
   const A_M = 540;
   /** The heights in the middle of the north-west, NE, SW and SE quarter. */

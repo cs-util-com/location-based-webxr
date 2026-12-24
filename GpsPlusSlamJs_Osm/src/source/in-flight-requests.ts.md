@@ -12,7 +12,8 @@ call — **without** letting the first caller's `AbortSignal` govern the rest.
     `key`, or starts one by calling `dispatch(internalSignal)`. Each caller gets
     its own promise, which rejects with its own `signal.reason` if that signal
     aborts.
-  - `has(key): boolean` — whether a request is already running, so the caller
+  - `has(key): boolean` — whether a request is already running that `join`
+    would hand out (not one every caller has left), so the caller
     can keep its own dedup counter. Deliberately not folded into `join`: the
     stat belongs to the caller, and the return type stays a plain promise.
   - `size: number` — requests currently in flight.
@@ -50,7 +51,10 @@ call — **without** letting the first caller's `AbortSignal` govern the rest.
   `OverpassSource`, which must take its slot in the same tick).
 - **The key is released when the request settles**, success or failure — a
   failed tile must stay retryable rather than being poisoned by a cached
-  rejection.
+  rejection. A request every caller has left is not joined even before it
+  settles: the next caller starts a new one (its old rejection would be all
+  that caller got), and the old one, when it settles, releases only its own
+  entry, never its successor.
 
 ## Examples
 
@@ -73,7 +77,9 @@ fetchTile(tile: string, options?: FetchTileOptions): Promise<OsmTileResult> {
 both success and failure, and the signal-isolation properties in both
 directions: one caller's abort rejects only that caller and leaves the request
 running, every caller aborting does cancel it, a signal-less caller pins it, an
-already-aborted caller neither dispatches nor is counted as a waiter.
+already-aborted caller neither dispatches nor is counted as a waiter, and a
+request every caller has left is neither joined in the same turn nor takes its
+successor's key when it settles.
 
 Used in anger by `overpass-source.test.ts`, `caching-source.test.ts` (which has
 the prefetch-vs-movement scenario end to end) and `terrarium.test.ts`.

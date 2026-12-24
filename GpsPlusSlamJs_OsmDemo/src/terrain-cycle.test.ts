@@ -34,6 +34,7 @@ const BONN: LatLng = { lat: 50.7339, lng: 7.0997 };
 /** No load of these tests fails; one that does must not pass in silence. */
 const unexpected = vi.fn();
 afterEach(() => {
+  vi.useRealTimers();
   const [failure] = unexpected.mock.calls;
   unexpected.mockClear();
   if (failure !== undefined) {
@@ -795,7 +796,6 @@ describe("createTerrainCycle - a load that fails", () => {
     await load({ centre: BONN, frameOrigin: BONN });
     refuse(new Error("Terrain upgrade superseded"));
     await vi.advanceTimersByTimeAsync(600_000);
-    vi.useRealTimers();
 
     expect(onFailed).not.toHaveBeenCalled();
     expect(onUpgradeFailed).not.toHaveBeenCalled();

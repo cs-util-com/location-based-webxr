@@ -176,6 +176,58 @@ describe("one caller's abort must not reach another's", () => {
   });
 });
 
+describe("a request every caller has left", () => {
+  // Why this test matters: a caller that steps elsewhere aborts its read and
+  // asks again in the same turn, often for the same tile. Joining the request
+  // it just cancelled hands it that cancellation, so it ends at once with
+  // nothing, and a tile that was seconds from landing is lost for that try.
+  it("is not joined: a caller in the same turn starts a new one", async () => {
+    const first = deferredDispatch();
+    const second = deferredDispatch();
+    const requests = new InFlightRequests<string>();
+    const gone = new AbortController();
+
+    const a = requests.join("tile", first.dispatch, gone.signal);
+    gone.abort();
+    const b = requests.join(
+      "tile",
+      second.dispatch,
+      new AbortController().signal,
+    );
+
+    expect(first.signals[0]?.aborted).toBe(true);
+    expect(second.dispatch).toHaveBeenCalledTimes(1);
+    second.resolve("fresh");
+    expect(await b).toBe("fresh");
+    await expect(a).rejects.toThrow();
+  });
+
+  // Why this test matters: the cancelled request settles later. Removing the
+  // key then would remove its successor, so the next caller would fetch the
+  // same tile a second time while the first fetch is still running.
+  it("does not take its successor's key with it when it settles", async () => {
+    const first = deferredDispatch();
+    const second = deferredDispatch();
+    const third = deferredDispatch();
+    const requests = new InFlightRequests<string>();
+    const gone = new AbortController();
+
+    const a = requests.join("tile", first.dispatch, gone.signal);
+    gone.abort();
+    const b = requests.join("tile", second.dispatch);
+    first.reject(new Error("aborted"));
+    await expect(a).rejects.toThrow();
+    await Promise.resolve();
+
+    expect(requests.has("tile")).toBe(true);
+    const c = requests.join("tile", third.dispatch);
+    expect(third.dispatch).not.toHaveBeenCalled();
+    second.resolve("fresh");
+    expect(await b).toBe("fresh");
+    expect(await c).toBe("fresh");
+  });
+});
+
 describe("bookkeeping", () => {
   it("reports whether a key is already in flight, for dedup stats", async () => {
     const { dispatch, resolve } = deferredDispatch();
