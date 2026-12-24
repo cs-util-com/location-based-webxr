@@ -1710,7 +1710,8 @@ export function createEditorSession(input: {
     const read = readPicture(object)
       .then(
         (blob) => {
-          files.set(id, blob);
+          // Not over a smaller file that took its place meanwhile.
+          if (!files.has(id)) files.set(id, blob);
         },
         () => undefined,
       )
@@ -3937,6 +3938,12 @@ export function createEditorSession(input: {
         }
         // The files before the records naming them, likewise.
         for (const { asset, blob } of offeredFiles) files.set(asset.id, blob);
+        // A deleted photo's picture, as for a delete made here: an undo
+        // after a save needs it.
+        for (const id of deleted) {
+          const gone = find(id);
+          if (gone !== undefined) keepPicture(gone);
+        }
         store.dispatch(
           tourDocumentActions.restored({
             ...restore,

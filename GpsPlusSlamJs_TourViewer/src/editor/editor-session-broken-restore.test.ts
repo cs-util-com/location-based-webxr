@@ -6,7 +6,8 @@
  * reach neither the file nor the draft: every write of the tour is refused,
  * the draft on the device is not touched, and after a reload the whole
  * choice is there again. The tour of these tests holds the hard case, a
- * photo that was made smaller and then deleted.
+ * photo that was made smaller and then deleted. A Restore that came through
+ * is one step: after a save its undo must still have every byte it needs.
  */
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import { readStoredEntryBytes } from "gps-plus-slam-app-framework/test-utils/zip-central-directory";
@@ -502,5 +503,87 @@ describe("a Restore that broke off", () => {
     await p.draft.idle();
     p.draft.close();
     expect(await reopened(stores)).toEqual(offered);
+  });
+});
+
+describe("a Restore that came through, saved and undone", () => {
+  let session: Session;
+  beforeEach(async () => {
+    session = await openedTour();
+  });
+  afterEach(async () => {
+    await session.close();
+  });
+
+  /** What an earlier visit left when it did only `edit`. */
+  async function leftBy(
+    edit: (editor: ReturnType<typeof editorOf>["editor"]) => unknown,
+  ): Promise<MemoryDraftStores> {
+    const stores = memoryDraftStores();
+    const draft = draftOf(stores);
+    await draft.open(K, MANIFEST);
+    await edit(editorOf(session, draft).editor);
+    await draft.idle();
+    draft.close();
+    return stores;
+  }
+  type Asked = Awaited<ReturnType<typeof asked>>;
+  const save = async (p: Asked) =>
+    written((await p.editor.save({ keepScan: true, inPlace: true })).blob);
+
+  // Why: the save after the Restore writes the file without the deleted
+  // photo, so from then on only this page can still have its picture. Not
+  // kept, the undo was refused and the picture was gone for good.
+  it("a deleted photo comes back with its picture", async () => {
+    const p = await asked(session, await leftBy((e) => e.remove("p1")));
+    p.answers.restore();
+    const without = await save(p);
+    expect(without.tour.assets.map((a) => a.id)).not.toContain("p1");
+    expect(p.editor.undo()).toMatchObject({ kind: "undone" });
+    const back = await save(p);
+    expect(back.tour.assets).toContainEqual(PICTURE);
+    expect(back.text(PICTURE.path)).toBe("photo-bytes");
+  });
+
+  // Why: the picture kept for the undo is read in the background. When the
+  // photo had been made smaller, the read ends after the smaller file came
+  // back, and must not put the large bytes under the smaller file's name.
+  it("a photo made smaller and then deleted comes back as the smaller file", async () => {
+    const p = await asked(session, await earlierWork(session));
+    p.answers.restore();
+    await save(p);
+    expect(p.editor.undo()).toMatchObject({ kind: "undone" });
+    const back = await save(p);
+    expect(back.tour.assets).toContainEqual({
+      ...PICTURE,
+      path: "content/p1.webp",
+      width: 2,
+      height: 2,
+    });
+    expect(back.text("content/p1.webp")).toBe("webp");
+  });
+
+  // Why: a smaller file is no step of the history, so an undo leaves it in
+  // the tour. A restored one must behave as one made in this visit: neither
+  // lost by the undo nor put back halfway.
+  it("a restored smaller file stays through an undo, as one made here does", async () => {
+    const opus = { blob: new Blob(["OggS"]), path: `content/${VOICE}.opus` };
+    const swap = (e: Asked["editor"]) => e.swapAsset(VOICE, opus);
+    const restored = await asked(session, await leftBy(swap));
+    restored.answers.restore();
+    const draft = draftOf(memoryDraftStores());
+    await draft.open(K, MANIFEST);
+    const here = editorOf(session, draft);
+    expect(await swap(here.editor)).toMatchObject({ kind: "swapped" });
+    for (const editor of [restored.editor, here.editor]) {
+      await editor.save({ keepScan: true, inPlace: true });
+      expect(editor.undo()).toEqual({ kind: "nothing" });
+      const next = await written((await editor.save({ keepScan: true })).blob);
+      expect(next.tour.assets.find((a) => a.id === VOICE)?.path).toBe(
+        opus.path,
+      );
+      expect(next.text(opus.path)).toBe("OggS");
+      expect(editor.shelf.holdsOriginal(VOICE)).toBe(false);
+    }
   });
 });
