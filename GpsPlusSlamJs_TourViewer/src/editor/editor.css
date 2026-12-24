@@ -559,6 +559,29 @@ kbd {
   font: inherit;
 }
 
+/* A link that opens the example by itself (start-link.ts): from the first
+ * paint a loading line on the page's ground, and no start card, until the
+ * 3D view shows. */
+#start-loading {
+  display: none;
+}
+
+body[data-start] #start-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  color: var(--s-accent-text);
+  text-align: center;
+  pointer-events: none;
+}
+
+body[data-start] #open-modal {
+  display: none;
+}
+
 /* The start card's questions (start-card.ts), drawn as the cover choice. */
 .start-q {
   border: 0;

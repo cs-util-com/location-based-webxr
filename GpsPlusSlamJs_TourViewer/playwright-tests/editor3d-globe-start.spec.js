@@ -216,3 +216,44 @@ test("the speed streaks show mid-flight and cost no frame time against none", as
   }
   expect(await rejections(page)).toEqual([]);
 });
+
+/**
+ * Why this test matters: a public post links the editor at work. From the
+ * link alone, with no click, the visitor must get the flight from the whole
+ * Earth and end at the tour, on a phone and on a desktop, with nothing over
+ * the view that waits for an answer: the same end as the two clicks have.
+ */
+for (const { name, width, height } of [
+  { name: "phone", width: 390, height: 844 },
+  { name: "desktop", width: 1280, height: 720 },
+]) {
+  test.describe(`the link that opens the example on a ${name}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: name === "phone" });
+
+    test("flies in and lands at the tour with no click", async ({ page }) => {
+      test.setTimeout(240_000);
+      await keepRejections(page);
+      await answerHosts(page, { globeAssets: "serve" });
+      await approachLasting(page, 6_000);
+      await page.goto("/edit.html?start=example");
+      await expect(page.locator("#start-loading")).toBeVisible();
+      await expect(page.locator("body")).toHaveAttribute("data-view", "3d", {
+        timeout: 120_000,
+      });
+      // The globe took over in the same step.
+      await expect(page.locator("#start-loading")).toBeHidden();
+      await expect(page.locator("#view3d .approach")).toBeVisible();
+      await expect
+        .poll(async () => (await globeOf(page))?.approach?.ended ?? null, {
+          timeout: 90_000,
+        })
+        .toBe("landed");
+      const landed = await view3d(page);
+      expect(landed.stations).toBe(3);
+      expect(landed.distanceM).toBeLessThan(400);
+      await expect(page.locator("#open-modal")).toBeHidden();
+      await expect(page.locator("#draft-modal")).toBeHidden();
+      expect(await rejections(page)).toEqual([]);
+    });
+  });
+}

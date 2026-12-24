@@ -14,6 +14,8 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { EditorFileKind } from "./classify-editor-file.js";
 import { NOT_A_TOUR, NOT_A_ZIP } from "./editor-open.js";
+import { editorViewActions } from "./editor-view.js";
+import type { StartLink } from "./start-link.js";
 
 /** Where the creator starts from: a tour they made, a new one, the
  *  example. */
@@ -28,12 +30,17 @@ export interface EditorStartState {
   readonly tour: string | null;
   /** The name of the scan held for question 2, or none. */
   readonly scan: string | null;
+  /** The page's link opens the answer by itself: the card is held back
+   *  behind a loading line until the 3D view shows or cannot open, or the
+   *  open fails. */
+  readonly byLink: boolean;
 }
 
 export const initialEditorStartState: EditorStartState = {
   from: null,
   tour: null,
   scan: null,
+  byLink: false,
 };
 
 /** A held name: non-empty text, or null to let it go. */
@@ -60,10 +67,32 @@ const editorStartSlice = createSlice({
       const { name } = action.payload;
       if (isName(name)) state.scan = name;
     },
+    /** The page's link opens `from` by itself (`start-link.ts`). */
+    startedByLink(state, action: PayloadAction<{ from: StartLink }>) {
+      const { from } = action.payload;
+      if (!STARTS.includes(from)) return;
+      state.from = from;
+      state.byLink = true;
+    },
+    /** The link's open failed: the card shows, its answer kept. */
+    linkEnded(state) {
+      state.byLink = false;
+    },
     /** The card shown afresh: nothing answered, nothing held. */
     startReset() {
       return initialEditorStartState;
     },
+  },
+  // The 3D view takes over from the loading line, or its own page says why
+  // it cannot; a later load of it (Try again) is not the link's.
+  extraReducers: (builder) => {
+    builder
+      .addCase(editorViewActions.view3dShown, (state) => {
+        state.byLink = false;
+      })
+      .addCase(editorViewActions.view3dFailed, (state) => {
+        state.byLink = false;
+      });
   },
 });
 

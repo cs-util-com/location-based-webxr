@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import { openAnother, save } from "./editor-menus.js";
-import { setNoGps } from "./editor-session.js";
+import { setNoGps, tourShown } from "./editor-session.js";
 
 /**
  * The desktop editor's small fixes and its way in.
@@ -234,5 +234,185 @@ test.describe("the start card", () => {
     expect(
       await page.evaluate(() => /** @type {any} */ (window).__saveAsks),
     ).toBe(0);
+  });
+});
+
+/** The link that opens the example, with a knob of the globe beside it. */
+const EXAMPLE_LINK = "/edit.html?dust=0&start=example";
+const EXAMPLE_ZIP = "**/samples/marienplatz-tour.zip";
+
+/**
+ * Record, frame by frame from before the page's first paint, whether the
+ * start card was ever visible, and count what could stand in a visitor's
+ * way: the browser's own questions and its save dialog.
+ * @param {import("@playwright/test").Page} page
+ */
+async function watchTheWay(page) {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.__way = { cardFrames: 0, frames: 0, asks: [] };
+    const look = () => {
+      const card = document.getElementById("open-modal");
+      if (card !== null) {
+        w.__way.frames += 1;
+        if (card.getClientRects().length > 0) w.__way.cardFrames += 1;
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    const count = (/** @type {any} */ on, /** @type {string} */ name) => {
+      if (on === undefined) return;
+      on[name] = () => {
+        w.__way.asks.push(name);
+        return Promise.resolve(false);
+      };
+    };
+    count(StorageManager.prototype, "persist");
+    count(Notification, "requestPermission");
+    count(w, "showSaveFilePicker");
+    count(w, "showOpenFilePicker");
+    for (const name of ["alert", "confirm", "prompt"]) count(w, name);
+  });
+}
+
+/** @param {import("@playwright/test").Page} page @returns {Promise<{ cardFrames: number, frames: number, asks: string[] }>} */
+const theWay = (page) => page.evaluate(() => /** @type {any} */ (window).__way);
+
+/**
+ * Why these tests matter: a public post links the editor at work, so the
+ * link must open the example with no click, say what it does from the first
+ * paint, never flash the start card, and ask nothing. Where the example
+ * does not arrive, the visitor gets the card, one press from trying again.
+ * The landing on the globe is `editor3d-globe-start.spec.js`'s.
+ */
+test.describe("the link that opens the example", () => {
+  test("says it loads from the first paint and opens the example, the start card never seen and nothing asked", async ({
+    page,
+  }) => {
+    await watchTheWay(page);
+    /** @type {() => void} */
+    let letCode = () => undefined;
+    const codeHeld = new Promise((resolve) => {
+      letCode = () => {
+        resolve(undefined);
+      };
+    });
+    await page.route("**/src/editor/edit-main.ts*", async (route) => {
+      await codeHeld;
+      await route.continue();
+    });
+    /** @type {() => void} */
+    let letTour = () => undefined;
+    const tourHeld = new Promise((resolve) => {
+      letTour = () => {
+        resolve(undefined);
+      };
+    });
+    await page.route(EXAMPLE_ZIP, async (route) => {
+      await tourHeld;
+      await route.continue();
+    });
+    await page.goto(EXAMPLE_LINK, { waitUntil: "commit" });
+    const loading = page.locator("#start-loading");
+    const card = page.locator("#open-modal");
+    // The page alone, none of the editor's code there yet.
+    await expect(loading).toBeVisible();
+    await expect(loading).toHaveText("Fetching the example tour…");
+    await expect(card).toBeHidden();
+    letCode();
+    await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
+    await expect(loading).toBeVisible();
+    await expect(loading).toHaveText("Fetching the example tour…");
+    const entries = await page.evaluate(() => history.length);
+    letTour();
+    await tourShown(page);
+    await expect(loading).toBeHidden();
+    await expect(page.locator("#tour-file")).toHaveText("marienplatz-tour.zip");
+    const way = await theWay(page);
+    expect(way.frames).toBeGreaterThan(0);
+    expect(way).toMatchObject({ cardFrames: 0, asks: [] });
+    // Neither the address nor the history was touched.
+    expect(new URL(page.url()).search).toBe("?dust=0&start=example");
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+
+    // Open... shows the card as ever, and a reload opens the example again.
+    await openAnother(page);
+    await expect(card).toBeVisible();
+    await expect(page.locator("#start-example")).not.toBeChecked();
+    await page.locator("#open-cancel").click();
+    await tourShown(page);
+    await expect(loading).toBeHidden();
+    await page.reload();
+    await tourShown(page);
+    await expect(page.locator("#tour-file")).toHaveText("marienplatz-tour.zip");
+    expect((await theWay(page)).cardFrames).toBe(0);
+  });
+
+  test("a failed fetch shows the start card with the reason and the example chosen, and one press tries again", async ({
+    page,
+  }) => {
+    await page.route(EXAMPLE_ZIP, (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+    await page.goto(EXAMPLE_LINK);
+    await expect(page.locator("#open-error")).toBeVisible();
+    await expect(page.locator("#open-error")).toHaveText(
+      "The example tour could not be fetched: the example answered 404",
+    );
+    await expect(page.locator("#start-loading")).toBeHidden();
+    await expect(page.locator("#start-example")).toBeChecked();
+    await page.unroute(EXAMPLE_ZIP);
+    await page.locator("#start-open").click();
+    await tourShown(page);
+    await expect(page.locator("#tour-file")).toHaveText("marienplatz-tour.zip");
+  });
+
+  test("a file that is no tour shows the start card with the reason too", async ({
+    page,
+  }) => {
+    // Why: a host that answers a missing file with a page (200, HTML) must
+    // not leave the visitor before a loading line that never ends.
+    await page.route(EXAMPLE_ZIP, (route) =>
+      route.fulfill({ status: 200, body: "<!doctype html>" }),
+    );
+    await page.goto(EXAMPLE_LINK);
+    await expect(page.locator("#open-error")).toBeVisible();
+    await expect(page.locator("#open-error")).not.toBeEmpty();
+    await expect(page.locator("#start-loading")).toBeHidden();
+    await expect(page.locator("#start-example")).toBeChecked();
+    await expect(page.locator("#start-open")).toBeEnabled();
+  });
+
+  test("a returning visitor's unsaved changes are offered back, never dropped", async ({
+    page,
+    context,
+  }) => {
+    await watchTheWay(page);
+    await page.goto(EXAMPLE_LINK);
+    await tourShown(page);
+    await setNoGps(page, true);
+    // Now there is work worth keeping: the browser is asked once to keep it.
+    expect((await theWay(page)).asks).toEqual(["persist"]);
+    await expect(page.locator("body")).toHaveAttribute("data-draft", "saved");
+    await page.close();
+    const next = await context.newPage();
+    await next.goto(EXAMPLE_LINK);
+    const offer = next.locator("#draft-modal");
+    await expect(offer).toBeVisible();
+    await expect(next.locator("#open-modal")).toBeHidden();
+    await next.locator("#draft-restore").click();
+    await expect(offer).toBeHidden();
+    await next.locator("#tour-name").click();
+    await expect(next.locator("#details-no-gps")).toBeChecked();
+  });
+
+  test("an unknown value changes nothing: the start card, nothing chosen", async ({
+    page,
+  }) => {
+    await page.goto("/edit.html?start=other");
+    await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
+    await expect(page.locator("#open-modal")).toBeVisible();
+    await expect(page.locator("#start-loading")).toBeHidden();
+    await expect(page.locator("#start-open")).toBeDisabled();
   });
 });

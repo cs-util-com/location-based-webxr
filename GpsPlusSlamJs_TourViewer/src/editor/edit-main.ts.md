@@ -69,6 +69,20 @@ browser, offered back by the next open (`editor-draft.ts`).
     in `#open-error`), then opened through `openTourWithScan` as every
     tour is; it is saved only when the creator chooses Save, whose first
     press asks for a file.
+  - **The link that opens the example** (`/tour/edit?start=example`,
+    `start-link.ts`): the page runs the same `openExample` once it is wired
+    (`openFromLink`), with no click. The card is held back from the first
+    paint (`editorStart.byLink`, drawn as `body[data-start]`; the page's own
+    script marks it before this code is there) and `#start-loading` says the
+    open's steps instead: "Fetching the example tour…", "Opening
+    <name>…", "Loading 3D view…", until the 3D view shows or its
+    cannot-open page does. Where the example does not open, the card shows
+    with the reason in `#open-error` and the example chosen. Nothing is
+    asked: the browser's persistent storage only with the visitor's first
+    change (`tourChanged`), since Firefox asks the person. An
+    earlier visit's draft is still offered (`offerDraft`), and the tour
+    then opens without the flight. Neither the address nor the history
+    changes, so a reload opens the example again.
   - **The remembered scan** (`scan-memory.ts`): a scan added with a file
     handle - picked through `chooseScan` or the tour picker, kept in the
     `scanHandles` side table keyed by the File - is remembered by the
@@ -438,11 +452,13 @@ browser, offered back by the next open (`editor-draft.ts`).
   the tour up (`draft.backsUp()`), the status line says "N changes not
   saved - kept in this browser until you save": on such a browser it is
   the one warning against losing work.
-- **Storage kept (at the first open).** The page asks the browser once
-  (`keepStorage`, `askToKeepStorage` of `draft-store-root.ts`, whose
-  once-per-page guard the first draft written shares) to keep
-  this site's storage - the drafts of unsaved work - from being cleared
-  to make room; a refusal changes nothing and is not shown.
+- **Storage kept (at the first open; where a link opened the example, at
+  the first change, `tourChanged`).** The page asks the browser once
+  (`keepStorage`, `askToKeepStorage` of `draft-store-root.ts`, once per
+  page) to keep this site's storage - the drafts of unsaved work - from being cleared
+  to make room; a refusal changes nothing and is not shown. The draft
+  store is opened without the browser's `persist`, so its own ask at the
+  first write stays out: an open already writes a record of its own.
 - **Autosave.** While the tour is written in place
   (a target attached: `autosave.enable(true)`; off after "Download instead"
   and for every download-only tour), the page saves by itself
