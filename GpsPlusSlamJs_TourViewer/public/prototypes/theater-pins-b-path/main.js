@@ -269,58 +269,67 @@ function startMove(at) {
   return "move";
 }
 
+/** A second finger: at the squirrel both turn and resize it, elsewhere they
+ *  move the camera. */
+function startPair() {
+  pair = pairOf();
+  state.doing = "zoom";
+  const { x, y } = feetToHead(poseNow(), SIZES.squirrel);
+  const meansIt = one?.target.t === player.time || Math.hypot(pair.x - x, pair.y - y) < PAIR_PX;
+  if (!meansIt || state.example || state.picking) return;
+  // One that was moving it already goes on from the same step back.
+  const before = one?.before ?? state.pins;
+  if (!one?.before) hold();
+  const { turn, logSize } = partsNow();
+  pair = { ...pair, before, turn, logSize, turned: 0, lastAngle: pair.angle };
+  state.doing = "pair";
+}
+const MOVES = {
+  zoom() {
+    const now = pairOf();
+    room.zoom(now.apart / pair.apart);
+    room.orbit(now.x - pair.x, now.y - pair.y);
+    pair = now;
+  },
+  pair() {
+    const now = pairOf();
+    const step = now.angle - pair.lastAngle;
+    pair.turned += Math.atan2(Math.sin(step), Math.cos(step));
+    pair.lastAngle = now.angle;
+    const size = clamp(Math.exp(pair.logSize) * (now.apart / pair.apart), SIZE.min, SIZE.max);
+    const lookAt = Math.abs(pair.turned) > 0.12 ? null : partsNow().lookAt;
+    put({ turn: pair.turn - pair.turned, logSize: Math.log(size), lookAt }, pair.before);
+  },
+  orbit: (at) => room.orbit(at.x - one.last.x, at.y - one.last.y),
+  move(at) {
+    const spot = room.landingAt(at.x + one.grip.x, at.y + one.grip.y);
+    if (!spot) return;
+    put(spot, one.before);
+    state.words = `On the ${topAt(spot.x, spot.z)?.name ?? "floor"}, at ${clock(player.time)}`;
+  },
+};
+
 canvas.addEventListener("pointerdown", (e) => {
   const at = { x: e.clientX, y: e.clientY };
   fingers.set(e.pointerId, at);
   canvas.setPointerCapture(e.pointerId);
   if (fingers.size === 1) one = { from: at, last: at, target: under(at) };
   if (fingers.size !== 2) return;
-  const now = pairOf();
-  const { x, y } = feetToHead(poseNow(), SIZES.squirrel);
-  const meansIt = one?.target.t === player.time || Math.hypot(now.x - x, now.y - y) < PAIR_PX;
-  if (meansIt && !state.example && !state.picking) {
-    // A second finger while moving goes on from the same step back.
-    const before = one?.before ?? state.pins;
-    if (state.doing !== "move") hold();
-    const { turn, logSize } = partsNow();
-    pair = { ...now, before, turn, logSize, turned: 0, lastAngle: now.angle };
-    state.doing = "pair";
-  } else {
-    pair = now;
-    state.doing = "zoom";
-  }
+  startPair();
   one = null;
 });
+/** What a finger that has left the reach of a tap does from here on. */
+function beginDrag(at) {
+  if (Math.hypot(at.x - one.from.x, at.y - one.from.y) <= TAP_PX) return null;
+  return one.target.t !== undefined && !state.picking ? startMove(one.from) : "orbit";
+}
 canvas.addEventListener("pointermove", (e) => {
   if (!fingers.has(e.pointerId)) return;
   const at = { x: e.clientX, y: e.clientY };
   fingers.set(e.pointerId, at);
-  if (state.doing === "zoom" && fingers.size === 2) {
-    const now = pairOf();
-    room.zoom(now.apart / pair.apart);
-    room.orbit(now.x - pair.x, now.y - pair.y);
-    pair = now;
-  } else if (state.doing === "pair" && fingers.size === 2) {
-    const now = pairOf();
-    const step = now.angle - pair.lastAngle;
-    pair.turned += Math.atan2(Math.sin(step), Math.cos(step));
-    pair.lastAngle = now.angle;
-    const size = clamp(Math.exp(pair.logSize) * (now.apart / pair.apart), SIZE.min, SIZE.max);
-    put({ turn: pair.turn - pair.turned, logSize: Math.log(size), lookAt: Math.abs(pair.turned) > 0.12 ? null : partsNow().lookAt }, pair.before);
-  } else if (one) {
-    if (!state.doing && Math.hypot(at.x - one.from.x, at.y - one.from.y) > TAP_PX) {
-      state.doing = one.target.t !== undefined && !state.picking ? startMove(one.from) : "orbit";
-    }
-    if (state.doing === "orbit") room.orbit(at.x - one.last.x, at.y - one.last.y);
-    if (state.doing === "move") {
-      const spot = room.landingAt(at.x + one.grip.x, at.y + one.grip.y);
-      if (spot) {
-        put(spot, one.before);
-        state.words = `On the ${topAt(spot.x, spot.z)?.name ?? "floor"}, at ${clock(player.time)}`;
-      }
-    }
-    one.last = at;
-  }
+  if (one && !state.doing) state.doing = beginDrag(at);
+  if (one || fingers.size === 2) MOVES[state.doing]?.(at);
+  if (one) one.last = at;
 });
 function lift(e) {
   if (!fingers.delete(e.pointerId)) return;
@@ -339,6 +348,37 @@ canvas.addEventListener("wheel", (e) => room.zoom(Math.exp(-e.deltaY * 0.001)), 
 const ring = $(".ring");
 const handles = Object.fromEntries([...ring.children].map((b) => [b.dataset.do, b]));
 let grip = null;
+/** What a tap on a handle does. */
+const TAPS = {
+  turn: () => (state.words = "Drag sideways from here to turn it."),
+  tilt: () => (state.words = "Drag from here: up, down or to the side."),
+  look() {
+    if (partsNow().lookAt) return look(null);
+    state.picking = true;
+    state.words = "Tap whom it shall look at.";
+  },
+};
+/** What a drag from a handle does; the one to look at only draws its line. */
+const DRAGS = {
+  turn(dx) {
+    state.words = "Sideways turns it.";
+    put({ turn: grip.turn + dx * TURN_PER_PX, lookAt: null }, grip.before);
+  },
+  tilt(dx, dy) {
+    state.words = "Up and down nods, sideways tilts.";
+    const by = (start, way) => clamp(start + way * TILT_PER_PX, -TILT_MAX, TILT_MAX);
+    put({ nod: by(grip.nod, -dy), roll: by(grip.roll, -dx) }, grip.before);
+  },
+};
+/** What the end of a drag from a handle does. */
+const DROPS = {
+  turn: () => tellPinned(grip.before),
+  tilt: () => tellPinned(grip.before),
+  look() {
+    if (onFigure(kingAt(player.time), SIZES.king, grip.at)) look("king");
+    else state.words = "Drag the line to the King, or tap Look at.";
+  },
+};
 for (const kind of ["turn", "tilt", "look"]) {
   const handle = handles[kind];
   handle.addEventListener("pointerdown", (e) => {
@@ -355,27 +395,11 @@ for (const kind of ["turn", "tilt", "look"]) {
     grip.moved = true;
     state.doing = kind === "look" ? "gaze" : kind;
     grip.at = { x: e.clientX, y: e.clientY };
-    if (kind !== "look") state.words = kind === "turn" ? "Sideways turns it." : "Up and down nods, sideways tilts.";
-    if (kind === "turn") put({ turn: grip.turn + dx * TURN_PER_PX, lookAt: null }, grip.before);
-    if (kind === "tilt") {
-      const by = (start, way) => clamp(start + way * TILT_PER_PX, -TILT_MAX, TILT_MAX);
-      put({ nod: by(grip.nod, -dy), roll: by(grip.roll, -dx) }, grip.before);
-    }
+    DRAGS[kind]?.(dx, dy);
   });
   handle.addEventListener("pointerup", () => {
     if (grip?.kind !== kind) return;
-    const { moved, at, before } = grip;
-    if (kind !== "look") {
-      if (moved) tellPinned(before);
-      else state.words = kind === "turn" ? "Drag sideways from here to turn it." : "Drag from here: up, down or to the side.";
-    } else if (moved) {
-      if (onFigure(kingAt(player.time), SIZES.king, at)) look("king");
-      else state.words = "Drag the line to the King, or tap Look at.";
-    } else if (partsNow().lookAt) look(null);
-    else {
-      state.picking = true;
-      state.words = "Tap whom it shall look at.";
-    }
+    (grip.moved ? DROPS : TAPS)[kind]();
     endGrip();
   });
   handle.addEventListener("pointercancel", endGrip);
@@ -435,41 +459,56 @@ function drawLabels(wanted) {
   }
 }
 
-function drawRing(pose) {
-  const open = state.held && !player.playing && !state.example && !state.picking && state.doing !== "move" && state.doing !== "pair" && !scrubbing;
-  ring.hidden = !open;
-  const { x, y, head, feet, tall } = feetToHead(pose, SIZES.squirrel);
-  const radius = Math.max(76, tall / 2 + 48);
-  const orbit = $(".orbit");
-  orbit.style.display = open && !state.doing ? "" : "none";
+/** Whether the handles are to be seen now. */
+function ringIsOpen() {
+  if (!state.held || player.playing || state.example || state.picking || scrubbing) return false;
+  return state.doing !== "move" && state.doing !== "pair";
+}
+
+/** The line from the squirrel to whom it looks at, or to the finger. */
+function drawGaze({ x, head, feet }) {
+  const { lookAt } = motion.correctionAt(pinsNow(), player.time);
+  let end = null;
+  if (state.doing === "gaze") end = grip.at;
+  else if (state.picking || (lookAt && state.held)) end = room.toScreen(kingFace());
   const gaze = $(".gaze");
-  const target = room.toScreen(kingFace());
-  const lookingAt = motion.correctionAt(pinsNow(), player.time).lookAt;
-  const end = state.doing === "gaze" ? grip.at : (lookingAt && state.held) || state.picking ? target : null;
   gaze.style.display = end ? "" : "none";
-  if (end) {
-    const from = { x: head.x, y: head.y + (feet.y - head.y) * 0.3 };
-    const bend = Math.min(60, Math.hypot(end.x - from.x, end.y - from.y) / 4);
-    gaze.setAttribute("d", `M${from.x} ${from.y}Q${(from.x + end.x) / 2} ${(from.y + end.y) / 2 - bend} ${end.x} ${end.y}`);
-  }
-  if (!open) return;
-  // Near a side of the screen the handles gather on the other one, so that
-  // they never cover the squirrel.
+  if (!end) return;
+  const y = head.y + (feet.y - head.y) * 0.3;
+  const bend = Math.min(60, Math.hypot(end.x - x, end.y - y) / 4);
+  gaze.setAttribute("d", `M${x} ${y}Q${(x + end.x) / 2} ${(y + end.y) / 2 - bend} ${end.x} ${end.y}`);
+}
+
+/** Puts the handles around the squirrel. Near a side of the screen they
+ *  gather on the other one, so that they never cover it. */
+function placeHandles({ x, y, tall }) {
+  const radius = Math.max(76, tall / 2 + 48);
   const beyond = Math.max(0, x + radius + 34 - innerWidth) - Math.max(0, radius + 34 - x);
   const lean = -clamp(beyond / 40, -1, 1) * 60;
   const cx = clamp(x, 40, innerWidth - 40);
   const cy = clamp(y, radius + 30, innerHeight - radius - 64);
-  for (const [name, value] of [["cx", cx], ["cy", cy], ["r", radius]]) orbit.setAttribute(name, value);
-  const here = pinHere();
-  handles.remove.hidden = !here;
-  handles.look.classList.toggle("on", Boolean(lookingAt));
-  handles.look.lastElementChild.textContent = lookingAt ? `Looks at ${NAMES[lookingAt]}` : "Look at";
-  for (const [kind, degrees] of [["turn", 200], ["tilt", 270], ["look", 340], ["remove", 90]]) {
-    const a = ((degrees + (kind === "remove" ? lean / 4 : lean)) * Math.PI) / 180;
+  for (const [name, value] of [["cx", cx], ["cy", cy], ["r", radius]]) $(".orbit").setAttribute(name, value);
+  for (const [kind, degrees] of [["turn", 200 + lean], ["tilt", 270 + lean], ["look", 340 + lean], ["remove", 90 + lean / 4]]) {
+    const a = (degrees * Math.PI) / 180;
     handles[kind].style.transform = `translate(${cx + radius * Math.cos(a)}px, ${cy + radius * Math.sin(a)}px)`;
-    handles[kind].classList.toggle("held", grip?.kind === kind && grip.moved);
   }
-  ring.classList.toggle("busy", Boolean(state.doing) && state.doing !== "orbit" && state.doing !== "zoom");
+}
+
+function drawRing(pose) {
+  const at = feetToHead(pose, SIZES.squirrel);
+  const open = ringIsOpen();
+  ring.hidden = !open;
+  $(".orbit").style.display = open && !state.doing ? "" : "none";
+  drawGaze(at);
+  if (!open) return;
+  placeHandles(at);
+  const { lookAt } = partsNow();
+  handles.remove.hidden = !pinHere();
+  handles.look.classList.toggle("on", Boolean(lookAt));
+  handles.look.lastElementChild.textContent = lookAt ? `Looks at ${NAMES[lookAt]}` : "Look at";
+  const held = grip?.moved ? grip.kind : null;
+  for (const [kind, handle] of Object.entries(handles)) handle.classList.toggle("held", kind === held);
+  ring.classList.toggle("busy", held !== null);
 }
 
 function wordsNow() {
@@ -483,41 +522,43 @@ function wordsNow() {
 }
 
 let said = null;
+/** The line of words: a subtitle while it plays, a hint while it stands. */
+function drawWords() {
+  const words = wordsNow();
+  if (words === said) return;
+  said = words;
+  const p = $(".deck p");
+  const [, who, text] = (player.playing && words.match(/^(King|Squirrel): (.*)$/)) || [];
+  p.textContent = text ?? words;
+  if (!who) return;
+  const name = document.createElement("em");
+  name.textContent = who;
+  p.prepend(name);
+}
+
 let dotted = null;
-function drawControls() {
-  const pins = pinsNow();
+function drawDots(pins, here) {
+  const now = `${pins.map((pin) => pin.t)}|${here?.t}`;
+  if (now === dotted) return;
+  dotted = now;
+  const dots = pins.map((pin) => {
+    const dot = document.createElement("i");
+    dot.style.left = `${(100 * pin.t) / LENGTH_S}%`;
+    dot.classList.toggle("at", pin === here);
+    return dot;
+  });
+  $(".dots").replaceChildren(...dots);
+}
+
+function drawControls(pins, here) {
   document.body.classList.toggle("playing", player.playing);
   $(".play").setAttribute("aria-label", player.playing ? "Pause" : "Play");
-  const words = wordsNow();
-  if (words !== said) {
-    said = words;
-    const p = $(".deck p");
-    const [, who, text] = (player.playing && words.match(/^(King|Squirrel): (.*)$/)) || [];
-    p.textContent = text ?? words;
-    if (who) {
-      const name = document.createElement("em");
-      name.textContent = who;
-      p.prepend(name);
-    }
-  }
-  const share = `${(100 * player.time) / LENGTH_S}%`;
-  $(".knob").style.left = $(".gone").style.width = share;
+  drawWords();
+  drawDots(pins, here);
+  $(".knob").style.left = $(".gone").style.width = `${(100 * player.time) / LENGTH_S}%`;
   $(".knob b").textContent = clock(player.time);
   scrub.setAttribute("aria-valuenow", player.time.toFixed(1));
   scrub.setAttribute("aria-valuetext", clock(player.time));
-  const here = pinHere();
-  const now = `${pins.map((pin) => pin.t)}|${here?.t}`;
-  if (now !== dotted) {
-    dotted = now;
-    $(".dots").replaceChildren(
-      ...pins.map((pin) => {
-        const dot = document.createElement("i");
-        dot.style.left = `${(100 * pin.t) / LENGTH_S}%`;
-        dot.classList.toggle("at", pin === here);
-        return dot;
-      }),
-    );
-  }
   $(".undo").disabled = state.past.length === 0 || state.example;
   const [show, over] = $("header").children;
   show.textContent = state.example ? "Back to mine" : "Show me";
@@ -561,6 +602,33 @@ function wantedLabels(pins, pose, start) {
   return list;
 }
 
+/** The pins as pale squirrels, and the start that is offered as one. */
+function drawGhosts(pins, pose, start, now) {
+  const viewer = room.camera.position;
+  while (ghosts.length < pins.length) {
+    ghosts.push(createFigure("squirrel", { ghost: true }));
+    room.scene.add(ghosts.at(-1).object3d);
+  }
+  ghosts.forEach((ghost, i) => {
+    const pin = pins[i];
+    ghost.object3d.visible = Boolean(pin) && !isAt(pins, pin, pose);
+    if (!ghost.object3d.visible) return;
+    const at = { ...motion.poseAt(pins, pin.t), rise: 0 };
+    ghost.show(at, 0, 0.1, viewer, at.y);
+  });
+  offered.object3d.visible = start !== null;
+  if (!start) return;
+  offered.show(start, 0, 0.1, viewer, 0);
+  offered.material.opacity = 0.45 + 0.2 * Math.sin(now / 230);
+}
+
+function drawFigures(pose, dt) {
+  const viewer = room.camera.position;
+  const loud = (who) => (player.playing ? loudAt(who, player.time) : 0);
+  squirrel.show(pose, loud("squirrel"), dt, viewer, Math.min(pose.y, surfaceAt(pose.x, pose.z)));
+  king.show(kingAt(player.time), loud("king"), dt, viewer, 0);
+}
+
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -573,33 +641,17 @@ function frame(now) {
   const pins = pinsNow();
   const here = pinHere();
   const pose = poseNow();
-  const viewer = room.camera.position;
+  const start = offeredStart();
   room.place();
   drawPath(pins);
-  squirrel.show(pose, player.playing ? loudAt("squirrel", player.time) : 0, dt, viewer, Math.min(pose.y, surfaceAt(pose.x, pose.z)));
-  king.show(kingAt(player.time), player.playing ? loudAt("king", player.time) : 0, dt, viewer, 0);
-  while (ghosts.length < pins.length) {
-    ghosts.push(createFigure("squirrel", { ghost: true }));
-    room.scene.add(ghosts.at(-1).object3d);
-  }
-  ghosts.forEach((ghost, i) => {
-    const pin = pins[i];
-    ghost.object3d.visible = Boolean(pin) && !isAt(pins, pin, pose);
-    if (!ghost.object3d.visible) return;
-    const at = { ...motion.poseAt(pins, pin.t), rise: 0 };
-    ghost.show(at, 0, dt, viewer, at.y);
-  });
-  const start = offeredStart();
-  offered.object3d.visible = start !== null;
-  if (start) {
-    offered.show(start, 0, dt, viewer, 0);
-    offered.material.opacity = 0.45 + 0.2 * Math.sin(now / 230);
-  }
+  drawFigures(pose, dt);
+  drawGhosts(pins, pose, start, now);
   state.pulseS = Math.min(1, state.pulseS + dt / 0.45);
-  mark.show(player.playing || !(state.held || state.doing) || state.example ? null : pose, Boolean(here), 1 - state.pulseS || 0);
+  const marked = !player.playing && !state.example && (state.held || state.doing === "move");
+  mark.show(marked ? pose : null, Boolean(here), 1 - state.pulseS);
   drawLabels(wantedLabels(pins, pose, start));
   drawRing(pose);
-  drawControls();
+  drawControls(pins, here);
   room.draw();
   requestAnimationFrame(frame);
 }

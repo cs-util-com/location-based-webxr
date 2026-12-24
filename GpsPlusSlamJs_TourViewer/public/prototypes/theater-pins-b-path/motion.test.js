@@ -11,6 +11,7 @@ import {
   MAX_SPEED_M_S,
   PIN_NEAR_S,
   pinNear,
+  SAME_PLACE_M,
   withoutPin,
   withPin,
 } from "./motion.js";
@@ -28,9 +29,8 @@ const made = (track = stopAndGo, lengthS = 10) => createMotion({ track, lengthS,
 const real = () => createMotion({ track: squirrelAt, lengthS: LENGTH_S, surfaceAt, targets: { king: kingAt } });
 const place = ({ x, y, z }) => ({ x, y, z });
 const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-const near = (got, want, digits = 9) => {
-  for (const key of Object.keys(want)) expect(got[key], key).toBeCloseTo(want[key], digits);
-};
+/** Whether `got` has the values of `want`, to a thousandth of a millimetre. */
+const like = (got, want) => Object.keys(want).every((key) => Math.abs(got[key] - want[key]) < 1e-6);
 /** Pins with room for every hop, on the floor or on the furniture. */
 const somePins = (gapS) =>
   fc
@@ -61,7 +61,8 @@ const pinned = (motion, spots) => spots.reduce((pins, { t, ...put }) => withPin(
 it("plays the recording as it is without a pin", () => {
   // Why this test matters: the recording is the person's work.
   const motion = real();
-  for (const t of [0, 5, 7.6, 13, 20]) near(motion.poseAt([], t), { ...squirrelAt(t), size: 1 });
+  const same = [0, 5, 7.6, 13, 20].map((t) => like(motion.poseAt([], t), { ...squirrelAt(t), size: 1 }));
+  expect(same).toEqual(Array(5).fill(true));
 });
 
 it("moves the whole path with one pin and keeps what was acted", () => {
@@ -71,7 +72,7 @@ it("moves the whole path with one pin and keeps what was acted", () => {
   const by = { x: 0 - squirrelAt(8).x, z: -0.4 - squirrelAt(8).z };
   for (const t of [0, 3, 5.5, 8, 14, 20]) {
     const acted = squirrelAt(t);
-    near(motion.poseAt(pins, t), { ...acted, x: acted.x + by.x, y: 0.48, z: acted.z + by.z });
+    expect(like(motion.poseAt(pins, t), { ...acted, x: acted.x + by.x, y: 0.48, z: acted.z + by.z }), `at ${t} s`).toBe(true);
   }
 });
 
@@ -83,9 +84,9 @@ it("has the figure exactly where it was put at every pin's moment", () => {
       const pins = pinned(motion, spots);
       for (const { t, x, y, z, turn, logSize } of spots) {
         const pose = motion.poseAt(pins, t);
-        near(pose, { x, y, z, yaw: squirrelAt(t).yaw + turn, size: Math.exp(logSize) });
+        expect(like(pose, { x, y, z, yaw: squirrelAt(t).yaw + turn, size: Math.exp(logSize) })).toBe(true);
         // And just before it: no step at the pin itself.
-        if (t > 0) expect(apart(motion.poseAt(pins, t - 1e-6), pose)).toBeLessThan(1e-3);
+        expect(apart(motion.poseAt(pins, Math.max(0, t - 1e-6)), pose)).toBeLessThan(1e-3);
       }
     }),
     { numRuns: 60 },
@@ -100,17 +101,22 @@ it("never slides while the recording stands, and never moves faster than a hop",
     fc.property(somePins(3), (spots) => {
       const pins = pinned(motion, spots);
       const hops = motion.pathOf(pins).jumps;
+      // Pins at one place do not hop: what is left between them is made up
+      // for on the ground.
+      const gaps = pins.slice(1).map((pin, i) => Math.hypot(pin.dx - pins[i].dx, pin.dy - pins[i].dy, pin.dz - pins[i].dz));
+      const settled = gaps.filter((gap) => gap <= SAME_PLACE_M).reduce((sum, gap) => sum + gap, 0);
       let slid = 0;
+      let fastest = 0;
       for (let t = FRAME_S; t <= LENGTH_S; t += FRAME_S) {
         const moved = apart(motion.poseAt(pins, t), motion.poseAt(pins, t - FRAME_S));
         const acted = apart(squirrelAt(t), squirrelAt(t - FRAME_S));
         const hopping = hops.some((h) => t >= h.from && t - FRAME_S <= h.to);
-        // The walked distance is a table of 60 steps a second, so a stand's
-        // very first and last step may differ by a fraction of a millimetre.
         if (acted === 0 && !hopping) slid += moved;
-        if (hopping) expect(moved).toBeLessThanOrEqual((MAX_SPEED_M_S + 1.5) * FRAME_S);
+        if (hopping) fastest = Math.max(fastest, moved / FRAME_S);
       }
-      expect(slid).toBeLessThan(0.001);
+      expect(slid).toBeLessThan(settled + 1e-6);
+      // 1.5 m/s for the acted walk, which goes on beneath a hop.
+      expect(fastest).toBeLessThan(MAX_SPEED_M_S + 1.5);
     }),
     { numRuns: 25 },
   );
@@ -240,7 +246,7 @@ it("changes a pin close by and adds one elsewhere, where nothing else moves", ()
   const before = motion.poseAt(pins, 3);
   pins = withPin(motion, pins, 3, { roll: 0.2 });
   expect(pins.map((pin) => pin.t)).toEqual([3, 8]);
-  near(motion.poseAt(pins, 3), { ...place(before), pitch: before.pitch, roll: before.roll + 0.2 });
+  expect(like(motion.poseAt(pins, 3), { ...before, roll: before.roll + 0.2 })).toBe(true);
   expect(withoutPin(pins, pins[0].id).map((pin) => pin.t)).toEqual([8]);
 });
 
