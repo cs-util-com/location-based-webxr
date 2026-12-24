@@ -41,8 +41,8 @@ change can stand between the file's tour and the draft's.
 - `DraftOfferAnswers`:
   - `restore()` - opens the gate, restores, dispatches `restored` (the
     question goes) and says the restore's line. When the restore throws, the
-    gate closes again and the question stays (`restoreFailed`), saying so,
-    with every answer still on.
+    gate closes again and `restoreFailed` ends the question: the view says so
+    (`reloadOnly`) and only `reload()` still works.
   - `justLook()` - dispatches `declined` (the question goes); the gate keeps
     refusing, so the first try to change something asks again. The draft is
     kept, and offered by the next open too.
@@ -66,6 +66,9 @@ change can stand between the file's tour and the draft's.
   gate stays closed, every answer is off (`reloadOnly`), the session writes
   neither the tour nor the draft (`editor-session.ts`), and the draft on the
   device is as it was, so the next open offers all of it.
+- **The reload is offered also when a listener of the store throws** at the
+  news that Restore broke off: the throw is logged and the view drawn
+  directly. Without it the dialog kept three dead answers.
 - **Known limit, a second tab.** The page holds the draft's lock until it is
   reloaded. A tab that opens the same tour between the reload and the open
   after it takes the lock, is asked the question and may answer it (also
@@ -96,6 +99,7 @@ const answers = createDraftOffer({
   discard: () => draft.discard(),
   discardFailed: "The earlier changes could not be deleted.",
   restoreFailed: "The earlier changes could not be restored.",
+  reload: () => window.location.reload(),
   changed: (count) => markChanged(count),
 });
 ```
@@ -104,7 +108,8 @@ const answers = createDraftOffer({
 
 - `draft-offer.test.ts` - each answer: what the gate does, what is said and
   how the slice's status moves; "Delete it"'s progress and failure; a Restore
-  that throws, after which only the reload runs; an answer
+  that throws, after which only the reload runs, also with a listener of the
+  store that keeps throwing; an answer
   after the tour was left; the next tour's read hiding it; an offer the store
   refuses holding no edit.
 - `editor-session-swap.test.ts` - a real Restore of a smaller file (red when

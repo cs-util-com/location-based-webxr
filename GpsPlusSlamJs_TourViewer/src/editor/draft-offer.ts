@@ -160,7 +160,14 @@ export function createDraftOffer(deps: {
         // is taken until then.
         console.error("The earlier work could not be restored:", error);
         hold();
-        store.dispatch(tourDraftActions.restoreFailed({ generation }));
+        try {
+          store.dispatch(tourDraftActions.restoreFailed({ generation }));
+        } catch (listener) {
+          // The status moved, but a listener before this offer's threw, as
+          // it may have in the Restore: the reload is still to be offered.
+          console.error("A listener of the store failed:", listener);
+          draw();
+        }
         return;
       }
       store.dispatch(tourDraftActions.restored({ generation }));

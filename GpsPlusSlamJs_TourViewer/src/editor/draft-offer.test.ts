@@ -275,6 +275,30 @@ describe("the desktop draft question", () => {
     expect(reloads.count).toBe(1);
   });
 
+  // Why: what made Restore throw may be a listener of the store that throws
+  // at every change. It then also stops the news that Restore broke off
+  // from reaching the dialog, which stood there with three dead answers and
+  // no reload.
+  it("offers the reload also when a listener of the store keeps throwing", () => {
+    let throwing = false;
+    const { offer, views, reloads } = setup(undefined, (s) => {
+      s.subscribe(() => {
+        if (throwing) throw new Error("a broken listener");
+      });
+    });
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    throwing = true;
+    expect(() => offer.restore()).not.toThrow();
+    expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
+    expect(views).toEqual([
+      SHOWN,
+      { ...SHOWN, failed: "Could not restore it.", reloadOnly: true },
+    ]);
+    offer.reload();
+    expect(reloads.count).toBe(1);
+  });
+
   // Why: the question IS the store's (`tourDraft`): its status moves with
   // each answer, and the view is drawn from it.
   it("is the store's draft question: each answer moves its status, and the view follows it", () => {
