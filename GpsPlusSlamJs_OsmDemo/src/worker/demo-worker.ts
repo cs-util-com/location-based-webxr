@@ -1124,7 +1124,9 @@ self.addEventListener("message", (event: MessageEvent) => {
       // the bug it was added to fix.
       if (kind === "update") updatesInFlight -= 1;
       // A neighbour cell's next try that came due meanwhile, and the wait for
-      // the cells the update could not load.
+      // the cells the update could not load. AFTER the reply was posted: the
+      // page counts on a pass's reply reaching it before the notice of a cell
+      // that came meanwhile (`refresh-cycle.ts.md`).
       if (updatesInFlight === 0) {
         state?.ringPrefetch?.updatesDone();
         state?.ownCell.updatesDone();
