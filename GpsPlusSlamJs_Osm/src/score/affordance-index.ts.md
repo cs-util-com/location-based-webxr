@@ -180,9 +180,10 @@ is `undefined` and the tiles are listed.
   walked. People whose tiles were fetched at different times can still differ.
 - **Fields near 180 degrees stay undecided.** A tile there has no box that could
   be asked for (`AntimeridianCellError`), so it never comes and is listed in
-  `missingTiles` for ever. Such a tile counts as the ground it covers, not as the
-  box from its lowest to its highest longitude, which is all the rest of the
-  world. Only chunks that touch it stay open.
+  `missingTiles` for ever. Its corners east of the line are counted a turn on
+  (179.985 to 180.015), so its box holds all its ground. The lowest and the
+  highest longitude as they are would span the rest of the world. Only chunks
+  whose surroundings touch that box stay open.
 - **So do fields next to a pole.** The tile with the pole in it crosses 180
   degrees as well. It counts as everything from its corners to the pole, all the
   way round, so a chunk on any side of it waits for it.
@@ -375,7 +376,8 @@ const regions = buildRegions(
   that only a far tile brought, a held chunk that is out of date, one area in two
   states, any order of features and tags, chunks asked for alone and together,
   the farthest cells of a chunk up to 89.9 degrees, both sides of 180 degrees,
-  every side of the tile around a pole, nothing retained, and the errors.
+  the whole border of the tiles across it, every side of the tile around a pole,
+  nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
   as the reference point.

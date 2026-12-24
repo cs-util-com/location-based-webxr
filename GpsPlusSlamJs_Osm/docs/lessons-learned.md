@@ -30,6 +30,12 @@ the first tile apart from the last.
 - Clip to a box that follows from the thing itself, not from the request it came
   with. An area whose holes fill it whole in a small box is dropped there and
   kept in a larger one.
-- The box of a cell on 180 degrees is the whole world except the cell. The box of
-  a cell with a pole in it goes all the way round, and ends at the pole and not at
-  the corner nearest to it. Turning it like the others cuts out a part of it.
+- The lowest and the highest longitude of a cell on 180 degrees span nearly the
+  whole world. What they leave out is not the cell either, only the gap between
+  the two corners nearest the line. Add 360 to the negative longitudes first,
+  then take the box.
+- The box of a cell with a pole in it goes all the way round, and ends at the pole
+  and not at the corner nearest to it. Turning it like the others cuts out a part
+  of it.
+- To check which tiles a rating waits for, walk the whole border of a tile. Points
+  picked near 180 degrees or near a pole miss the far side of it.

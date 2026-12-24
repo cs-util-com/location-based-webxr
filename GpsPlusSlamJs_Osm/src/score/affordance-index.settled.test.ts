@@ -435,6 +435,26 @@ describe("settledRatings, at 180 degrees", () => {
     return east - west > 180;
   };
 
+  /** The chunks of other tiles that the border of a tile across the line meets. */
+  const chunksOnTheBorderOf = (tile: string): string[] => {
+    const corners = cellToBoundary(tile).map(([lat, lng]) => ({
+      lat,
+      lng: lng < 0 ? lng + 360 : lng,
+    }));
+    const beside = new Set<string>();
+    for (const [i, from] of corners.entries()) {
+      const to = corners[(i + 1) % corners.length] ?? from;
+      for (let part = 0; part < 1; part += 0.02) {
+        const lat = from.lat + (to.lat - from.lat) * part;
+        const lng = from.lng + (to.lng - from.lng) * part;
+        beside.add(latLngToCell(lat, lng, SCORE_CHUNK_RES));
+      }
+    }
+    return [...beside].filter(
+      (chunk) => cellToParent(chunk, FETCH_RES) !== tile,
+    );
+  };
+
   // Why this test matters: a map tile across the line can never be loaded. The
   // ground in it is then not known, and "not known" must not read as open
   // ground: places would stand in the sea and in houses.
@@ -461,6 +481,33 @@ describe("settledRatings, at 180 degrees", () => {
       }
       // Otherwise only one side of the line was looked at.
       expect(Math.min(seen.east, seen.west)).toBeGreaterThan(0);
+    },
+  );
+
+  // Why this test matters: a chunk of the next tile that lies on the border of a
+  // tile across the line sees ground in it. If only the part between the two
+  // corners nearest the line counted as that tile, the chunk would settle
+  // without it, and a place could stand on a house nobody has seen.
+  it.each([-70, -45, 0, 45, 70])(
+    "settles no chunk on the border of a tile across the line, at %d degrees",
+    (lat) => {
+      const tiles = gridDisk(latLngToCell(lat, 180, FETCH_RES), 3);
+      const beside = { east: 0, west: 0 };
+      const settled: string[] = [];
+      for (const tile of tiles.filter(crosses)) {
+        const index = newIndex();
+        for (const near of gridDisk(tile, 2)) {
+          if (near !== tile) index.acceptTile(tileOf(near, []));
+        }
+        for (const chunk of chunksOnTheBorderOf(tile)) {
+          beside[cellToLatLng(chunk)[1] > 0 ? "west" : "east"]++;
+          const { missingTiles } = index.settledRatings([chunk]);
+          if (!missingTiles.includes(tile)) settled.push(chunk);
+        }
+      }
+      // Otherwise only one side of the line was looked at.
+      expect(Math.min(beside.east, beside.west)).toBeGreaterThan(50);
+      expect(settled).toEqual([]);
     },
   );
 

@@ -1620,10 +1620,11 @@ const touchAroundTheWorld = (a: Bbox, b: Bbox): boolean =>
 /**
  * The box of the ground a cell covers.
  *
- * The lowest and the highest longitude of a cell on 180 degrees go the long way
- * round, and its ground is what they leave out. A cell with a pole in it goes
- * all the way round and on to the pole. No other tile or chunk is half as wide
- * as the world.
+ * The corners of a cell on 180 degrees have longitudes of both signs, and the
+ * lowest and the highest of them go the long way round. So its corners east of
+ * the line are counted a turn on, and its box ends beyond 180. A cell with a
+ * pole in it goes all the way round and on to the pole. No other tile or chunk
+ * is half as wide as the world.
  */
 function groundBoxOf(cell: string): Bbox {
   const box = cellBbox(cell);
@@ -1636,9 +1637,11 @@ function groundBoxOf(cell: string): Bbox {
       east: 180,
     };
   }
-  return box.east - box.west > 180
-    ? { ...box, west: box.east, east: box.west + 360 }
-    : box;
+  if (box.east - box.west <= 180) return box;
+  const turned = cellToBoundary(cell).map(([, lng]) =>
+    lng < 0 ? lng + 360 : lng,
+  );
+  return { ...box, west: Math.min(...turned), east: Math.max(...turned) };
 }
 
 function settledRatingsOf(
