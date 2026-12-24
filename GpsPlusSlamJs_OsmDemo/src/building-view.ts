@@ -136,7 +136,10 @@ import type { WorldDrawer } from "./world-trial.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
-import { buildUndergroundLines } from "./underground-lines.js";
+import {
+  buildUndergroundLines,
+  undergroundMaterial,
+} from "./underground-lines.js";
 import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { RENDER_ORDER } from "./layer-order.js";
 import {
@@ -664,6 +667,37 @@ export class BuildingView {
    * keypress would silently revert on the next position change.
    */
   private cellLook: CellPreset = cellPreset(DEFAULT_CELL_PRESET);
+  /**
+   * The materials of what is drawn anew with every publish or route: the
+   * grid's faces (in the look of `cellLook`) and outlines, the underground
+   * lines and the route.
+   *
+   * HELD FOR THE VIEW'S LIFE, only their geometry is replaced. three deletes
+   * a shader program with its last material, so a fresh one per redraw would
+   * link the same program again each time and block the page for it.
+   */
+  private readonly cellFaces = cellFaceMaterial(this.cellLook);
+  private readonly cellLines = cellOutlineMaterial();
+  private readonly undergroundInk = undergroundMaterial();
+  // DEPTH TEST OFF, and it is not decoration. The route is lifted one rung
+  // above the affordance ladder (`ROUTE_LIFT_M`), which keeps it off the
+  // ground, but a line crossing behind a building would still be occluded
+  // by it, and half a route is worse than none for the one thing the route
+  // exists to show. The render order puts it last so it composites on top.
+  //
+  // **AND TRANSPARENT, WHICH IS WHAT MAKES `RENDER_ORDER.route` MEAN
+  // ANYTHING.** `WebGLRenderer` splits its render list into opaque and
+  // transparent and draws opaque FIRST; `renderOrder` only sorts WITHIN a
+  // list. An opaque material with a high rung therefore ranks above the
+  // translucent layers in the table and loses to them on screen. `areas`,
+  // `cells` and `underground` are all transparent; without this the route
+  // would draw before all three and the `underground` diagnostic composite
+  // over it.
+  private readonly routeInk = new THREE.LineBasicMaterial({
+    color: ROUTE_COLOUR,
+    depthTest: false,
+    transparent: true,
+  });
   /** Whether the ground is drawn (`cpu`) or not (`none`). */
   private displacement: GroundStrategy = "cpu";
   /** The lit ground material's uniforms. */
@@ -1401,9 +1435,7 @@ export class BuildingView {
    */
   setCellPreset(preset: CellPreset): void {
     this.cellLook = preset;
-    const mesh = this.cellMesh;
-    if (mesh === undefined) return;
-    const material = mesh.material as THREE.MeshStandardMaterial;
+    const material = this.cellFaces;
     material.opacity = preset.opacity;
     material.transparent = preset.opacity < 1;
     material.depthWrite = preset.opacity >= 1;
@@ -1413,7 +1445,8 @@ export class BuildingView {
     // leaves the old shader running, so the preset would appear to do nothing
     // for exactly the two axes that are hardest to see.
     material.needsUpdate = true;
-    mesh.position.y = preset.liftM;
+    if (this.cellMesh === undefined) return;
+    this.cellMesh.position.y = preset.liftM;
     this.requestFrame();
   }
 
@@ -1693,7 +1726,6 @@ export class BuildingView {
     if (this.undergroundLines === undefined) return;
     this.scene.remove(this.undergroundLines);
     this.undergroundLines.geometry.dispose();
-    this.undergroundLines.material.dispose();
     this.undergroundLines = undefined;
   }
 
@@ -1721,7 +1753,10 @@ export class BuildingView {
     // by an e2e — and an e2e can see that lines appeared without being able to
     // say whether they are transparent, at the right depth, or whether a node
     // became a tick rather than nothing at all. Each of those has broken once.
-    this.undergroundLines = buildUndergroundLines(outlines);
+    this.undergroundLines = buildUndergroundLines(
+      outlines,
+      this.undergroundInk,
+    );
     if (this.undergroundLines !== undefined) {
       this.scene.add(this.undergroundLines);
     }
@@ -1739,13 +1774,12 @@ export class BuildingView {
   renderCells(mesh: CellMesh): void {
     if (this.cellMesh !== undefined) {
       this.content.remove(this.cellMesh);
-      disposeObject3D(this.cellMesh);
+      this.cellMesh.geometry.dispose();
       this.cellMesh = undefined;
     }
     if (this.cellOutlines !== undefined) {
       this.content.remove(this.cellOutlines);
       this.cellOutlines.geometry.dispose();
-      this.cellOutlines.material.dispose();
       this.cellOutlines = undefined;
     }
     // THE OUTLINE HALF (W13, DEC-R3-16). An `identity` cell says "no rule ever
@@ -1765,7 +1799,7 @@ export class BuildingView {
       );
       this.cellOutlines = new THREE.LineSegments(
         outlineGeometry,
-        cellOutlineMaterial(),
+        this.cellLines,
       );
       this.content.add(this.cellOutlines);
     }
@@ -1791,7 +1825,7 @@ export class BuildingView {
       // It moved there so a test can reach it without a `WebGLRenderer` — AR's
       // "the content is still visible without an environment map" guard could
       // not see the grid at all while this was inline (r508 review).
-      cellFaceMaterial(this.cellLook),
+      this.cellFaces,
     );
     // THE LIFT. Applied to the mesh rather than baked into the vertices,
     // so cycling it costs a transform instead of a worker republish.
@@ -2562,7 +2596,10 @@ export class BuildingView {
    * in the app's state.
    */
   clearScene(): void {
-    this.cityLook.clear();
+    // A DRAW OF NO CITY, not `cityLook.clear()`: the city comes back after the
+    // last layer was switched off or the place changed, and the draw keeps
+    // what it needs to come back without linking its shader programs again.
+    this.cityLook.draw({ parts: [] }, undefined, undefined);
     // That is the city alone, and the underground lines are added
     // straight to the scene — so a failed refresh left them on screen,
     // describing a scored working set that no longer exists. Cleared HERE
@@ -2646,30 +2683,7 @@ export class BuildingView {
       positions[i * 3 + 2] = point.z;
     }
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    this.routeLine = new THREE.Line(
-      geometry,
-      // DEPTH TEST OFF, and it is not decoration. The route is lifted one rung
-      // above the affordance ladder (`ROUTE_LIFT_M`), which keeps it off the
-      // ground — but a line crossing behind a building would still be occluded
-      // by it, and half a route is worse than none for the one thing this stage
-      // exists to show. The render order puts it last so it composites on top.
-      //
-      // **AND TRANSPARENT, WHICH IS WHAT MAKES `RENDER_ORDER.route` MEAN
-      // ANYTHING.** `WebGLRenderer` splits its render list into opaque and
-      // transparent and draws opaque FIRST; `renderOrder` only sorts WITHIN a
-      // list. An opaque material with a high rung therefore ranks above the
-      // translucent layers in the table and loses to them on screen — which is
-      // exactly the defect review on #256 found in the underground lines, and
-      // exactly what this line shipped with until review on #274. `areas`,
-      // `cells` and `underground` are all transparent; without this the route
-      // drew before all three and the `underground` diagnostic composited over
-      // it.
-      new THREE.LineBasicMaterial({
-        color: ROUTE_COLOUR,
-        depthTest: false,
-        transparent: true,
-      }),
-    );
+    this.routeLine = new THREE.Line(geometry, this.routeInk);
     this.routeLine.renderOrder = RENDER_ORDER.route;
     this.scene.add(this.routeLine);
 
@@ -2745,7 +2759,6 @@ export class BuildingView {
     if (this.routeLine !== undefined) {
       this.scene.remove(this.routeLine);
       this.routeLine.geometry.dispose();
-      this.routeLine.material.dispose();
       this.routeLine = undefined;
     }
     if (this.agent !== undefined) {
@@ -3384,13 +3397,15 @@ export class BuildingView {
     this.removeRoute();
     if (this.agent !== undefined) disposeObject3D(this.agent);
     this.agent = undefined;
-    if (this.cellMesh !== undefined) disposeObject3D(this.cellMesh);
+    this.cellMesh?.geometry.dispose();
     this.cellMesh = undefined;
-    if (this.cellOutlines !== undefined) {
-      this.cellOutlines.geometry.dispose();
-      this.cellOutlines.material.dispose();
-    }
+    this.cellOutlines?.geometry.dispose();
     this.cellOutlines = undefined;
+    // The held materials last: no redraw above frees one.
+    this.cellFaces.dispose();
+    this.cellLines.dispose();
+    this.undergroundInk.dispose();
+    this.routeInk.dispose();
     this.ao.dispose();
     this.renderer.dispose();
   }
@@ -3401,7 +3416,7 @@ export class BuildingView {
  * `disposeObject3D` does the same job — including the array-material case this
  * file's copy was written for — and OsmDemo already depended on that package.
  * It is not a drop-in equivalent, so the preconditions that make the swap safe
- * (both meshes are leaves, and neither material carries a texture) are pinned
+ * (the mesh is a leaf, and its material carries no texture) are pinned
  * by `building-view-dispose.test.ts` rather than left to the next reader.
  *
  * WHAT IS DELIBERATELY NOT SWAPPED:
@@ -3411,9 +3426,10 @@ export class BuildingView {
  *   one geometry and one material across every draw, and freeing those would
  *   silently blank the layer from the next frame on. `disposeObject3D` walks
  *   into descendants and frees textures, so it could reach a borrowed one.
- * - **The single-resource sites** (`undergroundLines`, `cellOutlines`,
- *   `routeLine`, `ground`) dispose one geometry and one named material each,
- *   which is less than `disposeObject3D` does, not more.
+ * - **What is redrawn on a held material** (`cellMesh`, `cellOutlines`,
+ *   `undergroundLines`, `routeLine`) frees its geometry alone; the material
+ *   goes with the view. `disposeObject3D` would free it at every redraw.
+ * - **The ground** disposes one geometry and its named materials.
  */
 
 /**
