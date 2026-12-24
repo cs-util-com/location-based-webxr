@@ -128,7 +128,15 @@ describe('claude-code-review.yml cost controls', () => {
     const checkout = steps().findIndex((s) => String(s?.uses ?? '').startsWith('actions/checkout@'));
     expect(install).toBeGreaterThanOrEqual(0);
     expect(install).toBeLessThan(checkout);
-    expect(steps()[install].run).toContain('--prefix "$RUNNER_TEMP/claude-code"');
+    // Without the allowed script, or when npm fails to unpack the program, only
+    // the version line shows it, so it must run and must be able to fail.
+    expect(steps()[install].run.replace(/\\\n\s*/g, '').trimEnd().split('\n')).toEqual([
+      'npm install --global --prefix "$RUNNER_TEMP/claude-code" ' +
+        '--allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358',
+      '"$RUNNER_TEMP/claude-code/bin/claude" --version | grep -F 2.1.358',
+    ]);
+    expect(steps()[install].if).toBeUndefined();
+    expect(steps()[install]['continue-on-error']).toBeUndefined();
     expect(reviewStep().with?.path_to_claude_code_executable).toBe(
       '${{ runner.temp }}/claude-code/bin/claude',
     );

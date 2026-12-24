@@ -81,10 +81,12 @@ jobs:
         # The pinned action would install 2.1.337, which does not know Opus 5.6
         # (needs 2.1.354 or later). Goes away once an action release installs a
         # new enough version. Runs before the checkout, so no npm setting of the
-        # reviewed branch applies.
+        # reviewed branch applies. The package unpacks its program in an install
+        # script, which npm 12 runs only when it is allowed by name.
         shell: bash
         run: |
-          npm install --global --prefix "$RUNNER_TEMP/claude-code" @anthropic-ai/claude-code@2.1.358
+          npm install --global --prefix "$RUNNER_TEMP/claude-code" \
+            --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358
           "$RUNNER_TEMP/claude-code/bin/claude" --version | grep -F 2.1.358
 
       - name: Checkout code
@@ -124,6 +126,10 @@ jobs:
             and follow it exactly. It defines what to flag and, just as
             importantly, what NOT to comment on, because much of this repo's
             quality bar is already enforced deterministically by CI.
+
+            If `gh pr diff` refuses because the diff is too large, read it with
+            `git diff origin/${{ github.event.pull_request.base.ref }}...HEAD`, a few
+            files at a time.
 
             Leave inline comments on the specific lines they apply to. Use a
             single top-level comment only for observations that genuinely span
