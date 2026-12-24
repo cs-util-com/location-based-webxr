@@ -6,14 +6,13 @@
  */
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { placeFigure } from "./figure-place";
+import { placeFigure, type PlacedFigure } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { interpolatePose } from "./pose-track";
+import { quietStretches, type QuietStretch } from "./quiet-stretches";
 import type { StoredTake } from "./take-files";
 import { measureVoice, mouthOf, type Mouth } from "./voice-loudness";
 import { placeOf, type Place } from "./voice-sound";
-
-type Placed = ReturnType<ReturnType<typeof placeFigure>>;
 
 export interface TakeMedia {
   /** Its second 0 is the take's; `null` when it cannot be decoded. */
@@ -22,10 +21,12 @@ export interface TakeMedia {
   readonly gain: number;
   /** The figure `t` seconds into the take; `null` for a take in which the
    *  phone never knew its place. */
-  readonly placedAt: (t: number) => Placed | null;
+  readonly placedAt: (t: number) => PlacedFigure | null;
   /** Where its voice comes from. */
   readonly voiceAt: (t: number) => Place;
   readonly mouthAt: (t: number) => Mouth;
+  /** In which it stands and says nothing, the longest first. */
+  readonly quiet: readonly QuietStretch[];
 }
 
 /** A take nobody can see speaks from the middle of the stage. */
@@ -33,7 +34,7 @@ const NOWHERE: Pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] };
 
 /** Never rejects: a voice that cannot be decoded leaves the figure. */
 export async function loadTake(
-  { voice, track, start }: StoredTake,
+  { voice, track, start, lengthS }: StoredTake,
   size: FigureSize,
   decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>,
 ): Promise<TakeMedia> {
@@ -52,7 +53,7 @@ export async function loadTake(
     interpolatePose(track, t, { hold: true });
   const first = at(track.times[0] ?? 0);
   const place = first && placeFigure(first, size, start.stand);
-  const placedAt = (t: number): Placed | null => {
+  const placedAt = (t: number): PlacedFigure | null => {
     const pose = at(t);
     return pose && place ? place(pose) : null;
   };
@@ -71,5 +72,10 @@ export async function loadTake(
       });
     },
     mouthAt: (t) => mouthOf(measured?.at(t) ?? 0),
+    quiet: quietStretches(
+      track,
+      buffer === null ? null : (t) => measured?.at(t) ?? 0,
+      lengthS,
+    ),
   };
 }

@@ -9,6 +9,7 @@ Where a figure stands and where its head is, from where the phone was. A take ho
 - `startPoint(first, sizeM) -> [x, z]` - the point of the ground over which the figure stands when its take begins with the phone at `first`. The caller finds the surface below it (floor, bench, rim).
 - `FigureStand` - `{ surfaceY, startPoint }`, where a figure stands during one take: the height of its surface and the point of the ground below it.
 - `placeFigure(first, { sizeM, headM }, stand) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point.
+- `mixPlaced(a, b, k) -> PlacedFigure` - from `a` (0) to `b` (1): on a straight line, turning the short way.
 - `isCarried(sizeM)` - whether a figure of this size is held in front of the phone, on whatever surface is there, and not played from inside.
 - None throws. All poses are in one frame whose y axis points up, the stage's.
 

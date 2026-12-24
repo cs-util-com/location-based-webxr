@@ -12,6 +12,8 @@ How the phone moved during a recording: recorded frame by frame, played back for
   - `add(timeMs, pose | null)` - every rendered frame.
   - `from(startedMs) -> PoseTrack` - the track so far, its second 0 at `startedMs`.
 - `interpolatePose(track, seconds, { hold? }) -> Pose | null` - `null` outside the track and in a gap. With `hold: true` the last known pose instead, before the first known one that one; then `null` only for a track without any pose. Never throws.
+- `mixPoses(a, b, k) -> Pose` - from `a` (0) to `b` (1): on a straight line, turning the short way.
+- `PAUSE_S` - 0.25. A longer time between two frames is a gap.
 - `encodePoseTrack(track, first = 0) -> ArrayBuffer` - the poses from the `first` one on, to write only what is new.
 - `decodePoseTrack(files) -> PoseTrack` - the parts of one recording, in order. Throws an `Error` that names the file and the pose.
 

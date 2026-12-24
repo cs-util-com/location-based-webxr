@@ -1,0 +1,79 @@
+/**
+ * Why these tests matter: a figure that vanishes after its last word leaves
+ * the others talking to nobody, and one that jumps to where its next take
+ * begins breaks the scene.
+ */
+import { describe, expect, it } from "vitest";
+import { createActorPath, type PathTake } from "./actor-path";
+import type { PlacedFigure } from "./figure-place";
+
+const HEAD_M = 1.36;
+/** A take that goes from `x` a metre a second, for two seconds. */
+const takeOf = (
+  startS: number,
+  x: number,
+  over: Partial<PathTake> = {},
+): PathTake => ({
+  startS,
+  lengthS: 2,
+  isDraft: false,
+  media: {
+    placedAt: (t) => ({
+      feet: [x + t, 0, 0],
+      head: { position: [0, HEAD_M, 0], rotation: [0, 0, 0, 1] },
+    }),
+    mouthAt: () => "talk-a",
+    quiet: [],
+  },
+  ...over,
+});
+const xOf = (one: { placed: PlacedFigure } | null): number =>
+  one!.placed.feet[0];
+
+describe("the figure of an actor", () => {
+  it("is there from the start of its first take to the end of the scene", () => {
+    const path = createActorPath([takeOf(4, 0)], HEAD_M);
+    expect(path.at(3.99)).toBeNull();
+    expect(path.at(4)!.mouth).toBe("talk-a");
+    expect(xOf(path.at(5))).toBe(1);
+    expect(path.at(500)).toMatchObject({ mouth: "idle" });
+    expect(xOf(path.at(500))).toBeCloseTo(2, 9);
+  });
+
+  it("goes over to its next take shortly before it", () => {
+    const path = createActorPath([takeOf(20, 5), takeOf(0, 0)], HEAD_M);
+    expect(xOf(path.at(18.9))).toBeCloseTo(2, 9);
+    expect(xOf(path.at(19.5))).toBeCloseTo(3.5, 9);
+    expect(xOf(path.at(20))).toBe(5);
+  });
+
+  it("goes over within a shorter pause", () => {
+    const path = createActorPath([takeOf(0, 0), takeOf(2.4, 5)], HEAD_M);
+    expect(xOf(path.at(2))).toBe(2);
+    expect(xOf(path.at(2.2))).toBeCloseTo(3.5, 9);
+    expect(xOf(path.at(2.4))).toBe(5);
+  });
+
+  it("is in the later one of two takes that touch", () => {
+    const path = createActorPath([takeOf(0, 0), takeOf(2, 5)], HEAD_M);
+    expect(xOf(path.at(2))).toBe(5);
+  });
+
+  it("is seen before a take that nobody decided about", () => {
+    // Why this test matters: the person taps the strip before the take they
+    // just made and sees an empty stage.
+    const path = createActorPath([takeOf(4, 1, { isDraft: true })], HEAD_M);
+    expect(xOf(path.at(0))).toBeCloseTo(1, 9);
+    expect(path.at(0)!.mouth).toBe("idle");
+  });
+
+  it("is not there when no phone knew its place, and passes such a take", () => {
+    const { media } = takeOf(0, 0);
+    const blind = takeOf(1, 0, { media: { ...media, placedAt: () => null } });
+    expect(createActorPath([blind], HEAD_M).at(2)).toBeNull();
+    expect(createActorPath([], HEAD_M).at(2)).toBeNull();
+    const path = createActorPath([blind, takeOf(4, 0)], HEAD_M);
+    expect(path.at(3)).toBeNull();
+    expect(xOf(path.at(4))).toBe(0);
+  });
+});

@@ -25,7 +25,7 @@ export interface TrackRecorder {
 }
 
 /** No slow frame takes this long: the phone was locked or in a call. */
-const PAUSE_S = 0.25;
+export const PAUSE_S = 0.25;
 /** How far a stored rotation's length may be from one. */
 const LENGTH_SLACK = 1e-3;
 
@@ -92,7 +92,7 @@ export function interpolatePose(
   const from = times[next - 1]!;
   const to = times[next]!;
   if (a && b && to - from <= PAUSE_S)
-    return between(a, b, (t - from) / (to - from));
+    return mixPoses(a, b, (t - from) / (to - from));
   return hold ? heldPose(poses, next < 0 ? poses.length : next) : null;
 }
 
@@ -103,7 +103,8 @@ function heldPose(poses: PoseTrack["poses"], end: number): Pose | null {
   return known(poses.slice(0, end)).at(-1) ?? known(poses)[0] ?? null;
 }
 
-function between(a: Pose, b: Pose, k: number): Pose {
+/** From `a` (0) to `b` (1): on a straight line, turning the short way. */
+export function mixPoses(a: Pose, b: Pose, k: number): Pose {
   const p = new Vector3(...a.position).lerp(new Vector3(...b.position), k);
   const q = new Quaternion(...a.rotation).slerp(
     new Quaternion(...b.rotation),

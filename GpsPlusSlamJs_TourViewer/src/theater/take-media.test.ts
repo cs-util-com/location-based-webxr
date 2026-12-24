@@ -53,6 +53,20 @@ describe("a take that is played", () => {
     expect(media.gain).toBeGreaterThan(1);
   });
 
+  it("knows when its figure stood and said nothing", async () => {
+    // Why this test matters: the figure goes on with these moments after the
+    // take, and must not nod to words that nobody says.
+    const { times, poses } = trackOf(8);
+    const track = { times, poses: poses.map(() => poses[0]!) };
+    const stored = storedOf({ track, lengthS: 8 });
+    const [quiet] = (await loadTake(stored, KING, spoken)).quiet;
+    expect(quiet!.fromS).toBeGreaterThanOrEqual(4);
+    const unheard = await loadTake(stored, KING, () =>
+      Promise.reject(new Error("no sound")),
+    );
+    expect(unheard.quiet).toEqual([]);
+  });
+
   it("stands still where the track has ended", async () => {
     const media = await loadTake(storedOf(), KING, spoken);
     expect(media.placedAt(9)).toEqual(media.placedAt(4));

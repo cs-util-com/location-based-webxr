@@ -9,6 +9,7 @@
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Quaternion, Vector3 } from "three";
 import type { FigureSize } from "./head-body-map";
+import { mixPoses } from "./pose-track";
 
 /** Figures below this height are carried. */
 const SMALL_BELOW_M = 1;
@@ -55,7 +56,7 @@ export interface FigureStand {
   readonly startPoint: readonly [x: number, z: number];
 }
 
-interface PlacedFigure {
+export interface PlacedFigure {
   /** Where it stands. */
   readonly feet: Pose["position"];
   /** Its head above that point, turned as the phone. */
@@ -84,5 +85,18 @@ export function placeFigure(
       feet: [startX + x - firstX, feetY, startZ + z - firstZ],
       head: { position: [0, headM + (lowered ? 0 : rise), 0], rotation },
     };
+  };
+}
+
+/** From `a` (0) to `b` (1): on a straight line, turning the short way. */
+export function mixPlaced(
+  a: PlacedFigure,
+  b: PlacedFigure,
+  k: number,
+): PlacedFigure {
+  const feet = a.feet.map((v, i) => v + (b.feet[i]! - v) * k);
+  return {
+    feet: feet as [number, number, number],
+    head: mixPoses(a.head, b.head, k),
   };
 }
