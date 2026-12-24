@@ -647,8 +647,8 @@ const DELETES: Readonly<
   bin: {
     label: "Empty the bin",
     parts: ["binned"],
-    asks: (what) =>
-      `This deletes ${what}, with voice and movement. The file you can save here does not hold them.`,
+    asks: (what, n) =>
+      `This deletes ${what}, with voice and movement. The file you can save here does not hold ${n === 1 ? "it" : "them"}.`,
   },
   lost: {
     label: "Delete what cannot be read",

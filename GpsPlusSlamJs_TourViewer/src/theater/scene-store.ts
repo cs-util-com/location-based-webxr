@@ -53,7 +53,7 @@ export interface HeldScene extends OpenScene {
  *  any more; some of its files are still on the disk, and go when a scene is
  *  opened the next time. `unsure`: the disk did not say whether it counts as
  *  deleted. None of its files are gone, and it may be opened again. */
-export type Removal = "gone" | "left" | "unsure";
+type Removal = "gone" | "left" | "unsure";
 
 export interface TheaterStore {
   /** The scene that was made last, or a new one where there is none. `busy`:

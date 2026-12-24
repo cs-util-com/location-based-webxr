@@ -83,7 +83,8 @@ const NOT_WRITTEN = `Something could not be written. ${HELD} and write it again.
 const LEFT =
   "Some of the files are still on this phone. They are deleted when this page opens the next time.";
 
-const STILL_THERE = "The scene could not be deleted. Try again.";
+const STILL_THERE =
+  "The scene could not be deleted. What was not saved before is gone. Try again.";
 const NOT_KNOWN =
   "It is not certain that the scene is deleted. Open this page again to see whether it is still there.";
 

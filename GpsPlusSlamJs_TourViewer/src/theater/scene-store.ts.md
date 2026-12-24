@@ -16,7 +16,7 @@ The recorded scenes of this device, a folder each, and which of them is opened.
   - `remove() -> Promise<Removal>` - deletes the scene with everything in it. Rejects when it could not begin; the scene is as it was then. Otherwise this `HeldScene` takes nothing more:
     - `"gone"` - nothing of it is left.
     - `"left"` - it is not opened any more; something of it is still on the disk, and goes when a scene is opened the next time.
-    - `"unsure"` - the disk did not say whether it counts as deleted. None of its files are gone, and the next `openLast` either opens it or finishes the deletion.
+    - `"unsure"` - the disk did not say whether it counts as deleted. None of its files are gone, and the next `openLast` either opens it or finishes the deletion. What was held only in memory because the disk had not taken it is lost, as the person had asked for its deletion.
 
 ## Invariants & assumptions
 

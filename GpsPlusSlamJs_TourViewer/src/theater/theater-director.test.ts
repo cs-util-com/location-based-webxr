@@ -1269,7 +1269,11 @@ describe("what is deleted for good", () => {
   // Why this test matters: whoever reads that their voice is deleted does not
   // look for it any more. The page has to say what it knows, and no more.
   it.each([
-    [1, "The scene could not be deleted. Try again.", 1],
+    [
+      1,
+      "The scene could not be deleted. What was not saved before is gone. Try again.",
+      1,
+    ],
     [
       Infinity,
       "It is not certain that the scene is deleted. Open this page again to see whether it is still there.",
