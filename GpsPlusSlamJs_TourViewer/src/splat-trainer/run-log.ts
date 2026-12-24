@@ -1,18 +1,21 @@
 /**
- * The splat trainer's run log: plain lines with the time since the run
+ * The run log of the splat pages: plain lines with the time since the run
  * began, copied by hand after a trial on a device nobody can look into. A
  * tab that dies takes its memory along, so every change is also written to
- * the browser's storage, under one key that the next run overwrites; the
- * log of the last run is offered at the next visit, however it ended. A
- * diagnostic buffer, not app state: it lives beside the store.
+ * the browser's storage, where each open page has a log of its own that its
+ * next run overwrites; the logs there are offered at the next visit, however
+ * they ended. A diagnostic buffer, not app state: it lives beside the store.
  *
  * @see run-log.ts.md
  */
 
-/** The one storage key. */
+/** The trainer page's storage key. */
 export const RUN_LOG_KEY = "splat-trainer.run-log";
-/** The most lines a log keeps; past it the oldest go, but never a fact. */
+/** The most lines a log keeps; past it the oldest go, but never a fact
+ *  nor a line that is to be kept. */
 export const RUN_LOG_LINES = 200;
+/** The most logs stored: a tab for each stretch of a usual walk. */
+const LOGS_KEPT = 5;
 
 /** The parts of `localStorage` the log uses. Either may throw. */
 export interface LogStorage {
@@ -30,16 +33,21 @@ export interface LogLine {
 export interface RunLog {
   /** A line about the page or the device: every run's log opens with it. */
   fact(text: string): void;
-  /** Starts a run: the log is emptied but for the facts, and the stored
-   *  log of the run before is overwritten. */
+  /** Starts a run: the log is emptied but for the facts, and with it this
+   *  page's stored log. Those of other pages stay. */
   begin(): void;
-  line(text: string): LogLine;
+  /** `keep`: it stays when the log is cut, as a fact does, but is of this run
+   *  only. */
+  line(text: string, keep?: boolean): LogLine;
   /** Whether a run has begun since the page opened. */
   hasRun(): boolean;
   text(): string;
   /** The stored log of the last run, as it was when the page opened, or
    *  null. */
   readonly previous: string | null;
+  /** All stored logs, as they were then, the last one written first: of
+   *  earlier visits and of other tabs. */
+  readonly kept: readonly string[];
 }
 
 /** `m:ss` of a duration in ms. */
@@ -48,20 +56,48 @@ function clock(ms: number): string {
   return `${String(Math.floor(s / 60))}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The lines of a stored log; null for none or anything that is not one. */
-function storedLog(raw: string | null): string | null {
-  if (raw === null) return null;
-  let stored: unknown;
+interface StoredLog {
+  readonly id: string;
+  readonly lines: readonly string[];
+}
+
+const linesOf = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((l): l is string => typeof l === "string")
+    : [];
+
+/** One stored log; none for anything that is not one. */
+function storedLog(value: unknown): StoredLog[] {
+  if (typeof value !== "object" || value === null) return [];
+  const { id, lines } = value as { id?: unknown; lines?: unknown };
+  const kept = linesOf(lines);
+  return typeof id !== "string" || kept.length === 0
+    ? []
+    : [{ id, lines: kept }];
+}
+
+/** The stored logs, the last one written first. */
+function storedLogs(raw: string | null): StoredLog[] {
+  if (raw === null) return [];
   try {
-    stored = JSON.parse(raw);
+    const { logs } = JSON.parse(raw) as { logs?: unknown };
+    return Array.isArray(logs) ? logs.flatMap(storedLog) : [];
   } catch {
-    return null;
+    // Not JSON, or JSON's null.
+    return [];
   }
-  if (typeof stored !== "object" || stored === null) return null;
-  const { lines } = stored as { lines?: unknown };
-  if (!Array.isArray(lines)) return null;
-  const kept = lines.filter((l): l is string => typeof l === "string");
-  return kept.length === 0 ? null : kept.join("\n");
+}
+
+/** The one log of the format before each page had its own, `{ lines }`. Read
+ *  when a page opens only, so its next run ends it, as it did then. */
+function olderLog(raw: string | null): string[][] {
+  try {
+    const value = JSON.parse(raw ?? "null") as { lines?: unknown } | null;
+    const lines = linesOf(value?.lines);
+    return lines.length === 0 ? [] : [lines];
+  } catch {
+    return [];
+  }
 }
 
 interface StoredLine {
@@ -73,18 +109,26 @@ interface StoredLine {
 export function createRunLog(deps: {
   /** Null where the page has no storage. */
   readonly storage: LogStorage | null;
+  /** Where in it; each page that keeps a log has a key of its own. */
+  readonly key?: string;
   /** A clock in ms. */
   readonly now: () => number;
 }): RunLog {
+  const { key = RUN_LOG_KEY } = deps;
   const facts: string[] = [];
   let lines: StoredLine[] = [];
   let startedAt = deps.now();
   let begun = false;
   let storage = deps.storage;
 
-  let previous: string | null = null;
+  /** This page's log among the stored ones. */
+  const id = Math.random().toString(36).slice(2);
+  let kept: readonly string[] = [];
   try {
-    previous = storedLog(storage?.getItem(RUN_LOG_KEY) ?? null);
+    const raw = storage?.getItem(key) ?? null;
+    kept = [...storedLogs(raw).map((l) => l.lines), ...olderLog(raw)].map((l) =>
+      l.join("\n"),
+    );
   } catch {
     storage = null;
   }
@@ -112,10 +156,13 @@ export function createRunLog(deps: {
   const store = (): void => {
     if (!begun || storage === null) return;
     try {
-      storage.setItem(
-        RUN_LOG_KEY,
-        JSON.stringify({ lines: lines.map((l) => l.text) }),
+      // Read anew each time: another tab may have written meanwhile.
+      const others = storedLogs(storage.getItem(key)).filter(
+        (l) => l.id !== id,
       );
+      const own: StoredLog = { id, lines: lines.map((l) => l.text) };
+      const logs = [own, ...others].slice(0, LOGS_KEPT);
+      storage.setItem(key, JSON.stringify({ logs }));
     } catch {
       storage = null;
       pushNoCopy();
@@ -123,7 +170,8 @@ export function createRunLog(deps: {
   };
 
   return {
-    previous,
+    previous: kept[0] ?? null,
+    kept,
     fact(text) {
       facts.push(text);
       push(text, true);
@@ -137,8 +185,8 @@ export function createRunLog(deps: {
       if (storage === null) pushNoCopy();
       store();
     },
-    line(text) {
-      const line = push(text);
+    line(text, keep) {
+      const line = push(text, keep);
       store();
       return {
         set(next) {

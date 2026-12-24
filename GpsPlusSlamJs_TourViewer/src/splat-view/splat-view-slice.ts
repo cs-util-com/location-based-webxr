@@ -67,6 +67,11 @@ const splatViewSlice = createSlice({
       const stretch = stretchOf(s, payload);
       if (stretch?.status === "loading") stretch.status = "loaded";
     },
+    /** A loaded stretch was given back; it can be loaded again. */
+    stretchLetGo(s, { payload }: OfFile<{ number: number }>) {
+      const stretch = stretchOf(s, payload);
+      if (stretch?.status === "loaded") stretch.status = "waiting";
+    },
     stretchRefused(
       s,
       { payload }: OfFile<{ number: number; sentence: string }>,
