@@ -693,7 +693,7 @@ describe("a take that was cut off", () => {
     await enter();
     director.act("place");
     expect(state()).toBe("recovering");
-    expect(dock().text).toContain("was never decided");
+    expect(dock().text).toContain("waits for your decision");
   });
 
   it("is offered by the next page after a crash", async () => {
@@ -1265,6 +1265,41 @@ describe("what is deleted for good", () => {
     expect(start().text).toBe("Nothing is recorded yet.");
     expect((await bed.disk.list("")).folders).toHaveLength(1);
   });
+
+  // Why this test matters: whoever reads that their voice is deleted does not
+  // look for it any more. The page has to say what it knows, and no more.
+  it.each([
+    [1, "The scene could not be deleted. Try again.", 1],
+    [
+      Infinity,
+      "It is not certain that the scene is deleted. Open this page again to see whether it is still there.",
+      0,
+    ],
+  ])(
+    "is not told as done when the mark cannot be set nor looked for %s times",
+    async (times, said, takes) => {
+      await twoTakes();
+      const [sceneId] = (await bed.disk.list("")).folders;
+      const { files } = phone.page;
+      const { list } = files;
+      let left = times;
+      files.list = (folder) =>
+        folder === sceneId && left-- > 0
+          ? Promise.reject(new Error("bad sector"))
+          : list(folder);
+      phone.page.failOf = /(create|remove) .*scene-deleted/;
+      director.ask("scene");
+      await director.confirm();
+      expect(start().text).toContain(said);
+      expect(start().text).not.toContain("The scene is deleted");
+      expect(kept()).toHaveLength(takes);
+      phone.page.failOf = null;
+      files.list = list;
+      crash();
+      await openPage();
+      expect(kept()).toHaveLength(1);
+    },
+  );
 
   // Why this test matters: an answer without a question is a slip, and a
   // question from before AR is not about what was recorded since.

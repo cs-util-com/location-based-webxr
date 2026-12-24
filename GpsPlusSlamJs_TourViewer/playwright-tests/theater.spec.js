@@ -50,7 +50,7 @@ test("a take is still there after the page was gone in the middle of it, and is 
   await isIn("placing");
   await tap("Put the stage here", "recovering");
   await expect(words).toHaveText(
-    /^The King's take of 0:(0[2-9]|[1-5]\d) was never decided\.$/,
+    /^The King's take of 0:(0[2-9]|[1-5]\d) waits for your decision\.$/,
   );
   await tap("Watch it", "reviewing");
   // The voice is read and plays, though its file has no proper end.

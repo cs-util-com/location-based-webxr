@@ -81,6 +81,9 @@ const statusOf = (
   takeId: string | undefined,
 ): TakeStatus | null => page.takes[takeId ?? ""] ?? null;
 
+/** Statuses of a take of which nothing is seen or heard. */
+const NOT_THERE: readonly (TakeStatus | null)[] = ["missing", "voiceless"];
+
 /** Every take that still waits for a decision. */
 const undecided = ({ theater, page }: PageRootState): number =>
   page.waiting.length + (theater.document.draft === null ? 0 : 1);
@@ -89,20 +92,19 @@ const spanOf = (take: NewTake): string =>
   `${clock(take.startS)} to ${clock(endOf(take))}`;
 
 /** Offers the take that was dropped last, unless it holds no voice. While
- *  another one waits, one without a voice only stands in the row with others:
- *  asking again leads past it. */
+ *  another one waits, one of which nothing is seen or heard only stands in the
+ *  row with others: asking again leads past it. */
 function bringBack(s: PageRootState): Act[] {
   const { scene, draft } = s.theater.document;
-  const hasVoice = ({ takeId }: NewTake): boolean =>
-    statusOf(s, takeId) !== "voiceless";
   if (draft !== null) {
     const isThere = scene.takes.some(
-      (t) => t.status === "dropped" && hasVoice(t),
+      (t) =>
+        t.status === "dropped" && !NOT_THERE.includes(statusOf(s, t.takeId)),
     );
     return isThere ? [act("bring back", "Bring back an earlier take")] : [];
   }
   const last = lastDropped(scene);
-  if (last === undefined || !hasVoice(last)) return [];
+  if (last === undefined || statusOf(s, last.takeId) === "voiceless") return [];
   const name = nameOf(scene, last.actorId);
   return [act("bring back", `Bring back the ${name}'s take`)];
 }
@@ -131,9 +133,6 @@ function undoButtons({ theater }: PageRootState): Act[] {
     return [act(id, `${word} ${step.kind} ${name}`, { isDisabled })];
   });
 }
-
-/** Statuses of a take of which nothing is seen or heard. */
-const NOT_THERE: readonly (TakeStatus | null)[] = ["missing", "voiceless"];
 
 /** Whom the person has beside them from `headS` on: ", while the King plays". */
 function along(s: PageRootState, headS: number): string {
@@ -232,7 +231,7 @@ function recoveringView(s: PageRootState): View {
   return {
     text:
       reason === null
-        ? `The ${name}'s take of ${length} was never decided.`
+        ? `The ${name}'s take of ${length} waits for your decision.`
         : `${reason} The ${name}'s take is safe up to there: ${length}.`,
     acts: [
       main("watch", "Watch it"),
@@ -308,6 +307,7 @@ const VIEWS: Readonly<
         ...(session.actorId === null
           ? [act("move stage", "Move the stage")]
           : []),
+        ...undoButtons(s),
         ...fromBin(s),
       ],
     };
@@ -648,13 +648,13 @@ const DELETES: Readonly<
     label: "Empty the bin",
     parts: ["binned"],
     asks: (what) =>
-      `This deletes ${what}, with voice and movement. No file holds what you dropped, replaced or deleted.`,
+      `This deletes ${what}, with voice and movement. The file you can save here does not hold them.`,
   },
   lost: {
     label: "Delete what cannot be read",
     parts: ["unusable"],
     asks: (what, n) =>
-      `This deletes ${what}, with whatever voice and movement is in there. Opening the page again may bring ${n === 1 ? "it" : "them"} back.`,
+      `This deletes ${what}, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read ${n === 1 ? "it" : "them"} then.`,
   },
   scene: {
     label: "Delete the scene",

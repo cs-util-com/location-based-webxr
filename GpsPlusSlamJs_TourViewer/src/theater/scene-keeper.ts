@@ -83,6 +83,10 @@ const NOT_WRITTEN = `Something could not be written. ${HELD} and write it again.
 const LEFT =
   "Some of the files are still on this phone. They are deleted when this page opens the next time.";
 
+const STILL_THERE = "The scene could not be deleted. Try again.";
+const NOT_KNOWN =
+  "It is not certain that the scene is deleted. Open this page again to see whether it is still there.";
+
 const words = (e: unknown, otherwise: string): string =>
   e instanceof Said ? e.message : diskWords(e, otherwise);
 
@@ -106,6 +110,7 @@ export function createSceneKeeper({
     if (held === null) throw new Error("no scene is open");
     return held;
   }
+  const isOpen = (sceneId: string): boolean => held?.sceneId === sceneId;
   // A write that fails is told by the store.
   function saveScene(): void {
     void held?.saveScene(document().scene).catch(() => undefined);
@@ -207,11 +212,17 @@ export function createSceneKeeper({
       );
     },
     async scene() {
-      const isAllGone = await scene().remove();
-      log.add("scene deleted", { isAllGone });
+      const { sceneId } = scene();
+      const result = await scene().remove();
+      const isAllGone = result === "gone";
+      if (result !== "unsure") log.add("scene deleted", { isAllGone });
       held = null;
       dispatch(theaterDocumentActions.sceneDeleted());
       await open();
+      if (result === "unsure") {
+        const isBack = isOpen(sceneId);
+        throw new Said(isBack ? STILL_THERE : NOT_KNOWN);
+      }
       const done = "The scene is deleted.";
       return isAllGone ? done : `${done} ${LEFT}`;
     },

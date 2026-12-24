@@ -197,11 +197,14 @@ describe("the scene, whatever is done to it", () => {
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
         const end = through(edits).at(-1)!;
-        const reached = new Set(
-          [...end.past, ...end.future].flatMap((step) =>
-            step.changes.map((change) => change.takeId),
-          ),
-        );
+        const reached = new Set<string>();
+        for (const next of [act.undone(), act.redone()]) {
+          for (let s = end, before; s !== before;) {
+            for (const { takeId } of keptTakes(s.scene)) reached.add(takeId);
+            before = s;
+            s = reduce(s, next);
+          }
+        }
         let s = reduce(end, act.binOffered());
         for (let i = 0; i <= end.scene.takes.length; i++) {
           s = reduce(s, act.takeBroughtBack());

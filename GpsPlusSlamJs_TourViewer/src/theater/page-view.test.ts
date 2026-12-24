@@ -139,7 +139,7 @@ describe("the dock", () => {
       ...IN_AR,
     ]);
     expect(dockView(found, 0).text).toBe(
-      "The King's take of 1:05 was never decided.",
+      "The King's take of 1:05 waits for your decision.",
     );
     expect(labels(found)).toEqual(["Watch it", "Discard"]);
   });
@@ -352,11 +352,36 @@ describe("the dock", () => {
       [now],
     );
     expect(labels(deleted)).toEqual(["Undo delete King"]);
+    // Also where the strip is open and nothing is kept.
+    const strip: FlowEvent[] = [
+      { type: "choose", actorId: "king", headS: 0 },
+      { type: "open" },
+    ];
+    const bare = reloaded([old], [], ...strip);
+    expect(dockView(bare, 0).text).toContain("No takes.");
+    expect(labels(bare)).toEqual([BIN]);
     const purging = dockView(reloaded([old], [now], purgeBegun()), 0);
     expect(purging.acts.at(-1)).toMatchObject({ label: BIN, isDisabled: true });
   });
 
-  it("leads through the bin, past a take without a sound", () => {
+  it("keeps the undo of the only take over a pause outside of AR", () => {
+    // Why this test matters: the question who plays first reads as if nothing
+    // had ever been recorded.
+    const s = pageOf(
+      [
+        ...IN_AR,
+        { type: "select", takeId: "now" },
+        { type: "delete" },
+        { type: "ar ended", lengthS: 0 },
+        ...IN_AR,
+      ],
+      [takeOf("now")],
+    );
+    expect(dockView(s, 0).text).toContain("Who do you play first?");
+    expect(labels(s)).toEqual(["Move the stage", "Undo delete King"]);
+  });
+
+  it("leads through the bin, past a take without a sound or without files", () => {
     // Why this test matters: one take that cannot be kept must not stand
     // before all the others.
     const bin = [takeOf("a"), takeOf("b")];
@@ -373,6 +398,11 @@ describe("the dock", () => {
     expect(next.theater.document.draft?.takeId).toBe("a");
     // Only the one without a sound is left.
     expect(labels(next)).toEqual(["Keep", "Retake"]);
+    // Names without files, as a crash while the bin is emptied leaves them.
+    const gone = ["a", "b"].map((takeId) =>
+      pageActions.takeRead({ takeId, status: "missing" }),
+    );
+    expect(labels(reloaded(bin, now, open, ...gone))).toEqual(["Retake"]);
   });
 
   it("shows a kept take whose files are gone, and how to replace it", () => {
@@ -588,12 +618,12 @@ describe("the page before AR", () => {
   it.each([
     [
       "bin",
-      "This deletes 2 takes that you dropped, replaced or deleted, with voice and movement. No file holds what you dropped, replaced or deleted. This cannot be undone.",
+      "This deletes 2 takes that you dropped, replaced or deleted, with voice and movement. The file you can save here does not hold them. This cannot be undone.",
       false,
     ],
     [
       "lost",
-      "This deletes 2 recordings that cannot be read here, with whatever voice and movement is in there. Opening the page again may bring them back. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
+      "This deletes 2 recordings that cannot be read here, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read them then. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
       true,
     ],
     [
@@ -632,7 +662,7 @@ describe("the page before AR", () => {
       unusable: ["lost-1"],
     });
     expect(textOf(pageOf([lost, pageActions.asked("lost")]))).toBe(
-      "This deletes 1 recording that cannot be read here, with whatever voice and movement is in there. Opening the page again may bring it back. This cannot be undone.",
+      "This deletes 1 recording that cannot be read here, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read it then. This cannot be undone.",
     );
   });
 

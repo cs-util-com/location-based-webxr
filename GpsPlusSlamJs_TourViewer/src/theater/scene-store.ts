@@ -44,11 +44,16 @@ export interface HeldScene extends OpenScene {
    *  of it is not on the disk. */
   close(): Promise<void>;
   /** Deletes the scene with everything in it. Rejects when it could not
-   *  begin: the scene is as it was then. Once begun it is not opened any
-   *  more; `false`: some of its files are still on the disk, and go when a
-   *  scene is opened the next time. */
-  remove(): Promise<boolean>;
+   *  begin: the scene is as it was then. After anything else this one takes
+   *  nothing more. */
+  remove(): Promise<Removal>;
 }
+
+/** What became of a scene that was to be deleted. `left`: it is not opened
+ *  any more; some of its files are still on the disk, and go when a scene is
+ *  opened the next time. `unsure`: the disk did not say whether it counts as
+ *  deleted. None of its files are gone, and it may be opened again. */
+export type Removal = "gone" | "left" | "unsure";
 
 export interface TheaterStore {
   /** The scene that was made last, or a new one where there is none. `busy`:
@@ -172,12 +177,14 @@ export function createTheaterStore({
   const markOf = (sceneId: string): string => `${sceneId}/${DELETED_FILE}`;
 
   /** From here on the scene counts as deleted. Rejects when it surely does
-   *  not: a mark nobody can look at or take away may be there, and what is
-   *  recorded in a marked scene would be deleted with it. */
-  async function markDeleted(sceneId: string): Promise<void> {
+   *  not. `false` when that is not known: a mark nobody can look at or take
+   *  away may be there, and what is recorded in a marked scene would be
+   *  deleted with it. */
+  async function markDeleted(sceneId: string): Promise<boolean> {
     const mark = markOf(sceneId);
     try {
       await files.write(mark, "");
+      return true;
     } catch (e) {
       // A file that was made and not written says as much.
       const isMarked = await isDeleted(sceneId).catch(() => null);
@@ -189,47 +196,57 @@ export function createTheaterStore({
             )
           : !isMarked;
       if (isGone) throw e;
+      return isMarked === true;
     }
   }
 
   /** Deletes what a marked scene still has, as far as the disk lets it, the
-   *  mark last. Whether all of it is gone. */
-  async function clear(sceneId: string): Promise<boolean> {
-    let isAllGone = true;
+   *  mark last. One without a mark gets it before anything goes, or the next
+   *  page would open what is left. */
+  async function clear(sceneId: string): Promise<Removal> {
+    let result = "unsure" as Removal;
     const attempt = async (step: () => Promise<void>): Promise<void> => {
       try {
         await step();
       } catch (e) {
-        isAllGone = false;
+        if (result === "gone") result = "left";
         log.add("error", errorFields("delete the scene", e));
       }
     };
     await attempt(async () => {
       const { folders, files: names } = await files.list(sceneId);
-      // Without it the next page would open what is left.
       if (!names.includes(DELETED_FILE)) await files.write(markOf(sceneId), "");
+      result = "gone";
       for (const name of [...folders, ...names]) {
         if (name === DELETED_FILE) continue;
         await attempt(() => files.remove(`${sceneId}/${name}`));
       }
     });
-    if (isAllGone) await attempt(() => files.remove(sceneId));
-    return isAllGone;
+    if (result === "gone") await attempt(() => files.remove(sceneId));
+    return result;
   }
 
-  /** The same for one that nobody has open. */
-  async function finish(sceneId: string): Promise<void> {
+  /** The same for one that was seen with a mark and that nobody has open.
+   *  `false` when it has none any more: another tab was here meanwhile. */
+  async function finish(sceneId: string): Promise<boolean> {
     const lock = await hold(sceneId);
-    if (lock.granted) await clear(sceneId);
-    lock.release();
-    await lock.released;
+    try {
+      if (!lock.granted) return true;
+      // A mark that cannot be looked for waits for another time.
+      const isMarked = await isDeleted(sceneId).catch(() => null);
+      if (isMarked === true) await clear(sceneId);
+      return isMarked !== false;
+    } finally {
+      lock.release();
+      await lock.released;
+    }
   }
 
   /** `opening` with the scene held against other tabs. */
-  async function held(
+  async function held<Other extends string = never>(
     sceneId: string,
-    opening: () => Promise<OpenScene>,
-  ): Promise<HeldScene | "busy"> {
+    opening: () => Promise<OpenScene | Other>,
+  ): Promise<HeldScene | Other | "busy"> {
     const lock = await hold(sceneId);
     if (lock.unanswered) {
       throw new Error(
@@ -243,6 +260,10 @@ export function createTheaterStore({
     };
     try {
       const opened = await opening();
+      if (typeof opened === "string") {
+        await letGo();
+        return opened;
+      }
       return {
         ...opened,
         async close() {
@@ -250,11 +271,11 @@ export function createTheaterStore({
           await letGo();
         },
         async remove() {
-          await markDeleted(sceneId);
+          const isMarked = await markDeleted(sceneId);
           await opened.over();
-          const isAllGone = await clear(sceneId);
+          const result = await clear(sceneId);
           await letGo();
-          return isAllGone;
+          return isMarked && result === "unsure" ? "left" : result;
         },
       };
     } catch (e) {
@@ -282,21 +303,36 @@ export function createTheaterStore({
     return held(sceneId, () => make(sceneId));
   }
 
+  /** The scene, or `"passed"` when another tab deleted it while this one was
+   *  on its way to it. */
+  const readIfThere = async (
+    sceneId: string,
+  ): Promise<OpenScene | "passed"> => {
+    const isThere =
+      (await sceneIds()).includes(sceneId) && !(await isDeleted(sceneId));
+    return isThere ? read(sceneId) : "passed";
+  };
+
+  async function openLast(): Promise<HeldScene | "busy"> {
+    let last: string | undefined;
+    for (const sceneId of (await sceneIds()).reverse()) {
+      // One that cannot be looked at is not passed over for an older one.
+      // Behind the last it only waits for another time.
+      const isGone = isDeleted(sceneId);
+      const isMarked = await (last === undefined
+        ? isGone
+        : isGone.catch(() => false));
+      if (!isMarked) last ??= sceneId;
+      else if (!(await finish(sceneId))) return openLast();
+    }
+    if (last === undefined) return openNew();
+    const found = last;
+    const opened = await held(found, () => readIfThere(found));
+    return opened === "passed" ? openLast() : opened;
+  }
+
   return {
-    async openLast() {
-      let last: string | undefined;
-      for (const sceneId of (await sceneIds()).reverse()) {
-        // One that cannot be looked at is not passed over for an older one.
-        // Behind the last it only waits for another time.
-        const isGone = isDeleted(sceneId);
-        const isMarked = await (last === undefined
-          ? isGone
-          : isGone.catch(() => false));
-        if (isMarked) await finish(sceneId);
-        else last ??= sceneId;
-      }
-      return last === undefined ? openNew() : held(last, () => read(last));
-    },
+    openLast,
     openNew,
   };
 }
