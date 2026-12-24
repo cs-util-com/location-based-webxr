@@ -476,14 +476,18 @@ describe("a Restore that broke off", () => {
   // Why: a Restore that came through is written to the draft in one go at
   // its end. The page can be reloaded before anything is saved, and then the
   // draft is again the only copy: nothing of the work may be missing in it.
+  // The old key's files prove nothing, since they hold the earlier visit's
+  // writes: a new key gets only what the draft was given in this one.
   it("a complete Restore, then a reload without a save: the whole work is offered again", async () => {
     const p = await asked(session, stores);
     const offered = await wholeOffer(p.offer);
     p.answers.restore();
     expect(p.said).toEqual(["Restored"]);
     await p.draft.idle();
+    p.draft.writes().moved(K2);
+    await p.draft.idle();
     p.draft.close();
-    expect(await reopened(stores)).toEqual(offered);
+    expect(await reopened(stores, K2)).toEqual(offered);
   });
 
   // Why: a save can still be built while "Delete it" runs. When the
