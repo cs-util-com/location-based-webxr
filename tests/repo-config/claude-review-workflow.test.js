@@ -22,9 +22,9 @@
 //      other file is still reviewed. The ignore list must stay limited to the
 //      prototype galleries: widening it (to docs, Markdown or source) would
 //      silently remove the only automated reader of those changes.
-//   7. The checkout holds the whole history and the bot may run read-only
-//      `git diff` and `git log`, so a diff too large for `gh pr diff` is
-//      still read.
+//   7. The checkout holds the whole history, so a diff too large for
+//      `gh pr diff` is still read with git against the merge base, and the
+//      allow list stays exactly as listed, with no git rule.
 //
 // Coverage limits: GitHub's event filtering, expression evaluation and path
 // filters cannot run locally; this test pins the configuration that feeds
@@ -137,21 +137,33 @@ describe('claude-code-review.yml cost controls', () => {
 
   it('can read a diff that is too large for the pull request API', () => {
     // Why this test matters: GitHub refuses `gh pr diff` once a diff passes
-    // 20 000 lines (HTTP 406), and a shallow checkout has no base to diff
-    // against, so a large PR ended in a "successful" run that read nothing.
-    // The whole history and read-only `git diff` and `git log` let the bot
-    // compare the checked-out merge commit with its first parent instead.
+    // 20 000 lines (HTTP 406). The action checks out the PR head itself, and
+    // only on a checkout with the whole history can the bot diff that head
+    // against the merge base (`git diff origin/<base>...HEAD`); a shallow one
+    // ended in a "successful" run that read nothing.
     const checkout = steps().find(
       (s) => typeof s?.uses === 'string' && s.uses.startsWith('actions/checkout@'),
     );
     expect(checkout?.with?.['fetch-depth']).toBe(0);
+  });
+
+  it('allows exactly the listed tools and nothing broader', () => {
+    // Why this test matters: the list is the bot's whole allow list (item 5),
+    // and a broad rule such as `Bash(git:*)`, `Bash(*)` or a second flag would
+    // let text from a public PR or comment steer it into writing files: even
+    // `git log` and `git diff` write any path given to `--output`. Read-only
+    // git commands need no rule, so none is listed.
     const args = String(reviewStep().with?.claude_args ?? '');
-    const allowed = args.match(/--allowedTools\s+"([^"]*)"/)?.[1].split(',') ?? [];
-    expect(allowed).toEqual(expect.arrayContaining(['Bash(git diff:*)', 'Bash(git log:*)']));
-    // Reading history is all the bot may do with git: nothing that writes,
-    // fetches or pushes is on the list.
-    const gitRules = allowed.filter((rule) => rule.startsWith('Bash(git '));
-    expect(gitRules.sort()).toEqual(['Bash(git diff:*)', 'Bash(git log:*)']);
+    const lists = [...args.matchAll(/--allowedTools\s+"([^"]*)"/g)].map((m) => m[1]);
+    expect(lists).toHaveLength(1);
+    expect(lists[0].split(',').sort()).toEqual([
+      'Bash(gh pr comment:*)',
+      'Bash(gh pr diff:*)',
+      'Bash(gh pr view:*)',
+      'mcp__github_inline_comment__create_inline_comment',
+    ]);
+    // Either spelling of the flag counts, so no second list can hide.
+    expect(args.match(/--allowed-?tools/gi)).toHaveLength(1);
   });
 
   it('skips PRs that change only prototype gallery files, and nothing else', () => {
