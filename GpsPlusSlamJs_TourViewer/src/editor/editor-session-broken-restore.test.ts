@@ -253,7 +253,7 @@ async function asked(session: Session, stores: MemoryDraftStores) {
     discard: () => draft.discard(),
     discardFailed: "Not deleted",
     restoreFailed: "Not restored",
-    reload: () => undefined,
+    reload: () => Promise.resolve(),
     changed: () => undefined,
   });
   return {

@@ -48,11 +48,25 @@ export function wireDraftDialog(dom: DraftDialogDom): DraftDialog {
   dom.restore.addEventListener("click", () => answer?.().restore());
   dom.look.addEventListener("click", () => answer?.().justLook());
   dom.remove.addEventListener("click", () => void answer?.().deleteIt());
-  dom.reload.addEventListener("click", () => {
+  dom.reload.addEventListener("click", () => void reload());
+
+  function offerReload(): void {
+    dom.reload.disabled = false;
+    dom.reload.textContent = RELOAD_LABEL;
+    dom.reload.focus();
+  }
+
+  /** Offered again at its end: the browser may have asked before the page
+   *  went, and the creator stayed. */
+  async function reload(): Promise<void> {
     dom.reload.disabled = true;
     dom.reload.textContent = RELOADING;
-    answer?.().reload();
-  });
+    try {
+      await answer?.().reload();
+    } finally {
+      offerReload();
+    }
+  }
 
   function hide(): void {
     if (dom.backdrop.hidden) return;
@@ -96,9 +110,7 @@ export function wireDraftDialog(dom: DraftDialogDom): DraftDialog {
         release = holdOutside(dom.backdrop);
         dom.restore.focus();
       } else if (view.reloadOnly && !reloadShown) {
-        dom.reload.disabled = false;
-        dom.reload.textContent = RELOAD_LABEL;
-        dom.reload.focus();
+        offerReload();
       } else if (view.deleting) {
         // Its button is off now: the focus stays in the dialog.
         dom.box.focus();

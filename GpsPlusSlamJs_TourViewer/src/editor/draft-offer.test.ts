@@ -77,6 +77,7 @@ function setup(
     restoreFailed: "Could not restore it.",
     reload: () => {
       reloads.count += 1;
+      return Promise.resolve();
     },
     changed: (count) => changes.push(count),
   });
@@ -192,7 +193,7 @@ describe("the desktop draft question", () => {
       discard: () => Promise.resolve(true),
       discardFailed: "",
       restoreFailed: "",
-      reload: () => undefined,
+      reload: () => Promise.resolve(),
       changed: () => undefined,
     });
     offer.restore();
@@ -249,7 +250,7 @@ describe("the desktop draft question", () => {
       setup(discarded, undefined, () => {
         throw new Error("no room");
       });
-    offer.reload();
+    await offer.reload();
     expect(reloads.count).toBe(0);
     const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
     offer.restore();
@@ -271,7 +272,7 @@ describe("the desktop draft question", () => {
     expect(views.at(-1)).toEqual(broken);
     expect(selectTourDraft(store.getState()).status).toBe("broken");
     expect([said, changes]).toEqual([[], []]);
-    offer.reload();
+    await offer.reload();
     expect(reloads.count).toBe(1);
   });
 
@@ -279,7 +280,7 @@ describe("the desktop draft question", () => {
   // at every change. It then also stops the news that Restore broke off
   // from reaching the dialog, which stood there with three dead answers and
   // no reload.
-  it("offers the reload also when a listener of the store keeps throwing", () => {
+  it("offers the reload also when a listener of the store keeps throwing", async () => {
     let throwing = false;
     const { offer, views, reloads } = setup(undefined, (s) => {
       s.subscribe(() => {
@@ -295,7 +296,7 @@ describe("the desktop draft question", () => {
       SHOWN,
       { ...SHOWN, failed: "Could not restore it.", reloadOnly: true },
     ]);
-    offer.reload();
+    await offer.reload();
     expect(reloads.count).toBe(1);
   });
 

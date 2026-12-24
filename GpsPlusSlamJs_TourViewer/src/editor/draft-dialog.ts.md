@@ -31,7 +31,9 @@ passes the answers on; what they do is `draft-offer.ts`'s.
 - After a Restore that broke off (`reloadOnly`) the question, the answers and
   the text explaining them are hidden, the reason stands in the dialog and the one
   button is "Reload the page", with the focus. Pressed it is off and reads
-  "Reloading...", since the page may first wait for a save that runs. The
+  "Reloading...", since the page may first wait for a save that runs. It is
+  offered again when `reload()` ends: a save that still runs lets the browser
+  ask, and the creator may stay. The
   box's `aria-describedby` names the reason instead: a hidden description
   is read out all the same.
 - A native `<dialog>` lies over it. The characters panel therefore asks
@@ -51,4 +53,5 @@ dialog.render(
 
 `draft-dialog.test.ts` (jsdom): each button's answer, the focus on opening,
 while deleting, after a failure and on closing, the rest of the page inert,
-Escape, and each part of the dialog after a Restore that broke off.
+Escape, and each part of the dialog after a Restore that broke off, the
+reload offered again included.

@@ -539,8 +539,11 @@ browser, offered back by the next open (`editor-draft.ts`).
   reload waits for a save that runs, for the draft's move to the file it
   wrote, and then for the draft's lock to be let go (`draft.close()`, `draft.letGo()`), 10
   seconds at most in all: a page loaded while the lock is held would offer
-  nothing. While a save still runs the draft is not closed, since that save
-  moves it. The dialog's words do not promise an unchanged
+  nothing. While a save still runs at the limit the draft is not closed, since
+  that save moves it, and the browser asks before the page goes: a creator who
+  stays can press the reload again (`broken-restore-reload.ts`). Not covered:
+  the draft's move to the file that save wrote may outlast the save, and then
+  nothing asks. The dialog's words do not promise an unchanged
   file: such a save may still write it, with the tour as it was before the
   Restore. Test: `playwright-tests/editor-files.spec.js`, "a Restore that
   breaks off leaves only a reload ...".

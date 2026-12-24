@@ -476,7 +476,7 @@ describe("swapAsset with a draft, and a restore of a swap", () => {
       discard: () => Promise.resolve(true),
       discardFailed: "",
       restoreFailed: "",
-      reload: () => undefined,
+      reload: () => Promise.resolve(),
       changed: () => undefined,
     });
     offer.restore();

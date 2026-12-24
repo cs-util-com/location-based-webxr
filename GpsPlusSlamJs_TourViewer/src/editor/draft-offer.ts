@@ -34,8 +34,9 @@ export interface DraftOfferAnswers {
   /** The tour can be seen, copied and shared as it is, not changed. */
   justLook(): void;
   deleteIt(): Promise<void>;
-  /** The page loaded again; only after a Restore that broke off. */
-  reload(): void;
+  /** The page loaded again; only after a Restore that broke off. Ends once
+   *  the page was asked to go: the creator may still stay. */
+  reload(): Promise<void>;
 }
 
 /** The answers of an offer the store refused: each does nothing. */
@@ -43,7 +44,7 @@ const NO_ANSWERS: DraftOfferAnswers = {
   restore: () => undefined,
   justLook: () => undefined,
   deleteIt: () => Promise.resolve(),
-  reload: () => undefined,
+  reload: () => Promise.resolve(),
 };
 
 export function createDraftOffer(deps: {
@@ -74,7 +75,7 @@ export function createDraftOffer(deps: {
   discardFailed: string;
   /** Said when `restore` threw. */
   restoreFailed: string;
-  reload(): void;
+  reload(): Promise<void>;
   /** A Restore put `count` changes back. */
   changed(count: number): void;
 }): DraftOfferAnswers {
@@ -196,9 +197,9 @@ export function createDraftOffer(deps: {
       }
       store.dispatch(tourDraftActions.deleteEnded({ generation, landed: ok }));
     },
-    reload() {
+    async reload() {
       const { generation: asked, status } = draft();
-      if (asked === generation && status === "broken") deps.reload();
+      if (asked === generation && status === "broken") await deps.reload();
     },
   };
 }

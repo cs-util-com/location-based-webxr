@@ -38,6 +38,8 @@ const VIEW: DraftOfferView = {
 
 let dialog: DraftDialog;
 let given: string[];
+/** Ends the reload that was pressed: the page was asked to go. */
+let reloadAsked: () => void;
 const show = (view: DraftOfferView | null) => {
   dialog.render(view, () => ({
     restore: () => void given.push("restore"),
@@ -46,7 +48,12 @@ const show = (view: DraftOfferView | null) => {
       given.push("delete");
       return Promise.resolve();
     },
-    reload: () => void given.push("reload"),
+    reload: () => {
+      given.push("reload");
+      return new Promise<void>((resolve) => {
+        reloadAsked = resolve;
+      });
+    },
   }));
 };
 
@@ -191,6 +198,24 @@ describe("the draft dialog", () => {
       expect(given).toEqual(["reload"]);
       expect(byId("draft-reload").disabled).toBe(true);
       expect(byId("draft-reload").textContent).toBe("Reloading...");
+    });
+
+    // Why (async UI): with a save still running the browser asks before the
+    // page goes, and the creator may stay. A button that reads
+    // "Reloading..." for good would leave no way on at all.
+    it("the reload is offered again when the page stayed, and runs again", async () => {
+      show(VIEW);
+      show(BROKEN);
+      byId("draft-reload").click();
+      reloadAsked();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(byId("draft-reload").disabled).toBe(false);
+      expect(byId("draft-reload").textContent).toBe("Reload the page");
+      expect(document.activeElement?.id).toBe("draft-reload");
+      byId("draft-reload").click();
+      expect(given).toEqual(["reload", "reload"]);
+      expect(byId("draft-reload").disabled).toBe(true);
     });
   });
 });

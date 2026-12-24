@@ -49,6 +49,7 @@ import {
   type EditorViewState,
 } from "./editor-view.js";
 import { wireDraftDialog } from "./draft-dialog.js";
+import { createBrokenRestoreReload } from "./broken-restore-reload.js";
 import { createDraftOffer } from "./draft-offer.js";
 import {
   HELD_CLIPBOARD,
@@ -3037,8 +3038,8 @@ function unsavedWork(): boolean {
   return toSave(openWork());
 }
 
-/** Set once the page asked before leaving itself (`reloadPage`): the
- *  browser's prompt would ask a second time. */
+/** The page leaves by itself and the browser is not to ask: it asked already
+ *  (`reloadPage`), or nothing is lost (`reloadAfterBrokenRestore`). */
 let leavingOnPurpose = false;
 
 /** The page loaded again, for code that did not load (the 3D view's, the
@@ -3058,27 +3059,18 @@ function reloadPage(): void {
   window.location.reload();
 }
 
-/** The reload after a Restore that broke off: unasked, since nothing here
- *  is to be kept. What still runs may end first, then the draft's lock is let
- *  go: a page loaded while it is still held would say that another tab has
- *  the tour open, and offer nothing. The close comes after the saves, never
- *  beside one: a save that lands moves the draft to the file it wrote, which
- *  a closed draft no longer does. */
-async function reloadAfterBrokenRestore(): Promise<void> {
-  await Promise.race([
-    savesSettled()
-      .then(() => draft.idle())
-      .then(() => {
-        if (saving()) return undefined;
-        draft.close();
-        return draft.letGo();
-      })
-      .catch(() => undefined),
-    new Promise((resolve) => setTimeout(resolve, RELOAD_WAIT_MS)),
-  ]);
-  leavingOnPurpose = true;
-  window.location.reload();
-}
+/** The reload after a Restore that broke off. Nothing of the tour here is to
+ *  be kept, so the browser asks only while a save still runs. */
+const reloadAfterBrokenRestore = createBrokenRestoreReload({
+  saving,
+  savesSettled,
+  draft,
+  leave: (unasked) => {
+    leavingOnPurpose = unasked;
+    window.location.reload();
+  },
+  waitMs: RELOAD_WAIT_MS,
+});
 
 window.addEventListener("beforeunload", (event) => {
   if (!leavingOnPurpose && leavingLoses(openWork())) event.preventDefault();
@@ -3972,7 +3964,7 @@ function offerDraft(
     discard: () => draft.discard(),
     discardFailed: DISCARD_FAILED,
     restoreFailed: RESTORE_FAILED,
-    reload: () => void reloadAfterBrokenRestore(),
+    reload: reloadAfterBrokenRestore,
     changed: (count) => {
       if (count > 0) endUndo();
       refresh();

@@ -35,7 +35,8 @@ change can stand between the file's tour and the draft's.
   - `deps.discard()` - "Delete it"'s removal; resolves whether it landed.
   - `deps.discardFailed` - the view's `failed` when it did not.
   - `deps.restoreFailed` - the view's `failed` when `restore` threw.
-  - `deps.reload()` - loads the page again.
+  - `deps.reload()` - loads the page again; ends once the page was asked to
+    go (`broken-restore-reload.ts`).
   - `deps.changed(count)` - a Restore put work back (the undo step and the
     unsaved mark).
 - `DraftOfferAnswers`:
@@ -50,7 +51,9 @@ change can stand between the file's tour and the draft's.
     off), awaits the removal and dispatches `deleteEnded`. Landed: the gate
     opens and the question goes. Not landed: the question stays with its
     answers on again and says why, and nothing may be edited.
-  - `reload()` - after a Restore that broke off (`broken`), else nothing.
+  - `reload(): Promise<void>` - after a Restore that broke off (`broken`),
+    else nothing. When it ends the page may still be there: with a save
+    running the browser asks, and the creator may stay.
 
 ## Invariants & assumptions
 
@@ -99,7 +102,7 @@ const answers = createDraftOffer({
   discard: () => draft.discard(),
   discardFailed: "The earlier changes could not be deleted.",
   restoreFailed: "The earlier changes could not be restored.",
-  reload: () => window.location.reload(),
+  reload: reloadAfterBrokenRestore,
   changed: (count) => markChanged(count),
 });
 ```
