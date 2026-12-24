@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater voices: one voice, many characters</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-view="start">
+    <header class="stage">
+      <canvas id="figure" aria-hidden="true"></canvas>
+      <p id="stand-in" hidden></p>
+      <p id="busy" role="status"></p>
+      <div id="round" aria-hidden="true"><i></i></div>
+    </header>
+
+    <main>
+      <section id="start">
+        <h1>One voice, many characters</h1>
+        <p>Say a sentence as your character would. Then turn it into the squirrel, the king or the jester.</p>
+      </section>
+
+      <section id="recording" hidden>
+        <p class="clock"><time id="clock">0</time> <span>of 20 s</span></p>
+        <div id="level" aria-hidden="true"><i></i></div>
+        <p id="cue">Speak now. The microphone is on.</p>
+      </section>
+
+      <p id="note" role="alert" hidden><span></span> <button type="button" hidden></button></p>
+
+      <section id="tune" hidden>
+        <div id="who" role="group" aria-label="Character"></div>
+        <div id="ready" role="group" aria-label="Ready voices"></div>
+        <div class="sliders">
+          <label for="pitch"><b>Pitch</b> <output id="pitch-word" for="pitch"></output></label>
+          <input id="pitch" type="range" aria-describedby="pitch-word" />
+          <span class="ends" aria-hidden="true"><i>deep</i><i>high</i></span>
+          <button id="follows" type="button" aria-pressed="true"></button>
+          <label for="size"><b>Size</b> <output id="size-word" for="size"></output></label>
+          <input id="size" type="range" aria-describedby="size-word" />
+          <span class="ends" aria-hidden="true"><i>small animal</i><i>giant</i></span>
+          <label for="rough"><b>Rough</b> <output id="rough-word" for="rough"></output></label>
+          <input id="rough" type="range" aria-describedby="rough-word" />
+          <span class="ends" aria-hidden="true"><i>smooth</i><i>growling</i></span>
+        </div>
+        <p id="trembles" hidden>This voice also trembles a little.</p>
+        <p class="again">
+          <button id="again" type="button">Record another sentence</button>
+          <button id="back" type="button" hidden>Back to the last one</button>
+        </p>
+
+        <details id="compare">
+          <summary>Compare methods <small>a listening test</small></summary>
+          <p>The same sentence, changed in three ways. Switch while it plays and tell which one sounds best.</p>
+          <div id="test-voice" role="group" aria-label="Test voice"></div>
+          <div id="methods" role="group" aria-label="Method"></div>
+          <button id="best" type="button" aria-pressed="false"></button>
+          <details id="which">
+            <summary>Which is which</summary>
+            <ol id="names"></ol>
+          </details>
+          <p id="times"></p>
+          <button id="copy" type="button">Copy result</button>
+          <textarea id="result" readonly hidden aria-label="Result to copy"></textarea>
+        </details>
+      </section>
+    </main>
+
+    <footer class="dock">
+      <button id="play" type="button" hidden></button>
+      <button id="main" type="button">Record a sentence</button>
+      <label id="file" class="file">Use a file<input type="file" accept="audio/*" /></label>
+      <p id="promise">Your recording stays in this page's memory. It is never saved and never leaves the phone.</p>
+    </footer>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
