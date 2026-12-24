@@ -85,7 +85,7 @@ export function interpolatePose(
   t: number,
   { hold = false }: { readonly hold?: boolean } = {},
 ): Pose | null {
-  const next = times.findIndex((x) => x >= t);
+  const next = firstFrom(times, t);
   const b = poses[next];
   if (b && times[next] === t) return b;
   const a = poses[next - 1];
@@ -93,14 +93,25 @@ export function interpolatePose(
   const to = times[next]!;
   if (a && b && to - from <= PAUSE_S)
     return mixPoses(a, b, (t - from) / (to - from));
-  return hold ? heldPose(poses, next < 0 ? poses.length : next) : null;
+  return hold ? heldPose(poses, next) : null;
+}
+
+/** The place in `times` of the first one from `t` on; their number when all
+ *  are earlier. Asked many times a frame, of ten thousand and more. */
+function firstFrom(times: readonly number[], t: number): number {
+  let [from, to] = [0, times.length];
+  while (from < to) {
+    const middle = Math.floor((from + to) / 2);
+    if (times[middle]! >= t) to = middle;
+    else from = middle + 1;
+  }
+  return from;
 }
 
 /** The last known pose before the one at `end`, or else the first known. */
 function heldPose(poses: PoseTrack["poses"], end: number): Pose | null {
-  const known = (some: PoseTrack["poses"]): Pose[] =>
-    some.filter((pose) => pose !== null);
-  return known(poses.slice(0, end)).at(-1) ?? known(poses)[0] ?? null;
+  for (let i = end - 1; i >= 0; i--) if (poses[i]) return poses[i]!;
+  return poses.find((pose) => pose !== null) ?? null;
 }
 
 /** From `a` (0) to `b` (1): on a straight line, turning the short way. */

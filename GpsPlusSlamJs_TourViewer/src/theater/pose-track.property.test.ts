@@ -143,3 +143,53 @@ describe("a track in files", () => {
     );
   });
 });
+
+describe("a moment of a long track", () => {
+  /** Frame by frame, as one would look it up by hand. */
+  const held = ({ times, poses }: PoseTrack, t: number) => {
+    const before = poses.filter((pose, i) => pose && times[i]! < t);
+    return before.at(-1) ?? poses.find((pose) => pose !== null) ?? null;
+  };
+
+  it("holds the last known pose before it wherever none is known", () => {
+    fc.assert(
+      fc.property(
+        recordings,
+        fc.double({ min: -1, max: 190, noNaN: true }),
+        (track, t) => {
+          const known = interpolatePose(track, t);
+          const shown = interpolatePose(track, t, { hold: true });
+          expect(shown).toEqual(known ?? held(track, t));
+        },
+      ),
+    );
+  });
+
+  it("is found by a few looks, also in a gap and beyond its end", () => {
+    // Why this test matters: a take of three minutes has ten thousand poses,
+    // and every figure is looked up many times in each frame.
+    let looks = 0;
+    const counted = <T>(list: readonly T[]): readonly T[] =>
+      new Proxy(list, {
+        get(target, key, self) {
+          if (typeof key === "string" && /^\d+$/.test(key)) looks += 1;
+          return Reflect.get(target, key, self) as unknown;
+        },
+      });
+    const n = 10_000;
+    const pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] } as const;
+    const track: PoseTrack = {
+      times: counted(Array.from({ length: n }, (_, i) => i / 60)),
+      poses: counted(
+        Array.from({ length: n }, (_, i) =>
+          i % 100 === 50 ? null : { ...pose, position: [i, 1.5, 0] },
+        ),
+      ),
+    };
+    for (const t of [-1, 0.01, 50 / 60, 100.123, 166, 1000]) {
+      looks = 0;
+      expect(interpolatePose(track, t, { hold: true })).not.toBeNull();
+      expect(looks).toBeLessThan(40);
+    }
+  });
+});

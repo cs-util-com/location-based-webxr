@@ -25,6 +25,7 @@ How the phone moved during a recording: recorded frame by frame, played back for
 - A gap reaches from the last known pose to the next known one. More than 250 ms without a frame is one too, also when a file in the middle is missing or empty. A glide over it would show a movement nobody made.
 - A frame that is not newer than the last one is left out.
 - A pose that could not be read back (not finite, or its rotation not of length one, both in the file's single precision) is recorded as a gap: it must not make the whole file unreadable.
+- A pose is found by halving the track, not by going through it: a take of three minutes has ten thousand, and every figure is looked up several times a frame.
 - Some 60 poses a second: a track is held by whoever records or plays it, outside a store.
 
 ### File format
