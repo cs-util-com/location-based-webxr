@@ -31,6 +31,9 @@ export function within<T>(
       if (seen >= limitMs) giveUp();
     }, TICK_MS);
     signal?.addEventListener("abort", giveUp, { once: true });
-    work.then(resolve, reject).finally(() => clearInterval(timer));
+    work.then(resolve, reject).finally(() => {
+      clearInterval(timer);
+      signal?.removeEventListener("abort", giveUp);
+    });
   });
 }

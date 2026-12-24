@@ -46,3 +46,14 @@ it("does not count while the page is hidden", async () => {
   await vi.advanceTimersByTimeAsync(1000);
   expect(said).toHaveBeenCalledWith("late");
 });
+
+// One signal serves every load of a page, for as long as the page is open.
+it("leaves nothing on the signal once the work is done", async () => {
+  const { signal } = new AbortController();
+  const added = vi.spyOn(signal, "addEventListener");
+  const removed = vi.spyOn(signal, "removeEventListener");
+  await within(Promise.resolve("a"), 1000, () => false, signal);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(added).toHaveBeenCalledTimes(1);
+  expect(removed).toHaveBeenCalledWith("abort", added.mock.calls[0]?.[1]);
+});
