@@ -451,6 +451,17 @@ export interface TerrainResult {
    */
   readonly upgradePending?: boolean;
   /**
+   * Which heights did not come at all, once nothing is due any more: `near`,
+   * the ground under the user, which is then flat; `part`, some of that
+   * ground, which then takes the mean of the rest; `far`, only the ground
+   * beyond the near square. Absent when all are there, when some are still
+   * due (`upgradePending`), or when the far ones came and do not fit.
+   *
+   * The page's cue to ask again: no other field tells a failed tile from
+   * heights that would be the same on every try.
+   */
+  readonly heightsMissing?: "near" | "part" | "far" | undefined;
+  /**
    * Posts in this field holding an INVENTED height — the mean of whatever
    * answered in their batch — rather than a measured one.
    *
@@ -517,10 +528,17 @@ export interface WorkerCalls {
       readonly forestDensityPerHa?: number;
       /**
        * Draw the six neighbour fetch cells beside the loaded one: true
-       * unless the link says `ring=off`. The page holds that default; here
-       * absent counts as off.
+       * unless the link says `ring=off` or the data saver is on
+       * (`ringAtBoot`). The page holds that default; here absent counts as
+       * off.
        */
       readonly ring?: boolean;
+      /**
+       * Do not fetch the neighbour cells into the cache either (the data
+       * saver), except one the scoring near the border needs. Absent is off:
+       * without a ring they are still fetched.
+       */
+      readonly skipNeighbours?: boolean;
       /**
        * The globe may stand around the city (`world` in the URL): the ground
        * beyond the near square is then read a zoom finer. Absent is off.
@@ -893,7 +911,7 @@ export interface WorkerCalls {
    * the very request whose result we are waiting for.
    *
    * It brings the ground beyond the near square too, when that came too late
-   * for the first reply: one upgrade for both, after at most 30 s.
+   * for the first reply: one upgrade for both, after at most 45 s.
    *
    * The result is the same shape as `terrain`'s, so the page's existing
    * handling — including the `meshOutdated` rebuild — is reused rather than
@@ -995,9 +1013,14 @@ export type WorkerReply =
  * `ringChanged`: a neighbour cell's data arrived or failed; `ring` is the
  * ring's state now, whose `version` tells the page whether there is anything
  * new to draw. Never posted with `ring=off`.
+ *
+ * `ownCellArrived`: a cell the user's place needs, the one they stand in or
+ * the next one near a border, was missing and can be had now, so the page
+ * should refresh (`own-cell-retry.ts`).
  */
 export type WorkerNotice =
   | { readonly notice: "downloadStarted" }
+  | { readonly notice: "ownCellArrived" }
   | { readonly notice: "ringChanged"; readonly ring: RingStatus };
 
 /**
@@ -1013,6 +1036,7 @@ export function isWorkerNotice(value: unknown): value is WorkerNotice {
   const { notice, ring } = value as { notice?: unknown; ring?: unknown };
   return (
     notice === "downloadStarted" ||
+    notice === "ownCellArrived" ||
     (notice === "ringChanged" && typeof ring === "object" && ring !== null)
   );
 }

@@ -15,7 +15,9 @@ interest rather than by the feature.
 - `padBboxByAxis(bbox, { lat, lng })` — per-axis, for margins derived from a
   real-world size, which are necessarily asymmetric away from the equator.
 - `metresToDegrees(latitudeDeg, metres)` → `{ lat, lng }`. The one definition of
-  metres-per-degree in the package. `cellPaddingDegrees` (`resolutions.ts`) and
+  metres-per-degree in the package: `lng` is `lat` divided by the cosine of the
+  latitude, so a box padded with both reaches as far east and west as north and
+  south there. `cellPaddingDegrees` (`resolutions.ts`) and
   the demo worker's plate-clip box both once derived this independently, each
   with its own `111_320`; pass the latitude furthest from the equator that the
   result must cover. At the poles it returns a very large longitude figure

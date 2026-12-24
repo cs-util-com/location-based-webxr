@@ -8,7 +8,7 @@ import { BuildingView } from "./building-view.js";
 /**
  * WHY THESE TESTS MATTER. The light dialog's building shadows switch moves
  * the view to a new tier, which recompiles every lit program. The view must
- * hold its frames while `compileAsync` runs (the recompile never lands in a
+ * hold its frames while the compile runs (the recompile never lands in a
  * frame, not even one already scheduled), end the hold with one frame
  * either way, and on a failed link go back to the tier it had, so the
  * picture never shows a half-switched state. `BuildingView` builds a
@@ -19,6 +19,7 @@ interface FakeProgram {
   name: string;
   diagnostics?: { runnable: boolean; programLog: string };
   getUniforms: () => unknown;
+  isReady?: () => boolean;
 }
 
 interface SwitchView {
@@ -27,6 +28,9 @@ interface SwitchView {
   renderer: {
     debug: { checkShaderErrors: boolean; onShaderError: null };
     properties: { get: (m: unknown) => unknown };
+    render: () => void;
+    getRenderTarget: () => null;
+    compile: () => Set<THREE.Material>;
     compileAsync: () => Promise<unknown>;
   };
   scene: THREE.Scene;
@@ -59,9 +63,11 @@ function minimalView(
 ) {
   const tiers: ShadowTier[] = [];
   const heldAtFrame: boolean[] = [];
-  const material = new THREE.MeshStandardMaterial();
+  let material = new THREE.MeshStandardMaterial();
   let current: FakeProgram | undefined;
-  let finishCompile!: () => void;
+  let madeFor: { material: unknown; tier: string | undefined } | undefined;
+  let ready = false;
+  let disposed = false;
   const scene = new THREE.Scene();
   scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
   const view: SwitchView = {
@@ -70,11 +76,38 @@ function minimalView(
     renderer: {
       debug: { checkShaderErrors: true, onShaderError: null },
       properties: {
-        get: (m) => (m === material ? { currentProgram: current } : {}),
+        get: (m) =>
+          m === material && !disposed ? { currentProgram: current } : {},
       },
+      render: () => undefined,
+      getRenderTarget: () => null,
+      compile: () => {
+        // As three: a material compiled again for the same lights keeps its
+        // program.
+        const tier = view.container.dataset["cityShadows"];
+        if (madeFor?.material === material && madeFor.tier === tier) {
+          return new Set([material]);
+        }
+        madeFor = { material, tier };
+        ready = false;
+        current = {
+          ...programFor(tier as never),
+          isReady: () => ready,
+        };
+        return new Set([material]);
+      },
+      // three's own: its timer throws on a disposed material, which has no
+      // program any more, and the promise is then never settled.
       compileAsync: () => {
-        current = programFor(view.container.dataset["cityShadows"] as never);
-        return new Promise((resolve) => (finishCompile = () => resolve(0)));
+        view.renderer.compile();
+        return new Promise((resolve) => {
+          const check = () => {
+            if (disposed) return;
+            if (ready) resolve(0);
+            else setTimeout(check, 10);
+          };
+          setTimeout(check, 10);
+        });
       },
     },
     scene,
@@ -93,10 +126,31 @@ function minimalView(
   };
   const switchTo = (tier: ShadowTier) =>
     BuildingView.prototype.switchCityShadows.call(view, tier);
-  return { view, tiers, heldAtFrame, finish: () => finishCompile(), switchTo };
+  return {
+    view,
+    tiers,
+    heldAtFrame,
+    finish: () => {
+      ready = true;
+    },
+    disposeMaterial: () => {
+      disposed = true;
+      scene.clear();
+    },
+    replaceMaterial: () => {
+      material = new THREE.MeshStandardMaterial();
+      current = undefined;
+      scene.clear();
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    },
+    switchTo,
+  };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("BuildingView.switchCityShadows, the switch's recompile", () => {
   it("holds frames while compiling, then draws one frame on the new tier", async () => {
@@ -122,6 +176,59 @@ describe("BuildingView.switchCityShadows, the switch's recompile", () => {
     expect(tiers).toEqual(["high", "off"]);
     expect(view.container.dataset["cityShadows"]).toBe("off");
     expect(view.framesHeld).toBe(false);
+  });
+
+  // Why: the city's parts are replaced while the page loads. three's own
+  // wait never ends once a material it compiled is disposed, so the picture
+  // stood still for the check's whole 15 s and the switch then went back
+  // as if the shaders had failed.
+  it("keeps the new tier when a part is replaced during the compile", async () => {
+    vi.useFakeTimers();
+    const { view, tiers, disposeMaterial, switchTo } = minimalView();
+    const done = switchTo("high");
+    disposeMaterial();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(view.framesHeld).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(done).resolves.toBeNull();
+    expect(tiers).toEqual(["high"]);
+  });
+
+  // Why: the part that came instead brings materials nothing has compiled
+  // yet. Unless the switch compiles and checks them too, they link in the
+  // next frame, and a tier they cannot draw is kept as if it worked.
+  it("waits for the part that came during the compile, and checks it", async () => {
+    vi.useFakeTimers();
+    let replaced = false;
+    const { view, tiers, finish, replaceMaterial, switchTo } = minimalView(
+      (tier) => (replaced ? unlinked("Replacement") : linked(tier)),
+    );
+    const done = switchTo("high");
+    replaced = true;
+    replaceMaterial();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(view.framesHeld).toBe(true);
+    finish();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(view.framesHeld).toBe(false);
+    await expect(done).resolves.toContain("Replacement");
+    expect(tiers).toEqual(["high", "off"]);
+  });
+
+  // Why: three makes a new `properties` when it restores a lost context. The
+  // old one keeps the programs from before, so a check that still reads it
+  // keeps a tier the new context cannot draw.
+  it("checks the programs of a context restored during the compile", async () => {
+    vi.useFakeTimers();
+    const { view, tiers, finish, switchTo } = minimalView();
+    const done = switchTo("high");
+    view.renderer.properties = {
+      get: () => ({ currentProgram: unlinked("Restored") }),
+    };
+    finish();
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(done).resolves.toContain("Restored");
+    expect(tiers).toEqual(["high", "off"]);
   });
 
   // Why: the boot path sets the link's tier with no check, and three keeps

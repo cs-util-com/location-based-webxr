@@ -206,6 +206,24 @@ describe("AR measurement is wired into main.ts", () => {
   });
 });
 
+describe("missing ground heights are told where the user can see it", () => {
+  it("routes the notice to the AR toast while a session is running", () => {
+    // Why this test matters: the page's own notices are outside the subtree
+    // that is composited in a session. In AR the city stands on the ground's
+    // heights, so without them it is off by the height of the place, and the
+    // user would not learn why.
+    const told = CODE.match(
+      /onHeightsMissing: \(\) => \{[\s\S]*?\n {4}\},/,
+    )?.[0];
+    expect(told).toBeDefined();
+    expect(told).toMatch(
+      /arSession !== undefined.*arToast\.show\(HEIGHTS_MISSING_NOTICE\)/s,
+    );
+    // And on the page as well: that one stays after the session.
+    expect(told).toContain("nonFatalError(HEIGHTS_MISSING_NOTICE)");
+  });
+});
+
 describe("the desktop renderer's AR lifecycle is wired into main.ts", () => {
   it("suspends the desktop view on entry and resumes it on every exit", () => {
     // HIDDEN BUT RESIDENT. Suspending without resuming leaves the map pane

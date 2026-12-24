@@ -47,6 +47,12 @@ copy of the tour.
     shutter tap, not when its encode lands) and gives it back if the item
     is not placed (`creator-placement.ts`);
   - `edit(object, what)` - `objectFits`; the AR placement is kept;
+  - `editStation(stationId, edit, what)` - a station's own fields
+    (`StationEdit`: name, radius, texts, picture, a text of its story), one
+    step, by the format's rules (`stationEditChange`). Null, nothing
+    changed, for an unknown station, a refused edit and one that changes
+    nothing: a caller that needs the words asks `stationWrite`
+    (`editor/inspector-write-rules.ts`) first;
   - `move(object, what, placement?, joinStation?)` - null, nothing kept,
     for an id the document lacks or a spot its station cannot carry
     (`objectFits`). The object keeps its station, in or out of the circle,
@@ -73,9 +79,14 @@ what)` dispatches them with the settle's codes as one
     (`picturesNeeded`, a photo whose picture this page does not hold).
     The step of a move in AR puts back the AR placement the move replaced,
     or none;
-  - `isLastStep(change)` - whether `change`, a `move` with a placement, is
-    the step an `undo` takes back now: false while it waits, once dropped,
-    for a move that changed nothing, and after any later change.
+  - `isLastStep(change)` - whether `change`, a `move` with a placement, a
+    `remove`, an `edit` or an `editStation`, is the step an `undo` takes back now: false
+    while it waits, once dropped, for a move that changed nothing, and
+    after any later change.
+  - `stands(change)` - whether such a change is a step of the open tour
+    that no `undo` took back, whatever came after it. False once another
+    tour opened, and for an edit that waited for the draft question. Asked
+    before the end of its backup is said.
 - `newStationArmed()`, `armNewStation(armed)` - the slice's
   `newStationArmed` flag (D8): no edit of the tour (no undo step, no
   revision, no draft write); gone when a tour opens or closes.
@@ -142,7 +153,7 @@ what)` dispatches them with the settle's codes as one
   the document never took. With several moves of one object waiting, what
   comes back is the last placement that landed, not the one an earlier
   waiting move had set.
-- **An undone move takes its AR placement back** (`replacedAt`): each move
+- **An undone move takes its AR placement back** (`stepAt`): each move
   in AR notes, by the history position its step ends at, the placement it
   replaced. `undo` puts it back before its dispatch, so every reader of the
   undone document finds it. An entry older than the history
@@ -221,7 +232,8 @@ else void placed.backedUp.then((ok) => ok || draft.warnNoBackup());
   placement out, the stations' AR anchors (a placement's, a move's in AR
   and by a settle; none without an AR placement or for a
   tour's station; kept through undo and redo; gone with the tour and for a
-  written station), and the draft following (writes from the listener with
+  written station), a station's edit (one step, refused, dropped by the
+  document, held, its draft write), and the draft following (writes from the listener with
   the picture, a failure reported to its change, the station poses'
   record, nothing for an open, a close or a landed write); a settle's
   batch (its staged reads, the store untouched until the commit, one step,
@@ -232,6 +244,7 @@ else void placed.backedUp.then((ok) => ok || draft.warnNoBackup());
   dropped or landed (a dropped move puts back the placement it replaced,
   or none, and two of them the last one that landed); the undo of a move in
   AR (the placement it replaced or none, moves that waited, and a property
-  over any order of moves, texts and undos).
+  over any order of moves, texts and undos); whether an edit stands (until
+  its own step is undone, not in the next tour).
 - The composed phone: `authoring-settle.test.ts`, `creator-setup.test.ts`,
   `creator-finish.test.ts`, `tour-document-parity.test.ts`.

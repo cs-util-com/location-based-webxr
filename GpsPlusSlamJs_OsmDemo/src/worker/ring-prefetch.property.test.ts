@@ -20,9 +20,9 @@ import {
   ringPrefetchHarness,
   type RingPrefetchHarness,
 } from "./ring-prefetch-fixture.js";
-import { RING_RETRY_PAUSES_MS } from "./ring-prefetch.js";
+import { RETRY_PAUSES_MS } from "../retry-pauses.js";
 
-const LONGEST_PAUSE_MS = Math.max(...RING_RETRY_PAUSES_MS);
+const LONGEST_PAUSE_MS = Math.max(...RETRY_PAUSES_MS);
 
 type Step =
   | { readonly kind: "follow"; readonly far: boolean }
@@ -56,7 +56,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 4,
     arbitrary: fc.record({
       kind: fc.constant("pass" as const),
-      ms: fc.constantFrom(0, ...RING_RETRY_PAUSES_MS),
+      ms: fc.constantFrom(0, ...RETRY_PAUSES_MS),
     }),
   },
 );
@@ -161,20 +161,19 @@ describe("the neighbour ring's background fetches, in any order of events", () =
         return asked.some(
           (tile) =>
             asked.filter((other) => other === tile).length >
-            1 + RING_RETRY_PAUSES_MS.length,
+            1 + RETRY_PAUSES_MS.length,
         );
       };
     });
     expect.hasAssertions();
   });
 
-  it("never asks for the user's own cell on a neighbour's account", async () => {
-    // Why this test matters: while the server refuses that cell too, every
-    // further try of every neighbour would ask for it once more.
+  it("never asks for the user's own cell", async () => {
+    // Why this test matters: the update asks for that cell itself. While the
+    // server refuses it, every list and every further try of a neighbour that
+    // named it would ask for it once more.
     await neverBroken(
-      (h) => (next, before) =>
-        next.kind !== "follow" &&
-        next.kind !== "answer" &&
+      (h) => (_next, before) =>
         h.requested.slice(before).some((tile) => !h.ring.wants(tile)),
       { centreIndexed: false },
     );
@@ -226,7 +225,7 @@ describe("the neighbour ring's background fetches, in any order of events", () =
         }
         const status = h.ring.status();
         const usedUp = [...refusals.values()].filter(
-          (count) => count > RING_RETRY_PAUSES_MS.length,
+          (count) => count > RETRY_PAUSES_MS.length,
         ).length;
         expect(status.settled).toBe(true);
         expect(status.failed).toBeLessThanOrEqual(usedUp);

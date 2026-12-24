@@ -13,7 +13,10 @@ describe("BuildingView.setWeather", () => {
   it("hands the look to the sky and draws one frame", () => {
     const setWeather = vi.fn();
     const requestFrame = vi.fn();
-    const view = { atmosphere: { setWeather }, requestFrame };
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      { atmosphere: { setWeather }, requestFrame },
+    );
     const look: WeatherLook = { cloudCover: 0.8 };
     BuildingView.prototype.setWeather.call(view as never, look);
     BuildingView.prototype.setWeather.call(view as never, null);

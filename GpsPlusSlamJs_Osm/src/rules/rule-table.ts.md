@@ -86,7 +86,8 @@ ruleValue(table, "unknown_tag", "walkable"); // 1 — the identity
 `rule-table.test.ts` — the C# oracle values and the beach = 5 × 7 = 35 product;
 category discovery including a new column and the blacklist; absent-vs-zero in
 three forms; the decimal comma and the cells that stay "no rule"; thresholds;
-every kind of refused row; the report of refused cells; and `ruleTableKeys` on underscore-containing keys.
+every kind of refused row; the report of refused cells; and `ruleTableKeys` on
+underscore-containing keys.
 
 `../score/affordance-scorer.test.ts`: the bundled quarry row, written `0,7`,
 scores 0.7 in every category.

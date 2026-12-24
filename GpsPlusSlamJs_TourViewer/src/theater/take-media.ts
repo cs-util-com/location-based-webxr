@@ -1,0 +1,75 @@
+/**
+ * A stored take made ready to be played: its voice decoded and measured, its
+ * figure placed for every second.
+ *
+ * Sidecar: `take-media.ts.md`.
+ */
+
+import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import { placeFigure } from "./figure-place";
+import type { FigureSize } from "./head-body-map";
+import { interpolatePose } from "./pose-track";
+import type { StoredTake } from "./take-files";
+import { measureVoice, mouthOf, type Mouth } from "./voice-loudness";
+import { placeOf, type Place } from "./voice-sound";
+
+type Placed = ReturnType<ReturnType<typeof placeFigure>>;
+
+export interface TakeMedia {
+  /** Its second 0 is the take's; `null` when it cannot be decoded. */
+  readonly buffer: AudioBuffer | null;
+  /** How loud it is played, so that all voices are equally loud. */
+  readonly gain: number;
+  /** The figure `t` seconds into the take; `null` for a take in which the
+   *  phone never knew its place. */
+  readonly placedAt: (t: number) => Placed | null;
+  /** Where its voice comes from. */
+  readonly voiceAt: (t: number) => Place;
+  readonly mouthAt: (t: number) => Mouth;
+}
+
+/** A take nobody can see speaks from the middle of the stage. */
+const NOWHERE: Pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] };
+
+/** Never rejects: a voice that cannot be decoded leaves the figure. */
+export async function loadTake(
+  { voice, track, start }: StoredTake,
+  size: FigureSize,
+  decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>,
+): Promise<TakeMedia> {
+  const buffer = await voice
+    .arrayBuffer()
+    .then(decode)
+    .catch(() => null);
+  const measured =
+    buffer &&
+    measureVoice({
+      samples: buffer.getChannelData(0),
+      rate: buffer.sampleRate,
+    });
+
+  const at = (t: number): Pose | null =>
+    interpolatePose(track, t, { hold: true });
+  const first = at(track.times[0] ?? 0);
+  const place = first && placeFigure(first, size, start.stand);
+  const placedAt = (t: number): Placed | null => {
+    const pose = at(t);
+    return pose && place ? place(pose) : null;
+  };
+  return {
+    buffer,
+    gain: measured?.gain ?? 1,
+    placedAt,
+    voiceAt(t) {
+      const placed = placedAt(t);
+      if (placed === null) return placeOf(NOWHERE);
+      const { feet, head } = placed;
+      const [x, y, z] = head.position;
+      return placeOf({
+        position: [feet[0] + x, feet[1] + y, feet[2] + z],
+        rotation: head.rotation,
+      });
+    },
+    mouthAt: (t) => mouthOf(measured?.at(t) ?? 0),
+  };
+}

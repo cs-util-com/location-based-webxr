@@ -37,6 +37,14 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
     document no longer holds, so an undo bringing the object back selects
     nothing.
   - `objects()` - the document's objects now.
+  - `pictureKept(id)` - whether the draft can read back a record of the
+    item: false for a captured photo without its picture beside it. A
+    picture not read yet is read first (as for a selection), and the
+    photo's record saved again with it (false when that did not land, or
+    the photo was not edited: ask after the edit). True for every other
+    item, and for a photo whose picture is at hand. What an
+    edit made elsewhere (`ar-edit/ar-edit-commands.ts`) asks before it says
+    "Saved".
   - `reset()` - a visit ended or a tour closed: selection and note go.
   - `announce(text)` - show `text` as the list's outcome, held as an
     action's is: what the AR strip's Undo of a settle undid
@@ -48,8 +56,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
     drops it), so it never takes a held Undo away. It is worded when it
     is said, not when it arrived: an outcome within the hold (an Undo
     that took the item away) is in it, and an empty note says nothing.
-- `NOT_BACKED_UP` - the shared "this device could not save a backup copy"
-  tail, also `creator-undo.ts`'s.
+- `NOT_BACKED_UP`, `SAVED_SUFFIX` - the shared tails of an outcome ("this
+  device could not save a backup copy ...", "it goes into the zip when you
+  save the tour."), also `creator-undo.ts`'s and the AR edit commands'.
 - `ObjectEditingDeps` - the creator setup's state and callbacks: the
   session object, the store, the view, the world group, `sessionLive`,
   `placementAllowed`, the optional `noteMoved` (a move is a new placement
@@ -61,7 +70,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   Undo after a Finish), `schedule`
   (the app's one-shot timer seam), `syncPreviews` and
   `renderAuthorReadout`; the optional `offerUndo`
-  is handed each delete at once, as an `UndoOffer` named `delete <name>`
+  is handed each delete once the document took it, as an `UndoOffer` named `delete <name>`
   whose run is the same `undoDelete` as the note's, and each move the
   document took, as `move <name>`. No draft writes: the document's listener writes
   the draft (`creator-document.ts` `follow`), and each change's
@@ -122,6 +131,16 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   `tourAuthoring/objectMoveUndone`; "<Name> is back where it stood." or the
   not-backed-up wording. The parked pick goes as soon as the move is no
   longer the document's last step. No redo.
+- **A row whose change waits for the draft question is locked** until the
+  answer, whichever change it is: a waiting text or Move is busy like one
+  being saved, and a waiting delete keeps its row, busy with "Deleting…".
+  Each carries the item as it stood, so a second change let through after it
+  would write over it, or say that it saved an item the delete took.
+- **A text or a delete that waits for the draft question** is logged, and a
+  delete offered for undo, only when it lands; a delete that another waiting
+  change followed is not offered at all, since an undo would take back the
+  other. Dropped, the note says "The text of <name> was not changed." or
+  "<Name> was not deleted.".
 - **A move that waits for the draft question** (`held`,
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not
@@ -192,7 +211,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   reaching for Undo after it went (raise it, or keep Undo until the next
   action), or a held note read as describing the newly selected object
   (lower it).
-- **Refused while a Finish rebuilds** the zip: the rebuild has read the
+- **Refused while a Finish rebuilds** the zip (`refusedByFinish`): the rebuild has read the
   document, so a change then would be in neither the zip nor the list.
 - Edit text trims the text; an empty text changes nothing and says so.
 
@@ -213,6 +232,9 @@ editing.render(); // from the panel's render
   "wireObjectEditing report": a report keeps a held Undo and is said
   when the hold ends; one that waited through an Undo is worded then, and
   says nothing once nothing is missing.
+  "wireObjectEditing pictureKept": one read, waited for; at
+  once for a picture already read; false when the read or the record's
+  second save fails; true for an item whose record needs no picture.
 - `tour-document-parity.test.ts` - the phone's edit, delete and undo
   write what the desktop's do, an undo after a Finish included.
 - `authoring-settle.test.ts` "editing placed objects, through the composed

@@ -63,6 +63,9 @@ export interface NarrationSectionDeps {
     blockId: string,
     change: NarrationChange,
   ) => Promise<TypedEditOutcome>;
+  /** Whether a change may start now, asked before its work does (default:
+   *  yes); the page has shown why not. */
+  readonly mayEdit?: () => boolean;
   /** A passing line (the page's toast). */
   readonly say: (text: string) => void;
   /** The head's line changed (`NarrationStatus.summary`). */
@@ -696,12 +699,17 @@ export function createNarrationSection(
     input?.blockId === at.blockId;
 
   /** `work` as the section's one running action: drawn as running, and
-   *  drawn again from what the tour holds once it ends. */
+   *  drawn again from what the tour holds once it ends. Not started while
+   *  the page takes no change: the controls then show the tour's again. */
   async function running(
     which: Busy,
     work: () => Promise<void>,
   ): Promise<void> {
     if (busy !== null || input === null) return;
+    if (!(deps.mayEdit?.() ?? true)) {
+      refresh();
+      return;
+    }
     busy = which;
     draw();
     try {
@@ -743,7 +751,7 @@ export function createNarrationSection(
         fileName: file.name,
         ...(ms === undefined ? {} : { durationMs: ms }),
       });
-      if (done !== "written") return;
+      if (done === "refused") return;
       added = true;
       // A length not read (in time, on a slow phone, or at all) is told:
       // the tour then shows no length for the voice.
@@ -771,7 +779,7 @@ export function createNarrationSection(
     if (at === null) return;
     await running("remove", async () => {
       const done = await deps.edit(at.blockId, { kind: "removeVoice" });
-      if (done !== "written") return;
+      if (done === "refused") return;
       if (shown(at)) last = null;
       deps.say("Voice removed, with its timing. Ctrl+Z brings both back.");
     });
@@ -782,7 +790,7 @@ export function createNarrationSection(
     if (at === null) return;
     await running("untime", async () => {
       const done = await deps.edit(at.blockId, { kind: "removeTiming" });
-      if (done !== "written") return;
+      if (done === "refused") return;
       if (shown(at)) last = null;
       deps.say(
         "Timing removed: the voice plays without the words lighting up. Ctrl+Z brings it back.",
@@ -801,7 +809,7 @@ export function createNarrationSection(
         kind: "synthetic",
         synthetic: on,
       });
-      if (done !== "written") return;
+      if (done === "refused") return;
       deps.say(
         on
           ? "Marked as a synthetic voice: visitors are told so. Ctrl+Z undoes it."
@@ -821,7 +829,7 @@ export function createNarrationSection(
     if (value === facts.words) return;
     await running("words", async () => {
       const done = await deps.edit(at.blockId, { kind: "words", value });
-      if (done !== "written") return;
+      if (done === "refused") return;
       deps.say(
         value === "sign"
           ? "The words show on the sign while it can be read, and in the box when it cannot. Ctrl+Z undoes it."
@@ -843,7 +851,7 @@ export function createNarrationSection(
     if (next !== facts.voiceCredit) {
       await running("credit", async () => {
         const done = await deps.edit(at.blockId, { kind: "voiceCredit", text });
-        if (done !== "written") return;
+        if (done === "refused") return;
         // The field takes more than the cap (`maxLength` counts UTF-16
         // units), so a longer credit is cut here; the toast says so.
         const cut = voiceCreditCut(text)
@@ -900,7 +908,7 @@ export function createNarrationSection(
       }
       const text = JSON.stringify(done.timing);
       const written = await deps.edit(at.blockId, { kind: "timing", text });
-      if (written !== "written") return;
+      if (written === "refused") return;
       timingNames.set(timingKey(text), file.name);
       if (shown(at)) {
         importError = null;
@@ -928,7 +936,7 @@ export function createNarrationSection(
       }
       const text = JSON.stringify(done.timing);
       const written = await deps.edit(at.blockId, { kind: "timing", text });
-      if (written !== "written") return;
+      if (written === "refused") return;
       const name =
         facts?.timingText == null
           ? undefined

@@ -143,10 +143,9 @@ describe("createPrefetchQueue", () => {
   });
 
   it("takes a cell and its six neighbours, also behind an abandoned fetch", () => {
-    // Why this test matters: seven is the longest list the neighbour ring
-    // states, when the index does not hold the user's own cell. With room for
-    // six the farthest neighbour fell off the end, nothing asked for it
-    // again, and the ring stayed `loading`.
+    // Why this test matters: a cell and its neighbours are the most a caller
+    // can want. With less room the farthest one would fall off the end, nothing
+    // would ask for it again, and the neighbour ring would stay `loading`.
     const flower = ["a", "b", "c", "d", "e", "f", "g"];
     const idle = createPrefetchQueue(controllableFetch());
     idle.replace(flower);

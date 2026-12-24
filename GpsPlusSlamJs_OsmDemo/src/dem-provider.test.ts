@@ -373,7 +373,7 @@ describe("createDemProvider", () => {
     //    something is published". That was false and the milestone review
     //    caught it: `racingProvider` waits for a usable answer from EITHER arm,
     //    so a fast source answering "no coverage" at 8 s leaves the batch
-    //    waiting on the preferred arm until ITS 30 s. Breaking this rebuilds
+    //    waiting on the preferred arm until ITS 45 s. Breaking this rebuilds
     //    the mesh flat, which is the originally reported bug.
     // 2. The publish deadline must exceed the fast source's own, or a
     //    slow-but-answering AWS is cut off before it can serve.

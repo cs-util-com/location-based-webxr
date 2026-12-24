@@ -394,6 +394,9 @@ const entryFiles = [
   // The teardown helper that runs every dispose step, deep-imported by the
   // RecorderApp's replay layers.
   'src/utils/run-all-then-throw.ts',
+  // The clean-up loop that warns and goes on, deep-imported by OsmDemo's
+  // globe and the Tour Viewer's globe editor.
+  'src/utils/undo-all.ts',
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
   // TourViewer.
   'src/utils/debug-flag.ts',
@@ -621,6 +624,9 @@ const entryFiles = [
   'src/visualization/atmosphere/cloud-shadow.ts',
   'src/visualization/atmosphere/cloud-sheet.ts',
   'src/visualization/atmosphere/cloud-slab.ts',
+  // The range check of a veil's rise, which OsmDemo makes before it changes
+  // its light.
+  'src/visualization/atmosphere/horizon-veil.ts',
   // The map look's weighted parameters and the altitude blend the globe's
   // sky hand-over shares with ground apps.
   'src/visualization/atmosphere/map-look.ts',

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What the check pages that go step by step share (`theater-check.html`, `two-phones-check.html`): results kept in the browser, attempts that failed, and one file that leaves the page. Their common look is in `step-page.css`.
+What a check page that goes step by step needs (`two-phones-check.html`): results kept in the browser, attempts that failed, and one file that leaves the page. Their common look is in `step-page.css`.
 
 ## Public API
 
@@ -21,4 +21,5 @@ What the check pages that go step by step share (`theater-check.html`, `two-phon
 
 ## Tests
 
-- Through the pages: `theater/check-results.test.ts`, `theater/theater-check.test.ts`, `two-phones/check-results.test.ts`, `two-phones/two-phones-check.test.ts`.
+- `step-page.test.ts` - an error without words, a browser without storage, rounding.
+- Through the page: `two-phones/check-results.test.ts`, `two-phones/two-phones-check.test.ts`.

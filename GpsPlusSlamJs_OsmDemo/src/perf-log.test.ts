@@ -19,6 +19,7 @@ import {
   readPerfReportJson as reportJson,
   type PerfReportInput,
 } from "./perf-log.js";
+import { createWoodsMeter } from "./woods-readout.js";
 
 /**
  * The `?perf=1` perf log report: what a phone tester exports as a file so
@@ -578,6 +579,29 @@ describe("buildPerfReport, the replay and the draw cost", () => {
     expect(report).toContain(
       "replayable no (frame times are finer than 0.1 ms",
     );
+  });
+
+  // Why this test matters: with the globe around the city a slow phone logs
+  // frames the governor never judges. A replay cannot tell them apart and would
+  // thin forests the phone drew in full, so the log must not call itself
+  // replayable.
+  it("says the log is not replayable with frames of the globe's in it", () => {
+    const report = (globes: boolean): string => {
+      const recorder = createPerfRecorder();
+      const meter = createWoodsMeter(true, recorder);
+      for (let t = 0; t <= 4_000; t += 100) meter.frame(t, t > 0, globes);
+      // The same frames, judged, thin the forests.
+      expect(meter.rung()).toBe(globes ? 0 : 1);
+      return buildPerfReport(input({ timeline: recorder.snapshot() }));
+    };
+    const replayable = (text: string): unknown =>
+      (reportJson(text) as { summary: { replayable: unknown } }).summary
+        .replayable;
+    expect(replayable(report(true))).toBe(false);
+    expect(report(true)).toContain(
+      "replayable no (frame times kept from the governor: 40;",
+    );
+    expect(replayable(report(false))).toBe(true);
   });
 
   // The heading counts the lines it lists, not the cap on them.

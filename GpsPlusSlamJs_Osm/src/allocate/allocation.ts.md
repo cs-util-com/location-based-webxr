@@ -15,10 +15,11 @@ field by field.
 
 - `createAllocation(setup)`: an empty allocation. Throws `RangeError` for a seed
   that is no finite number.
-- `learn(spots)`: takes the spots of a field. Kinds it already holds for that
-  field stay as they are. Throws `RangeError` for a value that is neither a
-  whole spot nor `null`, and takes nothing of that field: it would be held for
-  ever and keep the field undecided.
+- `learn(spots)`: takes a copy of the spots of a field. Kinds it already holds
+  for that field stay as they are. Throws `RangeError` for a value that is no
+  field with spots, and for a spot that is neither whole nor `null`, and takes
+  nothing of that field: it would be held for ever and keep the field undecided.
+  Of a spot only its own four parts are kept, whatever else it carries.
 - `decide(field)`: one of
   - `placed`: the kind, the spot, whether it was `promised`, and `missingM`, the
     metres it stands too near to another promise (or to the border, see below);
@@ -28,6 +29,9 @@ field by field.
 - `promiseAround(field, kind)`: what became of a promise in the region around a
   field. Fewer `places` than `asked` means that the region has no room for more.
   `undefined` when the rules promise none of that kind.
+- `decide` and `promiseAround` throw `RangeError` for a number of the app's own
+  `rowFor` outside of 0 to below 1. They draw a number only once they need it, so
+  the error can come after an earlier answer was `undecided`.
 
 ## How it decides
 
@@ -53,16 +57,24 @@ field by field.
 - **One round is enough.** `undecided` names everything that is still needed. It
   may name a few fields too many, because what is known by then could settle the
   question earlier.
+- **The same places need the same input:** the same version of this package, the
+  same rules, seed, rating table and map data. An app whose users have to see
+  equal places pins one version of the package and of the table.
 - **Changed map data or rules need a new allocation.** Spots can be handed to it
-  again when they were found with `everyKind`, as long as the ground, the seed,
-  the size of the ground and the quality of the kind are the same.
+  again when they were found with `everyKind` and only shares, distances,
+  priorities or promises changed. What else a spot follows from is listed in
+  `wishes.ts.md`.
 - **Browsers may round the last bit of a sine or a root differently.** Ratings,
   slopes and missing metres are rounded, which leaves values that lie within
   about a millionth of a millimetre of a limit. There two devices could differ.
   Rounding positions as well would only move that limit. Not measured.
+- **An answer cannot be changed from outside.** The position and the ground in it
+  are frozen, because the allocation goes on working with them.
 - `missingM` is counted in whole centimetres, upwards, so 0 means that nothing is
-  missing. Both places of a pair are measured in the flat plane of the lower
-  field, so that both get the same number.
+  missing. Less than a hundredth of a millimetre counts as nothing (`UNSEEN_CM`):
+  the way through latitude and longitude moves a distance by less, and one that
+  is kept exactly would otherwise miss a centimetre. Both places of a pair are
+  measured in the flat plane of the lower field, so that both get the same number.
 - Between two regions the halves are each measured in a plane of their own, and
   two planes disagree (`flat-frame.ts.md`). That much can be missing without
   being said: some centimetres over a few hundred metres, and up to 0.4 m
@@ -91,7 +103,9 @@ if (answer.state === "undecided") {
 
 - `allocation.test.ts`: pinned places, what is asked for, no room, distances that
   cannot be kept, equal draws, who blocks whom, borders read once, broken
-  spots.
+  spots, spots that carry more or are changed later, how little counts as
+  missing, a wrong number of the app's own row.
 - `allocation.property.test.ts`: any order, all distances, all promises, a higher
-  share, other names, and a comparison with the whole map solved at once.
+  share, other names, and a comparison with the whole map solved at once,
+  missing metres included.
 - `split.test.ts`: this folder imports no package and names no kind of an app.

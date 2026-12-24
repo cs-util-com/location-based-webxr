@@ -1,0 +1,78 @@
+/**
+ * Why these tests matter: a take is played from its files alone. The voice
+ * has to come from the head that is seen, at every second of it.
+ */
+import { Vector3 } from "three";
+import { describe, expect, it } from "vitest";
+import { bufferOf } from "../test-support/theater-audio";
+import { startOf, trackOf } from "../test-support/theater-bed";
+import type { StoredTake } from "./take-files";
+import { loadTake } from "./take-media";
+
+const KING = { sizeM: 1.7, headM: 1.36 };
+const RATE = 1000;
+/** Its phone slides along x, a metre a second, 1.5 m high. */
+const storedOf = (over: Partial<StoredTake> = {}): StoredTake => ({
+  start: startOf({ stand: { surfaceY: 0, startPoint: [0, 0] } }),
+  isWhole: true,
+  lengthS: 4,
+  voiceChunks: 4,
+  poseChunks: 4,
+  voice: new Blob([new Uint8Array(8)]),
+  track: trackOf(4),
+  ...over,
+});
+/** Two silent seconds, then a tone for two. */
+const spoken = () =>
+  Promise.resolve(
+    bufferOf({
+      rate: RATE,
+      samples: Float32Array.from({ length: 4 * RATE }, (_, i) =>
+        i < 2 * RATE ? 0 : 0.2 * Math.sin(i),
+      ),
+    }),
+  );
+
+describe("a take that is played", () => {
+  it("moves as the phone did and speaks from its head", async () => {
+    const media = await loadTake(storedOf(), KING, spoken);
+    for (const t of [0, 1.5, 4]) {
+      const { feet, head } = media.placedAt(t)!;
+      expect(feet[0]).toBeCloseTo(t, 6);
+      const mouth = new Vector3(...feet).add(new Vector3(...head.position));
+      expect(media.voiceAt(t).position.distanceTo(mouth)).toBeLessThan(1e-9);
+    }
+    // The way the phone looked is the way it speaks.
+    expect(media.voiceAt(0).facing.z).toBeCloseTo(-1, 6);
+  });
+
+  it("opens its mouth when it speaks", async () => {
+    const media = await loadTake(storedOf(), KING, spoken);
+    expect(media.mouthAt(1)).toBe("idle");
+    expect(media.mouthAt(3)).not.toBe("idle");
+    expect(media.gain).toBeGreaterThan(1);
+  });
+
+  it("stands still where the track has ended", async () => {
+    const media = await loadTake(storedOf(), KING, spoken);
+    expect(media.placedAt(9)).toEqual(media.placedAt(4));
+  });
+
+  it("is seen when its voice cannot be decoded", async () => {
+    // Why this test matters: the movement is worth keeping, and a page that
+    // stops here would show nothing at all.
+    const media = await loadTake(storedOf(), KING, () =>
+      Promise.reject(new DOMException("no sound", "EncodingError")),
+    );
+    expect(media.buffer).toBeNull();
+    expect(media.placedAt(1)).not.toBeNull();
+    expect(media.mouthAt(3)).toBe("idle");
+  });
+
+  it("is heard when the phone never knew its place", async () => {
+    const track = { times: [0, 1], poses: [null, null] };
+    const media = await loadTake(storedOf({ track }), KING, spoken);
+    expect(media.placedAt(0)).toBeNull();
+    expect(media.voiceAt(0).position.toArray()).toEqual([0, 1.5, 0]);
+  });
+});

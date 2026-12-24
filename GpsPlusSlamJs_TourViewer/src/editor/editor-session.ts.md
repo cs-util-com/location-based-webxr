@@ -256,7 +256,7 @@ never state).
       row's `size` extent names (`../placement/placement-rows.ts`): a
       placed model's `sizeM`, 0.05 m to 500 m, a picture's `widthM`,
       0.05 m to 50 m; refused out of the row's bounds ("Its size must be
-      from ..."), and for a block whose row has no size (`NO_EXTENT`).
+      from ..."), and for a block whose row has no size.
     - `moveFolder(folderId, geo)` - a plain folder's origin at a whole
       pose (the gizmo's drag of a folder chosen in the tree, its typed
       place): written as its pose in its holder (`folderMoved`), its
@@ -279,20 +279,13 @@ never state).
       photo added meanwhile has no picture read), and a copy taking an
       item beyond its station's reach (`FOLDER_TOO_FAR`); the held
       pictures are dropped then. Its step, like `deleteFolder`'s, names
-      the folder in quotes (`the copy of "Shots"`). While a draft is
-      undecided the edit waits for the draft question
-      (`draft-edit-gate.ts`): the result is then
-      `{ kind: "held", landed }` (`EditorHeld`), `landed` giving the
-      `duplicated` result once the copy is in the tour, or null when the
-      edit was dropped or the tour refused it by then (its held pictures
-      dropped too, `heldUntilLanded`).
+      the folder in quotes (`the copy of "Shots"`).
     - `pasteStations({ afterStationId, stations })` (async) - copies of
       the stations, each after the one before (the first after
       `afterStationId`) and beside it, `stationsPasted` as one step named
       `the paste of <name>` or `the paste of <n> stations`; pictures read
       first as for `duplicateStation`, which runs through the same
-      `copyStations`; `{ kind: "pasted", stations }`, `held` while the
-      draft question waits, refused for a station the tour lacks. The
+      `copyStations`; `{ kind: "pasted", stations }`, refused for a station the tour lacks. The
       stations' items are read again after the picture read: a tour
       closed meanwhile is `NOT_IN_TOUR`, a station gone or its items
       changed (by id or order) is refused, so a note deleted meanwhile
@@ -374,7 +367,7 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     rule too) - a draft's work put back by the session's own rules: an
     object the tour carries takes the draft's version (`upsertPlaced`), a
     deletion its tombstone (`deleteObject`); the whole draft comes back
-    (every edit waits while the offer is undecided, `draft-edit-gate.ts`,
+    (no edit is taken while the offer is undecided, `draft-edit-gate.ts`,
     so none is outranked here); an id the tour no longer
     carries is skipped; an object its station cannot carry (a draft
     of an older build, or whose station is gone) is seated by the
@@ -397,7 +390,15 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     `stationEditsBetween`); a copy made there (the offer's
     `made`, an id the tour does not carry) put back with its picture
     (`files`; a photo copy without one is skipped); what was applied
-    is written to the draft again. Returns the counts.
+    is written to the draft again, in one go once all of it came
+    through. The picture of each photo it deletes is kept for an undo, as
+    for a delete made here.
+    Returns the counts. **After a throw** (`restoringFrom` stays
+    set) this session writes nothing more: the draft keeps every record it
+    had, and `save`, `saveCopy`, `moveWalkOut` and what waits in their queue
+    are refused where the snapshot is taken (`RESTORE_BROKE_OFF`). A save
+    whose snapshot was taken before holds the tour without the draft and
+    finishes. The page is then only reloaded (`draft-offer.ts`).
   - `save({ keepScan, inPlace? })` - the document's save thunk
     (`../tour-document-save.ts` `save`, through `dispatchThunk`):
     `rebuildFinishedTour` with `levels: []`, from the last
@@ -471,9 +472,9 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 - `editModel(id, edit)` - one of a model's own edits (`model-edits.ts`:
   its view, a note, a section, its clip), one undo step named for the part
   and the model ("the title of note 2 of The arch"). Refused for an id that
-  is no model (`NOT_A_MODEL_EDIT`) and for what the format refuses, in
+  is no model and for what the format refuses, in
   words. The default view rule applies only to a model placed in this
-  session whose view the creator has not touched (`defaultViews`): every
+  session whose view the creator has not touched (`createDefaultViews`): every
   model read from the file, restored from a draft or copied counts as the
   creator's choice, so a reopen never hands a saved view back to the rule
   (the old in-memory set of chosen views let a first note
@@ -540,6 +541,16 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 
 - `find()` never throws: an id the tour no
   longer carries - a card outliving its object - is refused in words.
+- **While the draft question is open no edit is taken** (`HELD_SESSION`,
+  `HELD_SHELF`, `HELD_IMPORTS`, put in front of the methods with
+  `edit-lock.ts`'s `askFirst`): each method that changes the tour, reads a
+  file into it or starts a job shows the question and answers a refusal
+  (`DRAFT_ANSWER_FIRST`) before it does any work, since `addFile` and
+  `swapAsset` write to the draft before they dispatch. Undo and redo are
+  held too: a `restore` that threw half way leaves its step in the history.
+  Reading,
+  saving and `restore` run. A method added to one of the three interfaces does not
+  compile before its table names it.
 - A restore is one step to undo, the deletions it applied with it.
 - **An undo is an edit** (W2): a step is a snapshot of the edits' effect
   (the objects as they stand, the setting, the details), and going back
@@ -641,6 +652,11 @@ copy asked for during a save waiting for it.
 
 `station-lock.property.test.ts` drives a real session with random command sequences (moves, radius, rename, delete, copy, reorder, item moves and poses, grounding, adds, and the lock itself; up to 30 at full length) and checks that no command changes a station's pose while it is locked, plus the refusal's words and the open edits.
 
+`editor-session-draft-question.test.ts`: every kind of edit refused while
+the question is open and taken after it, and every method of the session, its
+assets and its imports either named as looking or refused with the question
+shown once and nothing changed or stored.
+
 ## Narration
 
 - `narration(itemId)`: the long text's `NarrationFacts` (voice, its audio asset id `audioId`, length, the read-along text from the newest bytes or the page's state, the `synthetic` mark and the `voiceCredit`, `""` for none, `words` (`"sign"` or null for the screen) and the text's `view`), or a refusal.
@@ -663,14 +679,15 @@ copy asked for during a save waiting for it.
 - `addedBytes()`: what the next save adds to the written file (`saves.addedBytes`, the snapshot's rule): the files brought in, the timing texts and the copied or restored photos' pictures it lacks, less the old entries a smaller file replaces (so below zero when a swap saves more than the rest adds). `tourBytes()`: the newest written file's size (the opened entries' before a save) plus `addedBytes()` - what the caps are judged on. `nextSaveBytes()`: the same, but only the added bytes the write keeps (`saves.addedBytes(state, true)`: a file nothing names any more, after an undo whose redo a later edit dropped, is left out) - what the autosave's cap is judged on, both ways: after every edit (`judgeAutosave`) and when a save target comes (`attachTarget`; the tour's size, not the attached file's, which differs once a copy was saved before the target came).
 - `contentOf(path)`: a file brought in, by the id its entry names (`content/<id>.<ext>`), for a preview before a save writes it. By id, because a placed picture's inline `imageAsset` keeps the path it had before a swap: that path reads the smaller file.
 - `swapAsset(id, { blob, path, width?, height? })`: a smaller file in place of an asset's under the same id. Judged first by the document's own rule (`assetOptimized` run on the current state), so a refused file never reaches the table; then the table holds the new bytes and the record is listed at the new path. The next save writes the new entry and removes the old one; a save already running writes the original. Answers `{ kind: "swapped" }` or a refusal in words. Not yet followed by the draft. A re-drop of the original bytes finds the swapped record (`knownFile` prefers `addedAssets`).
+- Tests of a `restore` that throws, and of an undo after a Restore and a save: `editor-session-broken-restore.test.ts`.
 - `restore(offer)`: the offer's `files` go into the table before the records are dispatched; a record naming a file held nowhere is skipped.
 - Tests: `editor-session-swap.test.ts` (a save before and after a swap, a swap before the first save, a save running when the swap lands, the refusals, `nextSaveBytes` and `tourBytes` after a swap, a placed photo's old path and its copy, the draft rollback of a refused swap); `editor-session-overcap.test.ts` (a sound over the entry cap that may be made smaller comes in, every save is refused in words naming its file until a smaller file replaces it, and a reload that restores the large file is refused the same way); `editor-session-files.test.ts` (the table, the refusals, one file for two narrations, a put that fails, a reload with its file, and a property over voices, removals and undos: the reloaded document equals the one shown and every named file is in the save).
 
 ## `swapAsset` with a draft, and restoring a swap
 
 - `swapAsset` is async: judged by the document's rule, written to the draft (`EditorSessionDraft.swapAsset`, with the new record), judged again, then the files table and the document take it in one synchronous step. Without a draft it is taken before the first await. `backedUp` false: the draft could not keep it.
-- A swap whose record waits for the draft question (`draft-edit-gate.ts`): the table keeps the bytes the standing record names until the record lands, then takes the smaller file. Dropped instead (Restore, "Not now"), the draft is written back to the standing record and bytes and the swap answers a refusal (`SWAP_DROPPED`), so the shelf queues the file again; document, table and draft agree.
-- `restore`: an offered file whose id the written tour lists is a smaller file for that asset. It is left out of `restored.assets` and dispatched as `assetOptimized` after the rest, counted among `changed`.
+- A swap never starts while the draft question is open. When the question opens while the swap's write to the draft runs, the draft is written back to the standing record and bytes and the swap answers a refusal, so the shelf queues the file again; document, table and draft agree.
+- `restore`: an offered file whose id the written tour lists is a smaller file for that asset. It is left out of `restored.assets` and dispatched as `assetOptimized` after the rest, counted among `changed`. Like one made here it is no step: an undo leaves it.
 - `restore` puts every restored file the document lists back on the shelf: a plain file as `added` (queued again, so an over-cap file is made smaller and the save stops refusing once it lands) unless the creator chose "use the original" for it (`originalChosen`, kept in the draft by `swapAsset`'s third argument): that one comes back kept, with the original-used words and a retry (`shelf.originalKept`), a smaller file with its kept original as optimized (`shelf.restored`, the original loaded from the draft's bytes, else from the opened file's entry, and a made model's level of detail as the draft kept it: the shelf's swap hands it over, `swapAsset` writes it with the smaller file). A smaller file at the same path that is not smaller is left off.
 - A save resolves with `wrote` (id to the Blob it wrote): the page hands it to the draft's `landed`, which spends an entry only when its own bytes were written.
 - The save's refusal of an over-cap file says it is being made smaller only while the shelf has a job queued or running for it (`shrinking`); otherwise it says nothing is, and what to do.
@@ -733,7 +750,7 @@ copy asked for during a save waiting for it.
 
 ## `moveViewpoint`
 
-- `moveViewpoint(id, geo)` writes a picture's viewpoint where the 3D view's handle was let go: `geo` is read into the station's frame and passed to `viewpointAt`, so the facing follows the handle's heading and pitch, lens and depth stay. One dispatch, one undo step.
+- `moveViewpoint(id, geo)` writes a picture's viewpoint where the 3D view's handle was let go: `geo` is read into the frame of the station the picture is in now (a moved picture's new one, a new picture's too) and passed to `viewpointAt`, so the facing follows the handle's heading and pitch, lens and depth stay. One dispatch, one undo step.
 - Refused, with nothing written, for an unknown id, a block that is no picture, and a picture without a viewpoint ("This picture has no viewpoint to move yet."). It shares its write path with `editPictureViewpoint` (`writeViewpoint`), so an unchanged viewpoint dispatches nothing.
 - Tested in `editor-session.test.ts` ("moves a picture's viewpoint where its handle was let go, as one step").
 
@@ -742,3 +759,14 @@ copy asked for during a save waiting for it.
 - `moveStoryEntry(id, geo)` writes a story's posed entry where the 3D view's disc was let go: `geo`'s position is read into the station's frame, the entry keeps its own rotation (the disc does not turn it), and `stationEdited` with `storyPose` writes it in its story in place. One dispatch, one undo step.
 - Refused, with nothing written, for an id no story holds ("no such story" wording), a spot off the map, and a pose beyond the format's reach ("It cannot go that far: a story's entry must stay within ... km of its station.").
 - Tested in `editor-session-stations.test.ts` ("moveStoryEntry moves a story's entry in its story as one step, its facing kept").
+
+## The inspector's edits
+
+`editText`, `editBlockField`, `editBlockView`, the picture's tag,
+`editModel`, `setExtent` and `editStation` decide nothing themselves: each
+asks its rule in `inspector-write-rules.ts` (what to write, what the undo
+calls it, or the refusal's words) and dispatches the answer. The AR
+creator page writes by the same rules, so a rule is changed there, never
+here. The session adds only what is its own: which models were placed in
+this session, and a refusal when the document did not take the edit.
+`NOT_IN_TOUR` is exported again from here for who reads it with the session.

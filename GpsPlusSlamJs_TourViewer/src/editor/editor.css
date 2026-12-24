@@ -777,7 +777,8 @@ kbd {
   text-overflow: ellipsis;
 }
 
-#details-error {
+#details-error,
+#draft-error {
   margin: 12px 4px 0;
   color: var(--danger);
 }

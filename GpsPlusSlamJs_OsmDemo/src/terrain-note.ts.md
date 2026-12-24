@@ -9,6 +9,9 @@ Builds the one status-line phrase that says whether the terrain loaded:
 
 - `describeTerrain(field: TerrainRelief): string` — never empty. Appends
   `(M/T samples missing)` only when `missing > 0`.
+- `HEIGHTS_MISSING_NOTICE`: the notice shown once no further try is left
+  ([`terrain-cycle.ts`](./terrain-cycle.ts.md)). It promises a new try at the
+  next place, which every new load is.
 - `TerrainRelief` — the four fields it reads (`hasData`, `missing`, `total`,
   `reliefM`), so callers can pass a `HeightfieldData` or anything shaped like one.
 

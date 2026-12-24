@@ -33,6 +33,7 @@ import {
   ecefFromCityAt,
   mapterhornRelief,
   reliefCredits,
+  reliefDeviceClass,
   reliefTerrainOptions,
   worldFromEcefAt,
 } from "gps-plus-slam-globe/editor";
@@ -41,6 +42,7 @@ import {
   MAPTERHORN_ATTRIBUTION,
   MAPTERHORN_URL_TEMPLATE,
 } from "osm-h3/elevation/terrarium";
+import { undoAll } from "gps-plus-slam-app-framework/utils/undo-all";
 
 import type { AtmosphereRig } from "./atmosphere-rig.js";
 import {
@@ -48,6 +50,7 @@ import {
   feedGlobeGround,
   type GroundBase,
 } from "./ground-base.js";
+import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
@@ -152,7 +155,6 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
-const DESKTOP_MIN_WIDTH_PX = 768;
 /** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
 const DEMO_SKIES = ["atmosphere-sky", "fallback-sky-dome"];
@@ -272,7 +274,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
   const putBack = keepRenderer(renderer);
   const undo: (() => void)[] = [putBack];
   const dispose = () => {
-    for (const step of undo.splice(0).reverse()) step();
+    undoAll(undo, "the globe");
   };
   try {
     let air: GlobeViewAir | undefined;
@@ -299,7 +301,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
 
     const view = createGlobeView({
       canvas: renderer.domElement,
-      createRenderer: () => renderer,
+      borrowedRenderer: renderer,
       fovYDeg: WORLD_HAND_OVER.globeFovDeg,
       settings: () => SETTINGS,
       solarPosition,
@@ -331,15 +333,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       },
     });
     undo.push(() => {
-      // The renderer is the demo's: the view may free only its own parts.
-      // three gives each renderer a `dispose` of its own, put back after.
-      const own = renderer.dispose.bind(renderer);
-      renderer.dispose = () => undefined;
-      try {
-        view.dispose();
-      } finally {
-        renderer.dispose = own;
-      }
+      view.dispose();
     });
     const globeExposure = renderer.toneMappingExposure;
     const { camera, scene, globe } = view;
@@ -349,10 +343,11 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       url: MAPTERHORN_URL_TEMPLATE,
       attribution: MAPTERHORN_ATTRIBUTION,
     });
-    const device =
-      window.innerWidth > DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone";
     const terrain = createGlobeTerrain({
-      ...reliefTerrainOptions(source, device),
+      ...reliefTerrainOptions(
+        source,
+        reliefDeviceClass(window.screen, coarsePointer),
+      ),
       imagery: createGlobeImagery(),
       template: globe.template,
       heightScale: 1,
@@ -384,6 +379,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
+        coverShare: () => cloudCoverShareAt(altitudeM),
         extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),
     });
@@ -558,7 +554,12 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         field?.datum ?? 0,
         atmosphere.castsCloudShadows,
       );
-      if (seen) atmosphere.setCloudShadowShare(cloudShadowShares(heightM).city);
+      // Thinned with the globe's clouds, or a shadow stays without its cloud.
+      if (seen) {
+        atmosphere.setCloudShadowShare(
+          cloudShadowShares(heightM).city * cloudCoverShareAt(altitudeM),
+        );
+      }
       if (!seen) unseenLast = !unseenLast;
       nearLast = seen ? nearOverClouds(altitudeM) : unseenLast;
       if (nearDrawn() && !nearLast) blockers.follow(parts);

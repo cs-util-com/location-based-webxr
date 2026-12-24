@@ -98,8 +98,41 @@ async function openOffered(page) {
 // (a new context has an empty origin-private file system), and every page
 // is closed only after the draft says it is backed up (`data-draft` =
 // `saved`): `page.close()` skips `beforeunload`, so nothing else waits for
-// the draft's writes.
+// the draft's writes. The browser lets go of the closed page's draft lock a
+// moment later; a tour opened before that keeps no backup and offers
+// nothing, so the new page waits for it (`pageAfterClosed`).
 // ---------------------------------------------------------------------------
+
+/**
+ * Wait until no page of this browser holds an editor draft's lock.
+ * @param {import("@playwright/test").Page} page
+ */
+async function draftLetGo(page) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () =>
+          ((await navigator.locks.query()).held ?? [])
+            .map((lock) => lock.name ?? "")
+            .filter((name) =>
+              name.startsWith("gps-plus-slam/tour-viewer-editor/draft/"),
+            ),
+        ),
+      { message: "the closed page's draft lock is let go" },
+    )
+    .toEqual([]);
+}
+
+/**
+ * A new editor page once every earlier one is closed and its draft can be
+ * taken over.
+ * @param {import("@playwright/test").BrowserContext} context
+ */
+async function pageAfterClosed(context) {
+  const next = await newEditorPage(context);
+  await draftLetGo(next);
+  return next;
+}
 
 test("edits survive a closed tab: the same file reopened offers them, and Restore brings them back @pr", async ({
   page,
@@ -118,14 +151,14 @@ test("edits survive a closed tab: the same file reopened offers them, and Restor
   );
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change and 1 deletion");
   // Until it is answered the tour is the file's.
   expect(await captionOf(next, FOUNTAIN)).toBe("Fountain");
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expectCaption(next, TOWN_HALL, "Kept in the browser");
   await expectCaption(next, FOUNTAIN, GONE);
   await expect(next.locator("#save-status")).toHaveText(
@@ -155,11 +188,11 @@ test("a copied photo survives a closed tab: Restore brings it back and the save 
   await expectCaption(page, copyId, "Fountain copy");
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expectCaption(next, copyId, "Fountain copy");
   const saved = await saveAndRead(next);
   const copy = saved.manifest.objects.find(
@@ -196,12 +229,12 @@ test("a station renamed through the editor session survives a closed tab: the dr
   );
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("a station");
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expect(next.locator("#save-status")).toHaveText(
     "1 change not saved - kept in this browser until you save",
   );
@@ -216,11 +249,11 @@ test("a station renamed through the editor session survives a closed tab: the dr
   expect(title).toBe("The east gate");
 });
 
-test("Not now keeps the earlier edits for the next open, and Delete it throws them away", async ({
+test("Just look keeps the earlier edits for the next open, and Delete it throws them away", async ({
   page,
   context,
 }) => {
-  // Why: declining is not deleting - a mis-tap must not cost the work - and
+  // Why: looking is not deleting - a mis-tap must not cost the work - and
   // "Delete it" is the one way to drop it.
   const buffer = await editorTour();
   await page.goto("/edit.html");
@@ -228,25 +261,21 @@ test("Not now keeps the earlier edits for the next open, and Delete it throws th
   await editText(page, TOWN_HALL, "Asked about twice");
   await backedUp(page);
   await page.close();
-  const second = await newEditorPage(context);
+  const second = await pageAfterClosed(context);
   await openFile(second, buffer, "editor-fixture.zip");
-  await second
-    .locator(".toast.draft-offer button", { hasText: "Not now" })
-    .click();
+  await second.locator("#draft-modal button", { hasText: "Just look" }).click();
   await backedUp(second);
   await second.close();
-  const third = await newEditorPage(context);
+  const third = await pageAfterClosed(context);
   await openFile(third, buffer, "editor-fixture.zip");
-  await third
-    .locator(".toast.draft-offer button", { hasText: "Delete it" })
-    .click();
+  await third.locator("#draft-modal button", { hasText: "Delete it" }).click();
   await backedUp(third);
   await third.close();
-  const fourth = await newEditorPage(context);
+  const fourth = await pageAfterClosed(context);
   await openFile(fourth, buffer, "editor-fixture.zip");
   await expect(fourth.locator("#tour-name")).toHaveText("Editor fixture");
   await backedUp(fourth);
-  await expect(fourth.locator(".toast.draft-offer")).toHaveCount(0);
+  await expect(fourth.locator("#draft-modal")).toBeHidden();
 });
 
 /**
@@ -262,35 +291,45 @@ function asksBeforeLeaving(page) {
   });
 }
 
-test("an edit waiting for the offer asks before the tab closes, and Delete it says it runs with every answer off", async ({
+test("no edit is taken before the earlier work is decided, and Delete it says it runs with every answer off", async ({
   page,
   context,
 }) => {
-  // Why: an edit made before the offer is answered waits in memory only -
-  // a closed tab would lose it without a word. And while "Delete it" runs
-  // (async-ui-feedback) it says so, and no second answer can start over it.
+  // Why: an edit made over an undecided draft is built on a tour that
+  // Restore replaces, so the page has to ask before a character is typed.
+  // "Just look" leaves the tour readable, and the first key asks again. And
+  // while "Delete it" runs (async-ui-feedback) it says so, and no second
+  // answer can start over it.
   const buffer = await editorTour();
   await page.goto("/edit.html");
   await openFile(page, buffer, "editor-fixture.zip");
   await editText(page, TOWN_HALL, "Kept in the browser");
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
-  expect(await asksBeforeLeaving(next), "nothing waits yet").toBe(false);
-  // Held, so not yet applied: the edit hook reports no change.
-  await next.evaluate(
-    ({ id, text }) =>
-      // @ts-expect-error - the editor's dev-only test hook.
-      window.__tourEditor.edit((/** @type {any} */ session) =>
-        session.editText(id, text),
-      ),
-    { id: TOWN_HALL, text: "Waits for the answer" },
-  );
-  await expect(offer).toContainText("Your change waits for this choice");
-  expect(await asksBeforeLeaving(next), "an edit waits").toBe(true);
+  await expect(offer.locator("#draft-restore")).toBeFocused();
+  const inFile = await captionOf(next, TOWN_HALL);
+  const tryEdit = () =>
+    next.evaluate(
+      ({ id, text }) =>
+        // @ts-expect-error - the editor's dev-only test hook.
+        window.__tourEditor.edit((/** @type {any} */ session) =>
+          session.editText(id, text),
+        ),
+      { id: TOWN_HALL, text: "Typed too early" },
+    );
+  await tryEdit();
+  expect(await captionOf(next, TOWN_HALL)).toBe(inFile);
+  await next.keyboard.press("Escape");
+  await expect(offer).toBeHidden();
+  expect(await asksBeforeLeaving(next), "nothing waits").toBe(false);
+  await tryEdit();
+  await expect(offer).toBeVisible();
+  expect(await captionOf(next, TOWN_HALL)).toBe(inFile);
+  expect(await asksBeforeLeaving(next), "nothing waits").toBe(false);
   // "Delete it" ends at its commit point, the draft's meta written to
   // reject the offered work (`editor-draft.ts` `discard`); the files go
   // after it, unawaited. So the meta write is what is held here, until the
@@ -321,14 +360,90 @@ test("an edit waiting for the offer asks before the tab closes, and Delete it sa
   await expect(
     offer.locator("button", { hasText: "Deleting..." }),
   ).toBeVisible();
-  await expect(offer.locator("button")).toHaveCount(3);
-  for (const button of await offer.locator("button").all()) {
+  // The three answers; the reload is hidden until a Restore breaks off.
+  const answers = offer.locator("button:visible");
+  await expect(answers).toHaveCount(3);
+  for (const button of await answers.all()) {
     await expect(button).toBeDisabled();
   }
   // @ts-expect-error - set above.
   await next.evaluate(() => window.__letWritesGo());
   await expect(offer).toBeHidden();
-  await expectCaption(next, TOWN_HALL, "Waits for the answer");
+  expect(await captionOf(next, TOWN_HALL)).toBe(inFile);
+  // Decided: the change made again is taken.
+  await editText(next, TOWN_HALL, "Typed after the answer");
+  await expectCaption(next, TOWN_HALL, "Typed after the answer");
+});
+
+test("a Restore that breaks off leaves only a reload, and the whole earlier work is offered again", async ({
+  page,
+  context,
+}) => {
+  // Why: such a Restore can leave a part of the earlier work in the open
+  // tour. The page must then neither save that half tour nor ask about it
+  // as unsaved work, and its reload must lead back to the whole choice. No
+  // input is known that makes Restore throw, so the fault is put into the
+  // session's module as the page loads it, right before the Restore ends.
+  const buffer = await editorTour();
+  await page.goto("/edit.html");
+  await openFile(page, buffer, "editor-fixture.zip");
+  await editText(page, TOWN_HALL, "Kept in the browser");
+  await remove(page, FOUNTAIN);
+  await backedUp(page);
+  await page.close();
+  let breaks = true;
+  await context.route(/\/editor-session\.ts/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const end = body.lastIndexOf("restoringFrom = null;");
+    expect(end, "the Restore's end is found").toBeGreaterThan(0);
+    await route.fulfill({
+      response,
+      body: breaks
+        ? `${body.slice(0, end)}throw new Error("no room");${body.slice(end)}`
+        : body,
+    });
+  });
+  const next = await pageAfterClosed(context);
+  /** @type {string[]} */
+  const asked = [];
+  next.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  /** @type {string[]} */
+  const downloads = [];
+  next.on("download", (d) => downloads.push(d.suggestedFilename()));
+  await openThroughChooser(next, buffer, "editor-fixture.zip");
+  const offer = next.locator("#draft-modal");
+  await offer.locator("#draft-restore").click();
+  await expect(offer.locator("#draft-error")).toContainText(
+    "could not be restored",
+  );
+  await expect(offer.locator("button:visible")).toHaveText(["Reload the page"]);
+  // The tour does hold the restored part, and the page claims none of it.
+  expect(await captionOf(next, TOWN_HALL)).toBe("Kept in the browser");
+  await expect(next.locator("#save-status")).toHaveText("No changes");
+  await next.keyboard.press("Escape");
+  await next.keyboard.press("Control+s");
+  await expect(offer).toBeVisible();
+  breaks = false;
+  await Promise.all([
+    next.waitForEvent("load"),
+    offer.locator("#draft-reload").click(),
+  ]);
+  // The reload waits for a save that runs, so one begun by Ctrl+S would have
+  // delivered its download by now.
+  expect(downloads).toEqual([]);
+  expect(asked).toEqual([]);
+  await openThroughChooser(next, buffer, "editor-fixture.zip");
+  // The question itself is waited for: it shows before the 3D view's code
+  // has loaded.
+  await expect(offer).toContainText("1 change and 1 deletion");
+  await offer.locator("#draft-restore").click();
+  await expect(offer).toBeHidden();
+  await expectCaption(next, TOWN_HALL, "Kept in the browser");
+  await expectCaption(next, FOUNTAIN, GONE);
 });
 
 test("a delivered download clears nothing: the original reopened still offers the edits", async ({
@@ -347,9 +462,9 @@ test("a delivered download clears nothing: the original reopened still offers th
   expect(JSON.stringify(saved.manifest)).toContain("Downloaded once");
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  await expect(next.locator(".toast.draft-offer")).toContainText("1 change");
+  await expect(next.locator("#draft-modal")).toContainText("1 change");
 });
 
 test("an edit after a download is offered by the downloaded file: the tour carries its own id from its first save", async ({
@@ -372,16 +487,14 @@ test("an edit after a download is offered by the downloaded file: the tour carri
   await remove(page, FOUNTAIN);
   await backedUp(page);
   await page.close();
-  const copy = await newEditorPage(context);
+  const copy = await pageAfterClosed(context);
   await openFile(copy, saved, "editor-fixture.zip");
   await expectCaption(copy, TOWN_HALL, "Downloaded once");
-  await expect(copy.locator(".toast.draft-offer")).toContainText("1 deletion");
+  await expect(copy.locator("#draft-modal")).toContainText("1 deletion");
   await copy.close();
-  const original = await newEditorPage(context);
+  const original = await pageAfterClosed(context);
   await openFile(original, buffer, "editor-fixture.zip");
-  await expect(original.locator(".toast.draft-offer")).toContainText(
-    "1 change",
-  );
+  await expect(original.locator("#draft-modal")).toContainText("1 change");
 });
 
 test("a download of a tour that carries a walk leaves it out by default, and keeps it only when the switch is ticked", async ({
@@ -417,7 +530,7 @@ test("a download of a tour that carries a walk leaves it out by default, and kee
     page.locator(".toast", { hasText: "leaves out the debug data" }),
   ).toHaveCount(1);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, tour, "wrapped.zip");
   // The lean download left the edit unsaved, so the second open offers it
   // back, and an edit made before the answer waits for it: answered first.
@@ -464,17 +577,15 @@ test("a lean download of a recording tour: the original still offers, the lean c
   const lean = readFileSync(await (await download).path());
   await backedUp(page);
   await page.close();
-  const leanPage = await newEditorPage(context);
+  const leanPage = await pageAfterClosed(context);
   await openFile(leanPage, lean, "wrapped.zip");
   await expectCaption(leanPage, WRAPPED_PIN, "In the lean copy");
   await backedUp(leanPage);
-  await expect(leanPage.locator(".toast.draft-offer")).toHaveCount(0);
+  await expect(leanPage.locator("#draft-modal")).toBeHidden();
   await leanPage.close();
-  const originalPage = await newEditorPage(context);
+  const originalPage = await pageAfterClosed(context);
   await openFile(originalPage, original, "wrapped.zip");
-  await expect(originalPage.locator(".toast.draft-offer")).toContainText(
-    "1 change",
-  );
+  await expect(originalPage.locator("#draft-modal")).toContainText("1 change");
 });
 
 test("a tour of notes alone saved in place and reopened keeps the edit made after the save", async ({
@@ -501,10 +612,11 @@ test("a tour of notes alone saved in place and reopened keeps the edit made afte
   const next = await context.newPage();
   await answerTiles(next);
   await next.goto("/edit.html");
+  await draftLetGo(next);
   await offerExistingOpfsFile(next, "editor-fixture.zip");
   await openOffered(next);
   await expectCaption(next, TOWN_HALL, "Saved in place");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 deletion");
   await offer.locator("button", { hasText: "Restore" }).click();
   await expectCaption(next, FOUNTAIN, GONE);
@@ -549,7 +661,7 @@ test("the changed-on-disk refusal points to the browser's copy, and the file ope
   await page.locator("#start-open").click();
   // The file as the other program wrote it, then the draft offered on it.
   await expectCaption(page, ADDED_ELSEWHERE, "Added elsewhere");
-  const offer = page.locator(".toast.draft-offer");
+  const offer = page.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await offer.locator("button", { hasText: "Restore" }).click();
   await expectCaption(page, WRAPPED_PIN, "Before the other program");
@@ -613,9 +725,9 @@ test("a phone's draft and the editor's for one tour file stay apart", async ({
     return phone;
   });
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await offer.locator("button", { hasText: "Delete it" }).click();
   await backedUp(next);
@@ -696,9 +808,9 @@ test("a refused in-place write keeps the edits in the browser for the next open"
   ).toBeVisible();
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "wrapped.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await offer.locator("button", { hasText: "Restore" }).click();
   await expectCaption(next, WRAPPED_PIN, "Not written, still kept");
@@ -721,9 +833,9 @@ test("an undo of a delete of an edited note keeps the edit for the next open", a
   await expectCaption(page, TOWN_HALL, "Edited, deleted, undone");
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await expect(offer).not.toContainText("deletion");
   await offer.locator("button", { hasText: "Restore" }).click();
@@ -758,9 +870,9 @@ test("a moved photo note survives a closed tab", async ({ page, context }) => {
   expect(moved).not.toEqual(before);
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await offer.locator("button", { hasText: "Restore" }).click();
   await expect(next.locator("#save-status")).toHaveText(
@@ -798,10 +910,10 @@ test("an edit after a download, with the downloaded copy put in place, is offere
   );
   await backedUp(page);
   await page.close();
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, copy, "wrapped.zip");
   await expectCaption(next, WRAPPED_PIN, "In the download");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await expect(
     next.locator(".toast", { hasText: "replaced by a newer one" }),
@@ -904,19 +1016,19 @@ test("a voice brought in survives a closed tab with its bytes, and the saved fil
   await backedUp(page);
   await page.close();
 
-  const next = await newEditorPage(context);
+  const next = await pageAfterClosed(context);
   await openFile(next, tour, "long-text-tour.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   const saved = await savedVoice(next);
   expect(saved.path).toMatch(/^content\/[0-9a-f]{64}\.wav$/);
   expect(saved.bytes?.equals(voice)).toBe(true);
   await backedUp(next);
   await next.close();
 
-  const reopened = await newEditorPage(context);
+  const reopened = await pageAfterClosed(context);
   await openFile(reopened, saved.zip, "long-text-tour.zip");
   await expect
     .poll(() =>

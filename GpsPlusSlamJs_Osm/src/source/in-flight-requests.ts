@@ -47,12 +47,21 @@ interface Entry<T> {
 export class InFlightRequests<T> {
   private readonly entries = new Map<string, Entry<T>>();
 
-  /** Whether a request for `key` is already running — for dedup counters. */
+  /**
+   * Whether a request for `key` is already running that a caller would join,
+   * for dedup counters. A request every caller has left does not count.
+   */
   has(key: string): boolean {
-    return this.entries.has(key);
+    const entry = this.entries.get(key);
+    return entry !== undefined && !entry.controller.signal.aborted;
   }
 
-  /** Requests currently in flight. */
+  /**
+   * Keys with a request in flight, a rough gauge. A request every caller has
+   * left counts until it settles or a successor takes its key, though `has`
+   * no longer names it; a successor shares the key, so two dispatches may run
+   * under one count.
+   */
   get size(): number {
     return this.entries.size;
   }
@@ -72,7 +81,13 @@ export class InFlightRequests<T> {
     // start a request nor be counted as a waiter on someone else's.
     if (signal?.aborted === true) return Promise.reject(abortReason(signal));
 
-    const entry = this.entries.get(key) ?? this.start(key, dispatch);
+    // A request every caller has left is not joined, even before it settles:
+    // its rejection with that abort would be all the new caller got.
+    const held = this.entries.get(key);
+    const entry =
+      held !== undefined && !held.controller.signal.aborted
+        ? held
+        : this.start(key, dispatch);
     if (signal === undefined) {
       entry.pinned++;
       return entry.promise;
@@ -94,7 +109,8 @@ export class InFlightRequests<T> {
     const entry: Entry<T> = {
       controller,
       promise: (async () => dispatch(controller.signal))().finally(() => {
-        this.entries.delete(key);
+        // Only its own key: a cancelled request may have a successor by now.
+        if (this.entries.get(key) === entry) this.entries.delete(key);
       }),
       cancellable: 0,
       pinned: 0,

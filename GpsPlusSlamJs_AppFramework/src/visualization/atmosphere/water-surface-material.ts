@@ -21,6 +21,7 @@
  */
 import * as THREE from 'three';
 
+import { insertAfterAnchor } from '../../utils/chain-shader-patch.js';
 import { glslFloat } from '../../utils/glsl-float.js';
 import { smoothstep } from '../../utils/smoothstep.js';
 import {
@@ -175,13 +176,17 @@ function wavesGlsl(): string {
 
 const S = WATER_SURFACE;
 
-const VERTEX_PARS = /* glsl */ `#include <common>
+/** What the error for a missing anchor names. */
+const VERTEX_WHERE = 'water surface: the vertex shader';
+const FRAGMENT_WHERE = 'water surface: the fragment shader';
+
+const VERTEX_PARS = /* glsl */ `
 varying vec2 vWaterWorldXZ;`;
 
-const VERTEX = /* glsl */ `#include <project_vertex>
+const VERTEX = /* glsl */ `
 vWaterWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;`;
 
-const FRAGMENT_DECLARATIONS = /* glsl */ `#include <common>
+const FRAGMENT_DECLARATIONS = /* glsl */ `
 uniform float uWaterTime;
 varying vec2 vWaterWorldXZ;`;
 
@@ -198,7 +203,7 @@ ${wavesGlsl()}
   return slope;
 }`;
 
-const ROUGHNESS = /* glsl */ `#include <roughnessmap_fragment>
+const ROUGHNESS = /* glsl */ `
 float waterDistance = length(vViewPosition);
 float waterFar = smoothstep(${glslFloat(S.roughnessRampM[0])}, ${glslFloat(S.roughnessRampM[1])}, waterDistance);
 roughnessFactor = max(roughnessFactor, mix(${glslFloat(S.roughnessNear)}, ${glslFloat(S.roughnessFar)}, waterFar));`;
@@ -208,31 +213,16 @@ roughnessFactor = max(roughnessFactor, mix(${glslFloat(S.roughnessNear)}, ${glsl
  * `roughnessNear` (twin: `waterRoughnessAtDistance(d, { lostVariance })`),
  * because the trick's own α² term replaces it.
  */
-const ROUGHNESS_HELD = /* glsl */ `#include <roughnessmap_fragment>
+const ROUGHNESS_HELD = /* glsl */ `
 roughnessFactor = max(roughnessFactor, ${glslFloat(S.roughnessNear)});`;
 
 /** The normal patch; `before` runs first in its block (the polish's fields). */
-const normalPatch = (
-  before: string
-) => /* glsl */ `#include <normal_fragment_maps>
+const normalPatch = (before: string) => /* glsl */ `
 {
 ${before ? `${before}\n` : ''}  vec2 waterSlope = waterSlopeAt(vWaterWorldXZ, uWaterTime);
   vec3 waterNormalWorld = normalize(vec3(-waterSlope.x, 1.0, -waterSlope.y));
   normal = normalize((viewMatrix * vec4(waterNormalWorld, 0.0)).xyz);
 }`;
-
-function replaceAnchor(
-  source: string,
-  anchor: string,
-  replacement: string
-): string {
-  if (!source.includes(anchor)) {
-    throw new Error(
-      `water surface: three's shader has no "${anchor}" to patch`
-    );
-  }
-  return source.replace(anchor, replacement);
-}
 
 export interface WaterSurfaceOptions {
   /** Depth tint, linear RGB. Default {@link WATER_SURFACE}.tint. */
@@ -295,45 +285,52 @@ export class WaterSurface {
     const polishUniforms = this.polishUniforms;
     const heldRamp = this.polish.lostVariance;
     this.material.onBeforeCompile = (shader) => {
-      shader.vertexShader = replaceAnchor(
+      shader.vertexShader = insertAfterAnchor(
         shader.vertexShader,
         '#include <common>',
-        VERTEX_PARS
+        VERTEX_PARS,
+        VERTEX_WHERE
       );
-      shader.vertexShader = replaceAnchor(
+      shader.vertexShader = insertAfterAnchor(
         shader.vertexShader,
         '#include <project_vertex>',
-        VERTEX
+        VERTEX,
+        VERTEX_WHERE
       );
-      shader.fragmentShader = replaceAnchor(
+      shader.fragmentShader = insertAfterAnchor(
         shader.fragmentShader,
         '#include <common>',
         polish.active
           ? `${FRAGMENT_DECLARATIONS}\n${polish.declarations}\n${polishedSlope}`
-          : `${FRAGMENT_DECLARATIONS}\n${slopeGlsl}`
+          : `${FRAGMENT_DECLARATIONS}\n${slopeGlsl}`,
+        FRAGMENT_WHERE
       );
-      shader.fragmentShader = replaceAnchor(
+      shader.fragmentShader = insertAfterAnchor(
         shader.fragmentShader,
         '#include <roughnessmap_fragment>',
-        heldRamp ? ROUGHNESS_HELD : ROUGHNESS
+        heldRamp ? ROUGHNESS_HELD : ROUGHNESS,
+        FRAGMENT_WHERE
       );
-      shader.fragmentShader = replaceAnchor(
+      shader.fragmentShader = insertAfterAnchor(
         shader.fragmentShader,
         '#include <normal_fragment_maps>',
-        normalPatch(polish.beforeSlope)
+        normalPatch(polish.beforeSlope),
+        FRAGMENT_WHERE
       );
       if (polish.afterMaterial) {
-        shader.fragmentShader = replaceAnchor(
+        shader.fragmentShader = insertAfterAnchor(
           shader.fragmentShader,
           '#include <lights_physical_fragment>',
-          `#include <lights_physical_fragment>${polish.afterMaterial}`
+          polish.afterMaterial,
+          FRAGMENT_WHERE
         );
       }
       if (polish.afterLightingPars) {
-        shader.fragmentShader = replaceAnchor(
+        shader.fragmentShader = insertAfterAnchor(
           shader.fragmentShader,
           '#include <lights_physical_pars_fragment>',
-          `#include <lights_physical_pars_fragment>${polish.afterLightingPars}`
+          polish.afterLightingPars,
+          FRAGMENT_WHERE
         );
       }
       Object.assign(shader.uniforms, uniforms);

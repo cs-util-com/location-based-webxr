@@ -64,8 +64,8 @@ describe("a typed field of a step", () => {
       answer: { options: [{ id: "a1", label: "Ancient" }, { id: "a2" }] },
     });
     expect(stepFieldEdit(CHOICE, "step:prompt", "Which way?")).toBeNull();
-    expect(stepFieldEdit(CHOICE, "step:label:zz", "Lost")).toBeNull();
-    expect(stepFieldEdit(CHOICE, "title", "Lost")).toBeNull();
+    expect(stepFieldEdit(CHOICE, "step:label:zz", "Lost")).toBe("nowhere");
+    expect(stepFieldEdit(CHOICE, "title", "Lost")).toBe("nowhere");
   });
 
   // Why: points are a whole number of 0 or more; anything else is said,
@@ -81,7 +81,7 @@ describe("a typed field of a step", () => {
         invalid: "Points are a whole number, 0 or more.",
       });
     }
-    expect(stepFieldEdit(CHOICE, "step:points", "3")).toBeNull();
+    expect(stepFieldEdit(CHOICE, "step:points", "3")).toBe("nowhere");
   });
 });
 

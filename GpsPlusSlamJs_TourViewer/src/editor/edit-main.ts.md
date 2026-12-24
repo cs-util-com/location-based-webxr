@@ -522,29 +522,44 @@ browser, offered back by the next open (`editor-draft.ts`).
   entries by path (size and CRC-32), so a file the draft holds that the
   file on disk already carries at its path with its bytes is let go, and bytes an open's
   tidy removed for such a file are not said lost). What an earlier visit left is
-  offered in a toast that stays until answered (`.draft-offer`): Restore
+  asked about in a dialog over the editor (`draft-dialog.ts`,
+  `#draft-modal`): Restore
   (`session.restore`, the whole draft; `editor-draft.ts` `restoredLine`:
   "N earlier changes are back - not saved yet", or why nothing came back in
-  the offer's own terms - notes, the setting, or both), Not now (offered
-  again next time), Delete it (`draft.discard`; its answers disabled and
-  its label `DRAFT_DELETING` while it runs, also when the toast is shown
-  again meanwhile, and a failure re-enables them and is said, the
-  question kept). The answers' logic is `createDraftOffer`
-  (`editor/draft-offer.ts`); this file renders its view as the toast.
+  the offer's own terms - notes, the setting, or both), Just look (asked
+  again at the first try to change something, and by the next open),
+  Delete it (`draft.discard`; the answers disabled and its label
+  `DRAFT_DELETING` while it runs; a failure re-enables them and is said in
+  the dialog). The answers' logic is `createDraftOffer`
+  (`editor/draft-offer.ts`).
+  After a Restore that broke off (`restoreBroken`, the store's `broken`) the
+  dialog offers only a reload. The page then claims no unsaved work
+  (`openWork`, the status line), so leaving asks nothing unless a save still
+  runs, and starts no save (`saveTour`; the session refuses it too). The
+  reload waits for a save that runs, for the draft's move to the file it
+  wrote, and then for the draft's lock to be let go (`draft.close()`, `draft.letGo()`), 10
+  seconds at most in all: a page loaded while the lock is held would offer
+  nothing. While a save still runs at the limit the draft is not closed, since
+  that save moves it, and the browser asks before the page goes: a creator who
+  stays can press the reload again (`broken-restore-reload.ts`). Not covered:
+  the draft's move to the file that save wrote may outlast the save, and then
+  nothing asks. The dialog's words do not promise an unchanged
+  file: such a save may still write it, with the tour as it was before the
+  Restore. Test: `playwright-tests/editor-files.spec.js`, "a Restore that
+  breaks off leaves only a reload ...".
   It starts the store's draft question (`tourDraftActions.readStarted`)
   before the read and ends it as `noneFound` when nothing is offered
   (`tour-draft-slice.ts`). A backup that cannot be kept is the no-backup
   toast and `data-draft="off"`, never store state: reported while the
   draft is read, it must not turn the found draft away.
-  **"Not now" is for looking only**: from the offer on, every edit of the
-  tour waits in the store's draft gate (`draft-edit-gate.ts`); the first
-  one shows the offer again, its words saying the edit waits
-  (`DRAFT_EDIT_WAITS`). Restore drops the edits that waited (built before
-  the draft came back), applies the draft and says to make them again
-  (`DRAFT_EDIT_MAKE_AGAIN`); a landed Delete it applies them after the
-  discard; Not now cancels them and says so (`DRAFT_EDIT_NOT_APPLIED`).
-  An edit waiting counts as unsaved work for the leave-the-page guard
-  (`draftGate.waiting()`). Leaving the tour ends the question (the document's
+  **The question is answered before anything is edited.** From the offer
+  on, the store's draft gate refuses every edit (`draft-edit-gate.ts`), and
+  every entrance asks first (`mayEdit`): the commands of the shell and of
+  the 3D view (`edit-entrances.ts`), the page's fields, pickers and drops
+  (`guardPageControls`, `edit-lock.ts`), and what opens over the dialog or
+  works before it writes: Tour details, the characters panel, the assets'
+  actions. "Just look" leaves the tour to be seen, moved around in, saved
+  and shared as its file has it. Leaving the tour ends the question (the document's
   `closed`). Records an edit elsewhere replaced
   are said once. Every edit goes to the draft through the session, whose
   writes are bound to its tour (`draft.writes()`: a closed tour's late
@@ -781,7 +796,9 @@ browser, offered back by the next open (`editor-draft.ts`).
   File's Open… (`window.confirm`). Unsaved work counts an inspector field
   being typed in (`shell.dirty()`: focused, its text not the tour's),
   which is in no tour and no draft until it is left; the same typing
-  holds the autosave (`editing()`).
+  holds the autosave (`editing()`). A text the tour did not take
+  (`shell.unsaved()`) makes the page ask too, but holds no save and does
+  not keep Share waiting (`unsaved-work.ts`).
 - **Closing** a tour (another open) closes its session and its 3D view.
 - **The page's store** (`createTourViewerStore()`, built first: the
   library's geo maths - the distance lines - runs only once one exists)
@@ -855,8 +872,7 @@ browser, offered back by the next open (`editor-draft.ts`).
     folder, an item or a station reads its pictures a held "Duplicating..."
     toast shows (`aria-busy`) and the store's `duplicating` makes another
     Duplicate do nothing but say so (`EDIT_STILL_RUNNING`), so a second
-    Ctrl+D makes no second copy; each runs through `runHeldEdit`, so one
-    that waits for the draft question is said only once it lands; a
+    Ctrl+D makes no second copy; each runs through `runReadingEdit`; a
     story's entry has no Duplicate (the bar offers none), so its Ctrl+D
     does nothing;
   - `copySelection` (Ctrl+C, the Edit menu's Copy) puts the selected note
@@ -878,10 +894,7 @@ browser, offered back by the next open (`editor-draft.ts`).
     `duplicating` makes another paste or Duplicate do nothing but say so
     (`EDIT_STILL_RUNNING`; the Edit menu shows both disabled meanwhile); the toast goes either way, and a
     refusal is said with the tour unchanged. The run is
-    `held-edit-flow.ts`'s `runHeldEdit` (with `heldEditOnPage`): a paste
-    that waits for the draft question is said, and its copy selected,
-    only once it lands, and not at all when it is dropped (the draft gate
-    says that). A folder's Duplicate (`duplicateFolderSelection`) runs
+    `reading-edit-flow.ts`'s `runReadingEdit` (with `readingEditOnPage`). A folder's Duplicate (`duplicateFolderSelection`) runs
     the same way;
   - `cutSelection` (Ctrl+X, the Edit menu's Cut) puts the selection on
     the clipboard as a cut (`cutOf`, then `copied({ mode: "cut" })`) and
@@ -890,7 +903,7 @@ browser, offered back by the next open (`editor-draft.ts`).
     `refresh` empties a cut whose source an edit or an undo removed
     (`cutGone`);
   - a Paste of copied stations (the session's `pasteStations`, through
-    `runHeldEdit`) shows and selects the first copy (`showNewStation`);
+    `runReadingEdit`) shows and selects the first copy (`showNewStation`);
     one of copied stories (`pasteStories`) unfolds the target station and
     selects the first copy; either says "Pasted a copy" or "Pasted <n>
     copies", one undo step; any Paste, of whatever the clipboard holds,
@@ -901,11 +914,7 @@ browser, offered back by the next open (`editor-draft.ts`).
     undo step that keeps ids, with no station-move question first (the
     Cut was the decision); the clipboard emptied, the first cut row
     selected, and the toast says the items stand at the station's centre,
-    answers that now go on and a view floored to the kind's usual one.
-    A move (or a stories' paste) held by the draft question does all
-    that only once it lands, and nothing when it is dropped
-    (`sayLanded`, `held-edit-flow.ts`'s `isHeld`): the clipboard keeps
-    a cut whose move never happened;
+    answers that now go on and a view floored to the kind's usual one;
   - `clipboardKeys` takes Ctrl/Cmd+C, Ctrl/Cmd+X and Ctrl/Cmd+V (without Shift)
     only where `editKeysFree` holds and the page has no text selected,
     so a field, a dialog, a menu and selected text keep the browser's
@@ -948,9 +957,9 @@ browser, offered back by the next open (`editor-draft.ts`).
   - `view` - `editor.editBlockView`, a free block's view (a long text's
     sign, from its writer's view picker);
   - `scene` - `commitSceneEdit`, as a gesture's (a typed place, a size,
-    a station put on the ground); it returns whether the edit was
-    written (false: refused, its toast said why), so a caller announces
-    only what was applied;
+    a station put on the ground); it returns the edit's
+    `TypedEditOutcome` (`"refused"`: its toast said why), so a refused
+    number stays in its field;
   - `groundItems` - `editor.groundItems`, items' heights in one step
     (the ground under each, or a typed Height: their places untouched);
   - `addItem` (`addItemTo`) - a new pin or long text in the station
@@ -1141,7 +1150,7 @@ on a desktop.
 
 ## Narration
 
-`writeNarrationEdit` runs a section's change through the session (`editNarration`), redraws, and says a refusal through the page's toast, and a voice whose file the draft could not keep (`notBackedUp`) with `FILE_NOT_KEPT`; it then judges the autosave again (`judgeAutosave`: off once `nextSaveBytes()` is over the cap, on again once it is back under (an undo alone keeps the file in the save, since its redo names it; the edit that drops that redo frees it); asked by every edit through `tourChanged` (the test hook's `edited()` too), by an unchanged narration answer and after every save; never for a tour not written in place or one that `cannotSave`. `nextSaveBytes()` counts the opened file by its entries' sizes until a save, so a tour opened just over the cap by its zip overhead alone may turn autosave on at its first judged edit). The session's `fileReaders` are three's loader with `largestSide` (imported on first use) and `videoPosterOf`; `readContent` reads a file brought in from the session (`contentOf`) before the opened file; the shell's `narration` command reads `EditorSession.narration`, and `voiceMaxBytes` hands the section the configured autosave cap (`autosaveMaxBytes`) as its voice file limit.
+`writeNarrationEdit` runs a section's change through the session (`editNarration`), redraws, and says a refusal through the page's toast, and a voice whose file the draft could not keep (`notBackedUp`) with `FILE_NOT_KEPT`; its outcome, and the poster's (`writeVideoPoster`), is `"waits"` while the draft question is open (`takenOutcome`), so the section says nothing as made; it then judges the autosave again (`judgeAutosave`: off once `nextSaveBytes()` is over the cap, on again once it is back under (an undo alone keeps the file in the save, since its redo names it; the edit that drops that redo frees it); asked by every edit through `tourChanged` (the test hook's `edited()` too), by an unchanged narration answer and after every save; never for a tour not written in place or one that `cannotSave`. `nextSaveBytes()` counts the opened file by its entries' sizes until a save, so a tour opened just over the cap by its zip overhead alone may turn autosave on at its first judged edit). The session's `fileReaders` are three's loader with `largestSide` (imported on first use) and `videoPosterOf`; `readContent` reads a file brought in from the session (`contentOf`) before the opened file; the shell's `narration` command reads `EditorSession.narration`, and `voiceMaxBytes` hands the section the configured autosave cap (`autosaveMaxBytes`) as its voice file limit.
 
 ## Files dropped anywhere, and an item's file replaced
 

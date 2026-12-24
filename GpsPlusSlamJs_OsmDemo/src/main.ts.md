@@ -338,7 +338,10 @@ None. Entry point only, loaded by `index.html`.
     [`error-notices.ts`](error-notices.ts.md): a view or a grid that fails at
     every pass of a run is told once, and once the worker died its message is
     the only one. A failed terrain upgrade says that the finer ground is
-    missing, because the ground on screen stays.
+    missing, because the ground on screen stays. Ground heights that did not
+    come after the last further try are told once
+    (`HEIGHTS_MISSING_NOTICE`), during an AR session in its own toast too, as
+    the page's is not visible there.
   - **AR always builds its own scheme**: the refresh cycle's
     `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
@@ -427,12 +430,16 @@ and the failure message it shows when a tile cannot be fetched.
 
 - `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
   `ring=off` every ring path below is skipped.
+- With the browser's data saver on a link without the `ring` key has no ring
+  either, init sends `skipNeighbours: true` so the worker fetches no neighbour
+  except one the scoring near the border needs, and the status line says that only this part of the map is
+  loaded.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
   the refresh's busy state, so a ring cell waits for the refresh in flight
   instead of aborting it, and a failed cell asks for nothing. It then wakes the
-  city loop. Only when no place is shown, or the cell the user stands in is
-  among the snapshot's missing tiles, does it start an ordinary refresh,
-  because then the map lacks that data too. `setRefreshBusy` is `busyThen`,
+  city loop. Only when no place is shown does it start an ordinary refresh.
+  A missing cell the place needs is the worker's to ask for again, after a wait; its
+  notice `ownCellArrived` starts a refresh unless one runs. `setRefreshBusy` is `busyThen`,
   which tells the followers after the busy marks, so a refresh one of them
   starts is the one left showing.
 - `showRing` (after each drawn reply, and at once for a failed cell) writes `data-ring`, `data-ring-cells` and

@@ -21,8 +21,9 @@ imports no grid package.
   field.
 - All small cells of a field count as the shape of its middle one. Inside of
   one field they differ by less than a millimetre.
-- `fieldsWithin` compares middles, so it names a few fields too many. It is
-  checked against real borders in the test.
+- `fieldsWithin` compares middles along the great circle, so it names a few
+  fields too many. It is checked against real borders in the flat plane of the
+  allocation, up to the 3,000 m that rules may ask for and across a pentagon.
 - A region is the cell the field descends from. Its fields are therefore not
   exactly the ones inside the outline of the region's own cell.
 - **Fields near 180 degrees stay undecided.** The grid itself reads across the
@@ -44,6 +45,7 @@ grid.fieldsOf(grid.regionOf(field, "small")).length; // 7
 
 - `h3-allocation-grid.test.ts`: regions inside each other, small cells against
   the area of the field, `fieldsWithin` against the distance between borders, at
-  several latitudes and across 180 degrees.
+  several latitudes and across 180 degrees, and grounds of a centimetre on the
+  lines between small cells.
 - `h3-allocation.corpus.test.ts`: the whole allocation on stored map data near
   the rim of a map tile, with the tiles in different orders.

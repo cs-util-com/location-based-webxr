@@ -1111,10 +1111,10 @@ test("add, reorder, split and delete come back whole from the draft after a relo
   await gotoEditor(next);
   await expect(next.locator("body")).toHaveAttribute("data-editor", "ready");
   await openZip(next, zip, "three-pins.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toBeVisible({ timeout: 30_000 });
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expect.poll(() => order(next)).toEqual(["b", split, added, "c"]);
   expect(await tourNow(next)).toEqual(before);
 });
@@ -1698,10 +1698,10 @@ test("a story duplicated from the tree stands right after its original and comes
   await gotoEditor(next);
   await expect(next.locator("body")).toHaveAttribute("data-editor", "ready");
   await openZip(next, zip, "marienplatz-tour.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toBeVisible({ timeout: 30_000 });
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expect
     .poll(async () => (await storiesOf(next)).map((s) => s.id))
     .toEqual(after.map((/** @type {any} */ s) => s.id));

@@ -71,6 +71,35 @@ export function oneLine(value: string): string {
   return value.replace(/\s*[\r\n]+\s*/g, " ");
 }
 
+/** What a text says that stands in its field and is not in the tour. */
+export const NOT_SAVED = "Not saved";
+
+/** Marks `input` with `NOT_SAVED` while `on`: a word under its row (beside
+ *  a title in the head), which a screen reader reads with the field, and a
+ *  border of its own. */
+export function markNotSaved(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  on: boolean,
+): void {
+  const id = input.dataset["notSaved"];
+  if (on === (id !== undefined)) return;
+  const told = (input.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((part) => part !== "" && part !== id);
+  if (on) {
+    const mark = el("div", "not-saved", NOT_SAVED);
+    mark.id = fieldId();
+    (input.closest(".f, .optrow, .anno > .top") ?? input).after(mark);
+    input.dataset["notSaved"] = mark.id;
+    told.push(mark.id);
+  } else if (id !== undefined) {
+    document.getElementById(id)?.remove();
+    delete input.dataset["notSaved"];
+  }
+  if (told.length === 0) input.removeAttribute("aria-describedby");
+  else input.setAttribute("aria-describedby", told.join(" "));
+}
+
 /** A field to type in, named `field` (`data-field`), the tour's value
  *  `value` its default, so text that differs from it is typed. A text
  *  input drops line breaks: a value of several lines is shown, and taken

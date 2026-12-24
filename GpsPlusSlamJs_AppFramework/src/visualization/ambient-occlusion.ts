@@ -263,21 +263,11 @@ export interface AmbientOcclusionOptions {
 export interface AmbientOcclusion {
   /** Whether `render` draws. Switching needs no rebuild. */
   enabled: boolean;
-  /** Whether the pass exists (built on the first enabled `compile` or `render`). */
+  /** Whether the pass exists (built on the first enabled `render`). */
   readonly built: boolean;
-  /**
-   * The pass, or null before the first enabled `compile` or `render` and after
-   * dispose.
-   */
+  /** The pass, or null before the first enabled `render` and after dispose. */
   readonly pass: GTAOPass | null;
   readonly params: Readonly<AoParams>;
-  /**
-   * Starts the link of the full-screen passes' programs without drawing, and
-   * returns their materials, to be asked whether they are ready. Call it with
-   * the target bound that `render` will draw to; the first `render` else waits
-   * for the links. Empty while off or after dispose.
-   */
-  compile(): Set<THREE.Material>;
   /**
    * Multiply the AO onto the frame just drawn to the renderer's current
    * target (call right after `renderer.render(scene, camera)`). Returns
@@ -432,53 +422,16 @@ export function createAmbientOcclusion(
     quad!.render(renderer);
   };
 
-  /** The pass at the drawing buffer's size, built when there is none. */
-  const passAtSize = (): GTAOPass => {
-    const [width, height] = targetSize();
-    if (pass === null) pass = build(width, height);
-    else if (pass.width !== width || pass.height !== height) {
-      computed = false;
-      pass.setSize(width, height);
-    }
-    return pass;
-  };
-
-  const compile = (): Set<THREE.Material> => {
-    const materials = new Set<THREE.Material>();
-    if (!enabled || disposed) return materials;
-    const built = passAtSize();
-    const target = renderer.getRenderTarget();
-    // The quad hands its mesh and camera to a renderer's `render`: here they
-    // are compiled, so the program is made for the geometry it is drawn with.
-    const compiler = {
-      render: (mesh: THREE.Object3D, from: THREE.Camera) => {
-        for (const m of renderer.compile(mesh, from)) materials.add(m);
-      },
-    } as unknown as THREE.WebGLRenderer;
-    holdingState(target, () => {
-      try {
-        // In the order, and for the targets, they are drawn in.
-        for (const [material, into] of [
-          [built.gtaoMaterial, built.gtaoRenderTarget],
-          [built.pdMaterial, built.pdRenderTarget],
-          [blend!, target],
-        ] as const) {
-          renderer.setRenderTarget(into);
-          quad!.material = material;
-          quad!.render(compiler);
-        }
-      } finally {
-        quad!.material = blend!;
-      }
-    });
-    return materials;
-  };
-
   const render = (): boolean => {
     if (!enabled || disposed) return false;
-    const built = passAtSize();
+    const [width, height] = targetSize();
     computed = false;
     computedAt.copy(bufferSize);
+    if (pass === null) pass = build(width, height);
+    else if (pass.width !== width || pass.height !== height) {
+      pass.setSize(width, height);
+    }
+    const built = pass;
     const target = renderer.getRenderTarget();
     hidden.length = 0;
     scene.traverse((object) => {
@@ -556,7 +509,6 @@ export function createAmbientOcclusion(
       return pass;
     },
     params,
-    compile,
     render,
     reapply,
     dispose,

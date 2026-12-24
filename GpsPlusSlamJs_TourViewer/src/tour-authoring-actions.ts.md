@@ -64,10 +64,15 @@ authoring recording plan
   code in hand, null for a desk edit), `levelIds` (every level the Finish
   wrote, M4 milestone review #6), `manifest` (what the rebuilt zip
   carries), `atMs`.
-- Editing (plan §3.4, M4; `object-editing.ts`):
+- Editing (`object-editing.ts`, `ar-edit/ar-edit-commands.ts`):
   - `objectEdited(payload)` - `tourAuthoring/objectEdited`: `before`,
     `after` (the records), `arVisitIndex`, `atMs`, `surface` (`page` or
     `ar`).
+  - `stationEdited(payload)` - `tourAuthoring/stationEdited`: a station's
+    own fields, or a text of its story: `stationId`, `edit` (the
+    `StationEdit` written, only its changed fields; a cleared one is null),
+    `arVisitIndex`, `atMs`, `surface`. It carries no earlier value: a
+    replay applies `edit` to the station it has.
   - `objectMoved(payload)` - `tourAuthoring/objectMoved`: `before`,
     `after`, `arVisitIndex`, `atMs`, `reticleOdomNue` (the reticle in the
     world group's frame), `basis`, `visitAlignment`, `usedAlignment` (the
@@ -171,6 +176,8 @@ arStore.dispatch(
   the world group yawed 90 degrees the logged reticle is the group-local
   position (not the world one, nor the opposite rotation), and the logged
   matrix maps it back onto the reticle.
+- `ar-edit/ar-edit-commands.test.ts`: an item's edit logs `objectEdited`,
+  a station's logs `stationEdited`, once each and only when it landed.
 - `creator-finish.test.ts` ("the troubleshooting recording's log of the
   finish"): the finish logs the manifest the rebuilt zip carries.
 - `authoring-recording.test.ts`: a finish dispatched on the page between two

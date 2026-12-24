@@ -205,7 +205,8 @@ Read-only link keys, read once at boot and never written back:
   there to 5.6 km, which covers the neighbour ring. The outer heights come
   from Mapterhorn alone and are used whole or not at all: if one tile fails,
   or they differ from the near ones by more than 30 m along the seam, the
-  ground ends at 2.4 km and the next load tries again. With `world` the
+  ground ends at 2.4 km. After a failed tile the page tries again by itself (see
+  Network). With `world` the
   ground's rim is brought to the globe's heights (Mapterhorn at zoom 14,
   read along the rim and lowered by the Earth's curve under the flat scene),
   over a band of 300 m inside it, so the two meet without a step where both
@@ -227,7 +228,8 @@ Read-only link keys, read once at boot and never written back:
   ground can see: 1 is the usual, 2 lighter, 3 from clouds twice as large. Not
   in AR, and not on a device whose sky has no clouds. A view at rest goes on
   drawing about 10 frames a second. With `world` the globe's own cloud shadows
-  take over between 2 and 4 km over the ground.
+  take over between 2 and 4 km over the ground, and the city's weaken with the
+  clouds that thin out above 2.8 km over the sea.
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
@@ -264,7 +266,9 @@ Read-only link keys, read once at boot and never written back:
   city and globe. The haze takes the mean air density between the camera and
   the land it looks at, and the light scattered on that way: from about 10 km
   out the land lies under a pale blue haze, the denser the lower the
-  visibility in the weather. With `world` a link's `cdist` goes to 100 km
+  visibility in the weather. The clouds thin out while the camera is 3 to 20 km
+  up, the most between 3.6 and 6 km, so that they do not hide the place it looks
+  at; seen from below they are unchanged. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
   `?world=zoom&lat=46.98&lng=7.78&clat=46.98&clng=7.78&cdist=30000`, where
   `lat` and `lng` say where the city is built);
@@ -290,13 +294,21 @@ Read-only link keys, read once at boot and never written back:
   picture on; with `perf=1` the log
   dates the distances it passed. A drag stops it.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
-  Only the exact value `off` does; without the key, with `ring=1` and with
-  any other value the page also draws the six cells around it (the
-  neighbour ring), nearest first, one at a time after the centre has drawn:
+  Only the exact value `off` does, and the browser's data saver (see below);
+  without the key, with `ring=1` and with any other value the page also draws
+  the six cells around it (the neighbour ring), nearest first, one at a time after the centre has drawn:
   buildings, roads, paint and the forests, on measured ground. The centre
   never waits for it, and it reuses the tiles the background prefetch
   fetches anyway, so it costs no extra download. A move re-centres it and
   lets go of the cells that left it.
+  - With the browser's data saver on, a link without the `ring` key draws only
+    the cell the target lies in, and its neighbours are not downloaded, so the
+    city ends at that cell's border; the status line says so. The exception is
+    a neighbour the scoring needs: near a border it reaches into the next cell,
+    which is then downloaded and drawn too; a quest search likewise downloads
+    the cells its reach needs. A link that names `ring` wins:
+    `ring=1` loads and draws the neighbours. `ring=off` with the data saver
+    downloads no more than the data saver alone.
   - A neighbour cell the map server refused is asked for again after 30, 60
     and 120 seconds without a move, then given up until the next move to
     another cell.
@@ -398,6 +410,13 @@ provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
 
+Ground heights that take longer than 12 s leave the city on flat ground for
+now; an answer within 45 s then moves ground, houses and camera to the real
+height. Without one the page asks again after 30, 60 and 120 s, and then says
+that the ground heights are missing. A single tile that does not come is asked
+for again the same way, without a word: its part of the ground takes the mean
+height of the rest meanwhile. Moving to another place starts anew.
+
 `pnpm run measure:heights` measures on real height tiles how many of the drawn
 cells a step of the user changes
 ([sidecar](scripts/measure-height-steps.mjs.md)).
@@ -409,6 +428,20 @@ counts cells left unasked by `--max`. A full backlog can also leave a requested 
 With `weather=live` the page also asks `api.open-meteo.com` for the
 forecast, once per place rounded to 0.1 degree; without the key it never
 does.
+
+When the map servers refuse the cell the target lies in, the page asks for it
+again by itself: 30 s after the refusal, then after 1, 2, 4 and every further 5
+minutes, one request at a time, beside at most one neighbour's download,
+because the fallback servers are run by volunteers. Without the data saver both
+can be open at once: they then use both of the page's download slots, and
+another cell the user needs waits until one is free. Each wait is up to a fifth longer at random, so that many phones
+refused at one moment do not return at one moment. It stops when the cell
+arrives (the city is then drawn), on a move to another cell and with the page.
+With the data saver on (and no `ring` in the link), a neighbour the scoring
+needs near a border is asked for again in the same way; otherwise that is left to the background download of
+the neighbours, and the scores near the border take the neighbour in at the next
+tap or change of the category. A tap or a change of the category asks at
+once, as always.
 
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public
@@ -425,6 +458,9 @@ instances are donated infrastructure with a shared budget.
     never ran all look identical. The suite reads the drawing buffer and counts
     non-background pixels, which is why the renderer sets
     `preserveDrawingBuffer`.
+  - a **shader link count** over every layer switch and two moves. Each program
+    may be linked once: a redraw that lets a program go links it again in the
+    next frame, which freezes the page while every picture stays right.
   - a **request count** across a reload, which is the only way to see the OPFS
     cache working: the map looks the same whether or not it refetched.
   - a **paint-order** assertion on the region outlines. It earned its place

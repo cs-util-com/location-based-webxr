@@ -20,7 +20,7 @@ beyond what a control offers.
   `step:prompt` (a choice's prompt, a quiz's question),
   `step:label:<answer id>` and `step:points`.
 - `stepFieldEdit(step, field, value)` -> the step, `null` (writes
-  nothing: the value it has, a field it has not) or `{ invalid }` (points
+  nothing: the value it has), `"nowhere"` (a field it has not) or `{ invalid }` (points
   that are no whole number of 0 or more, said in words). Texts are
   trimmed; a blank one is passed on, and the document refuses it.
 - `stepWithGoto(choice, answerId, value)`: the answer leading where the

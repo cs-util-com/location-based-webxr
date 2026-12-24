@@ -1,0 +1,130 @@
+/**
+ * Why these tests matter: the person walks around figures that are drawn by
+ * the frame. One that is shown a moment too long, or that turns from where it
+ * stood in another take, is seen as a ghost of the scene.
+ */
+import { Group, Vector3 } from "three";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createStageShow, type ShownFigure } from "./stage-show";
+import type { TheaterFigure } from "./theater-figure";
+
+function fakeFigure() {
+  return {
+    object: new Group(),
+    update: vi.fn<TheaterFigure["update"]>(),
+    jump: vi.fn<TheaterFigure["jump"]>(),
+    showPicture: vi.fn<TheaterFigure["showPicture"]>(),
+  };
+}
+const made = new Map<string, ReturnType<typeof fakeFigure>>();
+const make = vi.fn((libraryId: string) => {
+  const figure = fakeFigure();
+  made.set(libraryId, figure);
+  return figure;
+});
+const shown = (over: Partial<ShownFigure> = {}): ShownFigure => ({
+  actorId: "king",
+  libraryId: "builtin:king",
+  placed: {
+    feet: [1, 0, 2],
+    head: { position: [0, 1.4, 0], rotation: [0, 0, 0, 1] },
+  },
+  mouth: "idle",
+  isYou: false,
+  ...over,
+});
+const VIEWER = new Vector3(0, 1.5, 0);
+const king = () => made.get("builtin:king")!;
+
+beforeEach(() => {
+  made.clear();
+  make.mockClear();
+});
+
+describe("the figures on the stage", () => {
+  it("are made once, ahead of time", () => {
+    const show = createStageShow(make);
+    show.prepare([{ actorId: "king", libraryId: "builtin:king" }]);
+    expect(king().object.visible).toBe(false);
+    show.frame([shown()], 0.02, VIEWER);
+    show.prepare([{ actorId: "king", libraryId: "builtin:king" }]);
+    expect(make).toHaveBeenCalledOnce();
+  });
+
+  it("are seen only while they are on, and stand there at once", () => {
+    const show = createStageShow(make);
+    show.frame([shown({ mouth: "talk-a" })], 0.02, VIEWER);
+    expect(king().object.visible).toBe(true);
+    const { placed } = shown();
+    expect(king().update).toHaveBeenLastCalledWith(
+      placed,
+      0.02,
+      "talk-a",
+      VIEWER,
+    );
+    expect(king().jump).toHaveBeenCalledOnce();
+    show.frame([shown()], 0.02, VIEWER);
+    expect(king().jump).toHaveBeenCalledOnce();
+
+    show.frame([], 0.02, VIEWER);
+    expect(king().object.visible).toBe(false);
+    show.frame([shown()], 0.02, VIEWER);
+    expect(king().jump).toHaveBeenCalledTimes(2);
+  });
+
+  it("jump when the play head did", () => {
+    const show = createStageShow(make);
+    show.frame([shown()], 0.02, VIEWER);
+    show.jump();
+    show.frame([shown()], 0.02, VIEWER);
+    expect(king().jump).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the figure that the person is about to be", () => {
+  const mark = (show: ReturnType<typeof createStageShow>) =>
+    show.object.getObjectByName("your mark")!;
+
+  // Why: a mark on the floor below a bench says that the figure will stand
+  // there.
+  it("lies on the surface that the figure stands on", () => {
+    const show = createStageShow(make);
+    const { head } = shown().placed;
+    show.frame(
+      [shown({ isYou: true, placed: { feet: [1, 0.45, 2], head } })],
+      0.02,
+      VIEWER,
+    );
+    expect(mark(show).position.y).toBeCloseTo(0.46);
+    show.frame([shown({ isYou: true })], 0.02, VIEWER);
+    expect(mark(show).position.y).toBeCloseTo(0.01);
+  });
+
+  // Why: the phone is where the figure's head is. Its picture would fill the
+  // screen, and without any mark the person does not see where it will stand.
+  it("is a mark on the floor while the phone is in it", () => {
+    const show = createStageShow(make);
+    const inIt = new Vector3(1.1, 1.5, 2);
+    show.frame([shown({ isYou: true })], 0.02, inIt);
+    expect(king().showPicture).toHaveBeenLastCalledWith(false);
+    expect(mark(show).visible).toBe(true);
+    expect(mark(show).position.x).toBe(1);
+    expect(mark(show).position.z).toBe(2);
+  });
+
+  it("is seen where it stands away from the phone", () => {
+    const show = createStageShow(make);
+    show.frame([shown({ isYou: true })], 0.02, new Vector3(1, 1.5, 2.4));
+    expect(king().showPicture).toHaveBeenLastCalledWith(true);
+  });
+
+  it("leaves no mark behind when the take begins", () => {
+    const show = createStageShow(make);
+    show.frame([shown({ isYou: true })], 0.02, VIEWER);
+    show.frame([], 0.02, VIEWER);
+    expect(mark(show).visible).toBe(false);
+    // Played back it is seen from as near as anyone likes.
+    show.frame([shown()], 0.02, new Vector3(1, 1.5, 2));
+    expect(king().showPicture).toHaveBeenLastCalledWith(true);
+  });
+});

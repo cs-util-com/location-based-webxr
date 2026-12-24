@@ -20,6 +20,7 @@ the inspector's "Wider" width and whether the preview shows.
   - `state()` - `{ preview, wide }` for the head buttons' pressed state.
   - `act(name)` - runs `lt-preview` or `lt-wide`; false for any other.
   - `flush()` - the writer's typing written now.
+  - `unsaved(tour)` - the texts the tour does not hold (the writer's).
 
 ## Invariants & assumptions
 

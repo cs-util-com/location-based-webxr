@@ -13,7 +13,8 @@ answers and a clock the test moves.
 - `ringPrefetchHarness({ centreIndexed = true }): RingPrefetchHarness`: with
   `centreIndexed: false` the index holds neither centre cell, as while the
   server refuses the user's own cell too; `follow(position)` centres the
-  ring; `answer(ok)` settles the request in flight; `pass(ms)` moves the clock
+  ring; `leaveFor(position)` is what an update does before its own fetch;
+  `answer(ok)` settles the request in flight; `pass(ms)` moves the clock
   and runs what came due; `setUpdating(value)` says whether the user's update
   runs; `settleWithOneFailure()` leaves a ring of five held cells and one
   failed. `requested`, `aborted`, `open()`, `waiting()` and `changed()` are what a test

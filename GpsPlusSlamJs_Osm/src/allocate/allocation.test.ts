@@ -9,7 +9,9 @@ import {
   squareFields,
 } from "../test-utils/square-fields.js";
 import { type Placed, createAllocation } from "./allocation.js";
+import { flatFrameAt } from "./flat-frame.js";
 import { type AllocationRules, checkRules } from "./rules.js";
+import type { Spot } from "./spot.js";
 import type { AllocationSetup, FieldSpots } from "./wishes.js";
 
 const grid = squareFields();
@@ -317,6 +319,177 @@ describe("createAllocation", () => {
     ).toThrow(/bench.*field:0:0/);
     allocation.learn(good);
     expect(allocation.decide(field).state).toBe("placed");
+  });
+
+  // Why this test matters: spots come back from a store that an older version or
+  // somebody else wrote. A name in there that the answer uses as well would say
+  // that nothing stands here, or that another kind does.
+  it("answers with its own words, whatever else a spot carries", () => {
+    const setup = setupOf({
+      kinds: [{ kind: "bench", priority: 1, groundSizeM: 10, oneFieldIn: 1 }],
+    });
+    const field = fieldAt(0, 0);
+    const good = spotsOn(setup, evenGround())(field);
+    const plain = createAllocation(setup);
+    plain.learn(good);
+    const more = createAllocation(setup);
+    const { bench } = good.spots;
+    if (!bench) throw new Error("no bench");
+    more.learn({
+      field,
+      spots: {
+        bench: {
+          ...bench,
+          ...{ state: "empty", field: "elsewhere", kind: "hall", note: 1 },
+          position: { ...bench.position, ...{ alt: 5 } },
+          ground: { ...bench.ground, ...{ colour: "red" } },
+        },
+      },
+    });
+    expect(plain.decide(field)).toMatchObject({ state: "placed", field });
+    expect(more.decide(field)).toEqual(plain.decide(field));
+  });
+
+  // Why this test matters: a final answer never changes. An app that moves the
+  // spot it handed over, or the place it was given, must not move the place.
+  it("does not change when a spot is changed after it was learned", () => {
+    const setup = setupOf(rules);
+    const settled = settle(
+      createAllocation(setup),
+      spotsOn(setup, evenGround()),
+      fieldsUpTo(4),
+    ).answers;
+    const allocation = createAllocation(setup);
+    const handed: FieldSpots[] = [];
+    const spotsIn = (field: string) => {
+      const spots = structuredClone(spotsOn(setup, evenGround())(field));
+      handed.push(spots);
+      return spots;
+    };
+    const [first = ""] = fieldsUpTo(4);
+    settle(allocation, spotsIn, [first]);
+    expect(handed.length).toBeGreaterThan(0);
+    for (const { spots } of handed) {
+      for (const spot of Object.values(spots)) {
+        if (spot === null) continue;
+        Object.assign(spot.position, { lat: 0, lng: 0 });
+        Object.assign(spot.ground, { roundM: 500 });
+        Object.assign(spot.ground.corners[0] ?? {}, { x: 900 });
+      }
+    }
+    const { answers } = settle(
+      allocation,
+      spotsOn(setup, evenGround()),
+      fieldsUpTo(4),
+    );
+    expect(answers).toEqual(settled);
+
+    const place = [...answers.values()].find((one) => one.state === "placed");
+    if (place?.state !== "placed") throw new Error("nothing stands");
+    const before = structuredClone(place);
+    for (const [part, change] of [
+      [place.position, { lat: 0 }],
+      [place.ground, { roundM: 500 }],
+      [place.ground.corners[0], { x: 900 }],
+    ]) {
+      expect(() => Object.assign(part ?? {}, change)).toThrow(TypeError);
+    }
+    expect(allocation.decide(place.field)).toEqual(before);
+  });
+
+  // Why this test matters: a store gives back what was written into it, also
+  // half of it. The error has to say what is wrong instead of failing somewhere
+  // inside, and nothing of it may be held.
+  it.each([
+    ["nothing", undefined],
+    ["null", null],
+    ["no field", { spots: {} }],
+    ["an empty field", { field: "", spots: {} }],
+    ["a number as field", { field: 7, spots: {} }],
+    ["no spots", { field: fieldAt(0, 0) }],
+    ["null as spots", { field: fieldAt(0, 0), spots: null }],
+    ["a list of spots", { field: fieldAt(0, 0), spots: [] }],
+    ["a text as spots", { field: fieldAt(0, 0), spots: "" }],
+  ])("refuses to learn %s", (_, broken) => {
+    const allocation = createAllocation(setupOf(rules));
+    expect(() => allocation.learn(broken as unknown as FieldSpots)).toThrow(
+      RangeError,
+    );
+  });
+
+  // Why this test matters: a designer reads "0 m missing" as kept. Two places
+  // 150 m apart come out a little nearer or farther by the way through latitude
+  // and longitude, and that must not read as a centimetre too near.
+  it.each([
+    [150.000001, 0],
+    [149.999995, 0],
+    [149.99998, 0.01],
+    [149.991, 0.01],
+    [149.989, 0.02],
+  ])("says of %d m where 150 are asked for that %d are missing", (way, cm) => {
+    const setup = setupOf({
+      kinds: [
+        {
+          kind: "hall",
+          priority: 1,
+          groundSizeM: 10,
+          oneFieldIn: 1,
+          atLeastOnePerKm: 0.9,
+        },
+        {
+          kind: "stage",
+          priority: 2,
+          groundSizeM: 10,
+          oneFieldIn: 1,
+          atLeastOnePerKm: 0.9,
+        },
+      ],
+      pairs: [{ kinds: ["hall", "stage"], rule: 150 }],
+    });
+    // Far from the border of the region, whose distance counts as well.
+    const [a, b] = [fieldAt(1, 1), fieldAt(2, 1)];
+    const frame = flatFrameAt(grid.middleOf(a));
+    const spotAt = (x: number): Spot => ({
+      position: frame.toLatLng({ x, y: 0 }),
+      directionDeg: 0,
+      ground: { corners: [{ x: 0, y: 0 }], roundM: 5 },
+      ratingHundredths: 100,
+    });
+    const allocation = createAllocation(setup);
+    for (const field of grid.fieldsOf(grid.regionOf(a, "medium"))) {
+      allocation.learn({
+        field,
+        spots: {
+          hall: field === a ? spotAt(-20) : null,
+          stage: field === b ? spotAt(-20 + 10 + way) : null,
+        },
+      });
+    }
+    expect(allocation.decide(b)).toMatchObject({
+      kind: "stage",
+      missingM: cm,
+    });
+  });
+
+  // Why this test matters: spots that come from a store were never drawn for
+  // here, so the first look at a wrong number of the app is in the answer. The
+  // sidecar names this error, and an app that asks for a place has to catch it.
+  it("throws for a number of the app's own row that is none", () => {
+    const row = { rowFor: () => () => 1 };
+    const kind = { kind: "hall", priority: 1, groundSizeM: 10, oneFieldIn: 1 };
+    const field = fieldAt(1, 1);
+    const good = setupOf({ kinds: [kind] });
+    const byChance = createAllocation(setupOf({ kinds: [kind] }, row));
+    byChance.learn(spotsOn(good, evenGround())(field));
+    expect(() => byChance.decide(field)).toThrow(RangeError);
+
+    const promised = { kinds: [{ ...kind, atLeastOnePerKm: 0.35 }] };
+    const byPromise = createAllocation(setupOf(promised, row));
+    for (const near of grid.fieldsOf(grid.regionOf(field, "small"))) {
+      byPromise.learn(spotsOn(good, evenGround())(near));
+    }
+    expect(() => byPromise.promiseAround(field, "hall")).toThrow(RangeError);
+    expect(() => byPromise.decide(field)).toThrow(RangeError);
   });
 
   // Why this test matters: a seed that is no number would give every draw the

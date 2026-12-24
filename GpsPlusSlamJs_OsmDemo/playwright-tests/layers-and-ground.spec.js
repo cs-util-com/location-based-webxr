@@ -19,6 +19,7 @@ import {
   appSearch,
   countNonSkyPixels,
   enableCellLayer,
+  recordProgramLinks,
   stubNetwork,
   waitForRefresh,
   waitForRing,
@@ -76,6 +77,7 @@ test.describe("the layer toggles", () => {
     page,
   }) => {
     const counts = await stubNetwork(page);
+    const programLinks = await recordProgramLinks(page);
     await page.goto(AT_FIXTURE);
     await waitForRefresh(page);
 
@@ -563,6 +565,20 @@ test.describe("the layer toggles", () => {
       // And it comes back: the picker is not a one-way door.
       await setting(page, "#ground-mode", (c) => c.selectOption("cpu"));
       await expect(page.locator("#status")).toContainText(/ground cpu \d/);
+    });
+
+    await test.step("no redraw of the city linked a shader program again", async () => {
+      // WHY THIS STEP MATTERS. A redraw removes materials and makes new ones,
+      // and three deletes a program with its last material: the next frame
+      // then links the same text again, which blocks the page (for many
+      // seconds on a loaded machine) while the picture stays right. By now
+      // every layer was switched, the cells arrived and the user moved twice,
+      // and only the running page shows which materials share a program.
+      //
+      // The first bound keeps the second from passing on an empty record.
+      const { texts, repeated } = await programLinks();
+      expect(texts).toBeGreaterThan(10);
+      expect(repeated).toEqual([]);
     });
   });
 

@@ -1,0 +1,419 @@
+/**
+ * The theater page without its looks: every step of the flow and what
+ * follows from it, on the phone, on the disk and in AR.
+ *
+ * Sidecar: `theater-director.ts.md`.
+ */
+
+import { configureStore } from "@reduxjs/toolkit";
+import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import type { ArStage, StageFrame } from "./ar-stage";
+import { characterOf } from "./characters";
+import { isCarried, startPoint } from "./figure-place";
+import type { FigureSize } from "./head-body-map";
+import { soundSettingOf } from "./hearing";
+import {
+  pageActions,
+  pageReducer,
+  type Deletes,
+  type PageRootState,
+} from "./page-slice";
+import type { ActId } from "./page-view";
+import { createSceneKeeper } from "./scene-keeper";
+import { createScenePlayer, type ScenePlayer } from "./scene-player";
+import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
+import type { TheaterDevice } from "./theater-device";
+import { createTheaterLog, errorFields } from "./theater-log";
+import {
+  stepTheater,
+  theaterReducer,
+  theaterStepped,
+  type FlowEvent,
+  type FlowState,
+  type TheaterState,
+} from "./theater-session-slice";
+
+export interface TheaterDirector {
+  readonly getState: () => PageRootState;
+  /** Hears every change of the state. */
+  readonly subscribe: (heard: () => void) => () => void;
+  /** Hears every frame of AR, after everything has moved. */
+  readonly onFrame: (heard: () => void) => void;
+  /** Opens the last scene, also again after it could not be. */
+  open(): Promise<void>;
+  /** From a tap: asks for the microphone, then starts AR over `overlay`. */
+  start(overlay: HTMLElement): Promise<void>;
+  /** A button of the dock. */
+  act(id: ActId): void;
+  // The strip.
+  seek(s: number): void;
+  select(takeId: string): void;
+  pick(actorId: string): void;
+  toggle(): void;
+  playPause(): void;
+  headS(): number;
+  isPlaying(): boolean;
+  /** The count and the thumb. */
+  readonly take: Pick<
+    TakeMaker,
+    "cancel" | "press" | "release" | "leftS" | "ranS" | "held"
+  >;
+  // Outside of AR.
+  saveZip(): Promise<void>;
+  saveLog(): Promise<void>;
+  writeAgain(): Promise<void>;
+  /** Asks whether to delete this for good; `null`: asks no more. */
+  ask(what: Deletes | null): void;
+  /** Deletes what was asked about. */
+  confirm(): Promise<void>;
+  /** The page is hidden or goes: whatever runs ends now. */
+  left(): void;
+  returned(): void;
+  /** Something nobody expected, for the log. */
+  broken(where: string, thrown: unknown): void;
+  logText(): string;
+}
+
+const OPEN: readonly FlowState[] = ["choosing", "takes"];
+/** The scene plays on: the first three change only what the strip shows, and
+ *  a take begins while the others play. */
+const PLAYS_ON: readonly FlowEvent["type"][] = [
+  "open",
+  "back",
+  "select",
+  "countdown end",
+];
+const MOVES: readonly FlowEvent["type"][] = [
+  "choose",
+  "discard",
+  "retake",
+  "record",
+];
+const LOOKS: readonly FlowState[] = ["reviewing", "recovering"];
+/** Nobody acts, and nobody has just asked to make a take again. */
+const OFFERS: readonly FlowState[] = [
+  "not-in-ar",
+  "placing",
+  "choosing",
+  "takes",
+];
+
+/** Whether the play head goes to where the session says after `event`, which
+ *  led to `to`. */
+function movesHead(event: FlowEvent, to: FlowState): boolean {
+  if (event.type === "done") return event.takeId !== null;
+  if (event.type === "failed") return false;
+  return MOVES.includes(event.type) || LOOKS.includes(to);
+}
+
+/** Whether the next take a page left behind may be offered after `event`. */
+const mayOffer = (event: FlowEvent, to: FlowState): boolean =>
+  event.type === "discard" || OFFERS.includes(to);
+
+export function createTheaterDirector(
+  device: TheaterDevice,
+  search: string,
+): TheaterDirector {
+  const store = configureStore({
+    reducer: { theater: theaterReducer, page: pageReducer },
+  });
+  const { dispatch } = store;
+  const getState = (): PageRootState => store.getState();
+  const log = createTheaterLog(new Date(), () => performance.now());
+  const isProcessed = new URLSearchParams(search).get("voice") !== "raw";
+  const { begun, ended, warned, cutOff, muted } = pageActions;
+  const frames: (() => void)[] = [];
+  const theater = (): TheaterState => getState().theater;
+
+  let context: AudioContext | null = null;
+  /** From the first start of AR on. */
+  let player: ScenePlayer | null = null;
+  /** While AR runs. */
+  let stage: ArStage | null = null;
+  /** The surface below the small figure whose take is counted down. */
+  let surfaceY: number | null = null;
+
+  const libraryOf = (actorId: string): string =>
+    theater().document.scene.actors.find((actor) => actor.actorId === actorId)
+      ?.libraryId ?? "";
+
+  /** One event of the flow, with all that follows from it. */
+  function step(event: FlowEvent): boolean {
+    const before = theater();
+    const from = before.session.state;
+    const { state: next, refusal } = stepTheater(before, event);
+    if (refusal !== null) {
+      const { type } = event;
+      log.add("refused", { state: from, event: type, reason: refusal });
+      return false;
+    }
+    const to = next.session.state;
+    dispatch(theaterStepped(event));
+    log.add("step", { from, event: event.type, to });
+    // Said once, where a take was kept.
+    if (from === "kept" && to !== "kept") dispatch(pageActions.clearingTold());
+    const isFact = from === to && event.type.startsWith("mic ");
+    if (!isFact) follow(event, before, to);
+    keeper.saveLog();
+    return true;
+  }
+
+  function follow(event: FlowEvent, before: TheaterState, to: FlowState): void {
+    // A kept take is written before it counts as kept.
+    const { scene } = theater().document;
+    const isNew = scene !== before.document.scene && event.type !== "done";
+    if (isNew) keeper.saveScene();
+    // A count that is called off has given the others their cue.
+    const isCount = before.session.state === "countdown";
+    const isOn = PLAYS_ON.includes(event.type);
+    if (!isOn || (isCount && event.type === "back")) player?.pause();
+    const hasOffered = mayOffer(event, to) && keeper.offerNext();
+    if (player !== null) show(player, event, to, hasOffered);
+  }
+
+  function show(
+    on: ScenePlayer,
+    event: FlowEvent,
+    to: FlowState,
+    hasOffered: boolean,
+  ): void {
+    if (hasOffered || movesHead(event, to)) on.seek(theater().session.headS);
+    if (stage !== null) on.sync();
+    if (to === "reviewing" && event.type !== "failed") on.play();
+  }
+
+  const headS = (): number => {
+    const { state, headS: startS } = theater().session;
+    if (state === "recording") return startS + maker.ranS();
+    return player?.headS() ?? 0;
+  };
+
+  const sizeOf = (actorId: string): FigureSize =>
+    characterOf(libraryOf(actorId)).size;
+
+  const maker = createTakeMaker({
+    device,
+    log,
+    isProcessed,
+    context: () => context!,
+    scene: () => keeper.scene(),
+    step,
+    session: () => theater().session,
+    sizeOf,
+    surfaceY: () => surfaceY,
+    floored: (takeId) => dispatch(pageActions.floored(takeId)),
+    ready: async () => player?.ready(),
+    cue: (fromS) => player?.cue(fromS) ?? 0,
+    heardS: () => (player?.isPlaying() ? player.headS() : null),
+    begun: () => dispatch(begun("microphone")),
+    ended: (reason) => dispatch(ended(reason === undefined ? {} : { reason })),
+    cutOff: (reason) => dispatch(cutOff(reason)),
+    muted: (takeId) => dispatch(muted(takeId)),
+  });
+  const keeper = createSceneKeeper({
+    device,
+    log,
+    state: getState,
+    dispatch,
+    step,
+    finished: () => maker.finished(),
+  });
+
+  /** Looks below a small figure while its take is counted down. */
+  function lookBelow({ pose }: StageFrame): void {
+    const { state, actorId } = theater().session;
+    const { sizeM } = sizeOf(actorId ?? "");
+    if (state !== "countdown" || !isCarried(sizeM)) {
+      surfaceY = null;
+      stage?.surfaceBelow(null);
+    } else if (pose !== null) {
+      const [x, z] = startPoint(pose, sizeM);
+      const point: Pose["position"] = [x, pose.position[1], z];
+      surfaceY = stage?.surfaceBelow(point) ?? null;
+    }
+  }
+
+  function onFrame(frame: StageFrame): void {
+    const hasSurface = stage?.hasSurface() ?? false;
+    if (hasSurface !== getState().page.hasSurface) {
+      dispatch(pageActions.surfaceSeen(hasSurface));
+    }
+    lookBelow(frame);
+    maker.frame(frame);
+    player?.frame(frame, surfaceY ?? 0);
+    for (const heard of frames) heard();
+  }
+
+  function onEnded(by: "left" | "page"): void {
+    log.add("ar ended", { reason: by });
+    stage = null;
+    maker.arEnded();
+    player?.leave();
+    dispatch(ended({}));
+    dispatch(pageActions.surfaceSeen(false));
+    keeper.saveLog();
+  }
+
+  function onReset(isKnown: boolean): void {
+    log.add("space reset", {});
+    if (isKnown) return;
+    const { state } = theater().session;
+    if (state === "countdown" || state === "recording") {
+      maker.interrupt("The phone lost its place.");
+      return;
+    }
+    const reason =
+      "The phone lost its place. If the stage has moved, leave AR and start it again.";
+    dispatch(warned(reason));
+  }
+
+  function broken(where: string, thrown: unknown): void {
+    log.add("error", errorFields(where, thrown));
+    keeper.saveLog();
+  }
+
+  /** Asked for here, so that no question appears inside AR. Gives why there
+   *  is none. */
+  async function askForMic(): Promise<string | null> {
+    try {
+      (await device.openMic(isProcessed)).close();
+      log.add("permission", { name: "microphone", answer: "granted" });
+      return null;
+    } catch (e) {
+      const answer = e instanceof Error ? e.name : String(e);
+      log.add("permission", { name: "microphone", answer });
+      return micWords(e);
+    }
+  }
+
+  function makePlayer(sounding: AudioContext): ScenePlayer {
+    return createScenePlayer({
+      context: sounding,
+      setting: soundSettingOf(search),
+      createFigure: device.createFigure,
+      state: getState,
+      async read(takeId) {
+        await maker.finished();
+        return keeper.scene().read(takeId);
+      },
+      log,
+      onStatus: (takeId, status) =>
+        dispatch(pageActions.takeRead({ takeId, status })),
+    });
+  }
+
+  async function start(overlay: HTMLElement): Promise<void> {
+    if (getState().page.busy !== null) return;
+    dispatch(pageActions.asked(null));
+    dispatch(begun("starting"));
+    try {
+      // Made in the tap itself, or the browser keeps it silent.
+      context ??= device.createContext();
+      player ??= makePlayer(context);
+      player.enter();
+      const reason = await askForMic();
+      if (reason !== null) return void dispatch(ended({ reason }));
+      if (!device.isTapFresh()) {
+        const said = "The microphone is ready. Tap Start AR once more.";
+        return void dispatch(ended({ said }));
+      }
+      stage = await device.openAr(overlay, { onFrame, onEnded, onReset });
+      log.add("ar started", { features: stage.features });
+      stage.content.add(player.object);
+      dispatch(ended({}));
+      step({ type: "enter ar" });
+    } catch (e) {
+      broken("start AR", e);
+      const reason = "AR did not start. Tap Start AR to try again.";
+      dispatch(ended({ reason }));
+    }
+  }
+
+  const does: Readonly<Record<ActId, () => unknown>> = {
+    place: () => stage?.place() && step({ type: "place" }),
+    "move stage": () => step({ type: "back" }) && stage?.unplace(),
+    record: () => maker.record(headS()),
+    "bring back": () => step({ type: "undo" }),
+    watch: () => step({ type: "recover" }),
+    discard: () => step({ type: "discard" }),
+    keep: () => keeper.keep(),
+    retake: () => step({ type: "retake" }),
+    next: () => step({ type: "next" }),
+    "retake picked": () => step({ type: "retake" }),
+    delete: () => step({ type: "delete" }),
+    undo: () => step({ type: "undo" }),
+    redo: () => step({ type: "redo" }),
+    "open bin": () => step({ type: "open bin" }),
+    export: () => keeper.exportInAr(),
+    "open and export": () => step({ type: "open" }) && keeper.exportInAr(),
+    done: () => step({ type: "back" }),
+  };
+  /** What a tap does: forgets the last failure, then does the step. */
+  function tapped(run: () => unknown): void {
+    if (getState().page.busy !== null) return;
+    dispatch(begun(null));
+    run();
+  }
+
+  async function open(): Promise<void> {
+    void device.isArThere().then(
+      (isThere) => dispatch(pageActions.arProbed(isThere)),
+      () => dispatch(pageActions.arProbed(false)),
+    );
+    await keeper.open();
+    const facts = await device.facts().catch(() => null);
+    if (facts !== null) log.add("page", facts);
+    const room = await device.storageFacts().catch(() => null);
+    if (room !== null) log.add("storage", room);
+    keeper.saveLog();
+  }
+
+  return {
+    getState,
+    subscribe: (heard) => store.subscribe(heard),
+    onFrame: (heard) => void frames.push(heard),
+    open,
+    start,
+    act: (id) => tapped(does[id]),
+    seek: (s) => player?.seek(s),
+    select: (takeId) =>
+      tapped(() =>
+        step(
+          theater().session.pickedId === takeId
+            ? { type: "back", pick: true }
+            : { type: "select", takeId },
+        ),
+      ),
+    pick: (actorId) =>
+      tapped(() => step({ type: "choose", actorId, headS: headS() })),
+    toggle: () =>
+      tapped(() =>
+        step({
+          type: OPEN.includes(theater().session.state) ? "back" : "open",
+        }),
+      ),
+    playPause() {
+      if (player?.isPlaying()) player.pause();
+      else player?.play();
+    },
+    headS,
+    isPlaying: () => player?.isPlaying() ?? false,
+    take: maker,
+    saveZip: () => keeper.saveFile("zip"),
+    saveLog: () => keeper.saveFile("log"),
+    writeAgain: () => keeper.writeAgain(),
+    ask(what) {
+      if (getState().page.busy === null) dispatch(pageActions.asked(what));
+    },
+    confirm: () => keeper.confirm(),
+    left() {
+      log.add("visibility", { state: "hidden" });
+      maker.interrupt("The page was left.");
+      player?.pause();
+      keeper.saveLog();
+    },
+    returned: () => log.add("visibility", { state: "visible" }),
+    broken,
+    logText: () => log.text(),
+  };
+}
