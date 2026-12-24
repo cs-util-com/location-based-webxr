@@ -79,7 +79,10 @@ when the user does.
   until 2026-08-17, having missed `addWater` entirely.) Barriers become
   `thicknessM`-wide bands along their centrelines; buildings follow
   `solidBuildingFootprints`' parts-else-outline rule, which is the same
-  selection [`buildings.ts`](../mesh/buildings.ts.md) extrudes; water becomes
+  selection [`buildings.ts`](../mesh/buildings.ts.md) extrudes (a raised part
+  is passable underneath, unless it is drawn down to the ground because it
+  would float; drawing and navigation can differ on that at a map cell's edge,
+  see [`floating-parts.ts`](../mesh/floating-parts.ts.md)); water becomes
   bands along its BANKS carrying every ground-level bridge deck as a `passage`.
   - `options.clipWaterTo?: Bbox` clips water before banding. ⚠️ **No production
     caller passes it** — the demo builds through

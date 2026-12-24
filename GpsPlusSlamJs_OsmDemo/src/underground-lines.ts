@@ -107,6 +107,8 @@ export function undergroundMaterial(): THREE.LineBasicMaterial {
  */
 export function buildUndergroundLines(
   outlines: readonly Float32Array[],
+  /** An `undergroundMaterial()` the caller holds and frees. */
+  material: THREE.LineBasicMaterial,
 ):
   | THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
   | undefined {
@@ -118,7 +120,7 @@ export function buildUndergroundLines(
     "position",
     new THREE.BufferAttribute(new Float32Array(positions), 3),
   );
-  const lines = new THREE.LineSegments(geometry, undergroundMaterial());
+  const lines = new THREE.LineSegments(geometry, material);
   lines.renderOrder = RENDER_ORDER.underground;
   return lines;
 }

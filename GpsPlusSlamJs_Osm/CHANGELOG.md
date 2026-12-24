@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **A tower is no longer drawn as its top alone** (`mesh`): a raised
+  `building:part` that nothing holds up is lengthened down to the roof under
+  it or to the ground, and `solidBuildingFootprints` treats it the same way.
+  Bridges, roofs, balconies and other gaps the map means stay open. A roof part
+  between two houses without a height does not hold up the top it lies on.
 - **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
   dropped as "no rule" and now reads as 0.7. In the bundled table this gives
   `landuse=quarry` its factor 0.7, so scores on quarries go down.
@@ -14,6 +19,20 @@
   oversize feature**: `buildFeatureIndex` without `restrictTo` took it for
   nothing and covered all of it.
 
+- **A tile from the tile host is no longer cut while its bytes still come**
+  (`source`): `StaticTileSource` gave up on every download after 45 s, also on
+  one that was nearly there. It now gives up after 20 s in which nothing
+  arrived, however long the whole takes. **Breaking:** the option
+  `requestTimeoutMs` is now `quietLimitMs`, with that meaning. A tile whose
+  connection went dead is asked for once more before the public servers are,
+  and once more after they failed too. In Chromium the old limit ended the load
+  without asking anyone when it ran out during the body; that is gone as well.
+  Of tiles that fail side by side one makes that last request and the others
+  wait for it: no answer ends them all, an answer lets all of them ask at once.
+  A tile that asked the host itself makes none when the public servers fail
+  within 10 s.
+  A stopped load always ends in an `AbortError`, whatever reason the caller
+  gave.
 - **A corrected wall clock no longer bends durations and waits**
   (`source`, `elevation`): the `timings` of a tile from the tile host, the
   penalties of `OverpassSlotBudget` and the pause between two OpenTopoData
