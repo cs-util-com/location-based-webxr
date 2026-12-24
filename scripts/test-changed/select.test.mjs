@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 
 import { playwrightGrep } from '../e2e/tier.mjs';
 import {
+  chooseBase,
   cleanMergeRefusal,
   selectPackages,
   gateCommands,
@@ -287,7 +288,7 @@ describe('gateCommands', () => {
 // Why this test matters: the related-only unit run is licensed for the
 // CHANGED packages of the per-commit fast gate and nothing else. The ref
 // reaches them only when the caller passes `relatedUnitEnv` (the fast gate
-// does, the milestone run does not), and the dependents get it cleared, so an
+// does, the browser run does not), and the dependents get it cleared, so an
 // inherited value can never narrow a dependent's suite.
 describe('gateCommands: related unit tests in the fast gate', () => {
   const ENV = 'GATE_SKIP_BROWSER_STAGES';
@@ -305,7 +306,7 @@ describe('gateCommands: related unit tests in the fast gate', () => {
     expect(dependents?.env[RELATED]).toBe('');
   });
 
-  it('never sets it without the option (the milestone run)', () => {
+  it('never sets it without the option (the browser run)', () => {
     for (const command of gateCommands(['a'], { skipBrowserEnv: ENV, ref: 'abc123' })) {
       expect(command.env).not.toHaveProperty(RELATED);
     }
@@ -351,7 +352,7 @@ describe('gateCommands: graph-chosen dependents in the fast gate', () => {
 // Why this test matters: the dependent trim (projects.mjs
 // DEPENDENT_TRIM_STAGES) is licensed for the DEPENDENTS of the per-commit fast
 // gate only. A changed package always runs its static checks, so it gets the
-// switch cleared, and without the option (the milestone run) nobody gets it.
+// switch cleared, and without the option (the browser run) nobody gets it.
 describe('gateCommands: dependent trim in the fast gate', () => {
   const ENV = 'GATE_SKIP_BROWSER_STAGES';
   const TRIM = 'GATE_DEPENDENT_TRIM';
@@ -369,7 +370,7 @@ describe('gateCommands: dependent trim in the fast gate', () => {
     expect(dependents?.env[ENV]).toBe('1');
   });
 
-  it('never sets it without the option (the milestone run)', () => {
+  it('never sets it without the option (the browser run)', () => {
     for (const command of gateCommands(['a'], { skipBrowserEnv: ENV, ref: 'abc123' })) {
       expect(command.env).not.toHaveProperty(TRIM);
     }
@@ -736,7 +737,7 @@ describe('gateCommands hands the diff ref to the changed packages only', () => {
 });
 
 // Why: the related-only unit run and the dependents' trim belong to the
-// per-commit fast gate only. If the browser run of a milestone (no skip
+// per-commit fast gate only. If the browser run (no skip
 // switch) got them too, it would test a slice and pass for the full gate.
 describe('fastGateOptions', () => {
   it('turns the related run and the trim on only with the skip switch set', () => {
@@ -783,5 +784,70 @@ describe('cleanMergeRefusal', () => {
     ]) {
       expect(cleanMergeRefusal({ ...merge, selection })).toBeNull();
     }
+  });
+});
+
+// Why this matters: this is where a run stops before the machine queue, with
+// the exit code a caller reads. A stop with the wrong code passes a merge as a
+// green gate that checked no package, and a stop that ignores a named base
+// blocks the way out its own message offers. Held here on plain values, since
+// each case costs a dozen processes when the command itself is run;
+// `test-changed.test.mjs` holds what the command feeds this from git.
+describe('chooseBase', () => {
+  const nothing = { mode: 'packages', packages: [] };
+  const merge = ['head', 'parent-1', 'parent-2'];
+  const never = () => {
+    throw new Error('asked for something this run does not need');
+  };
+  /** @param {Partial<Parameters<typeof chooseBase>[0]>} over */
+  const choose = (over) =>
+    chooseBase({
+      explicitRef: null,
+      runAll: false,
+      dryRun: false,
+      mergeBase: () => 'main-sha',
+      headAndParents: () => merge,
+      selectionVsHead: () => nothing,
+      ...over,
+    });
+
+  it('stops a clean merge off main with exit 2, and a dry run of it with 0', () => {
+    const real = choose({});
+    expect(real.stop?.exit).toBe(2);
+    expect(real.stop?.message).toContain('HEAD is a merge commit and nothing is uncommitted');
+    expect(choose({ dryRun: true }).stop).toEqual({ ...real.stop, exit: 0 });
+  });
+
+  it('takes a named base or --all without looking at HEAD', () => {
+    const blind = { mergeBase: never, headAndParents: never, selectionVsHead: never };
+    expect(choose({ ...blind, explicitRef: 'HEAD' })).toEqual({ ref: 'HEAD' });
+    expect(choose({ ...blind, runAll: true })).toEqual({ ref: null });
+    expect(choose({ ...blind, runAll: true, explicitRef: 'HEAD~1' })).toEqual({ ref: 'HEAD~1' });
+  });
+
+  // An unknown fork point must not produce a green run that checked no
+  // package, so even a dry run asks for the base.
+  it('asks for an explicit choice when no main line exists', () => {
+    for (const dryRun of [false, true]) {
+      const { ref, stop } = choose({ dryRun, mergeBase: () => null, headAndParents: never });
+      expect(ref).toBeNull();
+      expect(stop?.exit).toBe(2);
+      expect(stop?.message).toContain('--ref');
+      expect(stop?.message).toContain('--all');
+      for (const line of MAIN_LINES) expect(stop?.message).toContain(line);
+    }
+  });
+
+  it('runs an ordinary commit against the merge base, without a second selection', () => {
+    for (const headAndParents of [() => ['head', 'parent'], () => ['root'], () => []]) {
+      expect(choose({ headAndParents, selectionVsHead: never })).toEqual({ ref: 'main-sha' });
+    }
+  });
+
+  it('runs a merge already on main, and one with something uncommitted', () => {
+    expect(choose({ mergeBase: () => 'head' })).toEqual({ ref: 'head' });
+    expect(choose({ selectionVsHead: () => ({ mode: 'packages', packages: ['Pkg'] }) })).toEqual({
+      ref: 'main-sha',
+    });
   });
 });

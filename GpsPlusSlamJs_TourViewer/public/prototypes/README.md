@@ -526,6 +526,22 @@ wired into its logic: every interaction is faked.
   link and what to try on the phone. Its pure maths sits in
   `gesture-math.js` with a test next to it, which the package's vitest
   config collects.
+- `theater-rig-compare/`, `theater-rig-a-head-views/`,
+  `theater-rig-b-warped-sprite/`, `theater-rig-c-split-sheet/` - how a flat
+  cut-out character moves when a person acts it out with the phone: a separate
+  head with drawn views, one warped picture, and a head cut from the character
+  maker's sheet, plus a page that plays all three at once. All start with a
+  head that turns the whole figure; the separate head reads best when it may
+  turn alone up to 40 degrees (the first slider under Adjust). They share
+  `theater-rig-shared/`, whose `README.md` has the contract a figure follows.
+  Its `index.html` and `stand-in-rig.js` are for checking the stage only.
+- `theater-flow-a-one-button/`, `theater-flow-b-timeline/`,
+  `theater-flow-c-slate/` - how one person records a small play in AR, acting
+  every character in turn: one large button, a timeline strip, and a
+  director's slate with sections. The room, the takes and the voices are made
+  in code. `?interrupt=1` starts with a take that was cut off. They share
+  `theater-flow-shared/`, whose `README.md` has the parts and the common names
+  of states; its `index.html` is for checking those parts only.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

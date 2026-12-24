@@ -12,7 +12,8 @@
  * - it flies only while approaching or descending;
  * - a tour below the ellipsoid lands over the ellipsoid;
  * - reduced motion is a cut to the end view;
- * - a pick mid-flight is a new leg from the camera as it is;
+ * - a pick mid-flight is a new leg from the camera as it is, and one just
+ *   before the landing takes its time by its length, not a minute;
  * - the bar follows the height and only rises;
  * - the flight places the camera only, never the view's frame (the frame
  *   is no longer moved per frame);
@@ -545,8 +546,8 @@ describe("the editor's meteor approach", () => {
 
   it("flies a leg picked just before the landing at the page's own pace", () => {
     // Why: the clock is slow by the landing. A pick there starts a whole
-    // new leg (this one about 16 s; a nearer place picked later flies far
-    // longer), which on the slow clock takes 9 s longer still.
+    // new leg (this one about 16 s), which on the slow clock takes 9 s
+    // longer still.
     const atMs = 13_500;
     const a = approachOf(DEFAULTS);
     const station = { lat: MUNICH.lat + 0.05, lng: MUNICH.lng };
@@ -560,6 +561,160 @@ describe("the editor's meteor approach", () => {
       expect(turnRate(frames, i)).toBeLessThan(10);
     }
   });
+
+  /** A place `distM` from Marienplatz at `bearingDeg`. */
+  const placeAt = (distM: number, bearingDeg: number) => ({
+    lat: MUNICH.lat + (distM * Math.cos(bearingDeg * DEG)) / 111_200,
+    lng:
+      MUNICH.lng +
+      (distM * Math.sin(bearingDeg * DEG)) /
+        (111_200 * Math.cos(MUNICH.lat * DEG)),
+  });
+  /** The default flight sent to `place` at `atMs`: how long it still flew
+   *  (ms), and its frames from the pick on. */
+  const legTo = (
+    place: { lat: number; lng: number },
+    atMs: number,
+    also: (a: Approach) => [number, () => void][] = () => [],
+  ) => {
+    const a = approachOf(DEFAULTS);
+    const at = new Map([
+      [atMs, () => a.driver.retarget(place, GROUND_M)],
+      ...also(a),
+    ]);
+    const { frames, landedAt } = fly(a, { at });
+    const k = frames.findIndex((f) => f.t >= atMs);
+    return {
+      frames,
+      leg: frames.slice(k - 1),
+      stillMs: (landedAt ?? Infinity) - atMs,
+    };
+  };
+  /** Pick times from the braking's start to the last frame before the
+   *  landing (14,700 ms), and the distances a tour's stations stand at. */
+  const LATE_MS = [13_500, 13_800, 14_000, 14_080, 14_300, 14_500, 14_600];
+  const LAST_MS = 14_650;
+  const NEAR_M = [20, 50, 100, 200, 400, 700, 950, 1_000, 1_100, 1_500, 2_000];
+
+  it("lands soon at a place picked just before the landing", () => {
+    // Why: the leg to a near place brakes from the camera's speed, and just
+    // before the landing the camera is almost at rest: 400 m took 42 s more
+    // at 14.3 s and a minute at 14.6 s, the stations hidden and the loading
+    // line up all the while. A leg takes its time by its length. Straight
+    // ahead the longest is the farthest place's own cruise (10.6 s at 2 km);
+    // to the side and behind the view's turn takes some more (up to 16 s).
+    for (const [bearingDeg, longestMs] of [
+      [0, 11_000],
+      [90, 17_000],
+      [180, 17_000],
+      [270, 17_000],
+    ] as const) {
+      for (const atMs of [...LATE_MS, LAST_MS]) {
+        for (const distM of NEAR_M) {
+          const { frames, leg, stillMs } = legTo(
+            placeAt(distM, bearingDeg),
+            atMs,
+          );
+          const what = `${distM} m at ${bearingDeg} deg, ${atMs} ms`;
+          expect(stillMs, what).toBeLessThan(longestMs);
+          expect(worstSpeedRatio(frames), what).toBeLessThan(SPEED_RATIO);
+          if (bearingDeg !== 0) continue;
+          for (let i = 1; i < leg.length; i++) {
+            expect(turnRate(leg, i), what).toBeLessThan(10);
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  it("says whether it took a pick, and flies on as it was when it did not", () => {
+    // Why: a leg onto ground the camera stands close over cannot start
+    // there, so low over the tour the flight ignores a pick on higher
+    // ground: 10 m from 14.0 s, 2 m from 14.3 s. Unsaid, the pick was lost.
+    // The same places on level ground, or picked earlier, are taken.
+    const station = placeAt(400, 0);
+    const plain = fly(approachOf(DEFAULTS)).frames.at(-1)?.position;
+    for (const [atMs, higherM, taken] of [
+      [3_000, 10, true],
+      [13_500, 10, true],
+      [14_000, 0, true],
+      [14_000, 10, false],
+      [14_300, 0, true],
+      [14_300, 2, false],
+      [14_600, 0, true],
+      [14_600, 2, false],
+    ] as const) {
+      const a = approachOf(DEFAULTS);
+      let said: unknown = null;
+      const at = new Map([
+        [
+          atMs,
+          () => {
+            said = a.driver.retarget(station, GROUND_M + higherM);
+          },
+        ],
+      ]);
+      const { frames } = fly(a, { at });
+      const what = `${higherM} m higher at ${atMs} ms`;
+      expect(said, what).toBe(taken);
+      const end = frames.at(-1)?.position ?? new THREE.Vector3();
+      const to = taken ? pointOf(station, GROUND_M + higherM) : pointOf(MUNICH);
+      expect(end.distanceTo(to), what).toBeLessThan(reachOf(DEFAULTS) * 1.05);
+      // Not taken, it lands exactly where the plain flight does.
+      const offPlainM = end.distanceTo(plain ?? new THREE.Vector3());
+      expect(offPlainM === 0, what).toBe(!taken);
+    }
+  });
+
+  it("turns to a place at the side no faster for the shorter leg", () => {
+    // Why: a faster clock turns the view faster too. Picked almost at rest,
+    // these legs turned gently when they took a minute (under 7 degrees a
+    // second), and they must still: the clock gains no pace while the view
+    // turns fast.
+    for (const bearingDeg of [90, 270]) {
+      for (const atMs of [14_500, 14_600, LAST_MS]) {
+        for (const distM of [200, 400, 700, 900]) {
+          const { leg } = legTo(placeAt(distM, bearingDeg), atMs);
+          for (let i = 1; i < leg.length; i++) {
+            expect(
+              turnRate(leg, i),
+              `${distM} m at ${bearingDeg} deg, ${atMs} ms`,
+            ).toBeLessThan(10);
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  for (const [what, afterMs, act] of [
+    [
+      "a second pick",
+      1_500,
+      (a: Approach) => a.driver.retarget(placeAt(500, 0), GROUND_M),
+    ],
+    [
+      "a pick near its end",
+      4_000,
+      (a: Approach) => a.driver.retarget(placeAt(430, 0), GROUND_M),
+    ],
+  ] as const) {
+    it(`keeps the leg's speed through ${what}`, () => {
+      // Why: a leg on a faster clock is planned anew by the next pick; the
+      // pace it has then must change as gently as it came, or the camera
+      // jerks. Read over the leg alone (the whole flight's bound counts
+      // steps of kilometres).
+      const { frames, stillMs } = legTo(placeAt(400, 0), 14_500, (a) => [
+        [14_500 + afterMs, () => act(a)],
+      ]);
+      const k = frames.findIndex((f) => f.t >= 14_500 + afterMs);
+      for (const i of [k, k + 1, k + 2]) {
+        const ratio = step(frames, i) / step(frames, i - 1);
+        expect(ratio).toBeGreaterThan(1 / SPEED_RATIO);
+        expect(ratio).toBeLessThan(SPEED_RATIO);
+      }
+      expect(stillMs).toBeLessThan(11_000);
+    });
+  }
 
   it("moves the bar from 0 to 1 with the height, never back", () => {
     // Why: the bar reads the camera's fall, on a log scale from the start

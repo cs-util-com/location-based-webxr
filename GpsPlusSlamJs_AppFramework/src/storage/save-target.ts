@@ -390,6 +390,9 @@ export async function createSaveTarget(
 /** One tab's hold on a name. */
 export interface LockHold {
   readonly granted: boolean;
+  /** Set when no lock manager answered (no Web Locks, or the request
+   *  failed) and `granted` is only the caller's own policy. */
+  readonly unanswered?: true;
   release(): void;
   /** Settles once the hold has let go - a new request for the same name
    *  made before that is refused. */
@@ -422,6 +425,7 @@ export function holdLock(
 ): Promise<LockHold> {
   const fallback: LockHold = {
     granted: options.withoutLocks === 'grant',
+    unanswered: true,
     release: () => undefined,
     released: Promise.resolve(),
   };

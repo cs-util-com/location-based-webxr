@@ -78,14 +78,8 @@ the counters and the layers only OsmDemo draws.
   the three into the raycast set, and `resolvePick` stops at the first `solid`
   one without ever returning it. The marker and the membership are one fact
   rather than two that can disagree.
-  - `sharedMaterial` is no picking key: it tells `city-parts.ts` to free a
-    region slab's geometry but not its material.
   - Barriers extrude with the buildings (DEC-R11-11), so a wall blocks the click
     for the same reason it blocks the agent, with no separate row.
-- **The region slabs' materials belong to this module, not to the slabs.** One
-  per colour, shared by every view, at most 256: the one not used for longest is
-  freed when a new colour comes. All of them share one shader program, which
-  three.js drops with its last material, so at least one must always stay.
 - **Ground layers take their lift from `layer-order.ts`, never a local
   constant.** Five things want to be at y ≈ 0 and any two that end up coplanar
   z-fight; a layer that lifted itself would sit outside that guarantee while

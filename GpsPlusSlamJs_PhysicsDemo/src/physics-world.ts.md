@@ -8,8 +8,10 @@ world, step it, and spawn dynamic sphere bodies. Rapier ships as
 
 ## Public API
 
-- **`initRapier(): Promise<void>`** — initialise the Rapier WASM runtime once
-  (idempotent). MUST resolve before any world/collider/body is created.
+- **`initRapier(): Promise<void>`**: initialise the Rapier WASM runtime once
+  (idempotent). MUST resolve before any world/collider/body is created. Rejects
+  when the runtime cannot load; a failed load is not kept, so the next call
+  tries again.
 - **`createPhysicsWorld(options?): PhysicsWorld`** — `{ gravity=DEFAULT_GRAVITY,
 timestepS=1/60 }`. Returns `{ rapier, world, step(), dispose() }`.
 - **`spawnBall(physics, position, options?): BallBody`** — a dynamic sphere at
@@ -34,3 +36,5 @@ timestepS=1/60 }`. Returns `{ rapier, world, step(), dispose() }`.
   AABB floor rests at ≈ floor-top + radius; without a floor it falls through;
   removing the collider lets a new ball fall through; and a ball rests on a trimesh
   floor too. See `mesh-collider.ts` for the collider builders these use.
+- `physics-engine-load.test.ts` (Rapier replaced by a fake): `initRapier` loads
+  again after a failure and only once after a success.

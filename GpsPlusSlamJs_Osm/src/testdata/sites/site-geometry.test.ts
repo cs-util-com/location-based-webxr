@@ -7,17 +7,16 @@ import { enuFrameAt } from "../../mesh/enu.js";
 import { buildBuildings, type BuildingVolume } from "../../mesh/buildings.js";
 
 /**
- * WHY THESE TESTS MATTER (W3, DEC-R4-12). Round 3 shipped a fix for the
- * cathedral that was not the reported defect, and the reason it could is stated
- * in its own finding: _"the connection to what was seen on screen is a
- * hypothesis until a fixture test pins it."_ There was no such test, because
+ * WHY THESE TESTS MATTER. A fix for the cathedral once shipped that was not
+ * the reported defect: the connection to what was seen on screen is a
+ * hypothesis until a fixture test pins it. There was no such test, because
  * there was no data to write one against.
  *
- * These are the gate half of DEC-R4-12: **coarse geometry PROPERTIES**, not
- * pixels. A property survives a driver change, a headless-browser upgrade and a
- * palette tweak; a screenshot does not, and six sites multiply that fragility
- * rather than reduce it. The screenshot half exists too — the e2e suite writes
- * one image per site for a human to look at — but nothing asserts on it.
+ * These are the gate's half: **coarse geometry PROPERTIES**, not pixels. A
+ * property survives a driver change, a headless-browser upgrade and a palette
+ * tweak; a screenshot does not, and six sites multiply that fragility rather
+ * than reduce it. The screenshot half exists too — the e2e suite writes one
+ * image per site for a human to look at — but nothing asserts on it.
  *
  * The properties are chosen to catch the CLASS of defect that keeps appearing
  * here: geometry that is confidently wrong rather than absent. A footprint
@@ -144,21 +143,19 @@ describe("site geometry", () => {
   );
 
   it("finds the cathedral's parts, which is why the site is in the corpus", () => {
-    // R3-1/R4-7's precondition: if the extract does not contain the
-    // `building:part` structure, no assertion about how it is drawn can mean
-    // anything. This is the test that would have caught the round-3 fixture
-    // being declined.
+    // THE PRECONDITION: if the extract does not contain the `building:part`
+    // structure, no assertion about how it is drawn can mean anything.
     const volumes = built.get("cologne-cathedral") ?? [];
     const parts = volumes.filter((v) => v.parentFeature !== undefined);
     expect(parts.length).toBeGreaterThan(10);
   });
 
   it("tapers a pyramidal roof to a point instead of a flat top", () => {
-    // THE ASSERTION R4-7 IS ABOUT, and the one no synthetic fixture could make.
-    // The reported defect is the cathedral's twin towers reading as tall
+    // THE CENTRAL ASSERTION, and the one no synthetic fixture could make. The
+    // reported defect is the cathedral's twin towers reading as tall
     // flat-topped PRISMS with a finer spire behind them, and a spire in OSM is
-    // an upper `building:part` carrying `roof:shape=pyramidal`. A pyramidal roof
-    // that came out flat-topped is a roof generator that fell back to the
+    // an upper `building:part` carrying `roof:shape=pyramidal`. A pyramidal
+    // roof that came out flat-topped is a roof generator that fell back to the
     // approximation — visible, plausible, and completely silent.
     //
     // Stated as a property: the vertices at the very top of such a volume

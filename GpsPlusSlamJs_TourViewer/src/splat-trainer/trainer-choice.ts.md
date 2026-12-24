@@ -7,9 +7,10 @@ practice trainer is never a silent default.
 
 ## Public API
 
-- `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost }`
-  - `trainer`: `practice` for exactly `trainer=practice`, else `gpu`
-    (the real trainer is the default; any other value, `gpu` included,
+- `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost, phone? }`
+  - `trainer`: `practice` for exactly `trainer=practice`, `phone` for
+    exactly `trainer=phone` (the real trainer with a phone's settings, on
+    any device, past the device refusal), else `gpu` (the real trainer is the default; any other value, `gpu` included,
     gives it).
   - `gpu`: `integrated` or `no-webgpu` when asked for, else `ready`; the
     practice trainer's probe reports it (the real probe ignores it).
@@ -18,6 +19,18 @@ practice trainer is never a silent default.
   - `lost`: the stretch (1-based) whose first try loses the graphics card
     in the practice run, from `lost=<n>` with `n` a positive whole number;
     null otherwise (the e2e of a lost card uses it).
+  - `phone`: present only with `trainer` `phone`; the five values
+    `phoneSettings` (`trainer-defaults.ts`) is made from. Each is a whole
+    number written in plain digits within its range; anything else gives
+    the default (`PHONE_VALUES`), never NaN:
+    - `steps`, training steps per stretch: 500 to 30000, default 3000;
+    - `splats`, most splats per stretch: 50000 to 400000, default 250000;
+    - `photomb`, photo memory target in MB: 100 to 700, default 400;
+    - `metres`, length of a stretch: 10 to 30, default 30;
+    - `photos`, most training photos per stretch: 40 to 300, default 100.
+  - Values that do not fit each other are not refused here: `photos=300`
+    with `photomb=100` leaves too little for each photo, so every stretch
+    with that many is refused as too large (`trainer-defaults.ts.md`).
 
 ## Examples
 
@@ -26,10 +39,14 @@ practice trainer is never a silent default.
   faster than its normal pace.
 - `/tour/splat/?trainer=practice&gpu=integrated` - the built-in graphics
   warning.
+- `/tour/splat/?trainer=phone` - the real trainer with a phone's settings.
+- `/tour/splat/?trainer=phone&steps=8000&splats=150000` - the same with
+  more steps and fewer splats.
 
 ## Tests
 
 `trainer-choice.test.ts`: the GPU trainer by default and for every value
 but the exact `practice`, the flags, and unknown values
-falling back (never NaN), and `lost` refusing anything but a positive
+falling back (never NaN), the phone's values with their limits, bad input
+and their absence without `trainer=phone`, and `lost` refusing anything but a positive
 whole number.

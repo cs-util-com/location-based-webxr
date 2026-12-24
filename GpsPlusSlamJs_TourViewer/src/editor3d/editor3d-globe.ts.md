@@ -152,7 +152,8 @@ surfaceShadow }`, or null where the ground sky cannot draw).
   the selection's place, its up and its radius turn the buildings and
   trees around it see-through. `setBuildings(on)` shows or hides them (no
   chip yet). None is made with the link's `buildings=0`, in a browser
-  without workers, or when making it throws (`openCity`): the view opens
+  without workers, or when making it throws (`openCity`, one
+  `console.warn`): the view opens
   without buildings, never not at all. Picking never meets them: the
   stations are picked by the layer and the ground on the sampled relief
   (`groundPointOfRay`, `controls.pickFrom` the relief's tiles), and
@@ -205,17 +206,20 @@ surfaceShadow }`, or null where the ground sky cannot draw).
   end's up, so its horizontal part is kept whole and a zoom from eye
   height looking a few degrees down still walks forward (scaling the
   whole step would freeze it there). With no ground loaded at either end
-  the tour's own drawn height (`centreHeightM`) stands in, so a double
+  the drawn height of the tour's station or placed code nearest to the
+  step's end stands in (`standInOf`, as `centre()` takes it), so a double
   click (which then aims at the ellipsoid) does not take the camera under
-  a tour on a hill; only within `STAND_IN_REACH_M` (5 km) of the tour's
+  a tour on a hill, nor under a summit's station in a tour that starts in
+  the valley; only within `STAND_IN_REACH_M` (5 km) of the tour's
   extent (`tourReach`), since far away the tour's height says nothing
-  about the ground, and there no ground means no lift. The reach follows
+  about the ground, and there no ground means no lift. Reach and heights follow
   the tour as edited (set again from `tourNow` and the placed codes on
   each tour change), so a station added far from the opening tour counts. Tested with a fake
   ground rising north, swept over grades from -30 % to 40 % (on level or
   rising ground the camera ends exactly `eyeM` over the end's ground),
-  with ground under the start only, 50 km from a tour with none, and
-  over a station added 50 km away after the open.
+  with ground under the start only, 50 km from a tour with none,
+  over a station added 50 km away after the open, and in the valley, half
+  way and at the summit of a tour with none.
 - `stats().globe.scanCentre` is the place (`lat`, `lng`, `heightM`) of
   the drawn debug captures' bounds' centre (null with none drawn): the
   point the view aims at when it flies to a scan beside a tour with
@@ -349,7 +353,24 @@ The view disposes the run once the arrival is over.
   controls' `onTake`, the arrows, the zoom steps and the toolbar's camera
   verbs stop the flight where it is.
 - A flight to a station (a pick in the list) while flying retargets the
-  flight (`retarget`) instead of jumping.
+  flight (`retarget`) instead of jumping. In the last second the flight
+  cannot take a station on higher ground: the approach then ends as taken
+  and the view is placed at the station, as after the approach.
+- **A relief that comes in after the landing** (`standOverLateRelief`, each
+  frame before the controls' own step): the approach lands `landAglM` over
+  the tour file's height, so where the ground is much higher the camera is
+  under it, and the controls would lift it to eye height in one frame.
+  Instead it is placed `landAglM` over the ground of the place it landed at
+  (the ground under the camera while that is not loaded), looking as before.
+  - Only while the creator has not moved the view. The one test for that is
+    `isUnmoved`: the camera stands within 0.5 m and 0.5 degrees of where it
+    was left. A takeover never landed, so it is left alone too.
+  - Only for a difference over 25 m (`LATE_RELIEF_MARGIN_M`, the globe's own
+    margin for revising a landing), and never lower than it landed: over
+    lower ground the tour stays in view as it is.
+  - Again for finer heights until the relief has settled: the coarse ones
+    come first and are off by hundreds of metres in mountains.
+  - While a gesture runs it waits: the world holds still under a drag.
 - **The start**: where the globe lab's intro zooms out to
   (`meteorStartAltitudeM`, the whole Earth in view), at the aspect the
   first frame will have: the box's once laid out, else the window's (the
@@ -392,7 +413,8 @@ The view disposes the run once the arrival is over.
   overlay's tiles and retry to the bottom panel.
 - A frame that throws after the open stops the loop and tells the page
   (`events.failed`); a lost context after the open tells it too.
-- `dispose` frees in reverse order: the loop stops first, and the
+- `dispose` frees in reverse order (the framework's `undoAll`: a step that
+  throws is warned about and the rest still run): the loop stops first, and the
   context-lost listener is taken off before the WebGL context loss is
   forced (the forced loss is not a lost context to tell the page about).
 - Credits are mounted once at open (`editor3d-credits.ts`: one button,
@@ -456,7 +478,10 @@ see-through), null without buildings.
   distance measured to the tour's centre where no ground answers at tour
   heights 0, 515 and 2,500 m, the zoom (button and double click) walking
   forward from eye height 3 to 10 degrees down, the approach's clock
-  starting at its second frame, no load counts (the map's coverage, the
+  starting at its second frame, a station picked in the approach's last
+  second (flown to, or placed at on higher ground), a relief that comes in after
+  the landing (40 m to 2 km higher, finer heights, a moved camera, lower
+  ground, a gesture, a takeover, a picked place on a slope), no load counts (the map's coverage, the
   relief's) read during the approach, a walk that comes after the approach drawn
   from its arrival and re-read when it changes, the double click's zoom from 300 m, 8 km
   and 40 km (the ground beyond 5 km; loaded, and not), a button's step
@@ -465,7 +490,8 @@ see-through), null without buildings.
   loaded near the tour and far from it, in a tour from a valley up to a
   summit, under the nearest station's height and either side of the
   relief's ceiling, and the order of
-  `dispose` (the air freed before the view).
+  `dispose` (the air freed before the view, and everything past a step that
+  throws), and a city that cannot be made (the view opens, with a warning).
 - `globe-editor-look.test.ts` (the pure rules), `editor3d-stations.test.ts`
   ("hides single stations and codes, and nothing hidden is picked"),
   `editor3d-terrain.test.ts` (the ECEF placement).

@@ -1,5 +1,5 @@
 /**
- * QR-tracking demo controller — the orchestration brain (Note 4).
+ * QR-tracking demo controller — the orchestration brain.
  *
  * Per throttled/coalesced frame it: detects a QR (front-end), measures the size
  * from depth via the shared framework {@link createQrSizeMeasurer} (samples the
@@ -71,9 +71,9 @@ export interface QrDemoControllerDeps {
   detect: (image: RgbaImage) => Promise<QrDetection | null>;
   /** The current frame's depth context, or `null` when depth is unavailable. */
   getDepthContext: () => DepthContext | null;
-  /** Dispatch `recordQrDetection` (Note 3 slice). */
+  /** Dispatch `recordQrDetection` (the `qrDetected` slice). */
   recordDetection: (event: QrDetectionEvent) => void;
-  /** Dispatch `recordQrSizeEstimate` (Note 3 size lifecycle). */
+  /** Dispatch `recordQrSizeEstimate` (the slice's size lifecycle). */
   recordSize: (text: string, estimate: QrSizeEstimate) => void;
   /** Glue the debug axis + cube to the pose at the measured size (or `null`). */
   updateScene: (pose: Pose, sizeM: number | null) => void;
@@ -247,7 +247,7 @@ export function createQrDemoController(
         updateScene(renderPose, result.estimate.estimateM);
         setStatus("tracking");
       },
-      // Note 3 persistence: on a miss we do NOT clear the scene — the axis + cube
+      // Persistence: on a miss we do NOT clear the scene — the axis + cube
       // keep their last pose so they don't flicker between throttled detections.
       onMiss: () => {
         if (status === "tracking") setStatus("scanning");

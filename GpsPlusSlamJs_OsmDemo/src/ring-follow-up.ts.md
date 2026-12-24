@@ -18,8 +18,8 @@ which forest tiles still wait on a cell inside the seven.
   - `busyChanged(busy)`: fed from the refresh cycle's `onBusyChange`. When a
     refresh ends with a cell still held, asks once.
   - `show(status, owed)` gets only states the page has asked the worker about.
-  - What `ask` does is `main.ts`'s: the city loop, or a refresh when the cell the
-    user stands in is missing from the map itself.
+  - What `ask` does is `main.ts`'s: the city loop, or a refresh when nothing is
+    shown.
 - `busyThen(show, ...followers)`: the page's refresh-busy setter. Shows busy or
   idle, then tells the followers in order. Last, because the end of a refresh
   can start the next one at once, which sets the page busy again before the call

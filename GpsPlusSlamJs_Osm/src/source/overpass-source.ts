@@ -51,6 +51,7 @@ import {
 } from "./operator-health.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { composeSignals } from "./compose-signals.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 /**
  * What a NON-OK status says about the operator that returned it.
@@ -72,13 +73,13 @@ function operatorOutcomeFor(status: number): OperatorOutcome {
 /**
  * Default endpoint pool.
  *
- * **THE ORDER IS NO LONGER THE SELECTION RULE (M6, 2026-08-19).** It used to be:
- * `pickEndpoint` walked this list from the front and did not shuffle, so every
- * client tried entry 0 first — the herding that decision knowingly accepted, and
- * the 429 the twelfth testing session reported. Selection now happens in
- * `endpoint-order.ts`, as a weighted draw over OPERATORS
- * ({@link DEFAULT_OPERATOR_WEIGHTS}), and this list contributes two things to
- * it: which endpoints exist, and the order of an operator's own entries.
+ * **THE ORDER IS NO LONGER THE SELECTION RULE.** It used to be: `pickEndpoint`
+ * walked this list from the front and did not shuffle, so every client tried
+ * entry 0 first — the herding that decision knowingly accepted, and the 429 it
+ * led to. Selection now happens in `endpoint-order.ts`, as a weighted draw over
+ * OPERATORS ({@link DEFAULT_OPERATOR_WEIGHTS}), and this list contributes two
+ * things to it: which endpoints exist, and the order of an operator's own
+ * entries.
  *
  * The measurement below is kept because it is still the evidence for the
  * weights, and because the two facts it establishes about the pool's SHAPE —
@@ -155,7 +156,7 @@ export interface OverpassSourceOptions {
    * instance, since the allocation is per client IP and not per object.
    */
   readonly budget?: OverpassSlotBudget;
-  /** Max concurrent in-flight requests. The plan caps this at 2. */
+  /** Max concurrent in-flight requests. Capped at 2. */
   readonly maxConcurrent?: number;
   /** Retries after the first attempt. */
   readonly maxRetries?: number;
@@ -180,7 +181,8 @@ export interface OverpassSourceOptions {
   readonly random?: () => number;
   readonly now?: () => number;
   /**
-   * MONOTONIC clock for durations, deliberately separate from {@link now}.
+   * MONOTONIC clock for durations and the slot budget's penalties, deliberately
+   * separate from {@link now}.
    *
    * `now` is epoch milliseconds and is user-visible provenance — `fetchedAt`
    * renders as "OSM data from March 2026" — so it cannot be swapped for a
@@ -256,7 +258,7 @@ export interface OverpassStats {
  * too tight and 60-75 s is right. Three samples per host cannot settle that -
  * re-measure with `scripts/benchmark-endpoints.mjs` before trusting it further.
  */
-export const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
 
 /**
  * What the opening race produced.
@@ -362,12 +364,11 @@ const DEFAULT_MAX_RETRIES = 4;
  * by 0.2 s; the availability gap is 9/11 against 3/4, which one flipped result
  * would erase; and FOSSGIS has more samples only because the benchmark's host
  * list carries three FOSSGIS URLs to VK's one, which is a property of the
- * inventory rather than of the operator. An earlier version of this comment
- * offered those last two as grounds — a reviewer was right that they are noise
- * and circularity respectively. **4:3 is a near-tie broken arbitrarily**, and it
- * is written down as arbitrary so nobody later "preserves" a ranking that was
- * never measured. 1:1 would be equally defensible; what matters is that neither
- * is anywhere near `private.coffee`.
+ * inventory rather than of the operator. Those last two are no grounds: they
+ * are noise and circularity respectively. **4:3 is a near-tie broken
+ * arbitrarily**, and it is written down as arbitrary so nobody later
+ * "preserves" a ranking that was never measured. 1:1 would be equally
+ * defensible; what matters is that neither is anywhere near `private.coffee`.
  *
  * A weight computed as `1 / median` would be a precise function of noise —
  * `spatial/resolutions.ts` records the same work at 15.1 / 32.9 / 82.9 / 91.1 s
@@ -532,10 +533,10 @@ export class OverpassSource implements OsmDataSource {
   /**
    * In-flight requests keyed by tile id.
    *
-   * The plan calls this "the most likely source of a quota-burning bug", and it
-   * is: the movement trigger and an explicit prefetch can ask for the same tile
-   * in the same tick, and without this map that is two identical multi-megabyte
-   * queries against donated infrastructure.
+   * This is the most likely source of a quota-burning bug: the movement trigger
+   * and an explicit prefetch can ask for the same tile in the same tick, and
+   * without this map that is two identical multi-megabyte queries against
+   * donated infrastructure.
    */
   private readonly inFlight = new InFlightRequests<OsmTileResult>();
 
@@ -600,7 +601,8 @@ export class OverpassSource implements OsmDataSource {
     this.maxAttemptLog = resolved.maxAttemptLog;
     this.operatorWeights = resolved.operatorWeights;
     this.budget =
-      resolved.budget ?? new OverpassSlotBudget({ now: () => this.now() });
+      resolved.budget ??
+      new OverpassSlotBudget({ now: () => this.monotonicNow() });
     this.poolOperators = [...new Set(this.endpoints.map(operatorForUrl))];
   }
 
@@ -644,14 +646,14 @@ export class OverpassSource implements OsmDataSource {
     // Take a slot BEFORE building anything. Refusing here is the whole point of
     // the budget: a request not sent cannot be rate-limited, and the caller is
     // far better placed than we are to decide between serving cache and waiting.
-    // QUALIFIED BY THE POOL, and that qualification is the F2c fix at this
-    // level. This runs once per tile, before any endpoint is drawn, so an
-    // unqualified ask would refuse the tile whenever ANY operator held a
-    // penalty — which is how one 429 from FOSSGIS used to stop the client
-    // talking to VK for 35 s. Refusing only when every operator is blocked
-    // keeps `RateLimitedError` meaning "there is nowhere to go", which is what
-    // `CachingSource`'s stale-serve and `area-loader`'s prefetch back-off both
-    // branch on.
+    // QUALIFIED BY THE POOL, and that qualification keeps one operator's
+    // refusal from blocking the rest. This runs once per tile, before any
+    // endpoint is drawn, so an unqualified ask would refuse the tile whenever
+    // ANY operator held a penalty — which is how one 429 from FOSSGIS used to
+    // stop the client talking to VK for 35 s. Refusing only when every operator
+    // is blocked keeps `RateLimitedError` meaning "there is nowhere to go",
+    // which is what `CachingSource`'s stale-serve and `area-loader`'s prefetch
+    // back-off both branch on.
     if (!this.budget.tryAcquire(this.poolOperators)) {
       this.stats.rateLimited++;
       throw new RateLimitedError(
@@ -702,16 +704,15 @@ export class OverpassSource implements OsmDataSource {
       const refusedOperators = new Set<string>();
       // DRAWN ONCE FOR THIS TILE. See `planAttemptOrder`.
       const attemptOrder = this.planAttemptOrder();
-      // THE RACE (M2/M3). Extracted so this method reads as "acquire, maybe
-      // race, then loop" - and because inlining it put this method over the
-      // complexity ratchet, which is the ratchet doing its job.
-      // NOT AWAITED WHEN THERE IS NO RACE, and the guard is about TIMING rather
-      // than speed. An `await` yields a microtask even on a method that returns
-      // immediately, and that turn is enough for a caller who aborted right after
-      // calling us to be seen before the first dispatch - turning one request
-      // into none. That is arguably better behaviour, but it is not a change
-      // anyone designed, and a refactor should not move an observable by
-      // accident.
+      // THE RACE. Extracted so this method reads as "acquire, maybe race, then
+      // loop" - and because inlining it put this method over the complexity
+      // ratchet, which is the ratchet doing its job. NOT AWAITED WHEN THERE IS
+      // NO RACE, and the guard is about TIMING rather than speed. An `await`
+      // yields a microtask even on a method that returns immediately, and that
+      // turn is enough for a caller who aborted right after calling us to be
+      // seen before the first dispatch - turning one request into none. That is
+      // arguably better behaviour, but it is not a change anyone designed, and
+      // a refactor should not move an observable by accident.
       const raced = !raceSlot
         ? SKIPPED_RACE
         : await this.raceFirstPairIfAllowed({
@@ -799,8 +800,8 @@ export class OverpassSource implements OsmDataSource {
   /**
    * Decides whether this tile may race, and takes what a race costs.
    *
-   * THE RACE'S TWO PERMISSIONS (M3). It needs a second unit of BOTH budgets,
-   * and neither refusal is an error:
+   * THE RACE'S TWO PERMISSIONS. It needs a second unit of BOTH budgets, and
+   * neither refusal is an error:
    *
    * - {@link tryTakeExtraSlot} is this source's own concurrency gate, which
    *   counts REQUESTS in flight. Without it the race would quietly double what
@@ -1039,8 +1040,6 @@ export class OverpassSource implements OsmDataSource {
    * not over-count, the rate-limit penalty, the abort/permanent/retryable
    * three-way split, the health tally — and racing two operators duplicates
    * every one of them unless the per-attempt work has a single home first.
-   * This milestone is a pure refactor with no behaviour change; the existing
-   * tests are its specification.
    *
    * TERMINAL FAILURES STILL THROW rather than being returned as an outcome. An
    * abort means the caller left and a permanent error means retrying is
@@ -1242,26 +1241,23 @@ export class OverpassSource implements OsmDataSource {
    * Whether to sleep before the next attempt — or rotate to a fresh operator
    * and ask immediately.
    *
-   * THE DEFECT THIS REMOVES (twelfth testing session, F2c). The loop rotates
-   * endpoints on every attempt AND slept the full backoff between them, so a
-   * 429 from `lz4.overpass-api.de` made the client wait for **FOSSGIS's** quota
-   * to recover — honouring `Retry-After`, clamped at 30 s — and then ask
-   * `maps.mail.ru`, a different operator whose quota was never the problem. The
-   * owner measured a 429 followed by "another 30 seconds" before anything
-   * appeared. The sleep bought nothing for the host about to be asked.
+   * THE DEFECT THIS REMOVES. The loop once rotated endpoints on every attempt
+   * AND slept the full backoff between them, so a 429 from
+   * `lz4.overpass-api.de` made the client wait for **FOSSGIS's** quota to
+   * recover — honouring `Retry-After`, clamped at 30 s — and then ask
+   * `maps.mail.ru`, a different operator whose quota was never the problem. A
+   * 429 was followed by another 30 seconds before anything appeared. The sleep
+   * bought nothing for the host about to be asked.
    *
    * So the rule is: **sleep only when the next attempt would return to an
    * operator that has already refused.** Backoff is preserved exactly where it
    * is meaningful — pressure on a quota — and dropped where it was only
    * latency.
    *
-   * With the default pool and the M6 draw, the first three attempts go to three
-   * DIFFERENT operators, so none of them waits; the first wait is before the
-   * **fourth** attempt, which is the first that must revisit a refused quota.
-   * (This paragraph said "the attempt after that — `z.overpass-api.de`" until
-   * the M6 draw landed and made it false: under the old fixed walk the third
-   * attempt was `z.`, FOSSGIS again. The test in the same commit had the new
-   * behaviour right while this comment still described the old one.)
+   * With the default pool and the weighted draw, the first three attempts go to
+   * three DIFFERENT operators, so none of them waits; the first wait is before
+   * the **fourth** attempt, which is the first that must revisit a refused
+   * quota. (Under a fixed walk the third attempt would be `z.`, FOSSGIS again.)
    *
    * IT ALSO CATCHES A PURE-WASTE SLEEP NOBODY REPORTED: the retryable-status
    * path had no `attempt >= maxRetries` guard, so the LAST attempt slept up to
@@ -1425,8 +1421,7 @@ export class OverpassSource implements OsmDataSource {
     // load — two slots, two tiles in flight — and `planAttemptOrder` runs
     // AFTER this tile's own `tryAcquire` took one. Filtering on it therefore
     // emptied `live` under load and fell through to the unfiltered order, so
-    // the skip did nothing precisely when it was needed. Found by the
-    // milestone review.
+    // the skip did nothing precisely when it was needed.
     const live = order.filter(
       (endpoint) => !this.budget.isBlocked(operatorForUrl(endpoint)),
     );
@@ -1568,19 +1563,6 @@ function validateOptions(options: OverpassSourceOptions): void {
 }
 
 /**
- * A monotonic millisecond clock, falling back where there is no `performance`.
- *
- * The fallback is for a runtime that has not defined the global — some test
- * environments, and older embedded ones. Durations are reported in whole
- * milliseconds, so the two clocks agree to well within the reporting
- * resolution; what matters is that a missing global cannot throw inside the
- * fetch path.
- */
-export function defaultMonotonicNow(): number {
-  return typeof performance === "undefined" ? Date.now() : performance.now();
-}
-
-/**
  * Every default in one place, so the constructor is an assignment list rather
  * than a wall of `??` — which is both easier to read and easier to keep in step
  * with the sidecar's documented defaults.
@@ -1595,7 +1577,7 @@ function defaultOptions() {
     backoff: {} as BackoffOptions,
     random: Math.random,
     now: Date.now,
-    monotonicNow: defaultMonotonicNow,
+    monotonicNow,
     sleepImpl: sleep,
     maxAttemptLog: DEFAULT_MAX_ATTEMPT_LOG,
     operatorWeights: DEFAULT_OPERATOR_WEIGHTS,

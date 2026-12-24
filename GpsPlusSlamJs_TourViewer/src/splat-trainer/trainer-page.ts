@@ -43,6 +43,7 @@ import {
   type WindowState,
   windowsInFile,
 } from "./trainer-page-slice.js";
+import type { RunLog } from "./run-log.js";
 import type { TrainerSideTables } from "./trainer-page-store.js";
 
 const VERDICT_WORD: Readonly<Record<Verdict, string>> = {
@@ -73,17 +74,19 @@ const PAGE_HTML = `
       <span class="chip" data-ref="modeChip" data-tone="warn" hidden>Practice run</span>
       <span class="chip" data-ref="fileChip" hidden></span>
       <span class="chip" data-ref="gpuChip" hidden></span>
+      <button type="button" class="btn btn--small btn--quiet" data-ref="logBtn" hidden>Copy log</button>
+      <button type="button" class="btn btn--small btn--quiet" data-ref="lastLogBtn" hidden>Copy the last run's log</button>
     </div>
-    <p class="top-local">${LOCK} Everything happens on this computer. Nothing is uploaded.</p>
+    <p class="top-local">${LOCK} Everything happens on this device. Nothing is uploaded.</p>
   </header>
   <main class="main">
     <section class="drop" data-ref="drop" hidden>
       <div class="drop-sheet" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
       <div class="drop-card">
         <h2 class="drop-head">Drop a recording here</h2>
-        <p class="prose">The zip file the recorder app saved on your phone. It is read here, on this computer, and never uploaded.</p>
+        <p class="prose">The zip file the recorder app saved. It is read here, in this browser, and never uploaded.</p>
         <button type="button" class="btn btn--accent" data-ref="chooseBtn">Choose recording</button>
-        <input type="file" accept=".zip,application/zip" data-ref="fileInput" hidden />
+        <input type="file" accept=".zip,application/zip,application/x-zip-compressed" data-ref="fileInput" hidden />
         <progress class="read-bar" data-ref="readBar" max="1" aria-label="Recording read" hidden></progress>
         <p class="hint hint--dim" data-ref="readLine" role="status" hidden></p>
       </div>
@@ -105,7 +108,7 @@ const PAGE_HTML = `
       </div>
       <article class="census-card">
         <div data-ref="censusLead"></div>
-        <p class="census-local">${LOCK} The recording is read here, on this computer. Nothing is uploaded.</p>
+        <p class="census-local">${LOCK} The recording is read here, on this device. Nothing is uploaded.</p>
         <div class="census-actions">
           <button type="button" class="btn btn--accent" data-ref="startBtn">Make the splat</button>
           <button type="button" class="btn btn--quiet" data-ref="otherBtn">Choose another recording</button>
@@ -156,8 +159,8 @@ function refusalOf(s: TrainerPageState): Refusal | null {
       art: "phone",
       head: "Use a desktop computer",
       body: [
-        "Making a splat keeps a graphics card busy for a long time. A phone cannot do that, so this page only works on a desktop computer with Chrome or Edge.",
-        "Copy the recording from your phone to the computer, then open this page there.",
+        "Making a splat keeps a graphics card busy for a long time. A phone, tablet or headset cannot do that, so this page only works on a desktop computer with Chrome or Edge.",
+        "Copy the recording to the computer, then open this page there.",
       ],
       action: "copy",
     };
@@ -215,11 +218,16 @@ function censusLeadHtml(s: TrainerPageState): string {
     c.skippedFrames > 0
       ? ` <strong>${c.skippedFrames} ${c.skippedFrames === 1 ? "photo is" : "photos are"}</strong> missing from the file and left out.`
       : "";
+  const one = c.otherSizeFrames === 1;
+  const otherSize =
+    c.otherSizeFrames > 0
+      ? ` <strong>${c.otherSizeFrames} ${one ? "photo has" : "photos have"}</strong> another size than the rest, or none recorded, and ${one ? "is" : "are"} left out.`
+      : "";
   const stretches =
     n === 1
       ? "<strong>one stretch</strong>"
       : `<strong>${n} stretches</strong> of about ${esc(metres(c.pathM / n))} m, one after the other`;
-  return `<p class="census-lead">This walk has <strong>${c.frames} photos</strong> over <strong>${esc(metres(c.pathM))} m</strong>${every}. Depth is there.${skipped}</p>
+  return `<p class="census-lead">This walk has <strong>${c.frames} photos</strong> over <strong>${esc(metres(c.pathM))} m</strong>${every}. Depth is there.${skipped}${otherSize}</p>
 <p class="census-lead">It is made in ${stretches}. You can leave it running, or stop and continue: finished stretches are kept.</p>`;
 }
 
@@ -296,13 +304,13 @@ function liveNextText(w: WindowState): string {
   return parts.join(", ");
 }
 
-/** "Reading the recording on this computer", with the percent once the
+/** "Reading the recording on this device", with the percent once the
  *  reader knows its total. */
 function readText(s: TrainerPageState): string {
   const r = s.read;
   if (r === null || !(r.total > 0))
-    return "Reading the recording on this computer...";
-  return `Reading the recording on this computer: ${Math.floor((r.done / r.total) * 100)} %`;
+    return "Reading the recording on this device...";
+  return `Reading the recording on this device: ${Math.floor((r.done / r.total) * 100)} %`;
 }
 
 /** Bar sentences for a phase; null hides the bar. */
@@ -321,7 +329,7 @@ export function barText(s: TrainerPageState): [string, string] | null {
       stage !== "training"
         ? `${STAGE_WORDS[stage]}...`
         : leftText === ""
-          ? "Measuring how fast this computer is..."
+          ? "Measuring how fast this device is..."
           : `${leftText} left.`;
     return [
       line,
@@ -390,7 +398,7 @@ function saveContentsLine(s: TrainerPageState): string {
 function stopDialogText(s: TrainerPageState): string {
   const w = s.windows.find((x) => x.id === s.stopDialog);
   const kept = finishedWindows(s).length;
-  const keptText = `The ${kept} finished ${kept === 1 ? "stretch stays" : "stretches stay"} on this computer.`;
+  const keptText = `The ${kept} finished ${kept === 1 ? "stretch stays" : "stretches stay"} on this device.`;
   if (w === undefined) return keptText;
   if (w.status === "done") {
     return `${keptText} Stretch ${stretchNo(w)} has just finished and is kept. The next stretch waits until you choose.`;
@@ -440,11 +448,16 @@ function ringPath(seed: number): string {
 export interface PageEnvironment {
   /** The window the page lives in (clipboard, save dialog, location). */
   readonly win: Window & SavePickerWindow;
-  /** True on a phone-sized screen: the page refuses. */
+  /** True on a device the page turns away (a phone, a tablet, a headset or
+   *  a narrow window): the page refuses. */
   readonly isPhone: boolean;
   /** Turns a finished stretch's sharp copy back into a picture for the
    *  loupe. Absent, the loupe shows the tile's small picture. */
   readonly decode?: (blob: Blob) => Promise<CanvasImageSource>;
+  /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
+   *  log of the last run before the page opened, offered beside it. Absent, neither
+   *  button shows. */
+  readonly log?: Pick<RunLog, "text" | "previous" | "hasRun">;
 }
 
 /** What the page needs of its store (`createTrainerPageStore` provides it). */
@@ -486,6 +499,8 @@ export function mountSplatTrainerPage(
     modeChip: ref("modeChip"),
     fileChip: ref("fileChip"),
     gpuChip: ref("gpuChip"),
+    logBtn: ref<HTMLButtonElement>("logBtn"),
+    lastLogBtn: ref<HTMLButtonElement>("lastLogBtn"),
     drop: ref("drop"),
     chooseBtn: ref<HTMLButtonElement>("chooseBtn"),
     fileInput: ref<HTMLInputElement>("fileInput"),
@@ -925,7 +940,7 @@ export function mountSplatTrainerPage(
       els.modal.innerHTML = `
         <h2 id="splat-modal-head">Save the splat</h2>
         <p class="prose" data-ref="saveContents"></p>
-        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded.</strong> Anyone you give it to can see the place. It is saved to your disk only; nothing is uploaded.</p></div>
+        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded and the way that was walked.</strong> Anyone you give it to can see both. It is saved to your disk only; nothing is uploaded.</p></div>
         <p class="prose hint hint--dim" data-ref="savePractice" hidden>This practice run saves a placeholder file: it holds no splat yet.</p>
         <p class="save-error prose" role="alert" hidden></p>
         <div class="modal-actions">
@@ -1140,6 +1155,12 @@ export function mountSplatTrainerPage(
     );
     setData(els.gpuChip, "tone", integrated ? "warn" : null);
 
+    // A device the page turned away ran nothing.
+    const logs = s.refusal?.kind === "phone" ? undefined : env.log;
+    els.logBtn.hidden =
+      logs === undefined || (phase === "start" && !logs.hasRun());
+    els.lastLogBtn.hidden = (logs?.previous ?? null) === null;
+
     const reading = phase === "reading";
     els.chooseBtn.disabled = reading;
     setData(els.chooseBtn, "busy", reading ? "true" : null);
@@ -1236,6 +1257,22 @@ export function mountSplatTrainerPage(
 
   /* ----- wiring ----- */
 
+  /** Copies `text`, saying on the button how it went. */
+  function copy(
+    button: HTMLButtonElement,
+    text: string,
+    done: string,
+    failed: string,
+  ): void {
+    const clip = env.win.navigator.clipboard as Clipboard | undefined;
+    void copyWithFeedback(
+      button,
+      text,
+      clip === undefined ? undefined : (t) => clip.writeText(t),
+      { busy: "Copying...", done, failed },
+    );
+  }
+
   on(els.chooseBtn, "click", () => els.fileInput.click());
   on(els.fileInput, "change", () => {
     const file = els.fileInput.files?.[0];
@@ -1311,18 +1348,14 @@ export function mountSplatTrainerPage(
       store.dispatch(A.anotherRecordingChosen());
       return;
     }
-    const clip = env.win.navigator.clipboard as Clipboard | undefined;
-    void copyWithFeedback(
-      b,
-      env.win.location.href,
-      clip === undefined ? undefined : (t) => clip.writeText(t),
-      {
-        busy: "Copying...",
-        done: "Link copied",
-        failed: "Could not copy the link",
-      },
-    );
+    copy(b, env.win.location.href, "Link copied", "Could not copy the link");
   });
+  const copyLog = (b: HTMLButtonElement, text: string): void =>
+    copy(b, text, "Log copied", "Could not copy the log");
+  on(els.logBtn, "click", () => copyLog(els.logBtn, env.log?.text() ?? ""));
+  on(els.lastLogBtn, "click", () =>
+    copyLog(els.lastLogBtn, env.log?.previous ?? ""),
+  );
   on(els.modal, "click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-act]");
     const act = b?.dataset.act;

@@ -16,13 +16,12 @@ import {
 } from "./poi-primitives.js";
 
 /**
- * Every POI model is non-degenerate (W7, closes half of F28).
+ * Every POI model is non-degenerate.
  *
  * WHY THESE TESTS MATTER, and it is a specific gap rather than a general one.
- * DEC-R4-14 shipped fifty procedural models with **no contact sheet**, accepting
- * in writing that _"a tag that appears at none of the six fixture sites ships
- * without ever having been looked at"_. F28 then recorded the consequence
- * bluntly: _"the fifty POI models were judged by no one."_
+ * The fifty procedural models first shipped with **no contact sheet**, so a tag
+ * that appears at none of the six fixture sites shipped without ever having
+ * been looked at.
  *
  * The gallery page (`gallery.html`) is the half only a person can do. This file
  * is the half a machine can, and the two answer different questions: a human
@@ -58,8 +57,7 @@ describe("the POI model contract", () => {
 
   it("gives every model geometry that actually exists", () => {
     // AN EMPTY MESH RENDERS AS NOTHING, which at a site with no such POI is
-    // indistinguishable from working correctly. This is the check F28 says was
-    // never made.
+    // indistinguishable from working correctly. This is the check for that.
     const empty = entries.filter(
       (model) =>
         model.mesh.positions.length === 0 || model.mesh.indices.length === 0,
@@ -75,18 +73,18 @@ describe("the POI model contract", () => {
   });
 
   it("keeps every model at marker scale, and names every exception", () => {
-    // The scale trap DEC-R4-14 named: "a bench the size of a kiosk". A loose
-    // upper bound would pass a units error, so anything unusually tall is PINNED
-    // by name and has to be added here deliberately.
+    // The scale trap: "a bench the size of a kiosk". A loose upper bound would
+    // pass a units error, so anything unusually tall is PINNED by name and has
+    // to be added here deliberately.
     //
     // WHAT THIS USED TO BE, AND WHY IT CHANGED. It asked `isBuildingScalePoi`
     // which models were tall enough to be buildings, and pinned the answer. That
     // list ran hospital / hotel / place_of_worship / sports_centre, gained
-    // `amenity=bank` when round 8 adopted it at exactly 8.0 m — silently, which
-    // is what DEC-S9 fixed — and reached EMPTY once the symbol port replaced
-    // every one of them with a ~2.5 m marker. The predicate then had no subjects
-    // and its whole module was deleted (DEC-S2), so the guard is re-expressed
-    // against the thing that is still true: nothing here is building-sized.
+    // `amenity=bank` when it was adopted at exactly 8.0 m — silently — and
+    // reached EMPTY once the symbol port replaced every one of them with a ~2.5
+    // m marker. The predicate then had no subjects and its whole module was
+    // deleted, so the guard is re-expressed against the thing that is still
+    // true: nothing here is building-sized.
     //
     // 8 m IS KEPT AS THE LINE deliberately, because it is the one that was
     // measured: below it sit shopfronts legitimately inside a building, above it
@@ -100,22 +98,22 @@ describe("the POI model contract", () => {
     expect(tall).toEqual([]);
   });
 
-  describe("the family-S markers (DEC-S3, DEC-S4, DEC-S21)", () => {
+  describe("the family-S markers", () => {
     const familyS = entries.filter((entry) => entry.symbol !== undefined);
 
     it("has at least one, so the rest of this block cannot pass vacuously", () => {
       // A filter over an empty list satisfies every `for` below it. This is the
-      // guard that makes the others mean something, and it is the shape round 8
-      // was caught by twice.
+      // guard that makes the others mean something, and a loop over nothing
+      // passed here twice before.
       expect(familyS.length).toBeGreaterThan(0);
     });
 
     it("stands every symbol marker inside the shared envelope", () => {
-      // DEC-S3 fixes the family at one height; DEC-S21 made that a CEILING
-      // rather than an equality, because the envelope's span clamp binds first
-      // for a wide symbol and leaves it shorter. So the assertion is a band: no
-      // taller than column plus a full symbol, and no shorter than the column
-      // itself plus something.
+      // The family shares one height as a CEILING rather than an equality,
+      // because the envelope's span clamp binds first for a wide symbol and
+      // leaves it shorter. So the assertion is a band: no taller than column
+      // plus a full symbol, and no shorter than the column itself plus
+      // something.
       for (const model of familyS) {
         expect(model.heightM).toBeLessThanOrEqual(
           POI_MARKER_MAX_HEIGHT_M + 1e-3,
@@ -125,11 +123,11 @@ describe("the POI model contract", () => {
     });
 
     it("gives every symbol geometry that stands alone, base at zero", () => {
-      // THE ASSERTION DEC-S4 EXISTS FOR. Half the time the symbol is drawn with
+      // WHY A SYMBOL MUST STAND ALONE. Half the time the symbol is drawn with
       // no column under it, floating over a building's roof, so a `symbol` that
       // is empty or that starts at the column top is unusable in exactly the
-      // case the whole plan is for — and it would look perfectly fine in the
-      // gallery, which is where it would otherwise be judged.
+      // case it exists for — and it would look perfectly fine in the gallery,
+      // which is where it would otherwise be judged.
       for (const model of familyS) {
         const symbol = model.symbol as MeshData;
         expect(symbol.positions.length).toBeGreaterThan(0);
@@ -167,8 +165,8 @@ describe("the POI model contract", () => {
 
     it("fits every symbol inside the envelope's span, not just its height", () => {
       // The clamp that made the height a range. A symbol wider than this is a
-      // billboard on a 1.6 m post, which is the failure mode DEC-S21 rejected
-      // "scale to height only" for.
+      // billboard on a 1.6 m post, which is why "scale to height only" was
+      // rejected.
       for (const model of familyS) {
         const symbol = model.symbol as MeshData;
         let minX = Infinity;
@@ -188,7 +186,7 @@ describe("the POI model contract", () => {
     });
   });
 
-  describe("the fallback marker (DEC-S19)", () => {
+  describe("the fallback marker", () => {
     it("is a member of the family, not a 6 m cone standing over it", () => {
       // THE DEFECT THE PORT CREATED AND HAD TO FIX. The fallback was a 6 m
       // orange cone, which was reasonable when markers were 3-15 m volumes.

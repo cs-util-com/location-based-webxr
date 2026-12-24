@@ -21,7 +21,9 @@ function setup(options: { timeoutMs?: number } = {}) {
   ];
   const ready = new Map<unknown, boolean>(materials.map((m) => [m, false]));
   const gone = new Set<unknown>();
-  const compile = vi.fn(() => new Set<THREE.Material>(materials));
+  const compile = vi.fn(
+    (_scene: THREE.Object3D) => new Set<THREE.Material>(materials),
+  );
   const render = vi.fn();
   const renderer: CompileAheadRenderer = {
     compile,
@@ -120,6 +122,31 @@ describe("createFirstDrawCompile", () => {
     expect(draw).toHaveBeenCalledTimes(2);
     expect(compile).toHaveBeenCalledTimes(2);
     expect(render).not.toHaveBeenCalled();
+  });
+
+  // Why: the frame draws more than the scene. The ambient occlusion's passes
+  // took over a second of links in the first frame with a city, after a hold
+  // that had waited for the scene alone.
+  it("waits for what the frame draws besides the scene too", () => {
+    const { renderer, first, compile, draw, released, materials, ready } =
+      setup();
+    const pass = new THREE.Scene();
+    const extra = new THREE.ShaderMaterial();
+    draw.mockImplementation(() => {
+      renderer.render(new THREE.Scene(), new THREE.PerspectiveCamera());
+      renderer.render(pass, new THREE.PerspectiveCamera());
+    });
+    compile.mockImplementation(
+      (scene) => new Set<THREE.Material>(scene === pass ? [extra] : materials),
+    );
+    ready.set(extra, false);
+    for (const m of materials) ready.set(m, true);
+    expect(first.holds()).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(released).not.toHaveBeenCalled();
+    ready.set(extra, true);
+    vi.advanceTimersByTime(100);
+    expect(released).toHaveBeenCalledTimes(1);
   });
 
   // Why: with a warm shader cache the programs are ready at once, and a

@@ -5,6 +5,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  firstLevel,
+  cityComesFirst,
+  globeIsSure,
+  globeReady,
+  nextLevel,
   clipRangeM,
   cloudShadowShares,
   cloudShadowHeightM,
@@ -32,6 +37,96 @@ describe("wantsGlobe", () => {
 
   it("shows it at every distance with `on`", () => {
     expect(wantsGlobe("on", 5, false)).toBe(true);
+  });
+});
+
+// Why: a link that shows the globe for certain loads it before the city. One
+// taken for certain by mistake slows a city nobody leaves; one missed waits
+// for the whole first load in front of an empty view; and the data saver is
+// the user's word against any load that is not needed yet.
+describe("globeIsSure", () => {
+  const link = {
+    mode: "zoom" as const,
+    runSeconds: undefined,
+    standAtM: undefined,
+    savesData: false,
+  };
+  it("holds for `on`, for the hands-off run and for a camera beyond the switch", () => {
+    expect(globeIsSure({ ...link, mode: "on" })).toBe(true);
+    expect(globeIsSure({ ...link, runSeconds: 20 })).toBe(true);
+    expect(globeIsSure({ ...link, standAtM: RULE.outM + 1 })).toBe(true);
+  });
+
+  it("does not hold for a link that opens the city, nor with the data saver on", () => {
+    expect(globeIsSure(link)).toBe(false);
+    expect(globeIsSure({ ...link, standAtM: RULE.outM })).toBe(false);
+    expect(
+      globeIsSure({
+        mode: "on",
+        runSeconds: 20,
+        standAtM: 3e7,
+        savesData: true,
+      }),
+    ).toBe(false);
+  });
+});
+
+// Why: these decide what may be seen before all has loaded. From far out the
+// globe's own coarse picture is enough; near the ground it is one blurred
+// colour; and houses before the land they stand on float over the bare globe.
+describe("cityComesFirst", () => {
+  // Why this matters: the page and the trial ask this at two places. The city
+  // is the whole view only where the zoom hands it back to the city.
+  it("holds up to the distance under which the city draws alone", () => {
+    expect(cityComesFirst(0)).toBe(true);
+    expect(cityComesFirst(RULE.backM)).toBe(true);
+    expect(cityComesFirst(RULE.backM + 1)).toBe(false);
+  });
+});
+
+describe("the levels the world is built up in", () => {
+  const none = { baseIn: false, landIn: false, landDrawn: false };
+  const near = { ...none, distanceM: 700, cityIn: false, late: false };
+
+  it("starts far out with the globe's own picture and near the ground with the land", () => {
+    expect(firstLevel(30_000)).toBe(0);
+    expect(firstLevel(RULE.blendToM)).toBe(1);
+  });
+
+  it("adds the land once it is in, and the city only on land that is drawn", () => {
+    expect(nextLevel(0, near)).toBe(0);
+    expect(nextLevel(0, { ...near, landIn: true })).toBe(1);
+    expect(nextLevel(0, { ...near, cityIn: true })).toBe(0);
+    const inLand = { ...near, landIn: true, cityIn: true };
+    expect(nextLevel(1, inLand)).toBe(1);
+    expect(nextLevel(1, { ...inLand, landDrawn: true })).toBe(2);
+    expect(nextLevel(2, near)).toBe(2);
+  });
+
+  it("does not hold the city back for ever when the land does not come", () => {
+    const late = { ...near, cityIn: true, late: true };
+    expect(nextLevel(0, late)).toBe(2);
+    expect(nextLevel(0, { ...late, cityIn: false })).toBe(0);
+  });
+
+  it("adds no city that is too small to see", () => {
+    const far = { ...near, cityIn: true, late: true, landDrawn: true };
+    const distanceM = RULE.hideNearM + 1;
+    expect(nextLevel(1, { ...far, distanceM })).toBe(1);
+  });
+
+  // Why: frames that only compile leave the ground sky's tables empty. Shown
+  // before they are drawn again, the land would stand under a black sky.
+  it("may be shown without a hole, and not while the ground sky is drawn again", () => {
+    const base = { ...none, baseIn: true, skyPending: false };
+    const all = { ...base, landIn: true, landDrawn: true };
+    expect(globeReady(0, base)).toBe(true);
+    expect(globeReady(1, base)).toBe(false);
+    expect(globeReady(1, { ...base, landIn: true })).toBe(false);
+    expect(globeReady(2, all)).toBe(true);
+    for (const level of [0, 1, 2] as const) {
+      expect(globeReady(level, { ...all, skyPending: true })).toBe(false);
+    }
   });
 });
 
@@ -231,5 +326,11 @@ describe("the globe's layer update", () => {
   it("orders the near scene and the clouds by the height over the sea", () => {
     expect(SOURCE).toContain("nearOverClouds(altitudeM)");
     expect(SOURCE).not.toMatch(/nearOverClouds\(heightM\)/);
+  });
+
+  it("tells the rule that the ground sky is still to be drawn again", () => {
+    expect(SOURCE).toMatch(
+      /ready: \(at\) =>\s*globeReady\(at, \{\s*\.\.\.loaded\(\),\s*skyPending: mountedAir\.state\(\)\.groundSky\["rebuildPending"\] === true,/,
+    );
   });
 });

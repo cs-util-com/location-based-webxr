@@ -4,12 +4,53 @@
 
 ### Fixed
 
+- **A tile asked for again right after its last caller left is fetched anew**
+  (`source`): `InFlightRequests.join` handed out a request every caller had
+  just cancelled, so the new caller ended at once with that abort, and a
+  height tile seconds from landing was lost for that try. When the cancelled
+  request settled it also released the key of its successor.
+- **Heights that arrive after the first answer's limit are used**
+  (`elevation`): `TerrainField.replacePosts` fills posts of the current window
+  that hold nothing, or only the mean of an answer with a gap. It refused
+  them, so a place where no source had answered in time, or only in part,
+  stayed without measured heights although they came later.
+- **`TerrainField.meanFilledCount` counts the current window only**
+  (`elevation`): it counted every held post, also at places that were left, so
+  it could not say whether the ground in use has a gap.
+- **A tower is no longer drawn as its top alone** (`mesh`): a raised
+  `building:part` that nothing holds up is lengthened down to the roof under
+  it or to the ground, and `solidBuildingFootprints` treats it the same way.
+  Bridges, roofs, balconies and other gaps the map means stay open. A roof part
+  between two houses without a height does not hold up the top it lies on.
+- **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
+  dropped as "no rule" and now reads as 0.7. In the bundled table this gives
+  `landuse=quarry` its factor 0.7, so scores on quarries go down.
 - **A line covers exactly the cells it crosses**: `coverCells` left out about
   a fifth of the cells along a road and took neighbours the road never
   touches. Scores along roads change accordingly; the rule table does not.
 - **A very long line along a meridian or a parallel is refused like any other
   oversize feature**: `buildFeatureIndex` without `restrictTo` took it for
   nothing and covered all of it.
+
+- **A tile from the tile host is no longer cut while its bytes still come**
+  (`source`): `StaticTileSource` gave up on every download after 45 s, also on
+  one that was nearly there. It now gives up after 20 s in which nothing
+  arrived, however long the whole takes. **Breaking:** the option
+  `requestTimeoutMs` is now `quietLimitMs`, with that meaning. A tile whose
+  connection went dead is asked for once more before the public servers are,
+  and once more after they failed too. In Chromium the old limit ended the load
+  without asking anyone when it ran out during the body; that is gone as well.
+  Of tiles that fail side by side one makes that last request and the others
+  wait for it: no answer ends them all, an answer lets all of them ask at once.
+  A tile that asked the host itself makes none when the public servers fail
+  within 10 s.
+  A stopped load always ends in an `AbortError`, whatever reason the caller
+  gave.
+- **A corrected wall clock no longer bends durations and waits**
+  (`source`, `elevation`): the `timings` of a tile from the tile host, the
+  penalties of `OverpassSlotBudget` and the pause between two OpenTopoData
+  requests are counted on a monotonic clock by default. A phone set back by an
+  hour kept refusing downloads for that hour.
 
 ### Changed
 
@@ -32,8 +73,12 @@
   somebody waits for, and changes nothing when it fails; `StaticTileSource`
   does not close its host for a `speculative` request that fails at once, only
   for one that times out. An answer whose map data is older than the stored
-  tile's is not kept. A tile dated further ahead than the limit counts as old
-  too. New counters: `stats.refreshes` and `stats.refreshFailures`.
+  tile's is not kept, and a call that waited for it gets the stored tile. A
+  tile dated further ahead than the limit counts as old too. New counters:
+  `stats.refreshes` and `stats.refreshFailures`.
+- **A tile that another tab stored during a download stays when its map data is
+  newer** (`source`): `CachingSource` reads the stored tile again right before
+  each write. `stats.storeMs` includes that read.
 - **An aborted request frees its place at once** (`source`): the Overpass client
   gives the place back in the abort itself, so a download that a user waits for
   is raced as if no refresh had been running.
@@ -70,6 +115,13 @@
 
 ### Added
 
+- **Places that are the same for everyone** (`allocate`, `spatial`, `score`,
+  `elevation`): the new entry `osm-h3/allocate` spreads places of several kinds
+  over the map from plain rules, without a server. `createH3AllocationGrid` cuts
+  the map, `AffordanceIndex.settledRatings` gives ratings that no later tile
+  changes and that hang neither on the order in which the map came nor on what
+  else is asked for, and `createSlopeSource` says how steep the ground is. See
+  "Places" in the README.
 - **Old map cells can be cleaned up** (`source`):
   `CachingSource.trimStoredCells()` deletes the oldest stored cells above the
   option `maxStoredBytes` (`createCityTileSource`: 500 MB,

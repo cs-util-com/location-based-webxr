@@ -70,7 +70,7 @@ function aimOff(s, target) {
 
 /**
  * Bern's point on the WGS84 ellipsoid, ECEF (the target the link flies to;
- * a sphere put it about 21 km off, the milestone review).
+ * a sphere put it about 21 km off).
  */
 const BERN_ECEF = (() => {
   const a = 6_378_137;
@@ -158,7 +158,7 @@ for (const [beta, startKm] of [
     // up to 1.4 m off the target's radius (flight-ground.test.ts).
     expect(Math.abs(last.h - landing)).toBeLessThan(2);
     expect(t.frames).toBeGreaterThan(10);
-    // 0.01 measured; a tenth of the review's failure shapes (0.4-0.7).
+    // 0.01 measured; well under the failure shapes (0.4-0.7).
     expect(t.worst).toBeLessThan(0.2);
     // The view's centre ray ends on Bern (WGS84): looking along the line.
     for (const aim of aims) expect(aim).toBeLessThan(0.3);

@@ -1,9 +1,8 @@
 /**
- * Per-chunk indexing cost — Iteration 4's own gate.
+ * Per-chunk indexing cost — its own gate.
  *
- * Why these tests matter:
- * The plan sets a hard budget: **"If a res-11 chunk takes more than ~10 ms, stop
- * and re-plan — this is the hot path."** 10 ms is over half an AR frame, so
+ * Why these tests matter: There is a hard budget: **a res-11 chunk may take ~10
+ * ms, because this is the hot path.** 10 ms is over half an AR frame, so
  * blowing it is world-lock failure the user can see, not a slow build.
  *
  * This measures against the real fixtures rather than synthetic shapes, because

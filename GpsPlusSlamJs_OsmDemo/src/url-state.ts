@@ -459,11 +459,13 @@ export function parseCameraTarget(search: string): CameraInUrl | undefined {
 
 /**
  * Where the page loads the city for a query: the usable place it names; else,
- * when it names a place that is not usable, the target of a usable camera;
- * else `DEFAULT_START`. Only a link that names a place falls back to its
- * camera target: the app writes camera keys into a bare address before any
- * place key, so a reload of that address would otherwise move the user to
- * wherever the view was. `warn` hears of a half coordinate pair.
+ * when it names a place that is not usable, or has the globe switched on,
+ * the target of a usable camera; else `DEFAULT_START`. Without the globe only
+ * a link that names a place falls back to its camera target: the app writes
+ * camera keys into a bare address before any place key, so a reload of that
+ * address would otherwise move the user to wherever the view was. With the
+ * globe the view shows the target's land wherever it is, so the city belongs
+ * there, also after such a reload. `warn` hears of a half coordinate pair.
  *
  * The start reader and the camera's ground limit both use this, so the limit
  * always measures from the city that actually loads.
@@ -475,7 +477,9 @@ export function startPlace(
 ): LatLng {
   const place = parsePlace(params, warn);
   if (place !== undefined) return place;
-  if (!namesPlace(params)) return DEFAULT_START;
+  if (!namesPlace(params) && worldAtBoot(search) === undefined) {
+    return DEFAULT_START;
+  }
   return readCamera(params, search)?.target ?? DEFAULT_START;
 }
 
@@ -655,9 +659,13 @@ export function tagSofteningAtBoot(
  * loaded one, drawn after it. ON, like the forests, unless the query says
  * exactly `ring=off` (the single cell, for comparisons), so `ring=1` in an
  * older link still means on; a read-only boot key (see the header).
+ *
+ * WITH THE DATA SAVER IT IS OFF: the six cells are the page's largest
+ * download. A link that names `ring` wins, since it was made for that view.
  */
-export function ringAtBoot(search: string): boolean {
-  return new URLSearchParams(search).get("ring") !== "off";
+export function ringAtBoot(search: string, dataSaver: boolean): boolean {
+  const named = new URLSearchParams(search).get("ring");
+  return named === null ? !dataSaver : named !== "off";
 }
 
 /**

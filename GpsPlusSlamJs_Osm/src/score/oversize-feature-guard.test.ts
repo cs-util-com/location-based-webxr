@@ -189,7 +189,7 @@ describe("scoring a feature larger than the batch", () => {
     // as the geometry below and for the same reason: it is deterministic, so a
     // wide window would only hide what it exists to catch.
     //
-    // It read 4 409 while the radius was 4. DEC-K1 widened the disc, so the clip
+    // It read 4 409 while the radius was 4. The disc then widened, so the clip
     // box grew and the cover grew with it — the number moving is the test doing
     // its job, not a regression. What it still catches is the clip DISAPPEARING,
     // which would put the whole North Sea in here or throw.
@@ -208,11 +208,11 @@ describe("scoring a feature larger than the batch", () => {
       SCORE_DISK_MAX_RADIUS,
     );
 
-    // THE REAL `planBatch` BOX, not a copy of it (r514 review). This test had
-    // its own transcription of the union loop and of `CHUNK_MARGIN_DEG`, which
-    // meant the one production knob the ratio is meant to guard was invisible
-    // to it: raise the margin to 0.002 and the real box grows ~2.8x in area
-    // while a private 0.0005 keeps reporting 1.8 and passing.
+    // THE REAL `planBatch` BOX, not a copy of it. This test had its own
+    // transcription of the union loop and of `CHUNK_MARGIN_DEG`, which meant
+    // the one production knob the ratio is meant to guard was invisible to it:
+    // raise the margin to 0.002 and the real box grows ~2.8x in area while a
+    // private 0.0005 keeps reporting 1.8 and passing.
     const boxArea = areaM2(selectionBoxFor(chunks));
     const chunkArea = chunks.length * CHUNK_AREA_M2;
     const covered = boxArea / AFFORDANCE_CELL_AREA_M2;
@@ -227,7 +227,7 @@ describe("scoring a feature larger than the batch", () => {
     // ⚠️ IT WAS 1.82 AT RADIUS 4, AND FALLING IS THE EXPECTED DIRECTION. The
     // margin is padded onto the UNION once, so a larger disc spreads the same
     // perimeter cost over more chunks and the ratio drops toward the
-    // hexagon-in-rectangle limit. DEC-K1's wider disc therefore made the
+    // hexagon-in-rectangle limit. The wider disc therefore made the
     // amortisation this test names BETTER, which is worth stating: a future
     // reader seeing 1.61 against a comment saying 1.82 would otherwise suspect
     // the box had stopped containing its chunks.

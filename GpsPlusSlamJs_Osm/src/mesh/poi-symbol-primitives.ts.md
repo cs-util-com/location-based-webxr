@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Five builders the fifty-model vocabulary never had, added for stage 0c's port of
-27 symbol markers from five prototype galleries (DEC-S15).
+Five builders the fifty-model vocabulary never had, added for the port of 27
+symbol markers from five prototype galleries.
 
 `poi-primitives.ts` was written for street furniture — boxes, prisms, slabs on
 legs, pitched huts. That is the right vocabulary for a bench and it cannot
@@ -53,8 +53,8 @@ offsetX?, offsetZ?)` — lying flat in XZ, hole axis up.
 - **`dome` is CAPPED where the prototypes' is not.** Theirs is three's
   `SphereGeometry` with a half phi range and no disc across the equator —
   invisible in the galleries because every dome sits on something opaque. Ours
-  must survive being a floating symbol with nothing under it (DEC-S4), where an
-  open shell is a hole.
+  must survive being a floating symbol with nothing under it, where an open
+  shell is a hole.
 - **`torus` lies down where three's stands up.** Every use in the 27 winners is a
   horizontal hoop — a cask band, a fountain rim — so the `rx:90` the sources
   repeat is baked in. Upright callers use `pushTransform`.

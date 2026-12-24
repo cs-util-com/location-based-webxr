@@ -80,10 +80,10 @@ export const TOTAL_STAGE = "total";
  * whatever build is on disk (`projects.test.mjs` pins the order, also for
  * BUILD_OSM_STAGE). A package that maps the framework to its SOURCE via
  * tsconfig `paths` needs it as well: dpdm walks into dist all the same.
- * wrapperScript false: the package.json
- * build:framework script stays a RAW unconditional build because dev flows
- * and Playwright webServer `pnpm run dev` spawns call it and must neither
- * record timing rows nor inherit the skip. */
+ * wrapperScript false: dev flows and Playwright webServer `pnpm run dev`
+ * spawns call the package.json build:framework script, so it must record no
+ * timing row. It runs this same command, except in GpsPlusSlamJs_MinimalExample,
+ * where it is a raw, unconditional build. */
 const BUILD_FRAMEWORK_STAGE = Object.freeze({
   name: "build:framework",
   command:
@@ -130,7 +130,7 @@ const APP_FORMAT_COMMAND =
  *   packages whose graph has a root the app entry cannot reach. A module worker
  *   is spawned from a URL string, and that is the ONE reference dpdm cannot
  *   follow — so without its own root, everything the worker owns exclusively is
- *   outside the cycle gate with nothing reporting it (PR #241).
+ *   outside the cycle gate with nothing reporting it.
  *   `projects.test.mjs` derives the required roots from the source and fails if
  *   one is missing.
  * @returns {StageConfig[]}
@@ -560,7 +560,7 @@ export const PROJECTS = [
       {
         name: "check:cycles",
         // Every module worker is a cycle root of its own: they are spawned
-        // from URL strings, which dpdm cannot follow from `main.ts` (PR #241).
+        // from URL strings, which dpdm cannot follow from `main.ts`.
         command:
           "dpdm -T --exit-code circular:1 --no-warning --no-tree ./src/main.ts ./src/recording/image-quality.worker.ts ./src/workers/occlusion-mesher.worker.ts ./src/workers/revisit-correction.worker.ts",
         counts: null,
@@ -602,7 +602,7 @@ export const PROJECTS = [
     ],
   },
   demoAppProject("GpsPlusSlamJs_AnchorStarter"),
-  // The mesh cursor's worker (polish round M5) is spawned from a URL, which
+  // The mesh cursor's worker is spawned from a URL, which
   // dpdm cannot follow: its own root keeps it inside the cycle gate. Its 3D
   // editor imports osm-h3 through `exports` -> dist (the geoid,
   // the relief's constants), so the OSM build runs FIRST, before the first
@@ -725,12 +725,12 @@ export const PROJECTS = [
       BUILD_OSM_STAGE,
       // The worker entry is a second cycle root: `main.ts` reaches it only
       // through `new Worker(new URL(...))`, so `demo-worker.ts` and the three
-      // modules it alone imports were outside the cycle gate until PR #241.
+      // modules it alone imports would otherwise be outside the cycle gate.
       ...demoAppStages(["./src/worker/demo-worker.ts"])
         // THE ONE STAGE IN THIS REPO WITH A WALL-CLOCK CEILING, and it is the
         // one that has demonstrably regrown: `test:e2e` here went from ~200 s to
-        // ~547 s serial in five days after PR #244 fused 66 tests to 45 to buy
-        // that time, because rounds 7-10 each added a feature test with its own
+        // ~547 s serial in five days after 66 tests were fused to 45 to buy
+        // that time, because later changes each added a feature test with its own
         // app boot. Nothing was watching, and by the time it was measured every
         // lever for recovering it was spent.
         //
@@ -751,11 +751,10 @@ export const PROJECTS = [
         // 707.1 s for the same 56 tests two hours earlier on the same tree.
         //
         // WHERE THE 567 -> 690 DRIFT CAME FROM, investigated 2026-08-17 from the
-        // versioned history rather than guessed at. The first draft of this
-        // comment blamed r519-r525; THAT WAS WRONG and the history says so.
+        // versioned history rather than guessed at.
         // The ceiling was set 2026-08-07 on a 468-614 s history. By 2026-08-14
-        // the recorded runs were already 678-728 s, i.e. the drift had happened
-        // BEFORE the branches blamed for it, spread across ~40 commits with no
+        // the recorded runs were already 678-728 s, i.e. the drift was
+        // gradual, spread across ~40 commits with no
         // step change attributable to any one of them.
         //
         // ⚠️ AND THE DRIFT IS SMALLER THAN THE NOISE. On 2026-08-11 alone the

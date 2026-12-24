@@ -307,7 +307,7 @@ describe("a feature too large to cover does not hang the index", () => {
   });
 });
 
-describe("a hole that swallows the restriction (PR #237)", () => {
+describe("a hole that swallows the restriction", () => {
   /**
    * Why this test matters: the guard for this lives in `clipRings`
    * (`clip.ts`) rather than in `plates.ts`, and the stated reason is that the

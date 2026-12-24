@@ -9,6 +9,7 @@
 import { BlobReader, TextWriter, ZipReader } from "@zip.js/zip.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { isWalkedLine } from "../splat-view/splat-package-format.js";
 import { manualTimer } from "../test-support/manual-timer.js";
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
@@ -17,9 +18,12 @@ import { readSplatInputs } from "./recording-reader.js";
 import type { TrainerAdapter } from "./trainer-adapter.js";
 import {
   createTrainerPageStore,
+  type SaveNote,
   type TrainerPageDeps,
 } from "./trainer-page-store.js";
 import { trainerPageActions as A } from "./trainer-page-slice.js";
+import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
 /** Windows the real planner makes of the 60-photo, 71 m test walk. */
@@ -31,6 +35,7 @@ function setup(over: Partial<TrainerPageDeps> = {}, adapter?: TrainerAdapter) {
     adapter: adapter ?? createPracticeTrainer({ timer }),
     read: (file) => readSplatInputs(file),
     plan: windowPlanner(),
+    line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
     write: vi.fn(() => Promise.resolve()),
     download: vi.fn(() => Promise.resolve(true)),
     ...over,
@@ -93,6 +98,27 @@ describe("reading", () => {
       s.windows.map((w) => w.frames),
     );
     expect(c.sides.inputs.size).toBe(1);
+  });
+
+  // Why: the store copies the census field by field, so a count it forgets
+  // never reaches the page, which would then hide the left-out photos.
+  it("hands the page both counts of left-out photos", async () => {
+    const h = setup();
+    await h.c.probe();
+    const { file } = await buildSyntheticRecording({
+      frames: 40,
+      missingPhotos: [1],
+      frameSizeAt: (i) =>
+        i === 5 || i === 6
+          ? { width: 48, height: 64 }
+          : { width: 64, height: 48 },
+    });
+    await h.read(file);
+    expect(h.c.store.getState().recording?.census).toMatchObject({
+      frames: 37,
+      skippedFrames: 1,
+      otherSizeFrames: 2,
+    });
   });
 
   it("refuses a recording from before camera positions were stored", async () => {
@@ -365,8 +391,8 @@ async function settleAll(c: ReturnType<typeof setup>["c"]) {
   await settle(() => [c.store.getState()]);
 }
 
-async function doneRun() {
-  const h = await atCensus();
+async function doneRun(over: Partial<TrainerPageDeps> = {}) {
+  const h = await atCensus(over);
   h.c.store.dispatch(A.trainingStarted());
   for (let i = 0; i < WINDOWS; i++) {
     h.timer.advance(PRACTICE_STRETCH_MS);
@@ -375,14 +401,19 @@ async function doneRun() {
   return h;
 }
 
-async function manifestOf(blob: Blob): Promise<{ stretches: unknown[] }> {
+interface Manifest {
+  readonly stretches: unknown[];
+  readonly line: unknown;
+}
+
+async function manifestOf(blob: Blob): Promise<Manifest> {
   const reader = new ZipReader(new BlobReader(blob));
   const entries = await reader.getEntries();
   const entry = entries.find((e) => e.filename === "splat-package.json");
   if (entry === undefined || entry.directory) throw new Error("no manifest");
   const text = await entry.getData(new TextWriter());
   await reader.close();
-  return JSON.parse(text) as { stretches: unknown[] };
+  return JSON.parse(text) as Manifest;
 }
 
 describe("saving", () => {
@@ -398,9 +429,14 @@ describe("saving", () => {
     expect(write).toHaveBeenCalledTimes(1);
     const blob = write.mock.calls[0]?.[1] as Blob;
     const manifest = await manifestOf(blob);
+    // The practice file carries the line like a trained one: 60 photos,
+    // 1.2 m apart, each a point.
+    expect(manifest.line).toEqual(h.c.store.getState().recording?.line);
+    expect(isWalkedLine(manifest.line)).toBe(true);
+    expect((manifest.line as unknown[][]).map((p) => p.length)).toEqual([60]);
     expect(manifest).toMatchObject({
       placeholder: true,
-      version: 0,
+      version: 1,
       trainer: "practice",
     });
     expect(manifest.stretches).toHaveLength(WINDOWS);
@@ -444,6 +480,41 @@ describe("saving", () => {
     expect(h.c.store.getState().save.left).toBe(
       'The file "walk-splat.zip" you picked was not written, and may now be empty.',
     );
+  });
+
+  // Why: the run's log is all that comes back from a phone; a save that ran
+  // out of memory or was refused must be in it, with the file's size.
+  it("tells its listener each step of a save", async () => {
+    const onSave = vi.fn();
+    const h = await doneRun({ onSave });
+    const handle = { name: "my walk.zip" } as FileSystemFileHandle;
+    await h.c.save(Promise.resolve({ kind: "picked", handle }));
+    const blob = (h.deps.write as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[1] as Blob;
+    expect(onSave.mock.calls.map(([n]) => n as SaveNote)).toEqual([
+      { kind: "started" },
+      { kind: "packed", bytes: blob.size },
+      { kind: "saved" },
+    ]);
+    onSave.mockClear();
+    (h.deps.write as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("disk full"),
+    );
+    await h.c.save(Promise.resolve({ kind: "picked", handle }));
+    expect(onSave.mock.calls.at(-1)).toEqual([
+      {
+        kind: "failed",
+        message: "disk full",
+        names: [
+          "synthetic-recording.zip",
+          "synthetic-recording-splat.zip",
+          "my walk.zip",
+        ],
+      },
+    ]);
+    onSave.mockClear();
+    await h.c.save(Promise.resolve({ kind: "cancelled" }));
+    expect(onSave.mock.calls.at(-1)).toEqual([{ kind: "cancelled" }]);
   });
 
   it("reports a failed write and stays ready to try again", async () => {

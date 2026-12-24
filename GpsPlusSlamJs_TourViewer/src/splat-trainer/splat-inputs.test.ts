@@ -5,6 +5,7 @@ import {
   depthNear,
   depthSeeds,
   planWindowJob,
+  seedsWithin,
   shellSeeds,
   splatCamera,
   voxelThin,
@@ -290,5 +291,54 @@ describe("planWindowJob", () => {
     expect(
       planWindowJob(inputs, planned, Number.NaN, TRAINER_DEFAULTS).deadlineMs,
     ).toBe(TRAINER_DEFAULTS.deadlineS * 1000);
+  });
+
+  // Why: the splat limit reaches the library only through the job, and a
+  // computer's job must not carry one, or its results would change.
+  it("carries the splat limit only when the settings have one", () => {
+    expect(
+      planWindowJob(inputs, planned, 1, {
+        ...TRAINER_DEFAULTS,
+        maxSplats: 250_000,
+      }).maxSplats,
+    ).toBe(250_000);
+    expect(
+      planWindowJob(inputs, planned, 1, TRAINER_DEFAULTS),
+    ).not.toHaveProperty("maxSplats");
+  });
+
+  it("carries the memory saving only when the settings ask for it", () => {
+    expect(
+      planWindowJob(inputs, planned, 1, { ...TRAINER_DEFAULTS, lowMem: true })
+        .lowMem,
+    ).toBe(true);
+    expect(
+      planWindowJob(inputs, planned, 1, TRAINER_DEFAULTS),
+    ).not.toHaveProperty("lowMem");
+  });
+});
+
+describe("seedsWithin", () => {
+  const seeds = Array.from({ length: 100 }, (_, i) => ({
+    X: [i, 0, 0] as const,
+    rgb: [0, 0, 0] as const,
+  }));
+
+  // Why: the library starts with three splats per seed and cuts what is
+  // over its limit from the end of the list, where the background shell
+  // is. Thinned evenly, the shell keeps its share.
+  it("keeps evenly spaced seeds, both ends included, when three splats each would pass the limit", () => {
+    const kept = seedsWithin(seeds, 60);
+    expect(kept).toHaveLength(20);
+    expect(kept[0]).toBe(seeds[0]);
+    expect(kept.at(-1)).toBe(seeds.at(-1));
+    const xs = kept.map((s) => s.X[0]);
+    const gaps = xs.slice(1).map((x, k) => x - (xs[k] ?? 0));
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps every seed that fits, or without a limit", () => {
+    expect(seedsWithin(seeds, 300)).toEqual(seeds);
+    expect(seedsWithin(seeds, undefined)).toEqual(seeds);
   });
 });

@@ -36,6 +36,7 @@ import {
   type OccupancyGrid,
   DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
 } from './occupancy-grid';
+import { isFiniteTriple } from '../utils/finite-triple';
 
 /** Query radius around the camera, metres (corpus-validated default). */
 export const DEFAULT_FLOOR_QUERY_RADIUS_M = 3;
@@ -405,10 +406,4 @@ function fitPlane(hits: readonly FloorHit[]): PlaneFit {
     sumSq += r * r;
   }
   return { a, b, c, residualM: Math.sqrt(sumSq / n) };
-}
-
-function isFiniteTriple(v: readonly [number, number, number]): boolean {
-  return (
-    Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2])
-  );
 }

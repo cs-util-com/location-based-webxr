@@ -192,7 +192,9 @@ import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
 import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
 import { createFarLandCycle, savesData } from "./far-land-cycle.js";
+import { createCityArrival } from "./city-arrival.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
+import { HEIGHTS_MISSING_NOTICE } from "./terrain-note.js";
 import { questBeaconPlacements } from "./quest-beacon-placement.js";
 import { fixedScale, heatColour } from "./heat-colours.js";
 import {
@@ -287,6 +289,7 @@ import {
   reportFailedBuild,
   reportFailure,
 } from "./failure-log.js";
+import { createErrorNotices } from "./error-notices.js";
 import type { SunAngles } from "./sun-position.js";
 import type {
   CityUpdate,
@@ -315,7 +318,7 @@ import {
   ringPaneState,
   type RingFollowUp,
 } from "./ring-follow-up.js";
-import { cellUnder, ringFlower } from "./worker/cell-order.js";
+import { ringFlower } from "./worker/cell-order.js";
 import type { RingStatus } from "./worker/ring-cells.js";
 import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
@@ -423,7 +426,11 @@ async function main(): Promise<void> {
   // is asked for once no refresh runs (`ring-follow-up.ts`), and the city
   // loop then brings the owed cells one by one (`city-loop.ts`). Both are
   // made once the refresh exists, further down, and only it calls this.
-  const ringOn = ringAtBoot(window.location.search);
+  // With the data saver on there is none, and no neighbour cell is fetched
+  // except one the scoring near the border needs.
+  const dataSaver = savesData(navigator);
+  const ringOn = ringAtBoot(window.location.search, dataSaver);
+  const skipNeighbours = dataSaver && !ringOn;
   // ONE WORLD TO THE WHOLE EARTH, A TRIAL (`?world=zoom|on`): without the key
   // none of its code is loaded.
   const worldMode = worldAtBoot(window.location.search);
@@ -466,6 +473,14 @@ async function main(): Promise<void> {
         ringFollowUp?.changed(notice.ring);
         return;
       }
+      if (notice.notice === "ownCellArrived") {
+        // A running refresh still has a pass to come, which asks for the
+        // missing cells itself: the worker posts this after a pass's reply,
+        // and the last reply ends the refresh before the next message is read
+        // (`refresh-cycle.ts.md`).
+        if (!refresh.busy) void refresh();
+        return;
+      }
       // A tile someone is waiting on is now being downloaded: the overlay may
       // name a download from here on (until then a cached refresh says it is
       // building the map). See `loading-announcer.ts`.
@@ -484,11 +499,13 @@ async function main(): Promise<void> {
   // Fetched beside the worker's start and waited for here, before the site
   // picker exists: a wait at the boot below would let a site picked meanwhile
   // part the first terrain from the first refresh.
-  const worldCode = worldMode === undefined ? undefined : loadWorldCode();
+  const worldCode =
+    worldMode === undefined ? undefined : loadWorldCode(worldMode);
   const loaded = await worker.call("init", {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     ...(ringOn ? { ring: true } : {}),
+    ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldMode === undefined ? {} : { besideGlobe: true }),
   });
   const createWorldTrial = await worldCode;
@@ -583,8 +600,20 @@ async function main(): Promise<void> {
       new URLSearchParams(window.location.search).get("furniture") !== "off",
     ),
   });
+  const notices = createErrorNotices();
   reportFatal = (message) => {
-    store.dispatch(actions.fetchFailed(`the worker failed: ${message}`));
+    const text = `the worker failed: ${message}`;
+    // First: the calls it breaks report their own failures right after it.
+    notices.workerDied(text);
+    store.dispatch(actions.fetchFailed(text));
+  };
+  /**
+   * The page's 2D error channel: every error goes to the toast through here,
+   * so none hides why the worker died. The toast is created further down,
+   * before any click.
+   */
+  const showError = (message: string): void => {
+    toast.show(notices.toShow(message));
   };
 
   const mapView = new MapView({
@@ -909,8 +938,7 @@ async function main(): Promise<void> {
       return `${describeLightCopy(settings, drawn)} | sun ${date} ${clock} solar time | ${sunPinnedHref(window.location.href, date, clock)}`;
     },
     writeClipboard: (text) => navigator.clipboard.writeText(text),
-    // The page's 2D error channel; created further down, before any click.
-    showError: (message) => toast.show(message),
+    showError,
     ambientOcclusion: {
       initial: selectAmbientOcclusion(store.getState()),
       onChange: (on) => store.dispatch(ambientOcclusionChanged(on)),
@@ -1479,10 +1507,16 @@ async function main(): Promise<void> {
 
   const access = { store, actions };
   /** Reports a load that failed with nothing of its own to say why. */
-  const reportFailed = (what: string) => (error: unknown) => {
-    reportFailure(what, error, (message) => {
-      store.dispatch(actions.nonFatalError(message));
-    });
+  const reportFailed =
+    (what: string, isNew: (message: string) => boolean = () => true) =>
+    (error: unknown) => {
+      reportFailure(what, error, (message) => {
+        if (isNew(message)) store.dispatch(actions.nonFatalError(message));
+      });
+    };
+  /** Draws a view that is drawn at every pass; a repeated failure is told once. */
+  const renderPass = (label: string, draw: () => void): void => {
+    renderSafely(access, label, draw, notices.isNew);
   };
   // WHERE THE SCENE IS ANCHORED — one holder, read by everything downstream.
   //
@@ -1512,7 +1546,7 @@ async function main(): Promise<void> {
     choose: (on) => store.dispatch(forestsChanged(on)),
     setEnabled: (on) => forestLayer.setEnabled(on),
     onError: (error) =>
-      toast.show(
+      showError(
         `forests: ${error instanceof Error ? error.message : String(error)}`,
       ),
   });
@@ -1593,8 +1627,20 @@ async function main(): Promise<void> {
   forestLayer.setTarget(frameOfTarget(buildingView.cameraView()));
 
   /** The perf log's load times are each taken once, at their first pass. */
-  let centreDrawnNoted = false;
-  let ringSettledNoted = false;
+  const cityArrival = createCityArrival({
+    // With the ring the city is whole only once the ring has settled, so the
+    // orbit's frames time the seven cells, not their load.
+    waitsForRing: ringOn,
+    firstPart: () => {
+      // The perf log's time to the centre's first draw, stamped by the
+      // frame that draws it.
+      buildingView.loadDrawn("centre");
+      // Not after the ring and the forests: until it comes, the houses stand
+      // on a plate.
+      farLand?.cityStands();
+    },
+    cityDrawn,
+  });
   buildingView.noteLoad({ ring: ringOn });
   if (ringOn) el("scene").dataset["ring"] = "loading";
   /**
@@ -1615,11 +1661,10 @@ async function main(): Promise<void> {
         failed: ringNow.failed,
       },
     });
-    if (pane.ring !== "ready" || ringSettledNoted) return;
-    ringSettledNoted = true;
-    buildingView.loadDrawn("ring");
     // The last cell is drawn and its forest tiles asked again.
-    cityDrawn();
+    if (pane.ring === "ready" && cityArrival.ringSettled()) {
+      buildingView.loadDrawn("ring");
+    }
   };
   const tagSoftening = tagSofteningAtBoot(window.location.search);
   /**
@@ -1692,19 +1737,8 @@ async function main(): Promise<void> {
     // and goes with a blend build (and AR's own build), at once.
     sunFollow.followMeshScheme(part.colourScheme);
     // After `dataChanged()`, so the orbit's forest wait reads the layer
-    // asked for this city's tiles. With the ring the city is whole only
-    // once the ring has settled (told in `showRing`), so the
-    // orbit's frames time the seven cells, not their load.
-    if (!ringOn || ringSettledNoted) cityDrawn();
-    // The perf log's time to the centre's first draw, stamped by the
-    // frame that draws it.
-    if (!centreDrawnNoted) {
-      centreDrawnNoted = true;
-      buildingView.loadDrawn("centre");
-      // Not after the ring and the forests: until it comes, the houses stand
-      // on a plate.
-      farLand?.cityStands();
-    }
+    // asked for this city's tiles.
+    cityArrival.partDrawn();
   };
   /** What a reply says beside its city: the worker's report and the ring. */
   const takeReport = ({
@@ -1814,14 +1848,11 @@ async function main(): Promise<void> {
   if (ringOn) {
     ringFollowUp = createRingFollowUp({
       busy: () => refresh.busy,
-      // A REFRESH ONLY WHERE THE MAP ITSELF LACKS DATA: nothing is shown, or
-      // the cell the user stands in was missing and may have come by now.
+      // A REFRESH ONLY WHERE NOTHING IS SHOWN. For a missing own cell the
+      // worker waits by itself: a refresh with every neighbour that comes
+      // would ask the refusing servers for it again each time.
       ask: () => {
-        const { snapshot, position } = selectOsmView(store.getState());
-        if (
-          snapshot === undefined ||
-          snapshot.missingTiles.includes(cellUnder(position))
-        ) {
+        if (selectOsmView(store.getState()).snapshot === undefined) {
           void refresh();
         } else cityLoop.wanted();
       },
@@ -2730,6 +2761,12 @@ async function main(): Promise<void> {
       sceneAnchor: anchors.origin,
       enuFrameAt,
       onError: (message) => store.dispatch(actions.nonFatalError(message)),
+      // The AR toast, not the store's error line: that one is outside the AR
+      // overlay. The framework logs the error itself.
+      onRenderError: () =>
+        arToast.show(
+          "The city cannot be drawn right now. If it stays away, leave AR and start it again.",
+        ),
       // THE ENGAGEMENT STAMP (owner decision, 2026-08-23) — an instrument for a
       // question no gate can answer: how long the elevation estimator takes to
       // engage while a user STANDS STILL. DEC-L2's 12 s fly-in was argued partly
@@ -3365,6 +3402,12 @@ async function main(): Promise<void> {
     // The ground under the neighbour ring, where its heights can be had.
     outer: OUTER_RING,
     onFailed: reportFailed("terrain"),
+    onUpgradeFailed: reportFailed("loading the finer ground"),
+    onHeightsMissing: () => {
+      // Also in the AR view: a session composites nothing else of the page.
+      if (arSession !== undefined) arToast.show(HEIGHTS_MISSING_NOTICE);
+      store.dispatch(actions.nonFatalError(HEIGHTS_MISSING_NOTICE));
+    },
     apply: ({
       field,
       note,
@@ -3542,18 +3585,18 @@ async function main(): Promise<void> {
   const buildGrid = createCellMeshCycle({
     worker,
     apply: (grid) => {
-      renderSafely(access, "3D view", () => {
+      renderPass("3D view", () => {
         buildingView.renderCells(grid);
       });
     },
-    onFailed: reportFailed("grid"),
+    onFailed: reportFailed("grid", notices.isNew),
   });
 
   /** Draws the held city again where it stands now, if a place is shown. */
   function redrawCity(): void {
     const snapshot = selectOsmView(store.getState()).snapshot;
     if (snapshot === undefined) return;
-    renderSafely(access, "3D view", () => {
+    renderPass("3D view", () => {
       drawCity(snapshot);
     });
   }
@@ -3760,6 +3803,9 @@ async function main(): Promise<void> {
       terrainNote,
       tableNote,
       cityTroubleNote(city),
+      skipNeighbours
+        ? "data saver on: only this part of the map is loaded"
+        : "",
       snapshot.missingTiles.length > 0
         ? `⚠ ${snapshot.missingTiles.length} tile(s) unavailable`
         : "",
@@ -3784,10 +3830,12 @@ async function main(): Promise<void> {
    */
   function redrawFromSnapshot(): void {
     const snapshot = selectOsmView(store.getState()).snapshot;
-    renderSafely(access, "map", () => {
+    // The user changed what is drawn: a view that is still broken says so.
+    notices.startOver();
+    renderPass("map", () => {
       drawMap(snapshot);
     });
-    renderSafely(access, "3D view", () => {
+    renderPass("3D view", () => {
       drawScene(snapshot);
     });
     // THE STATUS LINE HAS TO FOLLOW. Its mesh counters describe what was drawn, so
@@ -3802,10 +3850,10 @@ async function main(): Promise<void> {
     (snapshot) => {
       // Each view draws inside its own guard: a three.js failure must not blank
       // a correct map, and must not stop the next subscriber from running.
-      renderSafely(access, "map", () => {
+      renderPass("map", () => {
         drawMap(snapshot);
       });
-      renderSafely(access, "3D view", () => {
+      renderPass("3D view", () => {
         drawScene(snapshot);
       });
       writeStatus();
@@ -3830,24 +3878,11 @@ async function main(): Promise<void> {
     (view) => view.loading,
     (loading) => {
       writeStatus();
-      // ERRORS GO TO THE TOAST, AND DEC-R2-15 IS RETIRED (DEC-U10).
-      //
-      // That rule expanded the header on every error, because the status
-      // line inside it was the only channel available and a message written
-      // into a collapsed header is invisible. The owner reported the
-      // self-expanding header as a bug; it was the demo telling the truth
-      // about failures they were independently investigating.
-      //
-      // BOTH HALVES MOVE TOGETHER, and that is not tidiness. Retiring the
-      // expand while errors still wrote to the status line would leave the
-      // message in a collapsed header AND in a toast - the two-channel state
-      // DEC-R2-15 rejected a toast in order to avoid. So `writeStatus` no
-      // longer renders the error phase either; see its comment.
-      //
-      // ACCEPTED COST: a toast is transient where the header stayed open
-      // until dismissed, so an error can now be missed by looking away. The
-      // owner chose that knowingly.
-      if (loading.phase === "error") toast.show(loading.message);
+      if (loading.phase === "fetching") notices.startOver();
+      // ERRORS GO TO THE TOAST ALONE. The status line is inside a panel that
+      // is mostly closed, so `writeStatus` does not render the error phase.
+      // The cost: a toast goes by itself, so an error can be missed.
+      if (loading.phase === "error") showError(loading.message);
     },
   );
   // A DATA FAILURE ends a switch in progress; its echo will not come. A switch
@@ -4291,10 +4326,7 @@ async function main(): Promise<void> {
       ? undefined
       : openWorld(createWorldTrial, {
           mode: worldMode,
-          runSeconds:
-            orbitSeconds === undefined
-              ? zoomRunSecondsAtBoot(window.location.search)
-              : undefined,
+          runSeconds: worldRunSeconds(window.location.search),
           standAtM: startCamera?.distanceM,
           view: buildingView,
           anchor: () => anchors.origin,
@@ -4361,14 +4393,38 @@ type CreateWorldTrial = (options: WorldTrialOptions) => WorldTrial;
 /** The city's start waits no longer than this for the trial's small file. */
 const WORLD_CODE_WAIT_MS = 5000;
 
+/** The hands-off run's seconds; an `orbit` in the link comes instead of it. */
+function worldRunSeconds(search: string): number | undefined {
+  return orbitSecondsAtBoot(search) === undefined
+    ? zoomRunSecondsAtBoot(search)
+    : undefined;
+}
+
 /** The trial's controller; undefined, with a warning, when it does not load:
  *  the city goes on without it. */
-async function loadWorldCode(): Promise<CreateWorldTrial | undefined> {
+async function loadWorldCode(
+  mode: WorldMode,
+): Promise<CreateWorldTrial | undefined> {
   try {
     const code = await arrivesWithin(
       import("./world-trial.js"),
       WORLD_CODE_WAIT_MS,
     );
+    // The globe's own code beside the worker's start too, when the link is
+    // sure to show it before the city; the trial asks for it again and handles
+    // its failure.
+    const search = window.location.search;
+    const standAtM = parseCameraTarget(search)?.distanceM;
+    const sure = code.globeIsSure({
+      mode,
+      runSeconds: worldRunSeconds(search),
+      standAtM,
+      savesData: savesData(navigator),
+    });
+    // Without a distance in the link the page opens near the ground.
+    if (sure && !code.cityComesFirst(standAtM ?? 0)) {
+      void import("./world-globe.js").catch(() => undefined);
+    }
     return code.createWorldTrial;
   } catch (error) {
     console.warn("The globe's code did not load, the city stays:", error);

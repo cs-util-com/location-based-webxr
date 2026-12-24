@@ -9,12 +9,12 @@ import { loadSite } from "../test-utils/load-fixtures.js";
 import { CORPUS_SITES } from "../places/sites.js";
 
 /**
- * The build does not depend on the order its features arrived in (N3, W4).
+ * The build does not depend on the order its features arrived in.
  *
  * WHY THIS TEST MATTERS, and it is a different claim from `nested-outlines.
  * test.ts`. That file asserts WHICH outline wins. This one asserts that the
- * answer is a property of the DATA rather than of its serialisation — and until
- * W3 it was not. `assignPartsToOutlines` used `outlines.find(...)`, so with two
+ * answer is a property of the DATA rather than of its serialisation — and it
+ * once was not. `assignPartsToOutlines` used `outlines.find(...)`, so with two
  * nested outlines the winner was decided by whichever Overpass happened to emit
  * first. Cologne rendered wrongly every time only because the cathedral's id
  * sorts below the tower's; the same tile from a different server, or after an

@@ -187,7 +187,7 @@ test("the Mapterhorn relief draws, fills a 404 from its own ancestor, and credit
   const seen = await routeHeightHosts(context, page);
   const errors = await bootGlobe(
     page,
-    // No cache override and no device class (G1 re-review item 1): the
+    // No cache override and no device class: the
     // lab picks the device from the input (headless Chromium has a fine
     // pointer, so desktop) and the cache is that device's budget, the one
     // an app gets from `reliefTerrainOptions`.
@@ -254,7 +254,7 @@ test("the Mapterhorn relief draws, fills a 404 from its own ancestor, and credit
 
 /**
  * How long a first-person view may take to settle. Measured 2026-10-18
- * (G1 re-review, this page, synthetic heights parsed in the page): the
+ * (this page, synthetic heights parsed in the page): the
  * desktop budget (256 MiB, what the lab picks without `reliefDevice` in
  * headless Chromium) settles the whole tree, about 127 MiB, after 352 s.
  * The phone's 64 MiB "settled" after 170 s only because the cache filled

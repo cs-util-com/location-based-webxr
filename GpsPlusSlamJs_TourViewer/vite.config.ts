@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 import { globeAssetsRoute } from "./src/dev-server/globe-assets-route.js";
 import { createBuildMetadataDefine } from "../GpsPlusSlamJs_AppFramework/scripts/build-metadata-define.mjs";
 import { sentrySourceMapPlugins } from "../GpsPlusSlamJs_AppFramework/scripts/sentry-vite-plugins.mjs";
+import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 
 /**
  * Uploads the source maps to the error service during a production build
@@ -28,6 +29,9 @@ export default defineConfig({
       fileURLToPath(new URL("../GpsPlusSlamJs_Globe/assets", import.meta.url)),
     ),
     ...sentry.plugins,
+    // The licences of the bundled libraries, the workers' included, served
+    // with the pages.
+    thirdPartyLicences(),
   ],
   // The city build and the other workers are bundled separately: they need
   // the plugin too for their debug ids (the page's instance uploads the maps).
@@ -81,6 +85,11 @@ export default defineConfig({
         // from nothing.
         splatSceneCheck: fileURLToPath(
           new URL("splat-scene-check.html", import.meta.url),
+        ),
+        // A tiny splat package built, read and drawn
+        // (`splat-view-check.html.md`), linked from nothing.
+        splatViewCheck: fileURLToPath(
+          new URL("splat-view-check.html", import.meta.url),
         ),
         // How well a phone records voice and motion in AR, step by step
         // (`theater-check.html.md`), linked from nothing.

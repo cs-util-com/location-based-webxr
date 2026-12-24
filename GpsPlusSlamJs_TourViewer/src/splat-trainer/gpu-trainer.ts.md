@@ -50,6 +50,8 @@ false`), then one fresh worker per stretch, sent
   on with its `detail` and `retryHelps`. A worker error ends as
   `failed`, "The trainer stopped unexpectedly (...)", with a retry still
   offered.
+- `onNote` gets the seconds the photos took to read and every note of the
+  worker, none after a stop.
 - Stop: an abort ends the worker at once and the stretch as `cancelled`
   without a splat; no answer is awaited, so a stretch continued right
   after never runs beside a worker still winding down. An abort always
@@ -93,5 +95,6 @@ a 128 MiB binding), the budget kept when the photo size cannot be judged,
 and one on a card of unknown limits sent none,
 `loading` before the photos are read, looks passed on and a late one
 closed, after the stop and after the end, a late look whose close throws
-passed over; and the judge's thresholds and
+passed over; the photos' time and the worker's notes passed on until a stop;
+and the judge's thresholds and
 failure words.

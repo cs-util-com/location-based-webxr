@@ -12,7 +12,7 @@ objects, and the objects of the others keep their buffers.
 - `draw(city, { layers, context, looksOf })` - returns the objects it `added`
   and the `stats` of the cells still held. `looksOf(part)` is the look mix the
   part draws on, undefined for a fixed scheme's build.
-- `clear()` - removes and disposes everything.
+- `clear()` - removes and disposes everything, the spare materials included.
 
 ## Invariants & assumptions
 
@@ -30,14 +30,43 @@ objects, and the objects of the others keep their buffers.
     part's shift, a marker together with the hosts it can stand on. Built anew
     when any part, shift or host layer changed.
   - `pass` (region slabs): drawn anew every time, because their colour scale
-    changes with the view. Their materials are kept, one per recent colour
-    (`sharedMaterial`): a slab that freed its own took the shader program with
-    it, and the next frame waited for the same link again.
+    changes with the view.
 - While a scheme change is under way the trees are two sets: the library packs
   a set's looks only when every tree has them.
-- Geometry and material an object owns are disposed with it. Shared resources
-  (`sharedResources`), a slab's lent material (`sharedMaterial`) and a borrowed
-  AR shell are not.
+- **A redraw links no shader program again.** three.js deletes a program with
+  its last material, and a redraw removes the old materials before the next
+  frame compiles the new ones; that link blocks the page, for many seconds on a
+  loaded machine. So of the retired materials the one compiled last is kept,
+  undisposed and undrawn, as the SPARE of its kind, until a later compiled one
+  retires or `clear()`.
+  - A kind is a layer, and what a part built for the time of day draws is a
+    kind of its own, because its buildings and roads have another program. That
+    bounds the spares: one for the slabs, at most seven in all.
+  - Only a material a renderer has compiled becomes a spare. One that was out
+    of view, or was replaced before a frame came, holds no program and must not
+    push out a spare that does. A patch without shader code
+    (`chainShaderPatch`) notes the compile, whichever renderer did it: AR draws
+    with another one.
+  - Objects of one kind may share a material: it is noted once, so its program
+    key does not grow, and removing them all keeps it as the spare. Removing
+    only some of them while the others stay drawn is not handled: a later
+    retirement would dispose a material still in use. No layer does either
+    today.
+  - The spares also outlast draws with nothing in them: no region, no pass, a
+    layer switched off, no city.
+  - Compiled last, not retired last: a change of the render state (lights,
+    environment, tone mapping) gives a new program only to what is in view.
+    Kept by retirement, each outdated material leaving later could cost
+    another link; the newest compile holds the program drawn now.
+  - Not covered: a program is one renderer's own, so the first redraw after AR
+    starts or ends can link once more.
+  - Not covered: "compiled last" is not "holds the program drawn now". When the
+    render state goes back to an earlier one, nothing in view compiles again,
+    and a material first drawn in between can be the spare. The next redraw
+    can then link once more, at most once per kind and state change.
+- The geometry an object owns is disposed with it, and its material when it is
+  not the spare. Shared resources (`sharedResources`) and a borrowed AR shell
+  are left alone.
 - A layer that is on again after being off is built again, so its objects come
   after the ones that stayed. Only exact depth ties depend on that order, and
   the layers have different lifts.
@@ -55,4 +84,13 @@ const { added, stats } = parts.draw(placed, { layers, context, looksOf });
 removing disposes exactly its own, parts on two reference heights and two
 frames stand at the same absolute place (tree, lamp, markers on ground and
 roof, plates and roads with their lift), a draw that throws leaves the old
-city whole and removable, slabs drawn on kept materials, and the counters.
+city whole and removable, and the counters.
+
+`city-parts-programs.test.ts`: over a model of three.js's program bookkeeping,
+the slabs' program is linked once over redraws, redraws without a frame
+between, slabs out of view and every state without a slab; a replaced only part
+links its programs once, also when the look goes back and forth; one spare for
+the slabs, none after `clear()`; a material several slabs share keeps its
+program and its program key; outdated buildings that leave after a change of
+lights cost no further link. `layers-and-ground.spec.js` counts the real
+links in the browser.

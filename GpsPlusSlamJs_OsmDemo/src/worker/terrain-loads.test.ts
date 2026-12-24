@@ -48,6 +48,12 @@ const after = (ms: number): Promise<void> =>
 interface Course {
   /** When the near heights are there. */
   readonly nearMs?: number;
+  /** No near height arrives at all. */
+  readonly nearMissing?: boolean;
+  /** Near posts the store holds nothing for. */
+  readonly nearUnheld?: number;
+  /** Near posts that hold the mean of the others. */
+  readonly nearMeanFilled?: number;
   /** When the near source's better answer arrives; absent: none is due. */
   readonly upgradeMs?: number;
   /** Whether the store refuses that better answer. */
@@ -75,7 +81,7 @@ function start(course: Course) {
   const outerSignals: (AbortSignal | undefined)[] = [];
 
   const terrainField = {
-    meanFilledCount: 0,
+    meanFilledCount: course.nearMeanFilled ?? 0,
     async ensureAround() {
       await after(course.nearMs ?? 0);
       if (course.upgradeMs === undefined) return;
@@ -105,8 +111,8 @@ function start(course: Course) {
         extentM,
         centreEnu: centre,
         datum: nearHeight,
-        hasData: true,
-        missing: 0,
+        hasData: course.nearMissing !== true,
+        missing: course.nearUnheld ?? 0,
         total: side * side,
         reliefM: 0,
         nearReliefM: 0,
@@ -292,7 +298,7 @@ describe("createTerrainLoads", () => {
     expect(held.gridStamp).not.toBe(stamp);
   });
 
-  // Why this test matters: one far tile can stall for up to 30 s. The better
+  // Why this test matters: one far tile can stall for up to 45 s. The better
   // ground under the user must not wait for it, nor the far ground be lost.
   it("replies with better near heights while a far tile stalls", async () => {
     const { loads, held, live } = start({
@@ -330,6 +336,30 @@ describe("createTerrainLoads", () => {
       expect(value.meshOutdated).toBe(false);
       expect(held.gridStamp).toBe(stamp);
     }
+  });
+
+  // Why this test matters: the page asks again for heights that are missing,
+  // and only the worker can tell a failed tile from one that does not fit. An
+  // answer that does not fit is the same on every try.
+  it("says which heights are missing, and not of ones that do not fit", async () => {
+    const missingWith = async (course: Course) => {
+      const { loads, live } = start(course);
+      const { value } = await timed(loads.load(requestAt(0, 0), live));
+      return value.heightsMissing;
+    };
+    expect(await missingWith({})).toBeUndefined();
+    expect(await missingWith({ outerHeight: 200 })).toBeUndefined();
+    expect(await missingWith({ outerHeight: undefined })).toBe("far");
+    expect(await missingWith({ nearMissing: true })).toBe("near");
+    // A gap in the near ground, whether its posts hold nothing or a mean; it
+    // is told before the far one, as it is under the user.
+    expect(await missingWith({ nearUnheld: 1 })).toBe("part");
+    expect(await missingWith({ nearMeanFilled: 1 })).toBe("part");
+    expect(
+      await missingWith({ nearMeanFilled: 1, outerHeight: undefined }),
+    ).toBe("part");
+    // Still on its way is not missing.
+    expect(await missingWith({ outerMs: 5000 })).toBeUndefined();
   });
 
   // Why this test matters: the old place's hills around the new place would

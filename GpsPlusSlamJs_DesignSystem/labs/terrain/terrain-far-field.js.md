@@ -5,8 +5,8 @@
   later dive from the globe crosses a seam between two images that agree.
 - Public API:
   - `FAR_FIELD`: level 5 of the globe's pyramid, its finest (5.625°
-    tiles, about 2.4 km a pixel north-south; level 4 was 4.9, review
-    2026-10-01 m7), 256 px tiles, a 128 x 128 grid over the
+    tiles, about 2.4 km a pixel north-south; level 4 was 4.9),
+    256 px tiles, a 128 x 128 grid over the
     drawn region (2 km a texel at 256 km), the blend's altitudes (near
     style from 1500 km down to 300 km).
   - `imageryTiles(box, level)`: the EPSG:4326 tiles over a lat/lng box
@@ -43,7 +43,7 @@
     field's relief texture (0 above twice `highKm`, 1 below `highKm`); off,
     `{ near: 1, relief: 0 }`.
 - Invariants & assumptions:
-  - "Matches the globe" (finding 12) means the texel through the globe's
+  - "Matches the globe" means the texel through the globe's
     tone mapping with nothing else applied: ground lit from straight above.
     The globe itself lights its ground with the sun at its own angle and
     adds a small specular term (a standard material at roughness 0.9), so

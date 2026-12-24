@@ -19,7 +19,7 @@
  * @see slot-budget.ts.md
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { OverpassSlotBudget } from "./slot-budget.js";
 import { parseOverpassStatus } from "./overpass-status.js";
 
@@ -37,6 +37,30 @@ function testClock(start = 1_000_000) {
 describe("the default allocation matches what the public instances report", () => {
   it("starts with 2 slots, the measured public limit", () => {
     const budget = new OverpassSlotBudget();
+    expect(budget.available).toBe(2);
+  });
+});
+
+// Why this test matters: a penalty is a wait on this device. On the wall clock,
+// a phone that corrects its time by an hour would keep every operator blocked
+// for that hour, although the longest penalty is two minutes.
+describe("a penalty when the wall clock is corrected", () => {
+  it.each([
+    ["back", -3_600_000],
+    ["forward", 3_600_000],
+  ])("lasts as long as it says, clock moved %s", (_way, by) => {
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const wall = vi.spyOn(Date, "now").mockReturnValue(10_000_000);
+    const steady = vi.spyOn(performance, "now").mockReturnValue(500);
+    const budget = new OverpassSlotBudget();
+    budget.penalise(30_000);
+    wall.mockReturnValue(10_000_000 + by);
+    steady.mockReturnValue(500 + 29_999);
+    expect(budget.msUntilAvailable()).toBe(1);
+    expect(budget.available).toBe(0);
+    steady.mockReturnValue(500 + 30_000);
     expect(budget.available).toBe(2);
   });
 });
@@ -336,7 +360,7 @@ describe("acquisitions are counted even while unlimited", () => {
   });
 });
 
-describe("a penalty is attributed to the operator that issued it (F2c, DEC-U2)", () => {
+describe("a penalty is attributed to the operator that issued it", () => {
   /**
    * WHY THESE TESTS MATTER. Until 2026-08-19 a single 429 from one operator set
    * one global `blockedUntilMs`, so the client stopped dispatching to ALL
@@ -344,7 +368,7 @@ describe("a penalty is attributed to the operator that issued it (F2c, DEC-U2)",
    * premise the retry loop was fixed for one level up: a 429 from FOSSGIS says
    * nothing about VK's quota. On a cold start with an empty cache it is 35 s of
    * nothing on screen, and it is one of the two mechanisms that could have
-   * produced the owner's reported "another thirty seconds".
+   * produced the reported extra thirty seconds.
    *
    * The pool has three operators, so these use plain names rather than URLs —
    * attribution is the caller's job (`operatorForUrl`), and the budget only has

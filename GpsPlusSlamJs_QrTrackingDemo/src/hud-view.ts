@@ -1,6 +1,6 @@
 /**
  * HUD view-model — pure formatting of the measured-size readout the developer
- * uses to confirm a freshly printed QR against a tape measure (Note 4).
+ * uses to confirm a freshly printed QR against a tape measure.
  *
  * No DOM here; `main.ts` copies these strings onto the overlay. Keeping it pure
  * makes the formatting (cm/mm rounding, the lifecycle labels) unit-testable.

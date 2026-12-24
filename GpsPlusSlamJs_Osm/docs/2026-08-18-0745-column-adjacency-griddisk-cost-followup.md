@@ -23,9 +23,9 @@ the ~14× an earlier draft of this document claimed.
 ⚠️ **This section originally reported 11 874 ns for `gridDisk` and ~12 µs for
 `columnsAdjacent`, and neither reproduces.** Those came from a harness that hit
 ONE cell pair a million times; over many distinct pairs the figures are the ones
-above, and the PR review that re-ran them got 2 366 ns / 2 910 ns independently.
-Corrected rather than deleted, because the retracted 14× was the number that
-would have decided whether this work is worth scheduling.
+above, and an independent re-run got 2 366 ns / 2 910 ns. Corrected rather than
+deleted, because the retracted 14× was the number that would have decided
+whether this work is worth scheduling.
 
 ### The number that actually decides it
 
@@ -79,9 +79,9 @@ it will happily call two cells on opposite sides of a city climbable.
 ## What is left, and it is now the largest remaining per-edge cost
 
 `columnSpace.canEnter` builds `{ ...state, groundM }` for both endpoints on
-every edge — two allocations per edge, up to ~280 k on a capped route (raised in
-the PR review) — and `columnsClimbable` re-runs `resolveLimits` and
-`sharedResolution` per call, both of which are constant for the life of a space.
+every edge — two allocations per edge, up to ~280 k on a capped route — and
+`columnsClimbable` re-runs `resolveLimits` and `sharedResolution` per call, both
+of which are constant for the life of a space.
 
 An inlined predicate with none of that measured **~15 % faster again** than the
 shipped one on the same routes. Not taken: it would mean either a third entry

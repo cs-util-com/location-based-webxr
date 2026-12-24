@@ -10,7 +10,10 @@
  * @see world-compile-ahead.ts.md
  */
 import type * as THREE from "three";
-import { firstUnlinkedProgram } from "gps-plus-slam-app-framework/visualization/program-compile-check";
+import {
+  firstUnlinkedProgram,
+  hasOwnProgramCheck,
+} from "gps-plus-slam-app-framework/visualization/program-compile-check";
 
 /** The part of a `WebGLRenderer` this uses (a fake in unit tests). */
 export interface CompileAheadRenderer {
@@ -110,7 +113,9 @@ export function createCompileAhead(
   const built = new Set<unknown>();
   const take = (materials: Iterable<THREE.Material>) => {
     for (const m of materials) {
-      if (all.has(m)) continue;
+      // A pass that owns its program's failure (the live clouds' compose) has
+      // its own way out of a failed link: it must not fail the globe.
+      if (all.has(m) || hasOwnProgramCheck(m)) continue;
       all.add(m);
       waiting.add(m);
     }

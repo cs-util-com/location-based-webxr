@@ -10,14 +10,14 @@ import { parseOverpassJson } from "../../model/overpass-parser.js";
 const SITES_DIR = dirname(fileURLToPath(import.meta.url));
 
 /**
- * WHY THESE TESTS MATTER (W2). A fixture corpus fails in exactly one way that
+ * WHY THESE TESTS MATTER. A fixture corpus fails in exactly one way that
  * matters: it looks complete and is not. Every assertion downstream then passes
  * vacuously — over five sites instead of six, or over an extract that parsed to
  * zero features — and the suite reports green while covering nothing. That is
- * the same silent-absence shape that let a scene-wide shader outage survive ten
- * work items in round 2, and it is why these are asserted rather than assumed.
+ * the same silent-absence shape that let a scene-wide shader outage survive for
+ * a long time, and it is why these are asserted rather than assumed.
  *
- * They also pin the corpus to the shared table (DEC-R4-11): a site added to
+ * They also pin the corpus to the shared table: a site added to
  * `places/sites.ts` without an extract fails here, and an extract captured from
  * a stale or hand-edited table fails the centre comparison rather than shipping
  * the wrong place under the right name.

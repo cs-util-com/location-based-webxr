@@ -125,7 +125,7 @@ self.addEventListener("securitypolicyviolation", (e) =>
 export const TRAIN_MAX_DIM = 1600;
 export function parseCameras(j) { return j.cameras; }
 export function createSession(opts) {
-  const on = { event: [], metrics: [] };
+  const on = { event: [], metrics: [], log: [] };
   const s = {
     trainer: null,
     on(type, fn) { on[type].push(fn); },
@@ -222,6 +222,17 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
     "data-verdict",
     "good",
   );
+
+  // Why: only the page's entry joins the log to the reader, the plan, the
+  // worker and the storage; the unit tests see each on its own.
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("splat-trainer.run-log"),
+  );
+  expect(stored).toContain("settings: computer; steps 150 a photo");
+  expect(stored).toContain("zip read in");
+  expect(stored).toContain("library loaded");
+  expect(stored).toMatch(/stretch 1 finished: .*held out 22\.0 dB/);
+  expect(stored).not.toContain("synthetic-straight-walk");
 
   expect(seen.headers.length).toBeGreaterThan(0);
   for (const headers of seen.headers) {

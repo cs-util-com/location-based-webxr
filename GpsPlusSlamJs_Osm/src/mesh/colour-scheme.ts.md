@@ -10,7 +10,7 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
 
 - `CityColourScheme` - every field required:
   - `honourColourTags` - keep `building:colour` / `roof:colour`, and mix a
-    barrier's `colour` tag in (owner D7); false paints over them.
+    barrier's `colour` tag in; false paints over them.
   - `roadsBySurface` - car roads take a `surface` colour before their class.
   - `ground` - the neutral ground (the tint's unclassified texels and blend
     target, and the ground material with the tint off).

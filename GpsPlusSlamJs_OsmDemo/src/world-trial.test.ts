@@ -20,13 +20,19 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  ShaderLib,
   Vector3,
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from "three";
 
 import type { WorldGlobe, WorldParts } from "./world-globe.js";
-import type { WorldMode } from "./world-hand-over.js";
+import {
+  globeReady,
+  WORLD_HAND_OVER,
+  type WorldLevel,
+  type WorldMode,
+} from "./world-hand-over.js";
 import { createWorldTrial, WORLD_TRIAL } from "./world-trial.js";
 import { WORLD_FADE } from "./world-fade.js";
 
@@ -85,7 +91,13 @@ function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
     return found;
   };
   const renderer = {
-    info: { autoReset: true, reset: vi.fn(), programs: [] as FakeProgram[] },
+    info: {
+      autoReset: true,
+      reset: vi.fn(),
+      programs: [] as FakeProgram[],
+      memory: { geometries: 12, textures: 34 },
+    },
+    clear: vi.fn(),
     debug: { checkShaderErrors: false, onShaderError: null },
     properties: { get: (m: Material) => ({ currentProgram: programs.get(m) }) },
     autoClear: true,
@@ -113,7 +125,15 @@ function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
       }
     }),
   };
-  return { renderer, made, fades, stalls: () => stalls };
+  /** From here on every program is ready at its next poll. */
+  const linkAll = () => {
+    opts.readyAfter = 0;
+  };
+  /** And from here on none that is not ready yet ever is. */
+  const linkNoMore = () => {
+    opts.readyAfter = Number.POSITIVE_INFINITY;
+  };
+  return { renderer, made, fades, linkAll, linkNoMore, stalls: () => stalls };
 }
 
 /** The globe's own scene: what its frames draw. */
@@ -140,6 +160,8 @@ function setup(
     /** The name of a globe program that does not link. */
     failing?: string;
     savesData?: boolean;
+    /** The page opens without houses, as it does on a real line. */
+    bare?: boolean;
     /** The camera's distance when the page opens. */
     fromM?: number;
   } = {},
@@ -160,20 +182,42 @@ function setup(
     ...(options.failing === undefined ? {} : { failing: options.failing }),
   });
   const { renderer } = gpu;
-  const world = { ready: false, land: true, throws: false };
+  /** `ready`: the ground sky's tables are there again. */
+  const world = {
+    ready: false,
+    base: true,
+    land: true,
+    landDrawn: true,
+    throws: false,
+    /** The city's own heights are there. */
+    ground: true,
+  };
   const drawn = globeScene();
+  const near = new Scene();
   const city = new Group();
-  city.add(new Mesh(undefined, new MeshBasicMaterial()));
-  drawn.add(city);
+  near.add(city);
+  const addHouses = () => {
+    const material = new MeshBasicMaterial();
+    material.name = "houses";
+    city.add(new Mesh(undefined, material));
+  };
+  if (options.bare !== true) addHouses();
+  const loaded = () => ({
+    baseIn: world.base,
+    landIn: world.land,
+    landDrawn: world.landDrawn,
+  });
   const globe = {
-    frame: vi.fn((_distanceM: number, _shown: boolean) => {
+    frame: vi.fn((_distanceM: number, _shown: boolean, level: WorldLevel) => {
       if (world.throws) throw new Error("context lost");
       renderer.render(drawn, camera);
+      if (level === 2) renderer.render(near, camera);
     }),
     redrawTables: vi.fn(),
     setCoarse: vi.fn<(coarse: boolean) => void>(),
-    ready: () => world.ready,
-    landIn: () => world.land,
+    ready: (level) =>
+      globeReady(level, { ...loaded(), skyPending: !world.ready }),
+    loaded,
     farthestM: () => FARTHEST_M,
     credits: [{ full: "A map maker", href: "https://example.org/" }],
     note: "A note",
@@ -204,7 +248,7 @@ function setup(
       ground: new Mesh(undefined, lit),
       groundMaterials: { lit, ramp: new MeshBasicMaterial() },
       groundNeutral: () => 0x808080,
-      terrain: () => ({}),
+      terrain: () => (world.ground ? {} : undefined),
       atmosphere: { setCloudShadowShare },
     } as unknown as WorldParts,
     loadGlobe,
@@ -217,9 +261,11 @@ function setup(
     requestFrame,
   });
   const shader = {
+    // three's own text: the ground's patch fails on a shader without its
+    // chunks, so an empty one would stop every test here.
     uniforms: {} as Record<string, { value: unknown }>,
-    vertexShader: "",
-    fragmentShader: "",
+    vertexShader: ShaderLib.standard.vertexShader,
+    fragmentShader: ShaderLib.standard.fragmentShader,
   };
   lit.onBeforeCompile(
     shader as unknown as WebGLProgramParametersWithUniforms,
@@ -248,6 +294,13 @@ function setup(
     globe,
     globeScene: drawn,
     city,
+    addHouses,
+    /** What the frames so far showed: a level each, without repeats. */
+    levelsShown: () =>
+      globe.frame.mock.calls
+        .filter(([, shown]) => shown)
+        .map(([, , level]) => level)
+        .filter((level, i, all) => level !== all[i - 1]),
     loadGlobe,
     requestFrame,
     world,
@@ -331,11 +384,12 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
-/** A link from far out, its globe loaded and its first frame drawn. */
+/** A link from far out with the data saver on, so that the globe comes after
+ *  the city; loaded, and its first frame drawn. */
 async function openedFromFar(
   meanwhile?: (t: ReturnType<typeof setup>) => void,
 ) {
-  const t = setup("zoom", { standAtM: 30_000 });
+  const t = setup("zoom", { standAtM: 30_000, savesData: true });
   t.standAt(4800);
   t.trial.start();
   t.frame(0);
@@ -348,6 +402,44 @@ async function openedFromFar(
   t.frame(100 + WORLD_TRIAL.minLoadMs);
   return t;
 }
+
+describe("the globe's part in a frame", () => {
+  // Why this matters: the forests are thinned by the frame time. A frame that
+  // the globe drew, loaded in or failed in must not be taken for the city's,
+  // and one of the city alone must, however near the globe stands by.
+  it("is told while the globe loads under the city and while it is drawn", async () => {
+    const t = setup("zoom");
+    t.trial.start();
+    expect(t.trial.globeTookPart()).toBe(false);
+    t.standAt(3000);
+    t.frame(0);
+    // Only its code is on the way.
+    expect(t.trial.globeTookPart()).toBe(false);
+    await flush();
+    t.frame(100);
+    t.frame(200);
+    expect(t.container.dataset["world"]).toBe("loading");
+    expect(t.trial.globeTookPart()).toBe(true);
+    t.world.ready = true;
+    expect(t.frame(100 + WORLD_TRIAL.minLoadMs)).toBe(true);
+    expect(t.trial.globeTookPart()).toBe(true);
+    // Back over the city, the globe at rest in memory.
+    t.standAt(1000);
+    t.frame(5000);
+    t.frame(5016);
+    expect(t.container.dataset["world"]).toBe("city");
+    expect(t.trial.globeTookPart()).toBe(false);
+  });
+
+  it("is told of the frame it fails in, and no longer after it", async () => {
+    const t = await outAtTheGlobe();
+    t.world.throws = true;
+    expect(t.frame(1e6)).toBe(false);
+    expect(t.trial.globeTookPart()).toBe(true);
+    t.frame(1e6 + 16);
+    expect(t.trial.globeTookPart()).toBe(false);
+  });
+});
 
 describe("the ground's colours", () => {
   // Why this matters: the base colour belongs to the globe beside it. Near
@@ -395,7 +487,11 @@ describe("a link that names a camera far out", () => {
   // stands, so without this a link from 30 km opens at 5 km.
   it("stands there after the globe's first frame, once", async () => {
     const t = await openedFromFar();
-    expect(t.globe.frame).toHaveBeenLastCalledWith(expect.closeTo(4800), true);
+    expect(t.globe.frame).toHaveBeenLastCalledWith(
+      expect.closeTo(4800),
+      true,
+      2,
+    );
     expect(t.distanceM()).toBeCloseTo(30_000, 3);
     // The direction is the link's too.
     const { x, y, z } = t.camera.position;
@@ -417,7 +513,11 @@ describe("a link that names a camera far out", () => {
       trial.whenDrawn(() => seen.push(distanceM()));
     });
     expect(seen).toEqual([expect.closeTo(30_000, 3)]);
-    expect(t.globe.frame).toHaveBeenLastCalledWith(expect.closeTo(4800), true);
+    expect(t.globe.frame).toHaveBeenLastCalledWith(
+      expect.closeTo(4800),
+      true,
+      2,
+    );
   });
 
   // Why this matters: a jump to 30 km under a person's finger takes away the
@@ -643,32 +743,35 @@ describe("createWorldTrial", () => {
   });
 });
 
+/** Frames before `start()`, the load's answer after the first. */
+async function opened(
+  mode: WorldMode,
+  options: Parameters<typeof setup>[1],
+  untilMs = 2000,
+) {
+  const t = setup(mode, options);
+  t.world.ready = true;
+  await flush();
+  const shownAt = framesUntilShown(t, 0, untilMs);
+  return { ...t, shownAt };
+}
+
 /**
- * Why these tests matter: the run and `world=on` always show the land around
- * the city. Asked for only after the first load, it came half a minute after
- * the first houses, which stood on a small plate until then.
+ * Why these tests matter: these links show the Earth for certain, and the
+ * city's data takes longest of all. A page that waits for it shows nothing at
+ * all for as long as half a minute.
  */
 describe("a link that will need the globe", () => {
-  /** Frames before `start()`, the load's answer after the first. */
-  async function opened(
-    mode: WorldMode,
-    options: Parameters<typeof setup>[1],
-    untilMs = 2000,
-  ) {
-    const t = setup(mode, options);
-    t.world.ready = true;
-    await flush();
-    const shownAt = framesUntilShown(t, 0, untilMs);
-    return { ...t, shownAt };
-  }
-
-  it("asks for it at once and shows it beside the first load, the run still waiting", async () => {
+  // WHY: waiting for the city's data the run began minutes after the opening
+  // on a slow line, over a globe that had long been there.
+  it("asks for it at once, shows it beside the first load and starts the run with it", async () => {
     const t = await opened("zoom", { runSeconds: 20, fromM: 1800 });
     expect(t.loadGlobe).toHaveBeenCalledTimes(1);
     expect(t.shownAt).toBeDefined();
     expect(t.container.dataset["world"]).toBe("globe");
-    expect(t.container.dataset["zoomrun"]).toBe("waiting");
     expect(t.distanceM()).toBeCloseTo(1800, 6);
+    t.frame(t.shownAt! + 16);
+    expect(t.container.dataset["zoomrun"]).toBe("running");
   });
 
   it("does so with `on` from any distance", async () => {
@@ -676,26 +779,9 @@ describe("a link that will need the globe", () => {
     expect(t.container.dataset["world"]).toBe("globe");
   });
 
-  // WHY: the city is what the page is for. The globe's programs, frames and
-  // tiles beside its load made the first houses come half as late again.
-  it("fetches its code at once, but starts it only with the first houses", async () => {
-    const t = setup("zoom", { runSeconds: 20, fromM: 1800 });
-    const [houses] = t.city.children.splice(0);
-    t.world.ready = true;
-    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
-    await flush();
-    expect(framesUntilShown(t, 0, 1000)).toBeUndefined();
-    expect(t.globe.frame).not.toHaveBeenCalled();
-    expect(t.trial.wantsFrame()).toBe(false);
-    if (houses !== undefined) t.city.add(houses);
-    expect(framesUntilShown(t, 1000)).toBeDefined();
-    expect(t.gpu.stalls()).toBe(0);
-  });
-
   // WHY: at sea, or with the map data out, no houses come at all.
   it("does not wait for houses that are not there after the first load", async () => {
-    const t = setup("zoom", { runSeconds: 600, fromM: 1800 });
-    t.city.clear();
+    const t = setup("zoom", { runSeconds: 600, fromM: 1800, bare: true });
     t.world.ready = true;
     await flush();
     t.trial.start();
@@ -704,13 +790,11 @@ describe("a link that will need the globe", () => {
 
   // WHY: near the ground the city draws alone, but the run goes out from
   // there and would hold at 2.5 km for the whole load.
-  it("loads it under the city near the ground and shows it on the way out, with no second load", async () => {
+  it("loads it under a city near the ground and shows it as the run goes out, with no second load", async () => {
     const t = await opened("zoom", { runSeconds: 20, fromM: 1000 });
-    expect(t.shownAt).toBeUndefined();
-    expect(t.container.dataset["world"]).toBe("city");
-    expect(t.trial.wantsFrame()).toBe(false);
-    t.standAt(2100);
-    expect(framesUntilShown(t, 5000)).toBeDefined();
+    expect(t.container.dataset["zoomrun"]).toBe("running");
+    expect(t.shownAt).toBeDefined();
+    expect(t.globe.frame.mock.lastCall?.[0]).toBeGreaterThan(1500);
     expect(t.loadGlobe).toHaveBeenCalledTimes(1);
     expect(t.gpu.stalls()).toBe(0);
   });
@@ -796,7 +880,7 @@ describe("a link that will need the globe", () => {
   // WHY: drawn at full speed and in full detail, the globe took the processor
   // from the first load, and the first houses came three times later.
   it("draws a few frames a second and coarse land until the first load is over", async () => {
-    const t = await opened("zoom", { runSeconds: 20, fromM: 1800 });
+    const t = await opened("on", { fromM: 1800 });
     expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
     if (t.shownAt === undefined) throw new Error("the globe was never shown");
     vi.useFakeTimers();
@@ -816,6 +900,39 @@ describe("a link that will need the globe", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // WHY: only the pause between frames nobody asked for kept the pace, so a
+  // camera the user moved drew the hidden globe with every frame, and the
+  // globe came twice as late.
+  it("keeps the pace under the city while the camera moves", async () => {
+    const t = setup("zoom", { runSeconds: 600, fromM: 1000 });
+    t.frame(0);
+    await flush();
+    t.globe.frame.mockClear();
+    const forMs = 2000;
+    for (let atMs = 16; atMs < forMs; atMs += 16) {
+      t.standAt(1000 + atMs / 10);
+      t.frame(atMs);
+    }
+    const drawn = t.globe.frame.mock.calls.length;
+    expect(drawn).toBeGreaterThan(3);
+    expect(drawn).toBeLessThanOrEqual(forMs / WORLD_TRIAL.besideLoadFrameMs);
+  });
+
+  // WHY: the shown Earth is the whole picture; a paced one would move in steps
+  // under the user's hand, and a frame without it would be empty.
+  it("draws the shown Earth in every frame a moved camera asks for", async () => {
+    const t = await opened("on", { fromM: 1800 });
+    if (t.shownAt === undefined) throw new Error("the globe was never shown");
+    t.trial.tookCamera();
+    t.globe.frame.mockClear();
+    for (let i = 1; i <= 50; i += 1) {
+      t.standAt(1800 + i);
+      expect(t.frame(t.shownAt + 1000 + 16 * i)).toBe(true);
+    }
+    const shown = t.globe.frame.mock.calls.filter(([, visible]) => visible);
+    expect(shown).toHaveLength(50);
   });
 
   it("goes on at full speed and in full detail once the first load is over", async () => {
@@ -846,6 +963,617 @@ describe("a link that will need the globe", () => {
     await flush();
     expect(t.loadGlobe).toHaveBeenCalledTimes(1);
     expect(t.container.dataset["world"]).toBe("city");
+  });
+
+  // WHY: AR can be entered and left while the city still loads. The globe
+  // asked for after it is as much beside that load as the one before it: at
+  // once and in full detail it would hold the first houses back.
+  it.each([
+    ["on", {}],
+    ["zoom", { runSeconds: 20 }],
+  ] as const)(
+    "with `%s` still waits for the houses, coarse, when AR came and went before the first load's end",
+    async (mode, options) => {
+      const t = setup(mode, { ...options, fromM: 3000 });
+      const [houses] = t.city.children.splice(0);
+      t.world.ready = true;
+      await flush();
+      t.frame(0);
+      t.trial.release();
+      expect(framesUntilShown(t, 100, 1000)).toBeUndefined();
+      await flush();
+      expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+      expect(t.globe.frame).not.toHaveBeenCalled();
+      if (houses !== undefined) t.city.add(houses);
+      t.frame(1000);
+      await flush();
+      expect(t.loadGlobe).toHaveBeenCalledTimes(2);
+      expect(framesUntilShown(t, 1100)).toBeDefined();
+      expect(t.globe.setCoarse.mock.calls.every(([coarse]) => coarse)).toBe(
+        true,
+      );
+      expect(t.globe.setCoarse).toHaveBeenCalled();
+      t.trial.start();
+      expect(t.globe.setCoarse).toHaveBeenLastCalledWith(false);
+    },
+  );
+
+  // WHY: a walk can empty the city for a moment while the globe is on screen;
+  // the wait for the first houses must not take the globe away again.
+  it("keeps a globe it shows when the city is empty for a moment", async () => {
+    const t = await opened("on", { fromM: 3000 });
+    t.city.clear();
+    expect(t.frame(5000)).toBe(true);
+  });
+
+  // WHY: AR leaves the globe's second load beside the first one of the page;
+  // counted from there, its longest wait showed a hole under the city.
+  it("counts its longest wait from the first load's end after AR too", async () => {
+    const t = setup("on", { fromM: 3000 });
+    await flush();
+    t.trial.release();
+    t.frame(0);
+    await flush();
+    const late = 2 * WORLD_TRIAL.maxLoadMs;
+    expect(framesUntilShown(t, 100, late)).toBeUndefined();
+    t.trial.start();
+    expect(framesUntilShown(t, late, 2 * late)).toBeGreaterThanOrEqual(
+      late + WORLD_TRIAL.maxLoadMs,
+    );
+  });
+});
+
+/**
+ * Why these tests matter: a page whose first load brings no city never says
+ * that this load is over. The globe waited for that word, so "Loading the
+ * globe" stayed for ever, or nothing came at all.
+ */
+describe("a start that brings no city", () => {
+  it("goes on over the Earth it shows, in full detail and at full speed", async () => {
+    const t = await opened("on", { bare: true, fromM: 1800 });
+    for (let atMs = 16; atMs < 1000; atMs += 16) t.frame(atMs);
+    expect(t.levelsShown()).toEqual([1]);
+    expect(t.trial.wantsFrame()).toBe(false);
+    t.requestFrame.mockClear();
+    t.trial.bootEnded();
+    expect(t.requestFrame).toHaveBeenCalled();
+    expect(t.globe.setCoarse).toHaveBeenLastCalledWith(false);
+    for (let atMs = 3100; atMs < 3400; atMs += 16) t.frame(atMs);
+    // The city's own ground comes in, for a city that may still come.
+    expect(t.levelsShown()).toEqual([1, 2]);
+    expect(t.trial.wantsFrame()).toBe(true);
+  });
+
+  // WHY: near the ground the Earth is wanted only until the city stands; with
+  // none the ground is what there is, and the label must not stay for ever.
+  it("near the ground with `zoom` gives the page back to the city's frame", () => {
+    const t = setup("zoom", { bare: true, runSeconds: 600, fromM: 1800 });
+    expect(t.frame(0)).toBe(true);
+    t.trial.tookCamera();
+    t.standAt(1000);
+    t.trial.bootEnded();
+    expect(t.frame(16)).toBe(false);
+    expect(t.container.textContent).toBe("");
+  });
+
+  it("with `on` and data saver on asks for the globe then", () => {
+    const t = setup("on", { savesData: true });
+    t.city.clear();
+    t.trial.bootEnded();
+    t.frame(0);
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up on the globe's code after its time limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup("zoom", {
+        runSeconds: 20,
+        fromM: 1800,
+        loadHangs: true,
+      });
+      t.city.clear();
+      t.trial.bootEnded();
+      t.frame(0);
+      expect(t.container.dataset["world"]).toBe("loading");
+      await vi.advanceTimersByTimeAsync(WORLD_TRIAL.maxFetchMs);
+      expect(t.container.dataset["world"]).toBe("failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows an incomplete globe after the longest wait", async () => {
+    const t = setup("zoom", { runSeconds: 20, fromM: 1800 });
+    t.city.clear();
+    await flush();
+    t.trial.bootEnded();
+    expect(framesUntilShown(t, 0, WORLD_TRIAL.maxLoadMs + 1000)).toBeDefined();
+  });
+
+  // WHY: with houses the load goes on after the boot (the cells around, the
+  // forests), and the globe must go on taking little.
+  it("is not one when the first houses stand", async () => {
+    const t = await opened("on", { fromM: 1800 });
+    t.trial.bootEnded();
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    t.frame(5000);
+    t.frame(5300);
+    t.frame(5316);
+    expect(t.trial.wantsFrame()).toBe(false);
+  });
+});
+
+/** Frames every 16 ms, over `forMs`. */
+function framesFor(
+  t: ReturnType<typeof setup>,
+  fromMs: number,
+  forMs: number,
+): void {
+  for (let atMs = fromMs; atMs < fromMs + forMs; atMs += 16) t.frame(atMs);
+}
+
+/**
+ * Why these tests matter: near the ground the city is the whole view. The
+ * globe's programs and code, asked for first, keep the graphics driver and the
+ * processor from the city, whose first houses then come later than without a
+ * globe, behind a black page.
+ */
+describe("a page that opens near the ground", () => {
+  const nearTheGround = [
+    ["on", { fromM: 700 }],
+    ["on", { fromM: WORLD_HAND_OVER.backM }],
+    ["zoom", { fromM: 700, runSeconds: 600 }],
+  ] as const;
+
+  it.each(nearTheGround)(
+    "with `%s` %o draws the city's own frames and builds nothing of the globe before the first houses",
+    async (mode, options) => {
+      const t = setup(mode, { ...options, bare: true });
+      t.world.ready = true;
+      await flush();
+      for (let atMs = 0; atMs < 60_000; atMs += 500) {
+        // Its shaders are waited for, and its frame is drawn: no black page.
+        expect(t.trial.drawsAlone()).toBe(false);
+        expect(t.frame(atMs)).toBe(false);
+      }
+      await flush();
+      expect(t.loadGlobe).not.toHaveBeenCalled();
+      expect(t.renderer.compile).not.toHaveBeenCalled();
+      expect(t.renderer.clear).not.toHaveBeenCalled();
+      expect(t.trial.showsCity()).toBe(true);
+      expect(t.container.textContent).toBe("");
+
+      // The frame with the houses is the city's too; the globe starts after it.
+      t.addHouses();
+      expect(t.trial.drawsAlone()).toBe(false);
+      expect(t.frame(60_000)).toBe(false);
+      await flush();
+      expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // WHY: the houses once on screen must not go away again for a bare Earth.
+  it("brings the globe whole under the houses, coarse and paced, with no stall", async () => {
+    const t = setup("on", { fromM: 700, bare: true, readyAfter: 3 });
+    t.world.ready = true;
+    t.frame(0);
+    t.addHouses();
+    t.frame(100);
+    await flush();
+    for (let atMs = 116; atMs < 5000; atMs += 16) {
+      t.frame(atMs);
+      expect(t.trial.showsCity()).toBe(true);
+    }
+    expect(t.levelsShown()).toEqual([2]);
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  // WHY: from farther out the city is a dot or nothing, so the Earth is what
+  // there is to look at: the order there must not turn with this one.
+  it.each([WORLD_HAND_OVER.backM + 1, 4800])(
+    "still puts the Earth first from %i m",
+    async (fromM) => {
+      const t = setup("on", { bare: true, fromM });
+      t.world.ready = true;
+      await flush();
+      framesFor(t, 0, 500);
+      expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+      expect(t.trial.showsCity()).toBe(false);
+      expect(t.container.dataset["world"]).toBe("globe");
+    },
+  );
+
+  it("turns to the Earth when the camera goes out before the houses are there", async () => {
+    const t = setup("on", { bare: true, fromM: 700 });
+    t.world.ready = true;
+    t.frame(0);
+    t.standAt(1800);
+    expect(t.frame(100)).toBe(true);
+    await flush();
+    framesFor(t, 116, 500);
+    expect(t.levelsShown()).toEqual([1]);
+  });
+
+  // WHY: at sea no houses come at all, and the globe must not wait for them.
+  it("asks for the globe when the start brings no city", async () => {
+    const t = setup("on", { bare: true, fromM: 700 });
+    t.world.ready = true;
+    t.frame(0);
+    t.trial.bootEnded();
+    expect(t.frame(100)).toBe(false);
+    await flush();
+    expect(framesUntilShown(t, 200)).toBeDefined();
+  });
+
+  // WHY: AR frees the globe's memory; one that waits for the houses must not
+  // be asked for by a view that left.
+  it("asks for nothing after AR until the houses are there", async () => {
+    const t = setup("on", { bare: true, fromM: 700 });
+    t.frame(0);
+    t.trial.release();
+    t.frame(100);
+    await flush();
+    expect(t.loadGlobe).not.toHaveBeenCalled();
+    t.addHouses();
+    t.frame(200);
+    await flush();
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Why these tests matter: shown too early the globe has a hole or the city
+ * floats over it; shown too late the page is the empty view it was.
+ */
+describe("the Earth before the city", () => {
+  it("shows nothing but its label until the first picture, and that without a wait on a shader", async () => {
+    const t = setup("on", { bare: true, fromM: 1800, readyAfter: 3 });
+    // True: the city's own frame, an empty ground, is not drawn.
+    expect(t.frame(0)).toBe(true);
+    expect(t.renderer.clear).toHaveBeenCalledTimes(1);
+    expect(t.container.textContent).toContain("Loading the globe");
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.trial.showsCity()).toBe(false);
+    await flush();
+    t.frame(16);
+    t.frame(32);
+    expect(t.trial.wantsFrame()).toBe(true);
+    expect(t.levelsShown()).toEqual([]);
+    t.world.ready = true;
+    framesFor(t, 48, 500);
+    expect(t.container.dataset["world"]).toBe("globe");
+    expect(t.levelsShown()).toEqual([1]);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  it("builds up from far out: the globe, then the land, then the city in it", async () => {
+    const t = setup("zoom", {
+      bare: true,
+      fromM: 4800,
+      standAtM: 30_000,
+      readyAfter: 3,
+    });
+    const told = vi.fn();
+    t.trial.whenDrawn(told);
+    t.world.ready = true;
+    t.world.land = t.world.landDrawn = false;
+    await flush();
+    // Out there before the first frame, so that it loads what is looked at.
+    expect(t.distanceM()).toBeCloseTo(30_000, 3);
+    framesFor(t, 0, 500);
+    expect(t.levelsShown()).toEqual([0]);
+    t.world.land = true;
+    framesFor(t, 500, 500);
+    expect(t.levelsShown()).toEqual([0, 1]);
+    t.addHouses();
+    framesFor(t, 1000, 500);
+    // The land is in, but still fades in: houses would float over it.
+    expect(t.levelsShown()).toEqual([0, 1]);
+    expect(t.trial.showsCity()).toBe(false);
+    expect(told).not.toHaveBeenCalled();
+    expect(t.trial.linkDistanceM()).toBe(30_000);
+    t.world.landDrawn = true;
+    framesFor(t, 1500, 500);
+    expect(t.levelsShown()).toEqual([0, 1, 2]);
+    expect(t.trial.showsCity()).toBe(true);
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(t.trial.linkDistanceM()).toBeUndefined();
+    expect(t.distanceM()).toBeCloseTo(30_000, 3);
+    expect(t.gpu.stalls()).toBe(0);
+    expect(t.trial.perfSection().lines.join("\n")).toContain("with the city");
+  });
+
+  it("shows the city in the end though the land never came", async () => {
+    const t = setup("zoom", { bare: true, fromM: 4800, standAtM: 30_000 });
+    t.world.ready = true;
+    t.world.land = t.world.landDrawn = false;
+    await flush();
+    framesFor(t, 0, 500);
+    t.addHouses();
+    framesFor(t, 500, WORLD_TRIAL.maxCityWaitMs - 100);
+    expect(t.levelsShown()).toEqual([0]);
+    framesFor(t, 500 + WORLD_TRIAL.maxCityWaitMs, 200);
+    expect(t.levelsShown()).toEqual([0, 2]);
+    // Two compiled frames: the near scene has two orders, each its programs.
+    expect(
+      t.globe.frame.mock.calls.filter(([, shown, at]) => !shown && at === 2),
+    ).toHaveLength(2);
+  });
+
+  // WHY: seen with the height servers down: the houses were loaded, and the
+  // page showed the bare land until the whole first load was over.
+  it("waits for the city's own heights, but not for heights that never come", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    t.world.ready = true;
+    t.world.ground = false;
+    await flush();
+    framesFor(t, 0, 500);
+    t.addHouses();
+    framesFor(t, 500, WORLD_TRIAL.maxCityWaitMs - 100);
+    expect(t.levelsShown()).toEqual([1]);
+    framesFor(t, 500 + WORLD_TRIAL.maxCityWaitMs, 200);
+    expect(t.levelsShown()).toEqual([1, 2]);
+  });
+
+  // WHY: with the houses on screen first, a globe without them would take
+  // them away again.
+  it("keeps houses already on screen, whose heights are still to come", async () => {
+    const t = setup("on", { fromM: 700 });
+    t.world.ready = true;
+    t.world.ground = false;
+    await flush();
+    framesFor(t, 0, 1000);
+    expect(t.levelsShown()).toEqual([]);
+    t.world.ground = true;
+    framesFor(t, 1000, 200);
+    expect(t.levelsShown()).toEqual([2]);
+  });
+
+  // WHY: near the ground the first picture waits for the land. A height
+  // server that does not answer must not keep the page black.
+  it("comes without the land when that does not answer", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    t.world.ready = true;
+    t.world.land = t.world.landDrawn = false;
+    await flush();
+    framesFor(t, 0, WORLD_TRIAL.maxLandWaitMs - 100);
+    expect(t.levelsShown()).toEqual([]);
+    framesFor(t, WORLD_TRIAL.maxLandWaitMs, 200);
+    expect(t.levelsShown()).toEqual([0]);
+  });
+
+  // WHY: on a slow device the land is in long before the globe's programs
+  // are. Given up on time alone, it lost to the blurred globe that the wait
+  // is there to avoid, and the programs were built a second time.
+  it("keeps the land that is in while the programs still link", async () => {
+    const t = setup("on", {
+      bare: true,
+      fromM: 1800,
+      readyAfter: Number.POSITIVE_INFINITY,
+    });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, WORLD_TRIAL.maxLandWaitMs + 1000);
+    expect(t.levelsShown()).toEqual([]);
+    t.gpu.linkAll();
+    framesFor(t, WORLD_TRIAL.maxLandWaitMs + 1000, 200);
+    expect(t.levelsShown()).toEqual([1]);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  // WHY: a finer tile that arrives takes the land out of its rest for some
+  // frames. One of them at the end of the wait must not lose the land.
+  it("keeps the land that is moving again at the end of the wait", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    await flush();
+    framesFor(t, 0, 1000);
+    t.world.land = false;
+    framesFor(t, 1000, WORLD_TRIAL.maxLandWaitMs);
+    t.world.land = t.world.ready = true;
+    framesFor(t, 1000 + WORLD_TRIAL.maxLandWaitMs, 200);
+    expect(t.levelsShown()).toEqual([1]);
+  });
+
+  // WHY: the first load of a slow line can last minutes. With the land in
+  // nothing more comes over it that the picture needs, so a program that is
+  // never ready must not keep the page empty for as long.
+  it("comes with its land after the longest wait when a program is never ready", async () => {
+    const t = setup("on", {
+      bare: true,
+      fromM: 1800,
+      readyAfter: Number.POSITIVE_INFINITY,
+    });
+    t.world.ready = true;
+    t.world.land = false;
+    await flush();
+    framesFor(t, 0, 3000);
+    t.world.land = true;
+    framesFor(t, 3000, WORLD_TRIAL.maxLoadMs - 100);
+    expect(t.levelsShown()).toEqual([]);
+    framesFor(t, 3000 + WORLD_TRIAL.maxLoadMs, 200);
+    expect(t.levelsShown()).toEqual([1]);
+  });
+
+  // WHY: a picture of the base that failed for good never counts as loaded.
+  it("comes after its longest wait when a base picture is missing", async () => {
+    const t = setup("zoom", { bare: true, fromM: 4800, standAtM: 30_000 });
+    t.world.ready = true;
+    t.world.base = t.world.land = t.world.landDrawn = false;
+    await flush();
+    framesFor(t, 0, WORLD_TRIAL.maxLoadMs - 100);
+    expect(t.levelsShown()).toEqual([]);
+    framesFor(t, WORLD_TRIAL.maxLoadMs, 200);
+    expect(t.levelsShown()).toEqual([0]);
+  });
+
+  // WHY: the run leaves the ground before the houses are there. Back at the
+  // city's own distance the city draws alone, and only once it is loaded.
+  it("holds at the city's own distance too until the first load is over", async () => {
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    t.standAt(1000);
+    expect(t.frame(600)).toBe(true);
+    t.addHouses();
+    framesFor(t, 700, 200);
+    expect(t.levelsShown()).toEqual([1, 2]);
+    t.trial.start();
+    // One more frame of the globe: the city's own programs are asked for first.
+    expect(t.frame(1000)).toBe(true);
+    expect(t.frame(1016)).toBe(false);
+    expect(t.container.dataset["world"]).toBe("city");
+  });
+
+  // WHY: whether the city's shaders are waited for is asked before a frame,
+  // and the globe's frames do not ask. A city drawn for the first time in the
+  // very frame that leaves the globe made the page stand still on its links.
+  it("lets the page wait for the shaders of a city that was never drawn", async () => {
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    // The step to the city is not done when the camera comes back.
+    t.addHouses();
+    t.trial.start();
+    t.standAt(1000);
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.frame(600)).toBe(true);
+    expect(t.trial.wantsFrame()).toBe(true);
+    expect(t.trial.drawsAlone()).toBe(false);
+    expect(t.frame(616)).toBe(false);
+    // Once it was drawn it goes back at once, as its programs are there.
+    framesFor(t, 632, 500);
+    t.standAt(3000);
+    expect(framesUntilShown(t, 1200)).toBeDefined();
+    framesFor(t, 6200, 500);
+    t.standAt(1000);
+    expect(t.frame(7000)).toBe(false);
+  });
+
+  it("goes on with the globe when the camera turns back out meanwhile", async () => {
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    t.addHouses();
+    t.trial.start();
+    t.standAt(1000);
+    t.frame(600);
+    expect(t.trial.drawsAlone()).toBe(false);
+    t.standAt(1800);
+    // Already before the next frame: while the city's shaders are waited for,
+    // only a picture without the city is let through, so a globe that changed
+    // its mind in its own frame alone would never be drawn.
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.frame(616)).toBe(true);
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.container.dataset["world"]).toBe("globe");
+  });
+
+  // WHY: beyond 100 km the city cannot be shown, so it waits for nothing there.
+  // A run that went out so far came back with the wait over, and the houses
+  // stood over the bare globe.
+  it("counts the city's wait for the land only where the city can be shown", async () => {
+    const t = setup("zoom", { bare: true, fromM: 4800, standAtM: 30_000 });
+    t.world.ready = true;
+    t.world.land = t.world.landDrawn = false;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    t.addHouses();
+    framesFor(t, 500, 1000);
+    t.standAt(200_000);
+    framesFor(t, 1500, WORLD_TRIAL.maxCityWaitMs);
+    t.standAt(30_000);
+    const backAt = 1500 + WORLD_TRIAL.maxCityWaitMs;
+    framesFor(t, backAt, WORLD_TRIAL.maxCityWaitMs - 100);
+    expect(t.levelsShown()).toEqual([0]);
+    framesFor(t, backAt + WORLD_TRIAL.maxCityWaitMs, 200);
+    expect(t.levelsShown()).toEqual([0, 2]);
+  });
+
+  // WHY: a program that never reports ready kept the step going for ever:
+  // twice the work in each frame, and the city never in the globe.
+  it("ends a step whose programs are never ready after the longest wait", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    expect(t.levelsShown()).toEqual([1]);
+    t.gpu.linkNoMore();
+    t.addHouses();
+    framesFor(t, 500, WORLD_TRIAL.maxLoadMs - 100);
+    expect(t.levelsShown()).toEqual([1]);
+    const failuresAsked = vi.spyOn(t.gpu.made.at(-1)!, "getUniforms");
+    framesFor(t, 500 + WORLD_TRIAL.maxLoadMs, 200);
+    expect(t.levelsShown()).toEqual([1, 2]);
+    // Asked whether it linked, a program still compiling blocks the page.
+    expect(failuresAsked).not.toHaveBeenCalled();
+    expect(t.container.dataset["world"]).toBe("globe");
+  });
+
+  // WHY: the controls hold the camera at exactly this limit until the globe
+  // is made. A distance rounded up there took houses off the screen.
+  it("keeps the houses at the zoom limit though the distance is rounded up", async () => {
+    const t = setup("on", { fromM: WORLD_TRIAL.waitAtM + 1e-6 });
+    expect(t.trial.drawsAlone()).toBe(false);
+    expect(t.frame(0)).toBe(false);
+    expect(t.renderer.clear).not.toHaveBeenCalled();
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 16, 1000);
+    expect(t.levelsShown()).toEqual([2]);
+  });
+
+  it("lets nobody zoom out beyond the link's distance while nothing is drawn", async () => {
+    const t = setup("zoom", {
+      bare: true,
+      fromM: 4800,
+      standAtM: 30_000,
+      maxDistance: Number.POSITIVE_INFINITY,
+    });
+    t.frame(0);
+    expect(t.controls.maxDistance).toBe(WORLD_TRIAL.waitAtM);
+    await flush();
+    t.frame(16);
+    expect(t.controls.maxDistance).toBeCloseTo(30_000, 3);
+  });
+
+  // WHY: a program that does not link must not reach the screen, also when
+  // it comes with the city into a globe that already draws.
+  it("goes back to the city when a program of a later step does not link", async () => {
+    const t = setup("on", { bare: true, fromM: 1800, failing: "houses" });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.addHouses();
+    framesFor(t, 500, 200);
+    expect(t.container.dataset["world"]).toBe("failed");
+    expect(t.levelsShown()).toEqual([1]);
+    expect(t.frame(1000)).toBe(false);
+  });
+
+  it("comes back whole after AR took it in the middle", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.addHouses();
+    t.frame(500);
+    t.trial.release();
+    expect(t.globe.dispose).toHaveBeenCalledTimes(1);
+    expect(t.container.dataset["world"]).toBe("city");
+    t.trial.start();
+    t.frame(1000);
+    await flush();
+    framesFor(t, 1016, 2000);
+    expect(t.levelsShown()).toEqual([1, 2]);
   });
 });
 
@@ -881,6 +1609,29 @@ describe("the hands-off run", () => {
     expect(JSON.stringify(json)).toContain("out over 100 km");
     expect(lines.join("\n")).toContain("back under 100 km");
     expect(lines.join("\n")).toContain("run done");
+  });
+
+  // WHY: whether the globe can always be there is decided from these numbers
+  // on a phone; one that is missing must not read as a zero.
+  it("tells when the globe and the first building were seen, and what it cost", async () => {
+    const early = setup("zoom").trial.perfSection();
+    expect(early.json).toMatchObject({
+      firstGlobeAtMs: null,
+      firstBuildingAtMs: null,
+    });
+    expect(early.lines[1]).toBe(
+      "first globe picture not yet · first building not yet",
+    );
+    const t = await outAtTheGlobe();
+    const { lines, json } = t.trial.perfSection(4321.9);
+    expect(lines[1]).toMatch(
+      /^first globe picture at \d+ ms · first building at 4322 ms$/,
+    );
+    expect(json).toMatchObject({
+      firstGlobeAtMs: expect.any(Number) as number,
+      gpuMemory: { geometries: 12, textures: 34 },
+      downloads: { bytes: 0, files: 0, unread: 0 },
+    });
   });
 
   // WHY: in a slow renderer one frame's step led over the hold at once, and

@@ -137,6 +137,37 @@ describe("absent is NOT zero — the most destructive available misreading", () 
   });
 });
 
+describe("a decimal comma is a decimal point", () => {
+  // Why these tests matter: a spreadsheet with a German number format exports
+  // 0.7 as "0,7". Dropping that cell reads as "no rule", so the tag silently
+  // stops lowering a score instead of failing anywhere.
+  const cell = (text: string): number | undefined =>
+    parseRuleTable(`id,Key,Value,walkable,battleArea\nx,a,b,"${text}",5`, META)
+      .rules["x"]?.["walkable"];
+
+  it.each<[string, number]>([
+    ["0,7", 0.7],
+    ["0.7", 0.7],
+    ["-1,5", -1.5],
+    ["+1,5", 1.5],
+    [" 12,25 ", 12.25],
+    // Deliberate: the table holds small multipliers, so a comma is never a
+    // thousands separator, not even before three digits.
+    ["1,000", 1],
+  ])("reads %j as %s", (text, expected) => {
+    expect(cell(text)).toBe(expected);
+  });
+
+  // Anything but one comma between digits stays "no rule": guessing a factor
+  // from a list or a typo would be worse than scoring nothing.
+  it.each(["", " ", "n/a", ",", "0,", ",7", "1,2,3", "1.000,5", "0, 7"])(
+    "still reads %j as no rule",
+    (text) => {
+      expect(cell(text)).toBeUndefined();
+    },
+  );
+});
+
 describe("thresholds", () => {
   it("defaults to the multiplicative identity when undeclared", () => {
     // The only defensible default: "at least one rule said something positive
@@ -154,6 +185,15 @@ describe("thresholds", () => {
     const table = parseRuleTable(withThresholds, META);
     expect(thresholdFor(table, "battleArea")).toBe(25);
     expect(thresholdFor(table, "walkable")).toBe(4);
+  });
+
+  it("reads a decimal comma in the threshold row", () => {
+    // A sheet with a German number format writes its thresholds that way too.
+    // Reading 1,5 as nothing would quietly put the default in its place.
+    const withThresholds = `${SHEET}\n__threshold__,,,,,,,25,"1,5"`;
+    const table = parseRuleTable(withThresholds, META);
+    expect(thresholdFor(table, "walkable")).toBe(1.5);
+    expect(table.refusedCells).toEqual([]);
   });
 
   it("does not turn the threshold row into a rule", () => {
@@ -191,6 +231,55 @@ describe("rows the parser refuses are COUNTED, not dropped", () => {
     // that happened to contain commas.
     const bad = `id,${"x".repeat(41)},walkable\na,1,2`;
     expect(() => parseRuleTable(bad, META)).toThrow(/40/);
+  });
+});
+
+describe("cells the parser cannot read are named", () => {
+  // Why these tests matter: such a cell gives no rule, just like a blank one.
+  // Without a report a typo in the sheet looks like "no rule here".
+  const HEADER = "id,Key,Value,battleArea,walkable";
+  const parse = (...rows: string[]) =>
+    parseRuleTable([HEADER, "k_a,k,a,5,5", ...rows].join("\n"), META);
+
+  it.each(["1.000,5", "50%", "1,5E-3", " n/a "])(
+    "scores the good cell of a row and reports %j",
+    (text) => {
+      const table = parse(`surface_sand,surface,sand,3,"${text}"`);
+      expect(table.rules["surface_sand"]).toEqual({ battleArea: 3 });
+      expect(table.refusedCells).toEqual([
+        { row: "surface_sand", column: "walkable", text },
+      ]);
+      expect(table.skipped).toEqual([]);
+    },
+  );
+
+  it("reports none for blank cells", () => {
+    expect(parse('k_b,k,b,,"  "', "k_c,k,c,2,").refusedCells).toEqual([]);
+  });
+
+  it("reports a threshold it cannot read, and keeps the default", () => {
+    const table = parse("__threshold__,,,2,50%");
+    expect(thresholdFor(table, "walkable")).toBe(DEFAULT_THRESHOLD);
+    expect(table.refusedCells).toEqual([
+      { row: "__threshold__", column: "walkable", text: "50%" },
+    ]);
+  });
+
+  it("reports every cell of a row that has no readable one", () => {
+    const table = parse("k_b,k,b,50%,60%");
+    expect(table.skipped.map(({ id }) => id)).toEqual(["k_b"]);
+    expect(table.refusedCells.map(({ column }) => column)).toEqual([
+      "battleArea",
+      "walkable",
+    ]);
+  });
+
+  it("reports no text of a column that is no category", () => {
+    const table = parseRuleTable(
+      "id,Key,Value,Count,Remark,walkable\nk_a,k,a,2%,see below,5",
+      META,
+    );
+    expect(table.refusedCells).toEqual([]);
   });
 });
 

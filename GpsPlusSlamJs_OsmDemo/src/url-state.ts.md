@@ -19,14 +19,15 @@
   guard.
 - `startPlace(params, search, warn?): LatLng` names where the page loads the
   city: the usable place in the address; else, when it names a place that is
-  not usable, the target of a usable camera; else `DEFAULT_START`.
+  not usable or carries the globe's switch (`world`), the target of a usable
+  camera; else `DEFAULT_START`.
   `parseStartPosition` returns it, and the ground limit below measures from
   it, so the two cannot disagree about the city. Two module-internal helpers
   do the reading: `parsePlace` takes a finite, in-range coordinate pair or a
   recognised picker or corpus site, and calls `warn` once with the missing key
   when exactly one coordinate parses as a finite number; `namesPlace` says
-  whether `lat`, `lng` or `site` is present at all, usable or not, and only
-  then does the camera target stand in.
+  whether `lat`, `lng` or `site` is present at all, usable or not, and without
+  the globe only then does the camera target stand in.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
   incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
   a target farther than `OUTER_RING.extentM` from the start place.
@@ -90,9 +91,10 @@
   restore, keeping the target and distance.
 - `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
   outside the range is ignored, never clamped (see `camera-angles.ts.md`).
-- `ringAtBoot(search): boolean` - `ring`, the neighbour ring; true unless the
-  link says exactly `ring=off`, so a plain link, `ring=1` and any other value
-  draw the ring.
+- `ringAtBoot(search, dataSaver): boolean` - `ring`, the neighbour ring; true
+  unless the link says exactly `ring=off`, so a plain link, `ring=1` and any
+  other value draw the ring. With `dataSaver` (the browser's setting) a link
+  without the key draws none; a link that names `ring` wins.
 - `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
   the ground's end is complete, metres from the ground's centre, 2400 to 5568;
   anything else ignored. Without it the haze follows the ground.
@@ -159,7 +161,10 @@ kann"_.
   the target to load the city: `?lat=&lng=&clat=2&clng=3&cdist=900` opens at
   the target, while `?clat=2&clng=3&cdist=900` names no place and opens at the
   default place. Adding `&lat=0&lng=0` opens at the explicit place with the
-  default view.
+  default view. With `world` a camera without a place is enough: a globe link
+  shows any point of the Earth, and with the city left at the default place it
+  opened over bare ground. What this costs: a page opened with `world` and no
+  place, panned and then reloaded opens the city at the view's target.
 - **The ground limit is measured from the start place,** where the page loads
   the city. Without the globe, `parseCameraTarget` drops a target more than
   5,568 m (`OUTER_RING.extentM`, a circle inside the square of outer ground)

@@ -4,10 +4,39 @@
 
 ### Added
 
+- **`checkedVeilRiseDeg`** (`visualization/atmosphere/horizon-veil`, a deep
+  import): the range check of a veil's rise (0 to 90 degrees) that
+  `horizonVeilRise` makes, for an app that must refuse a bad rise before it
+  changes anything.
+- **`ArSessionCallbacks.onRenderError`** (`ar/webxr-session`): called once per
+  session for the first render that throws. Such a throw no longer ends the AR
+  frame loop: tracking, captures and per-frame callbacks go on, and the render
+  is tried again with a growing pause of at most 15 s, during which the
+  camera keeps following the phone.
+- **`hasOwnProgramCheck`** (`visualization/program-compile-check`): whether a
+  material belongs to a `compileAndCheckPrograms` called with the new
+  `ownsFailure` option, so that a second watcher of the renderer leaves its
+  failed link to that caller.
+- **`AtmosphereHazeOptions.alongView`**
+  (`visualization/atmosphere/atmosphere-haze`): the haze takes the mean air
+  density along the line of sight instead of the density at the camera's
+  height, so land seen from high up keeps its haze.
+  `AtmosphereHaze.setAlongView` switches it, and throws on a haze made without
+  the option. Off by default.
 - **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.
   Off by default.
+- **`SkyAtmosphereOptions.environment`** (`visualization/atmosphere`): `false`
+  bakes no environment map and leaves `scene.environment` alone, for a sky in a
+  scene where no material would read it. On by default.
+- **`PerfRecorder.frame(atMs, chained, judged)`** (`utils/perf-recorder`): with
+  `judged` false the frame time is recorded, and counted in the timeline's new
+  `unjudgedIntervals`, as one the governor did not get. With the governor on
+  such a report says `replayable: false` and gives their number;
+  `summarizeFrames` takes `governorOn` as a second argument (default true).
+- **`utils/undo-all`** (deep import): `undoAll(undo, what)` runs a list of
+  clean-up steps last first, warns about one that throws and runs the rest.
 - **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
   `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
   feed as one unit. It carves and meshes at the same confidence floor,
@@ -19,18 +48,34 @@
   `createWorker` is optional and the mesh is then built on the main thread.
 - **`visualization/viewer-pose`** (deep import): `ViewerPose` and
   `hasUsablePosition`, which says whether a pose can place a window around
-  the camera.
+  the camera, and `latestUsablePose`, which keeps the last one that can.
+- **`subscribeReplayOccupancy` returns a function with `reset()`**
+  (`state/replay-occupancy-subscriber`): it drops the pending refresh and the
+  remembered pose. `createEnvironmentMesh` calls it on `clear()`.
+- **`utils/finite-triple`** (deep import): `isFiniteTriple(v)`, whether the
+  first three components of an array are finite numbers. A missing or a too
+  short array is not.
 - **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
   last write of the stored entries, which `osm-h3` needs to delete its oldest
   map cells. A file that the store did not name itself is left out.
+- **`CheckedDraftFileStore`** (`storage`): what `openDraftNamespace` and
+  `createDraftFileStore` now return, a `DraftFileStore` with two more calls.
+  `read(key)` gives the file, `'absent'` or `'failed'`, and `listKeys()`
+  gives `undefined` when the listing failed, so that a caller does not take
+  a storage error for a file that is not there. The other calls are
+  unchanged.
+- **`LockHold.unanswered`** (`storage/save-target`): set when no lock manager
+  answered `holdLock`, which `granted: false` alone did not tell from a name
+  held elsewhere.
 
 ### Changed
 
 - **A haze with `alongView` takes its colour from the light along the line of
   sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
   at the camera's height, whose thin blue air turned land seen from 10 km up
-  as blue as water. It samples two more textures. A haze without the option
-  is unchanged.
+  as blue as water. It samples two more textures, and the sky's own only
+  while `setAlongView(false)` switches it off. A haze without the option is
+  unchanged.
 - **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
   (`visualization/occluder-sink`): a hand-written handle (a test double) must
   add it.
@@ -44,6 +89,12 @@
 
 ### Fixed
 
+- **A broken camera position no longer opens the mesh window** at the start and
+  after a `clear`: a depth feed kept the pose of every sample, so one without a
+  finite position replaced a usable one that came while the refresh throttle was
+  closed, and the whole grid was meshed. After a `reset()` of
+  `createMeshSurface`, a refresh still waiting with a pose of the old frame is
+  dropped.
 - **A mesh with a radius keeps it while the camera has no usable position**
   (`createMeshSurface` with `occlude: true`, the recorder's occluder): a
   refresh without one, or with one that is not finite, meshed the whole grid,

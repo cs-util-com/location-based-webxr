@@ -9,9 +9,9 @@
  * heights" themselves: the demo's arrival plan, the globe worker's working
  * set, two source constructions and two height definitions (z13 from two
  * sources against z12 from one), and the globe's warm-up warmed heights its
- * city never read. One plan, one loader and one source factory here
- * means a consumer's warm-up and its build ask for the same data by
- * construction, and the next consumer gets the same behaviour for free.
+ * city never read. One plan, one loader and one source factory here means a
+ * consumer's warm-up and its build ask for the same data by construction, and
+ * the next consumer gets the same behaviour for free.
  *
  * WHAT THE LOADER DOES, and why each part:
  * - the tiles and the heights load SIDE BY SIDE (OsmDemo loads its terrain
@@ -73,10 +73,12 @@ import type {
   OsmDataSource,
   OsmTileResult,
 } from "../source/osm-data-source.js";
+import { elapsedMs } from "../source/osm-data-source.js";
 import { OverpassSource } from "../source/overpass-source.js";
 import { StaticTileSource } from "../source/static-tile-source.js";
 import type { Bbox } from "../spatial/clip.js";
 import { mergeTiles } from "../spatial/merge-tiles.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 import {
   PROGRESSIVE_RADII,
   SCORE_CHUNK_RES,
@@ -275,8 +277,9 @@ export function cityDataPlan(
  * library's endpoints (`OverpassSource`) behind the persistent store. ONE
  * construction for every consumer; `userAgent` is each app's own (the OSM
  * convention), `fetchImpl` the network seam. `staticTiles` puts a static
- * tile host (`StaticTileSource`) in front of the race; it is off unless given,
- * and a tile the host has not stored, or any error, goes to the race at once.
+ * tile host (`StaticTileSource`) in front of the race; it is off unless given.
+ * A tile the host has not stored goes to the race at once, one whose connection
+ * went dead after a second try.
  *
  * It also sets how long stored cells count as current and how much room they
  * may take (`stored-cells.ts`), so every app has the same policy. The age works
@@ -357,9 +360,9 @@ export interface CityLoad {
   /**
    * 0 to 1 over what the first delivery needs: the heights and the first
    * rings' tiles; 1 once those were tried, while the outer rings may still
-   * load. What a flight paces on (DEC-AW-1: on a cold arrival at Lucerne
-   * the public servers refused for 209 s and the outer ring held the
-   * landing). Equal to `progress` when the first rings are every ring.
+   * load. What a flight paces on (on a cold arrival at Lucerne the public
+   * servers refused for 209 s and the outer ring held the landing). Equal to
+   * `progress` when the first rings are every ring.
    */
   landingProgress(): number;
   counts(): CityLoadCounts;
@@ -420,10 +423,6 @@ function spacingAt(lat: number, zoom: number): number {
     (ENU_METRES_PER_DEG_LNG_EQUATOR * 360 * Math.cos((lat * Math.PI) / 180)) /
     (256 * 2 ** zoom);
   return Math.max(TERRAIN_SPACING_M, pixelM);
-}
-
-function now(): number {
-  return typeof performance === "undefined" ? Date.now() : performance.now();
 }
 
 const isAbort = (error: unknown): boolean =>
@@ -610,7 +609,7 @@ export function loadCityData(
   options: CityLoadOptions,
 ): CityLoad {
   const { urlTemplate, firstRings } = requireLoadable(plan, options);
-  const startedAt = now();
+  const startedAt = monotonicNow();
   const controller = new AbortController();
   const signal = controller.signal;
   let outcome: CityLoadReport["outcome"] | undefined;
@@ -685,7 +684,7 @@ export function loadCityData(
       counts: snapshot(),
       missingTiles: [...tiles.missing],
       missingHeights: Number.isFinite(missingHeights) ? missingHeights : 0,
-      elapsedMs: Math.max(0, now() - startedAt),
+      elapsedMs: elapsedMs(startedAt, monotonicNow()),
     };
   };
   let resolveFirstPass!: (report: CityLoadReport) => void;

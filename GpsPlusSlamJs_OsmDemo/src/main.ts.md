@@ -329,8 +329,19 @@ None. Entry point only, loaded by `index.html`.
     the whole city is built in it, which ends "Applying...".
   - **Failures:** `onBuildFailed` passes a failed city build's scheme to
     `schemeSwitch.failed(name)` (only that scheme's own failure reverts the
-    select), and the loading-error subscriber calls `schemeSwitch.failed()`
-    for every other failure, which ends the wait and keeps the choice.
+    select), and `onDataFailed` calls `failed()` on the three build switches
+    when a refresh got no data, which ends the wait and keeps the choice. A
+    notice of another flow (a refused location, the terrain, the grid) ends
+    none: the rebuild goes on, and the switch waits for it.
+  - **Error notices** go to the toast through `showError`, also those of the
+    forests and the light dialog, filtered by
+    [`error-notices.ts`](error-notices.ts.md): a view or a grid that fails at
+    every pass of a run is told once, and once the worker died its message is
+    the only one. A failed terrain upgrade says that the finer ground is
+    missing, because the ground on screen stays. Ground heights that did not
+    come after the last further try are told once
+    (`HEIGHTS_MISSING_NOTICE`), during an AR session in its own toast too, as
+    the page's is not visible there.
   - **AR always builds its own scheme**: the refresh cycle's
     `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
@@ -419,12 +430,16 @@ and the failure message it shows when a tile cannot be fetched.
 
 - `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
   `ring=off` every ring path below is skipped.
+- With the browser's data saver on a link without the `ring` key has no ring
+  either, init sends `skipNeighbours: true` so the worker fetches no neighbour
+  except one the scoring near the border needs, and the status line says that only this part of the map is
+  loaded.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
   the refresh's busy state, so a ring cell waits for the refresh in flight
   instead of aborting it, and a failed cell asks for nothing. It then wakes the
-  city loop. Only when no place is shown, or the cell the user stands in is
-  among the snapshot's missing tiles, does it start an ordinary refresh,
-  because then the map lacks that data too. `setRefreshBusy` is `busyThen`,
+  city loop. Only when no place is shown does it start an ordinary refresh.
+  A missing cell the place needs is the worker's to ask for again, after a wait; its
+  notice `ownCellArrived` starts a refresh unless one runs. `setRefreshBusy` is `busyThen`,
   which tells the followers after the busy marks, so a refresh one of them
   starts is the one left showing.
 - `showRing` (after each drawn reply, and at once for a failed cell) writes `data-ring`, `data-ring-cells` and
@@ -443,8 +458,10 @@ and the failure message it shows when a tile cannot be fetched.
   saver on, or without the key, it is not made.
 - **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
   `world-trial.ts`, beside the worker's start; when that file does not
-  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted, at
-  once with `world=on` or a `zoomrun`; the view's
+  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted; when the
+  link is sure to show it (`globeIsSure`) and opens beyond 1500 m
+  (`cityComesFirst`), `loadWorldCode` fetches the globe's code already beside
+  the worker's start; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
   zoom finer, and the view's haze is built able to take the mean air density
   along the line of sight (`hazeAlongView`, `building-view.ts`). Without it

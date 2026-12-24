@@ -99,8 +99,10 @@ export function scoreFeature(
  * `heat(cell, category) = Π over features touching the cell ( Π over that
  * feature's tags ( ruleValue[tag][category] ) )`.
  *
- * Order-independent by construction: multiplication is commutative, and the
- * short-circuit only skips work whose result is already determined.
+ * Another order of features or tags gives the same product except for its last
+ * bits, because every step rounds. The short-circuit only skips work whose
+ * result is already determined. Whoever needs equal bits hands both over in one
+ * order, as `AffordanceIndex.settledRatings` does.
  */
 export function scoreCells(
   index: H3FeatureIndex,
@@ -138,8 +140,8 @@ export function scoreCells(
  *
  * The C# reference makes the same mistake (`for element { for ruleName }`, per
  * tile) and is no better here. The difference is that this code runs inside an
- * AR frame budget, and the plan's own measurement already puts a dense chunk at
- * ~87 % of its 10 ms budget on a desktop.
+ * AR frame budget, and a measurement already puts a dense chunk at ~87 % of its
+ * 10 ms budget on a desktop.
  *
  * Pinned by "looks up each (feature, category) exactly once, however many cells
  * it spans" — a lookup COUNT, not a wall clock, because this repo has already

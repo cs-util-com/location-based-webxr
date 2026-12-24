@@ -8,9 +8,10 @@ Chooses where to load city data for a link.
 
 - `parseStartPosition(search: string): LatLng` takes the first usable position
   from the coordinate pair, named site, camera target and `DEFAULT_START`.
-  The camera target serves only when the query names a place (`lat`, `lng` or
-  `site` is present) that is not usable: the app writes camera keys into a
-  bare address, and a reload of that address keeps `DEFAULT_START`.
+  The camera target serves when the query names a place (`lat`, `lng` or
+  `site` is present) that is not usable, and with the globe (`world`) also when
+  it names none. Without the globe a bare address keeps `DEFAULT_START`: the
+  app writes camera keys into it, and a reload must not move the city.
   If exactly one of `lat` and `lng` has a finite numeric value, it warns once
   and names the other key. Two blanks produce no warning.
 - `DEFAULT_START`: Manhattan at the Central Park edge, taken from

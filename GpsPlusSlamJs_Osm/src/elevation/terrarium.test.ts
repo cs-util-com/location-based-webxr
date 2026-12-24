@@ -524,7 +524,7 @@ describe("TerrariumProvider", () => {
     // therefore REJECT the batch — reinstating the exact unreachable-fallback
     // failure the deadline was added to remove, while looking like a fix.
     // Asserting the error's NAME at the boundary is what stops a later
-    // "simplification" to `AbortController` from passing review.
+    // "simplification" to `AbortController` from passing unnoticed.
     const seen: (string | undefined)[] = [];
     const fetchImpl = vi.fn(
       (_url: string, init?: { signal?: AbortSignal }) =>
@@ -563,16 +563,15 @@ describe("TerrariumProvider", () => {
     //
     // An earlier version of this test started both callers in the same tick,
     // which cannot tell the two designs apart: with simultaneous starts a
-    // per-caller budget expires at the same moment as a shared one. Under
-    // review that was worth having only as "dedup still works when a deadline
-    // is set", which is not the property named. So the second caller joins
-    // halfway through, and the assertion is on WHEN it settles: shared means it
-    // degrades with the first caller, per-caller would give it a fresh budget
-    // and settle it a full timeout later.
-    // THE DURATIONS ARE DELIBERATELY LARGE, and that is the fix for a flake
-    // this test failed three times with (87, 95 and 103 ms against an 85 ms
-    // bound) — including once on a verifiably idle machine with no competing
-    // gate run.
+    // per-caller budget expires at the same moment as a shared one. That is
+    // worth having only as "dedup still works when a deadline is set", which is
+    // not the property named. So the second caller joins halfway through, and
+    // the assertion is on WHEN it settles: shared means it degrades with the
+    // first caller, per-caller would give it a fresh budget and settle it a
+    // full timeout later. THE DURATIONS ARE DELIBERATELY LARGE, and that is the
+    // fix for a flake this test failed three times with (87, 95 and 103 ms
+    // against an 85 ms bound) — including once on a verifiably idle machine
+    // with no competing gate run.
     //
     // The reason is not the machine: `AbortSignal.timeout` is a platform timer
     // that fires on the event loop, and vitest runs ~130 test files across

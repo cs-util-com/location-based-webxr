@@ -6,22 +6,15 @@
  *
  * The licences the bundle ships.
  *
- * Why these tests matter: the deployed app is a bundle of other people's
- * code, and their licences ask for their notices to travel with every
- * copy - MIT and BSD the copyright and permission notice, the Apache
- * License 2.0 its text (section 4(a)), the package's NOTICE file (4(d))
- * and a statement that a changed copy was changed (4(b)). A production
- * build keeps no licence comment (measured: none survive the minifier), so
- * the app ships each bundled package's own licence file, verbatim, under
- * `public/third-party-licenses/`, which the build copies into the site.
- *
- * The list is derived from the builds' module ids
- * (`test-support/bundled-packages.ts`), never kept by hand: a new
- * dependency, or a dependency's dependency, that reaches the bundle fails
- * here until its licence ships and the NOTICE names it.
- *
- * The project's own packages (`gps-plus-slam-*`) are not third-party and
- * carry their own licence and NOTICE.
+ * Why these tests matter: MIT, BSD and Apache-2.0 ask for their text to
+ * travel with every copy, and the build strips every licence comment. The
+ * shared plugin (`scripts/third-party-licences.mjs`, with tests of its own)
+ * serves the texts and fails the build for a package without one; these
+ * hold that THIS app's build runs it over its pages. They say nothing about
+ * its workers: Vite hands the page build a finished worker without its module
+ * names, and every package a worker bundles here is in a page's chunks too,
+ * so a worker the plugin missed would not show. The plugin's own tests cover
+ * a package only a worker bundles.
  *
  * The 3D view's code loads only when it is asked for.
  *
@@ -45,6 +38,9 @@
  * for nothing else), and its dynamic chunks stay within a size budget, so
  * a picture or a film that grows the start page shows up here first.
  *
+ * The splat renderer's code loads only for a splat (the reason is at its
+ * tests).
+ *
  * The globe package as a dependency.
  *
  * Why these tests matter: the 3D editor imports the globe's building blocks
@@ -59,7 +55,7 @@
  *   foreign to the app's scene: `instanceof` checks fail and two renderers'
  *   state diverges).
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 import { GROUND_HIT, groundReachM } from "gps-plus-slam-globe/editor";
@@ -67,203 +63,52 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   appChunks,
-  appModuleIds,
-  bundledPackages,
+  appLicences,
   globeEntryModuleIds,
   packageOf,
   staticClosure,
   type BuiltChunk,
 } from "./test-support/bundled-packages.js";
 
-const LICENCES = new URL("../public/third-party-licenses/", import.meta.url);
-
-/** A package's shipped file name stem: `@scope/name` as `scope-name`. */
-const slug = (p: string) => p.replace(/^@/, "").replace("/", "-");
-
-/** Where the app ships a package's licence file and its NOTICE file. */
-const shippedLicence = (p: string) =>
-  new URL(`${slug(p)}-LICENSE.txt`, LICENCES);
-const shippedNotice = (p: string) => new URL(`${slug(p)}-NOTICE.txt`, LICENCES);
-
-/** The project's own packages: not third-party. */
-const firstParty = (p: string) => p.startsWith("gps-plus-slam");
-
-/** A package's own licence file, by the names packages use (any case:
- *  `LICENSE`, `LICENSE.md`, `license`, `LICENCE.txt`, ...), or null. */
-function ownFile(dir: string, stem: RegExp): string | null {
-  const name = readdirSync(dir).find((f) => stem.test(f));
-  return name === undefined ? null : `${dir}/${name}`;
-}
-const LICENCE_FILE = /^licen[cs]e(\.(txt|md))?$/i;
-const NOTICE_FILE = /^notice(\.(txt|md))?$/i;
-
-/** The workspace's patched packages, name to patch file (`name@version: path`). */
-function patchedPackages(): Map<string, string> {
-  const yaml = readFileSync(
-    new URL("../../pnpm-workspace.yaml", import.meta.url),
-    "utf8",
-  );
-  const block = /^patchedDependencies:\n((?:[ \t]+.*\n?)*)/m.exec(yaml)?.[1];
-  const patched = new Map<string, string>();
-  for (const line of (block ?? "").split("\n")) {
-    const m = /^\s+["']?((?:@[^/@]+\/)?[^@"'\s]+)@[^:]+:\s*(\S+)/.exec(line);
-    if (m) patched.set(m[1]!, m[2]!);
-  }
-  return patched;
-}
-
-/** The NOTICE's entry for a package: from its "(npm: <name>," to the next
- *  list item, or "" when it has none. */
-function noticeEntry(notice: string, p: string): string {
-  const at = notice.indexOf(`(npm: ${p},`);
-  if (at < 0) return "";
-  const next = notice.indexOf("\n- ", at);
-  return notice.slice(at, next < 0 ? undefined : next);
-}
-
-const sameText = (a: string, b: string) =>
-  a.replaceAll("\r\n", "\n").trim() === b.replaceAll("\r\n", "\n").trim();
-
 describe("the third-party licences the app ships", () => {
-  /** Every third-party package either build bundles, with its directory. */
-  let bundled: Map<string, string>;
-  const notice = readFileSync(new URL("../NOTICE", import.meta.url), "utf8");
+  let licences: ReadonlyMap<string, string>;
+  let bundled: Set<string>;
 
   beforeAll(async () => {
-    const ids = [...(await appModuleIds()), ...(await globeEntryModuleIds())];
-    bundled = new Map(
-      [...bundledPackages(ids)].filter(([p]) => !firstParty(p)),
+    licences = await appLicences();
+    bundled = new Set(
+      (await appChunks())
+        .flatMap((c) => c.moduleIds)
+        .map(packageOf)
+        .filter((p) => p !== null)
+        // The project's own library carries its own terms.
+        .filter((p) => !p.startsWith("gps-plus-slam")),
     );
   }, 180_000);
 
-  it("finds the bundle's packages: the app's own and the globe's", () => {
-    // A build that silently bundled nothing would pass every check below.
-    for (const p of [
-      "three",
-      "leaflet",
-      "@zip.js/zip.js",
-      "3d-tiles-renderer",
-    ]) {
+  // Why: the plugin's own tests bundle made-up packages. This reads the
+  // real app's chunks and asks for a file per package, so a package the
+  // plugin misses is named here.
+  it("serves a licence for every package in the page's chunks", () => {
+    // A build that silently bundled nothing would pass the check below.
+    for (const p of ["three", "leaflet", "@zip.js/zip.js"]) {
       expect(bundled.has(p), p).toBe(true);
     }
-  });
-
-  it("every bundled package has a licence file of its own", () => {
-    // Its own failure, legibly: a package without one cannot be shipped
-    // by copying, and needs a decision (its licence text from elsewhere).
-    const without = [...bundled]
-      .filter(([, dir]) => ownFile(dir, LICENCE_FILE) === null)
-      .map(([p]) => p);
-    expect(without).toEqual([]);
-  });
-
-  it("ships every bundled package's licence file verbatim", () => {
-    const unshipped = [...bundled]
-      .filter(([p, dir]) => {
-        const own = ownFile(dir, LICENCE_FILE);
-        return (
-          own !== null &&
-          (!existsSync(shippedLicence(p)) ||
-            !sameText(
-              readFileSync(shippedLicence(p), "utf8"),
-              readFileSync(own, "utf8"),
-            ))
-        );
-      })
-      .map(([p]) => p);
-    expect(unshipped).toEqual([]);
-  });
-
-  it("ships a bundled package's NOTICE file verbatim (Apache 2.0, 4(d))", () => {
-    const unshipped = [...bundled]
-      .filter(([p, dir]) => {
-        const own = ownFile(dir, NOTICE_FILE);
-        return (
-          own !== null &&
-          (!existsSync(shippedNotice(p)) ||
-            !sameText(
-              readFileSync(shippedNotice(p), "utf8"),
-              readFileSync(own, "utf8"),
-            ))
-        );
-      })
-      .map(([p]) => p);
-    expect(unshipped).toEqual([]);
-  });
-
-  it("ships nothing for a package the app no longer bundles", () => {
-    const expected = new Set([
-      // The app's own NOTICE ships beside the licences (checked below).
-      "NOTICE.txt",
-      ...[...bundled].flatMap(([p, dir]) => [
-        `${slug(p)}-LICENSE.txt`,
-        ...(ownFile(dir, NOTICE_FILE) === null
-          ? []
-          : [`${slug(p)}-NOTICE.txt`]),
-      ]),
-    ]);
-    const stale = readdirSync(LICENCES).filter((f) => !expected.has(f));
-    expect(stale).toEqual([]);
-  });
-
-  it("names every bundled package in the NOTICE", () => {
-    // Named as the NOTICE names a package: "(npm: <name>,".
-    const missing = [...bundled.keys()].filter(
-      (p) => !notice.includes(`(npm: ${p},`),
-    );
-    expect(missing).toEqual([]);
-  });
-
-  it("says, per patched bundled package, that its copy is modified and by which patch (Apache 2.0, 4(b))", () => {
-    const patched = patchedPackages();
-    expect(patched.has("3d-tiles-renderer")).toBe(true);
-    const unsaid = [...bundled.keys()].filter((p) => {
-      const patch = patched.get(p);
-      if (patch === undefined) return false;
-      const entry = noticeEntry(notice, p);
-      return !/\bmodified\b/i.test(entry) || !entry.includes(patch);
-    });
-    expect(unsaid).toEqual([]);
-  });
-});
-
-describe("the build tools' own modules", () => {
-  // Why: a build's virtual modules (ids starting with "\0") belong to no
-  // npm package, so the licence checks above never see them. The known
-  // ones are a few lines of runtime the build tools emit into every build
-  // (`test-support/bundled-packages.ts` says why no licence ships for
-  // them); an unknown one may be a plugin's library inlined under a
-  // virtual id, and must fail until someone decides.
-  it("accepts the known ones", () => {
+    const slug = (p: string) => p.replace(/^@/, "").replace("/", "-");
     expect(
-      bundledPackages([
-        "\0vite/preload-helper.js",
-        "\0vite/modulepreload-polyfill.js",
-        "\0rolldown/runtime.js",
-      ]).size,
-    ).toBe(0);
+      [...bundled].filter((p) => !licences.has(`${slug(p)}-LICENSE.txt`)),
+    ).toEqual([]);
   });
 
-  it("fails on a virtual module it does not know", () => {
-    expect(() => bundledPackages(["\0some-plugin/inlined-lib.js"])).toThrow(
-      /some-plugin\/inlined-lib\.js/,
-    );
-  });
-});
-
-describe("the NOTICE the app ships", () => {
-  // Why: the NOTICE (with the 3d-tiles-renderer "MODIFIED" statement,
-  // Apache 2.0 4(b)) sits beside the source; only public/ reaches the
-  // site, so a copy ships there and must not drift from it.
-  it("ships the package's NOTICE verbatim", () => {
-    const shipped = new URL("NOTICE.txt", LICENCES);
-    expect(existsSync(shipped)).toBe(true);
-    expect(
-      sameText(
-        readFileSync(shipped, "utf8"),
-        readFileSync(new URL("../NOTICE", import.meta.url), "utf8"),
-      ),
-    ).toBe(true);
+  // Why: the app's NOTICE lies beside its source and reaches the site only
+  // through the build; it opens the file that lists the libraries.
+  it("serves the app's NOTICE with the list of libraries", () => {
+    const notice = licences.get("NOTICE.txt") ?? "";
+    const own = readFileSync(new URL("../NOTICE", import.meta.url), "utf8");
+    expect(notice.startsWith(own.trim())).toBe(true);
+    expect(notice).toContain("- three ");
+    // Apache 2.0, section 4(b): the workspace patches this one.
+    expect(notice).toContain("patches/3d-tiles-renderer@");
   });
 });
 
@@ -550,6 +395,45 @@ describe("the 3D view's code in the app's bundle", () => {
     expect(existsSync(new URL("../public/globe-assets", import.meta.url))).toBe(
       false,
     );
+  });
+});
+
+// --- the splat renderer in the bundle -------------------------------------------
+
+/** Spark, the splat renderer. */
+const SPARK = /\/node_modules\/@sparkjsdev\/spark\//;
+
+/** The pages that draw splats: each reaches Spark by `import()` alone. */
+const SPLAT_PAGES = ["splatViewCheck"];
+
+describe("the splat renderer in the app's bundle", () => {
+  let chunks: BuiltChunk[];
+
+  beforeAll(async () => {
+    chunks = await appChunks();
+  }, 180_000);
+
+  // Why: Spark is a script of 3 MB (1 MB gzipped) with WebAssembly in it.
+  // One static import on a page's module graph would put it into that
+  // page's first load, and one `import()` on a page without splats would
+  // let it be fetched there; every other test would still pass.
+  it("is loaded by no page before an import() runs", () => {
+    const pages = chunks.flatMap((c) => (c.entry === null ? [] : [c.entry]));
+    expect(pages).toEqual(expect.arrayContaining([...PAGES, ...SPLAT_PAGES]));
+    expect(
+      pages.filter((page) =>
+        [...staticClosure(chunks, page)].some((id) => SPARK.test(id)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is reached only by the pages that draw splats", () => {
+    const pages = chunks.flatMap((c) => (c.entry === null ? [] : [c.entry]));
+    expect(
+      pages.filter((page) =>
+        fullClosure(chunks, page).some((id) => SPARK.test(id)),
+      ),
+    ).toEqual(SPLAT_PAGES);
   });
 });
 

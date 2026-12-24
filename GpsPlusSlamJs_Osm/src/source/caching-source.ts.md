@@ -55,25 +55,51 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     while the network is dead, or while the tile host still answers with old
     data (it refreshes a tile only after someone asked for it). It is measured
     on `monotonicNow`, so a corrected wall clock neither ends nor extends it.
-  - **An answer with older map data than the stored tile is not kept.** Servers
-    lag behind each other, so a refresh could undo a change of the map. The two
-    `osmBaseTimestamp`s are compared; both are part of the stored tile.
-    - The kept tile is still too old, so it is asked for again after the pause,
-      or on the next visit: at most one background request per tile and hour.
-    - Without a readable time on both, the answer replaces the stored tile. So it
-      does with the same time: the server confirmed the data. A stored time still
-      ahead of the clock is not believed, as nothing could replace that tile.
-    - Only for a refresh. A call with its own `maxAgeMs` gets and stores what the
-      source answers; if it joins a refresh, it gets the answer, and the store
-      keeps the newer tile. What such a call stores calls off a refresh of the
-      tile that still waits, which was planned for the older copy.
-    - The comparison is with the copy this source read, not with the store at the
-      moment of the write. So a second tab over the same store can have stored
-      newer data in between, and the refresh replaces it; the next refresh
-      brings it back.
+  - A refresh that brings older map data changes nothing (next point). The kept
+    tile is still too old, so it is asked for again after the pause, or on the
+    next visit: at most one background request per tile and hour.
   - A failure changes nothing for anybody: the old tile stays, and only
     `stats.refreshFailures` tells.
   - It never calls `onCacheMiss`, and no caller's abort reaches it.
+- **Newer map data is never given up for older.** Servers lag behind each other,
+  so any download could undo a change of the map. One rule for every way past
+  the cache (a missing tile, a call with its own `maxAgeMs`, a refresh, a caller
+  that joins one of them): an answer whose `osmBaseTimestamp` is before the
+  stored tile's is not stored, and a caller that holds the newer tile gets that
+  one, because it is what the next read returns.
+  - The same time replaces the stored tile: the server confirmed the data, so
+    its age counts from now.
+  - So does an answer when one of the two times is missing or unreadable, and
+    when the stored time is still ahead of the clock: believed, it would keep
+    every later answer out.
+  - The caller's `timings` stay those of the download it waited for
+    (`servedBy: "network"` or `"joined"`), whichever copy it gets.
+  - The kept tile is as old as before, so a call with its own `maxAgeMs`
+    downloads again each time until a server has caught up.
+  - Any answer calls off a refresh of the tile that still waits: it was planned
+    for a copy that is replaced now, or would ask for the same older data again.
+  - **Two tabs over one store.** The stored tile is compared twice: the copy this
+    source read, when the answer arrives, and the store's own copy, read again
+    right before the write. So what another tab stored during the download stays.
+    The caller still gets its answer, which is newer than what it held; the next
+    read after the write returns the store's.
+    - This narrows the gap between two tabs and does not close it, because
+      `OsmBlobStore` has no transaction. The gap is the time from that second
+      read to the end of `put`: reading the stored text and writing the new
+      one, plus one decode in the rare cases of the next point. With nothing
+      stored it is the write alone.
+    - **The second read does not decode the stored tile**; it takes the time
+      from the end of the text (`stored-tile-text.ts`). That alone decides when
+      it says "not newer", because the text is overwritten then in any case.
+      Otherwise the text is decoded: when it would be kept, since a broken entry
+      that was kept would shut out every later answer, and when it does not end
+      in a time (a tile without one). See "What a decode costs".
+    - An answer without a readable time replaces whatever is stored, so the
+      second read is left out.
+    - Lost in it is one newer copy of public map data, nothing of the user's. The
+      older copy stays until a refresh replaces it: at the latest once it is
+      older than `maxAgeMs`, and in a source without that limit until a caller
+      brings its own.
 - **A visible download does not wait behind a refresh.** Four things see to it:
   - The refresh passes `speculative: true`. For the Overpass client that means
     one request per tile and not a race of two, so the second place and the
@@ -155,6 +181,37 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   source and calls this after its first picture need not say what it draws.
   What may be deleted at all is `stored-cells.ts`'s rule.
 
+## What a decode costs
+
+Why the second read avoids it. Median of 41 runs of `JSON.parse` on the stored
+text, Node 26 on a 2.1 GHz Xeon, and the same number for a phone that is 4 or 8
+times slower. The limit for work that blocks the thread is about 10 ms. The
+first row is the package's largest fixture, a small part of a real cell; the
+others repeat the elements of all fixtures with new ids.
+
+| Stored text      | Here   | 4x slower | 8x slower |
+| ---------------- | ------ | --------- | --------- |
+| 1.28 MB, fixture | 7 ms   | 27 ms     | 54 ms     |
+| 0.26 MB          | 1.4 ms | 6 ms      | 11 ms     |
+| 1.0 MB           | 5 ms   | 19 ms     | 39 ms     |
+| 3.8 MB           | 19 ms  | 76 ms     | 151 ms    |
+| 8.0 MB           | 63 ms  | 251 ms    | 501 ms    |
+| 18 MB            | 130 ms | 518 ms    | 1036 ms   |
+
+- `isTileResult` takes under 0.01 ms at every size: it looks at five members and
+  not at the features. The look at the end of the text takes about as little.
+- Both slowdowns lead to the same conclusion from about 0.5 MB on: worth
+  avoiding. Below that the factor decides (0.26 MB is under the limit at 4 and
+  over it at 8). A device as fast as this machine would pass the limit only
+  above about 2 MB. Dense city cells are near 20 MB.
+- The factors are assumed, not measured on a phone.
+- A sibling key with the time was the other way. It can disagree with its tile
+  when a write is cut off between the two, tiles stored earlier have none, and
+  the clean-up and `evictTile` would have to delete it too. The end of the text
+  is written with the tile, so it cannot disagree.
+- What stays is reading the text from the store, and the one decode that every
+  read of a stored tile makes.
+
 ## Tests
 
 `caching-source.test.ts` — the cache key (including the 25-request walking-user
@@ -162,8 +219,15 @@ regression and both schema-version guards), cache-first behaviour, staleness
 policy per call (the old tile served when the refetch is refused or fails, with
 the empty-cache and abort cases), the refresh of an old tile (no wait with a dead
 network, the hold, new data for the next read, older map data not kept, one try an hour, clock jumps, silence on
-failure, one at a time, giving way to a visible download), the later write (held,
-slow, failing, evicted, and a second request in each gap), the clean-up, five
+failure, one at a time, giving way to a visible download), the newer map data on
+every other way past the cache (each case of the rule, the timings, a shared
+download, a refresh that still waits), the later write (held,
+slow, failing, evicted, and a second request in each gap), the clean-up, two tabs
+over one store (the clean-up, and a download that ends after the other tab
+stored), the look at the stored copy before a write (how often a tile is
+decoded, no read for an answer without a time, a tag with the time's name, a
+cut-off text, the time in another place),
+five
 corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and
 `onCacheMiss` (hit silent, miss before the inner call, the speculative flag, a
 foreground joiner, a stale refetch, a caller aborted during the probe, a

@@ -4,12 +4,11 @@ import { POI_MODELS, poiModelFor } from "./poi-models.js";
 import { POI_KEYS, poiKind } from "./poi.js";
 
 /**
- * WHY THESE TESTS MATTER (W16–W19). Fifty models is fifty chances to ship a
- * shape that renders happily and is wrong — inside out, half-buried, a hundred
- * metres tall, or silently empty. None of those throw, and none of them are
- * visible at the six fixture sites unless that particular tag happens to be
- * mapped there, which for most of the fifty it is not (DEC-R4-14 accepted that
- * risk explicitly by declining a contact sheet).
+ * WHY THESE TESTS MATTER. Fifty models is fifty chances to ship a shape that
+ * renders happily and is wrong — inside out, half-buried, a hundred metres
+ * tall, or silently empty. None of those throw, and none of them are visible
+ * at the six fixture sites unless that particular tag happens to be mapped
+ * there, which for most of the fifty it is not.
  *
  * So the contract is enforced by ITERATION over the registry rather than by
  * fifty hand-written tests: a model added without satisfying it fails on
@@ -219,19 +218,19 @@ describe("the POI model registry", () => {
     // enough for a church with a spire and tight enough that nobody quietly
     // subdivides a cylinder to 64 sides.
     //
-    // TWO CEILINGS, BECAUSE THERE ARE TWO FAMILIES (DEC-S3) AND THEY HAVE
-    // DIFFERENT COST PROFILES — not because the symbols would not fit under one.
-    // The budget that matters is triangles times INSTANCES, and the two differ
-    // there by a lot: family L is street furniture, which is what a city has
-    // hundreds of (benches, bins, post boxes), while family S is places, of
-    // which a view holds a handful (one pharmacy, two cafés). A denser symbol on
-    // a rare kind costs less than a denser bench on a common one.
+    // TWO CEILINGS, BECAUSE THERE ARE TWO FAMILIES AND THEY HAVE DIFFERENT COST
+    // PROFILES — not because the symbols would not fit under one. The budget
+    // that matters is triangles times INSTANCES, and the two differ there by a
+    // lot: family L is street furniture, which is what a city has hundreds of
+    // (benches, bins, post boxes), while family S is places, of which a view
+    // holds a handful (one pharmacy, two cafés). A denser symbol on a rare kind
+    // costs less than a denser bench on a common one.
     //
     // Every family-S marker also pays a FIXED 120 triangles for the shared
-    // column, which is 27 copies of one shape. DEC-S16 records the fix —
-    // instancing one column for the whole city — and why it is not done yet: it
-    // breaks the one-mesh-per-marker assumption in bucketing, `poiMarkerPosition`
-    // and the pick table.
+    // column, which is 27 copies of one shape. The fix would be instancing one
+    // column for the whole city, which is not done because it breaks the
+    // one-mesh-per-marker assumption in bucketing, `poiMarkerPosition` and the
+    // pick table.
     const familyL = entries.filter((entry) => entry.symbol === undefined);
     const familyS = entries.filter((entry) => entry.symbol !== undefined);
     for (const entry of familyL) {
@@ -241,10 +240,10 @@ describe("the POI model registry", () => {
       expect(entry.mesh.triangleCount).toBeLessThan(1000);
     }
     // THE OUTLIER IS NAMED rather than absorbed by a loose bound, so it stays
-    // visible: `leisure=garden` is ~910 because DEC-S10 COMBINED two symbols
-    // into one at the owner's request — a flower bed with tools planted in it.
-    // It is the only marker anywhere near the ceiling, and the first place to
-    // look if the marker layer ever needs triangles back.
+    // visible: `leisure=garden` is ~910 because it COMBINES two symbols into
+    // one — a flower bed with tools planted in it. It is the only marker
+    // anywhere near the ceiling, and the first place to look if the marker
+    // layer ever needs triangles back.
     const heaviest = familyS
       .slice()
       .sort((a, b) => b.mesh.triangleCount - a.mesh.triangleCount)[0];
@@ -311,13 +310,13 @@ describe("the rebuilt models", () => {
 
   it("builds `amenity=bench` at the source's real dimensions", () => {
     // THE BENCH HAS CHANGED SOURCE TWICE, and the figures move with it. It came
-    // from `poi-markers-gallery (2)`'s `k_bench` at 1.36 m long; batch C
-    // replaced it with gallery C's reference re-drawing, which the owner
-    // preferred (DEC-S14) and which is a 1.60 m bench with a taller back.
+    // from `poi-markers-gallery (2)`'s `k_bench` at 1.36 m long; it was
+    // replaced by gallery C's reference re-drawing, which is a 1.60 m bench
+    // with a taller back.
     //
-    // IT STAYS FAMILY L, at real-world scale with no column and no envelope.
-    // That is DEC-S3 holding its own line: a bench is the thing itself, and only
-    // the kinds that are PLACES became symbols.
+    // IT STAYS FAMILY L, at real-world scale with no column and no envelope. A
+    // bench is the thing itself, and only the kinds that are PLACES became
+    // symbols.
     //
     // `lo[Y]` is the assertion worth keeping across both sources. C's legs are
     // 0.45 m boxes centred at 0.22, so they reach 5 mm BELOW zero — invisible in
@@ -338,10 +337,10 @@ describe("the rebuilt models", () => {
   });
 
   it("paints the bench's metal frame apart from its timber", () => {
-    // THE WHOLE REASON DEC-R6-15 CHOSE THIS PROTOTYPE. A bench is a wooden seat
-    // in a metal frame, and until the rebuild our vocabulary could only say one colour
-    // per model — so the frame and the slats were the same timber and the
-    // detail the owner liked was not expressible at all.
+    // THE WHOLE REASON FOR THIS PROTOTYPE. A bench is a wooden seat in a metal
+    // frame, and until the rebuild our vocabulary could only say one colour per
+    // model — so the frame and the slats were the same timber and the detail
+    // was not expressible at all.
     expect(poiModelFor("amenity=bench")?.mesh.colours).toBeDefined();
     expect(distinctColours("amenity=bench").size).toBeGreaterThanOrEqual(2);
   });
@@ -401,8 +400,7 @@ describe("the rebuilt models", () => {
     // panel-top AND the 2.3x deeper roof above — so the difference came from the
     // depth mismatch between two parts, not from any rotation. **Deleting the
     // rotation left it passing by a LARGER margin.** A test that names a
-    // regression it cannot catch is worse than no test; found by review on
-    // PR #250.
+    // regression it cannot catch is worse than no test.
     //
     // WHAT IS ASSERTED NOW: that some face is genuinely turned. An axis-aligned
     // box only ever emits normals along ±x, ±y, ±z, so no face of one can have

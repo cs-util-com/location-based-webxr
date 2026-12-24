@@ -1,13 +1,12 @@
 /**
  * Caching-decorator tests.
  *
- * Why these tests matter:
- * The plan singles out one caching decision as the one that determines whether
- * the cache ever works at all: **key by the fixed H3 grid cell, never by the
- * query bbox.** A walking user generates a slightly different bbox every
- * second, so a bbox-keyed cache hits zero percent of the time while looking
- * entirely healthy — unbounded network cost with no error to notice. The first
- * describe block below is that guarantee.
+ * Why these tests matter: One caching decision determines whether the cache
+ * ever works at all: **key by the fixed H3 grid cell, never by the query
+ * bbox.** A walking user generates a slightly different bbox every second, so
+ * a bbox-keyed cache hits zero percent of the time while looking entirely
+ * healthy — unbounded network cost with no error to notice. The first describe
+ * block below is that guarantee.
  *
  * The rest cover the failure modes that turn a cache from a saving into a
  * liability: a corrupt entry that poisons a tile forever, a schema change that
@@ -20,9 +19,11 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { latLngToCell } from "h3-js";
 import { CachingSource, REFRESH_RETRY_MS } from "./caching-source.js";
+import type { CachingSourceOptions } from "./caching-source.js";
 import { WRITE_HOLD_MAX_MS, WriteHold } from "./deferred-writes.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { MemoryBlobStore } from "./memory-blob-store.js";
+import type { OsmBlobStore } from "./osm-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import type {
   FetchTileOptions,
@@ -1036,6 +1037,186 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
   });
 });
 
+// Why these tests matter: servers lag behind each other. Whoever asks for a
+// tile again, a call with its own limit or the refresh in the background, may
+// meet a server with older map data than the store holds. A building that was
+// on the map would be gone again, for this caller and for every later read.
+// The background refresh alone is tested in the block above.
+describe("a call with its own age limit never goes back to older map data", () => {
+  const LIMIT = { maxAgeMs: 1000 };
+  const NOW = Date.parse("2026-12-01T00:00:00Z");
+  const OLDER = "2026-10-01T00:00:00Z";
+  const NEWER = "2026-10-01T00:00:01Z";
+
+  /** A tile as `sourceId` would answer it; `osmBase` is its map data time. */
+  const tileOf = (
+    sourceId: string,
+    fetchedAt: number,
+    osmBase: string | undefined,
+  ): OsmTileResult => ({
+    tile: TILE,
+    features: [],
+    fetchedAt,
+    sourceId,
+    schemaVersion: OVERPASS_SCHEMA_VERSION,
+    skipped: [],
+    ...(osmBase === undefined ? {} : { osmBaseTimestamp: osmBase }),
+  });
+
+  /**
+   * A source over a store that holds `stored`, and a server that gives
+   * `answer`, when the test says so if `held`.
+   */
+  async function setup(
+    stored: OsmTileResult | undefined,
+    answer: string | undefined,
+    options: CachingSourceOptions = {},
+  ) {
+    const store = new MemoryBlobStore();
+    const inner = new CountingSource(NOW);
+    const gate: { wait: Promise<void> } = { wait: Promise.resolve() };
+    const fetchTile = vi
+      .spyOn(inner, "fetchTile")
+      .mockImplementation(async () => {
+        await gate.wait;
+        return {
+          ...tileOf("server", NOW, answer),
+          timings: {
+            servedBy: "network",
+            slotWaitMs: 0,
+            transportMs: 7,
+            decodeMs: 0,
+            parseMs: 0,
+            attempts: 1,
+          },
+        };
+      });
+    const cache = new CachingSource(inner, store, {
+      now: () => NOW,
+      ...options,
+    });
+    if (stored !== undefined)
+      await store.put(cache.cacheKey(TILE), JSON.stringify(stored));
+    /** Which copy the store holds once everything has been written. */
+    const kept = async () => {
+      await cache.writesSettled();
+      const raw = await store.get(cache.cacheKey(TILE));
+      return raw === undefined
+        ? undefined
+        : (JSON.parse(raw) as OsmTileResult).sourceId;
+    };
+    return { cache, fetchTile, gate, kept };
+  }
+
+  it.each([
+    ["nothing stored", undefined, OLDER, 1, "server"],
+    [
+      "a stored copy that is young enough",
+      tileOf("stored", NOW, OLDER),
+      NEWER,
+      0,
+      "stored",
+    ],
+    ["newer data", tileOf("stored", 0, OLDER), NEWER, 1, "server"],
+    // The server confirms the data, so its age counts from now again.
+    ["the same data", tileOf("stored", 0, OLDER), OLDER, 1, "server"],
+    ["older data", tileOf("stored", 0, NEWER), OLDER, 1, "stored"],
+    // Without both times nothing can be compared.
+    [
+      "an answer without a time",
+      tileOf("stored", 0, NEWER),
+      undefined,
+      1,
+      "server",
+    ],
+    [
+      "a stored copy without a time",
+      tileOf("stored", 0, undefined),
+      OLDER,
+      1,
+      "server",
+    ],
+    // Believed, it would keep every later answer out for good.
+    [
+      "a stored time that is still ahead",
+      tileOf("stored", 0, "2099-01-01T00:00:00Z"),
+      OLDER,
+      1,
+      "server",
+    ],
+  ])(
+    "serves and keeps the right copy for %s",
+    async (_what, stored, answer, requests, wanted) => {
+      const { cache, fetchTile, kept } = await setup(stored, answer);
+      const served = await cache.ensureTile(TILE, LIMIT);
+      expect(fetchTile).toHaveBeenCalledTimes(requests);
+      expect(served.sourceId).toBe(wanted);
+      // The caller, the next read and the store agree.
+      expect((await cache.fetchTile(TILE)).sourceId).toBe(wanted);
+      expect(await kept()).toBe(wanted);
+    },
+  );
+
+  it("still says what the caller's wait was spent on", async () => {
+    // The caller waited for a download, whichever copy it gets. Reported as a
+    // cache hit, that wait would belong to nothing.
+    const { cache } = await setup(tileOf("stored", 0, NEWER), OLDER);
+    const { timings } = await cache.ensureTile(TILE, LIMIT);
+    expect(timings?.servedBy).toBe("network");
+    expect(timings?.transportMs).toBe(7);
+    expect(timings?.probeMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("serves the newer copy to every caller of a shared download, a refresh too", async () => {
+    const { cache, fetchTile, gate, kept } = await setup(
+      tileOf("stored", 0, NEWER),
+      OLDER,
+      LIMIT,
+    );
+    let answer = (): void => undefined;
+    gate.wait = new Promise((resolve) => (answer = resolve));
+    await cache.fetchTile(TILE);
+    await vi.waitFor(() => {
+      expect(cache.stats.refreshes).toBe(1);
+    });
+    const callers = [
+      cache.ensureTile(TILE, LIMIT),
+      cache.ensureTile(TILE, LIMIT),
+    ];
+    await settle();
+    answer();
+    const served = await Promise.all(callers);
+    expect(served.map(({ sourceId }) => sourceId)).toEqual([
+      "stored",
+      "stored",
+    ]);
+    expect(served.map(({ timings }) => timings?.servedBy)).toEqual([
+      "joined",
+      "joined",
+    ]);
+    expect(fetchTile).toHaveBeenCalledTimes(1);
+    expect(await kept()).toBe("stored");
+  });
+
+  it("spends the hour's try of a refresh that still waits", async () => {
+    // The server has just said what it has. Asked again right away, it would
+    // say the same, at the price of a second download.
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const { cache, fetchTile } = await setup(
+      tileOf("stored", 0, NEWER),
+      OLDER,
+      { ...LIMIT, writeTurn: writes.turn },
+    );
+    await cache.fetchTile(TILE);
+    await cache.ensureTile(TILE, LIMIT);
+    release();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(cache.stats.refreshes).toBe(0);
+    expect(fetchTile).toHaveBeenCalledTimes(1);
+  });
+});
+
 // Why these tests matter: the store also holds what other parts of the app
 // put there. What may be deleted is decided in `stored-cells.ts` and tested
 // there; here, that the source adds its own knowledge to it.
@@ -1213,6 +1394,90 @@ describe("two tabs over one store", () => {
     expect(network.calls).toBe(3);
   });
 
+  // Why these tests matter: a tab knows only the copy it read, and a download
+  // takes a while. What another tab stored meanwhile is newer than both, and
+  // written over it would be gone for every tab, until the next refresh.
+  describe("a tab that ends its download after the other one stored", () => {
+    const MONTHS = ["2026-08", "2026-09", "2026-10"].map(
+      (month) => `${month}-01T00:00:00Z`,
+    );
+    const LIMIT = { maxAgeMs: 1000 };
+
+    /** A tab whose server answers with map data of the time `osmBase`. */
+    function tab(store: OsmBlobStore, osmBase: string | undefined) {
+      const network = new CountingSource(0);
+      const respond = network.fetchTile.bind(network);
+      let answer = (): void => undefined;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      vi.spyOn(network, "fetchTile").mockImplementation(async (tile) => {
+        const result = await respond(tile);
+        await answered;
+        return {
+          ...result,
+          ...(osmBase === undefined ? {} : { osmBaseTimestamp: osmBase }),
+        };
+      });
+      const cache = new CachingSource(network, store, {
+        now: () => Date.parse("2026-12-01T00:00:00Z"),
+      });
+      return { cache, answer, network };
+    }
+
+    /** The other tab stores its copy, downloaded and written in one go. */
+    async function store(shared: OsmBlobStore, osmBase: string | undefined) {
+      const other = tab(shared, osmBase);
+      other.answer();
+      await other.cache.ensureTile(TILE, LIMIT);
+      await other.cache.writesSettled();
+    }
+
+    const storedTime = async (shared: OsmBlobStore, key: string) =>
+      (JSON.parse((await shared.get(key)) ?? "{}") as Partial<OsmTileResult>)
+        .osmBaseTimestamp;
+
+    it.each([
+      ["had read an old copy", MONTHS[0]],
+      ["had found nothing", undefined],
+    ])("keeps the newer copy when it %s", async (_what, first) => {
+      const shared = new MemoryBlobStore();
+      if (first !== undefined) await store(shared, first);
+      const { cache, answer, network } = tab(shared, MONTHS[1]);
+      const asked = cache.ensureTile(TILE, LIMIT);
+      await vi.waitFor(() => {
+        expect(network.calls).toBe(1);
+      });
+      await store(shared, MONTHS[2]);
+      answer();
+      // Newer than what this tab held, and nobody waits for a second look.
+      expect((await asked).osmBaseTimestamp).toBe(MONTHS[1]);
+      await cache.writesSettled();
+      expect(await storedTime(shared, cache.cacheKey(TILE))).toBe(MONTHS[2]);
+      expect(cache.stats.stores).toBe(0);
+      expect(cache.stats.storeFailures).toBe(0);
+      // Its own next read has the newer copy too.
+      expect((await cache.fetchTile(TILE)).osmBaseTimestamp).toBe(MONTHS[2]);
+      expect(network.calls).toBe(1);
+    });
+
+    it.each([
+      ["older data", MONTHS[0]],
+      ["data without a time", undefined],
+    ])("replaces what the other tab stored for %s", async (_what, theirs) => {
+      const shared = new MemoryBlobStore();
+      const { cache, answer, network } = tab(shared, MONTHS[1]);
+      const asked = cache.ensureTile(TILE, LIMIT);
+      await vi.waitFor(() => {
+        expect(network.calls).toBe(1);
+      });
+      await store(shared, theirs);
+      answer();
+      await asked;
+      await cache.writesSettled();
+      expect(await storedTime(shared, cache.cacheKey(TILE))).toBe(MONTHS[1]);
+      expect(cache.stats.stores).toBe(1);
+    });
+  });
+
   it("without a network the deleted tile is missing until there is one again", async () => {
     // The one case that is more than a download: a read that the store would
     // have answered fails. The error stays visible, and the next read retries.
@@ -1229,6 +1494,146 @@ describe("two tabs over one store", () => {
     );
     await expect(showing.fetchTile(TILE)).rejects.toThrow("Failed to fetch");
     expect((await showing.fetchTile(TILE)).features).toHaveLength(1);
+  });
+});
+
+// Why these tests matter: right before a write the store is read once more, to
+// see whether it holds newer map data. Decoding a dense cell for that one time
+// blocks the thread for longer than several frames, on every refresh. The short
+// way must not change which copy stays.
+describe("the look at the stored copy before a write", () => {
+  const NOW = Date.parse("2026-12-01T00:00:00Z");
+  const OLDER = "2026-08-01T00:00:00Z";
+  const ANSWER = "2026-09-01T00:00:00Z";
+  const NEWER = "2026-10-01T00:00:00Z";
+  const KEY = `osm/v${OVERPASS_SCHEMA_VERSION}/${TILE}`;
+
+  /** A stored tile, letter by letter as every earlier version wrote it. */
+  const storedText = (osmBase: string | undefined, tags = "{}") =>
+    `{"tile":"${TILE}","features":[{"type":"node","id":7,` +
+    `"position":{"lat":1,"lng":2},"tags":${tags}}],"fetchedAt":0,` +
+    `"sourceId":"stored","schemaVersion":${OVERPASS_SCHEMA_VERSION},` +
+    `"skipped":[]` +
+    (osmBase === undefined ? "}" : `,"osmBaseTimestamp":"${osmBase}"}`);
+
+  /** A source whose server answers with map data of the time {@link ANSWER}. */
+  function setup(options: CachingSourceOptions = {}) {
+    const store = new MemoryBlobStore();
+    const inner = new CountingSource(NOW);
+    const respond = inner.fetchTile.bind(inner);
+    let duringDownload = (): Promise<void> => Promise.resolve();
+    vi.spyOn(inner, "fetchTile").mockImplementation(async (tile) => {
+      await duringDownload();
+      // The time first: where a source puts it must not matter.
+      return { osmBaseTimestamp: ANSWER, ...(await respond(tile)) };
+    });
+    const cache = new CachingSource(inner, store, {
+      now: () => NOW,
+      ...options,
+    });
+    return {
+      store,
+      cache,
+      /** Another tab stores `text` while this one downloads. */
+      storeMeanwhile: (text: string) => {
+        duringDownload = () => store.put(KEY, text);
+      },
+    };
+  }
+
+  /** Counts how often a whole stored tile is decoded. */
+  function countDecodes(): () => number {
+    const parse = vi.spyOn(JSON, "parse");
+    onTestFinished(() => {
+      parse.mockRestore();
+    });
+    return () => parse.mock.calls.length;
+  }
+
+  it("does not decode the stored tile a second time for a caller's refetch", async () => {
+    const { store, cache } = setup();
+    await store.put(KEY, storedText(OLDER));
+    const decodes = countDecodes();
+    await cache.ensureTile(TILE, { maxAgeMs: 1000 });
+    await cache.writesSettled();
+    expect(cache.stats.stores).toBe(1);
+    // The one that every read makes.
+    expect(decodes()).toBe(1);
+  });
+
+  it("does not decode it for a background refresh, nor what that one wrote", async () => {
+    const { store, cache } = setup({ maxAgeMs: 1000 });
+    await store.put(KEY, storedText(OLDER));
+    const decodes = countDecodes();
+    await cache.fetchTile(TILE);
+    await vi.waitFor(() => {
+      expect(cache.stats.stores).toBe(1);
+    });
+    expect(decodes()).toBe(1);
+    // Now the stored text is this version's own.
+    await cache.ensureTile(TILE, { maxAgeMs: -1 });
+    await cache.writesSettled();
+    expect(cache.stats.stores).toBe(2);
+    expect(decodes()).toBe(2);
+  });
+
+  // Without a readable time in the answer no stored copy can count as newer, so
+  // many MB would be read, and perhaps decoded, for a result that is known.
+  it.each([
+    ["no time", {}],
+    ["an unreadable time", { osmBaseTimestamp: "soon" }],
+  ])("does not read the store for an answer with %s", async (_what, time) => {
+    const store = new MemoryBlobStore();
+    await store.put(KEY, storedText(NEWER));
+    const inner = new CountingSource(NOW);
+    const respond = inner.fetchTile.bind(inner);
+    vi.spyOn(inner, "fetchTile").mockImplementation(async (tile) => ({
+      ...(await respond(tile)),
+      ...time,
+    }));
+    const cache = new CachingSource(inner, store, { now: () => NOW });
+    const reads = vi.spyOn(store, "get");
+    await cache.ensureTile(TILE, { maxAgeMs: 1000 });
+    await cache.writesSettled();
+    expect(cache.stats.stores).toBe(1);
+    // The one that looks for the tile.
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
+  // A map object may carry any tag, this word too, and then the text holds the
+  // same letters twice. Only the tile's own time counts.
+  const TAGGED = (time: string) => `{"name":"x","osmBaseTimestamp":"${time}"}`;
+  it.each([
+    ["an older tile", storedText(OLDER, TAGGED(NEWER)), "counting"],
+    ["a tile without a time", storedText(undefined, TAGGED(NEWER)), "counting"],
+    ["a newer tile", storedText(NEWER, TAGGED(OLDER)), "stored"],
+    // Cut off right behind the tag, the text ends as a whole tile does. A
+    // broken copy that was believed would keep every later answer out.
+    [
+      "a cut-off tile",
+      storedText(NEWER, TAGGED(NEWER)).split("}],")[0] ?? "",
+      "counting",
+    ],
+    // The end of the text alone does not make it a tile.
+    [
+      "something that is no tile",
+      `{"hello":1,"osmBaseTimestamp":"${NEWER}"}`,
+      "counting",
+    ],
+    // Nothing promises that the time is written last.
+    [
+      "a newer tile with its time in front",
+      storedText(undefined).replace("{", `{"osmBaseTimestamp":"${NEWER}",`),
+      "stored",
+    ],
+  ])("keeps the right copy over %s", async (_what, text, wanted) => {
+    const { store, cache, storeMeanwhile } = setup();
+    storeMeanwhile(text);
+    await cache.ensureTile(TILE);
+    await cache.writesSettled();
+    const kept = JSON.parse((await store.get(KEY)) ?? "") as OsmTileResult;
+    expect(kept.sourceId).toBe(wanted);
+    expect(cache.stats.storeFailures).toBe(0);
   });
 });
 
@@ -1367,11 +1772,11 @@ describe("decorator transparency", () => {
   });
 
   it("does not let one caller's abort cancel another's tile", async () => {
-    // The scenario from the review: a prefetch and the movement trigger ask for
-    // the same tile, the user cancels the prefetch, and the movement trigger's
-    // whole working-set load fails with an AbortError for a signal it never
-    // owned — with no `deferred`/`failed` entry to explain it, because
-    // `loadTiles` rethrows aborts.
+    // The scenario: a prefetch and the movement trigger ask for the same tile,
+    // the user cancels the prefetch, and the movement trigger's whole
+    // working-set load fails with an AbortError for a signal it never owned —
+    // with no `deferred`/`failed` entry to explain it, because `loadTiles`
+    // rethrows aborts.
     const inner = new CountingSource();
     let resolveFetch!: (result: OsmTileResult) => void;
     vi.spyOn(inner, "fetchTile").mockImplementation(

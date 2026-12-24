@@ -11,9 +11,8 @@ none and only the index's data is drawn.
 
 - `createRingCells(): RingCells`
   - `follow(position, indexed)`: re-centres on the fetch cell `position` lies
-    in and returns the prefetch list: the centre first while `indexed` says
-    the index lacks it (as the plain prefetch list has it; the centre is
-    never a ring cell), then the cells still to fetch, nearest `position`
+    in and returns the ring cells still to fetch (never the centre, which the
+    user's own update fetches), nearest `position`
     first (ties by cell id, longitude differences wrapped so the
     antimeridian is near): wanted, neither held nor seen failing, and after
     them the failed cells due for another try. Wanted is the six
@@ -57,6 +56,11 @@ none and only the index's data is drawn.
   loaded ones and the held ring cells; without a ring it is `loadedTiles`. The
   city's builder chooses its cells from them (`city-builder.ts`), and the
   forest window is their box cut to the drawn ground.
+- `prefetchList(position, ring, index, skipNeighbours)`: what the prefetch is
+  given after the visible work: `ring.follow`'s answer, or without a ring the
+  index's `neighbourTilesFor`. Nothing with `skipNeighbours` (the data saver).
+  Never the user's own cell: the update has just asked for it, and a refused
+  one is asked for again after a wait ([`own-cell-retry.ts`](own-cell-retry.ts.md)).
 - `leaveBehind(position, prefetch, ring, index)`: what the worker does
   before the user's own fetch: moves the ring to `position`, then
   `prefetch.retain`s the new neighbours. Without the ring it is the `retain`
@@ -97,7 +101,7 @@ none and only the index's data is drawn.
 
 ```ts
 const ring = createRingCells();
-prefetch.replace(ring.follow(position, (tile) => pipeline.hasTile(tile)));
+prefetch.replace(prefetchList(position, ring, pipeline, false));
 // later, per prefetched tile:
 const fetchTile = ringPrefetchFetch(speculative, ring, {
   changed: () => postToMain({ notice: "ringChanged", ring: ring.status() }),
@@ -116,10 +120,10 @@ const data = cells.map(
   cells left out, asking only for cells neither held nor failed, settling when
   all are answered); a move (follows the new centre and releases the cells
   that left, drops a late tile, forgets the old centre's failures); the
-  prefetch list (the centre first while the index lacks it, the order across
-  the antimeridian); an aborted cell wanted again before it settles (its data
+  order across the antimeridian; an aborted cell wanted again before it settles (its data
   is taken, its rejection is reported as dropped, not as a change); a cell in flight when a move leaves it
-  behind (no notice, not taken in); the features version and the generations
+  behind (no notice, not taken in); the prefetch given nothing when the
+  neighbours are skipped, and never the own cell; the features version and the generations
   moving as cells come and go; the
   features (ring added to the index, the index winning a shared feature;
   without a ring the index alone, versioned by its tile count); the tiles the

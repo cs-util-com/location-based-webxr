@@ -7,7 +7,7 @@
  *   node scripts/benchmark-endpoints.mjs
  *   node scripts/benchmark-endpoints.mjs --lat 50.9413 --lng 6.9583
  *   node scripts/benchmark-endpoints.mjs --res 8 --host lz4   # one host, one res
- *   node scripts/benchmark-endpoints.mjs --matrix              # W1's full sweep
+ *   node scripts/benchmark-endpoints.mjs --matrix              # the full sweep
  *
  * WHY THIS IS A SCRIPT AND NOT A TEST, same rule as `capture-fixtures.mjs`: a
  * test that touches the network is a test that fails when a public server is
@@ -23,14 +23,13 @@
  * still worth having — reachable or not, answers this query form or 504s on it,
  * same order of magnitude or an order out.
  *
- * `--matrix` DELIBERATELY BREAKS THE "ONE PASS" HALF OF THAT RULE, and only with
- * the owner's explicit authorisation (DEC-R5-10, taken twice against a stated
- * cost). What it does NOT relax is the RATE: the volume is spread across a
- * per-OPERATOR cooldown, backoff on refusal, a give-up after two refusals and a
- * hard runtime budget. Every one of those rules lives in `benchmark-matrix.mjs`
- * and is unit-tested, because a politeness rule that is only a comment is not a
- * rule. **Six URLs are three operators** — see that file for the byte-identical
- * responses that prove it.
+ * `--matrix` DELIBERATELY BREAKS THE "ONE PASS" HALF OF THAT RULE, and only
+ * after its cost was stated and accepted. What it does NOT relax is the RATE:
+ * the volume is spread across a per-OPERATOR cooldown, backoff on refusal, a
+ * give-up after two refusals and a hard runtime budget. Every one of those
+ * rules lives in `benchmark-matrix.mjs` and is unit-tested, because a
+ * politeness rule that is only a comment is not a rule. **Six URLs are three
+ * operators** — see that file for the byte-identical responses that prove it.
  *
  * FIRST BYTE IS REPORTED SEPARATELY FROM LAST BYTE on purpose. Overpass spends
  * most of a large query executing server-side before it streams anything, so
@@ -357,7 +356,7 @@ function isRefusal(result) {
 const SECOND_CITY = { lat: 49.4122, lng: 8.7101, label: "heidelberg-altstadt" };
 
 /**
- * Lets a dropped host back in once its operator has been quiet (F29).
+ * Lets a dropped host back in once its operator has been quiet.
  *
  * RE-ADMISSION IS THE POINT, not the decay on its own. A decaying counter beside
  * a permanent drop would be decoration: the host would still never be tried
@@ -380,7 +379,7 @@ function readmitIfQuiet({ hostname, cell, dropped, refusals, notes }) {
 }
 
 /**
- * The key statements one cell's query carries (N1).
+ * The key statements one cell's query carries.
  *
  * Its own function because `runMatrix` sits at the lint complexity ceiling and
  * because "which keys does this arm ask for" is a rule worth pointing at: the
@@ -393,7 +392,7 @@ function keysForCell(cell, keys) {
 }
 
 /**
- * W1's full sweep (DEC-R5-1, DEC-R5-10).
+ * The full sweep.
  *
  * The rules that bound the load all live in `benchmark-matrix.mjs` and are
  * unit-tested; this function is the I/O around them. What it adds on top is the
@@ -426,17 +425,16 @@ async function runMatrix() {
   const forms = stringListArg("forms", [...QUERY_FORMS]);
   // `--repeats N` measures each cell N times, in N interleaved rounds.
   //
-  // ADDED 2026-08-19 for DEC-T4, which asks for "a distribution rather than a
-  // single sample". Everything this script has produced so far is n=1 per cell,
-  // and `resolutions.ts` is explicit that Overpass latency "does not replicate
-  // at all" — four res-7 samples spanning 15.1 to 91.1 s. A comparison drawn
-  // from single samples on either side of it cannot mean anything, and this
-  // repo has already had to retract three latency figures that were quoted as
-  // if it could.
+  // REPEATS GIVE A DISTRIBUTION RATHER THAN A SINGLE SAMPLE. Everything this
+  // script has produced so far is n=1 per cell, and `resolutions.ts` is
+  // explicit that Overpass latency "does not replicate at all" — four res-7
+  // samples spanning 15.1 to 91.1 s. A comparison drawn from single samples on
+  // either side of it cannot mean anything, and this repo has already had to
+  // retract three latency figures that were quoted as if it could.
   const repeats = Math.max(1, arg("repeats", 1));
   // `--key-counts 1,32` runs both arms of the one-key probe in ONE interleaved
-  // sweep (N1, 2026-08-19). Omitted, the sweep is exactly what it was before
-  // the dimension existed, ids included.
+  // sweep. Omitted, the sweep is exactly what it was before the dimension
+  // existed, ids included.
   const keyCounts = listArg("key-counts", undefined);
   const cells = planCells({
     hosts: ENDPOINTS,
@@ -509,9 +507,9 @@ async function runMatrix() {
   // after the first cell resolves, so a restart can only ever overwrite a
   // document with one that has real content in it.
   //
-  // (There is still no RESUME path — nothing reads this file back. That is F30's
-  // neighbour and is filed rather than pretended: the stable cell ids exist so a
-  // resume can be written, not because one exists.)
+  // (There is still no RESUME path — nothing reads this file back. That is
+  // stated rather than pretended: the stable cell ids exist so a resume can be
+  // written, not because one exists.)
 
   for (const cell of cells) {
     const elapsed = Date.now() - startedAt;
@@ -582,9 +580,9 @@ async function runMatrix() {
       // The GIVE-UP still drops the HOSTNAME, because "this name is down" and
       // "this operator is refusing" are different results and the sweep should
       // record both — but the budget that triggers it is the operator's.
-      // TIMESTAMPS, NOT A COUNTER (F29). The budget DECAYS: a refusal older
-      // than `REFUSAL_DECAY_MS` no longer counts, so two refusals close
-      // together still drop the host — DEC-R5-1 unchanged — while a 504 at
+      // TIMESTAMPS, NOT A COUNTER. The budget DECAYS: a refusal older than
+      // `REFUSAL_DECAY_MS` no longer counts, so two refusals close together
+      // still drop the host — the "no twice" rule is unchanged — while a 504 at
       // minute two stops holding a host out at minute thirty. Under the old
       // permanent rule that cost 46 of 84 cells on a 34-minute sweep, including
       // the whole second-city leg.
@@ -757,7 +755,7 @@ async function runMap3dComparison() {
   // branch is Cologne - so any value other than "manhattan" resolved to a
   // Cologne bbox first and only then threw. Harmless today because nothing
   // between the two lines observes the bbox, and a guard that depends on that
-  // staying true is not a guard. Raised in review of PR #475.
+  // staying true is not a guard.
   if (!["manhattan", "cologne"].includes(siteName))
     throw new Error("--site must be manhattan or cologne");
   const bbox =
@@ -814,10 +812,10 @@ async function runMap3dComparison() {
     JSON.stringify({ plannedCells: cells, results: [], complete: false }),
     { flag: "wx" },
   );
-  // Slot gating is ON by default (owner decision D1, 2026-09-20). The
-  // 2026-09-19 run fired blind and lost 24 of 37 planned cases to a give-up
-  // guard triggered by refusals the server never queued. `--no-status` exists
-  // so a host that does not serve `/api/status` stays measurable.
+  // Slot gating is ON by default. The 2026-09-19 run fired blind and lost 24
+  // of 37 planned cases to a give-up guard triggered by refusals the server
+  // never queued. `--no-status` exists so a host that does not serve
+  // `/api/status` stays measurable.
   const { fetchStatus } = await import("./benchmark-status.mjs");
   const useStatus = !process.argv.includes("--no-status");
   console.log(

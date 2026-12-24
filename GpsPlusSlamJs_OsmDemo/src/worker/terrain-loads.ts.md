@@ -39,7 +39,15 @@ replaced and whether that asks for a rebuild of the city. Outside
   while it is. `upgrade` waits for the near heights first and then at most 0.3 s
   for the outer ones, so a stalled far tile does not hold back better near
   heights. When only the outer ones are due it waits for them. Each tile request
-  ends after 30 s, so the calls do too.
+  ends after 45 s, so the calls do too.
+- **`heightsMissing` says what did not come at all**, once nothing is due:
+  `near` when the ground under the user has no heights, `part` when some of it
+  has none and takes the mean of the rest (posts the store holds nothing for,
+  or only a mean), `far` when only an outer tile failed. Outer heights that came and do not fit are not missing,
+  as another try would bring the same. The page asks again for missing ones
+  with a new `load` ([`terrain-cycle.ts`](../terrain-cycle.ts.md)); what is
+  held stays held, so that load asks only for the rest. Globe heights missing
+  at the rim are not reported.
 - **An outer answer that brings nothing asks for no rebuild.** The stamp of the
   heights moves only when the ground now reaches farther or less far than the
   held one. A refused near upgrade does not cost the outer part.
@@ -94,7 +102,7 @@ due they are there from the first reply, also when it is refused; on a walk over
 two places the reach stays and the stamp moves once per place, because each has
 a grid of its own; a second load at the same point of the lattice moves nothing; a stalled far
 tile does not hold back a near upgrade; failed or unfitting ones ask for
-no rebuild; a move drops them; an abandoned load stops and writes nothing; the
+no rebuild; which heights are reported missing; a move drops them; an abandoned load stops and writes nothing; the
 lattice; a request without an outer part. Beside the globe: the held grid's rim
 at the globe's heights and the near square untouched; the reply's grid is the
 held one; failed globe heights leave the outer part unblended; late ones come

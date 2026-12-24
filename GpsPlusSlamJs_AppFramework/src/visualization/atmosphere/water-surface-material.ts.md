@@ -75,6 +75,8 @@ lit material.
   instance) and double-sided water (the normal is always the upper side's).
 - The clock is never rebased: after a day of `update` the fastest wave
   loses ~0.03 rad of phase precision, after a week ~0.25 rad (a stutter).
+- A chunk that three.js no longer has throws at the first compile, naming it
+  (`insertAfterAnchor` of `utils/chain-shader-patch.ts`).
 - Apply the atmosphere haze AFTER creating the material; it chains after the
   water's patch (a test compiles both into one program).
 - A glint can reach ~1e5 in scene units, Inf in a half-float target: a
@@ -106,7 +108,8 @@ water.update(dtSeconds);
   webxr 542ac053, so three's own chunk text does not move it), every
   switch off equal to no polish, each switch on the real ShaderLib shader
   with its own key and uniforms, all six under the cloud shadows and the
-  haze, the refusal of an unhookable wave set, `configurePolish`.
+  haze, the refusal of an unhookable wave set, `configurePolish`; the error
+  for each of the seven anchors taken out of three's real shader.
 - GPU: the look-dev smoke's "the water's waves move on the GPU, and the lake
   warms with the sky" (lake view: 12/12 points move when the waves
   advance; red over blue ×1.64 from noon to golden hour).

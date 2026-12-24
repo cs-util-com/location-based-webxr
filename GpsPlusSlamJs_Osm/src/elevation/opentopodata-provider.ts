@@ -24,6 +24,7 @@
 import type { LatLng } from "../model/osm-feature.js";
 import type { ElevationProvider } from "./elevation-provider.js";
 import { sleep } from "../source/backoff.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 export const OPENTOPODATA_ATTRIBUTION =
   "Elevation data © OpenTopoData contributors (SRTM / ASTER / EU-DEM)";
@@ -43,6 +44,10 @@ export interface OpenTopoDataOptions {
    * refuses to be the thing that quietly spends a shared daily quota.
    */
   readonly maxPointsPerRun?: number;
+  /**
+   * The clock the pause between requests is counted on. Default:
+   * `monotonicNow`, so a corrected wall clock cannot stretch the pause.
+   */
   readonly now?: () => number;
   readonly sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
@@ -80,7 +85,8 @@ export class OpenTopoDataProvider implements ElevationProvider {
   ) => Promise<void>;
 
   /**
-   * The earliest time the next request may be sent — a reservation, not a log.
+   * The earliest time (`now`) the next request may be sent: a
+   * reservation, not a log.
    *
    * A "last request at" timestamp cannot express a slot that has been CLAIMED
    * but not yet used, which is the state every waiting concurrent caller is in.
@@ -96,7 +102,7 @@ export class OpenTopoDataProvider implements ElevationProvider {
       options.endpoint ?? "https://api.opentopodata.org/v1/srtm30m";
     this.maxPointsPerRun =
       options.maxPointsPerRun ?? OPENTOPODATA_MAX_LOCATIONS_PER_REQUEST;
-    this.now = options.now ?? (() => Date.now());
+    this.now = options.now ?? monotonicNow;
     this.sleepImpl = options.sleepImpl ?? sleep;
   }
 
@@ -164,7 +170,7 @@ export class OpenTopoDataProvider implements ElevationProvider {
    * computed the same wait, slept it in parallel and fired together: N
    * concurrent `elevationAt` calls meant N requests inside one second, against a
    * documented 1 req/s limit on donated infrastructure. `maxPointsPerRun` cannot
-   * catch that — each call is independently under the cap. Raised on #270.
+   * catch that — each call is independently under the cap.
    *
    * `nextSlotAt` is a monotonic chain rather than a "last request" timestamp, so
    * a slot is consumed by the caller that claimed it whether or not the request

@@ -14,10 +14,10 @@
  * the one-key Overpass probe are asserted here against
  * the artefact rather than trusted to a doc nobody re-runs.
  *
- * IT NEVER TOUCHES THE NETWORK. Measurement I/O lives in the `.mjs` scripts
- * (DEC-T10); this reads a file. It lives beside the artefact and inside a gate
- * that actually runs it, which is the placement that decision settled on after
- * its first draft put the analysis somewhere neither was true.
+ * IT NEVER TOUCHES THE NETWORK. Measurement I/O lives in the `.mjs` scripts;
+ * this reads a file. It lives beside the artefact and inside a gate that
+ * actually runs it, which is the placement that decision settled on after its
+ * first draft put the analysis somewhere neither was true.
  */
 
 import { readFileSync } from "node:fs";
@@ -106,7 +106,7 @@ describe("the one-key probe's artefact still says what the doc quotes", () => {
     // below that on purpose: this test guards the FINDING, not the sample. A
     // later run that shrank the gap to 6x would still support "the floor is the
     // query", and should not fail; one that shrank it to 1.5x would falsify the
-    // conclusion the plan acted on, and must.
+    // conclusion the query form rests on, and must.
     const oneKey = median(totalsOf(1));
     const fullQuery = median(totalsOf(32));
 

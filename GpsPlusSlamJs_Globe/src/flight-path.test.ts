@@ -1,12 +1,11 @@
 /**
- * Why this test matters: the owner's report on r790 (2026-10-07): the
- * pin's flight "stops again near the Earth, and only then flies in", and
- * it should be "one continuous, clean flight that dives into the
- * atmosphere at an angle; it must never stop in between or brake oddly".
- * These tests hold the path to that, measured on the CAMERA, the way a
- * viewer flies it (the view's centre is a circular measure: it moved at a
- * constant speed by construction while the camera slid backwards): v =
- * sqrt((d ln h/dt)^2 + (ground speed / h)^2) over the flight's cruise
+ * Why this test matters: the pin's flight once "stops again near the Earth,
+ * and only then flies in", where it should be "one continuous, clean flight
+ * that dives into the atmosphere at an angle; it must never stop in between
+ * or brake oddly". These tests hold the path to that, measured on the CAMERA,
+ * the way a viewer flies it (the view's centre is a circular measure: it
+ * moved at a constant speed by construction while the camera slid backwards):
+ * v = sqrt((d ln h/dt)^2 + (ground speed / h)^2) over the flight's cruise
  * (from the ramp's end to the settle's start), at 4-120 Hz (differencing
  * windows of 250 to 8 ms):
  * - (a) no stall: v never below half its median;
@@ -153,9 +152,9 @@ describe("the view, as flown", () => {
   const frames = (path: FlightPath) =>
     Array.from({ length: 901 }, (_, i) => flightAt(path, (i * 15_000) / 900));
 
-  // WHY: the owner's "the camera must always look in the direction of
-  // flight; that direction should END at 45 degrees" (it tilted to 45 almost
-  // at once). Above the bend the camera looks straight down at the Earth.
+  // WHY: the camera must always look in its direction of flight, and that
+  // direction ends at 45 degrees (it once tilted to 45 almost at once). Above
+  // the bend the camera looks straight down at the Earth.
   it("looks straight down above the bend, and lands looking 45 degrees down", () => {
     for (const from of Object.values(SIDES)) {
       const path = fly(from, 25_600 * KM);
@@ -353,8 +352,8 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY (CF2 replans from a camera mid-flight): an oblique start, its view
-  // on a centre ahead of it, must start exactly where it is too.
+  // WHY (a replan starts from a camera mid-flight): an oblique start, its
+  // view on a centre ahead of it, must start exactly where it is too.
   it("starts exactly where an oblique camera is", () => {
     const pose = orbitPose(WGS84_ELLIPSOID, awayFromBern(-20));
     const oblique = obliqueCamera(WGS84_ELLIPSOID, pose, 40 * KM, 30);
@@ -376,12 +375,12 @@ describe("planFlight and flightAt", () => {
     expect(c.quaternion.angleTo(oblique.quaternion)).toBeLessThan(1e-4);
   });
 
-  // WHY (found by CF2's replan probe, 2026-10-07): the course was taken
-  // from the start's VIEW CENTRE to the target. An oblique camera low and
-  // near the target looks past it (at 79 km and 22.5 degrees the centre is
-  // 190 km ahead), so that great circle pointed back at the camera and the
-  // view rolled 180 degrees to look behind. The course runs from the
-  // camera, which is what travels.
+  // WHY (found by a probe of replans): the course was taken from the start's
+  // VIEW CENTRE to the target. An oblique camera low and near the target
+  // looks past it (at 79 km and 22.5 degrees the centre is 190 km ahead), so
+  // that great circle pointed back at the camera and the view rolled 180
+  // degrees to look behind. The course runs from the camera, which is what
+  // travels.
   it("keeps heading to the target when its oblique view looks past it", () => {
     const west = orbitPose(WGS84_ELLIPSOID, awayFromBern(-1));
     const cam = obliqueCamera(WGS84_ELLIPSOID, west, 79 * KM, 90);
@@ -409,10 +408,10 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY (CF3): the pin's hold flies to 2,000 km over where the camera
-  // looks and replans to the real landing at the fix. If that stop looked
-  // like a landing (45 degrees), the view would steepen and swing back at
-  // the replan; it must look as the whole flight would there.
+  // WHY: the pin's hold flies to 2,000 km over where the camera looks and
+  // replans to the real landing at the fix. If that stop looked like a
+  // landing (45 degrees), the view would steepen and swing back at the
+  // replan; it must look as the whole flight would there.
   it("looks as the final flight would when it stops short of its landing", () => {
     const viewLandingM = 2 * KM;
     const path = planFlight(
@@ -666,7 +665,7 @@ describe("planFlight and flightAt", () => {
   // WHY: the one case the start's speed is not kept, pinned so it stays
   // a known exception: a speed the path cannot hold is capped at 3 x its
   // length over the duration, and the flight still ends exactly. A replan
-  // (CF2) chooses its duration from its speed so it never lands here.
+  // chooses its duration from its speed so it never lands here.
   it("caps a start speed the path cannot hold, and still ends exactly", () => {
     const path = planFlight(
       WGS84_ELLIPSOID,
@@ -869,7 +868,8 @@ describe("never stops in between (measured on the camera)", () => {
     // Measured 2026-10-07: the late releases surge below 100 km and (c)
     // catches each; (b) never does (the slow stretch is at the end, not
     // between two faster ones), and a release at 500 km surges above 100
-    // km, where no criterion looks: early data is not the owner's report.
+    // km, where no criterion looks: early data is not the stall these tests
+    // hold off.
     expect(rows).toEqual([
       "release 500 km: (b) ok, (c) ok",
       "release 100 km: (b) ok, (c) FAIL",

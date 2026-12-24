@@ -3,8 +3,8 @@
  * `splat-package.json`, and one splat per stretch that goes into the file.
  * A file from the practice trainer holds no splats, and the manifest says
  * plainly that it is a placeholder and which trainer made it. The manifest
- * carries the walk's numbers and each stretch's verdict, never a file
- * name of the recording.
+ * carries the walk's numbers, the walked line and each stretch's verdict,
+ * never a file name of the recording.
  *
  * @see save-package.ts.md
  */
@@ -15,16 +15,18 @@ import {
 } from "gps-plus-slam-app-framework/storage";
 
 import {
+  PACKAGE_FORMAT,
+  PACKAGE_MANIFEST,
+  PACKAGE_VERSION,
+  type PackageManifest,
+  stretchPath,
+} from "../splat-view/splat-package-format.js";
+import { toHundredth } from "./splat-math.js";
+import {
   stretchNo,
   type TrainerPageState,
   windowsInFile,
 } from "./trainer-page-slice.js";
-
-const PACKAGE_MANIFEST = "splat-package.json";
-const PACKAGE_FORMAT = "splat-package";
-/** 0 while the format is provisional: practice files and GPU-trained
- *  files alike, until the format is settled and given its first number. */
-const PACKAGE_VERSION = 0;
 
 /** `<recording name>-splat.zip`, from a name a person chose: kept to safe characters. */
 export function packageFileName(recordingName: string): string {
@@ -36,13 +38,12 @@ export function packageFileName(recordingName: string): string {
   return `${base === "" ? "recording" : base}-splat.zip`;
 }
 
-const pad2 = (n: number): string => String(n).padStart(2, "0");
 const round1 = (x: number): number => Math.round(x * 10) / 10;
 
 function packageManifest(
   state: TrainerPageState,
   splats: ReadonlyMap<string, Blob>,
-): Record<string, unknown> {
+): PackageManifest {
   const census = state.recording?.census ?? null;
   // Decided by the trainer, not by which splats happen to exist: a
   // practice file is a placeholder even if a splat were in the table.
@@ -64,10 +65,13 @@ function packageManifest(
             photoWidth: census.frameWidth,
             photoHeight: census.frameHeight,
           },
+    line: state.recording?.line ?? null,
     stretches: windowsInFile(state).map((w) => ({
       number: stretchNo(w),
-      fromM: round1(w.fromM),
-      toM: round1(w.toM),
+      // As fine as the line's metres, so that each point of the line falls
+      // into its own stretch.
+      fromM: toHundredth(w.fromM),
+      toM: toHundredth(w.toM),
       photos: w.frames,
       attempts: w.attempt,
       verdict: w.judgement?.verdict ?? null,
@@ -75,7 +79,7 @@ function packageManifest(
       reasons: w.judgement?.reasons ?? [],
       atCameraDb: w.metrics?.atCameraDb ?? null,
       heldOutDb: w.metrics?.heldOutDb ?? null,
-      splat: splats.has(w.id) ? `stretches/${pad2(stretchNo(w))}.ply` : null,
+      splat: splats.has(w.id) ? stretchPath(stretchNo(w)) : null,
     })),
   };
 }
@@ -87,13 +91,15 @@ export function buildPackage(
   const entries: ZipEntryInput[] = [
     {
       path: PACKAGE_MANIFEST,
-      data: `${JSON.stringify(packageManifest(state, splats), null, 2)}\n`,
+      // Not indented: that would put every number of the line on a line of
+      // its own.
+      data: `${JSON.stringify(packageManifest(state, splats))}\n`,
     },
   ];
   for (const w of windowsInFile(state)) {
     const ply = splats.get(w.id);
     if (ply !== undefined) {
-      entries.push({ path: `stretches/${pad2(stretchNo(w))}.ply`, data: ply });
+      entries.push({ path: stretchPath(stretchNo(w)), data: ply });
     }
   }
   return packFilesAsZip(entries);

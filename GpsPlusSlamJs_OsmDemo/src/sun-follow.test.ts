@@ -27,6 +27,7 @@ import {
 import { TIME_OF_DAY, type LookChoice } from "./look-choice.js";
 import { blendLookLight, lookLightSettings, rigLightOf } from "./look-light.js";
 import {
+  colourSchemeChanged,
   createDemoStore,
   selectLookWeights,
   selectPaintedWeight,
@@ -61,6 +62,7 @@ function fakeView() {
       return drawn;
     },
     setLookWeights: vi.fn<SunFollowView["setLookWeights"]>(),
+    expectScheme: vi.fn<SunFollowView["expectScheme"]>(),
     followMeshScheme: vi.fn<SunFollowView["followMeshScheme"]>((scheme) => {
       drawn = scheme ?? AR_COLOUR_SCHEME;
     }),
@@ -166,6 +168,29 @@ describe("the sun follower's light", () => {
     );
     expect(follow.viewLight(settings)).toEqual(blended);
     expect(blended.light).not.toEqual(rigLightOf(settings));
+  });
+});
+
+describe("the city that is still to come", () => {
+  // WHY: the ground shows seconds before the city. It opens in the chosen
+  // scheme's colour, and a sun or a choice that moves meanwhile moves it.
+  it("is announced at the start, and again when the choice or the blend changes", () => {
+    const { store, view, follow } = setup({ scheme: TIME_OF_DAY });
+    follow.start({ kind: "none" });
+    expect(view.expectScheme.mock.calls).toEqual([
+      [TIME_OF_DAY, selectLookWeights(store.getState())],
+    ]);
+    store.dispatch(sunMoved(at(1)));
+    expect(view.expectScheme).toHaveBeenLastCalledWith(
+      TIME_OF_DAY,
+      selectLookWeights(store.getState()),
+    );
+    store.dispatch(colourSchemeChanged("painted"));
+    expect(view.expectScheme).toHaveBeenLastCalledWith(
+      "painted",
+      selectLookWeights(store.getState()),
+    );
+    expect(view.expectScheme).toHaveBeenCalledTimes(3);
   });
 });
 

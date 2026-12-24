@@ -43,6 +43,7 @@ import { createCityLoop, type CityLoop } from "./city-loop.js";
 import { createAnchorHolder } from "./scene-anchor.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
 import type { ClickSummary } from "./click-timings.js";
+import { createRpcClient } from "./worker/rpc-client.js";
 import {
   MeshBuildError,
   type DrawnCityKeys,
@@ -419,6 +420,38 @@ describe("renderSafely — a view failure", () => {
     expect(view.loading.phase).toBe("error");
     expect(view.loading.message).toContain("3D view");
     expect(view.loading.message).toContain("WebGL context lost");
+  });
+
+  // Why this test matters: the views are drawn once per pass of a widening
+  // run. Without the filter a broken one raises the same toast at each.
+  it("reports only what the caller's filter calls new", () => {
+    const { store, actions } = setup(() =>
+      Promise.resolve(snapshot("walkable")),
+    );
+    const heard: string[] = [];
+    const seen = new Set<string>();
+    const isNew = (message: string) => {
+      heard.push(message);
+      return !seen.has(message) && seen.add(message).size > 0;
+    };
+    const draw = () => {
+      throw new Error("WebGL context lost");
+    };
+
+    renderSafely({ store, actions }, "3D view", draw, isNew);
+    expect(selectOsmView(store.getState()).loading).toMatchObject({
+      phase: "error",
+      message: "3D view: WebGL context lost",
+    });
+    store.dispatch(actions.snapshotReady(snapshot("walkable")));
+    const before = store.getState();
+    renderSafely({ store, actions }, "3D view", draw, isNew);
+
+    expect(store.getState()).toBe(before);
+    expect(heard).toEqual([
+      "3D view: WebGL context lost",
+      "3D view: WebGL context lost",
+    ]);
   });
 
   it("does not touch the store when the render succeeds", () => {
@@ -1727,4 +1760,82 @@ describe("a refresh while cells of the city are owed", () => {
     await tap;
     expect(posted).toEqual([...passes, "cityPart", ...passes, "cityPart"]);
   });
+});
+
+describe("a notice of the worker beside a refresh", () => {
+  // Why this test matters: the page leaves `ownCellArrived` to the running
+  // refresh. That is safe only while a later pass follows, which reads the
+  // cell from the cache. The worker posts such a notice right after a pass's
+  // reply, so were the refresh still busy a task after its LAST reply (one
+  // timer or worker call after the loop), the notice would be lost and the
+  // cell stay undrawn for minutes.
+  it.each(PROGRESSIVE_RADII.map((_, i) => i + 1))(
+    "is answered by a later pass or finds the refresh over, right after pass %i",
+    async (noticeAfter) => {
+      const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+      const passes = PROGRESSIVE_RADII.length;
+      let posted = 0;
+      let runs = 0;
+      let busyAtNotice: boolean | undefined;
+      let deliver: (data: unknown) => void = () => undefined;
+      /** Each message is a task of its own, in the order posted. */
+      const toPage = (data: unknown): void => {
+        setTimeout(() => {
+          deliver(data);
+        }, 0);
+      };
+      const worker = createRpcClient(
+        {
+          listen: (handler) => {
+            deliver = handler;
+          },
+          post: (message) => {
+            if (message.kind !== "update") return;
+            posted += 1;
+            const { category, radius } = message.payload as {
+              category: string;
+              radius: number;
+            };
+            toPage({
+              id: message.id,
+              ok: true,
+              value: {
+                snapshot: snapshotAt(category, radius),
+                ...builtCity(),
+                workerTimings: ZERO_WORKER_TIMINGS,
+              },
+            });
+            if (posted === noticeAfter) toPage({ notice: "ownCellArrived" });
+          },
+          terminate: () => undefined,
+        },
+        {
+          // The page's own handling of the notice.
+          onNotice: () => {
+            busyAtNotice = refresh.busy;
+            if (!refresh.busy) void refresh();
+          },
+        },
+      );
+      const refresh = createRefreshCycle({
+        store: demo.store,
+        actions: demo.actions,
+        anchors: createAnchorHolder(COLOGNE),
+        worker,
+        onCity: () => {},
+        onBusyChange: (busy) => {
+          if (busy) runs += 1;
+        },
+      });
+      void refresh();
+      await vi.waitFor(() => {
+        expect(busyAtNotice).toBeDefined();
+        expect(refresh.busy).toBe(false);
+      });
+      const last = noticeAfter === passes;
+      expect(busyAtNotice).toBe(!last);
+      expect(runs).toBe(last ? 2 : 1);
+      expect(posted).toBe(runs * passes);
+    },
+  );
 });

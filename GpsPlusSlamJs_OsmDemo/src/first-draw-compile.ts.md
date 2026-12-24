@@ -70,11 +70,17 @@ once they are ready.
 - Materials that a later part brings for the first time (the ring's other
   layers) are not covered either. Neither is a forest's second program when
   the first tile is so far away that it draws stand-ins only.
+- **A linked program is not free at its first draw.** The driver may finish it
+  there, and three's log query waits for that. With the ambient occlusion in the
+  hold, the first frame on a laptop took about half a second instead of more
+  than a second.
 
 ## Tests
 
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
-  disposed material, thrown compile, draw outside a frame, dispose), the compiles for the first city and the first forest, and `compileOnly`.
+  disposed material, thrown compile, draw outside a frame, dispose), the
+  compiles for the first city and the first forest, the wait for what the frame
+  draws besides the scene, and `compileOnly`.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
   nothing happens after dispose, and no frame is held after a draw outside a
   frame until a new city, for random orders of events.

@@ -45,12 +45,14 @@ flowchart TB
     regions["regions/<br/>components → outlined regions"]
     nav["nav/<br/>columns, obstacles, A*"]
     places["places/<br/>geo-events, sites"]
+    allocate["allocate/<br/>rules → places, own entry ./allocate"]
     mesh["mesh/<br/>buildings, barriers, POI glyphs"]
     elev["elevation/<br/>terrain"]
     src --> model --> spatial --> score --> regions
     spatial --> nav
     score --> nav
     score --> places
+    score -.->|"ratings, handed in by the app"| allocate
     model --> mesh
   end
 
@@ -78,6 +80,11 @@ nothing else. Persistence, workers and rendering are _injected_ or done by the
 consumer. That is what lets the whole data layer run in a unit test, in a worker,
 or on a server, and it is why `OsmDataSource` and the blob store are interfaces
 rather than implementations.
+
+`allocate/` goes one step further and imports no package at all, not even
+`h3-js`. It sees the map through an interface (`allocate/grid.ts`);
+`spatial/h3-allocation-grid.ts` is the H3 answer to it, with fields at level 10
+and regions at levels 9, 8 and 7.
 
 ---
 
@@ -168,8 +175,7 @@ for the ring it is about to score, then its own loop over
 each in Cologne and Manhattan, about 48 % of first answers would then wait on
 two or three cold tiles instead of about 20 % at radius 2. What the demo's loop
 gives up is the loader's split of rate-limited tiles (`deferred`) from failed
-ones, and the failure cause. Owner decision 2026-10-05: keep both paths, docs
-only.
+ones, and the failure cause. Both paths are kept.
 
 ---
 

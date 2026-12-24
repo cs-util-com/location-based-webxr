@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      What a page that draws splats with Spark needs, and no more:
+      'wasm-unsafe-eval' to compile its WebAssembly, and blob: workers,
+      which it starts from its own script. This page is where that is
+      tried: the browser test opens it under this policy.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Splat view check</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #panel {
+        position: relative;
+        box-sizing: border-box;
+        width: fit-content;
+        max-width: 100%;
+        max-height: 50vh;
+        overflow: auto;
+        padding: 8px 16px;
+        color: #fff;
+        background: rgb(0 0 0 / 60%);
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="panel">
+      <p>
+        A test page, not a viewer: it checks that a splat file can be read and
+        drawn.
+      </p>
+      <button id="tiny" type="button">Open a tiny made-up file</button>
+      <button id="thin" type="button">Open three long thin splats</button>
+      <label>Open a file <input id="file" type="file" accept=".zip" /></label>
+      <div id="stretches"></div>
+      <p id="state" aria-live="polite" data-state="none"></p>
+      <button id="copy" type="button">Copy the numbers</button>
+      <span id="copied" role="status"></span>
+      <pre id="numbers"></pre>
+      <details>
+        <summary>The layer's own numbers</summary>
+        <pre id="stats"></pre>
+      </details>
+    </div>
+    <script
+      type="module"
+      src="./src/checks/splat-view/splat-view-check.ts"
+    ></script>
+  </body>
+</html>

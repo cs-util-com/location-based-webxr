@@ -8,10 +8,12 @@
  * the chosen scheme (`CityPart.colourScheme`), which is the durable
  * end state a finished switch has to show.
  *
- * WHY EVERY FAILURE ENDS THE SWITCH, AND ONLY ITS OWN REVERTS IT. After any
- * failure the echo the switch waits for will not come, so the select is
- * enabled again whatever failed. An Overpass or terrain error says nothing
- * about the scheme, so the choice stays and the next pass builds it. A city
+ * WHY A FAILED REBUILD ENDS THE SWITCH, AND ONLY ITS OWN REVERTS IT. A refresh
+ * without data or with a failed city build brings no echo, so the select is
+ * enabled again. A map download that failed says nothing about the scheme, so
+ * the choice stays and the next pass builds it. A notice of another flow (the
+ * terrain, a refused location) stops no rebuild, so the page does not report
+ * it here and the switch waits on. A city
  * build that failed in the chosen colours (the worker's structured
  * `failedBuild`, never the message text) does: the select goes back to what
  * is drawn. The error itself goes to the existing error channel.
@@ -43,8 +45,8 @@ export interface ColourSchemeSwitch {
   /** The whole city is drawn, built in `scheme` (absent means AR's). */
   meshDrawn(scheme: string | undefined): void;
   /**
-   * A refresh failed. `failedScheme` is the scheme of the city build that
-   * failed, absent for any other failure.
+   * The rebuild will not come. `failedScheme` is the scheme of the city build
+   * that failed, absent when the refresh got no data.
    */
   failed(failedScheme?: string): void;
   /** AR draws its own scheme whatever is chosen: the select is disabled. */

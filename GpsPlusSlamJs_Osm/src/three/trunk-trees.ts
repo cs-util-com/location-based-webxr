@@ -1,8 +1,7 @@
 /**
- * The trunk-and-crown trees: an option beside the crown-only default (the
- * owner's "crown only (no trunk) as the default"). The woodland
- * prototype's look: a crown lifted onto a 5-sided trunk, drawn in two
- * levels by distance.
+ * The trunk-and-crown trees: an option beside the crown-only default. The
+ * woodland prototype's look: a crown lifted onto a 5-sided trunk, drawn in
+ * two levels by distance.
  *
  * WHY TWO LEVELS. A trunk adds triangles to every tree, so the trees within
  * `TREE_LOD_NEAR_M` of the eye get the finer crown (7 sides) and trunk

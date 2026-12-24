@@ -14,8 +14,8 @@ import { rgbToLab } from "./cielab.js";
 /**
  * WHY THESE TESTS MATTER. The city takes V2's look: untagged buildings in warm seeded tones, not the class
  * colours. A palette fails quietly: every house the same tone, a part striped
- * against its outline, a material tag overriding the palette against the
- * owner's Q3, a tagged colour lost. None throws, so each is asserted.
+ * against its outline, a material tag overriding the palette, a tagged colour
+ * lost. None throws, so each is asserted.
  */
 describe("seededBuildingColours", () => {
   it("keeps V2's tones: six walls, five clay and two slate roofs, four flat greys", () => {
@@ -83,7 +83,7 @@ describe("seededBuildingColours", () => {
     expect(outline).toEqual({ wall: 0xff0000, roof: 0x000000 });
   });
 
-  it("ignores building:material under the palette (owner Q3)", () => {
+  it("ignores building:material under the palette", () => {
     const plain = seededBuildingColours({}, undefined, "way/9", true);
     const brick = seededBuildingColours(
       { "building:material": "brick" },

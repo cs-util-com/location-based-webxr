@@ -63,7 +63,7 @@ const WEBP_QUALITY = 75;
  * the source's own inside its band.
  */
 const SEAM_COLUMNS = 16;
-/** The clouds' preview, shown until the full map is in (DEC-R3-15). */
+/** The clouds' preview, shown until the full map is in. */
 const CLOUD_PREVIEW = { width: 1024, height: 512 };
 const GIBS_WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi";
 

@@ -2,8 +2,8 @@
  * The globe around the demo's city, for the trial `?world`: the globe
  * package's view, relief, air and clouds on the demo's own renderer, with the
  * demo's scene drawn into the same frame and a hole in the globe's terrain
- * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, and
- * only once the globe is wanted.
+ * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, once
+ * the globe is wanted or a link will want it for certain.
  *
  * @see world-globe.ts.md
  */
@@ -24,6 +24,7 @@ import {
   mountGlobeRelief,
   mountGlobeViewAir,
   resolveGlobeQuality,
+  topLevelReady,
   type GlobeViewAir,
   type GlobeViewSettings,
 } from "gps-plus-slam-globe/view";
@@ -32,6 +33,7 @@ import {
   ecefFromCityAt,
   mapterhornRelief,
   reliefCredits,
+  reliefDeviceClass,
   reliefTerrainOptions,
   worldFromEcefAt,
 } from "gps-plus-slam-globe/editor";
@@ -40,6 +42,7 @@ import {
   MAPTERHORN_ATTRIBUTION,
   MAPTERHORN_URL_TEMPLATE,
 } from "osm-h3/elevation/terrarium";
+import { undoAll } from "gps-plus-slam-app-framework/utils/undo-all";
 
 import type { AtmosphereRig } from "./atmosphere-rig.js";
 import {
@@ -47,11 +50,13 @@ import {
   feedGlobeGround,
   type GroundBase,
 } from "./ground-base.js";
+import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
   cloudShadowShares,
   cloudShadowHeightM,
+  globeReady,
   handedOver,
   holeHalfM,
   lookAtCentreShare,
@@ -59,9 +64,12 @@ import {
   nearSceneShown,
   skirtPositions,
   WORLD_HAND_OVER,
+  type WorldLevel,
+  type WorldLoaded,
 } from "./world-hand-over.js";
 import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
 import { createWorldHole } from "./world-hole.js";
+import { createWorldRelief } from "./world-relief.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
 export interface WorldParts {
@@ -96,12 +104,15 @@ export interface WorldGlobe {
    * One whole frame: sky, the demo's scene, the globe, clouds, air. Frames
    * that are not `shown` take turns with the near scene before and after the
    * clouds, so that both orders' shaders are there when the camera rises.
+   * Below level 1 the relief loads but is not drawn; below level 2 the demo's
+   * scene is left out, no hole is cut, and the place stands on the land that
+   * is drawn.
    */
-  frame(distanceM: number, shown: boolean): void;
-  /** Whether the relief around the place has loaded. */
-  landIn(): boolean;
-  /** Whether that is so and the frames can be shown whole. */
-  ready(): boolean;
+  frame(distanceM: number, shown: boolean, level: WorldLevel): void;
+  /** What has loaded for the view of the last frame. */
+  loaded(): WorldLoaded;
+  /** Whether a frame at `level` can be shown whole. */
+  ready(level: WorldLevel): boolean;
   /**
    * Draws the atmosphere's tables again at the next frames: frames that
    * only compiled (`world-compile-ahead.ts`) left them empty.
@@ -144,9 +155,6 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
-/** The relief's error target while the land may be coarse. */
-const COARSE_ERROR_PX = 16;
-const DESKTOP_MIN_WIDTH_PX = 768;
 /** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
 const DEMO_SKIES = ["atmosphere-sky", "fallback-sky-dome"];
@@ -266,7 +274,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
   const putBack = keepRenderer(renderer);
   const undo: (() => void)[] = [putBack];
   const dispose = () => {
-    for (const step of undo.splice(0).reverse()) step();
+    undoAll(undo, "the globe");
   };
   try {
     let air: GlobeViewAir | undefined;
@@ -274,6 +282,11 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     /** The near scene this frame: after the clouds, or before them. */
     let nearLast = false;
     let seen = false;
+    let level: WorldLevel = 2;
+    /** The turn of the frames nobody sees, between the two orders. */
+    let unseenLast = false;
+    /** The relief's height at the place, as last drawn. */
+    let landM = 0;
     /** The camera's height, where the clouds' rules count. */
     let heightM = 0;
     /** The camera's height over the ellipsoid, where the haze starts. */
@@ -288,7 +301,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
 
     const view = createGlobeView({
       canvas: renderer.domElement,
-      createRenderer: () => renderer,
+      borrowedRenderer: renderer,
       fovYDeg: WORLD_HAND_OVER.globeFovDeg,
       settings: () => SETTINGS,
       solarPosition,
@@ -320,15 +333,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       },
     });
     undo.push(() => {
-      // The renderer is the demo's: the view may free only its own parts.
-      // three gives each renderer a `dispose` of its own, put back after.
-      const own = renderer.dispose.bind(renderer);
-      renderer.dispose = () => undefined;
-      try {
-        view.dispose();
-      } finally {
-        renderer.dispose = own;
-      }
+      view.dispose();
     });
     const globeExposure = renderer.toneMappingExposure;
     const { camera, scene, globe } = view;
@@ -338,10 +343,11 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       url: MAPTERHORN_URL_TEMPLATE,
       attribution: MAPTERHORN_ATTRIBUTION,
     });
-    const device =
-      window.innerWidth > DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone";
     const terrain = createGlobeTerrain({
-      ...reliefTerrainOptions(source, device),
+      ...reliefTerrainOptions(
+        source,
+        reliefDeviceClass(window.screen, coarsePointer),
+      ),
       imagery: createGlobeImagery(),
       template: globe.template,
       heightScale: 1,
@@ -350,7 +356,6 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     undo.push(() => {
       terrain.dispose();
     });
-    const fullErrorPx = terrain.tiles.errorTarget;
     const { ellipsoid } = terrain.tiles;
     const reliefGroup = terrain.tiles.group;
     reliefGroup.updateMatrixWorld(true);
@@ -374,8 +379,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
-        extra: () =>
-          nearSceneShown(distanceM) && !nearLast ? [blockers.root] : [],
+        coverShare: () => cloudCoverShareAt(altitudeM),
+        extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),
     });
     air = mountedAir;
@@ -450,16 +455,28 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       });
     };
 
+    /** The relief's height at the place; null while no tile is there. */
+    const landAtPlaceM = () => {
+      const { lat, lng } = anchor();
+      return terrain.plugin.sampleCartographicElevation(lat * DEG, lng * DEG);
+    };
+    /** Whether this frame draws the demo's scene. */
+    const nearDrawn = () => level === 2 && nearSceneShown(distanceM);
+
     /** Puts the demo's scene where it stands on the globe. */
     const placeNear = () => {
       const at = anchor();
       view.setFrameTarget({ lat: at.lat, lng: at.lng });
-      field = parts.terrain();
+      const demoField = parts.terrain();
+      field = level === 2 ? demoField : undefined;
+      if (level > 0) landM = landAtPlaceM() ?? landM;
+      // On the ground that is drawn: the globe's own has no heights.
+      const datumM = level === 0 ? 0 : (field?.datum ?? landM);
       worldFromEcefAt(ellipsoid, at, worldFromNear);
       worldFromNear.multiply(ecefFromCityAt(ellipsoid, at, scratch));
-      worldFromNear.multiply(scratch.makeTranslation(0, field?.datum ?? 0, 0));
+      worldFromNear.multiply(scratch.makeTranslation(0, datumM, 0));
       nearFromWorld.copy(worldFromNear).invert();
-      skirt.follow(field);
+      skirt.follow(demoField);
       followGround();
     };
 
@@ -520,6 +537,13 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     };
 
     const size = new THREE.Vector2();
+    const updateRelief = () => {
+      reliefGroup.updateMatrixWorld(true);
+      terrain.tiles.setCamera(camera);
+      renderer.getDrawingBufferSize(size);
+      terrain.tiles.setResolution(camera, size.x, size.y);
+      terrain.tiles.update();
+    };
     const updateLayers = (now: number) => {
       cutHole();
       altitudeM = ellipsoid.getPositionElevation(view.ecefCamera().position);
@@ -530,28 +554,28 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         field?.datum ?? 0,
         atmosphere.castsCloudShadows,
       );
-      if (seen) atmosphere.setCloudShadowShare(cloudShadowShares(heightM).city);
-      nearLast = seen ? nearOverClouds(altitudeM) : !nearLast;
-      if (nearSceneShown(distanceM) && !nearLast) blockers.follow(parts);
-      relief.step(now, { altitudeM });
-      relief.draw({
-        camera,
-        renderer,
-        updateRelief: () => {
-          reliefGroup.updateMatrixWorld(true);
-          terrain.tiles.setCamera(camera);
-          renderer.getDrawingBufferSize(size);
-          terrain.tiles.setResolution(camera, size.x, size.y);
-          terrain.tiles.update();
-        },
-      });
+      // Thinned with the globe's clouds, or a shadow stays without its cloud.
+      if (seen) {
+        atmosphere.setCloudShadowShare(
+          cloudShadowShares(heightM).city * cloudCoverShareAt(altitudeM),
+        );
+      }
+      if (!seen) unseenLast = !unseenLast;
+      nearLast = seen ? nearOverClouds(altitudeM) : unseenLast;
+      if (nearDrawn() && !nearLast) blockers.follow(parts);
+      relief.step(now, { altitudeM, fixedShare: level === 0 ? 0 : null });
+      relief.draw({ camera, renderer, updateRelief });
+      // Its share is 0 there, which would stop its load too.
+      if (level === 0 && altitudeM < WORLD_HAND_OVER.reliefFromM) {
+        updateRelief();
+      }
       camera.updateMatrixWorld();
       mountedAir.step(globeAirFrame(atmosphere, relief));
     };
 
     /** The demo's scene without its own sky and air. */
     const drawNear = () => {
-      if (!nearSceneShown(distanceM)) return;
+      if (!nearDrawn()) return;
       nearCamera.projectionMatrix.copy(camera.projectionMatrix);
       nearCamera.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
       nearCamera.matrixWorld.multiplyMatrices(
@@ -595,20 +619,25 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       }
     };
 
-    const landIn = () => {
-      const { lat, lng } = anchor();
-      return (
-        terrain.plugin.sampleCartographicElevation(lat * DEG, lng * DEG) !==
-          null && relief.reliefSettled()
-      );
+    const land = createWorldRelief({ terrain, relief, anchor });
+    // `frameCount` is there, but not in the library's types.
+    const globeTiles = globe.tiles as typeof globe.tiles & {
+      readonly frameCount: number;
     };
+    const loaded = (): WorldLoaded => ({
+      // From far out the bundled first look is a whole Earth before any tile.
+      baseIn: globe.firstLook.visible || topLevelReady(globeTiles),
+      landIn: land.landIn(),
+      landDrawn: relief.share() >= relief.target(),
+    });
 
     let clockMs = Number.NaN;
     putBack();
     return {
-      frame(nowM, shown) {
+      frame(nowM, shown, nowLevel) {
         distanceM = nowM;
         seen = shown;
+        level = nowLevel;
         const ms = sunMs();
         if (ms !== clockMs) {
           clockMs = ms;
@@ -624,21 +653,16 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
           restore();
         }
       },
-      landIn,
-      ready() {
-        return (
-          landIn() &&
-          // The ground sky's tables, drawn again after the compile-only
-          // frames, over a few frames (its rebuild is staged).
-          mountedAir.state().groundSky["rebuildPending"] !== true
-        );
-      },
+      loaded,
+      ready: (at) =>
+        globeReady(at, {
+          ...loaded(),
+          skyPending: mountedAir.state().groundSky["rebuildPending"] === true,
+        }),
       redrawTables() {
         mountedAir.redrawTables();
       },
-      setCoarse(coarse) {
-        terrain.tiles.errorTarget = coarse ? COARSE_ERROR_PX : fullErrorPx;
-      },
+      setCoarse: (coarse) => land.setCoarse(coarse),
       farthestM() {
         const { clientWidth, clientHeight } = container;
         return globeZoomOutLimitM({

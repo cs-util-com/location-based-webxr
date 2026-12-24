@@ -192,6 +192,64 @@ a knight, a choice, an arch). Open it with
 its stations to your first GPS fix, in memory only
 (`scripts/build-sample-tour.mjs`, `src/tour-relocation.ts`).
 
+## Splat packages
+
+A **splat package** is the zip the splat trainer page (`splat/index.html`)
+saves: a walk as Gaussian splats, cut into stretches.
+
+- `splat-package.json`, the manifest: the format's name and version, who
+  trained it, the walk's numbers, and per stretch its place along the walk,
+  its verdict and its file.
+- `line`, in the manifest: where the camera went and which way it looked,
+  about a point per metre, in unbroken pieces (a tracking jump ends one). A
+  splat looks right only from near this line. **It tells where somebody
+  walked**, so a package is as personal as the walk itself; it holds no
+  place on the earth, only metres in the recording's own frame.
+- `stretches/01.ply`, `02.ply`, ...: one splat per stretch, in the common
+  binary PLY layout. Positions are metres in the recording's own frame, y
+  up.
+- A practice run saves the same zip without splats; it says so
+  (`placeholder: true`) and a viewer refuses it.
+- The format is `version: 1`. A file of version 0 opens too; it has no line.
+
+`src/splat-view/read-splat-package.ts` is the one module that reads it;
+`src/splat-view/splat-package-format.ts` holds the names and types it shares
+with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
+Spark (`@sparkjsdev/spark`), loaded only when the first one is added. No page
+for people opens a package yet; `splat-view-check.html` is a test page.
+
+## The splat trainer page (`/tour/splat/`)
+
+It turns a recording from the recorder app into Gaussian splats, one per
+stretch of the walk, on the device's own graphics card; the recording is
+never uploaded. Nothing links to the page yet. It runs in Chrome or Edge on
+a desktop computer and refuses phones, tablets, headsets and narrow windows.
+
+- **Try it on a phone:** `/tour/splat/?trainer=phone` lifts that refusal and
+  trains with smaller settings. Added to that address, these change them
+  (a value outside its range counts as not given):
+  - `steps`, training steps per stretch: 500 to 30000, default 3000;
+  - `splats`, most splats per stretch: 50000 to 400000, default 250000.
+    With fewer than about 3400 steps a stretch gets no splats beyond those
+    it starts with, so this only limits the start;
+  - `photomb`, memory for the photos in MB: 100 to 700, default 400;
+  - `metres`, length of a stretch: 10 to 30, default 30;
+  - `photos`, most training photos per stretch: 40 to 300, default 100. A
+    stretch with more is thinned evenly, where a computer cuts it into
+    several. Many photos need memory: `photos=300` with `photomb=100` leaves
+    too little for each, and a stretch with that many is refused.
+- **What a trial brings back:** "Copy log" at the top of the page copies
+  what the run did as text: the settings, the graphics card, the times, the
+  speed for each half minute, the sharpness, the saving and why anything
+  stopped. It names no file, photo or place. The log of the last run stays
+  after the page is closed or crashed: open it again and use "Copy the last
+  run's log" before starting a new run, which overwrites it. Use one tab;
+  two share the stored log.
+- **Without a graphics card:** `/tour/splat/?trainer=practice` runs a
+  scripted practice trainer that draws pictures instead.
+- The code is in `src/splat-trainer/`; the settings and what each rests on
+  are in `src/splat-trainer/trainer-defaults.ts.md`.
+
 ## What the transport does
 
 - Accepts a pasted share link or direct URL to a hosted `.zip`, or a
@@ -254,29 +312,16 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `splat-trainer/` and `splat-view/`: making a splat from a recording, and
+  reading and drawing a saved one
 
 ### Third-party licences
 
-The app ships the licence of every third-party package it bundles, verbatim,
-in `public/third-party-licenses/` (copied into the site as
-`third-party-licenses/`): `<name>-LICENSE.txt`, and `<name>-NOTICE.txt` for a
-package that has a NOTICE. The name is the npm name with `@` dropped and `/`
-written as `-`. The app's own `NOTICE` ships too, as
-`third-party-licenses/NOTICE.txt`.
-
-`src/app-bundle.test.ts` holds this. It derives the list from the module ids
-of two builds (the app's own, and an entry importing the globe's editor
-blocks; `src/test-support/bundled-packages.ts`), never from `package.json`,
-and fails when
-
-- a bundled package has no licence file of its own;
-- a licence or NOTICE file is not shipped verbatim, or the shipped copy of the
-  app's `NOTICE` differs from it;
-- a shipped file belongs to no bundled package;
-- `NOTICE` does not name a bundled package, or does not say that a patched
-  package (`patchedDependencies` in `pnpm-workspace.yaml`) is modified and by
-  which patch (Apache License 2.0, sections 4(a), 4(b) and 4(d));
-- a build holds an unknown virtual module (the build tools' runtime glue,
-  which belongs to no package). The known ones are listed in
-  `bundled-packages.ts` with the reason no licence ships for them; someone
-  must decide on a new one.
+The build serves the licence of every third-party package it bundles, workers
+included, from `third-party-licenses/`: `<name>-LICENSE.txt`,
+`<name>-NOTICE.txt` where the package has a NOTICE, and `NOTICE.txt`, this
+package's `NOTICE` followed by the list of libraries. All of it is generated
+from the bundle by the plugin every app shares (`scripts/third-party-licences.mjs`
+at the repository root), which fails the build for a package without a licence
+file. `src/app-bundle.test.ts` compares the served files with the packages in
+the app's chunks.

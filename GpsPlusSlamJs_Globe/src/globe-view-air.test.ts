@@ -3,7 +3,7 @@
  *
  * Why this file matters: the view core draws only the sun's disc, the stars
  * and navy space, so an app that mounts the view without the air sees a
- * black sky at noon (the 3D editor on the globe did). This mount is how an
+ * black sky at noon. This mount is how an
  * app gets the lab's blue sky with one call; these tests pin what it tells
  * the drawers and when: the ground sky over the space sky, the hand-over
  * at the lab's edges in the view's local frame, the globe's sun at the
@@ -225,8 +225,8 @@ describe("mountGlobeViewAir", () => {
   });
 
   // Why this test matters: an app's scene in the globe's frame hazes with
-  // the weather's visibility. An air that never hears of it kept its 60 km,
-  // and the land behind a hazy city stood clear.
+  // the weather's visibility. An air that never hears of it keeps its 60 km,
+  // and the land behind a hazy city stands clear.
   it("gives its ground sky the frame's visibility before the sky's step", () => {
     const fakes = fakeDrawers();
     const calls: unknown[] = [];
@@ -318,12 +318,11 @@ describe("mountGlobeViewAir", () => {
     expect(high.renders[0]).toMatchObject({ skyShare: 1, groundShare: 1 });
   });
 
-  // Why: the veil over the ground is what the globe's blue is made of. Faded
-  // out over the hand-over, the ground went from blue to olive and lost
-  // nearly half its light between 80 and 40 km (measured on the editor,
-  // luma 60 to 35): with the depth of the clouds its rays end at the relief
-  // and it stays, as in the lab.
-  it("fades the veil with its sky under the clouds, as it always did", () => {
+  // Why: the veil over the ground is what the globe's blue is made of. With
+  // the depth of the clouds its rays end at the relief, so it can stay; faded
+  // out over the hand-over, the ground turns from blue to olive and loses
+  // nearly half its light between 80 and 40 km (luma 60 to 35).
+  it("fades the veil with its sky under the clouds without a scene depth", () => {
     const fakes = fakeDrawers({ weight: 1, exposure: 3.5 });
     const air = mountGlobeViewAir(fakeView(2), {
       coarsePointer: false,
@@ -530,9 +529,9 @@ describe("mountGlobeViewAir", () => {
   });
 
   // Why: without the clouds the flat layer is whole, so the page's cloud
-  // shell share is asked for a flat share of 1, as the editor did before.
+  // shell share is asked for a flat share of 1.
   // The heavy clouds set the shell's height each frame; without them (a
-  // device whose ground sky is unsupported) the shell stayed at height 0,
+  // device whose ground sky is unsupported) the shell would stay at height 0,
   // under the terrain, so the air sets the clouds' height itself.
   it("gives the cloud shell its share and height at a whole flat layer without clouds", () => {
     const fakes = fakeDrawers();
@@ -565,10 +564,10 @@ describe("mountGlobeViewAir", () => {
     expect(fakes.log).toEqual([]);
   });
 
-  // Why this test matters: frames that only compiled (the demo's globe
-  // switch) left the air's one-shot tables empty. The redraw must reach
+  // Why this test matters: frames that only compile (the demo's globe
+  // switch) leave the air's one-shot tables empty. The redraw must reach
   // both of the globe's own skies, and only them: a request on the shared
-  // canvas also rebuilt the city's sky, synchronously, in the switch frame.
+  // canvas also rebuilds the city's sky, synchronously, in the switch frame.
   it("asks its own two skies to redraw their tables", () => {
     const fakes = fakeDrawers();
     const air = mountGlobeViewAir(fakeView(2), {

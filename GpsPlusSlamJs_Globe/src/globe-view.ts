@@ -174,6 +174,12 @@ export interface GlobeViewOptions {
    * would slide the real cloud bands off their places.
    */
   readonly liveClouds?: LiveCloudsOptions;
+  /**
+   * The page's own renderer, lent to the view: it draws with it as it is
+   * (its `canvas`, its buffers) and never disposes it, as the page goes on
+   * drawing. `createRenderer` is not asked then.
+   */
+  readonly borrowedRenderer?: THREE.WebGLRenderer;
   /** Tests: the renderer, and the monotonic clock (`performance.now`). */
   readonly createRenderer?: (
     parameters: THREE.WebGLRendererParameters,
@@ -237,10 +243,11 @@ export interface GlobeView {
   state(): GlobeViewState;
   /**
    * Frees what the view created: the surface (out of the scene first),
-   * the sky pass and the renderer. The page stops its animation loop
-   * first; the view is unusable afterwards: `frame()` throws and a second
-   * dispose does nothing. The WebGL context is not released (three's
-   * `dispose` keeps it), so a caller reusing the canvas keeps its context.
+   * the sky pass and the renderer, unless it is borrowed. The page stops
+   * its animation loop first; the view is unusable afterwards: `frame()`
+   * throws and a second dispose does nothing. The WebGL context is not
+   * released (three's `dispose` keeps it), so a caller reusing the canvas
+   * keeps its context.
    */
   dispose(): void;
 }
@@ -313,12 +320,15 @@ export function createGlobeView(options: GlobeViewOptions): GlobeView {
     options.createRenderer ??
     ((parameters: THREE.WebGLRendererParameters) =>
       new THREE.WebGLRenderer(parameters));
-  const renderer = makeRenderer({
-    canvas,
-    antialias: true,
-    stencil: options.stencil === true,
-    reversedDepthBuffer: options.reversedDepth === true,
-  });
+  const { borrowedRenderer } = options;
+  const renderer =
+    borrowedRenderer ??
+    makeRenderer({
+      canvas,
+      antialias: true,
+      stencil: options.stencil === true,
+      reversedDepthBuffer: options.reversedDepth === true,
+    });
   // The named grade, no ambient light, a black sky; the frame clears once,
   // then draws the sky pass, then the Earth.
   applyGlobeGrade(renderer, options.grade ?? DEFAULT_GLOBE_GRADE);
@@ -622,7 +632,7 @@ export function createGlobeView(options: GlobeViewOptions): GlobeView {
       scene.remove(globe.group);
       globe.dispose();
       sky.dispose();
-      renderer.dispose();
+      if (borrowedRenderer === undefined) renderer.dispose();
     },
   };
 }

@@ -34,6 +34,7 @@ const BONN: LatLng = { lat: 50.7339, lng: 7.0997 };
 /** No load of these tests fails; one that does must not pass in silence. */
 const unexpected = vi.fn();
 afterEach(() => {
+  vi.useRealTimers();
   const [failure] = unexpected.mock.calls;
   unexpected.mockClear();
   if (failure !== undefined) {
@@ -102,6 +103,8 @@ function cycleFor(provider: ElevationProvider): {
   const applied: TerrainState[] = [];
   const load = createTerrainCycle({
     onFailed: unexpected,
+    onUpgradeFailed: unexpected,
+    onHeightsMissing: unexpected,
     // The sampling moved into the worker, so the cycle is now a coalescing
     // wrapper around an RPC call. This fake worker runs the REAL sampler and the
     // real status phrase in-process, so the coalescing behaviour these tests
@@ -305,6 +308,8 @@ describe("createTerrainCycle — a superseded load applies nothing", () => {
     }
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker: {
         call: async (_kind, payload) => {
           const field = await buildHeightfieldData(immediate, {
@@ -386,6 +391,8 @@ describe("createTerrainCycle — the frame is SENT, not re-derived", () => {
     const { worker, payloads } = capturingWorker();
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 50,
       spacingM: 50,
@@ -417,6 +424,8 @@ describe("createTerrainCycle — the frame is SENT, not re-derived", () => {
     const applied: TerrainState[] = [];
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 50,
       spacingM: 50,
@@ -492,6 +501,8 @@ describe("collecting the DEM race's better answer (N2)", () => {
     });
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -520,6 +531,8 @@ describe("collecting the DEM race's better answer (N2)", () => {
     let asked = 0;
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker: {
         call: async () => {
           await Promise.resolve();
@@ -552,6 +565,8 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const { worker } = recordingWorker({ terrain: { upgradePending: true } });
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker: {
         call: (kind, payload, options) => {
           asked.push(payload.outer);
@@ -579,6 +594,8 @@ describe("collecting the DEM race's better answer (N2)", () => {
     });
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -626,6 +643,8 @@ describe("collecting the DEM race's better answer (N2)", () => {
 
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -673,6 +692,8 @@ describe("collecting the DEM race's better answer (N2)", () => {
 
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -696,8 +717,12 @@ describe("createTerrainCycle - a load that fails", () => {
    */
   const LOAD = { centre: COLOGNE, frameOrigin: COLOGNE };
 
-  function cycleOf(call: (kind: string) => Promise<unknown>) {
+  function cycleOf(
+    call: (kind: string) => Promise<unknown>,
+    applyThrowsOn?: string,
+  ) {
     const onFailed = vi.fn();
+    const onUpgradeFailed = vi.fn();
     const notes: string[] = [];
     const load = createTerrainCycle({
       worker: { call } as unknown as Parameters<
@@ -705,10 +730,15 @@ describe("createTerrainCycle - a load that fails", () => {
       >[0]["worker"],
       extentM: 100,
       spacingM: 10,
-      apply: (state) => notes.push(state.note),
+      apply: (state) => {
+        notes.push(state.note);
+        if (state.note === applyThrowsOn) throw new Error("drawing failed");
+      },
       onFailed,
+      onUpgradeFailed,
+      onHeightsMissing: unexpected,
     });
-    return { load, onFailed, notes };
+    return { load, onFailed, onUpgradeFailed, notes };
   }
 
   const reply = (note: string, upgradePending: boolean) => ({
@@ -721,17 +751,22 @@ describe("createTerrainCycle - a load that fails", () => {
 
   it("reports the error and applies nothing", async () => {
     const error = new Error("the worker died");
-    const { load, onFailed, notes } = cycleOf(() => Promise.reject(error));
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf(() =>
+      Promise.reject(error),
+    );
 
     await load(LOAD);
 
     expect(onFailed.mock.calls).toEqual([[error]]);
+    expect(onUpgradeFailed).not.toHaveBeenCalled();
     expect(notes).toEqual([]);
   });
 
-  it("reports a failed upgrade of the ground on screen, which stays", async () => {
+  // Why this test matters: the coarse ground is loaded and stays. Told as a
+  // failed load, the user reads "terrain failed" over a terrain that is there.
+  it("reports a failed upgrade apart from a failed load, and the ground stays", async () => {
     const error = new Error("the upgrade broke");
-    const { load, onFailed, notes } = cycleOf((kind) =>
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) =>
       kind === "terrain"
         ? Promise.resolve(reply("coarse", true))
         : Promise.reject(error),
@@ -740,17 +775,20 @@ describe("createTerrainCycle - a load that fails", () => {
     await load(LOAD);
     await settle();
 
-    expect(onFailed.mock.calls).toEqual([[error]]);
+    expect(onUpgradeFailed.mock.calls).toEqual([[error]]);
+    expect(onFailed).not.toHaveBeenCalled();
     expect(notes).toEqual(["coarse"]);
   });
 
   it("stays silent when a newer load overtook the upgrade", async () => {
     // The worker REFUSES an upgrade that a newer load overtook, and the refusal
     // arrives as a plain error on a signal nobody aborted. Reported, every
-    // quick second step would show a failure.
+    // quick second step would show a failure; taken as the end of the old
+    // load, it would load the OLD place again after a pause.
+    vi.useFakeTimers();
     let refuse!: (error: Error) => void;
     let loads = 0;
-    const { load, onFailed, notes } = cycleOf((kind) => {
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
       if (kind === "terrainUpgrade") {
         return new Promise((_resolve, reject) => {
           refuse = reject;
@@ -763,9 +801,35 @@ describe("createTerrainCycle - a load that fails", () => {
     await load(LOAD);
     await load({ centre: BONN, frameOrigin: BONN });
     refuse(new Error("Terrain upgrade superseded"));
-    await settle();
+    await vi.advanceTimersByTimeAsync(600_000);
 
     expect(onFailed).not.toHaveBeenCalled();
+    expect(onUpgradeFailed).not.toHaveBeenCalled();
     expect(notes).toEqual(["load 1", "load 2"]);
+    expect(loads).toBe(2);
+  });
+
+  // Why this test matters: drawing a COMPLETE upgrade reply can throw too.
+  // Counted as missing heights, the page would load the same complete heights
+  // again after a pause and redraw the city for nothing.
+  it("asks for nothing more when drawing a complete upgrade fails", async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
+      // With ground, as the worker sends a reply that lacks nothing.
+      if (kind === "terrainUpgrade") {
+        return Promise.resolve({ ...reply("fine", false), field: {} });
+      }
+      loads += 1;
+      return Promise.resolve(reply("coarse", true));
+    }, "fine");
+
+    await load(LOAD);
+    await vi.advanceTimersByTimeAsync(600_000);
+
+    expect(onUpgradeFailed).toHaveBeenCalledTimes(1);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(notes).toEqual(["coarse", "fine"]);
+    expect(loads).toBe(1);
   });
 });

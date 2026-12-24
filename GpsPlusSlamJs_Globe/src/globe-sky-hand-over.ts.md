@@ -15,15 +15,14 @@ the tests read the same numbers.
 - `GLOBE_SKY_HAND_OVER`: the defaults.
   - `shellFromKm` 2,000 and `shellToKm` 300: the halo's ramp.
   - `edgeKm` 80 and `widthKm` 40: the ground sky's edge and cross-fade (40
-    by the owner's choice, 2026-10-05; 20 moved the exposure 2.15 levels per
-    0.1 of the weight).
+    chosen by eye; 20 moved the exposure 2.15 levels per 0.1 of the weight).
   - `observerCeilingKm` 99.9 (the framework's atmosphere is 100 km thick
     and refuses its top) and `observerFloorKm` 0.01.
   - `altitudeStepPct` 5 and `sunStepDeg` 0.25: the rebuild steps.
 - `shellThicknessAt(altitudeKm, thickness, { fromKm?, toKm? })`: the far
   `thickness` at and above `fromKm`, 1 at and below `toKm`, smoothstep in
-  log altitude between (DEC-GL5-13). RangeError for a non-finite altitude,
-  a thickness below 1, or edges not `0 < toKm < fromKm`.
+  log altitude between. RangeError for a non-finite altitude, a thickness
+  below 1, or edges not `0 < toKm < fromKm`.
 - `groundSkyWeight(altitudeKm, { edgeKm?, widthKm? })`: 0 at and above the
   edge, 1 at and below `edgeKm - widthKm`, smoothstep between: the
   framework's `altitudeBlend` with this band, bit for bit (a test sweeps
@@ -34,9 +33,8 @@ the tests read the same numbers.
   height that rounds below it). Idempotent. RangeError for a negative or
   non-finite altitude or a step that is not positive.
 - `easedExposure(spaceExposure, groundExposure, weight)`: linear in the
-  exposure's logarithm, the weight clamped into [0, 1] (DEC-GL5-16).
-  RangeError for an exposure that is not positive and finite, or a
-  non-finite weight.
+  exposure's logarithm, the weight clamped into [0, 1]. RangeError for an
+  exposure that is not positive and finite, or a non-finite weight.
 - `sunStepped(previous | null, next, stepDeg?)`: whether the sun moved by
   at least the step (true for a first sun). RangeError for a zero or
   non-finite direction or a step that is not positive.

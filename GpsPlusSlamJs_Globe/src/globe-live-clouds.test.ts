@@ -21,6 +21,7 @@
  * see the sidecar.
  */
 import * as THREE from "three";
+import { hasOwnProgramCheck } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -1235,6 +1236,21 @@ describe("the GPU builder", () => {
     expect(gpu.raw.render).toHaveBeenCalledTimes(2 * k);
     expect(materialOf(gpu.scenes[k])).toBe(material);
     expect(gpu.compiles).toHaveLength(1);
+    live.dispose();
+  });
+
+  // Why: a page that watches every program of the renderer (the map demo's
+  // globe switch) must know that this pass answers for its own shader, or a
+  // compose that does not link takes the whole globe down with it.
+  it("says that a failed link of its program is its own", async () => {
+    const live = createLiveClouds({
+      fetchPicture: () => Promise.resolve(picture()),
+    });
+    await settle();
+    const gpu = gpuRenderer();
+    live.update(gpu.renderer, named("preview"), true);
+    expect(hasOwnProgramCheck(materialOf(gpu.compiles[0]?.scene))).toBe(true);
+    await settle();
     live.dispose();
   });
 

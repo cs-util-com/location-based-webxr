@@ -233,7 +233,7 @@ describe("BuildingView's frames while the first draw compiles", () => {
     const view = Object.assign(
       Object.create(BuildingView.prototype) as object,
       {
-        cityLook: { clear: vi.fn() },
+        cityLook: { draw: vi.fn() },
         clearUnderground: vi.fn(),
         prepareFrame: vi.fn(),
         renderer: { render },
@@ -256,6 +256,24 @@ describe("BuildingView's frames while the first draw compiles", () => {
     );
   });
 
+  // Why: the last layer switched off and a new place clear the scene too, and
+  // the city comes back after both. A clear that frees the kept materials
+  // links every program of the city again then, which blocks the page.
+  it("clears the scene by drawing no city, which keeps the programs", () => {
+    const cityLook = { draw: vi.fn(), clear: vi.fn() };
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      { cityLook, clearUnderground: vi.fn(), requestFrame: vi.fn() },
+    );
+    BuildingView.prototype.clearScene.call(view);
+    expect(cityLook.draw).toHaveBeenCalledExactlyOnceWith(
+      { parts: [] },
+      undefined,
+      undefined,
+    );
+    expect(cityLook.clear).not.toHaveBeenCalled();
+  });
+
   // Why: an empty city (a place without data yet) must not use up the one
   // hold that the first real city needs.
   it("announces a city only when it has parts", () => {
@@ -264,7 +282,7 @@ describe("BuildingView's frames while the first draw compiles", () => {
       Object.create(BuildingView.prototype) as object,
       {
         landUse: { setTint: vi.fn() },
-        cityLook: { draw: vi.fn() },
+        cityLook: { draw: vi.fn(() => ({ volumes: 0 })) },
         firstDraw: { arrived },
         reapplyArShadowCasting: vi.fn(),
         requestFrame: vi.fn(),

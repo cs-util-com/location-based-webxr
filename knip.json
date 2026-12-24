@@ -8,6 +8,7 @@
     "GpsPlusSlamJs_Osm": {
       "entry": [
         "src/index.ts",
+        "src/allocate/index.ts",
         "src/model/index.ts",
         "src/source/index.ts",
         "src/spatial/index.ts",
@@ -231,6 +232,7 @@
         "src/characters/maker-main.ts",
         "src/splat-trainer/splat-main.ts",
         "src/checks/splat-scene/splat-scene.ts",
+        "src/checks/splat-view/splat-view-check.ts",
         "config/stylelint.config.mjs",
         "playwright-tests/**/*.{js,ts}",
         "config/eslint.config.mjs"

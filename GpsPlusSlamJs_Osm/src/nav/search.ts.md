@@ -3,12 +3,11 @@
 **Purpose.** Find a route between states, where "state" is whatever the caller
 says it is. Two searches live here: `findStatePath` is breadth-first and
 shortest in **steps**; `findCheapestPath` is A\* and cheapest under a
-caller-supplied **cost** (DEC-R13-1).
+caller-supplied **cost**.
 
 ## Why it is generic
 
-The first pass A keyed its visited set by H3 cell. Review on #257 showed what
-that costs, and it was right:
+The first pass A keyed its visited set by H3 cell. What that costs:
 
 - **One slot per cell**, so the wall-foot state and the wall-top state could not
   both exist in one search.
@@ -19,10 +18,9 @@ that costs, and it was right:
   example in `column.ts.md` — was **unreachable**, because `from` and `to` were
   never the same cell.
 
-The owner chose to generalise rather than document the limit (DEC-R11-5). The
-state is now the caller's, and so is its identity: `Column` is a state whose key
-includes a height, a bare cell is a state whose key is itself, and nothing here
-knows which.
+So the search is generalised. The state is now the caller's, and so is its
+identity: `Column` is a state whose key includes a height, a bare cell is a
+state whose key is itself, and nothing here knows which.
 
 ## `candidates` and `canEnter` are separate on purpose
 
@@ -65,7 +63,7 @@ asked about it six times over — roughly five wasted calls in six.
 ### `findCheapestPath` (A\*)
 
 - **Cheapest, not merely cheap.** The contract is the minimum total `cost`, and
-  it is what stage 1 of round 13 exists to deliver.
+  it is what this function exists to deliver.
 - **The goal is tested on POP, not on discovery**, and that is the whole
   difference from the BFS. Breadth-first may answer the moment it touches the
   goal, because a first touch is along a shortest path by construction; with
@@ -113,7 +111,7 @@ asked about it six times over — roughly five wasted calls in six.
   `expansions > cap` comparison false and `Infinity` removes the ceiling
   outright — both silently disable the safeguard, and the failure it exists to
   prevent is a hung tab, the one failure mode with no error message. A cap below
-  1 is rejected for the same reason. Raised by CodeRabbit as Major on #257.
+  1 is rejected for the same reason.
 - **Reaching the cap throws; it does not truncate.** Returning `undefined` on
   exhaustion would be indistinguishable from "no route exists", and the caller
   would draw a blank and never learn the search gave up.

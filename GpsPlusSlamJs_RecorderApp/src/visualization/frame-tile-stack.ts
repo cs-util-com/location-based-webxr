@@ -5,12 +5,10 @@
  * and for the replay scene (`replay/replay-mode.ts`).
  *
  * The two sites differ in the blob source (the live capture cache vs the
- * recording ZIP) and in the tile cap, which is LIVE-ONLY: replay omits it so
- * coverage auditing sees the full recorded path (Step 4 of the 2026-07-03
- * fps plan). The display divisor is the same setting on both sides
- * (`frameTileDisplay.divisor`, a display preference re-read per replay so an
- * old recording renders at the current setting). Until 2026-09-04 the two
- * sites carried the decode + error wiring in two copies.
+ * recording ZIP) and in which tiles stay under the cap (`keep`). The cap and
+ * the display divisor are the same settings on both sides
+ * (`frameTileDisplay`, re-read per replay so an old recording renders at the
+ * current setting).
  *
  * See `frame-tile-stack.ts.md`.
  */
@@ -36,11 +34,17 @@ export interface FrameTileStackDeps {
   /** `frameTileDisplay.divisor` - the display-texture downscale. */
   readonly divisor: number;
   /**
-   * LIVE-ONLY FIFO cap on tiles kept in the scene. Omit in replay: the
-   * visualizer is then constructed without options, which the replay test
-   * pins, and the whole recorded path stays visible.
+   * `frameTileDisplay.maxTiles` - most tiles with a picture, 0 = unlimited.
+   * Required, so no scene can draw frame tiles without deciding its bound.
    */
-  readonly maxTiles?: number;
+  readonly maxTiles: number;
+  /**
+   * Which tiles stay under the cap. `newest`: a dropped tile is gone (live:
+   * one decode per capture, and the capture cache forgets old images).
+   * `nearest`: the tiles around the recording's current position, and a
+   * dropped one comes back (replay: the ZIP can be read again).
+   */
+  readonly keep: 'newest' | 'nearest';
   /**
    * The AR-space correction's placement hook (see
    * `ar/wire-ar-space-correction.ts`); omitted when the correction is off.
@@ -55,22 +59,21 @@ export function wireFrameTileStack({
   blobSource,
   divisor,
   maxTiles,
+  keep,
   onPlaced,
 }: FrameTileStackDeps): () => void {
-  const options: FrameTileVisualizerOptions = {
-    ...(maxTiles === undefined ? {} : { maxTiles }),
+  const visualizer = new FrameTileVisualizer(arWorldGroup, {
+    maxTiles,
     ...(onPlaced === undefined ? {} : { onPlaced }),
-  };
-  const visualizer =
-    Object.keys(options).length === 0
-      ? new FrameTileVisualizer(arWorldGroup)
-      : new FrameTileVisualizer(arWorldGroup, options);
+  });
   let unsubscribe: () => void;
   try {
     unsubscribe = wireFrameTileSubscribers({
       store,
       visualizer,
       blobSource,
+      // Without a cap every tile stays, so there is nothing to choose.
+      nearestFirst: keep === 'nearest' && maxTiles > 0,
       decodeTexture: (blob) => decodeFrameTexture(blob, divisor),
       onError: (err, imageFile) => {
         log.warn(`Frame tile decode failed for "${imageFile}"`, err);
@@ -78,9 +81,9 @@ export function wireFrameTileStack({
     });
   } catch (err) {
     // Both call sites treat a wiring failure as best-effort (log and go on),
-    // and the disposer is only returned on success — so without this the
-    // already-constructed visualizer and its GPU resources were unreachable
-    // (PR #412 review).
+    // and the disposer is only returned on success, so without this the
+    // already-constructed visualizer and its GPU resources would be
+    // unreachable.
     visualizer.dispose();
     throw err;
   }

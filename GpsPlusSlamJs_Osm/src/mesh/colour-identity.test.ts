@@ -15,8 +15,8 @@ import { enuFrameAt } from "./enu.js";
  * recorded at webxr main 7f1d01edd, BEFORE any scheme code was written, and
  * committed on their own so the history shows them passing on unchanged code.
  * A change to a colour table, the palette pick or the colour-space rule moves
- * a digest; that is a visible change to every app and needs the owner's look,
- * never a re-pin to make this green.
+ * a digest; that is a visible change to every app and needs a look at the
+ * result, never a re-pin to make this green.
  *
  * INVENTED ROOFS ARE OFF HERE, deliberately: an
  * invented roof is new geometry, not a colour change, so it moves the
@@ -77,8 +77,8 @@ const SITES = [
   "manhattan-midtown",
   "sylt-westerland",
   "tokyo-shinjuku",
-  // Added with the land-use tint (S2); its digest was computed from the
-  // base commit 7f1d01edd source, before any scheme code read the fixture.
+  // Added with the land-use tint; its digest was computed from the base
+  // commit 7f1d01edd source, before any scheme code read the fixture.
   "lucerne-reuss",
 ] as const;
 

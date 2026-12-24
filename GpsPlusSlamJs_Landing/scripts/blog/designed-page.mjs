@@ -13,6 +13,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { thirdPartyLicences } from "../../../scripts/third-party-licences.mjs";
+
 /**
  * @typedef {object} DesignedPage
  * @property {string} slug the post this folder designs
@@ -31,7 +33,7 @@ import { join } from "node:path";
 
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SLOT_RE = /\{\{\s*(\w+)\s*\}\}/g;
-const SLOTS = ["title", "description", "date", "tags", "content"];
+const SLOTS = ["title", "description", "date", "tags", "intro", "content"];
 const CARD_SIZE = "1200x630";
 
 /**
@@ -127,6 +129,8 @@ function readTemplate(dir) {
     return undefined;
   }
   const slots = [...template.matchAll(SLOT_RE)].map((match) => match[1] ?? "");
+  /** @param {string} name */
+  const count = (name) => slots.filter((slot) => slot === name).length;
   const unknown = slots.filter((slot) => !SLOTS.includes(slot));
   if (unknown.length > 0) {
     throw new Error(
@@ -134,10 +138,16 @@ function readTemplate(dir) {
         unknown.join(", "),
     );
   }
-  if (slots.filter((slot) => slot === "content").length !== 1) {
+  if (count("content") !== 1) {
     throw new Error(
       `blog-pages: ${join(dir, "page.html")} must hold {{content}} exactly ` +
         `once, or the post's text would be lost or doubled`,
+    );
+  }
+  if (count("intro") > 1) {
+    throw new Error(
+      `blog-pages: ${join(dir, "page.html")} must not hold {{intro}} twice, ` +
+        `or the start of the post's text would be doubled`,
     );
   }
   return template;
@@ -271,6 +281,15 @@ export function loadDesignedPages(pagesDir) {
 }
 
 /**
+ * @param {string} template
+ * @returns {boolean} whether it places the start of the text on its own, so
+ *   that `{{content}}` is only the rest
+ */
+export function hasIntroSlot(template) {
+  return [...template.matchAll(SLOT_RE)].some((match) => match[1] === "intro");
+}
+
+/**
  * Fill a page template. One pass over the TEMPLATE, so a value that itself
  * contains `{{content}}` or a `$&` stays the text it is.
  *
@@ -319,6 +338,8 @@ export async function bundlePageScript(page, outDir) {
     base,
     publicDir: false,
     customLogger,
+    // The licences of the bundled libraries, beside the script.
+    plugins: [thirdPartyLicences()],
     build: {
       outDir,
       emptyOutDir: false,

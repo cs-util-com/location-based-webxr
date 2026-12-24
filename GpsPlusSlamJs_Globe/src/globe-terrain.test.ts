@@ -36,6 +36,10 @@ import {
   DETAIL_FRAGMENT,
   createGlobeDetailUniforms,
 } from "./globe-detail.js";
+import {
+  libraryTileMaterial,
+  stubOffscreenCanvas,
+} from "./test-utils/library-tile-material.js";
 import { reliefCacheBudget } from "./globe-relief-cache.js";
 import {
   createGlobeSurfaceUniforms,
@@ -56,88 +60,6 @@ function standardShader(): THREE.WebGLProgramParametersWithUniforms {
     fragmentShader,
     uniforms: {},
   } as THREE.WebGLProgramParametersWithUniforms;
-}
-
-/** The plugin draws height tiles on an OffscreenCanvas; Node has none. */
-function stubOffscreenCanvas(): void {
-  vi.stubGlobal(
-    "OffscreenCanvas",
-    class {
-      getContext() {
-        return null;
-      }
-    },
-  );
-}
-
-/**
- * The material the installed tile library itself puts on a terrain tile,
- * with its bump code in the compile hook. The library does not export the
- * class, so its plugin builds one tile here, with only the height download
- * and the tile's bounding volume replaced.
- */
-async function libraryTileMaterial(): Promise<THREE.MeshLambertMaterial> {
-  stubOffscreenCanvas();
-  // The library resolves its tileset's base path against the page.
-  vi.stubGlobal("window", { location: { href: "http://127.0.0.1/" } });
-  try {
-    const terrain = createGlobeTerrain({
-      url: "/heights/{z}/{x}/{y}.png",
-      imagery: {
-        tiling: { maxLevel: 5 },
-        init: () => Promise.resolve(),
-        hasContent: () => false,
-        lockTexture: () => Promise.resolve(null),
-        getTexture: () => new THREE.Texture(),
-        releaseTexture: () => {},
-      },
-      template: new THREE.MeshStandardMaterial(),
-      heightScale: 1,
-      device: "phone" as const,
-    });
-    const plugin = terrain.plugin as unknown as {
-      loadRootTileset(): Promise<{ root: { children: object[] } }>;
-      _gridCache: { lock: () => Promise<THREE.Texture> };
-      parseToMesh(
-        buffer: null,
-        tile: object,
-        extension: string,
-        uri: string,
-        signal: AbortSignal,
-      ): Promise<THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>>;
-    };
-    const { root } = await plugin.loadRootTileset();
-    const tile = {
-      ...root.children[0],
-      engineData: {
-        boundingVolume: {
-          getSphere: (sphere: THREE.Sphere) =>
-            sphere.set(new THREE.Vector3(), 1),
-          setRegionData: () => {},
-        },
-      },
-    };
-    plugin._gridCache.lock = () =>
-      Promise.resolve(
-        new THREE.DataTexture(
-          new Float32Array(16),
-          4,
-          4,
-          THREE.RedFormat,
-          THREE.FloatType,
-        ),
-      );
-    const mesh = await plugin.parseToMesh(
-      null,
-      tile,
-      "",
-      "",
-      new AbortController().signal,
-    );
-    return mesh.material;
-  } finally {
-    vi.unstubAllGlobals();
-  }
 }
 
 describe("mercatorToGeographicRange", () => {
@@ -164,8 +86,8 @@ describe("mercatorToGeographicRange", () => {
     ]);
   });
 
-  // Why: the size of the F0 noon defect, as a number: a tile at 46.5 N
-  // asked the imagery for about 26.3 N.
+  // Why: the size of the noon defect, as a number: a tile at 46.5 N asked the
+  // imagery for about 26.3 N.
   it("is where the unconverted range landed 20 degrees south at 46.5 N", () => {
     const y = mercY(46.5);
     const asIfGeographic = y * 180 - 90;
@@ -268,9 +190,9 @@ describe("geographicOverlay, the imagery's projection", () => {
 });
 
 describe("useHalfFloatHeights", () => {
-  // Why (F0b, measured): R32F with linear filtering is incomplete without
-  // OES_texture_float_linear and reads 0 m; R16F filters linearly in
-  // WebGL2 without any extension (1,625.3 m read back against 1,625.0 m).
+  // Why (measured): R32F with linear filtering is incomplete without
+  // OES_texture_float_linear and reads 0 m; R16F filters linearly in WebGL2
+  // without any extension (1,625.3 m read back against 1,625.0 m).
   it("uploads a float height texture as R16F, once", () => {
     const t = new THREE.DataTexture(
       new Float32Array(4),
@@ -358,7 +280,7 @@ describe("litTerrainMaterial", () => {
     const template = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     const order: string[] = [];
     template.onBeforeCompile = () => order.push("globe");
-    const own = await libraryTileMaterial();
+    const own = await libraryTileMaterial(vi);
 
     const libraryHook = own.onBeforeCompile;
     own.onBeforeCompile = function (shader, renderer) {
@@ -396,11 +318,11 @@ describe("litTerrainMaterial", () => {
     ).toBe(true);
   });
 
-  // Why (F1, globe-albedo plus detail on the library's tiles): the detail
-  // factor multiplies the imagery's colour right after the map is read,
-  // before the globe's clouds whiten it, from ONE uniforms object every
-  // tile shares (the lab sets it once for all tiles). A tile compiled
-  // without its anchor must fail loudly, not drop the detail.
+  // Why (globe-albedo plus detail on the library's tiles): the detail factor
+  // multiplies the imagery's colour right after the map is read, before the
+  // globe's clouds whiten it, from ONE uniforms object every tile shares (the
+  // lab sets it once for all tiles). A tile compiled without its anchor must
+  // fail loudly, not drop the detail.
   it("multiplies the shared detail into the imagery right after the map", () => {
     const template = new THREE.MeshStandardMaterial();
     const own = new THREE.MeshLambertMaterial();
@@ -514,14 +436,14 @@ describe("litTerrainMaterial", () => {
     }
   });
 
-  // Why (G0 spikes 2026-10-17, Q5): a second imagery overlay through the
-  // library's ImageOverlayPlugin wraps each tile's material: its compile
-  // hook declares the layers under `#if ... < LAYER_COUNT`, and the count
-  // is a DEFINE on the material. The lit copy carried the hook but not the
-  // defines, so the shader failed to compile ("LAYER_COUNT: unexpected
-  // token") and the relief vanished. The copy must carry the tile's defines
-  // (its own object: the plugin later writes to the material the mesh
-  // wears, which is the lit copy), next to the standard material's own.
+  // Why: a second imagery overlay through the library's ImageOverlayPlugin
+  // wraps each tile's material: its compile hook declares the layers under
+  // `#if ... < LAYER_COUNT`, and the count is a DEFINE on the material. The
+  // lit copy carried the hook but not the defines, so the shader failed to
+  // compile ("LAYER_COUNT: unexpected token") and the relief vanished. The
+  // copy must carry the tile's defines (its own object: the plugin later
+  // writes to the material the mesh wears, which is the lit copy), next to
+  // the standard material's own.
   it("carries the overlay plugin's defines next to the material's own", () => {
     const template = new THREE.MeshStandardMaterial();
     const own = new THREE.MeshLambertMaterial();
@@ -564,16 +486,16 @@ describe("litTerrainMaterial", () => {
 describe("bathymetry clamped at the surface", () => {
   // Why: exaggerated sea floors sank 10-15 km under the water's imagery at
   // E 3. Heights below 0 are drawn and shaded as 0, so the sea keeps the
-  // globe's surface and colour.
-  // Run on the material and the bump code of the INSTALLED library: a
-  // made-up text would stay green when an update writes it differently.
+  // globe's surface and colour. Run on the material and the bump code of the
+  // INSTALLED library: a made-up text would stay green when an update writes
+  // it differently.
   const box = { west: 0, south: 0, east: 0.1, north: 0.1 };
   const bareReads = (glsl: string) =>
     glsl.replaceAll("max( texture2D( bumpMap,", "").split("texture2D( bumpMap,")
       .length - 1;
 
   it("displaces and shades with heights clamped at 0", async () => {
-    const own = await libraryTileMaterial();
+    const own = await libraryTileMaterial(vi);
     const unpatched = standardShader();
     own.onBeforeCompile(unpatched, {} as THREE.WebGLRenderer);
     expect(bareReads(unpatched.fragmentShader)).toBe(4);
@@ -612,7 +534,7 @@ describe("bathymetry clamped at the surface", () => {
   ])(
     "fails naming the library when its bump code %s",
     async (_, pattern, instead) => {
-      const own = await libraryTileMaterial();
+      const own = await libraryTileMaterial(vi);
 
       const libraryHook = own.onBeforeCompile;
       own.onBeforeCompile = function (shader, renderer) {
@@ -662,7 +584,9 @@ describe("the library's terrain plugin (a guard)", () => {
 
 describe("createGlobeTerrain", () => {
   // These tests never draw a height tile.
-  beforeEach(stubOffscreenCanvas);
+  beforeEach(() => {
+    stubOffscreenCanvas(vi);
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -763,13 +687,13 @@ describe("createGlobeTerrain", () => {
     expect(freeLit).toHaveBeenCalledTimes(1);
   });
 
-  // Why (F1, the altitude band): the library gives every renderer ONE
-  // shared tile cache by default, and the globe caps it at its 64 MB. In
-  // the band both carriers load into it, the cache filled and refused
-  // every request: at 1,900 km the relief never settled and the globe's
-  // loaded tiles fell from 178 to 70. The relief has a cache of its own,
-  // with the device's budget (the phone's 256 px one is the globe's 64/48
-  // MB, unchanged) and the library's unload order.
+  // Why (the altitude band): the library gives every renderer ONE shared tile
+  // cache by default, and the globe caps it at its 64 MB. In the band both
+  // carriers load into it, the cache filled and refused every request: at
+  // 1,900 km the relief never settled and the globe's loaded tiles fell from
+  // 178 to 70. The relief has a cache of its own, with the device's budget
+  // (the phone's 256 px one is the globe's 64/48 MB, unchanged) and the
+  // library's unload order.
   it("keeps the relief's tiles in a cache and queues of its own", () => {
     const defaults = new TilesRenderer();
     const shared = defaults.lruCache;
@@ -793,9 +717,9 @@ describe("createGlobeTerrain", () => {
     expect(own.minBytesSize).toBe(48 * 1024 * 1024);
     expect(own.unloadPriorityCallback).toBe(shared.unloadPriorityCallback);
     expect(own.unloadPriorityCallback).toBeTypeOf("function");
-    // The queues too (F1): a relief not updated outside the band left its
-    // jobs in the shared parse queue, and the globe's 370 tiles waited
-    // behind them (2 drawn at 1,900 km). Same limits and order, its own.
+    // The queues too: a relief not updated outside the band left its jobs in
+    // the shared parse queue, and the globe's 370 tiles waited behind them (2
+    // drawn at 1,900 km). Same limits and order, its own.
     const t = terrain.tiles;
     expect(t.downloadQueue).not.toBe(defaults.downloadQueue);
     expect(t.parseQueue).not.toBe(defaults.parseQueue);
@@ -902,10 +826,9 @@ describe("createGlobeTerrain", () => {
     terrain.dispose();
   });
 
-  // Why (owner decision 2026-10-04, DEC-N1): a return into the band must
-  // find its decoded heights, not fetch them again. The relief keeps the
-  // grids its tiles release within a budget (16 MiB by default, 0 off), and
-  // the terrain's dispose gives them back.
+  // Why: a return into the band must find its decoded heights, not fetch them
+  // again. The relief keeps the grids its tiles release within a budget (16
+  // MiB by default, 0 off), and the terrain's dispose gives them back.
   it("keeps released height grids within a budget, and exposes the keeper's counters", () => {
     const options = {
       url: "/heights/{z}/{x}/{y}.png",
@@ -941,11 +864,11 @@ describe("createGlobeTerrain", () => {
     ).toThrow(RangeError);
   });
 
-  // Why (G0 spikes 2026-10-17, Q1): Mapterhorn serves 512 px tiles. The
-  // library reads the size from its own option (default 256), and a 512 px
-  // tile read as 256 px loads a quarter of the tile at every level: the
-  // relief stood at the wrong place. The factory must pass it through, and
-  // refuse a size the source tiling cannot have.
+  // Why: Mapterhorn serves 512 px tiles. The library reads the size from its
+  // own option (default 256), and a 512 px tile read as 256 px loads a
+  // quarter of the tile at every level: the relief stood at the wrong place.
+  // The factory must pass it through, and refuse a size the source tiling
+  // cannot have.
   it("passes the source's tile size to the plugin, 256 px by default", () => {
     const options = {
       url: "/heights/{z}/{x}/{y}.webp",
@@ -1072,13 +995,13 @@ describe("createGlobeTerrain", () => {
     }
   });
 
-  // Why (G0 spikes 2026-10-17, "Mapterhorn DRAWN depends on mesh density"):
-  // z14 drawn at the library's default depth (level 15, about 25.5 m
-  // between vertices) is good enough only on flat ground; at level 17
-  // (about 6.5 m) it passes everywhere from 0.75 m. The tree's depth is the
-  // library's max(source levels + 1, the overlay tiling's maxLevel), so
-  // `meshMaxLevel` deepens it through the overlay the plugin reads; the
-  // tree only refines there near the camera (screen-space error).
+  // Why (what is drawn depends on the mesh density): z14 drawn at the
+  // library's default depth (level 15, about 25.5 m between vertices) is good
+  // enough only on flat ground; at level 17 (about 6.5 m) it passes
+  // everywhere from 0.75 m. The tree's depth is the library's max(source
+  // levels + 1, the overlay tiling's maxLevel), so `meshMaxLevel` deepens it
+  // through the overlay the plugin reads; the tree only refines there near
+  // the camera (screen-space error).
   it("deepens the relief's tree to meshMaxLevel, and leaves it alone without", async () => {
     const options = {
       url: "/heights/{z}/{x}/{y}.webp",
