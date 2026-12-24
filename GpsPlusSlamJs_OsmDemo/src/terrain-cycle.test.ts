@@ -717,7 +717,10 @@ describe("createTerrainCycle - a load that fails", () => {
    */
   const LOAD = { centre: COLOGNE, frameOrigin: COLOGNE };
 
-  function cycleOf(call: (kind: string) => Promise<unknown>) {
+  function cycleOf(
+    call: (kind: string) => Promise<unknown>,
+    applyThrowsOn?: string,
+  ) {
     const onFailed = vi.fn();
     const onUpgradeFailed = vi.fn();
     const notes: string[] = [];
@@ -727,7 +730,10 @@ describe("createTerrainCycle - a load that fails", () => {
       >[0]["worker"],
       extentM: 100,
       spacingM: 10,
-      apply: (state) => notes.push(state.note),
+      apply: (state) => {
+        notes.push(state.note);
+        if (state.note === applyThrowsOn) throw new Error("drawing failed");
+      },
       onFailed,
       onUpgradeFailed,
       onHeightsMissing: unexpected,
@@ -801,5 +807,27 @@ describe("createTerrainCycle - a load that fails", () => {
     expect(onUpgradeFailed).not.toHaveBeenCalled();
     expect(notes).toEqual(["load 1", "load 2"]);
     expect(loads).toBe(2);
+  });
+
+  // Why this test matters: drawing a COMPLETE upgrade reply can throw too.
+  // Counted as missing heights, the page would load the same complete heights
+  // three more times and end with a false notice that they are missing.
+  it("asks for nothing more when drawing a complete upgrade fails", async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
+      if (kind === "terrainUpgrade")
+        return Promise.resolve(reply("fine", false));
+      loads += 1;
+      return Promise.resolve(reply("coarse", true));
+    }, "fine");
+
+    await load(LOAD);
+    await vi.advanceTimersByTimeAsync(600_000);
+
+    expect(onUpgradeFailed).toHaveBeenCalledTimes(1);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(notes).toEqual(["coarse", "fine"]);
+    expect(loads).toBe(1);
   });
 });

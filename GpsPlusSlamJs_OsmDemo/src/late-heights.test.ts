@@ -266,6 +266,7 @@ describe("height tiles that come late", () => {
     void page.go(PLACE);
     await seconds(3600);
     expect(page.failures).toHaveLength(1);
+    // As above, then 147 + 45 + 120 = 312, and the last try ends 45 s later.
     expect(page.askedAtS()).toEqual([0, 42, 147, 312]);
     expect(page.missing).toEqual([357]);
     expect(page.grounds()).toEqual([]);
@@ -283,9 +284,10 @@ describe("height tiles that come late", () => {
     await seconds(3600);
     expect(page.failures).toHaveLength(1);
     expect(page.missing).toEqual([]);
-    // The first reply at 1 s, then each try 45 s for the land plus its pause
-    // of 30, 60 and 120 s. The try at 31 s asks anew although the first load's
-    // request is still out: that one was cancelled with its load.
+    // The first upgrade fails at 1 s, so the first try is at 31 s; the later
+    // ones wait 45 s for the land and then 60 and 120 s. The try at 31 s
+    // cancels the first load's request for the land, which is still out, and
+    // asks for it anew.
     expect(page.askedAtS()).toEqual([0, 31, 136, 301]);
     expect(page.grounds().at(-1)?.reachM).toBe(NEAR_M);
   });

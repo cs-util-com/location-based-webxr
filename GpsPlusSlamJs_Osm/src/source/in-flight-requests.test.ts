@@ -189,6 +189,8 @@ describe("a request every caller has left", () => {
 
     const a = requests.join("tile", first.dispatch, gone.signal);
     gone.abort();
+    // Nor counted as one a caller would join, or a fresh fetch reads as saved.
+    expect(requests.has("tile")).toBe(false);
     const b = requests.join(
       "tile",
       second.dispatch,

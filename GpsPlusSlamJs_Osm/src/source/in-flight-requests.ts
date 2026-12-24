@@ -56,7 +56,11 @@ export class InFlightRequests<T> {
     return entry !== undefined && !entry.controller.signal.aborted;
   }
 
-  /** Requests currently in flight. */
+  /**
+   * Keys with a request in flight. A request every caller has left counts
+   * until it settles, though `has` no longer names it; its successor, if any,
+   * takes the same key, so two dispatches may run under one count.
+   */
   get size(): number {
     return this.entries.size;
   }

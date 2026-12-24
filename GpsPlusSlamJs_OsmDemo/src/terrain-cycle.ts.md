@@ -44,6 +44,7 @@
     last reply's `heightsMissing`. A reply with an upgrade pending names none,
     so one without ground counts as missing the near heights (`"near"`), one
     with ground as missing a part (`"part"`): asked for again, never noticed.
+    A reply with nothing pending (drawing it threw) lacks nothing: no try.
   - A new load ends the old place's tries and starts its own. Nothing is `busy`
     during a pause.
   - A further try's reply without ground is not applied, as every `apply`
