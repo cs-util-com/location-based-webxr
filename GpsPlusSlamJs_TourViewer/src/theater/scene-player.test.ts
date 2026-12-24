@@ -292,7 +292,7 @@ it("holds the recording that a take goes on from, also out of the scene", async 
   player.sync();
   await player.ready();
   for (const { takeId } of [take, next]) {
-    expect(onStatus).toHaveBeenCalledWith(takeId, "ready");
+    expect(onStatus).toHaveBeenCalledWith(takeId, "ready", 2);
   }
 });
 

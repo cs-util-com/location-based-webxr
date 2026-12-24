@@ -14,10 +14,11 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `pause()`, `seek(s)`, `headS()`, `isPlaying()`.
   - `heardS()` - the second that is heard now, below 0 while a scene is about to begin; `null` while nothing plays. `headS()` is never below 0.
   - `ready()` - wakes the sound, and resolves when the kept takes are read, as far as they can be.
+  - `read(takeId)` - resolves when it is known what this take holds.
   - `runUp(headS, leadS) -> seconds | null` - lets those who play along with a take that begins at `headS` play from `leadS` before it, until something else is asked. Gives the seconds until they are heard at `headS`, of which the sound's own delay is at most 1; `null` when nobody plays along.
   - `jointAt(pose, stand) -> Joint | null` - how a take that begins now is joined to the one it goes on from (`joint.ts`); `null` when it goes on from nothing, or that one cannot be seen.
   - `frame(frame, surfaceY)` - every frame of AR. `surfaceY` is how high the person's own figure would stand.
-- None throws. A take that cannot be read is told through `onStatus`.
+- None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene.
 
 ## Invariants & assumptions
 

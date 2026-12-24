@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { bufferOf } from "../test-support/theater-audio";
 import { startOf, trackOf } from "../test-support/theater-bed";
 import type { StoredTake } from "./take-files";
-import { loadTake, voicePlace } from "./take-media";
+import { loadTake, voicePlace, withoutSilentEnd } from "./take-media";
 
 const KING = { sizeM: 1.7, headM: 1.36 };
 const RATE = 1000;
@@ -32,6 +32,49 @@ const spoken = () =>
       ),
     }),
   );
+
+describe("the end of a take that a tap ended", () => {
+  // Why these tests matter: the thumb goes down to the button, and the phone
+  // with it: the figure bows after every last word. A word is never cut.
+  /** Four seconds, silent from second `fromS` to `toS`. */
+  const silentIn = (fromS: number, toS: number) =>
+    loadTake(storedOf(), KING, () =>
+      Promise.resolve(
+        bufferOf({
+          rate: RATE,
+          samples: Float32Array.from({ length: 4 * RATE }, (_, i) =>
+            i >= fromS * RATE && i < toS * RATE ? 0 : 0.2 * Math.sin(i),
+          ),
+        }),
+      ),
+    );
+
+  it.each([
+    ["silent", 3, 4, 3.5],
+    ["silent just so long", 3.45, 4, 3.5],
+    ["voiced a moment ago", 3.6, 4, 4],
+    ["voiced at the very end", 3, 3.95, 4],
+    ["voiced", 0, 0, 4],
+    ["silent as all of it", 0, 4, 3.5],
+  ])("is left out only when silent: %s", async (_name, from, to, lengthS) => {
+    const media = await silentIn(from, to);
+    expect(withoutSilentEnd(media, 4)).toBe(lengthS);
+  });
+
+  it("is looked for where the take ends, and leaves a take", async () => {
+    const media = await silentIn(0, 2);
+    expect(withoutSilentEnd(media, 2)).toBe(1.5);
+    expect(withoutSilentEnd(media, 0.6)).toBe(0.3);
+    expect(withoutSilentEnd(media, 0.2)).toBe(0.2);
+  });
+
+  it("stays where nobody can say whether there is a voice", async () => {
+    const media = await loadTake(storedOf(), KING, () =>
+      Promise.reject(new Error("no sound")),
+    );
+    expect(withoutSilentEnd(media, 4)).toBe(4);
+  });
+});
 
 describe("a take that is played", () => {
   it("moves as the phone did and speaks from its head", async () => {

@@ -6,6 +6,7 @@
  */
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import { SHORTEST_TAKE_S } from "../theater-document";
 import { placeFigure, type PlacedFigure } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { interpolatePose } from "./pose-track";
@@ -45,6 +46,26 @@ export function voicePlace(figure: PlacedFigure | null): Place {
     position: [feet[0] + x, feet[1] + y, feet[2] + z],
     rotation: head.rotation,
   });
+}
+
+/** How long before a tap on Stop the actor has stopped acting, seconds. */
+const TAP_S = 0.5;
+/** A step of the loudness is no shorter, seconds. */
+const LISTEN_STEP_S = 0.01;
+
+/** How long a take of `lengthS` is without the moment in which the actor
+ *  reached for the button. All of it when there is a voice in that moment, or
+ *  when nobody can say. */
+export function withoutSilentEnd(
+  { buffer, mouthAt }: Pick<TakeMedia, "buffer" | "mouthAt">,
+  lengthS: number,
+): number {
+  if (buffer === null) return lengthS;
+  const fromS = lengthS - TAP_S;
+  for (let t = fromS; t <= lengthS; t += LISTEN_STEP_S) {
+    if (mouthAt(t) !== "idle") return lengthS;
+  }
+  return Math.min(lengthS, Math.max(SHORTEST_TAKE_S, fromS));
 }
 
 /** Never rejects: a voice that cannot be decoded leaves the figure. */

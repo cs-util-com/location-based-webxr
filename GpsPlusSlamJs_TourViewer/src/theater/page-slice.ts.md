@@ -20,6 +20,8 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `reason` and `said` belong to the last step and go when the next one begins. `isCutOff` tells a `reason` that ended a take or its count (`cutOff`) from any other (`warned`): only the first says anything of the take that waits.
 - `silent` names the takes for a part of which the microphone gave silence. It is not on the disk.
 - `onFloor` names the first take of a small figure under which no surface was seen. Later ones are not said.
+- `lengths` says of each take that was read how long it could be in the scene: its recording without a silent end (`take-media.ts`). It is not known before.
+- `stopped` names the last take that a tap on Stop ended: only of that one a silent end is left out.
 - `trouble`, that something is not on the disk, stays until all of it is written.
 - One thing runs at a time (`busy`). Whoever starts one ends it, on every path.
 - `mayBeCleared` is told once and then forgotten.

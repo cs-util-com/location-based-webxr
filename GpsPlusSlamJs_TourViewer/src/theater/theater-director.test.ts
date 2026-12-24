@@ -8,7 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { openLast, record, theaterBed } from "../test-support/theater-bed";
 import { FakeRecorder } from "../test-support/theater-recorder";
-import { keptTakes, parseTheaterScene } from "../theater-document";
+import {
+  keptTakes,
+  parseTheaterScene,
+  type ActorBase,
+} from "../theater-document";
 import { characterOf } from "./characters";
 import { placeFigure } from "./figure-place";
 import { dockView, startView, stripModel } from "./page-view";
@@ -796,6 +800,102 @@ describe("a take that was cut off", () => {
       expect((await bed.disk.list(sceneId!)).folders).toEqual([]),
     );
   });
+});
+
+describe("a take that a tap ended", () => {
+  // Why these tests matter: the thumb goes down to the button and the phone
+  // with it. Left in, the figure bows after every last word; left out of the
+  // files, or in any other take, something acted would be gone.
+  const silence = () => ({ samples: new Float32Array(8000), rate: 1000 });
+
+  it("is without the silent moment before the tap, but not on the disk", async () => {
+    phone.context.decode = silence;
+    await ready();
+    await act(3);
+    await vi.waitFor(() => expect(draft()!.lengthS).toBeCloseTo(2.5));
+    const { takeId } = draft()!;
+    await keep();
+    expect(kept()[0]!.lengthS).toBeCloseTo(2.5);
+    crash();
+    await openPage();
+    expect(kept()[0]!.lengthS).toBeCloseTo(2.5);
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const stored = await readTake((name) =>
+      bed.disk.read(`${sceneId}/${takeId}/${name}`),
+    );
+    expect(stored!.lengthS).toBeCloseTo(3);
+  });
+
+  it("is whole when something else ended it", async () => {
+    phone.context.decode = silence;
+    await ready();
+    await act(3, "open");
+    director.left();
+    director.act("watch");
+    await vi.waitFor(() =>
+      expect(s().page.takes[draft()!.takeId]).toBe("ready"),
+    );
+    expect(draft()!.lengthS).toBeCloseTo(3);
+  });
+
+  it("is kept without it also when Keep comes first", async () => {
+    let answer = (): void => undefined;
+    const { decodeAudioData } = phone.context;
+    phone.context.decode = silence;
+    phone.context.decodeAudioData = async (bytes) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return decodeAudioData.call(phone.context, bytes);
+    };
+    await ready();
+    await act(3);
+    await settled();
+    director.act("keep");
+    await settled();
+    expect(state()).toBe("saving");
+    answer();
+    await until("kept");
+    expect(kept()[0]!.lengthS).toBeCloseTo(2.5);
+  });
+
+  it("is kept whole when the phone never says whether it is silent", async () => {
+    phone.context.decodeAudioData = () => new Promise(() => undefined);
+    await ready();
+    await act(3);
+    director.act("keep");
+    await vi.waitFor(() => expect(state()).toBe("kept"), 4000);
+    expect(kept()[0]!.lengthS).toBeCloseTo(3);
+  });
+});
+
+it.each([
+  ["at the new place stays as it is", 60, true],
+  ["at the old place goes along", 1000, undefined],
+])("a take acted %s after the king was moved", async (_, movedM, asActed) => {
+  // Why this test matters: a squirrel acted over the real sofa would float at
+  // double height. It is decided once, or a later pin would move this take.
+  crash();
+  const page = bed.page();
+  const scene = await openLast(page);
+  const base: ActorBase = {
+    ...{ atS: 0, shift: [movedM, 0, 0], turn: 0, size: 1 },
+    ...{ nod: 0, roll: 0, lookAt: null },
+    ...{ takeId: "another", around: [0, 0, 0] },
+  };
+  const actors = scene.scene.actors.map((actor) =>
+    actor.actorId === "king" ? { ...actor, base } : actor,
+  );
+  await scene.saveScene({ ...scene.scene, actors });
+  page.die();
+  await openPage();
+  await ready();
+  // The phone is some 55 m from the middle.
+  expect(phone.x).toBeGreaterThan(50);
+  await act(2);
+  await keep();
+  expect(kept()[0]!.asActed).toBe(asActed);
+  crash();
+  await openPage();
+  expect(kept()[0]!.asActed).toBe(asActed);
 });
 
 describe("keeping a take", () => {

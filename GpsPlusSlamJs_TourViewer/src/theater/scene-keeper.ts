@@ -25,6 +25,9 @@ import {
   type TheaterStore,
 } from "./scene-store";
 import type { Purged } from "./open-scene";
+import { joinedFeet, NO_JOINT } from "./joint";
+import { isActedAtBase } from "./pins";
+import type { TakeStart } from "./take-files";
 import { diskWords } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { errorFields, type TheaterLog } from "./theater-log";
@@ -46,6 +49,8 @@ interface KeeperOptions {
   readonly step: (event: FlowEvent) => boolean;
   /** Resolves when the recorder has given all of the last take. */
   readonly finished: () => Promise<void>;
+  /** Resolves when the take is as long as it will be kept. */
+  readonly measured: (takeId: string) => Promise<void>;
 }
 
 interface SceneKeeper {
@@ -98,6 +103,7 @@ export function createSceneKeeper({
   dispatch,
   step,
   finished,
+  measured,
 }: KeeperOptions): SceneKeeper {
   let store: TheaterStore | null = null;
   let held: HeldScene | null = null;
@@ -127,6 +133,19 @@ export function createSceneKeeper({
    *  here has that one undecided, and must not land after it. */
   function saveUnkept(): void {
     if (keepsRunning === 0) saveScene();
+  }
+
+  /** Whether the take that waits was acted where the base has put its actor,
+   *  so that the base must not move it. */
+  function isActedThere({ stand }: TakeStart): boolean {
+    const { scene: known, draft } = document();
+    const base = known.actors.find(
+      (actor) => actor.actorId === draft?.actorId,
+    )?.base;
+    if (base === undefined) return false;
+    const [x, z] = stand.startPoint;
+    const joint = draft?.joint ?? NO_JOINT;
+    return isActedAtBase(base, joinedFeet(joint, [x, stand.surfaceY, z]));
   }
 
   function offerNext(): boolean {
@@ -322,12 +341,15 @@ export function createSceneKeeper({
     async keep() {
       const takeId = document().draft?.takeId ?? "";
       if (!step({ type: "keep" })) return;
-      const done = { type: "done", takeId } as const;
+      let done: Extract<FlowEvent, { type: "done" }> = { type: "done", takeId };
       keepsRunning += 1;
       try {
         await finished();
         const take = await scene().read(takeId);
         if (take?.voiceChunks === 0) throw new Said(VOICELESS);
+        await measured(takeId);
+        const asActed = take !== null && isActedThere(take.start);
+        done = { ...done, asActed };
         await scene().save(takeId);
         const next = stepTheater(state().theater, done);
         if (next.refusal === null) {

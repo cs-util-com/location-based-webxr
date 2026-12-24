@@ -27,6 +27,9 @@ The theater page without its looks: every step of the flow and what follows from
 - The surface below a small figure is looked for during the count only.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
 - Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.
+- **The last 0.5 s before a tap on Stop are left out when they hold no voice:** the way of the thumb to the button is no part of the take. They stay in the files. Only a take that a tap ended is shortened, not one that was cut off, ran out of time or was found later.
+- Keep waits until the voice was read, so that a take is as long as it will play, but no longer than 2 s: after that it is kept whole.
+- A take made nearer to where its actor was put than to where the actor was first recorded is kept as `asActed`, decided once with the Keep.
 - A question that is open when AR starts is forgotten: what is recorded since was not asked about.
 - The log is written after every step, so that what happened last is there after a crash.
 - A state that the browser may clear the recordings is told once, where a take was kept, together with the export.

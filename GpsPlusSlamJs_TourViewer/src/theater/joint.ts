@@ -27,22 +27,33 @@ export function turnedWay(
 export const raised = (y: number, riseM: number): number =>
   Math.max(Math.min(0, y), y + riseM);
 
-/** `figure` moved and turned to where `joint` puts it. */
-export function joinedBy(
+/** Changes nothing. */
+export const NO_JOINT: Joint = { shift: [0, 0, 0], turn: 0, around: [0, 0] };
+
+/** Where `joint` puts feet. */
+export function joinedFeet(
   { shift, turn, around }: Joint,
-  { feet: [x, y, z], head, ...more }: PlacedFigure,
-): PlacedFigure {
+  [x, y, z]: PlacedFigure["feet"],
+): PlacedFigure["feet"] {
   const way = turnedWay([x - around[0], z - around[1]], turn);
+  return [
+    around[0] + shift[0] + way[0],
+    raised(y, shift[1]),
+    around[1] + shift[2] + way[1],
+  ];
+}
+
+/** `figure` moved and turned to where `joint` puts it. */
+function joinedBy(
+  joint: Joint,
+  { feet, head, ...more }: PlacedFigure,
+): PlacedFigure {
   const q = new Quaternion()
-    .setFromAxisAngle(UP, turn)
+    .setFromAxisAngle(UP, joint.turn)
     .multiply(new Quaternion(...head.rotation));
   return {
     ...more,
-    feet: [
-      around[0] + shift[0] + way[0],
-      raised(y, shift[1]),
-      around[1] + shift[2] + way[1],
-    ],
+    feet: joinedFeet(joint, feet),
     head: { position: head.position, rotation: [q.x, q.y, q.z, q.w] },
   };
 }

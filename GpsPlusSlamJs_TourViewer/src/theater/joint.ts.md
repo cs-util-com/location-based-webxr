@@ -9,7 +9,7 @@ Joins a take to the one it goes on from. The two were acted at different places 
 - `jointOf(take) -> Joint | null` - the joint that `take` holds, or the one that follows from both recordings. `null` when it goes on from nothing, or the phone never knew its place in one of them.
 - `recordingOf(take) -> (t) => PlacedFigure | null` - the recording of `take` where its joint puts it.
   - `take` is `{ startS, media, joint?, older? }`; `older` may go on from another one itself.
-- `joinedBy(joint, figure) -> PlacedFigure` - one figure moved.
+- `joinedFeet(joint, feet)` - where the joint puts one place; `NO_JOINT` leaves it.
 - `turnedWay([x, z], turn)`, `raised(y, riseM)` - a way on the ground turned, a height raised and never put below the floor.
 - None throws.
 

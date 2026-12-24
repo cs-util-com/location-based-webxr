@@ -545,14 +545,17 @@ const purging = (s: TheaterState, isPurging: boolean): TheaterState =>
  *  be offered at once. `retake` is where a discarded one leads. */
 const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 
+/** Where a take that was just made waits, also while it is being kept. */
+const MAY_SHORTEN: readonly FlowState[] = ["recovering", "reviewing", "saving"];
+
 /** Where nobody acts and nothing waits: a figure can be put elsewhere. */
 const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
- * nobody is busy with another, pins where nobody is, a purge, and outside of AR that its scene was
- * deleted.
+ * nobody is busy with another, the shorter length of the take that waits, pins
+ * where nobody is, a purge, and outside of AR that its scene was deleted.
  */
 export function theaterReducer(
   s: TheaterState = initialState,
@@ -561,7 +564,8 @@ export function theaterReducer(
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
   if (purgeBegun.match(action)) return purging(s, true);
   const { sceneOpened, sceneDeleted, takesPurged } = theaterDocumentActions;
-  const { pinSet, pinRemoved, baseSet } = theaterDocumentActions;
+  const { pinSet, pinRemoved, baseSet, draftShortened } =
+    theaterDocumentActions;
   if (sceneDeleted.match(action)) {
     return s.session.state === "not-in-ar" ? initialState : s;
   }
@@ -569,10 +573,16 @@ export function theaterReducer(
     const document = theaterDocumentReducer(s.document, action);
     return purging(document === s.document ? s : { ...s, document }, false);
   }
-  if ([pinSet, pinRemoved, baseSet].some((one) => one.match(action))) {
-    const { state, isPurging } = s.session;
-    if (!MAY_PIN.includes(state) || isPurging) return s;
-    const document = theaterDocumentReducer(s.document, action);
+  const { state, isPurging } = s.session;
+  const isPin = [pinSet, pinRemoved, baseSet].some((one) => one.match(action));
+  const isShorter = draftShortened.match(action);
+  if (isPin || isShorter) {
+    const isTime = isPin
+      ? MAY_PIN.includes(state) && !isPurging
+      : MAY_SHORTEN.includes(state);
+    const document = isTime
+      ? theaterDocumentReducer(s.document, action)
+      : s.document;
     return document === s.document ? s : { ...s, document };
   }
   const isStart = ["not-in-ar", "placing"].includes(s.session.state);
