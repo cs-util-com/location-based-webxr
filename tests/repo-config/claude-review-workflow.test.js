@@ -110,11 +110,36 @@ describe('claude-code-review.yml cost controls', () => {
 
   it('pins the review model to an exact model ID through claude_args', () => {
     // `--model` in `claude_args` is the action's documented way to choose the
-    // model. Opus 5.5 needs a Claude Code release that knows its ID; the
-    // pinned action version installs one.
+    // model. Opus 5.6 needs a Claude Code release that knows its ID;
+    // the test below pins the one that is installed.
     const args = String(reviewStep().with?.claude_args ?? '');
     const models = [...args.matchAll(/--model\s+(\S+)/g)].map((m) => m[1]);
-    expect(models).toEqual(['claude-opus-5-5']);
+    expect(models).toEqual(['claude-opus-5-6']);
+  });
+
+  it('gives the action a Claude Code of an exact version that knows the model', () => {
+    // Why this test matters: the version the pinned action installs does not
+    // know Opus 5.6, and a run with an unknown model ends without a review. The
+    // install runs before the checkout, where no `.npmrc` of the reviewed
+    // branch can point npm elsewhere.
+    const install = steps().findIndex((s) =>
+      String(s?.run ?? '').includes('@anthropic-ai/claude-code@2.1.358'),
+    );
+    const checkout = steps().findIndex((s) => String(s?.uses ?? '').startsWith('actions/checkout@'));
+    expect(install).toBeGreaterThanOrEqual(0);
+    expect(install).toBeLessThan(checkout);
+    // Without the allowed script, or when npm fails to unpack the program, only
+    // the version line shows it, so it must run and must be able to fail.
+    expect(steps()[install].run.replace(/\\\n\s*/g, '').trimEnd().split('\n')).toEqual([
+      'npm install --global --prefix "$RUNNER_TEMP/claude-code" ' +
+        '--allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358',
+      '"$RUNNER_TEMP/claude-code/bin/claude" --version | grep -F 2.1.358',
+    ]);
+    expect(steps()[install].if).toBeUndefined();
+    expect(steps()[install]['continue-on-error']).toBeUndefined();
+    expect(reviewStep().with?.path_to_claude_code_executable).toBe(
+      '${{ runner.temp }}/claude-code/bin/claude',
+    );
   });
 
   it('keeps the allow list strict with the acceptEdits permission mode', () => {

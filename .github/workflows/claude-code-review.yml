@@ -77,6 +77,18 @@ jobs:
             exit 1
           fi
 
+      - name: Install Claude Code
+        # The pinned action would install 2.1.337, which does not know Opus 5.6
+        # (needs 2.1.354 or later). Goes away once an action release installs a
+        # new enough version. Runs before the checkout, so no npm setting of the
+        # reviewed branch applies. The package unpacks its program in an install
+        # script, which npm 12 runs only when it is allowed by name.
+        shell: bash
+        run: |
+          npm install --global --prefix "$RUNNER_TEMP/claude-code" \
+            --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358
+          "$RUNNER_TEMP/claude-code/bin/claude" --version | grep -F 2.1.358
+
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -96,6 +108,9 @@ jobs:
           # per-token on the API instead of the Claude subscription.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
+          # The version installed above; the action then installs none itself.
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
+
           # Posts a tracking comment with progress checkboxes while the review runs.
           track_progress: true
 
@@ -112,6 +127,10 @@ jobs:
             importantly, what NOT to comment on, because much of this repo's
             quality bar is already enforced deterministically by CI.
 
+            If `gh pr diff` refuses because the diff is too large, read it with
+            `git diff origin/${{ github.event.pull_request.base.ref }}...HEAD`, a few
+            files at a time.
+
             Leave inline comments on the specific lines they apply to. Use a
             single top-level comment only for observations that genuinely span
             the whole PR. If you find nothing worth raising, say so briefly
@@ -120,10 +139,9 @@ jobs:
           # Opus rather than Sonnet: bug-finding recall is the whole point of
           # this job, and the gap widens on the large multi-file PRs this repo
           # produces. Pinned to an exact ID rather than the floating `opus`
-          # alias, matching how the actions above are SHA-pinned. Opus 5.5
-          # needs Claude Code 2.1.280 or later; this action version installs
-          # 2.1.337. `--model` in `claude_args` is the action's documented way
-          # to choose the model.
+          # alias, matching how the actions above are SHA-pinned. Opus 5.6
+          # needs Claude Code 2.1.354 or later, installed above. `--model` in
+          # `claude_args` is the action's documented way to choose the model.
           #
           # `--permission-mode acceptEdits`: this action version starts in auto
           # mode, where a safety review may allow calls no rule names. The
@@ -133,7 +151,7 @@ jobs:
           # need no rule. No git rule is listed: `git diff` and `git log` also
           # write any file given to `--output`.
           claude_args: |
-            --model claude-opus-5-5
+            --model claude-opus-5-6
             --permission-mode acceptEdits
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
 
