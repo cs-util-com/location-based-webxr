@@ -232,6 +232,7 @@ function demo(visibilityKm: number, onRender: () => void) {
     },
     scene: new THREE.Scene(),
     camera,
+    controls: { target: new THREE.Vector3() },
     container: {},
     ground: new THREE.Mesh(),
     city: new THREE.Group(),

@@ -70,6 +70,7 @@ import {
 } from "./world-hand-over.js";
 import { globeAirFrame, hazeShareAt, takeGlobeHaze } from "./world-haze.js";
 import { createWorldHole } from "./world-hole.js";
+import { createOverPlace } from "./world-over-place.js";
 import { createWorldRelief } from "./world-relief.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
@@ -498,6 +499,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       followGround();
     };
 
+    const overPlace = createOverPlace();
     const centreLook = new THREE.Matrix4();
     const centreTurn = new THREE.Quaternion();
     const up = new THREE.Vector3();
@@ -513,8 +515,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     };
     const placeCamera = () => {
       placeNear();
-      camera.position.copy(parts.camera.position).applyMatrix4(worldFromNear);
+      camera.position.copy(parts.camera.position);
       camera.quaternion.copy(parts.camera.quaternion);
+      overPlace.turn(camera.position, camera.quaternion, parts.controls.target);
+      camera.position.applyMatrix4(worldFromNear);
       const share = lookAtCentreShare(distanceM);
       if (share > 0) {
         up.set(0, 1, 0).applyQuaternion(camera.quaternion);
