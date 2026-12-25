@@ -11,7 +11,8 @@ button that copies the log.
 
 - `mountHud(root, events) -> Hud` - fills `root` and reports taps through
   `events`. Throws when its own markup lacks a part.
-  - `view`, `line`, `track`, `ring` - the elements the hands and the stage use.
+  - `view`, `line`, `track`, `ring`, `stick`, `glide` - the elements the hands
+    and the stage use.
   - `render(state, moment)` - shows the store; `moment` is what only the page
     knows (touch, stillness, a hand on it, where the camera is).
   - `place(state, atM)` - where the camera is, for the dot and the metres.
@@ -31,7 +32,10 @@ button that copies the log.
   wants to be, which is what its action starts from.
 - **The marks of the stretches, the dot and a tap go by one scale** (`scaleOf`):
   a mark starts where its stretch starts, however many there are.
-- One main button at a time, and none while something moves.
+- One main button at a time, and none while something moves. Off the walk it is
+  the way back and stays.
+- `#viewer-root[data-free]` is the way somebody moves freely, empty on the walk.
+  "Move freely" gives way to the three ways then.
 - A stretch's verdict never rests on colour alone: the line is whole, dashed or
   dotted, and the word stands beside it. A stretch that is not loaded is pale.
 - The bar on the cover shows that something goes on, not how far: neither the

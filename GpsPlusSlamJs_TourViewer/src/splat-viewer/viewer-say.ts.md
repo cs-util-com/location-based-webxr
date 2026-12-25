@@ -17,6 +17,7 @@ place and moment.
 
 - `state.atM` is the place that is spoken of. Pass the state with the camera's
   place in it (`viewer-hud.ts` does), not with the one it is on its way to.
+- Off the walk it says how the chosen way moves, until that was used.
 - One thing at a time, the most urgent first: what the person does now, what
   is at this place, how to move, how to rise. What was done once is not
   explained again (`knows` in the store).

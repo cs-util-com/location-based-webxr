@@ -108,6 +108,8 @@ describe("reading a package the trainer page saved", () => {
     expect(new Uint8Array(second.bytes)).toEqual(new Uint8Array(PLY_B));
     expect(second.splats).toBe(1);
     expect(second.bounds).toEqual({ min: [-5, 0, 7], max: [-5, 0, 7] });
+    // What a tap on the picture can point at.
+    expect(second.solid).toEqual([[-5, 0, 7]]);
   });
 
   // Why: a package holds up to hundreds of MB; opening it must not inflate

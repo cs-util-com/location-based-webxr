@@ -75,6 +75,7 @@ function fakeStage(
     drawnSize: () => ({ width: 618, height: 1373 }),
     resize: () => undefined,
     narrowFov: () => 1,
+    halfView: () => ({ side: 0.5, up: 0.7 }),
     paint: vi.fn(),
     above: () => ({ position: [0, 30, 0], yaw: 0, pitch: -1 }),
     draw: vi.fn(),
@@ -495,4 +496,42 @@ it("offers the saved file when the page that made the walk is gone", async () =>
   );
   expect(q("#trouble-other").hidden).toBe(true);
   expect(root.dataset.phase).toBe("trouble");
+});
+
+// Why: this is the only way off the line and back. A camera that jumps at
+// either end makes a person lose where they are.
+it("moves freely from the view there is, and goes back to the walk", async () => {
+  const { root, q, choose, phase, stages, log } = setup();
+  choose(await walk());
+  await phase("view");
+  const last = () => vi.mocked(stages[0]!.draw).mock.lastCall![0];
+  const start = last().position;
+  expect(q("#ways").hidden).toBe(true);
+  q("#free").click();
+  await vi.waitFor(() => expect(root.dataset.free).toBe("thumbs"));
+  expect(q("#free").hidden).toBe(true);
+  expect(q("#ways").hidden).toBe(false);
+  expect(q("#act").textContent).toBe("Back to the walk");
+  expect(q("#act").classList.contains("away")).toBe(false);
+  expect(q("#say").textContent).toMatch(/^Left thumb moves/);
+  expect(last().position).toEqual(start);
+
+  q('[data-way="glide"]').click();
+  await vi.waitFor(() =>
+    expect(q('[data-way="glide"]').getAttribute("aria-pressed")).toBe("true"),
+  );
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "e" }));
+  await vi.waitFor(() =>
+    expect(last().position[1]).toBeGreaterThan(start[1] + 0.2),
+  );
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "e" }));
+
+  q("#act").click();
+  await vi.waitFor(() => expect(last().position).toEqual(start), {
+    timeout: 4000,
+  });
+  expect(root.dataset.free).toBe("");
+  expect(q("#free").hidden).toBe(false);
+  expect(log.text()).toContain("moves freely: glide");
+  expect(log.text()).toContain("back on the walk");
 });

@@ -58,6 +58,8 @@ export interface ViewerStage {
   resize(): void;
   /** The narrower angle of view, radians. */
   narrowFov(): number;
+  /** The tangents of half the angles of view, to the side and up. */
+  halfView(): { readonly side: number; readonly up: number };
   paint(lines: readonly GroundLine[], colours: StageColours): void;
   /** The view from above that holds all the points. */
   above(points: readonly Triple[]): PathPose;
@@ -200,6 +202,10 @@ export function createStage(
     narrowFov: () => {
       const tall = (camera.fov * Math.PI) / 180;
       return Math.min(tall, 2 * Math.atan(Math.tan(tall / 2) * camera.aspect));
+    },
+    halfView: () => {
+      const up = Math.tan((camera.fov * Math.PI) / 360);
+      return { side: up * camera.aspect, up };
     },
     paint: (lines, colours) => {
       skyColours.high.value.set(colours.skyHigh);

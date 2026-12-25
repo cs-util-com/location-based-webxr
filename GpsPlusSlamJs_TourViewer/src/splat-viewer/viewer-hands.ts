@@ -108,7 +108,9 @@ export function attachHands(deps: HandsDeps): Hands {
   /** The dot being dragged. */
   let scrub: (Point & { moved: boolean; beyond: boolean }) | null = null;
 
-  const inView = (): boolean => phaseOf(store.getState()) === "view";
+  const isOpen = (): boolean => phaseOf(store.getState()) === "view";
+  /** Off the walk the hands are `free-hands.ts`'s. */
+  const inView = (): boolean => isOpen() && store.getState().free === null;
   const hasLine = (): boolean => store.getState().pieces !== null;
   const height = (): number => Math.max(1, view.clientHeight);
 
@@ -232,7 +234,7 @@ export function attachHands(deps: HandsDeps): Hands {
     win.addEventListener(
       name,
       (event) => {
-        if (inView() && !isCard(event)) event.preventDefault();
+        if (isOpen() && !isCard(event)) event.preventDefault();
       },
       still,
     );

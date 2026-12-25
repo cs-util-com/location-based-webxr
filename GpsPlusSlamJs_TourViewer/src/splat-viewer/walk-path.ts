@@ -151,6 +151,36 @@ export function poseAt(path: WalkPath, atM: number): PathPose {
   };
 }
 
+/** Another part of the walk has to be this much nearer, metres, to be taken
+ *  for the nearest: where a walk passes the same place twice, it would change
+ *  with every step. */
+const NEARER_M = 1;
+/** Metres along the walk that count as the same part. */
+const SAME_PART_M = 4;
+
+/** The metre of the walk nearest to `position`, for somebody last near
+ *  `atM`. */
+export function nearestMetre(
+  path: WalkPath,
+  position: Vector3,
+  atM: number,
+): number {
+  let [best, least] = [atM, Infinity];
+  for (const { points } of path.pieces) {
+    for (const point of points) {
+      const far = Math.hypot(
+        point.position[0] - position[0],
+        point.position[1] - position[1],
+        point.position[2] - position[2],
+      );
+      const same = Math.abs(point.atM - atM) <= SAME_PART_M;
+      const cost = same ? far : far + NEARER_M;
+      if (cost < least) [best, least] = [point.atM, cost];
+    }
+  }
+  return best;
+}
+
 /** The turn from one angle to another the short way round, radians. */
 export const turnBetween = (from: number, to: number): number =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));

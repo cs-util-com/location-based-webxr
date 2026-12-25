@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
-import { paceAt, poseAt, walkPath } from "./walk-path.js";
+import { nearestMetre, paceAt, poseAt, walkPath } from "./walk-path.js";
 
 type Point = WalkedLine[number][number];
 
@@ -155,4 +155,24 @@ it("smooths over about a metre", () => {
   const cut = Math.hypot(x, z + 10);
   expect(cut).toBeGreaterThan(0.25);
   expect(cut).toBeLessThan(0.75);
+});
+
+describe("the nearest metre", () => {
+  // There and back again, 0.4 m beside the way there.
+  const path = walkPath([
+    Array.from({ length: 41 }, (_, atM) => ({
+      atM,
+      position: [atM < 20 ? 0 : 0.4, 1.5, atM < 20 ? -atM : atM - 40] as const,
+      look: [0, 0, -1] as const,
+    })),
+  ])!;
+  // Why: each flip between the two ways loads one stretch and drops another.
+  it("stays on the way one is on where another passes close by", () => {
+    expect(nearestMetre(path, [0.4, 1.5, -10], 10)).toBe(10);
+    expect(nearestMetre(path, [0, 1.5, -10], 30)).toBe(30);
+  });
+  it("is another part of the walk once that is clearly nearer", () => {
+    expect(nearestMetre(path, [0, 1.5, -2], 20)).toBe(2);
+    expect(nearestMetre(path, [0, 1.5, 0], 20)).toBe(0);
+  });
 });

@@ -19,6 +19,7 @@ import {
   type SplatPackageRead,
 } from "../splat-view/read-splat-package.js";
 import { askForWalk } from "./hand-over.js";
+import { attachFreeHands } from "./free-hands.js";
 import { attachHands } from "./viewer-hands.js";
 import { mountHud } from "./viewer-hud.js";
 import { createViewerLog } from "./viewer-log.js";
@@ -96,6 +97,8 @@ export function mountSplatViewer(
       } else hud.pick();
     },
     mainAction: () => dispatch(A.mainActionTaken()),
+    free: () => freeHands.start(),
+    way: (way) => freeHands.choose(way),
     card: (shown) => dispatch(A.cardShown(shown)),
     copyLog: (button) => void copyLog(button),
   });
@@ -104,6 +107,20 @@ export function mountSplatViewer(
     ...{ win, store, calm },
     onChange: () => show?.wake(),
   });
+
+  const freeHands = attachFreeHands({
+    ...{ view: hud.view, stick: hud.stick, glide: hud.glide, win, store },
+    shown: () => show?.shown() ?? null,
+    onChange: () => show?.wake(),
+  });
+  const allHands: ShowDeps["hands"] = {
+    tick: (dt) => {
+      hands.tick(dt);
+      freeHands.tick(dt);
+    },
+    busy: () => hands.busy() || freeHands.busy(),
+    dragged: hands.dragged,
+  };
 
   /* ----- the log ----- */
 
@@ -189,7 +206,8 @@ export function mountSplatViewer(
       closeShow();
       try {
         show = startShow({
-          ...{ store, file, readStretch, colours, hands, hud, log },
+          ...{ store, file, readStretch, colours, hud, log },
+          hands: allHands,
           ...{ calm, touch, win },
           path,
           makeStage: (hooks) => env.makeStage(hud.view, hooks),
@@ -293,6 +311,7 @@ export function mountSplatViewer(
   /* ----- the store ----- */
 
   let trouble: TroubleKind | null = null;
+  let way: string | null = null;
   const STILL = { touch, quiet: true, busy: false, dragged: false } as const;
   const render = (): void => {
     const s = store.getState();
@@ -305,6 +324,11 @@ export function mountSplatViewer(
           if (store.getState().trouble !== null) closeShow();
         });
       }
+    }
+    const wayNow = s.free?.way ?? null;
+    if (wayNow !== way) {
+      way = wayNow;
+      log.line(way === null ? "back on the walk" : `moves freely: ${way}`);
     }
     // While a walk is in view its frames show the store, in step with the
     // camera.
@@ -319,6 +343,7 @@ export function mountSplatViewer(
       unsubscribe();
       off.abort();
       hands.dispose();
+      freeHands.dispose();
       closeShow();
       openings++;
       root.textContent = "";
