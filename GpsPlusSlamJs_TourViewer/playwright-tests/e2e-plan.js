@@ -180,6 +180,7 @@ export const SPECS = {
   "streaming.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "summary.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater-layout.spec.js": { project: "webgl", area: "viewer", lane: 4 },
+  "theater-pins.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "then-now-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "travel-log.spec.js": { project: "dom", area: "viewer", lane: 2 },
