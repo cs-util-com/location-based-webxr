@@ -9,22 +9,24 @@ import { describe, expect, it } from "vitest";
 
 import { createOverPlace, overPlaceShare } from "./world-over-place.js";
 
-/** 1 m to 100 000 km, as often near the ground as far out. */
+/** 1 m to 100 000 km, as often near the ground as far out. An integer:
+ *  `fc.double` draws nearly every power close to 0. */
 const anywhereM = fc
-  .double({ min: 0, max: 8, noNaN: true })
-  .map((power) => 10 ** power);
+  .integer({ min: 0, max: 8000 })
+  .map((power) => 10 ** (power / 1000));
 
 describe("the way out over the place, from anywhere", () => {
+  // Every step and no random pairs: those seldom meet the short way on which
+  // the share changes, and a share that turned back there passed.
   it("has a share from 0 to 1 that only grows", () => {
-    fc.assert(
-      fc.property(anywhereM, anywhereM, (a, b) => {
-        const near = overPlaceShare(Math.min(a, b));
-        const far = overPlaceShare(Math.max(a, b));
-        expect(near).toBeGreaterThanOrEqual(0);
-        expect(far).toBeLessThanOrEqual(1);
-        expect(far).toBeGreaterThanOrEqual(near);
-      }),
-    );
+    let near = overPlaceShare(1);
+    expect(near).toBe(0);
+    for (let power = 1; power <= 8000; power += 1) {
+      const far = overPlaceShare(10 ** (power / 1000));
+      expect(far).toBeGreaterThanOrEqual(near);
+      near = far;
+    }
+    expect(near).toBe(1);
   });
 
   it("takes that share of the tilt, and keeps distance and place", () => {

@@ -47,11 +47,16 @@ picture, gain)`. `near` is the city's ground without any land use, `sea` the
 - In a low country (the Netherlands) fields lie at the sea's height too, so a
   height counts only near the mask's water.
 - **The regions are a list because no height tells them apart.** New Orleans'
-  streets are stored at -1 to -2 m, as New York's tidal rivers are. The cost: a tidal river
-  narrower than the mask's texel is land there where no app paints it. So a
-  coast with such a river (the Weser, the Elbe) is not listed, and the boxes
+  streets are stored at -1 to -2 m, as New York's tidal rivers are. The cost, where
+  no app paints the water: the sea's shore follows the kilometre mask there, in
+  straight steps, sea up to a few texels wide can become land (the Western
+  Scheldt's south bank and an arm of it), and a tidal river narrower than a
+  texel is land. So a coast with such a river (the Weser, the Elbe) is not listed, and the boxes
   end before Antwerp's docks and the Great Ouse at King's Lynn.
-- **At New Orleans (mark 2) no height under about -1 m is water.** The mask's
+- **At New Orleans (mark 2) no height under about -1 m counts as the sea's.**
+  A level surface near the mask's water and the sure mask still make water at
+  any height. The globe measures how level its tile is, the city's ground
+  passes 0, so a flat street near the lake can differ between the two. The mask's
   blur reaches over the dike, and the lake is stored at 0 to -0.5 m, the streets
   behind it at -1.5 to -2 m. At -0.5 m parts of the lake became land, at -2 m
   streets became water. Nowhere else: Gouda's lakes lie at -2 m and the sea at

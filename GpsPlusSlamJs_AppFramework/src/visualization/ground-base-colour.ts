@@ -20,9 +20,11 @@ const LOW_COUNTRY_SHARE = 0.02;
 /**
  * Inhabited land under its sea, [south, west, north, east] in degrees, and
  * `groundWater`'s `low` there. Most of it lies less than `SEA_FROM_M` deep, as
- * tidal rivers elsewhere do, so only the place tells them apart. In a region a
- * tidal river narrower than the imagery's mask is lost: the German coast stays
- * out for the Weser, Antwerp for its docks, King's Lynn for the Great Ouse.
+ * tidal rivers elsewhere do, so only the place tells them apart. In a region
+ * the imagery's kilometre mask bounds the sea too: its shore gets straight
+ * steps, sea a few texels wide can become land, and a tidal river narrower than
+ * a texel is lost. The German coast stays out for the Weser, Antwerp for its
+ * docks, King's Lynn for the Great Ouse.
  */
 const LOW_REGIONS: readonly (readonly [
   number,
@@ -79,7 +81,8 @@ export function isLowCountry(heights: ArrayLike<number>, step = 1): boolean {
  * shore: water is what lies at the sea's height, and a level surface (`level`
  * 1) near the mask's water, a lake. In a low country (`low` 1) a height counts
  * only near the mask's water, and with `low` 2 not from a metre under the sea
- * on: those are the streets behind the dike. Where the mask is sure, it is right,
+ * on: those are the streets behind the dike (a level surface there still
+ * counts). Where the mask is sure, it is right,
  * but not on uneven ground a few metres over the sea: a coast's own texel.
  *
  * `groundMapColour(satellite, near)`: the picture's land in the painted map's

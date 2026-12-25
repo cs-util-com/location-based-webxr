@@ -14,6 +14,17 @@ const height = fc.oneof(
 );
 
 describe('isLowCountry on any heights', () => {
+  // The random heights seldom come near the border of one in fifty, where a
+  // counted hole changes the answer: 1 of 40 is over it, 1 of 100 is not.
+  it('does not let holes thin out a low country', () => {
+    const heights = [
+      -5,
+      ...Array<number>(39).fill(3),
+      ...Array<number>(60).fill(NaN),
+    ];
+    expect(isLowCountry(heights)).toBe(true);
+  });
+
   it('counts the known heights alone, one in fifty under the sea', () => {
     fc.assert(
       fc.property(fc.array(height, { maxLength: 300 }), (heights) => {
