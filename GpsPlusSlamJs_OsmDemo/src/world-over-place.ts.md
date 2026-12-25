@@ -47,5 +47,6 @@ overPlace.turn(camera.position, camera.quaternion, controls.target);
   of 50 degrees with the place in the middle and the distance kept; a view near
   the ground left alone; a drag far out, the way in with it and the next way
   out; a page that opens far out.
+- `world-over-place.property.test.ts`: the share and the turn from any distance and tilt.
 
 No test data required.

@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 
-import { isLowTile, patchReliefWater } from "./globe-relief-water.js";
+import { lowTileMark, patchReliefWater } from "./globe-relief-water.js";
 import {
   createGlobeSurfaceUniforms,
   patchGlobeSurfaceShader,
@@ -32,22 +32,41 @@ const heights = (values: number[]) =>
     THREE.FloatType,
   );
 
-describe("isLowTile", () => {
+const tile = (lat: number, lng: number) => ({
+  west: ((lng - 0.1) * Math.PI) / 180,
+  south: ((lat - 0.1) * Math.PI) / 180,
+  east: ((lng + 0.1) * Math.PI) / 180,
+  north: ((lat + 0.1) * Math.PI) / 180,
+});
+const NEW_YORK = tile(40.758, -73.985);
+const NEW_ORLEANS = tile(29.965, -90.075);
+
+describe("lowTileMark", () => {
   it("marks a tile with land under its sea, and none without heights", () => {
-    expect(isLowTile(heights(Array<number>(400).fill(-4)))).toBe(true);
-    expect(isLowTile(heights(Array<number>(400).fill(0)))).toBe(false);
-    expect(isLowTile(null)).toBe(false);
-    expect(isLowTile(new THREE.Texture())).toBe(false);
+    const flat = (m: number) => heights(Array<number>(400).fill(m));
+    expect(lowTileMark(flat(-4), NEW_YORK)).toBe(1);
+    expect(lowTileMark(flat(0), NEW_YORK)).toBe(0);
+    expect(lowTileMark(null, NEW_ORLEANS)).toBe(0);
+    expect(lowTileMark(new THREE.Texture(), NEW_ORLEANS)).toBe(0);
+  });
+
+  // Why: tiles on both sides of a region's border can share one grid, so the
+  // place must not be remembered with it.
+  it("asks the place of each tile that shares a grid", () => {
+    const texture = heights(Array<number>(400).fill(-1));
+    expect(lowTileMark(texture, NEW_YORK)).toBe(0);
+    expect(lowTileMark(texture, NEW_ORLEANS)).toBe(2);
+    expect(lowTileMark(texture, NEW_YORK)).toBe(0);
   });
 
   // Why: sixteen tiles and more share one grid of 512 x 512 heights.
   it("reads a grid once", () => {
     const texture = heights(Array<number>(400).fill(-4));
     const reads = vi.spyOn(Number, "isNaN");
-    isLowTile(texture);
+    lowTileMark(texture, NEW_YORK);
     const first = reads.mock.calls.length;
     expect(first).toBeGreaterThan(0);
-    expect(isLowTile(texture.clone())).toBe(true);
+    expect(lowTileMark(texture.clone(), NEW_YORK)).toBe(1);
     expect(reads.mock.calls.length).toBe(first);
     reads.mockRestore();
   });
@@ -110,7 +129,7 @@ describe("the relief's water", () => {
       "void main() {",
       "void main(\n\n\t\t\t) {",
     );
-    patchReliefWater(shader, false);
+    patchReliefWater(shader, 0);
     const fs = shader.fragmentShader;
     expect(fs.indexOf("float globeReliefWater(")).toBeGreaterThan(0);
     expect(fs.indexOf("float globeReliefWater(")).toBeLessThan(
@@ -129,6 +148,6 @@ describe("the relief's water", () => {
       }),
     );
     shader.fragmentShader = shader.fragmentShader.replace("void main() {", "");
-    expect(() => patchReliefWater(shader, false)).toThrow("void main() {");
+    expect(() => patchReliefWater(shader, 0)).toThrow("void main() {");
   });
 });

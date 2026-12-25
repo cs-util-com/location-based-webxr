@@ -11,7 +11,10 @@ import type * as THREE from "three";
 import {
   GROUND_BASE_GLSL,
   isLowCountry,
+  lowRegionMark,
 } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
+
+import type { GeographicBounds } from "./globe-terrain.js";
 
 /** Every so many heights of a tile are read for `isLowCountry`. */
 const LOW_STEP = 17;
@@ -48,16 +51,30 @@ const MAIN = /void main\(\s*\)\s*\{/;
 /** Per grid, as sixteen tiles and more share one. */
 const lowGrids = new WeakMap<object, boolean>();
 
-/** Whether a tile's height grid is a low country's; false without heights. */
-export function isLowTile(heights: THREE.Texture | null | undefined): boolean {
+const DEG = Math.PI / 180;
+
+/**
+ * `groundWater`'s `low` for a tile: the mark of the known low region the
+ * middle of its `bounds` (radians) is in, else 1 when its height grid is a low
+ * country's, else 0; 0 without heights.
+ */
+export function lowTileMark(
+  heights: THREE.Texture | null | undefined,
+  bounds: GeographicBounds,
+): 0 | 1 | 2 {
   const { data } = (heights?.image ?? {}) as { data?: ArrayLike<number> };
-  if (data === undefined) return false;
+  if (data === undefined) return 0;
+  const region = lowRegionMark({
+    lat: (bounds.south + bounds.north) / 2 / DEG,
+    lng: (bounds.west + bounds.east) / 2 / DEG,
+  });
+  if (region !== 0) return region;
   let low = lowGrids.get(data);
   if (low === undefined) {
     low = isLowCountry(data, LOW_STEP);
     lowGrids.set(data, low);
   }
-  return low;
+  return low ? 1 : 0;
 }
 
 /**
@@ -66,7 +83,7 @@ export function isLowTile(heights: THREE.Texture | null | undefined): boolean {
  */
 export function patchReliefWater(
   shader: THREE.WebGLProgramParametersWithUniforms,
-  low: boolean,
+  low: 0 | 1 | 2,
 ): void {
   const parts = shader.fragmentShader.split(MAIN);
   if (!shader.fragmentShader.includes(GROUND_BASE_GLSL)) return;
@@ -75,6 +92,6 @@ export function patchReliefWater(
       `globe relief water: "void main() {" occurs ${parts.length - 1} times in the shader, expected once`,
     );
   }
-  shader.uniforms.uTerrainLow = { value: low ? 1 : 0 };
+  shader.uniforms.uTerrainLow = { value: low };
   shader.fragmentShader = `#define GLOBE_RELIEF_WATER\n${parts[0]}${RELIEF_WATER_GLSL}void main() {${parts[1]}`;
 }

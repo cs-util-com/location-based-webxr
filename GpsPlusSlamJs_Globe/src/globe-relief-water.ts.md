@@ -10,9 +10,11 @@ download.
 
 ## Public API
 
-- `isLowTile(heights)`: whether a tile's height grid is a low country's
-  (`isLowCountry` in the framework's `ground-base-colour.ts`). Remembered per
-  grid, as many tiles share one. False without a texture or data.
+- `lowTileMark(heights, bounds)`: the mark of the known low region the
+  middle of the tile (`bounds` in radians) is in, else 1 when its height grid is
+  a low country's (`lowRegionMark`, `isLowCountry` in the framework's
+  `ground-base-colour.ts`), else 0. The grid's answer is remembered, as many tiles share one. 0 without a
+  texture or data.
 - `patchReliefWater(shader, low)`: adds `#define GLOBE_RELIEF_WATER`, the
   uniform `uTerrainLow` and the function `globeReliefWater(coarse)` before
   `void main()`. The surface code calls it where the define is set. Does
@@ -36,7 +38,7 @@ download.
 ```ts
 material.onBeforeCompile = (shader) => {
   patchGlobeSurfaceShader(shader, uniforms);
-  patchReliefWater(shader, isLowTile(material.bumpMap));
+  patchReliefWater(shader, lowTileMark(material.bumpMap, bounds));
 };
 ```
 

@@ -39,6 +39,7 @@ fetchLandAhead({ lat: 46.9822, lng: 7.7769 }, 2000);
 - `world-land-ahead.test.ts`: the addresses against those the relief asked for
   at a place in the Alps, near and from 30 km; the grid's bounds at the poles
   and the date line; every tile read whole, and a failure swallowed.
+- `world-land-ahead.property.test.ts`: at any place, tiles in the grid that hold it.
 - How much sooner the land comes needs a browser and a network.
 
 No test data required.

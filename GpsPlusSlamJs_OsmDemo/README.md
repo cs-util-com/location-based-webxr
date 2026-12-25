@@ -270,7 +270,11 @@ Read-only link keys, read once at boot and never written back:
   `lat` and `lng` say where the city is built);
   the camera stands there from the globe's first picture on, unless the user
   moved it before or a `zoomrun` drives it.
-  The linked camera and its angles are kept wherever the target lies.
+  The linked camera and its angles are kept while the target lies near enough
+  to `lat` and `lng`: up to 76 km away at a `cdist` of 900 m, 252 km at 10 km
+  and 798 km at 100 km. Beyond that the page's flat ground would float over the
+  Earth by more than half the camera's distance, so the link opens the default
+  view of its place.
 
 - `clouds=live` gives the globe today's clouds: NOAA's hourly
   global infrared satellite mosaic (GMGSI), fetched once from nowCOAST's map

@@ -16,6 +16,7 @@ import {
 import {
   GROUND_BASE_GLSL,
   isLowCountry,
+  lowRegionMark,
 } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import type { GroundCut } from "gps-plus-slam-globe/view";
 import type { EnuFrame } from "osm-h3";
@@ -64,12 +65,13 @@ export interface GroundBase {
   setExtent(halfM: number): void;
   /**
    * The ground's heights and the one its y = 0 stands for, m: the water
-   * outside the painted map is drawn by them.
+   * outside the painted map is drawn by them. `centre` in degrees.
    */
   setHeights(field: {
     readonly heights: ArrayLike<number>;
     readonly datum: number;
     readonly extentM: number;
+    readonly centre: { readonly lat: number; readonly lng: number };
   }): void;
   /** The satellite picture, or undefined: the neutral stays. */
   setCut(cut: PlacedCut | undefined): void;
@@ -335,8 +337,9 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     baseOn: { value: 0 },
     baseNear: { value: near },
     baseSea: { value: sea },
-    /** The height of y = 0, m; 1 in a low country; 1 with a lowered rim. */
-    baseHeights: { value: new THREE.Vector3(0, 0, 0) },
+    /** The height of y = 0, m; the low country's mark; 1 with a lowered rim.
+     *  Until the heights come the ground is flat at 0 m: no sea by that. */
+    baseHeights: { value: new THREE.Vector3(0, 1, 0) },
     baseLandMix: { value: 0 },
     baseSeaMix: { value: 0 },
     basePicture: { value: 0 },
@@ -441,10 +444,10 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     setExtent(halfM) {
       uniforms.baseSquare.value.z = halfM;
     },
-    setHeights({ heights, datum, extentM }) {
+    setHeights({ heights, datum, extentM, centre }) {
       uniforms.baseHeights.value.set(
         datum,
-        isLowCountry(heights) ? 1 : 0,
+        lowRegionMark(centre) || (isLowCountry(heights) ? 1 : 0),
         // The near square alone gets no rim.
         extentM >= OUTER_RING.extentM ? 1 : 0,
       );

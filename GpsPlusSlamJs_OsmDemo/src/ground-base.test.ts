@@ -339,14 +339,31 @@ describe("the ground beside the globe", () => {
     const shader = compiled(lit, "standard");
     const at = () =>
       (shader.uniforms["baseHeights"]!.value as THREE.Vector3).toArray();
+    // Before any heights are there a flat ground lies at 0 m, as the sea does:
+    // it is water only near the picture's.
+    expect(at()).toEqual([0, 1, 0]);
     base.setHeights({
       heights: [519, 520, 521],
       datum: 520,
       extentM: 5568,
+      centre: { lat: 47, lng: 8 },
     });
     expect(at()).toEqual([520, 0, 1]);
-    base.setHeights({ heights: [-4, 0, 1], datum: -1, extentM: 2400 });
+    base.setHeights({
+      heights: [-4, 0, 1],
+      datum: -1,
+      extentM: 2400,
+      centre: { lat: 47, lng: 8 },
+    });
     expect(at()).toEqual([-1, 1, 0]);
+    // A town that lies under its sea by its place alone.
+    base.setHeights({
+      heights: [-1, 0, 1],
+      datum: 0,
+      extentM: 2400,
+      centre: { lat: 29.965, lng: -90.075 },
+    });
+    expect(at()).toEqual([0, 2, 0]);
     expect(shader.vertexShader).toContain("vGroundBaseY = groundBaseAt.y;");
   });
 

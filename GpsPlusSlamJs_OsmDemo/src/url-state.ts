@@ -93,7 +93,12 @@
  * @see url-state.ts.md
  */
 
-import { siteById, TERRAIN_EXTENT_M, type LatLng } from "osm-h3";
+import {
+  distanceMetres,
+  siteById,
+  TERRAIN_EXTENT_M,
+  type LatLng,
+} from "osm-h3";
 import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
 import { DEFAULT_START, placeById } from "./picker-places.js";
 import { normalisedYawDeg } from "./camera-angles.js";
@@ -197,6 +202,18 @@ export const MAX_DISTANCE_M = 4800;
 /** The farthest camera a link may name: the globe around the city is drawn
  *  far beyond the city's own far plane. */
 export const MAX_WORLD_DISTANCE_M = 100_000;
+
+/**
+ * The page counts its metres on a flat plane that touches the Earth at the
+ * place, so a target far away floats over the ground: 8 m at 10 km, 71 m at
+ * 30 km, 196 m at 50 km, 785 m at 100 km, 78 km at 1,000 km. From near that is
+ * the whole view, from far out it does not show. So the limit is a share of the
+ * camera's distance: at 900 m the target may lie 76 km away, at 100 km 798 km.
+ * Up to a share of 1 the picture showed the land the link names; at 2 it was
+ * one from another height.
+ */
+const MAX_FLOAT_SHARE = 0.5;
+const EARTH_RADIUS_M = 6_371_000;
 
 /**
  * How far out a page opens for a link's distance: the city stands alone until
@@ -422,8 +439,9 @@ function parsePlace(
  * The camera target in a query string, or `undefined` when it is absent or
  * unusable.
  *
- * It may lie anywhere: the globe shows the land there. When the query names no
- * usable place the target supplies the start position.
+ * It may lie far outside the city, where the globe shows the land, but not where
+ * it would float over the Earth (see {@link MAX_FLOAT_SHARE}). When the query
+ * names no usable place the target supplies the start position.
  *
  * **`Number('')` IS `0`, NOT `NaN`**, so emptiness is checked before finiteness
  * — the same trap `start-position.ts` documents, where `?lat=&lng=` opened the
@@ -431,7 +449,21 @@ function parsePlace(
  * partial camera state is not a viewpoint.
  */
 export function parseCameraTarget(search: string): CameraInUrl | undefined {
-  return readCamera(new URLSearchParams(search));
+  const params = new URLSearchParams(search);
+  return floats(params) ? undefined : readCamera(params);
+}
+
+/**
+ * Whether the link's target floats too high over the Earth to be looked at. A
+ * target without a usable distance is measured as seen from the nearest one:
+ * its angles are for a view the page does not open.
+ */
+function floats(params: URLSearchParams): boolean {
+  const target = readTarget(params);
+  if (target === undefined) return false;
+  const awayM = distanceMetres(startPlace(params), target);
+  const cameraM = readCamera(params)?.distanceM ?? MIN_DISTANCE_M;
+  return awayM ** 2 / (2 * EARTH_RADIUS_M) > cameraM * MAX_FLOAT_SHARE;
 }
 
 /**
@@ -770,9 +802,11 @@ const CAMERA_PITCH_RANGE_DEG = [5, 89] as const;
  * {@link CAMERA_PITCH_RANGE_DEG} is ignored, never clamped, because a
  * camera level with the ground or straight above it is a mistyped link, not
  * a view to measure. Each key works alone: the other angle keeps the view's.
+ * A target too far away to be looked at (`floats`) takes both with it.
  */
 export function parseCameraAngles(search: string): CameraAnglesAtBoot {
   const params = new URLSearchParams(search);
+  if (floats(params)) return {};
   const angles: CameraAnglesAtBoot = {};
   const yawDeg = numberIn(params, "cyaw");
   if (yawDeg !== undefined) angles.yawDeg = normalisedYawDeg(yawDeg);

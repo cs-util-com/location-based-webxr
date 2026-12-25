@@ -2189,7 +2189,7 @@ async function main(): Promise<void> {
   // exists — a later application would fight the user's own dragging.
   const startCamera = parseCameraTarget(window.location.search);
   if (startCamera !== undefined) {
-    if (createWorldTrial !== undefined) {
+    if (worldShown) {
       linkDistanceM = () => startCamera.distanceM;
     }
     const enu = enuFrameAt(anchors.origin).toEnu(startCamera.target);

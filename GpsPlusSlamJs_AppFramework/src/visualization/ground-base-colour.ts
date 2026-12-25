@@ -18,6 +18,45 @@ const SEA_FROM_M = -2.5;
 const LOW_COUNTRY_SHARE = 0.02;
 
 /**
+ * Inhabited land under its sea, [south, west, north, east] in degrees, and
+ * `groundWater`'s `low` there. Most of it lies less than `SEA_FROM_M` deep, as
+ * tidal rivers elsewhere do, so only the place tells them apart. In a region
+ * the imagery's kilometre mask bounds the sea too: its shore gets straight
+ * steps, sea a few texels wide can become land, and a tidal river narrower than
+ * a texel is lost. The German coast stays out for the Weser, Antwerp for its
+ * docks, King's Lynn for the Great Ouse.
+ */
+const LOW_REGIONS: readonly (readonly [
+  number,
+  number,
+  number,
+  number,
+  1 | 2,
+])[] = [
+  [29.6, -90.6, 30.3, -89.7, 2], // New Orleans
+  [51.6, 4.0, 53.0, 5.9, 1], // Holland and the IJssel lake's polders
+  [53.0, 4.6, 53.5, 7.2, 1], // Friesland and Groningen
+  [51.0, 2.7, 51.6, 4.2, 1], // Flanders and Zeeland
+  [44.6, 11.9, 45.25, 12.6, 1], // the Po delta
+  [52.4, -0.3, 52.95, 0.3, 1], // the Fens
+];
+
+/**
+ * `groundWater`'s `low` of the known region a place (degrees) is in. 0 outside
+ * them, where the heights decide (`isLowCountry`: 1).
+ */
+export function lowRegionMark(at: {
+  readonly lat: number;
+  readonly lng: number;
+}): 0 | 1 | 2 {
+  const region = LOW_REGIONS.find(
+    ([south, west, north, east]) =>
+      at.lat >= south && at.lat <= north && at.lng >= west && at.lng <= east
+  );
+  return region?.[4] ?? 0;
+}
+
+/**
  * Whether the land of `heights` (m) lies lower than its sea in places, as
  * behind dikes: a height alone then does not say what is water. Reads every
  * `step`th height; NaN is not counted.
@@ -41,7 +80,9 @@ export function isLowCountry(heights: ArrayLike<number>, step = 1): boolean {
  * imagery's own mask (`coarse`) has kilometre texels, so the heights draw the
  * shore: water is what lies at the sea's height, and a level surface (`level`
  * 1) near the mask's water, a lake. In a low country (`low` 1) a height counts
- * only near the mask's water. Where the mask is sure, it is right,
+ * only near the mask's water, and with `low` 2 not from a metre under the sea
+ * on: those are the streets behind the dike (a level surface there still
+ * counts). Where the mask is sure, it is right,
  * but not on uneven ground a few metres over the sea: a coast's own texel.
  *
  * `groundMapColour(satellite, near)`: the picture's land in the painted map's
@@ -62,7 +103,9 @@ float groundSeaAt( float heightM ) {
 }
 float groundWater( float coarse, float sea, float level, float low, float heightM ) {
   float by = smoothstep( 0.1, 0.4, coarse );
-  float shore = max( sea * mix( 1.0, by, low ), level * by );
+  float dike = mix( 1.0, smoothstep( -1.25, -0.75, heightM ), max( 0.0, low - 1.0 ) );
+  low = min( low, 1.0 );
+  float shore = max( sea * mix( 1.0, by, low ) * dike, level * by );
   float dry = smoothstep( 1.0, 2.0, heightM ) * ( 1.0 - smoothstep( 10.0, 30.0, heightM ) ) * ( 1.0 - max( level, low ) );
   return max( shore, smoothstep( 0.9, 1.0, coarse ) * ( 1.0 - dry ) );
 }
