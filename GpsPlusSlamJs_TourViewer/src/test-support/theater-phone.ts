@@ -15,12 +15,15 @@ import type { TheaterPage } from "./theater-bed";
 import { FakeRecorder, fakeMicStream } from "./theater-recorder";
 
 const FRAME_S = 0.1;
+/** The phone walks on and on: the picture shows all of its way, metres. */
+export const SEEN_M = 500;
 
 interface PhoneFigure {
   readonly object: Group;
   readonly update: Mock<TheaterFigure["update"]>;
   readonly jump: Mock<TheaterFigure["jump"]>;
   readonly showPicture: Mock<TheaterFigure["showPicture"]>;
+  readonly ghost: Mock<TheaterFigure["ghost"]>;
 }
 
 const phoneAt = (x: number): Pose => ({
@@ -47,6 +50,7 @@ export function theaterPhone(page: TheaterPage) {
       update: vi.fn(),
       jump: vi.fn(),
       showPicture: vi.fn(),
+      ghost: vi.fn(() => ({ object: new Group(), stand: vi.fn() })),
     };
     figures.set(libraryId, figure);
     return figure;
@@ -57,6 +61,16 @@ export function theaterPhone(page: TheaterPage) {
     hasSurface: vi.fn(() => true),
     surfaceBelow: vi.fn(
       (point: Pose["position"] | null): number | null => point && 0,
+    ),
+    /** The room is seen from the front and drawn flat, `SEEN_M` from the
+     *  middle to each edge. */
+    toScreen: vi.fn(([x, y]: Pose["position"]) => ({
+      x: x / SEEN_M,
+      y: y / SEEN_M,
+    })),
+    surfaceAt: vi.fn(
+      (at: { x: number; y: number } | null): Pose["position"] | null =>
+        at && [at.x * SEEN_M, 0, 0],
     ),
     place: vi.fn(() => true),
     unplace: vi.fn<() => void>(),

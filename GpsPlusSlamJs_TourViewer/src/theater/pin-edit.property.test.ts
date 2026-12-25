@@ -16,6 +16,7 @@ import {
 import { createActorPath, type Edit, type PathTake } from "./actor-path";
 import type { PlacedFigure } from "./figure-place";
 import {
+  knobOf,
   lookingAt,
   movedTo,
   pinAt,
@@ -24,6 +25,7 @@ import {
   sized,
   TILT_MOST,
   tilted,
+  tiltOf as tiltBy,
   turnedBy,
   type PinValues,
 } from "./pin-edit";
@@ -213,4 +215,24 @@ describe("a pin that is set by hand", () => {
       { numRuns: 200 },
     );
   }, 30_000);
+});
+
+describe("the knob of the head's tilt", () => {
+  // Why this test matters: the pad is opened again on a pin. A knob that is
+  // not where it was let go changes the pin at the first touch.
+  it("is where it was let go, seen from either side", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 0.13, max: 1, noNaN: true }),
+        fc.double({ min: 0, max: 2 * Math.PI, noNaN: true }),
+        fc.boolean(),
+        (far, angle, isFacing) => {
+          const knob = { x: far * Math.cos(angle), y: far * Math.sin(angle) };
+          const again = knobOf(tiltBy(knob, isFacing), isFacing);
+          expect(again.x).toBeCloseTo(knob.x, 9);
+          expect(again.y).toBeCloseTo(knob.y, 9);
+        },
+      ),
+    );
+  });
 });

@@ -37,4 +37,10 @@ describe("the scene's time", () => {
     expect(snap(TAKES, 0.2, 0.5)).toBe(0);
     expect(snap([], -3, 0.5)).toBe(0);
   });
+
+  it("stays at a pin exactly, for that is where it can be changed", () => {
+    const pin = 7.123456789;
+    expect(snap(TAKES, 7, 0.5, [pin, 7.4])).toBe(pin);
+    expect(snap(TAKES, 12.1, 0.5, [11.7])).toBe(12);
+  });
 });

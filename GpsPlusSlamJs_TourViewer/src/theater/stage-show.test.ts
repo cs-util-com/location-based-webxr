@@ -6,7 +6,7 @@
 import { Group, Vector3 } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStageShow, type ShownFigure } from "./stage-show";
-import type { TheaterFigure } from "./theater-figure";
+import type { FigureGhost, TheaterFigure } from "./theater-figure";
 
 function fakeFigure() {
   return {
@@ -14,6 +14,10 @@ function fakeFigure() {
     update: vi.fn<TheaterFigure["update"]>(),
     jump: vi.fn<TheaterFigure["jump"]>(),
     showPicture: vi.fn<TheaterFigure["showPicture"]>(),
+    ghost: vi.fn(() => ({
+      object: new Group(),
+      stand: vi.fn<FigureGhost["stand"]>(),
+    })),
   };
 }
 const made = new Map<string, ReturnType<typeof fakeFigure>>();
@@ -126,5 +130,35 @@ describe("the figure that the person is about to be", () => {
     // Played back it is seen from as near as anyone likes.
     show.frame([shown()], 0.02, new Vector3(1, 1.5, 2));
     expect(king().showPicture).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("pale figures", () => {
+  // Why this test matters: one is made in the time of several frames, and one
+  // that is left standing looks like an actor.
+  it("are shown as many as are asked for, and made only once", () => {
+    const show = createStageShow(make);
+    const pale = (n: number) =>
+      Array.from({ length: n }, (_, i) => {
+        const { actorId, libraryId, placed } = shown();
+        return { actorId, libraryId, placed: { ...placed, size: i + 1 } };
+      });
+    show.frame([], 0.02, VIEWER);
+    show.haunt(pale(3), VIEWER);
+    const ghosts = king().ghost.mock.results.map(
+      ({ value }) => value as FigureGhost,
+    );
+    const isSeen = () => ghosts.map(({ object }) => object.visible);
+    expect(isSeen()).toEqual([true, true, true]);
+    ghosts.forEach(({ stand }, i) =>
+      expect(stand).toHaveBeenLastCalledWith(pale(3)[i]!.placed, VIEWER),
+    );
+    show.haunt(pale(1), VIEWER);
+    expect(isSeen()).toEqual([true, false, false]);
+    show.haunt([], VIEWER);
+    expect(isSeen()).toEqual([false, false, false]);
+    show.haunt(pale(3), VIEWER);
+    expect(king().ghost).toHaveBeenCalledTimes(3);
+    expect(king().object.visible).toBe(false);
   });
 });

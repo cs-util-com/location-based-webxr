@@ -193,3 +193,28 @@ describe("the figure of a take", () => {
     expect(figure.object.children.filter((o) => o.visible)).toHaveLength(1);
   });
 });
+
+describe("the pale figure of another moment", () => {
+  // Why this test matters: it shares the pictures of the figure. If it shared
+  // more, one of the two would stand and look as the other does.
+  it("stands by itself, without a shadow and without a new picture", () => {
+    const figure = king();
+    show(figure, { feet: [1, 0, 0] });
+    const made = shown.size;
+    const pale = figure.ghost();
+    const head: Pose = { position: [0, HEAD_M, 0], rotation: [0, 1, 0, 0] };
+    pale.stand({ feet: [2, 0.4, 1], size: 1.5, head }, new Vector3(2, 1.5, -3));
+    expect(pale.object.position.toArray()).toEqual([2, 0.4, 1]);
+    expect(pale.object.scale.x).toBe(1.5);
+    expect(figure.object.position.x).toBe(1);
+    expect(shown.size).toBe(made);
+    const own = pictureOf(figure);
+    const other = pale.object.getObjectByName("picture") as typeof own;
+    expect(pale.object.children).toHaveLength(1);
+    expect(other.geometry).not.toBe(own.geometry);
+    expect(other.material.opacity).toBeLessThan(0.5);
+    // What is cut away is cut away from the pale picture as well.
+    expect(other.material.alphaTest).toBeLessThan(other.material.opacity);
+    expect(own.material.opacity).toBe(1);
+  });
+});

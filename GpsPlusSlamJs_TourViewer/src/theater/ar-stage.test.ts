@@ -25,6 +25,12 @@ const ar = vi.hoisted((): Ar => ({
 }));
 const below = vi.hoisted(() => ({ frame: vi.fn(), heightAt: vi.fn() }));
 vi.mock("./surface-below", () => ({ createSurfaceBelow: () => below }));
+const finger = vi.hoisted(() => ({
+  frame: vi.fn(),
+  toScreen: vi.fn<(point: Vector3) => object | null>(),
+  placeAt: vi.fn<(at: object | null, elseY: number) => Vector3 | null>(),
+}));
+vi.mock("./surface-at", () => ({ createSurfaceAt: () => finger }));
 vi.mock("gps-plus-slam-app-framework/ar", () => ({
   initAR: ar.initAR,
   getArWorldGroup: () => ar.world,
@@ -223,6 +229,28 @@ describe("when the phone's coordinates move", () => {
       expect(onReset).toHaveBeenCalledExactlyOnceWith(false);
     },
   );
+
+  // Why: the picture knows the phone's coordinates, a pin those of the stage.
+  it("gives the place under a finger in its own coordinates", async () => {
+    const stage = await open();
+    const AT = { x: 0.2, y: -0.4 };
+    frame(new Vector3(4, 1.5, -3), Math.PI / 2);
+    expect(stage.toScreen([0, 0, 0])).toBe(null);
+    expect(stage.surfaceAt(AT, 0)).toBe(null);
+    stage.place();
+    finger.toScreen.mockReturnValue(AT);
+    expect(stage.toScreen([0, 0.5, 1])).toBe(AT);
+    // The stage is turned to the person, who is on the right.
+    near(finger.toScreen.mock.lastCall![0].toArray(), [3, 0.4, -3]);
+    finger.placeAt.mockReturnValue(new Vector3(3, 0.6, -3));
+    near(stage.surfaceAt(AT, 0.45)!, [0, 0.7, 1]);
+    // The floor of the stage is not at 0 for the phone.
+    const [at, elseY] = finger.placeAt.mock.lastCall!;
+    expect(at).toBe(AT);
+    expect(elseY).toBeCloseTo(0.35, 9);
+    expect(stage.surfaceAt(null, 0)).toBe(null);
+    expect(finger.placeAt).toHaveBeenLastCalledWith(null, 0);
+  });
 
   it("says nothing before the stage is placed", async () => {
     await open();

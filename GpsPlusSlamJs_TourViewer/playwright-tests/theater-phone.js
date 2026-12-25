@@ -49,6 +49,8 @@ export async function replaceTheDevice(page) {
         content: { add: () => undefined },
         hasSurface: () => true,
         surfaceBelow: (point) => (point === null ? null : 0.4),
+        toScreen: () => null,
+        surfaceAt: () => null,
         place: () => (isPlaced = true),
         unplace: () => (isPlaced = false),
       });

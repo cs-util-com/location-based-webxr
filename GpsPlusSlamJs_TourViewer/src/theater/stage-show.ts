@@ -13,7 +13,7 @@ import {
   type Vector3,
 } from "three";
 import { characterOf } from "./characters";
-import type { TheaterFigure } from "./theater-figure";
+import type { FigureGhost, TheaterFigure } from "./theater-figure";
 import type { Mouth } from "./voice-loudness";
 
 /** One actor as it is seen in a frame. */
@@ -26,6 +26,9 @@ export interface ShownFigure {
   readonly isYou: boolean;
 }
 
+/** A figure as it is at another moment. */
+export type Ghost = Pick<ShownFigure, "actorId" | "libraryId" | "placed">;
+
 interface StageShow {
   /** Everything it draws, to be put on the stage. */
   readonly object: Group;
@@ -33,6 +36,8 @@ interface StageShow {
   prepare(actors: readonly Pick<ShownFigure, "actorId" | "libraryId">[]): void;
   /** Shows `figures` and no others, for a phone at `viewer`. */
   frame(figures: readonly ShownFigure[], dt: number, viewer: Vector3): void;
+  /** Shows these pale ones and no others. */
+  haunt(ghosts: readonly Ghost[], viewer: Vector3): void;
   /** The next frame is another moment of the scene. */
   jump(): void;
 }
@@ -85,6 +90,19 @@ export function createStageShow(
     return figure;
   }
 
+  /** They are few, and stay: making one takes longer than showing it. */
+  const ghosts = new Map<string, FigureGhost[]>();
+  function ghostOf(actor: Ghost, i: number): FigureGhost {
+    const own = ghosts.get(actor.actorId) ?? [];
+    ghosts.set(actor.actorId, own);
+    const known = own[i];
+    if (known !== undefined) return known;
+    const ghost = figureOf(actor).ghost();
+    own.push(ghost);
+    object.add(ghost.object);
+    return ghost;
+  }
+
   return {
     object,
     prepare: (actors) => actors.forEach(figureOf),
@@ -105,6 +123,19 @@ export function createStageShow(
         if (!isYou) continue;
         mark.position.set(x, y + LIFT_M, z);
         mark.material.color.set(characterOf(actor.libraryId).colour);
+      }
+    },
+    haunt(shown, viewer) {
+      for (const { object: ghost } of [...ghosts.values()].flat()) {
+        ghost.visible = false;
+      }
+      const used = new Map<string, number>();
+      for (const one of shown) {
+        const i = used.get(one.actorId) ?? 0;
+        used.set(one.actorId, i + 1);
+        const ghost = ghostOf(one, i);
+        ghost.object.visible = true;
+        ghost.stand(one.placed, viewer);
       }
     },
     jump() {

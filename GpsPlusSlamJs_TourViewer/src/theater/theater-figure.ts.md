@@ -11,6 +11,7 @@ One figure on the stage: its picture on a bent grid, its shadow, and its movemen
   - `update(placed, dt, mouth, viewer)` - every frame: where it stands and looks, its mouth, and from where it is seen.
   - `jump()` - the next frame is another moment: nothing swings over from this one.
   - `showPicture(isShown)` - the picture alone; the shadow stays.
+  - `ghost() -> { object, stand(placed, viewer) }` - the same figure, pale and without a shadow, to stand at another moment. It uses the pictures of this one, so that making it is cheap.
 - Throws when the browser gives no canvas.
 
 ## Invariants & assumptions
@@ -30,4 +31,4 @@ figure.update(placed, dt, "talk-a", viewer);
 
 ## Tests
 
-- `theater-figure.test.ts` - its height, its place, its size, facing the viewer, mouth and back, a rise off the ground, a jump, the shadow alone.
+- `theater-figure.test.ts` - its height, its place, its size, facing the viewer, mouth and back, a rise off the ground, a jump, the shadow alone, the pale one.

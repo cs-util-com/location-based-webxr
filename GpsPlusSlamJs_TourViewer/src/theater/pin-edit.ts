@@ -140,3 +140,32 @@ export function momentOf(
   if (changed === undefined || take === undefined) return null;
   return take.startS + changed.atS;
 }
+
+/** A tilt this near to upright is upright, part of the way to the furthest. */
+const UPRIGHT = 0.12;
+
+/** The knob of the pad, -1 to 1 to the right and downwards. The head's top
+ *  goes where the knob goes on the picture: seen from behind, a roll goes the
+ *  other way. */
+export interface Knob {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** `isFacing`: the figure's face is seen. */
+export const knobOf = (
+  { nod, roll }: Pick<PinValues, "nod" | "roll">,
+  isFacing: boolean,
+): Knob => ({
+  x: ((isFacing ? 1 : -1) * roll) / TILT_MOST,
+  // Not -0.
+  y: 0 - nod / TILT_MOST,
+});
+
+export function tiltOf(
+  { x, y }: Knob,
+  isFacing: boolean,
+): { readonly nod: number; readonly roll: number } {
+  if (Math.hypot(x, y) < UPRIGHT) return { nod: 0, roll: 0 };
+  return { nod: -y * TILT_MOST, roll: (isFacing ? x : -x) * TILT_MOST };
+}

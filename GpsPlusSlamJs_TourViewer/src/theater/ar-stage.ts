@@ -22,6 +22,7 @@ import {
 } from "gps-plus-slam-app-framework/state/tracking-slice";
 import { Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
 import { knownPose } from "./pose-track";
+import { createSurfaceAt, type OnScreen } from "./surface-at";
 import { createSurfaceBelow } from "./surface-below";
 
 export interface StageFrame {
@@ -55,6 +56,13 @@ export interface ArStage {
    *  the stage; `null` while none is known. Asked in every frame that may
    *  need it, for the answer comes some frames later; `null` ends that. */
   surfaceBelow(point: Pose["position"] | null): number | null;
+  /** Where `point` is on the picture; `null` where it is not, and without a
+   *  stage. */
+  toScreen(point: Pose["position"]): OnScreen | null;
+  /** The place on a surface that is seen at `at`, or as high as `elseY` until
+   *  one is; `null` when that is nowhere near. Asked in every frame that may
+   *  need it; `at` as `null` ends that. */
+  surfaceAt(at: OnScreen | null, elseY: number): Pose["position"] | null;
   /** Puts the stage where the ring is; `false` when that is nowhere. */
   place(): boolean;
   /** Takes it up again. */
@@ -168,10 +176,12 @@ export async function openArStage(
   world.add(content);
   const reticle = startHitTestReticle({ arWorldGroup: world });
   const below = createSurfaceBelow();
+  const finger = createSurfaceAt();
   registerXrFrameUpdate((context) => {
     const { pose, dt, elapsed } = context;
     phone = knownPose(pose);
     below.frame(context);
+    finger.frame(context);
     const seen =
       phone && stage
         ? poseOf(new Matrix4().multiplyMatrices(toStage, matrixOf(phone)))
@@ -189,6 +199,19 @@ export async function openArStage(
       return y === null
         ? null
         : y - new Vector3().setFromMatrixPosition(stage).y;
+    },
+    toScreen(point) {
+      if (stage === null) return null;
+      return finger.toScreen(new Vector3(...point).applyMatrix4(stage));
+    },
+    surfaceAt(at, elseY) {
+      if (stage === null || at === null) {
+        finger.placeAt(null, 0);
+        return null;
+      }
+      const floorY = new Vector3().setFromMatrixPosition(stage).y;
+      const place = finger.placeAt(at, floorY + elseY);
+      return place && place.applyMatrix4(toStage).toArray();
     },
     place() {
       if (phone === null || !reticle.isVisible()) return false;

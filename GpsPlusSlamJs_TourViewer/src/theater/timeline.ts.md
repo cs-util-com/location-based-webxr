@@ -9,7 +9,7 @@ The arithmetic of a scene's time: where takes end, how long the scene is, how it
 - `endOf(take)`, `sceneLengthS(takes)` - seconds; 0 without takes.
 - `clock(s)` - `m:ss`, rounded down.
 - `stripLengthS(lastS)` - how much time the strip shows when `lastS` has to be on it.
-- `snap(takes, t, reachS)` - the start of the scene or an edge of a take within `reachS` of `t`, or `t` itself.
+- `snap(takes, t, reachS, more = [])` - what is nearest to `t` within `reachS`: the start of the scene, an edge of a take or one of `more`. Else `t` itself.
 - None throws.
 
 ## Invariants & assumptions
