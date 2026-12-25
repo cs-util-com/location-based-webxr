@@ -386,9 +386,9 @@ map scored.
   next frame; `suspend` only warns about it, so the AR start goes on. Until
   the sky is drawn, the exposure, the sun light and the fog colour are those
   of empty tables: nothing may read them before the first draw. **A new call that changes the sky must go through
-  `changeSky`.** Not covered: where the globe comes first
-  (`drawsAlone`), frames are not held, so the first one draws the sky and
-  waits for what is left of its links.
+  `changeSky`.** Where the globe comes first (`drawsAlone`), the city's
+  shaders hold no frame, but the first one waits for the sky's (`skyDraw`, a
+  second hold of the same kind): its light is in the globe's first picture.
   `building-view-first-draw.test.ts` runs the real methods.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.
@@ -571,7 +571,8 @@ the view's renderer, scene, camera, controls and ground and returns a
 update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
 its turn (the fade's picture). While the world draws the city (`drawsAlone`),
-the first frames' wait for the city's own shaders does not hold them. It can ask for the next frame, hears a user's gesture,
+the first frames' wait for the city's own shaders does not hold them, only the
+wait for the sky's before the first one. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `hazeAlongView` builds

@@ -764,6 +764,8 @@ export class BuildingView {
   private frameTask: (() => void) | undefined;
   /** Holds the first frame, and the first with a city, for their shaders. */
   private readonly firstDraw: FirstDrawCompile;
+  /** Holds the first frame with the globe in front, for the sky's shaders. */
+  private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
 
@@ -1049,6 +1051,11 @@ export class BuildingView {
         // Nothing while the ambient occlusion is off.
         this.ao.render();
       },
+      released: () => this.requestFrame(),
+    });
+    this.skyDraw = createFirstDrawCompile({
+      renderer: this.renderer,
+      draw: () => this.atmosphere.redraw(),
       released: () => this.requestFrame(),
     });
 
@@ -2107,8 +2114,13 @@ export class BuildingView {
     this.frame = requestAnimationFrame((atMs) => {
       // A held frame draws nothing and leaves its queued task to the frame
       // the hold ends with.
-      // A frame with none of the city in it needs none of its shaders.
-      if (this.world?.drawsAlone() !== true && this.firstDraw.holds()) {
+      // A frame with none of the city in it needs none of its shaders, only
+      // the sky's, for the light.
+      const held =
+        this.world?.drawsAlone() === true
+          ? this.skyDue && this.skyDraw.holds()
+          : this.firstDraw.holds();
+      if (held) {
         this.frame = undefined;
         return;
       }
@@ -3335,6 +3347,7 @@ export class BuildingView {
     // disposed context, which crashes rather than leaks.
     this.cancelFrame();
     this.firstDraw.dispose();
+    this.skyDraw.dispose();
     this.frameTask = undefined;
     // THE BEACONS OWN THREE GEOMETRIES AND A MATERIAL, and nothing else frees
     // them: they hang off `this.content`, so the scene-level teardown below
