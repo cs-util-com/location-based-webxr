@@ -3055,7 +3055,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   let placedFor: EditorViewState["foldedDocks"] | null = null;
   const keepPlace = () => {
     placedFor = state().editorView.foldedDocks;
-    const { tree: list, inspector } = placedFor;
+    const { tree: list, inspector: folded } = placedFor;
     // A desk's column of details rests while nothing is selected; a
     // phone's one group holds the list, and stays.
     const rests =
@@ -3063,7 +3063,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       askedFor !== "files" &&
       askedFor !== "details" &&
       dockFormFactor(window.innerWidth, window.innerHeight) === "desk";
-    dockWait.wait({ list, details: inspector || rests });
+    dockWait.wait({ list, details: folded || rests });
   };
   const dockEmpty = document.createElement("p");
   dockEmpty.className = "dock-empty";
