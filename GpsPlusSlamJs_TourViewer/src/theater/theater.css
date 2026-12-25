@@ -463,7 +463,7 @@ body {
 }
 .row {
   display: grid;
-  grid-template-columns: 4.7rem minmax(0, 1fr) 6.6rem;
+  grid-template-columns: 5.3rem minmax(0, 1fr) 6.6rem;
   align-items: center;
   gap: 10px;
   min-height: 40px;
@@ -479,16 +479,21 @@ body {
 }
 .sheet .last {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
   padding-left: 6px;
 }
 .sheet .switch {
+  flex: none;
   gap: 8px;
   min-height: 44px;
 }
+/* A wide letter takes a second line in the button, not in the sheet. */
 .sheet .last .own {
+  min-width: 0;
+  line-height: 1.2;
+  text-wrap: balance;
+  white-space: normal;
   background: var(--theater-track);
   touch-action: none;
 }
