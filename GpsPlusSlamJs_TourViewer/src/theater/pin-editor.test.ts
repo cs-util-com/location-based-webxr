@@ -207,6 +207,42 @@ describe("a figure that is dragged", () => {
     expect(dots()).toHaveLength(1);
   });
 
+  it("says that no surface was seen where it was let go", () => {
+    // Why this test matters: it keeps its height then, and beside a table it
+    // hangs in the air. The person has to know that the phone did not see it.
+    const [before] = feet();
+    phone.stage.isSurfaceSeen.mockReturnValue(false);
+    director.hand.grab(on(before!));
+    director.hand.drag(on(before! + 1));
+    director.hand.drag(on(before! + 2));
+    director.hand.drop();
+    expect(dock().text).toBe(
+      "Pinned. The whole path of the King moved along. No surface was seen there, so it keeps its height.",
+    );
+    phone.stage.isSurfaceSeen.mockReturnValue(true);
+    dragBy(1);
+    expect(dock().text).toBe("Moved the pin at 0:02.");
+  });
+
+  it("says that the finger pointed too far away, also when nothing came of it", () => {
+    const [before] = feet();
+    director.hand.grab(on(before!));
+    phone.stage.surfaceAt.mockReturnValue(null);
+    director.hand.drag(on(before! + 1));
+    director.hand.drop();
+    expect(dots()).toHaveLength(0);
+    expect(dock().text).toBe("That is too far away. The King stays here.");
+    phone.stage.surfaceAt.mockReturnValueOnce([before! + 1, 0, 0]);
+    director.hand.grab(on(before!));
+    director.hand.drag(on(before! + 1));
+    director.hand.drag(on(before! + 9));
+    director.hand.drop();
+    expect(dots()).toHaveLength(1);
+    expect(dock().text).toBe(
+      "Pinned. The whole path of the King moved along. Your finger was too far away at the end.",
+    );
+  });
+
   it.each(["cancel", "hide the page", "leave AR", "press undo"])(
     "is where it was after: %s",
     (how) => {

@@ -12,7 +12,7 @@ AR with one stage in it: the ring that looks for the floor, the stage that is pu
   - `handlers.onReset(isKnown)` - the phone found its place anew while there is a stage.
 - `ArStage` - `features`, `content` (put things to be seen here), `hasSurface()`, `place()`, `unplace()`. `place()` is `false` when the ring lies on nothing.
   - `surfaceBelow(point | null) -> number | null` - the height of the first surface straight below `point`, both seen from the stage (`surface-below.ts.md`).
-  - `toScreen(point) -> OnScreen | null`, `surfaceAt(at | null, elseY) -> point | null` - between the stage and the picture (`surface-at.ts.md`). `null` also while there is no stage.
+  - `toScreen(point) -> OnScreen | null`, `surfaceAt(at | null, elseY) -> point | null`, `isSurfaceSeen()` - between the stage and the picture (`surface-at.ts.md`). `null` also while there is no stage.
 
 ## Invariants & assumptions
 

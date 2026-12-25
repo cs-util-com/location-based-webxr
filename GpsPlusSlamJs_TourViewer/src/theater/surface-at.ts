@@ -30,6 +30,9 @@ interface SurfaceAt {
    *  is nowhere near. Asked in every frame that needs it; `at` as `null` ends
    *  that and forgets the surface. */
   placeAt(at: OnScreen | null, elseY: number): Vector3 | null;
+  /** Whether a surface to stand on is seen where was asked last, or was a
+   *  moment ago: a finger that moves is answered some frames late. */
+  isSeen(): boolean;
 }
 
 /** Rays less far apart than this are one question, radians: a centimetre at
@@ -38,6 +41,9 @@ const SAME_RAY_RAD = 0.007;
 /** A surface to stand on is this level: up to 37 degrees. The side of a table
  *  is none. */
 const LEVEL = 0.8;
+/** A surface that was not seen in so many frames is not there: a third of a
+ *  second, longer than an answer takes. */
+const GONE_FRAMES = 20;
 /** Further away nobody aims, metres. */
 const REACH_M = 6;
 
@@ -89,6 +95,8 @@ export function createSurfaceAt(): SurfaceAt {
   let lens: Lens | null = null;
   let wanted: OnScreen | null = null;
   let seenY: number | null = null;
+  /** Frames since a surface was seen. */
+  let unseen = Infinity;
 
   /** From the eye through `at`, one metre long. */
   const wayTo = ({ eye, out }: Lens, at: OnScreen): Vector3 =>
@@ -103,11 +111,14 @@ export function createSurfaceAt(): SurfaceAt {
         from: eye.clone().applyMatrix4(toPhone),
         way: wayTo(lens, wanted).transformDirection(toPhone),
       };
+      unseen += 1;
       const hit = follower.frame(ray, context);
       if (hit === null) return;
       const { position, orientation: o } = hit.transform;
       const up = UP.clone().applyQuaternion(new Quaternion(o.x, o.y, o.z, o.w));
-      if (up.y >= LEVEL) seenY = position.y;
+      if (up.y < LEVEL) return;
+      seenY = position.y;
+      unseen = 0;
     },
     toScreen(point) {
       if (lens === null) return null;
@@ -120,6 +131,7 @@ export function createSurfaceAt(): SurfaceAt {
       if (at === null) {
         follower.end();
         seenY = null;
+        unseen = Infinity;
       }
       if (at === null || lens === null) return null;
       const { eye } = lens;
@@ -130,5 +142,6 @@ export function createSurfaceAt(): SurfaceAt {
       const place = way.multiplyScalar(down / way.y);
       return place.length() > REACH_M ? null : place.add(eye);
     },
+    isSeen: () => unseen < GONE_FRAMES,
   };
 }

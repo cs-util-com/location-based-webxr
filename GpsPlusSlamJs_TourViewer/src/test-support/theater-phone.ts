@@ -72,6 +72,7 @@ export function theaterPhone(page: TheaterPage) {
       (at: { x: number; y: number } | null): Pose["position"] | null =>
         at && [at.x * SEEN_M, 0, 0],
     ),
+    isSurfaceSeen: vi.fn(() => true),
     place: vi.fn(() => true),
     unplace: vi.fn<() => void>(),
   };

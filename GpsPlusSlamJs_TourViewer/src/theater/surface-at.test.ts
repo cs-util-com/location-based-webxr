@@ -170,6 +170,31 @@ describe("a place on the picture", () => {
     expect(surface.placeAt(AT, 0)!.y).toBeCloseTo(0.7, 9);
   });
 
+  it("is on a surface that is seen, or says that none is", async () => {
+    // Why this test matters: a figure that is let go where the phone sees
+    // nothing may hang in the air, and the person has to be told.
+    const surface = createSurfaceAt();
+    surface.frame(context());
+    surface.placeAt(AT, 0);
+    expect(surface.isSeen()).toBe(false);
+    await frames(surface);
+    expect(surface.isSeen()).toBe(true);
+    // One answer that is late is no surface that is gone.
+    room = () => null;
+    await frames(surface, 2);
+    expect(surface.isSeen()).toBe(true);
+    await frames(surface, 30);
+    expect(surface.isSeen()).toBe(false);
+    room = floorAt(0.4, new Vector3(0, 0.3, 1).normalize());
+    await frames(surface);
+    expect(surface.isSeen()).toBe(false);
+    room = floorAt(0.4);
+    await frames(surface);
+    expect(surface.isSeen()).toBe(true);
+    surface.placeAt(null, 0);
+    expect(surface.isSeen()).toBe(false);
+  });
+
   it("is nowhere above the horizon and out of reach", () => {
     const surface = createSurfaceAt();
     camera.rotation.set(0, 0, 0);

@@ -63,6 +63,9 @@ export interface ArStage {
    *  one is; `null` when that is nowhere near. Asked in every frame that may
    *  need it; `at` as `null` ends that. */
   surfaceAt(at: OnScreen | null, elseY: number): Pose["position"] | null;
+  /** Whether a surface is seen there, or the place is only as high as
+   *  `elseY` or as the last one that was. */
+  isSurfaceSeen(): boolean;
   /** Puts the stage where the ring is; `false` when that is nowhere. */
   place(): boolean;
   /** Takes it up again. */
@@ -213,6 +216,7 @@ export async function openArStage(
       const place = finger.placeAt(at, floorY + elseY);
       return place && place.applyMatrix4(toStage).toArray();
     },
+    isSurfaceSeen: () => finger.isSeen(),
     place() {
       if (phone === null || !reticle.isVisible()) return false;
       const spot = world

@@ -50,7 +50,10 @@ interface EditorOptions {
   /** `null` before the first start of AR. */
   readonly player: () => ScenePlayer | null;
   /** `null` outside of AR. */
-  readonly stage: () => Pick<ArStage, "toScreen" | "surfaceAt"> | null;
+  readonly stage: () => Pick<
+    ArStage,
+    "toScreen" | "surfaceAt" | "isSurfaceSeen"
+  > | null;
   /** The scene was changed: it has to be written. */
   readonly changed: () => void;
   readonly log: Pick<TheaterLog, "add">;
@@ -107,6 +110,8 @@ interface Hold {
   /** Of `move`: from the finger to the figure's feet, px. */
   readonly offset: { readonly x: number; readonly y: number };
   finger: Finger | null;
+  /** What was wrong with the place that the finger pointed to last. */
+  missed: "far" | "unseen" | null;
   values: PinValues | null;
   words: string;
 }
@@ -208,7 +213,10 @@ export function createPinEditor({
     const edit = actorId === null ? null : player()?.editAt(actorId);
     if (actorId === null || !edit) return false;
     const offset = offsetOf(actorId, finger);
-    hold = { is, actorId, edit, offset, finger: null, values: null, words: "" };
+    hold = {
+      ...{ is, actorId, edit, offset, finger: null, missed: null },
+      ...{ values: null, words: "" },
+    };
     return true;
   }
 
@@ -233,8 +241,14 @@ export function createPinEditor({
       feetOf(actorId)?.[1] ?? edit.standing.around[1],
     );
     if (feet) show(on, movedTo(edit.standing, feet));
+    const isSeen = stage()?.isSurfaceSeen() ?? true;
+    on.missed = feet ? (isSeen ? null : "unseen") : "far";
   }
 
+  const MISSED = {
+    far: " Your finger was too far away at the end.",
+    unseen: " No surface was seen there, so it keeps its height.",
+  } as const;
   function movedWords({ actorId, edit }: Hold): string {
     const { scene } = document();
     const at = clock(edit.sceneS);
@@ -252,11 +266,17 @@ export function createPinEditor({
     hold = null;
     if (on === null) return;
     stage()?.surfaceAt(null, 0);
-    const { edit, values, is } = on;
-    if (values === null) return void player()?.preview(null);
+    const { edit, values, is, missed, actorId } = on;
+    if (values === null) {
+      player()?.preview(null);
+      if (missed === null) return;
+      const name = nameOf(document().scene, actorId);
+      dispatch(noted(`That is too far away. The ${name} stays here.`));
+      return;
+    }
     const at = clock(edit.sceneS);
     const words = {
-      move: () => movedWords(on),
+      move: () => movedWords(on) + (missed === null ? "" : MISSED[missed]),
       size: () => `Size and turn are held by the pin at ${at}.`,
       tilt: () => `The head's tilt is held by the pin at ${at}.`,
     }[is]();

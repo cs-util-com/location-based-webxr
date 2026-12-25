@@ -27,6 +27,7 @@ What a hand does to the figures: it takes one, drags, sizes and turns it, lets i
 - A figure is taken from every state in which the next take waits. The takes open, and a picked take is let go.
 - Pausing within 0.3 s of a pin goes to the pin. Pausing in the open takes takes the figure that is on, when it is the only one.
 - A dragged figure keeps its feet as far from the finger as they were, so that it does not jump, and is placed anew in every frame, because the phone moves too.
+- After a drag the words say when no surface was seen where the finger was last, for the figure then keeps its height, and when the finger pointed too far away. Then it stays where it was last near enough.
 - While it is asked whom to look at, a tap answers that and nothing else.
 
 ## Example
