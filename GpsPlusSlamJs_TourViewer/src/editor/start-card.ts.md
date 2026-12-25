@@ -14,8 +14,9 @@ files given to either question. Pure; `edit-main.ts` wires it.
 ## Public API
 
 - `StartFrom` - `"tour" | "new" | "example"`.
-- `EditorStartState` - `{ from, tour, scan }`: question 1's answer (or
-  null), and the NAMES of the tour and scan files held (or null). The
+- `EditorStartState` - `{ from, tour, scan, byLink }`: question 1's answer
+  (or null), whether the page's link opens it by itself (`start-link.ts`:
+  the card is held back behind a loading line meanwhile), and the NAMES of the tour and scan files held (or null). The
   files themselves are the page's (`startFiles` in `edit-main.ts`): a
   Blob is never store state.
 - `initialEditorStartState`, `editorStartReducer`, `selectEditorStart`.
@@ -24,6 +25,10 @@ files given to either question. Pure; `edit-main.ts` wires it.
     changes nothing;
   - `tourHeld({ name })`, `scanHeld({ name })` - a file held, or let go
     with null; a name that is not non-empty text changes nothing;
+  - `startedByLink({ from })` - a link opens `from` by itself; an unknown
+    one changes nothing;
+  - `linkEnded()` - the link's open failed: the card shows, the answer
+    kept, so one press tries again;
   - `startReset()` - the card shown afresh.
 - `startCardView(state, link) -> { tourStep, scanStep, canOpen, summary }`
   - what the card shows; `link` is the link field's text (a link typed
@@ -56,6 +61,9 @@ files given to either question. Pure; `edit-main.ts` wires it.
   never held as the scan.
 - The scan stays session-only: the slice holds a name, the page a File,
   and neither is written anywhere.
+- `byLink` ends with the 3D view's first show or failure
+  (`editorView/view3dShown`, `view3dFailed`), with `linkEnded` and with
+  `startReset`: a later open or Try again is never the link's.
 - Every show of the dialog resets the card (`startReset`), so a second
   new tour starts from nothing.
 
@@ -72,7 +80,7 @@ startCardView(state, "").summary;
 
 ## Tests
 
-- `start-card.test.ts` - the slice, `startCardView` (with a property over
+- `start-card.test.ts` - the slice (with a link's open and its ends), `startCardView` (with a property over
   every answer), `sortTourPick` (with a property that a scan is never the
   tour) and `sortScanPick`.
 - `playwright-tests/editor-entry.spec.js` "the start card" - a new tour's

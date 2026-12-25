@@ -63,10 +63,15 @@ export interface SplatLayer {
    *  bad stretch; a RangeError for a number that is already there. */
   add(number: number, stretch: StretchSplat): Promise<StretchLoad>;
   setShown(number: number, shown: boolean): void;
+  /** How much of a stretch is seen, 0 to 1; 1 until it is set. */
+  setOpacity(number: number, opacity: number): void;
   remove(number: number): void;
   /** Resolves true once a rendered frame held the stretch, false when it
    *  is removed before that. A hidden stretch is not drawn. */
   drawn(number: number): Promise<boolean>;
+  /** Whether the last frame held the stretch, sorted for that frame's view.
+   *  False for a number that is not there. */
+  settled(number: number): boolean;
   stats(): SplatLayerStats;
   dispose(): void;
 }
@@ -75,6 +80,7 @@ interface Entry {
   readonly number: number;
   readonly bounds: SplatBounds;
   shown: boolean;
+  opacity: number;
   removed: boolean;
   /** Null until it is loaded. */
   mesh: SplatMesh | null;
@@ -84,6 +90,10 @@ interface Entry {
 
 /** The smallest WebAssembly module there is: its magic number and version. */
 const EMPTY_WASM = Uint8Array.of(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0);
+
+/** Below this a stretch is not drawn at all: it would cost as much as a
+ *  full one, and nobody would see it. */
+const CLEAR = 0.01;
 
 const around = (a: SplatBounds, b: SplatBounds): SplatBounds => ({
   min: [
@@ -130,6 +140,13 @@ export function createSplatLayer({
         if (mesh === node) settleDrawn(true);
       }
     }
+  };
+
+  /** Puts what the entry says on its mesh. */
+  const show = ({ mesh, shown, opacity }: Entry): void => {
+    if (mesh === null) return;
+    mesh.visible = shown && opacity > CLEAR;
+    mesh.opacity = opacity;
   };
 
   const startSpark = async (): Promise<Spark> => {
@@ -185,8 +202,8 @@ export function createSplatLayer({
       mesh?.dispose();
       return { kind: "removed" };
     }
-    mesh.visible = entry.shown;
     entry.mesh = mesh;
+    show(entry);
     group.add(mesh);
     onChange();
     return { kind: "loaded" };
@@ -219,6 +236,7 @@ export function createSplatLayer({
         number,
         bounds,
         shown: true,
+        opacity: 1,
         removed: false,
         mesh: null,
         drawn,
@@ -232,16 +250,31 @@ export function createSplatLayer({
     setShown: (number, shown) => {
       const entry = entryOf(number);
       entry.shown = shown;
-      if (entry.mesh !== null) {
-        entry.mesh.visible = shown;
-        onChange();
-      }
+      show(entry);
+      if (entry.mesh !== null) onChange();
+    },
+    setOpacity: (number, opacity) => {
+      const entry = entryOf(number);
+      if (entry.opacity === opacity) return;
+      entry.opacity = opacity;
+      show(entry);
+      if (entry.mesh !== null) onChange();
     },
     remove: (number) => {
       remove(entryOf(number));
       onChange();
     },
     drawn: (number) => entryOf(number).drawn,
+    settled: (number) => {
+      const mesh = entries.get(number)?.mesh ?? null;
+      return (
+        spark !== null &&
+        mesh !== null &&
+        !spark.sorting &&
+        !spark.sortDirty &&
+        spark.display.mapping.some(({ node }) => node === mesh)
+      );
+    },
     stats: () => {
       const stretches = [...entries.values()].flatMap(
         ({ number, mesh, shown, bounds }) =>

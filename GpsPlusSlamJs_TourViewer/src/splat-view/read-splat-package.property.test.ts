@@ -24,6 +24,7 @@ type Kind = Extract<SplatPackageRead, { kind: "refused" }>["refusal"]["kind"];
 const KINDS: Record<Kind, boolean> = {
   unreadable: false,
   "not-a-zip": false,
+  "cut-off": false,
   "no-manifest": false,
   "bad-manifest": true,
   "newer-version": true,

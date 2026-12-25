@@ -35,8 +35,9 @@ const askedToPersist = new WeakSet<object>();
 /**
  * Ask the browser, once per page, not to clear this origin's storage
  * under pressure (the drafts of unsaved work live in it), without waiting
- * for the answer. The editor asks at a tour's first open; the first draft
- * written asks here too, and the shared guard keeps it to one ask. A
+ * for the answer. The editor asks at moments of its own
+ * (`editor/edit-main.ts`, `keepStorage`), the other pages with the first
+ * draft written; the shared guard keeps it to one ask. A
  * refusal, a rejection, a call that throws or a missing call changes
  * nothing and shows nothing. The one deliberate moment the framework's
  * `requestPersistentStorage` asks for (it may prompt in Firefox) is

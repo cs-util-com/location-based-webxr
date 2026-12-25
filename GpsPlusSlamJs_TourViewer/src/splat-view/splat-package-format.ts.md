@@ -30,7 +30,8 @@ package is: the README's "Splat packages".
 - `stretchAt(atM, stretches)` - the listed stretch a point of the line
   belongs to, or undefined. **The rule:** a stretch has the points with
   `fromM <= atM < toM`, and also the one at `atM = toM` when no listed
-  stretch starts there. A stretch that is not in the file leaves a gap, whose
+  stretch starts there. Where several start at one metre, as when somebody
+  stood still, it is the one that goes on the furthest. A stretch that is not in the file leaves a gap, whose
   points belong to none. The list may be in any order.
 
 ## The versions
@@ -50,7 +51,7 @@ package is: the README's "Splat packages".
 
 ## Tests
 
-`splat-package-format.test.ts`: `stretchAt` at a seam, at both ends of a gap
+`splat-package-format.test.ts`: `stretchAt` at a seam, where several start at one metre, at both ends of a gap
 and past the walk. `read-splat-package.test.ts` reads back what the writer writes and breaks
 every field once, the line's among them;
 `src/splat-trainer/save-package.test.ts` holds the saved line to the saved

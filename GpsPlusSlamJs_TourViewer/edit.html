@@ -20,6 +20,30 @@
     <link rel="stylesheet" href="/src/editor/characters-panel.css" />
   </head>
   <body>
+    <script id="start-link-paint">
+      // Before the first paint: a link that opens the example by itself
+      // shows the loading line (#start-loading) in place of the start card
+      // (editor.css, on body[data-start]). The editor's code comes only
+      // after that paint. The same rule as readStartLink
+      // (src/editor/start-link.ts), held to it by start-link.test.ts.
+      if (new URLSearchParams(location.search).get("start") === "example") {
+        document.body.dataset.start = "example";
+        // Only the editor's code ends that line. Where a script of it does
+        // not arrive or throws while it loads, the line says so instead.
+        addEventListener(
+          "error",
+          (event) => {
+            const ofScript =
+              event.target === window ||
+              event.target instanceof HTMLScriptElement;
+            if (!ofScript || document.body.dataset.editor === "ready") return;
+            document.getElementById("start-loading").textContent =
+              "The editor could not be loaded. Reload the page to try again.";
+          },
+          true,
+        );
+      }
+    </script>
     <!-- The top bar first: the keyboard reaches it before the 3D view and
          the panels below it (it is fixed, so the order draws
          nothing differently). -->
@@ -789,6 +813,12 @@
     </dialog>
 
     <div id="toasts" aria-live="polite"></div>
+
+    <!-- In place of the start card while a link opens the example
+         (start-link.ts), until the 3D view shows. -->
+    <div id="start-loading" role="status" aria-live="polite">
+      Fetching the example tour…
+    </div>
 
     <div class="backdrop" id="open-modal" data-look-only>
       <div

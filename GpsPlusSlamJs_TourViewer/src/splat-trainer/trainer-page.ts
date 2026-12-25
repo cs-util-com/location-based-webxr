@@ -136,6 +136,7 @@ const PAGE_HTML = `
       <button type="button" class="btn btn--quiet" data-ref="showBtn" hidden></button>
       <button type="button" class="btn btn--quiet" data-ref="stopBtn" hidden>Stop</button>
       <button type="button" class="btn" data-ref="continueBtn" hidden>Continue</button>
+      <a class="btn" data-ref="lookLink" target="_blank" rel="noopener" hidden>Look at it</a>
       <button type="button" class="btn" data-ref="saveBtn" hidden>Save</button>
     </div>
   </footer>
@@ -454,6 +455,9 @@ export interface PageEnvironment {
   /** Turns a finished stretch's sharp copy back into a picture for the
    *  loupe. Absent, the loupe shows the tile's small picture. */
   readonly decode?: (blob: Blob) => Promise<CanvasImageSource>;
+  /** The address that shows the finished walk, at a stretch (its number)
+   *  or from its start. Absent (a practice run), nothing can be looked at. */
+  readonly viewer?: (stretch: number | null) => string;
   /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
    *  log of the last run before the page opened, offered beside it. Absent, neither
    *  button shows. */
@@ -467,7 +471,7 @@ export interface PageController {
     dispatch(action: UnknownAction): unknown;
     subscribe(listener: () => void): () => void;
   };
-  readonly sides: Pick<TrainerSideTables, "previews" | "sharpLooks">;
+  readonly sides: Pick<TrainerSideTables, "previews" | "sharpLooks" | "splats">;
   chooseRecording(file: File): void;
   save(pick: Promise<SaveFilePick>): Promise<void>;
 }
@@ -529,6 +533,7 @@ export function mountSplatTrainerPage(
     stopBtn: ref<HTMLButtonElement>("stopBtn"),
     continueBtn: ref<HTMLButtonElement>("continueBtn"),
     saveBtn: ref<HTMLButtonElement>("saveBtn"),
+    lookLink: ref<HTMLAnchorElement>("lookLink"),
     veil: ref("veil"),
     modal: ref("modal"),
   };
@@ -697,6 +702,7 @@ export function mountSplatTrainerPage(
         </div>
         <p class="print-say"></p>
         <div class="print-actions"></div>
+        <a class="btn btn--small print-look" target="_blank" rel="noopener" hidden>Look at it</a>
       </div>`;
       els.sheet.append(el);
     }
@@ -707,6 +713,18 @@ export function mountSplatTrainerPage(
       if (el instanceof HTMLElement && el.dataset.id === id) return el;
     }
     return null;
+  }
+
+  /** A link to the viewer at stretch `at`, null for the whole walk; hidden
+   *  when there is nothing to look at. */
+  function showLook(
+    link: HTMLAnchorElement,
+    at: number | null | undefined,
+  ): void {
+    const href = at === undefined ? undefined : env.viewer?.(at);
+    link.hidden = href === undefined;
+    if (href !== undefined && link.getAttribute("href") !== href)
+      link.setAttribute("href", href);
   }
 
   function renderPrint(el: HTMLElement, w: WindowState): void {
@@ -738,6 +756,14 @@ export function mountSplatTrainerPage(
     const actions = el.querySelector<HTMLElement>(".print-actions");
     if (actions !== null && frame !== null)
       fillActions(actions, actionsFor(w), w.id, frame);
+    const look = el.querySelector<HTMLAnchorElement>(".print-look");
+    if (look !== null) {
+      const can =
+        w.status === "done" &&
+        w.decision !== "discard" &&
+        sides.splats.has(w.id);
+      showLook(look, can ? stretchNo(w) : undefined);
+    }
     const fill = el.querySelector<HTMLElement>(".print-progress span");
     if (fill !== null)
       fill.style.width = `${(w.status === "training" ? w.progress * 100 : 0).toFixed(1)}%`;
@@ -1234,6 +1260,11 @@ export function mountSplatTrainerPage(
       (phase === "done" || phase === "stopped") &&
       windowsInFile(s).length > 0
     );
+    const walk =
+      phase === "done" &&
+      s.save.status === "saved" &&
+      windowsInFile(s).some((w) => sides.splats.has(w.id));
+    showLook(els.lookLink, walk ? null : undefined);
     els.saveBtn.classList.toggle(
       "btn--accent",
       phase === "done" && s.save.status !== "saved",

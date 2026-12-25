@@ -51,8 +51,20 @@ export interface CityWorkerLoad {
 
 /** The tiles' source (the library's `CachingSource`): what this core calls. */
 export interface CityWorkerTileSource {
+  /** One tile, from the store or the network. */
+  fetchTile(
+    tile: string,
+    options?: { readonly signal?: AbortSignal | undefined },
+  ): Promise<unknown>;
   /** Deletes the oldest stored cells above the library's limit, once. */
   trimStoredCells(): Promise<unknown>;
+}
+
+/** A city's plan (the library's `CityDataPlan`): the parts this core reads. */
+interface CityWorkerPlan {
+  /** The map tiles in the order the load asks for them. */
+  readonly overpassTiles: readonly string[];
+  readonly heightUrls: readonly string[];
 }
 
 /**
@@ -70,7 +82,7 @@ export interface CityWorkerOsm {
   cityDataPlan(
     target: { lat: number; lng: number },
     options: { heights: CityHeightsSpec },
-  ): { readonly heightUrls: readonly string[] };
+  ): CityWorkerPlan;
   createCityTileSource(
     store: never,
     options: {
@@ -188,6 +200,32 @@ async function answersEverywhere(
   return (await Promise.all(rest.map(answers))).every(Boolean);
 }
 
+/**
+ * `source` with `tile` asked for now: its first ask gets that request, also
+ * one that failed (it is the load's first try, moved ahead: nothing is
+ * asked for twice); every other ask is the source's own.
+ */
+function askedAhead(
+  source: CityWorkerTileSource,
+  tile: string,
+  signal: AbortSignal,
+): Pick<CityWorkerTileSource, "fetchTile"> {
+  let ahead: Promise<unknown> | null = source.fetchTile(tile, { signal });
+  // Read by the load later, or never when it is stopped before.
+  ahead.catch(() => undefined);
+  return {
+    fetchTile(asked, options) {
+      if (asked !== tile || ahead === null) {
+        return source.fetchTile(asked, options);
+      }
+      const first = ahead;
+      // Let go: a decoded tile is tens of MB.
+      ahead = null;
+      return first;
+    },
+  };
+}
+
 interface LoadMessage {
   readonly id: unknown;
   readonly target: { lat: number; lng: number };
@@ -218,7 +256,7 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
   let current: {
     id: unknown;
     load: CityWorkerLoad | null;
-    /** Calls off the deep heights' probe. */
+    /** Calls off the deep heights' probe and the tile asked for beside it. */
     probe: AbortController;
     /** Lets the cache writes run: the city is built, or none will be. */
     releaseWrites: () => void;
@@ -229,36 +267,23 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
     current?.releaseWrites();
   };
 
-  /**
-   * The plan on the deep heights where every tile of the window answers
-   * there, else on `heights`; null when the load was stopped meanwhile.
-   */
-  const planOn = async (
-    id: unknown,
-    target: { lat: number; lng: number },
-    heights: CityHeightsSpec,
-    deep: CityHeightsSpec | null,
-    heightFetch: typeof fetch,
-  ) => {
-    if (deep !== null) {
-      const deepPlan = osm.cityDataPlan(target, { heights: deep });
-      const signal = current?.probe.signal;
-      if (signal === undefined) return null;
-      const all = await answersEverywhere(
-        deepPlan.heightUrls,
-        heightFetch,
-        signal,
-      );
-      if (current?.id !== id) return null; // stopped while it was asked
-      if (all) return { plan: deepPlan, zoom: deep.zoom };
-    }
-    return { plan: osm.cityDataPlan(target, { heights }), zoom: heights.zoom };
-  };
+  /** The one tile source, over the opened store. */
+  const sourceOver = (opened: unknown): CityWorkerTileSource =>
+    (tileSource ??= osm.createCityTileSource(
+      opened as never,
+      tileSourceOptions,
+    ));
 
   /**
-   * The store, the heights' fetch and the plan for load `id`; null when it
-   * was stopped meanwhile. One caching fetch serves the probe and the
-   * load: the probe's tiles are the load's cache hits.
+   * The store, the tiles' source, the heights' fetch and the plan for load
+   * `id`: the plan on the `deep` heights where every tile of the window
+   * answers there, else on `heights`. Null when the load was stopped
+   * meanwhile.
+   *
+   * The deep heights are megabytes and the city's tiles do not depend on
+   * them, so the first tile is asked for beside the probe, not after it.
+   * One caching fetch serves the probe and the load: the probe's height
+   * tiles are the load's cache hits.
    */
   const prepare = async (
     id: unknown,
@@ -268,12 +293,31 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
   ) => {
     store ??= deps.openStore();
     const opened = (await store) as never;
-    if (current?.id !== id) return null; // superseded while the store opened
+    // Superseded while the store opened.
+    if (current === null || current.id !== id) return null;
+    const source = sourceOver(opened);
     const heightFetch = osm.createCachingTileFetch({
       store: opened,
     }) as typeof fetch;
-    const planned = await planOn(id, target, heights, deep, heightFetch);
-    return planned === null ? null : { opened, heightFetch, ...planned };
+    const globalPlan = () => osm.cityDataPlan(target, { heights });
+    if (deep === null) {
+      const plan = globalPlan();
+      return { source, tiles: source, heightFetch, plan, zoom: heights.zoom };
+    }
+    const deepPlan = osm.cityDataPlan(target, { heights: deep });
+    const { signal } = current.probe;
+    const [firstTile] = deepPlan.overpassTiles;
+    const tiles =
+      firstTile === undefined ? source : askedAhead(source, firstTile, signal);
+    const all = await answersEverywhere(
+      deepPlan.heightUrls,
+      heightFetch,
+      signal,
+    );
+    if (current?.id !== id) return null; // stopped while it was asked
+    return all
+      ? { source, tiles, heightFetch, plan: deepPlan, zoom: deep.zoom }
+      : { source, tiles, heightFetch, plan: globalPlan(), zoom: heights.zoom };
   };
 
   const start = async (
@@ -286,14 +330,10 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
   ) => {
     const planned = await prepare(id, target, heights, deep);
     if (planned === null) return;
-    const { opened, heightFetch } = planned;
-    const source = (tileSource ??= osm.createCityTileSource(
-      opened,
-      tileSourceOptions,
-    ));
+    const { source, tiles, heightFetch } = planned;
     let built = false;
     const load = osm.loadCityData(planned.plan as never, {
-      source: source as never,
+      source: tiles as never,
       heightFetch: heightFetch as never,
       decodePng: osm.browserPngDecoder() as never,
       firstRings,
