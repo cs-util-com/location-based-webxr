@@ -26,7 +26,8 @@ pnpm run region:upload --tiles <folder> --limit 5 --go
   1 when a tile failed, 2 on a usage error or a refused folder.
 - `uploadRefusal(doubts)` - the refusal's text, or undefined.
 - `uploadTiles(entries, read, target, run, say?)` - the loop;
-  `bucketTarget(bucket)` and `publicTarget(fetch)` - what it runs against.
+  `withTileBucket(use, { remote? })` - runs `use` with the tile bucket, or with
+  an empty local one; `bucketTarget(bucket)` and `publicTarget(fetch)` - what it runs against.
 
 ## Invariants & assumptions
 

@@ -90,6 +90,29 @@ export function bucketTarget(bucket: UploadBucket): UploadTarget {
   };
 }
 
+/**
+ * Runs `use` with the tile bucket, reached with wrangler's own login; with
+ * `remote` false with an empty local one, for tests.
+ */
+export async function withTileBucket<Bucket, Result>(
+  use: (bucket: Bucket) => Promise<Result>,
+  { remote = true } = {},
+): Promise<Result> {
+  const { getPlatformProxy } = await import("wrangler");
+  const proxy = await getPlatformProxy<{ TILES: Bucket }>({
+    configPath: fileURLToPath(
+      new URL("upload-region.wrangler.toml", import.meta.url),
+    ),
+    persist: false,
+    remoteBindings: remote,
+  });
+  try {
+    return await use(proxy.env.TILES);
+  } finally {
+    await proxy.dispose();
+  }
+}
+
 /** The public tile host: it answers what is stored, and can write nothing. */
 export function publicTarget(fetchImpl: typeof fetch): UploadTarget {
   return {
@@ -265,23 +288,11 @@ async function main(): Promise<number> {
   const run = { go, limit: limit ?? Number.POSITIVE_INFINITY, parallel };
   const upload = (target: UploadTarget): Promise<UploadCounts> =>
     uploadTiles(entries, (e) => readTile(tiles, e), target, run, console.log);
-  let counts: UploadCounts;
-  if (go) {
-    const { getPlatformProxy } = await import("wrangler");
-    const proxy = await getPlatformProxy<{ TILES: UploadBucket }>({
-      configPath: fileURLToPath(
-        new URL("upload-region.wrangler.toml", import.meta.url),
-      ),
-      persist: false,
-    });
-    try {
-      counts = await upload(bucketTarget(proxy.env.TILES));
-    } finally {
-      await proxy.dispose();
-    }
-  } else {
-    counts = await upload(publicTarget(fetch));
-  }
+  const counts = go
+    ? await withTileBucket((bucket: UploadBucket) =>
+        upload(bucketTarget(bucket)),
+      )
+    : await upload(publicTarget(fetch));
   console.log(
     `${go ? "UPLOADED" : "DRY RUN, nothing written"}: ${JSON.stringify({ built: entries.length, ...counts })}`,
   );

@@ -16,8 +16,8 @@ every path follows it. The host and the paths have one home, the Osm package's
 `source/osm-tiles-routes.ts`, which the Worker and the client both import.
 
 **`GET /osm/v3/<cell>.json.gz`** answers with the cell's Overpass `out geom`
-JSON (gzip as the operator sent it, or uncompressed and compressed by the edge),
-open to every origin (`Access-Control-Allow-Origin: *`).
+JSON (gzip as the operator sent it, uncompressed and compressed by the edge, or
+its brotli twin, below), open to every origin (`Access-Control-Allow-Origin: *`).
 
 - When the cell is missing and an app asked (an allowed `Origin`), the answer is
   an uncached 404 and the store queues the fill itself, under a per-IP limit, a
@@ -153,6 +153,40 @@ bash scripts/region-overpass.sh remove                      # and its database
 - Cells built this way say nothing about where a viewer was, but the privacy
   rule above stays: no list of what is stored.
 
+## Brotli twins: tiles at less than half the size
+
+A stored tile is the operator's own fast gzip. `scripts/repack-tiles.ts` packs
+the same content with brotli at its highest level and stores it as a second
+object, the tile's twin, under `twins/`. The Worker serves the twin to clients
+that read brotli; every other client gets the stored gzip file.
+
+- **Sizes, gzip file to twin** (2026-12-25): Munich 3,717,677 to 1,684,497
+  bytes, Cologne 4,016,722 to 1,820,745, New York 3,818,588 to 1,737,612. The 117
+  cells of the example places: 329.2 to 141.0 MB, 57 % less.
+- **Unpacking a twin costs no more than unpacking the gzip file** (Munich,
+  Cologne and New York, 82 runs each on one desktop processor: 57 to 73 ms
+  against 65 to 80 ms). In Chromium, from the request to the parsed JSON, the
+  twin was 0.6 to 1.2 s faster at 16 Mbit/s, 0.25 to 0.4 s at 50 Mbit/s and level
+  without a limit, with the page's thread slowed 1, 4 and 6 times. That slowing
+  does not reach the browser's own unpacking, and no phone was measured: if one
+  unpacked brotli 20 % slower than gzip at a sixth of this speed, the gain
+  would end at about 200 Mbit/s.
+
+```bash
+cells=$(pnpm --silent --dir ../GpsPlusSlamJs_OsmDemo run prefill --print-cells)
+pnpm run tiles:repack --cells "$cells"           # dry run, writes nothing
+pnpm run tiles:repack --cells "$cells" --apply   # writes the twins only
+```
+
+- **The stored tile is never touched.** Fill, refresh, report and verify work on
+  it alone. When it changes, its twin is out of use at once and the gzip file is
+  served until the script has run again.
+- **The way back is one switch:** `BROTLI_TWINS = "off"` in `wrangler.toml` and a
+  deploy. The twins can stay in the bucket.
+- **The order is free:** without twins the Worker serves the gzip files, and
+  without the new Worker nobody reads the twins.
+- The script takes a list of cells and never makes one of what is stored.
+
 ## Development
 
 ```bash
@@ -173,16 +207,18 @@ pnpm --dir ../GpsPlusSlamJs_OsmDemo run prefill --fill    # one a minute
   markers, verified memos
 - `src/overpass-body-check.ts` - completeness without parsing
 - `src/body-window.ts` - bounded head and tail reads of a (gzip) body
+- `src/brotli-twin.ts` - the key of a brotli twin and when it is served
 - `src/tile-cell.ts` - cell validation and keys
 - `src/bindings.ts` - binding shapes
-- `scripts/` - building a region in advance; not part of the Worker
+- `scripts/` - building a region in advance and making brotli twins; not part of
+  the Worker
 - `../GpsPlusSlamJs_OsmDemo/scripts/prefill-cells.mjs` - the `prefill` command
   above
 - `wrangler.toml` - the Worker's whole configuration: the R2 bucket `osm-tiles`,
   the queue `osm-tiles-fill` (producer and serial consumer), the per-IP rate
   limiter and the vars (`DAILY_UPSTREAM_CAP`, `DAILY_REPLACE_CAP`,
-  `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `USER_AGENT`). The site Worker and the
-  root `wrangler.toml` are unrelated.
+  `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `BROTLI_TWINS`, `USER_AGENT`). The site
+  Worker and the root `wrangler.toml` are unrelated.
 
 ## Deployment
 

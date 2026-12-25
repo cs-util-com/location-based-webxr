@@ -8,6 +8,7 @@ import {
   type RouteDeps,
 } from "./routes";
 import { OVERPASS_SCHEMA_VERSION } from "osm-h3/source/overpass-query";
+import { twinObjectKey } from "./brotli-twin";
 import { tileObjectKey } from "./tile-cell";
 import {
   clearPending,
@@ -549,6 +550,175 @@ describe("isAllowedFillOrigin", () => {
     ]) {
       expect(isAllowedFillOrigin(origin), origin).toBe(false);
     }
+  });
+});
+
+describe("GET a tile that has a brotli twin", () => {
+  // Why these tests matter: the twin is only a smaller copy of the stored
+  // file. It may go to nobody who cannot read it, never outlive the file it
+  // was made from, and never stand between a report and the stored file.
+  const TWIN_BYTES = new Uint8Array([9, 8, 7]);
+  const BR = "gzip, deflate, br";
+
+  async function setupTwin(sourceEtag?: string) {
+    const made = setup();
+    const { bucket, deps } = made;
+    await storeTile(bucket, "2026-11-11T09:00:00Z");
+    const etag = (await bucket.head(KEY))!.httpEtag;
+    await bucket.put(twinObjectKey(CELL), TWIN_BYTES, {
+      httpMetadata: { contentEncoding: "br" },
+      customMetadata: { sourceEtag: sourceEtag ?? etag },
+    });
+    return {
+      ...made,
+      etag,
+      deps: { ...deps, env: { ...deps.env, BROTLI_TWINS: "on" } },
+    };
+  }
+
+  /** A GET as the edge hands it over: the client's own header is in `cf`. */
+  function edgeGet(clientAcceptEncoding?: string): Request {
+    const request = get(`/${KEY}`, {
+      headers: { "accept-encoding": "gzip, br" },
+    });
+    return Object.assign(request, { cf: { clientAcceptEncoding } });
+  }
+
+  async function expectGzipFile(response: Response, etag: string) {
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBe("gzip");
+    expect(response.headers.get("etag")).toBe(etag);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+      new Uint8Array([31, 139, 8, 0, 1, 2, 3]),
+    );
+  }
+
+  it("serves the twin as it is, with the stored file's data age", async () => {
+    const { deps } = await setupTwin();
+    const inits: (ResponseInit | undefined)[] = [];
+    const Real = Response;
+    vi.stubGlobal(
+      "Response",
+      class extends Real {
+        constructor(body?: BodyInit | null, init?: ResponseInit) {
+          super(body, init);
+          inits.push(init);
+        }
+      },
+    );
+    const response = await handleRequest(edgeGet(BR), deps);
+    vi.unstubAllGlobals();
+    expect(response.headers.get("content-encoding")).toBe("br");
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.get("x-osm-base")).toBe("2026-11-11T09:00:00Z");
+    expect(response.headers.get("x-data-license")).not.toBeNull();
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(TWIN_BYTES);
+    // Without it the runtime would pack the packed bytes once more.
+    expect((inits[0] as { encodeBody?: string }).encodeBody).toBe("manual");
+  });
+
+  it("gives a client without brotli the stored gzip file", async () => {
+    const { deps, etag } = await setupTwin();
+    for (const accept of ["gzip", "gzip, br;q=0", undefined]) {
+      await expectGzipFile(await handleRequest(edgeGet(accept), deps), etag);
+    }
+    // No `cf` at all: the header is the edge's own and proves nothing.
+    const bare = get(`/${KEY}`, { headers: { "accept-encoding": "br" } });
+    await expectGzipFile(await handleRequest(bare, deps), etag);
+  });
+
+  it("tells caches that the answer depends on Accept-Encoding", async () => {
+    // Why: a shared cache without it would hand the twin to a client that
+    // cannot read it.
+    const { deps } = await setupTwin();
+    for (const accept of [BR, "gzip"]) {
+      const response = await handleRequest(edgeGet(accept), deps);
+      expect(response.headers.get("vary")).toBe("Accept-Encoding");
+    }
+  });
+
+  it("leaves twins alone unless the switch says on", async () => {
+    // Why: this one var is the way back, so off must mean no read at all.
+    const { bucket, deps, etag } = await setupTwin();
+    const read = bucket.get.bind(bucket);
+    const keys: string[] = [];
+    bucket.get = (key) => {
+      keys.push(key);
+      return read(key);
+    };
+    for (const value of ["off", "", undefined]) {
+      const { BROTLI_TWINS: _on, ...env } = deps.env;
+      const off = value === undefined ? env : { ...env, BROTLI_TWINS: value };
+      await expectGzipFile(
+        await handleRequest(edgeGet(BR), { ...deps, env: off }),
+        etag,
+      );
+    }
+    expect(new Set(keys)).toEqual(new Set([KEY]));
+  });
+
+  it("serves the stored file when the twin was made from another one", async () => {
+    const { deps, etag } = await setupTwin('"an-older-file"');
+    await expectGzipFile(await handleRequest(edgeGet(BR), deps), etag);
+  });
+
+  it("serves the stored file when there is no twin, or reading it fails", async () => {
+    const { bucket, deps, etag } = await setupTwin();
+    const read = bucket.get.bind(bucket);
+    bucket.get = (key) =>
+      key === KEY ? read(key) : Promise.reject(new Error("storage"));
+    await expectGzipFile(await handleRequest(edgeGet(BR), deps), etag);
+    bucket.get = read;
+    await bucket.delete(twinObjectKey(CELL));
+    await expectGzipFile(await handleRequest(edgeGet(BR), deps), etag);
+  });
+
+  it("answers 404 and queues the fill when only the twin is left", async () => {
+    // Why: a tile deleted as bad must not live on through its copy.
+    const { bucket, deps, queue, settle } = await setupTwin();
+    await bucket.delete(KEY);
+    const request = Object.assign(appGet(CELL), {
+      cf: { clientAcceptEncoding: BR },
+    });
+    expect((await handleRequest(request, deps)).status).toBe(404);
+    await settle();
+    expect(queue.sent).toMatchObject([{ cell: CELL, kind: "fill" }]);
+  });
+
+  it("still asks for the refresh of an old tile", async () => {
+    const { bucket, deps, queue, settle } = await setupTwin();
+    await storeTile(bucket, "2026-09-01T00:00:00Z");
+    const request = Object.assign(appGet(CELL), {
+      cf: { clientAcceptEncoding: BR },
+    });
+    const response = await handleRequest(request, deps);
+    expect(response.headers.get("content-encoding")).toBe("br");
+    await settle();
+    expect(queue.sent).toMatchObject([{ cell: CELL, kind: "refresh" }]);
+  });
+
+  it("names the stored file in its ETag, so a report verifies that file", async () => {
+    // Weak, as the two bodies are the same data in different bytes.
+    const { bucket, deps, queue, etag } = await setupTwin();
+    const served = await handleRequest(edgeGet(BR), deps);
+    const named = served.headers.get("etag");
+    expect(named).toBe(`W/${etag}`);
+    const path = `/report/v${OVERPASS_SCHEMA_VERSION}/${CELL}?etag=${encodeURIComponent(named ?? "")}`;
+    const answer = await handleRequest(
+      get(path, { method: "POST", headers: { Origin: PROD } }),
+      deps,
+    );
+    expect(await answer.json()).toEqual({ status: "checking" });
+    expect(queue.sent).toMatchObject([{ cell: CELL, kind: "verify", etag }]);
+    // The stored bytes are no real gzip: the verify judges and deletes that
+    // file, and the twin goes out of use with it.
+    const outcome = await verifyTile(queue.sent[0]!, {
+      bucket,
+      now: () => NOW,
+      dailyVerifyCap: 50,
+    });
+    expect(outcome.outcome).toBe("bad");
+    expect((await handleRequest(edgeGet(BR), deps)).status).toBe(404);
   });
 });
 
