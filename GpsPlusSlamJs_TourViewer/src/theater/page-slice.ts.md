@@ -23,7 +23,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `lengths` says of each take that was read how long its recording is. It is not known before; `lengthsRead` gives it for takes that nobody has played yet.
 - `trouble`, that something is not on the disk, stays until all of it is written.
 - One thing runs at a time (`busy`). Whoever starts one ends it, on every path.
-- `mayBeCleared` is told once and then forgotten.
+- `mayBeCleared` is told until a button beside it is tapped, and then forgotten.
 - Another scene forgets the takes of the last one, not what the phone can do.
 - `asking` is the question whether to delete something. It stays over the steps in between, such as saving the file, until it is answered or another scene is opened. A new question forgets what the last step said.
 - `unusable` names the takes whose files are there and cannot be read. Folders in which nobody ever spoke are not among them.

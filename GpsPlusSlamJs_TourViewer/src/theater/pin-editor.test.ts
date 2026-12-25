@@ -321,6 +321,26 @@ describe("a hand on a figure", () => {
     expect(state()).toBe("takes");
   });
 
+  it("does not end the warning that the recordings may be cleared", async () => {
+    // Why this test matters: it is said once, right after a Keep, where a
+    // figure stands in the room to be touched. Nobody has read it by then.
+    phone.device.persist.mockResolvedValue(false);
+    await enter();
+    await perform("king", 3);
+    const isTold = () => dock().text.includes("may clear recordings");
+    await vi.waitFor(() => expect(isTold()).toBe(true));
+    phone.run(0.1);
+    director.hand.tap(on(feet()[0]!));
+    expect(state()).toBe("takes");
+    director.toggle();
+    await perform("jester", 2);
+    expect(isTold()).toBe(true);
+    // A button of that state answers it.
+    director.act("next");
+    await perform("squirrel", 2);
+    expect(isTold()).toBe(false);
+  });
+
   it("lets go of a picked take, and a picked take of the figure", async () => {
     await enter();
     await perform("king", 3);

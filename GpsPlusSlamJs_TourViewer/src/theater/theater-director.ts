@@ -162,8 +162,6 @@ export function createTheaterDirector(
     const to = next.session.state;
     dispatch(theaterStepped(event));
     log.add("step", { from, event: event.type, to });
-    // Said once, where a take was kept.
-    if (from === "kept" && to !== "kept") dispatch(pageActions.clearingTold());
     const isFact = from === to && event.type.startsWith("mic ");
     if (!isFact) follow(event, before, to);
     keeper.saveLog();
@@ -398,6 +396,10 @@ export function createTheaterDirector(
     hand.went(changed, type === "undo" ? "undone" : "redone");
   }
 
+  /** A button beside the word that the recordings may be cleared was tapped:
+   *  it has been read. Whoever leaves in another way is told again. */
+  const told = (): unknown => dispatch(pageActions.clearingTold());
+
   const does: Readonly<Record<ActId, () => unknown>> = {
     place: () => stage?.place() && step({ type: "place" }),
     "move stage": () => step({ type: "back" }) && stage?.unplace(),
@@ -407,7 +409,7 @@ export function createTheaterDirector(
     discard: () => step({ type: "discard" }),
     keep: () => keeper.keep(),
     retake: () => step({ type: "retake" }),
-    next: () => step({ type: "next" }),
+    next: () => step({ type: "next" }) && told(),
     "retake picked": () => step({ type: "retake" }),
     delete: () => step({ type: "delete" }),
     continue: goOn,
@@ -416,7 +418,11 @@ export function createTheaterDirector(
     redo: () => history("redo"),
     "open bin": () => step({ type: "open bin" }),
     export: () => keeper.exportInAr(),
-    "open and export": () => step({ type: "open" }) && keeper.exportInAr(),
+    "open and export"() {
+      if (!step({ type: "open" })) return;
+      told();
+      void keeper.exportInAr();
+    },
     done: () => step({ type: "back" }),
     "let go": () => hand.letGo(),
   };

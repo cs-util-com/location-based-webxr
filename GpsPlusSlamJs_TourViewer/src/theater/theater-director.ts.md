@@ -37,7 +37,7 @@ The theater page without its looks: every step of the flow and what follows from
 - **Undo and redo of a pin go to its moment** and take its figure, so that what changed is seen.
 - Any step of the flow but these and opening the takes lets go of the figure at hand. A change that a hand still holds is dropped by every step.
 - The log is written after every step, so that what happened last is there after a crash.
-- A state that the browser may clear the recordings is told once, where a take was kept, together with the export.
+- A state that the browser may clear the recordings is told where a take was kept, together with the export, until one of the two buttons there is tapped. Who touches a figure or the strip instead is told again after the next Keep.
 
 ## Example
 
