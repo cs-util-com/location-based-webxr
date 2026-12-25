@@ -7,24 +7,33 @@
 
 import { configureStore } from "@reduxjs/toolkit";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import { keptTakes } from "../theater-document";
 import type { ArStage, StageFrame } from "./ar-stage";
 import { characterOf } from "./characters";
+import { createFigureHand, type FigureHand } from "./figure-hand";
 import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { soundSettingOf } from "./hearing";
 import {
+  ownOf,
   pageActions,
   pageReducer,
   type Deletes,
   type PageRootState,
 } from "./page-slice";
 import type { ActId } from "./page-view";
-import { createSceneKeeper } from "./scene-keeper";
+import { createPinEditor, type PinEditor } from "./pin-editor";
+import { PLAIN, type StageColours } from "./stage-colours";
+import { nameTapOf, OPEN } from "./pin-view";
+import { createSheetEditor, type SheetEditor } from "./sheet-editor";
+import { createSceneCards, type SceneCards } from "./scene-cards";
+import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { createTheaterLog, errorFields } from "./theater-log";
 import {
+  goesOnFrom,
   stepTheater,
   theaterReducer,
   theaterStepped,
@@ -32,6 +41,7 @@ import {
   type FlowState,
   type TheaterState,
 } from "./theater-session-slice";
+import { endOf } from "./timeline";
 
 export interface TheaterDirector {
   readonly getState: () => PageRootState;
@@ -39,6 +49,10 @@ export interface TheaterDirector {
   readonly subscribe: (heard: () => void) => () => void;
   /** Hears every frame of AR, after everything has moved. */
   readonly onFrame: (heard: () => void) => void;
+  /** All scenes of this phone, and going from one to another. */
+  readonly scenes: SceneShelf;
+  /** The same as the start page has them. */
+  readonly cards: SceneCards;
   /** Opens the last scene, also again after it could not be. */
   open(): Promise<void>;
   /** From a tap: asks for the microphone, then starts AR over `overlay`. */
@@ -53,6 +67,15 @@ export interface TheaterDirector {
   playPause(): void;
   headS(): number;
   isPlaying(): boolean;
+  /** Figures that are put elsewhere by hand. */
+  readonly hand: Omit<
+    PinEditor,
+    "tap" | "show" | "drop" | "stop" | "moved" | "paused" | "went"
+  >;
+  /** The fingers that do that in the room. */
+  readonly room: Pick<FigureHand, "listen" | "tag">;
+  /** How the character sounds and moves whose sheet is open. */
+  readonly sheet: Pick<SheetEditor, "close" | "sound" | "move" | "own">;
   /** The count and the thumb. */
   readonly take: Pick<
     TakeMaker,
@@ -62,10 +85,14 @@ export interface TheaterDirector {
   saveZip(): Promise<void>;
   saveLog(): Promise<void>;
   writeAgain(): Promise<void>;
+  /** The scene is on its way to the disk. */
+  isWriting(): boolean;
   /** Asks whether to delete this for good; `null`: asks no more. */
   ask(what: Deletes | null): void;
   /** Deletes what was asked about. */
   confirm(): Promise<void>;
+  /** The word that the browser may clear the scenes was read. */
+  toldClearing(): void;
   /** The page is hidden or goes: whatever runs ends now. */
   left(): void;
   returned(): void;
@@ -74,9 +101,8 @@ export interface TheaterDirector {
   logText(): string;
 }
 
-const OPEN: readonly FlowState[] = ["choosing", "takes"];
 /** The scene plays on: the first three change only what the strip shows, and
- *  a take begins while the others play. */
+ *  a take begins while the others play already. */
 const PLAYS_ON: readonly FlowEvent["type"][] = [
   "open",
   "back",
@@ -87,6 +113,7 @@ const MOVES: readonly FlowEvent["type"][] = [
   "choose",
   "discard",
   "retake",
+  "continue",
   "record",
 ];
 const LOOKS: readonly FlowState[] = ["reviewing", "recovering"];
@@ -97,6 +124,9 @@ const OFFERS: readonly FlowState[] = [
   "choosing",
   "takes",
 ];
+
+/** Whoever is at hand stays so: any other step is about something else. */
+const KEEPS_HAND: readonly FlowEvent["type"][] = ["undo", "redo", "open"];
 
 /** Whether the play head goes to where the session says after `event`, which
  *  led to `to`. */
@@ -113,6 +143,7 @@ const mayOffer = (event: FlowEvent, to: FlowState): boolean =>
 export function createTheaterDirector(
   device: TheaterDevice,
   search: string,
+  colours: StageColours = PLAIN,
 ): TheaterDirector {
   const store = configureStore({
     reducer: { theater: theaterReducer, page: pageReducer },
@@ -150,12 +181,17 @@ export function createTheaterDirector(
     const to = next.session.state;
     dispatch(theaterStepped(event));
     log.add("step", { from, event: event.type, to });
-    // Said once, where a take was kept.
-    if (from === "kept" && to !== "kept") dispatch(pageActions.clearingTold());
     const isFact = from === to && event.type.startsWith("mic ");
     if (!isFact) follow(event, before, to);
     keeper.saveLog();
     return true;
+  }
+
+  /** Another voice is heard at once, and an older one too. */
+  function playsOn({ type }: FlowEvent, { document }: TheaterState): boolean {
+    const { past, future } = document;
+    const steps = { undo: past, redo: future }[type as "undo" | "redo"];
+    return PLAYS_ON.includes(type) || steps?.at(-1)?.tuned !== undefined;
   }
 
   function follow(event: FlowEvent, before: TheaterState, to: FlowState): void {
@@ -163,13 +199,20 @@ export function createTheaterDirector(
     const { scene } = theater().document;
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
-    // A count that is called off has given the others their cue.
+    room.cancel();
+    // An undo may give the character another voice.
+    sheet.own(false);
+    if (!KEEPS_HAND.includes(event.type)) hand.letGo();
+    if (!playsOn(event, before)) player?.pause();
+    // The others played up to a take that does not come.
     const isCount = before.session.state === "countdown";
-    const isOn = PLAYS_ON.includes(event.type);
-    if (!isOn || (isCount && event.type === "back")) player?.pause();
+    if (isCount && event.type !== "countdown end") hush();
     const hasOffered = mayOffer(event, to) && keeper.offerNext();
     if (player !== null) show(player, event, to, hasOffered);
   }
+
+  /** Stops where the next take begins. */
+  const hush = (): void => player?.seek(theater().session.headS);
 
   function show(
     on: ScenePlayer,
@@ -200,11 +243,17 @@ export function createTheaterDirector(
     step,
     session: () => theater().session,
     sizeOf,
+    goesOnFrom(startS) {
+      const { document, session } = theater();
+      return goesOnFrom(document.scene, session.continuesId, startS);
+    },
+    jointAt: (pose, stand) => player?.jointAt(pose, stand) ?? null,
     surfaceY: () => surfaceY,
     floored: (takeId) => dispatch(pageActions.floored(takeId)),
     ready: async () => player?.ready(),
-    cue: (fromS) => player?.cue(fromS) ?? 0,
-    heardS: () => (player?.isPlaying() ? player.headS() : null),
+    runUp: (toS, leadS) => player?.runUp(toS, leadS) ?? null,
+    heardS: () => player?.heardS() ?? null,
+    hush,
     begun: () => dispatch(begun("microphone")),
     ended: (reason) => dispatch(ended(reason === undefined ? {} : { reason })),
     cutOff: (reason) => dispatch(cutOff(reason)),
@@ -217,6 +266,43 @@ export function createTheaterDirector(
     dispatch,
     step,
     finished: () => maker.finished(),
+    // The next AR begins at the start of the scene that is open then.
+    opened: () => player?.seek(0),
+  });
+
+  const cards = createSceneCards({
+    shelf: keeper.scenes,
+    state: getState,
+    dispatch,
+  });
+  const isInAr = (): boolean => theater().session.state !== "not-in-ar";
+  const written = (): void => {
+    keeper.saveScene();
+    keeper.saveLog();
+  };
+  const hand = createPinEditor({
+    state: getState,
+    dispatch,
+    step,
+    player: () => player,
+    changed: written,
+    log,
+  });
+  const room = createFigureHand({
+    state: getState,
+    dispatch,
+    player: () => player,
+    stage: () => stage,
+    pins: hand,
+    pictures: device.controlPictures,
+    log,
+  });
+  const sheet = createSheetEditor({
+    state: getState,
+    dispatch,
+    player: () => player,
+    changed: written,
+    log,
   });
 
   /** Looks below a small figure while its take is counted down. */
@@ -224,8 +310,7 @@ export function createTheaterDirector(
     const { state, actorId } = theater().session;
     const { sizeM } = sizeOf(actorId ?? "");
     if (state !== "countdown" || !isCarried(sizeM)) {
-      surfaceY = null;
-      stage?.surfaceBelow(null);
+      surfaceY = stage?.surfaceBelow(null) ?? null;
     } else if (pose !== null) {
       const [x, z] = startPoint(pose, sizeM);
       const point: Pose["position"] = [x, pose.position[1], z];
@@ -240,18 +325,29 @@ export function createTheaterDirector(
     }
     lookBelow(frame);
     maker.frame(frame);
+    room.frame();
     player?.frame(frame, surfaceY ?? 0);
+    room.draw();
     for (const heard of frames) heard();
+  }
+
+  /** Lists the scenes anew once all that was acted is on the disk. */
+  async function listAfterAr(): Promise<void> {
+    await maker.finished();
+    await keeper.written();
+    if (!isInAr()) await cards.refresh();
   }
 
   function onEnded(by: "left" | "page"): void {
     log.add("ar ended", { reason: by });
+    room.cancel();
     stage = null;
     maker.arEnded();
     player?.leave();
     dispatch(ended({}));
     dispatch(pageActions.surfaceSeen(false));
     keeper.saveLog();
+    void listAfterAr();
   }
 
   function onReset(isKnown: boolean): void {
@@ -291,19 +387,26 @@ export function createTheaterDirector(
       context: sounding,
       setting: soundSettingOf(search),
       createFigure: device.createFigure,
+      colours,
       state: getState,
       async read(takeId) {
         await maker.finished();
         return keeper.scene().read(takeId);
       },
       log,
-      onStatus: (takeId, status) =>
-        dispatch(pageActions.takeRead({ takeId, status })),
+      onStatus(takeId, status, lengthS) {
+        const length = lengthS === undefined ? {} : { lengthS };
+        dispatch(pageActions.takeRead({ takeId, status, ...length }));
+      },
+      openWorkshop: device.openWorkshop,
+      onMaking: (actorIds) => dispatch(pageActions.makingVoices(actorIds)),
+      onVoiceFailed: (...failed) => sheet.failed(...failed),
     });
   }
 
   async function start(overlay: HTMLElement): Promise<void> {
     if (getState().page.busy !== null) return;
+    cards.keepName();
     dispatch(pageActions.asked(null));
     dispatch(begun("starting"));
     /** Without AR nobody hears the scene: its sound stops too. */
@@ -325,6 +428,7 @@ export function createTheaterDirector(
       stage = await device.openAr(overlay, { onFrame, onEnded, onReset });
       log.add("ar started", { features: stage.features });
       stage.content.add(player.object);
+      stage.content.add(room.object);
       dispatch(ended({}));
       step({ type: "enter ar" });
     } catch (e) {
@@ -333,6 +437,34 @@ export function createTheaterDirector(
       stay({ reason });
     }
   }
+
+  /** Goes on from the picked take, at its end when the line is just behind. */
+  function goOn(): boolean {
+    const { document, session } = theater();
+    const picked = keptTakes(document.scene).find(
+      (take) => take.takeId === session.pickedId,
+    );
+    const endS = picked === undefined ? Infinity : endOf(picked);
+    return step({ type: "continue", headS: Math.min(headS(), endS) });
+  }
+
+  function bringRest(): boolean {
+    const { lengths } = getState().page;
+    const lengthS = ownOf(lengths, theater().session.pickedId ?? "");
+    return step({ type: "bring rest", lengthS: lengthS ?? 0 });
+  }
+
+  /** Undoes or does again, and goes to a pin that this changed. */
+  function history(type: "undo" | "redo"): void {
+    const { past, future } = theater().document;
+    const changed = (type === "undo" ? past : future).at(-1);
+    if (!step({ type }) || changed === undefined) return;
+    hand.went(changed, type === "undo" ? "undone" : "redone");
+  }
+
+  /** A button beside the word that the recordings may be cleared was tapped:
+   *  it has been read. Whoever leaves in another way is told again. */
+  const told = (): unknown => dispatch(pageActions.clearingTold());
 
   const does: Readonly<Record<ActId, () => unknown>> = {
     place: () => stage?.place() && step({ type: "place" }),
@@ -343,15 +475,23 @@ export function createTheaterDirector(
     discard: () => step({ type: "discard" }),
     keep: () => keeper.keep(),
     retake: () => step({ type: "retake" }),
-    next: () => step({ type: "next" }),
+    next: () => step({ type: "next" }) && told(),
     "retake picked": () => step({ type: "retake" }),
     delete: () => step({ type: "delete" }),
-    undo: () => step({ type: "undo" }),
-    redo: () => step({ type: "redo" }),
+    continue: goOn,
+    "bring rest": bringRest,
+    undo: () => history("undo"),
+    redo: () => history("redo"),
     "open bin": () => step({ type: "open bin" }),
     export: () => keeper.exportInAr(),
-    "open and export": () => step({ type: "open" }) && keeper.exportInAr(),
+    "open and export"() {
+      if (!step({ type: "open" })) return;
+      told();
+      void keeper.exportInAr();
+    },
     done: () => step({ type: "back" }),
+    "let go": () => hand.letGo(),
+    "open sheet": () => sheet.open(),
   };
   /** What a tap does: forgets the last failure, then does the step. */
   function tapped(run: () => unknown): void {
@@ -366,10 +506,11 @@ export function createTheaterDirector(
       () => dispatch(pageActions.arProbed(false)),
     );
     await keeper.open();
+    await cards.refresh();
     const facts = await device.facts().catch(() => null);
     if (facts !== null) log.add("page", facts);
-    const room = await device.storageFacts().catch(() => null);
-    if (room !== null) log.add("storage", room);
+    const space = await device.storageFacts().catch(() => null);
+    if (space !== null) log.add("storage", space);
     keeper.saveLog();
   }
 
@@ -377,10 +518,16 @@ export function createTheaterDirector(
     getState,
     subscribe: (heard) => store.subscribe(heard),
     onFrame: (heard) => void frames.push(heard),
+    scenes: keeper.scenes,
+    cards,
     open,
     start,
     act: (id) => tapped(does[id]),
-    seek: (s) => player?.seek(s),
+    seek(s) {
+      room.cancel();
+      hand.moved();
+      player?.seek(s);
+    },
     select: (takeId) =>
       tapped(() =>
         step(
@@ -390,7 +537,11 @@ export function createTheaterDirector(
         ),
       ),
     pick: (actorId) =>
-      tapped(() => step({ type: "choose", actorId, headS: headS() })),
+      tapped(() => {
+        room.cancel();
+        if (nameTapOf(getState(), actorId) === "select") hand.callUp(actorId);
+        else step({ type: "choose", actorId, headS: headS() });
+      }),
     toggle: () =>
       tapped(() =>
         step({
@@ -398,26 +549,63 @@ export function createTheaterDirector(
         }),
       ),
     playPause() {
-      if (player?.isPlaying()) player.pause();
-      else player?.play();
+      if (player === null) return;
+      if (player.isPlaying()) {
+        player.pause();
+        hand.paused();
+        return;
+      }
+      room.cancel();
+      hand.moved();
+      player.play();
     },
     headS,
     isPlaying: () => player?.isPlaying() ?? false,
-    take: maker,
-    saveZip: () => keeper.saveFile("zip"),
-    saveLog: () => keeper.saveFile("log"),
-    writeAgain: () => keeper.writeAgain(),
-    ask(what) {
-      if (getState().page.busy === null) dispatch(pageActions.asked(what));
+    hand: {
+      ...hand,
+      goTo(dot) {
+        room.cancel();
+        hand.goTo(dot);
+      },
     },
-    confirm: () => keeper.confirm(),
+    room,
+    sheet,
+    take: maker,
+    saveZip() {
+      cards.keepName();
+      return keeper.saveFile("zip");
+    },
+    saveLog() {
+      cards.keepName();
+      return keeper.saveFile("log");
+    },
+    writeAgain: () => keeper.writeAgain(),
+    isWriting: () => keeper.isWriting(),
+    ask(what) {
+      if (getState().page.busy !== null) return;
+      cards.keepName();
+      dispatch(pageActions.asked(what));
+    },
+    async confirm() {
+      const { asking } = getState().page;
+      await keeper.confirm();
+      if (asking !== null) await cards.refresh();
+    },
+    toldClearing: () => void told(),
     left() {
       log.add("visibility", { state: "hidden" });
       maker.interrupt("The page was left.");
+      room.cancel();
+      sheet.own(false);
       player?.pause();
+      cards.storeName();
       keeper.saveLog();
     },
-    returned: () => log.add("visibility", { state: "visible" }),
+    returned() {
+      log.add("visibility", { state: "visible" });
+      // Another tab may have opened or deleted one meanwhile.
+      if (!isInAr() && getState().page.busy === null) void cards.refresh();
+    },
     broken,
     logText: () => log.text(),
   };

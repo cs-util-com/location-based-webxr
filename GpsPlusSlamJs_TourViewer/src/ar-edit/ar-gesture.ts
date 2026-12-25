@@ -18,7 +18,9 @@ import {
 import {
   groundUnder,
   liftToReach,
+  metresPerPxAtOneM,
   projectToScreen,
+  pushedOver,
   upOnScreen,
   type ArView,
 } from "./ar-view.js";
@@ -46,6 +48,8 @@ export interface GestureParams {
   readonly tapMs: number;
   /** An item is not moved farther from the viewer than this. */
   readonly maxDistanceM: number;
+  /** An item is lifted between these two, metres over `groundY`. */
+  readonly minLiftM: number;
   readonly maxLiftM: number;
   readonly twist: TwistGear;
   readonly pan: ParallelShift;
@@ -57,6 +61,7 @@ export const DEFAULT_GESTURE_PARAMS: GestureParams = Object.freeze({
   stillPx: 12,
   tapMs: 400,
   maxDistanceM: 30,
+  minLiftM: 0,
   maxLiftM: 8,
   twist: "half",
   pan: "height",
@@ -116,6 +121,11 @@ export interface GestureScene {
     readonly pose: ArItemPose;
     readonly sizeBounds: DotBounds;
   } | null;
+  /** An item whose spot is not on the screen (behind the viewer, or right in
+   *  front), or is seen so flat over its plane that a pixel is metres there,
+   *  is pushed over that plane: up is away from the viewer. Without this it
+   *  hardly moves, not at all, or out of sight. */
+  readonly pushesUnseen?: boolean;
 }
 
 /** The value a finger is changing, seen from where the gesture started. */
@@ -130,6 +140,8 @@ interface Drag {
   /** How far the finger is ahead of what is drawn (px): not zero while the
    *  item waits at a limit, so that it comes back only when the finger does. */
   readonly ahead: ScreenPoint;
+  /** The finger is where the item cannot go: it waits. */
+  readonly isOut: boolean;
 }
 
 interface One {
@@ -174,9 +186,12 @@ export interface GestureStep {
   readonly edit: ArEdit | null;
   /** A tap, and the item it is on (null: empty ground). */
   readonly tap: { readonly itemId: string | null } | null;
+  /** The finger that moves it is, or was, over the horizon or too far
+   *  away. */
+  readonly isOut: boolean;
 }
 
-export const NO_GESTURE: GestureState = Object.freeze({
+const NO_GESTURE: GestureState = Object.freeze({
   ids: Object.freeze([]),
   now: Object.freeze({ phase: "idle" as const }),
 });
@@ -244,6 +259,7 @@ const beginDrag = (
   grip,
   startGrip: grip,
   ahead: { x: 0, y: 0 },
+  isOut: false,
 });
 
 /** The point of the line through `a` and `b` nearest to `p`, never past `a`
@@ -259,13 +275,27 @@ function ontoRay(a: ScreenPoint, b: ScreenPoint, p: ScreenPoint): ScreenPoint {
 const spotDistance = (a: GroundSpot, b: GroundSpot): number =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Moves the drag's grip to the ground under `aim`; null: no such ground. */
+type Held = Pick<Drag, "grip" | "pose">;
+
+/** Puts the moved item on the ground that is seen at `aim`; null: none is. */
+function landedAt(
+  { pose }: Drag,
+  aim: ScreenPoint,
+  { view, groundY }: GestureScene,
+  { maxDistanceM }: GestureParams,
+): Held | null {
+  const spot = groundUnder(view, aim, groundY, maxDistanceM);
+  return spot && { grip: spot, pose: { ...pose, ...spot } };
+}
+
+/** Moves the grip of a knob or a dot to the ground under `aim`; null: no such
+ *  ground. */
 function gripAt(
   drag: Drag,
   aim: ScreenPoint,
   scene: GestureScene,
   params: GestureParams,
-): Pick<Drag, "grip" | "pose"> | null {
+): Held | null {
   const { from, pose, startGrip } = drag;
   const { view, groundY } = scene;
   const spotAt = (p: ScreenPoint) =>
@@ -289,9 +319,6 @@ function gripAt(
   }
   const grip = spotAt(aim);
   if (grip === null) return null;
-  if (drag.kind === "move") {
-    return { grip, pose: { ...pose, x: grip.x, z: grip.z } };
-  }
   const headingDeg = turnedHeadingDeg(
     from.headingDeg,
     compassDeg(centre, startGrip),
@@ -313,29 +340,93 @@ function dragged(
   params: GestureParams,
 ): Drag {
   const { view, groundY } = scene;
-  const drawnAt = (d: Pick<Drag, "grip" | "pose">) =>
+  // A push that led too far is over; the finger that rests is still out there.
+  if (scene.pushesUnseen && drag.isOut && by.x === 0 && by.y === 0) return drag;
+  const drawnAt = (d: Held) =>
     projectToScreen(view, {
       ...d.grip,
       y: drag.kind === "lift" ? groundY + d.pose.liftM : groundY,
     });
   const drawn = drawnAt(drag);
+  if (scene.pushesUnseen && !isSeen(drag, drawn, scene)) {
+    return pushed(drag, by, scene, params);
+  }
   // Behind the viewer: nothing on the screen could follow the finger.
   if (drawn === null) return drag;
   const aim = plus(plus(drawn, drag.ahead), by);
-  const next =
-    drag.kind === "lift"
-      ? liftedTo(drag, aim, scene, params)
-      : gripAt(drag, aim, scene, params);
-  const kept = next ?? drag;
+  const follow = { lift: liftedTo, move: landedAt, turn: gripAt, size: gripAt };
+  const next = follow[drag.kind](drag, aim, scene, params);
+  // A quick finger may leave the part of the plane that is seen well at once.
+  if (
+    scene.pushesUnseen &&
+    drag.kind === "move" &&
+    (next === null || isFlat(next.grip, scene))
+  ) {
+    return pushed(drag, by, scene, params);
+  }
+  const kept: Drag = { ...drag, ...next, isOut: next === null };
   const ahead = minus(aim, drawnAt(kept) ?? aim);
-  if (drag.kind !== "lift") return { ...drag, ...kept, ahead };
+  if (drag.kind !== "lift") return { ...kept, ahead };
   // Only the way along the screen's "up" counts for a lift. Kept, the way to
   // the side would turn into height once the phone rolls.
   const up = upOnScreen(view, {
     ...kept.grip,
     y: groundY + kept.pose.liftM,
   });
-  return { ...drag, ...kept, ahead: up === null ? ahead : along(up, ahead) };
+  return { ...kept, ahead: up === null ? ahead : along(up, ahead) };
+}
+
+/** Seen from less far over or under its plane than this a spot is seen flat,
+ *  as a share of its distance: about 12 degrees. A pixel is five times as far there
+ *  as on a wall. */
+const FLAT = 0.2;
+
+const isFlat = (
+  spot: GroundSpot,
+  { view: { eye }, groundY }: GestureScene,
+): boolean => Math.abs(eye.y - groundY) < FLAT * spotDistance(spot, eye);
+
+/** Whether what a finger drags is drawn where the finger could take it along.
+ *  A height is changed on the item itself, which may be seen while its spot
+ *  is not. */
+function isSeen(
+  { kind, grip }: Drag,
+  drawn: ScreenPoint | null,
+  scene: GestureScene,
+): boolean {
+  if (drawn === null || kind !== "move") return drawn !== null;
+  const { widthPx, heightPx } = scene.view;
+  const { x, y } = drawn;
+  const isOnScreen = Math.min(x, y, widthPx - x, heightPx - y) >= 0;
+  return isOnScreen && !isFlat(grip, scene);
+}
+
+/** The drag of an item that is not seen well enough, after its finger moved by `by`
+ *  px. */
+function pushed(
+  drag: Drag,
+  by: ScreenPoint,
+  { view, groundY }: GestureScene,
+  { maxDistanceM, minLiftM, maxLiftM }: GestureParams,
+): Drag {
+  const { pose, kind } = drag;
+  const at = { x: pose.x, y: groundY + pose.liftM, z: pose.z };
+  const still = { ...drag, ahead: { x: 0, y: 0 } };
+  if (kind === "lift") {
+    const { x, y, z } = view.eye;
+    const farM = Math.hypot(at.x - x, at.y - y, at.z - z);
+    const up = pose.liftM - by.y * farM * metresPerPxAtOneM(view);
+    const liftM = Math.min(maxLiftM, Math.max(minLiftM, up));
+    return { ...still, pose: { ...pose, liftM } };
+  }
+  if (kind !== "move") return drag;
+  const spot = pushedOver(view, { ...at, y: groundY }, by);
+  const isOut =
+    spot === null ||
+    spotDistance(spot, view.eye) >
+      Math.max(maxDistanceM, spotDistance(pose, view.eye));
+  if (isOut) return { ...still, isOut };
+  return { ...still, isOut, grip: spot, pose: { ...pose, ...spot } };
 }
 
 /** The part of `v` along the unit vector `axis`. */
@@ -344,18 +435,18 @@ function along(axis: ScreenPoint, v: ScreenPoint): ScreenPoint {
   return { x: axis.x * length, y: axis.y * length };
 }
 
-/** Lifts the drag's item to where `aim` is drawn, from the ground up. */
+/** Lifts the drag's item to where `aim` is drawn. */
 function liftedTo(
   drag: Drag,
   aim: ScreenPoint,
   { view, groundY }: GestureScene,
-  { maxLiftM }: GestureParams,
-): Pick<Drag, "grip" | "pose"> | null {
+  { minLiftM, maxLiftM }: GestureParams,
+): Held | null {
   const { grip, pose } = drag;
   const point: WorldPoint = { ...grip, y: groundY + pose.liftM };
   const by = liftToReach(view, point, aim);
   if (by === null) return null;
-  const liftM = Math.min(maxLiftM, Math.max(0, pose.liftM + by));
+  const liftM = Math.min(maxLiftM, Math.max(minLiftM, pose.liftM + by));
   return { grip, pose: { ...pose, liftM } };
 }
 
@@ -370,8 +461,16 @@ const step = (
   changing: null,
   edit: null,
   tap: null,
+  isOut: false,
   ...rest,
 });
+
+/** Before the first finger. */
+export const NO_STEP: GestureStep = Object.freeze(step(NO_GESTURE));
+
+/** Whether the finger of a move is where the item cannot go. */
+const isOutOf = (drag: Drag | null): boolean =>
+  drag?.kind === "move" && drag.isOut;
 
 /** Nothing more until all fingers are up. */
 const spent = (ids: readonly number[]): GestureState =>
@@ -381,10 +480,12 @@ const spent = (ids: readonly number[]): GestureState =>
 function showing(state: GestureState): GestureStep {
   const { now } = state;
   if (now.phase === "one" && now.drag !== null) {
-    return step(state, { pose: now.drag.pose, changing: now.drag.kind });
+    const { pose, kind: changing } = now.drag;
+    return step(state, { pose, changing, isOut: isOutOf(now.drag) });
   }
   if (now.phase === "two") {
-    return step(state, { pose: now.pose, changing: now.kind });
+    const { pose, kind: changing } = now;
+    return step(state, { pose, changing, isOut: isOutOf(now.drag) });
   }
   return step(state);
 }
@@ -456,7 +557,7 @@ function secondFinger(
         drag: null,
       },
     },
-    { pose: from, edit },
+    { pose: from, edit, isOut: isOutOf(drag) },
   );
 }
 
@@ -549,7 +650,8 @@ function liftOne(
 ): GestureStep {
   const { drag, on } = now;
   if (drag !== null) {
-    return step(spent(ids), { edit: editOf(drag.kind, drag.from, drag.pose) });
+    const edit = editOf(drag.kind, drag.from, drag.pose);
+    return step(spent(ids), { edit, isOut: isOutOf(drag) });
   }
   const taps =
     !now.moved && ids.length === 0 && timeMs - now.downMs <= params.tapMs;
@@ -578,7 +680,8 @@ function onGone(
   if (!holds(now, id)) return showing({ ids, now });
   if (timeMs === null) return step(spent(ids));
   if (now.phase === "one") return liftOne(now, ids, timeMs, params);
-  return step(spent(ids), { edit: editOf(now.kind, now.from, now.pose) });
+  const edit = editOf(now.kind, now.from, now.pose);
+  return step(spent(ids), { edit, isOut: isOutOf(now.drag) });
 }
 
 function onMove(

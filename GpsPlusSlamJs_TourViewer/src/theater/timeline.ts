@@ -27,13 +27,16 @@ const STEP_S = 10;
 export const stripLengthS = (lastS: number): number =>
   Math.max(SHORTEST_STRIP_S, Math.ceil((lastS + ROOM_S) / STEP_S) * STEP_S);
 
-/** `t`, or the start of the scene or an end of a take within `reachS`. */
+/** `t`, or what is nearest to it within `reachS`: the start of the scene, an
+ *  end of a take, or one of `more`. */
 export function snap(
   takes: readonly Span[],
   t: number,
   reachS: number,
+  more: readonly number[] = [],
 ): number {
-  const marks = [0, ...takes.flatMap((take) => [take.startS, endOf(take)])];
+  const ends = takes.flatMap((take) => [take.startS, endOf(take)]);
+  const marks = [0, ...ends, ...more];
   const nearest = marks.reduce((a, b) =>
     Math.abs(b - t) < Math.abs(a - t) ? b : a,
   );

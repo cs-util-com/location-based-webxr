@@ -151,10 +151,15 @@ export function createVoiceSpot(
   };
 }
 
-/** How long what leaves the graph now takes until it is heard, seconds; 0
- *  where the browser does not say. */
-export const outputDelayS = (context: BaseAudioContext): number =>
-  "outputLatency" in context ? Number(context.outputLatency) || 0 : 0;
+/** No sound takes longer to come out, whatever the browser says, seconds. */
+const LONGEST_DELAY_S = 1;
+
+/** How long what leaves the graph now takes until it is heard, seconds, from
+ *  0 to 1; 0 where the browser does not say. */
+export function outputDelayS(context: BaseAudioContext): number {
+  const said = "outputLatency" in context ? Number(context.outputLatency) : 0;
+  return Math.min(LONGEST_DELAY_S, Math.max(0, said || 0));
+}
 
 export interface PlayingVoice {
   /** Every frame: where the speaker is by now, and the phone that hears. */

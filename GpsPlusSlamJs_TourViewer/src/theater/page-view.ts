@@ -6,19 +6,32 @@
  */
 
 import {
-  binnedTakes,
   binToOffer,
+  cutBy,
   keptTakes,
   lastDropped,
+  SAME_MOMENT_S,
   takesReplacedBy,
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
+import { pinsOf } from "./pin-edit";
+import { troubleOf, type StartButton } from "./page-button";
+import {
+  canTouch,
+  hintOf,
+  nameOf,
+  nameTapOf,
+  OPEN,
+  selectedOf,
+  sheetOf,
+} from "./pin-view";
 import { isCarried } from "./figure-place";
-import type { Deletes, PageRootState, TakeStatus } from "./page-slice";
+import { count } from "./scene-words";
+import { ownOf, type PageRootState, type TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
-import type { FlowState } from "./theater-session-slice";
+import { goesOnFrom, type FlowState } from "./theater-session-slice";
 import { clock, endOf } from "./timeline";
 import type { StripModel } from "./timeline-strip";
 
@@ -35,12 +48,16 @@ export type ActId =
   | "next"
   | "retake picked"
   | "delete"
+  | "continue"
+  | "bring rest"
   | "undo"
   | "redo"
   | "open bin"
   | "export"
   | "open and export"
-  | "done";
+  | "done"
+  | "let go"
+  | "open sheet";
 
 export interface Act {
   readonly id: ActId;
@@ -70,22 +87,19 @@ const main = (id: ActId, label: string, more: Partial<Act> = {}): Act =>
 const busy = (id: ActId, label: string): Act =>
   main(id, label, { isBusy: true, isDisabled: true });
 
-const nameOf = ({ actors }: TheaterScene, actorId: string | null): string =>
-  actors.find((actor) => actor.actorId === actorId)?.name ?? "";
-
-const inWords = new Intl.ListFormat("en");
+export const inWords = new Intl.ListFormat("en");
 
 /** `null` where nothing is known, as for a take nobody looked at yet. */
 const statusOf = (
   { page }: PageRootState,
   takeId: string | undefined,
-): TakeStatus | null => page.takes[takeId ?? ""] ?? null;
+): TakeStatus | null => ownOf(page.takes, takeId ?? "") ?? null;
 
 /** Statuses of a take of which nothing is seen or heard. */
 const NOT_THERE: readonly (TakeStatus | null)[] = ["missing", "voiceless"];
 
 /** Every take that still waits for a decision. */
-const undecided = ({ theater, page }: PageRootState): number =>
+export const undecided = ({ theater, page }: PageRootState): number =>
   page.waiting.length + (theater.document.draft === null ? 0 : 1);
 
 const spanOf = (take: NewTake): string =>
@@ -130,7 +144,8 @@ function undoButtons({ theater }: PageRootState): Act[] {
     const step = steps.at(-1);
     if (step === undefined) return [];
     const name = nameOf(scene, step.actorId);
-    return [act(id, `${word} ${step.kind} ${name}`, { isDisabled })];
+    const kind = step.kind === "rest" ? "the longer take of the" : step.kind;
+    return [act(id, `${word} ${kind} ${name}`, { isDisabled })];
   });
 }
 
@@ -165,14 +180,30 @@ function whyLost(s: PageRootState): string | null {
     : null;
 }
 
+/** That a figure can be moved, where one is there. */
+const moveWords = ({ theater }: PageRootState): string =>
+  keptTakes(theater.document.scene).length > 0
+    ? " Tap a figure to move it."
+    : "";
+
 function readyView(s: PageRootState, headS: number): View {
   const { document, session } = s.theater;
   const { actorId, againId } = session;
   const next = { actorId: actorId ?? "", startS: headS, lengthS: 0.1, againId };
   const isAgain = takesReplacedBy(document.scene, next).length > 0;
   const name = nameOf(document.scene, actorId);
+  const isOn = goesOnFrom(document.scene, session.continuesId, headS) !== null;
+  const from = isOn ? `The ${name} goes on from` : "From";
   return {
-    text: `From ${clock(headS)}${along(s, headS)}.${isAgain ? " The old take stays until you keep the new one." : ""}`,
+    text: [
+      `${from} ${clock(headS)}${along(s, headS)}.`,
+      isOn
+        ? " The old take stays as it is until you keep the new one."
+        : isAgain
+          ? " The old take stays until you keep the new one."
+          : "",
+      canTouch(s) ? moveWords(s) : "",
+    ].join(""),
     acts: [
       s.page.busy === "microphone"
         ? busy("record", "Opening the microphone")
@@ -180,6 +211,27 @@ function readyView(s: PageRootState, headS: number): View {
       ...(s.page.busy === null ? bringBack(s) : []),
     ],
   };
+}
+
+/** What keeping the take that waits does to the others; empty for nothing. */
+function changeWords(scene: TheaterScene, draft: NewTake): string {
+  const gone = takesReplacedBy(scene, draft);
+  const cut = cutBy(scene, draft);
+  const { continuesId, startS, againId } = draft;
+  if (cut === null && goesOnFrom(scene, continuesId, startS) === null) {
+    if (gone.length === 0) return "";
+    return `It replaces ${gone.length === 1 ? "the old one" : `${gone.length} old ones`}.`;
+  }
+  const hasRest = cut !== null && cut.from > cut.to + SAME_MOMENT_S;
+  const later = gone.filter((take) => take.takeId !== againId).length;
+  const parts = [
+    hasRest ? "the rest of the take before it" : "",
+    later < gone.length ? "the old one" : "",
+    later > 0 ? count(later, "later take", "later takes") : "",
+  ].filter(Boolean);
+  const replaces =
+    parts.length > 0 ? ` and replaces ${inWords.format(parts)}` : "";
+  return `It goes on from ${clock(startS)}${replaces}.`;
 }
 
 function reviewView(s: PageRootState): View {
@@ -194,7 +246,6 @@ function reviewView(s: PageRootState): View {
       acts: [{ ...again, look: "main" }, ...bringBack(s)],
     };
   }
-  const gone = takesReplacedBy(scene, draft!).length;
   const parts = [
     `The ${name}'s take, ${clock(draft!.lengthS)}. Not kept yet.`,
     statusOf(s, takeId) === "mute" ? "Its voice cannot be played here." : "",
@@ -204,9 +255,7 @@ function reviewView(s: PageRootState): View {
     s.page.onFloor === takeId
       ? `No surface was seen below the ${name}, so it stands on the floor.`
       : "",
-    gone === 0
-      ? ""
-      : `It replaces ${gone === 1 ? "the old one" : `${gone} old ones`}.`,
+    changeWords(scene, draft!),
     "Step back to see it.",
   ];
   return {
@@ -241,28 +290,69 @@ function recoveringView(s: PageRootState): View {
   };
 }
 
-function takesView(s: PageRootState): View {
+/** What the recording of `take` holds behind its end, in words; empty when it
+ *  is whole, or not read yet. */
+function restWords({ theater, page }: PageRootState, take: NewTake): string {
+  const { takeId, actorId, startS } = take;
+  const lengthS = ownOf(page.lengths, takeId) ?? 0;
+  if (lengthS <= take.lengthS + SAME_MOMENT_S) return "";
+  const whole = { actorId, startS, lengthS, againId: null };
+  const n = takesReplacedBy(theater.document.scene, whole).length - 1;
+  const until = `It was recorded up to ${clock(startS + lengthS)}.`;
+  return n === 0
+    ? until
+    : `${until} Its rest would replace ${count(n, "other take", "other takes")}.`;
+}
+
+function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
+  const { scene } = s.theater.document;
+  const name = `The ${nameOf(scene, picked.actorId)}'s take, ${spanOf(picked)}`;
+  const isMissing = statusOf(s, picked.takeId) === "missing";
+  if (isMissing) {
+    return {
+      text: `${name}: its files cannot be read on this phone. Record it again.`,
+      acts: [main("retake picked", "Retake"), act("delete", "Delete")],
+    };
+  }
+  const isIn = goesOnFrom(scene, picked.takeId, headS) !== null;
+  const rest = restWords(s, picked);
+  const parts = [
+    `${name}.`,
+    rest,
+    isIn
+      ? `A new one goes on from ${clock(headS)}.`
+      : "Move the line into it to go on from there.",
+    `Tap the ${nameOf(scene, picked.actorId)} to move it.`,
+  ];
+  // Always the same buttons in the same places: the line moves meanwhile.
+  const look = (isMain: boolean) => ({ look: isMain ? "main" : "" }) as const;
+  return {
+    text: parts.filter(Boolean).join(" "),
+    acts: [
+      act("continue", "Continue here", {
+        ...look(isIn),
+        isDisabled: !isIn,
+      }),
+      act("retake picked", "Retake", look(!isIn)),
+      act("delete", "Delete"),
+      ...(rest === "" ? [] : [act("bring rest", "Bring back the rest")]),
+    ],
+  };
+}
+
+function takesView(s: PageRootState, headS: number): View {
   const { scene } = s.theater.document;
   const takes = keptTakes(scene);
   const { pickedId } = s.theater.session;
   const picked = takes.find((take) => take.takeId === pickedId);
-  if (picked !== undefined) {
-    const isGone = statusOf(s, picked.takeId) === "missing";
-    const name = `The ${nameOf(scene, picked.actorId)}'s take, ${spanOf(picked)}`;
-    return {
-      text: isGone
-        ? `${name}: its files cannot be read on this phone. Record it again.`
-        : name,
-      acts: [main("retake picked", "Retake"), act("delete", "Delete")],
-    };
-  }
+  if (picked !== undefined) return pickedView(s, picked, headS);
   return takes.length === 0
     ? {
         text: "No takes. Tap a name to play it.",
         acts: [...undoButtons(s), ...fromBin(s)],
       }
     : {
-        text: "Tap a take to change it, or a name to play it.",
+        text: "Tap a figure or its name to move it, a take to change it.",
         acts: [
           main("export", "Export the scene"),
           ...undoButtons(s),
@@ -297,7 +387,7 @@ const VIEWS: Readonly<
     const { document, session } = s.theater;
     if (keptTakes(document.scene).length > 0) {
       return {
-        text: "Who do you play next? Tap a name.",
+        text: "Who do you play next? Tap a name, or a figure to move it.",
         acts: undoButtons(s),
       };
     }
@@ -321,7 +411,7 @@ const VIEWS: Readonly<
   saving: () => ({ text: "", acts: [busy("keep", "Saving the take")] }),
   kept: (s) => {
     const { document, session } = s.theater;
-    const saved = `The ${nameOf(document.scene, session.actorId)}'s take is saved.`;
+    const saved = `The ${nameOf(document.scene, session.actorId)}'s take is saved.${moveWords(s)}`;
     const another = main(
       "next",
       isSomebodyLeft(document.scene) ? "Next character" : "Another take",
@@ -341,18 +431,44 @@ const VIEWS: Readonly<
   }),
 };
 
+/** While the figure of `actorId` is put elsewhere by hand. */
+const handView = (
+  s: PageRootState,
+  actorId: string,
+  headS: number,
+  isPlaying: boolean,
+): View => ({
+  text: hintOf(s, actorId, headS, isPlaying),
+  // The bubble asks something: that is answered first.
+  acts:
+    s.page.pinAsk === null
+      ? [main("let go", "Done"), act("open sheet", "Voice"), ...undoButtons(s)]
+      : [],
+});
+
 /** The dock at the bottom of the screen in AR, with the play head at `headS`
  *  of the scene. */
-export function dockView(s: PageRootState, headS: number): DockView {
+export function dockView(
+  s: PageRootState,
+  headS: number,
+  isPlaying = false,
+): DockView {
   const { state } = s.theater.session;
-  const { text, acts } = VIEWS[state](s, headS);
-  const { reason, isCutOff } = s.page;
+  const selectedId = selectedOf(s);
+  // The sheet says and offers all there is.
+  if (sheetOf(s) !== null) return { ...EMPTY, isBad: false };
+  const { text, acts } =
+    selectedId === null
+      ? VIEWS[state](s, headS)
+      : handView(s, selectedId, headS, isPlaying);
+  const { reason, isCutOff, note } = s.page;
   // A take that was cut off says why within its own words.
   const isBad = reason !== null && !(isCutOff && state === "recovering");
-  return { text: isBad ? reason : text, isBad, acts };
+  // What a finger in the room was told comes before what the state says.
+  const said = selectedId === null ? (note ?? text) : text;
+  return { text: isBad ? reason : said, isBad, acts };
 }
 
-const OPEN: readonly FlowState[] = ["choosing", "takes"];
 const TAKING: readonly FlowState[] = ["countdown", "recording"];
 const STILL: readonly FlowState[] = [
   "saving",
@@ -372,20 +488,43 @@ export function playedTakes(s: PageRootState): readonly NewTake[] {
     return keptTakes(scene).filter((take) => take.actorId !== actorId);
   }
   const gone = new Set(fading(s).map((take) => take.takeId));
-  const kept = keptTakes(scene).filter((take) => !gone.has(take.takeId));
+  const kept = cutForNew(s).filter((take) => !gone.has(take.takeId));
   return draft === null ? kept : [...kept, draft];
 }
 
+/** The take that is made or waits, as far as it is known. */
+function coming({ theater }: PageRootState) {
+  const { document, session } = theater;
+  if (document.draft !== null) return document.draft;
+  if (!TAKING.includes(session.state)) return null;
+  const { actorId, againId, continuesId, headS } = session;
+  return {
+    ...{ actorId: actorId ?? "", startS: headS, lengthS: Infinity, againId },
+    ...(continuesId !== null && { continuesId }),
+  };
+}
+
+/** The takes of the scene, the one that the new take goes on from as short as
+ *  that would leave it. */
+function cutForNew(s: PageRootState): readonly NewTake[] {
+  const { scene } = s.theater.document;
+  const kept = keptTakes(scene);
+  const next = coming(s);
+  const cut = next && cutBy(scene, next);
+  if (cut === null) return kept;
+  return kept.map((take) =>
+    take.takeId === cut.takeId ? { ...take, lengthS: cut.to } : take,
+  );
+}
+
 /** The takes that the one being made would replace. */
-function fading({ theater }: PageRootState): readonly { takeId: string }[] {
-  const { scene, draft } = theater.document;
-  const { state, actorId, againId, headS } = theater.session;
-  if (draft !== null) return takesReplacedBy(scene, draft);
-  if (TAKING.includes(state)) {
-    const live = { actorId: actorId ?? "", startS: headS, lengthS: Infinity };
-    return takesReplacedBy(scene, { ...live, againId });
-  }
-  return keptTakes(scene).filter((take) => take.takeId === againId);
+function fading(s: PageRootState): readonly { takeId: string }[] {
+  const { document, session } = s.theater;
+  const next = coming(s);
+  if (next !== null) return takesReplacedBy(document.scene, next);
+  return keptTakes(document.scene).filter(
+    (take) => take.takeId === session.againId,
+  );
 }
 
 /** The strip at the bottom edge. */
@@ -395,8 +534,7 @@ export function stripModel(s: PageRootState): StripModel {
   const isMissing = (take: NewTake): boolean =>
     statusOf(s, take.takeId) === "missing";
   const fades = new Set(fading(s).map((take) => take.takeId));
-  const kept = keptTakes(scene);
-  const blocks: StripModel["blocks"][number][] = kept.map((take) => ({
+  const blocks: StripModel["blocks"][number][] = cutForNew(s).map((take) => ({
     take,
     look:
       take.takeId === pickedId
@@ -411,25 +549,36 @@ export function stripModel(s: PageRootState): StripModel {
   }
   const isOpen = OPEN.includes(state);
   const isBusy = s.page.busy !== null;
-  const lanes = scene.actors.flatMap((actor) => {
+  const selectedId = selectedOf(s);
+  const isBehind = sheetOf(s) !== null;
+  const lanes = scene.actors.flatMap((actor, n) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
-    const isNow = actor.actorId === actorId;
+    const isNow = actor.actorId === (selectedId ?? actorId);
     const isShown = isUsed || isNow || (isOpen && isOffered(actor.libraryId));
-    const { colour } = characterOf(actor.libraryId);
-    const { name } = actor;
-    return isShown
-      ? [{ actorId: actor.actorId, name, colour, isUsed, isNow }]
-      : [];
+    const { name, actorId: of } = actor;
+    const tap = nameTapOf(s, of);
+    return isShown ? [{ actorId: of, name, n, isUsed, isNow, tap }] : [];
   });
+  const dots = scene.actors.flatMap(({ actorId: of }) =>
+    pinsOf(scene, of).map(({ on, n, sceneS }) => ({
+      ...{ actorId: of, takeId: on, n, sceneS },
+      isPicked: of === selectedId,
+    })),
+  );
   return {
-    look: isBusy ? "still" : lookOf(state),
+    look: isBusy ? "still" : isBehind ? "thin" : lookOf(state),
     lanes,
     blocks,
+    dots,
     live:
       state === "recording" ? { actorId: actorId ?? "", startS: headS } : null,
     // Nothing to close before somebody is chosen; a take that waits for its
     // decision comes first.
-    canOpen: isOpen ? actorId !== null : !isBusy && CAN_OPEN.includes(state),
+    canOpen: isBehind
+      ? false
+      : isOpen
+        ? actorId !== null
+        : !isBusy && CAN_OPEN.includes(state),
   };
 }
 
@@ -458,6 +607,7 @@ interface TakingView {
 function countView(
   { name, libraryId }: { readonly name: string; readonly libraryId: string },
   leftS: number,
+  isOn: boolean,
 ): TakingView["count"] {
   if (leftS < -LOST_AFTER_S) {
     const words = "Move the phone a little, so that it finds its place.";
@@ -465,9 +615,11 @@ function countView(
   }
   const { sizeM } = characterOf(libraryId).size;
   const where = isCarried(sizeM) ? "in front of your phone" : "where you are";
+  // It is seen there while the count runs.
+  const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
   return {
     big: String(Math.max(0, Math.ceil(leftS))),
-    words: `You are the ${name}. The ${name} will stand ${where}.`,
+    words: `You are the ${name}. The ${name} ${stands}.`,
   };
 }
 
@@ -484,7 +636,11 @@ export function takingView(
   const { name, libraryId } = actor ?? { name: "", libraryId: "" };
   if (session.state === "countdown") {
     return {
-      count: countView({ name, libraryId }, leftS ?? 0),
+      count: countView(
+        { name, libraryId },
+        leftS ?? 0,
+        session.continuesId !== null,
+      ),
       running: null,
       thumb: "Tap to cancel",
     };
@@ -501,251 +657,11 @@ export function takingView(
   };
 }
 
-// ---- outside of AR ----
-
-export interface StartButton {
-  readonly label: string;
-  readonly isBusy: boolean;
-  readonly isDisabled: boolean;
-}
-
-/** Asks before something is deleted for good. */
-interface QuestionView {
-  /** What goes. */
-  readonly text: string;
-  /** What came of the last step: the file, or why it is still there. */
-  readonly answer: string;
-  readonly isBad: boolean;
-  /** Saves first what would go; `null` where the file does not hold it. */
-  readonly zip: StartButton | null;
-  readonly yes: StartButton;
-  readonly no: StartButton;
-}
-
-interface StartView {
-  readonly text: string;
-  readonly isBad: boolean;
-  /** `retry`: opens the scene again; `start`: AR. */
-  readonly does: "start" | "retry";
-  readonly start: StartButton;
-  readonly zip: StartButton;
-  /** What the zip would hold and what not; empty when there is nothing. */
-  readonly zipNote: string;
-  /** What can be deleted for good; nothing while one is asked about. */
-  readonly deletes: readonly (StartButton & { readonly asks: Deletes })[];
-  readonly question: QuestionView | null;
-  readonly log: StartButton;
-  /** What is not on the disk, and the way to write it. */
-  readonly trouble: {
-    readonly text: string;
-    readonly again: StartButton;
-  } | null;
-}
-
-const count = (n: number, one: string, many: string): string =>
-  n === 1 ? `1 ${one}` : `${n} ${many}`;
-
-function startText(s: PageRootState): string {
-  const { scene } = s.page;
-  if (scene.is === "opening") return "Opening your scene.";
-  if (scene.is === "busy") {
-    return "This scene is open in another tab. Close it there and try again.";
-  }
-  if (scene.is === "failed") return scene.why;
-  if (s.page.hasAr === false) {
-    return "There is no AR here. Open this page in Chrome on an Android phone.";
-  }
-  const waiting = undecided(s);
-  const kept = keptTakes(s.theater.document.scene).length;
-  const unusable = s.page.unusable.length;
-  const lines = [
-    kept === 0
-      ? "Nothing is recorded yet."
-      : `The scene has ${count(kept, "take", "takes")}.`,
-    waiting === 0
-      ? ""
-      : `${count(waiting, "take waits", "takes wait")} for your decision.`,
-    unusable === 0
-      ? ""
-      : `${count(unusable, "recording", "recordings")} cannot be read here. The saved file holds what is there.`,
-  ];
-  return lines.filter(Boolean).join(" ");
-}
-
-/** Its button that starts `kind`, and says so while it runs. */
-function startButton(
-  { page }: PageRootState,
-  kind: NonNullable<PageRootState["page"]["busy"]> | null,
-  [label, doing]: readonly [label: string, doing: string],
-  isUsable = page.scene.is === "open",
-): StartButton {
-  const isBusy = kind !== null && page.busy === kind;
-  return {
-    label: isBusy ? doing : label,
-    isBusy,
-    isDisabled: page.busy !== null || !isUsable,
-  };
-}
-
-type Part = "kept" | "waiting" | "binned" | "unusable";
-
-const countsOf = (s: PageRootState): Readonly<Record<Part, number>> => {
-  const { scene } = s.theater.document;
-  return {
-    kept: keptTakes(scene).length,
-    waiting: undecided(s),
-    binned: binnedTakes(scene).length,
-    unusable: s.page.unusable.length,
-  };
-};
-
-const PART_WORDS: Readonly<Record<Part, readonly [string, string, string]>> = {
-  kept: ["take", "takes", "of the scene"],
-  waiting: ["take", "takes", "you have not decided about"],
-  binned: ["take", "takes", "that you dropped, replaced or deleted"],
-  unusable: ["recording", "recordings", "that cannot be read here"],
-};
-
-/** Those of `parts` that the open scene has, counted; empty for none. */
-function partsInWords(s: PageRootState, parts: readonly Part[]): string {
-  if (s.page.scene.is !== "open") return "";
-  const counts = countsOf(s);
-  const there = parts
-    .filter((part) => counts[part] > 0)
-    .map((part) => {
-      const [one, many, which] = PART_WORDS[part];
-      return `${count(counts[part], one, many)} ${which}`;
-    });
-  return inWords.format(there);
-}
-
-/** What the zip holds. */
-const ZIPPED: readonly Part[] = ["kept", "waiting", "unusable"];
-
-/** What the zip of the open scene would hold, in words: whoever hands it on
- *  hands on a voice. */
-function zipNote(s: PageRootState): string {
-  const held = partsInWords(s, ZIPPED);
-  return held === ""
-    ? ""
-    : `It holds ${held}, with voice and movement. Takes you dropped or replaced are not in it.`;
-}
-
-/** What can be deleted: the button that asks, what of the scene goes, and
- *  the question about it. */
-const DELETES: Readonly<
-  Record<
-    Deletes,
-    {
-      readonly label: string;
-      readonly parts: readonly Part[];
-      /** `what` goes, `n` of them. */
-      readonly asks: (what: string, n: number) => string;
-    }
-  >
-> = {
-  bin: {
-    label: "Empty the bin",
-    parts: ["binned"],
-    asks: (what, n) =>
-      `This deletes ${what}, with voice and movement. The file you can save here does not hold ${n === 1 ? "it" : "them"}.`,
-  },
-  lost: {
-    label: "Delete what cannot be read",
-    parts: ["unusable"],
-    asks: (what, n) =>
-      `This deletes ${what}, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read ${n === 1 ? "it" : "them"} then.`,
-  },
-  scene: {
-    label: "Delete the scene",
-    parts: ["kept", "waiting", "binned", "unusable"],
-    asks: (what) =>
-      `This deletes the whole scene: ${what}, with voice and movement.`,
-  },
-};
-
-const deleteButtons = (s: PageRootState): StartView["deletes"] =>
-  (["bin", "lost", "scene"] as const)
-    .filter((asks) => partsInWords(s, DELETES[asks].parts) !== "")
-    .map((asks) => ({
-      asks,
-      ...startButton(s, null, [DELETES[asks].label, ""]),
-    }));
-
-const zipButton = (s: PageRootState): StartButton =>
-  startButton(
-    s,
-    "zip",
-    ["Save the recordings", "Writing the file"],
-    zipNote(s) !== "",
-  );
-
-function questionOf(s: PageRootState, asking: Deletes): QuestionView {
-  const { parts, asks } = DELETES[asking];
-  const { reason, said } = s.page;
-  const counts = countsOf(s);
-  const n = parts.reduce((sum, part) => sum + counts[part], 0);
-  const hasFile =
-    partsInWords(
-      s,
-      parts.filter((part) => ZIPPED.includes(part)),
-    ) !== "";
-  const text = [
-    asks(partsInWords(s, parts), n),
-    hasFile && counts.binned > 0
-      ? "The file does not hold the takes that you dropped, replaced or deleted."
-      : "",
-    "This cannot be undone.",
-  ];
-  return {
-    text: text.filter(Boolean).join(" "),
-    answer: reason ?? said ?? "",
-    isBad: reason !== null,
-    zip: hasFile ? zipButton(s) : null,
-    yes: startButton(s, asking, ["Delete for good", "Deleting"]),
-    no: startButton(s, null, ["Keep it", ""]),
-  };
-}
-
-/** What the last step said, if anything, and how things are. */
-function statusText(s: PageRootState, isStuck: boolean): string {
-  const { asking, reason, said } = s.page;
-  // A question has its own answer.
-  if (asking !== null) return startText(s);
-  if (reason !== null) return reason;
-  if (said === null) return startText(s);
-  return isStuck ? `${said} ${startText(s)}` : said;
-}
-
-/** The page before and after AR. */
-export function startView(s: PageRootState): StartView {
-  const { scene, reason, asking } = s.page;
-  const isOpen = scene.is === "open";
-  const isStuck = scene.is === "busy" || scene.is === "failed";
-  return {
-    text: statusText(s, isStuck),
-    isBad: (reason !== null && asking === null) || isStuck,
-    does: isStuck ? "retry" : "start",
-    start: isStuck
-      ? startButton(s, null, ["Try again", ""], true)
-      : startButton(
-          s,
-          "starting",
-          ["Start AR", "Starting AR"],
-          isOpen && s.page.hasAr === true,
-        ),
-    zip: zipButton(s),
-    zipNote: zipNote(s),
-    deletes: asking === null ? deleteButtons(s) : [],
-    question: asking === null ? null : questionOf(s, asking),
-    // It tells why a scene does not open, too.
-    log: startButton(s, "log", ["Save the log", "Writing the log"], true),
-    trouble:
-      s.page.trouble === null
-        ? null
-        : {
-            text: s.page.trouble,
-            again: startButton(s, "writes", ["Write it again", "Writing"]),
-          },
-  };
+/** What is not on the disk, told in AR: whoever acts is told of it and has nothing to tap. */
+export function heldBackView(
+  s: PageRootState,
+): { readonly text: string; readonly again: StartButton | null } | null {
+  const trouble = troubleOf(s);
+  const isActing = TAKING.includes(s.theater.session.state);
+  return trouble && isActing ? { ...trouble, again: null } : trouble;
 }

@@ -1,0 +1,55 @@
+# scene-import.ts
+
+## Purpose
+
+A scene out of a file that `exportScene` wrote: the way back of a copy, and the way to another phone. The file may come from anybody, so nothing in it is believed.
+
+## Public API
+
+- `importScene(file, { files, begin, leftOut }, signal) -> Promise<ImportOutcome>`
+  - `begin() -> Promise<string>` - makes the folder and marks it as not whole; gives its name. Called once, and only when the list of the file and its scene look good.
+  - `leftOut(where)` - hears of a value of the scene that is not usable, such as a broken pin.
+  - Only the store calls it (`importFile`): the folder, its mark and its lock are the store's.
+- `ImportOutcome`
+  - `{ is: "imported", sceneId, skipped }` - `skipped` files of it were left out.
+  - `{ is: "called off" }` - `signal` was aborted. Looked at before each file is unpacked and before each is written, and once more after the last one.
+  - `{ is: "refused", because, ... }` with a `Refusal`:
+    - `"no scene"` - it is no zip, has no `scene.json`, or that is one of another program.
+    - `"nothing in it"` - a scene without a kept or an undecided take, without a name and without a scene file that was put aside.
+    - `"missing"` with `what` (`"voice"`, `"movement"`, `"voice and movement"`), `actorName` (as `cleanName` gives it, empty for one without a name) and `takeId` - a kept take is not all there. The first one that is found.
+    - `"too large"` - more than the limits below.
+    - `"damaged"` - cut off, changed on its way, a name twice, or a scene or a take that contradicts itself.
+    - `"newer"` - a later version of the page wrote it.
+    - `"disk full"` - there is no room.
+    - `"not readable"` - the phone does not give the file.
+- Rejects with what the disk says when that is not that it is full. After anything but `imported` the folder has to go.
+
+## Invariants & assumptions
+
+- **The order.** The list, the scene and what the file says of its sizes are looked at before anything is written. Then the log and the scene files that were put aside, the takes, and `scene.json` last.
+- **Only names that the export writes** are taken: `scene.json`, `log.json`, `scene-refused-*.json`, and `<take>/<file of a take>`, none longer than a disk takes. All others are skipped and counted, never written. A name that leads out of the folder makes the zip reader refuse the whole file. The id of a take may be that of another scene; it is a folder within the new one all the same.
+- **The same readers as from the disk.** `scene.json` goes through `sceneIn`, and a take is read back from the disk with `readTake`. A kept take has to be whole.
+- **Takes that nobody has decided about come along and wait there too.** The export hands them over because no voice may get lost in silence, and the same holds here. One that could not be offered is left out and counted.
+- **The bin stays at home.** The export has no voice of it, so a take that was brought back would have none. Its entries go as if they had been purged, and what only they were needed for with them.
+- **`importedFrom`** is the one that the file names, else the new scene's own id: only a file from before the export wrote it has none.
+- **Memory.** One file of it is in memory at a time, up to 16 MiB, and the scene. The zip itself is read from where it is, in pieces.
+- **Limits**, all of them of the unpacked size as the file says it, and again while it is unpacked:
+  - 200 000 names in the file and 32 MiB for their list: `RECORDING_DIRECTORY_LIMITS`, what the framework allows a recording. A take has two files for each second and two more, so these are about 550 takes of three minutes.
+  - 1 GiB for the file; all of it at most 20 times the size of the file (64 MiB for a small one) and never more than 2 GiB. These are the defaults of the framework's archive reader.
+  - 1 MiB for `scene.json`. It bounds a list of about ten thousand takes, which holds a desktop up for about a second.
+  - For a take 2 000 files, 8 MiB of movement and 16 MiB for each slice of its voice; 64 KiB for its beginning and its end. A larger log or scene file that was put aside is skipped.
+  - A take of 16 and a half minutes would have the 2 000 files. The longest one that this page records has 362: it ends after three minutes (`LONGEST_TAKE_S`).
+- Every file is compared with its check sum: a wrong bit in a voice would be a crack that nobody can explain.
+- Nothing of the file but the scene's own names comes into a message.
+
+## Example
+
+```ts
+const outcome = await store.importFile(file, cancelling.signal);
+if (outcome.is === "imported") await store.open(outcome.sceneId, held);
+```
+
+## Tests
+
+- `scene-import.test.ts` - everything handed over is there, made speech and movement byte for byte; the page ended, the disk refusing and the person calling it off at every single step; another tab; every refusal; and files that mean harm: names with a way out, one name twice, a million names, a few bytes that unpack to gigabytes with an honest and with a false size, wrong types anywhere.
+- `scene-import.property.test.ts` - a made-up evening, exported and imported twice, is the same scene with the same takes.

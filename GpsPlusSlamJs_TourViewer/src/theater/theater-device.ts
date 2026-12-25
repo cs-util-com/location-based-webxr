@@ -14,11 +14,20 @@ import {
   shareOrDownloadBlob,
   type DownloadFileType,
 } from "gps-plus-slam-app-framework/storage";
+import {
+  drawControlPictures,
+  type ControlPictures,
+} from "../ar-edit/ar-controls";
 import { deviceFacts } from "../checks/device-facts";
 import { openArStage, type ArStage, type ArStageHandlers } from "./ar-stage";
 import { characterOf } from "./characters";
 import { micKind, openMic, type OpenMic } from "./mic-recorder";
 import { deviceSceneFiles, type SceneFiles } from "./scene-files";
+import type { SceneLocks } from "./scene-store";
+import {
+  createVoiceWorkshop,
+  type VoiceWorkshop,
+} from "./voice/voice-workshop";
 import { createTheaterFigure, type TheaterFigure } from "./theater-figure";
 
 interface StorageFacts {
@@ -40,12 +49,18 @@ export interface TheaterDevice {
   readonly outputDevice: () => Promise<string>;
   /** Rejects with words to show. */
   readonly files: () => Promise<SceneFiles>;
-  readonly locks: Pick<LockManager, "request"> | undefined;
+  readonly locks: SceneLocks | undefined;
   /** Asks the browser not to clear the storage. */
   readonly persist: () => Promise<boolean>;
   readonly storageFacts: () => Promise<StorageFacts>;
   readonly createContext: () => AudioContext;
   readonly createFigure: (libraryId: string) => TheaterFigure;
+  /** How that character looks, as an address for a picture, 1:2. */
+  readonly pictureOf: (libraryId: string) => Promise<string>;
+  /** Paints what is drawn around the figure at hand. */
+  readonly controlPictures: () => ControlPictures;
+  /** Where voices are changed. */
+  readonly openWorkshop: () => VoiceWorkshop;
   /** Shares or saves a file; `false` when it did not leave the page, which
    *  may have been the person's wish. */
   readonly handOver: (
@@ -100,6 +115,18 @@ async function facts(): ReturnType<TheaterDevice["facts"]> {
   };
 }
 
+/** Of a size that is sharp on a phone where the page shows it largest. */
+const PICTURE = { width: 256, height: 512 };
+
+async function pictureOf(libraryId: string): Promise<string> {
+  // Painting takes a moment: what the page says comes first.
+  await new Promise((next) => setTimeout(next));
+  const { idle } = characterOf(libraryId).paint().pictures;
+  const small = Object.assign(document.createElement("canvas"), PICTURE);
+  small.getContext("2d")!.drawImage(idle, 0, 0, PICTURE.width, PICTURE.height);
+  return small.toDataURL();
+}
+
 const thisDevice = (): TheaterDevice => ({
   isArThere: probeImmersiveArSupport,
   openAr: openArStage,
@@ -115,6 +142,9 @@ const thisDevice = (): TheaterDevice => ({
     const { paint, size } = characterOf(libraryId);
     return createTheaterFigure(paint(), size);
   },
+  pictureOf,
+  controlPictures: drawControlPictures,
+  openWorkshop: () => createVoiceWorkshop(),
   handOver: async ({ name, blob }, type) =>
     (await shareOrDownloadBlob(blob, name, type)).delivered,
   facts,

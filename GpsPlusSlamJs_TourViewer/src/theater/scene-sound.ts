@@ -15,16 +15,23 @@ import {
   type Place,
 } from "./voice-sound";
 
+/** What is heard of a take: its recording, or a changed voice made of it. */
+export interface HeardVoice {
+  /** Its second 0 at the take's start; `null` when it is not there: the others
+   *  still play. */
+  readonly buffer: AudioBuffer | null;
+  /** How loud it is played. */
+  readonly gain: number;
+}
+
 /** One take as it is heard. */
 export interface VoicePart {
   /** Seconds in the scene. */
   readonly startS: number;
   readonly lengthS: number;
-  /** The recording, its second 0 at the take's start; `null` when it is not
-   *  there: the others still play. */
-  readonly buffer: AudioBuffer | null;
-  /** How loud it is played. */
-  readonly gain: number;
+  /** Asked for in every frame while it plays: another buffer takes over at
+   *  the same moment of the scene. Each is as long as the first. */
+  readonly voice: () => HeardVoice;
   /** Where the figure's mouth is, `t` seconds into the take. */
   readonly placeAt: (t: number) => Place;
 }
@@ -33,6 +40,8 @@ export interface VoicePart {
 const LEAD_S = 0.05;
 /** A voice that is stopped fades out, or it would click. */
 const FADE_S = 0.01;
+/** Until another voice takes over: the browser starts nothing in the past. */
+const CHANGE_S = 0.02;
 
 interface SceneSound {
   /** Plays `parts` from the scene's second `fromS` until `toS`; `Infinity`
@@ -52,7 +61,8 @@ interface SceneSound {
   hasEnded(): boolean;
   /** The second of the scene that is heard now. */
   timeS(): number;
-  /** Every frame: the phone that hears, while the figures move. */
+  /** Every frame: the phone that hears, while the figures move and voices are
+   *  changed. */
   hear(ears: Pose): void;
 }
 
@@ -64,7 +74,11 @@ export function createSceneSound(
   bus.output.connect(context.destination);
 
   let voices: {
+    /** The second of the scene after which it is silent. */
+    readonly endS: number;
     readonly move: (t: number, ears: Pose) => void;
+    /** Lets the voice take over that the take has by now. */
+    readonly follow: () => void;
     readonly stop: () => void;
   }[] = [];
   /** While it plays: the scene's second `fromS` leaves the graph at `at`. */
@@ -78,31 +92,64 @@ export function createSceneSound(
   }
 
   function start(
-    { startS, lengthS, buffer, gain, placeAt }: VoicePart,
+    { startS, lengthS, voice, placeAt }: VoicePart,
     { fromS, toS, at }: NonNullable<typeof run>,
     ears: Pose,
   ): void {
     const offset = Math.max(0, fromS - startS);
-    const end = Math.min(lengthS, toS - startS, buffer?.duration ?? 0);
-    if (buffer === null || end <= offset) return;
+    const first = voice();
+    const end = Math.min(lengthS, toS - startS, first.buffer?.duration ?? 0);
+    if (first.buffer === null || end <= offset) return;
+    const beginsAt = at + Math.max(0, startS - fromS);
     const placeIn = (t: number): Place =>
       placeAt(Math.min(lengthS, Math.max(0, t - startS)));
     const spot = createVoiceSpot(context, setting, placeIn(fromS), ears);
+    spot.output.connect(bus.input);
+    let sounding = sourceOf(first, spot.input);
+    sounding.start(beginsAt, offset, end - offset);
+    voices.push({
+      endS: startS + end,
+      move: (t, by) => spot.move(placeIn(t), by),
+      follow() {
+        const next = voice();
+        if (next.buffer === null || next.buffer === sounding.buffer) return;
+        const now = context.currentTime;
+        const when = Math.max(now + CHANGE_S, beginsAt);
+        const from = offset + when - beginsAt;
+        if (from >= end) return;
+        // Both hold the same moment: what the one loses the other gains.
+        const isBegun = when > beginsAt;
+        if (isBegun) sounding.stop(when);
+        else sounding.drop();
+        sounding = sourceOf(next, spot.input);
+        sounding.start(when, from, end - from, isBegun);
+      },
+      stop: () => sounding.stop(context.currentTime),
+    });
+  }
+
+  function sourceOf({ buffer, gain }: HeardVoice, into: AudioNode) {
     const source = context.createBufferSource();
     source.buffer = buffer;
     const level = context.createGain();
     level.gain.value = gain;
-    source.connect(level).connect(spot.input);
-    spot.output.connect(bus.input);
-    source.start(at + Math.max(0, startS - fromS), offset, end - offset);
-    voices.push({
-      move: (t, by) => spot.move(placeIn(t), by),
-      stop() {
-        const now = context.currentTime;
-        level.gain.setTargetAtTime(0, now, FADE_S);
-        source.stop(now + 5 * FADE_S);
+    source.connect(level).connect(into);
+    return {
+      buffer,
+      start(when: number, fromS: number, lengthS: number, isFadedIn = false) {
+        if (isFadedIn) {
+          level.gain.value = 0;
+          level.gain.setTargetAtTime(gain, when, FADE_S);
+        }
+        source.start(when, fromS, lengthS);
       },
-    });
+      stop(when: number) {
+        level.gain.setTargetAtTime(0, when, FADE_S);
+        source.stop(when + 5 * FADE_S);
+      },
+      /** For one that has not begun. */
+      drop: () => source.stop(),
+    };
   }
 
   function pause(): void {
@@ -134,7 +181,11 @@ export function createSceneSound(
     timeS,
     hear(ears) {
       const now = timeS();
-      for (const voice of voices) voice.move(now, ears);
+      for (const voice of voices) {
+        if (now > voice.endS) continue;
+        voice.move(now, ears);
+        voice.follow();
+      }
     },
   };
 }

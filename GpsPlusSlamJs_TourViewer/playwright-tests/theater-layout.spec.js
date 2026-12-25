@@ -12,12 +12,13 @@
  * them: the page has none here.
  *
  * What the page says and the prototype does not, that the browser may clear
- * the recordings, is looked at in the page alone.
+ * the recordings, is looked at in the page alone. That a figure can be moved
+ * it says in most states: its words may need a line more.
  */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { handOn, replaceTheDevice } from "./theater-phone.js";
+import { areApart, handOn, replaceTheDevice } from "./theater-phone.js";
 
 const SIZES = [
   { width: 360, height: 670 },
@@ -95,11 +96,6 @@ async function walk(page, root, see) {
 
 const near = (/** @type {number} */ a, /** @type {number} */ b) =>
   Math.abs(a - b) <= 1.5;
-const areApart = (/** @type {Box} */ a, /** @type {Box} */ b) =>
-  a.right <= b.left ||
-  b.right <= a.left ||
-  a.bottom <= b.top ||
-  b.bottom <= a.top;
 
 /** What has to hold of the page by itself.
  * @param {string} state
@@ -157,6 +153,25 @@ function expectInPlace(state, look, { width, height }) {
   else check(main.top - words.bottom, state).toBeCloseTo(10, 0);
 }
 
+/** Buttons of one row have their middles at one height.
+ * @param {Look} look */
+const rowsOf = ({ mains, others }) =>
+  new Set(
+    [...mains, ...others].map(({ top, bottom }) => Math.round(top + bottom)),
+  ).size;
+
+/** Where the page is not as its prototype. In a take that is picked it also
+ *  offers to go on from there. */
+const DIFFERS = {
+  /** Buttons beside the main one that the prototype does not have.
+   * @type {Record<string, number>} */
+  moreButtons: { picked: 1 },
+  /** Its words are shorter there, and the buttons may need a row less: the
+   *  main one is then lower.
+   * @type {readonly string[]} */
+  mayNeedFewerRows: ["takes", "picked"],
+};
+
 /** The words of the two may differ, and with them the width of a button.
  * @param {string} state
  * @param {Look} page
@@ -166,10 +181,18 @@ function expectAsInPrototype(state, page, prototype) {
     box && { top: Math.round(box.top), bottom: Math.round(box.bottom) };
   const { strip, mains } = page;
   check(mains.length, state).toBe(prototype.mains.length);
-  for (const [mine, theirs] of [
-    [strip, prototype.strip],
-    [mains[0], prototype.mains[0]],
-  ]) {
+  const rows = [rowsOf(page), rowsOf(prototype)];
+  if (DIFFERS.mayNeedFewerRows.includes(state)) {
+    check(rows[0], `${state}: rows of buttons`).toBeLessThanOrEqual(rows[1]);
+  } else {
+    check(rows[0], `${state}: rows of buttons`).toBe(rows[1]);
+  }
+  check(page.others.length, `${state}: other buttons`).toBe(
+    prototype.others.length + (DIFFERS.moreButtons[state] ?? 0),
+  );
+  const pairs = [[strip, prototype.strip]];
+  if (rows[0] === rows[1]) pairs.push([mains[0], prototype.mains[0]]);
+  for (const [mine, theirs] of pairs) {
     const [a, b] = [edges(mine), edges(theirs)];
     check(a === null, state).toBe(b === null);
     if (!a || !b) continue;

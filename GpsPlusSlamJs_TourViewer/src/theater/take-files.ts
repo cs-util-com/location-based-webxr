@@ -12,7 +12,7 @@ import {
   isFiniteNumber,
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
-import { SHORTEST_TAKE_S } from "../theater-document";
+import { linksIn, SHORTEST_TAKE_S, type NewTake } from "../theater-document";
 import type { FigureStand } from "./figure-place";
 import { decodePoseTrack, encodePoseTrack, type PoseTrack } from "./pose-track";
 
@@ -25,7 +25,7 @@ export interface Clocks {
 }
 
 /** What has to be known to place a take that was cut off. */
-export interface TakeStart {
+export interface TakeStart extends Pick<NewTake, "continuesId" | "joint"> {
   readonly actorId: string;
   /** Seconds in the scene. */
   readonly startS: number;
@@ -59,9 +59,9 @@ export interface StoredTake extends TakeEnd {
 }
 
 export const START_FILE = "take-start.json";
-const END_FILE = "take.json";
+export const END_FILE = "take.json";
 const poseFile = (n: number): string => `pose-${n}.f32`;
-const VOICE_FILE = /^voice-\d+\.(webm|mp4|ogg|bin)$/;
+const VOICE_FILE = /^voice-(\d+)\.(webm|mp4|ogg|bin)$/;
 export const isVoiceFile = (name: string): boolean => VOICE_FILE.test(name);
 /** Whether a file of this name is one of a take. A browser keeps others
  *  beside a file while it writes it. */
@@ -95,10 +95,12 @@ function parseStart(value: unknown): TakeStart | null {
   if (typeof actorId !== "string" || !isFiniteNumber(startS)) return null;
   if (typeof mimeType !== "string" || stand === null) return null;
   const { voiceS, poseMs } = isJsonObject(clocks) ? clocks : {};
+  const { continuesId, joint } = value;
   return {
     actorId,
     startS,
     againId: typeof againId === "string" ? againId : null,
+    ...linksIn({ continuesId, joint }, ""),
     stand,
     mimeType,
     sliceS: isFiniteNumber(sliceS) && sliceS > 0 ? sliceS : 1,
@@ -145,19 +147,26 @@ async function readRun(
   }
 }
 
-/** The longest beginning of `files` that is one track. */
+/** The longest beginning of `files` that is one track. A beginning can be read
+ *  when each file in it can, so it is found by halving: a take may have
+ *  thousands of files. */
 function longestTrack(files: readonly ArrayBuffer[]): {
   readonly track: PoseTrack;
   readonly poseChunks: number;
 } {
-  for (let n = files.length; n > 0; n--) {
+  let longest = { track: { times: [], poses: [] } as PoseTrack, poseChunks: 0 };
+  let most = files.length;
+  // Mostly all of them can be read: that is tried first.
+  let n = most;
+  while (longest.poseChunks < most) {
     try {
-      return { track: decodePoseTrack(files.slice(0, n)), poseChunks: n };
+      longest = { track: decodePoseTrack(files.slice(0, n)), poseChunks: n };
     } catch {
-      // The last of them cannot be read; what comes before it may.
+      most = n - 1;
     }
+    n = Math.ceil((longest.poseChunks + most) / 2);
   }
-  return { track: { times: [], poses: [] }, poseChunks: 0 };
+  return longest;
 }
 
 /** How long a take without an end is: up to the last frame that came with
@@ -225,9 +234,38 @@ const jsonFile = (name: string, value: object): TakeFile => ({
   data: new Blob([JSON.stringify({ version: 1, ...value })]),
 });
 
+/**
+ * The files of a take that is only `lengthS` long in the scene, without the
+ * slices of voice that begin behind that. What is left is a whole take. The
+ * movement stays: the figure goes over into the next take with it.
+ */
+export async function cutFiles(
+  files: readonly TakeFile[],
+  lengthS: number,
+): Promise<readonly TakeFile[]> {
+  const read: ReadFile = (name) =>
+    Promise.resolve(files.find((file) => file.name === name)?.data ?? null);
+  const start = parseStart(await readJson(read, START_FILE));
+  // Nobody knows how long a slice is: it is no take that can be played.
+  if (start === null) return files;
+  const isBehind = ({ name }: TakeFile): boolean =>
+    Number(VOICE_FILE.exec(name)?.[1] ?? -1) * start.sliceS >= lengthS;
+  const left = files.filter((file) => !isBehind(file));
+  if (left.length === files.length) return files;
+  const end = parseEnd(await readJson(read, END_FILE));
+  const voiceChunks = left.filter(({ name }) => isVoiceFile(name)).length;
+  return left.map((file) =>
+    file.name === END_FILE && end !== null
+      ? jsonFile(END_FILE, { ...end, lengthS, voiceChunks })
+      : file,
+  );
+}
+
 /** The files of one take on their way to the disk. */
 export interface TakeWriter {
   readonly start: TakeStart;
+  /** The start as it really was. Written before any slice that comes later. */
+  restart(now: Pick<TakeStart, "stand" | "clocks" | "joint">): void;
   readonly hasEnded: boolean;
   readonly voiceChunks: number;
   /** A slice of the voice and the track so far. A slice without a sound in
@@ -251,15 +289,16 @@ export interface TakeWriter {
 }
 
 /**
- * Writes `start` at the first `flush` and then the slices as they come.
- * `write` writes one whole file. `stored` is a take that was cut off: its
+ * Writes the start `first` at the first `flush` and then the slices as they
+ * come. `write` writes one whole file. `stored` is a take that was cut off: its
  * files are there, only its end is missing.
  */
 export function createTakeWriter(
   write: (name: string, data: Blob) => Promise<void>,
-  start: TakeStart,
+  first: TakeStart,
   stored: TakeEnd | null = null,
 ): TakeWriter {
+  let start = first;
   const files: TakeFile[] = [];
   let written = 0;
   let voiceChunks = stored?.voiceChunks ?? 0;
@@ -309,7 +348,13 @@ export function createTakeWriter(
   );
 
   return {
-    start,
+    get start() {
+      return start;
+    },
+    restart(now) {
+      start = { ...start, ...now };
+      files.push(jsonFile(START_FILE, start));
+    },
     get hasEnded() {
       return lengthS !== null;
     },

@@ -9,16 +9,19 @@
 import {
   isRecordable,
   keptTakes,
+  linksIn,
   SHORTEST_TAKE_S,
   type NewTake,
   type TheaterDocumentState,
   type TheaterScene,
 } from "../theater-document";
+import { COPY_FILE, lastCopyIn, type LastCopy } from "./last-copy";
 import type { PoseTrack } from "./pose-track";
 import type { SceneFiles } from "./scene-files";
 import { newestFile, type watchWrites } from "./scene-writes";
 import {
   createTakeWriter,
+  cutFiles,
   isTakeFile,
   isVoiceFile,
   readTake,
@@ -34,6 +37,8 @@ import { errorFields, trackFacts, type TheaterLog } from "./theater-log";
  *  `end` neither throw nor wait. */
 interface LiveTake {
   readonly takeId: string;
+  /** The recorder starts now, and the figure stands there. */
+  acted(now: Pick<TakeStart, "stand" | "clocks" | "joint">): void;
   /** One slice of the recorder and the track so far. */
   add(voice: Blob, track: PoseTrack): void;
   /** Ends it, once the recorder has given its last slice, and gives its
@@ -81,11 +86,18 @@ export interface OpenScene {
   readonly sceneId: string;
   /** As it was read. */
   readonly scene: TheaterScene;
-  /** The takes the scene does not name, the newest first, to be offered one
+  /** The takes the scene does not name, the oldest first, to be offered one
    *  after the other. */
   readonly found: readonly NewTake[];
   /** Folders of takes that cannot be offered. They stay until a purge. */
   readonly unusable: readonly Unusable[];
+  /** How many scene files held no scene and were put aside. */
+  readonly refused: number;
+  /** The last copy that was saved of it, as far as anybody noted it. */
+  readonly copy: LastCopy | null;
+  /** Notes that a copy was saved. Never rejects: one that is not noted is
+   *  no recording that is lost. */
+  noteCopy(copy: LastCopy): Promise<void>;
   /** Resolves when the start is on the disk: only then may the recorder
    *  start. Rejects when it cannot be written. */
   begin(start: TakeStart): Promise<LiveTake>;
@@ -96,9 +108,13 @@ export interface OpenScene {
   read(takeId: string): Promise<StoredTake | null>;
   saveScene(scene: TheaterScene): Promise<void>;
   saveLog(text: string): Promise<void>;
-  /** Every file of every take but those `without`, also what could not be
-   *  written. */
-  takeFiles(without: ReadonlySet<string>): Promise<SceneFile[]>;
+  /** Every file of every take but those `without`, also what is not written
+   *  yet or could not be. Of a take that is in `lengths` no voice behind that many
+   *  seconds. */
+  takeFiles(
+    without: ReadonlySet<string>,
+    lengths?: ReadonlyMap<string, number>,
+  ): Promise<SceneFile[]>;
   /** The scene files that held no scene and were put aside. */
   refusedScenes(): Promise<SceneFile[]>;
   /** Deletes the files of those of `takeIds` that the scene lets go of.
@@ -111,23 +127,20 @@ export interface OpenScene {
   /** Writes what is missing, as much of it as the disk takes, the scene
    *  first. Rejects while something of the scene is not on the disk. */
   flush(): Promise<void>;
-  /** The scene is deleted: nothing of it is written any more. Resolves when
-   *  the last write has ended. */
+  /** The scene is deleted or closed: nothing of it is written any more.
+   *  Resolves when the last write has ended. */
   over(): Promise<void>;
 }
 
 export const SCENE_FILE = "scene.json";
 export const LOG_FILE = "log.json";
-/** A folder that holds this file is a scene somebody deleted, whatever else
- *  is still in it. */
-export const DELETED_FILE = "scene-deleted";
 /** Where a file that holds no scene is put. */
 export const refusedFile = (name: string): string =>
   `scene-refused-${name}.json`;
-const REFUSED_FILE = /^scene-refused-[0-9a-z-]+\.json$/;
+export const REFUSED_FILE = /^scene-refused-[0-9a-z-]{1,64}\.json$/;
 
 /** The end of the name under which a browser writes a file. */
-const SWAP = ".crswap";
+export const SWAP = ".crswap";
 
 /** What a scene needs of the store it belongs to. */
 interface SceneTools {
@@ -150,7 +163,7 @@ interface FoundTake {
 }
 
 /** The take of a folder that `scene` does not name, or why it is none. */
-function offerOf(
+export function offerOf(
   scene: TheaterScene,
   takeId: string,
   take: StoredTake | null,
@@ -165,12 +178,56 @@ function offerOf(
     startS,
     lengthS: take.lengthS,
     againId: isKnown ? againId : null,
+    ...linksIn(take.start, takeId),
   };
   if (!isRecordable({ scene, draft: null }, offer)) {
     return "not a take of this scene";
   }
   const { isWhole, lengthS, voiceChunks, poseChunks } = take;
   return { offer, facts: { isWhole, lengthS, voiceChunks, poseChunks } };
+}
+
+/** A folder that `scene` does not name, as far as it takes to tell what is in
+ *  it. */
+interface TakeFolder {
+  /** The names of its files. */
+  readonly names: () => Promise<readonly string[]>;
+  readonly read: (name: string) => Promise<Blob | null>;
+}
+
+/** Whether nothing of worth is lost with a folder: it holds only files this
+ *  code writes, and no voice. A start is the first file that is written and
+ *  the first that is deleted, so without one the deletion had begun. */
+async function isEmpty(
+  { names: namesOf, read }: TakeFolder,
+  hasStart: boolean,
+): Promise<boolean> {
+  const names = (await namesOf()).filter((name) => !name.endsWith(SWAP));
+  if (!names.every(isTakeFile)) return false;
+  if (!names.includes(START_FILE)) return true;
+  for (const name of names) {
+    // A start that is there and says nothing is of another version.
+    if (!isVoiceFile(name) && (hasStart || name !== START_FILE)) continue;
+    const file = await read(name);
+    if (file !== null && file.size > 0) return false;
+  }
+  return true;
+}
+
+/** The take to be offered of a folder, or why there is none. The list and the
+ *  page that opens the scene both ask here: a scene is what it was said to
+ *  be. Rejects when the disk does not give it. */
+export async function takeIn(
+  scene: TheaterScene,
+  takeId: string,
+  folder: TakeFolder,
+): Promise<FoundTake | { reason: "empty" | "foreign"; detail: string }> {
+  const stored = await readTake(folder.read);
+  const take = offerOf(scene, takeId, stored);
+  if (typeof take !== "string") return take;
+  const isVoiceless = stored === null || stored.voiceChunks === 0;
+  const isGone = isVoiceless && (await isEmpty(folder, stored !== null));
+  return { reason: isGone ? "empty" : "foreign", detail: take };
 }
 
 /** Whether `document` still needs the files of a take. */
@@ -215,6 +272,10 @@ function liveTake(
 
   return {
     takeId,
+    acted(now) {
+      writer.restart(now);
+      write();
+    },
     add(voice, track) {
       if (isCancelled) return;
       writer.add(voice, track);
@@ -255,9 +316,9 @@ export async function openScene(
   let isOver = false;
   const underWay = new Set<Promise<void>>();
   /** Every write of the scene. */
-  async function put(name: string, data: Blob | string): Promise<void> {
-    if (isOver) throw new Error("the scene is deleted");
-    const writing = writes.write(pathOf(name), data);
+  async function during(write: () => Promise<void>): Promise<void> {
+    if (isOver) throw new Error("the scene is closed or deleted");
+    const writing = write();
     underWay.add(writing);
     try {
       await writing;
@@ -265,6 +326,8 @@ export async function openScene(
       underWay.delete(writing);
     }
   }
+  const put = (name: string, data: Blob | string): Promise<void> =>
+    during(() => writes.write(pathOf(name), data));
   const writers = new Map<string, TakeWriter>();
   const writeTo =
     (takeId: string) =>
@@ -280,23 +343,6 @@ export async function openScene(
   const found: NewTake[] = [];
   const unusable: Unusable[] = [];
 
-  /** Whether nothing of worth is lost with a folder: it holds only files this
-   *  code writes, and no voice. A start is the first file that is written and
-   *  the first that is deleted, so without one the deletion had begun. */
-  async function isEmpty(takeId: string, hasStart: boolean): Promise<boolean> {
-    const listed = (await files.list(pathOf(takeId))).files;
-    const names = listed.filter((name) => !name.endsWith(SWAP));
-    if (!names.every(isTakeFile)) return false;
-    if (!names.includes(START_FILE)) return true;
-    for (const name of names) {
-      // A start that is there and says nothing is of another version.
-      if (!isVoiceFile(name) && (hasStart || name !== START_FILE)) continue;
-      const file = await files.read(`${pathOf(takeId)}/${name}`);
-      if (file !== null && file.size > 0) return false;
-    }
-    return true;
-  }
-
   /** Offers the take of a folder, or notes why not. */
   async function find(takeId: string): Promise<void> {
     const refuse = (reason: Unusable["reason"], detail: string): void => {
@@ -304,16 +350,14 @@ export async function openScene(
       log.add("take unusable", { takeId, reason, detail });
     };
     try {
-      const stored = await read(takeId);
-      const take = offerOf(scene, takeId, stored);
-      if (typeof take !== "string") {
-        found.push(take.offer);
-        log.add("take found", { takeId, ...take.facts });
-        return;
-      }
-      const isVoiceless = stored === null || stored.voiceChunks === 0;
-      const isGone = isVoiceless && (await isEmpty(takeId, stored !== null));
-      refuse(isGone ? "empty" : "foreign", take);
+      const folder = pathOf(takeId);
+      const take = await takeIn(scene, takeId, {
+        names: async () => (await files.list(folder)).files,
+        read: (name) => files.read(`${folder}/${name}`),
+      });
+      if ("reason" in take) return refuse(take.reason, take.detail);
+      found.push(take.offer);
+      log.add("take found", { takeId, ...take.facts });
     } catch (e) {
       refuse("unreadable", e instanceof Error ? e.message : String(e));
     }
@@ -335,9 +379,21 @@ export async function openScene(
     return writer;
   }
 
+  async function lastCopy(): Promise<LastCopy | null> {
+    try {
+      const file = await files.read(pathOf(COPY_FILE));
+      return file && lastCopyIn(await file.text());
+    } catch (e) {
+      log.add("error", errorFields("read the last copy", e));
+      return null;
+    }
+  }
+  const copy = await lastCopy();
+
   const named = scene.takes.map((take) => take.takeId);
-  const { folders } = await files.list(sceneId);
-  for (const takeId of [...folders].sort().reverse()) {
+  const { folders, files: beside } = await files.list(sceneId);
+  // A take comes after the one it goes on from.
+  for (const takeId of [...folders].sort()) {
     if (!named.includes(takeId)) await find(takeId);
   }
   /** Every name a take of this scene ever had: none is given again. */
@@ -389,19 +445,23 @@ export async function openScene(
 
   /** The files of one take, those that are not on the disk as they are held
    *  here. */
-  async function filesOf(takeId: string): Promise<SceneFile[]> {
+  async function filesOf(
+    takeId: string,
+    lengthS: number,
+  ): Promise<SceneFile[]> {
     const data = new Map<string, Blob>();
+    // Asked first: what the disk takes from here on may not be in its list.
+    const unwritten = writers.get(takeId)?.unwritten() ?? [];
     const listed = (await files.list(pathOf(takeId))).files;
     for (const name of listed.filter(isTakeFile)) {
       const file = await files.read(`${pathOf(takeId)}/${name}`);
       if (file !== null) data.set(name, file);
     }
-    for (const file of writers.get(takeId)?.unwritten() ?? []) {
-      data.set(file.name, file.data);
-    }
-    return [...data].map(([name, file]) => ({
-      path: `${takeId}/${name}`,
-      data: file,
+    for (const file of unwritten) data.set(file.name, file.data);
+    const all = [...data].map(([name, file]) => ({ name, data: file }));
+    return (await cutFiles(all, lengthS)).map((file) => ({
+      path: `${takeId}/${file.name}`,
+      data: file.data,
     }));
   }
 
@@ -410,6 +470,17 @@ export async function openScene(
     scene,
     found,
     unusable,
+    refused: beside.filter((name) => REFUSED_FILE.test(name)).length,
+    copy,
+    async noteCopy(next) {
+      try {
+        // Not through `writes`: this is nothing the person has to write again.
+        const text = JSON.stringify(next);
+        await during(() => files.write(pathOf(COPY_FILE), text));
+      } catch (e) {
+        log.add("error", errorFields("note the last copy", e));
+      }
+    },
     async begin(start) {
       const takeId = nameAfter(names);
       names.add(takeId);
@@ -442,11 +513,14 @@ export async function openScene(
     read,
     saveScene: (next) => sceneFile.save(JSON.stringify(next)),
     saveLog: (text) => logFile.save(text),
-    async takeFiles(without) {
+    async takeFiles(without, lengths = new Map()) {
       const { folders: now } = await files.list(sceneId);
       const takeIds = [...new Set([...now, ...writers.keys()])].sort();
       const wanted = takeIds.filter((takeId) => !without.has(takeId));
-      return (await Promise.all(wanted.map(filesOf))).flat();
+      const ofTakes = wanted.map((takeId) =>
+        filesOf(takeId, lengths.get(takeId) ?? Infinity),
+      );
+      return (await Promise.all(ofTakes)).flat();
     },
     async refusedScenes() {
       const refused: SceneFile[] = [];

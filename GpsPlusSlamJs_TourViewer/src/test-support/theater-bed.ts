@@ -15,6 +15,7 @@ import { sceneFilesIn, type SceneFiles } from "../theater/scene-files";
 import {
   createTheaterStore,
   type HeldScene,
+  type SceneLocks,
   type TheaterStore,
 } from "../theater/scene-store";
 import type { StoredTake, TakeStart } from "../theater/take-files";
@@ -23,11 +24,13 @@ import { createTheaterLog, type TheaterLog } from "../theater/theater-log";
 export interface TheaterPage {
   /** What the page itself has of the device. */
   readonly files: SceneFiles;
-  readonly locks: Pick<LockManager, "request">;
+  readonly locks: { -readonly [K in keyof SceneLocks]: SceneLocks[K] };
   readonly store: TheaterStore;
   readonly log: TheaterLog;
   /** Every change so far: `create|write|remove <path>`. */
   readonly steps: string[];
+  /** Every file it read. */
+  readonly reads: string[];
   /** What the page was told of failed writes. */
   readonly troubles: (string | null)[];
   /** How often the browser was asked to keep the storage. */
@@ -44,7 +47,9 @@ export interface TheaterPage {
   unreadable: RegExp | null;
   /** Every step this matches waits for `release`. */
   holdOf: RegExp | null;
-  release(): void;
+  /** Lets go on what waits; only the steps that `of` matches when given, and
+   *  then later ones still wait. */
+  release(of?: RegExp): void;
   die(): void;
 }
 
@@ -63,7 +68,7 @@ export function theaterBed() {
 
   function page(now: () => number = () => NOW_MS + tick++): TheaterPage {
     let isDead = false;
-    const waiting: (() => void)[] = [];
+    let waiting: { readonly text: string; readonly go: () => void }[] = [];
     const mine = new Set<string>();
     const alive = (): void => {
       if (isDead) throw new Error("the page is gone");
@@ -74,7 +79,7 @@ export function theaterBed() {
       alive();
       self.steps.push(text);
       if (self.holdOf?.test(text)) {
-        await new Promise<void>((go) => waiting.push(go));
+        await new Promise<void>((go) => waiting.push({ text, go }));
         alive();
       }
       if (self.failOf?.test(text)) {
@@ -88,6 +93,7 @@ export function theaterBed() {
       },
       async read(path) {
         alive();
+        self.reads.push(path);
         if (self.unreadable?.test(path)) {
           throw failure("bad sector", "NotReadableError");
         }
@@ -132,7 +138,12 @@ export function theaterBed() {
     const log = createTheaterLog(new Date(NOW_MS), () => 0);
     const troubles: (string | null)[] = [];
     const keeps: boolean[] = [];
-    const locks = { request } as unknown as LockManager;
+    const query = (): Promise<LockManagerSnapshot> =>
+      Promise.resolve({
+        held: [...held.keys()].map((name) => ({ name })),
+        pending: [],
+      });
+    const locks = { request, query } as unknown as LockManager;
     const self: TheaterPage = {
       files,
       locks,
@@ -153,15 +164,18 @@ export function theaterBed() {
         random: () => 0.5,
       }),
       steps: [],
+      reads: [],
       asked: 0,
       persist: () => Promise.resolve(true),
       dieAt: null,
       failOf: null,
       unreadable: null,
       holdOf: null,
-      release() {
-        self.holdOf = null;
-        for (const go of waiting.splice(0)) go();
+      release(of) {
+        if (of === undefined) self.holdOf = null;
+        const free = waiting.filter(({ text }) => of?.test(text) ?? true);
+        waiting = waiting.filter((one) => !free.includes(one));
+        for (const { go } of free) go();
       },
       die() {
         isDead = true;
@@ -172,6 +186,13 @@ export function theaterBed() {
     return self;
   }
   return { page, disk };
+}
+
+/** A disk that refuses the step with this number, counted from now on, and no
+ *  other. */
+export function refusing(step: number): RegExp {
+  let taken = 0;
+  return { test: () => taken++ === step } as unknown as RegExp;
 }
 
 /** The last scene, which nobody else has. */
@@ -240,12 +261,13 @@ export async function record(
   scene: HeldScene,
   slices: number,
   over: Partial<TakeStart> = {},
+  movedFor = trackOf,
 ): Promise<NewTake> {
   const start = startOf(over);
   const live = await scene.begin(start);
-  for (let n = 0; n < slices; n++) live.add(sliceOf(n), trackOf(n + 1));
+  for (let n = 0; n < slices; n++) live.add(sliceOf(n), movedFor(n + 1));
   const clocks = { voiceS: 12.5 + slices, poseMs: 60_000 + slices * 1000 };
-  const lengthS = live.end(slices, clocks, trackOf(slices));
+  const lengthS = live.end(slices, clocks, movedFor(slices));
   const { actorId, startS, againId } = start;
   return { takeId: live.takeId, actorId, startS, lengthS, againId };
 }

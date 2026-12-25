@@ -126,6 +126,54 @@ export function groundUnder(
   return groundDistanceM(view, spot) <= maxM ? spot : null;
 }
 
+/**
+ * Where `p` goes on its plane when it is pushed by `by` px and is not seen,
+ * so that nothing under the finger could follow it: up is away from the
+ * viewer, by as much as a pixel covers at its distance. On a plane above the
+ * eye up is nearer, for there what is nearer is drawn higher. Sideways it goes with
+ * the finger where it lies ahead. Null where the phone is held on its side.
+ */
+export function pushedOver(
+  view: ArView,
+  p: WorldPoint,
+  by: ScreenPoint,
+): GroundSpot | null {
+  const m = view.viewProjection;
+  const level = Math.hypot(m[0]!, m[8]!);
+  if (level < 0.3 * Math.hypot(m[0]!, m[4]!, m[8]!)) return null;
+  const right = { x: m[0]! / level, z: m[8]! / level };
+  const { eye } = view;
+  const farM = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+  const perPx = farM * metresPerPxAtOneM(view);
+  const aside = by.x * (metresPerPxAt(view, p) ?? perPx);
+  const away = (p.y > eye.y ? by.y : -by.y) * perPx;
+  return {
+    x: p.x + right.x * aside + right.z * away,
+    z: p.z + right.z * aside - right.x * away,
+  };
+}
+
+/** The direction (one metre long) from the eye to all that is drawn at
+ *  `at`. */
+export function wayThrough(view: ArView, at: ScreenPoint): WorldPoint {
+  const m = view.viewProjection;
+  const nx = (2 * at.x) / view.widthPx - 1;
+  const ny = 1 - (2 * at.y) / view.heightPx;
+  // clip.x = nx * clip.w and clip.y = ny * clip.w for a direction: it stands
+  // upright on both of these.
+  const a = [0, 4, 8].map((i) => m[i]! - nx * m[i + 3]!);
+  const b = [0, 4, 8].map((i) => m[i + 1]! - ny * m[i + 3]!);
+  const way = {
+    x: a[1]! * b[2]! - a[2]! * b[1]!,
+    y: a[2]! * b[0]! - a[0]! * b[2]!,
+    z: a[0]! * b[1]! - a[1]! * b[0]!,
+  };
+  // Of the two ways along that line, the one ahead of the camera.
+  const length = Math.hypot(way.x, way.y, way.z);
+  const k = (clipOf(view, way, 0).w < 0 ? -1 : 1) / length;
+  return { x: way.x * k, y: way.y * k, z: way.z * k };
+}
+
 /** The direction in which "up" runs on the screen at `p` (unit, CSS px, y
  *  down); null where the phone looks straight along it. */
 export function upOnScreen(view: ArView, p: WorldPoint): ScreenPoint | null {

@@ -1,129 +1,683 @@
-/* The theater page. In AR everything sits at the bottom edge, in the thumb's
-   reach: the dock with one filled button, and below it the strip. */
-* {
-  box-sizing: border-box;
-}
-[hidden] {
-  display: none !important;
-}
+/* Every colour that the page adds to those of `design.css`. A host gives it
+   others with a rule for `:root`, before or behind this file. Those on the
+   stage are read once, when the page starts. */
 html {
   color-scheme: dark;
+
+  /* On the stage. */
+  --theater-stage: var(--ink);
+  --theater-mark: var(--ink);
+  --theater-pin: var(--accent);
+  --theater-free: var(--ink);
+  --theater-ask: var(--ink);
+  --theater-way: var(--accent);
+  --theater-acted: var(--ink);
+
+  /* One for each lane of the strip. The first three are told apart with any
+     kind of colour vision, and none is near the accent or the red of a
+     recording. */
+  --theater-lane-1: #8ab7f4;
+  --theater-lane-2: #e5d49b;
+  --theater-lane-3: #a57b81;
+  --theater-lane-4: #b4b28a;
+  --theater-lane-5: #6a89ce;
+  --theater-lane-6: #99e3fe;
+  --theater-on-lane: #10131c;
+
+  --theater-dot: var(--accent);
+  --theater-on-dot: var(--ink-on-accent);
+  --theater-head: var(--ink);
+  --theater-on-head: #10131c;
+
+  /* Behind words, over whatever the camera sees. */
+  --theater-panel: rgb(28 32 46 / 82%);
+  --theater-track: rgb(255 255 255 / 9%);
+  --theater-track-now: rgb(255 255 255 / 20%);
+  --theater-frame: rgb(255 255 255 / 40%);
+
+  /* Before and after AR. */
+  --theater-card: rgb(255 255 255 / 6%);
+  --theater-card-open: rgb(255 255 255 / 9%);
+  --theater-wall: rgb(255 255 255 / 7%);
+  --theater-floor: rgb(0 0 0 / 18%);
+  --theater-below: #2c3246;
+  --theater-veil: rgb(10 12 18 / 60%);
+  --theater-line: rgb(255 255 255 / 22%);
+  --theater-dim: #b4b8c6;
+
+  --theater-record: var(--danger);
+  --theater-on-record: var(--ink-on-danger);
 }
+
+/* From here on only where things are. In AR everything sits at the bottom
+   edge, in the thumb's reach: the dock with one filled button, and below it
+   the strip. */
 body {
-  margin: 0;
   /* A pull at the top would load the page anew. */
   overscroll-behavior: none;
-  background: #25222b;
-  color: #f5f0e6;
-  font:
-    15px/1.35 system-ui,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  background: var(--paper);
+  line-height: 1.35;
 }
-button,
-summary {
+.strip button,
+.zone {
+  border: 0;
+  background: none;
   color: inherit;
-  font: inherit;
   cursor: pointer;
 }
 :focus-visible {
-  outline: 3px solid #eeb63c;
+  outline: var(--line-strong) solid var(--ink);
   outline-offset: 2px;
+}
+/* A finger leaves its hover behind: the button would stay where it went. */
+.btn:hover,
+.btn:active {
+  transform: none;
+}
+.bad {
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
 }
 
 /* ---- before and after AR ---- */
 
+/* What gets the focus does not stop behind the button at the lower edge. */
+html:has(#start-page:not([hidden])) {
+  scroll-padding-block: 12px 120px;
+}
 #start-page {
+  display: grid;
+  grid-template: auto auto 1fr / minmax(0, 1fr);
   max-width: 34rem;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: max(10dvh, env(safe-area-inset-top)) 20px 40px;
-  font-size: 1.05rem;
+  font-size: var(--size-read);
+  -webkit-tap-highlight-color: transparent;
 }
-#start-page h1 {
-  margin: 0 0 8px;
-  font-size: 2rem;
-  line-height: 1.15;
+#start-page[hidden] {
+  display: none;
 }
-.wide {
-  min-height: 48px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 24px;
-  background: rgb(255 255 255 / 14%);
+#start-page h1,
+#start-page h2 {
+  font-weight: inherit;
+  line-height: 1.2;
 }
-.wide.main {
-  display: block;
+#start-page h1,
+#card-facts,
+#card-origin,
+#copy-words,
+#hint,
+#zip-note,
+#more p,
+#question-copied,
+.tile .dim,
+.tile .mark {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+#start-page .btn {
+  font-size: var(--size-read);
+}
+[data-unseen] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.danger {
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
+}
+
+/* The open scene, and what is said about it. */
+#now {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 0;
+}
+#said:has(#status[data-unseen]):has(#log-now[hidden]) {
+  display: contents;
+}
+#said {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+#status:not([data-unseen], .bad),
+#clearing {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-card-open);
+}
+#status:not([data-unseen]) {
   width: 100%;
-  min-height: 60px;
-  margin-top: 28px;
-  border-radius: 30px;
-  background: #f5f0e6;
-  color: #25222b;
-  font-weight: 650;
-  font-size: 1.15rem;
-}
-.wide.danger {
-  background: #8c2733;
-}
-.wide:disabled {
-  opacity: 0.55;
-}
-.wide[aria-busy="true"] {
-  opacity: 0.85;
-}
-#status {
-  min-height: 1.35em;
-  margin: 14px 0;
 }
 #status.bad,
-#trouble {
+#trouble,
+#answer.bad {
   padding: 10px 14px;
-  border-radius: 14px;
-  background: #8c2733;
+  border-radius: var(--radius-small);
 }
-#trouble p {
-  margin: 0 0 10px;
-}
-#start-page ul {
-  margin: 20px 0;
-  padding-left: 1.2em;
-}
-#start-page li {
-  margin-bottom: 8px;
-}
-#start-page summary {
-  min-height: 44px;
-  line-height: 44px;
-}
-#deletes {
+#trouble,
+#unlisted,
+#clearing {
   display: grid;
   justify-items: start;
   gap: 10px;
 }
-#question {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border: 2px solid #8c2733;
-  border-radius: 14px;
+#clearing {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
-#question p {
-  margin: 0;
-}
-#question p:empty {
+#trouble[hidden],
+#unlisted[hidden],
+#clearing[hidden] {
   display: none;
 }
-#question p.bad {
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: #8c2733;
+#unlisted {
+  margin-top: 14px;
 }
-#start-page button + span {
+#trouble {
+  border: var(--line-strong) solid var(--state-warn);
+}
+/* The card itself says what is wrong. */
+[data-card="stuck"] #said,
+[data-card="opening"] #said {
+  order: 1;
+}
+#card {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 16px 14px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-card-open);
+  box-shadow: inset 0 var(--strip) 0 -1px var(--accent-signature);
+}
+#card > :empty,
+#card > [hidden] {
+  display: none;
+}
+#card-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+#card-title {
+  font-size: 1.375rem;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#dots {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: -6px -8px 0 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+#dots[hidden] {
+  display: none;
+}
+#dots svg {
+  width: 24px;
+  fill: currentColor;
+}
+#card-origin,
+.tile .mark {
+  color: var(--accent-ink);
+}
+#card-play {
+  display: grid;
+  gap: 8px;
+}
+#card-notes {
+  display: grid;
+  gap: 6px;
+}
+#copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+#taking {
+  display: grid;
+  gap: 14px;
+}
+#bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--theater-track);
+  overflow: hidden;
+}
+#bar i {
   display: block;
-  margin-top: 6px;
-  opacity: 0.8;
-  font-size: 0.95rem;
+  width: 30%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  animation: along 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes along {
+  from {
+    translate: -60%;
+  }
+  to {
+    translate: 293%;
+  }
+}
+/* One that never opens is a reason for the log. Most open before that. */
+[data-card="opening"] #log-now {
+  animation: late 4s steps(1, jump-end);
+}
+
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* A scene as a picture: who is in it, and when. */
+.stage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: var(--stage);
+  padding-bottom: calc(var(--stage) * 0.08);
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    var(--theater-wall) 72%,
+    var(--theater-floor) 72%
+  );
+  overflow: hidden;
+}
+.figure {
+  position: relative;
+  aspect-ratio: 0.42;
+  height: calc(var(--stage) * 0.8);
+  margin: 0 calc(var(--stage) * 0.05);
+}
+.figure.small {
+  height: calc(var(--stage) * 0.5);
+}
+/* The spot below the feet has the colour of the lane. */
+.figure::before {
+  content: "";
+  position: absolute;
+  inset: auto -12% -5%;
+  height: calc(var(--stage) * 0.1);
+  border-radius: 50%;
+  background: var(--colour);
+  opacity: 0.85;
+}
+.figure img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  translate: -50%;
+}
+.figure img:not([src]) {
+  display: none;
+}
+.times {
+  display: grid;
+  gap: calc(var(--played) / 2);
+}
+.played {
+  position: relative;
+  height: var(--played);
+}
+.played i {
+  position: absolute;
+  inset-block: 0;
+  min-width: 4px;
+  border-radius: 4px;
+  background: var(--colour);
+}
+/* Nobody has decided about it: it is only an outline yet. */
+.played .undecided {
+  border: 2px dashed var(--colour);
+  background: none;
+}
+#card {
+  --stage: 128px;
+  --played: 8px;
+}
+
+/* The first time. */
+#start-page[data-card="welcome"] {
+  position: relative;
+  grid-template-rows: 1fr auto auto;
+}
+[data-card="welcome"] #now {
+  align-content: end;
+  gap: 14px;
+}
+[data-card="welcome"] #card {
+  display: contents;
+}
+[data-card="welcome"] #card-play {
+  --stage: 210px;
+
+  order: 1;
+  margin-bottom: 8px;
+}
+#start-page[data-card="welcome"] h1 {
+  order: 2;
+  color: inherit;
+  font-size: 1.875rem;
+}
+#welcome {
+  order: 3;
+  display: grid;
+  gap: 10px;
+}
+#welcome[hidden] {
+  display: none;
+}
+#welcome p + p {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+[data-card="welcome"] #card-notes {
+  order: 4;
+}
+[data-card="welcome"] #card-top {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: 14px;
+  display: block;
+}
+
+/* The other scenes, and the ways to more of them. */
+#others {
+  padding: 22px 14px 24px;
+}
+#others[inert] {
+  opacity: 0.4;
+}
+#others h2 {
+  margin-bottom: 10px;
+  font-size: 1.125rem;
+}
+#ways {
+  display: flex;
+  gap: 10px;
+}
+#ways .btn {
+  flex: 1;
+  padding: 0 8px;
+}
+[data-card="welcome"] #others {
+  padding-top: 14px;
+}
+#tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+}
+#tiles:empty {
+  display: none;
+}
+#tiles li {
+  display: grid;
+}
+.tile {
+  --stage: 92px;
+  --played: 4px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 8px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--theater-card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tile:active {
+  background: var(--theater-card-open);
+}
+.tile strong {
+  display: -webkit-box;
+  font-weight: inherit;
+  line-height: 1.25;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* In the corner of the picture. */
+.tile .length {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--theater-panel);
+  font-size: var(--size-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* In the thumb's reach, whatever is above it. */
+#start-page footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  align-self: end;
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  /* The second one: a screen of a broken height shows nothing below it. */
+  box-shadow:
+    0 -1px 0 var(--theater-line),
+    0 2px 0 var(--paper);
+  /* A card that moves goes below it. */
+  view-transition-name: start-foot;
+}
+#start-page .main {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+#hint {
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* What comes up from the lower edge. */
+#from-below {
+  width: 100%;
+  max-width: 34rem;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--theater-below);
+  color: inherit;
+  overscroll-behavior: contain;
+  animation: rise 0.2s ease-out;
+}
+#from-below::backdrop {
+  background: var(--theater-veil);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+}
+#from-below h2 {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+#more,
+#question,
+#answers {
+  display: grid;
+  gap: 12px;
+}
+#more[hidden],
+#question[hidden] {
+  display: none;
+}
+#more:focus,
+#question:focus,
+#card:focus {
+  outline: 0;
+}
+#answers,
+#answer {
+  margin-top: 12px;
+}
+#naming {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+}
+#naming label {
+  grid-column: 1 / -1;
+}
+#naming label,
+#more h3 {
+  font-size: var(--size-body);
+  font-weight: inherit;
+}
+#name {
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  background: var(--theater-floor);
+  color: inherit;
+  font: inherit;
+  font-size: 1.125rem;
+}
+#name::placeholder {
+  color: var(--theater-dim);
+}
+.deed {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--theater-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.deed:disabled {
+  opacity: 0.6;
+}
+#deeds p {
+  margin: -6px 0 12px;
+}
+#deeds {
+  border-bottom: 1px solid var(--theater-line);
+}
+
+/* Held sideways: the open scene on the left, the others go by on the right. */
+@media (height <= 480px) and (width >= 640px) {
+  #start-page {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 60rem;
+    height: 100dvh;
+  }
+  #now,
+  #others {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #now {
+    padding-bottom: 10px;
+  }
+  #start-page:not([data-card="welcome"]) h1 {
+    display: none;
+  }
+  #others {
+    grid-area: 1 / 2 / -1;
+    padding: 10px 14px;
+  }
+  #start-page footer {
+    grid-column: 1;
+    position: static;
+  }
+  #card {
+    --stage: 76px;
+
+    gap: 6px;
+    padding-bottom: 10px;
+  }
+  #start-page .main {
+    min-height: 48px;
+  }
+  /* The picture beside the words. */
+  #start-page[data-card="welcome"] {
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  [data-card="welcome"] #now {
+    grid-area: 1 / 1 / -1 / -1;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 28px;
+    padding-bottom: 10px;
+  }
+  [data-card="welcome"] #now > *,
+  [data-card="welcome"] #card > * {
+    grid-column: 2;
+  }
+  [data-card="welcome"] #card-play {
+    --stage: 250px;
+
+    grid-area: 1 / 1 / span 8;
+    align-self: center;
+    margin: 0;
+  }
+  [data-card="welcome"] #others {
+    grid-area: 2 / 2;
+    padding: 0 14px 8px;
+  }
+  #start-page[data-card="welcome"] footer {
+    grid-area: 3 / 2;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #from-below {
+    animation: none;
+  }
+  #bar i {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
 }
 
 /* ---- in AR ---- */
@@ -139,24 +693,52 @@ summary {
   inset: 0;
   pointer-events: none;
 }
+/* The camera's picture, for the fingers: under all that can be tapped. */
+.room {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Over the figure at hand: its name, or the value that changes. */
+#ar-overlay > .badge {
+  position: fixed;
+  left: clamp(70px, var(--x), 100vw - 70px);
+  /* Never behind the strip. */
+  top: min(var(--y), 100dvh - 200px);
+  z-index: 1;
+  padding: 4px 12px;
+  background: var(--theater-panel);
+  font-size: var(--size-body);
+  text-transform: var(--case-prose);
+  letter-spacing: var(--tracking-prose);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  translate: -50% -50%;
+  pointer-events: none;
+}
 .deck {
   position: fixed;
   inset: auto 0 0;
   padding: 0 8px calc(8px + env(safe-area-inset-bottom));
   pointer-events: none;
 }
+.away .dock,
+.away .bubble {
+  visibility: hidden;
+}
 .dock {
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding: 0 8px 12px;
+  padding: 0 4px 12px;
 }
 .dock p,
 .held-back {
-  margin: 0;
   padding: 6px 14px;
-  border-radius: 14px;
-  background: rgb(37 34 43 / 78%);
+  border-radius: var(--radius);
+  background: var(--theater-panel);
   text-align: center;
   text-wrap: balance;
   white-space: pre-line;
@@ -166,12 +748,20 @@ summary {
 }
 .dock p.bad,
 .held-back {
-  background: #8c2733;
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
 }
 .held-back {
   position: fixed;
   inset: calc(56px + env(safe-area-inset-top)) 16px auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-block: 10px;
   white-space: normal;
+}
+.held-back[hidden] {
+  display: none;
 }
 .acts {
   display: flex;
@@ -183,26 +773,23 @@ summary {
 .acts:empty {
   display: none;
 }
-.acts button {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 22px;
-  background: rgb(37 34 43 / 72%);
+.acts .btn {
+  padding: 0 12px;
   pointer-events: auto;
+}
+/* The glass of the design system alone is too clear over a bright room. */
+.acts .btn:not(.main) {
+  background: var(--theater-panel);
 }
 .acts .main {
   min-height: 56px;
-  padding: 0 26px;
-  border-radius: 28px;
-  background: #f5f0e6;
-  color: #25222b;
-  font-weight: 650;
-  font-size: 1.05rem;
+  padding: 0 20px;
+  border-radius: var(--radius);
+  font-size: var(--size-read);
 }
 .acts .record {
-  background: #c62f3c;
-  color: #fff;
+  background: var(--theater-record);
+  color: var(--theater-on-record);
 }
 .acts .record::before {
   content: "";
@@ -211,12 +798,11 @@ summary {
   height: 12px;
   margin-right: 10px;
   border-radius: 50%;
-  background: #fff;
+  background: currentColor;
 }
-.acts button:disabled {
+/* It works: that is no button that cannot be used. */
+.btn[aria-busy="true"] {
   opacity: 0.85;
-}
-[aria-busy="true"] {
   cursor: progress;
 }
 [aria-busy="true"]::before {
@@ -244,14 +830,206 @@ summary {
   place-content: center;
   justify-items: center;
   padding: 0 24px;
-  font-size: 1.1rem;
+  font-size: var(--size-read);
   text-align: center;
-  text-shadow: 0 2px 12px #000;
+  text-shadow: var(--halo-text);
   pointer-events: none;
 }
 .count b {
   font-size: 7.5rem;
   line-height: 1;
+}
+
+.bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  /* The deck begins 8 px from the edge of the page. */
+  margin: 0 0 10px -8px;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: var(--tail);
+  border: 8px solid transparent;
+  border-top-color: var(--theater-panel);
+  translate: -50%;
+}
+.bubble .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+}
+/* What is on has a line around it: the one filled button is the dock's. */
+.bubble .btn:not(.btn--accent) {
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+.bubble .btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--line-strong) var(--state-engaged);
+}
+.bubble svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.bubble p {
+  padding: 0 4px 0 10px;
+  max-width: 9.5rem;
+  line-height: 1.25;
+  white-space: normal;
+}
+.pad {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  /* Room for the knob at its edge. */
+  margin: 2px 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0 3px, transparent 3.5px)
+    var(--surface-lo);
+  box-shadow: var(--carve-deep);
+  cursor: grab;
+  touch-action: none;
+}
+.pad i {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--state-engaged);
+  border-radius: 50%;
+  background: var(--paper);
+  translate: -50% -50%;
+}
+
+.sheet {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+  pointer-events: auto;
+  user-select: none;
+}
+.sheet[hidden] {
+  display: none;
+}
+/* Over the room: nothing moves under the finger when it comes. */
+.sheet > .bad {
+  position: absolute;
+  inset: auto 0 calc(100% + 8px);
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  text-align: center;
+  text-wrap: balance;
+}
+.sheet header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sheet .who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+  line-height: 1.25;
+}
+.sheet .btn {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.sheet .btn:not(.btn--accent) {
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+/* Most voices are made before anyone could read it. */
+.making {
+  color: var(--ink-dim);
+  font-size: var(--size-hint);
+  animation: come 0.2s 0.12s backwards;
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}
+/* One row that is pushed sideways. */
+.chips {
+  display: flex;
+  gap: 6px;
+  margin: 0 -8px;
+  padding: 2px 8px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.sheet .chips .btn {
+  flex: none;
+  background: var(--theater-track);
+}
+.sheet .chips .btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--line-strong) var(--state-engaged);
+}
+.lines {
+  display: grid;
+  gap: 2px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 5.3rem minmax(0, 1fr) 6.6rem;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 6px;
+}
+.row .slider {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  touch-action: none;
+}
+.row .words {
+  color: var(--ink-dim);
+}
+.sheet .last {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding-left: 6px;
+}
+.sheet .switch {
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+}
+/* A wide letter takes a second line in the button, not in the sheet. */
+.sheet .last .own {
+  min-width: 0;
+  line-height: 1.2;
+  text-wrap: balance;
+  white-space: normal;
+  background: var(--theater-track);
+  touch-action: none;
 }
 
 .strip {
@@ -261,17 +1039,15 @@ summary {
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
-  border-radius: 14px;
-  background: rgb(37 34 43 / 82%);
+  border-radius: var(--radius);
+  background: var(--theater-panel);
   pointer-events: auto;
   touch-action: none;
   user-select: none;
 }
 .strip > button {
-  height: 44px;
+  height: var(--tap);
   padding: 0;
-  border: 0;
-  background: none;
   font-size: 1.05rem;
 }
 .lanes {
@@ -289,9 +1065,7 @@ summary {
 .lane > button {
   min-width: 0;
   padding: 0;
-  border: 0;
-  background: none;
-  font-size: 0.72rem;
+  font-size: var(--size-hint);
   line-height: 1;
   text-align: left;
   opacity: 0.75;
@@ -304,35 +1078,37 @@ summary {
   position: relative;
   margin: 1.5px 0;
   border-radius: 4px;
-  background: rgb(255 255 255 / 9%);
+  background: var(--theater-track);
 }
-.block {
+.strip .block {
   position: absolute;
   inset: 0 auto 0 0;
   min-width: 3px;
   padding: 0;
-  border: 0;
   border-radius: 4px;
   background: var(--colour);
-  font-size: 0.75rem;
+  color: var(--theater-on-lane);
+  font-size: var(--size-hint);
 }
 .block.draft {
-  outline: 2px dashed #fff;
+  outline: 2px dashed var(--ink);
   outline-offset: -2px;
 }
 .block.fades {
   opacity: 0.35;
 }
 .block.picked {
-  outline: 3px solid #fff;
+  outline: 3px solid var(--ink);
 }
 /* Its files are gone. */
-.block.missing {
+.strip .block.missing {
   background: repeating-linear-gradient(
     135deg,
     var(--colour) 0 4px,
-    #25222b 4px 8px
+    var(--paper) 4px 8px
   );
+  color: var(--ink);
+  text-shadow: var(--halo-text);
 }
 .over {
   position: absolute;
@@ -345,7 +1121,7 @@ summary {
   bottom: 3px;
   width: 2px;
   margin-left: -1px;
-  background: #eeb63c;
+  background: var(--theater-head);
 }
 .head b {
   position: absolute;
@@ -353,11 +1129,11 @@ summary {
   left: 50%;
   padding: 0 4px;
   border-radius: 4px;
-  background: #eeb63c;
-  color: #25222b;
-  font:
-    700 0.68rem/13px system-ui,
-    sans-serif;
+  background: var(--theater-head);
+  color: var(--theater-on-head);
+  font-weight: 700;
+  font-size: 0.68rem;
+  line-height: 13px;
   translate: -50%;
 }
 .thin .lane button,
@@ -370,7 +1146,7 @@ summary {
   --names: 96px;
 }
 .open .lane > button {
-  font-size: 0.9rem;
+  font-size: var(--size-body);
   opacity: 1;
 }
 .open .lane > button::before {
@@ -388,7 +1164,7 @@ summary {
   height: auto;
   background: none;
   font-weight: 700;
-  color: #eeb63c;
+  color: var(--colour);
 }
 .open .track {
   margin: 4px 0;
@@ -403,6 +1179,35 @@ summary {
   inset: -4px 50%;
   min-width: 44px;
   translate: -50%;
+}
+.strip .pin {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--theater-on-dot);
+  border-radius: 50%;
+  background: var(--theater-dot);
+  color: var(--theater-on-dot);
+  font-weight: 800;
+  font-size: var(--size-hint);
+  line-height: 1;
+  opacity: 0.8;
+  translate: -50% -50%;
+}
+.strip .pin.picked {
+  opacity: 1;
+}
+.strip .pin.picked.now {
+  z-index: 1;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.pin::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
 }
 /* During a take: a few coloured lines at the very edge. */
 .line {
@@ -429,7 +1234,7 @@ summary {
   margin: 1px 0;
 }
 .lane.now .track {
-  background: rgb(255 255 255 / 20%);
+  background: var(--theater-track-now);
 }
 .line .head {
   bottom: 0;
@@ -441,8 +1246,6 @@ summary {
   z-index: 5;
   height: 38dvh;
   padding: 0 0 34px;
-  border: 0;
-  background: none;
   touch-action: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -450,7 +1253,7 @@ summary {
   align-content: end;
   justify-items: center;
   gap: 6px;
-  text-shadow: 0 1px 4px #000;
+  text-shadow: var(--halo-text);
 }
 .ring {
   display: grid;
@@ -459,17 +1262,21 @@ summary {
   height: 76px;
   border-radius: 50%;
   background: conic-gradient(
-    #fff calc(var(--held, 0) * 1turn),
-    rgb(255 255 255 / 30%) 0
+    var(--ink) calc(var(--held, 0) * 1turn),
+    var(--theater-frame) 0
   );
-  mask: radial-gradient(#000 0 17px, #0000 18px 30px, #000 31px);
+  mask: radial-gradient(
+    currentColor 0 17px,
+    transparent 18px 30px,
+    currentColor 31px
+  );
 }
 .ring::before {
   content: "";
   width: 24px;
   height: 24px;
   border-radius: 5px;
-  background: #ff5c69;
+  background: var(--theater-record);
 }
 .counting .ring {
   display: none;
@@ -479,9 +1286,9 @@ summary {
   inset: calc(12px + env(safe-area-inset-top)) auto auto 50%;
   translate: -50%;
   padding: 6px 14px;
-  border-radius: 16px;
-  background: #c62f3c;
-  color: #fff;
+  border-radius: var(--radius-pill);
+  background: var(--theater-record);
+  color: var(--theater-on-record);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -492,7 +1299,7 @@ summary {
   height: 10px;
   margin-right: 8px;
   border-radius: 50%;
-  background: #fff;
+  background: currentColor;
   animation: blink 1s steps(2, jump-none) infinite;
 }
 
@@ -505,7 +1312,7 @@ summary {
   content: "";
   position: fixed;
   inset: 0;
-  border: 4px solid #e0404e;
+  border: 4px solid var(--theater-record);
   pointer-events: none;
 }
 /* Held sideways there is little height: words beside the buttons. */
@@ -516,6 +1323,11 @@ summary {
     align-items: center;
     padding-bottom: 8px;
   }
+  /* Two lines are no higher than the button beside them. */
+  .dock p {
+    padding-block: 4px;
+    line-height: 1.3;
+  }
   .open {
     --lane: 40px;
   }
@@ -524,6 +1336,43 @@ summary {
   }
   .count b {
     font-size: 5rem;
+  }
+  /* The room is what counts now: words and buttons go to its side. */
+  [data-hand] .dock {
+    position: fixed;
+    inset: calc(10px + env(safe-area-inset-top)) 10px auto auto;
+    grid-auto-flow: row;
+    justify-items: end;
+    max-width: 13rem;
+    padding: 0;
+  }
+  [data-hand] .acts {
+    justify-content: end;
+  }
+  [data-hand] .held-back {
+    right: calc(13rem + 26px);
+  }
+  .bubble {
+    margin-bottom: 8px;
+  }
+  /* A column beside the room, and the strip under the room alone. */
+  .sheet {
+    position: fixed;
+    inset: auto 8px calc(8px + env(safe-area-inset-bottom)) auto;
+    width: 21.5rem;
+    max-height: calc(100dvh - 16px);
+    margin: 0;
+  }
+  .sheet > .bad {
+    inset: auto calc(100% + 8px) auto auto;
+    width: 15rem;
+  }
+  [data-sheet] .strip {
+    margin-right: calc(21.5rem + 8px);
+  }
+  .pad {
+    width: 92px;
+    height: 92px;
   }
 }
 

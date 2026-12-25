@@ -160,6 +160,7 @@ export default defineConfig(
       "playwright-report/**",
       "vite.config.ts",
       "vitest.config.ts",
+      "public/prototypes/*/vendor/**",
     ],
   },
 

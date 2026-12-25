@@ -5,20 +5,27 @@
  * next one at the wrong second.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { createStrip, type Strip, type StripModel } from "./timeline-strip";
+import {
+  createStrip,
+  LANE_COLOURS,
+  type Strip,
+  type StripModel,
+} from "./timeline-strip";
 
-const KING = {
+const KING: StripModel["lanes"][number] = {
   actorId: "king",
   name: "King",
-  colour: "#c8374a",
+  n: 0,
   isUsed: true,
   isNow: true,
+  tap: "play",
 };
 const TAKE = { takeId: "one", actorId: "king", startS: 5, lengthS: 6 };
 const MODEL: StripModel = {
   look: "open",
   lanes: [KING],
   blocks: [{ take: TAKE, look: "", isMissing: false }],
+  dots: [],
   live: null,
   canOpen: true,
 };
@@ -44,6 +51,7 @@ beforeEach(() => {
     pick: vi.fn(),
     toggle: vi.fn(),
     playPause: vi.fn(),
+    goTo: vi.fn(),
   };
   strip = createStrip(root, on);
 });
@@ -52,6 +60,10 @@ function draw(change: Partial<StripModel> = {}): void {
   strip.render({ ...MODEL, ...change });
   strip.frame(0, false);
 }
+const colours = () =>
+  [...root.querySelectorAll<HTMLElement>(".lane")].map((lane) =>
+    lane.style.getPropertyValue("--colour"),
+  );
 const area = () => root.querySelector<HTMLElement>(".lanes")!;
 const block = () => root.querySelector<HTMLElement>(".block")!;
 const at = (type: string, clientX: number, target = area()): void => {
@@ -142,9 +154,13 @@ describe("the strip", () => {
     expect(block().getAttribute("aria-label")).toContain("cannot be played");
   });
 
-  it("offers who can be played, and names who is new", () => {
-    draw({ lanes: [{ ...KING, isUsed: false }] });
-    named("Add the King").click();
+  it.each([
+    ["add", "Add the King"],
+    ["play", "Play the King"],
+    ["select", "Select the King"],
+  ] as const)("says that a tap on a name means: %s", (tap, label) => {
+    draw({ lanes: [{ ...KING, tap }] });
+    named(label).click();
     expect(on.pick).toHaveBeenCalledExactlyOnceWith("king");
   });
 
@@ -159,5 +175,85 @@ describe("the strip", () => {
     // A scene without a take has nothing to play.
     draw({ blocks: [] });
     expect(named("Play the scene").style.visibility).toBe("hidden");
+  });
+});
+
+describe("the pins on the strip", () => {
+  // Why these tests matter: a pin is as small as a finger is wide, and two of
+  // them may stand next to each other. The one that opens is the one that the
+  // next touch changes.
+  const dot = (n: number, sceneS: number, isPicked = false) => ({
+    ...{ actorId: "king", takeId: "one", n, sceneS, isPicked },
+  });
+  const [first, second] = [dot(1, 7.25), dot(2, 8)];
+  const pin = (n: number) => named(`Pin ${n} of the King`);
+
+  it("stand on their take with their number, once it is open", () => {
+    draw({ dots: [first, second] });
+    expect(pin(2).textContent).toBe("2");
+    expect(pin(2).style.left).toBe("40%");
+    expect(pin(1).getAttribute("aria-label")).toBe("Pin 1 of the King, 0:07");
+    draw({ look: "thin", dots: [first, second] });
+    expect(pin(1)).toBeNull();
+  });
+
+  it("are gone to with a tap, the nearest one to the finger", () => {
+    draw({ dots: [first, second] });
+    at("click", 144, pin(2));
+    at("click", 153, pin(2));
+    // The way of a keyboard, which is nowhere.
+    pin(1).click();
+    expect(on.goTo.mock.calls).toEqual([[first], [second], [first]]);
+    expect(on.seek).not.toHaveBeenCalled();
+    expect(on.select).not.toHaveBeenCalled();
+  });
+
+  it("give way to their take when one is there already", () => {
+    // Why this test matters: a pin may cover all of a short take, which could
+    // not be picked any more.
+    draw({ dots: [{ ...first, isPicked: true }] });
+    strip.frame(7.25, false);
+    expect(pin(1).className).toContain("now");
+    at("click", 145, pin(1));
+    expect(on.select).toHaveBeenCalledExactlyOnceWith("one");
+    expect(on.goTo).not.toHaveBeenCalled();
+    strip.frame(7.4, false);
+    expect(pin(1).className).not.toContain("now");
+    at("click", 145, pin(1));
+    expect(on.goTo).toHaveBeenCalledOnce();
+  });
+
+  it("hold a finger that slides past, at their exact moment", () => {
+    draw({ dots: [first] });
+    at("pointerdown", 0);
+    at("pointermove", 150);
+    expect(on.seek).toHaveBeenLastCalledWith(7.25);
+  });
+});
+
+it("says where its play head is, for what grows out of it", () => {
+  // Why this test matters: a bubble beside the play head speaks of another
+  // moment than the one that it changes.
+  expect(strip.headX()).toBe(0);
+  draw();
+  strip.frame(5, false);
+  expect(strip.headX()).toBe(100);
+});
+
+describe("the colour of a lane", () => {
+  // Why: a host may bring more characters than there are colours. A lane
+  // without one has blocks that nobody sees.
+  it("is that of its number, and begins again behind the last", () => {
+    const lanes = [0, 1, LANE_COLOURS].map((n) => ({
+      ...KING,
+      actorId: `actor ${n}`,
+      n,
+    }));
+    draw({ lanes });
+    expect(colours()).toEqual([
+      "var(--theater-lane-1)",
+      "var(--theater-lane-2)",
+      "var(--theater-lane-1)",
+    ]);
   });
 });

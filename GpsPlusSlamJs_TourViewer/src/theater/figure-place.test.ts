@@ -6,7 +6,7 @@
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Euler, Quaternion } from "three";
 import { describe, expect, it } from "vitest";
-import { placeFigure, startPoint } from "./figure-place";
+import { headingOf, placeFigure, startPoint } from "./figure-place";
 import { createHeadBodyMap } from "./head-body-map";
 
 const RAD = Math.PI / 180;
@@ -162,9 +162,11 @@ describe("a small figure", () => {
     ["down at 70 degrees, held sideways", -70, 90],
   ])("is in front of a phone that looks %s", (_name, pitch, roll) => {
     for (const yaw of [0, 60, -150]) {
-      expect(
-        startPoint(phoneAt([0, 1.2, 0], yaw, pitch, roll), squirrel.sizeM),
-      ).toEqual(near([-0.4 * Math.sin(yaw * RAD), -0.4 * Math.cos(yaw * RAD)]));
+      const phone = phoneAt([0, 1.2, 0], yaw, pitch, roll);
+      expect(startPoint(phone, squirrel.sizeM)).toEqual(
+        near([-0.4 * Math.sin(yaw * RAD), -0.4 * Math.cos(yaw * RAD)]),
+      );
+      expect(headingOf(phone)).toBeCloseTo(yaw * RAD, 9);
     }
   });
 });

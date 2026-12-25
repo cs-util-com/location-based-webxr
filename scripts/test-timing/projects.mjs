@@ -623,6 +623,7 @@ export const PROJECTS = [
         "./src/editor/asset-shelf/asset-optimizer.worker.ts",
         "./src/editor/model-convert/model-import.worker.ts",
         "./src/characters/character-cut.worker.ts",
+        "./src/theater/voice/voice.worker.ts",
         "./src/checks/feature-match/feature-match-measure.worker.ts",
         "./src/checks/feature-match/xfeat-probe.worker.ts",
       ]).map((stage) =>

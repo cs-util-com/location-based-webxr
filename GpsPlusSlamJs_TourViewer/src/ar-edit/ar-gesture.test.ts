@@ -473,6 +473,211 @@ describe("a gesture that is broken off", () => {
   });
 });
 
+describe("an item that hangs in the air", () => {
+  // Why: it has to follow the finger where it is drawn, and not where the
+  // ground below it is.
+  it("moves on its own height", () => {
+    const p = play();
+    p.groundY = 0.7;
+    const start = drawn(p.shown(), 0.7);
+    p.down(1, 60, 600);
+    p.move([1, 60, 620]);
+    p.move([1, 90, 640]);
+    expect(drawn(p.shown(), 0.7).x).toBeCloseTo(start.x + 30, 6);
+    expect(drawn(p.shown(), 0.7).y).toBeCloseTo(start.y + 20, 6);
+  });
+
+  // Why: what counts as the ground may be a sofa, and then all that stands
+  // beside it is lower.
+  it.each([
+    ["two fingers", {}],
+    ["two fingers on one that is not seen", { z: 2 }],
+  ])("goes below where it was as far as it may: %s", (_, at) => {
+    const p = play({ minLiftM: -0.6 }, { ...POSE, ...at });
+    p.more = { pushesUnseen: true };
+    p.down(1, 100, 300);
+    p.down(2, 300, 300, EMPTY, 50);
+    p.move([1, 100, 330], [2, 300, 330]);
+    p.move([1, 100, 360], [2, 300, 360]);
+    expect(p.shown().liftM).toBeLessThan(-0.05);
+    expect(p.shown().liftM).toBeGreaterThan(-0.6);
+    p.move([1, 100, 900], [2, 300, 900]);
+    p.up(1);
+    expect(p.pose.liftM).toBe(-0.6);
+  });
+});
+
+describe("a finger that points nowhere", () => {
+  it("says when the finger is where the item cannot go", () => {
+    const p = play();
+    p.down(1, 206, 600);
+    p.move([1, 206, 580]);
+    p.move([1, 206, 560]);
+    expect(p.last.isOut).toBe(false);
+    p.move([1, 206, 40]);
+    expect(p.last.isOut).toBe(true);
+    p.up(1);
+    expect(p.last.isOut).toBe(true);
+    expect(p.edits).toHaveLength(1);
+  });
+});
+
+describe("an item that is seen along its own plane", () => {
+  // Why: a figure on a shelf is as high as the phone. There a finger's breadth
+  // on the glass is the way across the room, and out of the house.
+  it.each([
+    ["a little below the eye", 0.2],
+    ["as high as the eye", 0],
+  ])("goes as far as one before a wall would: %s", (_, belowM) => {
+    const p = play();
+    p.groundY = VIEW.eye.y - belowM;
+    p.more = { pushesUnseen: true };
+    p.down(1, 200, 500);
+    p.move([1, 200, 480]);
+    let before = p.shown();
+    for (let y = 470; y >= 380; y -= 10) {
+      p.move([1, 200, y]);
+      const now = p.shown();
+      expect(before.z - now.z).toBeGreaterThan(0.01);
+      expect(before.z - now.z).toBeLessThan(0.12);
+      before = now;
+    }
+    p.move([1, 250, 380]);
+    expect(p.shown().x).toBeGreaterThan(0.1);
+    expect(p.shown().x).toBeLessThan(0.6);
+    expect(p.last.isOut).toBe(false);
+  });
+
+  // Why: on a high shelf what is nearer is drawn higher. A figure that sinks
+  // while the finger goes up cannot be steered.
+  it.each([
+    ["a little above the eye", 0.3],
+    ["well above it", 1.2],
+  ])("is drawn higher as the finger goes up: %s", (_, aboveM) => {
+    const p = play();
+    p.groundY = VIEW.eye.y + aboveM;
+    p.more = { pushesUnseen: true };
+    p.down(1, 200, 500);
+    p.move([1, 200, 480]);
+    let before = p.shown();
+    // Down again too, over where it begins to be seen flat.
+    let y = 480;
+    for (const by of [-10, -10, -10, 10, 10, 10, 10, 10, 10, 10, 10]) {
+      y += by;
+      p.move([1, 200, y]);
+      const now = p.shown();
+      const rise = drawn(before, p.groundY).y - drawn(now, p.groundY).y;
+      expect(Math.sign(rise)).toBe(-Math.sign(by));
+      expect(Math.abs(rise)).toBeLessThan(10 + 1e-6);
+      before = now;
+    }
+  });
+
+  // Why: seen well enough it stays under the finger, as everywhere else.
+  it.each([
+    [0.21, 10],
+    [0.19, 3],
+  ])(
+    "follows the finger down to a fifth of its distance: %f",
+    (share, most) => {
+      const p = play();
+      p.groundY = VIEW.eye.y - share * 4;
+      p.more = { pushesUnseen: true };
+      p.down(1, 200, 500);
+      p.move([1, 200, 480]);
+      const before = drawn(p.shown(), p.groundY);
+      p.move([1, 200, 490]);
+      const went = drawn(p.shown(), p.groundY).y - before.y;
+      expect(went).toBeLessThanOrEqual(most + 1e-6);
+      expect(went).toBeGreaterThan(most === 10 ? 9.999 : 0.1);
+    },
+  );
+
+  // Why: a finger is quicker than a frame, and may skip where it gets flat.
+  it("does not fly off when the finger leaps to the horizon", () => {
+    const p = play();
+    p.more = { pushesUnseen: true };
+    p.down(1, 206, 600);
+    p.move([1, 206, 580]);
+    p.move([1, 206, 430]);
+    expect(p.shown().z).toBeGreaterThan(-7);
+    p.move([1, 206, 40]);
+    expect(p.shown().z).toBeGreaterThan(-12);
+    expect(p.last.isOut).toBe(false);
+  });
+});
+
+describe("an item that is not seen", () => {
+  // Why: a person who has just acted a figure stands in it. Its feet are
+  // behind the phone or far under the screen, and it has to come out by the
+  // same gesture as any other.
+  it.each([
+    ["behind the viewer", { z: 2 }],
+    ["right under the phone", { z: 0 }],
+    ["half a step ahead", { z: -0.3 }],
+  ])("is pushed away and aside when it is %s", (_, at) => {
+    const p = play({}, { ...POSE, ...at });
+    p.more = { pushesUnseen: true };
+    p.down(1, 200, 500);
+    p.move([1, 200, 480]);
+    expect(p.shown()).toEqual(p.pose);
+    p.move([1, 200, 380]);
+    const away = p.shown();
+    expect(away.z).toBeLessThan(at.z - 0.15);
+    expect(away.x).toBeCloseTo(0, 9);
+    p.move([1, 300, 380]);
+    expect(p.shown().x).toBeGreaterThan(0.03);
+    expect(p.shown().z).toBeCloseTo(away.z, 9);
+    p.up(1);
+    expect(p.edits).toHaveLength(1);
+    expect(p.last.isOut).toBe(false);
+  });
+
+  it("goes with the finger as soon as it is seen, without a jump", () => {
+    const p = play({}, { ...POSE, z: 0.3 });
+    p.more = { pushesUnseen: true };
+    p.down(1, 200, 700);
+    p.move([1, 200, 680]);
+    let before = p.shown();
+    for (let y = 676; y > 100; y -= 4) {
+      p.move([1, 200, y]);
+      const now = p.shown();
+      expect(now.z).toBeLessThanOrEqual(before.z);
+      expect(before.z - now.z).toBeLessThan(0.2);
+      before = now;
+    }
+    const spot = drawn(before);
+    p.move([1, 230, 104]);
+    expect(drawn(p.shown()).x).toBeCloseTo(spot.x + 30, 6);
+  });
+
+  it("is lifted, too", () => {
+    const p = play({}, { ...POSE, z: 2 });
+    p.more = { pushesUnseen: true };
+    p.down(1, 100, 500);
+    p.down(2, 300, 500, EMPTY, 50);
+    p.move([1, 100, 470], [2, 300, 470]);
+    p.move([1, 100, 370], [2, 300, 370]);
+    expect(p.shown().liftM).toBeGreaterThan(0.2);
+    p.move([1, 100, 900], [2, 300, 900]);
+    expect(p.shown().liftM).toBe(0);
+  });
+
+  it("is not pushed farther away than any other goes", () => {
+    const p = play({ maxDistanceM: 5 }, { ...POSE, z: 4 });
+    p.more = { pushesUnseen: true };
+    p.down(1, 200, 100);
+    p.move([1, 200, 120]);
+    for (let y = 124; y < 900; y += 4) p.move([1, 200, y]);
+    expect(p.shown().z).toBeLessThanOrEqual(5);
+    expect(p.shown().z).toBeGreaterThan(4.8);
+    expect(p.last.isOut).toBe(true);
+    // A finger that rests is told in every frame.
+    p.move([1, 200, 896]);
+    expect(p.last.isOut).toBe(true);
+  });
+});
+
 it("has a farthest distance the ground search keeps to", () => {
   // The one number the two files share: a change in one must reach the other.
   const p = play({ maxDistanceM: 5 });

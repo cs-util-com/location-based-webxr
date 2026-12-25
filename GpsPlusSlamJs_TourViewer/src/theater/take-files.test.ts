@@ -3,7 +3,7 @@
  * when its page is gone. How it is read decides how much of it comes back.
  */
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   bytesOf,
   sliceOf,
@@ -11,13 +11,17 @@ import {
   trackOf,
   voiceOf,
 } from "../test-support/theater-bed";
-import { encodePoseTrack } from "./pose-track";
+import { decodePoseTrack, encodePoseTrack } from "./pose-track";
 import {
   createTakeWriter,
+  cutFiles,
+  isVoiceFile,
   readTake,
   START_FILE,
   type StoredTake,
 } from "./take-files";
+
+vi.mock("./pose-track", { spy: true });
 
 type Folder = Map<string, Blob>;
 
@@ -91,6 +95,79 @@ describe("the start of a take", () => {
   });
 });
 
+const joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] } as const;
+
+describe("the start of a take that goes on from another", () => {
+  it("says so, and how the two are joined", async () => {
+    const more = { continuesId: "take-1", joint };
+    expect((await readFrom(cutOff(1, more)))?.start).toEqual({
+      ...startOf(),
+      ...more,
+    });
+  });
+
+  // Why this test matters: the recording is worth more than what ties it to
+  // another one.
+  it("may be broken in that, and is a take all the same", async () => {
+    const more = { continuesId: "../x", joint: { ...joint, shift: [1] } };
+    expect((await readFrom(cutOff(1, more)))?.start).toEqual(startOf());
+  });
+});
+
+describe("the files of a take that is cut", () => {
+  const end = { version: 1, lengthS: 4.8, voiceChunks: 5, poseChunks: 5 };
+  const files = [...cutOff(5).set("take.json", json(end))].map(
+    ([name, data]) => ({ name, data }),
+  );
+  const cutTo = async (lengthS: number, of = files) =>
+    new Map((await cutFiles(of, lengthS)).map((f) => [f.name, f.data]));
+
+  // Why this test matters: a person who cut words off does not expect to hand
+  // them on. What is left has to be a whole take for whoever gets it.
+  it("hold no slice of voice behind the cut, and are a whole take", async () => {
+    for (const [lengthS, slices] of [
+      [0.3, 1],
+      [2, 2],
+      [2.1, 3],
+      [4, 4],
+    ] as const) {
+      const folder = await cutTo(lengthS);
+      const names = [...folder.keys()].filter((name) => isVoiceFile(name));
+      expect(names).toEqual(
+        Array.from({ length: slices }, (_, n) => `voice-${n}.webm`),
+      );
+      const take = await readFrom(folder);
+      expect(take).toMatchObject({ isWhole: true, lengthS });
+      expect(await bytesOf(take!.voice)).toEqual(voiceOf(slices));
+      // Where it goes over into the next take it is seen a little longer.
+      expect(take!.track).toEqual(trackOf(5));
+    }
+  });
+
+  it("are the same files when no slice is behind it", async () => {
+    expect(await cutFiles(files, 4.8)).toEqual(files);
+    expect(await cutFiles(files, 4.1)).toEqual(files);
+  });
+
+  // Why this test matters: without its start nobody knows how long a slice
+  // is. The file is what is left of the take, so nothing is taken from it.
+  it("are the same files when the start cannot be read", async () => {
+    const torn = files.map((file) =>
+      file.name === START_FILE ? { ...file, data: new Blob(["{"]) } : file,
+    );
+    expect(await cutFiles(torn, 1)).toEqual(torn);
+  });
+
+  it("count slices as long as they were asked to be", async () => {
+    const start = json({ version: 1, ...startOf(), sliceS: 2 });
+    const longer = files.map((file) =>
+      file.name === START_FILE ? { ...file, data: start } : file,
+    );
+    const names = [...(await cutTo(3, longer)).keys()];
+    expect(names.filter(isVoiceFile)).toEqual(["voice-0.webm", "voice-1.webm"]);
+  });
+});
+
 describe("a take without an end", () => {
   // Why this test matters: the figure walks as long as the voice speaks. The
   // slices of a recorder are not as long as they were asked to be; the
@@ -143,6 +220,17 @@ describe("a take without an end", () => {
         },
       ),
     );
+  });
+
+  // Why this test matters: a file from elsewhere may hold thousands of parts.
+  // Read anew for each part that is given up, one broken part in their middle
+  // makes the page stand still, and nobody can call it off.
+  it("is found in a few looks, however many parts there are", async () => {
+    const folder = cutOff(120);
+    folder.set("pose-60.f32", new Blob(["torn"]));
+    vi.mocked(decodePoseTrack).mockClear();
+    expect((await readFrom(folder))?.poseChunks).toBe(60);
+    expect(vi.mocked(decodePoseTrack).mock.calls.length).toBeLessThan(12);
   });
 });
 

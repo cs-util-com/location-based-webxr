@@ -4,73 +4,202 @@
  * not saved, not heard or not decided before it is lost.
  */
 import { describe, expect, it } from "vitest";
-import { NEW_SCENE, type NewTake } from "../theater-document";
-import { withTake } from "../test-support/theater-bed";
-import { pageActions, pageReducer, type PageRootState } from "./page-slice";
 import {
-  dockView,
-  playedTakes,
-  startView,
-  stripModel,
-  takingView,
-} from "./page-view";
+  CHOSEN,
+  IN_AR,
+  pageOf,
+  PIN,
+  RECORDED,
+  takeOf,
+} from "../test-support/page-state";
+import { withTake } from "../test-support/theater-bed";
+import {
+  pageActions,
+  type pageReducer,
+  type PageRootState,
+} from "./page-slice";
+import { dockView, playedTakes, stripModel, takingView } from "./page-view";
+import { bubbleView, refusalOf, selectedOf, waitWords } from "./pin-view";
 import {
   purgeBegun,
-  theaterReducer,
   theaterStepped,
   type FlowEvent,
 } from "./theater-session-slice";
-import { theaterDocumentActions } from "../theater-document";
+import { theaterDocumentActions, type NewTake } from "../theater-document";
 
-const takeOf = (takeId: string, over: Partial<NewTake> = {}): NewTake => ({
-  takeId,
-  actorId: "king",
-  startS: 0,
-  lengthS: 12,
-  againId: null,
-  ...over,
-});
 type PageAction = Parameters<typeof pageReducer>[1];
 
-/** The page after `steps`, its scene open with `kept` in it. */
-function pageOf(
-  steps: readonly (FlowEvent | PageAction)[],
-  kept: readonly NewTake[] = [],
-): PageRootState {
-  const scene = kept.reduce((s, take) => withTake(s, take), NEW_SCENE);
-  let theater = theaterReducer(
-    undefined,
-    theaterDocumentActions.sceneOpened(scene),
-  );
-  let page = pageReducer(
-    undefined,
-    pageActions.sceneChanged({ scene: { is: "open" } }),
-  );
-  page = pageReducer(page, pageActions.arProbed(true));
-  for (const step of steps) {
-    if (step.type.includes("/")) {
-      page = pageReducer(page, step);
-      theater = theaterReducer(theater, step);
-    } else {
-      theater = theaterReducer(theater, theaterStepped(step as FlowEvent));
-    }
-  }
-  return { theater, page };
-}
-const IN_AR: FlowEvent[] = [{ type: "enter ar" }, { type: "place" }];
-const CHOSEN: FlowEvent[] = [
-  ...IN_AR,
-  { type: "choose", actorId: "king", headS: 0 },
-];
-const RECORDED: FlowEvent[] = [
-  ...CHOSEN,
-  { type: "mic opened" },
-  { type: "record", headS: 0 },
-  { type: "countdown end", takeId: "new" },
-  { type: "stop", lengthS: 12.4 },
-];
 const labels = (s: PageRootState): string[] =>
   dockView(s, 0).acts.map((act) => act.label);
+
+describe("a take that goes on from another", () => {
+  const old = [
+    takeOf("a", { lengthS: 10 }),
+    takeOf("b", { startS: 20, lengthS: 5 }),
+    takeOf("j", { actorId: "jester" }),
+  ];
+  const FROM_4: FlowEvent[] = [
+    ...IN_AR,
+    { type: "select", takeId: "a" },
+    { type: "continue", headS: 4 },
+  ];
+  const TAKING_ON: FlowEvent[] = [
+    ...FROM_4,
+    { type: "mic opened" },
+    { type: "record", headS: 4 },
+    { type: "countdown end", takeId: "new" },
+  ];
+  const WAITS: FlowEvent[] = [...TAKING_ON, { type: "stop", lengthS: 3 }];
+
+  it("plays with the scene it would be kept in", () => {
+    // Why this test matters: the person decides by what they see. The old rest
+    // would speak at the same time as the new take.
+    const lengths = (s: PageRootState) =>
+      playedTakes(s).map(({ takeId, lengthS }) => [takeId, lengthS]);
+    expect(lengths(pageOf(WAITS, old))).toEqual([
+      ["a", 4],
+      ["j", 12],
+      ["new", 3],
+    ]);
+    expect(lengths(pageOf(TAKING_ON, old))).toEqual([["j", 12]]);
+    // Before that nothing is changed.
+    expect(lengths(pageOf(FROM_4, old))).toEqual([
+      ["a", 10],
+      ["b", 5],
+      ["j", 12],
+    ]);
+  });
+
+  it("is offered while the play head is in the picked take or at its end", () => {
+    // Why this test matters: it is the way to do only the end again. Where it
+    // would begin is said before the tap; the buttons stay where they are, or
+    // one would be made anew under a finger that moves the line.
+    const s = pageOf([...IN_AR, { type: "select", takeId: "a" }], old);
+    const [go, ...others] = dockView(s, 4).acts;
+    expect(go).toMatchObject({ label: "Continue here", look: "main" });
+    expect(others.map(({ label, look }) => [label, look])).toEqual([
+      ["Retake", ""],
+      ["Delete", ""],
+    ]);
+    expect(dockView(s, 4).text).toContain("goes on from 0:04");
+    expect(dockView(s, 10).acts).toEqual(dockView(s, 4).acts);
+    for (const headS of [0, 10.2, 21]) {
+      const { text, acts } = dockView(s, headS);
+      expect(acts.map(({ label }) => label)).toEqual([
+        ...["Continue here", "Retake", "Delete"],
+      ]);
+      expect(acts[0]).toMatchObject({ isDisabled: true, look: "" });
+      expect(acts[1]).toMatchObject({ isDisabled: false, look: "main" });
+      expect(text).toContain("Move the line into it to go on from there.");
+    }
+  });
+
+  it("says that nothing is cut yet, and is an ordinary take elsewhere", () => {
+    const s = pageOf(FROM_4, old);
+    expect(dockView(s, 4)).toMatchObject({
+      text: "The King goes on from 0:04, while the Jester plays. The old take stays as it is until you keep the new one. Tap a figure to move it.",
+      acts: [{ label: "Record the King", look: "main record" }],
+    });
+    expect(dockView(s, 15).text).toBe("From 0:15. Tap a figure to move it.");
+    const again: FlowEvent[] = [...WAITS, { type: "retake" }];
+    expect(dockView(pageOf(again, old), 4).text).toContain("goes on from 0:04");
+  });
+
+  it("says where the figure stands while it is counted down", () => {
+    // Why this test matters: it goes on from its own place, not from the
+    // person's, who would otherwise walk over to it or wonder why it jumps.
+    const { count } = takingView(pageOf(TAKING_ON.slice(0, -1), old), 2, 0);
+    expect(count?.words).toBe(
+      "You are the King. The King goes on from where it stands.",
+    );
+  });
+
+  it.each<[string, FlowEvent[], NewTake[], string]>([
+    [
+      "the rest and all later takes",
+      WAITS,
+      [...old, takeOf("c", { startS: 30, lengthS: 5 })],
+      "It goes on from 0:04 and replaces the rest of the take before it and 2 later takes.",
+    ],
+    [
+      "nothing, at the end of a take",
+      WAITS,
+      [takeOf("a", { lengthS: 4 })],
+      "It goes on from 0:04.",
+    ],
+  ])("says before it is kept that it replaces %s", (_, steps, kept, words) => {
+    // Why this test matters: Keep changes takes that nobody looks at just now.
+    const { text } = dockView(pageOf(steps, kept), 4);
+    expect(text).toContain(`Not kept yet. ${words} Step back`);
+  });
+
+  it("says that another try replaces the one before, and nothing later", () => {
+    const kept: PageAction = theaterStepped({ type: "done", takeId: "new" });
+    const steps = [
+      ...[...WAITS, { type: "keep" } as const, kept],
+      { type: "open" } as const,
+      { type: "select", takeId: "new" } as const,
+      { type: "retake" } as const,
+      { type: "record", headS: 4 } as const,
+      { type: "countdown end", takeId: "newer" } as const,
+      { type: "stop", lengthS: 2 } as const,
+    ];
+    expect(dockView(pageOf(steps, old), 4).text).toContain(
+      "It goes on from 0:04 and replaces the old one. Step back",
+    );
+  });
+
+  it("offers the rest of a take that was cut, and says what that replaces", () => {
+    // Why this test matters: the recording is still whole. Without this only
+    // an undo leads back to it, and that is gone with the page.
+    const read = (lengthS: number) =>
+      pageActions.takeRead({ takeId: "a", status: "ready", lengthS });
+    const picked = [...IN_AR, { type: "select", takeId: "a" } as const];
+    const cut = [
+      takeOf("a", { lengthS: 4 }),
+      takeOf("n", { startS: 4, lengthS: 3 }),
+    ];
+    const s = pageOf([...picked, read(10)], cut);
+    expect(labels(s)).toEqual([
+      ...["Continue here", "Retake", "Delete", "Bring back the rest"],
+    ]);
+    expect(dockView(s, 0).text).toContain(
+      "It was recorded up to 0:10. Its rest would replace 1 other take.",
+    );
+    const alone = pageOf([...picked, read(10)], cut.slice(0, 1));
+    expect(dockView(alone, 0).text).toContain("recorded up to 0:10.");
+    expect(dockView(alone, 0).text).not.toContain("would replace");
+    // Not for a rounding, and not while the recording was not read.
+    for (const steps of [picked, [...picked, read(4.04)]]) {
+      expect(labels(pageOf(steps, cut))).not.toContain("Bring back the rest");
+    }
+  });
+
+  it("knows nothing of a take by a word that every object has", () => {
+    // Why this test matters: the id of a take can come from anybody's file.
+    // This one would be "recorded up to NaN:NaN".
+    const takeId = "constructor";
+    const picked = [...IN_AR, { type: "select", takeId } as const];
+    const s = pageOf(picked, [takeOf(takeId)]);
+    expect(dockView(s, 0).text).not.toContain("recorded up to");
+  });
+
+  it("shows on the strip what it would leave", () => {
+    const blocks = (steps: FlowEvent[]) =>
+      stripModel(pageOf(steps, old)).blocks.map(({ take, look }) => [
+        take.takeId,
+        take.lengthS,
+        look,
+      ]);
+    const others = [
+      ["a", 4, ""],
+      ["b", 5, "fades"],
+      ["j", 12, ""],
+    ];
+    expect(blocks(TAKING_ON)).toEqual(others);
+    expect(blocks(WAITS)).toEqual([...others, ["new", 3, "draft"]]);
+  });
+});
 
 describe("the dock", () => {
   it("offers one main thing in every state that asks for something", () => {
@@ -238,12 +367,14 @@ describe("the dock", () => {
     const s = pageOf(CHOSEN, others);
     const textAt = (headS: number) => dockView(s, headS).text;
     expect(textAt(0)).toBe(
-      "From 0:00, while the Jester and the Squirrel play.",
+      "From 0:00, while the Jester and the Squirrel play. Tap a figure to move it.",
     );
-    expect(textAt(5)).toBe("From 0:05, while the Squirrel plays.");
+    expect(textAt(5)).toBe(
+      "From 0:05, while the Squirrel plays. Tap a figure to move it.",
+    );
     // His own take is replaced, not heard.
     expect(textAt(31)).toBe(
-      "From 0:31. The old take stays until you keep the new one.",
+      "From 0:31. The old take stays until you keep the new one. Tap a figure to move it.",
     );
   });
 
@@ -262,7 +393,7 @@ describe("the dock", () => {
         takeOf("q", { actorId: "squirrel" }),
       ],
     );
-    expect(dockView(s, 0).text).toBe(words);
+    expect(dockView(s, 0).text).toBe(`${words} Tap a figure to move it.`);
   });
 
   it("warns of what a take replaces before it is kept", () => {
@@ -343,6 +474,7 @@ describe("the dock", () => {
     expect(labels(reloaded([old]))).toEqual(["Move the stage", BIN]);
     const select = { type: "select", takeId: "now" } as const;
     expect(labels(reloaded([old], [now], select))).toEqual([
+      "Continue here",
       "Retake",
       "Delete",
     ]);
@@ -430,6 +562,120 @@ describe("the dock", () => {
   });
 });
 
+describe("a figure at hand", () => {
+  // Why these tests matter: the words are all that explains what a finger
+  // does in the room, and a menu that stays for another moment changes
+  // another pin than the one it was opened at.
+  const KING = takeOf("old", { startS: 2, pins: [PIN] });
+  const JESTER = takeOf("jest", { actorId: "jester", startS: 2 });
+  const { figureSelected, pinAsked, noted } = pageActions;
+  const pick = figureSelected("king");
+  const handled = (...more: PageAction[]) =>
+    pageOf([...IN_AR, pick, ...more], [KING, JESTER]);
+  const words = (s: PageRootState, headS: number, isPlaying = false) =>
+    dockView(s, headS, isPlaying).text;
+
+  it("has one way out, and says what a finger does at each moment", () => {
+    expect(labels(handled())).toEqual(["Done", "Voice"]);
+    // One question at a time.
+    expect(labels(handled(pinAsked("tilt")))).toEqual([]);
+    expect(words(handled(), 1)).toBe("The King is not on yet at 0:01.");
+    expect(words(handled(), 5)).toBe(
+      "Drag anywhere to put the King where it belongs at 0:05.",
+    );
+    expect(words(handled(), 3)).toMatch(/^Drag anywhere to move this pin\./);
+    expect(words(handled(), 3, true)).toBe("");
+    expect(words(handled(noted("Moved it.")), 3)).toBe("Moved it.");
+    const fresh = pageOf([...IN_AR, pick], [takeOf("old")]);
+    expect(words(fresh, 0)).toMatch(/^Drag anywhere to move the King\./);
+  });
+
+  it("is offered what is possible there, and nothing while it plays", () => {
+    const at = (s: PageRootState, headS: number) => bubbleView(s, headS, false);
+    expect(at(handled(), 1)).toBe(null);
+    expect(at(handled(), 5)).toEqual({ is: "free" });
+    const pin = { is: "pin", looksAt: null, canLook: true, isTilted: false };
+    expect(at(handled(), 3)).toEqual(pin);
+    expect(bubbleView(handled(), 3, true)).toBe(null);
+    expect(at(handled(pinAsked("tilt")), 3)).toEqual({ is: "tilt" });
+    expect(at(handled(pinAsked("look")), 3)).toEqual({
+      ...{ is: "look", name: "King" },
+      others: [{ actorId: "jester", name: "Jester" }],
+    });
+    // Nobody is there to be looked at.
+    const alone = pageOf([...IN_AR, pick], [KING]);
+    expect(at(alone, 3)).toEqual({ ...pin, canLook: false });
+  });
+
+  it("is nobody in any state in which a take is made or decided about", () => {
+    const steps = [...RECORDED, pick];
+    for (let n = CHOSEN.length; n <= RECORDED.length; n++) {
+      const s = pageOf([...steps.slice(0, n), pick], [JESTER, KING]);
+      expect(selectedOf(s)).toBe(null);
+    }
+    expect(selectedOf(handled())).toBe("king");
+    expect(selectedOf(handled(pageActions.begun("zip")))).toBe(null);
+    expect(selectedOf(handled(purgeBegun()))).toBe(null);
+    // Whoever has no take has no figure either.
+    expect(selectedOf(handled(figureSelected("squirrel")))).toBe(null);
+  });
+
+  // Why this test matters: a touch that does nothing, and a page that does not
+  // say why, look like a page that is broken.
+  it.each<[string, (FlowEvent | PageAction)[], string | null, string | null]>([
+    [
+      "a take waits",
+      RECORDED,
+      "reviewing",
+      "Keep the take first, then you can move the King.",
+    ],
+    [
+      "that take cannot be kept",
+      [
+        ...RECORDED,
+        pageActions.takeRead({ takeId: "new", status: "voiceless" }),
+      ],
+      "reviewing",
+      "Tap Retake first, then you can move the King.",
+    ],
+    ["one is counted down", RECORDED.slice(0, -2), "countdown", null],
+    ["one is made", RECORDED.slice(0, -1), "recording", null],
+    ["a file is made", [...IN_AR, pageActions.begun("zip")], "zip", null],
+    ["nothing is in the way", IN_AR, null, null],
+  ])("is refused with a reason while %s", (_, steps, reason, said) => {
+    const s = pageOf(steps, [KING]);
+    expect(refusalOf(s)).toBe(reason);
+    expect(waitWords(s, "king")).toBe(said);
+  });
+
+  it("can be moved, and the words say so before anybody is at hand", () => {
+    const says = (...more: FlowEvent[]) =>
+      words(pageOf([...IN_AR, ...more], [KING]), 3);
+    expect(says({ type: "open" })).toMatch(/^Tap a figure or its name to move/);
+    expect(says({ type: "open" }, { type: "select", takeId: "old" })).toContain(
+      "Tap the King to move it.",
+    );
+    expect(says(...CHOSEN.slice(2))).toContain("Tap a figure to move it.");
+    // Nobody is there yet.
+    expect(words(pageOf(CHOSEN), 0)).not.toContain("move");
+  });
+
+  it("has its pins on the strip, numbered as the scene plays them", () => {
+    const { dots } = stripModel(handled());
+    const dot = { actorId: "king", takeId: "old", n: 1, sceneS: 3 };
+    expect(dots).toEqual([{ ...dot, isPicked: true }]);
+    // Its lane is the bright one, whoever was played last.
+    const { theater, page } = handled();
+    const session = { ...theater.session, actorId: "jester" };
+    const { lanes } = stripModel({ theater: { ...theater, session }, page });
+    const now = lanes.filter((lane) => lane.isNow);
+    expect(now.map((lane) => lane.actorId)).toEqual(["king"]);
+    expect(stripModel(handled(figureSelected(null))).dots).toEqual([
+      { ...dot, isPicked: false },
+    ]);
+  });
+});
+
 describe("the strip", () => {
   it("offers the figures this page can draw where one is chosen", () => {
     const names = (s: PageRootState) => stripModel(s).lanes.map((l) => l.name);
@@ -476,6 +722,8 @@ describe("the strip", () => {
       ["King", true, false],
       ["Squirrel", false, true],
     ]);
+    // Who is not shown leaves a gap: nobody changes colour.
+    expect(lanes.map(({ n }) => n)).toEqual([0, 2]);
   });
 
   it("lets the others play while a take is made, and nobody meet themselves", () => {
@@ -558,184 +806,6 @@ describe("the strip", () => {
   });
 });
 
-describe("the page before AR", () => {
-  it("counts what is there, what waits and what cannot be read", () => {
-    const s = pageOf(
-      [
-        pageActions.sceneChanged({
-          scene: { is: "open" },
-          waiting: [takeOf("a"), takeOf("b")],
-          unusable: ["lost"],
-        }),
-      ],
-      [takeOf("kept")],
-    );
-    expect(startView(s).text).toBe(
-      "The scene has 1 take. 2 takes wait for your decision. 1 recording cannot be read here. The saved file holds what is there.",
-    );
-    expect(startView(s).zipNote).toBe(
-      "It holds 1 take of the scene, 2 takes you have not decided about, and 1 recording that cannot be read here, with voice and movement. Takes you dropped or replaced are not in it.",
-    );
-  });
-
-  /** A scene with a kept take and two in the bin, one take that waits, and
-   *  two folders that cannot be read. */
-  const FULL = [
-    pageActions.sceneChanged({
-      scene: { is: "open" },
-      waiting: [takeOf("waits")],
-      unusable: ["lost-1", "lost-2"],
-    }),
-  ];
-  const fullOf = (...more: Parameters<typeof pageOf>[0]) => {
-    const s = pageOf(
-      [...FULL, ...more],
-      [takeOf("a"), takeOf("b"), takeOf("c")],
-    );
-    const { document } = s.theater;
-    const takes = document.scene.takes.map((take, i) =>
-      i === 0 ? take : { ...take, status: "deleted" as const },
-    );
-    const scene = { ...document.scene, takes };
-    return {
-      ...s,
-      theater: { ...s.theater, document: { ...document, scene } },
-    };
-  };
-
-  it("offers to delete only what there is", () => {
-    // Why this test matters: a button that has nothing to delete makes a
-    // person wonder what they are about to lose.
-    const labels = (s: PageRootState) =>
-      startView(s).deletes.map(({ asks }) => asks);
-    expect(labels(pageOf([]))).toEqual([]);
-    expect(labels(pageOf([], [takeOf("a")]))).toEqual(["scene"]);
-    expect(labels(fullOf())).toEqual(["bin", "lost", "scene"]);
-    const closed = pageActions.sceneChanged({ scene: { is: "busy" } });
-    expect(labels(pageOf([closed], [takeOf("a")]))).toEqual([]);
-  });
-
-  it.each([
-    [
-      "bin",
-      "This deletes 2 takes that you dropped, replaced or deleted, with voice and movement. The file you can save here does not hold them. This cannot be undone.",
-      false,
-    ],
-    [
-      "lost",
-      "This deletes 2 recordings that cannot be read here, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read them then. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
-      true,
-    ],
-    [
-      "scene",
-      "This deletes the whole scene: 1 take of the scene, 1 take you have not decided about, 2 takes that you dropped, replaced or deleted, and 2 recordings that cannot be read here, with voice and movement. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
-      true,
-    ],
-  ] as const)(
-    "says what goes before it empties the %s, and offers the file first",
-    (asks, words, hasZip) => {
-      // Why this test matters: nothing brings a voice back. A person has to
-      // know what it is about, and to be able to take it along.
-      const view = startView(fullOf(pageActions.asked(asks)));
-      expect(view.question?.text).toBe(words);
-      expect(view.question?.yes).toMatchObject({
-        label: "Delete for good",
-        isDisabled: false,
-      });
-      const zip = view.question?.zip ?? null;
-      expect(zip?.label ?? null).toBe(hasZip ? "Save the recordings" : null);
-      // One thing at a time.
-      expect(view.deletes).toEqual([]);
-    },
-  );
-
-  it("speaks of the bin in a question only when something is in it", () => {
-    // Why this test matters: a sentence about takes that nobody dropped makes
-    // a person look for them.
-    const textOf = (s: PageRootState) => startView(s).question?.text;
-    const scene = pageOf([pageActions.asked("scene")], [takeOf("a")]);
-    expect(textOf(scene)).toBe(
-      "This deletes the whole scene: 1 take of the scene, with voice and movement. This cannot be undone.",
-    );
-    const lost = pageActions.sceneChanged({
-      scene: { is: "open" },
-      unusable: ["lost-1"],
-    });
-    expect(textOf(pageOf([lost, pageActions.asked("lost")]))).toBe(
-      "This deletes 1 recording that cannot be read here, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read it then. This cannot be undone.",
-    );
-  });
-
-  it("keeps the question while the file is written and while it deletes", () => {
-    // Why this test matters: the file is the last chance. A question that went
-    // away with it would have to be looked for again.
-    const { asked, begun, ended } = pageActions;
-    const saved = fullOf(asked("scene"), begun("zip"), ended({ said: "Ok" }));
-    expect(startView(saved).question?.yes.isDisabled).toBe(false);
-    const saving = startView(fullOf(asked("scene"), begun("zip")));
-    expect(saving.question?.zip).toMatchObject({ isBusy: true });
-    expect(saving.question?.yes).toMatchObject({ isDisabled: true });
-    const deleting = startView(fullOf(asked("scene"), begun("scene")));
-    expect(deleting.question).toMatchObject({
-      yes: { label: "Deleting", isBusy: true, isDisabled: true },
-      no: { label: "Keep it", isDisabled: true },
-    });
-  });
-
-  it("starts AR only with an open scene and a phone that has it", () => {
-    expect(startView(pageOf([])).start.isDisabled).toBe(false);
-    const without = startView(pageOf([pageActions.arProbed(false)]));
-    expect(without.start.isDisabled).toBe(true);
-    expect(without.text).toContain("no AR here");
-    const opening = pageOf([
-      pageActions.sceneChanged({ scene: { is: "opening" } }),
-    ]);
-    expect(startView(opening).start.isDisabled).toBe(true);
-  });
-
-  it.each([
-    ["busy", { is: "busy" }, "another tab"],
-    ["failed", { is: "failed", why: "No storage here." }, "No storage here."],
-  ] as const)("offers another try when the scene is %s", (_, scene, words) => {
-    const view = startView(pageOf([pageActions.sceneChanged({ scene })]));
-    expect(view).toMatchObject({ does: "retry", isBad: true });
-    expect(view.start).toMatchObject({ label: "Try again", isDisabled: false });
-    expect(view.text).toContain(words);
-    // The log is part of the scene.
-    expect(view.zip.isDisabled).toBe(true);
-  });
-
-  it("does one thing at a time and says which", () => {
-    const view = startView(pageOf([pageActions.begun("log")]));
-    expect(view.log).toMatchObject({ label: "Writing the log", isBusy: true });
-    expect(view.start).toMatchObject({ isBusy: false, isDisabled: true });
-    expect(view.zip.isDisabled).toBe(true);
-  });
-
-  it("has nothing to save in a new scene", () => {
-    expect(startView(pageOf([]))).toMatchObject({
-      zip: { isDisabled: true },
-      zipNote: "",
-    });
-    expect(startView(pageOf([], [takeOf("a")]))).toMatchObject({
-      zip: { isDisabled: false },
-      zipNote:
-        "It holds 1 take of the scene, with voice and movement. Takes you dropped or replaced are not in it.",
-    });
-  });
-
-  it("offers no file when every take was dropped", () => {
-    // Why this test matters: a file without a recording in it, saved as "the
-    // recordings", is found out only when the phone is empty.
-    const dropped = pageOf([...RECORDED, { type: "retake" }]);
-    expect(dropped.theater.document.scene.takes).toHaveLength(1);
-    expect(startView(dropped)).toMatchObject({
-      zip: { isDisabled: true },
-      zipNote: "",
-    });
-  });
-});
-
 describe("while a take is made", () => {
   // Why these tests matter: the person walks and acts. They see the screen
   // for a moment, from an arm's length.
@@ -805,22 +875,5 @@ describe("while a take is made", () => {
         thumb: null,
       });
     }
-  });
-});
-
-describe("what is not on the disk", () => {
-  it("is said with a way to write it, also while that runs", () => {
-    expect(startView(pageOf([])).trouble).toBe(null);
-    const full = pageActions.troubled("No room.");
-    expect(startView(pageOf([full])).trouble).toEqual({
-      text: "No room.",
-      again: { label: "Write it again", isBusy: false, isDisabled: false },
-    });
-    const writing = pageOf([full, pageActions.begun("writes")]);
-    expect(startView(writing).trouble?.again).toEqual({
-      label: "Writing",
-      isBusy: true,
-      isDisabled: true,
-    });
   });
 });

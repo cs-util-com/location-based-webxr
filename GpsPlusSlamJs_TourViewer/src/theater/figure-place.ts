@@ -9,6 +9,7 @@
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Quaternion, Vector3 } from "three";
 import type { FigureSize } from "./head-body-map";
+import { mixPoses } from "./pose-track";
 
 /** Figures below this height are carried. */
 const SMALL_BELOW_M = 1;
@@ -36,6 +37,12 @@ function facing({ rotation }: Pose): Vector3 {
   return (camera.length() < FLAT_ENOUGH ? fromEdge : camera).normalize();
 }
 
+/** Which way that is as a turn to the left of -z, radians. */
+export function headingOf(pose: Pose): number {
+  const { x, z } = facing(pose);
+  return Math.atan2(-x, -z);
+}
+
 /** The point of the ground, `[x, z]`, over which a figure of `sizeM` stands
  *  when its take begins with the phone at `first`. */
 export function startPoint(
@@ -55,11 +62,14 @@ export interface FigureStand {
   readonly startPoint: readonly [x: number, z: number];
 }
 
-interface PlacedFigure {
+export interface PlacedFigure {
   /** Where it stands. */
   readonly feet: Pose["position"];
-  /** Its head above that point, turned as the phone. */
+  /** Its head above that point, turned as the phone, for a figure of its
+   *  own size. */
   readonly head: Pose;
+  /** Times its own size, about its feet; 1 unless given. */
+  readonly size?: number;
 }
 
 /**
@@ -85,4 +95,20 @@ export function placeFigure(
       head: { position: [0, headM + (lowered ? 0 : rise), 0], rotation },
     };
   };
+}
+
+/** From `a` (0) to `b` (1): on a straight line, turning the short way. */
+export function mixPlaced(
+  a: PlacedFigure,
+  b: PlacedFigure,
+  k: number,
+): PlacedFigure {
+  const feet = a.feet.map((v, i) => v + (b.feet[i]! - v) * k);
+  const mixed = {
+    feet: feet as [number, number, number],
+    head: mixPoses(a.head, b.head, k),
+  };
+  if (a.size === undefined && b.size === undefined) return mixed;
+  const [from, to] = [Math.log(a.size ?? 1), Math.log(b.size ?? 1)];
+  return { ...mixed, size: Math.exp(from + (to - from) * k) };
 }

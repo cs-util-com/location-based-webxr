@@ -2,11 +2,12 @@
 
 ## Purpose
 
-The phone as the theater page sees it, in one object: AR, the microphone, the sound, the files, and the way out for a file. Tests put others in their place.
+The phone as the theater page sees it, in one object: AR, the microphone, the sound, the maker of changed voices, the pictures of the controls around a figure, the files, and the way out for a file. Tests put others in their place.
 
 ## Public API
 
 - `theaterDevice() -> TheaterDevice` - this phone. Its parts reject as the browser does; `files()` rejects with words to show.
+  - `pictureOf(libraryId)` - how a character looks, a data URL of 256 x 512 px, painted as for AR. It never holds up what is drawn first.
 - `outputKinds(devices)` - the kinds of what can play sound here, in words such as `bluetooth, phone`; `unknown` when the browser says nothing.
 - `storageFacts(storage)` - `null` for what the browser does not say. Never rejects.
 

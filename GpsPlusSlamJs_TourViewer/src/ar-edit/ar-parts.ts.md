@@ -15,6 +15,7 @@ Where the controls of a selected item lie in AR (the 3D editor's ring with knob 
 
 - **Ring radius: 0.625 times the size as in the editor, held between 90 and 150 px.** The editor's least radius of 1.25 m puts every dot off the screen 2.5 m away. Ten metres away a ring of 90 px is a flat ellipse of about 90 by 15 px; smaller, its dots cannot be told apart.
 - **A dot within 48 px of the knob is not shown.** The knob passes a dot at 10 px ten metres away. All dots do the same, so none is missed; at least two stay.
+- **A ring that is seen flatter than a tenth of its distance has no knob and no dots** (about 6 degrees: an item on the ground beyond 16 m, or one in the air about as high as the eye). A few pixels there would turn the item halfway round. A twist and a pinch do the same anywhere on the screen.
 - **Grip 48 px** for the knob, the dots and the handle, in place of the drawn 42 and 30 px.
 - **The handle stands above the highest place the knob can take**, whichever way the item faces, so the two never cover each other. Its height over the item's base stays the same while it is lifted, so it goes with the finger.
 - Ten metres away a knob that points at the viewer or away from them reaches over the ring's middle: a finger there turns the item. A finger anywhere else on the screen still moves it.
@@ -28,4 +29,4 @@ Where the controls of a selected item lie in AR (the 3D editor's ring with knob 
 
 ## Tests
 
-`ar-parts.test.ts`: knob, dots and handle at 2.5, 6 and 10 m for every direction the item can face; the handle against the knob over random places, sizes, heights and tilts; the side it stands on; no handle for an item off the screen; what is shown while a value changes.
+`ar-parts.test.ts`: knob, dots and handle at 2.5, 6 and 10 m for every direction the item can face; the handle against the knob over random places, sizes, heights and tilts; the side it stands on; no handle for an item off the screen; what is shown while a value changes; a ring as high as the eye.

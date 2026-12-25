@@ -4,23 +4,48 @@
  * The movement is made up: the phone slides along a line, a metre a second.
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { Group } from "three";
+import { Group, PerspectiveCamera, Texture } from "three";
+import type { ArView } from "../ar-edit/ar-view";
 import { vi, type Mock } from "vitest";
 import type { ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
 import type { TheaterDevice } from "../theater/theater-device";
 import type { TheaterFigure } from "../theater/theater-figure";
+import { FakeWorker } from "../theater/voice/test-support/fake-voice-worker";
+import { createVoiceWorkshop } from "../theater/voice/voice-workshop";
 import { FakeAudioContext } from "./theater-audio";
 import type { TheaterPage } from "./theater-bed";
 import { FakeRecorder, fakeMicStream } from "./theater-recorder";
 
 const FRAME_S = 0.1;
+/** The picture is that of a camera high over the way that the phone walks,
+ *  which begins at x 50 and goes on by a metre a second. */
+const EYE = { x: 70, y: 10, z: 5 };
+const PICTURE_PX = 2000;
+
+function viewFromAbove(): ArView {
+  const camera = new PerspectiveCamera(140, 1, 0.1, 1000);
+  camera.position.set(EYE.x, EYE.y, EYE.z);
+  camera.lookAt(EYE.x, 0, 0);
+  camera.updateMatrixWorld();
+  const { projectionMatrix, matrixWorldInverse } = camera;
+  return {
+    viewProjection: projectionMatrix
+      .clone()
+      .multiply(matrixWorldInverse)
+      .toArray(),
+    eye: EYE,
+    ...{ widthPx: PICTURE_PX, heightPx: PICTURE_PX },
+  };
+}
 
 interface PhoneFigure {
   readonly object: Group;
   readonly update: Mock<TheaterFigure["update"]>;
   readonly jump: Mock<TheaterFigure["jump"]>;
   readonly showPicture: Mock<TheaterFigure["showPicture"]>;
+  readonly takeFront: Mock<TheaterFigure["takeFront"]>;
+  readonly ghost: Mock<TheaterFigure["ghost"]>;
 }
 
 const phoneAt = (x: number): Pose => ({
@@ -35,6 +60,7 @@ export function theaterPhone(page: TheaterPage) {
   vi.spyOn(performance, "now").mockImplementation(() => nowMs);
   vi.stubGlobal("MediaRecorder", FakeRecorder);
   const context = new FakeAudioContext();
+  const voices = new FakeWorker();
   let handlers: ArStageHandlers | null = null;
 
   const figures = new Map<string, PhoneFigure>();
@@ -47,6 +73,8 @@ export function theaterPhone(page: TheaterPage) {
       update: vi.fn(),
       jump: vi.fn(),
       showPicture: vi.fn(),
+      takeFront: vi.fn(),
+      ghost: vi.fn(() => ({ object: new Group(), stand: vi.fn() })),
     };
     figures.set(libraryId, figure);
     return figure;
@@ -58,6 +86,7 @@ export function theaterPhone(page: TheaterPage) {
     surfaceBelow: vi.fn(
       (point: Pose["position"] | null): number | null => point && 0,
     ),
+    view: vi.fn((): ArView | null => viewFromAbove()),
     place: vi.fn(() => true),
     unplace: vi.fn<() => void>(),
   };
@@ -75,6 +104,8 @@ export function theaterPhone(page: TheaterPage) {
     /** The last microphone that was opened. */
     mic: fakeMicStream(),
     closeMic: vi.fn<() => void>(),
+    /** Changes voices when the test says so. */
+    voices,
     /** What the microphone says of its silences. */
     mutes: { timesMuted: 0, mutedAtEnd: false } as Pick<
       MicHealth,
@@ -86,7 +117,7 @@ export function theaterPhone(page: TheaterPage) {
     /** Lets time pass without a frame. */
     wait(seconds: number): void {
       nowMs += seconds * 1000;
-      context.currentTime += seconds;
+      if (context.state === "running") context.currentTime += seconds;
     },
     /** Frames of AR for `seconds`; the recorder gives a slice each second. */
     run(seconds: number, { lost = false } = {}): void {
@@ -137,6 +168,17 @@ export function theaterPhone(page: TheaterPage) {
       ),
       createContext: () => context as unknown as AudioContext,
       createFigure: vi.fn(figureOf),
+      pictureOf: vi.fn((libraryId: string) =>
+        Promise.resolve(`picture:${libraryId}`),
+      ),
+      controlPictures: vi.fn(() => {
+        const [dot, knob, move, bend, point, handle] = Array.from(
+          { length: 6 },
+          () => new Texture(),
+        ) as [Texture, Texture, Texture, Texture, Texture, Texture];
+        return { gizmo: { dot, knob, move, bend, point }, handle };
+      }),
+      openWorkshop: vi.fn(() => createVoiceWorkshop(() => voices)),
       handOver: vi.fn((file: { name: string; blob: Blob }) => {
         files.push(file);
         return Promise.resolve(true);

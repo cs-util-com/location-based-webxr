@@ -209,6 +209,35 @@ describe('thirdPartyLicences', () => {
     await expect(served()).rejects.toThrow(/no-terms 1\.2\.3 has no licence file/);
   }, BUILD_TIMEOUT_MS);
 
+  // Why this test matters: this library is under the MIT License, which asks
+  // for its text in every copy, and its npm package does not hold that text.
+  // The version is the installed one: an update without a new look at the
+  // terms is red here, before any app is built.
+  it('serves the text kept here for a package that ships none', async () => {
+    const versions = installedVersions('signalsmith-stretch');
+    expect(versions).not.toEqual([]);
+    for (const version of versions) {
+      putPackage('signalsmith-stretch', { licence: null, version });
+      put('main.js', 'import "signalsmith-stretch";');
+      const files = await served();
+      expect(files.get('signalsmith-stretch-LICENSE.txt')).toContain('Geraint Luff');
+      expect(files.get('signalsmith-linear-LICENSE.txt')).toContain('Signalsmith Audio');
+      expect(files.get('NOTICE.txt')).toMatch(
+        /- signalsmith-stretch [^\n]*MIT\n[^-]*signalsmith-linear/
+      );
+    }
+  }, BUILD_TIMEOUT_MS);
+
+  // Why this test matters: a later version may come under other terms, or
+  // bring its own text, and the one kept here would still be served.
+  it('fails the build when the text kept here is of another version', async () => {
+    putPackage('signalsmith-stretch', { licence: null, version: '99.0.0' });
+    put('main.js', 'import "signalsmith-stretch";');
+    await expect(served()).rejects.toThrow(
+      /signalsmith-stretch 99\.0\.0 has no licence file[^]*signalsmith-stretch-LICENSE\.txt/
+    );
+  }, BUILD_TIMEOUT_MS);
+
   // Why this test matters: a plugin may inline a library under a virtual id,
   // which belongs to no package; only a failure makes someone look.
   it('fails the build for a virtual module it does not know', async () => {

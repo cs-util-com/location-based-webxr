@@ -38,7 +38,7 @@ export class FakeAudioContext {
   outputLatency = 0;
   destination = node();
   readonly started: StartedSource[] = [];
-  readonly panners: { positionX: { value: number } }[] = [];
+  readonly panners: Record<"positionX" | "positionY", { value: number }>[] = [];
   /** What the next recording is decoded to; throws for one that is none. */
   decode: (bytes: ArrayBuffer) => { samples: Float32Array; rate: number } =
     () => ({ samples: new Float32Array(480).fill(0.5), rate: 100 });
@@ -62,6 +62,9 @@ export class FakeAudioContext {
     await Promise.resolve();
     return bufferOf(this.decode(bytes));
   }
+  createBuffer(_channels: number, length: number, rate: number): AudioBuffer {
+    return bufferOf({ samples: new Float32Array(length), rate });
+  }
   createGain = () => node({ gain: param() });
   createWaveShaper = () => node({ curve: null });
   createStereoPanner = () => node({ pan: param() });
@@ -71,7 +74,7 @@ export class FakeAudioContext {
       positionX: param(),
       positionY: param(),
       positionZ: param(),
-    }) as unknown as { positionX: { value: number } };
+    }) as unknown as FakeAudioContext["panners"][number];
     this.panners.push(panner);
     return panner;
   };
@@ -107,4 +110,5 @@ export const bufferOf = ({
     length: samples.length,
     numberOfChannels: 1,
     getChannelData: () => samples,
+    copyToChannel: (from: Float32Array) => samples.set(from),
   }) as unknown as AudioBuffer;

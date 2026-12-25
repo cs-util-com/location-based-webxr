@@ -65,6 +65,8 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
     { type: "select", takeId: taken ?? "none" },
     { type: "delete" },
     { type: "retake" },
+    { type: "continue", headS },
+    { type: "bring rest", lengthS },
     { type: "undo" },
     { type: "redo" },
     { type: "open bin" },
@@ -98,10 +100,12 @@ function pickEvent(s: TheaterState, h: Happening, id: string): FlowEvent {
 
 const WAITS: readonly FlowState[] = ["reviewing", "recovering", "saving"];
 const MAY_WAIT: readonly FlowState[] = [...WAITS, "not-in-ar", "placing"];
-const DECISIONS: readonly string[] = ["done", "delete", "undo", "redo"];
+const DECISIONS: readonly string[] = [
+  ...["done", "delete", "undo", "redo", "bring rest"],
+];
 const keptIds = (s: TheaterState): string =>
   keptTakes(s.document.scene)
-    .map((take) => take.takeId)
+    .map(({ takeId, lengthS }) => `${takeId} ${lengthS}`)
     .join();
 const idsOf = ({ document }: TheaterState): string[] =>
   [...document.scene.takes, document.draft].flatMap((take) =>
@@ -176,6 +180,9 @@ function rules({ before, after, refusal, what, purged }: Moment) {
     "the take made again is in the scene":
       now.againId === null ||
       keptTakes(after.document.scene).some((t) => t.takeId === now.againId),
+    "the take it goes on from is in the scene":
+      now.continuesId === null ||
+      keptTakes(after.document.scene).some((t) => t.takeId === now.continuesId),
     "a take is recorded only in a recording":
       (now.takeId !== null) === (now.state === "recording"),
     "a take waits where the person is asked about it":

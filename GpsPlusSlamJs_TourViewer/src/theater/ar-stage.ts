@@ -21,7 +21,9 @@ import {
   type ResetTransformData,
 } from "gps-plus-slam-app-framework/state/tracking-slice";
 import { Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
+import type { ArView } from "../ar-edit/ar-view";
 import { knownPose } from "./pose-track";
+import { roomCameraOf } from "./room-camera";
 import { createSurfaceBelow } from "./surface-below";
 
 export interface StageFrame {
@@ -55,6 +57,10 @@ export interface ArStage {
    *  the stage; `null` while none is known. Asked in every frame that may
    *  need it, for the answer comes some frames later; `null` ends that. */
   surfaceBelow(point: Pose["position"] | null): number | null;
+  /** What the phone sees, from the stage: +x to the right of the person as it
+   *  was placed, its floor at 0. `null` before a first frame and without a
+   *  stage. */
+  view(): ArView | null;
   /** Puts the stage where the ring is; `false` when that is nowhere. */
   place(): boolean;
   /** Takes it up again. */
@@ -72,6 +78,10 @@ const matrixOf = ({ position, rotation }: Pose): Matrix4 =>
     new Quaternion(...rotation),
     ONE,
   );
+
+/** How high a stage lies, in the phone's own coordinates. */
+const floorOf = (stage: Matrix4): number =>
+  new Vector3().setFromMatrixPosition(stage).y;
 
 function poseOf(matrix: Matrix4): Pose {
   const p = new Vector3();
@@ -168,10 +178,13 @@ export async function openArStage(
   world.add(content);
   const reticle = startHitTestReticle({ arWorldGroup: world });
   const below = createSurfaceBelow();
+  /** Of the last frame that had one. */
+  let camera: ReturnType<typeof roomCameraOf> = null;
   registerXrFrameUpdate((context) => {
     const { pose, dt, elapsed } = context;
     phone = knownPose(pose);
     below.frame(context);
+    camera = roomCameraOf(pose) ?? camera;
     const seen =
       phone && stage
         ? poseOf(new Matrix4().multiplyMatrices(toStage, matrixOf(phone)))
@@ -186,9 +199,17 @@ export async function openArStage(
     surfaceBelow(point) {
       if (stage === null || point === null) return below.heightAt(null);
       const y = below.heightAt(new Vector3(...point).applyMatrix4(stage));
-      return y === null
-        ? null
-        : y - new Vector3().setFromMatrixPosition(stage).y;
+      return y === null ? null : y - floorOf(stage);
+    },
+    view() {
+      if (stage === null || camera === null) return null;
+      const { x, y, z } = camera.eye.clone().applyMatrix4(toStage);
+      return {
+        viewProjection: camera.on.clone().multiply(stage).toArray(),
+        eye: { x, y, z },
+        widthPx: overlay.clientWidth,
+        heightPx: overlay.clientHeight,
+      };
     },
     place() {
       if (phone === null || !reticle.isVisible()) return false;

@@ -52,6 +52,7 @@ const ENTRIES = {
     offsetS: "number",
     outputLatencyS: "number",
   },
+  "counted again": { isLost: "flag", offsetS: "number" },
   surface: { takeId: "text", isFound: "flag" },
   "take stopped": {
     takeId: "text",
@@ -86,7 +87,28 @@ const ENTRIES = {
   "take unusable": { takeId: "text", reason: "text", detail: "text" },
   "takes purged": { asked: "number", gone: "number", failed: "number" },
   "scene deleted": { isAllGone: "flag" },
+  "room touch": {
+    state: "text",
+    is: "text",
+    met: "text",
+    others: "number",
+    part: "text",
+    refused: "text",
+  },
+  "room gesture": { actorId: "text", changes: "text", isMade: "flag" },
+  "pin changed": { words: "text", sceneS: "number" },
+  "voice changed": {
+    actorId: "text",
+    pitch: "number",
+    size: "number",
+    rough: "number",
+    tremble: "number",
+  },
+  "movement changed": { actorId: "text", upright: "flag", smooth: "number" },
+  "voice failed": { actorId: "text", name: "text", message: "text" },
+  "value left out": { where: "text" },
   "scene put aside": { file: "text", reason: "text" },
+  "file opened": { outcome: "text", skipped: "number" },
   visibility: { state: "text" },
   storage: { usedBytes: "number", quotaBytes: "number", persisted: "flag" },
   "write failed": { file: "text", name: "text", message: "text" },
@@ -107,9 +129,13 @@ type LogFields<K extends LogKind> = {
 export interface TheaterLog {
   /** Never throws. A value of the wrong type is written as `null`. */
   add<K extends LogKind>(kind: K, fields: LogFields<K>): void;
-  /** Puts the pages of an earlier log file before this one. `null`: there
-   *  is none; those taken before are dropped. */
-  continueFrom(file: string | null): void;
+  /** How many entries were added so far. */
+  count(): number;
+  /** The log is that of another scene from here on: puts the pages of its log
+   *  file before this one. `null`: there is none; those taken before are
+   *  dropped. Of the entries of the scene before it only those stay that were
+   *  added after the first `since`, and what is said of the phone. */
+  continueFrom(file: string | null, since?: number): void;
   /** The log file. */
   text(): string;
 }
@@ -119,6 +145,9 @@ const LONGEST_LIST = 20;
 /** The newest are kept: what went wrong is at the end. */
 const ENTRIES_KEPT = 2000;
 const PAGES_KEPT = 10;
+/** Said of the phone, or of the scene before: they stay when another scene is
+ *  opened. */
+const OF_THE_PHONE: readonly LogKind[] = ["page", "storage", "scene deleted"];
 
 const cut = (v: unknown, length: number): string | null =>
   typeof v === "string" ? v.slice(0, length) : null;
@@ -203,17 +232,30 @@ export function createTheaterLog(
   const beganMs = clockMs();
   const entries: Entry[] = [];
   let dropped = 0;
+  let added = 0;
+  let isOfScene = false;
   let earlier: readonly PageLog[] = [];
   return {
     add(kind, fields) {
       const at = Math.round(clockMs() - beganMs) / 1000;
       entries.push(cleanEntry(CLEAN.number(at) ?? 0, kind, fields));
+      added += 1;
       if (entries.length <= ENTRIES_KEPT) return;
       entries.shift();
       dropped += 1;
     },
-    continueFrom(file) {
+    count: () => added,
+    continueFrom(file, since = added) {
       earlier = readPages(file);
+      const first = since - (added - entries.length);
+      if (isOfScene && first > 0) {
+        const kept = entries.filter(
+          ({ kind }, i) => i >= first || OF_THE_PHONE.includes(kind),
+        );
+        entries.splice(0, entries.length, ...kept);
+        dropped = 0;
+      }
+      isOfScene = true;
     },
     text() {
       const page = { startedAt: startedAt.toISOString(), dropped, entries };

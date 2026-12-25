@@ -5,7 +5,7 @@
  * Sidecar: `timeline-strip.ts.md`.
  */
 
-import type { NewTake } from "../theater-document";
+import { SAME_MOMENT_S, type NewTake } from "../theater-document";
 import { clock, endOf, sceneLengthS, snap, stripLengthS } from "./timeline";
 
 /** A finger that moved less than this is a tap, px. */
@@ -13,13 +13,23 @@ const TAP_PX = 8;
 /** A shorter block has no room for words. */
 const WORDS_FROM_S = 3;
 
+/** So many colours for lanes has the style sheet, `--theater-lane-1` and on. */
+export const LANE_COLOURS = 6;
+
+/** The colour of the lane in this place, 0-based, as a value for CSS. */
+export const laneColour = (place: number): string =>
+  `var(--theater-lane-${(place % LANE_COLOURS) + 1})`;
+
 interface StripLane {
   readonly actorId: string;
   readonly name: string;
-  readonly colour: string;
+  /** Its place among all who are in the scene, seen or not, from 0. */
+  readonly n: number;
   /** It has a take. */
   readonly isUsed: boolean;
-  /** It is the one who is played. */
+  /** What a tap on its name does. */
+  readonly tap: "add" | "play" | "select";
+  /** It is the one who is played, or whose figure is at hand. */
   readonly isNow: boolean;
 }
 
@@ -32,11 +42,25 @@ interface StripBlock {
   readonly isMissing: boolean;
 }
 
+/** A pin on its take. */
+export interface StripDot {
+  readonly actorId: string;
+  /** The take it is seen on. */
+  readonly takeId: string;
+  /** Its number within its actor. */
+  readonly n: number;
+  readonly sceneS: number;
+  /** Its figure is the one that can be changed now. */
+  readonly isPicked: boolean;
+}
+
 export interface StripModel {
   /** `still`: thin and not to be touched. `line`: during a take. */
   readonly look: "thin" | "still" | "open" | "line";
   readonly lanes: readonly StripLane[];
   readonly blocks: readonly StripBlock[];
+  /** Seen while the takes are open. */
+  readonly dots: readonly StripDot[];
   /** The take that is recorded: it grows with the play head. */
   readonly live: { readonly actorId: string; readonly startS: number } | null;
   /** Whether a tap opens or closes the takes. */
@@ -50,18 +74,22 @@ interface StripAsks {
   readonly pick: (actorId: string) => void;
   readonly toggle: () => void;
   readonly playPause: () => void;
+  readonly goTo: (dot: StripDot) => void;
 }
 
 export interface Strip {
   render(model: StripModel): void;
   /** Every frame: puts everything where it belongs at the scene's second. */
   frame(headS: number, isPlaying: boolean): void;
+  /** Where the play head was in the last frame, px from the left edge of the
+   *  page. */
+  headX(): number;
 }
 
 function button(
   words: string,
   label: string,
-  run: () => void,
+  run: (e: MouseEvent) => void,
 ): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
@@ -94,6 +122,10 @@ interface Drawn {
     readonly block: HTMLElement;
     readonly take: StripBlock["take"] | null;
   }[];
+  readonly dots: readonly {
+    readonly dot: StripDot;
+    readonly shown: HTMLElement;
+  }[];
   readonly over: HTMLElement;
   readonly head: HTMLElement;
   readonly headText: HTMLElement;
@@ -103,6 +135,7 @@ interface Drawn {
 export function createStrip(root: HTMLElement, on: StripAsks): Strip {
   let drawn: Drawn | null = null;
   let shownS = stripLengthS(0);
+  let drawnHeadS = 0;
   let down: { readonly x: number } | null = null;
   /** The finger has moved so far that it is no tap. */
   let isDragged = false;
@@ -115,7 +148,36 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
       model.blocks.map((b) => b.take),
       part * shownS,
       (TAP_PX / width) * shownS,
+      model.dots.map((dot) => dot.sceneS),
     );
+  }
+
+  const isAt = (dot: StripDot): boolean =>
+    Math.abs(dot.sceneS - drawnHeadS) < SAME_MOMENT_S;
+
+  /** `hit` or the one of its lane that is nearer to the finger: they may
+   *  overlap. A second tap means the take below. */
+  function tapDot(hit: StripDot, e: MouseEvent): void {
+    const { dots, over } = drawn!;
+    const { left, width } = over.getBoundingClientRect();
+    const tappedS = ((e.clientX - left) / width) * shownS;
+    const farS = (dot: StripDot) => Math.abs(dot.sceneS - tappedS);
+    // A keyboard points nowhere.
+    const isPointed = e.clientX !== 0 || e.clientY !== 0;
+    const dot = dots
+      .map((one) => one.dot)
+      .filter(({ actorId }) => isPointed && actorId === hit.actorId)
+      .reduce((a, b) => (farS(b) < farS(a) ? b : a), hit);
+    if (dot.isPicked && isAt(dot)) on.select(dot.takeId);
+    else on.goTo(dot);
+  }
+
+  function dotOf(dot: StripDot, name: string): HTMLElement {
+    const { n, sceneS } = dot;
+    const label = `Pin ${n} of the ${name}, ${clock(sceneS)}`;
+    const shown = button(String(n), label, (e) => tapDot(dot, e));
+    shown.className = dot.isPicked ? "pin picked" : "pin";
+    return shown;
   }
 
   function touch(area: HTMLElement, { look, canOpen }: StripModel): void {
@@ -166,7 +228,8 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
     root.className = `strip ${model.look}`;
     const placed: { block: HTMLElement; take: StripBlock["take"] | null }[] =
       [];
-    const lanes = model.lanes.map(({ actorId, name, colour, ...lane }) => {
+    const dots: { dot: StripDot; shown: HTMLElement }[] = [];
+    const lanes = model.lanes.map(({ actorId, name, n, ...lane }) => {
       const track = div("track");
       for (const block of model.blocks) {
         if (block.take.actorId !== actorId) continue;
@@ -179,7 +242,13 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
         placed.push({ block: shown, take: null });
         track.append(shown);
       }
-      const verb = lane.isUsed ? "Play" : "Add";
+      for (const dot of isOpen ? model.dots : []) {
+        if (dot.actorId !== actorId) continue;
+        const shown = dotOf(dot, name);
+        dots.push({ dot, shown });
+        track.append(shown);
+      }
+      const verb = { add: "Add", play: "Play", select: "Select" }[lane.tap];
       const label = button(name, `${verb} the ${name}`, () => on.pick(actorId));
       if (!isOpen) label.tabIndex = -1;
       const classes = [
@@ -188,7 +257,7 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
         lane.isUsed ? "" : "unused",
       ];
       const row = div(classes.filter(Boolean).join(" "), label, track);
-      row.style.setProperty("--colour", colour);
+      row.style.setProperty("--colour", laneColour(n));
       return row;
     });
     const headText = document.createElement("b");
@@ -206,12 +275,13 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
     play.style.visibility = model.blocks.length > 0 ? "" : "hidden";
     toggle.style.visibility = model.canOpen ? "" : "hidden";
     root.replaceChildren(play, area, toggle);
-    drawn = { model, placed, over, head, headText, play };
+    drawn = { model, placed, dots, over, head, headText, play };
   }
 
   function frame(headS: number, isPlaying: boolean): void {
     if (drawn === null) return;
-    const { model, placed, head, headText, play } = drawn;
+    drawnHeadS = headS;
+    const { model, placed, dots, head, headText, play } = drawn;
     sign(play, isPlaying);
     // A strip that shrinks or grows under a dragging finger cannot be aimed.
     if (down === null || !isDragged) {
@@ -226,8 +296,17 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
       block.style.left = share(startS);
       block.style.width = share(lengthS);
     }
+    for (const { dot, shown } of dots) {
+      shown.style.left = share(dot.sceneS);
+      shown.classList.toggle("now", isAt(dot));
+    }
     head.style.left = share(headS);
     headText.textContent = clock(headS);
   }
-  return { render, frame };
+  function headX(): number {
+    if (drawn === null) return 0;
+    const { left, width } = drawn.over.getBoundingClientRect();
+    return left + (drawnHeadS / shownS) * width;
+  }
+  return { render, frame, headX };
 }

@@ -5,6 +5,7 @@ import {
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
+  SAME_MOMENT_S,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
   type TheaterDocumentState,
@@ -42,7 +43,8 @@ type Simple =
   | "undo"
   | "redo"
   | "open"
-  | "delete the scene";
+  | "delete the scene"
+  | "name it";
 type Edit =
   | {
       readonly do: "record";
@@ -51,7 +53,30 @@ type Edit =
       readonly lengthS: number;
       readonly again: number;
     }
+  | {
+      readonly do: "continue";
+      readonly pick: number;
+      readonly cutS: number;
+      readonly lengthS: number;
+      readonly isAgain: boolean;
+    }
+  | {
+      readonly do: "bring the rest";
+      readonly pick: number;
+      readonly lengthS: number;
+    }
   | { readonly do: "delete" | "purge"; readonly pick: number }
+  | {
+      readonly do: "pin" | "unpin";
+      readonly pick: number;
+      readonly atS: number;
+    }
+  | {
+      readonly do: "tune" | "withdraw";
+      readonly actorId: string;
+      readonly of: "voice" | "movement";
+      readonly to: number;
+    }
   | { readonly do: Simple };
 
 const seconds = (max: number) =>
@@ -71,6 +96,31 @@ const simple = (...names: Simple[]): fc.Arbitrary<Edit> =>
   fc.record({ do: fc.constantFrom(...names) });
 const picking = (name: "delete" | "purge"): fc.Arbitrary<Edit> =>
   fc.record({ do: fc.constant(name), pick: fc.nat({ max: 20 }) });
+const pinning: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("pin", "pin", "unpin"),
+  pick: fc.nat({ max: 6 }),
+  // Also next to each other: nearer than a moment, and just not.
+  atS: fc.constantFrom(-1, 0, 1, 1.03, 1.06, 2),
+});
+/** Goes on from a take, mostly from within it. */
+const going: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("continue" as const),
+  pick: fc.nat({ max: 6 }),
+  cutS: seconds(15),
+  lengthS: seconds(20),
+  isAgain: fc.boolean(),
+});
+const rest: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("bring the rest" as const),
+  pick: fc.nat({ max: 6 }),
+  lengthS: seconds(20),
+});
+const tuning: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("tune", "tune", "withdraw"),
+  actorId: fc.constantFrom(...NEW_SCENE.actors.map((actor) => actor.actorId)),
+  of: fc.constantFrom("voice", "movement"),
+  to: fc.nat({ max: 3 }),
+});
 const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   fc.array(
     fc.oneof(
@@ -86,8 +136,35 @@ const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   );
 const ALL_EDITS = editsOf(
   picking("purge"),
-  simple("offer the bin", "open", "open", "delete the scene"),
+  pinning,
+  pinning,
+  going,
+  going,
+  rest,
+  tuning,
+  tuning,
+  simple("offer the bin", "open", "open", "delete the scene", "name it"),
 );
+
+/** Two takes of the king, and pins, taken away as often as they are set. */
+const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
+  .array(
+    fc.oneof(
+      ...(["pin", "pin", "unpin"] as const).map((name) =>
+        pinning.map((edit) => ({ ...edit, do: name, pick: 0 }) as Edit),
+      ),
+      pinning,
+      simple("undo", "redo"),
+    ),
+    { maxLength: 30, size: "max" },
+  )
+  .map((edits) => [
+    ...[0, 30].flatMap((startS): Edit[] => [
+      { do: "record", actorId: "king", startS, lengthS: 10, again: 9 },
+      { do: "keep" },
+    ]),
+    ...edits,
+  ]);
 
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
@@ -105,6 +182,25 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
         againId,
       });
     }
+    case "continue": {
+      const older = keptTakes(s.scene)[edit.pick];
+      if (older === undefined) return act.takeDropped();
+      const { takeId, actorId, startS } = older;
+      return act.takeRecorded({
+        takeId: id,
+        actorId,
+        startS: startS + edit.cutS,
+        lengthS: edit.lengthS,
+        againId: edit.isAgain ? picked(edit.pick + 1) : null,
+        continuesId: takeId,
+        joint: { shift: [edit.cutS, 0, 0], turn: 0, around: [0, 0] },
+      });
+    }
+    case "bring the rest":
+      return act.restBrought({
+        takeId: picked(edit.pick),
+        lengthS: edit.lengthS,
+      });
     case "keep":
       return act.takeKept({ takeId: s.draft?.takeId ?? "none" });
     case "drop":
@@ -115,6 +211,29 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.binOffered();
     case "delete":
       return act.takeDeleted({ takeId: picked(edit.pick) });
+    case "pin":
+      return act.pinSet({
+        takeId: picked(edit.pick),
+        pin: {
+          atS: edit.atS,
+          shift: [s.past.length, 0, 0],
+          turn: 0,
+          size: 1,
+          nod: 0,
+          roll: 0,
+          lookAt: null,
+        },
+        around: [0, 0, 0],
+      });
+    case "unpin":
+      return act.pinRemoved({ takeId: picked(edit.pick), atS: edit.atS });
+    case "tune": {
+      const { actorId, of, to } = edit;
+      const settings = to === 0 ? null : { amount: to };
+      return act.settingsSet({ actorId, of, settings });
+    }
+    case "withdraw":
+      return act.settingsWithdrawn(edit);
     case "purge":
       return act.takesPurged({ takeIds: [picked(edit.pick)] });
     case "undo":
@@ -125,6 +244,8 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.sceneOpened(NEW_SCENE);
     case "delete the scene":
       return act.sceneDeleted();
+    case "name it":
+      return act.sceneNamed(`Scene ${id}`);
   }
 }
 
@@ -165,6 +286,28 @@ describe("the scene, whatever is done to it", () => {
           expect(parseTheaterScene(read)).toEqual(scene);
         }
       }),
+    );
+  });
+
+  // Why this test matters: of two pins at one moment only one can be seen, and
+  // the next change begins from the other.
+  it("has never two pins at one moment", () => {
+    fc.assert(
+      fc.property(PINNING_EDITS, (edits) => {
+        for (const { scene } of through(edits)) {
+          for (const { takeId, pins = [] } of scene.takes) {
+            const bases = scene.actors.flatMap(({ base }) =>
+              base?.takeId === takeId ? [base] : [],
+            );
+            const at = [...pins, ...bases].map((one) => one.atS);
+            at.sort((a, b) => a - b);
+            at.slice(1).forEach((atS, i) => {
+              expect(atS - at[i]!).toBeGreaterThanOrEqual(SAME_MOMENT_S);
+            });
+          }
+        }
+      }),
+      { numRuns: 300 },
     );
   });
 
@@ -231,6 +374,29 @@ describe("the scene, whatever is done to it", () => {
             const take = s.scene.takes.find((t) => t.takeId === takeId);
             expect(take?.status).toBe(to);
           }
+          const { cut } = s.past.at(-1)!;
+          const older = s.scene.takes.find((t) => t.takeId === cut?.takeId);
+          expect(older?.lengthS).toBe(cut?.to);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: a cut is a shorter length and nothing else. Were
+  // one lost between undos and redos, a rest would be gone that nobody cut.
+  it("undoes to the lengths the takes were recorded with", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const recorded = new Map<string, number>();
+        for (const { draft } of through(edits)) {
+          if (draft && !recorded.has(draft.takeId)) {
+            recorded.set(draft.takeId, draft.lengthS);
+          }
+        }
+        const { scene, past } = undoAll(through(edits).at(-1)!);
+        expect(past).toEqual([]);
+        for (const { takeId, lengthS } of scene.takes) {
+          expect(lengthS).toBe(recorded.get(takeId));
         }
       }),
     );

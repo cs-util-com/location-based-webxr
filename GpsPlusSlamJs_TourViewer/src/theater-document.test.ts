@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   binToOffer,
+  cleanName,
+  cutBy,
   freeFrom,
   keptTakes,
   lastDropped,
@@ -16,7 +18,9 @@ import {
   takesReplacedBy,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
+  type ActorBase,
   type NewTake,
+  type Pin,
   type TheaterDocumentState,
 } from "./theater-document";
 
@@ -377,6 +381,58 @@ describe("deleting the scene", () => {
   });
 });
 
+describe("leaving the scene", () => {
+  // Why this test matters: the steps of one scene name its takes. An undo that
+  // still knew them would change another scene, or bring in a take whose files
+  // are in another folder.
+  it("takes the history and the take that waits along", () => {
+    const state = run([...kept(take("a")), act.takeRecorded(take("b"))]);
+    const after = reduce(state, act.sceneLeft());
+    expect(after).toEqual(reduce(undefined, { type: "" }));
+    expect(reduce(after, act.undone())).toBe(after);
+  });
+});
+
+describe("the name of a scene", () => {
+  // Why this test matters: the name comes from a keyboard or from the file of
+  // somebody else, and is shown between other words. A turned direction or a
+  // line break would tear those apart.
+  it.each([
+    ["  The   king\n\tsleeps ", "The king sleeps"],
+    ["Cafe\u0301", "Caf\u00e9"],
+    ["a\u202Eb\u2066c\u200Fd", "abcd"],
+    ["a\u0000b\u0007\u0085c", "a b c"],
+    ["a \u202E b", "a b"],
+    ["\u{1F451}".repeat(50), "\u{1F451}".repeat(40)],
+    [`${"a".repeat(39)} b`, "a".repeat(39)],
+    ["\uD83D", null],
+    ["\u200B\u2060 \n", null],
+    ["", null],
+  ])("%j becomes %j", (text, name) => {
+    expect(cleanName(text)).toBe(name);
+    // Cleaned again it stays the same.
+    expect(cleanName(name ?? "")).toBe(name);
+  });
+
+  // Why this test matters: a name out of a file may be of any length.
+  it("is not looked at for longer than a name can be", () => {
+    expect(cleanName("a".repeat(1e8))).toBe("a".repeat(40));
+    expect(cleanName(" ".repeat(1e8) + "a")).toBeNull();
+  });
+
+  // Why this test matters: an undo is about the takes. One that changed the
+  // name instead would look as if nothing had happened.
+  it("is set, changed and taken away without a step", () => {
+    const named = run([...kept(take("a")), act.sceneNamed(" A  play ")]);
+    expect(named.scene.name).toBe("A play");
+    expect(named.past).toHaveLength(1);
+    const undone = run([act.undone()], named);
+    expect(undone.scene.name).toBe("A play");
+    const none = run([act.sceneNamed(" ")], undone);
+    expect("name" in none.scene).toBe(false);
+  });
+});
+
 describe("deleting", () => {
   // Why this test matters: an undo of a delete makes a take kept. For one that
   // was never in the scene it would put it there.
@@ -441,6 +497,415 @@ describe("purging", () => {
   });
 });
 
+/** Where a figure stands that nobody moved, `atS` seconds into its take. */
+const pin = (atS: number, more: Partial<Pin> = {}): Pin => ({
+  atS,
+  shift: [0, 0, 0],
+  turn: 0,
+  size: 1,
+  nod: 0,
+  roll: 0,
+  lookAt: null,
+  ...more,
+});
+const pinned = (takeId: string, one: Pin): Action =>
+  act.pinSet({ takeId, pin: one, around: [1, 0, 2] });
+const baseOf = ({ scene }: TheaterDocumentState, actorId = "king") =>
+  scene.actors.find((actor) => actor.actorId === actorId)!.base;
+const pinsOf = ({ scene }: TheaterDocumentState, takeId: string) =>
+  scene.takes.find((t) => t.takeId === takeId)!.pins;
+
+describe("pinning a figure", () => {
+  it("makes the first pin the actor's base, the next ones the take's", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(take("j", { actorId: "jester" })),
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      pinned("a", pin(-1)),
+    ]);
+    expect(baseOf(state)).toEqual({
+      ...pin(3),
+      takeId: "a",
+      around: [1, 0, 2],
+    });
+    expect(pinsOf(state, "a")).toEqual([pin(-1), pin(7)]);
+    expect(baseOf(state, "jester")).toBeUndefined();
+  });
+
+  it("changes a pin that is there already", () => {
+    const [up, right] = [
+      { shift: [0, 1, 0] as const },
+      { shift: [1, 0, 0] as const },
+    ];
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      pinned("a", pin(3.01, up)),
+      pinned("a", pin(6.98, right)),
+    ]);
+    expect(baseOf(state)!.shift).toEqual(up.shift);
+    expect(pinsOf(state, "a")).toEqual([pin(6.98, right)]);
+  });
+
+  it("is undone and done again, step by step", () => {
+    const states = [run(kept(take("a")))];
+    for (const next of [
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      pinned("a", pin(7, { size: 2 })),
+      act.pinRemoved({ takeId: "a", atS: 7 }),
+      act.pinRemoved({ takeId: "a", atS: 3 }),
+    ]) {
+      states.push(run([next], states.at(-1)));
+    }
+    const { past } = states.at(-1)!;
+    expect(past.map((step) => step.kind)).toEqual([
+      "keep",
+      ...Array.from({ length: 5 }, () => "pin"),
+    ]);
+    // Nothing is left of them in the file.
+    expect(states.at(-1)!.scene).toEqual(states[0]!.scene);
+    let s = states.at(-1)!;
+    for (const { scene } of states.slice(0, -1).reverse()) {
+      s = run([act.undone()], s);
+      expect(s.scene).toEqual(scene);
+    }
+    for (const { scene } of states.slice(1)) {
+      s = run([act.redone()], s);
+      expect(s.scene).toEqual(scene);
+    }
+  });
+
+  // Why this test matters: with two pins at one moment the older one would
+  // still be shown behind it, and changed next: the last drag would be lost.
+  it("changes the pin that is there, also once the base is gone", () => {
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(2)),
+      pinned("a", pin(5)),
+      act.pinRemoved({ takeId: "a", atS: 2 }),
+      pinned("a", pin(5, { size: 2 })),
+    ]);
+    expect(pinsOf(state, "a")).toEqual([pin(5, { size: 2 })]);
+    expect(baseOf(state)).toBeUndefined();
+    const base = { ...pin(5), takeId: "a", around: [0, 0, 0] as const };
+    const set = act.baseSet({ actorId: "king", base });
+    expect(reduce(state, set)).toBe(state);
+  });
+
+  it("keeps its moment as the base beside a pin that is close to it", () => {
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(2)),
+      pinned("a", pin(2.06)),
+      pinned("a", pin(2.03, { size: 2 })),
+    ]);
+    expect(baseOf(state)).toMatchObject({ atS: 2, size: 2 });
+    expect(pinsOf(state, "a")).toEqual([pin(2.06)]);
+  });
+
+  it("outlives a take that is made again", () => {
+    // Why this test matters: the squirrel sits on the sofa. Its next take has
+    // to begin there too.
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(3)),
+      ...kept(take("b", { againId: "a" })),
+    ]);
+    expect(baseOf(state)!.takeId).toBe("a");
+    // The old take is gone from the scene: only the actor leads to its base.
+    const base: ActorBase = {
+      ...pin(1),
+      takeId: "b",
+      around: [0, 0, 0],
+    };
+    expect(
+      baseOf(run([act.baseSet({ actorId: "king", base })], state)),
+    ).toEqual(base);
+    const without = run([act.baseSet({ actorId: "king", base: null })], state);
+    expect(baseOf(without)).toBeUndefined();
+    expect(baseOf(run([act.undone()], without))!.takeId).toBe("a");
+  });
+
+  it.each([
+    ["a take that is not in the scene", pinned("b", pin(1))],
+    ["nothing", pinned("none", pin(1))],
+    ["a value that is no number", pinned("a", pin(NaN))],
+    ["a moment no scene has", pinned("a", pin(1e7))],
+    ["a figure without a size", pinned("a", pin(1, { size: 0 }))],
+    ["an unknown actor", act.baseSet({ actorId: "me", base: null })],
+    ["no base away", act.baseSet({ actorId: "king", base: null })],
+    ["no pin away", act.pinRemoved({ takeId: "a", atS: 1 })],
+  ])("does nothing to %s", (_, action) => {
+    const before = run([...dropped(take("b")), ...kept(take("a"))]);
+    expect(reduce(before, action)).toBe(before);
+  });
+
+  it("is forgotten with a take that is purged, and no other step is", () => {
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(3)),
+      pinned("a", pin(7)),
+      ...kept(take("b", { againId: "a" })),
+      act.takesPurged({ takeIds: ["a"] }),
+    ]);
+    expect(state.past.map((step) => step.kind)).toEqual(["pin", "keep"]);
+    const undone = run([act.undone(), act.undone()], state);
+    expect(baseOf(undone)).toBeUndefined();
+  });
+});
+
+/** A take that goes on from second `cutS` of `older`, a take from second 0. */
+const goingOn = (takeId: string, older: string, cutS: number, more = {}) =>
+  take(takeId, { startS: cutS, continuesId: older, ...more });
+const lengths = ({ scene }: TheaterDocumentState): Record<string, number> =>
+  Object.fromEntries(scene.takes.map((t) => [t.takeId, t.lengthS]));
+const joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] } as const;
+
+describe("a take that goes on from another", () => {
+  // Why this test matters: it is the one step that shortens a recording. All
+  // that leaves the scene with it has to come back with one undo.
+  it("cuts that one when it is kept, and takes the place of all later ones", () => {
+    const before = run([
+      ...kept(take("a")),
+      ...kept(take("later", { startS: 12 })),
+      ...kept(take("last", { startS: 40 })),
+      ...kept(take("j", { actorId: "jester", startS: 5 })),
+    ]);
+    const waiting = run([act.takeRecorded(goingOn("b", "a", 6))], before);
+    // Nothing of it before the person has decided.
+    expect(waiting.scene).toBe(before.scene);
+    const now = waiting.scene;
+    expect(cutBy(now, waiting.draft!)).toEqual({
+      takeId: "a",
+      from: 10,
+      to: 6,
+    });
+    expect(takesReplacedBy(now, waiting.draft!).map((t) => t.takeId)).toEqual([
+      "later",
+      "last",
+    ]);
+    const state = run([act.takeKept({ takeId: "b" })], waiting);
+    expect(statuses(state)).toEqual({
+      a: "kept",
+      later: "replaced",
+      last: "replaced",
+      j: "kept",
+      b: "kept",
+    });
+    expect(lengths(state)).toMatchObject({ a: 6, b: 10 });
+    expect(state.past).toHaveLength(before.past.length + 1);
+    const undone = run([act.undone()], state);
+    expect(undone.scene.takes.slice(0, 4)).toEqual(before.scene.takes);
+    expect(statuses(undone)["b"]).toBe("deleted");
+    expect(run([act.redone()], undone).scene).toEqual(state.scene);
+  });
+
+  // Why this test matters: seconds are fractions, and a sum of them may lie a
+  // hair behind the cut. Two takes that overlap by that much make the scene
+  // file one that is refused.
+  it("never overlaps the one it cuts", () => {
+    for (let i = 0; i < 200; i++) {
+      const startS = i * 0.1 + 0.1;
+      const cutS = startS + 0.3 + i / 7;
+      const state = run([
+        ...kept(take("a", { startS, lengthS: 60 })),
+        ...kept(goingOn("b", "a", cutS)),
+      ]);
+      expect(statuses(state)).toEqual({ a: "kept", b: "kept" });
+      expect(lengths(state)["a"]).toBeCloseTo(cutS - startS, 6);
+      expect(() => parseTheaterScene(state.scene)).not.toThrow();
+    }
+  });
+
+  it("cuts nothing at the very end of a take", () => {
+    const state = run([...kept(take("a")), ...kept(goingOn("b", "a", 10))]);
+    expect(state.past.at(-1)!.cut).toBeUndefined();
+    expect(lengths(state)["a"]).toBe(10);
+  });
+
+  // Why this test matters: a second try at the end of the scene must not cost
+  // what was acted after it.
+  it("replaces only the one it is made again for and what it meets", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(goingOn("b", "a", 6)),
+      ...kept(take("later", { startS: 40 })),
+      ...kept(goingOn("again", "a", 6, { againId: "b", lengthS: 5 })),
+    ]);
+    expect(statuses(state)).toEqual({
+      a: "kept",
+      b: "replaced",
+      later: "kept",
+      again: "kept",
+    });
+  });
+
+  // Why this test matters: it was acted to go on from that very moment. Left
+  // shorter, the older one would stand still up to there.
+  it("brings the older one back up to the cut", () => {
+    const { scene } = run([
+      ...kept(take("a")),
+      act.takeRecorded(goingOn("late", "a", 8)),
+      act.takeDropped(),
+      ...kept(goingOn("b", "a", 4)),
+    ]);
+    const again = run([
+      act.sceneOpened(scene),
+      act.binOffered(),
+      act.takeBroughtBack(),
+      act.takeKept({ takeId: "late" }),
+    ]);
+    expect(statuses(again)).toEqual({ a: "kept", b: "replaced", late: "kept" });
+    expect(lengths(again)["a"]).toBe(8);
+    const undone = run([act.undone()], again);
+    expect(statuses(undone)).toMatchObject({ a: "kept", b: "kept" });
+    expect(lengths(undone)["a"]).toBe(4);
+  });
+
+  it("is kept like any other when the older one is not in the scene", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(take("later", { startS: 40 })),
+      act.takeDeleted({ takeId: "a" }),
+      ...kept(goingOn("b", "a", 6)),
+    ]);
+    expect(statuses(state)).toEqual({ a: "deleted", later: "kept", b: "kept" });
+    expect(lengths(state)["a"]).toBe(10);
+    // Undone later, the older one is there to go on from again.
+    expect(state.scene.takes.at(-1)).toMatchObject({ continuesId: "a" });
+  });
+
+  // Why this test matters: a figure that only blinks is no take, and could
+  // not be tapped any more.
+  it("replaces a take of which nothing would be left", () => {
+    const state = run([...kept(take("a")), ...kept(goingOn("b", "a", 0.2))]);
+    expect(statuses(state)).toEqual({ a: "replaced", b: "kept" });
+  });
+
+  it("goes without the one it went on from, and brings no rest back", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(goingOn("b", "a", 6)),
+      act.takeDeleted({ takeId: "b" }),
+    ]);
+    expect(lengths(state)["a"]).toBe(6);
+    expect(statuses(run([act.undone()], state))["b"]).toBe("kept");
+  });
+
+  // Why this test matters: after a purge no list names the older take. What is
+  // known of its place has to stay, or the figure stands elsewhere.
+  it("keeps its joint when the older one is purged", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(goingOn("b", "a", 6, { joint })),
+      act.takeDeleted({ takeId: "a" }),
+      act.takesPurged({ takeIds: ["a"] }),
+    ]);
+    const [b] = state.scene.takes;
+    expect(b).toEqual({ ...take("b", { startS: 6, joint }), status: "kept" });
+    // The undo knows nothing of the cut any more.
+    expect(run([act.undone()], state).scene.takes).toEqual([
+      { ...b, status: "deleted" },
+    ]);
+  });
+
+  it("gives the older one its rest back also after its own purge", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(goingOn("b", "a", 6)),
+      act.takeDeleted({ takeId: "b" }),
+      act.takesPurged({ takeIds: ["b"] }),
+      act.undone(),
+    ]);
+    expect(lengths(state)).toEqual({ a: 10 });
+  });
+
+  // Why this test matters: the folder a crash left behind may name a take the
+  // scene never got, and hold anything.
+  it("forgets what it cannot go on from, and keeps the recording", () => {
+    const state = run([
+      ...kept(take("a")),
+      ...kept(take("j", { actorId: "jester" })),
+    ]);
+    for (const older of ["nobody", "j", "b", "../a"]) {
+      const { draft } = run([act.takeRecorded(goingOn("b", older, 6))], state);
+      expect(draft).toEqual(take("b", { startS: 6 }));
+    }
+    const wrong = { ...joint, turn: NaN };
+    const { draft } = run(
+      [act.takeRecorded(goingOn("b", "a", 6, { joint: wrong }))],
+      state,
+    );
+    expect(draft).toEqual(goingOn("b", "a", 6));
+  });
+});
+
+describe("the rest of a take", () => {
+  const cut = run([...kept(take("a")), ...kept(goingOn("b", "a", 6))]);
+
+  // Why this test matters: the cut is only a shorter length in the scene; the
+  // whole recording is still there, and this is the way back to it.
+  it("comes back, and replaces what stands in its way", () => {
+    const state = run([act.restBrought({ takeId: "a", lengthS: 10 })], cut);
+    expect(statuses(state)).toEqual({ a: "kept", b: "replaced" });
+    expect(lengths(state)["a"]).toBe(10);
+    expect(state.past.at(-1)).toMatchObject({ kind: "rest", actorId: "king" });
+    const undone = run([act.undone()], state);
+    expect(undone.scene).toEqual(cut.scene);
+    expect(run([act.redone()], undone).scene).toEqual(state.scene);
+  });
+
+  it("is only for a take of the scene, and never shortens it", () => {
+    for (const [takeId, lengthS] of [
+      ["a", 6],
+      ["a", 2],
+      ["a", NaN],
+      ["nobody", 20],
+    ] as const) {
+      expect(reduce(cut, act.restBrought({ takeId, lengthS }))).toBe(cut);
+    }
+  });
+});
+
+describe("a take that was acted where its actor was put", () => {
+  it("says so in the scene, and one that goes on from it does too", () => {
+    const state = run([
+      act.takeRecorded(take("a")),
+      act.takeKept({ takeId: "a", asActed: true }),
+      ...kept(goingOn("b", "a", 6)),
+      ...kept(take("c", { startS: 40 })),
+    ]);
+    expect(state.scene.takes.map((t) => t.asActed)).toEqual([
+      true,
+      true,
+      undefined,
+    ]);
+    expect(parseTheaterScene(JSON.parse(JSON.stringify(state.scene)))).toEqual(
+      state.scene,
+    );
+  });
+
+  // Why this test matters: the figure may have been put elsewhere since the
+  // take was in the scene for the first time.
+  it("is decided anew when it is kept again", () => {
+    const state = run([
+      act.takeRecorded(take("a")),
+      act.takeKept({ takeId: "a", asActed: true }),
+      act.takeDeleted({ takeId: "a" }),
+    ]);
+    const again = run([
+      act.sceneOpened(state.scene),
+      act.binOffered(),
+      act.takeBroughtBack(),
+      act.takeKept({ takeId: "a" }),
+    ]);
+    expect(again.scene.takes[0]!.asActed).toBeUndefined();
+  });
+});
+
 describe("the first free moment of an actor", () => {
   // Why this test matters: the next take begins there. A moment inside a take
   // of the same character would replace it.
@@ -455,6 +920,109 @@ describe("the first free moment of an actor", () => {
     expect(freeFrom(scene, "king", 20)).toBe(20);
     expect(freeFrom(scene, "king", 35)).toBe(40);
     expect(freeFrom(scene, "squirrel", 3)).toBe(3);
+  });
+});
+
+describe("the settings of an actor", () => {
+  const voice = { pitch: 6, size: 3, sizeTouched: false };
+  const set = (
+    of: "voice" | "movement",
+    settings: Record<string, number | boolean> | null,
+    actorId = "king",
+  ) => act.settingsSet({ actorId, of, settings });
+  const king = ({ scene }: TheaterDocumentState) => scene.actors[0]!;
+
+  // Why this test matters: a voice is tried many times. Each try is one step
+  // back, and a scene that is back at its start is the file it was.
+  it("are one step each, and gone again without a trace", () => {
+    const s = run([set("voice", voice), set("movement", { smooth: 0.5 })]);
+    expect(king(s)).toMatchObject({ voice, movement: { smooth: 0.5 } });
+    expect(s.past.map((step) => step.kind)).toEqual(["voice", "movement"]);
+    expect(run([act.undone()], s).scene.actors[0]).toMatchObject({ voice });
+    const back = run([act.undone(), act.undone()], s);
+    expect(back.scene).toEqual(NEW_SCENE);
+    expect(run([act.redone(), act.redone()], back).scene).toEqual(s.scene);
+    expect(run([set("voice", null)], s).scene.actors[0]).not.toHaveProperty(
+      "voice",
+    );
+  });
+
+  it("do nothing when they are the same, or nobody's", () => {
+    const s = run([set("voice", voice)]);
+    for (const none of [
+      set("voice", { sizeTouched: false, size: 3, pitch: 6 }),
+      set("movement", null),
+      set("voice", voice, "nobody"),
+    ]) {
+      expect(reduce(s, none)).toBe(s);
+    }
+  });
+
+  // Why this test matters: a voice that cannot be made is noticed seconds
+  // later. Meanwhile something else was changed, which has to stay.
+  it("are withdrawn as if they had never been set, and nothing else is", () => {
+    const s = run([
+      set("voice", voice),
+      set("voice", { pitch: -5 }),
+      ...kept(take("a")),
+      set("movement", { smooth: 1 }),
+    ]);
+    const withdrawn = act.settingsWithdrawn({ actorId: "king", of: "voice" });
+    const once = run([withdrawn], s);
+    expect(king(once)).toMatchObject({ voice, movement: { smooth: 1 } });
+    expect(once.past.map((step) => step.kind)).toEqual([
+      ...["voice", "keep", "movement"],
+    ]);
+    expect(statuses(once)).toEqual({ a: "kept" });
+    const twice = run([withdrawn], once);
+    expect(king(twice)).not.toHaveProperty("voice");
+    expect(reduce(twice, withdrawn)).toBe(twice);
+  });
+
+  it("are withdrawn also from under a step that was undone", () => {
+    const s = run([
+      set("voice", voice),
+      set("voice", { pitch: -5 }),
+      act.undone(),
+      act.settingsWithdrawn({ actorId: "king", of: "voice" }),
+      act.redone(),
+    ]);
+    expect(king(s)).toMatchObject({ voice: { pitch: -5 } });
+    expect(king(run([act.undone()], s))).not.toHaveProperty("voice");
+  });
+
+  it("stay when takes are purged, with the way back", () => {
+    const s = run([
+      ...dropped(take("a")),
+      set("voice", voice),
+      act.takesPurged({ takeIds: ["a"] }),
+    ]);
+    expect(king(run([act.undone()], s))).not.toHaveProperty("voice");
+  });
+
+  it("are read back from a file, without what is no setting", () => {
+    const [actor, ...others] = NEW_SCENE.actors;
+    const read = (more: object) => {
+      const where: string[] = [];
+      const actors = [{ ...actor!, ...more }, ...others];
+      const scene = parseTheaterScene({ ...NEW_SCENE, actors }, (at) =>
+        where.push(at),
+      );
+      return { king: scene.actors[0], where };
+    };
+    const movement = { smooth: 0.5, isUpright: false };
+    expect(read({ voice, movement })).toEqual({
+      king: { ...actor!, voice, movement },
+      where: [],
+    });
+    expect(read({ voice: { ...voice, size: "x" }, movement: [1] })).toEqual({
+      king: { ...actor!, voice: { pitch: 6, sizeTouched: false } },
+      where: ["voice.size of actor king", "movement of actor king"],
+    });
+    expect(read({ voice: null, movement: {} })).toEqual({
+      king: actor,
+      where: [],
+    });
   });
 });
 
@@ -489,6 +1057,145 @@ describe("a scene file", () => {
 
   // Why this test matters: a scene whose figure is not in this library is
   // still the person's recording. The host shows a placeholder.
+  it("is read back with its pins", () => {
+    const { scene } = run([
+      ...kept(take("a")),
+      pinned("a", pin(3, { lookAt: "jester" })),
+      pinned("a", pin(-2, { shift: [1, 2, 3], turn: 1, size: 2 })),
+    ]);
+    const leftOut: string[] = [];
+    const read = parseTheaterScene(JSON.parse(JSON.stringify(scene)), (where) =>
+      leftOut.push(where),
+    );
+    expect(read).toEqual(scene);
+    expect(leftOut).toEqual([]);
+  });
+
+  // Why this test matters: a refused file hides every take of the scene. That
+  // one figure stands elsewhere is nothing beside it.
+  // Why this test matters: such files were written once. The base is the pin
+  // that was set last, so it is what the person saw.
+  it("keeps the base of two pins at one moment", () => {
+    const { scene } = run([...kept(take("a")), ...kept(take("b"))]);
+    const base = { ...pin(5, { size: 2 }), takeId: "b", around: [0, 0, 0] };
+    const pins = [pin(1), pin(5.01)];
+    const where: string[] = [];
+    const read = parseTheaterScene(
+      {
+        ...scene,
+        actors: scene.actors.map((actor, i) =>
+          i === 0 ? { ...actor, base } : actor,
+        ),
+        takes: scene.takes.map((t) => ({ ...t, pins })),
+      },
+      (at) => where.push(at),
+    );
+    expect(read.actors[0]!.base).toEqual(base);
+    expect(read.takes.map((t) => t.pins)).toEqual([pins, [pin(1)]]);
+    expect(where).toEqual(["pin at the base of take b"]);
+  });
+
+  it("loses only the pins that are broken, and says which", () => {
+    const { scene } = run([
+      ...kept(take("a")),
+      ...kept(take("b", { startS: 20 })),
+    ]);
+    const base = { ...pin(1), takeId: "a", around: [0, 0, 0] };
+    const broken = {
+      ...scene,
+      actors: [
+        { ...scene.actors[0], base: { ...base, around: [0, 0] } },
+        { ...scene.actors[1], base: { ...base, takeId: "../a" } },
+        { ...scene.actors[2], base },
+      ],
+      takes: [
+        {
+          ...scene.takes[0],
+          pins: [
+            pin(5),
+            null,
+            { ...pin(6), shift: [0, 0] },
+            { ...pin(6), shift: [0, "1", 0] },
+            { ...pin(6), size: -1 },
+            { ...pin(6), roll: null },
+            { ...pin(6), lookAt: 7 },
+            // The way to such a moment is looked at in steps of 0.1 s.
+            pin(1e10),
+            pin(-1e7),
+            pin(5.01),
+            pin(2),
+          ],
+        },
+        { ...scene.takes[1], pins: "none" },
+      ],
+    };
+    const leftOut: string[] = [];
+    const read = parseTheaterScene(broken, (where) => leftOut.push(where));
+    expect(read.actors.map((actor) => actor.base)).toEqual([
+      undefined,
+      undefined,
+      base,
+    ]);
+    expect(read.takes.map((t) => t.pins)).toEqual([
+      [pin(2), pin(5)],
+      undefined,
+    ]);
+    expect(leftOut).toEqual([
+      "base of actor king",
+      "base of actor jester",
+      ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `pin ${i} of take a`),
+      "pins of take b",
+    ]);
+  });
+
+  // Why this test matters: without what joins two takes one is seen a little
+  // beside its place. Without the file all of them are gone.
+  it("loses only what is broken of a take that goes on from another", () => {
+    const goodOnes = { continuesId: "a", joint, asActed: true };
+    const good = withTake(goodOnes);
+    expect(parseTheaterScene(JSON.parse(JSON.stringify(good)))).toEqual(good);
+    for (const [wrong, where] of [
+      [{ continuesId: 3 }, "continuesId"],
+      [{ continuesId: "../a" }, "continuesId"],
+      [{ continuesId: "b" }, "continuesId"],
+      [{ joint: { ...joint, around: [1] } }, "joint"],
+      [{ joint: "a" }, "joint"],
+      [{ asActed: 1 }, "asActed"],
+    ] as const) {
+      const leftOut: string[] = [];
+      const read = parseTheaterScene(
+        withTake({ ...goodOnes, ...wrong }),
+        (what) => leftOut.push(what),
+      );
+      const { [where]: _wrong, ...others } = goodOnes;
+      expect(read).toEqual(withTake(others));
+      expect(leftOut).toEqual([`${where} of take b`]);
+    }
+  });
+
+  // Why this test matters: a name and where the scene came from are nothing
+  // beside the takes. A wrong one must not hide them.
+  it("loses only a name and an origin that are broken", () => {
+    const good = { ...file, name: "A play", importedFrom: "0abc-12_X" };
+    expect(parseTheaterScene(good)).toEqual(good);
+    for (const [wrong, left, where] of [
+      [{ name: 3 }, "importedFrom", ["name of the scene"]],
+      [{ name: " \n" }, "importedFrom", ["name of the scene"]],
+      [{ importedFrom: "../a" }, "name", ["importedFrom of the scene"]],
+      [{ importedFrom: ["a"] }, "name", ["importedFrom of the scene"]],
+      [{ importedFrom: "a".repeat(65) }, "name", ["importedFrom of the scene"]],
+    ] as const) {
+      const leftOut: string[] = [];
+      const read = parseTheaterScene({ ...good, ...wrong }, (what) =>
+        leftOut.push(what),
+      );
+      expect(read).toEqual({ ...file, [left]: good[left] });
+      expect(leftOut).toEqual(where);
+    }
+    const long = { ...file, name: `${"a ".repeat(40)}` };
+    expect(parseTheaterScene(long).name).toBe("a ".repeat(20).trim());
+  });
+
   it("may name a figure nobody knows", () => {
     const actor = { libraryId: "somewhere-else:dragon" };
     expect(parseTheaterScene(withActor(actor)).actors[1]).toMatchObject(actor);

@@ -14,7 +14,13 @@
  */
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { handOn, replaceTheDevice, voicesPlayed } from "./theater-phone.js";
+import {
+  areApart,
+  handOn,
+  putScenes,
+  replaceTheDevice,
+  voicesPlayed,
+} from "./theater-phone.js";
 
 test("a take is still there after the page was gone in the middle of it, and is played, kept and saved @pr", async ({
   page,
@@ -65,10 +71,9 @@ test("a take is still there after the page was gone in the middle of it, and is 
 
   await page.reload();
   await expect(status).toHaveText("The scene has 1 take.");
-  await page.getByText("Files", { exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    button("Save the recordings").click(),
+    button("Save a copy").click(),
   ]);
   expect(file.suggestedFilename()).toMatch(
     /^\d{4}-\d\d-\d\d-\d{4}-theater-.*\.zip$/,
@@ -116,14 +121,18 @@ test("a second character is recorded while the first one plays, both are kept, a
 
   await tap("Next character", "choosing");
   await tap("Add the Squirrel", "ready");
-  await expect(words).toHaveText("From 0:00, while the King plays.");
+  await expect(words).toHaveText(
+    "From 0:00, while the King plays. Tap a figure to move it.",
+  );
+  const before = await voicesPlayed(page);
   await tap("Record the Squirrel", "countdown");
   await expect(page.locator(".count")).toContainText(
     "The Squirrel will stand in front of your phone.",
   );
-  const before = await voicesPlayed(page);
   await isIn("recording", 15_000);
-  expect(await voicesPlayed(page)).toBe(before + 1);
+  // He leads up to the take. A page that hung counts anew, and he with it.
+  const along = await voicesPlayed(page);
+  expect(along).toBeGreaterThan(before);
   await expect(page.locator(".rec")).toHaveText(/^Squirrel 0:0[1-9]$/, {
     timeout: 15_000,
   });
@@ -133,16 +142,15 @@ test("a second character is recorded while the first one plays, both are kept, a
   await expect(words).not.toContainText("floor");
   await expect
     .poll(() => voicesPlayed(page), { timeout: 15_000 })
-    .toBe(before + 3);
+    .toBe(along + 2);
   await tap("Keep", "kept");
   await expect(words).toContainText("The Squirrel's take is saved.");
 
   await page.reload();
   await expect(status).toHaveText("The scene has 2 takes.");
-  await page.getByText("Files", { exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    button("Save the recordings").click(),
+    button("Save a copy").click(),
   ]);
   const zip = (await readFile(await file.path())).toString("latin1");
   const voices = zip.match(/[0-9a-z]{9}-[0-9a-z]{4}\/voice-0\.webm/g) ?? [];
@@ -153,9 +161,10 @@ test("a second character is recorded while the first one plays, both are kept, a
   // it was opened: a person taps again, too.
   const question = page.locator("#question");
   await expect(async () => {
-    if (!(await question.isVisible())) {
-      await button("Delete the scene").click({ timeout: 1000 });
+    if (!(await page.locator("#more").isVisible())) {
+      await button("More about this scene").click({ timeout: 1000 });
     }
+    await button("Delete the scene").click({ timeout: 1000 });
     await expect(question).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 15_000 });
   await expect(question).toContainText("the whole scene: 2 takes of the scene");
@@ -166,6 +175,8 @@ test("a second character is recorded while the first one plays, both are kept, a
     await expect(question).toBeHidden({ timeout: 1000 });
   }).toPass({ timeout: 15_000 });
   await expect(status).toHaveText("The scene is deleted.");
+  // On something that can be seen: only a browser takes it from what cannot.
+  await expect(page.locator("#dots")).toBeFocused();
   await page.reload();
   await expect(status).toHaveText("Nothing is recorded yet.");
   const names = await page.evaluate(async () => {
@@ -187,3 +198,171 @@ test("a second character is recorded while the first one plays, both are kept, a
   );
   expect(errors).toEqual([]);
 });
+
+// Why this test matters: a file is how a scene gets to another phone, and the
+// only copy when this one is lost. That it can be opened is known only when a
+// file that this page wrote was opened by this page and played in AR.
+test("a scene is saved as a file, opened again as a second scene, and played in AR @pr", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 839 });
+  await replaceTheDevice(page);
+  /** @type {string[]} */
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { button, isIn, tap, act, hold } = handOn(page);
+  const status = page.locator("#status");
+  const title = page.locator("#card-title");
+  const tiles = page.locator("#tiles li");
+
+  await page.goto("/theater.html");
+  await button("Start AR").click();
+  await isIn("placing");
+  await tap("Put the stage here", "choosing");
+  await tap("Add the King", "ready");
+  await act("King");
+  await hold();
+  await tap("Keep", "kept");
+  await page.reload();
+
+  // It has a name, which goes with it.
+  const name = page.getByLabel("Name");
+  await expect(async () => {
+    if (!(await name.isVisible())) await page.locator("#dots").click();
+    await expect(name).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+  await name.fill("The nut");
+  await name.press("Enter");
+  await expect(title).toHaveText("The nut");
+  await expect(page.locator("#copy-words")).toHaveText("No copy saved yet");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    button("Save a copy").click(),
+  ]);
+  await expect(page.locator("#copy-words")).toHaveText(/^Last copy: today, /);
+  await expect(tiles).toHaveCount(0);
+
+  await page.locator("#file").setInputFiles(await file.path());
+  await expect(status).toHaveText(
+    "You had this scene already. This is a second copy.",
+  );
+  await expect(title).toHaveText("The nut (2)");
+  await expect(page.locator("#card-origin")).toHaveText(
+    /^Second copy, opened today, /,
+  );
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles).toContainText("The nut");
+  await expect(tiles).not.toContainText("copy");
+
+  await expect(async () => {
+    if (await button("Start AR").isVisible()) await button("Start AR").click();
+    await isIn("placing", 1000);
+  }).toPass({ timeout: 15_000 });
+  const before = await voicesPlayed(page);
+  await tap("Put the stage here", "takes");
+  await expect(async () => {
+    const play = button("Play the scene");
+    if (await play.isVisible()) await play.click({ timeout: 1000 });
+    expect(await voicesPlayed(page)).toBeGreaterThan(before);
+  }).toPass({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
+// Why this test matters: with fifteen scenes the page is longer than any
+// screen. The way into AR has to stay under the thumb, and the last scene must
+// not end below it, where it can be neither read nor tapped.
+for (const { name, width, height } of [
+  { name: "upright", width: 360, height: 740 },
+  { name: "sideways", width: 915, height: 412 },
+  { name: "unfolded", width: 832, height: 750 },
+]) {
+  test(`fifteen scenes on a phone held ${name}: nothing is cut off or below the main button @pr`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await replaceTheDevice(page);
+    /** @type {("king" | "jester" | "squirrel")[]} */
+    const cast = ["king", "jester", "squirrel"];
+    await putScenes(
+      page,
+      Array.from({ length: 15 }, (_, i) => ({
+        daysAgo: i,
+        time: [18, i],
+        name: i % 2 ? "" : `With all the children, evening ${i}`,
+        takes: cast.slice(0, 1 + (i % 3)).map((who, n) => [who, n * 9, 12]),
+      })),
+    );
+    await page.goto("/theater.html");
+    const start = page.getByRole("button", { name: "Start AR", exact: true });
+    const title = page.locator("#card-title");
+    const tiles = page.locator("#tiles button");
+    await expect(tiles).toHaveCount(14);
+    await expect(title).toHaveText(/evening 0$/);
+    await expect(start).toBeEnabled();
+    await expect(start).toBeInViewport({ ratio: 1 });
+    const button = page.locator("#zip");
+    await expect(button).toBeInViewport({ ratio: 1 });
+    // The figures are painted, on the card and on every tile.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("img")].every(
+        (image) => image.naturalWidth > 0,
+      ),
+    );
+
+    /** Words that are wider than their place, and what goes over the edge of
+     *  the screen. */
+    const cut = await page.evaluate(() =>
+      [...document.querySelectorAll("#start-page *")]
+        .filter((element) => element.checkVisibility())
+        .filter((element) => {
+          const { left, right, width } = element.getBoundingClientRect();
+          const isWide = element.scrollWidth > element.clientWidth + 1;
+          const hasWords = [...element.childNodes].some(
+            (node) =>
+              node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim(),
+          );
+          const isBlock = getComputedStyle(element).display !== "inline";
+          return (
+            width > 1 &&
+            (left < 0 || right > innerWidth || (hasWords && isBlock && isWide))
+          );
+        })
+        .map((element) => element.id || element.className || element.tagName),
+    );
+    expect(cut).toEqual([]);
+    const low = await page.evaluate(() =>
+      [...document.querySelectorAll("#start-page button")]
+        .filter((element) => element.checkVisibility())
+        .map((element) => element.getBoundingClientRect().height)
+        .filter((height) => height < 44),
+    );
+    expect(low).toEqual([]);
+
+    // At its end the list is above the button or beside it.
+    const last = tiles.last();
+    await last.evaluate((element) => element.scrollIntoView({ block: "end" }));
+    await page.mouse.move(width - 40, height / 2);
+    await page.mouse.wheel(0, 10_000);
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    const boxOf = (/** @type {Element} */ element) => {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return { left, top, right, bottom };
+    };
+    await expect(async () => {
+      const foot = await page.locator("#start-page footer").evaluate(boxOf);
+      expect(areApart(await last.evaluate(boxOf), foot)).toBe(true);
+    }).toPass({ timeout: 5000 });
+
+    // A tap opens it: it is on top, and what was open is one of the others.
+    const oldest = page.locator("#card-title", { hasText: "evening 14" });
+    await expect(async () => {
+      if (!(await oldest.isVisible())) await last.click({ timeout: 1000 });
+      await expect(oldest).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await expect(oldest).toBeInViewport({ ratio: 1 });
+    await expect(tiles).toHaveCount(14);
+    await expect(tiles.first()).toContainText("evening 0");
+    await expect(start).toBeEnabled();
+  });
+}

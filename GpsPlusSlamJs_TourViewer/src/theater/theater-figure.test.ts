@@ -5,7 +5,13 @@
  * shut while they speak shows another play than the one they acted.
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { Texture, Vector3, type Mesh, type MeshBasicMaterial } from "three";
+import {
+  AlwaysDepth,
+  Texture,
+  Vector3,
+  type Mesh,
+  type MeshBasicMaterial,
+} from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paintFigure } from "../character-canvas";
 import type { Mouth } from "./voice-loudness";
@@ -122,6 +128,30 @@ describe("the figure of a take", () => {
     expect(pictureOf(figure).rotation.y).toBeCloseTo(Math.PI / 2, 9);
   });
 
+  it("is as large as it is put, from its feet up", () => {
+    const figure = createTheaterFigure(paintKingSheet(), {
+      sizeM: SIZE_M,
+      headM: HEAD_M,
+    });
+    const head = {
+      position: [0, HEAD_M, 0] as const,
+      rotation: [0, 0, 0, 1] as const,
+    };
+    const viewer = new Vector3(0, 1.5, 3);
+    const placed = {
+      feet: [1, 0.4, 2] as [number, number, number],
+      head: {
+        position: [...head.position] as [number, number, number],
+        rotation: [...head.rotation] as [number, number, number, number],
+      },
+    };
+    figure.update({ ...placed, size: 1.5 }, 0.1, "idle", viewer);
+    expect(figure.object.scale.toArray()).toEqual([1.5, 1.5, 1.5]);
+    expect(figure.object.position.toArray()).toEqual([1, 0.4, 2]);
+    figure.update(placed, 0.1, "idle", viewer);
+    expect(figure.object.scale.toArray()).toEqual([1, 1, 1]);
+  });
+
   it("speaks with its mouth, and shows its back to who is behind it", () => {
     // Why this test matters: a face at the back of a head that looks away
     // would be the first thing to be seen.
@@ -162,10 +192,46 @@ describe("the figure of a take", () => {
     expect(cornersOf(figure)).toEqual(cornersOf(settled));
   });
 
+  it("is drawn over the others while it is in front", () => {
+    const figure = king();
+    const { material } = pictureOf(figure);
+    const plain = [0, material.depthFunc];
+    figure.takeFront(true);
+    expect(pictureOf(figure).renderOrder).toBeGreaterThan(0);
+    expect(material.depthFunc).toBe(AlwaysDepth);
+    figure.takeFront(false);
+    expect([pictureOf(figure).renderOrder, material.depthFunc]).toEqual(plain);
+  });
+
   it("leaves its shadow when its picture is hidden", () => {
     const figure = king();
     figure.showPicture(false);
     expect(pictureOf(figure).visible).toBe(false);
     expect(figure.object.children.filter((o) => o.visible)).toHaveLength(1);
+  });
+});
+
+describe("the pale figure of another moment", () => {
+  // Why this test matters: it shares the pictures of the figure. If it shared
+  // more, one of the two would stand and look as the other does.
+  it("stands by itself, without a shadow and without a new picture", () => {
+    const figure = king();
+    show(figure, { feet: [1, 0, 0] });
+    const made = shown.size;
+    const pale = figure.ghost();
+    const head: Pose = { position: [0, HEAD_M, 0], rotation: [0, 1, 0, 0] };
+    pale.stand({ feet: [2, 0.4, 1], size: 1.5, head }, new Vector3(2, 1.5, -3));
+    expect(pale.object.position.toArray()).toEqual([2, 0.4, 1]);
+    expect(pale.object.scale.x).toBe(1.5);
+    expect(figure.object.position.x).toBe(1);
+    expect(shown.size).toBe(made);
+    const own = pictureOf(figure);
+    const other = pale.object.getObjectByName("picture") as typeof own;
+    expect(pale.object.children).toHaveLength(1);
+    expect(other.geometry).not.toBe(own.geometry);
+    expect(other.material.opacity).toBeLessThan(0.5);
+    // What is cut away is cut away from the pale picture as well.
+    expect(other.material.alphaTest).toBeLessThan(other.material.opacity);
+    expect(own.material.opacity).toBe(1);
   });
 });

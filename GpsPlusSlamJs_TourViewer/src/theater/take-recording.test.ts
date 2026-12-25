@@ -15,7 +15,7 @@ import { FakeAudioContext } from "../test-support/theater-audio";
 import { FakeRecorder, fakeMicStream } from "../test-support/theater-recorder";
 import { recordTrack } from "./pose-track";
 import type { HeldScene } from "./scene-store";
-import { recordTake, type TakeRecording } from "./take-recording";
+import { prepareTake, type TakeRecording } from "./take-recording";
 
 const at = (x: number): Pose => ({
   position: [x, 1.5, 0],
@@ -25,10 +25,11 @@ const START = {
   actorId: "king",
   startS: 4,
   againId: null,
-  stand: { surfaceY: 0, startPoint: [1, 2] },
 } as const;
+const STAND = { surfaceY: 0, startPoint: [1, 2] } as const;
 
 let nowMs: number;
+let bed: ReturnType<typeof theaterBed>;
 let page: TheaterPage;
 let scene: HeldScene;
 
@@ -36,7 +37,8 @@ beforeEach(async () => {
   nowMs = 50_000;
   vi.spyOn(performance, "now").mockImplementation(() => nowMs);
   vi.stubGlobal("MediaRecorder", FakeRecorder);
-  page = theaterBed().page();
+  bed = theaterBed();
+  page = bed.page();
   scene = await openLast(page);
 });
 afterEach(() => {
@@ -44,21 +46,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The files of a take. */
+const prepare = (
+  stream = fakeMicStream().stream,
+  context = new FakeAudioContext(),
+  onLost = vi.fn(),
+) =>
+  prepareTake({
+    scene,
+    stream,
+    context: context as unknown as AudioContext,
+    start: START,
+    onLost,
+  });
 async function begin() {
   const track = recordTrack(nowMs, at(0));
   const { stream, track: microphone } = fakeMicStream();
   const onLost = vi.fn();
   const context = new FakeAudioContext();
-  const take = await recordTake({
-    scene,
-    stream,
-    context: context as unknown as AudioContext,
-    track,
-    start: START,
-    cue: () => Promise.resolve(),
-    onLost,
-  });
-  return { take, track, onLost, microphone, context };
+  const ready = await prepare(stream, context, onLost);
+  const take = ready.begin({ track, stand: STAND });
+  return { ready, take, track, onLost, microphone, context };
 }
 /** Slices of the recorder, a second each, with a frame at each end. */
 function act(
@@ -83,6 +91,7 @@ describe("recording a take", () => {
     expect(stored).toMatchObject({ isWhole: false, voiceChunks: 2 });
     expect(stored!.start).toMatchObject({
       ...START,
+      stand: STAND,
       sliceS: 1,
       mimeType: "audio/webm;codecs=opus",
       baseLatencyS: 0.01,
@@ -91,33 +100,67 @@ describe("recording a take", () => {
     expect(stored!.track.times).toEqual([0, 1, 2]);
   });
 
-  it("counts from the moment the recorder starts, not from the count's end", async () => {
-    // Why this test matters: the first file may take its time. The voice's
-    // second 0 is the recorder's, and the figure must move with the words.
-    page.holdOf = /take-start|start/;
-    const track = recordTrack(nowMs, at(0));
-    const beginning = recordTake({
+  // Why this test matters: a page can be closed right after the first word.
+  it("says how it is joined to the one it goes on from as it begins", async () => {
+    const joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] } as const;
+    const ready = await prepareTake({
       scene,
       stream: fakeMicStream().stream,
       context: new FakeAudioContext() as unknown as AudioContext,
-      track,
-      start: START,
-      cue: () => Promise.resolve(),
+      start: { ...START, continuesId: "take-1" },
       onLost: vi.fn(),
     });
-    await vi.waitFor(() =>
-      expect(page.steps.some((step) => /start/.test(step))).toBe(true),
-    );
-    nowMs += 300;
-    page.release();
-    const take = await beginning;
+    const track = recordTrack(nowMs, at(0));
+    const take = ready.begin({ track, stand: STAND, joint });
+    act({ track }, 1);
+    expect((await read(take))!.start).toMatchObject({
+      continuesId: "take-1",
+      joint,
+      stand: STAND,
+    });
+  });
+
+  it("counts from the moment the recorder starts, not from the files", async () => {
+    // Why this test matters: the person walks to the mark after the files are
+    // there. The voice's second 0 is the recorder's, the figure stands where
+    // the phone is by then, and both clocks are read there.
+    const context = new FakeAudioContext();
+    const earlier = FakeRecorder.last;
+    const ready = await prepare(undefined, context);
+    expect(FakeRecorder.last).toBe(earlier);
+    nowMs += 3000;
+    context.currentTime += 3;
+    const track = recordTrack(nowMs, at(0));
+    const take = ready.begin({ track, stand: STAND });
     act({ track }, 1);
     expect(take.elapsedS()).toBe(1);
     take.end();
-    const { times } = (await read(take))!.track;
-    expect(times[0]).toBeCloseTo(-0.3, 6);
-    expect(times.at(-1)).toBe(1);
+    const { start, track: stored } = (await read(take))!;
+    expect(stored.times).toEqual([0, 1]);
+    expect(start.stand).toEqual(STAND);
+    expect(start.clocks).toEqual({ voiceS: 13, poseMs: 53_000 });
   });
+
+  it.each([/write .*start/, /write .*(pose|voice)/])(
+    "is no take at a wrong place when the page dies at %s",
+    async (failOf) => {
+      // Why this test matters: until the count ends nobody knows where the
+      // figure stands. A voice beside a place that was made up would be
+      // offered by the next page as a take like any other.
+      const track = recordTrack(nowMs, at(0));
+      const ready = await prepare();
+      page.failOf = failOf;
+      ready.begin({ track, stand: STAND });
+      act({ track }, 2);
+      await scene.saveLog("behind the slices").catch(() => undefined);
+      page.die();
+      const next = await openLast(bed.page());
+      expect(next.found).toEqual([]);
+      expect(next.unusable).toEqual([
+        { takeId: ready.takeId, reason: "empty" },
+      ]);
+    },
+  );
 
   it("ends where it is told, and gives the length of the file", async () => {
     const taken = await begin();
@@ -168,9 +211,16 @@ describe("recording a take", () => {
 });
 
 describe("a take that nobody acts", () => {
+  it("leaves nothing behind when it never began", async () => {
+    const ready = await prepare();
+    await ready.cancel();
+    expect(await scene.read(ready.takeId)).toBeNull();
+    expect(page.steps.at(-1)).toMatch(/^remove [^/]+\/[^/]+$/);
+  });
+
   it("leaves nothing behind when it is called off", async () => {
-    const { take } = await begin();
-    await take.cancel();
+    const { ready, take } = await begin();
+    await ready.cancel();
     expect(await read(take)).toBeNull();
     expect(FakeRecorder.last.state).toBe("inactive");
   });
@@ -193,7 +243,10 @@ describe("a take that nobody acts", () => {
         { isTypeSupported: () => true },
       ),
     );
-    await expect(begin()).rejects.toThrow("no");
+    const ready = await prepare();
+    const track = recordTrack(nowMs, at(0));
+    expect(() => ready.begin({ track, stand: STAND })).toThrow("no");
+    await ready.cancel();
     expect(page.steps.at(-1)).toMatch(/^remove [^/]+\/[^/]+$/);
   });
 });

@@ -20,8 +20,8 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** The folder of a build's output that holds the texts. */
 const OUT_FOLDER = 'third-party-licenses';
 
-/** The texts of code that packages carry inside them without its licence. */
-const EMBEDDED_TEXTS = join(repoRoot, OUT_FOLDER);
+/** The texts that packages owe but do not ship. */
+const KEPT_TEXTS = join(repoRoot, OUT_FOLDER);
 
 const LICENCE_FILE = /^(?:licen[cs]e|copying)(?:\.(?:txt|md))?$/i;
 const NOTICE_FILE = /^notice(?:\.(?:txt|md))?$/i;
@@ -105,6 +105,24 @@ smallvec (Copyright (c) 2018 The Servo Project Developers); zip
 License, (C) 2024 Trifecta Tech Foundation. Compiled in with them is
 Rust's standard library (https://github.com/rust-lang/rust), offered under
 the MIT License or the Apache License 2.0.`,
+  },
+};
+
+/**
+ * Packages whose npm release names a licence but lacks its text. The text is
+ * the repository's `third-party-licenses/<name>-LICENSE.txt`, taken from the
+ * package's own source; `texts` and `note` are for other code inside it, as in
+ * {@link EMBEDDED}. Another version than `checked` fails the build.
+ *
+ * @type {Readonly<Record<string, { checked: string, note: string, texts: readonly string[] }>>}
+ */
+const WITHOUT_TEXT = {
+  'signalsmith-stretch': {
+    checked: '1.3.2',
+    note: `Its WebAssembly holds signalsmith-linear
+(https://github.com/Signalsmith-Audio/linear), MIT License, text in
+signalsmith-linear-LICENSE.txt.`,
+    texts: ['signalsmith-linear-LICENSE.txt'],
   },
 };
 
@@ -248,8 +266,9 @@ function ownText(dir, pattern) {
  * @param {Iterable<string>} dirs the packages' install folders
  * @param {string | null} appNotice the app's own NOTICE
  * @returns {Map<string, string>} file name to text
- * @throws Error naming every third-party package without a licence file, and
- *   every one whose {@link EMBEDDED} entry was checked against another version
+ * @throws Error naming every third-party package without a licence text, and
+ *   every one whose {@link EMBEDDED} or {@link WITHOUT_TEXT} entry was checked
+ *   against another version
  */
 function licenceFiles(dirs, appNotice) {
   // One version may lie in several folders (one per set of peers).
@@ -278,16 +297,26 @@ function licenceFiles(dirs, appNotice) {
       }
       continue;
     }
-    const text = ownText(dir, LICENCE_FILE);
-    if (text === null) {
+    const licenceName = `${slug}-LICENSE.txt`;
+    const shipped = ownText(dir, LICENCE_FILE);
+    const kept = shipped === null ? WITHOUT_TEXT[name] : undefined;
+    if (shipped === null && kept?.checked !== version) {
       problems.push(
         `${name} ${version} has no licence file. Its terms cannot be served with ` +
-          `the page: find its licence text or do without the package.`
+          `the page: find its licence text or do without the package.` +
+          (kept === undefined
+            ? ''
+            : ` The text in third-party-licenses/${name}-LICENSE.txt is that of ` +
+              `${kept.checked}: compare it, and the code named in WITHOUT_TEXT, ` +
+              `with the source of ${version}, then set "checked" to that.`)
       );
       continue;
     }
-    files.set(`${slug}-LICENSE.txt`, text);
-    const texts = [`${slug}-LICENSE.txt`];
+    files.set(
+      licenceName,
+      shipped ?? readFileSync(join(KEPT_TEXTS, `${name}-LICENSE.txt`), 'utf8')
+    );
+    const texts = [licenceName];
     const notice = ownText(dir, NOTICE_FILE);
     if (notice !== null) {
       files.set(`${slug}-NOTICE.txt`, notice);
@@ -306,14 +335,15 @@ function licenceFiles(dirs, appNotice) {
           `texts, then set "checked" to ${version}.`
       );
     }
-    for (const file of embedded?.texts ?? []) {
-      files.set(file, readFileSync(join(EMBEDDED_TEXTS, file), 'utf8'));
+    for (const file of embedded?.texts ?? kept?.texts ?? []) {
+      files.set(file, readFileSync(join(KEPT_TEXTS, file), 'utf8'));
     }
     const notes = [
       ...(patch === undefined
         ? []
         : [`The bundled copy is MODIFIED: ${patch}\nof this project's repository is applied.`]),
       ...(embedded === undefined ? [] : [embedded.note]),
+      ...(kept === undefined ? [] : [kept.note]),
       `Texts: ${texts.join(', ')}`,
     ];
     entries.push(

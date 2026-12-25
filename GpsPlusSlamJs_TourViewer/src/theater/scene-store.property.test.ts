@@ -110,7 +110,7 @@ async function playedBy(
         scene = withTake(scene, take);
         told.kept.add(takeId);
         if (fate === "kept") continue;
-        await store.close();
+        await store.leave();
         const text = `no scene ${i}`;
         await disk.write(`${store.sceneId}/scene.json`, text);
         // No scene says any more what was kept or deleted.
@@ -182,7 +182,7 @@ async function expectNothingLost(
     .filter(({ takeId }) => !named.has(takeId))
     .map((take) => ({ ...take, lengthS: slicesAfter(steps, take.takeId) }))
     .filter(({ lengthS }) => lengthS > 0);
-  expect(next.found).toEqual(offered.reverse());
+  expect(next.found).toEqual(offered);
   for (const { takeId, lengthS } of next.found) {
     const stored = await next.read(takeId);
     expect(await bytesOf(stored!.voice)).toEqual(voiceOf(lengthS));

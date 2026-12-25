@@ -6,13 +6,14 @@
  */
 import type { DotBounds } from "../editor3d/gizmo-maths.js";
 import {
-  NO_GESTURE,
+  NO_STEP,
   editedPose,
   gestureStep,
   type ArEdit,
   type ArItemPose,
   type GestureEvent,
   type GestureParams,
+  type GestureScene,
   type GestureStep,
   type TouchTarget,
 } from "./ar-gesture.js";
@@ -32,13 +33,10 @@ export function gesturePlayer(start: {
     sizeBounds: { min: 0.05, max: 50 } as DotBounds,
     edits: [] as ArEdit[],
     taps: [] as { readonly itemId: string | null }[],
-    last: {
-      state: NO_GESTURE,
-      pose: null,
-      changing: null,
-      edit: null,
-      tap: null,
-    } as GestureStep,
+    last: NO_STEP,
+    /** What only some scenes have. */
+    more: {} as Pick<GestureScene, "pushesUnseen">,
+    groundY: 0,
     /** The pose on the screen. */
     shown: () => player.last.pose ?? player.pose,
     send(event: GestureEvent): GestureStep {
@@ -46,7 +44,12 @@ export function gesturePlayer(start: {
       player.last = gestureStep(
         player.last.state,
         event,
-        { view, groundY: 0, selected: selected ? { pose, sizeBounds } : null },
+        {
+          view,
+          groundY: player.groundY,
+          selected: selected ? { pose, sizeBounds } : null,
+          ...player.more,
+        },
         start.params,
       );
       const { edit, tap } = player.last;

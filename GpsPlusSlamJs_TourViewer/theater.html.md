@@ -6,12 +6,18 @@ Act out a scene with a phone: one person plays a character with their voice and 
 
 ## What it does
 
-- Start page: says where the recordings stay, starts AR, saves the recordings as a zip or the log alone.
-- The start page asks for headphones from the second character on: without them the microphone hears the takes that play along, and the first voice is in the second one's take as well.
+- Start page: the open scene is the large card, the others are tiles below it, or beside it on a phone held sideways. A tap on a tile opens that scene.
+  - "Start AR" stays at the lower edge, the only filled button. Below it the page asks for headphones once somebody plays along: without them the microphone hears those takes, and the first voice is in the second one's take as well.
+  - The card draws who plays and when, and says whether there is a copy of the scene and whether something changed since. "Save a copy" is beside that.
+  - "New scene" and "Open a file" are above the tiles. A file becomes a new scene beside the others and is open at once.
+  - Behind the three dots: the name, what a copy holds, the log, and what can be deleted.
+  - The first time there is nothing but what the page is for and the ways to begin. When the scenes on the phone cannot be read, it says so and offers another try.
 - In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.
 - Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is held in front of the phone and stands on whatever is below it, a table or the floor.
 - A take ends by resting a thumb on the screen, after 3 minutes, or when anything interrupts it.
 - A take that was interrupted, also by a crash, is there the next time and waits for a decision.
+- A figure that stood in the wrong place is put elsewhere by hand: open the takes or pause, touch the figure, and drag it to the floor, the table or the chair where it belongs. Two fingers size and turn it. That sets a pin at the play head, a numbered dot on the strip; the first one moves the whole way along, and between two pins the figure goes over by itself.
+- At a pin the figure can look at another one or tilt its head, and the pin can be removed. Each change is saved at once and can be undone.
 - A take that is deleted can be brought back until the page is closed or the bin is emptied.
 
 ## Behaviour
@@ -19,17 +25,19 @@ Act out a scene with a phone: one person plays a character with their voice and 
 - Recordings stay in this browser on this phone. No recording is sent; the saved file is the copy that travels. It holds the voice and movement of the takes that were kept or not decided about. Reports of errors are sent, without any of a take.
 - `?voice=raw` turns off the browser's voice processing. The settings of the sound are those of `src/theater/hearing.ts`.
 - Needs Chrome on an Android phone with Google Play Services for AR. Without AR the page says so; saving still works.
-- There is one scene, the one made last. A new one beside it is not offered, as the page could not go back to the old one. To start over, the scene is deleted.
-- Under "Files", outside of AR, things can be deleted for good: the takes in the bin, recordings that cannot be read, or the whole scene. Each asks first, names what goes, and offers the file where it holds any of it. A deletion that is interrupted is finished when the page opens the next time.
+- The page opens with the scene used last. A scene without a name is called by day and time.
+- A second copy of a scene that is here already is marked as a copy; the first one is not.
+- Behind the three dots, outside of AR, things can be deleted for good: the takes in the bin, recordings that cannot be read, or the whole scene. Each asks first, names what goes, and offers the file where it holds any of it. A file from which a recording could not be opened again is saved, says so, and does not count as a copy. A deletion that is interrupted is finished when the page opens the next time.
 - Two tabs cannot have the same scene open: the second one says so.
 
 ## Code
 
-- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `page-view.ts` holds the words, `theater.css` the looks.
+- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `start-page.ts` and `start-view.ts` are the page before and after AR and its words, `page-view.ts` holds the words in AR, `design.css` type, surfaces and buttons, `theater.css` where things are.
+- **Colours for a host:** all that the page adds to `design.css` are the `--theater-*` variables in the first block of `theater.css`. A rule for `:root` sets others, wherever it stands. The lanes have six colours, by the place of a character in the scene.
 
 ## Tests
 
 - `src/theater/theater-page.test.ts`: this file in jsdom, with the phone replaced.
-- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, a second one is recorded while the first plays, and nothing of them is left after the scene is deleted, in Chromium without AR.
+- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, a second one is recorded while the first plays, nothing of them is left after the scene is deleted, a saved scene is opened again and played, and fifteen scenes fit a phone held either way and one that is unfolded, in Chromium without AR.
 - `playwright-tests/theater-layout.spec.js`: strip, dock and the main button as in the prototype, at three sizes, with a picture of both, and the page alone with the word that the browser may clear the recordings.
 - What only a phone can show: the stage on a real floor, a real microphone, where a voice seems to come from.

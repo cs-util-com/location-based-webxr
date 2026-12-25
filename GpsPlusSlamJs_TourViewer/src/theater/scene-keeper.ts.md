@@ -2,15 +2,21 @@
 
 ## Purpose
 
-The scene of the page on its way to and from the disk: which one is open, the takes a page left behind, keeping a take, what is handed over, and what is deleted for good.
+The scene of the page on its way to and from the disk: which one is open, going over to another one, the takes a page left behind, keeping a take, what is handed over, and what is deleted for good.
 
 ## Public API
 
 - `createSceneKeeper(options) -> SceneKeeper`
   - `open()` - the last scene of this phone. Never rejects: the page's state says `open`, `busy` (another tab has it) or `failed` with the reason.
+  - `scenes` - a `SceneShelf`, the scenes of this phone. None of it rejects.
+    - `list() -> ListedScene[] | null` - those in which there is something (`scene-list.ts`); `null` when they cannot be read, which `page.unlisted` says until a list comes. The page's state has the last list (`page.scenes`). Also in AR.
+    - `open(sceneId) -> boolean`, `create() -> boolean` - go over to that scene, or to an empty one. They give whether the page has it now. If not, the scene before is open as it was, and the reason is in the page's state: open in another tab, not there any more, no room, or not readable.
+    - `openFile(file, signal?) -> ImportOutcome | null` - makes a new scene out of a file and opens none (`scene-import.ts` has the outcomes). The caller says what came of it. `null`: nothing was begun, or the disk failed, and then the reason is in the page's state.
+    - `rename(text)` - names the scene that is open, by the rules of `cleanName`; a text of which nothing is left takes the name away. Gives whether it could.
   - `scene()` - throws while no scene is open.
   - `offerNext()` - offers the next take that was left behind, unless one waits already; says whether it did.
   - `saveScene()`, `saveLog()` - write in order and return at once. A write that fails is told as `trouble`.
+  - `isWriting()` - the scene, or a take that is kept, is on its way to the disk. The log does not count. `written()` resolves when nothing of the scene is under way any more; never rejects.
   - `confirm()` - deletes what `page.asking` names: `bin`, `lost` or `scene`. Does nothing without a question.
   - `keep()`, `exportInAr()`, `saveFile(kind)`, `writeAgain()`, `confirm()` - none rejects; each says what came of it in the page's state.
 
@@ -18,12 +24,29 @@ The scene of the page on its way to and from the disk: which one is open, the ta
 
 - **A take counts as kept only when all of its files and the scene that names it are on the disk.** Until then it waits, and a failure puts it back to waiting, also in the scene that `writeAgain()` writes later.
 - A take without any voice is refused by `keep`, whatever the page showed.
+- With the take it is stored whether it was acted where the base has put its actor (`isActedAtBase`), judged by where the figure stood as the take began. It is decided once: a base that is set later moves the take or not as decided then.
+- Two Keeps can run at once: a slow disk still writes the first take when AR ended, began again and another take is kept.
+  - `saveScene()` writes nothing while a Keep runs, whoever asks: the page still asks about that take, and the file may have it as kept already. So the scene file never goes back to one without a take that the page showed as kept.
+  - A Keep of which nothing came writes the scene when it ends, and one that went well does when the scene is another one than it wrote, for example without a voice that failed meanwhile.
+- **To another scene only outside of AR and while nothing else runs.** Asked at another time, or while the first scene opens, `open`, `create`, `openFile` and `rename` do nothing. While one of the first three runs, `page.busy` is `scenes`, so AR does not start.
+- **What belongs to one scene stays with it.** The history, the take that waits, the lengths of the takes and what was said are forgotten in the moment in which the other scene is there, and not when it cannot be had. A take that waited is offered again when its scene is opened again.
+  - Before the page turns, it waits for the last slice of the recorder, for a Keep that still runs, and for folders that are being cleared away. Each of them would write into a scene that the page does not have any more.
+  - A file that is handed over from AR and ends later is not named in another scene.
+  - `open()` does nothing while the page is on its way to a scene: it would find the lock that this page has itself.
+- **A take that was brought back out of the bin stays in the bin of the scene's file until it is decided**, whole, as the last one that was dropped: where it was put and where it was cut is only in the scene, and a take that is found by its files alone has neither. Every write of the scene has it so. When the page ends or turns to another scene, the take is back in the bin and can be brought back again. One that was never in the bin is not in the file, and is offered again.
+  - A bin that is emptied meanwhile leaves this take, its files and its entry.
+  - A file that is handed over then has the take as one that nobody decided about, for that is what the page shows. It is without its pins and its cut there: a scene's file has no place for those of a take that waits.
+- **A file is called saved with what is wrong with it.** When a kept take is not whole in it, `importScene` refuses the file. It is written all the same, for its other takes are worth having, and the page says whose take it is and that the file cannot be opened again: in the words after the name of the file, in AR in their place. The same words say how many recordings that cannot be read here could not be opened from the file either.
+  - A file that is asked for right after AR has ended waits for the last slice of the recorder.
+- **A copy is noted when its file has left the page and everything in it can be opened again** (`last-copy.ts`): `page.copy` says when that was, and by its mark whether the scene is still the same. The mark is that of the scene as it went into the file. A note that the disk refuses costs only that the next page does not know of the copy.
+- A browser without Web Locks is told that it cannot do it, not to try again.
 - Folders in which nobody ever spoke are deleted when a scene opens. What cannot be read but holds something stays until the person says that it goes, and the page says how many there are.
 - **What is deleted for good was asked about.** `bin` takes every take that is not in the scene, `lost` the recordings that cannot be read, `scene` everything. Files go before their entries, and the scene is written after them.
   - The question stays open while something of it is still there, so it can be answered again.
   - A take that is gone and left files behind is told as gone, with the words that the rest goes when the page opens the next time.
-- After the scene is deleted the page goes on with a new one. **It is called deleted only when the disk said so.** Where that is not known the page opens what is there: the same scene means that it could not be deleted; anything else is told as not certain.
-- It opens the scene made last and no other, and makes none beside it: no page lists the scenes yet, so an older one would be out of reach.
+- After the scene is deleted the page opens what a start would open: the scene that was used last or else the newest of those that are left, and a new one only where there is none. **It is called deleted only when the disk said so.** Where that is not known the page opens what is there: the same scene means that it could not be deleted; anything else is told as not certain.
+- When a scene opens it reads how long the recording of each kept take is, so that the page can say before AR what is in no file.
+- `open()` opens the scene that was used last (`scene-store.ts`).
 - The log can be saved also when no scene opens.
 - After `open()` the scene can name a take whose files are gone. That is no reason not to open it: `scene().read()` gives `null`, and the take is shown as missing.
 
@@ -37,4 +60,5 @@ await keeper.saveFile("zip");
 
 ## Tests
 
+- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, a take from the bin with the page ended at every change of the disk until it is kept or deleted, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, a scene out of a file that has the same takes as the one that is open, and the note of the last copy.
 - `theater-director.test.ts` - on the scene's real files over a disk in memory: opening, takes that were left behind, keeping and its failures, the zip's content, the log alone, and what is deleted for good, also when the disk refuses.

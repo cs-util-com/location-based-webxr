@@ -1,0 +1,32 @@
+# last-copy.ts
+
+## Purpose
+
+What the page remembers of the last copy that was saved of a scene: when, and of what, so that it can say whether something was changed since.
+
+## Public API
+
+- `COPY_FILE` - `last-copy.json`, beside the scene in its folder.
+- `LastCopy` - `{ atMs, of }`: when the file was handed over, and `contentMark` of the scene at that moment.
+- `contentMark(scene, undecided) -> string` - a short mark of what a copy holds: the name, those who play with their settings, the takes that play, and the ids of the takes nobody has decided about.
+- `markNow(state) -> string` - the same of the scene that is open. The copy is current while `page.copy.of` equals it.
+- `lastCopyIn(text) -> LastCopy | null` - what a file says; `null` for anything else than a note. Never throws.
+
+## Invariants & assumptions
+
+- **The note stays on this phone.** The export packs only the files it knows, so it is not in the file, and an import takes none in. A scene that came from a file has no copy here until one is saved.
+- **It is nothing in a scene**: `scene-list.ts` counts it to the files that the page writes itself, so an empty scene with a note is as empty as one without.
+- It is written after the file has left the page and only for one that can be opened again (`scene-keeper.ts`). It says nothing of where the file is now.
+- What lies in the bin does not count, as it is in no copy: emptying the bin leaves the copy current. An undo makes it current again.
+- The mark does not depend on the order in which a scene was put together. It has 64 bits and the length of the text; two scenes with the same mark would hide a change and lose nothing.
+
+## Example
+
+```ts
+const isCurrent = state.page.copy?.of === markNow(state);
+```
+
+## Tests
+
+- `last-copy.test.ts` - what changes the mark and what does not; notes that say nothing.
+- `scene-keeper.test.ts` ("the last copy of a scene") - over a reload, a rename, the bin, a file that did not leave the page or is not whole, a disk that refuses the note.

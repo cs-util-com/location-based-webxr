@@ -14,7 +14,9 @@ import {
   voiceOf,
   withTake,
 } from "../test-support/theater-bed";
+import { parseTheaterScene } from "../theater-document";
 import { exportLog, exportScene } from "./scene-export";
+import type { HeldScene } from "./scene-store";
 
 const NOW = new Date(2026, 0, 2, 3, 4);
 
@@ -68,10 +70,64 @@ describe("the zip of a scene", () => {
     }
     expect([...files.keys()].sort()).toEqual(expected.sort());
     expect(expected).toContain(`${kept.takeId}/voice-1.webm`);
-    expect(JSON.parse(textOf(files.get("scene.json")))).toEqual(scene);
+    // Whoever opens it makes a new scene of it, and knows of which.
+    expect(JSON.parse(textOf(files.get("scene.json")))).toEqual({
+      ...scene,
+      importedFrom: store.sceneId,
+    });
     expect(textOf(files.get("log.json"))).toBe("the log");
     const tail = store.sceneId.slice(-4);
     expect(name).toBe(`2026-01-02-0304-theater-${tail}.zip`);
+  });
+
+  // Why this test matters: the end of a take that was cut off is a voice
+  // somebody decided against, like that of a take they dropped.
+  it("holds no voice behind the cut of a take, written or not", async () => {
+    const page = theaterBed().page();
+    const store = await openLast(page);
+    const written = await record(store, 4);
+    await store.save(written.takeId);
+    page.failOf = /write .*(pose|voice|take\.json)/;
+    const unwritten = await record(store, 4, { startS: 60 });
+    const scene = [written, unwritten].reduce(
+      (now, take) => withTake(now, { ...take, lengthS: 1.5 }),
+      store.scene,
+    );
+    const { blob } = await exportScene(store, scene, "", NOW);
+    const files = await filesIn(blob);
+    for (const { takeId } of [written, unwritten]) {
+      const voices = [...files.keys()].filter((name) =>
+        name.startsWith(`${takeId}/voice`),
+      );
+      expect(voices).toEqual([
+        `${takeId}/voice-0.webm`,
+        `${takeId}/voice-1.webm`,
+      ]);
+      const end = JSON.parse(textOf(files.get(`${takeId}/take.json`)));
+      expect(end).toMatchObject({ lengthS: 1.5, voiceChunks: 2 });
+    }
+    // On the phone all of it is still there.
+    const stored = await store.read(written.takeId);
+    expect(stored).toMatchObject({ lengthS: 4, voiceChunks: 4 });
+  });
+
+  // Why this test matters: whoever gets the zip can still change the voice.
+  // What was made of it here is no recording, and is not among the files.
+  it("holds a changed voice as its settings beside the recording", async () => {
+    const bed = theaterBed();
+    const store = await openLast(bed.page());
+    const take = await record(store, 2);
+    await store.save(take.takeId);
+    const voice = { pitch: 6, size: 3, sizeTouched: false };
+    const scene = withTake(store.scene, take);
+    const actors = scene.actors.map((actor) => ({ ...actor, voice }));
+    const { blob } = await exportScene(store, { ...scene, actors }, "", NOW);
+    const files = await filesIn(blob);
+    const read = parseTheaterScene(JSON.parse(textOf(files.get("scene.json"))));
+    expect(read.actors[0]).toMatchObject({ voice });
+    const path = `${take.takeId}/voice-0.webm`;
+    const stored = await bed.disk.read(`${store.sceneId}/${path}`);
+    expect(files.get(path)).toEqual(await bytesOf(stored!));
   });
 
   // Why this test matters: on a full disk this is the only way a take gets
@@ -94,6 +150,34 @@ describe("the zip of a scene", () => {
     expect(textOf(files.get(`${take.takeId}/take-start.json`))).toContain(
       '"actorId":"king"',
     );
+  });
+
+  // Why this test matters: a slow disk still writes the take when somebody
+  // saves the file. What it takes in that moment must not fall between.
+  it("holds a take that the disk takes meanwhile", async () => {
+    const page = theaterBed().page();
+    const store = await openLast(page);
+    page.holdOf = /(voice|pose|take\.json)/;
+    const take = await record(store, 2);
+    const saving = store.save(take.takeId);
+    const { list } = page.files;
+    page.files.list = async (folder) => {
+      const listed = await list(folder);
+      if (folder.endsWith(take.takeId)) {
+        page.holdOf = null;
+        page.release();
+        await saving;
+      }
+      return listed;
+    };
+    const scene = withTake(store.scene, take);
+    const { blob, notWhole } = await exportScene(store, scene, "", NOW);
+    expect(notWhole).toEqual([]);
+    const files = await filesIn(blob);
+    const voice = [0, 1].flatMap(
+      (n) => files.get(`${take.takeId}/voice-${n}.webm`) ?? [],
+    );
+    expect(voice).toEqual(voiceOf(2));
   });
 
   // Why this test matters: a browser keeps a file of its own beside one it
@@ -151,6 +235,77 @@ describe("the zip of a scene", () => {
     await expect(exportScene(store, store.scene, "", NOW)).rejects.toThrow(
       "bad sector",
     );
+  });
+});
+
+// Why these tests matter: a file that cannot be opened again looks like a copy
+// and is none. Whoever deletes the scene because they have it has lost all.
+describe("a kept take that is not whole", () => {
+  /** A scene with a whole take of the king and one of the jester. */
+  async function two() {
+    const bed = theaterBed();
+    const store = await openLast(bed.page());
+    const mine = await record(store, 3);
+    const other = await record(store, 3, { actorId: "jester", startS: 60 });
+    for (const { takeId } of [mine, other]) await store.save(takeId);
+    const scene = withTake(withTake(store.scene, mine), other);
+    const pathOf = (name: string): string =>
+      `${store.sceneId}/${mine.takeId}${name}`;
+    return { bed, store, scene, mine, pathOf };
+  }
+  /** Whether the file can be opened, on another phone. */
+  async function isTaken(blob: Blob): Promise<boolean> {
+    const { is } = await theaterBed().page().store.importFile(blob);
+    return is === "imported";
+  }
+  const exportOf = (
+    store: HeldScene,
+    scene: HeldScene["scene"],
+  ): ReturnType<typeof exportScene> => exportScene(store, scene, "", NOW);
+
+  it("is named, and the others are in the file all the same", async () => {
+    for (const lost of ["", "/voice-1.webm", "/pose-0.f32", "/take.json"]) {
+      const { bed, store, scene, pathOf } = await two();
+      const whole = await exportOf(store, scene);
+      expect(whole.notWhole).toEqual([]);
+      expect(await isTaken(whole.blob)).toBe(true);
+      await bed.disk.remove(pathOf(lost));
+      const { notWhole, blob } = await exportOf(store, scene);
+      expect(notWhole).toEqual(["King"]);
+      expect(await isTaken(blob)).toBe(false);
+      const [, jester] = scene.takes;
+      expect([...(await filesIn(blob)).keys()]).toContain(
+        `${jester!.takeId}/voice-2.webm`,
+      );
+    }
+  });
+
+  // Why this test matters: what is behind a cut is not handed over. That it is
+  // gone from the disk is no reason to warn of the file.
+  it("is whole when only what was cut off is missing", async () => {
+    const { bed, store, scene, mine, pathOf } = await two();
+    await bed.disk.remove(pathOf("/voice-2.webm"));
+    const cut = scene.takes.map((take) =>
+      take.takeId === mine.takeId ? { ...take, lengthS: 0.5 } : take,
+    );
+    const { notWhole, blob } = await exportOf(store, { ...scene, takes: cut });
+    expect(notWhole).toEqual([]);
+    expect(await isTaken(blob)).toBe(true);
+  });
+
+  it("is told once for each who plays, by a name that can be read", async () => {
+    const { bed, store, scene, pathOf } = await two();
+    const more = await record(store, 1, { startS: 90 });
+    await store.save(more.takeId);
+    await bed.disk.remove(pathOf(""));
+    await bed.disk.remove(`${store.sceneId}/${more.takeId}`);
+    const all = withTake(scene, more);
+    const actors = all.actors.map((actor) => ({
+      ...actor,
+      name: `The\n\u202e${actor.name}`,
+    }));
+    const { notWhole } = await exportOf(store, { ...all, actors });
+    expect(notWhole).toEqual(["The King"]);
   });
 });
 

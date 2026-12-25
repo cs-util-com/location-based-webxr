@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { paintFigure } from "../character-canvas";
 import { canvasTexture } from "../world-part";
-import type { placeFigure } from "./figure-place";
+import type { PlacedFigure } from "./figure-place";
 import { outlineOf, paintBackOver } from "./figure-picture";
 import { createFigureWarp } from "./figure-warp";
 import { createHeadBodyMap, type FigureSize } from "./head-body-map";
@@ -24,26 +24,44 @@ const ANISOTROPY = 8;
 const SHADOW = {
   /** Part of the figure's height. */
   radius: 0.17,
-  colour: "#1e1814",
   opacity: 0.25,
   /** Above the floor, or the two would fight for each pixel. */
   liftM: 0.006,
 } as const;
 
-/** Where it stands and where its head is. */
-type Placed = ReturnType<ReturnType<typeof placeFigure>>;
-
 export interface TheaterFigure {
   readonly object: THREE.Group;
   /** Every frame it is seen in: where it is by now, `dt` seconds after the
    *  last one, how its mouth stands, and who looks, in the same space. */
-  update(placed: Placed, dt: number, mouth: Mouth, viewer: THREE.Vector3): void;
+  update(
+    placed: PlacedFigure,
+    dt: number,
+    mouth: Mouth,
+    viewer: THREE.Vector3,
+  ): void;
   /** The next `update` is another moment: it stands there at once instead of
    *  turning there. */
   jump(): void;
+  /** Seen over everything that stands on the stage, also over who stands in
+   *  it or before it. */
+  takeFront(isInFront: boolean): void;
   /** Without its picture only the shadow is seen. */
   showPicture(isShown: boolean): void;
+  /** The same figure, pale and without a shadow, to stand at another moment.
+   *  It uses the pictures of this one. */
+  ghost(): FigureGhost;
 }
+
+export interface FigureGhost {
+  readonly object: THREE.Object3D;
+  /** Stands there at once. */
+  stand(placed: PlacedFigure, viewer: THREE.Vector3): void;
+}
+
+const GHOST_OPACITY = 0.35;
+/** Of its picture, cut out rather than faded: figures that overlap need no
+ *  order. */
+const CUT = 0.5;
 
 /** The same picture from behind. */
 function backOf(front: HTMLCanvasElement): HTMLCanvasElement {
@@ -79,46 +97,76 @@ export function createTheaterFigure(
   };
 
   const perPx = sizeM / figureH;
-  const plane = new THREE.PlaneGeometry(
+  const flat = new THREE.PlaneGeometry(
     front.width * perPx,
     front.height * perPx,
     COLUMNS,
     ROWS,
   );
-  plane.translate(0, (front.height / 2 - pad) * perPx, 0);
-  const corners = plane.getAttribute("position");
+  flat.translate(0, (front.height / 2 - pad) * perPx, 0);
+  const points = flat.getAttribute("position");
 
   const outline = outlineOf(
     pictures.idle.getContext("2d")!.getImageData(0, 0, width, height),
   );
   const perRow = sizeM / height;
-  const warp = createFigureWarp({
+  const warping: Parameters<typeof createFigureWarp>[0] = {
     sizeM,
     layout,
-    points: Array.from({ length: corners.count }, (_, i) => ({
-      x: corners.getX(i),
-      y: corners.getY(i),
+    points: Array.from({ length: points.count }, (_, i) => ({
+      x: points.getX(i),
+      y: points.getY(i),
     })),
     outlineAt(y) {
       const { mid, half } = outline(height - y / perRow);
       return { mid: mid * perRow, half: half * perRow };
     },
-  });
+  };
 
-  const material = new THREE.MeshBasicMaterial({
-    map: maps.idle,
-    // Cut out rather than faded: figures that overlap need no order.
-    alphaTest: 0.5,
-    side: THREE.DoubleSide,
-  });
-  const picture = new THREE.Mesh(plane, material);
-  picture.name = "picture";
-  // Its corners move, so its bounds do not hold.
-  picture.frustumCulled = false;
+  /** The picture on a plane of its own, bent as the figure moves. */
+  function pictureOn(material: THREE.MeshBasicMaterial) {
+    const plane = flat.clone();
+    const corners = plane.getAttribute("position");
+    const warp = createFigureWarp(warping);
+    const picture = new THREE.Mesh(plane, material);
+    picture.name = "picture";
+    // Its corners move, so its bounds do not hold.
+    picture.frustumCulled = false;
+    let map = createHeadBodyMap(size);
+    return {
+      picture,
+      jump: () => void (map = createHeadBodyMap(size)),
+      /** Turns and bends it for a figure that is `placed`. */
+      bend(
+        { feet, head }: PlacedFigure,
+        dt: number,
+        mouth: Mouth,
+        viewer: THREE.Vector3,
+      ): void {
+        const channels = map(head, dt);
+        const toViewer = Math.atan2(viewer.x - feet[0], viewer.z - feet[2]);
+        picture.rotation.y = toViewer;
+        picture.position.y = channels.lift;
+        const { isAway } = warp(channels, toViewer, (i, x, y) =>
+          corners.setXY(i, x, y),
+        );
+        corners.needsUpdate = true;
+        material.map = maps[isAway ? "back" : mouth];
+      },
+    };
+  }
+
+  const own = pictureOn(
+    new THREE.MeshBasicMaterial({
+      map: maps.idle,
+      alphaTest: CUT,
+      side: THREE.DoubleSide,
+    }),
+  );
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(SHADOW.radius * sizeM, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
-      color: SHADOW.colour,
+      color: "black",
       transparent: true,
       opacity: SHADOW.opacity,
       depthWrite: false,
@@ -126,28 +174,52 @@ export function createTheaterFigure(
   );
   shadow.position.y = SHADOW.liftM;
   const object = new THREE.Group();
-  object.add(picture, shadow);
+  object.add(own.picture, shadow);
+  const standOn = (on: THREE.Object3D, placed: PlacedFigure): void => {
+    on.position.set(...placed.feet);
+    on.scale.setScalar(placed.size ?? 1);
+  };
 
-  let map = createHeadBodyMap(size);
   return {
     object,
-    update({ feet, head }, dt, mouth, viewer) {
-      object.position.set(...feet);
-      const channels = map(head, dt);
-      const toViewer = Math.atan2(viewer.x - feet[0], viewer.z - feet[2]);
-      picture.rotation.y = toViewer;
-      picture.position.y = channels.lift;
-      const { isAway } = warp(channels, toViewer, (i, x, y) =>
-        corners.setXY(i, x, y),
-      );
-      corners.needsUpdate = true;
-      material.map = maps[isAway ? "back" : mouth];
+    update(placed, dt, mouth, viewer) {
+      standOn(object, placed);
+      own.bend(placed, dt, mouth, viewer);
     },
-    jump() {
-      map = createHeadBodyMap(size);
+    jump: own.jump,
+    takeFront(isInFront) {
+      const { picture } = own;
+      // Drawn last, wherever the others are.
+      picture.renderOrder = isInFront ? 1 : 0;
+      picture.material.depthFunc = isInFront
+        ? THREE.AlwaysDepth
+        : THREE.LessEqualDepth;
     },
     showPicture(isShown) {
-      picture.visible = isShown;
+      own.picture.visible = isShown;
+    },
+    ghost() {
+      const pale = pictureOn(
+        new THREE.MeshBasicMaterial({
+          map: maps.idle,
+          transparent: true,
+          opacity: GHOST_OPACITY,
+          // Judged after the picture was made pale.
+          alphaTest: CUT * GHOST_OPACITY,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      const ghost = new THREE.Group();
+      ghost.add(pale.picture);
+      return {
+        object: ghost,
+        stand(placed, viewer) {
+          standOn(ghost, placed);
+          pale.jump();
+          pale.bend(placed, 0, "idle", viewer);
+        },
+      };
     },
   };
 }

@@ -8,6 +8,8 @@
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { NewTake } from "../theater-document";
+import type { LastCopy } from "./last-copy";
+import type { ListedScene } from "./scene-list";
 import type { TheaterState } from "./theater-session-slice";
 
 type SceneStatus =
@@ -22,7 +24,20 @@ type SceneStatus =
 export type Deletes = "bin" | "lost" | "scene";
 
 /** One thing at a time, each started by a tap. */
-type BusyWith = "starting" | "microphone" | "zip" | "log" | "writes" | Deletes;
+type BusyWith =
+  "starting" | "microphone" | "zip" | "log" | "writes" | "scenes" | Deletes;
+
+/** What the page is on its way to: a scene, a new one, or what is in a file.
+ *  `isCalledOff`: the person does not want the file any more. `isTaken`: its
+ *  scene is on this phone and is being opened, which nothing stops. */
+export type GoingTo =
+  | { readonly is: "scene"; readonly sceneId: string }
+  | { readonly is: "new" }
+  | {
+      readonly is: "file";
+      readonly isCalledOff: boolean;
+      readonly isTaken?: boolean;
+    };
 
 /** What came of reading a take:
  *  - `reading`: not known yet.
@@ -32,21 +47,44 @@ type BusyWith = "starting" | "microphone" | "zip" | "log" | "writes" | Deletes;
  *  - `missing`: its files are gone or cannot be read. */
 export type TakeStatus = "reading" | "ready" | "mute" | "voiceless" | "missing";
 
+/** Whom to look at, or how to hold the head. */
+export type PinAsk = "look" | "tilt";
+
 interface PageState {
   /** `null`: not known yet. */
   readonly hasAr: boolean | null;
   readonly scene: SceneStatus;
+  /** The one that is open. */
+  readonly sceneId: string | null;
+  /** Those of this phone in which there is something, as they were listed
+   *  last, the newest first; `null` while nobody could. */
+  readonly scenes: readonly ListedScene[] | null;
+  /** The last try to list them failed, or another one runs since; `null`: it
+   *  did not. */
+  readonly unlisted: "failed" | "trying" | null;
+  readonly goingTo: GoingTo | null;
   readonly busy: BusyWith | null;
   /** Why the last step failed, or a take was cut off; until the next step. */
   readonly reason: string | null;
   /** `reason` is why the take that waits, or its count, ended. */
   readonly isCutOff: boolean;
+  /** Why something beside that went wrong: told once the person has gone on
+   *  from what was cut off. */
+  readonly untold: string | null;
   /** Something said once that is no failure. */
   readonly said: string | null;
   /** Takes that a page left behind and that were not offered yet. */
   readonly waiting: readonly NewTake[];
   /** Takes whose files are there and cannot be read. */
   readonly unusable: readonly string[];
+  /** How many scene files were put aside because they hold no scene. */
+  readonly refused: number;
+  /** The last copy that was saved of the scene. */
+  readonly copy: LastCopy | null;
+  /** What else can be done with the open scene is on show. */
+  readonly hasMore: boolean;
+  /** The name that is being written; `null` while none is. */
+  readonly nameDraft: string | null;
   /** What the person is asked whether to delete. */
   readonly asking: Deletes | null;
   /** Why something is not on the disk; `null` when everything is. */
@@ -54,6 +92,8 @@ interface PageState {
   /** The browser may clear the recordings, and nobody has been told. */
   readonly mayBeCleared: boolean;
   readonly takes: Readonly<Record<string, TakeStatus>>;
+  /** How long the recordings of those that were read are, seconds. */
+  readonly lengths: Readonly<Record<string, number>>;
   /** Takes for a part of which the microphone gave silence. */
   readonly silent: readonly string[];
   /** The first take of a small figure under which no surface was seen. It
@@ -62,7 +102,26 @@ interface PageState {
   /** AR sees the floor in the middle of the screen. */
   readonly hasSurface: boolean;
   readonly fileName: string | null;
+  /** The actor whose figure is put elsewhere by hand. */
+  readonly selectedId: string | null;
+  /** What is asked about the pin of that figure at the play head. */
+  readonly pinAsk: PinAsk | null;
+  /** What came of the last change to it. */
+  readonly note: string | null;
+  /** The sheet of that character is open: how it sounds and moves. */
+  readonly hasSheet: boolean;
+  /** It is heard as recorded while a finger asks for that. */
+  readonly isOwnVoice: boolean;
+  /** The actors whose changed voices are being made. */
+  readonly making: readonly string[];
 }
+
+/** What is known of a take. Its id comes from a file and can be the name of
+ *  something that every object has. */
+export const ownOf = <T>(
+  known: Readonly<Record<string, T>>,
+  takeId: string,
+): T | undefined => (Object.hasOwn(known, takeId) ? known[takeId] : undefined);
 
 export interface PageRootState {
   readonly theater: TheaterState;
@@ -72,20 +131,36 @@ export interface PageRootState {
 const initialState: PageState = {
   hasAr: null,
   scene: { is: "opening" },
+  sceneId: null,
+  scenes: null,
+  unlisted: null,
+  goingTo: null,
   busy: null,
   reason: null,
   isCutOff: false,
+  untold: null,
   said: null,
   waiting: [],
   unusable: [],
+  refused: 0,
+  copy: null,
+  hasMore: false,
+  nameDraft: null,
   asking: null,
   trouble: null,
   mayBeCleared: false,
   takes: {},
+  lengths: {},
   silent: [],
   onFloor: null,
   hasSurface: false,
   fileName: null,
+  selectedId: null,
+  pinAsk: null,
+  note: null,
+  hasSheet: false,
+  isOwnVoice: false,
+  making: [],
 };
 
 const pageSlice = createSlice({
@@ -97,31 +172,89 @@ const pageSlice = createSlice({
     sceneChanged: (
       s,
       {
-        payload: { scene, waiting = [], unusable = [] },
+        payload: {
+          scene,
+          sceneId = null,
+          waiting = [],
+          unusable = [],
+          refused = 0,
+          copy = null,
+        },
       }: PayloadAction<{
         scene: SceneStatus;
+        sceneId?: string | null;
         waiting?: readonly NewTake[];
         unusable?: readonly string[];
+        refused?: number;
+        copy?: LastCopy | null;
       }>,
     ) => ({
       ...initialState,
       hasAr: s.hasAr,
+      scenes: s.scenes,
+      unlisted: s.unlisted,
+      goingTo: s.goingTo,
       busy: s.busy,
       trouble: s.trouble,
       mayBeCleared: s.mayBeCleared,
       scene,
+      sceneId,
       waiting,
       unusable,
+      refused,
+      copy,
+    }),
+    scenesListed: (s, { payload }: PayloadAction<readonly ListedScene[]>) => ({
+      ...s,
+      scenes: payload,
+      unlisted: null,
+    }),
+    /** They are being listed: said only where that failed before. */
+    listing: (s) => ({
+      ...s,
+      unlisted: s.unlisted === null ? null : ("trying" as const),
+    }),
+    listFailed: (s) => ({ ...s, unlisted: "failed" as const }),
+    /** The page sets out for this, or is there. */
+    wentFor: (s, { payload }: PayloadAction<GoingTo | null>) => ({
+      ...s,
+      goingTo: payload,
+    }),
+    /** Shows what else can be done, or puts it away. What was said before is
+     *  over: what comes of it is said there. */
+    moreShown: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      hasMore: payload,
+      asking: null,
+      ...(payload && { reason: null, isCutOff: false, said: null }),
+    }),
+    /** The name as far as it is written, or none is written any more. */
+    nameWritten: (s, { payload }: PayloadAction<string | null>) => ({
+      ...s,
+      nameDraft: payload,
+    }),
+    /** Something to be told that is no failure. */
+    told: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      reason: null,
+      isCutOff: false,
+      said: payload,
+    }),
+    copySaved: (s, { payload }: PayloadAction<LastCopy>) => ({
+      ...s,
+      copy: payload,
     }),
     arProbed: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,
       hasAr: payload,
     }),
-    /** A step begins: what was said about the last one is over. */
+    /** A step begins: what was said about the last one is over. What waited
+     *  for that is told by a step that has nothing to say itself. */
     begun: (s, { payload }: PayloadAction<BusyWith | null>) => ({
       ...s,
       busy: payload,
-      reason: null,
+      reason: payload === null ? s.untold : null,
+      untold: payload === null ? null : s.untold,
       isCutOff: false,
       said: null,
     }),
@@ -131,7 +264,8 @@ const pageSlice = createSlice({
     ) => ({
       ...s,
       busy: null,
-      reason: payload.reason ?? null,
+      reason: payload.reason ?? s.untold,
+      untold: payload.reason === undefined ? null : s.untold,
       isCutOff: false,
       said: payload.said ?? null,
     }),
@@ -139,6 +273,7 @@ const pageSlice = createSlice({
     asked: (s, { payload }: PayloadAction<Deletes | null>) => ({
       ...s,
       asking: payload,
+      hasMore: false,
       reason: null,
       isCutOff: false,
       said: null,
@@ -153,6 +288,11 @@ const pageSlice = createSlice({
       ...s,
       reason: payload,
       isCutOff: false,
+    }),
+    /** The same for what can wait: it does not hide why a take was cut off. */
+    warnedLater: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      ...(s.isCutOff ? { untold: payload } : { reason: payload }),
     }),
     /** A take or its count was ended by something else than the person. */
     cutOff: (s, { payload }: PayloadAction<string>) => ({
@@ -185,11 +325,26 @@ const pageSlice = createSlice({
     clearingTold: (s) => ({ ...s, mayBeCleared: false }),
     takeRead: (
       s,
-      { payload }: PayloadAction<{ takeId: string; status: TakeStatus }>,
+      {
+        payload: { takeId, status, lengthS },
+      }: PayloadAction<{
+        takeId: string;
+        status: TakeStatus;
+        lengthS?: number;
+      }>,
     ) => ({
       ...s,
-      takes: { ...s.takes, [payload.takeId]: payload.status },
+      takes: { ...s.takes, [takeId]: status },
+      ...(lengthS !== undefined && {
+        lengths: { ...s.lengths, [takeId]: lengthS },
+      }),
     }),
+    /** How long the recordings of these takes are, whether they can be played
+     *  or not. */
+    lengthsRead: (
+      s,
+      { payload }: PayloadAction<Readonly<Record<string, number>>>,
+    ) => ({ ...s, lengths: { ...s.lengths, ...payload } }),
     surfaceSeen: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,
       hasSurface: payload,
@@ -197,6 +352,40 @@ const pageSlice = createSlice({
     fileWritten: (s, { payload }: PayloadAction<string>) => ({
       ...s,
       fileName: payload,
+    }),
+    /** This figure is at hand, or none. What was asked or said about the last
+     *  change is over. An open sheet turns to the next one at hand. */
+    figureSelected: (s, { payload }: PayloadAction<string | null>) => ({
+      ...s,
+      selectedId: payload,
+      pinAsk: null,
+      note: null,
+      hasSheet: s.hasSheet && payload !== null,
+      isOwnVoice: false,
+    }),
+    sheetOpened: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      hasSheet: payload,
+      isOwnVoice: false,
+      pinAsk: null,
+      note: null,
+    }),
+    ownVoiceHeard: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      isOwnVoice: payload,
+    }),
+    makingVoices: (s, { payload }: PayloadAction<readonly string[]>) => ({
+      ...s,
+      making: payload,
+    }),
+    pinAsked: (s, { payload }: PayloadAction<PinAsk | null>) => ({
+      ...s,
+      pinAsk: payload,
+      note: null,
+    }),
+    noted: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      note: payload,
     }),
   },
 });

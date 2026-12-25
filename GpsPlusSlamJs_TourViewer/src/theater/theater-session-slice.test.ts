@@ -61,6 +61,14 @@ const BINNED: FlowEvent[] = [
   { type: "open" },
 ];
 const PICKED: FlowEvent[] = [...TAKES, { type: "select", takeId: "a" }];
+/** The king goes on from second 2 of `a`, as `b`. */
+const CONTINUING: FlowEvent[] = [...PICKED, { type: "continue", headS: 2 }];
+const CONTINUED: FlowEvent[] = [...CONTINUING, ...act("b", 4, 2), ...keep("b")];
+const CUT: FlowEvent[] = [
+  ...CONTINUED,
+  { type: "open" },
+  { type: "select", takeId: "a" },
+];
 const UNDONE: FlowEvent[] = [...TAKES, { type: "undo" }];
 const RECOVERING = [...REVIEW, RETAKE, ...record("b"), INTERRUPT];
 const EXPORTING: FlowEvent[] = [...TAKES, { type: "export" }];
@@ -106,6 +114,9 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     export: { type: "export" },
     back: { type: "back" },
     "let go": { type: "back", pick: true },
+    // The scene's take is 4 s long, or cut at 2.
+    continue: { type: "continue", headS: 2 },
+    "bring rest": { type: "bring rest", lengthS: 4 },
     done: { type: "done", takeId },
     failed: { type: "failed", takeId },
   };
@@ -117,6 +128,7 @@ const ALL_EVENTS = [
   ...["timeout", "interrupt", "recover", "discard", "keep", "next", "open"],
   ...["select", "delete", "retake", "undo", "redo", "export", "back"],
   ...["let go", "done", "failed", "ar ended", "open bin"],
+  ...["continue", "bring rest"],
 ];
 
 type Row = readonly [
@@ -187,6 +199,8 @@ const ADDED: readonly Row[] = [
   // The bin, once undo and redo no longer lead to all of it.
   ["choosing", "open bin", "reviewing", [...REVIEW, RETAKE, ...AGAIN]],
   ["takes", "open bin", "reviewing", BINNED],
+  ["takes", "continue", "ready", PICKED],
+  ["takes", "bring rest", "takes", CUT],
   // From every state in AR.
   ...PROTOTYPE.map(
     ([from, , , before]) => [from, "ar ended", "not-in-ar", before] as Row,
@@ -737,6 +751,145 @@ describe("the take that is made again", () => {
   });
 });
 
+describe("a take that goes on from another", () => {
+  const joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] } as const;
+  const lengthsOf = ({ document }: TheaterState): Record<string, number> =>
+    Object.fromEntries(
+      document.scene.takes.map((take) => [take.takeId, take.lengthS]),
+    );
+
+  // Why this test matters: until the person keeps the new one the old one is
+  // all there is of that part. A tap may come by mistake.
+  it("cuts the older one when it is kept, and not before", () => {
+    const steps: FlowEvent[] = [
+      { type: "record", headS: 2 },
+      { type: "countdown end", takeId: "b", joint },
+      { type: "stop", lengthS: 5 },
+      { type: "keep" },
+    ];
+    let s = run(START, ...CONTINUING);
+    expect(s.session).toMatchObject({
+      actorId: "king",
+      againId: null,
+      continuesId: "a",
+      headS: 2,
+    });
+    const { scene } = s.document;
+    for (const step of steps) {
+      s = run(s, step);
+      expect(s.document.scene).toBe(scene);
+    }
+    expect(s.document.draft).toEqual({
+      ...{ takeId: "b", actorId: "king", startS: 2, lengthS: 5 },
+      ...{ againId: null, continuesId: "a", joint },
+    });
+    const kept = run(s, { type: "done", takeId: "b" });
+    expect(statusesOf(kept)).toEqual({ a: "kept", b: "kept" });
+    expect(lengthsOf(kept)).toEqual({ a: 2, b: 5 });
+    expect(kept.session).toMatchObject({ continuesId: null, joint: null });
+    const undone = run(kept, { type: "open" }, { type: "undo" });
+    expect(undone.document.scene.takes[0]).toEqual(scene.takes[0]);
+  });
+
+  // Why this test matters: a second try has to stand where the first one did.
+  it("does so again after a try that was dropped or cut off", () => {
+    const tried = run(START, ...CONTINUING, ...act("b", 4, 2), RETAKE);
+    expect(tried.session).toMatchObject({ continuesId: "a", headS: 2 });
+    const cutOff = run(tried, ...record("c", 2), INTERRUPT);
+    expect(cutOff.document.draft).toMatchObject({ continuesId: "a" });
+    const again = run(cutOff, { type: "discard" }, ...act("d", 4, 2));
+    expect(again.document.draft).toMatchObject({
+      takeId: "d",
+      continuesId: "a",
+    });
+  });
+
+  it("is still one when it is picked and made again", () => {
+    const s = run(
+      START,
+      ...CONTINUED,
+      { type: "open" },
+      { type: "select", takeId: "b" },
+      RETAKE,
+    );
+    expect(s.session).toMatchObject({ againId: "b", continuesId: "a" });
+    const kept = run(s, ...act("c", 1, 2), ...keep("c"));
+    expect(statusesOf(kept)).toEqual({ a: "kept", b: "replaced", c: "kept" });
+    expect(lengthsOf(kept)["a"]).toBe(2);
+  });
+
+  // Why this test matters: the strip still moves the play head. The take is
+  // recorded for the second that is shown, not for the one of the tap.
+  it("begins where the play head is, and is an ordinary one outside", () => {
+    const s = run(START, ...CONTINUING);
+    const elsewhere = run(s, ...act("b", 4, 3));
+    expect(elsewhere.document.draft).toMatchObject({
+      startS: 3,
+      continuesId: "a",
+    });
+    const atEnd = run(s, ...act("b", 4, 4.03));
+    expect(atEnd.document.draft).toMatchObject({ continuesId: "a" });
+    for (const headS of [0, 0.2, 4.2, 30]) {
+      const free = run(s, ...act("b", 4, headS));
+      expect(free.document.draft).toEqual({
+        ...{ takeId: "b", actorId: "king", startS: headS, lengthS: 4 },
+        againId: null,
+      });
+    }
+  });
+
+  it("is forgotten when the older one leaves the scene, or another is played", () => {
+    // Why this test matters: a purge could remove the older one, and the next
+    // take would be joined to something nobody sees.
+    const s = run(START, ...CONTINUING, { type: "open" });
+    expect(s.session.continuesId).toBe("a");
+    expect(run(s, { type: "undo" }).session.continuesId).toBeNull();
+    expect(run(s, choose("king", 9)).session.continuesId).toBeNull();
+    expect(run(s, ...AGAIN).session.continuesId).toBeNull();
+    // Only looked at, the takes change nothing.
+    expect(run(s, { type: "back" }).session.continuesId).toBe("a");
+  });
+
+  it.each([
+    ["before it", 0],
+    ["where nothing would be left of it", 0.2],
+    ["behind it", 4.2],
+    ["nowhere", NaN],
+  ])("cannot begin %s", (_name, headS) => {
+    const s = run(START, ...PICKED);
+    const { state, refusal } = stepTheater(s, { type: "continue", headS });
+    expect(state).toBe(s);
+    expect(refusal).toMatch(/\w/);
+  });
+
+  it("is given up again when the rest of the older one is brought back", () => {
+    const s = run(START, ...CUT, { type: "bring rest", lengthS: 4 });
+    expect(statusesOf(s)).toEqual({ a: "kept", b: "replaced" });
+    expect(lengthsOf(s)["a"]).toBe(4);
+    const undone = run(s, { type: "undo" });
+    expect(statusesOf(undone)).toEqual({ a: "kept", b: "kept" });
+    expect(lengthsOf(undone)["a"]).toBe(2);
+  });
+
+  it("brings no rest back of a take that has none, or while none is picked", () => {
+    for (const [before, lengthS] of [
+      [CUT, 2],
+      [TAKES, 9],
+    ] as const) {
+      const s = run(START, ...before);
+      const { state } = stepTheater(s, { type: "bring rest", lengthS });
+      expect(state).toBe(s);
+    }
+  });
+});
+
+it("a take says that it was acted where its actor had been put", () => {
+  // Why this test matters: put there once more it would float.
+  const s = run(START, ...REVIEW, { type: "keep" });
+  const done = { type: "done", takeId: "a", asActed: true } as const;
+  expect(run(s, done).document.scene.takes[0]).toMatchObject({ asActed: true });
+});
+
 describe("steps with nothing to do", () => {
   it.each<[string, readonly FlowEvent[], FlowEvent]>([
     ["export", [...KING, { type: "open" }], { type: "export" }],
@@ -834,6 +987,21 @@ describe("theaterReducer", () => {
     expect(theaterReducer(outside, sceneDeleted())).toEqual(START);
   });
 
+  it("leaves a scene, and names one, only outside of AR", () => {
+    // Why this test matters: the next scene begins with nobody chosen and at
+    // its start, and its undo knows none of the steps of the last one.
+    const { sceneLeft, sceneNamed } = theaterDocumentActions;
+    const s = run(START, ...KING, ...record("a"));
+    for (const action of [sceneLeft(), sceneNamed("A play")]) {
+      expect(theaterReducer(s, action)).toBe(s);
+    }
+    const outside = run(s, AR_ENDED);
+    const named = theaterReducer(outside, sceneNamed("A play"));
+    expect(named.document.scene.name).toBe("A play");
+    expect(named.document.draft?.takeId).toBe("a");
+    expect(theaterReducer(named, sceneLeft())).toEqual(START);
+  });
+
   it("offers one take after the other that was cut off, within AR", () => {
     // Why this test matters: a phone that ended the page twice leaves two
     // takes. A person who had to leave AR for the second would not find it.
@@ -911,6 +1079,66 @@ describe("theaterReducer", () => {
     }
     const saving = run(START, ...REVIEW, { type: "keep" });
     expect(theaterReducer(saving, takeKept({ takeId: "a" }))).toBe(saving);
+  });
+
+  it("lets a figure be pinned only where nobody acts or decides", () => {
+    // Why this test matters: a pin set while a take is counted down would
+    // move who plays along with it.
+    const pinSet = theaterDocumentActions.pinSet({
+      takeId: "a",
+      pin: {
+        atS: 1,
+        shift: [0, 1, 0],
+        turn: 0,
+        size: 1,
+        nod: 0,
+        roll: 0,
+        lookAt: null,
+      },
+      around: [0, 0, 0],
+    });
+    for (const events of [KEPT, TAKES]) {
+      const s = theaterReducer(run(START, ...events), pinSet);
+      const [king] = s.document.scene.actors;
+      expect(king!.base).toMatchObject({ takeId: "a", shift: [0, 1, 0] });
+      expect(theaterReducer(s, purgeBegun())).not.toBe(s);
+      const busy = theaterReducer(s, purgeBegun());
+      expect(theaterReducer(busy, pinSet)).toBe(busy);
+    }
+    const counted = run(
+      START,
+      ...KEPT,
+      { type: "next" },
+      choose("jester"),
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    );
+    expect(theaterReducer(counted, pinSet)).toBe(counted);
+  });
+
+  it("lets a voice be set where a figure may be pinned, and withdrawn anywhere", () => {
+    // Why this test matters: a voice that fails is known only when a take of
+    // it was made, and by then the next one may be recorded.
+    const of = { actorId: "king", of: "voice" } as const;
+    const { settingsSet, settingsWithdrawn } = theaterDocumentActions;
+    const settings = { pitch: 4 };
+    const s = theaterReducer(
+      run(START, ...KEPT),
+      settingsSet({ ...of, settings }),
+    );
+    expect(s.document.scene.actors[0]).toMatchObject({ voice: settings });
+    const busy = [
+      { type: "next" },
+      choose("jester"),
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    ].reduce((at, event) => stepTheater(at, event as FlowEvent).state, s);
+    expect(busy.session.state).toBe("countdown");
+    const other = settingsSet({ ...of, settings: { pitch: 5 } });
+    expect(theaterReducer(busy, other)).toBe(busy);
+    const withdrawn = theaterReducer(busy, settingsWithdrawn(of));
+    expect(withdrawn.document.scene.actors[0]).not.toHaveProperty("voice");
+    expect(withdrawn.session).toEqual(busy.session);
   });
 
   it("brings no take back while files are being deleted", () => {

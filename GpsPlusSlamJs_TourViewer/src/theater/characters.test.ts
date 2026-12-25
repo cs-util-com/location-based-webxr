@@ -40,11 +40,9 @@ const everybody = NEW_SCENE.actors.map((actor) => actor.libraryId);
 const picturesOf = ({ pictures }: FigureSheet): string[] =>
   Object.values(pictures).map((canvas) => drawn.get(canvas)!.join("\n"));
 
-it("offers everybody a new scene names, each in its own colour", () => {
+it("offers everybody a new scene names", () => {
   expect(everybody).toHaveLength(3);
   expect(everybody.filter(isOffered)).toEqual(everybody);
-  const colours = everybody.map((id) => characterOf(id).colour);
-  expect(new Set(colours).size).toBe(3);
 });
 
 it("makes two of them as tall as a person and one small", () => {

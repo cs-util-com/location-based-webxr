@@ -6,17 +6,20 @@ The files of one take: how they are written while it is recorded, and how they a
 
 ## Public API
 
-- `TakeStart` - what has to be known to place a take: its actor, its second in the scene, the take it was made again for, `stand` (where the figure stands), the kind of sound, both clocks, and what the browser says about its latencies.
+- `TakeStart` - what has to be known to place a take: its actor, its second in the scene, the take it was made again for, `continuesId` and `joint` when it goes on from another take (`theater-document.ts`), `stand` (where the figure stands), the kind of sound, both clocks, and what the browser says about its latencies.
 - `Clocks` - `{ voiceS, poseMs }`, the clock of the sound and the page's, read at one moment; `null` where not known.
 - `StoredTake` - a take as it can be played: `{ start, isWhole, lengthS, voiceChunks, poseChunks, voice, track }`.
 - `readTake(read) -> Promise<StoredTake | null>` - `null`: nothing says whose take it is. Rejects when a file is there but the disk does not give it.
 - `createTakeWriter(write, start, stored?) -> TakeWriter` - `stored` is a take that was cut off: only its end is written.
+  - `restart({ stand, clocks, joint? })` - the start as it really was, once the take begins. Written over the first one, before every later slice.
   - `add(voice, track)` - a slice of the recorder and the track so far. Never throws.
   - `end(lengthS, track)` - the recording is over.
   - `flush()` - resolves when all there is so far is written. Rejects with the first failure, and when the writer was stopped before all was written; the next call goes on from there.
   - `held(name)`, `unwritten()` - what is still in memory.
   - `stop()` - writes nothing until `goOn()`; resolves when a write that runs has ended.
+- `cutFiles(files, lengthS) -> Promise<files>` - the files of a take that is only `lengthS` long in the scene, to be handed over.
 - `START_FILE` - without it a folder is no take.
+- `END_FILE` - without it a take was cut off.
 - `isTakeFile(name)`, `isVoiceFile(name)` - whether a file of this name is one of those below.
 
 ## Invariants & assumptions
@@ -37,6 +40,14 @@ The files of one take: how they are written while it is recorded, and how they a
 - A start that lacks its actor, moment, place or kind of sound is none. Clocks, latencies, `sliceS` and `againId` may be missing.
 - `isWhole` is `false` too when `take.json` promises more than is there.
 
+- What ties a take to the one it goes on from may be missing or broken too: then it is an ordinary take.
+
+### A take that is cut
+
+- `cutFiles` leaves out each slice of voice that begins behind the cut, `n * sliceS >= lengthS`, and writes a `take.json` that fits. A recorder gives a slice when it is at least as long as asked, so none that is needed begins earlier than that. The slice in which the cut lies stays whole: up to one second behind it can be heard in the file.
+- The movement stays: the figure goes over into the next take with it.
+- A take whose start cannot be read is handed over as it is: nobody knows how long its slices are.
+
 ### Memory
 
 - Everything stays in memory until `take.json` is written: a take on a full disk can still be played, written later or handed over. Three minutes are a few megabytes.
@@ -54,5 +65,5 @@ recorder.ondataavailable = ({ data }) => {
 
 ## Tests
 
-- `take-files.test.ts` - starts that are none, lengths, ends that promise too much, a disk that fails, names of the sound files, and as a property: any files missing, empty or torn, what is left is all up to the first hole.
+- `take-files.test.ts` - starts that are none, lengths, ends that promise too much, a disk that fails, names of the sound files, the files of a take that is cut, and as a property: any files missing, empty or torn, what is left is all up to the first hole, found in a few looks however many files there are.
 - `scene-store.property.test.ts` - the same through a whole page that ends at any write.

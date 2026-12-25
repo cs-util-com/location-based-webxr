@@ -20,6 +20,7 @@ const fire = (
   id: number,
   at: readonly [number, number] = [0, 0],
   on: Element = root,
+  isPrimary = false,
 ): void => {
   const event = new MouseEvent(type, {
     bubbles: true,
@@ -27,6 +28,7 @@ const fire = (
     clientY: at[1],
   });
   Object.defineProperty(event, "pointerId", { value: id });
+  Object.defineProperty(event, "isPrimary", { value: isPrimary });
   on.dispatchEvent(event);
 };
 const kinds = (): string[] => sent.map((e) => e.kind);
@@ -78,6 +80,23 @@ describe("listenToFingers", () => {
     fire("pointermove", 1, [400, 10]);
     fire("pointercancel", 1);
     expect(kinds()).toEqual(["down", "cancel"]);
+  });
+
+  // Why this test matters: a browser that takes the fingers without a word
+  // leaves them down for good, and every later one is a second or third
+  // finger that means nothing.
+  it("begins anew with the first finger on an empty screen", () => {
+    fire("pointerdown", 1, [10, 10]);
+    fire("pointerdown", 2, [90, 10]);
+    fire("pointermove", 2, [99, 10]);
+    fire("pointerdown", 3, [50, 50], root, true);
+    // Taken back, as whatever else a browser breaks off.
+    const gone = ["cancel", "cancel"];
+    expect(kinds()).toEqual(["down", "down", "move", ...gone, "down"]);
+    expect(sent[3]).toMatchObject({ id: 1 });
+    expect(sent[4]).toMatchObject({ id: 2 });
+    fire("pointerup", 2);
+    expect(kinds()).toHaveLength(6);
   });
 
   it("leaves a button its press, and ignores a pointer that never landed", () => {
