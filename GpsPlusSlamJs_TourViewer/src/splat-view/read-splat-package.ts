@@ -9,6 +9,7 @@
  * @see read-splat-package.ts.md
  */
 
+import type { Vector3 } from "gps-plus-slam-app-framework/core";
 import {
   ArchiveLimitError,
   DEFAULT_ARCHIVE_LIMITS,
@@ -57,12 +58,20 @@ interface SplatRefusal<Kind extends string = string> {
   readonly field?: string;
 }
 
+/** The most places of solid splats a stretch hands out. */
+const MOST_SOLID = 60_000;
+/** Less opaque than this is haze, not a thing. */
+const SOLID = 0.31;
+
 /** A stretch's splat, ready to draw. */
 export interface StretchSplat {
   /** The PLY, as the package holds it. */
   readonly bytes: ArrayBuffer;
   readonly splats: number;
   readonly bounds: SplatBounds;
+  /** Where solid splats are, a sample of at most {@link MOST_SOLID}: what a
+   *  tap on the picture can point at. */
+  readonly solid: readonly Vector3[];
 }
 
 type StretchRead =
@@ -349,6 +358,14 @@ const holdsSplats = (view: PlyView): boolean => {
   return SPLAT_FIELDS.every((name) => lines.includes(`property float ${name}`));
 };
 
+const solidOf = ({ count, positions, opacities }: PlyView): Vector3[] => {
+  const step = Math.max(1, Math.ceil(count / MOST_SOLID));
+  return positions.filter(
+    (p, i) =>
+      i % step === 0 && (opacities[i] ?? 0) > SOLID && p.every(Number.isFinite),
+  );
+};
+
 /** The splat in `ply`. Throws for one that is not what the format says. */
 function splatOf(ply: ArrayBuffer): StretchRead {
   const view = readPly(ply);
@@ -356,7 +373,8 @@ function splatOf(ply: ArrayBuffer): StretchRead {
   if (bounds === null || !holdsSplats(view)) {
     throw new Error("The PLY holds no splat to draw.");
   }
-  return { kind: "read", bytes: ply, splats: view.count, bounds };
+  const splat = { bytes: ply, splats: view.count, bounds };
+  return { kind: "read", ...splat, solid: solidOf(view) };
 }
 
 type StretchFault = [kind: StretchRefusalKind, what: string];

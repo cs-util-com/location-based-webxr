@@ -13,7 +13,8 @@ risen.
   - `layer` - `src/splat-view/splat-layer.ts`, already in the scene.
   - `graphics` - the graphics card's name as WebGL gives it.
   - `drawnSize()` - the picture's size in the pixels that are drawn, for the log.
-  - `resize()`, `narrowFov()`, `paint(lines, colours)`, `above(points)`,
+  - `resize()`, `narrowFov()`, `halfView()` (the tangents of half the angles),
+    `paint(lines, colours)`, `above(points)`,
     `draw(view, lift, person)`, `dispose()`.
 - `hasWebGl2(document)` - whether it would work, without keeping a context.
 - `ViewerStage` is also what a test puts in its place.

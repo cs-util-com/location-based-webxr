@@ -18,6 +18,7 @@ import {
   runsOf,
   shownStretches,
   SIDE_STEP_M,
+  type FreeWay,
   type ViewerState,
 } from "./viewer-slice.js";
 import { seamWords } from "./viewer-words.js";
@@ -26,6 +27,15 @@ import { seamWords } from "./viewer-words.js";
 const WARN_AHEAD_M = 6;
 /** Metres behind a seam in which it still is. */
 const STILL_M = 4;
+
+const WAY_WORDS: Readonly<Record<FreeWay, string>> = {
+  thumbs:
+    "Left thumb moves, right thumb looks. You go where you look, so look up to rise.",
+  glide:
+    "Drag to look. Hold still to glide ahead. Two fingers move sideways and up, or closer.",
+  turn: "Drag to turn the place. Two fingers move it, or bring it closer. Tap a thing twice to turn around it.",
+};
+const KEY_WORDS = " On a keyboard: W A S D, Q and E for down and up.";
 
 /** Why the file is not walked but looked at. */
 export function noLineWords(s: ViewerState): string {
@@ -100,6 +110,10 @@ export interface SayOptions {
 /** What is said now; "" for nothing. */
 export function sayOf(s: ViewerState, { touch, quiet }: SayOptions): string {
   if (phaseOf(s) !== "view" || s.leap !== null || s.card) return "";
+  if (s.free !== null) {
+    const words = WAY_WORDS[s.free.way];
+    return s.free.learnt ? "" : touch ? words : words + KEY_WORDS;
+  }
   if (s.pieces === null) return s.knows.move ? "" : noLineWords(s);
   if (s.lift > 0.4) {
     return "This is your walk. It only looks right from the line you walked.";

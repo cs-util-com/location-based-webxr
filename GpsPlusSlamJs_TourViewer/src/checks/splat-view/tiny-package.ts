@@ -25,6 +25,8 @@ export interface TinySplat {
   readonly scale?: readonly [number, number, number];
   /** The splat's turn as a unit quaternion w, x, y, z; none if absent. */
   readonly turn?: readonly [number, number, number, number];
+  /** 0 to 1; 0.95 if absent. */
+  readonly opacity?: number;
 }
 
 /** The PLY's float properties, in the order a trained splat has them. */
@@ -35,8 +37,8 @@ export const SPLAT_PROPERTIES = [
 
 /** The zeroth spherical harmonic: how a splat file stores a colour. */
 const SH0 = 0.28209479177387814;
-/** Opacity 0.95, as the logit the file stores. */
-const OPACITY_LOGIT = Math.log(0.95 / 0.05);
+/** An opacity as the logit the file stores. */
+const logit = (opacity: number): number => Math.log(opacity / (1 - opacity));
 
 /** The splats as a binary little-endian PLY; `properties` can leave some
  *  of a splat's fields out, for a file that must be refused. */
@@ -61,10 +63,11 @@ export function plyOf(
   splats.forEach((splat, i) => {
     const { position, colour, radiusM } = splat;
     const { scale = [1, 1, 1], turn = [1, 0, 0, 0] } = splat;
+    const { opacity = 0.95 } = splat;
     const row = [
       ...position,
       ...colour.map((c) => (c - 0.5) / SH0),
-      OPACITY_LOGIT,
+      logit(opacity),
       ...scale.map((times) => Math.log(radiusM * times)),
       ...turn,
     ];

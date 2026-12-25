@@ -10,6 +10,7 @@
 import type { PackageStretch } from "../splat-view/splat-package-format.js";
 import { noLineWords, sayOf } from "./viewer-say.js";
 import {
+  type FreeWay,
   hereOf,
   lookAt,
   type MainAction,
@@ -33,6 +34,8 @@ const HUD_HTML = `
 <div id="view" aria-hidden="true"></div>
 <div id="edges" aria-hidden="true"></div>
 <div id="ring" aria-hidden="true" hidden></div>
+<div id="stick" aria-hidden="true" hidden><i></i></div>
+<div id="glide" aria-hidden="true" hidden></div>
 
 <div id="veil">
   <p id="veil-words" role="status"></p>
@@ -53,6 +56,13 @@ const HUD_HTML = `
   <button class="main" id="trouble-action" type="button"></button>
   <button class="text" id="trouble-other" type="button"></button>
 </section>
+
+<button id="free" type="button">Move freely</button>
+<div id="ways" role="group" aria-label="Way to move" hidden>
+  <button type="button" data-way="thumbs">Two thumbs</button>
+  <button type="button" data-way="glide">One finger</button>
+  <button type="button" data-way="turn">Turn it</button>
+</div>
 
 <div id="hud">
   <button class="main" id="act" type="button"></button>
@@ -96,6 +106,7 @@ const ACTION_WORDS: Readonly<Record<MainAction, string>> = {
   start: "Back to the start",
   whole: "See all of it",
   next: "Next stretch",
+  back: "Back to the walk",
 };
 
 const PLAY =
@@ -109,6 +120,9 @@ export interface HudEvents {
   /** A button on the trouble page. */
   readonly troubleAction: (does: TroubleAction) => void;
   readonly mainAction: () => void;
+  /** Off the walk. */
+  readonly free: () => void;
+  readonly way: (way: FreeWay) => void;
   readonly card: (shown: boolean) => void;
   readonly copyLog: (button: HTMLButtonElement) => void;
 }
@@ -175,6 +189,13 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     });
   }
   el("act").addEventListener("click", events.mainAction);
+  el("free").addEventListener("click", events.free);
+  const ways = [...root.querySelectorAll<HTMLElement>("#ways button")];
+  for (const button of ways) {
+    button.addEventListener("click", () =>
+      events.way(button.dataset.way as FreeWay),
+    );
+  }
   el("here").addEventListener("click", () =>
     events.card(Boolean(el("card").hidden)),
   );
@@ -280,13 +301,27 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     if (span !== null) span.textContent = words;
   }
 
+  function renderFree({ free }: ViewerState): void {
+    const way = free?.way ?? "";
+    if (root.dataset.free === way) return;
+    root.dataset.free = way;
+    const asked = doc.activeElement === el("free");
+    el("free").hidden = free !== null;
+    el("ways").hidden = free === null;
+    for (const button of ways) {
+      const chosen = button.dataset.way === way;
+      button.setAttribute("aria-pressed", String(chosen));
+      if (chosen && asked) button.focus({ preventScroll: true });
+    }
+  }
+
   function renderAction(s: ViewerState, moment: HudMoment): void {
     const action = mainActionOf(s);
     const shown =
       action !== null &&
       phaseOf(s) === "view" &&
-      moment.quiet &&
-      !moment.busy &&
+      // Off the walk the way back is there at any time.
+      (s.free !== null || (moment.quiet && !moment.busy)) &&
       !s.walking &&
       s.leap === null &&
       !s.card;
@@ -323,6 +358,8 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     line: el("line"),
     track: el("stretches"),
     ring: el("ring"),
+    stick: el("stick"),
+    glide: el("glide"),
     /** Opens the browser's file dialog; inside a click only. */
     pick: () => input.click(),
     /** A file is held over the page. */
@@ -346,6 +383,7 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
       renderStrip(s);
       renderHere(inPicture);
       renderCard(inPicture);
+      renderFree(s);
       renderAction(s, moment);
       text("say", sayOf(inPicture, moment));
     },

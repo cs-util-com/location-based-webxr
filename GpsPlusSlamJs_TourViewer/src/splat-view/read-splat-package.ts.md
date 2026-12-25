@@ -12,8 +12,8 @@ hands out its stretches one at a time. The only reader of these files.
   - `{ kind: "read", manifest, lineDamaged, readStretch }`, or
   - `{ kind: "refused", refusal }`.
 - `readStretch(number) -> Promise<StretchRead>` - `{ kind: "read", bytes,
-splats, bounds }` (the PLY byte for byte, its splat count, its box by
-  `splat-bounds.ts`) or `{ kind: "refused", refusal }`. Rejects with a
+splats, bounds, solid }` (the PLY byte for byte, its splat count, its box by
+  `splat-bounds.ts`, and where at most 60,000 of its solid splats are) or `{ kind: "refused", refusal }`. Rejects with a
   RangeError for a number the manifest does not list, a caller's mistake.
 - `openSplatParts({ manifest, splats }) -> SplatPackageRead` - the same for a
   package that was never packed: the page that trained the stretches has them

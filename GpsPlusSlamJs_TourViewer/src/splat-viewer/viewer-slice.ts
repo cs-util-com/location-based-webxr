@@ -27,7 +27,7 @@ import {
 } from "../splat-view/splat-view-slice.js";
 import { stretchesToHold } from "./near-stretches.js";
 import { lookOf, type Look, type TroubleKind } from "./viewer-words.js";
-import type { Span } from "./walk-path.js";
+import type { PathPose, Span } from "./walk-path.js";
 
 const { clamp } = MathUtils;
 
@@ -39,6 +39,21 @@ interface Aside {
   readonly pitch: number;
   /** Metres beside the line, positive to the right. */
   readonly side: number;
+}
+
+/** A way to move freely: the left thumb moves and the right one looks, one
+ *  finger looks and glides, or the place is turned in the hand. */
+export type FreeWay = "thumbs" | "glide" | "turn";
+
+/** Somebody has left the walked line. */
+export interface Free {
+  readonly way: FreeWay;
+  /** Where they want to be; the camera eases after it. */
+  readonly view: PathPose;
+  /** Metres ahead to the point the place is turned round. */
+  readonly pivotM: number;
+  /** They have used this way for a while: its hint goes. */
+  readonly learnt: boolean;
 }
 
 export interface ViewerState {
@@ -73,6 +88,10 @@ export interface ViewerState {
     /** The cover is closed and the person is there. */
     readonly there: boolean;
   } | null;
+  /** Null on the walk. */
+  readonly free: Free | null;
+  /** The way they chose last. */
+  readonly way: FreeWay;
   readonly card: boolean;
   /** What the person has done once: it is not explained again. */
   readonly knows: { readonly move: boolean; readonly rise: boolean };
@@ -94,6 +113,8 @@ export const initialViewerState = (keep: number): ViewerState => ({
   lift: 0,
   near: 1,
   leap: null,
+  free: null,
+  way: "thumbs",
   card: false,
   knows: { move: false, rise: false },
 });
@@ -347,9 +368,10 @@ export function stripOf(s: ViewerState): StripPart[] {
 
 /** The one main action. */
 export type MainAction =
-  "walk" | "ahead" | "cross" | "start" | "whole" | "next";
+  "walk" | "ahead" | "cross" | "start" | "whole" | "next" | "back";
 
 export function mainActionOf(s: ViewerState): MainAction | null {
+  if (s.free !== null) return s.pieces === null ? "whole" : "back";
   const { yaw, pitch } = s.aside;
   if (s.pieces === null) {
     if (yaw !== 0 || pitch !== 0 || s.near !== 1) return "whole";
@@ -361,9 +383,10 @@ export function mainActionOf(s: ViewerState): MainAction | null {
   return atRunEnd(s) ? "cross" : "walk";
 }
 
-/** Whether the person can move: the view is there and no leap is under way. */
+/** Whether the person can move on the walk: the view is there, no leap is
+ *  under way, and they have not left it. */
 const canMove = (s: ViewerState): boolean =>
-  phaseOf(s) === "view" && s.leap === null;
+  phaseOf(s) === "view" && s.leap === null && s.free === null;
 
 /* ---------- the rules ---------- */
 
@@ -432,6 +455,7 @@ const viewerSlice = createSlice({
       const { view, ...fresh } = initialViewerState(s.keep);
       return {
         ...fresh,
+        way: s.way,
         view: splatViewReducer(
           view,
           splatViewActions.fileOpening({ file: payload.file }),
@@ -550,6 +574,10 @@ const viewerSlice = createSlice({
     },
     /** Does what {@link mainActionOf} offers. */
     mainActionTaken(s) {
+      if (s.free !== null) {
+        viewerSlice.caseReducers.wentBack(s);
+        return;
+      }
       const action = canMove(s) ? mainActionOf(s) : null;
       if (action === "walk") viewerSlice.caseReducers.walkStarted(s);
       else if (action === "ahead" || action === "whole") lookLevel(s);
@@ -615,8 +643,49 @@ const viewerSlice = createSlice({
       s.card = false;
       lookLevel(s);
     },
+    /** Off the walk, from the view there is. */
+    freed(s, { payload }: PayloadAction<{ view: PathPose; pivotM: number }>) {
+      if (!canMove(s)) return;
+      s.walking = false;
+      s.push = 0;
+      s.lift = 0;
+      s.card = false;
+      s.free = { ...payload, way: s.way, learnt: false } as Draft<Free>;
+    },
+    wayChosen(s, { payload }: PayloadAction<{ way: FreeWay; pivotM: number }>) {
+      if (s.free === null) return;
+      s.way = payload.way;
+      s.free = { ...s.free, ...payload, learnt: false };
+    },
+    movedFreely(
+      s,
+      { payload }: PayloadAction<{ view: PathPose; pivotM?: number }>,
+    ) {
+      if (s.free === null || phaseOf(s) !== "view") return;
+      s.free = { ...s.free, ...payload } as Draft<Free>;
+    },
+    wayLearnt(s) {
+      if (s.free !== null) s.free.learnt = true;
+    },
+    /** The metre of the walk nearest to where they move: the stretches round
+     *  it are held, and there the walk goes on. */
+    strayedTo(s, { payload: atM }: PayloadAction<number>) {
+      if (s.free === null || s.pieces === null) return;
+      s.atM = nearestPlace(runsOf(s), atM) ?? s.atM;
+    },
+    /** Back on the walk, at the metre nearest by. */
+    wentBack(s) {
+      if (s.free === null || phaseOf(s) !== "view") return;
+      s.free = null;
+      lookLevel(s);
+      const here = hereOf(s);
+      // Behind the cover until it is there.
+      if (here !== undefined && !isLoaded(s, here)) {
+        startLeap(s, s.atM, false);
+      }
+    },
     cardShown(s, { payload: card }: PayloadAction<boolean>) {
-      s.card = card && phaseOf(s) === "view";
+      s.card = card && phaseOf(s) === "view" && s.free === null;
       if (s.card) stand(s);
     },
   },
