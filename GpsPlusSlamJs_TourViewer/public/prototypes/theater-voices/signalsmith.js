@@ -35,7 +35,8 @@ let opened = null;
 /**
  * @param {number} pitch semitones
  * @param {number} size semitones on the resonances, apart from the pitch
- * @param {number} voiceHz the voice's usual pitch; 0 lets the engine guess
+ * @param {number} voiceHz the voice's usual pitch; 0 lets the engine guess.
+ *   The engine smooths over about twice of it when it looks for the resonances.
  * @returns {Promise<Float32Array>} as long as `x`
  */
 export async function stretchVoice(x, rate, pitch, size, voiceHz) {

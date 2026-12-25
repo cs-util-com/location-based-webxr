@@ -124,7 +124,7 @@ describe("what happens around every method", () => {
 
   // Why this test matters: of two voices the louder one always seems better.
   it("makes them equally loud, within 1 dB", async () => {
-    for (const method of ["none", "own", "film", "stretch"]) {
+    for (const method of ["none", "own", "film", "stretch", "finer"]) {
       const out = await render(method, analysis, { ...PLAIN, pitch: 6, size: 3 });
       expect(Math.abs(loudnessOf(out, speech.rate) - LOUDNESS), method).toBeLessThan(1);
     }
@@ -200,7 +200,7 @@ describe("odd input", () => {
   it.each(Object.keys(odd))("gives finite sound of the same length for %s", async (name) => {
     for (const rate of [48000, 44100, 16000, 8000]) {
       const analysis = analyse(odd[name], rate);
-      for (const method of ["none", "own", "film", "stretch"]) {
+      for (const method of ["none", "own", "film", "stretch", "finer"]) {
         for (const pitch of [-8, 12]) {
           const out = await render(method, analysis, { pitch, size: -pitch / 2, rough: 1, tremble: 1 });
           expect(out.length).toBe(odd[name].length);
@@ -215,7 +215,7 @@ describe("odd input", () => {
   // would play its noise as a roar.
   it("leaves silence silent", async () => {
     const analysis = analyse(odd.silence, 48000);
-    for (const method of ["none", "own", "film", "stretch"]) {
+    for (const method of ["none", "own", "film", "stretch", "finer"]) {
       expect(peak(await render(method, analysis, { pitch: 10, size: 5, rough: 1, tremble: 1 }))).toBeLessThan(1e-4);
     }
   });

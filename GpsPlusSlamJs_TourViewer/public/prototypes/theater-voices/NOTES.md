@@ -22,11 +22,15 @@ A test page without a build step. A person says one sentence into the phone and 
 - `made-speech.js`, `measure.js` and `sweep.js` exist for the tests and the table below. The page never loads them.
 - `vendor/SignalsmithStretch.mjs` is the unchanged file of the npm package `signalsmith-stretch` 1.3.2. That package says MIT but holds no licence text; `vendor/SignalsmithStretch.LICENSE.txt` comes from the project's own repository.
 
-## The three methods
+## The methods
 
 1. **Our own.** Cuts one short piece around every period of the voice. The spacing of the pieces sets the pitch, the speed at which each is read sets the size, both in one pass. Parts without a pitch (s, f, t, breath, pauses) are copied sample by sample, so they never move in time, and also do not get smaller or bigger.
 2. **Signalsmith Stretch.** Works on the tones of the sound and corrects the resonances on its own. It gets the found pitch as a hint.
 3. **The film chipmunk's way.** Plays faster or slower, then stretches back to the old length. Pitch and size always move together, so it follows the Pitch value and ignores Size.
+
+4. **Signalsmith Stretch, finer.** The same with half the pitch as its hint. The engine smooths over about twice the hint when it looks for the resonances, so the whole pitch smooths them away: 0.9 semitones off in the mean against 0.4. Which of the two sounds better is open.
+
+The sliders above the comparison use method 2.
 
 After each: loudness brought to the same level (-18 LUFS, measured only where somebody speaks) and a limiter at 0.9. "Rough" makes the loudness flutter at a fraction of the pitch. "Old" adds a slow tremble of pitch and loudness.
 
