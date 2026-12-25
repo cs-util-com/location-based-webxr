@@ -14,6 +14,7 @@ import { onRoom } from "./room-touch";
 import type { Deletes } from "./page-slice";
 import {
   dockView,
+  heldBackView,
   startView,
   stripModel,
   takingView,
@@ -186,6 +187,7 @@ export function startTheaterPage(
   const count = $(".count");
   const rec = $(".rec");
   const heldBack = $(".held-back");
+  const heldBackAgain = $<HTMLButtonElement>(".held-back button");
   const deck = $(".deck");
   const bubbleBox = $(".bubble");
   const badge = $(".badge");
@@ -209,6 +211,15 @@ export function startTheaterPage(
     ask: onTap(hand.ask),
     lookAt: onTap(hand.lookAt),
     remove: onTap(hand.remove),
+  });
+
+  heldBackAgain.addEventListener("click", () => void director.writeAgain());
+  const drawHeldBack = whenChanged((view: ReturnType<typeof heldBackView>) => {
+    heldBack.hidden = view === null;
+    setText($(".held-back p"), view?.text ?? "");
+    const again = view?.again ?? null;
+    heldBackAgain.hidden = again === null;
+    if (again !== null) setButton(heldBackAgain, again);
   });
 
   function buttonOf({ id, label, look, isBusy, isDisabled }: Act): HTMLElement {
@@ -303,9 +314,7 @@ export function startTheaterPage(
     overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });
     drawStart(startView(s));
-    const text = s.page.trouble ?? "";
-    heldBack.hidden = text === "";
-    setText(heldBack, text);
+    drawHeldBack(heldBackView(s));
     drawStrip(stripModel(s));
     drawDock();
     drawHand();
@@ -352,7 +361,8 @@ export function startTheaterPage(
       // A take that runs would end here, and what could not be written, or
       // is on its way to the disk, exists only here.
       const isHeld = director.getState().page.trouble !== null;
-      if (isHeld || GOES_ON.includes(flow())) event.preventDefault();
+      const isCutOff = director.isWriting() || GOES_ON.includes(flow());
+      if (isHeld || isCutOff) event.preventDefault();
     },
     { signal },
   );

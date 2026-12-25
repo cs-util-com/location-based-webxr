@@ -13,7 +13,8 @@ The theater page without its looks: every step of the flow and what follows from
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.
   - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`).
-  - `saveZip()`, `saveLog()`, `writeAgain()` - outside of AR.
+  - `saveZip()`, `saveLog()` - outside of AR. `writeAgain()` - also in AR.
+  - `isWriting()` - the scene is on its way to the disk.
   - `ask(what | null)`, `confirm()` - the question whether to delete `bin`, `lost` or `scene` for good, and the answer yes. `ask` is ignored while something runs.
   - `left()`, `returned()` - the page is hidden, or back.
   - `broken(where, thrown)` - an error nobody expected, for the log.

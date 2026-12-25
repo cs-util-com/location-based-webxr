@@ -16,7 +16,8 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 - A tap within 350 ms after the question changed was meant for what stood there before and does nothing. So a finger that taps twice opens the question whether to delete something, and does not answer it.
 - The focus goes to that question when it opens, and afterwards back to where it was asked. What came of it is read out as the page's status.
 - Buttons are made anew only when they change: words that follow the play head do not take a button from under a finger.
-- A hidden page and `pagehide` end a take at once. Leaving is warned of (`beforeunload`) while a take runs, while one is saved, and while anything is held that is not on the disk.
+- A hidden page and `pagehide` end a take at once. Leaving is warned of (`beforeunload`) while a take runs, while anything of the scene is on its way to the disk, and while something is held that could not be written.
+- What could not be written is told in AR in a band at the top, with the button to write it again. While a take is made the band has no button.
 - The place that a thumb holds gets a click after every touch. It calls off a count and does nothing to a take.
 - Errors nobody expected go into the log of the scene, which the person can hand over. Error reporting starts first; what a report may carry is the framework's rule, and no take data is put into one.
 - The page records nothing of its own use.

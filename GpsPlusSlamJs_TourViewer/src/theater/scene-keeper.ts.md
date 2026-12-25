@@ -11,6 +11,7 @@ The scene of the page on its way to and from the disk: which one is open, the ta
   - `scene()` - throws while no scene is open.
   - `offerNext()` - offers the next take that was left behind, unless one waits already; says whether it did.
   - `saveScene()`, `saveLog()` - write in order and return at once. A write that fails is told as `trouble`.
+  - `isWriting()` - the scene, or a take that is kept, is on its way to the disk. The log does not count.
   - `confirm()` - deletes what `page.asking` names: `bin`, `lost` or `scene`. Does nothing without a question.
   - `keep()`, `exportInAr()`, `saveFile(kind)`, `writeAgain()`, `confirm()` - none rejects; each says what came of it in the page's state.
 

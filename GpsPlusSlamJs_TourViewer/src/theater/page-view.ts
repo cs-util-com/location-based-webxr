@@ -661,11 +661,13 @@ interface StartView {
   readonly deletes: readonly (StartButton & { readonly asks: Deletes })[];
   readonly question: QuestionView | null;
   readonly log: StartButton;
-  /** What is not on the disk, and the way to write it. */
-  readonly trouble: {
-    readonly text: string;
-    readonly again: StartButton;
-  } | null;
+  readonly trouble: Trouble | null;
+}
+
+/** What is not on the disk, and the way to write it. */
+interface Trouble {
+  readonly text: string;
+  readonly again: StartButton;
 }
 
 const count = (n: number, one: string, many: string): string =>
@@ -892,6 +894,24 @@ function statusText(s: PageRootState, isStuck: boolean): string {
   return isStuck ? `${said} ${startText(s)}` : said;
 }
 
+/** `null` while everything is on the disk. */
+const troubleOf = (s: PageRootState): Trouble | null =>
+  s.page.trouble === null
+    ? null
+    : {
+        text: s.page.trouble,
+        again: startButton(s, "writes", ["Write it again", "Writing"]),
+      };
+
+/** The same in AR: whoever acts is told of it and has nothing to tap. */
+export function heldBackView(
+  s: PageRootState,
+): { readonly text: string; readonly again: StartButton | null } | null {
+  const trouble = troubleOf(s);
+  const isActing = TAKING.includes(s.theater.session.state);
+  return trouble && isActing ? { ...trouble, again: null } : trouble;
+}
+
 /** The page before and after AR. */
 export function startView(s: PageRootState): StartView {
   const { scene, reason, asking } = s.page;
@@ -915,12 +935,6 @@ export function startView(s: PageRootState): StartView {
     question: asking === null ? null : questionOf(s, asking),
     // It tells why a scene does not open, too.
     log: startButton(s, "log", ["Save the log", "Writing the log"], true),
-    trouble:
-      s.page.trouble === null
-        ? null
-        : {
-            text: s.page.trouble,
-            again: startButton(s, "writes", ["Write it again", "Writing"]),
-          },
+    trouble: troubleOf(s),
   };
 }

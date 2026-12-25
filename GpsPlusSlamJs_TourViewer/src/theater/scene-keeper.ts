@@ -62,6 +62,8 @@ interface SceneKeeper {
   offerNext(): boolean;
   /** Writes the scene as it is now. */
   saveScene(): void;
+  /** Something of the scene is on its way to the disk. */
+  isWriting(): boolean;
   saveLog(): void;
   /** Keeps the take that waits: it counts as kept when all of it and the
    *  scene that names it are on the disk. */
@@ -107,6 +109,7 @@ export function createSceneKeeper({
   let held: HeldScene | null = null;
   /** AR may end and begin again while a slow disk still has the last one. */
   let keepsRunning = 0;
+  let writesRunning = 0;
 
   const { sceneChanged, begun, ended, warned } = pageActions;
   const document = (): TheaterDocumentState => state().theater.document;
@@ -118,9 +121,19 @@ export function createSceneKeeper({
     return held;
   }
   const isOpen = (sceneId: string): boolean => held?.sceneId === sceneId;
+  async function writing<T>(write: Promise<T>): Promise<T> {
+    writesRunning += 1;
+    try {
+      return await write;
+    } finally {
+      writesRunning -= 1;
+    }
+  }
   // A write that fails is told by the store.
   function saveScene(): void {
-    void held?.saveScene(document().scene).catch(() => undefined);
+    if (held === null) return;
+    const saving = held.saveScene(document().scene);
+    void writing(saving).catch(() => undefined);
   }
   function saveLog(): void {
     void held?.saveLog(log.text()).catch(() => undefined);
@@ -348,6 +361,7 @@ export function createSceneKeeper({
     scene,
     offerNext,
     saveScene,
+    isWriting: () => writesRunning > 0 || keepsRunning > 0,
     saveLog,
     async keep() {
       const takeId = document().draft?.takeId ?? "";
@@ -397,7 +411,7 @@ export function createSceneKeeper({
       ),
     writeAgain: () =>
       run("writes", "It still cannot be written.", async () => {
-        await scene().flush();
+        await writing(scene().flush());
         return "Everything is written.";
       }),
     async confirm() {

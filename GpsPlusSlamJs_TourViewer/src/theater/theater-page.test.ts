@@ -605,6 +605,53 @@ describe("a phone without room", () => {
   });
 });
 
+describe("a phone that has room again while AR runs", () => {
+  it("writes what it held from where that is told", async () => {
+    // Why this test matters: leaving AR to press a button puts the stage away.
+    await reviewing();
+    finger("pointerup");
+    phone.page.failOf = /scene\.json/;
+    tap("Keep");
+    await vi.waitFor(() => expect($(".held-back").hidden).toBe(false));
+    await until("reviewing");
+    const again = $<HTMLButtonElement>(".held-back button");
+    expect(again).toMatchObject({ textContent: "Write it again" });
+    again.click();
+    expect(again).toMatchObject({ textContent: "Writing", disabled: true });
+    await vi.waitFor(() => expect($(".dock p").className).toBe("bad"));
+    expect(again.disabled).toBe(false);
+    phone.page.failOf = null;
+    again.click();
+    await vi.waitFor(() => expect($(".held-back").hidden).toBe(true));
+    expect(warns()).toBe(false);
+  });
+
+  it("offers nothing to tap while somebody acts", async () => {
+    await ready();
+    await recording();
+    phone.page.failOf = /write/;
+    phone.run(1);
+    phone.speak();
+    await vi.waitFor(() => expect($(".held-back").hidden).toBe(false));
+    expect($(".held-back button").hidden).toBe(true);
+  });
+});
+
+it("warns of leaving while a change is on its way to the disk", async () => {
+  // Why this test matters: a pin that was just set, or an undo, is seen at
+  // once. Whoever leaves then does not know that it is not written yet.
+  await reviewing();
+  tap("Keep");
+  await until("kept");
+  tap("Open the takes");
+  expect(warns()).toBe(false);
+  phone.page.holdOf = /write .*scene\.json/;
+  tap("Undo keep King");
+  expect(warns()).toBe(true);
+  phone.page.release();
+  await vi.waitFor(() => expect(warns()).toBe(false));
+});
+
 it("writes what nobody expected into the log", async () => {
   window.dispatchEvent(
     new ErrorEvent("error", { error: new RangeError("boom") }),

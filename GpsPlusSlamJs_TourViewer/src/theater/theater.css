@@ -221,7 +221,14 @@ body {
 .held-back {
   position: fixed;
   inset: calc(56px + env(safe-area-inset-top)) 16px auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-block: 10px;
   white-space: normal;
+}
+.held-back[hidden] {
+  display: none;
 }
 .acts {
   display: flex;
@@ -693,6 +700,9 @@ body {
   [data-hand] .acts {
     flex-direction: column;
     align-items: end;
+  }
+  [data-hand] .held-back {
+    right: calc(13rem + 26px);
   }
   .bubble {
     margin-bottom: 8px;

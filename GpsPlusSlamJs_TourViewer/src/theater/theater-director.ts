@@ -70,6 +70,8 @@ export interface TheaterDirector {
   saveZip(): Promise<void>;
   saveLog(): Promise<void>;
   writeAgain(): Promise<void>;
+  /** The scene is on its way to the disk. */
+  isWriting(): boolean;
   /** Asks whether to delete this for good; `null`: asks no more. */
   ask(what: Deletes | null): void;
   /** Deletes what was asked about. */
@@ -491,6 +493,7 @@ export function createTheaterDirector(
     saveZip: () => keeper.saveFile("zip"),
     saveLog: () => keeper.saveFile("log"),
     writeAgain: () => keeper.writeAgain(),
+    isWriting: () => keeper.isWriting(),
     ask(what) {
       if (getState().page.busy === null) dispatch(pageActions.asked(what));
     },
