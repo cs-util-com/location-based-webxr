@@ -2,12 +2,12 @@
 
 ## Purpose
 
-The sheet of a character on the page: ready voices to tap, and sliders to change them. It decides nothing about the scene.
+The sheet of a character on the page: ready voices to tap, sliders to change them, and below them how its movement is corrected. It decides nothing about the scene.
 
 ## Public API
 
 - `createCharacterSheet(root, asks) -> { render(view | null) }` - fills `root`. `render(null)` hides it.
-- `asks` - `sound(voice)`, `own(isHeld)`, `undo()`, `redo()`, `close()`.
+- `asks` - `sound(voice)`, `move(movement)`, `own(isHeld)`, `undo()`, `redo()`, `close()`.
 - Does not throw.
 
 ## Invariants & assumptions
@@ -29,5 +29,5 @@ sheet.render(sheetView(director.getState()));
 
 ## Tests
 
-- `theater-page.test.ts` - in jsdom: a tap, a drag that is one step, a touch that is taken away, the own voice while held.
+- `theater-page.test.ts` - in jsdom: a tap, a drag that is one step, a touch that is taken away, the own voice while held, the switch and the smoothness.
 - `playwright-tests/theater-voice.spec.js` - in Chromium with the real worker, at three sizes: choosing, dragging, holding, and room for the sheet, the strip and the figure.

@@ -1,5 +1,6 @@
 /**
- * The sheet of a character: ready voices to tap and sliders to change them.
+ * The sheet of a character: ready voices to tap and sliders to change them,
+ * and below them how its movement is corrected.
  * It draws what it is given, shows where a slider is dragged to, and hands a
  * change over once the finger lifts.
  *
@@ -7,6 +8,7 @@
  */
 
 import { onHold } from "./hold-area";
+import type { MovementSettings } from "./movement-settings";
 import { wordsOf, type SheetView } from "./sheet-view";
 import {
   READY_VOICES,
@@ -19,6 +21,7 @@ import {
 
 interface SheetAsks {
   readonly sound: (voice: VoiceSettings) => void;
+  readonly move: (movement: MovementSettings) => void;
   /** The voice as it was spoken is heard while `isHeld`. */
   readonly own: (isHeld: boolean) => void;
   readonly undo: () => void;
@@ -122,6 +125,8 @@ export function createCharacterSheet(
   let shownId: string | null = null;
   /** What a finger has made of the voice so far. */
   let tried: VoiceSettings | null = null;
+  /** How smooth it has made the movement. */
+  let triedSmooth: number | null = null;
 
   const name = make("b", "");
   const making = make("span", "making", "Changing the voice");
@@ -171,13 +176,47 @@ export function createCharacterSheet(
     return { key, isTurned, slider };
   });
 
+  const drawSmooth = (): void => {
+    const value = triedSmooth ?? view!.movement.smooth;
+    smooth.show(value, wordsOf("smooth", value));
+  };
+  const smooth = sliderIn(
+    lines,
+    { label: "Smoothness", min: 0, max: 1, step: 0.05 },
+    {
+      moved(value) {
+        triedSmooth = value;
+        drawSmooth();
+      },
+      set(value) {
+        triedSmooth = null;
+        asks.move({ ...view!.movement, smooth: value });
+        drawSmooth();
+      },
+      left() {
+        triedSmooth = null;
+        drawSmooth();
+      },
+    },
+  );
+  const upright = make("input", "");
+  upright.type = "checkbox";
+  upright.setAttribute("role", "switch");
+  upright.addEventListener("change", () =>
+    asks.move({ ...view!.movement, upright: upright.checked }),
+  );
+  const held = make("label", "switch prose", "Hold upright");
+  held.prepend(upright, make("span", "switch-track"));
+
   const own = button("Hold to hear your own voice", "own", () => undefined);
   onHold(
     own,
     () => asks.own(true),
     () => asks.own(false),
   );
-  root.replaceChildren(trouble, top, chips, lines, own);
+  root.replaceChildren(
+    ...[trouble, top, chips, lines, make("div", "last", held, own)],
+  );
 
   function drawVoice(): void {
     const voice = tried ?? view!.voice;
@@ -203,9 +242,9 @@ export function createCharacterSheet(
       root.hidden = next === null;
       const isAnother = next?.name !== view?.name;
       view = next;
-      if (next === null || isAnother) tried = null;
+      if (next === null || isAnother) tried = triedSmooth = null;
       if (next === null) return;
-      name.textContent = `The ${next.name}'s voice`;
+      name.textContent = `The ${next.name}`;
       making.hidden = !next.isMaking;
       trouble.hidden = next.trouble === "";
       if (trouble.textContent !== next.trouble) {
@@ -217,7 +256,9 @@ export function createCharacterSheet(
       for (const { id, chip } of ready) {
         chip.setAttribute("aria-pressed", String(id === next.readyId));
       }
+      upright.checked = next.movement.upright;
       drawVoice();
+      drawSmooth();
       showReady(isAnother ? null : shownId, next.readyId);
     },
   };

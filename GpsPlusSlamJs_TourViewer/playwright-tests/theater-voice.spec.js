@@ -94,7 +94,7 @@ async function expectRoomForAll(page) {
     };
     const all = document.querySelectorAll(
       // The ready voices are a row to swipe through.
-      ".sheet .btn:not(.chips *), .sheet input, .sheet .words, .chips, .strip",
+      ".sheet .btn:not(.chips *), .sheet .slider, .sheet .switch, .sheet .words, .chips, .strip",
     );
     const root = document.querySelector(".sheet");
     if (root === null) throw new Error("there is no sheet");
@@ -102,6 +102,9 @@ async function expectRoomForAll(page) {
   });
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   for (const [i, a] of parts.entries()) {
+    const isInside = a.right <= sheet.right && a.bottom <= sheet.bottom;
+    const isBeside = areApart(a, sheet);
+    expect(isInside || isBeside, `${a.name} is in the sheet`).toBe(true);
     const isOnPage =
       a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height;
     expect(isOnPage, `${a.name} is on the page`).toBe(true);
@@ -206,6 +209,20 @@ for (const size of [
     await page.mouse.down();
     await expect.poll(() => voicesPlayed(page)).toBeGreaterThan(played);
     await page.mouse.up();
+
+    // How it moves is corrected in the same place.
+    const upright = page.getByRole("switch", { name: "Hold upright" });
+    await expect(upright).toBeChecked();
+    await upright.click();
+    await expect(upright).not.toBeChecked();
+    await page.getByLabel("Smoothness").fill("0.6");
+    await expect(page.getByLabel("Smoothness")).toHaveAttribute(
+      "aria-valuetext",
+      "steady",
+    );
+    await button("Undo").click();
+    await button("Undo").click();
+    await expect(upright).toBeChecked();
 
     await button("Done").click();
     await expect(sheet).toBeHidden();

@@ -1,11 +1,12 @@
 /**
- * What the sheet of a character shows: how it sounds, in words, and what of
- * it can be changed at the moment.
+ * What the sheet of a character shows: how it sounds and moves, in words, and
+ * what of it can be changed at the moment.
  *
  * Sidecar: `sheet-view.ts.md`.
  */
 
-import { actorOf, voiceOf } from "./actor-settings";
+import { actorOf, movementOf, voiceOf } from "./actor-settings";
+import type { MovementSettings } from "./movement-settings";
 import type { PageRootState } from "./page-slice";
 import { nameOf, sheetOf } from "./pin-view";
 import {
@@ -28,6 +29,7 @@ export interface SheetView {
   readonly readyId: string | null;
   /** There is a changed voice to compare with. */
   readonly canCompare: boolean;
+  readonly movement: MovementSettings;
 }
 
 /** Up to each number the words behind it. */
@@ -55,8 +57,18 @@ const SCALES = {
     [0.7, "rough"],
     [Infinity, "growling"],
   ],
+  smooth: [
+    [0.35, "a little steadier"],
+    [0.7, "steady"],
+    [Infinity, "very steady"],
+  ],
 } as const satisfies Record<string, Scale>;
-const AT_ZERO = { pitch: "as you speak", size: "your size", rough: "smooth" };
+const AT_ZERO = {
+  pitch: "as you speak",
+  size: "your size",
+  rough: "clear",
+  smooth: "as you moved",
+};
 
 /** What the place of a slider means. */
 export function wordsOf(key: keyof typeof SCALES, value: number): string {
@@ -73,7 +85,8 @@ export function sheetView(s: PageRootState): SheetView | null {
   const { reason, making } = s.page;
   const isOwn = (step: (typeof past)[number] | undefined): boolean =>
     step?.tuned !== undefined && step.actorId === actorId;
-  const voice = voiceOf(actorOf(scene, actorId));
+  const actor = actorOf(scene, actorId);
+  const voice = voiceOf(actor);
   return {
     name: nameOf(scene, actorId),
     trouble: reason ?? "",
@@ -83,5 +96,6 @@ export function sheetView(s: PageRootState): SheetView | null {
     voice,
     readyId: readyVoiceOf(voice),
     canCompare: !isUnchanged(voice),
+    movement: movementOf(actor),
   };
 }

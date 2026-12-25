@@ -9,7 +9,7 @@
 import { characterOf } from "./characters";
 import type { TakeStatus } from "./page-slice";
 import type { StoredTake } from "./take-files";
-import { loadTake, type TakeMedia } from "./take-media";
+import { loadTake, type RecordedTake } from "./take-media";
 import { errorFields, type TheaterLog } from "./theater-log";
 
 export interface ShelvedTake {
@@ -29,13 +29,13 @@ interface TakeShelf {
   /** Holds `takes` and lets go of all others. A take is read only once. */
   hold(takes: readonly ShelvedTake[]): void;
   /** `null` while it is read, and for one that cannot be played. */
-  get(takeId: string): TakeMedia | null;
+  get(takeId: string): RecordedTake | null;
   /** What came of reading it; `null` when it is not held. Never rejects. */
   statusOf(takeId: string): Promise<TakeStatus | null>;
 }
 
 interface Slot {
-  media: TakeMedia | null;
+  media: RecordedTake | null;
   readonly status: Promise<TakeStatus>;
 }
 
@@ -50,7 +50,7 @@ export function createTakeShelf({
   async function load({
     takeId,
     libraryId,
-  }: ShelvedTake): Promise<[TakeStatus, TakeMedia | null]> {
+  }: ShelvedTake): Promise<[TakeStatus, RecordedTake | null]> {
     try {
       const stored = await read(takeId);
       if (stored === null) return ["missing", null];

@@ -11,6 +11,7 @@ import {
   type NewTake,
 } from "../theater-document";
 import { storedVoice } from "./actor-settings";
+import { USUAL_MOVEMENT } from "./movement-settings";
 import { pageActions, pageReducer, type PageRootState } from "./page-slice";
 import { dockView, stripModel } from "./page-view";
 import { bubbleView } from "./pin-view";
@@ -46,8 +47,8 @@ function opened(...actions: Parameters<typeof theaterReducer>[1][]) {
     },
   );
 }
-const setTo = (actorId: string, of: "voice" | "movement" = "voice") =>
-  settingsSet({ actorId, of, settings: storedVoice(high.settings) });
+const setTo = (actorId: string) =>
+  settingsSet({ actorId, of: "voice", settings: storedVoice(high.settings) });
 
 it("shows the voice of the one at hand", () => {
   const s = opened(setTo("king"));
@@ -57,6 +58,17 @@ it("shows the voice of the one at hand", () => {
   });
   expect(sheetView(opened())).toMatchObject({
     ...{ readyId: "unchanged", canCompare: false, canUndo: false },
+  });
+});
+
+it("shows how its movement is corrected, and whose undo that is", () => {
+  expect(sheetView(opened())!.movement).toEqual(USUAL_MOVEMENT);
+  const movement = { upright: false, smooth: 0.5 };
+  const moved = settingsSet({
+    ...{ actorId: "king", of: "movement" as const, settings: movement },
+  });
+  expect(sheetView(opened(moved))).toMatchObject({
+    ...{ movement, canUndo: true, readyId: "unchanged" },
   });
 });
 
@@ -109,7 +121,8 @@ describe("the words of a slider", () => {
   it("name the recorded voice only where nothing is changed", () => {
     expect(wordsOf("pitch", 0)).toBe("as you speak");
     expect(wordsOf("size", 0)).toBe("your size");
-    expect(wordsOf("rough", 0)).toBe("smooth");
+    expect(wordsOf("rough", 0)).toBe("clear");
+    expect(wordsOf("smooth", 0)).toBe("as you moved");
   });
 
   it("are there for every place, and say the direction", () => {

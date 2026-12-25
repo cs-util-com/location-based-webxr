@@ -12,6 +12,7 @@ import {
   openLast,
   record,
   theaterBed,
+  trackOf,
   withTake,
 } from "../test-support/theater-bed";
 import {
@@ -43,10 +44,14 @@ vi.mock(import("./actor-path"), async (actual) => {
 });
 
 /** A player of the king's take, or of nobody's, that is ready to play. */
-async function playerOf(isAlone: boolean, base?: ActorBase) {
+async function playerOf(
+  isAlone: boolean,
+  base?: ActorBase,
+  movedFor = trackOf,
+) {
   const page = theaterBed().page();
   const held = await openLast(page);
-  const take = await record(held, 2, { startS: 0 });
+  const take = await record(held, 2, { startS: 0 }, movedFor);
   const actors = NEW_SCENE.actors.map((actor) =>
     base && actor.actorId === "king" ? { ...actor, base } : actor,
   );
@@ -668,6 +673,78 @@ describe("a changed voice", () => {
     page(ownVoiceHeard(false));
     frame();
     expect(sounding().buffer).toBe(other);
+  });
+});
+
+describe("a movement that is corrected", () => {
+  // Why these tests matter: nobody asks for it, so what it does has to be
+  // right, and has to be gone when it is switched off.
+  const frame = { dt: 0.1, pose: null } as StageFrame;
+  /** Held 20 degrees down, by a hand that shakes. */
+  const shaken = (seconds: number) => {
+    const times = Array.from({ length: 60 * seconds + 1 }, (_, i) => i / 60);
+    const tilt = new Quaternion()
+      .setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 9)
+      .toArray();
+    return {
+      times,
+      poses: times.map((t): Pose => {
+        const z = 0.02 * Math.sin(2 * Math.PI * 9 * t);
+        return { position: [t, 1.5, z], rotation: tilt };
+      }),
+    };
+  };
+  const moving = (upright: boolean, smooth: number) =>
+    theaterDocumentActions.settingsSet({
+      ...{ actorId: "king", of: "movement", settings: { upright, smooth } },
+    });
+  async function shakenKing() {
+    const all = await playerOf(false, undefined, shaken);
+    const { player, steps, update } = all;
+    steps({ type: "enter ar" }, { type: "place" });
+    const king = (atS: number) => {
+      player.seek(atS);
+      player.frame(frame, 0);
+      const { head, feet } = update.mock.lastCall![0];
+      return { nod: head.rotation[0], feet };
+    };
+    return { ...all, king };
+  }
+
+  it("is upright unless that is switched off, and as acted then", async () => {
+    const { king, reduce } = await shakenKing();
+    expect(king(1).nod).toBeCloseTo(0, 6);
+    const { feet } = king(1);
+    reduce(moving(false, 0));
+    expect(king(1).nod).toBeCloseTo(-Math.sin(Math.PI / 18), 6);
+    expect(king(1).feet).toEqual(feet);
+    reduce(moving(false, 1));
+    const swayM = () => {
+      const way = [0, 0.03, 0.06, 0.09].map((t) => king(1 + t).feet[2]);
+      return Math.max(...way) - Math.min(...way);
+    };
+    const smoothM = swayM();
+    reduce(moving(false, 0));
+    expect(swayM()).toBeGreaterThan(0.03);
+    expect(smoothM).toBeLessThan(0.003);
+  });
+
+  it("does not change where the next take is joined to it", async () => {
+    // Why this test matters: the joint is written once. The smoothness may be
+    // another one tomorrow.
+    const jointWith = async (smooth: number) => {
+      const { player, steps, reduce, take } = await shakenKing();
+      reduce(moving(true, smooth));
+      steps(
+        { type: "select", takeId: take.takeId },
+        { type: "continue", headS: 1.03 },
+      );
+      const pose: Pose = { position: [4, 1.6, 4], rotation: [0, 0, 0, 1] };
+      return player.jointAt(pose, { surfaceY: 0, startPoint: [4, 4] });
+    };
+    const joint = await jointWith(0);
+    expect(joint).not.toBeNull();
+    expect(await jointWith(1)).toEqual(joint);
   });
 });
 

@@ -43,7 +43,7 @@ import { createPinGuides, type Guides } from "./pin-guides";
 import type { StageColours } from "./stage-colours";
 import { selectedOf, sheetOf } from "./pin-view";
 import { createStageShow, type Ghost, type ShownFigure } from "./stage-show";
-import { actorOf, voiceOf } from "./actor-settings";
+import { actorOf, movementOf, voiceOf } from "./actor-settings";
 import type { StoredTake } from "./take-files";
 import { voicePlace } from "./take-media";
 import { createTakeShelf } from "./take-shelf";
@@ -371,13 +371,17 @@ export function createScenePlayer({
     )?.base ?? null;
 
   /** `take` with its recording and the ones it goes on from, as far as they
-   *  can be seen; `null` when it cannot itself. */
-  function pathTakeOf(take: NewTake): PathTake | null {
-    const media = shelf.get(take.takeId);
-    if (media === null) return null;
+   *  can be seen; `null` when it cannot itself. The movement is corrected as
+   *  its actor has it, unless `isRaw`. */
+  function pathTakeOf(take: NewTake, isRaw = false): PathTake | null {
+    const recorded = shelf.get(take.takeId);
+    if (recorded === null) return null;
     const { scene, draft } = seen().theater.document;
+    const media = isRaw
+      ? recorded
+      : recorded.correctedBy(movementOf(actorOf(scene, take.actorId)));
     const before = actedAfter(scene, take);
-    const older = before === undefined ? null : pathTakeOf(before);
+    const older = before === undefined ? null : pathTakeOf(before, isRaw);
     const isDraft = take.takeId === draft?.takeId;
     const known = { ...take, media, isDraft };
     if (older !== null && older.media.placedAt(0) !== null) {
@@ -620,7 +624,9 @@ export function createScenePlayer({
     jointAt(pose, stand) {
       const { actorId, headS: startS } = seen().theater.session;
       const before = goneOnFrom();
-      const older = before === undefined ? null : pathTakeOf(before);
+      // It is kept for good: from what was recorded, not from how smooth that
+      // is shown today.
+      const older = before === undefined ? null : pathTakeOf(before, true);
       if (older === null) return null;
       const { size } = characterOf(libraryOf(actorId!));
       const first = placeFigure(pose, size, stand)(pose);

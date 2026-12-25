@@ -7,6 +7,12 @@
 
 import type { Settings, TheaterScene } from "../theater-document";
 import {
+  movementSettingsIn,
+  movesAlike,
+  USUAL_MOVEMENT,
+  type MovementSettings,
+} from "./movement-settings";
+import {
   isUnchanged,
   voiceSettingsIn,
   type VoiceSettings,
@@ -30,6 +36,15 @@ export const voiceOf = (
 export const storedVoice = (voice: VoiceSettings): Settings | null =>
   isUnchanged(voice) ? null : { ...voice };
 
+/** How the movement of an actor is corrected; as usual for nobody. */
+export const movementOf = (
+  actor: { readonly movement?: Settings | null | undefined } | undefined,
+) => movementSettingsIn(actor?.movement ?? undefined, inSilence);
+
+/** As the scene keeps it: nothing for the usual one. */
+export const storedMovement = (movement: MovementSettings): Settings | null =>
+  movesAlike(movement, USUAL_MOVEMENT) ? null : { ...movement };
+
 /** `scene` with only the settings that can be used; `leftOut` hears where
  *  another one was. */
 export function withUsableSettings(
@@ -37,13 +52,18 @@ export function withUsableSettings(
   leftOut: (where: string) => void,
 ): TheaterScene {
   const actors = scene.actors.map((actor) => {
-    const { voice: stored, ...rest } = actor;
-    const voice = storedVoice(
-      voiceSettingsIn(stored, (part) =>
-        leftOut(`voice.${part} of actor ${actor.actorId}`),
-      ),
+    const { voice: sounds, movement: moves, ...rest } = actor;
+    const without = (of: string) => (part: string) =>
+      leftOut(`${of}.${part} of actor ${actor.actorId}`);
+    const voice = storedVoice(voiceSettingsIn(sounds, without("voice")));
+    const movement = storedMovement(
+      movementSettingsIn(moves, without("movement")),
     );
-    return voice === null ? rest : { ...rest, voice };
+    return {
+      ...rest,
+      ...(voice === null ? {} : { voice }),
+      ...(movement === null ? {} : { movement }),
+    };
   });
   return { ...scene, actors };
 }

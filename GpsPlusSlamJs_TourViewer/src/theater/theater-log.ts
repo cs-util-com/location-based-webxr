@@ -95,6 +95,7 @@ const ENTRIES = {
     rough: "number",
     tremble: "number",
   },
+  "movement changed": { actorId: "text", upright: "flag", smooth: "number" },
   "voice failed": { actorId: "text", name: "text", message: "text" },
   "value left out": { where: "text" },
   "scene put aside": { file: "text", reason: "text" },

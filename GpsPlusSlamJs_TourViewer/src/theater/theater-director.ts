@@ -62,8 +62,8 @@ export interface TheaterDirector {
   isPlaying(): boolean;
   /** Figures that are put elsewhere by hand. */
   readonly hand: Omit<PinEditor, "frame" | "moved" | "paused" | "went">;
-  /** How the character sounds whose sheet is open. */
-  readonly sheet: Pick<SheetEditor, "close" | "sound" | "own">;
+  /** How the character sounds and moves whose sheet is open. */
+  readonly sheet: Pick<SheetEditor, "close" | "sound" | "move" | "own">;
   /** The count and the thumb. */
   readonly take: Pick<
     TakeMaker,

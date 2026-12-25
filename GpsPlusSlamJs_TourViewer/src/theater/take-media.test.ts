@@ -2,7 +2,7 @@
  * Why these tests matter: a take is played from its files alone. The voice
  * has to come from the head that is seen, at every second of it.
  */
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { bufferOf } from "../test-support/theater-audio";
 import { startOf, trackOf } from "../test-support/theater-bed";
@@ -73,6 +73,39 @@ describe("a take that is played", () => {
       Promise.reject(new Error("no sound")),
     );
     expect(unheard.quiet).toEqual([]);
+  });
+
+  it("is corrected as a whole, once, and only in how it moves", async () => {
+    // Why this test matters: the ways of the figures are made anew whenever
+    // they get another object, and a long take is corrected in a frame.
+    const tilted = new Quaternion().setFromAxisAngle(
+      new Vector3(1, 0, 0),
+      -0.3,
+    );
+    const { times, poses } = trackOf(8);
+    const track = {
+      times,
+      poses: poses.map(() => ({
+        ...poses[0]!,
+        rotation: tilted.toArray(),
+      })),
+    };
+    const stored = storedOf({ track, lengthS: 8 });
+    const media = await loadTake(stored, KING, spoken);
+    const upright = media.correctedBy({ upright: true, smooth: 0 });
+    expect(media.correctedBy({ upright: true, smooth: 0 })).toBe(upright);
+    expect(media.placedAt(1)!.head.rotation[0]).toBeCloseTo(tilted.x, 9);
+    expect(upright.placedAt(1)!.head.rotation[0]).toBeCloseTo(0, 9);
+    expect(upright.placedAt(1)!.feet).toEqual(media.placedAt(1)!.feet);
+    expect(upright.buffer).toBe(media.buffer);
+    // It goes on standing the way it is seen in the take.
+    expect(media.quiet[0]!.at(0).pitch).toBeCloseTo(-0.3, 6);
+    expect(upright.quiet[0]!.at(0).pitch).toBeCloseTo(0, 6);
+    // With both off it plays from what was recorded itself.
+    const { correctedBy, ...recorded } = media;
+    const off = correctedBy({ upright: false, smooth: 0 });
+    expect(off.placedAt).toBe(recorded.placedAt);
+    expect(off.quiet).toBe(recorded.quiet);
   });
 
   it("stands still where the track has ended", async () => {

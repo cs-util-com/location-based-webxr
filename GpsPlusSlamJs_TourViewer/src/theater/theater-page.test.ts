@@ -571,6 +571,29 @@ describe("the sheet of a character", () => {
     expect(named("Undo").disabled).toBe(true);
   });
 
+  it("holds him upright and smooths him, each one step", async () => {
+    await open();
+    const upright = document.querySelector<HTMLInputElement>(
+      '.sheet [role="switch"]',
+    )!;
+    expect(upright.checked).toBe(true);
+    upright.click();
+    phone.run(0.1);
+    expect(upright.checked).toBe(false);
+    for (const to of [0.2, 0.5]) slide("Smoothness", to, "input");
+    expect(wordsAt("Smoothness")).toBe("steady");
+    slide("Smoothness", 0.5, "change");
+    phone.run(0.1);
+    tap("Undo");
+    expect(wordsAt("Smoothness")).toBe("as you moved");
+    expect(upright.checked).toBe(false);
+    tap("Undo");
+    expect(upright.checked).toBe(true);
+    expect(named("Undo").disabled).toBe(true);
+    // No voice is made for it.
+    expect(phone.voices.jobs).toEqual([]);
+  });
+
   it("makes a bigger body to the right", async () => {
     await open();
     slide("Size", 6, "change");
@@ -584,7 +607,7 @@ describe("the sheet of a character", () => {
     slide("Rough", 0.5, "input");
     expect(wordsAt("Rough")).toBe("rough");
     line("Rough").dispatchEvent(new Event("pointercancel"));
-    expect(wordsAt("Rough")).toBe("smooth");
+    expect(wordsAt("Rough")).toBe("clear");
     expect(line("Rough").valueAsNumber).toBe(0);
   });
 

@@ -8,6 +8,7 @@ What the sheet of a character shows, as values, so that it can be tested without
 
 - `sheetView(state) -> SheetView | null` - `null` while no sheet is open.
   - `name`, `trouble` (what went wrong, else empty), `isMaking`, `canUndo`, `canRedo`, `canCompare`.
+  - `movement` - how it is corrected.
   - `voice` - the settings; `readyId` - the ready voice that sounds like them, or `null`.
 - `wordsOf(key, value) -> string` - what the place of a slider means.
 - None throws.

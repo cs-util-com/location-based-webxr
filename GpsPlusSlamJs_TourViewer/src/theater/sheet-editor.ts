@@ -1,13 +1,24 @@
 /**
- * Changes how a character sounds, from its open sheet: each change is one step
- * of the scene, written at once and heard as soon as it is made.
+ * Changes how a character sounds and moves, from its open sheet: each change is
+ * one step of the scene, written at once and heard or seen as soon as it is
+ * made.
  *
  * Sidecar: `sheet-editor.ts.md`.
  */
 
 import type { UnknownAction } from "@reduxjs/toolkit";
-import { theaterDocumentActions, type Tuned } from "../theater-document";
-import { actorOf, storedVoice, voiceOf } from "./actor-settings";
+import {
+  theaterDocumentActions,
+  type Settings,
+  type Tuned,
+} from "../theater-document";
+import {
+  actorOf,
+  storedMovement,
+  storedVoice,
+  voiceOf,
+} from "./actor-settings";
+import type { MovementSettings } from "./movement-settings";
 import { pageActions, type PageRootState } from "./page-slice";
 import { nameOf, selectedOf, sheetOf } from "./pin-view";
 import type { ScenePlayer } from "./scene-player";
@@ -30,6 +41,8 @@ export interface SheetEditor {
   close(): void;
   /** From here on the character sounds like this in all of its takes. */
   sound(voice: VoiceSettings): void;
+  /** From here on it moves like this in all of its takes. */
+  move(movement: MovementSettings): void;
   /** Its own voice is heard while `isHeld`. */
   own(isHeld: boolean): void;
   /** This voice of `actorId` could not be made. */
@@ -48,6 +61,25 @@ export function createSheetEditor({
 
   function listen(): void {
     if (player()?.isPlaying() === false) player()?.play();
+  }
+
+  /** Gives the character at hand `settings`, and `noted` hears whom, when that
+   *  changes anything. */
+  function tune(
+    of: Tuned,
+    settings: Settings | null,
+    noted: (actorId: string) => void,
+  ): void {
+    const actorId = sheetOf(state());
+    if (actorId === null) return;
+    dispatch(begun(null));
+    const before = state().theater.document;
+    dispatch(settingsSet({ actorId, of, settings }));
+    if (state().theater.document !== before) {
+      noted(actorId);
+      changed();
+    }
+    listen();
   }
 
   /** Whether `voice` is what the last change gave to `actorId`. */
@@ -78,18 +110,16 @@ export function createSheetEditor({
       player()?.pause();
     },
     sound(voice) {
-      const actorId = sheetOf(state());
-      if (actorId === null) return;
-      dispatch(begun(null));
-      const before = state().theater.document;
-      const settings = storedVoice(voice);
-      dispatch(settingsSet({ actorId, of: "voice", settings }));
-      if (state().theater.document !== before) {
-        const { pitch, size, rough, tremble } = voice;
-        log.add("voice changed", { actorId, pitch, size, rough, tremble });
-        changed();
-      }
-      listen();
+      const { pitch, size, rough, tremble } = voice;
+      tune("voice", storedVoice(voice), (actorId) =>
+        log.add("voice changed", { actorId, pitch, size, rough, tremble }),
+      );
+    },
+    move(movement) {
+      const { upright, smooth } = movement;
+      tune("movement", storedMovement(movement), (actorId) =>
+        log.add("movement changed", { actorId, upright, smooth }),
+      );
     },
     own(isHeld) {
       if (isHeld === state().page.isOwnVoice) return;

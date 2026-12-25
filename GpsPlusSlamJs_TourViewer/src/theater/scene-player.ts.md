@@ -30,6 +30,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - Until a changed voice is made the one before is heard, or the recording. Playing does not wait for it: a phone may need seconds for a long take, and the mouth and the way can be judged meanwhile.
   - Asked for every 0.25 s, in this order: the actor whose sheet is open; then what is heard from the play head on; then what lies before it.
   - While the person holds to compare, the takes of that actor are heard as recorded.
+- **The movement of a take is corrected as its actor has it** (`movement.ts`), before joints and pins are laid over it: a pin is a difference to that. When a correction is switched, a pinned figure therefore turns upright with the rest of its take, and its place moves by no more than the shake that is smoothed away. A joint is made from the recordings as they are, since it is written once and the correction may be another one tomorrow.
 - **With an open sheet only the takes of its character play**, from the play head on, one after the other and again from the first. Closed, the scene plays to its end as before.
 - The sound's clock leads and the figures follow it (`scene-sound.ts`).
 - A play that was asked for before something else does not begin afterwards.
@@ -63,5 +64,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, and the loop of an open sheet.
+- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet, and a corrected movement.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.

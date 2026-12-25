@@ -244,12 +244,13 @@ export async function record(
   scene: HeldScene,
   slices: number,
   over: Partial<TakeStart> = {},
+  movedFor = trackOf,
 ): Promise<NewTake> {
   const start = startOf(over);
   const live = await scene.begin(start);
-  for (let n = 0; n < slices; n++) live.add(sliceOf(n), trackOf(n + 1));
+  for (let n = 0; n < slices; n++) live.add(sliceOf(n), movedFor(n + 1));
   const clocks = { voiceS: 12.5 + slices, poseMs: 60_000 + slices * 1000 };
-  const lengthS = live.end(slices, clocks, trackOf(slices));
+  const lengthS = live.end(slices, clocks, movedFor(slices));
   const { actorId, startS, againId } = start;
   return { takeId: live.takeId, actorId, startS, lengthS, againId };
 }

@@ -2,13 +2,14 @@
 
 ## Purpose
 
-Changes how a character sounds, from its open sheet. Each change is one step of the scene, written at once and heard as soon as it is made.
+Changes how a character sounds and moves, from its open sheet. Each change is one step of the scene, written at once and heard or seen as soon as it is made.
 
 ## Public API
 
 - `createSheetEditor(options) -> SheetEditor`. The director makes it and passes most of it on as `director.sheet`.
 - `open()` - the sheet of the character at hand; its takes begin to play. `close()` - and they stop.
 - `sound(voice)` - how the character sounds from here on, in all of its takes.
+- `move(movement)` - how its movement is corrected from here on, in all of its takes.
 - `own(isHeld)` - its own voice is heard while a finger holds.
 - `failed(actorId, voice, error)` - the player says that a voice could not be made.
 - None throws.
