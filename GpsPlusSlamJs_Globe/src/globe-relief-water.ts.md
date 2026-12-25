@@ -17,7 +17,7 @@ download.
   uniform `uTerrainLow` and the function `globeReliefWater(coarse)` before
   `void main()`. The surface code calls it where the define is set. Does
   nothing to a shader without the surface code; throws an Error when
-  `void main() {` does not occur exactly once.
+  `void main() {` (however it is spaced) does not occur exactly once.
 
 ## Invariants & assumptions
 

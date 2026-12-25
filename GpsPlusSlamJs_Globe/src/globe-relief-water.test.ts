@@ -95,6 +95,30 @@ describe("the relief's water", () => {
     expect(shader.uniforms.uTerrainLow).toBeUndefined();
   });
 
+  // Why: the library writes the line so on a tile that carries the street map;
+  // the whole relief failed there.
+  it("finds its place in a line the tile library has broken", () => {
+    const shader = standardShader();
+    patchGlobeSurfaceShader(
+      shader,
+      createGlobeSurfaceUniforms({
+        night: new THREE.Texture(),
+        clouds: new THREE.Texture(),
+      }),
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "void main() {",
+      "void main(\n\n\t\t\t) {",
+    );
+    patchReliefWater(shader, false);
+    const fs = shader.fragmentShader;
+    expect(fs.indexOf("float globeReliefWater(")).toBeGreaterThan(0);
+    expect(fs.indexOf("float globeReliefWater(")).toBeLessThan(
+      fs.search(/void main\(/),
+    );
+    expect(fs.match(/void main\(/g)).toHaveLength(1);
+  });
+
   it("fails loudly when it finds no place", () => {
     const shader = standardShader();
     patchGlobeSurfaceShader(

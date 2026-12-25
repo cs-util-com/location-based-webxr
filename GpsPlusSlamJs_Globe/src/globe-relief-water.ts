@@ -42,6 +42,9 @@ float globeReliefWater( float coarse ) {
 }
 `;
 
+/** The tile library breaks the line inside the brackets on a tile with a map laid over it. */
+const MAIN = /void main\(\s*\)\s*\{/;
+
 /** Per grid, as sixteen tiles and more share one. */
 const lowGrids = new WeakMap<object, boolean>();
 
@@ -65,7 +68,7 @@ export function patchReliefWater(
   shader: THREE.WebGLProgramParametersWithUniforms,
   low: boolean,
 ): void {
-  const parts = shader.fragmentShader.split("void main() {");
+  const parts = shader.fragmentShader.split(MAIN);
   if (!shader.fragmentShader.includes(GROUND_BASE_GLSL)) return;
   if (parts.length !== 2) {
     throw new Error(
