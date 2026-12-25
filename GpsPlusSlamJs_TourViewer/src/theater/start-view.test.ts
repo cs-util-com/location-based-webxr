@@ -282,7 +282,7 @@ describe("the scenes of the phone", () => {
     importedFrom: null,
     lanes: lanesOf(NEW_SCENE, [takeOf("o", { lengthS: 21 })], []),
     lengthS: 21,
-    ...{ waiting: 0, unusable: 0 },
+    ...{ waiting: 0, unusable: 0, refused: 0 },
     ...more,
   });
   const other = (id = OLD, more: Partial<SceneContent> = {}): ListedScene =>
@@ -466,6 +466,11 @@ describe("the scenes of the phone", () => {
       play: null,
       marks: ["1 recording cannot be read"],
     });
+    const spoilt = other(OLD, { lanes: [], unusable: 3, refused: 1 });
+    expect(view(withOthers([spoilt])).others[0]?.marks).toEqual([
+      "2 recordings cannot be read",
+      "1 scene file cannot be read",
+    ]);
     const away = listed(OLD, null, "elsewhere");
     expect(view(withOthers([away])).others[0]?.marks).toEqual([
       "Open in another tab",

@@ -369,6 +369,7 @@ export function createSceneKeeper({
         sceneId: opened.sceneId,
         waiting: opened.found,
         unusable: lost.map((one) => one.takeId),
+        refused: opened.refused,
         copy: opened.copy,
       }),
     );

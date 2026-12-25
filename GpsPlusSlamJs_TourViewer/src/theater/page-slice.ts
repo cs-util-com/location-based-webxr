@@ -69,6 +69,8 @@ interface PageState {
   readonly waiting: readonly NewTake[];
   /** Takes whose files are there and cannot be read. */
   readonly unusable: readonly string[];
+  /** How many scene files were put aside because they hold no scene. */
+  readonly refused: number;
   /** The last copy that was saved of the scene. */
   readonly copy: LastCopy | null;
   /** What else can be done with the open scene is on show. */
@@ -131,6 +133,7 @@ const initialState: PageState = {
   said: null,
   waiting: [],
   unusable: [],
+  refused: 0,
   copy: null,
   hasMore: false,
   nameDraft: null,
@@ -165,6 +168,7 @@ const pageSlice = createSlice({
           sceneId = null,
           waiting = [],
           unusable = [],
+          refused = 0,
           copy = null,
         },
       }: PayloadAction<{
@@ -172,6 +176,7 @@ const pageSlice = createSlice({
         sceneId?: string | null;
         waiting?: readonly NewTake[];
         unusable?: readonly string[];
+        refused?: number;
         copy?: LastCopy | null;
       }>,
     ) => ({
@@ -186,6 +191,7 @@ const pageSlice = createSlice({
       sceneId,
       waiting,
       unusable,
+      refused,
       copy,
     }),
     scenesListed: (s, { payload }: PayloadAction<readonly ListedScene[]>) => ({

@@ -152,11 +152,15 @@ interface StartView {
 const lostNote = (n: number): string =>
   `${count(n, "recording", "recordings")} cannot be read here. The saved file holds what is there.`;
 
-type Part = "kept" | "waiting" | "binned" | "unusable";
+const refusedNote = (n: number): string =>
+  `${count(n, "scene file", "scene files")} cannot be read here. The saved file holds ${n === 1 ? "it" : "them"}.`;
+
+type Part = "refused" | "kept" | "waiting" | "binned" | "unusable";
 
 const countsOf = (s: PageRootState): Readonly<Record<Part, number>> => {
   const { scene } = s.theater.document;
   return {
+    refused: s.page.refused,
     kept: keptTakes(scene).length,
     waiting: undecided(s),
     binned: binnedTakes(scene).length,
@@ -165,6 +169,7 @@ const countsOf = (s: PageRootState): Readonly<Record<Part, number>> => {
 };
 
 const PART_WORDS: Readonly<Record<Part, readonly [string, string, string]>> = {
+  refused: ["scene file", "scene files", "that cannot be read here"],
   kept: ["take", "takes", "of the scene"],
   waiting: ["take", "takes", "you have not decided about"],
   binned: ["take", "takes", "that you dropped, replaced or deleted"],
@@ -182,6 +187,16 @@ function partsInWords(s: PageRootState, parts: readonly Part[]): string {
       return `${count(counts[part], one, many)} ${which}`;
     });
   return inWords.format(there);
+}
+
+/** The same with what that says of somebody: a scene file that cannot be read
+ *  holds no voice. */
+function peopleInWords(s: PageRootState, parts: readonly Part[]): string {
+  const held = partsInWords(s, parts);
+  const ofPeople = parts.filter((part) => part !== "refused");
+  return partsInWords(s, ofPeople) === ""
+    ? held
+    : `${held}, with voice and movement`;
 }
 
 /** Of how many takes of the scene the recording goes on behind their end, as
@@ -228,16 +243,17 @@ function movedNote({ theater, page }: PageRootState): string {
 }
 
 /** What the zip holds. */
-const ZIPPED: readonly Part[] = ["kept", "waiting", "unusable"];
+const ZIPPED: readonly Part[] = ["refused", "kept", "waiting", "unusable"];
 
 /** What the zip of the open scene would hold, in words: whoever hands it on
  *  hands on a voice. */
 function zipNote(s: PageRootState): string {
-  const held = partsInWords(s, ZIPPED);
+  const held = peopleInWords(s, ZIPPED);
   if (held === "") return "";
+  const hasNoTake = partsInWords(s, DELETES.scene.parts.slice(1)) === "";
   const parts = [
-    `It holds ${held}, with voice and movement.`,
-    "Takes you dropped or replaced are not in it.",
+    `It holds ${held}.`,
+    hasNoTake ? "" : "Takes you dropped or replaced are not in it.",
     restNote(s, "it either"),
   ];
   return parts.filter(Boolean).join(" ");
@@ -260,7 +276,7 @@ const DELETES: Readonly<
     label: "Empty the bin",
     parts: ["binned"],
     asks: (what, n) =>
-      `This deletes ${what}, with voice and movement. The file you can save here does not hold ${n === 1 ? "it" : "them"}.`,
+      `This deletes ${what}. The file you can save here does not hold ${n === 1 ? "it" : "them"}.`,
   },
   lost: {
     label: "Delete what cannot be read",
@@ -270,11 +286,11 @@ const DELETES: Readonly<
   },
   scene: {
     label: "Delete the scene",
-    parts: ["kept", "waiting", "binned", "unusable"],
+    parts: ["refused", "kept", "waiting", "binned", "unusable"],
     asks: (what) =>
       what === ""
         ? "This deletes the scene. Nothing is recorded in it."
-        : `This deletes the whole scene: ${what}, with voice and movement.`,
+        : `This deletes the whole scene: ${what}.`,
   },
 };
 
@@ -328,7 +344,10 @@ function questionOf(
     ) !== "";
   const isSaved = s.page.copy !== null && s.page.copy.of === markNow(s);
   const text = [
-    asks(partsInWords(s, parts), n),
+    asks(
+      asking === "lost" ? partsInWords(s, parts) : peopleInWords(s, parts),
+      n,
+    ),
     hasFile && counts.binned > 0
       ? "The file does not hold the takes that you dropped, replaced or deleted."
       : "",
@@ -361,15 +380,15 @@ function startText(s: PageRootState): string {
   }
   if (scene.is === "failed") return scene.why;
   if (s.page.hasAr === false) return NO_AR;
-  const { kept, waiting, unusable } = countsOf(s);
+  const { refused, kept, waiting, unusable } = countsOf(s);
   const lines = [
-    kept === 0
-      ? "Nothing is recorded yet."
-      : `The scene has ${count(kept, "take", "takes")}.`,
+    kept > 0 ? `The scene has ${count(kept, "take", "takes")}.` : "",
+    kept + refused === 0 ? "Nothing is recorded yet." : "",
     waiting === 0
       ? ""
       : `${count(waiting, "take waits", "takes wait")} for your decision.`,
     unusable === 0 ? "" : lostNote(unusable),
+    refused === 0 ? "" : refusedNote(refused),
   ];
   return lines.filter(Boolean).join(" ");
 }
@@ -416,7 +435,7 @@ function targetOf({ page }: PageRootState): ListedScene | null {
 /** The scene that is open as an entry of the list, as it is now. */
 function openOne(s: PageRootState): ListedScene & NamedScene {
   const { scene, draft } = s.theater.document;
-  const { waiting, unusable, sceneId } = s.page;
+  const { waiting, unusable, refused, sceneId } = s.page;
   const undecidedTakes = [...waiting, ...(draft === null ? [] : [draft])];
   const lanes = lanesOf(scene, keptTakes(scene), undecidedTakes);
   const { name = null, importedFrom = null } = scene;
@@ -424,11 +443,12 @@ function openOne(s: PageRootState): ListedScene & NamedScene {
     ...{ name, importedFrom, lanes },
     lengthS: lengthOf(lanes),
     waiting: undecidedTakes.length,
-    unusable: unusable.length,
+    unusable: unusable.length + refused,
+    refused,
   };
   return {
     ...listed(sceneId ?? NO_ID, content, "here"),
-    isNew: scene.takes.length + undecidedTakes.length + unusable.length === 0,
+    isNew: scene.takes.length + undecidedTakes.length + content.unusable === 0,
   };
 }
 
@@ -441,14 +461,19 @@ function tileOf(
   scene: ListedScene,
   nowMs: number,
 ): TileView {
-  const { sceneId, name, lanes, waiting, unusable, open, isReadable } = scene;
+  const { sceneId, name, lanes, waiting, open, isReadable } = scene;
+  const { unusable, refused } = scene;
+  const lost = unusable - refused;
   const { goingTo, busy } = s.page;
   const marks = [
     originWords(all, scene, nowMs, true),
     open === "elsewhere" ? "Open in another tab" : "",
     waiting > 0 ? notKept(waiting) : "",
-    unusable > 0 && lanes.length === 0
-      ? `${count(unusable, "recording", "recordings")} cannot be read`
+    lost > 0 && lanes.length === 0
+      ? `${count(lost, "recording", "recordings")} cannot be read`
+      : "",
+    refused > 0 && lanes.length === 0
+      ? `${count(refused, "scene file", "scene files")} cannot be read`
       : "",
     isReadable ? "" : "Cannot be read right now",
   ];
@@ -471,11 +496,12 @@ const EMPTY_CARD = {
 };
 
 function notesOf(s: PageRootState): string[] {
-  const { kept, waiting, unusable } = countsOf(s);
+  const { refused, kept, waiting, unusable } = countsOf(s);
   return [
-    kept + waiting === 0 && unusable === 0 ? "Nothing is recorded yet." : "",
+    kept + waiting + unusable + refused === 0 ? "Nothing is recorded yet." : "",
     waiting > 0 ? `${notKept(waiting)} yet. ${MORE_IN_AR}` : "",
     unusable > 0 ? lostNote(unusable) : "",
+    refused > 0 ? refusedNote(refused) : "",
     s.page.hasAr === false ? NO_AR : "",
   ].filter(Boolean);
 }

@@ -14,6 +14,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
   - `empty` - no voice in it, or its deletion had begun. **Only these may be deleted without asking the person.**
   - `unreadable` - the disk did not give it this time. It may be a good take.
   - `foreign` - something in it that this page cannot use: a take of a later version, an actor the scene does not have, a voice whose first slice is gone.
+- `refused` - how many scene files held no scene and were put aside.
 - `copy` - what was noted of the last copy that was saved (`last-copy.ts`), or `null`. A note that cannot be read is `null`, too, and logged.
 - `noteCopy(copy)` - notes that one was saved. Never rejects and is no trouble that the page tells of: a note that cannot be written costs nobody a recording, and the one before stays true.
 - `begin(start) -> Promise<LiveTake>` - resolves when the start is on the disk. Only then may the recorder start. Rejects when it cannot be written, and leaves no folder.
@@ -30,7 +31,8 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
   - `failed` - some of their files are still there. One that is in `gone` too cannot be played; any other is as it was. Both can be purged again.
 - `flush()` - writes what is missing: the scene first, then the takes, then the log, each whatever became of the one before. Rejects with the first failure, or when a take still runs.
 - `over()` - the scene is deleted or closed: every later write rejects, and one that failed before is not told as trouble any more. Resolves when the last write has ended. Never rejects.
-- `offerOf(scene, takeId, stored) -> { offer, facts } | string` - the take of a folder that the scene does not name, as it is offered, or why it is none. The list and the import ask the same.
+- `offerOf(scene, takeId, stored) -> { offer, facts } | string` - the take of a folder that the scene does not name, as it is offered, or why it is none. The import asks the same.
+- `takeIn(scene, takeId, { names, read }) -> { offer, facts } | { reason, detail }` - the same of a whole folder, with `empty` or `foreign` for one that holds no take. **The list and the page that opens a scene both ask here**, so that a tile says what opening the scene makes of it. Rejects when the disk does not give the folder.
 - `SCENE_FILE`, `LOG_FILE`, `REFUSED_FILE`, `SWAP` - the names of the files of a scene, and the end of the name under which a browser writes one.
 
 ## Invariants & assumptions
@@ -38,6 +40,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - A take whose folder the scene names is not offered, whatever its state in the scene; that is nothing to log. Every other folder is looked at, and one that cannot be read does not keep the next from being offered.
 - Offered is what the document would accept (`isRecordable`). A take it was made again for that the scene does not have is forgotten.
 - A take that was cut off stays that until somebody saves it.
+- What is `empty` is decided by `takeIn` alone: no file but those this code writes, and either no start or an empty start and no voice. A start that says something this page cannot read keeps its folder, with a voice or without one.
 - Nothing here is deleted but by `purge`, by `cancel` and by a `begin` that failed. The whole scene is deleted by the store, after `over()`.
 - `purge` leaves the takes of the scene, the one that waits and one that runs, whatever it is asked for. It asks `documentNow` before each take and once more right before the first file goes, so a take that came back meanwhile stays and is written on.
 - While a take's own files are being deleted nothing here can bring it back: the caller has to refuse an undo from `purgeBegun` to `takesPurged` (`theater-session-slice.ts`).

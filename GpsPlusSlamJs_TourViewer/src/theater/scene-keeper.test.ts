@@ -853,6 +853,92 @@ describe("a scene out of a file", () => {
   });
 });
 
+describe("a folder that holds no take of the scene", () => {
+  const later = '{"version":2}';
+  // Why this test matters: this is all that the page ever deletes unasked. One
+  // case more is somebody's voice, one less is a word about a recording that
+  // is gone.
+  it.each<[string, Record<string, string>, boolean]>([
+    ["no start and a voice", { "voice-0.webm": "abc" }, false],
+    ["an empty start", { "take-start.json": "" }, false],
+    [
+      "an empty start and a voice",
+      { "take-start.json": "", "voice-0.webm": "abc" },
+      true,
+    ],
+    ["a torn start", { "take-start.json": '{"version":1,"ac' }, true],
+    ["a later start", { "take-start.json": later }, true],
+    [
+      "a later start and a voice",
+      { "take-start.json": later, "voice-0.webm": "abc" },
+      true,
+    ],
+  ])("and has %s is deleted or stays", async (_name, files, stays) => {
+    const sceneId = s().page.sceneId!;
+    phone.page.die();
+    for (const [name, text] of Object.entries(files)) {
+      await bed.disk.write(`${sceneId}/0abc/${name}`, text);
+    }
+    await openPage();
+    await settled();
+    const { folders } = await bed.disk.list(sceneId);
+    expect(folders).toEqual(stays ? ["0abc"] : []);
+    expect(s().page.unusable).toEqual(folders);
+  });
+
+  it("stays while the disk does not give its start", async () => {
+    const takeId = await leaveUndecided();
+    const sceneId = s().page.sceneId!;
+    phone.page.die();
+    phone = theaterPhone(bed.page());
+    phone.page.unreadable = /take-start/;
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    await settled();
+    expect(s().page.unusable).toEqual([takeId]);
+    const { files } = await bed.disk.list(`${sceneId}/${takeId}`);
+    expect(files).toContain("voice-0.webm");
+  });
+});
+
+describe("a scene of which only a file is left that holds none", () => {
+  beforeEach(async () => {
+    const sceneId = s().page.sceneId!;
+    phone.page.die();
+    await bed.disk.write(`${sceneId}/scene.json`, "{");
+    await openPage();
+  });
+
+  // Why this test matters: it cannot be played, and it is on the phone for
+  // good when there is no button for it.
+  it("can be deleted, by an answer to a question that says what goes", async () => {
+    const [entry] = await listed();
+    expect(entry).toMatchObject({ unusable: 1, refused: 1, lanes: [] });
+    expect(start().card.notes).toEqual([
+      "1 scene file cannot be read here. The saved file holds it.",
+    ]);
+    expect(start().deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+    director.ask("scene");
+    expect(start().question?.text).toBe(
+      "This deletes the whole scene: 1 scene file that cannot be read here. This cannot be undone.",
+    );
+    expect(start().question?.zip?.label).toBe("Save a copy first");
+    await director.confirm();
+    expect(await listed()).toEqual([]);
+  });
+
+  it("can be saved, and is there again on another phone", async () => {
+    expect(start().zipNote).toBe(
+      "It holds 1 scene file that cannot be read here.",
+    );
+    await director.saveZip();
+    const other = theaterBed().page();
+    const outcome = await other.store.importFile(phone.files[0]!.blob);
+    expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+    expect(await other.store.list()).toMatchObject([{ refused: 1 }]);
+  });
+});
+
 describe("the file of a scene", () => {
   // Why this test matters: the page says that it is saved, and somebody
   // deletes the scene then. This file is no copy of it.

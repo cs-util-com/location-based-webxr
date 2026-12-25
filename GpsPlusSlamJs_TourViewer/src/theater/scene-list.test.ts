@@ -100,6 +100,7 @@ describe("a scene in the list", () => {
       lengthS: 12,
       waiting: 1,
       unusable: 0,
+      refused: 0,
       open: "no",
       isReadable: true,
     });
@@ -199,11 +200,66 @@ describe("a scene in the list", () => {
     const { bed, sceneId } = await withScene(() => Promise.resolve(null));
     const take = `${sceneId}/0abc`;
     await bed.disk.write(`${take}/take-start.json`, '{"version":2}');
-    expect(await bed.page().store.list()).toEqual([]);
+    // Of a later version: what else belongs to it nobody here can tell.
+    expect(await bed.page().store.list()).toMatchObject([{ unusable: 1 }]);
     await bed.disk.write(`${take}/voice-0.webm`, "x");
     await bed.disk.write(`${sceneId}/scene-refused-0.json`, "{");
     expect(await bed.page().store.list()).toMatchObject([
-      { lanes: [], waiting: 0, unusable: 2 },
+      { lanes: [], waiting: 0, unusable: 2, refused: 1 },
+    ]);
+  });
+
+  // Why this test matters: a tile that promises a recording which is gone once
+  // it is tapped, or none where one lies, is believed.
+  const VOICE = { "voice-0.webm": "abc" };
+  const NO_VOICE = { "voice-0.webm": null };
+  it.each<[string, Record<string, string | null>]>([
+    ["no start and a voice", { ...VOICE, "take-start.json": null }],
+    ["an empty start", { ...NO_VOICE, "take-start.json": "" }],
+    ["an empty start and a voice", { ...VOICE, "take-start.json": "" }],
+    ["a torn start", { ...NO_VOICE, "take-start.json": '{"ver' }],
+    ["a torn start and a voice", { ...VOICE, "take-start.json": '{"ver' }],
+    ["a later start", { ...NO_VOICE, "take-start.json": '{"version":2}' }],
+    [
+      "a later start, a voice",
+      { ...VOICE, "take-start.json": '{"version":2}' },
+    ],
+    [
+      "a later start, an empty voice",
+      {
+        ...{ "voice-0.webm": "", "take-start.json": '{"version":2}' },
+      },
+    ],
+    ["a good start and no voice", NO_VOICE],
+    ["a good start and an empty voice", { "voice-0.webm": "" }],
+    [
+      "a good start and only a later slice",
+      { ...NO_VOICE, "voice-1.webm": "a" },
+    ],
+    ["a good start and a voice", VOICE],
+    [
+      "a file of a later version",
+      {
+        ...NO_VOICE,
+        ...{ "take-start.json": null, "begin.json": "{}" },
+      },
+    ],
+  ])("says of %s what opening makes of it", async (_name, files) => {
+    let takeId = "";
+    const { bed, sceneId } = await withScene(async (scene) => {
+      takeId = (await scene.begin(startOf())).takeId;
+      return null;
+    });
+    for (const [name, text] of Object.entries(files)) {
+      const path = `${sceneId}/${takeId}/${name}`;
+      if (text === null) await bed.disk.remove(path);
+      else await bed.disk.write(path, text);
+    }
+    const [entry] = await bed.page().store.list();
+    const { found, unusable } = await openLast(bed.page());
+    expect([entry?.waiting ?? 0, entry?.unusable ?? 0]).toEqual([
+      found.length,
+      unusable.filter(({ reason }) => reason !== "empty").length,
     ]);
   });
 

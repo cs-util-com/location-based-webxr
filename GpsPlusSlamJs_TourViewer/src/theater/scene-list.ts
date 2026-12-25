@@ -12,16 +12,10 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { COPY_FILE } from "./last-copy";
-import {
-  LOG_FILE,
-  offerOf,
-  REFUSED_FILE,
-  SCENE_FILE,
-  SWAP,
-} from "./open-scene";
+import { LOG_FILE, REFUSED_FILE, SCENE_FILE, SWAP, takeIn } from "./open-scene";
 import { isSceneId, madeAt, markIn, sceneIn } from "./scene-folder";
 import type { SceneFiles } from "./scene-files";
-import { isTakeFile, isVoiceFile, readTake } from "./take-files";
+import { isVoiceFile } from "./take-files";
 import { sceneLengthS } from "./timeline";
 
 interface ListedTake extends Pick<NewTake, "takeId" | "startS" | "lengthS"> {
@@ -54,6 +48,8 @@ export interface SceneContent {
   /** How much there is in it that this page cannot use: recordings, and scene
    *  files that were put aside. */
   readonly unusable: number;
+  /** How many of these are scene files. */
+  readonly refused: number;
 }
 
 /** Where a scene is open:
@@ -83,6 +79,7 @@ const NOTHING: SceneContent = {
   lengthS: 0,
   waiting: 0,
   unusable: 0,
+  refused: 0,
 };
 
 const inSilence = (): void => undefined;
@@ -113,8 +110,9 @@ const isOwn = (name: string): boolean =>
 
 type Found = NewTake | "nothing" | "unusable";
 
-/** The take in a folder that the scene does not name. Of its voice only the
- *  names of the files are looked at. */
+/** The take in a folder that the scene does not name. Of a voice only the
+ *  names of its files are looked at, but for one of a single file: what was
+ *  cut off at once may have nothing in it. */
 async function foundIn(
   files: Pick<SceneFiles, "list" | "read">,
   scene: TheaterScene,
@@ -123,19 +121,20 @@ async function foundIn(
 ): Promise<Found> {
   const folder = `${sceneId}/${takeId}`;
   try {
-    const all = (await files.list(folder)).files;
-    const names = all.filter((name) => !name.endsWith(SWAP));
-    const take = await readTake((name) => {
-      if (!names.includes(name)) return Promise.resolve(null);
-      if (isVoiceFile(name)) return Promise.resolve(new Blob(["voice"]));
-      return files.read(`${folder}/${name}`);
+    const names = (await files.list(folder)).files;
+    const isLong = names.filter(isVoiceFile).length > 1;
+    const found = await takeIn(scene, takeId, {
+      names: () => Promise.resolve(names),
+      read(name) {
+        if (!names.includes(name)) return Promise.resolve(null);
+        if (isLong && isVoiceFile(name)) {
+          return Promise.resolve(new Blob(["voice"]));
+        }
+        return files.read(`${folder}/${name}`);
+      },
     });
-    const found = offerOf(scene, takeId, take);
-    if (typeof found !== "string") return found.offer;
-    const hasMore = names.some(
-      (name) => isVoiceFile(name) || !isTakeFile(name),
-    );
-    return hasMore ? "unusable" : "nothing";
+    if (!("reason" in found)) return found.offer;
+    return found.reason === "empty" ? "nothing" : "unusable";
   } catch {
     return "unusable";
   }
@@ -184,11 +183,10 @@ export async function contentOf(
     undecided.map((takeId) => foundIn(files, scene, sceneId, takeId)),
   );
   const waiting = found.filter((one) => typeof one !== "string");
-  const refused = names.filter((name) => REFUSED_FILE.test(name)).length;
-  const unusable =
-    found.filter((one) => one === "unusable").length +
-    refused +
+  const refused =
+    names.filter((name) => REFUSED_FILE.test(name)).length +
     (read === null ? 1 : 0);
+  const unusable = found.filter((one) => one === "unusable").length + refused;
   const { name = null, importedFrom = null } = scene;
   const isEmpty = named.size + waiting.length + unusable === 0;
   const isUntouched = name === null && !hasSettings(scene);
@@ -201,6 +199,7 @@ export async function contentOf(
     lengthS: sceneLengthS(kept),
     waiting: waiting.length,
     unusable,
+    refused,
   };
 }
 
