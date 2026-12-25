@@ -14,6 +14,7 @@ How the movement of a character is corrected, as values, and what is read from a
 ## Invariants & assumptions
 
 - What the settings do says `movement.ts`.
+- A scene whose pins had already made up for the tilt of the phone, from before there was this setting, is held upright all the same and leans the other way: switch it off there.
 
 ## Example
 
