@@ -87,6 +87,15 @@ const ENTRIES = {
   "take unusable": { takeId: "text", reason: "text", detail: "text" },
   "takes purged": { asked: "number", gone: "number", failed: "number" },
   "scene deleted": { isAllGone: "flag" },
+  "room touch": {
+    state: "text",
+    is: "text",
+    met: "text",
+    others: "number",
+    part: "text",
+    refused: "text",
+  },
+  "room gesture": { actorId: "text", changes: "text", isMade: "flag" },
   "pin changed": { words: "text", sceneS: "number" },
   "voice changed": {
     actorId: "text",

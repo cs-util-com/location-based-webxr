@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `pin-editor.ts`, `sheet-editor.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
+The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `pin-editor.ts`, `figure-hand.ts`, `sheet-editor.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
 
 ## Public API
 
@@ -12,7 +12,8 @@ The theater page without its looks: every step of the flow and what follows from
   - `start(overlay)` - from a tap: microphone, then AR.
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.
-  - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`).
+  - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`). `room` - the fingers that do it in the room (`figure-hand.ts`).
+  - `pick(actorId)` takes the figure of that name at hand where the takes are open (`nameTapOf`), else it chooses who plays next.
   - `sheet` - how a character sounds and moves (`sheet-editor.ts`); `act("open sheet")` opens it.
   - `saveZip()`, `saveLog()` - outside of AR. `writeAgain()` - also in AR.
   - `isWriting()` - the scene is on its way to the disk.
@@ -27,7 +28,7 @@ The theater page without its looks: every step of the flow and what follows from
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
 - **Sound runs in AR only.** The tap that starts AR wakes it, and it stops again when AR ends or does not start.
 - **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.
-- The surface below a small figure is looked for during the count only.
+- The surface below a small figure is looked for during the count, and that below the figure at hand while it is not moved.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
 - Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.
 - **Going on from a take leaves it whole until the new one is kept.** Both change in the one write of the scene that keeps the new one. A disk that is full at any write, or a page that is gone at any moment, leaves the old take as it was, and a new one that was recorded waits as one that goes on from it.
@@ -54,4 +55,4 @@ await director.open();
 ## Tests
 
 - `theater-director.test.ts` - the flow on the scene's real files, with a fake phone, recorder and sound. Voices are tones, poses are made up.
-- `pin-editor.test.ts` - in the same way, everything a hand does to a figure.
+- `pin-editor.test.ts` - in the same way, everything a hand does to a figure. `figure-hand.test.ts` - whom a finger takes and what it is told.

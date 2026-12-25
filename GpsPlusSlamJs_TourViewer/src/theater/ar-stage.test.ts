@@ -28,8 +28,7 @@ vi.mock("./surface-below", () => ({ createSurfaceBelow: () => below }));
 const finger = vi.hoisted(() => ({
   frame: vi.fn(),
   camera: vi.fn<() => { eye: Vector3; on: Matrix4 } | null>(),
-  toScreen: vi.fn<(point: Vector3) => object | null>(),
-  placeAt: vi.fn<(at: object | null, elseY: number) => Vector3 | null>(),
+  heightAt: vi.fn<(at: object | null) => number | null>(),
 }));
 vi.mock("./surface-at", () => ({ createSurfaceAt: () => finger }));
 vi.mock("gps-plus-slam-app-framework/ar", () => ({
@@ -89,6 +88,7 @@ beforeEach(() => {
   ar.world = new Group();
   ar.initAR.mockResolvedValue(undefined);
   below.heightAt.mockReturnValue(null);
+  finger.heightAt.mockReturnValue(null);
   ar.reticle.isVisible.mockReturnValue(true);
   ar.reticle.getWorldPosition.mockImplementation((out: Vector3) =>
     out.copy(HIT).applyMatrix4(WEBXR_TO_NUE),
@@ -231,26 +231,21 @@ describe("when the phone's coordinates move", () => {
     },
   );
 
-  // Why: the picture knows the phone's coordinates, a pin those of the stage.
-  it("gives the place under a finger in its own coordinates", async () => {
+  // Why: the floor of the stage is not at 0 for the phone.
+  it("tells how high it is under a finger from its own floor", async () => {
     const stage = await open();
-    const AT = { x: 0.2, y: -0.4 };
+    const AT = { x: 624, y: 150 };
+    finger.heightAt.mockReturnValue(0.6);
     frame(new Vector3(4, 1.5, -3), Math.PI / 2);
-    expect(stage.toScreen([0, 0, 0])).toBe(null);
-    expect(stage.surfaceAt(AT, 0)).toBe(null);
+    expect(stage.heightAt(AT)).toBe(null);
     stage.place();
-    finger.toScreen.mockReturnValue(AT);
-    expect(stage.toScreen([0, 0.5, 1])).toBe(AT);
-    // The stage is turned to the person, who is on the right.
-    near(finger.toScreen.mock.lastCall![0].toArray(), [3, 0.4, -3]);
-    finger.placeAt.mockReturnValue(new Vector3(3, 0.6, -3));
-    near(stage.surfaceAt(AT, 0.45)!, [0, 0.7, 1]);
-    // The floor of the stage is not at 0 for the phone.
-    const [at, elseY] = finger.placeAt.mock.lastCall!;
-    expect(at).toBe(AT);
-    expect(elseY).toBeCloseTo(0.35, 9);
-    expect(stage.surfaceAt(null, 0)).toBe(null);
-    expect(finger.placeAt).toHaveBeenLastCalledWith(null, 0);
+    expect(stage.heightAt(AT)).toBeCloseTo(0.7, 9);
+    // From px on the overlay to the camera's own measure.
+    const [at] = finger.heightAt.mock.lastCall! as [{ x: number; y: number }];
+    near([at.x, at.y], [0.5, 0.6]);
+    finger.heightAt.mockReturnValue(null);
+    expect(stage.heightAt(null)).toBe(null);
+    expect(finger.heightAt).toHaveBeenLastCalledWith(null);
   });
 
   // Why: whoever looks for a figure on the picture knows the stage only.

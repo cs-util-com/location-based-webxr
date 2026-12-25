@@ -18,7 +18,15 @@ import {
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
 import { pinsOf } from "./pin-edit";
-import { hintOf, nameOf, OPEN, selectedOf, sheetOf } from "./pin-view";
+import {
+  canTouch,
+  hintOf,
+  nameOf,
+  nameTapOf,
+  OPEN,
+  selectedOf,
+  sheetOf,
+} from "./pin-view";
 import { isCarried } from "./figure-place";
 import type { Deletes, PageRootState, TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
@@ -171,6 +179,12 @@ function whyLost(s: PageRootState): string | null {
     : null;
 }
 
+/** That a figure can be moved, where one is there. */
+const moveWords = ({ theater }: PageRootState): string =>
+  keptTakes(theater.document.scene).length > 0
+    ? " Tap a figure to move it."
+    : "";
+
 function readyView(s: PageRootState, headS: number): View {
   const { document, session } = s.theater;
   const { actorId, againId } = session;
@@ -187,6 +201,7 @@ function readyView(s: PageRootState, headS: number): View {
         : isAgain
           ? " The old take stays until you keep the new one."
           : "",
+      canTouch(s) ? moveWords(s) : "",
     ].join(""),
     acts: [
       s.page.busy === "microphone"
@@ -306,6 +321,7 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
     isIn
       ? `A new one goes on from ${clock(headS)}.`
       : "Move the line into it to go on from there.",
+    `Tap the ${nameOf(scene, picked.actorId)} to move it.`,
   ];
   // Always the same buttons in the same places: the line moves meanwhile.
   const look = (isMain: boolean) => ({ look: isMain ? "main" : "" }) as const;
@@ -335,7 +351,7 @@ function takesView(s: PageRootState, headS: number): View {
         acts: [...undoButtons(s), ...fromBin(s)],
       }
     : {
-        text: "Touch a figure to move it, a take to change it, or a name to play it.",
+        text: "Tap a figure or its name to move it, a take to change it.",
         acts: [
           main("export", "Export the scene"),
           ...undoButtons(s),
@@ -370,7 +386,7 @@ const VIEWS: Readonly<
     const { document, session } = s.theater;
     if (keptTakes(document.scene).length > 0) {
       return {
-        text: "Who do you play next? Tap a name.",
+        text: "Who do you play next? Tap a name, or a figure to move it.",
         acts: undoButtons(s),
       };
     }
@@ -394,7 +410,7 @@ const VIEWS: Readonly<
   saving: () => ({ text: "", acts: [busy("keep", "Saving the take")] }),
   kept: (s) => {
     const { document, session } = s.theater;
-    const saved = `The ${nameOf(document.scene, session.actorId)}'s take is saved.`;
+    const saved = `The ${nameOf(document.scene, session.actorId)}'s take is saved.${moveWords(s)}`;
     const another = main(
       "next",
       isSomebodyLeft(document.scene) ? "Next character" : "Another take",
@@ -444,10 +460,12 @@ export function dockView(
     selectedId === null
       ? VIEWS[state](s, headS)
       : handView(s, selectedId, headS, isPlaying);
-  const { reason, isCutOff } = s.page;
+  const { reason, isCutOff, note } = s.page;
   // A take that was cut off says why within its own words.
   const isBad = reason !== null && !(isCutOff && state === "recovering");
-  return { text: isBad ? reason : text, isBad, acts };
+  // What a finger in the room was told comes before what the state says.
+  const said = selectedId === null ? (note ?? text) : text;
+  return { text: isBad ? reason : said, isBad, acts };
 }
 
 const TAKING: readonly FlowState[] = ["countdown", "recording"];
@@ -536,8 +554,9 @@ export function stripModel(s: PageRootState): StripModel {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
     const isNow = actor.actorId === (selectedId ?? actorId);
     const isShown = isUsed || isNow || (isOpen && isOffered(actor.libraryId));
-    const { name } = actor;
-    return isShown ? [{ actorId: actor.actorId, name, n, isUsed, isNow }] : [];
+    const { name, actorId: of } = actor;
+    const tap = nameTapOf(s, of);
+    return isShown ? [{ actorId: of, name, n, isUsed, isNow, tap }] : [];
   });
   const dots = scene.actors.flatMap(({ actorId: of }) =>
     pinsOf(scene, of).map(({ on, n, sceneS }) => ({

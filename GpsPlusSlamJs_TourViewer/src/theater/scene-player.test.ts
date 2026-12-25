@@ -66,6 +66,7 @@ async function playerOf(
   const stand = vi.fn<FigureGhost["stand"]>();
   const ghost = vi.fn(() => ({ object: new Group(), stand }));
   const update = vi.fn<TheaterFigure["update"]>();
+  const takeFront = vi.fn<TheaterFigure["takeFront"]>();
   const worker = new FakeWorker();
   const onMaking = vi.fn<(actorIds: readonly string[]) => void>();
   const onVoiceFailed = vi.fn<(actorId: string) => void>();
@@ -78,6 +79,7 @@ async function playerOf(
       update,
       jump: vi.fn(),
       showPicture: vi.fn(),
+      takeFront,
       ghost,
     }),
     colours: PLAIN,
@@ -116,6 +118,7 @@ async function playerOf(
     context,
     player,
     update,
+    takeFront,
     pinned,
     steps,
     reduce,
@@ -414,6 +417,9 @@ describe("the figure at hand", () => {
     steps({ type: "enter ar" }, { type: "place" });
     const drawn = (name: string) =>
       player.object.getObjectByName(name) as InstancedMesh;
+    /** Made when it is needed first. */
+    const hasRing = () =>
+      player.object.getObjectByName("ring")?.visible === true;
     /** What is drawn in the next frame. */
     const seen = () => {
       stand.mockClear();
@@ -422,7 +428,7 @@ describe("the figure at hand", () => {
       return {
         way: isShown ? drawn("way").count : 0,
         acted: isShown ? drawn("acted way").count : 0,
-        ring: isShown && drawn("ring").visible,
+        ring: isShown && hasRing(),
         ghosts: stand.mock.calls.map(([placed]) => placed.feet[0]),
       };
     };
@@ -441,19 +447,33 @@ describe("the figure at hand", () => {
   };
   const NOTHING = { way: 0, acted: 0, ring: false, ghosts: [] };
 
-  it("has its way and a ring while it stands, and nobody else has", async () => {
-    const { seen, pick, player } = await atHand();
+  it("has its way and the front while it stands, and nobody else has", async () => {
+    const { seen, pick, player, takeFront } = await atHand();
     expect(seen()).toEqual(NOTHING);
     pick();
     const { way, ...rest } = seen();
     // Two metres, as they were acted.
     expect(way).toBeGreaterThan(20);
-    expect(rest).toEqual({ acted: 0, ring: true, ghosts: [] });
+    // The controls of the hand lie where its ring would.
+    expect(rest).toEqual({ acted: 0, ring: false, ghosts: [] });
+    expect(takeFront).toHaveBeenLastCalledWith(true);
     player.play();
     await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
     expect(seen()).toEqual(NOTHING);
+    expect(takeFront).toHaveBeenLastCalledWith(false);
     player.pause();
-    expect(seen()).toMatchObject({ way, ring: true });
+    expect(seen()).toMatchObject({ way, ring: false });
+  });
+
+  it("has a ring while something is asked about it", async () => {
+    const { seen, pick, page } = await atHand();
+    pick();
+    for (const what of ["tilt", "look"] as const) {
+      page(pageActions.pinAsked(what));
+      expect(seen(), what).toMatchObject({ ring: true });
+    }
+    page(pageActions.pinAsked(null));
+    expect(seen()).toMatchObject({ ring: false });
   });
 
   // Why this test matters: the figure goes on standing where the take before
@@ -470,7 +490,7 @@ describe("the figure at hand", () => {
     );
     player.seek(4);
     pick();
-    expect(seen()).toMatchObject({ way: 0, acted: 0, ring: true });
+    expect(seen()).toMatchObject({ way: 0, acted: 0 });
     player.seek(1);
     expect(seen().way).toBeGreaterThan(20);
   });

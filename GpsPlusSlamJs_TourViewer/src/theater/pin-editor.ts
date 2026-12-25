@@ -1,5 +1,5 @@
 /**
- * Puts figures elsewhere by hand: what a finger in the room or at a pin does
+ * Puts figures elsewhere by hand: what the fingers in the room or at a pin do
  * to the pins of a take. What a hand still changes is only shown; each change
  * is one step of the scene, and saved, when the hand lets go.
  *
@@ -13,10 +13,9 @@ import {
   type TheaterDocumentState,
 } from "../theater-document";
 import type { Edit } from "./actor-path";
-import type { ArStage } from "./ar-stage";
-import { characterOf } from "./characters";
-import { headingOf, isCarried } from "./figure-place";
-import { figuresAt, nextOf } from "./figure-pick";
+import type { ArEditKind } from "../ar-edit/ar-gesture";
+import { headingOf, type PlacedFigure } from "./figure-place";
+import { nextOf } from "./figure-pick";
 import { pageActions, type PageRootState, type PinAsk } from "./page-slice";
 import {
   isStray,
@@ -35,10 +34,15 @@ import {
   type PinSpot,
   type PinValues,
 } from "./pin-edit";
-import { canTouch, nameOf, OPEN, selectedOf, sheetOf } from "./pin-view";
-import type { Finger, RoomAsks } from "./room-touch";
+import {
+  canTouch,
+  firstOnS,
+  nameOf,
+  OPEN,
+  selectedOf,
+  sheetOf,
+} from "./pin-view";
 import type { ScenePlayer } from "./scene-player";
-import type { OnScreen } from "./surface-at";
 import type { TheaterLog } from "./theater-log";
 import type { FlowEvent } from "./theater-session-slice";
 import { clock } from "./timeline";
@@ -51,23 +55,36 @@ interface EditorOptions {
   readonly step: (event: FlowEvent) => boolean;
   /** `null` before the first start of AR. */
   readonly player: () => ScenePlayer | null;
-  /** `null` outside of AR. */
-  readonly stage: () => Pick<
-    ArStage,
-    "view" | "toScreen" | "surfaceAt" | "isSurfaceSeen"
-  > | null;
   /** The scene was changed: it has to be written. */
   readonly changed: () => void;
   readonly log: Pick<TheaterLog, "add">;
 }
 
-/** What two fingers have made of a figure so far. */
-interface Badge {
-  readonly text: string;
-  readonly at: OnScreen;
-}
+/** What a hand has made of the figure at hand so far. */
+export type HandChange =
+  | { readonly is: "move" | "lift"; readonly feet: PlacedFigure["feet"] }
+  /** So many times as large as it was. */
+  | { readonly is: "size"; readonly times: number }
+  /** Radians to the left. */
+  | { readonly is: "turn"; readonly left: number };
 
-export interface PinEditor extends RoomAsks {
+export interface PinEditor {
+  /** A finger met one of these, `figuresAt`, or nobody. One after the other
+   *  comes to hand, each time that the same ones are met. */
+  tap(meant: readonly string[]): void;
+  /** Its name was tapped: takes the figure of `actorId` at hand, at the first
+   *  moment at which it is on when it is not on yet. */
+  callUp(actorId: string): void;
+  /** Stands still for a hand on the figure there is; `false` where nobody is
+   *  at hand or nothing plays. */
+  stop(): boolean;
+  /** Shows what the hand makes of the figure at hand. */
+  show(change: HandChange): void;
+  /** The hand has let go: what was shown is made. `missed`: what was wrong
+   *  with the place that a finger pointed to last. */
+  drop(missed: Missed | null): void;
+  /** Nothing was meant, or it came to nothing: `isFar` says why. */
+  cancel(isFar?: boolean): void;
   /** The figure at hand holds its head as the knob says. */
   tilt(knob: Knob): void;
   /** The knob was let go. */
@@ -92,47 +109,46 @@ export interface PinEditor extends RoomAsks {
   moved(): void;
   /** Goes to where `step` changed a pin, which was undone or done again. */
   went(step: SceneStep, how: "undone" | "redone"): void;
-  badge(): Badge | null;
-  /** Fingers in the room move or size a figure. */
+  /** Fingers in the room change a figure. */
   isHeld(): boolean;
-  /** Every frame: a figure that is dragged stays under the finger while the
-   *  phone moves. */
-  frame(): void;
 }
 
 /** Pausing this near to a pin means the pin, seconds. */
 const PIN_NEAR_S = 0.3;
-const DEG = 180 / Math.PI;
 
 /** A change that is not made yet. */
 interface Hold {
-  readonly is: "move" | "size" | "tilt";
+  readonly is: ArEditKind | "tilt";
   readonly actorId: string;
   readonly edit: Edit;
-  /** Of `move`: from the finger to the figure's feet, px. */
-  readonly offset: { readonly x: number; readonly y: number };
-  finger: Finger | null;
-  /** What was wrong with the place that the finger pointed to last. */
-  missed: "far" | "unseen" | null;
   values: PinValues | null;
-  words: string;
 }
 
-const onScreen = ({ x, y, width, height }: Finger): OnScreen => ({
-  x: (2 * x) / width - 1,
-  y: 1 - (2 * y) / height,
-});
-const onGlass = (
-  { x, y }: OnScreen,
-  { width, height }: Finger,
-): Hold["offset"] => ({ x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height });
+const MISSED = {
+  far: " Your finger was too far away at the end.",
+  unseen: " No surface was seen there, so it keeps its height.",
+} as const;
+type Missed = keyof typeof MISSED;
+
+const HELD = {
+  lift: "height",
+  size: "size",
+  turn: "turn",
+  tilt: "head's tilt",
+};
+
+/** The pin that `change` makes of how the figure stands. */
+function valuesOf(standing: Edit["standing"], change: HandChange): PinValues {
+  if (change.is === "size") return sized(standing, change.times);
+  if (change.is === "turn") return turnedBy(standing, change.left);
+  return movedTo(standing, change.feet);
+}
 
 export function createPinEditor({
   state,
   dispatch,
   step,
   player,
-  stage,
   changed,
   log,
 }: EditorOptions): PinEditor {
@@ -200,59 +216,23 @@ export function createPinEditor({
     make(setting(edit, by(standing)), sceneS, words(clock(sceneS)));
   }
 
-  /** From `finger` to where the feet of `actorId` are seen, px. */
-  function offsetOf(actorId: string, finger: Finger | null): Hold["offset"] {
-    const feet = feetOf(actorId);
-    const seen = feet && stage()?.toScreen(feet);
-    if (!seen || finger === null) return { x: 0, y: 0 };
-    const foot = onGlass(seen, finger);
-    return { x: foot.x - finger.x, y: foot.y - finger.y };
-  }
-
-  function begin(is: Hold["is"], finger: Finger | null = null): boolean {
-    drop();
+  function begin(is: Hold["is"]): boolean {
+    drop(null);
     const actorId = selectedOf(state());
     const edit = actorId === null ? null : player()?.editAt(actorId);
     if (actorId === null || !edit) return false;
-    const offset = offsetOf(actorId, finger);
-    hold = {
-      ...{ is, actorId, edit, offset, finger: null, missed: null },
-      ...{ values: null, words: "" },
-    };
+    hold = { is, actorId, edit, values: null };
     return true;
   }
 
   /** Shows what would become of it. A hand never rests, and each change makes
    *  the whole way anew. */
-  function show(on: Hold, values: PinValues): void {
+  function tryOut(on: Hold, values: PinValues): void {
     if (on.values !== null && looksLike(on.values, values)) return;
     on.values = values;
     player()?.preview(setting(on.edit, values));
   }
 
-  const feetOf = (actorId: string) =>
-    player()
-      ?.shown()
-      .find((one) => one.actorId === actorId)?.placed.feet ?? null;
-
-  /** Puts the dragged figure where the finger points to now. */
-  function place(on: Hold): void {
-    const { finger, offset, edit, actorId } = on;
-    if (finger === null) return;
-    const at = { ...finger, x: finger.x + offset.x, y: finger.y + offset.y };
-    const feet = stage()?.surfaceAt(
-      onScreen(at),
-      feetOf(actorId)?.[1] ?? edit.standing.around[1],
-    );
-    if (feet) show(on, movedTo(edit.standing, feet));
-    const isSeen = stage()?.isSurfaceSeen() ?? true;
-    on.missed = feet ? (isSeen ? null : "unseen") : "far";
-  }
-
-  const MISSED = {
-    far: " Your finger was too far away at the end.",
-    unseen: " No surface was seen there, so it keeps its height.",
-  } as const;
   function movedWords({ actorId, edit }: Hold): string {
     const { scene } = document();
     const at = clock(edit.sceneS);
@@ -268,37 +248,31 @@ export function createPinEditor({
   }
 
   /** The hand lets go: what it changed is made. */
-  function drop(): void {
+  function drop(missed: Missed | null): void {
     const on = hold;
     hold = null;
     if (on === null) return;
-    stage()?.surfaceAt(null, 0);
-    const { edit, values, is, missed, actorId } = on;
+    const { edit, values, is } = on;
     if (values === null) {
       player()?.preview(null);
-      if (missed === null) return;
-      const name = nameOf(document().scene, actorId);
-      dispatch(noted(`That is too far away. The ${name} stays here.`));
       return;
     }
-    const at = clock(edit.sceneS);
-    const words = {
-      move: () => movedWords(on) + (missed === null ? "" : MISSED[missed]),
-      size: () => `Size and turn are held by the pin at ${at}.`,
-      tilt: () => `The head's tilt is held by the pin at ${at}.`,
-    }[is]();
+    const words =
+      is === "move"
+        ? movedWords(on) + (missed === null ? "" : MISSED[missed])
+        : `The ${HELD[is]} is held by the pin at ${clock(edit.sceneS)}.`;
     make(setting(edit, values), edit.sceneS, words);
   }
 
-  function cancel(): void {
-    if (hold === null) return;
+  function cancel(isFar = false): void {
+    const on = hold;
     hold = null;
-    stage()?.surfaceAt(null, 0);
+    if (on === null) return;
     player()?.preview(null);
+    if (!isFar) return;
+    const name = nameOf(document().scene, on.actorId);
+    dispatch(noted(`That is too far away. The ${name} stays here.`));
   }
-
-  /** Behind an open sheet nothing is moved by accident. */
-  const canGrab = (): boolean => canTouch(state()) && sheetOf(state()) === null;
 
   /** The open sheet becomes that of `actorId`, who is heard next. */
   function turnSheet(actorId: string | null): void {
@@ -308,21 +282,10 @@ export function createPinEditor({
     player()?.play();
   }
 
-  function pick(at: Finger): string | null {
-    const view = stage()?.view();
-    if (!view) return null;
-    const figures = (player()?.shown() ?? []).map(
-      ({ actorId, libraryId, placed: { feet, size = 1 } }) => {
-        const { sizeM } = characterOf(libraryId).size;
-        const isStout = isCarried(sizeM);
-        return { actorId, feet, tallM: sizeM * size, isStout };
-      },
-    );
-    const glass = { widthPx: at.width, heightPx: at.height };
-    const meant = figuresAt({ ...view, ...glass }, figures, at);
-    const heldId = selectedOf(state());
-    return meant.find((actorId) => actorId === heldId) ?? nextOf(meant, null);
-  }
+  /** How a figure that was just taken is moved, and what the same tap does
+   *  next. */
+  const takenWords = (actorId: string, next: string): string =>
+    `Drag anywhere to move ${theName(actorId)}. ${next}`;
 
   /** Whether the face of the figure at hand is seen. */
   function isFacing(): boolean {
@@ -364,54 +327,49 @@ export function createPinEditor({
   }
 
   return {
-    tap(at) {
+    tap(meant) {
       if (!canTouch(state())) return;
-      const actorId = pick(at);
+      const heldId = selectedOf(state());
+      const actorId = nextOf(meant, heldId);
       if (sheetOf(state()) !== null) turnSheet(actorId);
       else if (state().page.pinAsk === "look") answer(actorId);
-      else if (actorId !== null) take(actorId);
-      else if (player()?.isPlaying()) pauseAt(selectedOf(state()));
+      else if (actorId !== null) {
+        if (!take(actorId) || meant.length < 2) return;
+        const next = "Tap again for the next one who stands here.";
+        dispatch(noted(takenWords(actorId, next)));
+      } else if (player()?.isPlaying()) pauseAt(heldId);
       else select(null);
     },
-    grab(from) {
-      const actorId = canGrab() ? pick(from) : null;
-      return actorId !== null && take(actorId) && begin("move", from);
+    callUp(actorId) {
+      if (!take(actorId)) return;
+      const onS = firstOnS(document().scene, actorId);
+      if (headS() < onS) player()?.seek(onS);
+      const next = "Tap the name again to play it.";
+      dispatch(noted(takenWords(actorId, next)));
     },
-    drag(at) {
-      if (hold === null) return;
-      hold.finger = at;
-      place(hold);
+    stop() {
+      const heldId = selectedOf(state());
+      if (heldId === null || !player()?.isPlaying()) return false;
+      pauseAt(heldId);
+      return true;
+    },
+    show(to) {
+      if (hold?.is !== to.is) {
+        // Behind an open sheet nothing is moved by accident.
+        if (sheetOf(state()) !== null || !begin(to.is)) return;
+        dispatch(begun(null));
+        select(selectedOf(state()));
+      }
+      tryOut(hold!, valuesOf(hold!.edit.standing, to));
     },
     drop,
-    pinch() {
-      const actorId = canGrab() ? selectedOf(state()) : null;
-      return actorId !== null && take(actorId) && begin("size");
-    },
-    size(times, turn) {
-      if (hold === null) return;
-      if (times === 1 && turn === 0) {
-        // Back where the fingers began: nothing of it is left.
-        if (hold.values !== null) player()?.preview(null);
-        hold.values = null;
-        hold.words = "";
-        return;
-      }
-      const { standing } = hold.edit;
-      const pin = sized(standing, times);
-      // Clockwise on the screen is clockwise from above: to the right.
-      show(hold, turn === 0 ? pin : turnedBy({ ...standing, pin }, -turn));
-      const degrees = Math.abs(Math.round(turn * DEG));
-      const turned = degrees === 0 ? "" : `, turned ${degrees}°`;
-      hold.words = `${Math.round(pin.size * 100)} %${turned}`;
-    },
-    pinched: drop,
     cancel,
     tilt(knob) {
       if (hold === null && !begin("tilt")) return;
       const { nod, roll } = tiltOf(knob, isFacing());
-      show(hold!, tilted(hold!.edit.standing, nod, roll));
+      tryOut(hold!, tilted(hold!.edit.standing, nod, roll));
     },
-    tilted: drop,
+    tilted: () => drop(null),
     knob: () => knobOf(spotHere()?.pin ?? { nod: 0, roll: 0 }, isFacing()),
     pinHere() {
       change(
@@ -461,14 +419,6 @@ export function createPinEditor({
       const at = clock(sceneS);
       dispatch(noted(`${word}: a pin of ${theName(actorId)} at ${at}.`));
     },
-    badge() {
-      const feet = hold?.words ? feetOf(hold.actorId) : null;
-      const at = feet && stage()?.toScreen(feet);
-      return at ? { text: hold!.words, at } : null;
-    },
     isHeld: () => hold !== null && hold.is !== "tilt",
-    frame() {
-      if (hold?.is === "move") place(hold);
-    },
   };
 }

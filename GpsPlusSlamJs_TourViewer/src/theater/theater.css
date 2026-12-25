@@ -168,12 +168,12 @@ body {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-/* Below the feet of the figure that two fingers size. */
+/* Over the figure at hand: its name, or the value that changes. */
 #ar-overlay > .badge {
   position: fixed;
-  left: clamp(70px, var(--x) * 100vw, 100vw - 70px);
+  left: clamp(70px, var(--x), 100vw - 70px);
   /* Never behind the strip. */
-  top: min(var(--y) * 100dvh + 14px, 100dvh - 200px);
+  top: min(var(--y), 100dvh - 200px);
   z-index: 1;
   padding: 4px 12px;
   background: var(--theater-panel);
@@ -182,7 +182,7 @@ body {
   letter-spacing: var(--tracking-prose);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  translate: -50%;
+  translate: -50% -50%;
   pointer-events: none;
 }
 .deck {
@@ -814,8 +814,7 @@ body {
     padding: 0;
   }
   [data-hand] .acts {
-    flex-direction: column;
-    align-items: end;
+    justify-content: end;
   }
   [data-hand] .held-back {
     right: calc(13rem + 26px);

@@ -11,7 +11,7 @@ import { createCharacterSheet } from "./character-sheet";
 import { onHold } from "./hold-area";
 import { createBubble } from "./pin-bubble";
 import { bubbleView, selectedOf } from "./pin-view";
-import { onRoom } from "./room-touch";
+import { SETTLE_MS } from "./figure-hand";
 import type { Deletes } from "./page-slice";
 import {
   dockView,
@@ -32,10 +32,6 @@ import { createStrip } from "./timeline-strip";
 // First, so that an error of this page is reported from here on. What a
 // report may carry: the framework's `utils/sentry-options.ts.md`.
 startErrorReporting({ app: "tour-viewer", prod: import.meta.env.PROD });
-
-/** A tap that comes sooner after a change was meant for what stood there
- *  before, ms. */
-const SETTLE_MS = 350;
 
 /** What a page that goes would cut off. */
 const GOES_ON: readonly FlowState[] = ["recording", "saving"];
@@ -80,7 +76,7 @@ export function startTheaterPage(
   // Read once: who changes them later changes the page and not the stage.
   const colours = stageColoursOf(getComputedStyle(doc.documentElement));
   const director = createTheaterDirector(device, search, colours);
-  const { take, hand } = director;
+  const { take, hand, room } = director;
   const flow = () => director.getState().theater.session.state;
 
   let changedAtMs = -Infinity;
@@ -205,8 +201,12 @@ export function startTheaterPage(
     playPause: () => director.playPause(),
     goTo: onTap(hand.goTo),
   });
-  // A finger that is down stays: only what begins with a tap waits.
-  onRoom($(".room"), { ...hand, tap: onTap(hand.tap) });
+  const roomBox = $(".room");
+  signal.addEventListener("abort", room.listen(roomBox));
+  // A finger that rests there asks the browser for its menu, and one that taps
+  // anywhere is a tap in AR, too: neither is meant.
+  roomBox.addEventListener("contextmenu", (e) => e.preventDefault());
+  overlay.addEventListener("beforexrselect", (e) => e.preventDefault());
   const bubble = createBubble(bubbleBox, {
     ...hand,
     pinHere: onTap(hand.pinHere),
@@ -263,8 +263,8 @@ export function startTheaterPage(
     drawActs(view.acts);
   }
 
-  /** What goes with the figure at hand: the bubble at the play head, and how
-   *  large it is made. */
+  /** What goes with the figure at hand: the bubble at the play head, and its
+   *  name or the value that changes. */
   function drawHand(): void {
     const s = director.getState();
     bubble.render(bubbleView(s, director.headS(), director.isPlaying()));
@@ -272,12 +272,12 @@ export function startTheaterPage(
     // nothing moves under the fingers.
     deck.classList.toggle("away", hand.isHeld());
     if (!bubbleBox.hidden) bubble.place(strip.headX());
-    const size = hand.badge();
-    badge.hidden = size === null;
-    if (size === null) return;
-    setText(badge, size.text);
-    badge.style.setProperty("--x", String((size.at.x + 1) / 2));
-    badge.style.setProperty("--y", String((1 - size.at.y) / 2));
+    const tag = room.tag();
+    badge.hidden = tag === null;
+    if (tag === null) return;
+    setText(badge, tag.text);
+    badge.style.setProperty("--x", `${tag.at.x}px`);
+    badge.style.setProperty("--y", `${tag.at.y}px`);
   }
 
   /** Another state, take or pick: another question to answer. */

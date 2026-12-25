@@ -17,6 +17,12 @@ The log of a recording session, to be handed over when something went wrong. It 
 
 - The list `ENTRIES` in the code names every kind and every field. What it does not name is not written, also when a caller gets it past the types or when it comes from an earlier file. A value of the wrong type becomes `null`.
 - What it covers: permissions, AR's start and end, steps of the flow, what the microphone grants, start and stop of each take with both clocks, how far beside the others its recorder began, how often its count began anew, whether a surface was seen below a small figure, how often its microphone was muted, the drift between them, frame times and tracking losses, takes that were found, values of a scene file that were left out, how many were deleted for good, changes to pins in the words the person was told, how a character was made to sound and to move, and which voice could not be made, writes that failed, and errors.
+- `room touch` is one touch in the picture of the room:
+  - `is` - tap, drag, two fingers, or rest.
+  - `met` - the nearest figure it could mean, `null` for nobody; `others` - how many more stand there.
+  - `part` - the control it came down on.
+  - `refused` - why it was not taken: the state of the flow, `too soon` after another question, `sheet`, or `nobody at hand`. `null` when it was.
+- `room gesture` is one that ended: whose figure, what changed (`move`, `turn`, `size`, `lift`), and whether a pin came of it. Neither holds a place or a distance.
 - `clockDriftS` is how much longer the sound's clock took than the page's. `driftS` of `voice decoded` compares the decoded sound with the track.
 - `offsetS` of `recorder started` is the scene's second that is heard as the recorder starts, less the one the take is stored with; `null` when nobody plays along. Above 0 the recorder came late: the voice in the file lies that much too early. `counted again` is a count that missed its moment, by `offsetS` (`null` while no sound ran); `isLost` says that the phone did not know its place then. `outputLatencyS` is what the browser says then of its loudspeaker's delay.
 - Texts are cut at 300 characters, a stack at 4000, a list at 20.

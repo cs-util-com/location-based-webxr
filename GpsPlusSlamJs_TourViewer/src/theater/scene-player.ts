@@ -27,7 +27,12 @@ import {
 } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
 import { characterOf, isOffered } from "./characters";
-import { placeFigure, startPoint, type FigureStand } from "./figure-place";
+import {
+  placeFigure,
+  startPoint,
+  type FigureStand,
+  type PlacedFigure,
+} from "./figure-place";
 import type { SoundSetting } from "./hearing";
 import { jointOf, recordingOf } from "./joint";
 import type { PageRootState, TakeStatus } from "./page-slice";
@@ -122,6 +127,9 @@ export interface ScenePlayer {
   preview(change: UnknownAction | null): void;
   /** A voice of `actorId` that could not be made is tried again. */
   makeVoiceAgain(actorId: string): void;
+  /** How the figure of `actorId` stands at the play head, with what is tried
+   *  on it; `null` while it is not on. `shown` may be a frame older. */
+  standsAt(actorId: string): PlacedFigure | null;
   /** Those who were seen in the last frame. */
   shown(): readonly ShownFigure[];
   /** The phone, as it was seen last. */
@@ -560,12 +568,15 @@ export function createScenePlayer({
     }
     const { scene } = s.theater.document;
     const nowS = headS();
-    const isAsked = s.page.pinAsk === "look";
+    const { pinAsk, hasSheet } = s.page;
+    const isAsked = pinAsk === "look";
     const rings = figuresNow.map(({ actorId: of, libraryId, placed }) => ({
       ...{ of, feet: placed.feet },
       tallM: characterOf(libraryId).size.sizeM * (placed.size ?? 1),
     }));
-    const own = rings.find(({ of }) => of === actorId);
+    // Else the controls lie there.
+    const hasRing = pinAsk !== null || hasSheet;
+    const own = hasRing ? rings.find(({ of }) => of === actorId) : undefined;
     const isPin = pinAt(scene, actorId, nowS) !== null;
     guides.show({
       selected: own === undefined ? null : { ...own, isPin },
@@ -615,6 +626,11 @@ export function createScenePlayer({
       const nowS = headS();
       return pathsNow().get(actorId)?.editAt(nowS, othersAt(nowS)) ?? null;
     },
+    standsAt(actorId) {
+      const nowS = headS();
+      const path = pathsNow().get(actorId);
+      return path?.at(nowS, othersAt(nowS), true)?.placed ?? null;
+    },
     preview: (change) => void (tried = change),
     makeVoiceAgain(actorId) {
       cast.tryAgain(actorId);
@@ -651,7 +667,8 @@ export function createScenePlayer({
       sound.hear(ears);
       const viewer = new Vector3(...ears.position);
       last = figures(pose, surfaceY);
-      show.frame(last, dt, viewer);
+      const frontId = sound.isPlaying() ? null : selectedOf(seen());
+      show.frame(last, dt, viewer, frontId);
       guide(last, viewer);
     },
   };

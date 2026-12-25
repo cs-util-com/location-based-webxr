@@ -13,7 +13,7 @@ AR with one stage in it: the ring that looks for the floor, the stage that is pu
 - `ArStage` - `features`, `content` (put things to be seen here), `hasSurface()`, `place()`, `unplace()`. `place()` is `false` when the ring lies on nothing.
   - `surfaceBelow(point | null) -> number | null` - the height of the first surface straight below `point`, both seen from the stage (`surface-below.ts.md`).
   - `view() -> ArView | null` - what the phone sees, from the stage, over the whole overlay (`ar-view.ts.md`). `null` before a first frame and without a stage.
-  - `toScreen(point) -> OnScreen | null`, `surfaceAt(at | null, elseY) -> point | null`, `isSurfaceSeen()` - between the stage and the picture (`surface-at.ts.md`). `null` also while there is no stage.
+  - `heightAt(at | null) -> number | null` - how high the surface is that was seen last at `at`, px on the overlay, from the stage; `isSurfaceSeen()` - whether one is seen there now (`surface-at.ts.md`).
 
 ## Invariants & assumptions
 
@@ -32,6 +32,6 @@ if (stage.place()) start();
 
 ## Tests
 
-- `ar-stage.test.ts` - with the framework's AR replaced: where the stage lies and how it is turned, placing and taking up, a phone that is lost, resets, what the phone sees, the place under a finger, what is asked of the browser, the end and by whom, a start that fails.
+- `ar-stage.test.ts` - with the framework's AR replaced: where the stage lies and how it is turned, placing and taking up, a phone that is lost, resets, what the phone sees, the surface under a finger, what is asked of the browser, the end and by whom, a start that fails.
 - `playwright-tests/theater-room.spec.js` - in Chromium with the framework's own AR and a made up phone below it.
 - That the ring lies on a real floor and the stage stays there only a phone can show.

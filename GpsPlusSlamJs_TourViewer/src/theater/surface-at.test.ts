@@ -1,7 +1,7 @@
 /**
  * Why these tests matter: a figure is dragged onto a table that only the
- * phone sees, while the phone moves. A place that is off by the picture's
- * edge, the phone's turn or an old answer puts it into the air.
+ * phone sees, while the phone moves. A height that is that of another
+ * place, of a wall or of an old answer puts it into the air.
  */
 import { PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,20 +110,8 @@ afterEach(() => {
 
 const AT = { x: 0.4, y: -0.3 };
 
-describe("a place on the picture", () => {
-  it("is where the camera sees it, and nowhere behind the phone", () => {
-    const surface = createSurfaceAt();
-    expect(surface.toScreen(new Vector3())).toBe(null);
-    surface.frame(context());
-    const point = new Vector3(1.2, 0.4, -1);
-    const want = point.clone().project(camera);
-    const got = surface.toScreen(point)!;
-    expect(got.x).toBeCloseTo(want.x, 6);
-    expect(got.y).toBeCloseTo(want.y, 6);
-    expect(surface.toScreen(new Vector3(1, 1.5, 4))).toBe(null);
-  });
-
-  it("comes from the camera that the page asks for", () => {
+describe("the camera", () => {
+  it("is the one that the page asks for, and stays while the phone is lost", () => {
     const surface = createSurfaceAt();
     expect(surface.camera()).toBe(null);
     surface.frame(context());
@@ -132,53 +120,58 @@ describe("a place on the picture", () => {
     const point = new Vector3(1.2, 0.4, -1);
     const want = point.clone().project(camera);
     expect(point.applyMatrix4(on).distanceTo(want)).toBeCloseTo(0, 6);
+    surface.frame(context(false));
+    expect(surface.camera()).toMatchObject({ eye, on });
   });
+});
 
-  it("is on the surface that is seen there", async () => {
-    room = floorAt(0.7);
+describe("the surface at a place on the picture", () => {
+  it("is as high as the phone sees it there", async () => {
+    // A floor on the left of the picture, a table on the right.
+    room = (from, way) => {
+      const onTable = floorAt(0.7)(from, way);
+      const isThere = onTable !== null && onTable.at.x > 1.15;
+      return isThere ? onTable : floorAt(0)(from, way);
+    };
     const surface = createSurfaceAt();
     surface.frame(context());
-    // Nothing is known yet: as high as the figure stands.
-    expect(surface.placeAt(AT, 0)!.y).toBeCloseTo(0, 9);
+    // Nothing is known yet.
+    expect(surface.heightAt(AT)).toBe(null);
     await frames(surface);
-    const place = surface.placeAt(AT, 0)!;
-    expect(place.y).toBeCloseTo(0.7, 9);
-    const back = surface.toScreen(place)!;
-    expect(back.x).toBeCloseTo(AT.x, 6);
-    expect(back.y).toBeCloseTo(AT.y, 6);
+    expect(surface.heightAt(AT)).toBeCloseTo(0.7, 9);
     expect(asked[0]!.space).toBe(VIEWER);
+    surface.heightAt({ x: -0.6, y: -0.3 });
+    await frames(surface);
+    expect(surface.heightAt({ x: -0.6, y: -0.3 })).toBeCloseTo(0, 9);
   });
 
-  it("follows the phone at once, without a new question", async () => {
+  it("is one question while the finger rests and the phone moves", async () => {
     const surface = createSurfaceAt();
     surface.frame(context());
-    surface.placeAt(AT, 0);
+    surface.heightAt(AT);
     await frames(surface);
     expect(asked).toHaveLength(1);
     camera.position.x += 0.5;
     camera.rotateY(0.2);
-    surface.frame(context());
-    const back = surface.toScreen(surface.placeAt(AT, 0)!)!;
-    expect(back.x).toBeCloseTo(AT.x, 6);
     await frames(surface);
     expect(asked).toHaveLength(1);
-    surface.placeAt({ x: 0.1, y: -0.3 }, 0);
+    surface.heightAt({ x: 0.1, y: -0.3 });
     await frames(surface);
     expect(asked).toHaveLength(2);
   });
 
-  it("is on no wall, and stays on the last height beside a surface", async () => {
+  it("is no wall, and stays the last one beside a surface", async () => {
     room = floorAt(0.7);
     const surface = createSurfaceAt();
     surface.frame(context());
-    surface.placeAt(AT, 0);
+    surface.heightAt(AT);
     await frames(surface);
     room = floorAt(0.4, new Vector3(0, 0.3, 1).normalize());
     await frames(surface);
-    expect(surface.placeAt(AT, 0)!.y).toBeCloseTo(0.7, 9);
+    expect(surface.heightAt(AT)).toBeCloseTo(0.7, 9);
     room = () => null;
     await frames(surface);
-    expect(surface.placeAt(AT, 0)!.y).toBeCloseTo(0.7, 9);
+    expect(surface.heightAt(AT)).toBeCloseTo(0.7, 9);
   });
 
   it("is on a surface that is seen, or says that none is", async () => {
@@ -186,7 +179,7 @@ describe("a place on the picture", () => {
     // nothing may hang in the air, and the person has to be told.
     const surface = createSurfaceAt();
     surface.frame(context());
-    surface.placeAt(AT, 0);
+    surface.heightAt(AT);
     expect(surface.isSeen()).toBe(false);
     await frames(surface);
     expect(surface.isSeen()).toBe(true);
@@ -202,45 +195,27 @@ describe("a place on the picture", () => {
     room = floorAt(0.4);
     await frames(surface);
     expect(surface.isSeen()).toBe(true);
-    surface.placeAt(null, 0);
+    surface.heightAt(null);
     expect(surface.isSeen()).toBe(false);
-  });
-
-  it("is nowhere above the horizon and out of reach", () => {
-    const surface = createSurfaceAt();
-    camera.rotation.set(0, 0, 0);
-    surface.frame(context());
-    expect(surface.placeAt({ x: 0, y: 0.5 }, 0)).toBe(null);
-    // 1.5 m high, the horizon nearly level.
-    expect(surface.placeAt({ x: 0, y: -0.01 }, 0)).toBe(null);
-    expect(surface.placeAt({ x: 0, y: -0.9 }, 0)).not.toBe(null);
   });
 
   it("forgets the surface when it is asked no more", async () => {
     room = floorAt(0.7);
     const surface = createSurfaceAt();
     surface.frame(context());
-    surface.placeAt(AT, 0);
+    surface.heightAt(AT);
     await frames(surface);
-    expect(surface.placeAt(null, 0)).toBe(null);
+    expect(surface.heightAt(null)).toBe(null);
     await frames(surface);
     expect(asked).toHaveLength(1);
-    expect(surface.placeAt(AT, 0.2)!.y).toBeCloseTo(0.2, 9);
-  });
-
-  it("goes on from the last picture while the phone is lost", () => {
-    const surface = createSurfaceAt();
-    surface.frame(context());
-    const before = surface.placeAt(AT, 0)!;
-    surface.frame(context(false));
-    expect(surface.placeAt(AT, 0)!.distanceTo(before)).toBeCloseTo(0, 9);
+    expect(surface.heightAt(AT)).toBe(null);
   });
 
   it("asks again after the phone refused its own space", async () => {
     session.requestReferenceSpace.mockRejectedValueOnce(new Error("no"));
     const surface = createSurfaceAt();
     surface.frame(context());
-    surface.placeAt(AT, 0);
+    surface.heightAt(AT);
     await frames(surface);
     expect(asked).toHaveLength(1);
   });

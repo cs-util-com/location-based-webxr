@@ -1,6 +1,6 @@
 /**
- * Where a finger on the picture points to in the room: on the surface that
- * is seen there. The phone may move meanwhile.
+ * How high the surface is that is seen at a place on the picture, and the
+ * camera that sees it. The phone may move meanwhile.
  *
  * Sidecar: `surface-at.ts.md`.
  */
@@ -14,13 +14,13 @@ import {
 
 /** A place on the picture: -1 to 1 from left to right and from below to
  *  above. */
-export interface OnScreen {
+interface OnScreen {
   readonly x: number;
   readonly y: number;
 }
 
 /** The camera of a frame, in the phone's own coordinates. */
-export interface SeenThrough {
+interface SeenThrough {
   readonly eye: Vector3;
   /** From the room onto the picture. */
   readonly on: Matrix4;
@@ -31,14 +31,10 @@ interface SurfaceAt {
   frame(context: HitContext & Pick<FrameContext, "pose">): void;
   /** The camera of the last frame that had one. */
   camera(): SeenThrough | null;
-  /** Where `point`, in the phone's own coordinates, is on the picture; `null`
-   *  behind the phone, and while it does not know its place. */
-  toScreen(point: Vector3): OnScreen | null;
-  /** What is at `at`, in the phone's own coordinates: on the surface that was
-   *  seen there last, or as high as `elseY` before one was. `null` when that
-   *  is nowhere near. Asked in every frame that needs it; `at` as `null` ends
-   *  that and forgets the surface. */
-  placeAt(at: OnScreen | null, elseY: number): Vector3 | null;
+  /** How high the level surface is that was seen at `at` last, in the phone's
+   *  own coordinates; `null` before one was. Asked in every frame that needs
+   *  it; `at` as `null` ends that and forgets the surface. */
+  heightAt(at: OnScreen | null): number | null;
   /** Whether a surface to stand on is seen where was asked last, or was a
    *  moment ago: a finger that moves is answered some frames late. */
   isSeen(): boolean;
@@ -53,8 +49,6 @@ const LEVEL = 0.8;
 /** A surface that was not seen in so many frames is not there: a third of a
  *  second, longer than an answer takes. */
 const GONE_FRAMES = 20;
-/** Further away nobody aims, metres. */
-const REACH_M = 6;
 
 const UP = new Vector3(0, 1, 0);
 
@@ -126,27 +120,14 @@ export function createSurfaceAt(): SurfaceAt {
       unseen = 0;
     },
     camera: () => lens,
-    toScreen(point) {
-      if (lens === null) return null;
-      const { x, y, z } = point.clone().applyMatrix4(lens.on);
-      // Behind the eye the depth is out of its range.
-      return z < -1 || z > 1 ? null : { x, y };
-    },
-    placeAt(at, elseY) {
+    heightAt(at) {
       wanted = at;
       if (at === null) {
         follower.end();
         seenY = null;
         unseen = Infinity;
       }
-      if (at === null || lens === null) return null;
-      const { eye } = lens;
-      const way = wayTo(lens, at);
-      const down = (seenY ?? elseY) - eye.y;
-      // Beside or above the surface there is no such place.
-      if (down * way.y <= 0) return null;
-      const place = way.multiplyScalar(down / way.y);
-      return place.length() > REACH_M ? null : place.add(eye);
+      return seenY;
     },
     isSeen: () => unseen < GONE_FRAMES,
   };

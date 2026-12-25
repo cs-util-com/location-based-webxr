@@ -1,21 +1,19 @@
+// @vitest-environment jsdom
 /**
  * Why these tests matter: a person corrects by hand what they can act only
  * once. A pin that is not found again, not saved, or that takes a kept take
  * with it costs that take, and a hand on a figure must do nothing while
  * somebody acts.
  */
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterBed } from "../test-support/theater-bed";
-import {
-  SEEN_M,
-  theaterPhone,
-  type TheaterPhone,
-} from "../test-support/theater-phone";
+import { fingersOn, type Fingers } from "../test-support/theater-fingers";
+import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { keptTakes, parseTheaterScene } from "../theater-document";
 import { dockView, stripModel } from "./page-view";
 import { TILT_MOST } from "./pin-edit";
 import { bubbleView } from "./pin-view";
-import type { Finger } from "./room-touch";
 import {
   createTheaterDirector,
   type TheaterDirector,
@@ -25,6 +23,9 @@ import type { FlowState } from "./theater-session-slice";
 let bed: ReturnType<typeof theaterBed>;
 let phone: TheaterPhone;
 let director: TheaterDirector;
+let fingers: Fingers;
+/** Beside everybody. */
+const NOWHERE = -10_000;
 
 const s = () => director.getState();
 const state = () => s().theater.session.state;
@@ -51,26 +52,26 @@ async function onDisk() {
   return parseTheaterScene(JSON.parse(await new Response(file).text()));
 }
 
-const PX_PER_M = 10;
-const EDGE = 2 * SEEN_M * PX_PER_M;
-/** A finger on the point `x` metres along and `y` up. */
-const on = (x: number, y = 1): Finger => ({
-  ...{ x: (x + SEEN_M) * PX_PER_M, y: (SEEN_M - y) * PX_PER_M },
-  ...{ width: EDGE, height: EDGE },
-});
 /** The feet of the king as he is seen now. */
 function feet(): readonly number[] {
   phone.run(0.1);
   return phone.figure.update.mock.lastCall![0].feet;
 }
+/** Taps whoever stands at `x`. */
+const tapAt = (x: number) => fingers.tap(fingers.on(x));
+/** The king is at hand, and a finger on him begins to move. */
+function grab(): number {
+  const [x] = feet();
+  if (s().page.selectedId !== "king") tapAt(x!);
+  fingers.grab(fingers.on(x!));
+  return x!;
+}
 /** Drags the king by so many metres. */
 function dragBy(metres: number): void {
-  const [x] = feet();
-  expect(director.hand.grab(on(x!))).toBe(true);
-  director.hand.drag(on(x! + metres / 2));
-  phone.run(0.1);
-  director.hand.drag(on(x! + metres));
-  director.hand.drop();
+  const x = grab();
+  fingers.pull(x, x + metres / 2);
+  fingers.pull(x + metres / 2, x + metres);
+  fingers.up();
 }
 
 async function enter(): Promise<void> {
@@ -107,9 +108,16 @@ async function openAt(seconds: number): Promise<void> {
 }
 
 beforeEach(async () => {
+  // Those of jsdom cannot be read.
+  vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("File", NodeFile);
   bed = theaterBed();
   phone = theaterPhone(bed.page());
   director = createTheaterDirector(phone.device, "");
+  const room = document.createElement("div");
+  document.body.replaceChildren(room);
+  director.room.listen(room);
+  fingers = fingersOn(room, phone);
   await director.open();
 });
 afterEach(() => {
@@ -126,28 +134,27 @@ describe("a figure that is dragged", () => {
   });
 
   it("moves with its whole way, as one step that is saved once, at the end", async () => {
-    const [before] = feet();
     const writes = () =>
       phone.page.steps.filter((step) => /write .*scene\.json/.test(step));
     const n = writes().length;
-    expect(director.hand.grab(on(before!))).toBe(true);
+    const before = grab();
     for (let i = 1; i <= 6; i++) {
-      director.hand.drag(on(before! + i / 2));
-      expect(feet()[0]).toBeCloseTo(before! + i / 2, 6);
+      fingers.pull(before + (i - 1) / 2, before + i / 2);
+      expect(feet()[0]).toBeCloseTo(before + i / 2, 6);
     }
     await settled();
     // Nothing is decided while the finger is down.
     expect(doc().past).toHaveLength(1);
     expect(writes()).toHaveLength(n);
-    director.hand.drop();
+    fingers.up();
     await settled();
     expect(doc().past).toHaveLength(2);
     expect(writes()).toHaveLength(n + 1);
     expect((await onDisk()).actors[0]!.base).toMatchObject({ atS: 2 });
-    expect(feet()[0]).toBeCloseTo(before! + 3, 6);
+    expect(feet()[0]).toBeCloseTo(before + 3, 6);
     expect(dock().text).toBe("Pinned. The whole path of the King moved along.");
     director.seek(5);
-    expect(feet()[0]).toBeCloseTo(before! + 3 + 3, 1);
+    expect(feet()[0]).toBeCloseTo(before + 3 + 3, 1);
   });
 
   it("finds a pin again at the moment it was made at", async () => {
@@ -194,7 +201,7 @@ describe("a figure that is dragged", () => {
     director.hand.goTo(dot!);
     phone.run(0.1);
     expect(dock().text).toBe(
-      "This pin is from a take that is gone. Drag the King to set a new one here.",
+      "This pin is from a take that is gone. Drag anywhere to set a new one here.",
     );
     dragBy(1);
     expect(dock().text).toMatch(
@@ -205,59 +212,78 @@ describe("a figure that is dragged", () => {
     expect(dock().text).toMatch(/^Moved the pin at 0:0/);
   });
 
-  it("stays under the finger while the phone moves", () => {
-    const [before] = feet();
-    director.hand.grab(on(before!));
-    director.hand.drag(on(before! + 1));
-    phone.stage.surfaceAt.mockReturnValue([before! + 4, 0.7, 1]);
-    // The finger rests, the picture below it does not.
-    const [x, y, z] = feet();
-    expect([x! - before!, y, z]).toEqual([4, 0.7, 1]);
-    director.hand.drop();
-    expect(phone.stage.surfaceAt).toHaveBeenLastCalledWith(null, 0);
+  it("stands where it was put while the finger rests and the phone moves", () => {
+    const before = grab();
+    fingers.pull(before, before + 1);
+    // Another picture under the same finger.
+    const seen = phone.stage.view()!;
+    const { viewProjection: m } = seen;
+    const by = [...m];
+    // The camera goes two metres to the left.
+    for (const i of [0, 1, 2, 3]) by[12 + i] = m[12 + i]! + 2 * m[i]!;
+    const eye = { ...seen.eye, x: seen.eye.x - 2 };
+    phone.stage.view.mockReturnValue({ ...seen, eye, viewProjection: by });
+    expect(feet()[0]).toBeCloseTo(before + 1, 6);
+    fingers.up();
+    expect(phone.stage.heightAt).toHaveBeenLastCalledWith(null);
+    expect(feet()[0]).toBeCloseTo(before + 1, 6);
+  });
+
+  // Why: the phone sees the table some frames after the finger is there.
+  it("goes up onto a table that is seen while the finger rests", () => {
+    const before = grab();
+    fingers.pull(before, before + 1);
+    expect(feet()[1]).toBeCloseTo(0, 6);
+    const drawnAt = () => fingers.on(feet()[0]!, feet()[1], feet()[2]);
+    const seen = drawnAt();
+    phone.stage.heightAt.mockReturnValue(0.7);
+    expect(feet()[1]).toBeCloseTo(0.7, 6);
+    expect(drawnAt().x).toBeCloseTo(seen.x, 3);
+    expect(drawnAt().y).toBeCloseTo(seen.y, 3);
+    fingers.up();
     expect(feet()[1]).toBeCloseTo(0.7, 6);
   });
 
   // Why: a hand never rests, and each change makes the whole way anew.
   it("moves in steps of a millimetre, and loses none on the way", () => {
-    const [before] = feet();
-    director.hand.grab(on(before!));
-    director.hand.drag(on(before! + 1));
+    const before = grab();
+    fingers.pull(before, before + 1);
     const [at] = feet();
-    director.hand.drag(on(before! + 1.0006));
+    fingers.pull(before + 1, before + 1.0006);
     expect(feet()[0]).toBe(at);
-    director.hand.drag(on(before! + 1.0012));
+    fingers.pull(before + 1.0006, before + 1.0012);
     expect(feet()[0]! - at!).toBeCloseTo(0.0012, 6);
   });
 
-  it("keeps its feet as far from the finger as they were", () => {
+  // Why this test matters: a figure that is too near to be hit well is moved
+  // from wherever there is room for a finger.
+  it("goes along with a finger that lands anywhere once it is at hand", () => {
     const [before] = feet();
-    director.hand.grab(on(before!, 3));
-    director.hand.drag(on(before! + 2, 3));
-    const [at] = phone.stage.surfaceAt.mock.lastCall!;
-    expect(at!.x * SEEN_M).toBeCloseTo(before! + 2, 6);
-    expect(at!.y * SEEN_M).toBeCloseTo(0, 6);
+    tapAt(before!);
+    fingers.grab({ x: 1900, y: 300 });
+    fingers.pull(before!, before! + 2);
+    expect(feet()[0]).toBeCloseTo(before! + 2, 6);
+    fingers.up();
+    expect(dots()).toHaveLength(1);
   });
 
   it("waits where it was while the finger points nowhere", () => {
-    const [before] = feet();
-    director.hand.grab(on(before!));
-    director.hand.drag(on(before! + 1));
-    phone.stage.surfaceAt.mockReturnValue(null);
-    expect(feet()[0]).toBeCloseTo(before! + 1, 6);
-    director.hand.drop();
+    const before = grab();
+    fingers.pull(before, before + 1);
+    const horizon = { x: 1000, y: 5 };
+    fingers.move(horizon);
+    expect(feet()[0]).toBeCloseTo(before + 1, 6);
+    fingers.up();
     expect(dots()).toHaveLength(1);
   });
 
   it("says that no surface was seen where it was let go", () => {
     // Why this test matters: it keeps its height then, and beside a table it
     // hangs in the air. The person has to know that the phone did not see it.
-    const [before] = feet();
+    const before = grab();
     phone.stage.isSurfaceSeen.mockReturnValue(false);
-    director.hand.grab(on(before!));
-    director.hand.drag(on(before! + 1));
-    director.hand.drag(on(before! + 2));
-    director.hand.drop();
+    fingers.pull(before, before + 2);
+    fingers.up();
     expect(dock().text).toBe(
       "Pinned. The whole path of the King moved along. No surface was seen there, so it keeps its height.",
     );
@@ -267,18 +293,18 @@ describe("a figure that is dragged", () => {
   });
 
   it("says that the finger pointed too far away, also when nothing came of it", () => {
-    const [before] = feet();
-    director.hand.grab(on(before!));
-    phone.stage.surfaceAt.mockReturnValue(null);
-    director.hand.drag(on(before! + 1));
-    director.hand.drop();
+    const FAR = { x: 1000, y: 5 };
+    grab();
+    fingers.move(FAR);
+    phone.run(0.1);
+    fingers.up();
     expect(dots()).toHaveLength(0);
     expect(dock().text).toBe("That is too far away. The King stays here.");
-    phone.stage.surfaceAt.mockReturnValueOnce([before! + 1, 0, 0]);
-    director.hand.grab(on(before!));
-    director.hand.drag(on(before! + 1));
-    director.hand.drag(on(before! + 9));
-    director.hand.drop();
+    const before = grab();
+    fingers.pull(before, before + 1);
+    fingers.move(FAR);
+    phone.run(0.1);
+    fingers.up();
     expect(dots()).toHaveLength(1);
     expect(dock().text).toBe(
       "Pinned. The whole path of the King moved along. Your finger was too far away at the end.",
@@ -288,18 +314,18 @@ describe("a figure that is dragged", () => {
   it.each(["cancel", "hide the page", "leave AR", "press undo"])(
     "is where it was after: %s",
     (how) => {
-      const [before] = feet();
       const { scene } = doc();
-      director.hand.grab(on(before!));
-      director.hand.drag(on(before! + 3));
-      if (how === "cancel") director.hand.cancel();
+      const before = grab();
+      fingers.pull(before, before + 3);
+      expect(feet()[0]).toBeCloseTo(before + 3, 6);
+      if (how === "cancel") fingers.lose();
       if (how === "hide the page") director.left();
       if (how === "press undo") director.act("undo");
       if (how === "leave AR") phone.leaveAr();
-      director.hand.drop();
+      fingers.up();
       expect(doc().scene.actors).toEqual(scene.actors);
       if (how === "leave AR" || how === "press undo") return;
-      expect(feet()[0]).toBeCloseTo(before!, 6);
+      expect(feet()[0]).toBeCloseTo(before, 6);
     },
   );
 
@@ -341,12 +367,17 @@ describe("a figure that is dragged", () => {
     await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
     phone.run(0.2);
     expect(bubble()).toBe(null);
-    const [x] = feet();
-    expect(director.hand.grab(on(x!))).toBe(true);
+    // Not by a finger that only lands.
+    fingers.down(fingers.on(70));
+    expect(director.isPlaying()).toBe(true);
+    fingers.move(fingers.on(71));
+    phone.run(0.1);
     expect(director.isPlaying()).toBe(false);
     expect(director.headS()).toBeCloseTo(2, 9);
-    director.hand.drag(on(x! + 1));
-    director.hand.drop();
+    const [x] = feet();
+    fingers.pull(x!, x! + 1);
+    expect(feet()[0]).toBeCloseTo(x! + 1, 6);
+    fingers.up();
     expect(dots()).toHaveLength(1);
   });
 });
@@ -361,11 +392,14 @@ describe("a hand on a figure", () => {
     director.pick("jester");
     director.act("record");
     await until("countdown");
-    const all = on(phone.x, 1);
     const isRefused = () => {
-      director.hand.tap(all);
-      expect(director.hand.grab(all)).toBe(false);
+      const [x] = phone.figure.update.mock.lastCall![0].feet;
+      tapAt(x);
+      fingers.grab(fingers.on(x));
+      fingers.pull(x, x + 1);
+      fingers.up();
       expect(s().page.selectedId).toBe(null);
+      expect(doc().past).toHaveLength(1);
     };
     isRefused();
     phone.run(3.2);
@@ -388,14 +422,17 @@ describe("a hand on a figure", () => {
     await enter();
     await perform("king", 3);
     phone.run(0.1);
-    director.hand.tap(on(feet()[0]!));
+    tapAt(feet()[0]!);
     expect(state()).toBe("takes");
     expect(s().page.selectedId).toBe("king");
     director.act("let go");
     expect(s().page.selectedId).toBe(null);
+    // His name takes him at hand, too, and the next tap on it plays him.
+    director.pick("king");
+    expect(s().page.selectedId).toBe("king");
     director.pick("king");
     expect(state()).toBe("ready");
-    director.hand.tap(on(feet()[0]!));
+    tapAt(feet()[0]!);
     expect(state()).toBe("takes");
   });
 
@@ -407,8 +444,7 @@ describe("a hand on a figure", () => {
     await perform("king", 3);
     const isTold = () => dock().text.includes("may clear recordings");
     await vi.waitFor(() => expect(isTold()).toBe(true));
-    phone.run(0.1);
-    director.hand.tap(on(feet()[0]!));
+    tapAt(feet()[0]!);
     expect(state()).toBe("takes");
     director.toggle();
     await perform("jester", 2);
@@ -425,14 +461,15 @@ describe("a hand on a figure", () => {
     await openAt(1);
     const { takeId } = keptTakes(doc().scene)[0]!;
     director.select(takeId);
-    director.hand.tap(on(feet()[0]!));
+    tapAt(feet()[0]!);
     expect(s().theater.session.pickedId).toBe(null);
     expect(labels()).toContain("Done");
     director.select(takeId);
     expect(s().page.selectedId).toBe(null);
-    director.hand.tap(on(feet()[0]!));
+    tapAt(feet()[0]!);
+    expect(s().page.selectedId).toBe("king");
     // Beside it: nobody.
-    director.hand.tap(on(-400));
+    tapAt(NOWHERE);
     expect(s().page.selectedId).toBe(null);
   });
 
@@ -485,16 +522,16 @@ describe("at a pin", () => {
     expect(dock().text).toBe("");
     const jester = phone.figureOf("builtin:jester").update.mock.lastCall![0];
     // Whoever is asked for the way does not look at themselves.
-    director.hand.tap(on(feet()[0]!));
+    tapAt(feet()[0]!);
     expect(pin().lookAt).toBe(null);
-    director.hand.tap(on(jester.feet[0]));
+    tapAt(jester.feet[0]);
     expect(pin().lookAt).toBe("jester");
     expect(bubble()).toMatchObject({ is: "pin", looksAt: "Jester" });
     expect(doc().past).toHaveLength(4);
     director.hand.lookAt(null);
     expect(pin().lookAt).toBe(null);
     director.hand.ask("look");
-    director.hand.tap(on(-400));
+    tapAt(NOWHERE);
     expect(s().page).toMatchObject({ pinAsk: null, selectedId: "king" });
     expect(doc().past).toHaveLength(5);
   });
@@ -515,26 +552,62 @@ describe("at a pin", () => {
     expect(bubble()).toEqual({ is: "tilt" });
   });
 
-  it("is sized and turned by two fingers, as one step", () => {
+  /** Two fingers on a level line; `apart` px between them, turned by `deg`
+   *  clockwise. */
+  const pair = (apart: number, deg = 0) => {
+    const [x, y] = [
+      (apart / 2) * Math.cos((deg * Math.PI) / 180),
+      (apart / 2) * Math.sin((deg * Math.PI) / 180),
+    ];
+    return [
+      { x: 1000 - x, y: 300 - y },
+      { x: 1000 + x, y: 300 + y },
+    ] as const;
+  };
+  const land = (): void =>
+    pair(200).forEach((at, i) => fingers.down(at, i + 1));
+  const go = (apart: number, deg = 0): void => {
+    pair(apart, deg).forEach((at, i) => fingers.move(at, i + 1));
+    phone.run(0.1);
+  };
+  const lift = (): void => [1, 2].forEach((id) => fingers.up(id));
+
+  it("is sized by two fingers, as one step", () => {
     const { length } = doc().past;
-    expect(director.hand.pinch()).toBe(true);
-    director.hand.size(1, 0);
-    expect(director.hand.badge()).toBe(null);
-    director.hand.size(1.25, 0);
-    director.hand.size(1.5, Math.PI / 6);
-    expect(director.hand.badge()?.text).toBe("150 %, turned 30°");
+    expect(director.room.tag()?.text).toBe("King");
+    land();
+    // The size counts from where it is clear that they size.
+    go(220);
+    go(275);
+    expect(director.room.tag()?.text).toBe("125 %");
+    go(330);
+    expect(director.room.tag()?.text).toBe("150 %");
     expect(director.hand.isHeld()).toBe(true);
-    director.hand.pinched();
+    lift();
     expect(director.hand.isHeld()).toBe(false);
-    expect(director.hand.badge()).toBe(null);
-    expect(pin()).toMatchObject({ size: 1.5 });
-    // Clockwise on the screen is to the right, seen from above.
-    expect(pin().turn).toBeCloseTo(-Math.PI / 6);
+    expect(director.room.tag()?.text).toBe("King");
+    expect(pin().size).toBeCloseTo(1.5, 6);
+    expect(pin()).toMatchObject({ turn: 0, shift: [0, 0, 0] });
     expect(doc().past).toHaveLength(length + 1);
+    expect(dock().text).toBe("The size is held by the pin at 0:02.");
     // Fingers that only rest make no pin.
-    director.hand.pinch();
-    director.hand.pinched();
+    land();
+    lift();
     expect(doc().past).toHaveLength(length + 1);
+  });
+
+  it("is turned by two fingers, as one step", () => {
+    const { length } = doc().past;
+    land();
+    for (const deg of [11, 31, 51, 71]) go(200, deg);
+    // They turn it by half of what they turn.
+    expect(director.room.tag()?.text).toBe("30°");
+    lift();
+    // Clockwise on the screen is to the right, seen from above.
+    expect(pin().turn).toBeCloseTo(-Math.PI / 6, 6);
+    expect(pin()).toMatchObject({ size: 1, shift: [0, 0, 0] });
+    expect(doc().past).toHaveLength(length + 1);
+    expect(dock().text).toBe("The turn is held by the pin at 0:02.");
   });
 
   // Why this test matters: a finger moves in jumps, so the way back to the
@@ -542,19 +615,16 @@ describe("at a pin", () => {
   // more must not be stored.
   it("keeps nothing of two fingers that go back to where they began", () => {
     const { length } = doc().past;
-    director.hand.pinch();
-    director.hand.size(1.25, 0);
-    director.hand.size(1, 0);
-    expect(director.hand.badge()).toBe(null);
-    director.hand.pinched();
+    land();
+    for (const apart of [220, 275, 220]) go(apart);
+    expect(director.room.tag()?.text).toBe("100 %");
+    lift();
     expect(doc().past).toHaveLength(length);
     // The same fingers may go on from there.
-    director.hand.pinch();
-    director.hand.size(1.25, 0);
-    director.hand.size(1, 0);
-    director.hand.size(1.1, 0);
-    director.hand.pinched();
-    expect(pin()).toMatchObject({ size: 1.1 });
+    land();
+    for (const apart of [220, 275, 220, 242]) go(apart);
+    lift();
+    expect(pin().size).toBeCloseTo(1.1, 6);
   });
 
   it("is removed, and comes back by an undo", () => {
@@ -571,7 +641,9 @@ describe("at a pin", () => {
     director.hand.ask("tilt");
     director.seek(3);
     expect(s().page).toMatchObject({ pinAsk: null, note: null });
-    expect(dock().text).toBe("Drag the King to where it belongs at 0:03.");
+    expect(dock().text).toBe(
+      "Drag anywhere to put the King where it belongs at 0:03.",
+    );
   });
 });
 
@@ -641,7 +713,9 @@ describe("a pin and a Keep that is still written", () => {
     await enter();
     expect(state()).toBe("recovering");
     // Not while a take waits.
-    expect(director.hand.grab(on(0))).toBe(false);
+    fingers.grab(fingers.on(70));
+    fingers.up();
+    expect(s().page.selectedId).toBe(null);
     director.act("discard");
     director.toggle();
     director.seek(1);

@@ -27,6 +27,8 @@ What the theater page says and offers in each state: one main thing to do, and b
   - "Bring back a take" beside the takes, only while something is in the bin that no undo or redo leads to, as after a reload. The take is looked at first and kept like any other; "Bring back an earlier take" leads to the next one.
   - None of them can be used while files are being deleted.
 - That a small figure stands on the floor, since no surface was seen below it, is said once.
+- **Where a figure may be touched the words say that it can be moved**: when a take was kept, while the next one waits, with the takes open and with a take picked, as soon as there is a figure.
+- What a finger in the room was told (`note`) stands in place of the words of the state until something else happens; an error comes before both.
 - There is at most one main button. The takes themselves are never listed as buttons: they are blocks on the strip.
 - **A picked take can be gone on from** while the play head is inside it or at its end; that is the main button then. Elsewhere it is shown but cannot be tapped, "Retake" is the main button, and the words say to move the line into the take. The buttons and their labels do not follow the line, only the words do: a button made anew under a finger loses the tap.
   - Before the new take is recorded the words say that the old one stays as it is until the new one is kept. Before Keep they say what goes: the rest of the take before it, an earlier try, later takes.
@@ -54,4 +56,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, a figure at hand and its pins, the page outside of AR and its questions.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, the page outside of AR and its questions.

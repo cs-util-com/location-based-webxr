@@ -34,8 +34,14 @@ interface StageShow {
   readonly object: Group;
   /** Makes the figures of `actors` ahead of time: each takes a moment. */
   prepare(actors: readonly Pick<ShownFigure, "actorId" | "libraryId">[]): void;
-  /** Shows `figures` and no others, for a phone at `viewer`. */
-  frame(figures: readonly ShownFigure[], dt: number, viewer: Vector3): void;
+  /** Shows `figures` and no others, for a phone at `viewer`; that of
+   *  `frontId` over the others. */
+  frame(
+    figures: readonly ShownFigure[],
+    dt: number,
+    viewer: Vector3,
+    frontId?: string | null,
+  ): void;
   /** Shows these pale ones and no others. */
   haunt(ghosts: readonly Ghost[], viewer: Vector3): void;
   /** The next frame is another moment of the scene. */
@@ -108,7 +114,7 @@ export function createStageShow(
   return {
     object,
     prepare: (actors) => actors.forEach(figureOf),
-    frame(shown, dt, viewer) {
+    frame(shown, dt, viewer, frontId = null) {
       const on = new Set(shown.map((one) => one.actorId));
       for (const [actorId, figure] of figures) {
         if (!on.has(actorId)) figure.object.visible = false;
@@ -121,6 +127,7 @@ export function createStageShow(
         const [x, y, z] = placed.feet;
         const isInIt = Math.hypot(viewer.x - x, viewer.z - z) < IN_IT_M;
         figure.showPicture(!(isYou && isInIt));
+        figure.takeFront(actor.actorId === frontId);
         figure.update(placed, dt, mouth, viewer);
         if (!isYou) continue;
         mark.position.set(x, y + LIFT_M, z);

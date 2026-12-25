@@ -157,7 +157,8 @@ for (const size of [
     }).toPass({ timeout: 10_000 });
     // The page leaves out a tap that comes at once after a change.
     await expect(async () => {
-      await button("Voice").click({ timeout: 500 });
+      // It may have opened after the last look.
+      if (await sheet.isHidden()) await button("Voice").click({ timeout: 500 });
       await expect(sheet).toBeVisible({ timeout: 500 });
     }).toPass({ timeout: 10_000 });
     await expect(button("Unchanged")).toHaveAttribute("aria-pressed", "true");

@@ -5,11 +5,7 @@
  */
 import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  SEEN_M,
-  theaterPhone,
-  type TheaterPhone,
-} from "../test-support/theater-phone";
+import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { openLast, record, theaterBed } from "../test-support/theater-bed";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import {
@@ -361,7 +357,9 @@ describe("a second character", () => {
     director.act("next");
     director.seek(0);
     director.pick("jester");
-    expect(dock().text).toBe("From 0:00, while the King plays.");
+    expect(dock().text).toBe(
+      "From 0:00, while the King plays. Tap a figure to move it.",
+    );
     phone.context.started.length = 0;
   }
 
@@ -544,7 +542,7 @@ describe("a second character", () => {
     director.select(old.takeId);
     director.act("retake picked");
     expect(dock().text).toBe(
-      "From 0:00, while the Jester plays. The old take stays until you keep the new one.",
+      "From 0:00, while the Jester plays. The old take stays until you keep the new one. Tap a figure to move it.",
     );
     king().update.mockClear();
     phone.context.started.length = 0;
@@ -1569,41 +1567,6 @@ describe("the sheet of a character", () => {
     expect(sheet()).toBeNull();
   });
 
-  it("turns to another one who is tapped, and lets nothing be moved", async () => {
-    await enter();
-    director.act("place");
-    await perform("king", 2);
-    await perform("jester", 2);
-    director.act("next");
-    director.hand.goTo({ actorId: "king", sceneS: 0 });
-    phone.run(0.1);
-    director.act("open sheet");
-    await vi.waitFor(() => expect(director.isPlaying()).toBe(true), OFTEN);
-    phone.run(0.1);
-    /** So many px that a finger tells them apart. */
-    const PX_PER_M = 100;
-    const EDGE = 2 * SEEN_M * PX_PER_M;
-    // They act one after the other, and the phone walks on meanwhile.
-    const xOf = (libraryId: string): number =>
-      phone.figureOf(libraryId).update.mock.lastCall![0].feet[0];
-    const x = xOf("builtin:jester");
-    expect(x - xOf("builtin:king")).toBeGreaterThan(3);
-    const at = {
-      x: (x + SEEN_M) * PX_PER_M,
-      y: (SEEN_M - 0.5) * PX_PER_M,
-      width: EDGE,
-      height: EDGE,
-    };
-    expect(director.hand.grab(at)).toBe(false);
-    expect(director.hand.pinch()).toBe(false);
-    director.hand.tap(at);
-    expect(sheet()).toMatchObject({ name: "Jester" });
-    // A tap beside everybody changes nothing.
-    director.hand.tap({ ...at, x: 0 });
-    expect(sheet()).toMatchObject({ name: "Jester" });
-    expect(kept().every((take) => take.pins === undefined)).toBe(true);
-  });
-
   it("lets go of the own voice when another one is given to the character", async () => {
     // Why this test matters: the button to hold may be of no use then, and a
     // browser may not say any more when the finger leaves it. The changed
@@ -1892,6 +1855,8 @@ describe("what is deleted for good", () => {
     expect(s().theater.document.scene.takes).toHaveLength(1);
     await enter();
     director.act("place");
+    // The first tap on his name takes his figure at hand.
+    director.pick("king");
     director.pick("king");
     expect(labels()).toEqual(["Record the King"]);
     crash();
@@ -2039,6 +2004,7 @@ describe("what is deleted for good", () => {
     await twoTakes();
     await enter();
     director.act("place");
+    director.pick("king");
     director.pick("king");
     await act(1);
     phone.leaveAr();
