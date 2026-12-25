@@ -12,7 +12,8 @@
  * them: the page has none here.
  *
  * What the page says and the prototype does not, that the browser may clear
- * the recordings, is looked at in the page alone.
+ * the recordings, is looked at in the page alone. That a figure can be moved
+ * it says in most states: its words may need a line more.
  */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

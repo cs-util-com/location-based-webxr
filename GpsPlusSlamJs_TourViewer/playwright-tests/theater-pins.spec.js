@@ -158,6 +158,22 @@ for (const size of [
     await expect(words).toContainText("Pinned.");
     await see("pinned");
 
+    // With both ways through the changes there are more buttons than in any
+    // other state. A tap that comes at once after a change is left out.
+    for (const [name, count] of /** @type {const} */ ([
+      ["Undo pin King", 0],
+      ["Redo pin King", 1],
+    ])) {
+      await expect(async () => {
+        if ((await dots.count()) !== count) await button(name).click();
+        await expect(dots).toHaveCount(count, { timeout: 500 });
+      }).toPass({ timeout: 10_000 });
+      if (count === 0) {
+        await expect(page.locator(".acts button")).toHaveCount(4);
+        await see("undone");
+      }
+    }
+
     await button("Tilt head").click();
     await expect(page.locator(".pad")).toBeVisible();
     await see("pad");
