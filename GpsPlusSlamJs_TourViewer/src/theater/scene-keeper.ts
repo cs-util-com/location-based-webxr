@@ -166,8 +166,11 @@ function savedAs(
   unreadable = 0,
 ): Saved {
   const warning = warningOf(notWhole, unreadable);
-  const words = `Saved as ${name}.${warning}`;
-  return { words, name, isCopy: warning === "" };
+  return {
+    words: `Saved as ${name}.${warning}`,
+    name,
+    isCopy: warning === "",
+  };
 }
 
 export function createSceneKeeper({
@@ -208,7 +211,7 @@ export function createSceneKeeper({
       writes.delete(write);
     }
   }
-  async function written(): Promise<void> {
+  async function allWritten(): Promise<void> {
     while (running.size + writes.size > 0) {
       await Promise.allSettled([...running, ...writes]);
     }
@@ -610,7 +613,7 @@ export function createSceneKeeper({
     offerNext,
     saveScene,
     isWriting: () => writes.size > 0 || keepsRunning > 0,
-    written,
+    written: allWritten,
     saveLog,
     keep: () => tracked(keep()),
     async exportInAr() {
