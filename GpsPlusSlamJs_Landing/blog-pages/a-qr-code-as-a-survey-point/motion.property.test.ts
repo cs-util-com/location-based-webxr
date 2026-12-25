@@ -24,8 +24,10 @@ describe("glide, for any distance and pace", () => {
           at = next;
         }
         expect(steady).toBe(true);
-        expect(at).toBe(to);
+        expect(Math.abs(to - at)).toBe(0);
       }),
+      // 0 and -0 are one place: nothing moves, so the start stays as it is.
+      { examples: [[0, -0, 3]] },
     );
   });
 });
