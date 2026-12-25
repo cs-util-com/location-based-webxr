@@ -17,6 +17,8 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
+import { pinsOf } from "./pin-edit";
+import { hintOf, nameOf, OPEN, selectedOf } from "./pin-view";
 import { isCarried } from "./figure-place";
 import type { Deletes, PageRootState, TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
@@ -44,7 +46,8 @@ export type ActId =
   | "open bin"
   | "export"
   | "open and export"
-  | "done";
+  | "done"
+  | "let go";
 
 export interface Act {
   readonly id: ActId;
@@ -73,9 +76,6 @@ const main = (id: ActId, label: string, more: Partial<Act> = {}): Act =>
   act(id, label, { look: "main", ...more });
 const busy = (id: ActId, label: string): Act =>
   main(id, label, { isBusy: true, isDisabled: true });
-
-const nameOf = ({ actors }: TheaterScene, actorId: string | null): string =>
-  actors.find((actor) => actor.actorId === actorId)?.name ?? "";
 
 const inWords = new Intl.ListFormat("en");
 
@@ -334,7 +334,7 @@ function takesView(s: PageRootState, headS: number): View {
         acts: [...undoButtons(s), ...fromBin(s)],
       }
     : {
-        text: "Tap a take to change it, or a name to play it.",
+        text: "Touch a figure to move it, a take to change it, or a name to play it.",
         acts: [
           main("export", "Export the scene"),
           ...undoButtons(s),
@@ -413,18 +413,36 @@ const VIEWS: Readonly<
   }),
 };
 
+/** While the figure of `actorId` is put elsewhere by hand. */
+const handView = (
+  s: PageRootState,
+  actorId: string,
+  headS: number,
+  isPlaying: boolean,
+): View => ({
+  text: hintOf(s, actorId, headS, isPlaying),
+  acts: [main("let go", "Done"), ...undoButtons(s)],
+});
+
 /** The dock at the bottom of the screen in AR, with the play head at `headS`
  *  of the scene. */
-export function dockView(s: PageRootState, headS: number): DockView {
+export function dockView(
+  s: PageRootState,
+  headS: number,
+  isPlaying = false,
+): DockView {
   const { state } = s.theater.session;
-  const { text, acts } = VIEWS[state](s, headS);
+  const selectedId = selectedOf(s);
+  const { text, acts } =
+    selectedId === null
+      ? VIEWS[state](s, headS)
+      : handView(s, selectedId, headS, isPlaying);
   const { reason, isCutOff } = s.page;
   // A take that was cut off says why within its own words.
   const isBad = reason !== null && !(isCutOff && state === "recovering");
   return { text: isBad ? reason : text, isBad, acts };
 }
 
-const OPEN: readonly FlowState[] = ["choosing", "takes"];
 const TAKING: readonly FlowState[] = ["countdown", "recording"];
 const STILL: readonly FlowState[] = [
   "saving",
@@ -515,10 +533,18 @@ export function stripModel(s: PageRootState): StripModel {
       ? [{ actorId: actor.actorId, name, colour, isUsed, isNow }]
       : [];
   });
+  const selectedId = selectedOf(s);
+  const dots = scene.actors.flatMap(({ actorId: of }) =>
+    pinsOf(scene, of).map(({ takeId, n, sceneS }) => ({
+      ...{ actorId: of, takeId, n, sceneS },
+      isPicked: of === selectedId,
+    })),
+  );
   return {
     look: isBusy ? "still" : lookOf(state),
     lanes,
     blocks,
+    dots,
     live:
       state === "recording" ? { actorId: actorId ?? "", startS: headS } : null,
     // Nothing to close before somebody is chosen; a take that waits for its

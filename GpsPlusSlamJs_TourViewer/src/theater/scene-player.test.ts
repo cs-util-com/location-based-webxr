@@ -4,7 +4,7 @@
  * tested through the whole flow in `theater-director.test.ts`.
  */
 import type { UnknownAction } from "@reduxjs/toolkit";
-import { Group } from "three";
+import { Group, type InstancedMesh } from "three";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { describe, expect, it, vi } from "vitest";
 import { FakeAudioContext } from "../test-support/theater-audio";
@@ -22,9 +22,10 @@ import {
 } from "../theater-document";
 import type { StageFrame } from "./ar-stage";
 import { SOUND_SETTINGS } from "./hearing";
-import { pageReducer } from "./page-slice";
+import { pageActions, pageReducer } from "./page-slice";
 import { createScenePlayer } from "./scene-player";
-import type { TheaterFigure } from "./theater-figure";
+import { PLAIN } from "./pin-guides";
+import type { FigureGhost, TheaterFigure } from "./theater-figure";
 import {
   theaterReducer,
   theaterStepped,
@@ -46,6 +47,9 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
     page: pageReducer(undefined, { type: "" }),
   };
   const context = new FakeAudioContext();
+  /** Where each pale figure stands. */
+  const stand = vi.fn<FigureGhost["stand"]>();
+  const ghost = vi.fn(() => ({ object: new Group(), stand }));
   const update = vi.fn<TheaterFigure["update"]>();
   const onStatus = vi.fn();
   const player = createScenePlayer({
@@ -56,7 +60,9 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
       update,
       jump: vi.fn(),
       showPicture: vi.fn(),
+      ghost,
     }),
+    colours: PLAIN,
     state: () => state,
     read: held.read,
     log: page.log,
@@ -95,6 +101,10 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
     held,
     take,
     onStatus,
+    stand,
+    page(...actions: UnknownAction[]): void {
+      state = { ...state, page: actions.reduce(pageReducer, state.page) };
+    },
   };
 }
 const moved: ActorBase = {
@@ -357,4 +367,108 @@ it("does not go on with old ways when the new ones cannot be made", async () => 
   pinned(flat, [{ ...flat, atS: -Infinity }, flat]);
   expect(() => player.frame(frame, 0)).toThrow();
   expect(() => player.frame(frame, 0)).toThrow();
+});
+
+describe("the figure at hand", () => {
+  // Why these tests matter: the way and the pale figures say what a pin does
+  // to the seconds around it. Seen while the scene plays they are ghosts of
+  // the scene, and a change that is only shown must not become one.
+  const frame = { dt: 0.1, pose: null } as StageFrame;
+  const { pinSet } = theaterDocumentActions;
+
+  /** The king's take of 2 s, `x` metres along at second `x`, is open. */
+  async function atHand() {
+    const all = await playerOf(false);
+    const { player, steps, page, stand } = all;
+    steps({ type: "enter ar" }, { type: "place" });
+    const drawn = (name: string) =>
+      player.object.getObjectByName(name) as InstancedMesh;
+    /** What is drawn in the next frame. */
+    const seen = () => {
+      stand.mockClear();
+      player.frame(frame, 0);
+      const isShown = drawn("way").parent!.visible;
+      return {
+        way: isShown ? drawn("way").count : 0,
+        acted: isShown ? drawn("acted way").count : 0,
+        ring: isShown && drawn("ring").visible,
+        ghosts: stand.mock.calls.map(([placed]) => placed.feet[0]),
+      };
+    };
+    player.seek(1);
+    const pick = () => page(pageActions.figureSelected("king"));
+    const pinAt = (atS: number, shiftX: number) => {
+      const { takeId } = all.take;
+      const pin = { ...PIN, atS, shift: [shiftX, 0, 0] as const };
+      return pinSet({ takeId, pin, around: [0, 0, 0] });
+    };
+    return { ...all, seen, pick, pinAt };
+  }
+  const PIN: Omit<Pin, "atS"> = {
+    ...{ shift: [0, 0, 0], turn: 0, size: 1 },
+    ...{ nod: 0, roll: 0, lookAt: null },
+  };
+  const NOTHING = { way: 0, acted: 0, ring: false, ghosts: [] };
+
+  it("has its way and a ring while it stands, and nobody else has", async () => {
+    const { seen, pick, player } = await atHand();
+    expect(seen()).toEqual(NOTHING);
+    pick();
+    const { way, ...rest } = seen();
+    // Two metres, as they were acted.
+    expect(way).toBeGreaterThan(20);
+    expect(rest).toEqual({ acted: 0, ring: true, ghosts: [] });
+    player.play();
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    expect(seen()).toEqual(NOTHING);
+    player.pause();
+    expect(seen()).toMatchObject({ way, ring: true });
+  });
+
+  it("stands pale at its other pins, and its acted way is seen too", async () => {
+    const { seen, pick, pinAt, reduce, player, update } = await atHand();
+    reduce(pinAt(0.5, 0), pinAt(1, 0), pinAt(1.5, 3));
+    pick();
+    const { ghosts, acted } = seen();
+    expect(acted).toBeGreaterThan(20);
+    // The one at the play head is the figure itself.
+    expect(ghosts).toHaveLength(2);
+    for (const sceneS of [0.5, 1.5]) {
+      player.seek(sceneS);
+      player.frame(frame, 0);
+      const [placed] = update.mock.lastCall!;
+      expect(ghosts).toContainEqual(placed.feet[0]);
+    }
+  });
+
+  it("has the way of the take that is on, not of one before", async () => {
+    const { seen, pick, player, reduce, steps, held, take } = await atHand();
+    const next = await record(held, 6, { startS: 4 });
+    const scene = withTake(withTake(NEW_SCENE, take), next);
+    steps({ type: "ar ended", lengthS: 0 });
+    reduce(theaterDocumentActions.sceneOpened(scene));
+    steps({ type: "enter ar" }, { type: "place" });
+    player.sync();
+    await player.ready();
+    pick();
+    const { way } = seen();
+    player.seek(5);
+    expect(seen().way).toBeGreaterThan(2.5 * way);
+  });
+
+  it("is shown as a change would put it, until that is made or not", async () => {
+    const { pick, pinAt, player, update, seen } = await atHand();
+    pick();
+    const x = () => {
+      seen();
+      return update.mock.lastCall![0].feet[0];
+    };
+    const before = x();
+    player.preview(pinAt(1, 2));
+    expect(x()).toBeCloseTo(before + 2, 6);
+    player.preview(pinAt(1, -1));
+    expect(x()).toBeCloseTo(before - 1, 6);
+    player.preview(null);
+    expect(x()).toBe(before);
+  });
 });

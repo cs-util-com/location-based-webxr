@@ -16,6 +16,9 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `ready()` - wakes the sound, and resolves when the kept takes are read, as far as they can be.
   - `runUp(headS, leadS) -> seconds | null` - lets those who play along with a take that begins at `headS` play from `leadS` before it, until something else is asked. Gives the seconds until they are heard at `headS`, of which the sound's own delay is at most 1; `null` when nobody plays along.
   - `jointAt(pose, stand) -> Joint | null` - how a take that begins now is joined to the one it goes on from (`joint.ts`); `null` when it goes on from nothing, or that one cannot be seen.
+  - `editAt(actorId) -> Edit | null` - what a change to this figure at the play head would change (`actor-path.ts`); `null` while it is not on.
+  - `preview(change | null)` - shows the scene as this action would make it, without making it.
+  - `shown()`, `viewer()` - the figures and the phone of the last frame.
   - `frame(frame, surfaceY)` - every frame of AR. `surfaceY` is how high the person's own figure would stand.
 - None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene.
 
@@ -38,6 +41,10 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - When the ways cannot be made, every frame says so again: a figure that stands on where it was would look like a pin that does nothing.
 - Whom a figure looks at is asked for the same second, as that one stands without looking at anybody.
 
+- **While nothing plays, the figure at hand has a ring, its way and pale figures at its other pins**, at most the six nearest in time. The way as it was acted is seen beside it once pins have moved it by more than 2 cm. While the scene plays or a take is made none of this is seen.
+  - A way is looked at every 0.2 s. While a figure is dragged through a take of 60 s with 12 pins, making it anew costs 0.9 ms a frame on a desktop, with 0.1 s it is about twice as much and looks the same.
+- While nothing plays a figure stands without moving by itself, so that it can be aimed.
+
 ## Example
 
 ```ts
@@ -48,5 +55,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits.
+- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, and a change that is only shown.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.

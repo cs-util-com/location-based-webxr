@@ -190,6 +190,7 @@ export function startTheaterPage(
     pick: onTap((actorId: string) => director.pick(actorId)),
     toggle: onTap(() => director.toggle()),
     playPause: () => director.playPause(),
+    goTo: () => undefined,
   });
 
   function buttonOf({ id, label, look, isBusy, isDisabled }: Act): HTMLElement {

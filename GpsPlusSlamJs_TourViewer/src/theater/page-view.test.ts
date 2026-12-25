@@ -14,6 +14,7 @@ import {
   stripModel,
   takingView,
 } from "./page-view";
+import { bubbleView, selectedOf } from "./pin-view";
 import {
   purgeBegun,
   theaterReducer,
@@ -592,6 +593,72 @@ describe("the dock", () => {
   it("shows why a step failed in place of its words", () => {
     const s = pageOf([...RECORDED, pageActions.ended({ reason: "Full." })]);
     expect(dockView(s, 0)).toMatchObject({ text: "Full.", isBad: true });
+  });
+});
+
+describe("a figure at hand", () => {
+  // Why these tests matter: the words are all that explains what a finger
+  // does in the room, and a menu that stays for another moment changes
+  // another pin than the one it was opened at.
+  const KING = takeOf("old", { startS: 2, pins: [PIN] });
+  const JESTER = takeOf("jest", { actorId: "jester", startS: 2 });
+  const { figureSelected, pinAsked, noted } = pageActions;
+  const pick = figureSelected("king");
+  const handled = (...more: PageAction[]) =>
+    pageOf([...IN_AR, pick, ...more], [KING, JESTER]);
+  const words = (s: PageRootState, headS: number, isPlaying = false) =>
+    dockView(s, headS, isPlaying).text;
+
+  it("has one way out, and says what a finger does at each moment", () => {
+    expect(labels(handled())).toEqual(["Done"]);
+    expect(words(handled(), 1)).toBe("The King is not on yet at 0:01.");
+    expect(words(handled(), 5)).toBe(
+      "Drag the King to where it belongs at 0:05.",
+    );
+    expect(words(handled(), 3)).toMatch(/^Drag the King to move this pin\./);
+    expect(words(handled(), 3, true)).toBe("");
+    expect(words(handled(noted("Moved it.")), 3)).toBe("Moved it.");
+    const fresh = pageOf([...IN_AR, pick], [takeOf("old")]);
+    expect(words(fresh, 0)).toMatch(/^Play, and stop where the King/);
+  });
+
+  it("is offered what is possible there, and nothing while it plays", () => {
+    const at = (s: PageRootState, headS: number) => bubbleView(s, headS, false);
+    expect(at(handled(), 1)).toBe(null);
+    expect(at(handled(), 5)).toEqual({ is: "free" });
+    const pin = { is: "pin", looksAt: null, canLook: true, isTilted: false };
+    expect(at(handled(), 3)).toEqual(pin);
+    expect(bubbleView(handled(), 3, true)).toBe(null);
+    expect(at(handled(pinAsked("tilt")), 3)).toEqual({ is: "tilt" });
+    expect(at(handled(pinAsked("look")), 3)).toEqual({
+      ...{ is: "look", name: "King" },
+      others: [{ actorId: "jester", name: "Jester" }],
+    });
+    // Nobody is there to be looked at.
+    const alone = pageOf([...IN_AR, pick], [KING]);
+    expect(at(alone, 3)).toEqual({ ...pin, canLook: false });
+  });
+
+  it("is nobody in any state in which a take is made or decided about", () => {
+    const steps = [...RECORDED, pick];
+    for (let n = CHOSEN.length; n <= RECORDED.length; n++) {
+      const s = pageOf([...steps.slice(0, n), pick], [JESTER, KING]);
+      expect(selectedOf(s)).toBe(null);
+    }
+    expect(selectedOf(handled())).toBe("king");
+    expect(selectedOf(handled(pageActions.begun("zip")))).toBe(null);
+    expect(selectedOf(handled(purgeBegun()))).toBe(null);
+    // Whoever has no take has no figure either.
+    expect(selectedOf(handled(figureSelected("squirrel")))).toBe(null);
+  });
+
+  it("has its pins on the strip, numbered as the scene plays them", () => {
+    const { dots } = stripModel(handled());
+    const dot = { actorId: "king", takeId: "old", n: 1, sceneS: 3 };
+    expect(dots).toEqual([{ ...dot, isPicked: true }]);
+    expect(stripModel(handled(figureSelected(null))).dots).toEqual([
+      { ...dot, isPicked: false },
+    ]);
   });
 });
 

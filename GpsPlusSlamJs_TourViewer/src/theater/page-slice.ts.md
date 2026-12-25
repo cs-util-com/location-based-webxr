@@ -29,6 +29,8 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `unusable` names the takes whose files are there and cannot be read. Folders in which nobody ever spoke are not among them.
 - `waiting` holds the takes a page left behind that were not offered yet. The one that is offered is the draft of the scene.
 
+- `selectedId` is the actor whose figure was taken by hand, `pinAsk` what is asked about its pin, `note` what came of the last change to it. Another figure ends the question and the note. Whether anybody is at hand at the moment says `selectedOf` (`pin-view.ts`).
+
 ## Example
 
 ```ts
@@ -38,4 +40,4 @@ dispatch(pageActions.ended({ said: "Saved." }));
 
 ## Tests
 
-- Through its users: `theater-director.test.ts`, `page-view.test.ts` and `theater-page.test.ts`.
+- Through its users: `theater-director.test.ts`, `pin-editor.test.ts`, `page-view.test.ts` and `theater-page.test.ts`.

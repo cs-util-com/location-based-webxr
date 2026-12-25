@@ -2,16 +2,17 @@
 
 ## Purpose
 
-The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
+The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `pin-editor.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
 
 ## Public API
 
-- `createTheaterDirector(device, search) -> TheaterDirector` - `search` is the query of the page's address: `voice=raw` leaves the voice as it is, the other settings are those of `hearing.ts`.
+- `createTheaterDirector(device, search, colours = PLAIN) -> TheaterDirector` - `search` is the query of the page's address: `voice=raw` leaves the voice as it is, the other settings are those of `hearing.ts`. `colours` are those of the marks around a figure at hand.
   - `getState()`, `subscribe(heard)`, `onFrame(heard)`.
   - `open()` - the last scene; also to try again.
   - `start(overlay)` - from a tap: microphone, then AR.
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.
+  - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`).
   - `saveZip()`, `saveLog()`, `writeAgain()` - outside of AR.
   - `ask(what | null)`, `confirm()` - the question whether to delete `bin`, `lost` or `scene` for good, and the answer yes. `ask` is ignored while something runs.
   - `left()`, `returned()` - the page is hidden, or back.
@@ -33,6 +34,8 @@ The theater page without its looks: every step of the flow and what follows from
 - **A take is as long as it was recorded, up to the tap on Stop.** Nothing is left out for being silent: a short last word is easily taken for noise, and nobody can act it again.
 - A take made nearer to where its actor was put than to where the actor was first recorded is kept as `asActed`, decided once with the Keep.
 - A question that is open when AR starts is forgotten: what is recorded since was not asked about.
+- **Undo and redo of a pin go to its moment** and take its figure, so that what changed is seen.
+- Any step of the flow but these and opening the takes lets go of the figure at hand. A change that a hand still holds is dropped by every step.
 - The log is written after every step, so that what happened last is there after a crash.
 - A state that the browser may clear the recordings is told once, where a take was kept, together with the export.
 
@@ -47,3 +50,4 @@ await director.open();
 ## Tests
 
 - `theater-director.test.ts` - the flow on the scene's real files, with a fake phone, recorder and sound. Voices are tones, poses are made up.
+- `pin-editor.test.ts` - in the same way, everything a hand does to a figure.

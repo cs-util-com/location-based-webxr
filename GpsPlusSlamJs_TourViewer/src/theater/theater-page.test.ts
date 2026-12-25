@@ -392,7 +392,7 @@ describe("a tap", () => {
     expect(words()).toMatch(/^The King's take, 0:00 to/);
     settle();
     $(".block").click();
-    expect(words()).toMatch(/^Tap a take/);
+    expect(words()).toMatch(/^Touch a figure/);
     tap("Play the King");
     expect(flow()).toBe("ready");
     phone.run(0.1);

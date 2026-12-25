@@ -32,6 +32,9 @@ type BusyWith = "starting" | "microphone" | "zip" | "log" | "writes" | Deletes;
  *  - `missing`: its files are gone or cannot be read. */
 export type TakeStatus = "reading" | "ready" | "mute" | "voiceless" | "missing";
 
+/** Whom to look at, or how to hold the head. */
+export type PinAsk = "look" | "tilt";
+
 interface PageState {
   /** `null`: not known yet. */
   readonly hasAr: boolean | null;
@@ -64,6 +67,12 @@ interface PageState {
   /** AR sees the floor in the middle of the screen. */
   readonly hasSurface: boolean;
   readonly fileName: string | null;
+  /** The actor whose figure is put elsewhere by hand. */
+  readonly selectedId: string | null;
+  /** What is asked about the pin of that figure at the play head. */
+  readonly pinAsk: PinAsk | null;
+  /** What came of the last change to it. */
+  readonly note: string | null;
 }
 
 export interface PageRootState {
@@ -89,6 +98,9 @@ const initialState: PageState = {
   onFloor: null,
   hasSurface: false,
   fileName: null,
+  selectedId: null,
+  pinAsk: null,
+  note: null,
 };
 
 const pageSlice = createSlice({
@@ -215,6 +227,23 @@ const pageSlice = createSlice({
     fileWritten: (s, { payload }: PayloadAction<string>) => ({
       ...s,
       fileName: payload,
+    }),
+    /** This figure is at hand, or none. What was asked or said about the last
+     *  change is over. */
+    figureSelected: (s, { payload }: PayloadAction<string | null>) => ({
+      ...s,
+      selectedId: payload,
+      pinAsk: null,
+      note: null,
+    }),
+    pinAsked: (s, { payload }: PayloadAction<PinAsk | null>) => ({
+      ...s,
+      pinAsk: payload,
+      note: null,
+    }),
+    noted: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      note: payload,
     }),
   },
 });

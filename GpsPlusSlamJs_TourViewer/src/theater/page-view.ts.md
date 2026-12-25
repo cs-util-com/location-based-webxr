@@ -6,7 +6,7 @@ What the theater page says and offers in each state: one main thing to do, and b
 
 ## Public API
 
-- `dockView(state, headS) -> { text, isBad, acts }` - the dock in AR.
+- `dockView(state, headS, isPlaying = false) -> { text, isBad, acts }` - the dock in AR.
 - `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
 - `startView(state) -> StartView` - the page before and after AR.
@@ -42,6 +42,8 @@ What the theater page says and offers in each state: one main thing to do, and b
 - While a question is open, what the last step said stands in the question and not in the status of the page.
 - The last 5 s of the longest take are counted down. A phone that finds no place for 2 s after the count is told to move; until then it may be the others that take up to a second to be heard.
 
+- **A figure at hand has the dock to itself**: its words (`pin-view.ts`), "Done", undo and redo. The strip then marks its pins, which are numbered in the order of the scene.
+
 ## Example
 
 ```ts
@@ -50,4 +52,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, the page outside of AR and its questions.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, a figure at hand and its pins, the page outside of AR and its questions.

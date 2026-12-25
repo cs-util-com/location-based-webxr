@@ -2,12 +2,12 @@
 
 ## Purpose
 
-The strip at the bottom of the screen: a lane for each character, a block for each take, and the play head. It draws what it is given and says what the person did to it.
+The strip at the bottom of the screen: a lane for each character, a block for each take, a numbered dot for each pin, and the play head. It draws what it is given and says what the person did to it.
 
 ## Public API
 
 - `createStrip(root, asks) -> { render, frame }`
-  - `asks` - `seek(s)`, `select(takeId)`, `pick(actorId)`, `toggle()`, `playPause()`.
+  - `asks` - `seek(s)`, `select(takeId)`, `pick(actorId)`, `toggle()`, `playPause()`, `goTo(dot)`.
   - `render(model)` - draws a `StripModel` (`page-view.ts` makes it).
   - `frame(headS, isPlaying)` - every frame: the play head, the clock and the take that grows.
 - `StripModel.look`
@@ -24,6 +24,9 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
 - It keeps no state of the scene. It never plays or records anything by itself.
 - A take whose files are gone is marked as missing and can still be tapped.
 
+- Dots are seen and tapped only while the strip is open. They lie on their takes and may overlap: a tap means the one of its lane that is nearest to the finger. A second tap on the one that the play head is on means the take below it.
+- The play head holds on to a dot like to the edge of a take, and is then at exactly its moment.
+
 ## Example
 
 ```ts
@@ -34,4 +37,4 @@ strip.frame(12.5, true); // every frame
 
 ## Tests
 
-- `timeline-strip.test.ts` - tap against slide, the edges of takes, the thin and the open strip, its length under a finger, blocks in their places, a take that grows, a missing one, names, play and pause.
+- `timeline-strip.test.ts` - tap against slide, the edges of takes, the thin and the open strip, its length under a finger, blocks in their places, a take that grows, a missing one, names, play and pause, dots and which of them is meant.

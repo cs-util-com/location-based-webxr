@@ -20,6 +20,9 @@ import {
   type PageRootState,
 } from "./page-slice";
 import type { ActId } from "./page-view";
+import { createPinEditor, type PinEditor } from "./pin-editor";
+import { PLAIN, type GuideColours } from "./pin-guides";
+import { OPEN } from "./pin-view";
 import { createSceneKeeper } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
@@ -56,6 +59,8 @@ export interface TheaterDirector {
   playPause(): void;
   headS(): number;
   isPlaying(): boolean;
+  /** Figures that are put elsewhere by hand. */
+  readonly hand: Omit<PinEditor, "frame" | "moved" | "paused" | "went">;
   /** The count and the thumb. */
   readonly take: Pick<
     TakeMaker,
@@ -77,7 +82,6 @@ export interface TheaterDirector {
   logText(): string;
 }
 
-const OPEN: readonly FlowState[] = ["choosing", "takes"];
 /** The scene plays on: the first three change only what the strip shows, and
  *  a take begins while the others play already. */
 const PLAYS_ON: readonly FlowEvent["type"][] = [
@@ -102,6 +106,9 @@ const OFFERS: readonly FlowState[] = [
   "takes",
 ];
 
+/** Whoever is at hand stays so: any other step is about something else. */
+const KEEPS_HAND: readonly FlowEvent["type"][] = ["undo", "redo", "open"];
+
 /** Whether the play head goes to where the session says after `event`, which
  *  led to `to`. */
 function movesHead(event: FlowEvent, to: FlowState): boolean {
@@ -117,6 +124,7 @@ const mayOffer = (event: FlowEvent, to: FlowState): boolean =>
 export function createTheaterDirector(
   device: TheaterDevice,
   search: string,
+  colours: GuideColours = PLAIN,
 ): TheaterDirector {
   const store = configureStore({
     reducer: { theater: theaterReducer, page: pageReducer },
@@ -167,6 +175,8 @@ export function createTheaterDirector(
     const { scene } = theater().document;
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
+    hand.cancel();
+    if (!KEEPS_HAND.includes(event.type)) hand.letGo();
     if (!PLAYS_ON.includes(event.type)) player?.pause();
     // The others played up to a take that does not come.
     const isCount = before.session.state === "countdown";
@@ -232,6 +242,19 @@ export function createTheaterDirector(
     finished: () => maker.finished(),
   });
 
+  const hand = createPinEditor({
+    state: getState,
+    dispatch,
+    step,
+    player: () => player,
+    stage: () => stage,
+    changed() {
+      keeper.saveScene();
+      keeper.saveLog();
+    },
+    log,
+  });
+
   /** Looks below a small figure while its take is counted down. */
   function lookBelow({ pose }: StageFrame): void {
     const { state, actorId } = theater().session;
@@ -253,12 +276,14 @@ export function createTheaterDirector(
     }
     lookBelow(frame);
     maker.frame(frame);
+    hand.frame();
     player?.frame(frame, surfaceY ?? 0);
     for (const heard of frames) heard();
   }
 
   function onEnded(by: "left" | "page"): void {
     log.add("ar ended", { reason: by });
+    hand.cancel();
     stage = null;
     maker.arEnded();
     player?.leave();
@@ -304,6 +329,7 @@ export function createTheaterDirector(
       context: sounding,
       setting: soundSettingOf(search),
       createFigure: device.createFigure,
+      colours,
       state: getState,
       async read(takeId) {
         await maker.finished();
@@ -364,6 +390,14 @@ export function createTheaterDirector(
     return step({ type: "bring rest", lengthS: lengthS ?? 0 });
   }
 
+  /** Undoes or does again, and goes to a pin that this changed. */
+  function history(type: "undo" | "redo"): void {
+    const { past, future } = theater().document;
+    const changed = (type === "undo" ? past : future).at(-1);
+    if (!step({ type }) || changed === undefined) return;
+    hand.went(changed, type === "undo" ? "undone" : "redone");
+  }
+
   const does: Readonly<Record<ActId, () => unknown>> = {
     place: () => stage?.place() && step({ type: "place" }),
     "move stage": () => step({ type: "back" }) && stage?.unplace(),
@@ -378,12 +412,13 @@ export function createTheaterDirector(
     delete: () => step({ type: "delete" }),
     continue: goOn,
     "bring rest": bringRest,
-    undo: () => step({ type: "undo" }),
-    redo: () => step({ type: "redo" }),
+    undo: () => history("undo"),
+    redo: () => history("redo"),
     "open bin": () => step({ type: "open bin" }),
     export: () => keeper.exportInAr(),
     "open and export": () => step({ type: "open" }) && keeper.exportInAr(),
     done: () => step({ type: "back" }),
+    "let go": () => hand.letGo(),
   };
   /** What a tap does: forgets the last failure, then does the step. */
   function tapped(run: () => unknown): void {
@@ -412,7 +447,10 @@ export function createTheaterDirector(
     open,
     start,
     act: (id) => tapped(does[id]),
-    seek: (s) => player?.seek(s),
+    seek(s) {
+      hand.moved();
+      player?.seek(s);
+    },
     select: (takeId) =>
       tapped(() =>
         step(
@@ -430,11 +468,19 @@ export function createTheaterDirector(
         }),
       ),
     playPause() {
-      if (player?.isPlaying()) player.pause();
-      else player?.play();
+      if (player === null) return;
+      if (player.isPlaying()) {
+        player.pause();
+        hand.paused();
+        return;
+      }
+      hand.cancel();
+      hand.moved();
+      player.play();
     },
     headS,
     isPlaying: () => player?.isPlaying() ?? false,
+    hand,
     take: maker,
     saveZip: () => keeper.saveFile("zip"),
     saveLog: () => keeper.saveFile("log"),
@@ -446,6 +492,7 @@ export function createTheaterDirector(
     left() {
       log.add("visibility", { state: "hidden" });
       maker.interrupt("The page was left.");
+      hand.cancel();
       player?.pause();
       keeper.saveLog();
     },
