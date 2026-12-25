@@ -1,0 +1,50 @@
+/* The open scene is the large card with the accent at its edge; the others
+   are tiles, two side by side. */
+main { max-width: 34rem; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 14px 24px; }
+.first { display: grid; gap: 10px; }
+.card { border: 0; border-radius: var(--radius); background: var(--scenes-card); }
+.card.open {
+  display: grid; gap: 10px; padding: 12px 14px 14px; background: var(--scenes-card-open); box-shadow: inset 0 var(--strip) 0 -1px
+  var(--accent-signature); padding-top: 16px;
+}
+.top { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px; }
+.top:not(:has(.round)) { grid-template-columns: 1fr; }
+.round { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.origin { color: var(--accent-ink); font-size: 14px; }
+.play { display: grid; gap: 8px; }
+.card.open .stage { --stage: 128px; }
+.card.open .strip { --lane-height: 8px; }
+.away { opacity: 0.4; }
+
+.others { margin-top: 22px; }
+.others[inert] { opacity: 0.4; }
+.others h2 { margin-bottom: 10px; font-size: 18px; }
+ul { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+li { display: grid; }
+li .card {
+  display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 8px 8px 12px; color: inherit; font: inherit;
+  text-align: left; cursor: pointer;
+}
+li .card:active { background: var(--scenes-card-open); }
+li .stage { --stage: 92px; width: 100%; }
+li .strip { --lane-height: 4px; width: 100%; padding: 2px 0; gap: 2px; }
+li strong { display: -webkit-box; font-weight: inherit; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ends { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: 100%; font-variant-numeric: tabular-nums; }
+.mark { color: var(--accent-ink); font-size: 14px; line-height: 1.25; }
+
+.welcome { display: grid; align-content: end; gap: 14px; min-height: calc(100dvh - var(--panel) - 40px); }
+.welcome .stage { --stage: 210px; margin-bottom: 8px; }
+.welcome h1 { font-size: 30px; }
+.plain { background: none; box-shadow: none; }
+
+@media (max-height: 480px) and (min-width: 640px) {
+  main { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 18px; max-width: 60rem; }
+  .first { position: sticky; top: 10px; }
+  .app { display: none; }
+  .others { margin: 0; }
+  .card.open .stage { --stage: 76px; }
+  .card.open { gap: 6px; padding-bottom: 10px; }
+  .welcome { grid-column: 1 / -1; grid-template: repeat(5, auto) / 1fr 1fr; column-gap: 24px; align-content: center; min-height: calc(100dvh - var(--panel) - 40px); }
+  .welcome .stage { --stage: 250px; grid-row: 1 / -1; align-self: center; margin: 0; }
+  .welcome > :not(.stage) { grid-column: 2; }
+}

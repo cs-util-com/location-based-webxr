@@ -1,0 +1,120 @@
+/* What both pages look alike in. The look is that of `design.css`; every
+   colour of the pages' own is a variable here, which a host can set. */
+:root {
+  color-scheme: dark;
+  --scenes-lane-1: #8ab7f4;
+  --scenes-lane-2: #e5d49b;
+  --scenes-lane-3: #a57b81;
+  --scenes-card: rgb(255 255 255 / 6%);
+  --scenes-card-open: rgb(255 255 255 / 9%);
+  --scenes-wall: rgb(255 255 255 / 7%);
+  --scenes-floor: rgb(0 0 0 / 18%);
+  --scenes-track: rgb(255 255 255 / 9%);
+  --scenes-sheet: #2c3246;
+  --scenes-dim: #b4b8c6;
+  --scenes-line: rgb(255 255 255 / 22%);
+  /* The switch between states, below the page. */
+  --panel: 45px;
+}
+body {
+  min-height: 100dvh; padding-bottom: var(--panel); background: var(--paper); color: var(--ink);
+  font: var(--weight-body) var(--size-read) / 1.35 var(--font-ui); overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+main { outline: 0; }
+h1, h2 { font-weight: inherit; line-height: 1.2; }
+.app { color: var(--scenes-dim); font-size: 14px; }
+.dim { color: var(--scenes-dim); font-size: 14px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.btn { font-size: var(--size-read); }
+/* A finger leaves its hover behind: the button would stay where it went. */
+.btn:hover, .btn:active { transform: none; }
+.main { display: block; width: 100%; min-height: 56px; font-size: 18px; }
+.danger { background: var(--state-warn); color: var(--ink-on-danger); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pair .btn { padding: 0 8px; }
+.ways .btn { width: 100%; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.icon svg { display: block; width: 20px; height: 20px; }
+.icon path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon.more path { stroke-width: 3.5; }
+
+/* ---- a scene ---- */
+.stage {
+  position: relative; display: flex; justify-content: center; align-items: flex-end; height: var(--stage);
+  padding-bottom: calc(var(--stage) * 0.08); border-radius: var(--radius-small); overflow: hidden;
+  background: linear-gradient(var(--scenes-wall) 72%, var(--scenes-floor) 72%);
+}
+.figure { position: relative; height: calc(var(--stage) * 0.8 * var(--part)); aspect-ratio: 0.42; margin: 0 calc(var(--stage) * 0.05); }
+/* The spot under the feet has the colour of the character's lane. */
+.figure::before {
+  content: ""; position: absolute; inset: auto -12% -5%; height: calc(var(--stage) * 0.1); border-radius: 50%;
+  background: var(--lane); opacity: 0.85;
+}
+.figure img { position: absolute; bottom: 0; left: 50%; height: 100%; translate: -50%; }
+.heads { display: inline-flex; padding-left: 8px; }
+.heads img { width: 34px; height: 34px; margin-left: -8px; }
+
+.strip { display: grid; gap: 3px; }
+.track { position: relative; height: var(--lane-height, 6px); }
+.track i {
+  position: absolute; inset: 0 auto; min-width: 4px; border-radius: 4px; background: var(--lane);
+}
+/* A take nobody has decided about is only an outline yet. */
+.track i.open { border: 2px dashed var(--lane); background: none; }
+
+.heading { min-width: 0; }
+.heading h2 { font-size: 22px; text-wrap: balance; overflow-wrap: anywhere; }
+.rename {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; line-height: inherit; text-align: left; cursor: pointer;
+}
+.rename .icon { flex: none; color: var(--scenes-dim); }
+.rename.small { color: var(--ink); }
+.facts { display: flex; align-items: center; gap: 18px; }
+.naming { display: flex; gap: 8px; }
+.naming input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--scenes-line); border-radius:
+  var(--radius-small); background: var(--scenes-floor); color: inherit; font-size: 18px;
+}
+.naming input::placeholder { color: var(--scenes-dim); }
+.note { font-size: var(--size-read); }
+.hint-line { text-align: center; text-wrap: balance; }
+
+/* ---- what is said once ---- */
+.notice { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: var(--radius); background: var(--scenes-card-open); }
+.notice p { flex: 1; padding: 6px 0; }
+.notice.bad { background: var(--state-warn); color: var(--ink-on-danger); }
+.close { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: inherit; cursor: pointer; }
+.warning { display: grid; gap: 8px; padding: 10px 14px 14px; }
+.warning .pair { grid-template-columns: 1fr auto; }
+.opening { display: grid; gap: 14px; }
+.opening h2 { font-size: 20px; }
+.bar { height: 6px; border-radius: 3px; background: var(--scenes-track); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ink); transform-origin: left; animation: fill linear both; }
+@keyframes fill { from { transform: scaleX(0); } }
+
+/* ---- from the bottom edge ---- */
+.from-below {
+  width: 100%; max-width: 34rem; max-height: calc(88dvh - var(--panel)); margin: auto auto var(--panel); padding: 0; border: 0;
+  border-radius: 20px 20px 0 0; background: var(--scenes-sheet); color: inherit; animation: rise 0.2s ease-out;
+}
+.from-below::backdrop { background: rgb(10 12 18 / 60%); }
+.from-below h2 { font-size: 20px; overflow-wrap: anywhere; }
+.inside { outline: 0; display: grid; gap: 12px; padding: 20px 16px 16px; }
+@keyframes rise { from { transform: translateY(30px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .from-below { animation: none; } }
+
+/* ---- not part of the page ---- */
+.panel {
+  position: fixed; inset: auto 0 0; z-index: 9; display: flex; align-items: center; gap: 8px; height: var(--panel);
+  padding: 0 8px 0 12px; border-top: 1px dashed var(--scenes-line); background: #171a24; color: #a9adbb; font-size: 14px;
+}
+.panel > span { flex: none; }
+.panel select, .panel button { height: 44px; border: 0; background: none; color: inherit; font: inherit; }
+.panel select { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.panel option, .panel optgroup { background: #171a24; }
+.panel p {
+  position: fixed; top: 8px; left: 50%; width: max-content; max-width: 92vw; padding: 8px 14px; pointer-events: none;
+  border: 1px dashed var(--scenes-line); border-radius: 10px; background: #171a24; color: #fff; translate: -50%;
+}

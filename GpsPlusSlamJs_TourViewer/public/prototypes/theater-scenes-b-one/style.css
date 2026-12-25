@@ -1,0 +1,50 @@
+/* One scene fills the page; its stage takes what room there is. */
+main { display: grid; grid-template-rows: 1fr auto; max-width: 34rem; min-height: calc(100dvh - var(--panel)); margin: 0 auto; }
+.content { display: flex; flex-direction: column; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 16px 12px; }
+h1:not(.app) { margin-top: 12px; font-size: 30px; }
+.yours { font-size: 22px; }
+.play { flex: 1; display: grid; align-content: center; gap: 14px; }
+.play .stage { --stage: clamp(120px, 30dvh, 300px); background: none; }
+.away { opacity: 0.4; }
+.strip.named { --lane-height: 24px; gap: 6px; }
+.named .lane { display: grid; grid-template-columns: 28px 62px 1fr; align-items: center; gap: 8px; font-size: 14px; }
+.named img { width: 28px; height: 28px; }
+.named .track { border-radius: 6px; background: var(--scenes-track); }
+.named .track i { border-radius: 6px; }
+.mark { color: var(--accent-ink); font-size: 14px; }
+.files { display: flex; align-items: center; gap: 4px; }
+.files p { order: -1; flex: 1; }
+.plain { background: none; box-shadow: none; }
+
+footer {
+  position: sticky; bottom: var(--panel); display: grid; gap: 10px; padding: 12px 16px 6px; background: var(--paper);
+  box-shadow: 0 -1px 0 var(--scenes-line);
+}
+.line {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.line .icon { grid-column: 3; }
+.line .dim { text-align: right; }
+
+ul { display: grid; margin: 0 -16px; padding: 0; list-style: none; overflow-y: auto; }
+.pick {
+  display: grid; grid-template-columns: 90px 1fr; align-items: center; column-gap: 12px; width: 100%; min-height: 68px; padding: 10px
+  16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.pick:active { background: var(--scenes-card-open); }
+.words { display: grid; min-width: 0; }
+.words strong { font-weight: inherit; line-height: 1.25; overflow-wrap: anywhere; }
+.pick .heads { grid-row: 1 / span 2; }
+.pick .strip { grid-column: 2; margin-top: 6px; --lane-height: 4px; gap: 2px; }
+.inside.others:has(ul) { grid-template-rows: auto minmax(0, 1fr) auto; max-height: calc(88dvh - var(--panel)); }
+
+@media (max-height: 480px) and (min-width: 640px) {
+  main { grid-template: 1fr / 1.15fr 1fr; max-width: 62rem; }
+  .content { padding-bottom: 6px; }
+  .app { display: none; }
+  .play .stage { --stage: 96px; }
+  h1:not(.app) ~ .play .stage { --stage: 190px; }
+  .strip.named { --lane-height: 16px; gap: 2px; }
+  footer { bottom: var(--panel); align-self: end; align-content: end; box-shadow: none; }
+}

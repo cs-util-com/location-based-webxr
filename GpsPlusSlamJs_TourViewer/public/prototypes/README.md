@@ -546,6 +546,11 @@ wired into its logic: every interaction is faked.
   put right afterwards: a pin holds where it belongs at one moment, and its way
   bends in between. One leads with the timeline, one with the way drawn in the
   room.
+- `theater-scenes-a-cards/`, `theater-scenes-b-one/` - the theater's start page
+  with several scenes and one opened from a file: all scenes as cards with the
+  open one on top, and a page about the open scene with one line to the others.
+  They share `theater-scenes-shared/`, whose `README.md` has the parts and the
+  states.
 - `theater-voices/` - a sentence spoken into the phone as a character's voice:
   sliders for pitch, size and roughness, and three methods to compare by ear.
 
