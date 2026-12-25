@@ -109,6 +109,11 @@ interface TheaterTake extends NewTake {
 /** What a scene file holds, as it is. */
 export interface TheaterScene {
   readonly version: 1;
+  /** What a person called it, as `cleanName` gives it. */
+  readonly name?: string;
+  /** It came from a file: the scene that it was made as at first, also when
+   *  it went through several files. */
+  readonly importedFrom?: string;
   readonly actors: readonly TheaterActor[];
   readonly takes: readonly TheaterTake[];
 }
@@ -435,6 +440,39 @@ const hasPinAt = (
   moment: Pick<Pin, "atS">,
 ): boolean => pins.some((pin) => isSameMoment(pin, moment));
 
+/** The most letters a name keeps, and how much of a text is looked at. */
+const LONGEST_NAME = 40;
+const LOOKED_AT = 1000;
+/** Turns the letters after it around, cannot be seen, or is half a letter. */
+const UNSEEN = /[\p{Bidi_Control}\p{Cs}\u200B\u2060]/gu;
+
+/** `text` as a name that can stand in one line; `null` when nothing is left. */
+export function cleanName(text: string): string | null {
+  const line = text
+    .slice(0, LOOKED_AT)
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .replace(UNSEEN, "")
+    .replace(/ +/g, " ")
+    .normalize("NFC")
+    .trim();
+  return [...line].slice(0, LONGEST_NAME).join("").trim() || null;
+}
+
+/** What a scene says of itself; `leftOut` hears of what is not usable. */
+function headIn(
+  { name = null, importedFrom = null }: Readonly<Record<string, unknown>>,
+  leftOut: (where: string) => void,
+): Pick<TheaterScene, "name" | "importedFrom"> {
+  const clean = typeof name === "string" ? cleanName(name) : null;
+  if (name !== null && clean === null) leftOut("name of the scene");
+  const isOrigin = isId(importedFrom);
+  if (importedFrom !== null && !isOrigin) leftOut("importedFrom of the scene");
+  return {
+    ...(clean !== null && { name: clean }),
+    ...(isOrigin && { importedFrom }),
+  };
+}
+
 /** Hears of a value that is left out, and where it was. */
 type LeftOut = (where: string) => void;
 
@@ -460,6 +498,7 @@ export function parseTheaterScene(
   const bases = known.flatMap(({ base }) => (base ? [base] : []));
   const scene: TheaterScene = {
     version,
+    ...headIn(value, leftOut),
     actors: known,
     takes: takes.map((take, i) =>
       besideBases(parseTake(take, i, leftOut), bases, leftOut),
@@ -668,6 +707,16 @@ const theaterDocumentSlice = createSlice({
       s.draft === null ? { ...initialState, scene: payload } : undefined,
     /** The scene is gone from the disk, the take that waits with it. */
     sceneDeleted: () => initialState,
+    /** The scene is closed with all of it on the disk, the take that waits
+     *  too: it is offered again when the scene is opened. */
+    sceneLeft: () => initialState,
+    /** Another name, or none when nothing of it is left. No step: an undo is
+     *  about the takes. */
+    sceneNamed(s, { payload }: PayloadAction<string>) {
+      const name = cleanName(payload);
+      if (name === null) delete s.scene.name;
+      else s.scene.name = name;
+    },
     /** A take ended, or an interrupted one was found. It never takes the
      *  place of another that waits. A take it was made for or goes on from is
      *  forgotten when the scene does not know it. */

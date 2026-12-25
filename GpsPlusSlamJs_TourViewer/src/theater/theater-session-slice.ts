@@ -548,7 +548,8 @@ const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 /** Where nobody acts and nothing waits: a figure can be put elsewhere. */
 const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
-const { sceneOpened, sceneDeleted, takesPurged } = theaterDocumentActions;
+const { sceneOpened, sceneDeleted, sceneLeft, sceneNamed, takesPurged } =
+  theaterDocumentActions;
 const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
   theaterDocumentActions;
 
@@ -561,6 +562,7 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
     return MAY_PIN.includes(state) && !isPurging;
   }
   if (sceneOpened.match(action)) return isStart;
+  if (sceneNamed.match(action)) return state === "not-in-ar";
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
   // What failed is known late: whatever is done by then, it is no use.
   return settingsWithdrawn.match(action) || takesPurged.match(action);
@@ -571,7 +573,7 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
  * scene, before the stage is placed, an interrupted take, there or where
  * nobody is busy with another, pins and settings where nobody is, at any time
  * that a setting could not be carried out or files are gone, and outside of AR
- * that its scene was deleted.
+ * a name, and that its scene was deleted or left.
  */
 export function theaterReducer(
   s: TheaterState = initialState,
@@ -580,7 +582,7 @@ export function theaterReducer(
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
   if (purgeBegun.match(action)) return purging(s, true);
   const { state } = s.session;
-  if (sceneDeleted.match(action))
+  if (sceneDeleted.match(action) || sceneLeft.match(action))
     return state === "not-in-ar" ? initialState : s;
   const document = isTimely(s, action)
     ? theaterDocumentReducer(s.document, action)

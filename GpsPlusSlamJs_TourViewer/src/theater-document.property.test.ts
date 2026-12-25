@@ -43,7 +43,8 @@ type Simple =
   | "undo"
   | "redo"
   | "open"
-  | "delete the scene";
+  | "delete the scene"
+  | "name it";
 type Edit =
   | {
       readonly do: "record";
@@ -142,7 +143,7 @@ const ALL_EDITS = editsOf(
   rest,
   tuning,
   tuning,
-  simple("offer the bin", "open", "open", "delete the scene"),
+  simple("offer the bin", "open", "open", "delete the scene", "name it"),
 );
 
 /** Two takes of the king, and pins, taken away as often as they are set. */
@@ -243,6 +244,8 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.sceneOpened(NEW_SCENE);
     case "delete the scene":
       return act.sceneDeleted();
+    case "name it":
+      return act.sceneNamed(`Scene ${id}`);
   }
 }
 

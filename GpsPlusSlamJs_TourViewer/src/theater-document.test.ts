@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   binToOffer,
+  cleanName,
   cutBy,
   freeFrom,
   keptTakes,
@@ -377,6 +378,57 @@ describe("deleting the scene", () => {
     const after = reduce(state, act.sceneDeleted());
     expect(after).toEqual(reduce(undefined, { type: "" }));
     expect(reduce(after, act.undone())).toBe(after);
+  });
+});
+
+describe("leaving the scene", () => {
+  // Why this test matters: the steps of one scene name its takes. An undo that
+  // still knew them would change another scene, or bring in a take whose files
+  // are in another folder.
+  it("takes the history and the take that waits along", () => {
+    const state = run([...kept(take("a")), act.takeRecorded(take("b"))]);
+    const after = reduce(state, act.sceneLeft());
+    expect(after).toEqual(reduce(undefined, { type: "" }));
+    expect(reduce(after, act.undone())).toBe(after);
+  });
+});
+
+describe("the name of a scene", () => {
+  // Why this test matters: the name comes from a keyboard or from the file of
+  // somebody else, and is shown between other words. A turned direction or a
+  // line break would tear those apart.
+  it.each([
+    ["  The   king\n\tsleeps ", "The king sleeps"],
+    ["Cafe\u0301", "Caf\u00e9"],
+    ["a\u202Eb\u2066c\u200Fd", "abcd"],
+    ["a\u0000b\u0007\u0085c", "a b c"],
+    ["a \u202E b", "a b"],
+    ["\u{1F451}".repeat(50), "\u{1F451}".repeat(40)],
+    [`${"a".repeat(39)} b`, "a".repeat(39)],
+    ["\uD83D", null],
+    ["\u200B\u2060 \n", null],
+    ["", null],
+  ])("%j becomes %j", (text, name) => {
+    expect(cleanName(text)).toBe(name);
+    if (name !== null) expect(cleanName(name)).toBe(name);
+  });
+
+  // Why this test matters: a name out of a file may be of any length.
+  it("is not looked at for longer than a name can be", () => {
+    expect(cleanName("a".repeat(1e8))).toBe("a".repeat(40));
+    expect(cleanName(" ".repeat(1e8) + "a")).toBeNull();
+  });
+
+  // Why this test matters: an undo is about the takes. One that changed the
+  // name instead would look as if nothing had happened.
+  it("is set, changed and taken away without a step", () => {
+    const named = run([...kept(take("a")), act.sceneNamed(" A  play ")]);
+    expect(named.scene.name).toBe("A play");
+    expect(named.past).toHaveLength(1);
+    const undone = run([act.undone()], named);
+    expect(undone.scene.name).toBe("A play");
+    const none = run([act.sceneNamed(" ")], undone);
+    expect("name" in none.scene).toBe(false);
   });
 });
 
@@ -1118,6 +1170,29 @@ describe("a scene file", () => {
       expect(read).toEqual(withTake(others));
       expect(leftOut).toEqual([`${where} of take b`]);
     }
+  });
+
+  // Why this test matters: a name and where the scene came from are nothing
+  // beside the takes. A wrong one must not hide them.
+  it("loses only a name and an origin that are broken", () => {
+    const good = { ...file, name: "A play", importedFrom: "0abc-12_X" };
+    expect(parseTheaterScene(good)).toEqual(good);
+    for (const [wrong, left, where] of [
+      [{ name: 3 }, "importedFrom", ["name of the scene"]],
+      [{ name: " \n" }, "importedFrom", ["name of the scene"]],
+      [{ importedFrom: "../a" }, "name", ["importedFrom of the scene"]],
+      [{ importedFrom: ["a"] }, "name", ["importedFrom of the scene"]],
+      [{ importedFrom: "a".repeat(65) }, "name", ["importedFrom of the scene"]],
+    ] as const) {
+      const leftOut: string[] = [];
+      const read = parseTheaterScene({ ...good, ...wrong }, (what) =>
+        leftOut.push(what),
+      );
+      expect(read).toEqual({ ...file, [left]: good[left] });
+      expect(leftOut).toEqual(where);
+    }
+    const long = { ...file, name: `${"a ".repeat(40)}` };
+    expect(parseTheaterScene(long).name).toBe("a ".repeat(20).trim());
   });
 
   it("may name a figure nobody knows", () => {

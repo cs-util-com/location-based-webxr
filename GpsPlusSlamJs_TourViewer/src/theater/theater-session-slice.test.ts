@@ -987,6 +987,21 @@ describe("theaterReducer", () => {
     expect(theaterReducer(outside, sceneDeleted())).toEqual(START);
   });
 
+  it("leaves a scene, and names one, only outside of AR", () => {
+    // Why this test matters: the next scene begins with nobody chosen and at
+    // its start, and its undo knows none of the steps of the last one.
+    const { sceneLeft, sceneNamed } = theaterDocumentActions;
+    const s = run(START, ...KING, ...record("a"));
+    for (const action of [sceneLeft(), sceneNamed("A play")]) {
+      expect(theaterReducer(s, action)).toBe(s);
+    }
+    const outside = run(s, AR_ENDED);
+    const named = theaterReducer(outside, sceneNamed("A play"));
+    expect(named.document.scene.name).toBe("A play");
+    expect(named.document.draft?.takeId).toBe("a");
+    expect(theaterReducer(named, sceneLeft())).toEqual(START);
+  });
+
   it("offers one take after the other that was cut off, within AR", () => {
     // Why this test matters: a phone that ended the page twice leaves two
     // takes. A person who had to leave AR for the second would not find it.
