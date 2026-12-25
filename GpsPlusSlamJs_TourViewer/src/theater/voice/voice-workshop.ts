@@ -25,7 +25,7 @@ interface Sound {
   readonly rate: number;
 }
 
-interface VoiceWorkshop {
+export interface VoiceWorkshop {
   /** Finds the pitch ahead of the first change. */
   analyse(sound: Sound): Promise<void>;
   /**

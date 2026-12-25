@@ -8,7 +8,7 @@
 /** Every changed voice is brought to this loudness, LUFS. */
 export const LOUDNESS = -18;
 /** The largest sample a changed voice may have. */
-const CEILING = 0.9;
+export const CEILING = 0.9;
 /** More than this is never added, or a silent room would roar, dB. */
 const MOST_GAIN_DB = 30;
 /** The limiter turns down this long before a peak, and up again as slowly. */
