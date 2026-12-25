@@ -12,12 +12,13 @@ import {
   type StripModel,
 } from "./timeline-strip";
 
-const KING = {
+const KING: StripModel["lanes"][number] = {
   actorId: "king",
   name: "King",
   n: 0,
   isUsed: true,
   isNow: true,
+  tap: "play",
 };
 const TAKE = { takeId: "one", actorId: "king", startS: 5, lengthS: 6 };
 const MODEL: StripModel = {
@@ -153,9 +154,13 @@ describe("the strip", () => {
     expect(block().getAttribute("aria-label")).toContain("cannot be played");
   });
 
-  it("offers who can be played, and names who is new", () => {
-    draw({ lanes: [{ ...KING, isUsed: false }] });
-    named("Add the King").click();
+  it.each([
+    ["add", "Add the King"],
+    ["play", "Play the King"],
+    ["select", "Select the King"],
+  ] as const)("says that a tap on a name means: %s", (tap, label) => {
+    draw({ lanes: [{ ...KING, tap }] });
+    named(label).click();
     expect(on.pick).toHaveBeenCalledExactlyOnceWith("king");
   });
 

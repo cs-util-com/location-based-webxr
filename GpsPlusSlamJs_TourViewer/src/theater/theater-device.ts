@@ -14,6 +14,10 @@ import {
   shareOrDownloadBlob,
   type DownloadFileType,
 } from "gps-plus-slam-app-framework/storage";
+import {
+  drawControlPictures,
+  type ControlPictures,
+} from "../ar-edit/ar-controls";
 import { deviceFacts } from "../checks/device-facts";
 import { openArStage, type ArStage, type ArStageHandlers } from "./ar-stage";
 import { characterOf } from "./characters";
@@ -53,6 +57,8 @@ export interface TheaterDevice {
   readonly createFigure: (libraryId: string) => TheaterFigure;
   /** How that character looks, as an address for a picture, 1:2. */
   readonly pictureOf: (libraryId: string) => Promise<string>;
+  /** Paints what is drawn around the figure at hand. */
+  readonly controlPictures: () => ControlPictures;
   /** Where voices are changed. */
   readonly openWorkshop: () => VoiceWorkshop;
   /** Shares or saves a file; `false` when it did not leave the page, which
@@ -137,6 +143,7 @@ const thisDevice = (): TheaterDevice => ({
     return createTheaterFigure(paint(), size);
   },
   pictureOf,
+  controlPictures: drawControlPictures,
   openWorkshop: () => createVoiceWorkshop(),
   handOver: async ({ name, blob }, type) =>
     (await shareOrDownloadBlob(blob, name, type)).delivered,

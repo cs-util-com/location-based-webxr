@@ -5,7 +5,13 @@
  * shut while they speak shows another play than the one they acted.
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { Texture, Vector3, type Mesh, type MeshBasicMaterial } from "three";
+import {
+  AlwaysDepth,
+  Texture,
+  Vector3,
+  type Mesh,
+  type MeshBasicMaterial,
+} from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paintFigure } from "../character-canvas";
 import type { Mouth } from "./voice-loudness";
@@ -184,6 +190,17 @@ describe("the figure of a take", () => {
     figure.jump();
     show(figure, { yaw: 1, dt: 1 / 60 });
     expect(cornersOf(figure)).toEqual(cornersOf(settled));
+  });
+
+  it("is drawn over the others while it is in front", () => {
+    const figure = king();
+    const { material } = pictureOf(figure);
+    const plain = [0, material.depthFunc];
+    figure.takeFront(true);
+    expect(pictureOf(figure).renderOrder).toBeGreaterThan(0);
+    expect(material.depthFunc).toBe(AlwaysDepth);
+    figure.takeFront(false);
+    expect([pictureOf(figure).renderOrder, material.depthFunc]).toEqual(plain);
   });
 
   it("leaves its shadow when its picture is hidden", () => {

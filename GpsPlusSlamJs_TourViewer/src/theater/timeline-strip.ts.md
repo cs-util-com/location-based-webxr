@@ -17,6 +17,7 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
   - `still` - shows, but takes no touch.
   - `line` - while a take is made.
 - `laneColour(place)` - the colour of the lane in that place, 0-based, as a value for CSS.
+- `StripModel.lanes[].tap` - what a tap on the name does (`add`, `play`, `select`): its button is called that.
 - `LANE_COLOURS` - how many colours the style sheet has for lanes.
 - None throws.
 

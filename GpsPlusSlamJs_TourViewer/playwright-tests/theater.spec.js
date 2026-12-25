@@ -121,7 +121,9 @@ test("a second character is recorded while the first one plays, both are kept, a
 
   await tap("Next character", "choosing");
   await tap("Add the Squirrel", "ready");
-  await expect(words).toHaveText("From 0:00, while the King plays.");
+  await expect(words).toHaveText(
+    "From 0:00, while the King plays. Tap a figure to move it.",
+  );
   const before = await voicesPlayed(page);
   await tap("Record the Squirrel", "countdown");
   await expect(page.locator(".count")).toContainText(

@@ -501,7 +501,9 @@ async function main(): Promise<void> {
   // part the first terrain from the first refresh.
   const worldCode =
     worldMode === undefined ? undefined : loadWorldCode(worldMode);
+  const start = parseStartPosition(window.location.search);
   const loaded = await worker.call("init", {
+    startAt: start,
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     ...(ringOn ? { ring: true } : {}),
@@ -521,8 +523,6 @@ async function main(): Promise<void> {
     categorySelect.append(option);
   }
   categorySelect.value = pickDefaultCategory(loaded.categories);
-
-  const start = parseStartPosition(window.location.search);
 
   // THE REAL SUN. The sun is where it really is for the map's place and a
   // date: the viewer's today by default, booting at the afternoon sun at 20°.

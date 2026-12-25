@@ -4,6 +4,7 @@
  * request an app makes, so every bound of the store applies to it too.
  *
  * Usage: node scripts/prefill-cells.mjs [--fill] [--max=100] [--base=<url>]
+ *        node scripts/prefill-cells.mjs --print-cells
  *
  * @see prefill-cells.mjs.md
  */
@@ -141,8 +142,17 @@ if (import.meta.main) {
       fill: { type: "boolean", default: false },
       max: { type: "string", default: "100" },
       base: { type: "string", default: OSM_TILES_BASE_URL },
+      "print-cells": { type: "boolean", default: false },
     },
   });
+  if (values["print-cells"]) {
+    console.log(
+      cellsOf(EXAMPLE_PLACES)
+        .map(({ cell }) => cell)
+        .join(","),
+    );
+    process.exit(0);
+  }
   const max = Number(values.max);
   if (!Number.isInteger(max) || max < 1) {
     throw new RangeError("--max must be a whole number of at least 1");

@@ -4,8 +4,10 @@
  * The movement is made up: the phone slides along a line, a metre a second.
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { Group } from "three";
+import { Group, PerspectiveCamera, Texture } from "three";
+import type { ArView } from "../ar-edit/ar-view";
 import { vi, type Mock } from "vitest";
+import type { ScreenPoint } from "../editor3d/gizmo-maths";
 import type { ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
 import type { TheaterDevice } from "../theater/theater-device";
@@ -17,14 +19,33 @@ import type { TheaterPage } from "./theater-bed";
 import { FakeRecorder, fakeMicStream } from "./theater-recorder";
 
 const FRAME_S = 0.1;
-/** The phone walks on and on: the picture shows all of its way, metres. */
-export const SEEN_M = 500;
+/** The picture is that of a camera high over the way that the phone walks,
+ *  which begins at x 50 and goes on by a metre a second. */
+const EYE = { x: 70, y: 10, z: 5 };
+const PICTURE_PX = 2000;
+
+function viewFromAbove(): ArView {
+  const camera = new PerspectiveCamera(140, 1, 0.1, 1000);
+  camera.position.set(EYE.x, EYE.y, EYE.z);
+  camera.lookAt(EYE.x, 0, 0);
+  camera.updateMatrixWorld();
+  const { projectionMatrix, matrixWorldInverse } = camera;
+  return {
+    viewProjection: projectionMatrix
+      .clone()
+      .multiply(matrixWorldInverse)
+      .toArray(),
+    eye: EYE,
+    ...{ widthPx: PICTURE_PX, heightPx: PICTURE_PX },
+  };
+}
 
 interface PhoneFigure {
   readonly object: Group;
   readonly update: Mock<TheaterFigure["update"]>;
   readonly jump: Mock<TheaterFigure["jump"]>;
   readonly showPicture: Mock<TheaterFigure["showPicture"]>;
+  readonly takeFront: Mock<TheaterFigure["takeFront"]>;
   readonly ghost: Mock<TheaterFigure["ghost"]>;
 }
 
@@ -53,6 +74,7 @@ export function theaterPhone(page: TheaterPage) {
       update: vi.fn(),
       jump: vi.fn(),
       showPicture: vi.fn(),
+      takeFront: vi.fn(),
       ghost: vi.fn(() => ({ object: new Group(), stand: vi.fn() })),
     };
     figures.set(libraryId, figure);
@@ -65,16 +87,8 @@ export function theaterPhone(page: TheaterPage) {
     surfaceBelow: vi.fn(
       (point: Pose["position"] | null): number | null => point && 0,
     ),
-    /** The room is seen from the front and drawn flat, `SEEN_M` from the
-     *  middle to each edge. */
-    toScreen: vi.fn(([x, y]: Pose["position"]) => ({
-      x: x / SEEN_M,
-      y: y / SEEN_M,
-    })),
-    surfaceAt: vi.fn(
-      (at: { x: number; y: number } | null): Pose["position"] | null =>
-        at && [at.x * SEEN_M, 0, 0],
-    ),
+    view: vi.fn((): ArView | null => viewFromAbove()),
+    heightAt: vi.fn((at: ScreenPoint | null): number | null => at && 0),
     isSurfaceSeen: vi.fn(() => true),
     place: vi.fn(() => true),
     unplace: vi.fn<() => void>(),
@@ -160,6 +174,13 @@ export function theaterPhone(page: TheaterPage) {
       pictureOf: vi.fn((libraryId: string) =>
         Promise.resolve(`picture:${libraryId}`),
       ),
+      controlPictures: vi.fn(() => {
+        const [dot, knob, move, bend, point, handle] = Array.from(
+          { length: 6 },
+          () => new Texture(),
+        ) as [Texture, Texture, Texture, Texture, Texture, Texture];
+        return { gizmo: { dot, knob, move, bend, point }, handle };
+      }),
       openWorkshop: vi.fn(() => createVoiceWorkshop(() => voices)),
       handOver: vi.fn((file: { name: string; blob: Blob }) => {
         files.push(file);

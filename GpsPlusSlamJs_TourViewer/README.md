@@ -356,7 +356,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   (`theater/scene-cards.ts`). A figure stays on the stage from its first take to the
   end of the scene (`theater/actor-path.ts`). A person can put it elsewhere
   by hand at any moment of the scene (`theater/pins.ts` plays that,
-  `theater/pin-editor.ts` sets it). A picked take can be gone on from at the play head: what came
+  `theater/pin-editor.ts` sets it), with the gestures of `ar-edit/`
+  (`theater/figure-hand.ts`). A picked take can be gone on from at the play head: what came
   after is acted anew, and the old take is only shortened, never written over
   (`theater/joint.ts`). `theater/voice/` makes a character's voice from a
   recorded one, in a worker (`voice-workshop.ts` is its entry), as it is

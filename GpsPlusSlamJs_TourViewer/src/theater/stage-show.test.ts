@@ -20,6 +20,7 @@ function fakeFigure() {
     update: vi.fn<TheaterFigure["update"]>(),
     jump: vi.fn<TheaterFigure["jump"]>(),
     showPicture: vi.fn<TheaterFigure["showPicture"]>(),
+    takeFront: vi.fn<TheaterFigure["takeFront"]>(),
     ghost: vi.fn(() => ({
       object: new Group(),
       stand: vi.fn<FigureGhost["stand"]>(),
@@ -81,6 +82,22 @@ describe("the figures on the stage", () => {
     expect(king().object.visible).toBe(false);
     show.frame([shown()], 0.02, VIEWER);
     expect(king().jump).toHaveBeenCalledTimes(2);
+  });
+
+  // Why this test matters: who stands in another one is hidden, and the
+  // person could not see whom their finger took.
+  it("let the one at hand be seen over the others", () => {
+    const show = createStageShow(make, COLOURS);
+    const both = [
+      shown(),
+      shown({ actorId: "jester", libraryId: "builtin:jester" }),
+    ];
+    const jester = () => made.get("builtin:jester")!;
+    show.frame(both, 0.02, VIEWER, "jester");
+    expect(king().takeFront).toHaveBeenLastCalledWith(false);
+    expect(jester().takeFront).toHaveBeenLastCalledWith(true);
+    show.frame(both, 0.02, VIEWER, null);
+    expect(jester().takeFront).toHaveBeenLastCalledWith(false);
   });
 
   it("jump when the play head did", () => {

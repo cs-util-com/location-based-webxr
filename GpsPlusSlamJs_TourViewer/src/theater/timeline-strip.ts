@@ -27,6 +27,8 @@ interface StripLane {
   readonly n: number;
   /** It has a take. */
   readonly isUsed: boolean;
+  /** What a tap on its name does. */
+  readonly tap: "add" | "play" | "select";
   /** It is the one who is played, or whose figure is at hand. */
   readonly isNow: boolean;
 }
@@ -246,7 +248,7 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
         dots.push({ dot, shown });
         track.append(shown);
       }
-      const verb = lane.isUsed ? "Play" : "Add";
+      const verb = { add: "Add", play: "Play", select: "Select" }[lane.tap];
       const label = button(name, `${verb} the ${name}`, () => on.pick(actorId));
       if (!isOpen) label.tabIndex = -1;
       const classes = [

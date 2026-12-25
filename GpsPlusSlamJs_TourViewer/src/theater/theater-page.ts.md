@@ -10,7 +10,9 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 
 ## Invariants & assumptions
 
-- **The picture of the camera takes fingers only where nothing else lies.** `.room` is the lowest layer of the overlay; what a finger there means says `room-touch.ts`, what comes of it `pin-editor.ts`.
+- **The picture of the camera takes fingers only where nothing else lies.** `.room` is the lowest layer of the overlay; what a finger there means says `figure-hand.ts`, what comes of it `pin-editor.ts`.
+- A finger on the overlay is no `select` of the AR session, and one that rests opens no menu.
+- The figure at hand has its name beside it, and the value while that changes (`director.room.tag()`).
 - While fingers move or size a figure only the room and the strip are seen. The dock and the bubble keep their places, so that nothing has moved when the hand lets go.
 - The sheet of a character takes the place of the dock, the bubble and the pins (`data-sheet` on the overlay); sideways it is a column on the right.
 - The colours of the marks on the stage are variables of the page, read once at the start (`stage-colours.ts.md`).
@@ -36,4 +38,5 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 - `theater-page.test.ts` - the real `theater.html` in jsdom with a fake phone: a take from start to kept with one hand, the count, the hold, interrupts, the strip, a figure that is dragged and sized in the room and its pin, trouble with the disk; and of the start page the scenes and their tiles, names, files, saving, and deleting only by an answer.
 - `playwright-tests/theater.spec.js` - in Chromium with real files and a real recorder: a reload in the middle of a take, the take that is there afterwards, a second take while the first plays, a disk without them after the scene is deleted, a scene that is saved, opened again and played, and fifteen scenes on a phone held either way. A reload tells the page that it goes, a crash does not; that one is tested in `theater-director.test.ts`.
 - `playwright-tests/theater-pins.spec.js`, `playwright-tests/theater-voice.spec.js` - a finger on a figure, and its sheet.
+- `playwright-tests/theater-room.spec.js` - in a made up room, through the real camera: whoever is seen is found by a finger, on every screen; three who stand in one another are taken one after the other, and moved, turned, sized and lifted by real touches.
 - `playwright-tests/theater-layout.spec.js` - where everything is, in ten states at three sizes, compared with the prototype, and with the word that the browser may clear the recordings, which the prototype does not have.

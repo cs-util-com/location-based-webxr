@@ -42,6 +42,9 @@ export interface TheaterFigure {
   /** The next `update` is another moment: it stands there at once instead of
    *  turning there. */
   jump(): void;
+  /** Seen over everything that stands on the stage, also over who stands in
+   *  it or before it. */
+  takeFront(isInFront: boolean): void;
   /** Without its picture only the shadow is seen. */
   showPicture(isShown: boolean): void;
   /** The same figure, pale and without a shadow, to stand at another moment.
@@ -184,6 +187,14 @@ export function createTheaterFigure(
       own.bend(placed, dt, mouth, viewer);
     },
     jump: own.jump,
+    takeFront(isInFront) {
+      const { picture } = own;
+      // Drawn last, wherever the others are.
+      picture.renderOrder = isInFront ? 1 : 0;
+      picture.material.depthFunc = isInFront
+        ? THREE.AlwaysDepth
+        : THREE.LessEqualDepth;
+    },
     showPicture(isShown) {
       own.picture.visible = isShown;
     },

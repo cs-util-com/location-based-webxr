@@ -10,6 +10,7 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { keptTakes } from "../theater-document";
 import type { ArStage, StageFrame } from "./ar-stage";
 import { characterOf } from "./characters";
+import { createFigureHand, type FigureHand } from "./figure-hand";
 import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { soundSettingOf } from "./hearing";
@@ -23,7 +24,7 @@ import {
 import type { ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";
-import { OPEN } from "./pin-view";
+import { nameTapOf, OPEN } from "./pin-view";
 import { createSheetEditor, type SheetEditor } from "./sheet-editor";
 import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
@@ -67,7 +68,12 @@ export interface TheaterDirector {
   headS(): number;
   isPlaying(): boolean;
   /** Figures that are put elsewhere by hand. */
-  readonly hand: Omit<PinEditor, "frame" | "moved" | "paused" | "went">;
+  readonly hand: Omit<
+    PinEditor,
+    "tap" | "show" | "drop" | "stop" | "moved" | "paused" | "went"
+  >;
+  /** The fingers that do that in the room. */
+  readonly room: Pick<FigureHand, "listen" | "tag">;
   /** How the character sounds and moves whose sheet is open. */
   readonly sheet: Pick<SheetEditor, "close" | "sound" | "move" | "own">;
   /** The count and the thumb. */
@@ -193,7 +199,7 @@ export function createTheaterDirector(
     const { scene } = theater().document;
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
-    hand.cancel();
+    room.cancel();
     // An undo may give the character another voice.
     sheet.own(false);
     if (!KEEPS_HAND.includes(event.type)) hand.letGo();
@@ -279,8 +285,16 @@ export function createTheaterDirector(
     dispatch,
     step,
     player: () => player,
-    stage: () => stage,
     changed: written,
+    log,
+  });
+  const room = createFigureHand({
+    state: getState,
+    dispatch,
+    player: () => player,
+    stage: () => stage,
+    pins: hand,
+    pictures: device.controlPictures,
     log,
   });
   const sheet = createSheetEditor({
@@ -291,13 +305,14 @@ export function createTheaterDirector(
     log,
   });
 
-  /** Looks below a small figure while its take is counted down. */
+  /** Looks below a small figure while its take is counted down, else below the
+   *  one at hand. */
   function lookBelow({ pose }: StageFrame): void {
     const { state, actorId } = theater().session;
     const { sizeM } = sizeOf(actorId ?? "");
     if (state !== "countdown" || !isCarried(sizeM)) {
       surfaceY = null;
-      stage?.surfaceBelow(null);
+      room.lookBelow();
     } else if (pose !== null) {
       const [x, z] = startPoint(pose, sizeM);
       const point: Pose["position"] = [x, pose.position[1], z];
@@ -312,8 +327,9 @@ export function createTheaterDirector(
     }
     lookBelow(frame);
     maker.frame(frame);
-    hand.frame();
+    room.frame();
     player?.frame(frame, surfaceY ?? 0);
+    room.draw();
     for (const heard of frames) heard();
   }
 
@@ -326,7 +342,7 @@ export function createTheaterDirector(
 
   function onEnded(by: "left" | "page"): void {
     log.add("ar ended", { reason: by });
-    hand.cancel();
+    room.cancel();
     stage = null;
     maker.arEnded();
     player?.leave();
@@ -414,6 +430,7 @@ export function createTheaterDirector(
       stage = await device.openAr(overlay, { onFrame, onEnded, onReset });
       log.add("ar started", { features: stage.features });
       stage.content.add(player.object);
+      stage.content.add(room.object);
       dispatch(ended({}));
       step({ type: "enter ar" });
     } catch (e) {
@@ -494,8 +511,8 @@ export function createTheaterDirector(
     await cards.refresh();
     const facts = await device.facts().catch(() => null);
     if (facts !== null) log.add("page", facts);
-    const room = await device.storageFacts().catch(() => null);
-    if (room !== null) log.add("storage", room);
+    const space = await device.storageFacts().catch(() => null);
+    if (space !== null) log.add("storage", space);
     keeper.saveLog();
   }
 
@@ -521,7 +538,11 @@ export function createTheaterDirector(
         ),
       ),
     pick: (actorId) =>
-      tapped(() => step({ type: "choose", actorId, headS: headS() })),
+      tapped(() =>
+        nameTapOf(getState(), actorId) === "select"
+          ? hand.callUp(actorId)
+          : step({ type: "choose", actorId, headS: headS() }),
+      ),
     toggle: () =>
       tapped(() =>
         step({
@@ -535,13 +556,14 @@ export function createTheaterDirector(
         hand.paused();
         return;
       }
-      hand.cancel();
+      room.cancel();
       hand.moved();
       player.play();
     },
     headS,
     isPlaying: () => player?.isPlaying() ?? false,
     hand,
+    room,
     sheet,
     take: maker,
     saveZip() {
@@ -568,7 +590,7 @@ export function createTheaterDirector(
     left() {
       log.add("visibility", { state: "hidden" });
       maker.interrupt("The page was left.");
-      hand.cancel();
+      room.cancel();
       sheet.own(false);
       player?.pause();
       cards.storeName();

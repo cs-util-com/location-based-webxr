@@ -58,11 +58,26 @@ export async function replaceTheDevice(page) {
       return { x: (x - EYE[0]) / farM / wide(), y: (y - EYE[1]) / farM + UP };
     };
     window["__toScreen"] = toScreen;
-    const surfaceAt = (at) => {
-      if (at === null || !window["__watches"] || at.y > UP - 0.1) return null;
-      const farM = (BENCH_M - EYE[1]) / (at.y - UP);
-      return [EYE[0] + at.x * wide() * farM, BENCH_M, EYE[2] - farM];
+    /** The same camera, as numbers: what each row makes of x, y, z and 1. */
+    const view = () => {
+      if (!window["__watches"]) return null;
+      const [x, y, z] = EYE;
+      const rows = [
+        [1 / wide(), 0, 0, -x / wide()],
+        [0, 1, -UP, UP * z - y],
+        [0, 0, -1, z - 0.2],
+        [0, 0, -1, z],
+      ];
+      return {
+        viewProjection: [0, 1, 2, 3].flatMap((i) => rows.map((row) => row[i])),
+        eye: { x, y, z },
+        widthPx: innerWidth,
+        heightPx: innerHeight,
+      };
     };
+    /** The bench is everywhere. */
+    const heightAt = (at) =>
+      at === null || !window["__watches"] ? null : BENCH_M;
     const openAr = (_overlay, handlers) => {
       let isPlaced = false;
       let last = performance.now();
@@ -89,8 +104,8 @@ export async function replaceTheDevice(page) {
         content: { add: (object) => window["__onStage"].push(object) },
         hasSurface: () => true,
         surfaceBelow: (point) => (point === null ? null : BENCH_M),
-        toScreen,
-        surfaceAt,
+        view,
+        heightAt,
         isSurfaceSeen: () => true,
         place: () => (isPlaced = true),
         unplace: () => (isPlaced = false),

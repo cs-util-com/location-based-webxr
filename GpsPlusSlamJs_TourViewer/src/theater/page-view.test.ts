@@ -19,7 +19,7 @@ import {
   type PageRootState,
 } from "./page-slice";
 import { dockView, playedTakes, stripModel, takingView } from "./page-view";
-import { bubbleView, selectedOf } from "./pin-view";
+import { bubbleView, refusalOf, selectedOf, waitWords } from "./pin-view";
 import {
   purgeBegun,
   theaterStepped,
@@ -97,10 +97,10 @@ describe("a take that goes on from another", () => {
   it("says that nothing is cut yet, and is an ordinary take elsewhere", () => {
     const s = pageOf(FROM_4, old);
     expect(dockView(s, 4)).toMatchObject({
-      text: "The King goes on from 0:04, while the Jester plays. The old take stays as it is until you keep the new one.",
+      text: "The King goes on from 0:04, while the Jester plays. The old take stays as it is until you keep the new one. Tap a figure to move it.",
       acts: [{ label: "Record the King", look: "main record" }],
     });
-    expect(dockView(s, 15).text).toBe("From 0:15.");
+    expect(dockView(s, 15).text).toBe("From 0:15. Tap a figure to move it.");
     const again: FlowEvent[] = [...WAITS, { type: "retake" }];
     expect(dockView(pageOf(again, old), 4).text).toContain("goes on from 0:04");
   });
@@ -367,12 +367,14 @@ describe("the dock", () => {
     const s = pageOf(CHOSEN, others);
     const textAt = (headS: number) => dockView(s, headS).text;
     expect(textAt(0)).toBe(
-      "From 0:00, while the Jester and the Squirrel play.",
+      "From 0:00, while the Jester and the Squirrel play. Tap a figure to move it.",
     );
-    expect(textAt(5)).toBe("From 0:05, while the Squirrel plays.");
+    expect(textAt(5)).toBe(
+      "From 0:05, while the Squirrel plays. Tap a figure to move it.",
+    );
     // His own take is replaced, not heard.
     expect(textAt(31)).toBe(
-      "From 0:31. The old take stays until you keep the new one.",
+      "From 0:31. The old take stays until you keep the new one. Tap a figure to move it.",
     );
   });
 
@@ -391,7 +393,7 @@ describe("the dock", () => {
         takeOf("q", { actorId: "squirrel" }),
       ],
     );
-    expect(dockView(s, 0).text).toBe(words);
+    expect(dockView(s, 0).text).toBe(`${words} Tap a figure to move it.`);
   });
 
   it("warns of what a take replaces before it is kept", () => {
@@ -579,13 +581,13 @@ describe("a figure at hand", () => {
     expect(labels(handled(pinAsked("tilt")))).toEqual([]);
     expect(words(handled(), 1)).toBe("The King is not on yet at 0:01.");
     expect(words(handled(), 5)).toBe(
-      "Drag the King to where it belongs at 0:05.",
+      "Drag anywhere to put the King where it belongs at 0:05.",
     );
-    expect(words(handled(), 3)).toMatch(/^Drag the King to move this pin\./);
+    expect(words(handled(), 3)).toMatch(/^Drag anywhere to move this pin\./);
     expect(words(handled(), 3, true)).toBe("");
     expect(words(handled(noted("Moved it.")), 3)).toBe("Moved it.");
     const fresh = pageOf([...IN_AR, pick], [takeOf("old")]);
-    expect(words(fresh, 0)).toMatch(/^Play, and stop where the King/);
+    expect(words(fresh, 0)).toMatch(/^Drag anywhere to move the King\./);
   });
 
   it("is offered what is possible there, and nothing while it plays", () => {
@@ -616,6 +618,46 @@ describe("a figure at hand", () => {
     expect(selectedOf(handled(purgeBegun()))).toBe(null);
     // Whoever has no take has no figure either.
     expect(selectedOf(handled(figureSelected("squirrel")))).toBe(null);
+  });
+
+  // Why this test matters: a touch that does nothing, and a page that does not
+  // say why, look like a page that is broken.
+  it.each<[string, (FlowEvent | PageAction)[], string | null, string | null]>([
+    [
+      "a take waits",
+      RECORDED,
+      "reviewing",
+      "Keep the take first, then you can move the King.",
+    ],
+    [
+      "that take cannot be kept",
+      [
+        ...RECORDED,
+        pageActions.takeRead({ takeId: "new", status: "voiceless" }),
+      ],
+      "reviewing",
+      "Tap Retake first, then you can move the King.",
+    ],
+    ["one is counted down", RECORDED.slice(0, -2), "countdown", null],
+    ["one is made", RECORDED.slice(0, -1), "recording", null],
+    ["a file is made", [...IN_AR, pageActions.begun("zip")], "zip", null],
+    ["nothing is in the way", IN_AR, null, null],
+  ])("is refused with a reason while %s", (_, steps, reason, said) => {
+    const s = pageOf(steps, [KING]);
+    expect(refusalOf(s)).toBe(reason);
+    expect(waitWords(s, "king")).toBe(said);
+  });
+
+  it("can be moved, and the words say so before anybody is at hand", () => {
+    const says = (...more: FlowEvent[]) =>
+      words(pageOf([...IN_AR, ...more], [KING]), 3);
+    expect(says({ type: "open" })).toMatch(/^Tap a figure or its name to move/);
+    expect(says({ type: "open" }, { type: "select", takeId: "old" })).toContain(
+      "Tap the King to move it.",
+    );
+    expect(says(...CHOSEN.slice(2))).toContain("Tap a figure to move it.");
+    // Nobody is there yet.
+    expect(words(pageOf(CHOSEN), 0)).not.toContain("move");
   });
 
   it("has its pins on the strip, numbered as the scene plays them", () => {

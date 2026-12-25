@@ -32,6 +32,36 @@ export function canTouch({ theater, page }: PageRootState): boolean {
   return isFree && !isPurging && page.busy === null;
 }
 
+/** Why no figure may be touched, for the log; `null` where one may. */
+export function refusalOf(s: PageRootState): string | null {
+  if (canTouch(s)) return null;
+  const { state, isPurging } = s.theater.session;
+  return s.page.busy ?? (isPurging ? "deleting" : state);
+}
+
+/** What comes first where a figure waits for it. */
+const FIRST: Partial<Record<FlowState, string>> = {
+  recovering: "Decide about the take first",
+  reviewing: "Keep the take first",
+  exported: "Tap Done first",
+};
+
+/** What is said to a finger that met the figure of `actorId` where it may not
+ *  be touched; `null` where there is nothing to do about it. */
+export function waitWords(
+  { theater: { document, session }, page }: PageRootState,
+  actorId: string,
+): string | null {
+  const status = page.takes[document.draft?.takeId ?? ""];
+  const isLost = status === "missing" || status === "voiceless";
+  const first =
+    session.state === "reviewing" && isLost
+      ? "Tap Retake first"
+      : FIRST[session.state];
+  if (first === undefined) return null;
+  return `${first}, then you can move the ${nameOf(document.scene, actorId)}.`;
+}
+
 /** The actor whose figure is changed by hand now; `null` for nobody. */
 export function selectedOf(s: PageRootState): string | null {
   const { document, session } = s.theater;
@@ -45,11 +75,32 @@ export function selectedOf(s: PageRootState): string | null {
 export const sheetOf = (s: PageRootState): string | null =>
   s.page.hasSheet ? selectedOf(s) : null;
 
-/** Whether the figure of `actorId` has come on by `headS`. */
-const isOn = (scene: TheaterScene, actorId: string, headS: number): boolean =>
-  keptTakes(scene).some(
-    (take) => take.actorId === actorId && take.startS <= headS,
+/** The second of the scene from which on the figure of `actorId` is on;
+ *  infinite when it has no take. */
+export const firstOnS = (scene: TheaterScene, actorId: string): number =>
+  Math.min(
+    ...keptTakes(scene)
+      .filter((take) => take.actorId === actorId)
+      .map((take) => take.startS),
   );
+
+const isOn = (scene: TheaterScene, actorId: string, headS: number): boolean =>
+  firstOnS(scene, actorId) <= headS;
+
+/** What a tap on the name of `actorId` does: a new one is played, and one who
+ *  has a take is taken at hand first, where the takes are changed. Whoever is
+ *  at hand is played by the next tap. */
+export function nameTapOf(
+  s: PageRootState,
+  actorId: string,
+): "add" | "play" | "select" {
+  const { document, session } = s.theater;
+  if (!isActing(document.scene, actorId)) return "add";
+  const heldId = selectedOf(s);
+  const isAsked = session.state === "choosing" && heldId === null;
+  const isOpen = OPEN.includes(session.state) && canTouch(s);
+  return isOpen && !isAsked && heldId !== actorId ? "select" : "play";
+}
 
 /** What the dock says while the figure of `actorId` is selected. */
 export function hintOf(
@@ -59,23 +110,22 @@ export function hintOf(
   isPlaying: boolean,
 ): string {
   const { scene } = theater.document;
-  const the = `the ${nameOf(scene, actorId)}`;
+  const name = nameOf(scene, actorId);
   // The bubble says it.
   if (isPlaying || page.pinAsk !== null) return "";
   if (page.note !== null) return page.note;
   if (!isOn(scene, actorId, headS)) {
-    return `The ${nameOf(scene, actorId)} is not on yet at ${clock(headS)}.`;
+    return `The ${name} is not on yet at ${clock(headS)}.`;
   }
   const spot = pinAt(scene, actorId, headS);
   if (spot !== null) {
-    if (isStray(spot)) {
-      return `This pin is from a take that is gone. Drag ${the} to set a new one here.`;
-    }
-    return `Drag ${the} to move this pin. Two fingers turn and size it.`;
+    return isStray(spot)
+      ? "This pin is from a take that is gone. Drag anywhere to set a new one here."
+      : `Drag anywhere to move this pin. Two fingers turn and size the ${name}.`;
   }
   return headS === 0 && pinsOf(scene, actorId).length === 0
-    ? `Play, and stop where ${the} is in the wrong place. Or drag it now.`
-    : `Drag ${the} to where it belongs at ${clock(headS)}.`;
+    ? `Drag anywhere to move the ${name}. Two fingers turn and size it. Or play, and stop where it is in the wrong place.`
+    : `Drag anywhere to put the ${name} where it belongs at ${clock(headS)}.`;
 }
 
 /** Another actor, to be looked at. */

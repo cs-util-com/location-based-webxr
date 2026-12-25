@@ -10,8 +10,8 @@ production code here has exactly one runtime dependency (`h3-js`) — but explic
 
 - `parseCsv(text): string[][]` — rows of raw fields. **Throws** `CsvParseError`
   on input ending inside an unterminated quote.
-- `parseCsvObjects(text)` → `{ header, rows, malformed }` — header-keyed records
-  plus a list of rows whose field count disagreed with the header.
+- `parseCsvObjects(text)` → `{ header, rows, lines, malformed }`: header-keyed records,
+  the place of each in the CSV (a row number of the sheet), and a list of rows whose field count disagreed with the header.
 - `CsvParseError`
 
 ## Invariants & assumptions

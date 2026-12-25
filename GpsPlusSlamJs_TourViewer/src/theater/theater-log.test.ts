@@ -63,6 +63,8 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "take unusable": ["takeId", "reason", "detail"],
   "takes purged": ["asked", "gone", "failed"],
   "scene deleted": ["isAllGone"],
+  "room touch": ["state", "is", "met", "others", "part", "refused"],
+  "room gesture": ["actorId", "changes", "isMade"],
   "pin changed": ["words", "sceneS"],
   "voice changed": ["actorId", "pitch", "size", "rough", "tremble"],
   "voice failed": ["actorId", "name", "message"],

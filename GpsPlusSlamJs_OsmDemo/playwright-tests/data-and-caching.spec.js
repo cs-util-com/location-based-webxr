@@ -269,7 +269,34 @@ test.describe("the background ring prefetch and the rule table cache", () => {
     "\n",
   );
 
-  test("asks the static tile host first, warms the neighbours, serves the rule table and every tile from OPFS on a reload, and reuses the neighbours instead of refetching @pr", async ({
+  /** The same table after an edit in the sheet: one more category. */
+  const EDITED_CSV = [
+    "id,Key,Value,walkable,battleArea",
+    "leisure_park,leisure,park,3,5",
+  ].join("\n");
+
+  // Why this test matters: every start waits for the sheet. The map cell the
+  // user stands in is fetched meanwhile; asked for only afterwards, that wait
+  // would come on top of the download.
+  test("fetches the user's map cell while the rule sheet is still on its way", async ({
+    page,
+  }) => {
+    let answer = () => {};
+    const held = new Promise((resolve) => {
+      answer = () => resolve(CSV);
+    });
+    const counts = await stubNetwork(page, { ruleSheetCsv: () => held });
+    await page.goto(`${AT_FIXTURE}&ring=off`);
+    await expect
+      .poll(() => counts.overpassQuery, { timeout: 7000 })
+      .toBeGreaterThan(0);
+    await expect(page.locator("#status")).toContainText("rule table");
+    answer();
+    await waitForRefresh(page);
+    await expect(page.locator("#status")).toContainText(/rules: live/);
+  });
+
+  test("asks the static tile host first, warms the neighbours, asks the sheet again and serves every tile from OPFS on a reload, and reuses the neighbours instead of refetching @pr", async ({
     page,
   }) => {
     // ONE BOOT, and here the sharing is more than a saving: the prefetch steps
@@ -282,7 +309,10 @@ test.describe("the background ring prefetch and the rule table cache", () => {
     // is stored and not drawn. With the ring each warmed tile also refreshes
     // the page; that the ring adds no request is the neighbour ring's own
     // test below.
-    const counts = await stubNetwork(page, { ruleSheetCsv: CSV });
+    let ruleSheetCsv = CSV;
+    const counts = await stubNetwork(page, {
+      ruleSheetCsv: () => ruleSheetCsv,
+    });
     await page.goto(`${AT_FIXTURE}&ring=off`);
     await waitForRefresh(page);
 
@@ -352,17 +382,20 @@ test.describe("the background ring prefetch and the rule table cache", () => {
     const queriesAfterFirst = counts.overpassQuery;
     expect(queriesAfterFirst).toBeGreaterThan(0);
 
-    await test.step("the rule table is written on the first load and served on the next, and the reload refetches no tile", async () => {
-      // `loadRuleTable({})` was once called with no store, so `readCache`
-      // returned `undefined` before doing anything: the TTL short-circuit never
-      // fired, every boot went to the network, and `checkDrift` had no baseline
-      // to compare against. The guard existed and was inert in its only consumer.
+    await test.step("a reload shows an edit of the sheet, and refetches no tile", async () => {
+      // Why this step matters: whoever edits a cell and reloads must see the
+      // effect. A stored table used to be served for 100 minutes without
+      // asking, so this step once pinned that no request went out. The edit
+      // adds a category, which the picker shows.
+      ruleSheetCsv = EDITED_CSV;
       await page.reload();
       await waitForRefresh(page);
 
-      // Second load: served from OPFS inside the TTL, with NO new request.
-      await expect(page.locator("#status")).toContainText(/rules: cache/);
-      expect(counts.ruleSheet).toBe(fetchedOnce);
+      await expect(page.locator("#status")).toContainText(/rules: live/);
+      expect(counts.ruleSheet).toBeGreaterThan(fetchedOnce);
+      await expect(
+        page.locator('#category option[value="battleArea"]'),
+      ).toHaveCount(1);
 
       // A res-7 tile is tens of megabytes; refetching it on every reload would
       // abuse donated infrastructure. The OPFS store is what stops that, and a

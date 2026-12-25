@@ -29,7 +29,7 @@ async function fingerOn(page) {
     /** @type {"touchStart" | "touchMove" | "touchEnd"} */ type,
     /** @type {{ x: number, y: number }[]} */ touchPoints,
   ) => glass.send("Input.dispatchTouchEvent", { type, touchPoints });
-  return {
+  const self = {
     async tap(/** @type {{ x: number, y: number }} */ at) {
       await send("touchStart", [at]);
       await send("touchEnd", []);
@@ -38,19 +38,28 @@ async function fingerOn(page) {
     async drag(
       /** @type {{ x: number, y: number }} */ from,
       /** @type {{ x: number, y: number }} */ to,
+      steps = 10,
     ) {
       await send("touchStart", [from]);
-      for (let i = 1; i <= 10; i++) {
-        await send("touchMove", [
-          {
-            x: from.x + ((to.x - from.x) * i) / 10,
-            y: from.y + ((to.y - from.y) * i) / 10,
-          },
-        ]);
+      await self.go(from, to, steps);
+    },
+    /** Goes on, from where it is. */
+    async go(
+      /** @type {{ x: number, y: number }} */ from,
+      /** @type {{ x: number, y: number }} */ to,
+      steps = 10,
+    ) {
+      for (let i = 1; i <= steps; i++) {
+        const x = from.x + ((to.x - from.x) * i) / steps;
+        const y = from.y + ((to.y - from.y) * i) / steps;
+        await send("touchMove", [{ x, y }]);
+        // The page hears of the fingers once in a frame.
+        await page.evaluate(() => new Promise(requestAnimationFrame));
       }
     },
     lift: () => send("touchEnd", []),
   };
+  return self;
 }
 
 /** Everything that is seen above the room, none of it on another or beyond
@@ -133,8 +142,11 @@ for (const size of [
     const from = await figureOn(page);
     const feet = await figureOn(page, 0);
     // Downwards too: that is where a page would scroll.
-    const to = { x: from.x + 50, y: from.y + 30 };
-    await finger.drag(from, to);
+    const start = { x: from.x + 10, y: from.y + 8 };
+    const to = { x: start.x + 50, y: start.y + 30 };
+    // The first bit only tells a drag from a tap, and moves nothing.
+    await finger.drag(from, start, 1);
+    await finger.go(start, to);
     await expect(async () => {
       const now = await figureOn(page, 0);
       expect(now.x - feet.x).toBeCloseTo(50, 0);
@@ -145,6 +157,22 @@ for (const size of [
     await expect(dots).toHaveCount(1);
     await expect(words).toContainText("Pinned.");
     await see("pinned");
+
+    // With both ways through the changes there are more buttons than in any
+    // other state. A tap that comes at once after a change is left out.
+    for (const [name, count] of /** @type {const} */ ([
+      ["Undo pin King", 0],
+      ["Redo pin King", 1],
+    ])) {
+      await expect(async () => {
+        if ((await dots.count()) !== count) await button(name).click();
+        await expect(dots).toHaveCount(count, { timeout: 500 });
+      }).toPass({ timeout: 10_000 });
+      if (count === 0) {
+        await expect(page.locator(".acts button")).toHaveCount(4);
+        await see("undone");
+      }
+    }
 
     await button("Tilt head").click();
     await expect(page.locator(".pad")).toBeVisible();

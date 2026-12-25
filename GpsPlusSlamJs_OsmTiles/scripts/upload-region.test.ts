@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { getPlatformProxy } from "wrangler";
 import type { ManifestEntry } from "./region-store";
 import {
   bucketTarget,
   uploadRefusal,
   uploadTiles,
+  withTileBucket,
   type StoredTile,
   type UploadBucket,
   type UploadTarget,
@@ -209,33 +209,28 @@ describe("bucketTarget", () => {
   // semantics (the unquoted etag, `*` for "no object yet"). The key is none
   // the Worker serves, should the bucket ever not be the local one.
   it("puts with the metadata, and only over the object that was seen", async () => {
-    const proxy = await getPlatformProxy<{ TILES: UploadBucket }>({
-      configPath: fileURLToPath(
-        new URL("upload-region.wrangler.toml", import.meta.url),
-      ),
-      persist: false,
-      remoteBindings: false,
-    });
-    try {
-      const bucket = proxy.env.TILES;
-      const target = bucketTarget(bucket);
-      const key = "upload-region-test/tile";
-      const options = entry(CELLS[0] as string).options;
-      const none = { etagDoesNotMatch: "*" };
-      expect(await target.head(key)).toBeNull();
-      expect(await target.put(key, read(), options, none)).toBe(true);
-      expect(await target.put(key, read(), options, none)).toBe(false);
-      const seen = await target.head(key);
-      expect(seen?.osmBase).toBe(BASE);
-      expect(await bucket.head(key)).toMatchObject(options);
-      const etagMatches = seen?.etag ?? "";
-      const other = new Uint8Array([4]);
-      expect(await target.put(key, other, options, { etagMatches })).toBe(true);
-      expect(await target.put(key, read(), options, { etagMatches })).toBe(
-        false,
-      );
-    } finally {
-      await proxy.dispose();
-    }
+    await withTileBucket<UploadBucket, void>(
+      async (bucket) => {
+        const target = bucketTarget(bucket);
+        const key = "upload-region-test/tile";
+        const options = entry(CELLS[0] as string).options;
+        const none = { etagDoesNotMatch: "*" };
+        expect(await target.head(key)).toBeNull();
+        expect(await target.put(key, read(), options, none)).toBe(true);
+        expect(await target.put(key, read(), options, none)).toBe(false);
+        const seen = await target.head(key);
+        expect(seen?.osmBase).toBe(BASE);
+        expect(await bucket.head(key)).toMatchObject(options);
+        const etagMatches = seen?.etag ?? "";
+        const other = new Uint8Array([4]);
+        expect(await target.put(key, other, options, { etagMatches })).toBe(
+          true,
+        );
+        expect(await target.put(key, read(), options, { etagMatches })).toBe(
+          false,
+        );
+      },
+      { remote: false },
+    );
   }, 60_000);
 });

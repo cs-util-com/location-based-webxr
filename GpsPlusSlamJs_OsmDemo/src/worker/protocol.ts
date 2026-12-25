@@ -544,6 +544,11 @@ export interface WorkerCalls {
        * beyond the near square is then read a zoom finer. Absent is off.
        */
       readonly besideGlobe?: boolean;
+      /**
+       * Where the first `update` will be: its map cell is fetched while the
+       * rule sheet is on its way.
+       */
+      readonly startAt: LatLng;
     };
     readonly result: InitResult;
   };

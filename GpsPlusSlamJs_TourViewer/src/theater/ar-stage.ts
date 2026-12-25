@@ -21,8 +21,10 @@ import {
   type ResetTransformData,
 } from "gps-plus-slam-app-framework/state/tracking-slice";
 import { Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
+import type { ArView } from "../ar-edit/ar-view";
+import type { ScreenPoint } from "../editor3d/gizmo-maths";
 import { knownPose } from "./pose-track";
-import { createSurfaceAt, type OnScreen } from "./surface-at";
+import { createSurfaceAt } from "./surface-at";
 import { createSurfaceBelow } from "./surface-below";
 
 export interface StageFrame {
@@ -56,15 +58,15 @@ export interface ArStage {
    *  the stage; `null` while none is known. Asked in every frame that may
    *  need it, for the answer comes some frames later; `null` ends that. */
   surfaceBelow(point: Pose["position"] | null): number | null;
-  /** Where `point` is on the picture; `null` where it is not, and without a
+  /** What the phone sees, from the stage: +x to the right of the person as it
+   *  was placed, its floor at 0. `null` before a first frame and without a
    *  stage. */
-  toScreen(point: Pose["position"]): OnScreen | null;
-  /** The place on a surface that is seen at `at`, or as high as `elseY` until
-   *  one is; `null` when that is nowhere near. Asked in every frame that may
-   *  need it; `at` as `null` ends that. */
-  surfaceAt(at: OnScreen | null, elseY: number): Pose["position"] | null;
-  /** Whether a surface is seen there, or the place is only as high as
-   *  `elseY` or as the last one that was. */
+  view(): ArView | null;
+  /** How high the surface is that was seen last at `at`, px on the overlay,
+   *  seen from the stage; `null` before one was, and without a stage. Asked
+   *  in every frame that may need it; `at` as `null` ends that. */
+  heightAt(at: ScreenPoint | null): number | null;
+  /** Whether one is seen there now. */
   isSurfaceSeen(): boolean;
   /** Puts the stage where the ring is; `false` when that is nowhere. */
   place(): boolean;
@@ -83,6 +85,10 @@ const matrixOf = ({ position, rotation }: Pose): Matrix4 =>
     new Quaternion(...rotation),
     ONE,
   );
+
+/** How high a stage lies, in the phone's own coordinates. */
+const floorOf = (stage: Matrix4): number =>
+  new Vector3().setFromMatrixPosition(stage).y;
 
 function poseOf(matrix: Matrix4): Pose {
   const p = new Vector3();
@@ -199,22 +205,27 @@ export async function openArStage(
     surfaceBelow(point) {
       if (stage === null || point === null) return below.heightAt(null);
       const y = below.heightAt(new Vector3(...point).applyMatrix4(stage));
-      return y === null
-        ? null
-        : y - new Vector3().setFromMatrixPosition(stage).y;
+      return y === null ? null : y - floorOf(stage);
     },
-    toScreen(point) {
-      if (stage === null) return null;
-      return finger.toScreen(new Vector3(...point).applyMatrix4(stage));
+    view() {
+      const camera = finger.camera();
+      if (stage === null || camera === null) return null;
+      const { x, y, z } = camera.eye.clone().applyMatrix4(toStage);
+      return {
+        viewProjection: camera.on.clone().multiply(stage).toArray(),
+        eye: { x, y, z },
+        widthPx: overlay.clientWidth,
+        heightPx: overlay.clientHeight,
+      };
     },
-    surfaceAt(at, elseY) {
-      if (stage === null || at === null) {
-        finger.placeAt(null, 0);
-        return null;
-      }
-      const floorY = new Vector3().setFromMatrixPosition(stage).y;
-      const place = finger.placeAt(at, floorY + elseY);
-      return place && place.applyMatrix4(toStage).toArray();
+    heightAt(at) {
+      const y = finger.heightAt(
+        at && {
+          x: (2 * at.x) / overlay.clientWidth - 1,
+          y: 1 - (2 * at.y) / overlay.clientHeight,
+        },
+      );
+      return stage === null || y === null ? null : y - floorOf(stage);
     },
     isSurfaceSeen: () => finger.isSeen(),
     place() {

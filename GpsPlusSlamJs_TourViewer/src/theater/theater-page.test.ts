@@ -12,11 +12,8 @@ import { fileURLToPath } from "node:url";
 import { strictSentryOptions } from "gps-plus-slam-app-framework/utils/sentry-options";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterBed } from "../test-support/theater-bed";
-import {
-  SEEN_M,
-  theaterPhone,
-  type TheaterPhone,
-} from "../test-support/theater-phone";
+import { fingersOn, type Fingers } from "../test-support/theater-fingers";
+import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { readTake } from "./take-files";
 import { startTheaterPage } from "./theater-page";
 
@@ -227,7 +224,7 @@ describe("a take", () => {
     expect(acts()[0]).toMatchObject({ disabled: true });
     expect(acts()[0]!.getAttribute("aria-busy")).toBe("true");
     await until("kept");
-    expect(words()).toBe("The King's take is saved.");
+    expect(words()).toBe("The King's take is saved. Tap a figure to move it.");
     phone.leaveAr();
     expect($("#status").textContent).toBe("The scene has 1 take.");
   });
@@ -357,12 +354,16 @@ describe("a second character", () => {
     await until("kept");
     tap("Next character");
     expect(flow()).toBe("choosing");
-    expect(words()).toBe("Who do you play next? Tap a name.");
+    expect(words()).toBe(
+      "Who do you play next? Tap a name, or a figure to move it.",
+    );
     expect(named("Play the King")).toBeDefined();
     expect(named("Add the Squirrel")).toBeDefined();
     tap("Add the Jester");
     expect(flow()).toBe("ready");
-    expect(words()).toBe("From 0:00, while the King plays.");
+    expect(words()).toBe(
+      "From 0:00, while the King plays. Tap a figure to move it.",
+    );
 
     phone.context.started.length = 0;
     tap("Record the Jester");
@@ -462,7 +463,10 @@ describe("a tap", () => {
     expect(words()).toMatch(/^The King's take, 0:00 to/);
     settle();
     $(".block").click();
-    expect(words()).toMatch(/^Touch a figure/);
+    expect(words()).toMatch(/^Tap a figure or its name to move it/);
+    // He is at hand first, and played by the next tap on his name.
+    tap("Select the King");
+    expect(words()).toMatch(/^Drag anywhere to/);
     tap("Play the King");
     expect(flow()).toBe("ready");
     phone.run(0.1);
@@ -482,7 +486,7 @@ describe("a tap", () => {
 describe("a figure that is put elsewhere", () => {
   // Why these tests matter: what the finger does is tested below the page.
   // Here it has to arrive there, and what comes of it to be seen.
-  const EDGE = 2 * SEEN_M;
+  let fingers: Fingers;
   const chips = () =>
     [...document.querySelectorAll(".bubble button")].map((b) => b.textContent);
   /** The king is kept, and stands where he was after a second. */
@@ -491,30 +495,48 @@ describe("a figure that is put elsewhere", () => {
     tap("Keep");
     await until("kept");
     tap("Open the takes");
-    $(".room").getBoundingClientRect = () => new DOMRect(0, 0, EDGE, EDGE);
-    $(".over").getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
     named("Pause")?.click();
-    settle();
+    phone.run(0.1);
+    fingers = fingersOn($(".room"), phone);
+    fingers.tap(fingers.on(x()));
     phone.run(0.1);
   }
-  const at = (type: string, x: number, id = 1) => {
-    // Knee high, which at a pixel for a metre is where he stands.
-    const where = { clientX: x + SEEN_M, clientY: SEEN_M, bubbles: true };
-    const pointer = { pointerId: id, isPrimary: id === 1 };
-    $(".room").dispatchEvent(
-      Object.assign(new MouseEvent(type, where), pointer),
-    );
-  };
   const x = () => phone.figure.update.mock.lastCall![0].feet[0];
+
+  // Why this test matters: a person who taps a figure and sees nothing
+  // happen does not know that it can be moved now.
+  it("is seen to be at hand after a tap: its name stands at it", async () => {
+    await open();
+    expect($(".badge").hidden).toBe(false);
+    expect($(".badge").textContent).toBe("King");
+    const tagX = parseFloat($(".badge").style.getPropertyValue("--x"));
+    expect(Math.abs(tagX - fingers.on(x()).x)).toBeLessThan(60);
+    expect(overlay().hasAttribute("data-hand")).toBe(true);
+    expect(chips()).toEqual(["Pin here"]);
+    tap("Done");
+    phone.run(0.1);
+    expect($(".badge").hidden).toBe(true);
+  });
+
+  // Why this test matters: a WebXR browser may take each touch on the page as
+  // one on the room as well, and the gestures of the browser itself must not
+  // take the fingers away.
+  it("leaves the finger on the room to the page alone", async () => {
+    await open();
+    for (const type of ["beforexrselect", "contextmenu"]) {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      $(".room").dispatchEvent(event);
+      expect(event.defaultPrevented, type).toBe(true);
+    }
+  });
 
   it("is dragged in the room, and its pin is on the strip", async () => {
     await open();
     const before = x();
-    at("pointerdown", before);
-    at("pointermove", before + 40);
-    phone.run(0.1);
+    fingers.grab(fingers.on(before));
+    fingers.pull(before, before + 40);
     expect($(".deck").classList.contains("away")).toBe(true);
-    at("pointerup", before + 40);
+    fingers.up();
     phone.run(0.1);
     expect(x()).toBeCloseTo(before + 40, 6);
     expect($(".deck").classList.contains("away")).toBe(false);
@@ -536,19 +558,18 @@ describe("a figure that is put elsewhere", () => {
 
   it("is sized by two fingers, with the size beside it", async () => {
     await open();
-    at("pointerdown", x());
-    at("pointerup", x());
-    expect(chips()).toEqual(["Pin here"]);
-    at("pointerdown", 0);
-    at("pointerdown", 100, 2);
-    at("pointermove", 150, 2);
+    fingers.down({ x: 900, y: 300 });
+    fingers.down({ x: 1000, y: 300 }, 2);
+    // From where it is clear that they size it, and on.
+    fingers.move({ x: 1010, y: 300 }, 2);
     phone.run(0.1);
-    expect($(".badge").hidden).toBe(false);
-    expect($(".badge").textContent).toMatch(/^14\d %$/);
-    at("pointerup", 150, 2);
+    fingers.move({ x: 1054, y: 300 }, 2);
     phone.run(0.1);
-    expect($(".badge").hidden).toBe(true);
-    expect(words()).toMatch(/^Size and turn are held/);
+    expect($(".badge").textContent).toBe("140 %");
+    fingers.up(2);
+    phone.run(0.1);
+    expect($(".badge").textContent).toBe("King");
+    expect(words()).toMatch(/^The size is held by the pin at 0:0/);
   });
 });
 

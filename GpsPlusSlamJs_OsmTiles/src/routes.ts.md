@@ -23,6 +23,7 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
     and `X-Data-License: ODbL-1.0; (c) OpenStreetMap contributors` (both
     exposed to scripts). The fill time is not sent, so neither is
     `Last-Modified` (R2's upload time is the fill time to the second).
+    Every tile answer carries `Vary: Accept-Encoding`.
     Read from R2 on every request. A missing or invalid cell is a `404` with `no-store`,
     **never cached**, so a tile filled a minute later is visible at once.
     A `GET` (not a `HEAD`) of a missing tile, or of one whose data is older
@@ -50,6 +51,16 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
     then written, so GETs arriving together can overshoot the backlog or
     send a cell twice; the serial consumer finds the second one stored,
     and the daily cap is the bound that holds.
+
+    **A brotli twin** (`brotli-twin.ts.md`) goes out in the stored file's
+    place when `BROTLI_TWINS` is `on`, the client's own `Accept-Encoding`
+    names `br`, and the twin was made from the file stored now. It is sent as
+    it is with `Content-Encoding: br` and the stored file's headers. Its ETag
+    is that file's in the weak form (`W/"..."`: the same data in other
+    bytes), so a report of a tile read from a twin names, verifies and
+    replaces the stored file. No twin, one of an older file, or a failed read
+    of it: the stored file. No stored file: `404`, whatever twin is left. A
+    `HEAD` always describes the stored file.
 
   - `POST /report/v<schema>/<cell>?etag=<ETag read>` (and its preflight) -
     a viewer found the stored tile bad (not JSON, no elements array, or a
@@ -185,6 +196,16 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
 - An older client may still send `POST /fill/v<schema>/<cell>`; the path is
   gone and answers the ordinary `404` with open CORS, which that client
   takes as a refusal and races. Its GET has already queued the fill.
+- **The client's `Accept-Encoding` is `request.cf.clientAcceptEncoding`.** The
+  edge overwrites the header itself with `gzip, br` for every client. Without a
+  value in `cf` no twin is served.
+- **A client that reads no brotli gets the stored gzip file**, not the twin
+  unpacked. One that names no encoding gets that file unpacked by the edge.
+- **Tile and twin are read at once.** Measured at one edge location (48 requests
+  per arm, alternating, dense city tiles): 5 to 8 ms more to the first byte than
+  one read, with or without a twin; a `head` first costs about 30 ms more where
+  its guess is wrong. With `BROTLI_TWINS` off, or for a client without brotli,
+  there is no second read.
 - `encodeBody: "manual"` passes the stored gzip through; without it the
   runtime would compress the body a second time under the same header.
   Node's `Response` ignores the option, so the test checks the init the
@@ -241,6 +262,12 @@ marker sending again, the open-verify bound, and
 a property that no sequence of reports, run through the real verify and
 refetch steps over days with the upstream up or down, removes a good
 stored tile.
+
+The twin block: served as it is with the stored file's headers, never to a
+client without brotli, not with the switch off (and then not read), not when
+made from another file, missing or unreadable, a `404` once the stored file is
+gone, the refresh still asked for, `Vary`, and a report of a twin's ETag that
+verifies the stored file.
 
 `client-contract.test.ts`: the Osm library's `StaticTileSource` against
 these routes, one test per path it uses: a stored tile read, a missing tile's
