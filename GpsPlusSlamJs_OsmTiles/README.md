@@ -166,7 +166,7 @@ that read brotli; every other client gets the stored gzip file.
 - **Unpacking a twin costs no more than unpacking the gzip file** (Munich,
   Cologne and New York, 82 runs each on one desktop processor: 57 to 73 ms
   against 65 to 80 ms). In Chromium, from the request to the parsed JSON, the
-  twin was 0.6 to 1.2 s faster at 16 Mbit/s, 0.25 to 0.4 s at 50 Mbit/s and level
+  twin was 0.6 to 1.2 s faster at 16 Mbit/s, 0.07 to 0.4 s at 50 Mbit/s and level
   without a limit, with the page's thread slowed 1, 4 and 6 times. That slowing
   does not reach the browser's own unpacking, and no phone was measured: if one
   unpacked brotli 20 % slower than gzip at a sixth of this speed, the gain
