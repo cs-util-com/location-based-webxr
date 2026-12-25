@@ -19,7 +19,7 @@ The theater page without its looks: every step of the flow and what follows from
   - `isWriting()` - the scene is on its way to the disk.
   - `ask(what | null)`, `confirm()` - the question whether to delete `bin`, `lost` or `scene` for good, and the answer yes. `ask` is ignored while something runs.
   - `toldClearing()` - the word that the browser may clear the scenes was read.
-  - `left()`, `returned()` - the page is hidden, or back; outside of AR the scenes are listed anew then.
+  - `left()`, `returned()` - the page is hidden, or back; a name that is being written is stored when it is left, and outside of AR the scenes are listed anew when it is back. They are also when AR has ended and all of it is written, and after each answer yes: what can be deleted is offered by what the list says.
   - `broken(where, thrown)` - an error nobody expected, for the log.
 - None throws or rejects: what goes wrong is in the state, in words, and in the log.
 

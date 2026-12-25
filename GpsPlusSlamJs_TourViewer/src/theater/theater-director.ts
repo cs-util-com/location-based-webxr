@@ -317,6 +317,13 @@ export function createTheaterDirector(
     for (const heard of frames) heard();
   }
 
+  /** Lists the scenes anew once all that was acted is on the disk. */
+  async function listAfterAr(): Promise<void> {
+    await maker.finished();
+    await keeper.written();
+    if (!isInAr()) await cards.refresh();
+  }
+
   function onEnded(by: "left" | "page"): void {
     log.add("ar ended", { reason: by });
     hand.cancel();
@@ -326,6 +333,7 @@ export function createTheaterDirector(
     dispatch(ended({}));
     dispatch(pageActions.surfaceSeen(false));
     keeper.saveLog();
+    void listAfterAr();
   }
 
   function onReset(isKnown: boolean): void {
@@ -543,7 +551,10 @@ export function createTheaterDirector(
       cards.keepName();
       return keeper.saveFile("zip");
     },
-    saveLog: () => keeper.saveFile("log"),
+    saveLog() {
+      cards.keepName();
+      return keeper.saveFile("log");
+    },
     writeAgain: () => keeper.writeAgain(),
     isWriting: () => keeper.isWriting(),
     ask(what) {
@@ -554,7 +565,7 @@ export function createTheaterDirector(
     async confirm() {
       const { asking } = getState().page;
       await keeper.confirm();
-      if (asking === "scene") await cards.refresh();
+      if (asking !== null) await cards.refresh();
     },
     toldClearing: () => void told(),
     left() {
@@ -563,6 +574,7 @@ export function createTheaterDirector(
       hand.cancel();
       sheet.own(false);
       player?.pause();
+      cards.storeName();
       keeper.saveLog();
     },
     returned() {

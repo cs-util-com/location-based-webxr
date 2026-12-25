@@ -401,7 +401,7 @@ describe("going to another scene", () => {
       await director.scenes.openFile(file),
       director.scenes.rename("A play"),
     ];
-    const NOTHING = [false, false, null, undefined];
+    const NOTHING = [false, false, null, false];
     expect(await askAll()).toEqual(NOTHING);
     phone.leaveAr();
     await settled();
@@ -1039,6 +1039,55 @@ describe("the last copy of a scene", () => {
     expect(s().page.copy).toBeNull();
     const { files } = await bed.disk.list(await hereId());
     expect(files).not.toContain("last-copy.json");
+  });
+
+  // Why this test matters: the question before a scene is deleted asks no more
+  // for a copy once there is one. This one would not bring everything back.
+  it("is none when a recording in it cannot be opened from it", async () => {
+    await perform(1);
+    const sceneId = await hereId();
+    phone.page.die();
+    const lose = async (takeId: string) => {
+      const folder = `${sceneId}/${takeId}`;
+      await bed.disk.write(`${folder}/take-start.json`, '{"version":2}');
+      await bed.disk.write(`${folder}/voice-0.webm`, "abc");
+    };
+    await lose("0abc");
+    await openPage();
+    await director.saveZip();
+    const one =
+      / It holds what is there of 1 recording that cannot be read here, but that cannot be opened from it\.$/;
+    expect(s().page.said).toMatch(one);
+    expect(s().page.copy).toBeNull();
+    const { files } = await bed.disk.list(sceneId);
+    expect(files).not.toContain("last-copy.json");
+    await enter();
+    director.act("export");
+    await until("exported");
+    expect(dockView(s(), 0).text).toMatch(one);
+    phone.leaveAr();
+
+    phone.page.die();
+    await lose("0abd");
+    await openPage();
+    await director.saveZip();
+    expect(s().page.said).toMatch(
+      / of 2 recordings that cannot be read here, but they cannot be opened from it\.$/,
+    );
+  });
+
+  it("is one when the disk gives the recording after all", async () => {
+    await leaveUndecided();
+    phone.page.die();
+    phone = theaterPhone(bed.page());
+    phone.page.unreadable = /take-start/;
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    expect(s().page.unusable).toHaveLength(1);
+    phone.page.unreadable = null;
+    await director.saveZip();
+    expect(s().page.said).toMatch(/^Saved as [^ ]+\.zip\.$/);
+    expect(s().page.copy).not.toBeNull();
   });
 
   // Why this test matters: the note is about this phone. In the file it would

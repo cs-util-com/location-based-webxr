@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { startView } from "./start-view";
 import {
   createTheaterDirector,
   type TheaterDirector,
@@ -129,6 +130,25 @@ describe("the scenes on the page", () => {
     });
   });
 
+  // Why this test matters: what can be deleted is offered by what the list
+  // says, and by nothing at all while that is old.
+  it("are listed anew after AR and after the bin is emptied", async () => {
+    await perform();
+    await vi.waitFor(() => expect(idsListed()).toEqual([page().sceneId]));
+    await director.start({} as HTMLElement);
+    phone.run(0.1);
+    director.act("place");
+    director.select(scene().takes[0]!.takeId);
+    director.act("delete");
+    phone.leaveAr();
+    const lanes = () => page().scenes?.map((one) => one.lanes.length);
+    await vi.waitFor(() => expect(lanes()).toEqual([0]));
+    director.ask("bin");
+    await director.confirm();
+    expect(page().scenes).toEqual([]);
+    expect(page().said).toBe("The bin is empty.");
+  });
+
   // Why this test matters: another tab lets go of a scene while this one lies
   // behind it. What the tile says of that is old.
   it("are listed anew when the page is seen again, but not in AR", async () => {
@@ -163,6 +183,7 @@ describe("a name that is being written", () => {
   it.each([
     ["another scene", () => director.cards.begin()],
     ["the copy", () => director.saveZip()],
+    ["the log", () => director.saveLog()],
     ["AR", () => director.start({} as HTMLElement)],
     ["the question", () => Promise.resolve(director.ask("scene"))],
     ["more", () => Promise.resolve(director.cards.more(true))],
@@ -176,6 +197,54 @@ describe("a name that is being written", () => {
     const stored = await bed.disk.read(`${first}/scene.json`);
     expect(await stored!.text()).toContain("The nut");
     expect(page().nameDraft).toBeNull();
+  });
+
+  // Why this test matters: a phone puts a page away and never brings it back.
+  // Who does come back goes on typing, and must find every letter as it was.
+  it("is stored when the page is left, and stays as it was typed", async () => {
+    await perform();
+    const stored = async () => {
+      await settled();
+      const file = await bed.disk.read(`${page().sceneId}/scene.json`);
+      return (JSON.parse(await file!.text()) as { name?: string }).name;
+    };
+    director.cards.write("The ");
+    director.left();
+    expect(await stored()).toBe("The");
+    expect(page().nameDraft).toBe("The ");
+    director.returned();
+    director.cards.write("The nut");
+    director.left();
+    expect(await stored()).toBe("The nut");
+    // Escape still means the name from before all of that.
+    director.cards.write(null);
+    expect(scene().name ?? null).toBeNull();
+    expect((await stored()) ?? null).toBeNull();
+
+    director.cards.write("The ");
+    director.left();
+    director.cards.write("The king");
+    director.cards.keepName();
+    director.cards.write("No");
+    director.cards.write(null);
+    expect(scene().name).toBe("The king");
+  });
+
+  it("is not dropped by a tap that comes while something runs", async () => {
+    await perform();
+    let saved = (_isSaved: boolean): void => undefined;
+    phone.device.handOver.mockReturnValueOnce(
+      new Promise((resolve) => (saved = resolve)),
+    );
+    const saving = director.saveLog();
+    await settled();
+    director.cards.write("The nut");
+    await director.saveZip();
+    expect(page().nameDraft).toBe("The nut");
+    saved(true);
+    await saving;
+    director.cards.keepName();
+    expect(scene().name).toBe("The nut");
   });
 });
 
@@ -279,6 +348,40 @@ describe("a file that was sent", () => {
     // There is nothing to call off now.
     director.cards.callOff();
     expect(page().goingTo).toBeNull();
+  });
+
+  // Why this test matters: a button that says "Stopping" and stops nothing
+  // leaves a person with a scene that they never asked for.
+  it("says that it was too late, and opens nothing then", async () => {
+    const file = await savedFile();
+    const first = page().sceneId!;
+    phone.page.holdOf = /remove .*scene-importing/;
+    const opening = director.cards.openFile(file);
+    await vi.waitFor(() =>
+      expect(phone.page.steps.at(-1)).toMatch(/scene-importing/),
+    );
+    director.cards.callOff();
+    phone.page.release();
+    await opening;
+    expect(page()).toMatchObject({ goingTo: null, sceneId: first });
+    expect(page().said).toBe(
+      "It was too late to stop: the scene from the file is on this phone now, among your others.",
+    );
+    expect(idsListed()).toHaveLength(2);
+  });
+
+  it("offers no way out once it is taken in", async () => {
+    const file = await savedFile();
+    const offers: (string | null)[] = [];
+    director.subscribe(() => {
+      const { goingTo } = page();
+      if (goingTo?.is !== "file") return;
+      offers.push(startView(director.getState()).callOff?.label ?? null);
+      if (offers.at(-1) === null) director.cards.callOff();
+    });
+    await director.cards.openFile(file);
+    expect([...new Set(offers)]).toEqual(["Cancel", null]);
+    expect(page().said).toMatch(/second copy/);
   });
 
   it("is there all the same when it cannot be opened at once", async () => {

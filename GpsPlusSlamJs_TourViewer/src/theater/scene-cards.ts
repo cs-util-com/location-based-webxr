@@ -31,6 +31,9 @@ export interface SceneCards {
   write(name: string | null): void;
   /** The name that is being written, if one is, is done. */
   keepName(): void;
+  /** Stores that name as far as it is written: the page may not come back.
+   *  Who does goes on with it as it was. */
+  storeName(): void;
 }
 
 interface CardOptions {
@@ -38,6 +41,9 @@ interface CardOptions {
   readonly state: () => PageRootState;
   readonly dispatch: (action: UnknownAction) => unknown;
 }
+
+const TOO_LATE =
+  "It was too late to stop: the scene from the file is on this phone now, among your others.";
 
 export function createSceneCards({
   shelf,
@@ -47,11 +53,33 @@ export function createSceneCards({
   const { wentFor, warned, told, moreShown, nameWritten } = pageActions;
   let calling: AbortController | null = null;
 
-  function keepName(): void {
+  /** What the scene was called before a name was stored that is still being
+   *  written. */
+  let before: { readonly name: string } | null = null;
+
+  /** Gives whether the scene has the name that is being written. */
+  function storeName(): boolean {
     const { nameDraft } = state().page;
-    if (nameDraft === null) return;
-    shelf.rename(nameDraft);
+    if (nameDraft === null) return false;
+    const { name } = state().theater.document.scene;
+    const isStored = shelf.rename(nameDraft);
+    if (isStored) before ??= { name: name ?? "" };
+    return isStored;
+  }
+  function keepName(): void {
+    // What cannot be stored right now stays in the field.
+    if (storeName()) dropDraft();
+  }
+  function dropDraft(): void {
+    before = null;
     dispatch(nameWritten(null));
+  }
+  function write(name: string | null): void {
+    if (name !== null) {
+      dispatch(nameWritten(name));
+    } else if (before === null || shelf.rename(before.name)) {
+      dropDraft();
+    }
   }
 
   const refresh = async (): Promise<void> => void (await shelf.list());
@@ -72,6 +100,7 @@ export function createSceneCards({
     sceneId,
     skipped,
   }: Extract<ImportOutcome, { is: "imported" }>): Promise<void> {
+    dispatch(wentFor({ is: "file", isCalledOff: false, isTaken: true }));
     const isOpen = await shelf.open(sceneId);
     await refresh();
     if (!isOpen) {
@@ -102,11 +131,15 @@ export function createSceneCards({
     openFile: (file) =>
       go({ is: "file", isCalledOff: false }, async () => {
         calling = new AbortController();
-        const outcome = await shelf.openFile(file, calling.signal);
+        const { signal } = calling;
+        const outcome = await shelf.openFile(file, signal);
         calling = null;
         // Nothing came of it, which is said.
         if (outcome === null) return;
-        if (outcome.is === "imported") await openTaken(outcome);
+        if (outcome.is === "imported" && signal.aborted) {
+          await refresh();
+          dispatch(told(TOO_LATE));
+        } else if (outcome.is === "imported") await openTaken(outcome);
         else if (outcome.is === "refused") {
           dispatch(warned(refusalWords(outcome)));
         } else dispatch(told("The file was not opened."));
@@ -122,7 +155,8 @@ export function createSceneCards({
       keepName();
       dispatch(moreShown(isShown));
     },
-    write: (name) => void dispatch(nameWritten(name)),
+    write,
     keepName,
+    storeName: () => void storeName(),
   };
 }

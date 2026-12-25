@@ -638,7 +638,7 @@ function waysOf(
     begin: isNew && !isBusy ? null : { ...begin, isBusy },
     openFile: startButton(s, null, ["Open a file", ""], isUsable),
     callOff:
-      goingTo?.is === "file"
+      goingTo?.is === "file" && goingTo.isTaken !== true
         ? {
             label: goingTo.isCalledOff ? "Stopping" : "Cancel",
             isBusy: goingTo.isCalledOff,

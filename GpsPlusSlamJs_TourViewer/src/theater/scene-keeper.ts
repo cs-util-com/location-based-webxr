@@ -25,6 +25,7 @@ import { exportLog, exportScene } from "./scene-export";
 import { markNow } from "./last-copy";
 import type { ImportOutcome } from "./scene-import";
 import type { ListedScene } from "./scene-list";
+import { count } from "./scene-words";
 import {
   createTheaterStore,
   NoLocks,
@@ -77,8 +78,8 @@ export interface SceneShelf {
    *  is said. */
   openFile(file: Blob, signal?: AbortSignal): Promise<ImportOutcome | null>;
   /** Names the scene that is open; a text without a letter takes the name
-   *  away. */
-  rename(text: string): void;
+   *  away. Gives whether it could. */
+  rename(text: string): boolean;
 }
 
 interface SceneKeeper {
@@ -95,6 +96,8 @@ interface SceneKeeper {
   saveScene(): void;
   /** Something of the scene is on its way to the disk. */
   isWriting(): boolean;
+  /** Resolves when nothing of the scene is on its way to the disk. */
+  written(): Promise<void>;
   saveLog(): void;
   /** Keeps the take that waits: it counts as kept when all of it and the
    *  scene that names it are on the disk. */
@@ -141,17 +144,30 @@ const inWords = new Intl.ListFormat("en");
 interface Saved {
   readonly words: string;
   readonly name: string;
-  /** It cannot be opened again. */
-  readonly isBroken: boolean;
+  /** All that is in it can be opened again. */
+  readonly isCopy: boolean;
 }
 
-function savedAs(name: string, notWhole: readonly string[]): Saved {
-  const isBroken = notWhole.length > 0;
-  const whose = inWords.format(notWhole.map((one) => `the ${one}`));
-  const warning = isBroken
-    ? ` Not every take of ${whose} is whole, so this file cannot be opened again.`
-    : "";
-  return { words: `Saved as ${name}.${warning}`, name, isBroken };
+/** What is wrong with a file; empty for nothing. */
+function warningOf(notWhole: readonly string[], unreadable: number): string {
+  if (notWhole.length > 0) {
+    const whose = inWords.format(notWhole.map((one) => `the ${one}`));
+    return ` Not every take of ${whose} is whole, so this file cannot be opened again.`;
+  }
+  if (unreadable === 0) return "";
+  const what = count(unreadable, "recording", "recordings");
+  const they = unreadable === 1 ? "that" : "they";
+  return ` It holds what is there of ${what} that cannot be read here, but ${they} cannot be opened from it.`;
+}
+
+function savedAs(
+  name: string,
+  notWhole: readonly string[] = [],
+  unreadable = 0,
+): Saved {
+  const warning = warningOf(notWhole, unreadable);
+  const words = `Saved as ${name}.${warning}`;
+  return { words, name, isCopy: warning === "" };
 }
 
 export function createSceneKeeper({
@@ -167,7 +183,7 @@ export function createSceneKeeper({
   let held: HeldScene | null = null;
   /** AR may end and begin again while a slow disk still has the last one. */
   let keepsRunning = 0;
-  let writesRunning = 0;
+  const writes = new Set<Promise<unknown>>();
   /** What still reads or writes the scene that is open. */
   const running = new Set<Promise<void>>();
   /** Every take that the scene ever named. One of these that waits was
@@ -185,11 +201,16 @@ export function createSceneKeeper({
   }
   const isOpen = (sceneId: string): boolean => held?.sceneId === sceneId;
   async function writing<T>(write: Promise<T>): Promise<T> {
-    writesRunning += 1;
+    writes.add(write);
     try {
       return await write;
     } finally {
-      writesRunning -= 1;
+      writes.delete(write);
+    }
+  }
+  async function written(): Promise<void> {
+    while (running.size + writes.size > 0) {
+      await Promise.allSettled([...running, ...writes]);
     }
   }
   function tracked(job: Promise<void>): Promise<void> {
@@ -406,7 +427,7 @@ export function createSceneKeeper({
     if (!(await device.handOver(file, JSON_FILE_TYPE))) {
       throw new Said(NOT_SAVED);
     }
-    return savedAs(file.name, []);
+    return savedAs(file.name);
   }
 
   /** Hands over the scene, and notes that there is a copy of it once the file
@@ -418,17 +439,18 @@ export function createSceneKeeper({
     const now = new Date();
     // What the file holds: the scene may change while it is on its way.
     const of = markNow(state());
-    const { notWhole, ...file } = await exportScene(
+    const { notWhole, unreadable, ...file } = await exportScene(
       from,
       document().scene,
       log.text(),
       now,
+      state().page.unusable,
     );
     if (!(await device.handOver(file, ZIP_FILE_TYPE))) {
       throw new Said(NOT_SAVED);
     }
-    const saved = savedAs(file.name, notWhole);
-    if (!saved.isBroken) {
+    const saved = savedAs(file.name, notWhole, unreadable);
+    if (saved.isCopy) {
       const copy = { atMs: now.getTime(), of };
       if (held === from) dispatch(pageActions.copySaved(copy));
       void from.noteCopy(copy);
@@ -537,9 +559,10 @@ export function createSceneKeeper({
       return outcome;
     },
     rename(text) {
-      if (held === null || !isFree()) return;
+      if (held === null || !isFree()) return false;
       dispatch(theaterDocumentActions.sceneNamed(text));
       saveScene();
+      return true;
     },
   };
 
@@ -585,7 +608,8 @@ export function createSceneKeeper({
     scene,
     offerNext,
     saveScene,
-    isWriting: () => writesRunning > 0 || keepsRunning > 0,
+    isWriting: () => writes.size > 0 || keepsRunning > 0,
+    written,
     saveLog,
     keep: () => tracked(keep()),
     async exportInAr() {
@@ -596,7 +620,7 @@ export function createSceneKeeper({
         // The page may have left AR and turned to another scene.
         if (held === from) dispatch(pageActions.fileWritten(saved.name));
         step({ type: "done", takeId: null });
-        if (held === from && saved.isBroken) dispatch(warned(saved.words));
+        if (held === from && !saved.isCopy) dispatch(warned(saved.words));
       } catch (e) {
         failed("export", e);
         step({ type: "failed", takeId: null });

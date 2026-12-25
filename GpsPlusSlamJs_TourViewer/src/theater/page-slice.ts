@@ -28,11 +28,16 @@ type BusyWith =
   "starting" | "microphone" | "zip" | "log" | "writes" | "scenes" | Deletes;
 
 /** What the page is on its way to: a scene, a new one, or what is in a file.
- *  `isCalledOff`: the person does not want the file any more. */
+ *  `isCalledOff`: the person does not want the file any more. `isTaken`: its
+ *  scene is on this phone and is being opened, which nothing stops. */
 export type GoingTo =
   | { readonly is: "scene"; readonly sceneId: string }
   | { readonly is: "new" }
-  | { readonly is: "file"; readonly isCalledOff: boolean };
+  | {
+      readonly is: "file";
+      readonly isCalledOff: boolean;
+      readonly isTaken?: boolean;
+    };
 
 /** What came of reading a take:
  *  - `reading`: not known yet.
