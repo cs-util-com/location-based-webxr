@@ -226,10 +226,6 @@ describe("createGlobeCloudMap", () => {
     }
   });
 
-  // Why: the four pieces held together were about 134 MB of decoded RGBA
-  // on every load and every restore. Each piece is drawn as it arrives
-  // (one a frame) and freed at once; no more than two are ever alive,
-  // whatever the order they arrive in.
   // Why: the four pieces are 4 MB that nobody waits for. A page that flies
   // to a place needs the line for that place's data first; the pieces are
   // only put off, never dropped, and the preview shows meanwhile.
@@ -257,6 +253,10 @@ describe("createGlobeCloudMap", () => {
     expect(map.state().full).toBe("in");
   });
 
+  // Why: the four pieces held together were about 134 MB of decoded RGBA
+  // on every load and every restore. Each piece is drawn as it arrives
+  // (one a frame) and freed at once; no more than two are ever alive,
+  // whatever the order they arrive in.
   it("draws each piece as it arrives and frees it at once, never holding more than two", () => {
     const { loader, draws, created, map, renderer } = started();
     // The texture is allocated on the first frame, before any piece is in.

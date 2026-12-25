@@ -542,10 +542,10 @@ describe("createCityWorkerCore", () => {
   }
 
   // Why: the deep height tiles are megabytes, and the city's first file
-  // (megabytes too) used to wait for the last of them, so the camera landed
-  // on empty ground. The file depends on no height: it is asked for beside
-  // the first of them, and the load reads that same answer, because a second
-  // request would download it twice.
+  // (megabytes too) depends on none of them. Asked for after the last of
+  // them, it arrives when the camera has already landed on empty ground, so
+  // it is asked for beside the first, and the load reads that same answer: a
+  // second request would download it twice.
   it("asks for the city's first tile beside the deep heights, once", async () => {
     const { f, heightsArrive, loadAsks } = await probing();
     expect(f.loads).toHaveLength(0);

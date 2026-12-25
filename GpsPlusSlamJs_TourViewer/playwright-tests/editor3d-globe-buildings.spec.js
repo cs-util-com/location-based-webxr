@@ -266,14 +266,15 @@ test("the buildings load in their worker on the relief's ground, the relief take
 });
 
 /**
- * Why this test matters: the camera used to land on empty ground, because
- * the city's first map file (megabytes) was asked for only after every
- * deep height tile of its window (megabytes too) had arrived. Here the deep
- * heights are held back until the test lets them go, so a request that
- * waits for them never comes. The file must be asked for at the flight's
- * start, and each file only once: a route in the way turns the browser's
- * HTTP cache off, so a second request would show. The clouds' large
- * pictures give way to the heights, and must all come afterwards.
+ * Why this test matters: the city's first map file and the deep height
+ * tiles of its window are megabytes each. A file that is asked for after
+ * the last height arrives when the camera has landed on empty ground. Here
+ * the deep heights are held back until the test lets them go, so a request
+ * that waits for them never comes. The file must be asked for at the
+ * flight's start, and each file only once: a route in the way turns the
+ * browser's HTTP cache off, so a second request would show. All four of
+ * the clouds' large pictures must have been asked for by the end: the page
+ * may put them off, never drop them.
  */
 test("the buildings' first map file is asked for at the flight's start, while their heights still load, and no file twice", async ({
   page,

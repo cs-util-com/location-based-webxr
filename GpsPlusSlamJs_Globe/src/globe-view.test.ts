@@ -520,6 +520,42 @@ describe("createGlobeView: the live clouds", () => {
   });
 });
 
+describe("createGlobeView: the clouds' large pictures", () => {
+  // Why: the page's hold passes through the view and the surface to the
+  // cloud map, and it is optional on the way: dropped anywhere, everything
+  // still compiles and the pictures take the line from the page's own data.
+  it("wait while the page holds them, and are asked for after", () => {
+    const asked: string[] = [];
+    let previewIn = () => {};
+    const mapLoader: GlobeSurfaceLoader = {
+      loadTexture: (source, onLoad) => {
+        asked.push(source.path);
+        if (source.path.includes("/clouds-1024")) previewIn = onLoad;
+        return new THREE.Texture();
+      },
+    };
+    const large = () => asked.filter((path) => path.includes("/clouds-8192-"));
+    let hold = true;
+    const { view } = makeView({}, {}, undefined, {
+      mapLoader,
+      holdFullClouds: () => hold,
+      createRenderer: () =>
+        ({
+          ...fakeRenderer([]),
+          capabilities: { maxTextureSize: 16_384 },
+        }) as unknown as THREE.WebGLRenderer,
+    });
+    previewIn();
+    view.globe.updateClouds(view.renderer);
+    view.globe.updateClouds(view.renderer);
+    expect(large()).toEqual([]);
+    hold = false;
+    view.globe.updateClouds(view.renderer);
+    expect(large().length).toBeGreaterThan(0);
+    view.dispose();
+  });
+});
+
 describe("createGlobeView: the world frame", () => {
   const ecefOf = (view: ReturnType<typeof makeView>["view"]) => {
     const p = view.ecefCamera();
