@@ -807,6 +807,39 @@ describe("a link that will need the globe", () => {
     expect(t.trial.wantsFrame()).toBe(true);
   });
 
+  // WHY: the first load ends with the last neighbour cell, on a slow line after
+  // a minute and more. Until then the land around stood in tiles of 200 m a
+  // pixel: blurred mountains and a coast in steps. The city's own data is there
+  // with its first houses.
+  it("brings the full detail once the city is in it, not only after its neighbours", async () => {
+    const t = setup({ bare: true, fromM: 1800 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    expect(t.levelsShown()).toEqual([1]);
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    t.addHouses();
+    framesFor(t, 500, 500);
+    expect(t.levelsShown()).toEqual([1, 2]);
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true], [false]]);
+    // The neighbours still have the processor.
+    t.frame(5000);
+    t.frame(5016);
+    expect(t.trial.wantsFrame()).toBe(false);
+  });
+
+  it("brings it with the first houses where the city is too small to be drawn", async () => {
+    const t = setup({ bare: true, fromM: 4800, standAtM: 60_000 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    t.addHouses();
+    framesFor(t, 500, 500);
+    expect(t.levelsShown()).toEqual([0, 1]);
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true], [false]]);
+  });
+
   // WHY: with a short first load the end of it asked for the full detail while
   // the globe still loaded, and the coarse land waited for the fine one.
   it("stays coarse until it is shown, also when the first load ends before", async () => {

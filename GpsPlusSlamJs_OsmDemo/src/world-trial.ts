@@ -209,6 +209,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   let loadOver = false;
   let globe: WorldGlobe | undefined;
   let fetching = false;
+  /** The globe loads its few coarse land tiles only. */
+  let coarse = false;
   /** Counts releases, so a load that one overtook is dropped. */
   let generation = 0;
   let loadingSince: number | undefined;
@@ -275,11 +277,17 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   };
 
   /**
-   * The globe asks for coarse land until the first load is over and it is
-   * shown: before, the coarse land would wait for the fine one.
+   * The globe asks for coarse land until it is shown (the coarse land would
+   * wait for the fine one) and the city's own data is there: the city is in the
+   * picture, or, where it is too small for that, on the page. The cells around
+   * it take up to minutes more, too long for a blurred land.
    */
   const refineWhenShown = () => {
-    if (loadOver && stage === "globe") globe?.setCoarse(false);
+    if (!coarse || stage !== "globe") return;
+    const cityIn = nearSceneShown(distanceM()) ? level === 2 : housesIn();
+    if (!loadOver && !cityIn) return;
+    coarse = false;
+    globe?.setCoarse(false);
   };
 
   /** Calls those that waited for the globe or its failure. */
@@ -414,6 +422,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       .then((create) => {
         if (mine !== generation) return;
         globe = create({ ...options.globe, parts, groundBase });
+        coarse = true;
         globe.setCoarse(true);
         // Before its first frame, so that it loads what is looked at.
         standWhereTheLinkSays(globe);
@@ -673,6 +682,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         }
         // Before the shown frame, whose own level then stands in the globe.
         rise(globe, m, atMs);
+        refineWhenShown();
         // One frame's passes are counted together.
         renderer.info.autoReset = false;
         renderer.info.reset();

@@ -84,9 +84,11 @@ fails.
   pictures and the coarse land (`setCoarse`) as soon as it is made: together
   they are small, and they are the first thing to look at. The city's own data
   is asked for by the worker at the same moment as without the globe and waits
-  for none of it. Fine land and full detail wait for `start()`, when the city's
-  load is over, as they are large and would share the line with the city's data
-  tile. For the processor the globe draws at full speed only until its first
+  for none of it. Fine land waits until the
+  city is in the picture (or, beyond 32 km, on the page), as it is large and
+  would share the line with the city's data tile. It does not wait for
+  `start()`: the cells around the city take up to minutes more, and the land
+  stood blurred for as long, with a coast in steps. For the processor the globe draws at full speed only until its first
   picture and during a step or a run; otherwise a frame each `besideLoadFrameMs`
   until `start()`. The shown Earth is drawn in every frame a moved camera asks
   for: it is the whole picture, and would move in steps under the hand.
@@ -185,7 +187,7 @@ world.start(); // once the first load is done
     whole Earth and back, after AR in and after the first load, without land,
     and what is left when the globe fails;
   - the load: asked for at once, the plain picture until the land is there,
-    coarse and paced until the first load is over but every frame of a shown
+    coarse until the city is in it, paced until the first load is over but every frame of a shown
     Earth, the longest wait from the load's end, a start without a city;
   - the three levels in order from far out with no draw waiting on a program,
     the city without a land that never comes, the first picture without the
