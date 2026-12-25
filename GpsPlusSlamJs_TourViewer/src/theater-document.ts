@@ -371,7 +371,7 @@ export function linksIn(
   return links;
 }
 
-const isSameMoment = (a: Pin, b: Pin): boolean =>
+const isSameMoment = (a: Pick<Pin, "atS">, b: Pick<Pin, "atS">): boolean =>
   Math.abs(a.atS - b.atS) < SAME_MOMENT_S;
 
 /** `pins` with `pin`, in place of one at the same moment. */
@@ -379,6 +379,11 @@ const withPin = (pins: readonly Pin[], pin: Pin): Pin[] =>
   [...pins.filter((o) => !isSameMoment(o, pin)), pin].sort(
     (a, b) => a.atS - b.atS,
   );
+
+const hasPinAt = (
+  { pins = [] }: Pick<NewTake, "pins">,
+  moment: Pick<Pin, "atS">,
+): boolean => pins.some((pin) => isSameMoment(pin, moment));
 
 /** Hears of a value that is left out, and where it was. */
 type LeftOut = (where: string) => void;
@@ -401,10 +406,14 @@ export function parseTheaterScene(
   }
   if (!Array.isArray(actors)) throw new Error("scene: actors is not a list");
   if (!Array.isArray(takes)) throw new Error("scene: takes is not a list");
+  const known = actors.map((actor, i) => parseActor(actor, i, leftOut));
+  const bases = known.flatMap(({ base }) => (base ? [base] : []));
   const scene: TheaterScene = {
     version,
-    actors: actors.map((actor, i) => parseActor(actor, i, leftOut)),
-    takes: takes.map((take, i) => parseTake(take, i, leftOut)),
+    actors: known,
+    takes: takes.map((take, i) =>
+      besideBases(parseTake(take, i, leftOut), bases, leftOut),
+    ),
   };
   refuseTwins(
     "actorId",
@@ -467,6 +476,21 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
   const take = { takeId, actorId, startS, lengthS, againId, ...links, status };
   const pins = parsePins(value["pins"] ?? [], takeId, leftOut);
   return pins.length === 0 ? take : { ...take, pins };
+}
+
+/** `take` without a pin at the moment of a base that was set in it: the base
+ *  is the one that was set last. */
+function besideBases(
+  { pins = [], ...take }: TheaterTake,
+  bases: readonly ActorBase[],
+  leftOut: LeftOut,
+): TheaterTake {
+  const own = bases.filter((base) => base.takeId === take.takeId);
+  const left = pins.filter((pin) => !own.some((o) => isSameMoment(o, pin)));
+  if (left.length < pins.length) {
+    leftOut(`pin at the base of take ${take.takeId}`);
+  }
+  return left.length === 0 ? take : { ...take, pins: left };
 }
 
 function parsePins(value: unknown, takeId: string, leftOut: LeftOut): Pin[] {
@@ -683,8 +707,8 @@ const theaterDocumentSlice = createSlice({
       });
     },
     /** Pins the figure at a moment of a take that is in the scene, in place of
-     *  a pin at the same moment. The first pin of an actor is its base;
-     *  `around` is where the figure was recorded at that moment. */
+     *  a pin at the same moment. An actor without a base gets it with the next
+     *  pin that is set anew; `around` is where the figure was recorded at that moment. */
     pinSet(
       s,
       {
@@ -698,14 +722,16 @@ const theaterDocumentSlice = createSlice({
       if (take?.status !== "kept" || clean === null) return;
       const { actorId, pins: from = [] } = take;
       const base = baseOf(s, actorId);
-      const isBase =
-        base === null || (base.takeId === takeId && isSameMoment(base, clean));
-      if (!isBase) {
+      const isAtBase = base?.takeId === takeId && isSameMoment(base, clean);
+      const isNewBase = base === null && !hasPinAt(take, clean);
+      if (!isAtBase && !isNewBase) {
         const to = withPin(from, clean);
         doStep(s, pinStep(actorId, { takeId, from: [...from], to }));
         return;
       }
-      const to = baseIn({ ...clean, takeId, around });
+      // It keeps its moment: a pin of the take may be close to it.
+      const { atS } = base ?? clean;
+      const to = baseIn({ ...clean, atS, takeId, around });
       if (to === null) return;
       doStep(s, pinStep(actorId, { takeId: null, from: base, to }));
     },
@@ -719,8 +745,7 @@ const theaterDocumentSlice = createSlice({
       const take = takeOf(s, takeId);
       if (take?.status !== "kept") return;
       const { actorId, pins: from = [] } = take;
-      const isIt = (pin: Pin): boolean =>
-        Math.abs(pin.atS - atS) < SAME_MOMENT_S;
+      const isIt = (pin: Pin): boolean => isSameMoment(pin, { atS });
       const base = baseOf(s, actorId);
       if (base?.takeId === takeId && isIt(base)) {
         doStep(s, pinStep(actorId, { takeId: null, from: base, to: null }));
@@ -730,7 +755,8 @@ const theaterDocumentSlice = createSlice({
       if (to.length === from.length) return;
       doStep(s, pinStep(actorId, { takeId, from: [...from], to }));
     },
-    /** Another base for an actor, or none: its take may be gone. */
+    /** Another base for an actor, or none: its take may be gone. Not where that
+     *  take has a pin of its own. */
     baseSet(
       s,
       {
@@ -744,6 +770,8 @@ const theaterDocumentSlice = createSlice({
       const to = base === null ? null : baseIn(base);
       const isChange = to !== null || (base === null && from !== null);
       if (!isChange || !hasActor(s.scene, actorId)) return;
+      const take = to && takeOf(s, to.takeId);
+      if (take && hasPinAt(take, to)) return;
       doStep(s, pinStep(actorId, { takeId: null, from, to }));
     },
     undone(s) {

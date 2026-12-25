@@ -37,9 +37,9 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `restBrought({ takeId, lengthS })` - a cut take is `lengthS` long again, which its recording has to be; the scene does not know that length.
   - `takeBroughtBack()` - the take dropped last waits again; one that waited goes to the far end of the dropped ones.
   - `binOffered()` - every take of `binToOffer` becomes `dropped`, so that `takeBroughtBack()`, asked again and again, leads through all of them, the last one first.
-  - `pinSet({ takeId, pin, around })` - pins the figure at a moment of a kept take, in place of a pin at the same moment. The first pin of an actor becomes its base.
+  - `pinSet({ takeId, pin, around })` - pins the figure at a moment of a kept take, in place of a pin at the same moment. The first pin of an actor becomes its base, and so does the next one that is set anew once the base was removed. The base keeps its `atS` when it is changed.
   - `pinRemoved({ takeId, atS })` - also takes the base away, in the take it was set in.
-  - `baseSet({ actorId, base | null })` - another base or none, also when its take is gone from the scene.
+  - `baseSet({ actorId, base | null })` - another base or none, also when its take is gone from the scene. Not at a moment where that take has a pin of its own.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.
   - `sceneDeleted()` - begins anew, without the take that waits. The caller has deleted the files.
   - `takesPurged({ takeIds })` - for good. The caller deletes the files first and then dispatches this: a page that ends in between leaves an entry without files, not files that would be offered again.
@@ -61,6 +61,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - After a purge an undo still does what the step did to the other takes. The redo list ends at the first step that names a purged take: such a redo would take a take out and put nothing in its place.
 - `draft` is not in the scene, so not in the file. After a crash the take's folder is one that no scene names. No other scene takes its place while it waits.
 - What `takeRecorded` accepts can be read back from the scene's file, whatever a crash left in the file it comes from.
+- **A take never has two pins at one moment**, the base that was set in it included: only one of them could be seen, and the next change would begin from the other. In a file that has them the base wins, which was set last, and `leftOut` hears of the other.
 - The base belongs to the actor and outlives the take it was set in, also a purge of it. The pins of a take go with the take.
 - `pins`, `continuesId`, `joint` and `asActed` are there only when there are any, and `base` only when there is one: a scene without them is the file it always was. A page of an earlier version drops them when it saves.
 - The history is not in the file either.
@@ -80,4 +81,4 @@ dispatch(theaterDocumentActions.takeKept({ takeId: take.takeId }));
 ## Tests
 
 - `theater-document.test.ts` - keep, undo, redo, pins and the base, a take that goes on from another and the rest it cuts off, dropped takes, the bin after a reload, purge, each refusal of the file, and that the module reaches nothing but the store and the JSON guards.
-- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, no take lost but by a purge or with the scene that is closed or deleted, a way back for every take in the bin, all undos and redos lead back, all undos lead to the lengths the takes were recorded with, and the takes shown are those of the prototype's `scene.js`, run in the test.
+- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, never two pins at one moment, no take lost but by a purge or with the scene that is closed or deleted, a way back for every take in the bin, all undos and redos lead back, all undos lead to the lengths the takes were recorded with, and the takes shown are those of the prototype's `scene.js`, run in the test.

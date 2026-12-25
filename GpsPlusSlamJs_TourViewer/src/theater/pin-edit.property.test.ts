@@ -109,6 +109,12 @@ function scenePage(made: readonly PathTake[]) {
         }),
       );
     },
+    remove({ takeId, atS }: Edit): void {
+      document = theaterDocumentReducer(
+        document,
+        theaterDocumentActions.pinRemoved({ takeId, atS }),
+      );
+    },
   };
 }
 const lookOf = ({ head }: PlacedFigure): Vector3 =>
@@ -130,10 +136,12 @@ const apart = (a: PlacedFigure, b: PlacedFigure): number =>
 const AT_CUT_S = 0.75;
 
 const hand = fc.record({
-  sceneS: n(0, 25),
+  // Often at a moment that was changed before.
+  sceneS: fc.oneof(n(0, 25), fc.constantFrom(7, 9), fc.constantFrom(7, 9)),
   to: fc.tuple(n(-3, 3), fc.constantFrom(0, 0, 0.45, 1), n(-3, 3)),
   does: fc.constantFrom(
     ...(["move", "turn", "size", "tilt", "look", "look away"] as const),
+    ...(["remove", "remove"] as const),
   ),
   by: n(-1, 1),
 });
@@ -143,13 +151,20 @@ describe("a pin that is set by hand", () => {
     fc.assert(
       fc.property(
         takes,
-        fc.array(hand, { minLength: 1, maxLength: 8, size: "max" }),
+        fc.array(hand, { minLength: 1, maxLength: 12, size: "max" }),
         (made, hands) => {
           const page = scenePage(made);
           for (const { sceneS, to, does, by } of hands) {
             const now = page.edit(sceneS);
             expect(now === null).toBe(sceneS < made[0]!.startS);
             if (now === null) continue;
+            if (does === "remove") {
+              const spot = pinAt(page.scene(), "king", now.sceneS);
+              page.remove(now);
+              const left = pinAt(page.scene(), "king", now.sceneS, 1e-6);
+              expect(spot !== null && left !== null).toBe(false);
+              continue;
+            }
             const { standing } = now;
             const shown = page.at(now.sceneS);
             const isOnItsWay = pinsOf(page.scene(), "king").some(

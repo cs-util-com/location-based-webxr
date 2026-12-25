@@ -20,7 +20,6 @@ What a hand on a figure makes of a pin, and which pins an actor has, in the scen
 - The base of an actor is a pin of the take in which it was set, like any other. Whether a pin becomes the base is up to the document alone.
 - A pin that lies where the next take of its actor plays already cannot be seen or reached, and is not among `pinsOf`. It stays with its take.
 - The limits are for the hand: a file may hold more.
-
 - The top of the head goes where the knob goes on the picture: down is towards the viewer who sees its face, and seen from behind left and right change places. Nearer to the middle than 0.12 is upright.
 
 ## Example
@@ -34,4 +33,4 @@ dispatch(pinSet({ takeId: now.takeId, pin, around: now.standing.around }));
 ## Tests
 
 - `pin-edit.test.ts` - one thing changes at a time, a turn after a look, the limits, order and reach of the pins, the moment of a step.
-- `pin-edit.property.test.ts` - for any takes and up to eight changes at any moment: nothing moves by asking, the figure is exactly where it was put, and the pin is found again at exactly its moment; the knob is where it was let go.
+- `pin-edit.property.test.ts` - for any takes and up to twelve changes and removals, often at the same moments: nothing moves by asking, the figure is exactly where it was put, and the pin is found again at exactly its moment; the knob is where it was let go.

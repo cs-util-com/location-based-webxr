@@ -525,6 +525,34 @@ describe("pinning a figure", () => {
     }
   });
 
+  // Why this test matters: with two pins at one moment the older one would
+  // still be shown behind it, and changed next: the last drag would be lost.
+  it("changes the pin that is there, also once the base is gone", () => {
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(2)),
+      pinned("a", pin(5)),
+      act.pinRemoved({ takeId: "a", atS: 2 }),
+      pinned("a", pin(5, { size: 2 })),
+    ]);
+    expect(pinsOf(state, "a")).toEqual([pin(5, { size: 2 })]);
+    expect(baseOf(state)).toBeUndefined();
+    const base = { ...pin(5), takeId: "a", around: [0, 0, 0] as const };
+    const set = act.baseSet({ actorId: "king", base });
+    expect(reduce(state, set)).toBe(state);
+  });
+
+  it("keeps its moment as the base beside a pin that is close to it", () => {
+    const state = run([
+      ...kept(take("a")),
+      pinned("a", pin(2)),
+      pinned("a", pin(2.06)),
+      pinned("a", pin(2.03, { size: 2 })),
+    ]);
+    expect(baseOf(state)).toMatchObject({ atS: 2, size: 2 });
+    expect(pinsOf(state, "a")).toEqual([pin(2.06)]);
+  });
+
   it("outlives a take that is made again", () => {
     // Why this test matters: the squirrel sits on the sofa. Its next take has
     // to begin there too.
@@ -889,6 +917,28 @@ describe("a scene file", () => {
 
   // Why this test matters: a refused file hides every take of the scene. That
   // one figure stands elsewhere is nothing beside it.
+  // Why this test matters: such files were written once. The base is the pin
+  // that was set last, so it is what the person saw.
+  it("keeps the base of two pins at one moment", () => {
+    const { scene } = run([...kept(take("a")), ...kept(take("b"))]);
+    const base = { ...pin(5, { size: 2 }), takeId: "b", around: [0, 0, 0] };
+    const pins = [pin(1), pin(5.01)];
+    const where: string[] = [];
+    const read = parseTheaterScene(
+      {
+        ...scene,
+        actors: scene.actors.map((actor, i) =>
+          i === 0 ? { ...actor, base } : actor,
+        ),
+        takes: scene.takes.map((t) => ({ ...t, pins })),
+      },
+      (at) => where.push(at),
+    );
+    expect(read.actors[0]!.base).toEqual(base);
+    expect(read.takes.map((t) => t.pins)).toEqual([pins, [pin(1)]]);
+    expect(where).toEqual(["pin at the base of take b"]);
+  });
+
   it("loses only the pins that are broken, and says which", () => {
     const { scene } = run([
       ...kept(take("a")),

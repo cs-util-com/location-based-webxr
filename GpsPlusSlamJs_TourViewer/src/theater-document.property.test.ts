@@ -5,6 +5,7 @@ import {
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
+  SAME_MOMENT_S,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
   type TheaterDocumentState,
@@ -91,7 +92,8 @@ const picking = (name: "delete" | "purge"): fc.Arbitrary<Edit> =>
 const pinning: fc.Arbitrary<Edit> = fc.record({
   do: fc.constantFrom("pin", "pin", "unpin"),
   pick: fc.nat({ max: 6 }),
-  atS: fc.integer({ min: -1, max: 3 }),
+  // Also next to each other: nearer than a moment, and just not.
+  atS: fc.constantFrom(-1, 0, 1, 1.03, 1.06, 2),
 });
 /** Goes on from a take, mostly from within it. */
 const going: fc.Arbitrary<Edit> = fc.record({
@@ -128,6 +130,26 @@ const ALL_EDITS = editsOf(
   rest,
   simple("offer the bin", "open", "open", "delete the scene"),
 );
+
+/** Two takes of the king, and pins, taken away as often as they are set. */
+const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
+  .array(
+    fc.oneof(
+      ...(["pin", "pin", "unpin"] as const).map((name) =>
+        pinning.map((edit) => ({ ...edit, do: name, pick: 0 }) as Edit),
+      ),
+      pinning,
+      simple("undo", "redo"),
+    ),
+    { maxLength: 30, size: "max" },
+  )
+  .map((edits) => [
+    ...[0, 30].flatMap((startS): Edit[] => [
+      { do: "record", actorId: "king", startS, lengthS: 10, again: 9 },
+      { do: "keep" },
+    ]),
+    ...edits,
+  ]);
 
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
@@ -240,6 +262,28 @@ describe("the scene, whatever is done to it", () => {
           expect(parseTheaterScene(read)).toEqual(scene);
         }
       }),
+    );
+  });
+
+  // Why this test matters: of two pins at one moment only one can be seen, and
+  // the next change begins from the other.
+  it("has never two pins at one moment", () => {
+    fc.assert(
+      fc.property(PINNING_EDITS, (edits) => {
+        for (const { scene } of through(edits)) {
+          for (const { takeId, pins = [] } of scene.takes) {
+            const bases = scene.actors.flatMap(({ base }) =>
+              base?.takeId === takeId ? [base] : [],
+            );
+            const at = [...pins, ...bases].map((one) => one.atS);
+            at.sort((a, b) => a - b);
+            at.slice(1).forEach((atS, i) => {
+              expect(atS - at[i]!).toBeGreaterThanOrEqual(SAME_MOMENT_S);
+            });
+          }
+        }
+      }),
+      { numRuns: 300 },
     );
   });
 
