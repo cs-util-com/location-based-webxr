@@ -16,6 +16,7 @@ import {
 } from "../test-support/theater-bed";
 import { parseTheaterScene } from "../theater-document";
 import { exportLog, exportScene } from "./scene-export";
+import type { HeldScene } from "./scene-store";
 
 const NOW = new Date(2026, 0, 2, 3, 4);
 
@@ -151,6 +152,34 @@ describe("the zip of a scene", () => {
     );
   });
 
+  // Why this test matters: a slow disk still writes the take when somebody
+  // saves the file. What it takes in that moment must not fall between.
+  it("holds a take that the disk takes meanwhile", async () => {
+    const page = theaterBed().page();
+    const store = await openLast(page);
+    page.holdOf = /(voice|pose|take\.json)/;
+    const take = await record(store, 2);
+    const saving = store.save(take.takeId);
+    const { list } = page.files;
+    page.files.list = async (folder) => {
+      const listed = await list(folder);
+      if (folder.endsWith(take.takeId)) {
+        page.holdOf = null;
+        page.release();
+        await saving;
+      }
+      return listed;
+    };
+    const scene = withTake(store.scene, take);
+    const { blob, notWhole } = await exportScene(store, scene, "", NOW);
+    expect(notWhole).toEqual([]);
+    const files = await filesIn(blob);
+    const voice = [0, 1].flatMap(
+      (n) => files.get(`${take.takeId}/voice-${n}.webm`) ?? [],
+    );
+    expect(voice).toEqual(voiceOf(2));
+  });
+
   // Why this test matters: a browser keeps a file of its own beside one it
   // writes. In the zip it would be half of a voice under a name nobody knows.
   it("holds only files that this code writes", async () => {
@@ -206,6 +235,77 @@ describe("the zip of a scene", () => {
     await expect(exportScene(store, store.scene, "", NOW)).rejects.toThrow(
       "bad sector",
     );
+  });
+});
+
+// Why these tests matter: a file that cannot be opened again looks like a copy
+// and is none. Whoever deletes the scene because they have it has lost all.
+describe("a kept take that is not whole", () => {
+  /** A scene with a whole take of the king and one of the jester. */
+  async function two() {
+    const bed = theaterBed();
+    const store = await openLast(bed.page());
+    const mine = await record(store, 3);
+    const other = await record(store, 3, { actorId: "jester", startS: 60 });
+    for (const { takeId } of [mine, other]) await store.save(takeId);
+    const scene = withTake(withTake(store.scene, mine), other);
+    const pathOf = (name: string): string =>
+      `${store.sceneId}/${mine.takeId}${name}`;
+    return { bed, store, scene, mine, pathOf };
+  }
+  /** Whether the file can be opened, on another phone. */
+  async function isTaken(blob: Blob): Promise<boolean> {
+    const { is } = await theaterBed().page().store.importFile(blob);
+    return is === "imported";
+  }
+  const exportOf = (
+    store: HeldScene,
+    scene: HeldScene["scene"],
+  ): ReturnType<typeof exportScene> => exportScene(store, scene, "", NOW);
+
+  it("is named, and the others are in the file all the same", async () => {
+    for (const lost of ["", "/voice-1.webm", "/pose-0.f32", "/take.json"]) {
+      const { bed, store, scene, pathOf } = await two();
+      const whole = await exportOf(store, scene);
+      expect(whole.notWhole).toEqual([]);
+      expect(await isTaken(whole.blob)).toBe(true);
+      await bed.disk.remove(pathOf(lost));
+      const { notWhole, blob } = await exportOf(store, scene);
+      expect(notWhole).toEqual(["King"]);
+      expect(await isTaken(blob)).toBe(false);
+      const [, jester] = scene.takes;
+      expect([...(await filesIn(blob)).keys()]).toContain(
+        `${jester!.takeId}/voice-2.webm`,
+      );
+    }
+  });
+
+  // Why this test matters: what is behind a cut is not handed over. That it is
+  // gone from the disk is no reason to warn of the file.
+  it("is whole when only what was cut off is missing", async () => {
+    const { bed, store, scene, mine, pathOf } = await two();
+    await bed.disk.remove(pathOf("/voice-2.webm"));
+    const cut = scene.takes.map((take) =>
+      take.takeId === mine.takeId ? { ...take, lengthS: 0.5 } : take,
+    );
+    const { notWhole, blob } = await exportOf(store, { ...scene, takes: cut });
+    expect(notWhole).toEqual([]);
+    expect(await isTaken(blob)).toBe(true);
+  });
+
+  it("is told once for each who plays, by a name that can be read", async () => {
+    const { bed, store, scene, pathOf } = await two();
+    const more = await record(store, 1, { startS: 90 });
+    await store.save(more.takeId);
+    await bed.disk.remove(pathOf(""));
+    await bed.disk.remove(`${store.sceneId}/${more.takeId}`);
+    const all = withTake(scene, more);
+    const actors = all.actors.map((actor) => ({
+      ...actor,
+      name: `The\n\u202e${actor.name}`,
+    }));
+    const { notWhole } = await exportOf(store, { ...all, actors });
+    expect(notWhole).toEqual(["The King"]);
   });
 });
 

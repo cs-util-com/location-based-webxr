@@ -100,8 +100,8 @@ export interface OpenScene {
   read(takeId: string): Promise<StoredTake | null>;
   saveScene(scene: TheaterScene): Promise<void>;
   saveLog(text: string): Promise<void>;
-  /** Every file of every take but those `without`, also what could not be
-   *  written. Of a take that is in `lengths` no voice behind that many
+  /** Every file of every take but those `without`, also what is not written
+   *  yet or could not be. Of a take that is in `lengths` no voice behind that many
    *  seconds. */
   takeFiles(
     without: ReadonlySet<string>,
@@ -129,7 +129,7 @@ export const LOG_FILE = "log.json";
 /** Where a file that holds no scene is put. */
 export const refusedFile = (name: string): string =>
   `scene-refused-${name}.json`;
-export const REFUSED_FILE = /^scene-refused-[0-9a-z-]+\.json$/;
+export const REFUSED_FILE = /^scene-refused-[0-9a-z-]{1,64}\.json$/;
 
 /** The end of the name under which a browser writes a file. */
 export const SWAP = ".crswap";
@@ -405,14 +405,14 @@ export async function openScene(
     lengthS: number,
   ): Promise<SceneFile[]> {
     const data = new Map<string, Blob>();
+    // Asked first: what the disk takes from here on may not be in its list.
+    const unwritten = writers.get(takeId)?.unwritten() ?? [];
     const listed = (await files.list(pathOf(takeId))).files;
     for (const name of listed.filter(isTakeFile)) {
       const file = await files.read(`${pathOf(takeId)}/${name}`);
       if (file !== null) data.set(name, file);
     }
-    for (const file of writers.get(takeId)?.unwritten() ?? []) {
-      data.set(file.name, file.data);
-    }
+    for (const file of unwritten) data.set(file.name, file.data);
     const all = [...data].map(([name, file]) => ({ name, data: file }));
     return (await cutFiles(all, lengthS)).map((file) => ({
       path: `${takeId}/${file.name}`,

@@ -8,8 +8,9 @@
 
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage/pack-files-as-zip";
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
-import { keptTakes, type TheaterScene } from "../theater-document";
+import { cleanName, keptTakes, type TheaterScene } from "../theater-document";
 import { LOG_FILE, SCENE_FILE, type OpenScene } from "./open-scene";
+import { readTake } from "./take-files";
 
 interface HandedFile {
   readonly name: string;
@@ -20,6 +21,33 @@ interface HandedFile {
 const nameOf = (kind: string, sceneId: string, now: Date): string =>
   datedFileName(kind.replace("*", sceneId.slice(-4)), now, "prefix");
 
+interface HandedScene extends HandedFile {
+  /** Whose kept takes are not whole in it, each once: `importScene` refuses
+   *  such a file. */
+  readonly notWhole: readonly string[];
+}
+
+/** The names of those of whom a kept take is not whole in `files`. */
+async function lackingIn(
+  files: ReadonlyMap<string, Blob>,
+  scene: TheaterScene,
+): Promise<string[]> {
+  const lacking = new Set<string>();
+  // One at a time: a take can be large.
+  for (const { takeId, actorId } of keptTakes(scene)) {
+    const take = await readTake((name) =>
+      Promise.resolve(files.get(`${takeId}/${name}`) ?? null),
+    );
+    const hasBoth =
+      take !== null && take.voiceChunks > 0 && take.poseChunks > 0;
+    if (!hasBoth || !take.isWhole) lacking.add(actorId);
+  }
+  const names = scene.actors
+    .filter((actor) => lacking.has(actor.actorId))
+    .map((actor) => cleanName(actor.name) ?? actor.actorId);
+  return [...new Set(names)];
+}
+
 /** `scene` as it is now, with the id it was first made as, `log`, every file
  *  of every take that is kept or not in `scene` yet, and the scene files that
  *  could not be read as one. Rejects when a file cannot be read. */
@@ -28,7 +56,7 @@ export async function exportScene(
   scene: TheaterScene,
   log: string,
   now: Date,
-): Promise<HandedFile> {
+): Promise<HandedScene> {
   const refused = scene.takes.filter((take) => take.status !== "kept");
   const files = await opened.takeFiles(
     new Set(refused.map((take) => take.takeId)),
@@ -42,7 +70,12 @@ export async function exportScene(
     ...(await opened.refusedScenes()),
     ...files,
   ]);
-  return { name: nameOf("theater-*.zip", opened.sceneId, now), blob };
+  const data = new Map(files.map((file) => [file.path, file.data]));
+  return {
+    name: nameOf("theater-*.zip", opened.sceneId, now),
+    blob,
+    notWhole: await lackingIn(data, scene),
+  };
 }
 
 /** The log alone, to be sent when something went wrong. */

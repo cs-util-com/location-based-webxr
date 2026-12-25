@@ -21,7 +21,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - `save(takeId)` - resolves when all of the take is on the disk. A second call joins the one that runs; one for a take that is there is done at once. Closes a take that was cut off. Rejects when a write fails, when the take still runs, when it is being deleted and when there is no such take.
 - `read(takeId) -> Promise<StoredTake | null>` - also while it is not on the disk yet. `null`: there is no such take on the disk. That can be true of a kept take too, when something else cleared its files; the caller has to show it as missing.
 - `saveScene(scene)`, `saveLog(text)` - see `scene-writes.ts`.
-- `takeFiles(without, lengths?) -> Promise<SceneFile[]>` - every file of every other take, from memory where it is not on the disk. Of a take that is only so many seconds long in `lengths`, no slice of voice behind that (`cutFiles` in `take-files.ts`). Only names this code writes: a browser keeps files of its own beside one it writes.
+- `takeFiles(without, lengths?) -> Promise<SceneFile[]>` - every file of every other take, from memory where it is not on the disk, also when the disk takes it meanwhile. Of a take that is only so many seconds long in `lengths`, no slice of voice behind that (`cutFiles` in `take-files.ts`). Only names this code writes: a browser keeps files of its own beside one it writes.
 - `refusedScenes() -> Promise<SceneFile[]>` - the scene files that held no scene and were put aside.
 - `purge(documentNow, takeIds) -> Promise<{ gone, failed }>` - deletes the files. Never rejects for a file that cannot be deleted; that is logged.
   - `gone` - no takes any more. The caller takes them out of the scene.

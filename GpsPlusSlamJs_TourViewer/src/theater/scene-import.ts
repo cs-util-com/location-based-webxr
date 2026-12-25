@@ -14,6 +14,7 @@ import {
   readZipEntryBlob,
 } from "gps-plus-slam-app-framework/storage";
 import {
+  RECORDING_DIRECTORY_LIMITS,
   withCappedZipEntries,
   type Entry,
 } from "gps-plus-slam-app-framework/storage/zip-reader";
@@ -23,6 +24,7 @@ import {
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
 import {
+  cleanName,
   keptTakes,
   theaterDocumentActions,
   theaterDocumentReducer,
@@ -63,7 +65,8 @@ type Refusal =
   | {
       readonly because: "missing";
       readonly what: "voice" | "movement" | "voice and movement";
-      /** Whose take it is, as the scene calls them. */
+      /** Whose take it is, as `cleanName` gives it; empty for one without a
+       *  name. */
       readonly actorName: string;
       readonly takeId: string;
     };
@@ -91,8 +94,8 @@ const LARGEST_VOICE = 16 * MIB;
 /** How a take begins and ends. */
 const LARGEST_NOTE = MIB / 16;
 const LARGEST_LOG = 8 * MIB;
-/** A slice of voice and one of movement for each second: a quarter of an
- *  hour. */
+/** A slice of voice and one of movement for each second: more than a quarter
+ *  of an hour, where no take is longer than `LONGEST_TAKE_S`. */
 const MOST_FILES_OF_A_TAKE = 2000;
 
 const TAKE_PATH = /^([A-Za-z0-9_-]{1,64})\/([a-z0-9.-]{1,40})$/;
@@ -150,7 +153,7 @@ interface Contents {
 
 /** The take that a file belongs to and its name there; `null` for a file of the
  *  scene itself, and `"none"` for one that the export does not write. */
-function ownerOf(
+function placeOf(
   filename: string,
 ): { readonly takeId: string; readonly name: string } | null | "none" {
   if (filename === SCENE_FILE || filename === LOG_FILE) return null;
@@ -168,12 +171,12 @@ function contentsOf(entries: readonly Entry[]): Contents {
   const takes = new Map<string, Map<string, FileEntry>>();
   for (const entry of entries) {
     if (entry.directory) continue;
-    const owner = ownerOf(entry.filename);
-    if (owner === "none") {
+    const place = placeOf(entry.filename);
+    if (place === "none") {
       skipped += 1;
       continue;
     }
-    const { takeId, name } = owner ?? { takeId: null, name: entry.filename };
+    const { takeId, name } = place ?? { takeId: null, name: entry.filename };
     const files =
       takeId === null
         ? own
@@ -354,14 +357,14 @@ export async function importScene(
   async function planOf(entries: readonly Entry[]): Promise<Plan> {
     const { scene: sceneEntry, others, takes, skipped } = contentsOf(entries);
     const whole = await readSceneFile(sceneEntry);
+    const names = new Map(whole.actors.map((one) => [one.actorId, one.name]));
     const kept = keptTakes(whole).map(({ takeId, actorId }) => ({
       takeId,
-      actorName:
-        whole.actors.find((actor) => actor.actorId === actorId)?.name ?? "",
+      actorName: cleanName(names.get(actorId) ?? "") ?? "",
       files: takes.get(takeId) ?? NO_FILES,
     }));
-    for (const { takeId, actorName, files: names } of kept) {
-      const what = missingOf(names);
+    for (const { takeId, actorName, files: ofTake } of kept) {
+      const what = missingOf(ofTake);
       if (what === null) continue;
       throw new Refused({ because: "missing", what, actorName, takeId });
     }
@@ -445,11 +448,14 @@ export async function importScene(
     /** A failure within is one of the disk, or is known already. */
     let inside: { readonly thrown: unknown } | null = null;
     try {
-      return await withCappedZipEntries(file, (entries) =>
-        takeIn(entries).catch((thrown: unknown) => {
-          inside = { thrown };
-          throw thrown;
-        }),
+      return await withCappedZipEntries(
+        file,
+        (entries) =>
+          takeIn(entries).catch((thrown: unknown) => {
+            inside = { thrown };
+            throw thrown;
+          }),
+        RECORDING_DIRECTORY_LIMITS,
       );
     } catch (e) {
       throw inside === null ? whyUnread(e) : e;

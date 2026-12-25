@@ -652,6 +652,35 @@ describe("a file that means harm", () => {
     });
   });
 
+  // Why this test matters: no disk makes a file of so long a name. It would
+  // look like a phone that is broken.
+  it("leaves out a name that is longer than a disk takes", async () => {
+    const name = `scene-refused-${"a".repeat(300)}.json`;
+    const file = rawZip(filesWith({ [name]: "{" }));
+    const { outcome } = await outcomeOf(file);
+    expect(outcome).toMatchObject({ is: "imported", skipped: 1 });
+  });
+
+  // Why this test matters: the name stands in a sentence of this page. Letters
+  // that turn it around would make another sentence of it.
+  it("gives a name that can stand in a sentence", async () => {
+    const named = (name: string): Blob => {
+      const actors = SCENE.actors.map((actor) => ({ ...actor, name }));
+      const scene = { ...SCENE, actors };
+      const lacks = { "scene.json": scene, "0abc/voice-0.webm": null };
+      return rawZip(filesWith(lacks));
+    };
+    const { outcome } = await outcomeOf(
+      named(`The \u202e King\n${"x".repeat(90)}`),
+    );
+    expect(outcome).toMatchObject({
+      because: "missing",
+      actorName: `The King ${"x".repeat(31)}`,
+    });
+    const nobody = await outcomeOf(named("\u202e"));
+    expect(nobody.outcome).toMatchObject({ because: "missing", actorName: "" });
+  });
+
   // Why this test matters: the id of a take is the name of a folder. One that
   // is that of another scene must stay within the new one.
   it("does not reach another scene with the id of a take", async () => {
@@ -702,9 +731,12 @@ describe("a file that means harm", () => {
         ...filesWith(),
         ...Array.from({ length: count }, (_, i) => ({ name: `x/${i}` })),
       ]);
-    for (const count of [20_000, 1_000_000]) {
+    for (const count of [200_000, 1_000_000]) {
       expect(await refusalOf(many(count))).toEqual({ because: "too large" });
     }
+    // Sixty takes of three minutes are an evening, and have that many.
+    const { outcome } = await outcomeOf(many(22_000));
+    expect(outcome).toMatchObject({ is: "imported", skipped: 22_000 });
     const slices = Array.from({ length: 2001 }, (_, i) => ({
       name: `0abc/voice-${i + 1}.webm`,
     }));
