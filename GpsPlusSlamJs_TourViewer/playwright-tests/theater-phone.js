@@ -29,9 +29,14 @@ export async function replaceTheDevice(page) {
     delete window["showSaveFilePicker"];
     // How many voices have begun to play.
     window["__voices"] = 0;
+    // What they played, each once, and which of them began last.
+    const heard = [];
+    window["__voiceHeard"] = -1;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       window["__voices"] += 1;
+      if (!heard.includes(this.buffer)) heard.push(this.buffer);
+      window["__voiceHeard"] = heard.indexOf(this.buffer);
       return start.apply(this, args);
     };
     // Sound that goes nowhere: the machine may have no loudspeaker.
@@ -123,6 +128,12 @@ export async function replaceTheDevice(page) {
  * @param {Page} page
  * @returns {Promise<number>} */
 export const voicesPlayed = (page) => page.evaluate(() => window["__voices"]);
+
+/** Which voice began to play last: a number for each, the same whenever it
+ *  begins again.
+ * @param {Page} page
+ * @returns {Promise<number>} */
+export const voiceHeard = (page) => page.evaluate(() => window["__voiceHeard"]);
 
 /** The phone is held still from here on, and all of the stage is on its
  *  picture.

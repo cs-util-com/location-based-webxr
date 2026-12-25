@@ -44,6 +44,9 @@ interface PageState {
   readonly reason: string | null;
   /** `reason` is why the take that waits, or its count, ended. */
   readonly isCutOff: boolean;
+  /** Why something beside that went wrong: told once the person has gone on
+   *  from what was cut off. */
+  readonly untold: string | null;
   /** Something said once that is no failure. */
   readonly said: string | null;
   /** Takes that a page left behind and that were not offered yet. */
@@ -92,6 +95,7 @@ const initialState: PageState = {
   busy: null,
   reason: null,
   isCutOff: false,
+  untold: null,
   said: null,
   waiting: [],
   unusable: [],
@@ -141,11 +145,13 @@ const pageSlice = createSlice({
       ...s,
       hasAr: payload,
     }),
-    /** A step begins: what was said about the last one is over. */
+    /** A step begins: what was said about the last one is over. What waited
+     *  for that is told by a step that has nothing to say itself. */
     begun: (s, { payload }: PayloadAction<BusyWith | null>) => ({
       ...s,
       busy: payload,
-      reason: null,
+      reason: payload === null ? s.untold : null,
+      untold: payload === null ? null : s.untold,
       isCutOff: false,
       said: null,
     }),
@@ -155,7 +161,8 @@ const pageSlice = createSlice({
     ) => ({
       ...s,
       busy: null,
-      reason: payload.reason ?? null,
+      reason: payload.reason ?? s.untold,
+      untold: payload.reason === undefined ? null : s.untold,
       isCutOff: false,
       said: payload.said ?? null,
     }),
@@ -177,6 +184,11 @@ const pageSlice = createSlice({
       ...s,
       reason: payload,
       isCutOff: false,
+    }),
+    /** The same for what can wait: it does not hide why a take was cut off. */
+    warnedLater: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      ...(s.isCutOff ? { untold: payload } : { reason: payload }),
     }),
     /** A take or its count was ended by something else than the person. */
     cutOff: (s, { payload }: PayloadAction<string>) => ({

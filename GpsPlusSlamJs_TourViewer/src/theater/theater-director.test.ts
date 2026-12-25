@@ -1580,22 +1580,76 @@ describe("the sheet of a character", () => {
     director.act("open sheet");
     await vi.waitFor(() => expect(director.isPlaying()).toBe(true), OFTEN);
     phone.run(0.1);
-    const EDGE = 2 * SEEN_M;
-    const feet = phone.figureOf("builtin:jester").update.mock.lastCall![0].feet;
+    /** So many px that a finger tells them apart. */
+    const PX_PER_M = 100;
+    const EDGE = 2 * SEEN_M * PX_PER_M;
+    // They act one after the other, and the phone walks on meanwhile.
+    const xOf = (libraryId: string): number =>
+      phone.figureOf(libraryId).update.mock.lastCall![0].feet[0];
+    const x = xOf("builtin:jester");
+    expect(x - xOf("builtin:king")).toBeGreaterThan(3);
     const at = {
-      x: feet[0] + SEEN_M,
-      y: SEEN_M - 0.5,
+      x: (x + SEEN_M) * PX_PER_M,
+      y: (SEEN_M - 0.5) * PX_PER_M,
       width: EDGE,
       height: EDGE,
     };
     expect(director.hand.grab(at)).toBe(false);
     expect(director.hand.pinch()).toBe(false);
     director.hand.tap(at);
-    // They stand at one place: whoever was hit, one sheet is open.
-    expect(sheet()).not.toBeNull();
+    expect(sheet()).toMatchObject({ name: "Jester" });
+    // A tap beside everybody changes nothing.
     director.hand.tap({ ...at, x: 0 });
-    expect(sheet()).not.toBeNull();
+    expect(sheet()).toMatchObject({ name: "Jester" });
     expect(kept().every((take) => take.pins === undefined)).toBe(true);
+  });
+
+  it("lets go of the own voice when another one is given to the character", async () => {
+    // Why this test matters: the button to hold may be of no use then, and a
+    // browser may not say any more when the finger leaves it. The changed
+    // voice would never be heard again.
+    await open();
+    const own = () => s().page.isOwnVoice;
+    director.sheet.sound(HIGH!.settings);
+    phone.run(0.1);
+    await made();
+    const high = sounding().buffer;
+    director.sheet.own(true);
+    director.sheet.sound(BIG!.settings);
+    expect(own()).toBe(false);
+    phone.run(0.1);
+    director.sheet.own(true);
+    await dies();
+    expect(own()).toBe(false);
+    expect(sounding().buffer).toBe(high);
+    director.sheet.own(true);
+    director.act("undo");
+    expect(own()).toBe(false);
+  });
+
+  it("does not hide why a take was cut off when a voice fails, and says it afterwards", async () => {
+    // Why this test matters: a person has to know that a take was cut before
+    // they keep it or act it again.
+    await open();
+    director.sheet.sound(HIGH!.settings);
+    phone.run(0.1);
+    await vi.waitFor(() => expect(phone.voices.open).not.toEqual([]), OFTEN);
+    director.sheet.close();
+    director.pick("jester");
+    await act(2, "open");
+    director.left();
+    const { text } = dock();
+    expect(text).toMatch(/^The page was left\./);
+    phone.voices.die();
+    phone.voices.die();
+    const told = () => director.logText().includes("voice failed");
+    await vi.waitFor(() => expect(told()).toBe(true), OFTEN);
+    expect(dock()).toMatchObject({ text, isBad: false });
+    director.act("watch");
+    expect(dock().text).toMatch(/^That voice could not be made\./);
+    // Once.
+    await keep();
+    expect(dock().text).not.toMatch(/voice/);
   });
 
   it("lets go of the own voice when the page is hidden", async () => {

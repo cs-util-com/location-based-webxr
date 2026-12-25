@@ -11,7 +11,7 @@ import {
   figureOn,
   handOn,
   replaceTheDevice,
-  voicesPlayed,
+  voiceHeard,
   watch,
 } from "./theater-phone.js";
 
@@ -164,10 +164,14 @@ for (const size of [
     await expect(page.locator(".own")).toBeDisabled();
 
     // The worker of the page makes it, and it takes over by itself.
+    await expect.poll(() => voiceHeard(page)).toBeGreaterThanOrEqual(0);
+    const recorded = await voiceHeard(page);
     await button("Small and high").click();
     await expect(making).toBeVisible();
     await expect(making).toBeHidden({ timeout: 30_000 });
     await expect(sheet.locator(".bad")).toBeHidden();
+    await expect.poll(() => voiceHeard(page)).not.toBe(recorded);
+    const high = await voiceHeard(page);
     await expect(button("Small and high")).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -204,11 +208,32 @@ for (const size of [
     // Its own voice is heard as long as the finger is down.
     const own = await page.locator(".own").boundingBox();
     if (own === null) throw new Error("there is no own voice");
-    const played = await voicesPlayed(page);
+    await expect(making).toBeHidden({ timeout: 30_000 });
+    // The scene plays on and on: whichever began last is what is heard.
+    await expect.poll(() => voiceHeard(page)).toBe(high);
     await page.mouse.move(own.x + own.width / 2, own.y + own.height / 2);
     await page.mouse.down();
-    await expect.poll(() => voicesPlayed(page)).toBeGreaterThan(played);
+    await expect.poll(() => voiceHeard(page)).toBe(recorded);
     await page.mouse.up();
+    await expect.poll(() => voiceHeard(page)).toBe(high);
+
+    // Also when the button is of no use any more as the finger leaves it:
+    // another finger has taken the change back meanwhile.
+    const glass = await page.context().newCDPSession(page);
+    const thumb = { x: own.x + own.width / 2, y: own.y + own.height / 2 };
+    const touch = (/** @type {"touchStart" | "touchEnd"} */ type) =>
+      glass.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchStart" ? [thumb] : [],
+      });
+    await touch("touchStart");
+    await expect.poll(() => voiceHeard(page)).toBe(recorded);
+    await button("Unchanged").evaluate((/** @type {any} */ b) => b.click());
+    await expect(page.locator(".own")).toBeDisabled();
+    await touch("touchEnd");
+    await button("Undo").click();
+    await expect(page.locator(".own")).toBeEnabled();
+    await expect.poll(() => voiceHeard(page)).toBe(high);
 
     // How it moves is corrected in the same place.
     const upright = page.getByRole("switch", { name: "Hold upright" });

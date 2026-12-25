@@ -186,6 +186,8 @@ export function createTheaterDirector(
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
     hand.cancel();
+    // An undo may give the character another voice.
+    sheet.own(false);
     if (!KEEPS_HAND.includes(event.type)) hand.letGo();
     if (!playsOn(event, before)) player?.pause();
     // The others played up to a take that does not come.

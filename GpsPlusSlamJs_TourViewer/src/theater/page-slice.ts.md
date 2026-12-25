@@ -17,7 +17,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 
 ## Invariants & assumptions
 
-- `reason` and `said` belong to the last step and go when the next one begins. `isCutOff` tells a `reason` that ended a take or its count (`cutOff`) from any other (`warned`): only the first says anything of the take that waits.
+- `reason` and `said` belong to the last step and go when the next one begins. `isCutOff` tells a `reason` that ended a take or its count (`cutOff`) from any other (`warned`): only the first says anything of the take that waits. What `warnedLater` says does not replace it: it waits as `untold` and is the `reason` once the next step begins.
 - `silent` names the takes for a part of which the microphone gave silence. It is not on the disk.
 - `onFloor` names the first take of a small figure under which no surface was seen. Later ones are not said.
 - `lengths` says of each take that was read how long its recording is. It is not known before; `lengthsRead` gives it for takes that nobody has played yet.

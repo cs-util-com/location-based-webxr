@@ -11,6 +11,7 @@ What the specs of the theater page share: a phone without AR and without a micro
 - `figureOn(page, upM?) -> Promise<{ x, y }>` - where the only figure that is seen is on the page, px, `upM` above its feet. Rejects when none or several are seen.
 - `areApart(a, b) -> boolean` - whether neither of two boxes covers a part of the other.
 - `voicesPlayed(page) -> Promise<number>` - how many voices have begun to play since the page was opened.
+- `voiceHeard(page) -> Promise<number>` - which voice began to play last: a number for each, the same whenever it begins again.
 - `handOn(page, root?)` - `button(name)`, `isIn(state, timeout?)`, `until(press, state)`, `tap(name, state)`, `act(name)`, which records until the take is a second long, and `hold()`, which ends it. `root` names the element whose `data-flow` holds the state: another for the prototype of the page.
 - Each step rejects as an `expect` does.
 
