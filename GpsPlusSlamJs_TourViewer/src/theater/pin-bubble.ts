@@ -76,8 +76,14 @@ function words(text: string): HTMLElement {
   return p;
 }
 
+interface Pad {
+  readonly box: HTMLElement;
+  /** Puts the knob where the head is, unless a finger has it. */
+  readonly follow: () => void;
+}
+
 /** Where the knob is, there the head tilts. */
-function padOf(asks: BubbleAsks): HTMLElement {
+function padOf(asks: BubbleAsks): Pad {
   const pad = document.createElement("div");
   pad.className = "pad";
   pad.setAttribute("role", "img");
@@ -88,9 +94,12 @@ function padOf(asks: BubbleAsks): HTMLElement {
     knob.style.left = `${50 + 100 * REACH * x}%`;
     knob.style.top = `${50 + 100 * REACH * y}%`;
   }
-  show(asks.knob());
-
   let isHeld = false;
+  /** The person may have walked around the figure. */
+  function follow(): void {
+    if (!isHeld) show(asks.knob());
+  }
+  follow();
   function move(e: PointerEvent): void {
     if (!isHeld) return;
     const { left, top, width, height } = pad.getBoundingClientRect();
@@ -116,13 +125,17 @@ function padOf(asks: BubbleAsks): HTMLElement {
       if (!isHeld) return;
       isHeld = false;
       asks.cancel();
-      show(asks.knob());
+      follow();
     });
   }
-  return pad;
+  return { box: pad, follow };
 }
 
-function partsOf(view: BubbleView, asks: BubbleAsks): HTMLElement[] {
+function partsOf(
+  view: BubbleView,
+  asks: BubbleAsks,
+  pad: Pad | null,
+): HTMLElement[] {
   const close = () => asks.ask(null);
   switch (view.is) {
     case "free":
@@ -130,7 +143,7 @@ function partsOf(view: BubbleView, asks: BubbleAsks): HTMLElement[] {
     case "tilt":
       return [
         words("Drag the knob. The head follows."),
-        padOf(asks),
+        ...(pad === null ? [] : [pad.box]),
         chip("Done", close, { isMain: true }),
       ];
     case "look":
@@ -170,6 +183,7 @@ const clamp = (v: number, least: number, most: number): number =>
 
 export function createBubble(root: HTMLElement, asks: BubbleAsks): Bubble {
   let drawn = "";
+  let pad: Pad | null = null;
   return {
     render(view) {
       root.hidden = view === null;
@@ -177,9 +191,11 @@ export function createBubble(root: HTMLElement, asks: BubbleAsks): Bubble {
       if (key === drawn) return;
       drawn = key;
       root.dataset["is"] = view?.is ?? "";
-      root.replaceChildren(...(view === null ? [] : partsOf(view, asks)));
+      pad = view?.is === "tilt" ? padOf(asks) : null;
+      root.replaceChildren(...(view === null ? [] : partsOf(view, asks, pad)));
     },
     place(headX) {
+      pad?.follow();
       const { offsetWidth: wide, ownerDocument } = root;
       const page = ownerDocument.documentElement.clientWidth;
       const left = clamp(headX - wide / 2, EDGE_PX, page - EDGE_PX - wide);

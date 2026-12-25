@@ -147,6 +147,26 @@ describe("the pad", () => {
     expect(asks.cancel).not.toHaveBeenCalled();
   });
 
+  it("follows the figure while nobody holds it", () => {
+    // Why this test matters: from behind a figure left and right change
+    // places. A knob that stays would tilt the head the other way at once.
+    const left = () => {
+      bubble.place(100);
+      return knob().style.left;
+    };
+    asks.knob.mockReturnValue({ x: -0.5, y: -1 });
+    expect(left()).toBe("31%");
+    touch("pointerdown", 150, 250);
+    expect(left()).toBe("50%");
+    touch("pointerup", 150, 250);
+    asks.knob.mockReturnValue({ x: 1, y: 0 });
+    expect(left()).toBe("88%");
+    bubble.render(PIN);
+    asks.knob.mockClear();
+    bubble.place(100);
+    expect(asks.knob).not.toHaveBeenCalled();
+  });
+
   it("changes nothing when the browser takes the finger", () => {
     touch("pointerdown", 169, 250);
     touch("pointercancel", 169, 250);
