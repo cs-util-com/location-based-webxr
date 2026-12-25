@@ -750,7 +750,7 @@ describe("the list of the scenes", () => {
     director = createTheaterDirector(phone.device, "");
     await director.open();
     expect(await director.scenes.list()).toBeNull();
-    expect(s().page.reason).toMatch(/cannot be read/);
+    expect(s().page.unlisted).toBe("failed");
     expect(await director.scenes.create()).toBe(false);
     phone.device.files.mockResolvedValue(phone.page.files);
     expect(await director.scenes.list()).toEqual([]);

@@ -59,6 +59,9 @@ interface PageState {
   /** Those of this phone in which there is something, as they were listed
    *  last, the newest first; `null` while nobody could. */
   readonly scenes: readonly ListedScene[] | null;
+  /** The last try to list them failed, or another one runs since; `null`: it
+   *  did not. */
+  readonly unlisted: "failed" | "trying" | null;
   readonly goingTo: GoingTo | null;
   readonly busy: BusyWith | null;
   /** Why the last step failed, or a take was cut off; until the next step. */
@@ -130,6 +133,7 @@ const initialState: PageState = {
   scene: { is: "opening" },
   sceneId: null,
   scenes: null,
+  unlisted: null,
   goingTo: null,
   busy: null,
   reason: null,
@@ -188,6 +192,7 @@ const pageSlice = createSlice({
       ...initialState,
       hasAr: s.hasAr,
       scenes: s.scenes,
+      unlisted: s.unlisted,
       goingTo: s.goingTo,
       busy: s.busy,
       trouble: s.trouble,
@@ -202,7 +207,14 @@ const pageSlice = createSlice({
     scenesListed: (s, { payload }: PayloadAction<readonly ListedScene[]>) => ({
       ...s,
       scenes: payload,
+      unlisted: null,
     }),
+    /** They are being listed: said only where that failed before. */
+    listing: (s) => ({
+      ...s,
+      unlisted: s.unlisted === null ? null : ("trying" as const),
+    }),
+    listFailed: (s) => ({ ...s, unlisted: "failed" as const }),
     /** The page sets out for this, or is there. */
     wentFor: (s, { payload }: PayloadAction<GoingTo | null>) => ({
       ...s,

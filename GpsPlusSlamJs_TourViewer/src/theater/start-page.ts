@@ -231,6 +231,7 @@ export function createStartPage(
   const logNow = $<HTMLButtonElement>("#log-now");
   const others = $("#others");
   const writeAgain = $<HTMLButtonElement>("#trouble button");
+  const listAgain = $<HTMLButtonElement>("#unlisted button");
 
   function paint(view: StartView): void {
     setText(status, view.text);
@@ -245,6 +246,9 @@ export function createStartPage(
     $("#clearing").hidden = !view.mayBeCleared;
     drawTiles(view.others);
     elementIn(others, "h2").hidden = view.others.length === 0;
+    $("#unlisted").hidden = view.unlisted === null;
+    setText($("#unlisted p"), view.unlisted?.text ?? "");
+    setOffer(listAgain, view.unlisted?.again ?? null);
     others.inert = view.card.is === "file";
     setOffer(begin, view.begin);
     setButton(openFile, view.openFile);
@@ -301,6 +305,7 @@ export function createStartPage(
   for (const button of [logNow, $("#log")]) {
     hear(button, () => void director.saveLog());
   }
+  hear(listAgain, () => void cards.refresh());
   hear(writeAgain, () => void director.writeAgain());
   hear($("#clearing button"), () => director.toldClearing());
   hear(

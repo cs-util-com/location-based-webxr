@@ -534,6 +534,7 @@ export function createSceneKeeper({
     async list() {
       listsAsked += 1;
       const mine = listsAsked;
+      dispatch(pageActions.listing());
       try {
         const all = await (await theStore()).list();
         // One that was asked for earlier can come later.
@@ -541,7 +542,7 @@ export function createSceneKeeper({
         return all;
       } catch (e) {
         failed("list the scenes", e);
-        dispatch(warned("The scenes on this phone cannot be read."));
+        if (mine === listsAsked) dispatch(pageActions.listFailed());
         return null;
       }
     },

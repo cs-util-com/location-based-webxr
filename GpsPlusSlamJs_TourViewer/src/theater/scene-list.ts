@@ -98,7 +98,7 @@ async function sceneOf(file: Blob | null): Promise<TheaterScene | null> {
 
 /** Whether somebody changed how one who plays sounds, moves or stands. That
  *  is left when the last take is gone. */
-const hasSettings = ({ actors }: TheaterScene): boolean =>
+export const hasSettings = ({ actors }: TheaterScene): boolean =>
   actors.some(({ base, voice, movement }) =>
     [base, voice, movement].some((one) => one !== undefined),
   );

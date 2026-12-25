@@ -83,6 +83,35 @@ describe("the scenes on the page", () => {
     expect(idsListed()).toEqual([page().sceneId]);
   });
 
+  // Why this test matters: who is told that there is nothing, or nothing at
+  // all, takes the scenes for lost.
+  it("are asked for again when they cannot be read", async () => {
+    await perform();
+    phone.page.die();
+    phone = theaterPhone(bed.page());
+    director = createTheaterDirector(phone.device, "");
+    const { files } = phone.page;
+    const list = files.list.bind(files);
+    let isBad = true;
+    vi.spyOn(files, "list").mockImplementation((path) =>
+      isBad && path === "" && page().scene.is === "open"
+        ? Promise.reject(new Error("bad sector"))
+        : list(path),
+    );
+    await director.open();
+    expect(page()).toMatchObject({ scenes: null, reason: null });
+    expect(page().unlisted).toBe("failed");
+    expect(director.logText()).toContain("bad sector");
+    const trying = director.cards.refresh();
+    expect(page().unlisted).toBe("trying");
+    await trying;
+    expect(page().unlisted).toBe("failed");
+    isBad = false;
+    await director.cards.refresh();
+    expect(page().unlisted).toBeNull();
+    expect(idsListed()).toEqual([page().sceneId]);
+  });
+
   // Why this test matters: a tap that shows nothing is tapped again, and the
   // second one lands on what has come up there meanwhile.
   it("show which one is on its way, and then have it", async () => {

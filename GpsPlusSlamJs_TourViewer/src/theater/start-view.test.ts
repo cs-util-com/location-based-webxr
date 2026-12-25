@@ -6,7 +6,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { pageOf, PIN, RECORDED, takeOf } from "../test-support/page-state";
-import { NEW_SCENE, type NewTake } from "../theater-document";
+import {
+  NEW_SCENE,
+  theaterDocumentActions,
+  type NewTake,
+} from "../theater-document";
 import { markNow } from "./last-copy";
 import { pageActions, type PageRootState } from "./page-slice";
 import { nameAfter } from "./scene-folder";
@@ -184,6 +188,21 @@ describe("the page before AR", () => {
     }
   });
 
+  it("says it of any cut until the recordings are read", () => {
+    // Why this test matters: reading them takes a while on a phone. Who is
+    // quick would be told of nothing that is missing.
+    const s = pageOf([pageActions.asked("scene")], [takeOf("a"), takeOf("b")]);
+    const known = { a: 12 };
+    for (const lengths of [{}, known]) {
+      const view = startView({ ...s, page: { ...s.page, lengths } });
+      const said =
+        "If a take was cut shorter, the rest of its recording is not in";
+      expect(view.zipNote).toContain(`${said} it either.`);
+      expect(view.question?.text).toContain(`${said} the file.`);
+    }
+    expect(startView(s).zipNote).not.toContain("If a take");
+  });
+
   it("keeps the question while the file is written and while it deletes", () => {
     // Why this test matters: the file is the last chance. A question that went
     // away with it would have to be looked for again.
@@ -357,6 +376,74 @@ describe("the scenes of the phone", () => {
     });
   });
 
+  /** Somebody in the open scene sounds different, and nobody acted. */
+  const withSettings = (s: PageRootState): PageRootState => {
+    const { document } = s.theater;
+    const [first, ...rest] = document.scene.actors;
+    const tuned = { ...first!, movement: { upright: false, smooth: 0 } };
+    const scene = { ...document.scene, actors: [tuned, ...rest] };
+    return {
+      ...s,
+      theater: { ...s.theater, document: { ...document, scene } },
+    };
+  };
+
+  it("offers a new scene beside one that has a name or settings", () => {
+    // Why this test matters: such a scene stays in the list. Without the
+    // button there is no way from it to an empty one.
+    const steps = [theaterDocumentActions.sceneNamed("Later")];
+    const goes = pageActions.wentFor({ is: "new" });
+    for (const others of [[], [other()]]) {
+      const named = view(withOthers(others, [], { steps }));
+      expect(named.begin).toMatchObject({ isDisabled: false });
+      expect(named.card).toMatchObject({ is: "scene", title: "Later" });
+      const tuned = view(withSettings(withOthers(others, [])));
+      expect(tuned.begin).toMatchObject({ isDisabled: false });
+      expect(tuned.card.is).toBe("scene");
+      expect(tuned.deletes.map(({ asks }) => asks)).toEqual(["scene"]);
+    }
+    const left = view(withOthers([], [], { steps: [...steps, goes] }));
+    expect(left.others.map((one) => one.sceneId)).toEqual([HERE]);
+  });
+
+  it("greets nobody before it is known what is on the phone", () => {
+    // Why this test matters: who has fifteen scenes and is told that nothing
+    // is there yet believes that they are gone.
+    const unknown = pageActions.sceneChanged({
+      scene: { is: "open" },
+      sceneId: HERE,
+    });
+    const s = pageOf([unknown]);
+    const before = { ...s, page: { ...s.page, scenes: null } };
+    expect(view(before).card.is).toBe("opening");
+    expect(view(before).text).toBe("Opening your scene.");
+    expect(view(before).unlisted).toBeNull();
+
+    const { listFailed, listing } = pageActions;
+    const withoutList = (...steps: Steps): PageRootState => {
+      const state = pageOf([unknown, listFailed(), ...steps]);
+      return { ...state, page: { ...state.page, scenes: null } };
+    };
+    const failed = view(withoutList());
+    expect(failed.card).toMatchObject({ is: "scene", title: "New scene" });
+    expect(failed.unlisted).toEqual({
+      text: "The scenes on this phone cannot be read.",
+      again: { label: "Try again", isBusy: false, isDisabled: false },
+    });
+    expect(failed.wantsLog).toBe(true);
+    expect(failed.start.isDisabled).toBe(false);
+    expect(view(withoutList(listing())).unlisted?.again).toEqual({
+      ...{ label: "Trying again", isBusy: true, isDisabled: true },
+    });
+    // The main button tries all of it again then.
+    const stuck = pageActions.sceneChanged({ scene: { is: "busy" } });
+    expect(view(withoutList(stuck)).unlisted).toBeNull();
+    expect(view(pageOf([unknown, listFailed()])).card.is).toBe("scene");
+    const listed = pageActions.scenesListed([]);
+    const again = view(pageOf([unknown, listFailed(), listed]));
+    expect(again).toMatchObject({ card: { is: "welcome" }, unlisted: null });
+  });
+
   it("draws who plays when, in the colour of their lane in AR", () => {
     const kept = [
       takeOf("s", { actorId: "squirrel", startS: 5, lengthS: 5 }),
@@ -497,6 +584,22 @@ describe("the scenes of the phone", () => {
       expect(s.text).toBe("Opening your scene.");
       expect(s.isSaid).toBe(false);
     }
+  });
+
+  it("lets no scene be tapped while the page opens one by itself", () => {
+    // Why this test matters: a tile that looks alive and does nothing is
+    // tapped again and again.
+    const opening = pageActions.sceneChanged({ scene: { is: "opening" } });
+    const [tile] = view(
+      withOthers([other()], undefined, { steps: [opening] }),
+    ).others;
+    expect(tile?.isDisabled).toBe(true);
+    // Out of a scene that another tab has a tap leads.
+    const busy = pageActions.sceneChanged({ scene: { is: "busy" } });
+    const [way] = view(
+      withOthers([other()], undefined, { steps: [busy] }),
+    ).others;
+    expect(way?.isDisabled).toBe(false);
   });
 
   it("says that a new one is on its way", () => {

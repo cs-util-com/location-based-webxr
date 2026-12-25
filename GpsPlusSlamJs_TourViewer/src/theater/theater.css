@@ -161,6 +161,7 @@ html:has(#start-page:not([hidden])) {
   border-radius: var(--radius-small);
 }
 #trouble,
+#unlisted,
 #clearing {
   display: grid;
   justify-items: start;
@@ -171,8 +172,12 @@ html:has(#start-page:not([hidden])) {
   align-items: center;
 }
 #trouble[hidden],
+#unlisted[hidden],
 #clearing[hidden] {
   display: none;
+}
+#unlisted {
+  margin-top: 14px;
 }
 #trouble {
   border: var(--line-strong) solid var(--state-warn);

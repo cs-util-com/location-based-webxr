@@ -24,7 +24,13 @@ import {
 } from "./page-button";
 import { ownOf, type Deletes, type PageRootState } from "./page-slice";
 import { inWords, undecided } from "./page-view";
-import { lanesOf, listed, type Lane, type ListedScene } from "./scene-list";
+import {
+  hasSettings,
+  lanesOf,
+  listed,
+  type Lane,
+  type ListedScene,
+} from "./scene-list";
 import {
   count,
   dayAndTime,
@@ -128,6 +134,8 @@ interface StartView {
   /** What to think of before AR; empty for nothing. */
   readonly hint: string;
   readonly others: readonly TileView[];
+  /** The scenes of this phone cannot be read, and the way to try again. */
+  readonly unlisted: Trouble | null;
   /** `null` where it would change nothing. */
   readonly begin: StartButton | null;
   readonly openFile: StartButton;
@@ -208,8 +216,14 @@ const cutTakes = ({ theater, page }: PageRootState): number =>
   ).length;
 
 /** Says of the recordings behind a cut that they are not in `file`; empty
- *  without one. */
+ *  without one, and true of any while they are not read. */
 function restNote(s: PageRootState, file: string): string {
+  const isUnread = keptTakes(s.theater.document.scene).some(
+    ({ takeId }) => ownOf(s.page.lengths, takeId) === undefined,
+  );
+  if (isUnread) {
+    return `If a take was cut shorter, the rest of its recording is not in ${file}.`;
+  }
   const n = cutTakes(s);
   if (n === 0) return "";
   const takes = count(n, "take", "takes");
@@ -295,11 +309,12 @@ const DELETES: Readonly<
 };
 
 /** Whether the open scene stays among the others though nothing is recorded
- *  in it: it has a name, or was one of them like that, as with a voice of its
- *  own for somebody. */
+ *  in it: it has a name, a voice of its own for somebody or the like, or was
+ *  one of them for another reason. */
 const isListed = ({ theater, page }: PageRootState): boolean =>
   page.scene.is === "open" &&
   ((theater.document.scene.name ?? null) !== null ||
+    hasSettings(theater.document.scene) ||
     page.scenes?.some(
       ({ sceneId, lanes, waiting, unusable }) =>
         sceneId === page.sceneId && lanes.length + waiting + unusable === 0,
@@ -369,6 +384,21 @@ const MORE_IN_AR = "Decide in AR.";
 const NO_AR =
   "There is no AR here. Open this page in Chrome on an Android phone.";
 
+/** Whether nothing was ever done to the open scene: no other one like it is
+ *  worth a button, and nobody would look for it. */
+function isBare({ theater, page }: PageRootState): boolean {
+  const { scene, draft } = theater.document;
+  const { waiting, unusable, refused } = page;
+  const n = scene.takes.length + waiting.length + unusable.length + refused;
+  const isUntouched = (scene.name ?? null) === null && !hasSettings(scene);
+  return page.scene.is === "open" && n === 0 && !draft && isUntouched;
+}
+
+/** Whether it may be the first visit: only the list tells, and that is on its
+ *  way. */
+const isUnknown = (s: PageRootState): boolean =>
+  s.page.scenes === null && s.page.unlisted === null && isBare(s);
+
 /** How things are, for whoever does not see the card. */
 function startText(s: PageRootState): string {
   const { scene, goingTo } = s.page;
@@ -380,6 +410,7 @@ function startText(s: PageRootState): string {
   }
   if (scene.is === "failed") return scene.why;
   if (s.page.hasAr === false) return NO_AR;
+  if (isUnknown(s)) return "Opening your scene.";
   const { refused, kept, waiting, unusable } = countsOf(s);
   const lines = [
     kept > 0 ? `The scene has ${count(kept, "take", "takes")}.` : "",
@@ -484,7 +515,8 @@ function tileOf(
     length: lanes.length === 0 ? "" : clock(lengthOf(lanes)),
     play: lanes.length === 0 ? null : playOf(lanes),
     marks: marks.filter(Boolean),
-    isDisabled: busy !== null || goingTo !== null,
+    isDisabled:
+      busy !== null || goingTo !== null || s.page.scene.is === "opening",
   };
 }
 
@@ -556,13 +588,13 @@ function cardOf(
   if (goingTo?.is === "file") {
     return { ...EMPTY_CARD, is: "file", title: "Opening the file" };
   }
-  if (goingTo !== null || scene.is === "opening") {
+  if (goingTo !== null || scene.is === "opening" || isUnknown(s)) {
     return comingCard(s, all, nowMs);
   }
   if (mine === null) {
     return { ...EMPTY_CARD, is: "stuck", title: startText(s) };
   }
-  if (mine.isNew && all.length === 1 && mine.name === null) {
+  if (isBare(s) && all.length === 1 && s.page.unlisted === null) {
     const notes = hasAr === false ? [NO_AR] : [];
     return {
       ...EMPTY_CARD,
@@ -612,7 +644,7 @@ function shelfOf(s: PageRootState, mine: (ListedScene & NamedScene) | null) {
   // Whoever leaves a scene sees it go to the others at once.
   const isLeft = goingTo?.is === "scene" || goingTo?.is === "new";
   const coming = targetOf(s)?.sceneId ?? null;
-  const beside = isLeft && !mine?.isNew ? all : closed;
+  const beside = isLeft && !isBare(s) ? all : closed;
   return { all, others: beside.filter((one) => one.sceneId !== coming) };
 }
 
@@ -628,14 +660,13 @@ const mainButton = (s: PageRootState, isStuck: boolean): StartButton =>
 /** The ways to another scene, and back from one of them. */
 function waysOf(
   s: PageRootState,
-  isNew: boolean,
 ): Pick<StartView, "begin" | "openFile" | "callOff"> {
   const { scene, goingTo } = s.page;
   const isUsable = scene.is !== "opening";
   const isBusy = goingTo?.is === "new";
   const begin = startButton(s, null, ["New scene", ""], isUsable);
   return {
-    begin: isNew && !isBusy ? null : { ...begin, isBusy },
+    begin: isBare(s) && !isBusy ? null : { ...begin, isBusy },
     openFile: startButton(s, null, ["Open a file", ""], isUsable),
     callOff:
       goingTo?.is === "file" && goingTo.isTaken !== true
@@ -645,6 +676,18 @@ function waysOf(
             isDisabled: goingTo.isCalledOff,
           }
         : null,
+  };
+}
+
+/** While no scene is open the main button tries all of it again. */
+function unlistedOf(s: PageRootState): Trouble | null {
+  const { unlisted, scene } = s.page;
+  if (unlisted === null || scene.is !== "open") return null;
+  const isBusy = unlisted === "trying";
+  const again = startButton(s, null, ["Try again", ""]);
+  return {
+    text: "The scenes on this phone cannot be read.",
+    again: isBusy ? { label: "Trying again", isBusy, isDisabled: true } : again,
   };
 }
 
@@ -670,7 +713,8 @@ export function startView(
     start: mainButton(s, isStuck),
     hint: isNext ? headphones(s) : "",
     others: others.map((one) => tileOf(s, all, one, nowMs)),
-    ...waysOf(s, mine?.isNew === true),
+    unlisted: unlistedOf(s),
+    ...waysOf(s),
     zipNote: zipNote(s),
     deletes: asking === null ? deleteButtons(s) : [],
     more:
@@ -684,7 +728,11 @@ export function startView(
     question: asking === null ? null : questionOf(s, asking, title, card),
     // It tells why a scene does not open, too.
     log: startButton(s, "log", ["Save the log", "Writing the log"], true),
-    wantsLog: reason !== null || isStuck || scene.is === "opening",
+    wantsLog:
+      reason !== null ||
+      isStuck ||
+      scene.is === "opening" ||
+      s.page.unlisted !== null,
     trouble: troubleOf(s),
     mayBeCleared:
       s.page.mayBeCleared && (card.copy !== null || others.length > 0),

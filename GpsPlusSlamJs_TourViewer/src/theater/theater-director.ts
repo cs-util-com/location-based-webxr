@@ -492,9 +492,6 @@ export function createTheaterDirector(
     );
     await keeper.open();
     await cards.refresh();
-    // Without a list for the reason for which no scene opened: said already.
-    const { scene, scenes } = getState().page;
-    if (scene.is === "failed" && scenes === null) dispatch(begun(null));
     const facts = await device.facts().catch(() => null);
     if (facts !== null) log.add("page", facts);
     const room = await device.storageFacts().catch(() => null);

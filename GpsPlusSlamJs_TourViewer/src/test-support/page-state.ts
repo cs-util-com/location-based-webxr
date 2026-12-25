@@ -2,12 +2,14 @@
  * Test-only: the state of the theater page after some steps, for its views.
  */
 import {
+  keptTakes,
   NEW_SCENE,
   theaterDocumentActions,
   type NewTake,
   type Pin,
 } from "../theater-document";
 import {
+  ownOf,
   pageActions,
   pageReducer,
   type PageRootState,
@@ -36,7 +38,9 @@ export const PIN: Pin = {
 };
 type PageAction = Parameters<typeof pageReducer>[1];
 
-/** The page after `steps`, its scene open with `kept` in it. */
+/** The page after `steps`, its scene open with `kept` in it, and no other
+ *  scene on the phone. A take of which no step says how long its recording is
+ *  was read, and is not cut. */
 export function pageOf(
   steps: readonly (FlowEvent | PageAction)[],
   kept: readonly NewTake[] = [],
@@ -51,6 +55,7 @@ export function pageOf(
     pageActions.sceneChanged({ scene: { is: "open" } }),
   );
   page = pageReducer(page, pageActions.arProbed(true));
+  page = pageReducer(page, pageActions.scenesListed([]));
   for (const step of steps) {
     if (step.type.includes("/")) {
       page = pageReducer(page, step);
@@ -59,6 +64,13 @@ export function pageOf(
       theater = theaterReducer(theater, theaterStepped(step as FlowEvent));
     }
   }
+  const unread = keptTakes(theater.document.scene).filter(
+    ({ takeId }) => ownOf(page.lengths, takeId) === undefined,
+  );
+  const lengths = Object.fromEntries(
+    unread.map(({ takeId, lengthS }) => [takeId, lengthS]),
+  );
+  page = pageReducer(page, pageActions.lengthsRead(lengths));
   return { theater, page };
 }
 export const IN_AR: FlowEvent[] = [{ type: "enter ar" }, { type: "place" }];

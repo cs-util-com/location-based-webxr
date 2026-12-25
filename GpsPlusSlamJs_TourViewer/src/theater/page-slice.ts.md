@@ -24,6 +24,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `onFloor` names the first take of a small figure under which no surface was seen. Later ones are not said.
 - `lengths` says of each take that was read how long its recording is. It is not known before; `lengthsRead` gives it for takes that nobody has played yet.
 - `trouble`, that something is not on the disk, stays until all of it is written.
+- `scenes` is `null` until a list has come. `unlisted` says that the last try to have one failed, or that another one runs since. It is apart from `reason`, so that a list that is read beside a step does not hide what came of that step.
 - One thing runs at a time (`busy`). Whoever starts one ends it, on every path.
 - `mayBeCleared` is told until a button beside it is tapped, and then forgotten.
 - Another scene forgets the takes of the last one, not what the phone can do nor the list of its scenes.
