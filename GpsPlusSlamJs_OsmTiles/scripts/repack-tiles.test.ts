@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { brotliDecompressSync, gzipSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { twinObjectKey } from "../src/brotli-twin";
 import { handleRequest } from "../src/routes";
@@ -167,7 +167,7 @@ describe("repackTiles", () => {
     });
   }, 60_000);
 
-  it("counts a twin that would not be smaller", async () => {
+  it("writes no twin of other content, and none that is not smaller", async () => {
     await withLocal(async (bucket) => {
       await bucket.put(tileObjectKey(CELL), gzipSync(body(500)), options);
       const counts = await repackTiles(
@@ -175,11 +175,12 @@ describe("repackTiles", () => {
         bucket,
         apply,
         undefined,
-        (raw) => Promise.resolve(Buffer.concat([raw, raw])),
+        (raw) => Promise.resolve(brotliCompressSync(raw.subarray(1))),
       );
-      // The packer above is broken as well: what does not unpack to the same
-      // bytes is a failure before its size is looked at.
+      // The packer above gives sound brotli of other content. Written as a
+      // twin it would be served in the tile's place, so it is a failure.
       expect(counts).toMatchObject({ ...none, failed: 1 });
+      expect(await bucket.head(twinObjectKey(CELL))).toBeNull();
       await bucket.put(tileObjectKey(CELL), Buffer.from(body(0)), {
         ...options,
         httpMetadata: { contentType: "application/json" },

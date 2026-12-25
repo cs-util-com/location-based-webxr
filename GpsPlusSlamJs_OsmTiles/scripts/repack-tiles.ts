@@ -167,8 +167,10 @@ async function main(): Promise<number> {
     );
     return 2;
   }
-  const counts = await withTileBucket((bucket: RepackBucket) =>
-    repackTiles(cells, bucket, { apply, parallel }, console.log),
+  const counts = await withTileBucket(
+    (bucket: RepackBucket) =>
+      repackTiles(cells, bucket, { apply, parallel }, console.log),
+    { remote: true },
   );
   console.log(
     `${apply ? "WRITTEN" : "DRY RUN, nothing written"}: ${JSON.stringify({ cells: cells.length, ...counts })}`,

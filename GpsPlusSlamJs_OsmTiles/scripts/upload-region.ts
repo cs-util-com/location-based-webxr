@@ -92,11 +92,12 @@ export function bucketTarget(bucket: UploadBucket): UploadTarget {
 
 /**
  * Runs `use` with the tile bucket, reached with wrangler's own login; with
- * `remote` false with an empty local one, for tests.
+ * `remote` false with an empty local one, for tests. Each caller says which:
+ * a default would let a test write to the live bucket.
  */
 export async function withTileBucket<Bucket, Result>(
   use: (bucket: Bucket) => Promise<Result>,
-  { remote = true } = {},
+  { remote }: { readonly remote: boolean },
 ): Promise<Result> {
   const { getPlatformProxy } = await import("wrangler");
   const proxy = await getPlatformProxy<{ TILES: Bucket }>({
@@ -289,8 +290,9 @@ async function main(): Promise<number> {
   const upload = (target: UploadTarget): Promise<UploadCounts> =>
     uploadTiles(entries, (e) => readTile(tiles, e), target, run, console.log);
   const counts = go
-    ? await withTileBucket((bucket: UploadBucket) =>
-        upload(bucketTarget(bucket)),
+    ? await withTileBucket(
+        (bucket: UploadBucket) => upload(bucketTarget(bucket)),
+        { remote: true },
       )
     : await upload(publicTarget(fetch));
   console.log(

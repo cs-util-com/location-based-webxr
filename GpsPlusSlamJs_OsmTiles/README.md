@@ -158,7 +158,8 @@ bash scripts/region-overpass.sh remove                      # and its database
 A stored tile is the operator's own fast gzip. `scripts/repack-tiles.ts` packs
 the same content with brotli at its highest level and stores it as a second
 object, the tile's twin, under `twins/`. The Worker serves the twin to clients
-that read brotli; every other client gets the stored gzip file.
+that read brotli; every other client gets the stored gzip file, unpacked by
+the edge for one that names no encoding.
 
 - **Sizes, gzip file to twin** (2026-12-25): Munich 3,717,677 to 1,684,497
   bytes, Cologne 4,016,722 to 1,820,745, New York 3,818,588 to 1,737,612. The 117

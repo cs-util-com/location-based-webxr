@@ -685,6 +685,33 @@ describe("GET a tile that has a brotli twin", () => {
     expect(queue.sent).toMatchObject([{ cell: CELL, kind: "fill" }]);
   });
 
+  it("cancels the body it does not send", async () => {
+    // Why: both files are read at once, and one left unread keeps megabytes
+    // in the Worker's memory until the request ends.
+    const twinKey = twinObjectKey(CELL);
+    for (const [source, unused] of [
+      [undefined, KEY],
+      ['"an-older-file"', twinKey],
+    ] as const) {
+      const { bucket, deps } = await setupTwin(source);
+      const cancelled: string[] = [];
+      const read = bucket.get.bind(bucket);
+      bucket.get = async (key) => {
+        const object = await read(key);
+        const cancel = object?.body.cancel.bind(object.body);
+        if (object && cancel) {
+          object.body.cancel = (reason) => {
+            cancelled.push(key);
+            return cancel(reason);
+          };
+        }
+        return object;
+      };
+      await (await handleRequest(edgeGet(BR), deps)).arrayBuffer();
+      expect(cancelled).toEqual([unused]);
+    }
+  });
+
   it("still asks for the refresh of an old tile", async () => {
     const { bucket, deps, queue, settle } = await setupTwin();
     await storeTile(bucket, "2026-09-01T00:00:00Z");
