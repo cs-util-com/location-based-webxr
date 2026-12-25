@@ -6,10 +6,11 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
 
 ## Public API
 
-- `createStrip(root, asks) -> { render, frame }`
+- `createStrip(root, asks) -> { render, frame, headX }`
   - `asks` - `seek(s)`, `select(takeId)`, `pick(actorId)`, `toggle()`, `playPause()`, `goTo(dot)`.
   - `render(model)` - draws a `StripModel` (`page-view.ts` makes it).
   - `frame(headS, isPlaying)` - every frame: the play head, the clock and the take that grows.
+  - `headX()` - where the play head was in the last frame, px from the left edge of the page.
 - `StripModel.look`
   - `thin` - closed; the play head can be moved.
   - `open` - lanes with names; takes and names can be tapped.

@@ -19,7 +19,7 @@ interface StripLane {
   readonly colour: string;
   /** It has a take. */
   readonly isUsed: boolean;
-  /** It is the one who is played. */
+  /** It is the one who is played, or whose figure is at hand. */
   readonly isNow: boolean;
 }
 
@@ -70,6 +70,9 @@ export interface Strip {
   render(model: StripModel): void;
   /** Every frame: puts everything where it belongs at the scene's second. */
   frame(headS: number, isPlaying: boolean): void;
+  /** Where the play head was in the last frame, px from the left edge of the
+   *  page. */
+  headX(): number;
 }
 
 function button(
@@ -289,5 +292,10 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
     head.style.left = share(headS);
     headText.textContent = clock(headS);
   }
-  return { render, frame };
+  function headX(): number {
+    if (drawn === null) return 0;
+    const { left, width } = drawn.over.getBoundingClientRect();
+    return left + (drawnHeadS / shownS) * width;
+  }
+  return { render, frame, headX };
 }

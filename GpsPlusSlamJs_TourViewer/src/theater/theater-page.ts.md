@@ -10,6 +10,9 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 
 ## Invariants & assumptions
 
+- **The picture of the camera takes fingers only where nothing else lies.** `.room` is the lowest layer of the overlay; what a finger there means says `room-touch.ts`, what comes of it `pin-editor.ts`.
+- While fingers move or size a figure only the room and the strip are seen. The dock and the bubble keep their places, so that nothing has moved when the hand lets go.
+- The colours of the marks on the stage are the variables `--theater-pin`, `-free`, `-ask`, `-way` and `-acted` of the page, read once at the start: numbers as three.js reads them (hex, `rgb()`, `hsl()`). A page without them gets white.
 - A tap within 350 ms after the question changed was meant for what stood there before and does nothing. So a finger that taps twice opens the question whether to delete something, and does not answer it.
 - The focus goes to that question when it opens, and afterwards back to where it was asked. What came of it is read out as the page's status.
 - Buttons are made anew only when they change: words that follow the play head do not take a button from under a finger.
@@ -29,6 +32,6 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 
 ## Tests
 
-- `theater-page.test.ts` - the real `theater.html` in jsdom with a fake phone: a take from start to kept with one hand, the count, the hold, interrupts, the strip, saving, trouble with the disk, deleting only by an answer.
+- `theater-page.test.ts` - the real `theater.html` in jsdom with a fake phone: a take from start to kept with one hand, the count, the hold, interrupts, the strip, a figure that is dragged and sized in the room and its pin, saving, trouble with the disk, deleting only by an answer.
 - `playwright-tests/theater.spec.js` - in Chromium with real files and a real recorder: a reload in the middle of a take, the take that is there afterwards, a second take while the first plays, and a disk without them after the scene is deleted. A reload tells the page that it goes, a crash does not; that one is tested in `theater-director.test.ts`.
 - `playwright-tests/theater-layout.spec.js` - where everything is, in ten states at three sizes, compared with the prototype, and with the word that the browser may clear the recordings, which the prototype does not have.

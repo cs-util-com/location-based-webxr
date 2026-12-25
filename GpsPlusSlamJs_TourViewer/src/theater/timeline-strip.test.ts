@@ -216,3 +216,12 @@ describe("the pins on the strip", () => {
     expect(on.seek).toHaveBeenLastCalledWith(7.25);
   });
 });
+
+it("says where its play head is, for what grows out of it", () => {
+  // Why this test matters: a bubble beside the play head speaks of another
+  // moment than the one that it changes.
+  expect(strip.headX()).toBe(0);
+  draw();
+  strip.frame(5, false);
+  expect(strip.headX()).toBe(100);
+});

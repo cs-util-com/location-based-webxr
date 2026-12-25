@@ -13,6 +13,7 @@ What a hand does to the figures: it takes one, drags, sizes and turns it, lets i
 - `goTo(dot)` - a dot on the strip. `letGo()` - nobody is at hand.
 - `paused()`, `moved()`, `went(step, how)` - the director says what happened: a pause by hand, a play head that moved, an undo or redo.
 - `badge() -> { text, at } | null` - size and turn while two fingers are down.
+- `isHeld()` - fingers in the room move or size a figure now.
 - `frame()` - every frame, before the figures are drawn.
 - None throws. What has no figure or no time does nothing; `grab` and `pinch` say so with `false`.
 

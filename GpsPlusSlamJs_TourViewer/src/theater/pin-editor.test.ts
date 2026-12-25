@@ -406,6 +406,8 @@ describe("at a pin", () => {
     director.hand.ask("tilt");
     const { length } = doc().past;
     for (const x of [0.2, 0.6, 1]) director.hand.tilt({ x, y: 0 });
+    // The pad must not go from under the finger.
+    expect(director.hand.isHeld()).toBe(false);
     director.hand.tilted();
     expect(Math.abs(pin().roll)).toBeCloseTo(TILT_MOST);
     expect(pin().nod).toBeCloseTo(0);
@@ -423,7 +425,9 @@ describe("at a pin", () => {
     director.hand.size(1.25, 0);
     director.hand.size(1.5, Math.PI / 6);
     expect(director.hand.badge()?.text).toBe("150 %, turned 30°");
+    expect(director.hand.isHeld()).toBe(true);
     director.hand.pinched();
+    expect(director.hand.isHeld()).toBe(false);
     expect(director.hand.badge()).toBe(null);
     expect(pin()).toMatchObject({ size: 1.5 });
     // Clockwise on the screen is to the right, seen from above.

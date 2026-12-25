@@ -611,6 +611,8 @@ describe("a figure at hand", () => {
 
   it("has one way out, and says what a finger does at each moment", () => {
     expect(labels(handled())).toEqual(["Done"]);
+    // One question at a time.
+    expect(labels(handled(pinAsked("tilt")))).toEqual([]);
     expect(words(handled(), 1)).toBe("The King is not on yet at 0:01.");
     expect(words(handled(), 5)).toBe(
       "Drag the King to where it belongs at 0:05.",
@@ -656,6 +658,12 @@ describe("a figure at hand", () => {
     const { dots } = stripModel(handled());
     const dot = { actorId: "king", takeId: "old", n: 1, sceneS: 3 };
     expect(dots).toEqual([{ ...dot, isPicked: true }]);
+    // Its lane is the bright one, whoever was played last.
+    const { theater, page } = handled();
+    const session = { ...theater.session, actorId: "jester" };
+    const { lanes } = stripModel({ theater: { ...theater, session }, page });
+    const now = lanes.filter((lane) => lane.isNow);
+    expect(now.map((lane) => lane.actorId)).toEqual(["king"]);
     expect(stripModel(handled(figureSelected(null))).dots).toEqual([
       { ...dot, isPicked: false },
     ]);

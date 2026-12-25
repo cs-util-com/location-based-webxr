@@ -88,6 +88,8 @@ export interface PinEditor extends RoomAsks {
   /** Goes to where `step` changed a pin, which was undone or done again. */
   went(step: SceneStep, how: "undone" | "redone"): void;
   badge(): Badge | null;
+  /** Fingers in the room move or size a figure. */
+  isHeld(): boolean;
   /** Every frame: a figure that is dragged stays under the finger while the
    *  phone moves. */
   frame(): void;
@@ -411,6 +413,7 @@ export function createPinEditor({
       const at = feet && stage()?.toScreen(feet);
       return at ? { text: hold!.words, at } : null;
     },
+    isHeld: () => hold !== null && hold.is !== "tilt",
     frame() {
       if (hold?.is === "move") place(hold);
     },

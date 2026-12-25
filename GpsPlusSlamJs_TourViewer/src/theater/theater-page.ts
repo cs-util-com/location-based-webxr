@@ -8,6 +8,10 @@
 
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 import { onHold } from "./hold-area";
+import { createBubble } from "./pin-bubble";
+import { PLAIN, type GuideColours } from "./pin-guides";
+import { bubbleView, selectedOf } from "./pin-view";
+import { onRoom } from "./room-touch";
 import type { Deletes } from "./page-slice";
 import {
   dockView,
@@ -46,6 +50,17 @@ function setButton(
   button.setAttribute("aria-busy", String(isBusy));
 }
 
+/** The colours of what is drawn on the stage: the page's own variables. */
+function guideColours(doc: Document): GuideColours {
+  const style = getComputedStyle(doc.documentElement);
+  const colour = (name: keyof GuideColours): string =>
+    style.getPropertyValue(`--theater-${name}`).trim() || PLAIN[name];
+  return {
+    ...{ pin: colour("pin"), free: colour("free"), ask: colour("ask") },
+    ...{ way: colour("way"), acted: colour("acted") },
+  };
+}
+
 /** Runs `draw` with a value only when it is another one than the last. */
 function whenChanged<T>(draw: (value: T) => void): (value: T) => void {
   let last: string | undefined;
@@ -70,8 +85,8 @@ export function startTheaterPage(
     if (element === null) throw new Error(`the page has no ${selector}`);
     return element;
   };
-  const director = createTheaterDirector(device, search);
-  const { take } = director;
+  const director = createTheaterDirector(device, search, guideColours(doc));
+  const { take, hand } = director;
   const flow = () => director.getState().theater.session.state;
 
   let changedAtMs = -Infinity;
@@ -180,6 +195,9 @@ export function startTheaterPage(
   const count = $(".count");
   const rec = $(".rec");
   const heldBack = $(".held-back");
+  const deck = $(".deck");
+  const bubbleBox = $(".bubble");
+  const badge = $(".badge");
 
   /** The thumb was lifted too early. */
   let hasLetGo = false;
@@ -190,7 +208,16 @@ export function startTheaterPage(
     pick: onTap((actorId: string) => director.pick(actorId)),
     toggle: onTap(() => director.toggle()),
     playPause: () => director.playPause(),
-    goTo: () => undefined,
+    goTo: onTap(hand.goTo),
+  });
+  // A finger that is down stays: only what begins with a tap waits.
+  onRoom($(".room"), { ...hand, tap: onTap(hand.tap) });
+  const bubble = createBubble(bubbleBox, {
+    ...hand,
+    pinHere: onTap(hand.pinHere),
+    ask: onTap(hand.ask),
+    lookAt: onTap(hand.lookAt),
+    remove: onTap(hand.remove),
   });
 
   function buttonOf({ id, label, look, isBusy, isDisabled }: Act): HTMLElement {
@@ -210,10 +237,31 @@ export function startTheaterPage(
     actsBox.replaceChildren(...acts.map(buttonOf)),
   );
   function drawDock(): void {
-    const view = dockView(director.getState(), director.headS());
+    const view = dockView(
+      director.getState(),
+      director.headS(),
+      director.isPlaying(),
+    );
     setText(dockText, view.text);
     dockText.className = view.isBad ? "bad" : "";
     drawActs(view.acts);
+  }
+
+  /** What goes with the figure at hand: the bubble at the play head, and how
+   *  large it is made. */
+  function drawHand(): void {
+    const s = director.getState();
+    bubble.render(bubbleView(s, director.headS(), director.isPlaying()));
+    // Only the room and the strip are seen then. All keeps its place, so that
+    // nothing moves under the fingers.
+    deck.classList.toggle("away", hand.isHeld());
+    if (!bubbleBox.hidden) bubble.place(strip.headX());
+    const size = hand.badge();
+    badge.hidden = size === null;
+    if (size === null) return;
+    setText(badge, size.text);
+    badge.style.setProperty("--x", String((size.at.x + 1) / 2));
+    badge.style.setProperty("--y", String((1 - size.at.y) / 2));
   }
 
   /** Another state, take or pick: another question to answer. */
@@ -254,7 +302,13 @@ export function startTheaterPage(
   function draw(): void {
     const s = director.getState();
     const { document, session } = s.theater;
-    const about = [document.draft?.takeId, session.pickedId, s.page.asking];
+    const selectedId = selectedOf(s);
+    const { asking, pinAsk } = s.page;
+    const about = [
+      ...[document.draft?.takeId, session.pickedId, asking],
+      ...[selectedId, pinAsk],
+    ];
+    overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });
     drawStart(startView(s));
     const text = s.page.trouble ?? "";
@@ -262,6 +316,7 @@ export function startTheaterPage(
     setText(heldBack, text);
     drawStrip(stripModel(s));
     drawDock();
+    drawHand();
     drawTaking();
   }
   director.subscribe(draw);
@@ -269,6 +324,7 @@ export function startTheaterPage(
     drawDock();
     drawTaking();
     strip.frame(director.headS(), director.isPlaying());
+    drawHand();
   });
 
   // Every touch ends with a click, that of a hold on a take, too.

@@ -8,6 +8,12 @@
 }
 html {
   color-scheme: dark;
+  /* What is drawn on the stage, as numbers: nobody else reads these. */
+  --theater-pin: #eeb63c;
+  --theater-free: #f5f0e6;
+  --theater-ask: #ffffff;
+  --theater-way: #eeb63c;
+  --theater-acted: #ffffff;
 }
 body {
   margin: 0;
@@ -139,11 +145,40 @@ summary {
   inset: 0;
   pointer-events: none;
 }
+/* The camera's picture, for the fingers: under all that can be tapped. */
+.room {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Below the feet of the figure that two fingers size. */
+.badge {
+  position: fixed;
+  left: clamp(70px, var(--x) * 100vw, 100vw - 70px);
+  /* Never behind the strip. */
+  top: min(var(--y) * 100dvh + 14px, 100dvh - 200px);
+  z-index: 1;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: #eeb63c;
+  color: #25222b;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  translate: -50%;
+  pointer-events: none;
+}
 .deck {
   position: fixed;
   inset: auto 0 0;
   padding: 0 8px calc(8px + env(safe-area-inset-bottom));
   pointer-events: none;
+}
+.away .dock,
+.away .bubble {
+  visibility: hidden;
 }
 .dock {
   display: grid;
@@ -252,6 +287,94 @@ summary {
 .count b {
   font-size: 7.5rem;
   line-height: 1;
+}
+
+.bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  /* The deck begins 8 px from the edge of the page. */
+  margin: 0 0 10px -8px;
+  padding: 4px;
+  border-radius: 20px;
+  background: #f5f0e6;
+  color: #25222b;
+  box-shadow: 0 3px 14px rgb(0 0 0 / 40%);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: var(--tail);
+  border: 8px solid transparent;
+  border-top-color: #f5f0e6;
+  translate: -50%;
+}
+/* Not a pin yet: it only offers to become one. */
+.bubble[data-is="free"] {
+  background: rgb(37 34 43 / 82%);
+  color: #f5f0e6;
+}
+.bubble[data-is="free"]::after {
+  border-top-color: rgb(37 34 43 / 82%);
+}
+.bubble button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  font-weight: 600;
+}
+.bubble svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.bubble [aria-pressed="true"] {
+  background: rgb(238 182 60 / 45%);
+}
+.bubble .lit {
+  background: #25222b;
+  color: #f5f0e6;
+}
+.bubble p {
+  margin: 0;
+  padding: 0 4px 0 10px;
+  max-width: 9.5rem;
+  line-height: 1.25;
+  white-space: normal;
+}
+.pad {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  margin: 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0 3px, transparent 3.5px)
+    rgb(37 34 43 / 14%);
+  cursor: grab;
+  touch-action: none;
+}
+.pad i {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  border: 3px solid #eeb63c;
+  border-radius: 50%;
+  background: #25222b;
+  translate: -50% -50%;
 }
 
 .strip {
@@ -404,6 +527,35 @@ summary {
   min-width: 44px;
   translate: -50%;
 }
+.pin {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid #25222b;
+  border-radius: 50%;
+  background: #eeb63c;
+  color: #25222b;
+  font-weight: 800;
+  font-size: 0.78rem;
+  line-height: 1;
+  opacity: 0.8;
+  translate: -50% -50%;
+}
+.pin.picked {
+  opacity: 1;
+}
+.pin.picked.now {
+  z-index: 1;
+  box-shadow: 0 0 0 3px #fff;
+}
+.pin::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+}
 /* During a take: a few coloured lines at the very edge. */
 .line {
   --lane: 5px;
@@ -524,6 +676,26 @@ summary {
   }
   .count b {
     font-size: 5rem;
+  }
+  /* The room is what counts now: words and buttons go to its side. */
+  [data-hand] .dock {
+    position: fixed;
+    inset: calc(10px + env(safe-area-inset-top)) 10px auto auto;
+    grid-auto-flow: row;
+    justify-items: end;
+    max-width: 13rem;
+    padding: 0;
+  }
+  [data-hand] .acts {
+    flex-direction: column;
+    align-items: end;
+  }
+  .bubble {
+    margin-bottom: 8px;
+  }
+  .pad {
+    width: 92px;
+    height: 92px;
   }
 }
 

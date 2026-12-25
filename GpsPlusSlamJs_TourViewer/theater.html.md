@@ -12,6 +12,8 @@ Act out a scene with a phone: one person plays a character with their voice and 
 - Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is held in front of the phone and stands on whatever is below it, a table or the floor.
 - A take ends by resting a thumb on the screen, after 3 minutes, or when anything interrupts it.
 - A take that was interrupted, also by a crash, is there the next time and waits for a decision.
+- A figure that stood in the wrong place is put elsewhere by hand: open the takes or pause, touch the figure, and drag it to the floor, the table or the chair where it belongs. Two fingers size and turn it. That sets a pin at the play head, a numbered dot on the strip; the first one moves the whole way along, and between two pins the figure goes over by itself.
+- At a pin the figure can look at another one or tilt its head, and the pin can be removed. Each change is saved at once and can be undone.
 - A take that is deleted can be brought back until the page is closed or the bin is emptied.
 
 ## Behaviour

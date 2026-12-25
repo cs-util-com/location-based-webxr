@@ -421,7 +421,9 @@ const handView = (
   isPlaying: boolean,
 ): View => ({
   text: hintOf(s, actorId, headS, isPlaying),
-  acts: [main("let go", "Done"), ...undoButtons(s)],
+  // The bubble asks something: that is answered first.
+  acts:
+    s.page.pinAsk === null ? [main("let go", "Done"), ...undoButtons(s)] : [],
 });
 
 /** The dock at the bottom of the screen in AR, with the play head at `headS`
@@ -523,9 +525,10 @@ export function stripModel(s: PageRootState): StripModel {
   }
   const isOpen = OPEN.includes(state);
   const isBusy = s.page.busy !== null;
+  const selectedId = selectedOf(s);
   const lanes = scene.actors.flatMap((actor) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
-    const isNow = actor.actorId === actorId;
+    const isNow = actor.actorId === (selectedId ?? actorId);
     const isShown = isUsed || isNow || (isOpen && isOffered(actor.libraryId));
     const { colour } = characterOf(actor.libraryId);
     const { name } = actor;
@@ -533,7 +536,6 @@ export function stripModel(s: PageRootState): StripModel {
       ? [{ actorId: actor.actorId, name, colour, isUsed, isNow }]
       : [];
   });
-  const selectedId = selectedOf(s);
   const dots = scene.actors.flatMap(({ actorId: of }) =>
     pinsOf(scene, of).map(({ takeId, n, sceneS }) => ({
       ...{ actorId: of, takeId, n, sceneS },

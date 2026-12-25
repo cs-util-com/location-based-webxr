@@ -4,7 +4,7 @@
  * tested through the whole flow in `theater-director.test.ts`.
  */
 import type { UnknownAction } from "@reduxjs/toolkit";
-import { Group, type InstancedMesh } from "three";
+import { Group, Quaternion, Vector3, type InstancedMesh } from "three";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { describe, expect, it, vi } from "vitest";
 import { FakeAudioContext } from "../test-support/theater-audio";
@@ -24,6 +24,7 @@ import type { StageFrame } from "./ar-stage";
 import { SOUND_SETTINGS } from "./hearing";
 import { pageActions, pageReducer } from "./page-slice";
 import { createScenePlayer } from "./scene-player";
+import { tiltOf } from "./pin-edit";
 import { PLAIN } from "./pin-guides";
 import type { FigureGhost, TheaterFigure } from "./theater-figure";
 import {
@@ -455,6 +456,31 @@ describe("the figure at hand", () => {
     player.seek(5);
     expect(seen().way).toBeGreaterThan(2.5 * way);
   });
+
+  // Why: a head that leans away from the knob cannot be aimed, and which way
+  // is right depends on the side the figure is seen from.
+  it.each([
+    [true, -1],
+    [false, 1],
+  ])(
+    "leans its head to where the knob goes, its face seen: %s",
+    async (isFacing, toRight) => {
+      const { player, update, reduce, take } = await atHand();
+      const { nod, roll } = tiltOf({ x: 0.8, y: 0.5 }, isFacing);
+      const pin = { ...PIN, atS: 1, nod, roll };
+      const { takeId } = take;
+      reduce(pinSet({ takeId, pin, around: [0, 0, 0] }));
+      player.frame(frame, 0);
+      const { rotation } = update.mock.lastCall![0].head;
+      const top = new Vector3(0, 1, 0).applyQuaternion(
+        new Quaternion(...rotation),
+      );
+      // He looks along -z. Whoever sees his face looks along +z, and has the
+      // lower x on the right.
+      expect(top.x * toRight).toBeGreaterThan(0.3);
+      expect(top.z).toBeLessThan(-0.2);
+    },
+  );
 
   it("is shown as a change would put it, until that is made or not", async () => {
     const { pick, pinAt, player, update, seen } = await atHand();

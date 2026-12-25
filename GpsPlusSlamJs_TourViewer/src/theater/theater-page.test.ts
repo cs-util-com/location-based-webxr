@@ -12,7 +12,11 @@ import { fileURLToPath } from "node:url";
 import { strictSentryOptions } from "gps-plus-slam-app-framework/utils/sentry-options";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterBed } from "../test-support/theater-bed";
-import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import {
+  SEEN_M,
+  theaterPhone,
+  type TheaterPhone,
+} from "../test-support/theater-phone";
 import { readTake } from "./take-files";
 import { startTheaterPage } from "./theater-page";
 
@@ -406,6 +410,79 @@ describe("a tap", () => {
     named("Pause").click();
     phone.run(0.1);
     expect(named("Play the scene")).toBeDefined();
+  });
+});
+
+describe("a figure that is put elsewhere", () => {
+  // Why these tests matter: what the finger does is tested below the page.
+  // Here it has to arrive there, and what comes of it to be seen.
+  const EDGE = 2 * SEEN_M;
+  const chips = () =>
+    [...document.querySelectorAll(".bubble button")].map((b) => b.textContent);
+  /** The king is kept, and stands where he was after a second. */
+  async function open(): Promise<void> {
+    await reviewing(3);
+    tap("Keep");
+    await until("kept");
+    tap("Open the takes");
+    $(".room").getBoundingClientRect = () => new DOMRect(0, 0, EDGE, EDGE);
+    $(".over").getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
+    named("Pause")?.click();
+    settle();
+    phone.run(0.1);
+  }
+  const at = (type: string, x: number, id = 1) => {
+    // Knee high, which at a pixel for a metre is where he stands.
+    const where = { clientX: x + SEEN_M, clientY: SEEN_M, bubbles: true };
+    const pointer = { pointerId: id, isPrimary: id === 1 };
+    $(".room").dispatchEvent(
+      Object.assign(new MouseEvent(type, where), pointer),
+    );
+  };
+  const x = () => phone.figure.update.mock.lastCall![0].feet[0];
+
+  it("is dragged in the room, and its pin is on the strip", async () => {
+    await open();
+    const before = x();
+    at("pointerdown", before);
+    at("pointermove", before + 40);
+    phone.run(0.1);
+    expect($(".deck").classList.contains("away")).toBe(true);
+    at("pointerup", before + 40);
+    phone.run(0.1);
+    expect(x()).toBeCloseTo(before + 40, 6);
+    expect($(".deck").classList.contains("away")).toBe(false);
+    expect(words()).toMatch(/^Pinned\. The whole path of the King moved/);
+    expect(overlay().hasAttribute("data-hand")).toBe(true);
+    expect($(".pin").className).toBe("pin picked now");
+    expect(chips()).toEqual(["Tilt head", "Remove"]);
+    tap("Done");
+    expect(overlay().hasAttribute("data-hand")).toBe(false);
+    expect($(".bubble").hidden).toBe(true);
+    settle();
+    $(".pin").click();
+    phone.run(0.1);
+    expect(chips()).toHaveLength(2);
+    tap("Remove");
+    expect($(".pin")).toBeNull();
+    expect(words()).toMatch(/^Removed the pin at/);
+  });
+
+  it("is sized by two fingers, with the size beside it", async () => {
+    await open();
+    at("pointerdown", x());
+    at("pointerup", x());
+    expect(chips()).toEqual(["Pin here"]);
+    at("pointerdown", 0);
+    at("pointerdown", 100, 2);
+    at("pointermove", 150, 2);
+    phone.run(0.1);
+    expect($(".badge").hidden).toBe(false);
+    expect($(".badge").textContent).toMatch(/^14\d %$/);
+    at("pointerup", 150, 2);
+    phone.run(0.1);
+    expect($(".badge").hidden).toBe(true);
+    expect(words()).toMatch(/^Size and turn are held/);
   });
 });
 
