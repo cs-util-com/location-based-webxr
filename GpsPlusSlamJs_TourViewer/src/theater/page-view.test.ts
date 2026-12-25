@@ -110,6 +110,111 @@ describe("a take that goes on from another", () => {
     ]);
   });
 
+  it("is offered while the play head is in the picked take or at its end", () => {
+    // Why this test matters: it is the way to do only the end again. Where it
+    // would begin is said before the tap; the buttons stay where they are, or
+    // one would be made anew under a finger that moves the line.
+    const s = pageOf([...IN_AR, { type: "select", takeId: "a" }], old);
+    const [go, ...others] = dockView(s, 4).acts;
+    expect(go).toMatchObject({ label: "Continue from here", look: "main" });
+    expect(others.map(({ label, look }) => [label, look])).toEqual([
+      ["Retake", ""],
+      ["Delete", ""],
+    ]);
+    expect(dockView(s, 4).text).toContain("goes on from 0:04");
+    expect(dockView(s, 10).acts).toEqual(dockView(s, 4).acts);
+    for (const headS of [0, 10.2, 21]) {
+      const { text, acts } = dockView(s, headS);
+      expect(acts.map(({ label }) => label)).toEqual([
+        ...["Continue from here", "Retake", "Delete"],
+      ]);
+      expect(acts[0]).toMatchObject({ isDisabled: true, look: "" });
+      expect(acts[1]).toMatchObject({ isDisabled: false, look: "main" });
+      expect(text).toContain("Move the line into it to go on from there.");
+    }
+  });
+
+  it("says that nothing is cut yet, and is an ordinary take elsewhere", () => {
+    const s = pageOf(FROM_4, old);
+    expect(dockView(s, 4)).toMatchObject({
+      text: "The King goes on from 0:04, while the Jester plays. The old take stays as it is until you keep the new one.",
+      acts: [{ label: "Record the King", look: "main record" }],
+    });
+    expect(dockView(s, 15).text).toBe("From 0:15.");
+    const again: FlowEvent[] = [...WAITS, { type: "retake" }];
+    expect(dockView(pageOf(again, old), 4).text).toContain("goes on from 0:04");
+  });
+
+  it("says where the figure stands while it is counted down", () => {
+    // Why this test matters: it goes on from its own place, not from the
+    // person's, who would otherwise walk over to it or wonder why it jumps.
+    const { count } = takingView(pageOf(TAKING_ON.slice(0, -1), old), 2, 0);
+    expect(count?.words).toBe(
+      "You are the King. The King goes on from where it stands.",
+    );
+  });
+
+  it.each<[string, FlowEvent[], NewTake[], string]>([
+    [
+      "the rest and all later takes",
+      WAITS,
+      [...old, takeOf("c", { startS: 30, lengthS: 5 })],
+      "It goes on from 0:04 and replaces the rest of the take before it and 2 later takes.",
+    ],
+    [
+      "nothing, at the end of a take",
+      WAITS,
+      [takeOf("a", { lengthS: 4 })],
+      "It goes on from 0:04.",
+    ],
+  ])("says before it is kept that it replaces %s", (_, steps, kept, words) => {
+    // Why this test matters: Keep changes takes that nobody looks at just now.
+    const { text } = dockView(pageOf(steps, kept), 4);
+    expect(text).toContain(`Not kept yet. ${words} Step back`);
+  });
+
+  it("says that another try replaces the one before, and nothing later", () => {
+    const kept: PageAction = theaterStepped({ type: "done", takeId: "new" });
+    const steps = [
+      ...[...WAITS, { type: "keep" } as const, kept],
+      { type: "open" } as const,
+      { type: "select", takeId: "new" } as const,
+      { type: "retake" } as const,
+      { type: "record", headS: 4 } as const,
+      { type: "countdown end", takeId: "newer" } as const,
+      { type: "stop", lengthS: 2 } as const,
+    ];
+    expect(dockView(pageOf(steps, old), 4).text).toContain(
+      "It goes on from 0:04 and replaces the old one. Step back",
+    );
+  });
+
+  it("offers the rest of a take that was cut, and says what that replaces", () => {
+    // Why this test matters: the recording is still whole. Without this only
+    // an undo leads back to it, and that is gone with the page.
+    const read = (lengthS: number) =>
+      pageActions.takeRead({ takeId: "a", status: "ready", lengthS });
+    const picked = [...IN_AR, { type: "select", takeId: "a" } as const];
+    const cut = [
+      takeOf("a", { lengthS: 4 }),
+      takeOf("n", { startS: 4, lengthS: 3 }),
+    ];
+    const s = pageOf([...picked, read(10)], cut);
+    expect(labels(s)).toEqual([
+      ...["Continue from here", "Retake", "Delete", "Bring back the rest"],
+    ]);
+    expect(dockView(s, 0).text).toContain(
+      "It was recorded up to 0:10. Its rest would replace 1 other take.",
+    );
+    const alone = pageOf([...picked, read(10)], cut.slice(0, 1));
+    expect(dockView(alone, 0).text).toContain("recorded up to 0:10.");
+    expect(dockView(alone, 0).text).not.toContain("would replace");
+    // Not for a rounding, and not while the recording was not read.
+    for (const steps of [picked, [...picked, read(4.04)]]) {
+      expect(labels(pageOf(steps, cut))).not.toContain("Bring back the rest");
+    }
+  });
+
   it("shows on the strip what it would leave", () => {
     const blocks = (steps: FlowEvent[]) =>
       stripModel(pageOf(steps, old)).blocks.map(({ take, look }) => [
@@ -398,6 +503,7 @@ describe("the dock", () => {
     expect(labels(reloaded([old]))).toEqual(["Move the stage", BIN]);
     const select = { type: "select", takeId: "now" } as const;
     expect(labels(reloaded([old], [now], select))).toEqual([
+      "Continue from here",
       "Retake",
       "Delete",
     ]);

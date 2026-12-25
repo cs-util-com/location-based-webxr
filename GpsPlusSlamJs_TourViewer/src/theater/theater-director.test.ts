@@ -33,8 +33,9 @@ const s = () => director.getState();
 const state = (): FlowState => s().theater.session.state;
 const kept = () => keptTakes(s().theater.document.scene);
 const draft = () => s().theater.document.draft;
+const OFTEN = { interval: 5 };
 const until = (wanted: FlowState) =>
-  vi.waitFor(() => expect(state()).toBe(wanted));
+  vi.waitFor(() => expect(state()).toBe(wanted), OFTEN);
 const dock = () => dockView(s(), director.headS());
 const labels = () => dock().acts.map((act) => act.label);
 const start = () => startView(s());
@@ -44,7 +45,7 @@ const settled = () =>
     const before = phone.page.steps.length;
     for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(phone.page.steps.length).toBe(before);
-  });
+  }, OFTEN);
 
 /** A page on the same phone storage as the last one. */
 async function openPage(search = ""): Promise<void> {
@@ -309,7 +310,7 @@ describe("one character", () => {
     const [old] = kept();
     director.act("next");
     director.select(old!.takeId);
-    expect(labels()).toEqual(["Retake", "Delete"]);
+    expect(labels()).toEqual(["Continue from here", "Retake", "Delete"]);
     director.act("retake picked");
     expect(director.headS()).toBe(old!.startS);
     await act(1);
@@ -635,7 +636,7 @@ describe("changing the scene", () => {
     director.act("redo");
     expect(actors()).toEqual(["king", "jester"]);
     director.select(king!.takeId);
-    expect(labels()).toEqual(["Retake", "Delete"]);
+    expect(labels()).toEqual(["Continue from here", "Retake", "Delete"]);
     director.act("delete");
     expect(actors()).toEqual(["jester"]);
     expect(labels()).toEqual(["Export the scene", "Undo delete King"]);
@@ -896,6 +897,260 @@ it.each([
   crash();
   await openPage();
   expect(kept()[0]!.asActed).toBe(asActed);
+});
+
+describe("going on from a take", () => {
+  // Why these tests matter: a good beginning cannot be acted again. Until the
+  // new end is safe the old take has to stay whole, on the disk above all.
+
+  /** The king acted 4 s; from its second 2 on he is played anew. */
+  async function goOn(seconds = 2): Promise<void> {
+    await ready();
+    await perform("king", 4);
+    director.act("next");
+    await goOnFrom(2, seconds);
+  }
+  async function goOnFrom(
+    headS: number,
+    seconds: number,
+    failOf: RegExp | null = null,
+  ): Promise<void> {
+    director.select(kept().at(-1)!.takeId);
+    director.seek(headS);
+    director.act("continue");
+    expect(state()).toBe("ready");
+    phone.page.failOf = failOf;
+    await act(seconds, "hold", failOf);
+  }
+  const spans = () => kept().map((take) => [take.startS, take.lengthS]);
+  const about = (n: number): unknown => expect.closeTo(n, 5);
+  const CUT = [
+    [about(0), about(2)],
+    [about(2), about(2)],
+  ];
+  const WHOLE = [[0, about(4)]];
+  /** How long the takes of the scene on the disk are. */
+  async function stored(): Promise<unknown[]> {
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const text = await (await bed.disk.read(`${sceneId}/scene.json`))!.text();
+    const scene = parseTheaterScene(JSON.parse(text), () => undefined);
+    return keptTakes(scene).map((take) => [take.startS, take.lengthS]);
+  }
+
+  it("cuts it only when the new one is kept, and is there on the next day", async () => {
+    await goOn();
+    expect(spans()).toEqual(WHOLE);
+    expect(dock().text).toContain(
+      "goes on from 0:02 and replaces the rest of the take before it",
+    );
+    await settled();
+    expect(await stored()).toEqual(WHOLE);
+    await keep();
+    expect(spans()).toEqual(CUT);
+    const [first, second] = kept();
+    expect(second!.continuesId).toBe(first!.takeId);
+    crash();
+    await openPage();
+    expect(spans()).toEqual(CUT);
+    expect(kept()[1]).toEqual(second);
+  });
+
+  it("goes back in one step, or lets the rest come back, and that too", async () => {
+    await goOn();
+    await keep();
+    director.act("open and export");
+    await until("exported");
+    director.act("done");
+    director.act("undo");
+    expect(spans()).toEqual(WHOLE);
+    director.act("redo");
+    expect(spans()).toEqual(CUT);
+    crash();
+    await openPage();
+    await enter();
+    director.act("place");
+    await settled();
+    // No undo leads there any more.
+    expect(labels()).not.toContain("Undo keep King");
+    director.select(kept()[0]!.takeId);
+    await vi.waitFor(() => expect(labels()).toContain("Bring back the rest"));
+    expect(dock().text).toContain("Its rest would replace 1 other take.");
+    director.act("bring rest");
+    expect(spans()).toEqual(WHOLE);
+    expect(labels()).toContain("Undo the longer take of the King");
+    await settled();
+    expect(await stored()).toEqual(WHOLE);
+    director.act("undo");
+    expect(spans()).toEqual(CUT);
+  });
+
+  it("goes on at the very end of a take that was played to its end", async () => {
+    await ready();
+    await perform("king", 3);
+    director.act("next");
+    await goOnFrom(3.04, 2);
+    await keep();
+    expect(spans()[0]).toEqual([0, expect.closeTo(3, 5)]);
+    expect(kept()[1]!.startS).toBeCloseTo(3, 5);
+    expect(kept()[1]!.continuesId).toBe(kept()[0]!.takeId);
+  });
+
+  it("leaves the old take whole when the new one is dropped", async () => {
+    await goOn();
+    director.act("retake");
+    director.act("bring back");
+    expect(draft()!.continuesId).toBe(kept()[0]!.takeId);
+    director.act("retake");
+    await settled();
+    expect(spans()).toEqual(WHOLE);
+    expect(await stored()).toEqual(WHOLE);
+    crash();
+    await openPage();
+    await enter();
+    director.act("place");
+    director.act("open bin");
+    expect(state()).toBe("reviewing");
+    await keep();
+    expect(spans()).toEqual(CUT);
+  });
+
+  it("goes on in a scene that was stored before this was possible", async () => {
+    await ready();
+    await perform("king", 4);
+    await settled();
+    crash();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const { takeId } = kept()[0]!;
+    const path = `${sceneId}/scene.json`;
+    const { version, actors } = JSON.parse(
+      await (await bed.disk.read(path))!.text(),
+    ) as { version: number; actors: Record<string, unknown>[] };
+    expect(version).toBe(1);
+    const old = {
+      version: 1,
+      actors: actors.map(({ actorId, name, libraryId }) => ({
+        ...{ actorId, name, libraryId },
+      })),
+      takes: [
+        {
+          ...{ takeId, actorId: "king", startS: 0, lengthS: 4 },
+          ...{ againId: null, status: "kept" },
+        },
+      ],
+    };
+    await bed.disk.write(path, JSON.stringify(old));
+    await openPage();
+    expect(spans()).toEqual(WHOLE);
+    await enter();
+    director.act("place");
+    await goOnFrom(2, 2);
+    await keep();
+    expect(spans()).toEqual(CUT);
+  });
+
+  /** Every change of the disk from the tap on Continue to the kept take, and
+   *  how many came before it. */
+  async function cleanRun(): Promise<{ first: number; steps: string[] }> {
+    await ready();
+    await perform("king", 4);
+    director.act("next");
+    await settled();
+    const first = phone.page.steps.length;
+    await goOnFrom(2, 2);
+    await keep();
+    await settled();
+    expect(await stored()).toEqual(CUT);
+    return { first, steps: phone.page.steps.slice(first) };
+  }
+
+  it("loses neither take when the page is gone at any moment", async () => {
+    const { first, steps } = await cleanRun();
+    expect(steps.length).toBeGreaterThan(8);
+    const ends = { cut: 0, waits: 0, whole: 0 };
+    for (let n = 0; n <= steps.length; n++) {
+      phone.leaveAr();
+      bed = theaterBed();
+      await openPage();
+      await ready();
+      await perform("king", 4);
+      director.act("next");
+      await settled();
+      phone.page.dieAt = first + n;
+      // The dead page may get stuck anywhere; what counts is the next one.
+      await goOnFrom(2, 2).catch(() => undefined);
+      if (state() === "reviewing") director.act("keep");
+      await settled();
+      crash();
+      await openPage();
+      const at = `died before ${steps[n]}`;
+      const isCut = kept().length === 2;
+      const waiting = draft();
+      expect(spans(), at).toEqual(isCut ? CUT : WHOLE);
+      expect(isCut && waiting !== null, at).toBe(false);
+      const olderId = kept()[0]!.takeId;
+      expect(waiting?.continuesId ?? olderId, at).toBe(olderId);
+      ends[isCut ? "cut" : waiting === null ? "whole" : "waits"] += 1;
+      if (waiting !== null) {
+        await enter();
+        director.act("place");
+        director.act("watch");
+        await keep();
+      }
+      // What was found is joined in its place, whatever length it had.
+      const isOn = isCut || waiting !== null;
+      const joint = [kept()[0]!.lengthS, kept().at(-1)!.startS];
+      expect(joint, at).toEqual(isOn ? [about(2), about(2)] : [about(4), 0]);
+    }
+    // Each of the three ends was met.
+    expect(Math.min(...Object.values(ends))).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("keeps the old take whole while any one write fails", async () => {
+    const { steps } = await cleanRun();
+    // Without the names of the folders, which are others the next time.
+    const writes = new Set(
+      steps.map((text) => text.replaceAll(".", "\\.").replace(/ .*\//, " .*/")),
+    );
+    expect(writes).toContain("write .*/scene\\.json");
+    let unrecorded = 0;
+    let refused = 0;
+    for (const write of writes) {
+      phone.leaveAr();
+      bed = theaterBed();
+      await openPage();
+      await ready();
+      await perform("king", 4);
+      director.act("next");
+      await settled();
+      const failOf = new RegExp(`^${write}$`);
+      await goOnFrom(2, 2, failOf).catch(() => undefined);
+      const isRecorded = state() === "reviewing";
+      // Where it could not even begin nothing was acted, and it says so.
+      expect(isRecorded || dock().isBad, write).toBe(true);
+      if (!isRecorded) {
+        unrecorded += 1;
+        phone.page.failOf = null;
+        await act(2);
+      }
+      expect(await stored(), write).toEqual(WHOLE);
+      director.act("keep");
+      await vi.waitFor(() => expect(state()).not.toBe("saving"));
+      await settled();
+      const isRefused = state() === "reviewing";
+      expect(spans(), write).toEqual(isRefused ? WHOLE : CUT);
+      expect(await stored(), write).toEqual(isRefused ? WHOLE : CUT);
+      phone.page.failOf = null;
+      if (isRefused) {
+        refused += 1;
+        await keep();
+      }
+      await settled();
+      expect(spans(), write).toEqual(CUT);
+      expect(await stored(), write).toEqual(CUT);
+    }
+    expect(refused).toBeGreaterThan(1);
+    expect(unrecorded).toBeGreaterThan(0);
+  }, 60_000);
 });
 
 describe("keeping a take", () => {

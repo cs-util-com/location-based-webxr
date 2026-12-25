@@ -7,7 +7,7 @@
 
 import { configureStore } from "@reduxjs/toolkit";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { theaterDocumentActions } from "../theater-document";
+import { keptTakes, theaterDocumentActions } from "../theater-document";
 import type { ArStage, StageFrame } from "./ar-stage";
 import { characterOf } from "./characters";
 import { isCarried, startPoint } from "./figure-place";
@@ -34,6 +34,7 @@ import {
   type FlowState,
   type TheaterState,
 } from "./theater-session-slice";
+import { endOf } from "./timeline";
 
 export interface TheaterDirector {
   readonly getState: () => PageRootState;
@@ -92,6 +93,7 @@ const MOVES: readonly FlowEvent["type"][] = [
   "choose",
   "discard",
   "retake",
+  "continue",
   "record",
 ];
 const LOOKS: readonly FlowState[] = ["reviewing", "recovering"];
@@ -367,6 +369,21 @@ export function createTheaterDirector(
     }
   }
 
+  /** Goes on from the picked take, at its end when the line is just behind. */
+  function goOn(): boolean {
+    const { document, session } = theater();
+    const picked = keptTakes(document.scene).find(
+      (take) => take.takeId === session.pickedId,
+    );
+    const endS = picked === undefined ? Infinity : endOf(picked);
+    return step({ type: "continue", headS: Math.min(headS(), endS) });
+  }
+
+  function bringRest(): boolean {
+    const lengthS = getState().page.lengths[theater().session.pickedId ?? ""];
+    return step({ type: "bring rest", lengthS: lengthS ?? 0 });
+  }
+
   const does: Readonly<Record<ActId, () => unknown>> = {
     place: () => stage?.place() && step({ type: "place" }),
     "move stage": () => step({ type: "back" }) && stage?.unplace(),
@@ -379,6 +396,8 @@ export function createTheaterDirector(
     next: () => step({ type: "next" }),
     "retake picked": () => step({ type: "retake" }),
     delete: () => step({ type: "delete" }),
+    continue: goOn,
+    "bring rest": bringRest,
     undo: () => step({ type: "undo" }),
     redo: () => step({ type: "redo" }),
     "open bin": () => step({ type: "open bin" }),

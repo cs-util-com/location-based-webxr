@@ -27,6 +27,9 @@ The theater page without its looks: every step of the flow and what follows from
 - The surface below a small figure is looked for during the count only.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
 - Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.
+- **Going on from a take leaves it whole until the new one is kept.** Both change in the one write of the scene that keeps the new one. A disk that is full at any write, or a page that is gone at any moment, leaves the old take as it was, and a new one that was recorded waits as one that goes on from it.
+  - A play head up to 0.05 s behind the picked take counts as its end.
+  - The rest of a cut take comes back as long as its recording was read, silent end left out.
 - **The last 0.5 s before a tap on Stop are left out when they hold no voice:** the way of the thumb to the button is no part of the take. They stay in the files. Only a take that a tap ended is shortened, not one that was cut off, ran out of time or was found later.
 - Keep waits until the voice was read, so that a take is as long as it will play, but no longer than 2 s: after that it is kept whole.
 - A take made nearer to where its actor was put than to where the actor was first recorded is kept as `asActed`, decided once with the Keep.

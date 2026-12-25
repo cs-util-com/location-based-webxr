@@ -11,6 +11,7 @@ import {
   cutBy,
   keptTakes,
   lastDropped,
+  SAME_MOMENT_S,
   takesReplacedBy,
   type NewTake,
   type TheaterScene,
@@ -19,7 +20,7 @@ import { characterOf, isOffered } from "./characters";
 import { isCarried } from "./figure-place";
 import type { Deletes, PageRootState, TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
-import type { FlowState } from "./theater-session-slice";
+import { goesOnFrom, type FlowState } from "./theater-session-slice";
 import { clock, endOf } from "./timeline";
 import type { StripModel } from "./timeline-strip";
 
@@ -36,6 +37,8 @@ export type ActId =
   | "next"
   | "retake picked"
   | "delete"
+  | "continue"
+  | "bring rest"
   | "undo"
   | "redo"
   | "open bin"
@@ -131,7 +134,8 @@ function undoButtons({ theater }: PageRootState): Act[] {
     const step = steps.at(-1);
     if (step === undefined) return [];
     const name = nameOf(scene, step.actorId);
-    return [act(id, `${word} ${step.kind} ${name}`, { isDisabled })];
+    const kind = step.kind === "rest" ? "the longer take of the" : step.kind;
+    return [act(id, `${word} ${kind} ${name}`, { isDisabled })];
   });
 }
 
@@ -172,8 +176,17 @@ function readyView(s: PageRootState, headS: number): View {
   const next = { actorId: actorId ?? "", startS: headS, lengthS: 0.1, againId };
   const isAgain = takesReplacedBy(document.scene, next).length > 0;
   const name = nameOf(document.scene, actorId);
+  const isOn = goesOnFrom(document.scene, session.continuesId, headS) !== null;
+  const from = isOn ? `The ${name} goes on from` : "From";
   return {
-    text: `From ${clock(headS)}${along(s, headS)}.${isAgain ? " The old take stays until you keep the new one." : ""}`,
+    text: [
+      `${from} ${clock(headS)}${along(s, headS)}.`,
+      isOn
+        ? " The old take stays as it is until you keep the new one."
+        : isAgain
+          ? " The old take stays until you keep the new one."
+          : "",
+    ].join(""),
     acts: [
       s.page.busy === "microphone"
         ? busy("record", "Opening the microphone")
@@ -181,6 +194,27 @@ function readyView(s: PageRootState, headS: number): View {
       ...(s.page.busy === null ? bringBack(s) : []),
     ],
   };
+}
+
+/** What keeping the take that waits does to the others; empty for nothing. */
+function changeWords(scene: TheaterScene, draft: NewTake): string {
+  const gone = takesReplacedBy(scene, draft);
+  const cut = cutBy(scene, draft);
+  const { continuesId, startS, againId } = draft;
+  if (cut === null && goesOnFrom(scene, continuesId, startS) === null) {
+    if (gone.length === 0) return "";
+    return `It replaces ${gone.length === 1 ? "the old one" : `${gone.length} old ones`}.`;
+  }
+  const hasRest = cut !== null && cut.from > cut.to + SAME_MOMENT_S;
+  const later = gone.filter((take) => take.takeId !== againId).length;
+  const parts = [
+    hasRest ? "the rest of the take before it" : "",
+    later < gone.length ? "the old one" : "",
+    later > 0 ? count(later, "later take", "later takes") : "",
+  ].filter(Boolean);
+  const replaces =
+    parts.length > 0 ? ` and replaces ${inWords.format(parts)}` : "";
+  return `It goes on from ${clock(startS)}${replaces}.`;
 }
 
 function reviewView(s: PageRootState): View {
@@ -195,7 +229,6 @@ function reviewView(s: PageRootState): View {
       acts: [{ ...again, look: "main" }, ...bringBack(s)],
     };
   }
-  const gone = takesReplacedBy(scene, draft!).length;
   const parts = [
     `The ${name}'s take, ${clock(draft!.lengthS)}. Not kept yet.`,
     statusOf(s, takeId) === "mute" ? "Its voice cannot be played here." : "",
@@ -205,9 +238,7 @@ function reviewView(s: PageRootState): View {
     s.page.onFloor === takeId
       ? `No surface was seen below the ${name}, so it stands on the floor.`
       : "",
-    gone === 0
-      ? ""
-      : `It replaces ${gone === 1 ? "the old one" : `${gone} old ones`}.`,
+    changeWords(scene, draft!),
     "Step back to see it.",
   ];
   return {
@@ -242,21 +273,61 @@ function recoveringView(s: PageRootState): View {
   };
 }
 
-function takesView(s: PageRootState): View {
+/** What the recording of `take` holds behind its end, in words; empty when it
+ *  is whole, or not read yet. */
+function restWords({ theater, page }: PageRootState, take: NewTake): string {
+  const { takeId, actorId, startS } = take;
+  const lengthS = page.lengths[takeId] ?? 0;
+  if (lengthS <= take.lengthS + SAME_MOMENT_S) return "";
+  const whole = { actorId, startS, lengthS, againId: null };
+  const n = takesReplacedBy(theater.document.scene, whole).length - 1;
+  const until = `It was recorded up to ${clock(startS + lengthS)}.`;
+  return n === 0
+    ? until
+    : `${until} Its rest would replace ${count(n, "other take", "other takes")}.`;
+}
+
+function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
+  const { scene } = s.theater.document;
+  const name = `The ${nameOf(scene, picked.actorId)}'s take, ${spanOf(picked)}`;
+  const isMissing = statusOf(s, picked.takeId) === "missing";
+  if (isMissing) {
+    return {
+      text: `${name}: its files cannot be read on this phone. Record it again.`,
+      acts: [main("retake picked", "Retake"), act("delete", "Delete")],
+    };
+  }
+  const isIn = goesOnFrom(scene, picked.takeId, headS) !== null;
+  const rest = restWords(s, picked);
+  const parts = [
+    `${name}.`,
+    rest,
+    isIn
+      ? `A new one goes on from ${clock(headS)}.`
+      : "Move the line into it to go on from there.",
+  ];
+  // Always the same buttons in the same places: the line moves meanwhile.
+  const look = (isMain: boolean) => ({ look: isMain ? "main" : "" }) as const;
+  return {
+    text: parts.filter(Boolean).join(" "),
+    acts: [
+      act("continue", "Continue from here", {
+        ...look(isIn),
+        isDisabled: !isIn,
+      }),
+      act("retake picked", "Retake", look(!isIn)),
+      act("delete", "Delete"),
+      ...(rest === "" ? [] : [act("bring rest", "Bring back the rest")]),
+    ],
+  };
+}
+
+function takesView(s: PageRootState, headS: number): View {
   const { scene } = s.theater.document;
   const takes = keptTakes(scene);
   const { pickedId } = s.theater.session;
   const picked = takes.find((take) => take.takeId === pickedId);
-  if (picked !== undefined) {
-    const isGone = statusOf(s, picked.takeId) === "missing";
-    const name = `The ${nameOf(scene, picked.actorId)}'s take, ${spanOf(picked)}`;
-    return {
-      text: isGone
-        ? `${name}: its files cannot be read on this phone. Record it again.`
-        : name,
-      acts: [main("retake picked", "Retake"), act("delete", "Delete")],
-    };
-  }
+  if (picked !== undefined) return pickedView(s, picked, headS);
   return takes.length === 0
     ? {
         text: "No takes. Tap a name to play it.",
@@ -481,6 +552,7 @@ interface TakingView {
 function countView(
   { name, libraryId }: { readonly name: string; readonly libraryId: string },
   leftS: number,
+  isOn: boolean,
 ): TakingView["count"] {
   if (leftS < -LOST_AFTER_S) {
     const words = "Move the phone a little, so that it finds its place.";
@@ -488,9 +560,11 @@ function countView(
   }
   const { sizeM } = characterOf(libraryId).size;
   const where = isCarried(sizeM) ? "in front of your phone" : "where you are";
+  // It is seen there while the count runs.
+  const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
   return {
     big: String(Math.max(0, Math.ceil(leftS))),
-    words: `You are the ${name}. The ${name} will stand ${where}.`,
+    words: `You are the ${name}. The ${name} ${stands}.`,
   };
 }
 
@@ -507,7 +581,11 @@ export function takingView(
   const { name, libraryId } = actor ?? { name: "", libraryId: "" };
   if (session.state === "countdown") {
     return {
-      count: countView({ name, libraryId }, leftS ?? 0),
+      count: countView(
+        { name, libraryId },
+        leftS ?? 0,
+        session.continuesId !== null,
+      ),
       running: null,
       thumb: "Tap to cancel",
     };

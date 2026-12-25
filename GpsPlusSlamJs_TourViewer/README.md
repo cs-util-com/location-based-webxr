@@ -317,7 +317,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   takes on the device. A figure stays on the stage from its first take to the
   end of the scene (`theater/actor-path.ts`). A scene file may pin it to a
   place at any moment (`theater/pins.ts`); the page plays that and has no tool
-  to set it. `theater.html` (`/tour/theater.html`) is the page,
+  to set it. A picked take can be gone on from at the play head: what came
+  after is acted anew, and the old take is only shortened, never written over
+  (`theater/joint.ts`). `theater.html` (`/tour/theater.html`) is the page,
   `theater/theater-director.ts` runs it.
 - `splat-trainer/` and `splat-view/`: making a splat from a recording, and
   reading and drawing a saved one
