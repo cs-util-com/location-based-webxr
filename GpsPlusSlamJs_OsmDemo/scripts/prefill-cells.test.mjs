@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
 import { latLngToCell } from "h3-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { cellsOf, EXAMPLE_PLACES, prefill } from "./prefill-cells.mjs";
@@ -21,6 +23,26 @@ describe("cellsOf", () => {
     expect(new Set(cells.slice(0, centres.size))).toEqual(centres);
     expect(new Set(cells).size).toBe(cells.length);
     expect(cellsOf([HEIDELBERG])).toHaveLength(7);
+  });
+});
+
+describe("--print-cells", () => {
+  it("prints every example cell in one line and asks no store", () => {
+    // Why this test matters: the repack of the tile store takes this line as
+    // its --cells. The store named here answers nothing, so a request fails.
+    const run = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("prefill-cells.mjs", import.meta.url)),
+        "--print-cells",
+        "--base=http://127.0.0.1:1",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(run.status).toBe(0);
+    expect(run.stdout.trim().split(",")).toEqual(
+      cellsOf(EXAMPLE_PLACES).map(({ cell }) => cell),
+    );
   });
 });
 

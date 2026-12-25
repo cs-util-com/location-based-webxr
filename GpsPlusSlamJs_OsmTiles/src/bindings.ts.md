@@ -19,7 +19,8 @@ methods, so the unit tests can pass small fakes.
   method each.
 - `OsmTilesEnv` - `TILES`, `FILL_QUEUE`, optional `FILL_LIMITER`, and the
   string vars `DAILY_UPSTREAM_CAP`, `DAILY_REPLACE_CAP`,
-  `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `USER_AGENT`.
+  `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `BROTLI_TWINS` (`on`, else off),
+  `USER_AGENT`.
 
 ## Invariants & assumptions
 
