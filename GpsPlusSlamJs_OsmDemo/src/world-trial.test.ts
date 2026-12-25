@@ -188,7 +188,7 @@ function setup(
     /** The city's own heights are there. */
     ground: true,
     /** The heights themselves; another place has others. */
-    field: {},
+    field: {} as { extentM?: number },
   };
   const drawn = globeScene();
   const near = new Scene();
@@ -232,6 +232,7 @@ function setup(
   const lit = new MeshStandardMaterial();
   const setCloudShadowShare = vi.fn<(share: number) => void>();
   const requestFrame = vi.fn();
+  const ground = new Mesh(undefined, lit);
   const trial = createWorldTrial({
     runSeconds: options.runSeconds,
     standAtM: options.standAtM,
@@ -242,7 +243,7 @@ function setup(
       renderer,
       scene: new Scene(),
       city,
-      ground: new Mesh(undefined, lit),
+      ground,
       groundMaterials: { lit, ramp: new MeshBasicMaterial() },
       groundNeutral: () => 0x808080,
       groundWater: () => 0x204060,
@@ -287,6 +288,7 @@ function setup(
     trial,
     camera,
     controls,
+    ground,
     container,
     renderer,
     gpu,
@@ -680,6 +682,52 @@ describe("createWorldTrial", () => {
     t.frame(1000);
     expect(t.distanceM()).toBeCloseTo(WORLD_TRIAL.waitAtM, 3);
     expect(t.camera.position.clone().normalize().dot(towards)).toBeCloseTo(1);
+  });
+
+  // WHY: a link can look at a place far from its city, and a long pan ends
+  // there too. The city ends a few kilometres out, so without the globe that
+  // camera saw an empty sky under "The globe did not load".
+  describe("brings a camera that looks past the city's ground back to it", () => {
+    const lookFrom = (t: ReturnType<typeof setup>, x: number, m: number) => {
+      t.controls.target.set(x, 40, 100);
+      t.camera.position.set(x, 40 + 0.6 * m, 100 + 0.8 * m);
+    };
+
+    it("when the globe does not load", async () => {
+      const t = setup({ loadFails: true });
+      lookFrom(t, 8000, 2000);
+      t.trial.start();
+      t.frame(0);
+      await flush();
+      expect(t.container.dataset["world"]).toBe("failed");
+      expect(t.controls.target.toArray()).toEqual([0, 0, 0]);
+      // The same view, of the city: turned and as far away as before.
+      const [x, y, z] = t.camera.position.toArray();
+      expect(x).toBeCloseTo(0);
+      expect(y).toBeCloseTo(1200);
+      expect(z).toBeCloseTo(1600);
+    });
+
+    it("when a running globe throws after a long pan", async () => {
+      const t = await outAtTheGlobe(Number.POSITIVE_INFINITY);
+      t.world.field.extentM = 5568;
+      t.ground.position.set(300, 0, -200);
+      lookFrom(t, 100_000, 50_000);
+      t.world.throws = true;
+      t.frame(1000);
+      expect(t.controls.target.toArray()).toEqual([300, 0, -200]);
+      expect(t.distanceM()).toBeCloseTo(WORLD_TRIAL.waitAtM, 3);
+    });
+
+    it("but leaves one that looks at the city's ground where it is", async () => {
+      const t = await outAtTheGlobe();
+      t.world.field.extentM = 5568;
+      lookFrom(t, 5000, 2000);
+      t.world.throws = true;
+      t.frame(1000);
+      expect(t.controls.target.toArray()).toEqual([5000, 40, 100]);
+      expect(t.distanceM()).toBeCloseTo(2000, 3);
+    });
   });
 
   it("falls back to the city's own frame when the globe throws", async () => {

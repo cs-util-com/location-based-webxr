@@ -146,8 +146,9 @@ fails.
 - **A globe that fails never takes the city down**: a failed import, one that
   has not arrived after 30 s, a throw at creation or in a frame ends in `failed`
   with the city's own frames and its own zoom limit, and one `console.warn`. A
-  camera farther out than 6 km is brought back to 6 km, as that own limit may be
-  none. The renderer's target goes back to the canvas, as a throw between two
+  camera that looks past the city's ground looks at the ground's middle instead,
+  from the same side, and one farther out than 6 km is brought back to 6 km, as
+  that own limit may be none. The renderer's target goes back to the canvas, as a throw between two
   passes leaves a texture there.
 - Beyond 4 km a drag turns the view in place of moving the map, the zoom is
   twice as fast, and the camera stays above the horizon. All of the controls'

@@ -9,6 +9,7 @@
  *
  * @see world-trial.ts.md
  */
+import { TERRAIN_EXTENT_M } from "osm-h3";
 import { MOUSE, TOUCH, Vector3 } from "three";
 import type { PerfSection } from "gps-plus-slam-app-framework/utils/perf-recorder";
 
@@ -370,6 +371,19 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     cityWaitsFrom = undefined;
   };
 
+  /** The same view, but of the city, when the camera looks past its ground. */
+  const lookAtTheCity = () => {
+    const { target } = controls;
+    const { x, z } = parts.ground.position;
+    const reachM = parts.terrain()?.extentM ?? TERRAIN_EXTENT_M;
+    if (Math.max(Math.abs(target.x - x), Math.abs(target.z - z)) <= reachM) {
+      return;
+    }
+    camera.position.sub(target);
+    target.set(x, 0, z);
+    camera.position.add(target);
+  };
+
   const fail = (error: unknown) => {
     console.warn("The globe failed, the city stays:", error);
     const broken = globe;
@@ -389,8 +403,9 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     }
     // A throw between two passes leaves the globe's own texture as target.
     renderer.setRenderTarget(null);
-    // Without the globe there is nothing to see from farther out, and the
-    // controls' own limit may be none.
+    // Without the globe there is nothing to see beside the city or from
+    // farther out, and the controls' own limit may be none.
+    lookAtTheCity();
     if (distanceM() > WORLD_TRIAL.waitAtM) standAt(WORLD_TRIAL.waitAtM);
     show("failed", performance.now());
     tellWaiting();
