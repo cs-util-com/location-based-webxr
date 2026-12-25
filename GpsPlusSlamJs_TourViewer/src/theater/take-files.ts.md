@@ -65,5 +65,5 @@ recorder.ondataavailable = ({ data }) => {
 
 ## Tests
 
-- `take-files.test.ts` - starts that are none, lengths, ends that promise too much, a disk that fails, names of the sound files, the files of a take that is cut, and as a property: any files missing, empty or torn, what is left is all up to the first hole.
+- `take-files.test.ts` - starts that are none, lengths, ends that promise too much, a disk that fails, names of the sound files, the files of a take that is cut, and as a property: any files missing, empty or torn, what is left is all up to the first hole, found in a few looks however many files there are.
 - `scene-store.property.test.ts` - the same through a whole page that ends at any write.

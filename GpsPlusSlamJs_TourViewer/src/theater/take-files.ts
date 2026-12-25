@@ -147,19 +147,26 @@ async function readRun(
   }
 }
 
-/** The longest beginning of `files` that is one track. */
+/** The longest beginning of `files` that is one track. A beginning can be read
+ *  when each file in it can, so it is found by halving: a take may have
+ *  thousands of files. */
 function longestTrack(files: readonly ArrayBuffer[]): {
   readonly track: PoseTrack;
   readonly poseChunks: number;
 } {
-  for (let n = files.length; n > 0; n--) {
+  let longest = { track: { times: [], poses: [] } as PoseTrack, poseChunks: 0 };
+  let most = files.length;
+  // Mostly all of them can be read: that is tried first.
+  let n = most;
+  while (longest.poseChunks < most) {
     try {
-      return { track: decodePoseTrack(files.slice(0, n)), poseChunks: n };
+      longest = { track: decodePoseTrack(files.slice(0, n)), poseChunks: n };
     } catch {
-      // The last of them cannot be read; what comes before it may.
+      most = n - 1;
     }
+    n = Math.ceil((longest.poseChunks + most) / 2);
   }
-  return { track: { times: [], poses: [] }, poseChunks: 0 };
+  return longest;
 }
 
 /** How long a take without an end is: up to the last frame that came with

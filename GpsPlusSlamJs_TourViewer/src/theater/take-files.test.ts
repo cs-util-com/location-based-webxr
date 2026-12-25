@@ -3,7 +3,7 @@
  * when its page is gone. How it is read decides how much of it comes back.
  */
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   bytesOf,
   sliceOf,
@@ -11,7 +11,7 @@ import {
   trackOf,
   voiceOf,
 } from "../test-support/theater-bed";
-import { encodePoseTrack } from "./pose-track";
+import { decodePoseTrack, encodePoseTrack } from "./pose-track";
 import {
   createTakeWriter,
   cutFiles,
@@ -20,6 +20,8 @@ import {
   START_FILE,
   type StoredTake,
 } from "./take-files";
+
+vi.mock("./pose-track", { spy: true });
 
 type Folder = Map<string, Blob>;
 
@@ -218,6 +220,17 @@ describe("a take without an end", () => {
         },
       ),
     );
+  });
+
+  // Why this test matters: a file from elsewhere may hold thousands of parts.
+  // Read anew for each part that is given up, one broken part in their middle
+  // makes the page stand still, and nobody can call it off.
+  it("is found in a few looks, however many parts there are", async () => {
+    const folder = cutOff(120);
+    folder.set("pose-60.f32", new Blob(["torn"]));
+    vi.mocked(decodePoseTrack).mockClear();
+    expect((await readFrom(folder))?.poseChunks).toBe(60);
+    expect(vi.mocked(decodePoseTrack).mock.calls.length).toBeLessThan(12);
   });
 });
 
