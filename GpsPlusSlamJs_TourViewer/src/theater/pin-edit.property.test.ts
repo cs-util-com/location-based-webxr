@@ -154,6 +154,8 @@ describe("a pin that is set by hand", () => {
         fc.array(hand, { minLength: 1, maxLength: 12, size: "max" }),
         (made, hands) => {
           const page = scenePage(made);
+          /** Pins that were removed and are still found. */
+          const stillThere: unknown[] = [];
           for (const { sceneS, to, does, by } of hands) {
             const now = page.edit(sceneS);
             expect(now === null).toBe(sceneS < made[0]!.startS);
@@ -162,7 +164,7 @@ describe("a pin that is set by hand", () => {
               const spot = pinAt(page.scene(), "king", now.sceneS);
               page.remove(now);
               const left = pinAt(page.scene(), "king", now.sceneS, 1e-6);
-              expect(spot !== null && left !== null).toBe(false);
+              if (spot !== null && left !== null) stillThere.push(left);
               continue;
             }
             const { standing } = now;
@@ -217,6 +219,7 @@ describe("a pin that is set by hand", () => {
             };
             expect(isDone ?? true).toBe(true);
           }
+          expect(stillThere).toEqual([]);
           // Each has its own number, in the order of time.
           const all = pinsOf(page.scene(), "king");
           expect(all.map(({ n: number }) => number)).toEqual(
