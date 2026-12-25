@@ -415,6 +415,31 @@ describe("a tap", () => {
     await until("countdown");
   });
 
+  // Why this test matters: "Start AR" lies right under the button that closes
+  // the sheet. A finger that taps twice would be in AR, asked for the
+  // microphone.
+  it.each(["#more-close", "#question-no"])(
+    "that comes after %s does not start AR below it",
+    async (button) => {
+      await perform();
+      await arrived();
+      phone.device.openMic.mockClear();
+      openMore();
+      if (button === "#question-no") tap("Delete the scene");
+      settle();
+      $(button).click();
+      expect(sheet().open).toBe(false);
+      $("#start").click();
+      $("#zip").click();
+      await arrived();
+      expect(phone.device.openMic).not.toHaveBeenCalled();
+      expect(phone.files).toEqual([]);
+      settle();
+      $("#start").click();
+      await until("placing");
+    },
+  );
+
   it("is not taken away under the finger while words change", async () => {
     // Why this test matters: a button that is made anew between the finger's
     // down and up gets no click.
@@ -736,10 +761,18 @@ describe("files", () => {
     expect(tiles()).toHaveLength(1);
     await arrived();
     expect($("#copy").hidden).toBe(true);
+    const { folders } = await bed.disk.list("");
+    const ofTakes = async () =>
+      (await Promise.all(folders.map((id) => bed.disk.list(id)))).flatMap(
+        (scene) => scene.folders,
+      );
+    expect(folders).toHaveLength(2);
+    expect(await ofTakes()).toHaveLength(1);
     settle();
     tiles()[0]!.click();
     await arrived();
     expect(title()).toBe(before);
+    expect(await ofTakes()).toHaveLength(1);
     openMore();
     expect($("#zip-note").textContent).toMatch(/^It holds 1 take of the scene/);
   });
@@ -794,6 +827,24 @@ describe("files", () => {
     const [sceneId] = (await bed.disk.list("")).folders;
     expect((await bed.disk.list(sceneId!)).folders).toEqual([]);
   });
+
+  it("leave the focus on the next scene when one is deleted", async () => {
+    // Why this test matters: the dots are gone while the next one opens. What
+    // has the focus then is where a keyboard and a screen reader go on.
+    await perform();
+    tap("New scene");
+    await arrived();
+    await perform();
+    await arrived();
+    openMore();
+    tap("Delete the scene");
+    tap("Delete for good");
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe("The scene is deleted."),
+    );
+    await arrived();
+    expect(document.activeElement).toBe($("#card"));
+  });
 });
 
 describe("the scenes on the page", () => {
@@ -819,6 +870,28 @@ describe("the scenes on the page", () => {
     expect($("#begin").hidden).toBe(true);
     expect($("#others h2").hidden).toBe(true);
     expect(isThere("Open a file")).toBe(true);
+  });
+
+  it("can be asked for again where they cannot be read", async () => {
+    const { files } = phone.page;
+    const list = files.list.bind(files);
+    const bad = vi
+      .spyOn(files, "list")
+      .mockImplementation((path) =>
+        path === "" ? Promise.reject(new Error("bad sector")) : list(path),
+      );
+    hides("visible");
+    await vi.waitFor(() => expect($("#unlisted").hidden).toBe(false));
+    expect($("#unlisted p").textContent).toMatch(/cannot be read/);
+    expect($("#start-page").dataset["card"]).toBe("scene");
+    bad.mockImplementation(list);
+    $("#unlisted button").click();
+    expect($("#unlisted button")).toMatchObject({
+      textContent: "Trying again",
+      disabled: true,
+    });
+    await vi.waitFor(() => expect($("#unlisted").hidden).toBe(true));
+    expect($("#start-page").dataset["card"]).toBe("welcome");
   });
 
   it("go to the top by a tap, and the focus goes along", async () => {
@@ -925,6 +998,23 @@ describe("the scenes on the page", () => {
     settle();
     $("#more-close").click();
     expect(title()).toBe("The nut");
+  });
+
+  it("keep what is up when a tap misses the buttons in it", async () => {
+    // Why this test matters: a finger that slips off a button hits the edge of
+    // the sheet, and what was typed or asked would be gone.
+    await perform();
+    openMore();
+    sheet().getBoundingClientRect = () => new DOMRect(0, 300, 400, 200);
+    const tapAt = (clientY: number) => {
+      settle();
+      const at = { clientX: 10, clientY, bubbles: true };
+      sheet().dispatchEvent(new MouseEvent("click", at));
+    };
+    tapAt(310);
+    expect(sheet().open).toBe(true);
+    tapAt(290);
+    expect(sheet().open).toBe(false);
   });
 
   it("put away what is up for a back gesture and a tap beside it", async () => {

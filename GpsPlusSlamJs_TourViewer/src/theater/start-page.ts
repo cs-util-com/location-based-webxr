@@ -62,6 +62,17 @@ export function createStartPage(
   const show = createPictures(pictureOf);
   const hear = (button: HTMLElement, run: () => void): void =>
     button.addEventListener("click", run);
+  /** The sheet has gone, and nothing below it was tapped since. */
+  let isUncovered = false;
+  /** What a tap below the sheet does, unless it was still meant for that. */
+  const onBelow = (run: () => void) => (): void => {
+    const tapped = (): void => {
+      isUncovered = false;
+      run();
+    };
+    if (isUncovered) onTap(tapped)();
+    else tapped();
+  };
 
   // ---- the card ----
 
@@ -208,8 +219,10 @@ export function createStartPage(
     const up = view.question ? question : view.more ? more : null;
     if (up === null) {
       if (!dialog.open) return;
+      isUncovered = true;
       dialog.close();
-      dots.focus({ preventScroll: true });
+      // They are gone while another scene opens.
+      (dots.hidden ? card : dots).focus({ preventScroll: true });
       return;
     }
     dialog.setAttribute("aria-labelledby", `${up.id}-title`);
@@ -234,6 +247,7 @@ export function createStartPage(
   const listAgain = $<HTMLButtonElement>("#unlisted button");
 
   function paint(view: StartView): void {
+    const hadFocus = doc.activeElement === card;
     setText(status, view.text);
     status.className = view.isBad ? "bad" : "";
     // What only says how things are is seen on the card.
@@ -256,6 +270,10 @@ export function createStartPage(
     setButton(startButton, view.start);
     setLine($("#hint"), view.hint);
     drawBelow(view);
+    // Greeting somebody it is no box and can have no focus.
+    if (hadFocus && view.card.is === "welcome") {
+      dots.focus({ preventScroll: true });
+    }
   }
 
   const placeOf = ({ card: { is, sceneId } }: StartView): string =>
@@ -295,18 +313,27 @@ export function createStartPage(
     else paint(view);
   });
 
-  hear(startButton, () => {
-    if (shown?.does === "retry") void director.open();
-    else start();
-  });
-  for (const button of [zip, $("#question-zip")]) {
-    hear(button, () => void director.saveZip());
-  }
-  for (const button of [logNow, $("#log")]) {
-    hear(button, () => void director.saveLog());
-  }
-  hear(listAgain, () => void cards.refresh());
-  hear(writeAgain, () => void director.writeAgain());
+  hear(
+    startButton,
+    onBelow(() => {
+      if (shown?.does === "retry") void director.open();
+      else start();
+    }),
+  );
+  const saveZip = (): void => void director.saveZip();
+  const saveLog = (): void => void director.saveLog();
+  hear(zip, onBelow(saveZip));
+  hear($("#question-zip"), saveZip);
+  hear(logNow, onBelow(saveLog));
+  hear($("#log"), saveLog);
+  hear(
+    listAgain,
+    onBelow(() => void cards.refresh()),
+  );
+  hear(
+    writeAgain,
+    onBelow(() => void director.writeAgain()),
+  );
   hear($("#clearing button"), () => director.toldClearing());
   hear(
     dots,
@@ -318,7 +345,10 @@ export function createStartPage(
     begin,
     onTap(() => void cards.begin()),
   );
-  hear(openFile, () => file.click());
+  hear(
+    openFile,
+    onBelow(() => file.click()),
+  );
   file.addEventListener("change", () => {
     const [chosen] = file.files ?? [];
     // So that the same file can be chosen again.
@@ -361,7 +391,11 @@ export function createStartPage(
     if (shown?.question || shown?.more) paintShown();
   });
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) onTap(putAway)();
+    // Its own edge belongs to it as well.
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    const isInX = event.clientX > left && event.clientX < right;
+    const isInY = event.clientY > top && event.clientY < bottom;
+    if (event.target === dialog && !(isInX && isInY)) onTap(putAway)();
   });
 
   return { render };
