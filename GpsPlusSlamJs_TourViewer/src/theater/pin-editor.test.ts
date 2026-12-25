@@ -175,6 +175,36 @@ describe("a figure that is dragged", () => {
     expect(scene.takes[0]!.pins).toHaveLength(2);
   });
 
+  it("says that it gets a pin of its own where one of a take that is gone holds it", async () => {
+    // Why this test matters: the old pin stays, and the next take that it
+    // moves shows it again. Who reads that it was moved looks for it there.
+    const first = keptTakes(doc().scene)[0]!.takeId;
+    // Away from where the phone acts next.
+    dragBy(-3);
+    director.hand.letGo();
+    director.act("done");
+    // In the place of the first one.
+    await perform("king", 3);
+    await openAt(0);
+    const [dot] = dots();
+    expect(doc().scene.actors[0]!.base).toMatchObject({ takeId: first });
+    expect(keptTakes(doc().scene).map((one) => one.takeId)).not.toContain(
+      first,
+    );
+    director.hand.goTo(dot!);
+    phone.run(0.1);
+    expect(dock().text).toBe(
+      "This pin is from a take that is gone. Drag the King to set a new one here.",
+    );
+    dragBy(1);
+    expect(dock().text).toMatch(
+      /^Pinned at 0:0\d, in place of the pin from a take that is gone\.$/,
+    );
+    expect(keptTakes(doc().scene)[0]!.pins).toHaveLength(1);
+    dragBy(1);
+    expect(dock().text).toMatch(/^Moved the pin at 0:0/);
+  });
+
   it("stays under the finger while the phone moves", () => {
     const [before] = feet();
     director.hand.grab(on(before!));
