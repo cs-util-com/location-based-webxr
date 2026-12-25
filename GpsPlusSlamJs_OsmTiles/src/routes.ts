@@ -8,7 +8,13 @@
  * @see routes.ts.md
  */
 
-import type { FillMessage, OsmTilesEnv, TileObjectHead } from "./bindings";
+import type {
+  FillMessage,
+  OsmTilesEnv,
+  TileObjectBody,
+  TileObjectHead,
+} from "./bindings";
+import { acceptsBrotli, isTwinOf, twinObjectKey } from "./brotli-twin";
 import {
   clearPending,
   clearVerifying,
@@ -244,6 +250,8 @@ function tileHeaders(object: TileObjectHead): Headers {
   }
   headers.set("cache-control", meta?.cacheControl ?? "public, max-age=86400");
   headers.set("etag", object.httpEtag);
+  // One URL, several encodings: a shared cache must keep them apart.
+  headers.set("vary", "Accept-Encoding");
   headers.set("link", LICENSE_LINK);
   headers.set("x-data-license", DATA_LICENSE);
   const base = object.customMetadata?.["osmBase"];
@@ -252,7 +260,7 @@ function tileHeaders(object: TileObjectHead): Headers {
 }
 
 /**
- * A response whose body is the stored gzip, sent as is. Without
+ * A response whose body is the stored gzip or brotli, sent as is. Without
  * `encodeBody: "manual"` the Workers runtime compresses the body a second
  * time under the same header. An object stored uncompressed is sent as a
  * plain response instead, which the edge compresses per client.
@@ -271,6 +279,36 @@ function passThrough(
   return new Response(body, init);
 }
 
+/**
+ * The cell's brotli twin, for a client that can read it. The edge overwrites
+ * the request's `Accept-Encoding` and keeps the client's own in `cf`. A twin
+ * that cannot be read is no reason to fail: the stored file is served.
+ */
+async function readTwin(
+  request: Request,
+  cell: string,
+  env: OsmTilesEnv,
+): Promise<TileObjectBody | null> {
+  if (env.BROTLI_TWINS !== "on") return null;
+  const { cf } = request as {
+    cf?: { readonly clientAcceptEncoding?: string | null };
+  };
+  if (!acceptsBrotli(cf?.clientAcceptEncoding)) return null;
+  return env.TILES.get(twinObjectKey(cell)).catch(() => null);
+}
+
+/**
+ * The headers of a twin are the stored file's but for the encoding. The
+ * ETag is that file's in its weak form (same data, other bytes), so a report
+ * of what a client read from the twin names the stored file.
+ */
+function twinHeaders(object: TileObjectHead): Headers {
+  const headers = tileHeaders(object);
+  headers.set("content-encoding", "br");
+  headers.set("etag", `W/${object.httpEtag}`);
+  return headers;
+}
+
 async function serveTile(
   request: Request,
   rawCell: string,
@@ -285,7 +323,11 @@ async function serveTile(
     if (object === null) return notFound();
     return new Response(null, { status: 200, headers: tileHeaders(object) });
   }
-  const object = await deps.env.TILES.get(key);
+  // Both at once: a look at one before the other costs a round trip.
+  const [object, twin] = await Promise.all([
+    deps.env.TILES.get(key),
+    readTwin(request, cell, deps.env),
+  ]);
   const missing = object === null;
   if (
     (missing || isOld(object, deps.now())) &&
@@ -294,7 +336,11 @@ async function serveTile(
     const kind = missing ? "fill" : "refresh";
     deps.waitUntil(queueFill(cell, kind, clientKey(request), deps));
   }
+  const useTwin = !missing && twin !== null && isTwinOf(twin, object);
+  const unused = useTwin ? object : twin;
+  await unused?.body.cancel().catch(() => undefined);
   if (missing) return notFound();
+  if (useTwin) return passThrough(twin.body, 200, twinHeaders(object));
   const headers = tileHeaders(object);
   if (object.httpMetadata?.contentEncoding === undefined) {
     return new Response(object.body, { status: 200, headers });
