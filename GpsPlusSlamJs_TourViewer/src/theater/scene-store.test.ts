@@ -588,15 +588,15 @@ describe("a take that was cut off", () => {
     expect(scene.found).toEqual([]);
     const ids = [stranger.takeId, torn.takeId, mute.takeId];
     expect(scene.unusable).toEqual([
-      { takeId: stranger.takeId, reason: "foreign" },
-      { takeId: torn.takeId, reason: "foreign" },
       { takeId: mute.takeId, reason: "empty" },
+      { takeId: torn.takeId, reason: "foreign" },
+      { takeId: stranger.takeId, reason: "foreign" },
     ]);
     const entries = logged(next, "take unusable");
     expect(entries.map(({ reason, detail }) => [reason, detail])).toEqual([
-      ["foreign", "not a take of this scene"],
-      ["foreign", "no start"],
       ["empty", "no voice"],
+      ["foreign", "no start"],
+      ["foreign", "not a take of this scene"],
     ]);
     const { folders } = await bed.disk.list(first.sceneId);
     expect([...folders].sort()).toEqual([...ids].sort());
@@ -690,9 +690,9 @@ describe("a take that was cut off", () => {
     ]);
   });
 
-  // Why this test matters: the last thing a person did is what they come back
-  // for, and a take the scene has needs no question.
-  it("is offered newest first; one the scene names is passed over in silence", async () => {
+  // Why this test matters: a take that goes on from another finds that one only
+  // when it was offered before, and a take the scene has needs no question.
+  it("is offered oldest first; one the scene names is passed over in silence", async () => {
     const bed = theaterBed();
     const page = bed.page();
     const first = await openLast(page);
@@ -703,7 +703,7 @@ describe("a take that was cut off", () => {
     page.die();
     const next = bed.page();
     const { found } = await openLast(next);
-    expect(found).toEqual([takes[3], takes[1], takes[0]]);
+    expect(found).toEqual([takes[0], takes[1], takes[3]]);
     expect(logged(next).map(({ takeId }) => takeId)).toEqual(
       found.map(({ takeId }) => takeId),
     );

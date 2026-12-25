@@ -182,7 +182,7 @@ async function expectNothingLost(
     .filter(({ takeId }) => !named.has(takeId))
     .map((take) => ({ ...take, lengthS: slicesAfter(steps, take.takeId) }))
     .filter(({ lengthS }) => lengthS > 0);
-  expect(next.found).toEqual(offered.reverse());
+  expect(next.found).toEqual(offered);
   for (const { takeId, lengthS } of next.found) {
     const stored = await next.read(takeId);
     expect(await bytesOf(stored!.voice)).toEqual(voiceOf(lengthS));

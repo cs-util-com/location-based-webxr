@@ -85,7 +85,7 @@ export interface OpenScene {
   readonly sceneId: string;
   /** As it was read. */
   readonly scene: TheaterScene;
-  /** The takes the scene does not name, the newest first, to be offered one
+  /** The takes the scene does not name, the oldest first, to be offered one
    *  after the other. */
   readonly found: readonly NewTake[];
   /** Folders of takes that cannot be offered. They stay until a purge. */
@@ -350,7 +350,8 @@ export async function openScene(
 
   const named = scene.takes.map((take) => take.takeId);
   const { folders } = await files.list(sceneId);
-  for (const takeId of [...folders].sort().reverse()) {
+  // A take comes after the one it goes on from.
+  for (const takeId of [...folders].sort()) {
     if (!named.includes(takeId)) await find(takeId);
   }
   /** Every name a take of this scene ever had: none is given again. */

@@ -9,7 +9,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 `openScene(sceneId, scene, tools) -> Promise<OpenScene>` is called by `scene-store.ts`, which also holds the scene against other tabs. An `OpenScene` has:
 
 - `sceneId`, `scene` - as it was read. The page's store has the current one.
-- `found` - takes the scene does not name, the newest first, to be offered one after the other.
+- `found` - takes the scene does not name, the oldest first, to be offered one after the other: a take that goes on from another has to find that one in the scene.
 - `unusable` - `{ takeId, reason }` for each folder that cannot be offered.
   - `empty` - no voice in it, or its deletion had begun. **Only these may be deleted without asking the person.**
   - `unreadable` - the disk did not give it this time. It may be a good take.

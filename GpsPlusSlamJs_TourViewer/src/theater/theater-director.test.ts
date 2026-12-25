@@ -938,6 +938,32 @@ describe("going on from a take", () => {
     await vi.waitFor(() => expect(start().zipNote).toContain(behind));
   });
 
+  it("comes back with the take it goes on from when the scene's file is gone", async () => {
+    // Why this test matters: offered before the older one, it would forget
+    // whom it goes on from, stand where it was acted and replace all of the
+    // older take.
+    await goOn();
+    await keep();
+    await settled();
+    crash();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    await bed.disk.remove(`${sceneId}/scene.json`);
+    await openPage();
+    expect(kept()).toEqual([]);
+    await enter();
+    director.act("place");
+    for (const isLast of [false, true]) {
+      expect(state()).toBe("recovering");
+      director.act("watch");
+      await keep();
+      if (!isLast) director.act("next");
+    }
+    expect(spans()).toEqual(CUT);
+    const [older, next] = kept();
+    expect(next).toMatchObject({ continuesId: older!.takeId });
+    expect(next!.joint).toBeDefined();
+  });
+
   it("goes back in one step, or lets the rest come back, and that too", async () => {
     await goOn();
     await keep();
