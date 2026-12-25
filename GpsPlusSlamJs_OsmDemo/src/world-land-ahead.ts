@@ -8,7 +8,7 @@
 import type { LatLng } from "osm-h3";
 import { MAPTERHORN_URL_TEMPLATE } from "osm-h3/elevation/terrarium";
 
-export const LAND_AHEAD = Object.freeze({
+const LAND_AHEAD = Object.freeze({
   /** The relief's levels, down to those that a view from a few km needs. */
   levels: Object.freeze([0, 2, 4, 6, 8, 10, 12, 14]),
   /** From here down the four around the place, which may have two parents. */

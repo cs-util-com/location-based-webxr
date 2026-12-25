@@ -8,11 +8,10 @@ they are in the browser's cache when the globe wants them (`?world`).
 ## Public API
 
 - `landAheadUrls(at, distanceM) -> string[]`: the relief's tiles over a place
-  for a camera that far away, coarse to fine.
+  for a camera that far away, coarse to fine; from beyond 4 km without the
+  finest two levels.
 - `fetchLandAhead(at, distanceM, get?)`: reads them and forgets them. `get` is
   the network, `fetch` by default. It never throws or rejects.
-- `LAND_AHEAD`: the levels and the distance beyond which the finest two are
-  left out.
 
 ## Invariants & assumptions
 

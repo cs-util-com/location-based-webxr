@@ -34,7 +34,7 @@ export const WORLD_START = Object.freeze({
 });
 
 /** The colours of the hour, linear and in the scene's units. */
-export interface StartColours {
+interface StartColours {
   /** The land as lit, level ground shows it. */
   readonly land: Vector3;
   readonly horizon: Color;
