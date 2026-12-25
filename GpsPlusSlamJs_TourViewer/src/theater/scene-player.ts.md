@@ -36,13 +36,14 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - A take that waits for its decision is seen also before its start, so that there is something to look at.
 - The takes that others go on from are held too, also out of the bin: their recordings and pins still say where the later ones stand.
 - While a take waits that goes on from another, that one is heard and seen as short as it would become, and what the new one replaces not at all.
-- The ways of the figures are made anew only after a step and when a take has been read.
+- The ways of the figures are made anew only after a step and when a take has been read, and only those of the actors that this changes. Others who look at a changed one ask for its place in every frame.
 - **A pinned figure is seen and heard at the same place**: the voice comes from the head of the figure that is drawn, also when that was moved, raised or made larger, and while it speaks.
 - When the ways cannot be made, every frame says so again: a figure that stands on where it was would look like a pin that does nothing.
 - Whom a figure looks at is asked for the same second, as that one stands without looking at anybody.
 
 - **While nothing plays, the figure at hand has a ring, its way and pale figures at its other pins**, at most the six nearest in time. The way as it was acted is seen beside it once pins have moved it by more than 2 cm. While the scene plays or a take is made none of this is seen.
-  - A way is looked at every 0.2 s. While a figure is dragged through a take of 60 s with 12 pins, making it anew costs 0.9 ms a frame on a desktop, with 0.1 s it is about twice as much and looks the same.
+  - A way is looked at every 0.2 s, and while a figure is dragged at most 300 times. With 0.1 s it takes about twice as long and looks the same.
+  - What a frame costs while a figure is dragged, on a desktop, in the middle of three pins, two actors with a take of 180 s and three pins each: 5.4 ms when all ways were made anew at 0.2 s, 3.4 ms with only its own, 2.3 ms with each moment between two pins looked up once, 1.6 ms with 300 looks. A finger that rests costs nothing more (0.02 ms, `looksLike` in `pin-edit.ts`).
 - While nothing plays a figure stands without moving by itself, so that it can be aimed.
 
 ## Example
@@ -55,5 +56,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, and a change that is only shown.
+- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.

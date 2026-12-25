@@ -20,6 +20,7 @@ import {
   type ActorBase,
   type Pin,
 } from "../theater-document";
+import { createActorPath } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
 import { SOUND_SETTINGS } from "./hearing";
 import { pageActions, pageReducer } from "./page-slice";
@@ -32,6 +33,11 @@ import {
   theaterStepped,
   type FlowEvent,
 } from "./theater-session-slice";
+
+vi.mock(import("./actor-path"), async (actual) => {
+  const real = await actual();
+  return { ...real, createActorPath: vi.fn(real.createActorPath) };
+});
 
 /** A player of the king's take, or of nobody's, that is ready to play. */
 async function playerOf(isAlone: boolean, base?: ActorBase) {
@@ -496,5 +502,22 @@ describe("the figure at hand", () => {
     expect(x()).toBeCloseTo(before - 1, 6);
     player.preview(null);
     expect(x()).toBe(before);
+  });
+
+  // Why: finding the way through a take of minutes costs a good part of a
+  // frame, and a finger that drags one figure moves nobody else.
+  it("only its own way is made anew while it is dragged", async () => {
+    const { pick, pinAt, player, seen } = await atHand();
+    pick();
+    seen();
+    const made = vi.mocked(createActorPath);
+    for (const x of [1, 2]) {
+      made.mockClear();
+      player.preview(pinAt(1, x));
+      seen();
+      expect(made).toHaveBeenCalledTimes(1);
+      // The first pin of an actor is his base.
+      expect(made.mock.lastCall![2]).toMatchObject({ atS: 1 });
+    }
   });
 });

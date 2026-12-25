@@ -21,6 +21,7 @@ What a hand does to the figures: it takes one, drags, sizes and turns it, lets i
 
 - **What a hand still changes is only shown** (`ScenePlayer.preview`). The scene changes once, when the hand lets go: one step to undo and one write. A page that is hidden, an undo, a play or the end of AR drops what was not let go.
 - A change that comes to nothing writes nothing.
+- What nobody would see (`looksLike`) is not shown anew: a finger never rests, and the whole way is made for each change. It is compared with what is shown, so that many small steps add up.
 - **It is written over the same way as a kept take**, so the two are in one order and the last one holds both. A write that fails is told like any other, and tried again.
 - Whether a change alters a pin, makes one, or becomes the base of the actor is up to the document.
 - The play head goes to the exact moment of the pin that was made, so that it is found again.

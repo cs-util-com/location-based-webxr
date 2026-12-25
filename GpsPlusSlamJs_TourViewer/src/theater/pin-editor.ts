@@ -20,6 +20,7 @@ import { pickFigure } from "./figure-pick";
 import { pageActions, type PageRootState, type PinAsk } from "./page-slice";
 import {
   knobOf,
+  looksLike,
   lookingAt,
   momentOf,
   movedTo,
@@ -220,8 +221,10 @@ export function createPinEditor({
     return true;
   }
 
-  /** Shows what would become of it. */
+  /** Shows what would become of it. A hand never rests, and each change makes
+   *  the whole way anew. */
   function show(on: Hold, values: PinValues): void {
+    if (on.values !== null && looksLike(on.values, values)) return;
     on.values = values;
     player()?.preview(setting(on.edit, values));
   }

@@ -68,6 +68,18 @@ export const lookingAt = (
     ? turnedBy(standing, 0)
     : { ...standing.pin, lookAt: actorId };
 
+/** Closer than this two pins look the same: metres, radians and shares of the
+ *  size. */
+const SAME = 0.001;
+
+/** Whether nobody sees that `a` became `b`. */
+export const looksLike = (a: PinValues, b: PinValues): boolean =>
+  a.lookAt === b.lookAt &&
+  a.shift.every((v, axis) => Math.abs(v - b.shift[axis]!) < SAME) &&
+  [a.turn - b.turn, a.nod - b.nod, a.roll - b.roll, a.size / b.size - 1].every(
+    (off) => Math.abs(off) < SAME,
+  );
+
 /** A pin as it is found in the scene. */
 export interface PinSpot {
   /** The take it was set in. */

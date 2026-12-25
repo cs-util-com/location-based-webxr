@@ -188,6 +188,18 @@ describe("a figure that is dragged", () => {
     expect(feet()[1]).toBeCloseTo(0.7, 6);
   });
 
+  // Why: a hand never rests, and each change makes the whole way anew.
+  it("moves in steps of a millimetre, and loses none on the way", () => {
+    const [before] = feet();
+    director.hand.grab(on(before!));
+    director.hand.drag(on(before! + 1));
+    const [at] = feet();
+    director.hand.drag(on(before! + 1.0006));
+    expect(feet()[0]).toBe(at);
+    director.hand.drag(on(before! + 1.0012));
+    expect(feet()[0]! - at!).toBeCloseTo(0.0012, 6);
+  });
+
   it("keeps its feet as far from the finger as they were", () => {
     const [before] = feet();
     director.hand.grab(on(before!, 3));

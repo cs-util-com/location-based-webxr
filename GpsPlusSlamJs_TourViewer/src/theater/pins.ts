@@ -149,17 +149,13 @@ function momentsIn(fromS: number, toS: number): number[] {
   );
 }
 
-/** Metres walked up to each of `moments`. A figure that sways has
- *  not walked: the way is that of a stone it pulls on a rope. */
-function wayWalked(
-  recorded: Recorded,
-  moments: readonly number[],
-  swayM: number,
-): number[] {
-  let [x, , z] = recorded(moments[0]!).feet;
+/** Metres walked up to each of `figures`, a figure at one moment after the
+ *  other. One that sways has not walked: the way is that of a stone it pulls
+ *  on a rope. */
+function wayWalked(figures: readonly PlacedFigure[], swayM: number): number[] {
+  let [x, , z] = figures[0]!.feet;
   let walked = 0;
-  return moments.map((t) => {
-    const [feetX, , feetZ] = recorded(t).feet;
+  return figures.map(({ feet: [feetX, , feetZ] }) => {
     const far = Math.hypot(feetX - x, feetZ - z);
     const pulled = Math.max(0, far - swayM);
     if (pulled > 0) {
@@ -189,27 +185,28 @@ function passage(
   rules: PinRules,
 ): Passage {
   const spanS = toS - fromS;
-  const putBy = (held: Held, t: number) => feetBy(held, recorded(t), rules);
   // The two corrections are compared, not the places: what was acted well
   // needs no second jump. Turned about two places they are apart by another
   // way at every moment.
-  const farthestAt = (moments: readonly number[]): number =>
-    moments.reduce(
-      (most, t) => Math.max(most, distance(putBy(from, t), putBy(to, t))),
-      0,
-    );
+  const farthestAt = (figures: readonly PlacedFigure[]): number =>
+    figures.reduce((most, figure) => {
+      const [a, b] = [feetBy(from, figure, rules), feetBy(to, figure, rules)];
+      return Math.max(most, distance(a, b));
+    }, 0);
+  const last = recorded(toS);
   const offM = Math.max(
     ...[from, to].map((held) =>
-      Math.abs(putBy(held, toS)[1] - recorded(toS).feet[1]),
+      Math.abs(feetBy(held, last, rules)[1] - last.feet[1]),
     ),
   );
   const isOnThing = offM > rules.heightM;
 
   if (!isOnThing) {
-    const moments = momentsIn(fromS, toS);
-    const walked = wayWalked(recorded, moments, rules.swayM);
+    // Looked up once: this is most of the work while a hand drags a figure.
+    const figures = momentsIn(fromS, toS).map(recorded);
+    const walked = wayWalked(figures, rules.swayM);
     const wholeM = walked.at(-1)!;
-    if (wholeM > 0 && wholeM >= rules.walkK * farthestAt(moments)) {
+    if (wholeM > 0 && wholeM >= rules.walkK * farthestAt(figures)) {
       const at: Passage["at"] = (t, here, there) => {
         const i = (Math.max(0, t - fromS) / spanS) * (walked.length - 1);
         const before = walked[Math.floor(i)]!;
@@ -221,7 +218,7 @@ function passage(
     }
   }
   const airS = Math.min(rules.jumpS, spanS);
-  const farM = farthestAt(momentsIn(toS - airS, toS));
+  const farM = farthestAt(momentsIn(toS - airS, toS).map(recorded));
   const over = goingOver(farM, isOnThing, rules.jumpS);
   return {
     isWalked: false,

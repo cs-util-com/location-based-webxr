@@ -114,12 +114,25 @@ const AT_END_S = 0.01;
 type Way = Guides["way"];
 /** How often a way is looked at to be drawn, seconds. */
 const WAY_STEP_S = 0.2;
+/** While a figure is dragged no oftener than this many times. */
+const MOST_LOOKS = 300;
 /** A way that is off by less is the one that was acted, metres. */
 const SAME_M = 0.02;
 /** Pale figures at the pins nearest to the play head. */
 const MOST_GHOSTS = 6;
 /** Before the phone knew its place it hears from the middle of the stage. */
 const NOWHERE: Pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] };
+
+const isSame = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** All that the way through `take` hangs on. */
+const partsOfTake = (take: PathTake): readonly unknown[] => {
+  const { takeId, startS, lengthS, pins, joint, asActed, media, isDraft } =
+    take;
+  const own = [takeId, startS, lengthS, pins, joint, asActed, media, isDraft];
+  return take.older ? [...own, ...partsOfTake(take.older)] : own;
+};
 
 /** Whether a take that nobody decided about began where `base` has put the
  *  figure: then it stays there, as it will once it is kept. */
@@ -271,6 +284,8 @@ export function createScenePlayer({
   let paths: ReadonlyMap<string, ActorPath> = new Map();
   /** What `paths` were made of. */
   let madeOf: readonly unknown[] = [];
+  /** The same for the one of each actor. */
+  let partsOfEach: ReadonlyMap<string, readonly unknown[]> = new Map();
 
   const baseOf = (actorId: string): ActorBase | null =>
     seen().theater.document.scene.actors.find(
@@ -304,7 +319,9 @@ export function createScenePlayer({
 
   /** The way of each actor who is on now. Made anew only when a take came,
    *  went, was read or pinned, or after a step: finding out takes longer than
-   *  a frame has. During the count also of the one who will go on. */
+   *  a frame has. A hand drags one figure, and the ways of the others stay:
+   *  whom they look at is asked for each time. During the count also of the
+   *  one who will go on. */
   function pathsNow(): typeof paths {
     const { document, session } = seen().theater;
     const { scene } = document;
@@ -313,20 +330,24 @@ export function createScenePlayer({
       session,
       ...neededTakes().map((take) => shelf.get(take.takeId)),
     ];
-    const isSame =
-      parts.length === madeOf.length && parts.every((v, i) => v === madeOf[i]);
-    if (isSame) return paths;
+    if (isSame(parts, madeOf)) return paths;
     const counted = session.state === "countdown" ? goneOnFrom() : undefined;
     const takes = [...playedTakes(seen()), ...(counted ? [counted] : [])];
-    paths = new Map(
-      scene.actors.map(({ actorId, libraryId, base }) => {
-        const own = takes
-          .filter((take) => take.actorId === actorId)
-          .flatMap((take) => pathTakeOf(take) ?? []);
-        const { headM } = characterOf(libraryId).size;
-        return [actorId, createActorPath(own, headM, base)];
-      }),
-    );
+    const next = new Map<string, ActorPath>();
+    const each = new Map<string, readonly unknown[]>();
+    for (const { actorId, libraryId, base } of scene.actors) {
+      const own = takes
+        .filter((take) => take.actorId === actorId)
+        .flatMap((take) => pathTakeOf(take) ?? []);
+      const { headM } = characterOf(libraryId).size;
+      const of = [headM, base, ...own.flatMap(partsOfTake)];
+      const known = isSame(of, partsOfEach.get(actorId) ?? [])
+        ? paths.get(actorId)
+        : undefined;
+      next.set(actorId, known ?? createActorPath(own, headM, base));
+      each.set(actorId, of);
+    }
+    [paths, partsOfEach] = [next, each];
     // Only now: what cannot be made is tried and told again.
     madeOf = parts;
     return paths;
@@ -407,11 +428,17 @@ export function createScenePlayer({
       return ways;
     }
     const { startS, lengthS, media } = recording;
+    const leastS = tried === null ? 0 : lengthS / MOST_LOOKS;
+    const stepS = Math.max(WAY_STEP_S, leastS);
+    const steps = Math.ceil(lengthS / stepS);
     let { times, recorded } = ways;
-    if (ways.media !== media || times.at(-1) !== lengthS) {
-      times = Array.from(
-        { length: Math.ceil(lengthS / WAY_STEP_S) + 1 },
-        (_, i) => Math.min(lengthS, i * WAY_STEP_S),
+    const isKnown =
+      ways.media === media &&
+      times.at(-1) === lengthS &&
+      times.length === steps + 1;
+    if (!isKnown) {
+      times = Array.from({ length: steps + 1 }, (_, i) =>
+        Math.min(lengthS, i * stepS),
       );
       const at = recordingOf(recording);
       recorded = times.flatMap((t) => {

@@ -8,6 +8,7 @@ What a hand on a figure makes of a pin, and which pins an actor has, in the scen
 
 - `movedTo(standing, feet)`, `turnedBy(standing, turn)`, `sized(standing, times)`, `tilted(standing, nod, roll)`, `lookingAt(standing, actorId | null)` `-> PinValues` - the pin that shows the figure so. `standing` is how it stands now (`Standing` of `pins.ts`, from `ActorPath.editAt`). With the moment of that `Edit` the result goes to `pinSet`.
 - `TILT_MOST` (0.65 radians, about 37 degrees), `SIZE_MOST` (3 times, or a third) - the limits by hand.
+- `looksLike(a, b) -> boolean` - whether nobody sees one of the two become the other: less than 1 mm, 0.001 radians or 0.1 % of the size, and the same look.
 - `pinsOf(scene, actorId) -> PinSpot[]` - `{ takeId, on, atS, sceneS, n, pin }`, in the order of the scene and counted from 1.
 - `pinAt(scene, actorId, sceneS, reachS?) -> PinSpot | null` - the nearest within `reachS`, or at the same moment (`SAME_MOMENT_S`).
 - `momentOf(scene, step) -> number | null` - the second of the scene at which a step of the history changed a pin; `null` for another step, or where its take is not in the scene.
