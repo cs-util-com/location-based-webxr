@@ -157,7 +157,16 @@ function expectInPlace(state, look, { width, height }) {
   else check(main.top - words.bottom, state).toBeCloseTo(10, 0);
 }
 
-/** The words of the two may differ, and with them the width of a button.
+/** Buttons of one row have their middles at one height.
+ * @param {Look} look */
+const rowsOf = ({ mains, others }) =>
+  new Set(
+    [...mains, ...others].map(({ top, bottom }) => Math.round(top + bottom)),
+  ).size;
+
+/** The words of the two may differ, and with them the width of a button. The
+ *  page may so need fewer rows of buttons than the prototype, never more; its
+ *  main button is then lower.
  * @param {string} state
  * @param {Look} page
  * @param {Look} prototype */
@@ -166,10 +175,11 @@ function expectAsInPrototype(state, page, prototype) {
     box && { top: Math.round(box.top), bottom: Math.round(box.bottom) };
   const { strip, mains } = page;
   check(mains.length, state).toBe(prototype.mains.length);
-  for (const [mine, theirs] of [
-    [strip, prototype.strip],
-    [mains[0], prototype.mains[0]],
-  ]) {
+  const rows = [rowsOf(page), rowsOf(prototype)];
+  check(rows[0], `${state}: rows of buttons`).toBeLessThanOrEqual(rows[1]);
+  const pairs = [[strip, prototype.strip]];
+  if (rows[0] === rows[1]) pairs.push([mains[0], prototype.mains[0]]);
+  for (const [mine, theirs] of pairs) {
     const [a, b] = [edges(mine), edges(theirs)];
     check(a === null, state).toBe(b === null);
     if (!a || !b) continue;
