@@ -106,7 +106,7 @@ describe("a take", () => {
     await expect(scene.begin(startOf())).rejects.toThrow("the disk is full");
     expect(page.troubles).toEqual(["the disk is full", null]);
     expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
-    await scene.close();
+    await scene.leave();
   });
 
   // Why this test matters: the review plays the take right after the stop,
@@ -264,7 +264,7 @@ describe("a take that nobody acts", () => {
     const page = bed.page();
     const scene = await openLast(page);
     const live = await scene.begin(startOf());
-    await expect(scene.close()).rejects.toThrow("still runs");
+    await expect(scene.leave()).rejects.toThrow("still runs");
     await live.cancel();
     expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
     // What the recorder still gives makes no folder anew.
@@ -277,7 +277,7 @@ describe("a take that nobody acts", () => {
       { kind: "take cancelled", takeId: live.takeId },
     ]);
     expect(logged(page, "take stopped")).toEqual([]);
-    await scene.close();
+    await scene.leave();
   });
 
   // Why this test matters: calling off deletes. A voice is only ever deleted
@@ -303,7 +303,7 @@ describe("a take that nobody acts", () => {
     const live = await scene.begin(startOf());
     page.failOf = /^remove/;
     await live.cancel();
-    await scene.close();
+    await scene.leave();
     const { found, unusable } = await openLast(bed.page());
     expect(found).toEqual([]);
     expect(unusable).toEqual([{ takeId: live.takeId, reason: "empty" }]);
@@ -405,9 +405,9 @@ describe("a disk that is full during a take", () => {
   // what only it has.
   it("keeps the scene from being closed", async () => {
     const { bed, scene, live } = await filled();
-    await expect(scene.close()).rejects.toThrow("still runs");
+    await expect(scene.leave()).rejects.toThrow("still runs");
     live.end(3, NO_CLOCKS, trackOf(3));
-    await expect(scene.close()).rejects.toThrow("the disk is full");
+    await expect(scene.leave()).rejects.toThrow("the disk is full");
     expect(await bed.page().store.openLast()).toBe("busy");
   });
 
@@ -444,7 +444,7 @@ describe("a disk that is full during a take", () => {
     live.end(4, NO_CLOCKS, trackOf(4));
     await scene.save(live.takeId);
     expect(page.troubles).toEqual(["the disk is full", null]);
-    await scene.close();
+    await scene.leave();
     const again = await openLast(bed.page());
     expect(await playedOf(await again.read(live.takeId))).toEqual({
       isWhole: true,
@@ -845,7 +845,7 @@ describe("which scene is opened", () => {
     expect(await other.store.openLast()).toBe("busy");
     expect(logged(other)).toEqual([]);
     live.end(1, NO_CLOCKS, trackOf(1));
-    await scene.close();
+    await scene.leave();
     const opened = await openLast(other);
     expect(opened.found.map(({ takeId }) => takeId)).toEqual([live.takeId]);
   });
@@ -943,7 +943,7 @@ describe("a purge", () => {
     expect(await purging).toEqual({ gone: [takeId], failed: [] });
     await settle();
     expect((await bed.disk.list(scene.sceneId)).folders).toEqual([]);
-    await scene.close();
+    await scene.leave();
   });
 
   // Why this test matters: folders that hold no take that can be offered are
@@ -1020,7 +1020,7 @@ describe("a purge", () => {
     document = documentOf(withTake(scene.scene, take));
     page.release();
     expect(await purging).toEqual({ gone: [], failed: [] });
-    await scene.close();
+    await scene.leave();
     const again = await openLast(bed.page());
     expect(await playedOf(await again.read(take.takeId))).toMatchObject({
       isWhole: true,
@@ -1064,10 +1064,10 @@ describe("a purge", () => {
       failed: [takeId],
     });
     await expect(scene.save(takeId)).rejects.toThrow("the disk is full");
-    await expect(scene.close()).rejects.toThrow("the disk is full");
+    await expect(scene.leave()).rejects.toThrow("the disk is full");
     page.failOf = null;
     await scene.save(takeId);
-    await scene.close();
+    await scene.leave();
     const again = await openLast(bed.page());
     expect(await playedOf(await again.read(takeId))).toMatchObject({
       isWhole: true,
@@ -1085,7 +1085,7 @@ describe("a purge", () => {
       failed: [ids[1]],
     });
     await expect(scene.save(ids[1]!)).rejects.toThrow("no such take");
-    await scene.close();
+    await scene.leave();
     const again = await openLast(bed.page());
     expect(again.found).toEqual([]);
     expect(again.unusable).toEqual([{ takeId: ids[1], reason: "empty" }]);
@@ -1210,7 +1210,7 @@ describe("deleting the scene", () => {
     const next = await openLast(all.page);
     await expectNew(next, all);
     expect(next.sceneId > all.scene.sceneId).toBe(true);
-    await next.close();
+    all.page.die();
     expect((await openLast(all.bed.page())).sceneId).toBe(next.sceneId);
   });
 
@@ -1275,7 +1275,7 @@ describe("deleting the scene", () => {
       if (outcome === "refused") {
         await expectWhole(all.scene, all);
         await all.scene.saveScene(all.scene.scene);
-        await all.scene.close();
+        await all.scene.leave();
         await expectWhole(await openLast(all.bed.page()), all);
       } else {
         await expectNew(await openLast(all.page), all);
@@ -1341,7 +1341,7 @@ describe("deleting the scene", () => {
       const all = await sick(/write .*scene-deleted/, 1);
       await expect(all.scene.remove()).rejects.toThrow("the disk is full");
       await expectWhole(all.scene, all);
-      await all.scene.close();
+      await all.scene.leave();
       await expectWhole(await openLast(all.bed.page()), all);
     });
   });
@@ -1419,7 +1419,8 @@ describe("deleting the scene", () => {
       const bed = theaterBed();
       const page = bed.page();
       const older = await openLast(page);
-      await older.close();
+      await older.saveScene({ ...NEW_SCENE, name: "An older one" });
+      await older.leave();
       const last = await page.store.openNew();
       if (last === "busy") throw new Error("the scene is busy");
       await record(last, 2);
@@ -1457,7 +1458,7 @@ describe("deleting the scene", () => {
     it("is not finished there when it was called off", async () => {
       const all = await filled();
       const mark = `${all.scene.sceneId}/scene-deleted`;
-      await all.scene.close();
+      await all.scene.leave();
       await all.bed.disk.write(mark, "");
       const other = all.bed.page();
       const { list } = other.files;
@@ -1478,7 +1479,7 @@ describe("deleting the scene", () => {
   // over for an older one, as if it had been deleted.
   it("is not assumed of a scene that cannot be looked at", async () => {
     const all = await filled();
-    await all.scene.close();
+    await all.scene.leave();
     const next = all.bed.page();
     const { list } = next.files;
     next.files.list = (folder) =>

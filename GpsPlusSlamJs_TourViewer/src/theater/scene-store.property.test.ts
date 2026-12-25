@@ -110,7 +110,7 @@ async function playedBy(
         scene = withTake(scene, take);
         told.kept.add(takeId);
         if (fate === "kept") continue;
-        await store.close();
+        await store.leave();
         const text = `no scene ${i}`;
         await disk.write(`${store.sceneId}/scene.json`, text);
         // No scene says any more what was kept or deleted.

@@ -243,7 +243,7 @@ describe("a scene in the list", () => {
       expect(await where(mine)).toEqual(["here"]);
       expect(await where(other)).toEqual(["unknown"]);
     }
-    await scene.close();
+    await scene.leave();
     expect(await where(mine)).toEqual(["unknown"]);
   });
 });

@@ -146,7 +146,7 @@ describe("opening another scene", () => {
       // The other one is free, and this one goes on.
       await opened(all.bed.page().store.open(to));
       await from.flush();
-      await from.close();
+      await from.leave();
       await expectTakes(await opened(all.bed.page().store.open(from.sceneId)), [
         all.kept,
         all.late,
@@ -237,6 +237,55 @@ describe("a new scene", () => {
     }
   });
 
+  // Why this test matters: whoever empties the bin still has the voice they
+  // made for the king. A scene that went with it would never come back.
+  it("is made beside one of which only the settings are left", async () => {
+    const pin = { atS: 1, turn: 0, size: 1, nod: 0, roll: 0, lookAt: null };
+    const edits = [
+      { voice: { pitch: 6, size: 3, sizeTouched: false } },
+      { movement: { upright: false } },
+      {
+        base: { ...pin, takeId: "0abc", shift: [1, 0, 0], around: [0, 0, 0] },
+      },
+    ] as const;
+    for (const edit of edits) {
+      const bed = theaterBed();
+      const { store } = bed.page();
+      const scene = await opened(store.openLast());
+      const [king, ...others] = NEW_SCENE.actors;
+      const actors = [{ ...king!, ...edit }, ...others] as const;
+      await scene.saveScene({ ...NEW_SCENE, actors });
+      const fresh = await opened(store.openNew(scene));
+      expect(fresh.sceneId).not.toBe(scene.sceneId);
+      expect(fresh.scene).toEqual(NEW_SCENE);
+      // Whoever cannot find it has lost it all the same.
+      expect(await store.list()).toMatchObject([
+        { sceneId: scene.sceneId, lanes: [], open: "no" },
+      ]);
+      const back = await opened(store.open(scene.sceneId, fresh));
+      expect(back.scene.actors[0]).toMatchObject(edit);
+    }
+  });
+
+  // Why this test matters: a later version may keep something beside the scene
+  // that this one has never heard of. A file that a browser left there while
+  // it wrote is no such thing.
+  it("is made beside one with a file that this page does not know", async () => {
+    const bed = theaterBed();
+    const { store } = bed.page();
+    const scene = await opened(store.openLast());
+    await scene.saveLog("a log");
+    await bed.disk.write(`${scene.sceneId}/scene.json.crswap`, "half");
+    expect(await store.openNew(scene)).toBe(scene);
+    await bed.disk.write(`${scene.sceneId}/backdrop.json`, "{}");
+    const fresh = await opened(store.openNew(scene));
+    expect(fresh.sceneId).not.toBe(scene.sceneId);
+    expect(await store.list()).toMatchObject([{ sceneId: scene.sceneId }]);
+    expect((await bed.disk.list(scene.sceneId)).files).toContain(
+      "backdrop.json",
+    );
+  });
+
   // Why this test matters: a folder that this page does not understand may be
   // the take of a later version. Only a person deletes it.
   it("does not take a scene with a folder in it for an empty one", async () => {
@@ -266,7 +315,7 @@ describe("a new scene", () => {
       outcomes.push(next === null ? "stays" : "goes over");
       if (next !== null) continue;
       expect(await foldersOf(all)).toEqual([from.sceneId, to]);
-      await from.close();
+      await from.leave();
       expect((await openLast(all.bed.page())).sceneId).toBe(from.sceneId);
     }
     expect(outcomes[0]).toBe("stays");

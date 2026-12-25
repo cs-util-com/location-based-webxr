@@ -54,12 +54,14 @@ interface TheaterStoreOptions {
   readonly random?: () => number;
 }
 
+/** Without an answer to who has a scene open no scene is touched. The message
+ *  can be shown. */
+export class NoLocks extends Error {}
+
 export interface HeldScene extends OpenScene {
   /** Lets another tab have the scene; this page writes nothing of it any
-   *  more. Rejects, and keeps it, while something of it is not on the disk. */
-  close(): Promise<void>;
-  /** The same for a scene that the page turns from. One in which there is
-   *  nothing is deleted. */
+   *  more. One in which there is nothing is deleted. Rejects, and keeps it,
+   *  while something of it is not on the disk. */
   leave(): Promise<void>;
   /** Deletes the scene with everything in it. Rejects when it could not
    *  begin: the scene is as it was then. After anything else this one takes
@@ -330,7 +332,7 @@ export function createTheaterStore({
     await from?.flush();
     const lock = await hold(sceneId);
     if (lock.unanswered) {
-      throw new Error(
+      throw new NoLocks(
         "This browser cannot tell whether the scene is open in another tab.",
       );
     }
@@ -356,18 +358,11 @@ export function createTheaterStore({
       log.continueFrom(earlierLog, loggedId === sceneId ? 0 : before);
       loggedId = sceneId;
       mine.add(sceneId);
-      const end = async (): Promise<void> => {
-        await opened.flush();
-        await opened.over();
-      };
       return {
         ...opened,
-        async close() {
-          await end();
-          await letGo();
-        },
         async leave() {
-          await end();
+          await opened.flush();
+          await opened.over();
           // One that cannot be looked at stays.
           if (await isBare(sceneId).catch(() => false)) await clear(sceneId);
           await letGo();
@@ -506,6 +501,11 @@ export function createTheaterStore({
       await pinNext();
       const sceneId = newName(await sceneIds());
       const lock = await hold(sceneId);
+      if (lock.unanswered) {
+        throw new NoLocks(
+          "This browser cannot take in a scene: it cannot tell whether one is open in another tab.",
+        );
+      }
       if (!lock.granted) throw new Error("The new scene could not be held.");
       letGo = async () => {
         lock.release();

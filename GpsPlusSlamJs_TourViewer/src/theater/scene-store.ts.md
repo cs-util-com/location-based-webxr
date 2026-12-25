@@ -14,12 +14,13 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - `openNew(from?)` - an empty scene beside the others. `from` itself when nothing is in it.
 - `open(sceneId, from?)` - that scene. `"gone"`: there is none, or it was deleted. `from` itself when it is that one.
 - `list() -> ListedScene[]` - every scene in which there is something, the newest first (`scene-list.ts`). Opens no voice and changes nothing. One that the disk does not give is in it with `isReadable: false`, and rejects nothing.
-- `importFile(file, signal?) -> ImportOutcome` - makes a new scene out of a file that was exported, and opens none (`scene-import.ts` has the outcomes and the limits). Rejects with the disk's own error when that is not that it is full, and with an `Error` when the browser has no Web Locks. Whatever is not `imported` leaves nothing behind.
+- `importFile(file, signal?) -> ImportOutcome` - makes a new scene out of a file that was exported, and opens none (`scene-import.ts` has the outcomes and the limits). Rejects with the disk's own error when that is not that it is full, and with a `NoLocks` when the browser has no Web Locks. Whatever is not `imported` leaves nothing behind.
 - The three that open give a `HeldScene`, or `"busy"` when another tab has it.
   - `from` is the scene that this page has. All of it is on the disk and it is let go of before the answer. When the answer is a word, or a rejection, the page still has `from`, as it was.
 - They reject with an `Error` whose message can be shown when the browser has no Web Locks or does not answer, and with the disk's own when it does not give or take a file.
-- `HeldScene` - an `OpenScene` (`open-scene.ts`) and `close()`, which lets another tab have it. `close` rejects, and keeps the scene, while something of it is not on the disk. After it every write of this `HeldScene` rejects.
-  - `leave()` - the same for a scene that the page turns from: one in which there is nothing is deleted.
+  - Without Web Locks the error is a `NoLocks`: trying again does not help.
+- `HeldScene` - an `OpenScene` (`open-scene.ts`) and
+  - `leave()` - lets another tab have it, and deletes it when nothing is in it. Rejects, and keeps the scene, while something of it is not on the disk. After it every write of this `HeldScene` rejects.
   - `remove() -> Promise<Removal>` - deletes the scene with everything in it. Rejects when it could not begin; the scene is as it was then. Otherwise this `HeldScene` takes nothing more:
     - `"gone"` - nothing of it is left.
     - `"left"` - it is not opened any more; something of it is still on the disk, and goes when a scene is opened the next time.
@@ -35,7 +36,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
   - A note that cannot be written is logged and nothing else: the next start may open another scene.
 - **A scene out of a file is offered as a whole or not at all.** Its folder is held and marked before anything is in it, and the mark is what goes last. A page that ends before leaves a marked folder, which the next `openLast` deletes.
   - It does not become the scene used last: when the next start would open it only because it is the newest, the one that it would have opened is noted first.
-- **Nothing is in a scene** when it has no name, no take in any state, no folder of a take and no file that was put aside. Only such a scene is deleted unasked, when the page leaves it.
+- **Nothing is in a scene** when `contentOf` (`scene-list.ts`) finds no content in it and it has no folder of a take, whatever that holds. Only such a scene is deleted unasked, when the page leaves it, and only such a one is given back by `openNew`. A changed voice, a base or a file of a later version is something.
 - **The log belongs to the scene that is open.** What was logged while another one was opened goes along to that one; the rest stays with the scene before, which has to be saved before the page leaves it.
 - A folder's name begins with the time it was made, so that later ones sort last. A new name is after all others also when the clock was set back.
 - `scene.json` that is no scene is never written over: it is copied to `scene-refused-<name>.json`, then removed, and logged (`scene put aside`). A new scene begins in the same folder, and its takes, which no scene names now, are offered again; those that had been deleted but not purged are among them. The zip of the scene holds the copy.

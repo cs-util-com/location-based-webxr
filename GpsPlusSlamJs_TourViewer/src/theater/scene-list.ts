@@ -11,7 +11,13 @@ import {
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
-import { offerOf, REFUSED_FILE, SCENE_FILE, SWAP } from "./open-scene";
+import {
+  LOG_FILE,
+  offerOf,
+  REFUSED_FILE,
+  SCENE_FILE,
+  SWAP,
+} from "./open-scene";
 import { isSceneId, madeAt, markIn, sceneIn } from "./scene-folder";
 import type { SceneFiles } from "./scene-files";
 import { isTakeFile, isVoiceFile, readTake } from "./take-files";
@@ -90,6 +96,18 @@ async function sceneOf(file: Blob | null): Promise<TheaterScene | null> {
   }
 }
 
+/** Whether somebody changed how one who plays sounds, moves or stands. That
+ *  is left when the last take is gone. */
+const hasSettings = ({ actors }: TheaterScene): boolean =>
+  actors.some(({ base, voice, movement }) =>
+    [base, voice, movement].some((one) => one !== undefined),
+  );
+
+/** Whether a file beside the takes is one that this page writes itself. A
+ *  later version may have others. */
+const isOwn = (name: string): boolean =>
+  name === SCENE_FILE || name === LOG_FILE || name.endsWith(SWAP);
+
 type Found = NewTake | "nothing" | "unusable";
 
 /** The take in a folder that the scene does not name. Of its voice only the
@@ -143,7 +161,8 @@ export async function contentOf(
     (read === null ? 1 : 0);
   const { name = null, importedFrom = null } = scene;
   const isEmpty = named.size + waiting.length + unusable === 0;
-  if (isEmpty && name === null) return null;
+  const isUntouched = name === null && !hasSettings(scene);
+  if (isEmpty && isUntouched && names.every(isOwn)) return null;
   const kept = keptTakes(scene);
   const all = [
     ...kept.map((take) => ({ ...take, isWaiting: false })),
