@@ -3934,6 +3934,8 @@ async function main(): Promise<void> {
       if (anchor.reanchored) buildingView.clearRoute();
       // The forests move with the frame: placements only, no tile refetched.
       if (anchor.reanchored) forestLayer.setFrame(enuFrameAt(anchors.origin));
+      // The old ground must not stand at the new place until the new one came.
+      if (anchor.reanchored) buildingView.placeChanged();
       // The paint's noise stays on the ground: its offset follows the anchor.
       if (anchor.reanchored) buildingView.setGroundPaintOrigin(anchors.origin);
       // AND SO DOES THE CITY, in the same turn: the parts built in the old

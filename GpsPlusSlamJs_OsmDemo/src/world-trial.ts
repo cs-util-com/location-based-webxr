@@ -87,6 +87,11 @@ export interface WorldDrawer {
   afterFrame(atMs: number): void;
   /** Whether the next frame follows without anybody asking. */
   wantsFrame(): boolean;
+  /**
+   * The scene stands at another place on the Earth now; its new ground is
+   * still to come. Nothing of the old place is drawn there meanwhile.
+   */
+  placeChanged(): void;
   /** The user's gesture ends the run. */
   tookCamera(): void;
   /**
@@ -264,6 +269,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   let landCame = false;
   /** The land did not come in time for the first picture. */
   let landLate = false;
+  /** After a change of place: the ground of the place before. */
+  let oldGround: ReturnType<WorldParts["terrain"]>;
   /** The camera stands out here before the globe is drawn; 0: it does not. */
   let openedAtM = 0;
   let firstGlobeAtMs: number | undefined;
@@ -371,6 +378,11 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   const cityReaches = (m: number) => m <= WORLD_TRIAL.waitAtM + 1;
   /** The city stands on its heights; without them it would float or sink. */
   const cityStands = () => started || parts.terrain() !== undefined;
+  /** The new place's ground has not come: the held one is another place's. */
+  const onOldGround = () => {
+    if (parts.terrain() !== oldGround) oldGround = undefined;
+    return oldGround !== undefined;
+  };
   /**
    * Nothing can be shown yet: the globe is still to come, and the city is
    * too, or a dot from here, or never shown alone. The page's label says what
@@ -601,7 +613,9 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     // With the city on screen the globe comes up with it; where the city is
     // never alone, once the first load is over: before, that would hold the
     // first picture back.
-    const cityIn = always ? loadOver && !landLate : cityThere();
+    const cityIn = always
+      ? loadOver && !landLate && !onOldGround()
+      : cityThere();
     const withCity = !ahead || (cityIn && cityReaches(m));
     const next = withCity ? 2 : landLate ? 0 : firstLevel(m);
     if (next === level) return;
@@ -656,11 +670,12 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     if (rising === undefined) {
       const late =
         cityWaitsFrom !== undefined &&
-        atMs - cityWaitsFrom >= WORLD_TRIAL.maxCityWaitMs;
+        atMs - cityWaitsFrom >=
+          (onOldGround() ? WORLD_TRIAL.maxLoadMs : WORLD_TRIAL.maxCityWaitMs);
       const to = nextLevel(level, {
         ...shown.loaded(),
         distanceM: m,
-        cityIn: cityThere() && (cityStands() || late),
+        cityIn: cityThere() && ((cityStands() && !onOldGround()) || late),
         late,
       });
       if (to === level) return;
@@ -856,6 +871,25 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       blank(),
     globeTookPart: () => globeInFrame,
     showsCity: () => drewCity,
+    placeChanged() {
+      if (!always || stage === "failed") return;
+      oldGround = parts.terrain();
+      landCame = landLate = false;
+      if (globe === undefined) return;
+      dropRising();
+      const m = distanceM();
+      if (stage === "globe" && firstLevel(m) === 0) {
+        // From out here the globe's own picture is right at every place.
+        level = 0;
+      } else {
+        // As at the start: the land first, unseen, then the city in it.
+        ahead = true;
+        loadingSince = lateFrom = undefined;
+        openedAtM = m;
+        show("loading", performance.now());
+      }
+      requestFrame();
+    },
     tookCamera() {
       linkM = undefined;
       stopRun();

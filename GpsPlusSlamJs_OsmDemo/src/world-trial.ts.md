@@ -27,6 +27,7 @@ the page's default, the city is never drawn alone unless the globe fails.
   for it with `world=on` and with a far link, whose address is written then) and
   `linkDistanceM()` (the link's distance while the camera is still to go there,
   which the page keeps in the address; undefined after a failure).
+- `placeChanged()`, on `WorldDrawer`: the scene stands at another place now.
 - `WORLD_TRIAL`: the waiting distance, the load's shortest and longest time,
   how long the first picture and the city wait for the land, the time between
   two frames beside the first load, the run's turning point and hold.
@@ -51,6 +52,12 @@ the page's default, the city is never drawn alone unless the globe fails.
   them, coarse and paced. Three things end the wait sooner: the camera
   goes beyond 1500 m (then the Earth comes first, as below), a start that brings
   no city, and AR, after which nobody waits for the globe.
+- **After a change of place nothing of the old one is drawn.** The held ground
+  and houses are the old place's until the worker answers, and stood at the new
+  one for seconds. So the globe starts over there as at the page's start, with
+  the plain picture and the label: the new land, then the city once another
+  ground is held (20 s at most, and at once when a place has no heights). From
+  beyond 4 km the globe stays on screen in its own picture.
 - **The Earth comes before the city** with `on`, and with `zoom` from farther
   out where the link is sure to
   show the globe (`globeIsSure`: `on`, a `zoomrun`, or a link's camera beyond

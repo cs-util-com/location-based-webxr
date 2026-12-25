@@ -3006,6 +3006,11 @@ export class BuildingView {
     this.stopOrbit();
   }
 
+  /** The scene's frame has moved to another place on the Earth. */
+  placeChanged(): void {
+    this.world?.placeChanged();
+  }
+
   /**
    * Puts a world around the city (`?world`, `world-trial.ts`): it may move
    * the camera and draw whole frames in place of this view's own.

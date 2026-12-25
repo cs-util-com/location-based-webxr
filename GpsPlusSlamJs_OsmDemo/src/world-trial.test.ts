@@ -194,6 +194,8 @@ function setup(
     throws: false,
     /** The city's own heights are there. */
     ground: true,
+    /** The heights themselves; another place has others. */
+    field: {},
   };
   const drawn = globeScene();
   const near = new Scene();
@@ -252,7 +254,7 @@ function setup(
       groundMaterials: { lit, ramp: new MeshBasicMaterial() },
       groundNeutral: () => 0x808080,
       groundWater: () => 0x204060,
-      terrain: () => (world.ground ? {} : undefined),
+      terrain: () => (world.ground ? world.field : undefined),
       atmosphere: { setCloudShadowShare, skyLight: () => undefined },
       fog: new Fog(0x88aacc),
     } as unknown as WorldParts,
@@ -1699,6 +1701,80 @@ describe("the Earth before the city", () => {
     await flush();
     framesFor(t, 1016, 2000);
     expect(t.levelsShown()).toEqual([1, 2]);
+  });
+});
+
+/**
+ * WHY: after a jump to London the Alps' ground stood in London until the new
+ * heights had come: green hills beside the Tower, for seconds.
+ */
+describe("a change of place", () => {
+  const openedNear = async (fromM: number) => {
+    const t = await opened("on", { fromM });
+    t.trial.start();
+    framesFor(t, 2000, 1000);
+    expect(t.trial.showsCity()).toBe(true);
+    t.globe.frame.mockClear();
+    t.world.land = t.world.landDrawn = false;
+    t.trial.placeChanged();
+    return t;
+  };
+
+  it("shows nothing of the old place: the new land first, then the city in it", async () => {
+    const t = await openedNear(700);
+    framesFor(t, 4000, 1000);
+    expect(t.levelsShown()).toEqual([]);
+    expect(t.trial.showsCity()).toBe(false);
+    expect(t.container.textContent).toContain("Loading the globe");
+    t.world.land = t.world.landDrawn = true;
+    framesFor(t, 5000, 1000);
+    expect(t.levelsShown()).toEqual([1]);
+    // Longer than the wait for a ground of the same place.
+    framesFor(t, 6000, WORLD_TRIAL.maxCityWaitMs + 1000);
+    expect(t.levelsShown()).toEqual([1]);
+    t.world.field = {};
+    framesFor(t, 13_000, 500);
+    expect(t.levelsShown()).toEqual([1, 2]);
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  it("brings the city in the end when no new ground comes", async () => {
+    const t = await openedNear(700);
+    t.world.land = t.world.landDrawn = true;
+    framesFor(t, 4000, WORLD_TRIAL.maxLoadMs + 1000);
+    expect(t.levelsShown()).toEqual([1, 2]);
+  });
+
+  it("takes a place without any heights as it is", async () => {
+    const t = await openedNear(700);
+    t.world.land = t.world.landDrawn = true;
+    t.world.ground = false;
+    framesFor(t, 4000, 1000);
+    expect(t.levelsShown().at(-1)).toBe(2);
+  });
+
+  it("keeps the globe on screen, and the camera out there, from far out", async () => {
+    const t = await openedNear(20_000);
+    framesFor(t, 4000, 500);
+    expect(t.container.dataset["world"]).toBe("globe");
+    expect(t.levelsShown()).toEqual([0]);
+    expect(t.distanceM()).toBeCloseTo(20_000, 3);
+  });
+
+  it("keeps a camera near the place where it stands", async () => {
+    const t = await openedNear(3900);
+    framesFor(t, 4000, 500);
+    expect(t.distanceM()).toBeCloseTo(3900, 3);
+    expect(t.controls.maxDistance).toBeGreaterThanOrEqual(3900);
+  });
+
+  it("changes nothing for a page whose globe failed", async () => {
+    const t = await opened("on", { fromM: 700 });
+    t.world.throws = true;
+    framesFor(t, 2000, 50);
+    t.trial.placeChanged();
+    expect(t.container.dataset["world"]).toBe("failed");
   });
 });
 

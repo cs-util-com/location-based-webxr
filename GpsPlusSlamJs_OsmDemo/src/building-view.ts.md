@@ -677,6 +677,12 @@ nothing about a phone's GPU, so the cost is measured there:
    purpose, so it reads the same with the AO on and off; the cost shows
    only in the frame times.
 
+## `placeChanged()`
+
+`placeChanged(): void` tells the world around the city that the scene's frame
+has moved to another place ([`world-trial.ts`](./world-trial.ts.md)). Without a
+world it does nothing.
+
 ## `setFarLand()` - the land out to the horizon
 
 - `setFarLand(land: FarLandMesh | undefined): void` draws the land around the
