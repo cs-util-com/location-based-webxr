@@ -263,7 +263,7 @@ default removes, a property over arbitrary queries, no write when unchanged).
 
 `roofs=off` (invented roofs off), `markings=off` (no zebras or pedestrian
 areas), `furniture=off` (the street furniture layer off), `ao=off` (the
-ambient occlusion off), `woodsauto=off` (the woods governor never thins the
+ambient occlusion off in the city's own frames; the globe's have none), `woodsauto=off` (the woods governor never thins the
 forests), `forests=off` (the forests switch off at boot, `forestsAtBoot`),
 `forestdensity=`, `forestnear=`, `forestfar=` and `forestreach=` (the forests' trees a
 hectare, near ring, far edge from the eye and planted radius, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the

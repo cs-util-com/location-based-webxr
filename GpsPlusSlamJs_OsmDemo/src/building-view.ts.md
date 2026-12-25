@@ -620,7 +620,10 @@ location; `building-view-content.test.ts` pins the four invariants above.
   (`data-ao="off"`); `main.ts` switches it from the store at boot. It
   returns whether the pass flipped, so `main.ts` lists only such a switch in the perf log. Tested in
   `building-view-ground-paint.test.ts` ("BuildingView.setAmbientOcclusion").
-- **Every render path multiplies it on**: the frame (`requestFrame`) and
+- **Only the city's own frames have it.** The globe's frames
+  (`setWorld`, `drawsAlone`) are drawn without it, whatever the switch says; the perf log then says
+  `ao off`.
+- **Every render path of the city's own multiplies it on**: the frame (`requestFrame`) and
   `measureLight`'s reads, so the brightness readout measures the view as
   seen. In the frame it runs AFTER `lastDrawCost` is captured, because
   its own renders reset `renderer.info`, and the cost reported is the
@@ -639,7 +642,7 @@ location; `building-view-content.test.ts` pins the four invariants above.
   stays unchanged for every other caller. The stronger look was chosen
   side by side on the phone; it is fixed here, and no link or option
   changes it (`building-view-ambient-occlusion.test.ts` pins both).
-- `data-ao` ("on" / "off") on the container says which is drawn.
+- `data-ao` ("on" / "off") on the container says how the switch stands.
 - `dispose()` frees the pass with the renderer.
 - Tests: `building-view-ambient-occlusion.test.ts` (source-level: the
   fade ends before the fog, the draw order, the only importer); the frame itself in

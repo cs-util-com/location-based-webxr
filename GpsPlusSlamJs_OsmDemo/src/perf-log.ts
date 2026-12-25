@@ -421,8 +421,8 @@ export interface GroundInUse {
     readonly sunWeight: number;
   };
   /**
-   * Whether the ambient occlusion pass runs (`data-ao`): on by default, off
-   * with `ao=off` or the light dialog's box.
+   * Whether the ambient occlusion pass runs: off while the globe draws the
+   * frames, else on by default and off with `ao=off` or the light dialog's box.
    */
   readonly ao: "on" | "off";
   /** The renderer's pixel ratio now, after the cap. */

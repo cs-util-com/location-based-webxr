@@ -9,6 +9,8 @@
  * reasoning for why the whole suite is offline.
  */
 
+import { readFile } from "node:fs/promises";
+
 import { test, expect } from "./e2e-test.js";
 
 import {
@@ -54,6 +56,32 @@ function watchGlobeRequests(page) {
   });
   return seen;
 }
+
+/**
+ * The log a `perf=1` page downloads, its JSON part. The page must have come
+ * without the save picker, whose dialog would take the download's place.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function readPerfLog(page) {
+  const downloaded = page.waitForEvent("download");
+  await page.getByTestId("perf-log-export").click();
+  const path = await (await downloaded).path();
+  const [, json = ""] = (await readFile(path, "utf8")).split(
+    /\r?\n== JSON ==\r?\n/,
+  );
+  return JSON.parse(json.split("\n")[0] ?? "");
+}
+
+/**
+ * The switches that only the city's own frames obey.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+const cityOnlyControls = (page) => [
+  page.locator("#render-distance-label"),
+  page.locator("label:has(#light-ao)"),
+];
 
 test.describe("one world to the whole Earth", () => {
   // Small: the software renderer pays for every pixel of air and clouds.
@@ -117,6 +145,39 @@ test.describe("one world to the whole Earth", () => {
       Reflect.get(window, "worldStages"),
     );
     expect(new Set(stages)).toEqual(new Set(["loading", "globe"]));
+    // Neither does anything in the globe's frames.
+    for (const control of cityOnlyControls(page)) {
+      await expect(control).toHaveCSS("display", "none");
+    }
+  });
+
+  // WHY THIS TEST MATTERS. The globe's code is loaded on demand, and a line
+  // can break before it is there. Then the page has to say so and show the
+  // city by itself, houses and all, with the controls only that view obeys.
+  test("shows the city and says so when the globe does not load", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await stubNetwork(page);
+    await page.addInitScript(() => delete window.showSaveFilePicker);
+    await page.route(/world-globe[^/]*\.(js|ts)/, (route) => route.abort());
+    await page.goto(`${AT_FIXTURE}&ring=off&perf=1&${APP_LOOK_TOKEN}`);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-world", "failed", {
+      timeout: 60_000,
+    });
+    await expect(scene).toContainText("The globe did not load");
+    await waitForRefresh(page);
+    for (const control of cityOnlyControls(page)) {
+      await expect(control).not.toHaveCSS("display", "none");
+    }
+    // The time of the first frame with a house in it: null until then.
+    await expect(async () => {
+      const { world, ground } = (await readPerfLog(page)).sections;
+      expect(world.stage).toBe("failed");
+      expect(world.firstBuildingAtMs).toEqual(expect.any(Number));
+      expect(ground.ao).toBe("on");
+    }).toPass({ timeout: 60_000 });
   });
 
   // WHY THIS TEST MATTERS. The whole way through the real renderer: a broken

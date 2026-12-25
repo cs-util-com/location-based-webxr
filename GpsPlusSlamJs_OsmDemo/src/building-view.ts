@@ -1159,7 +1159,8 @@ export class BuildingView {
 
   /**
    * Switches the ambient occlusion and redraws; nothing is rebuilt. Published
-   * as `data-ao` ("on" / "off") on the container for tests and people.
+   * as `data-ao` ("on" / "off") on the container for tests and people. Only
+   * the city's own frames have it: with the globe the switch changes nothing.
    * Returns whether the pass flipped, so the perf log lists only a
    * switch that changed the frames.
    */
@@ -1432,6 +1433,12 @@ export class BuildingView {
     this.requestFrame();
   }
 
+  /** Whether the frames have the ambient occlusion: never with the globe. */
+  private aoDrawn(): "on" | "off" {
+    const own = this.world?.drawsAlone() !== true;
+    return this.ao.enabled && own ? "on" : "off";
+  }
+
   /**
    * Notes a switch of the picker or the light dialog's AO box for the perf
    * log (with `?perf=1` only): the timeline spans the session, so each
@@ -1445,7 +1452,7 @@ export class BuildingView {
       atMs: performance.now(),
       displacement: this.displacement,
       appearance: this.groundAppearance,
-      ao: this.ao.enabled ? "on" : "off",
+      ao: this.aoDrawn(),
     });
   }
 
@@ -2416,7 +2423,7 @@ export class BuildingView {
             largeCellM: this.groundUniforms.uPaintLargeCell.value,
             sunWeight: this.groundUniforms.uPaintSun.value,
           },
-          ao: this.ao.enabled ? "on" : "off",
+          ao: this.aoDrawn(),
           pixelRatio: this.renderer.getPixelRatio(),
           pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],

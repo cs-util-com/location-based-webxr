@@ -117,7 +117,10 @@ None. Entry point only, loaded by `index.html`.
   frame and rebuilds nothing. **`?ao=off`** seeds the store off at boot: a
   read-only boot override like `?roofs=off`, never written back, and not
   part of `?light=`. The AR session never draws through it (its own
-  renderer; `BuildingView` is suspended).
+  renderer; `BuildingView` is suspended), and neither do the globe's frames.
+  So `index.html` hides the box, and the render-distance slider with it, while
+  `data-world` says that the globe loads or draws; both are there when it
+  failed and with `world=off`.
 - **The building shadows** are off by default. **`?cityShadows=`** seeds
   the store's choice at boot (`parseCityShadows`: `1` or `on` for `auto`,
   or a tier; an unknown value warns once and stays off).
