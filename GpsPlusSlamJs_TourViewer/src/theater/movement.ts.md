@@ -10,7 +10,7 @@ Corrects how a recorded head moved: takes out the tilt that the phone was held w
 - `heldTilt(track, mostDeg?) -> { pitch, roll }` - radians; how the phone was held against level.
 - `smoothedTrack(track, hz) -> PoseTrack` - without what is faster than `hz`.
 - `cutoffHzOf(smooth) -> hz` - 10 Hz for the smallest setting, 2 Hz for 1; 0.32 is 6 Hz.
-- `MOST_TILT_DEG`, `CUTOFF_HZ`, `HEIGHT_TIMES` - the values below.
+- `MOST_TILT_DEG`, `HEIGHT_TIMES` - the values below.
 - None throws. The track that is given is not changed, and the times and gaps stay.
 
 ## Invariants & assumptions

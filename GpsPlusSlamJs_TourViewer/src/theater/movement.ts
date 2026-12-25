@@ -16,7 +16,7 @@ import { turnsOf } from "./quiet-stretches";
 export const MOST_TILT_DEG = 25;
 /** What is faster than this is smoothed away, from the smallest setting to
  *  the largest. */
-export const CUTOFF_HZ = { least: 10, most: 2 } as const;
+const CUTOFF_HZ = { least: 10, most: 2 } as const;
 /** The height keeps what is so many times faster, or steps and hops would go
  *  long before the shaking of a hand does. */
 export const HEIGHT_TIMES = 2;
