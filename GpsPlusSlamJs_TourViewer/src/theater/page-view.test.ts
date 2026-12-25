@@ -610,7 +610,7 @@ describe("a figure at hand", () => {
     dockView(s, headS, isPlaying).text;
 
   it("has one way out, and says what a finger does at each moment", () => {
-    expect(labels(handled())).toEqual(["Done"]);
+    expect(labels(handled())).toEqual(["Done", "Voice"]);
     // One question at a time.
     expect(labels(handled(pinAsked("tilt")))).toEqual([]);
     expect(words(handled(), 1)).toBe("The King is not on yet at 0:01.");

@@ -1,0 +1,31 @@
+# sheet-editor.ts
+
+## Purpose
+
+Changes how a character sounds, from its open sheet. Each change is one step of the scene, written at once and heard as soon as it is made.
+
+## Public API
+
+- `createSheetEditor(options) -> SheetEditor`. The director makes it and passes most of it on as `director.sheet`.
+- `open()` - the sheet of the character at hand; its takes begin to play. `close()` - and they stop.
+- `sound(voice)` - how the character sounds from here on, in all of its takes.
+- `own(isHeld)` - its own voice is heard while a finger holds.
+- `failed(actorId, voice, error)` - the player says that a voice could not be made.
+- None throws.
+
+## Invariants & assumptions
+
+- **The sheet plays.** Opening it begins a loop over the takes of its character from the play head, and a change goes on with it when it was paused: a voice can only be chosen by ear.
+- A change that comes to nothing makes no step and no write.
+- **A failure takes back only the choice that caused it.** When the voice that failed is the last change, that change is withdrawn, which leaves nothing to redo, and the sheet says that the voice before it is still heard. A voice that came with the scene stays in the scene, for another phone may be able to make it; the sheet says that it is heard as it was spoken.
+
+## Example
+
+```ts
+director.act("open sheet");
+director.sheet.sound(withPitch(voice, 4));
+```
+
+## Tests
+
+- `theater-director.test.ts` - through the whole flow, on the scene's real files: choosing, undo, a failure of each kind, tracking and AR that end, the last take that is dropped.

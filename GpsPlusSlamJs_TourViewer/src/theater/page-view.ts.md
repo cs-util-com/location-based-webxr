@@ -43,7 +43,8 @@ What the theater page says and offers in each state: one main thing to do, and b
 - While a question is open, what the last step said stands in the question and not in the status of the page.
 - The last 5 s of the longest take are counted down. A phone that finds no place for 2 s after the count is told to move; until then it may be the others that take up to a second to be heard.
 
-- **A figure at hand has the dock to itself**: its words (`pin-view.ts`), "Done", undo and redo. While the bubble asks something the dock is empty. The strip then marks its pins, which are numbered in the order of the scene.
+- **A figure at hand has the dock to itself**: its words (`pin-view.ts`), "Done", "Voice", undo and redo. "Voice" is the only way to the sheet of the character. While the sheet is open the dock is empty, and the strip is thin and cannot be opened: the sheet stands in their place.
+  While the bubble asks something the dock is empty. The strip then marks its pins, which are numbered in the order of the scene.
 
 ## Example
 

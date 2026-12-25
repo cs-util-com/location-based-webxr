@@ -18,6 +18,7 @@ import {
   NEW_SCENE,
   theaterDocumentActions,
   type ActorBase,
+  type NewTake,
   type Pin,
 } from "../theater-document";
 import { createActorPath } from "./actor-path";
@@ -27,6 +28,8 @@ import { pageActions, pageReducer } from "./page-slice";
 import { createScenePlayer } from "./scene-player";
 import { tiltOf } from "./pin-edit";
 import { PLAIN } from "./stage-colours";
+import { FakeWorker, voice } from "./voice/test-support/fake-voice-worker";
+import { createVoiceWorkshop } from "./voice/voice-workshop";
 import type { FigureGhost, TheaterFigure } from "./theater-figure";
 import {
   theaterReducer,
@@ -58,6 +61,9 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
   const stand = vi.fn<FigureGhost["stand"]>();
   const ghost = vi.fn(() => ({ object: new Group(), stand }));
   const update = vi.fn<TheaterFigure["update"]>();
+  const worker = new FakeWorker();
+  const onMaking = vi.fn<(actorIds: readonly string[]) => void>();
+  const onVoiceFailed = vi.fn<(actorId: string) => void>();
   const onStatus = vi.fn();
   const player = createScenePlayer({
     context: context as unknown as AudioContext,
@@ -74,6 +80,9 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
     read: held.read,
     log: page.log,
     onStatus,
+    openWorkshop: () => createVoiceWorkshop(() => worker),
+    onMaking,
+    onVoiceFailed,
   });
   player.sync();
   await player.ready();
@@ -109,6 +118,16 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
     take,
     onStatus,
     stand,
+    worker,
+    onMaking,
+    onVoiceFailed,
+    /** Keeps a take that was recorded elsewhere. */
+    keep(one: NewTake): void {
+      const { takeId } = one;
+      reduce(theaterDocumentActions.takeRecorded(one));
+      steps({ type: "recover" }, { type: "keep" });
+      steps({ type: "done", takeId }, { type: "next" });
+    },
     page(...actions: UnknownAction[]): void {
       state = { ...state, page: actions.reduce(pageReducer, state.page) };
     },
@@ -519,5 +538,170 @@ describe("the figure at hand", () => {
       // The first pin of an actor is his base.
       expect(made.mock.lastCall![2]).toMatchObject({ atS: 1 });
     }
+  });
+});
+
+describe("a changed voice", () => {
+  /** The king's take of two seconds, with frames as the test lets them come. */
+  async function played() {
+    const bed = await playerOf(false);
+    const { player, context, reduce, steps } = bed;
+    steps({ type: "enter ar" }, { type: "place" });
+    const frame = (seconds = 0): void => {
+      context.currentTime += seconds;
+      player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+    };
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      frame();
+    };
+    const { settingsSet } = theaterDocumentActions;
+    return {
+      ...bed,
+      frame,
+      settle,
+      /** The king gets this voice; `0` is his own. */
+      give(pitch: number): void {
+        const settings = pitch === 0 ? null : { ...voice(pitch) };
+        reduce(settingsSet({ actorId: "king", of: "voice", settings }));
+        frame();
+      },
+      async play(): Promise<void> {
+        player.play();
+        await settle();
+      },
+      sounding: () =>
+        context.started.filter((one) => one.stoppedAt === null).at(-1)!,
+    };
+  }
+
+  it("is not asked for while nobody has one: the scene plays as recorded", async () => {
+    const { play, sounding, worker, context } = await played();
+    await play();
+    expect(context.started).toHaveLength(1);
+    expect(worker.jobs).toHaveLength(0);
+    expect(sounding()).toMatchObject({ offset: 0, duration: 2 });
+  });
+
+  it("takes over while the scene plays, and comes back with an undo", async () => {
+    const { play, sounding, worker, give, frame, settle, onMaking, steps } =
+      await played();
+    await play();
+    const own = sounding().buffer;
+    frame(0.5);
+    give(5);
+    expect(onMaking).toHaveBeenLastCalledWith(["king"]);
+    // The old one is heard until the new one is there.
+    expect(sounding().buffer).toBe(own);
+    worker.answer();
+    await settle();
+    expect(onMaking).toHaveBeenLastCalledWith([]);
+    expect(sounding().buffer).not.toBe(own);
+    expect(sounding().offset).toBeGreaterThan(0.4);
+    steps({ type: "undo" });
+    frame();
+    expect(sounding().buffer).toBe(own);
+  });
+
+  it("is that of a take that comes later, too", async () => {
+    const { give, worker, held, keep, player, settle, onStatus } =
+      await played();
+    give(5);
+    worker.answer();
+    await settle();
+    const later = await record(held, 2, { startS: 3 });
+    keep(later);
+    player.sync();
+    await vi.waitFor(() =>
+      expect(onStatus).toHaveBeenLastCalledWith(later.takeId, "ready", 2),
+    );
+    await settle();
+    expect(worker.jobs).toHaveLength(2);
+    expect(worker.open).toHaveLength(1);
+  });
+
+  it("is told when it cannot be made, and the old one stays", async () => {
+    const { play, give, worker, settle, onVoiceFailed, sounding } =
+      await played();
+    await play();
+    const own = sounding().buffer;
+    give(5);
+    worker.die();
+    worker.die();
+    await settle();
+    expect(onVoiceFailed).toHaveBeenCalledExactlyOnceWith(
+      "king",
+      voice(5),
+      expect.any(Error),
+    );
+    expect(sounding().buffer).toBe(own);
+  });
+
+  it("is made anew in the next AR, whose sound begins from nothing", async () => {
+    const { give, worker, settle, player } = await played();
+    give(5);
+    worker.answer();
+    await settle();
+    player.leave();
+    expect(worker.terminated).toBe(true);
+    player.sync();
+    await player.ready();
+    await settle();
+    expect(worker.jobs).toHaveLength(2);
+  });
+
+  it("is silent while a finger asks for the own one", async () => {
+    const { play, give, worker, settle, sounding, page, frame } =
+      await played();
+    const { figureSelected, sheetOpened, ownVoiceHeard } = pageActions;
+    page(figureSelected("king"), sheetOpened(true));
+    await play();
+    const own = sounding().buffer;
+    give(5);
+    worker.answer();
+    await settle();
+    const other = sounding().buffer;
+    expect(other).not.toBe(own);
+    page(ownVoiceHeard(true));
+    frame();
+    expect(sounding().buffer).toBe(own);
+    page(ownVoiceHeard(false));
+    frame();
+    expect(sounding().buffer).toBe(other);
+  });
+});
+
+describe("the open sheet of a character", () => {
+  it("plays only its takes, one after the other and again", async () => {
+    const { held, keep, player, page, steps, context } = await playerOf(false);
+    steps({ type: "enter ar" }, { type: "place" });
+    const late = await record(held, 2, { startS: 10 });
+    const other = await record(held, 2, { startS: 20, actorId: "jester" });
+    keep(late);
+    keep(other);
+    player.sync();
+    await player.ready();
+    page(pageActions.figureSelected("king"), pageActions.sheetOpened(true));
+    const seen: number[] = [];
+    player.play();
+    for (let i = 0; i < 70; i++) {
+      for (let j = 0; j < 10; j++) await Promise.resolve();
+      context.currentTime += 0.1;
+      player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+      const second = Math.floor(player.headS());
+      if (second !== seen.at(-1)) seen.push(second);
+    }
+    expect(player.isPlaying()).toBe(true);
+    // Each ends at its last second.
+    expect(seen.slice(0, 8)).toEqual([0, 1, 2, 10, 11, 12, 0, 1]);
+    // Closed, the scene goes on to its end.
+    page(pageActions.sheetOpened(false));
+    player.pause();
+    player.play();
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    context.currentTime += 30;
+    player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+    expect(player.headS()).toBe(22);
+    expect(player.isPlaying()).toBe(false);
   });
 });

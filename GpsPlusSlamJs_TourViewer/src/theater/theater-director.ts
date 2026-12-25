@@ -23,6 +23,7 @@ import type { ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";
 import { OPEN } from "./pin-view";
+import { createSheetEditor, type SheetEditor } from "./sheet-editor";
 import { createSceneKeeper } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
@@ -61,6 +62,8 @@ export interface TheaterDirector {
   isPlaying(): boolean;
   /** Figures that are put elsewhere by hand. */
   readonly hand: Omit<PinEditor, "frame" | "moved" | "paused" | "went">;
+  /** How the character sounds whose sheet is open. */
+  readonly sheet: Pick<SheetEditor, "close" | "sound" | "own">;
   /** The count and the thumb. */
   readonly take: Pick<
     TakeMaker,
@@ -170,6 +173,13 @@ export function createTheaterDirector(
     return true;
   }
 
+  /** Another voice is heard at once, and an older one too. */
+  function playsOn({ type }: FlowEvent, { document }: TheaterState): boolean {
+    const { past, future } = document;
+    const steps = { undo: past, redo: future }[type as "undo" | "redo"];
+    return PLAYS_ON.includes(type) || steps?.at(-1)?.tuned !== undefined;
+  }
+
   function follow(event: FlowEvent, before: TheaterState, to: FlowState): void {
     // A kept take is written before it counts as kept.
     const { scene } = theater().document;
@@ -177,7 +187,7 @@ export function createTheaterDirector(
     if (isNew) keeper.saveScene();
     hand.cancel();
     if (!KEEPS_HAND.includes(event.type)) hand.letGo();
-    if (!PLAYS_ON.includes(event.type)) player?.pause();
+    if (!playsOn(event, before)) player?.pause();
     // The others played up to a take that does not come.
     const isCount = before.session.state === "countdown";
     if (isCount && event.type !== "countdown end") hush();
@@ -242,16 +252,24 @@ export function createTheaterDirector(
     finished: () => maker.finished(),
   });
 
+  const written = (): void => {
+    keeper.saveScene();
+    keeper.saveLog();
+  };
   const hand = createPinEditor({
     state: getState,
     dispatch,
     step,
     player: () => player,
     stage: () => stage,
-    changed() {
-      keeper.saveScene();
-      keeper.saveLog();
-    },
+    changed: written,
+    log,
+  });
+  const sheet = createSheetEditor({
+    state: getState,
+    dispatch,
+    player: () => player,
+    changed: written,
     log,
   });
 
@@ -340,6 +358,9 @@ export function createTheaterDirector(
         const length = lengthS === undefined ? {} : { lengthS };
         dispatch(pageActions.takeRead({ takeId, status, ...length }));
       },
+      openWorkshop: device.openWorkshop,
+      onMaking: (actorIds) => dispatch(pageActions.makingVoices(actorIds)),
+      onVoiceFailed: (...failed) => sheet.failed(...failed),
     });
   }
 
@@ -427,6 +448,7 @@ export function createTheaterDirector(
     },
     done: () => step({ type: "back" }),
     "let go": () => hand.letGo(),
+    "open sheet": () => sheet.open(),
   };
   /** What a tap does: forgets the last failure, then does the step. */
   function tapped(run: () => unknown): void {
@@ -489,6 +511,7 @@ export function createTheaterDirector(
     headS,
     isPlaying: () => player?.isPlaying() ?? false,
     hand,
+    sheet,
     take: maker,
     saveZip: () => keeper.saveFile("zip"),
     saveLog: () => keeper.saveFile("log"),
@@ -502,6 +525,7 @@ export function createTheaterDirector(
       log.add("visibility", { state: "hidden" });
       maker.interrupt("The page was left.");
       hand.cancel();
+      sheet.own(false);
       player?.pause();
       keeper.saveLog();
     },

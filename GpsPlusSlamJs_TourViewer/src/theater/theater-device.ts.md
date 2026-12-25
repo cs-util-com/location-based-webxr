@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The phone as the theater page sees it, in one object: AR, the microphone, the sound, the files, and the way out for a file. Tests put others in their place.
+The phone as the theater page sees it, in one object: AR, the microphone, the sound, the maker of changed voices, the files, and the way out for a file. Tests put others in their place.
 
 ## Public API
 

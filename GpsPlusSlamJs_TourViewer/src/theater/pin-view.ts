@@ -41,6 +41,10 @@ export function selectedOf(s: PageRootState): string | null {
   return selectedId;
 }
 
+/** The actor whose sheet is open; `null` for none. */
+export const sheetOf = (s: PageRootState): string | null =>
+  s.page.hasSheet ? selectedOf(s) : null;
+
 /** Whether the figure of `actorId` has come on by `headS`. */
 const isOn = (scene: TheaterScene, actorId: string, headS: number): boolean =>
   keptTakes(scene).some(
@@ -102,7 +106,8 @@ export function bubbleView(
 ): BubbleView | null {
   const actorId = selectedOf(s);
   const { scene } = s.theater.document;
-  if (actorId === null || isPlaying || !isOn(scene, actorId, headS)) {
+  const isElsewhere = isPlaying || s.page.hasSheet;
+  if (actorId === null || isElsewhere || !isOn(scene, actorId, headS)) {
     return null;
   }
   const spot = pinAt(scene, actorId, headS);

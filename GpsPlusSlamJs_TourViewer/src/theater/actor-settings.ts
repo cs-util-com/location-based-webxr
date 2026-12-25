@@ -22,8 +22,9 @@ export const actorOf = (
 ): Actor | undefined => actors.find((actor) => actor.actorId === actorId);
 
 /** How the voice of an actor is changed; unchanged for nobody. */
-export const voiceOf = (actor: Pick<Actor, "voice"> | undefined) =>
-  voiceSettingsIn(actor?.voice, inSilence);
+export const voiceOf = (
+  actor: { readonly voice?: Settings | null | undefined } | undefined,
+) => voiceSettingsIn(actor?.voice ?? undefined, inSilence);
 
 /** As the scene keeps it: nothing for the voice as it was recorded. */
 export const storedVoice = (voice: VoiceSettings): Settings | null =>

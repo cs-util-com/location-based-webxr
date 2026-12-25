@@ -64,6 +64,8 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "takes purged": ["asked", "gone", "failed"],
   "scene deleted": ["isAllGone"],
   "pin changed": ["words", "sceneS"],
+  "voice changed": ["actorId", "pitch", "size", "rough", "tremble"],
+  "voice failed": ["actorId", "name", "message"],
   "value left out": ["where"],
   "scene put aside": ["file", "reason"],
   visibility: ["state"],

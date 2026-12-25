@@ -62,6 +62,9 @@ export class FakeAudioContext {
     await Promise.resolve();
     return bufferOf(this.decode(bytes));
   }
+  createBuffer(_channels: number, length: number, rate: number): AudioBuffer {
+    return bufferOf({ samples: new Float32Array(length), rate });
+  }
   createGain = () => node({ gain: param() });
   createWaveShaper = () => node({ curve: null });
   createStereoPanner = () => node({ pan: param() });
@@ -107,4 +110,5 @@ export const bufferOf = ({
     length: samples.length,
     numberOfChannels: 1,
     getChannelData: () => samples,
+    copyToChannel: (from: Float32Array) => samples.set(from),
   }) as unknown as AudioBuffer;

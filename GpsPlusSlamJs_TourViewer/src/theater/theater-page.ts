@@ -7,6 +7,7 @@
  */
 
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
+import { createCharacterSheet } from "./character-sheet";
 import { onHold } from "./hold-area";
 import { createBubble } from "./pin-bubble";
 import { bubbleView, selectedOf } from "./pin-view";
@@ -21,6 +22,7 @@ import {
   type Act,
   type StartButton,
 } from "./page-view";
+import { sheetView } from "./sheet-view";
 import { stageColoursOf } from "./stage-colours";
 import { theaterDevice, type TheaterDevice } from "./theater-device";
 import { createTheaterDirector } from "./theater-director";
@@ -213,6 +215,17 @@ export function startTheaterPage(
     remove: onTap(hand.remove),
   });
 
+  const sheet = createCharacterSheet($(".sheet"), {
+    ...director.sheet,
+    close: onTap(director.sheet.close),
+    undo: onTap(() => director.act("undo")),
+    redo: onTap(() => director.act("redo")),
+  });
+  const drawSheet = whenChanged((view: ReturnType<typeof sheetView>) => {
+    overlay.toggleAttribute("data-sheet", view !== null);
+    sheet.render(view);
+  });
+
   heldBackAgain.addEventListener("click", () => void director.writeAgain());
   const drawHeldBack = whenChanged((view: ReturnType<typeof heldBackView>) => {
     heldBack.hidden = view === null;
@@ -306,16 +319,17 @@ export function startTheaterPage(
     const s = director.getState();
     const { document, session } = s.theater;
     const selectedId = selectedOf(s);
-    const { asking, pinAsk } = s.page;
+    const { asking, pinAsk, hasSheet } = s.page;
     const about = [
       ...[document.draft?.takeId, session.pickedId, asking],
-      ...[selectedId, pinAsk],
+      ...[selectedId, pinAsk, hasSheet],
     ];
     overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });
     drawStart(startView(s));
     drawHeldBack(heldBackView(s));
     drawStrip(stripModel(s));
+    drawSheet(sheetView(s));
     drawDock();
     drawHand();
     drawTaking();

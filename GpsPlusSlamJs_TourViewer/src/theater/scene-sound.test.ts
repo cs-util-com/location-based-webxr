@@ -8,10 +8,23 @@ import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { bufferOf, FakeAudioContext } from "../test-support/theater-audio";
 import { SOUND_SETTINGS } from "./hearing";
-import { createSceneSound, type VoicePart } from "./scene-sound";
+import {
+  createSceneSound,
+  type HeardVoice,
+  type VoicePart,
+} from "./scene-sound";
 
 const EARS: Pose = { position: [0, 1.5, 3], rotation: [0, 0, 0, 1] };
 const RATE = 100;
+
+const recorded = (recordedS: number): HeardVoice => ({
+  gain: 2,
+  buffer: bufferOf({
+    samples: new Float32Array(recordedS * RATE),
+    rate: RATE,
+  }),
+});
+const always = (voice: HeardVoice) => () => voice;
 
 /** A take of `lengthS` whose recording lasts `recordedS`. */
 const part = (
@@ -21,11 +34,7 @@ const part = (
 ): VoicePart => ({
   startS,
   lengthS,
-  gain: 2,
-  buffer: bufferOf({
-    samples: new Float32Array(recordedS * RATE),
-    rate: RATE,
-  }),
+  voice: always(recorded(recordedS)),
   placeAt: (t) => ({
     position: new Vector3(t, 1.5, 0),
     facing: new Vector3(0, 0, 1),
@@ -78,7 +87,8 @@ describe("playing a scene", () => {
 
   it("shows a take whose voice is not there, and plays the others", () => {
     const { context, sound } = bed();
-    sound.play([{ ...part(0, 3), buffer: null }, part(1, 1)], 0, 3, EARS);
+    const voice = always({ buffer: null, gain: 1 });
+    sound.play([{ ...part(0, 3), voice }, part(1, 1)], 0, 3, EARS);
     expect(context.started).toHaveLength(1);
   });
 });
@@ -201,4 +211,84 @@ it("lets every voice come from where its figure is by now", () => {
   context.currentTime = begins() + 2;
   sound.hear(EARS);
   expect(panner!.positionX.value).toBeCloseTo(2, 6);
+});
+
+describe("a voice that changes while the scene plays", () => {
+  /** The scene from `fromS` on, with one take from `startS` to 6; `change`
+   *  gives it another voice. */
+  function changing(startS: number, fromS: number) {
+    const { context, sound, begins } = bed();
+    let now = recorded(6 - startS);
+    const before = now;
+    const one: VoicePart = { ...part(startS, 6 - startS), voice: () => now };
+    sound.play([one], fromS, 6, EARS);
+    return {
+      ...{ context, sound, begins, before },
+      change(voice: HeardVoice): void {
+        now = voice;
+        sound.hear(EARS);
+      },
+    };
+  }
+
+  it("goes on at the same moment of the scene in the other one", () => {
+    // Why this test matters: whoever tries voices hears one sentence go on,
+    // and the other figures answer it at the same second as before.
+    const { context, begins, change, before } = changing(1, 2);
+    context.currentTime = begins() + 1.5;
+    const next = recorded(5);
+    change(next);
+    const [first, second] = context.started;
+    expect(context.started).toHaveLength(2);
+    expect(first!.buffer).toBe(before.buffer);
+    expect(second!.buffer).toBe(next.buffer);
+    // No gap: the one begins while the other still sounds.
+    expect(second!.when).toBeGreaterThan(context.currentTime);
+    expect(second!.when).toBeLessThan(first!.stoppedAt!);
+    const sceneS = (one: typeof first) => one!.offset - one!.when;
+    expect(sceneS(second)).toBeCloseTo(sceneS(first), 6);
+    // Both end at the same moment.
+    const endOf = (one: typeof first) => one!.when + one!.duration;
+    expect(endOf(second)).toBeCloseTo(endOf(first), 6);
+  });
+
+  it("is not started again when nothing changed", () => {
+    const { context, begins, change, before } = changing(0, 0);
+    context.currentTime = begins() + 1;
+    change({ ...before });
+    expect(context.started).toHaveLength(1);
+    expect(context.started[0]!.stoppedAt).toBeNull();
+  });
+
+  it("begins in the other one when it had not begun", () => {
+    const { context, begins, change } = changing(3, 0);
+    context.currentTime = begins() - 3 + 1;
+    const next = recorded(3);
+    change(next);
+    const [first, second] = context.started;
+    expect(second).toMatchObject({ when: first!.when, offset: 0, duration: 3 });
+    // The old one is never heard.
+    expect(first!.stoppedAt).toBeLessThan(first!.when);
+  });
+
+  it("changes as often as asked, and stops for good", () => {
+    const { context, sound, begins, change } = changing(0, 0);
+    context.currentTime = begins() + 1;
+    change(recorded(6));
+    context.currentTime += 0.01;
+    change(recorded(6));
+    expect(context.started).toHaveLength(3);
+    sound.pause();
+    expect(context.started.every((one) => one.stoppedAt !== null)).toBe(true);
+  });
+
+  it("starts nothing for a voice that is over, or is not there", () => {
+    const { context, begins, change } = changing(0, 0);
+    context.currentTime = begins() + 1;
+    change({ buffer: null, gain: 1 });
+    expect(context.started).toHaveLength(1);
+    context.currentTime = begins() + 5.995;
+    change(recorded(6));
+    expect(context.started).toHaveLength(1);
+  });
 });

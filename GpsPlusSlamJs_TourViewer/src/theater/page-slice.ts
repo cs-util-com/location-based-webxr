@@ -73,6 +73,12 @@ interface PageState {
   readonly pinAsk: PinAsk | null;
   /** What came of the last change to it. */
   readonly note: string | null;
+  /** The sheet of that character is open: how it sounds and moves. */
+  readonly hasSheet: boolean;
+  /** It is heard as recorded while a finger asks for that. */
+  readonly isOwnVoice: boolean;
+  /** The actors whose changed voices are being made. */
+  readonly making: readonly string[];
 }
 
 export interface PageRootState {
@@ -101,6 +107,9 @@ const initialState: PageState = {
   selectedId: null,
   pinAsk: null,
   note: null,
+  hasSheet: false,
+  isOwnVoice: false,
+  making: [],
 };
 
 const pageSlice = createSlice({
@@ -229,12 +238,29 @@ const pageSlice = createSlice({
       fileName: payload,
     }),
     /** This figure is at hand, or none. What was asked or said about the last
-     *  change is over. */
+     *  change is over. An open sheet turns to the next one at hand. */
     figureSelected: (s, { payload }: PayloadAction<string | null>) => ({
       ...s,
       selectedId: payload,
       pinAsk: null,
       note: null,
+      hasSheet: s.hasSheet && payload !== null,
+      isOwnVoice: false,
+    }),
+    sheetOpened: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      hasSheet: payload,
+      isOwnVoice: false,
+      pinAsk: null,
+      note: null,
+    }),
+    ownVoiceHeard: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      isOwnVoice: payload,
+    }),
+    makingVoices: (s, { payload }: PayloadAction<readonly string[]>) => ({
+      ...s,
+      making: payload,
     }),
     pinAsked: (s, { payload }: PayloadAction<PinAsk | null>) => ({
       ...s,

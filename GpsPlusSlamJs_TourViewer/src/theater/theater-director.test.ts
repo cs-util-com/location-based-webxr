@@ -3,9 +3,13 @@
  * the zip nothing they recorded may be lost, shown as kept when it is not, or
  * hidden behind something else, and nothing may start without them.
  */
-import { BlobReader, ZipReader } from "@zip.js/zip.js";
+import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import {
+  SEEN_M,
+  theaterPhone,
+  type TheaterPhone,
+} from "../test-support/theater-phone";
 import { openLast, record, theaterBed } from "../test-support/theater-bed";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import {
@@ -17,12 +21,14 @@ import { characterOf } from "./characters";
 import { placeFigure } from "./figure-place";
 import { dockView, startView, stripModel } from "./page-view";
 import { interpolatePose } from "./pose-track";
+import { sheetView } from "./sheet-view";
 import { readTake } from "./take-files";
 import {
   createTheaterDirector,
   type TheaterDirector,
 } from "./theater-director";
 import type { FlowState } from "./theater-session-slice";
+import { READY_VOICES } from "./voice/voice-settings";
 
 let bed: ReturnType<typeof theaterBed>;
 let phone: TheaterPhone;
@@ -1397,6 +1403,170 @@ describe("keeping a take", () => {
   });
 });
 
+describe("the sheet of a character", () => {
+  const [, HIGH, , BIG] = READY_VOICES;
+  const sheet = () => sheetView(s());
+  const stored = async () => {
+    await settled();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const file = (await bed.disk.read(`${sceneId}/scene.json`))!;
+    const { actors } = parseTheaterScene(JSON.parse(await file.text()));
+    return actors.find((actor) => actor.actorId === "king")!.voice;
+  };
+  /** What sounds now and was not told to stop. */
+  const sounding = () =>
+    phone.context.started.filter((one) => one.stoppedAt === null).at(-1)!;
+  /** The next voice is made, and heard from the next frame on. */
+  async function made(): Promise<void> {
+    await vi.waitFor(() => expect(phone.voices.open).not.toEqual([]), OFTEN);
+    phone.voices.answer();
+    await vi.waitFor(() => expect(sheet()?.isMaking ?? false).toBe(false));
+    phone.run(0.1);
+  }
+  /** It cannot be made: the worker dies, and the one after it, too. */
+  async function dies(): Promise<void> {
+    await vi.waitFor(() => expect(phone.voices.open).not.toEqual([]), OFTEN);
+    phone.voices.die();
+    phone.voices.die();
+    await vi.waitFor(() => expect(s().page.reason).not.toBeNull(), OFTEN);
+    phone.run(0.1);
+  }
+  /** Into the king's sheet, with his take of four seconds. */
+  async function open(): Promise<void> {
+    await enter();
+    director.act("place");
+    if (kept().length === 0) {
+      await perform("king", 4);
+      director.act("next");
+    }
+    director.hand.goTo({ actorId: "king", sceneS: 0 });
+    director.act("open sheet");
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true), OFTEN);
+    phone.run(0.2);
+  }
+
+  it("lets a chosen voice be heard while it plays on, one step and stored", async () => {
+    await open();
+    expect(sheet()).toMatchObject({ name: "King", readyId: "unchanged" });
+    const own = sounding();
+    phone.run(1);
+    director.sheet.sound(HIGH!.settings);
+    phone.run(0.1);
+    expect(sheet()).toMatchObject({ readyId: "high", isMaking: true });
+    expect(sounding()).toBe(own);
+    await made();
+    const high = sounding();
+    expect(high.buffer).not.toBe(own.buffer);
+    expect(high.offset).toBeGreaterThan(1);
+    expect(high.offset - high.when).toBeCloseTo(own.offset - own.when, 6);
+    expect(await stored()).toMatchObject({ pitch: HIGH!.settings.pitch });
+    // Taken back in one step, and heard at once.
+    director.act("undo");
+    phone.run(0.1);
+    expect(director.isPlaying()).toBe(true);
+    expect(sounding().buffer).toBe(own.buffer);
+    expect(sheet()).toMatchObject({ readyId: "unchanged", canRedo: true });
+    expect(await stored()).toBeUndefined();
+  });
+
+  it("goes back to the voice before when one cannot be made, and says so", async () => {
+    await open();
+    director.sheet.sound(HIGH!.settings);
+    phone.run(0.1);
+    await made();
+    const { buffer } = sounding();
+    director.sheet.sound(BIG!.settings);
+    phone.run(0.1);
+    await dies();
+    expect(sheet()).toMatchObject({
+      readyId: "high",
+      trouble: "That voice could not be made. You still hear the one before.",
+    });
+    expect(sounding().buffer).toBe(buffer);
+    expect(await stored()).toMatchObject({ pitch: HIGH!.settings.pitch });
+    expect(director.logText()).toContain("voice failed");
+    // The next try is a new one, and the words are over.
+    director.sheet.sound(BIG!.settings);
+    phone.run(0.1);
+    expect(sheet()!.trouble).toBe("");
+    phone.voices.open = phone.voices.open.slice(-1);
+    await made();
+    expect(sounding().buffer).not.toBe(buffer);
+  });
+
+  it("keeps a voice that came with the scene, also when it cannot be made", async () => {
+    // Why this test matters: a phone that fails once would throw away what
+    // was chosen on another day.
+    await open();
+    director.sheet.sound(HIGH!.settings);
+    await settled();
+    crash();
+    await openPage();
+    await open();
+    await dies();
+    expect(s().page.reason).toMatch(/^The changed voice of the King cannot/);
+    expect(sheet()).toMatchObject({ readyId: "high" });
+    expect(await stored()).toMatchObject({ pitch: HIGH!.settings.pitch });
+  });
+
+  it("is closed by Done, and by the end of AR", async () => {
+    await open();
+    director.sheet.close();
+    expect(sheet()).toBeNull();
+    expect(director.isPlaying()).toBe(false);
+    expect(labels()).toEqual(["Done", "Voice", "Undo keep King"]);
+    director.act("open sheet");
+    director.sheet.sound(HIGH!.settings);
+    phone.run(0.1);
+    director.sheet.own(true);
+    phone.leaveAr();
+    expect(sheet()).toBeNull();
+    expect(phone.voices.terminated).toBe(true);
+    expect(s().page).toMatchObject({ making: [], isOwnVoice: false });
+    await enter();
+    director.act("place");
+    expect(sheet()).toBeNull();
+  });
+
+  it("turns to another one who is tapped, and lets nothing be moved", async () => {
+    await enter();
+    director.act("place");
+    await perform("king", 2);
+    await perform("jester", 2);
+    director.act("next");
+    director.hand.goTo({ actorId: "king", sceneS: 0 });
+    phone.run(0.1);
+    director.act("open sheet");
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true), OFTEN);
+    phone.run(0.1);
+    const EDGE = 2 * SEEN_M;
+    const feet = phone.figureOf("builtin:jester").update.mock.lastCall![0].feet;
+    const at = {
+      x: feet[0] + SEEN_M,
+      y: SEEN_M - 0.5,
+      width: EDGE,
+      height: EDGE,
+    };
+    expect(director.hand.grab(at)).toBe(false);
+    expect(director.hand.pinch()).toBe(false);
+    director.hand.tap(at);
+    // They stand at one place: whoever was hit, one sheet is open.
+    expect(sheet()).not.toBeNull();
+    director.hand.tap({ ...at, x: 0 });
+    expect(sheet()).not.toBeNull();
+    expect(kept().every((take) => take.pins === undefined)).toBe(true);
+  });
+
+  it("lets go of the own voice when the page is hidden", async () => {
+    await open();
+    director.sheet.sound(HIGH!.settings);
+    director.sheet.own(true);
+    director.left();
+    expect(s().page.isOwnVoice).toBe(false);
+    expect(director.isPlaying()).toBe(false);
+  });
+});
+
 describe("what is handed over", () => {
   const entries = async (n: number): Promise<string[]> => {
     const reader = new ZipReader(new BlobReader(phone.files[n]!.blob));
@@ -1417,6 +1587,40 @@ describe("what is handed over", () => {
     expect(names.some((n) => n.startsWith(kept()[0]!.takeId))).toBe(true);
     director.act("done");
     expect(state()).toBe("takes");
+  });
+
+  it("is what was spoken, with how it is changed beside it", async () => {
+    // Why this test matters: a voice can be changed again only from what was
+    // recorded.
+    await ready();
+    await act(1);
+    await keep();
+    director.act("next");
+    director.hand.goTo({ actorId: "king", sceneS: 0 });
+    director.act("open sheet");
+    director.sheet.sound(READY_VOICES[2]!.settings);
+    director.sheet.close();
+    director.act("let go");
+    director.toggle();
+    director.toggle();
+    director.act("export");
+    await until("exported");
+    const reader = new ZipReader(new BlobReader(phone.files[0]!.blob));
+    const files = await reader.getEntries();
+    const read = async (name: string): Promise<Blob> => {
+      const entry = files.find(({ filename }) => filename === name)!;
+      if (entry.directory) throw new Error(`${name} is a folder`);
+      return entry.getData(new BlobWriter());
+    };
+    const scene = parseTheaterScene(
+      JSON.parse(await (await read("scene.json")).text()),
+    );
+    const { pitch } = READY_VOICES[2]!.settings;
+    expect(scene.actors[0]!.voice).toMatchObject({ pitch });
+    const { takeId } = kept()[0]!;
+    const voice = await read(`${takeId}/voice-0.webm`);
+    // One slice of a second, as `act` spoke it.
+    expect([...new Uint8Array(await voice.arrayBuffer())]).toEqual([0]);
   });
 
   it("holds no take that was dropped, replaced or deleted", async () => {

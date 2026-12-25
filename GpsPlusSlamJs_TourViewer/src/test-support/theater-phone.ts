@@ -10,6 +10,8 @@ import type { ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
 import type { TheaterDevice } from "../theater/theater-device";
 import type { TheaterFigure } from "../theater/theater-figure";
+import { FakeWorker } from "../theater/voice/test-support/fake-voice-worker";
+import { createVoiceWorkshop } from "../theater/voice/voice-workshop";
 import { FakeAudioContext } from "./theater-audio";
 import type { TheaterPage } from "./theater-bed";
 import { FakeRecorder, fakeMicStream } from "./theater-recorder";
@@ -38,6 +40,7 @@ export function theaterPhone(page: TheaterPage) {
   vi.spyOn(performance, "now").mockImplementation(() => nowMs);
   vi.stubGlobal("MediaRecorder", FakeRecorder);
   const context = new FakeAudioContext();
+  const voices = new FakeWorker();
   let handlers: ArStageHandlers | null = null;
 
   const figures = new Map<string, PhoneFigure>();
@@ -90,6 +93,8 @@ export function theaterPhone(page: TheaterPage) {
     /** The last microphone that was opened. */
     mic: fakeMicStream(),
     closeMic: vi.fn<() => void>(),
+    /** Changes voices when the test says so. */
+    voices,
     /** What the microphone says of its silences. */
     mutes: { timesMuted: 0, mutedAtEnd: false } as Pick<
       MicHealth,
@@ -152,6 +157,7 @@ export function theaterPhone(page: TheaterPage) {
       ),
       createContext: () => context as unknown as AudioContext,
       createFigure: vi.fn(figureOf),
+      openWorkshop: vi.fn(() => createVoiceWorkshop(() => voices)),
       handOver: vi.fn((file: { name: string; blob: Blob }) => {
         files.push(file);
         return Promise.resolve(true);

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `pin-editor.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
+The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `pin-editor.ts`, `sheet-editor.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
 
 ## Public API
 
@@ -13,6 +13,7 @@ The theater page without its looks: every step of the flow and what follows from
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.
   - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`).
+  - `sheet` - how a character sounds (`sheet-editor.ts`); `act("open sheet")` opens it.
   - `saveZip()`, `saveLog()` - outside of AR. `writeAgain()` - also in AR.
   - `isWriting()` - the scene is on its way to the disk.
   - `ask(what | null)`, `confirm()` - the question whether to delete `bin`, `lost` or `scene` for good, and the answer yes. `ask` is ignored while something runs.
@@ -36,6 +37,8 @@ The theater page without its looks: every step of the flow and what follows from
 - A take made nearer to where its actor was put than to where the actor was first recorded is kept as `asActed`, decided once with the Keep.
 - A question that is open when AR starts is forgotten: what is recorded since was not asked about.
 - **Undo and redo of a pin go to its moment** and take its figure, so that what changed is seen.
+- Undo and redo of a setting let the scene play on, so that the difference is heard.
+- The file that is saved holds the voices as they were recorded, and the settings beside them.
 - Any step of the flow but these and opening the takes lets go of the figure at hand. A change that a hand still holds is dropped by every step.
 - The log is written after every step, so that what happened last is there after a crash.
 - A state that the browser may clear the recordings is told where a take was kept, together with the export, until one of the two buttons there is tapped. Who touches a figure or the strip instead is told again after the next Keep.

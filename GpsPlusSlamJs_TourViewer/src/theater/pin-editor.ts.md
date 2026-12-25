@@ -30,6 +30,8 @@ What a hand does to the figures: it takes one, drags, sizes and turns it, lets i
 - A dragged figure keeps its feet as far from the finger as they were, so that it does not jump, and is placed anew in every frame, because the phone moves too.
 - After a drag the words say when no surface was seen where the finger was last, for the figure then keeps its height, and when the finger pointed too far away. Then it stays where it was last near enough.
 - While it is asked whom to look at, a tap answers that and nothing else.
+- **Behind an open sheet figures are not moved**: a finger beside the sheet would change what it does not show. A tap on another figure turns the sheet to that one and plays its takes.
+- The undo and redo of a setting take its character and say what changed ("Undone: the voice of the King."); the play head stays.
 
 ## Example
 

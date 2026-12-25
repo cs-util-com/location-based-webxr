@@ -34,7 +34,7 @@ import {
   type PinSpot,
   type PinValues,
 } from "./pin-edit";
-import { canTouch, nameOf, OPEN, selectedOf } from "./pin-view";
+import { canTouch, nameOf, OPEN, selectedOf, sheetOf } from "./pin-view";
 import type { Finger, RoomAsks } from "./room-touch";
 import type { ScenePlayer } from "./scene-player";
 import type { OnScreen } from "./surface-at";
@@ -293,6 +293,17 @@ export function createPinEditor({
     player()?.preview(null);
   }
 
+  /** Behind an open sheet nothing is moved by accident. */
+  const canGrab = (): boolean => canTouch(state()) && sheetOf(state()) === null;
+
+  /** The open sheet becomes that of `actorId`, who is heard next. */
+  function turnSheet(actorId: string | null): void {
+    if (actorId === null || actorId === sheetOf(state())) return;
+    dispatch(begun(null));
+    select(actorId);
+    player()?.play();
+  }
+
   function pick(at: Finger): string | null {
     const figures = (player()?.shown() ?? []).flatMap((one) => {
       const { feet, size = 1 } = one.placed;
@@ -351,13 +362,14 @@ export function createPinEditor({
     tap(at) {
       if (!canTouch(state())) return;
       const actorId = pick(at);
-      if (state().page.pinAsk === "look") answer(actorId);
+      if (sheetOf(state()) !== null) turnSheet(actorId);
+      else if (state().page.pinAsk === "look") answer(actorId);
       else if (actorId !== null) take(actorId);
       else if (player()?.isPlaying()) pauseAt(selectedOf(state()));
       else select(null);
     },
     grab(from) {
-      const actorId = canTouch(state()) ? pick(from) : null;
+      const actorId = canGrab() ? pick(from) : null;
       return actorId !== null && take(actorId) && begin("move", from);
     },
     drag(at) {
@@ -367,7 +379,7 @@ export function createPinEditor({
     },
     drop,
     pinch() {
-      const actorId = selectedOf(state());
+      const actorId = canGrab() ? selectedOf(state()) : null;
       return actorId !== null && take(actorId) && begin("size");
     },
     size(times, turn) {
@@ -410,6 +422,7 @@ export function createPinEditor({
     letGo: () => select(null),
     paused() {
       const { document: known, session } = state().theater;
+      if (sheetOf(state()) !== null) return;
       const selectedId = selectedOf(state());
       if (selectedId !== null) {
         const near = pinAt(known.scene, selectedId, headS(), PIN_NEAR_S);
@@ -422,12 +435,17 @@ export function createPinEditor({
     },
     moved: () => select(state().page.selectedId),
     went(undone, how) {
+      const { actorId, tuned } = undone;
+      const word = how === "undone" ? "Undone" : "Done again";
+      if (tuned !== undefined) {
+        select(actorId);
+        dispatch(noted(`${word}: the ${tuned.of} of ${theName(actorId)}.`));
+        return;
+      }
       const sceneS = momentOf(document().scene, undone);
       if (sceneS === null) return;
-      const { actorId } = undone;
       player()?.seek(sceneS);
       select(actorId);
-      const word = how === "undone" ? "Undone" : "Done again";
       const at = clock(sceneS);
       dispatch(noted(`${word}: a pin of ${theName(actorId)} at ${at}.`));
     },

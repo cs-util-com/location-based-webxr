@@ -30,6 +30,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `waiting` holds the takes a page left behind that were not offered yet. The one that is offered is the draft of the scene.
 
 - `selectedId` is the actor whose figure was taken by hand, `pinAsk` what is asked about its pin, `note` what came of the last change to it. Another figure ends the question and the note. Whether anybody is at hand at the moment says `selectedOf` (`pin-view.ts`).
+- `hasSheet` - the sheet of the character at hand is open. It stays open when another figure is taken and closes when none is. Readers ask `sheetOf` (`pin-view.ts`). `isOwnVoice` - the recording is heard while a finger holds. `making` - the actors whose changed voices are being made.
 
 ## Example
 

@@ -18,7 +18,7 @@ import {
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
 import { pinsOf } from "./pin-edit";
-import { hintOf, nameOf, OPEN, selectedOf } from "./pin-view";
+import { hintOf, nameOf, OPEN, selectedOf, sheetOf } from "./pin-view";
 import { isCarried } from "./figure-place";
 import type { Deletes, PageRootState, TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
@@ -47,7 +47,8 @@ export type ActId =
   | "export"
   | "open and export"
   | "done"
-  | "let go";
+  | "let go"
+  | "open sheet";
 
 export interface Act {
   readonly id: ActId;
@@ -423,7 +424,9 @@ const handView = (
   text: hintOf(s, actorId, headS, isPlaying),
   // The bubble asks something: that is answered first.
   acts:
-    s.page.pinAsk === null ? [main("let go", "Done"), ...undoButtons(s)] : [],
+    s.page.pinAsk === null
+      ? [main("let go", "Done"), act("open sheet", "Voice"), ...undoButtons(s)]
+      : [],
 });
 
 /** The dock at the bottom of the screen in AR, with the play head at `headS`
@@ -435,6 +438,8 @@ export function dockView(
 ): DockView {
   const { state } = s.theater.session;
   const selectedId = selectedOf(s);
+  // The sheet says and offers all there is.
+  if (sheetOf(s) !== null) return { ...EMPTY, isBad: false };
   const { text, acts } =
     selectedId === null
       ? VIEWS[state](s, headS)
@@ -526,6 +531,7 @@ export function stripModel(s: PageRootState): StripModel {
   const isOpen = OPEN.includes(state);
   const isBusy = s.page.busy !== null;
   const selectedId = selectedOf(s);
+  const isBehind = sheetOf(s) !== null;
   const lanes = scene.actors.flatMap((actor, n) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
     const isNow = actor.actorId === (selectedId ?? actorId);
@@ -540,7 +546,7 @@ export function stripModel(s: PageRootState): StripModel {
     })),
   );
   return {
-    look: isBusy ? "still" : lookOf(state),
+    look: isBusy ? "still" : isBehind ? "thin" : lookOf(state),
     lanes,
     blocks,
     dots,
@@ -548,7 +554,11 @@ export function stripModel(s: PageRootState): StripModel {
       state === "recording" ? { actorId: actorId ?? "", startS: headS } : null,
     // Nothing to close before somebody is chosen; a take that waits for its
     // decision comes first.
-    canOpen: isOpen ? actorId !== null : !isBusy && CAN_OPEN.includes(state),
+    canOpen: isBehind
+      ? false
+      : isOpen
+        ? actorId !== null
+        : !isBusy && CAN_OPEN.includes(state),
   };
 }
 

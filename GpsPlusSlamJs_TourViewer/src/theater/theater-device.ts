@@ -19,6 +19,10 @@ import { openArStage, type ArStage, type ArStageHandlers } from "./ar-stage";
 import { characterOf } from "./characters";
 import { micKind, openMic, type OpenMic } from "./mic-recorder";
 import { deviceSceneFiles, type SceneFiles } from "./scene-files";
+import {
+  createVoiceWorkshop,
+  type VoiceWorkshop,
+} from "./voice/voice-workshop";
 import { createTheaterFigure, type TheaterFigure } from "./theater-figure";
 
 interface StorageFacts {
@@ -46,6 +50,8 @@ export interface TheaterDevice {
   readonly storageFacts: () => Promise<StorageFacts>;
   readonly createContext: () => AudioContext;
   readonly createFigure: (libraryId: string) => TheaterFigure;
+  /** Where voices are changed. */
+  readonly openWorkshop: () => VoiceWorkshop;
   /** Shares or saves a file; `false` when it did not leave the page, which
    *  may have been the person's wish. */
   readonly handOver: (
@@ -115,6 +121,7 @@ const thisDevice = (): TheaterDevice => ({
     const { paint, size } = characterOf(libraryId);
     return createTheaterFigure(paint(), size);
   },
+  openWorkshop: () => createVoiceWorkshop(),
   handOver: async ({ name, blob }, type) =>
     (await shareOrDownloadBlob(blob, name, type)).delivered,
   facts,

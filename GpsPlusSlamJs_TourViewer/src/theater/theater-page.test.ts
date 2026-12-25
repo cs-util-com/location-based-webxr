@@ -486,6 +486,147 @@ describe("a figure that is put elsewhere", () => {
   });
 });
 
+describe("the sheet of a character", () => {
+  // Why these tests matter: the sheet is used by ear, with the eyes on the
+  // figure. What a finger does has to arrive, and once.
+  const sheet = () => $(".sheet");
+  const line = (label: string): HTMLInputElement =>
+    [...document.querySelectorAll<HTMLElement>(".sheet .row")]
+      .find((row) => row.textContent.startsWith(label))!
+      .querySelector("input")!;
+  const wordsAt = (label: string) =>
+    line(label).parentElement!.querySelector(".words")!.textContent;
+  const slide = (label: string, to: number, type: "input" | "change") => {
+    line(label).value = String(to);
+    line(label).dispatchEvent(new Event(type, { bubbles: true }));
+  };
+  const chosen = () =>
+    [...document.querySelectorAll('.chips [aria-pressed="true"]')].map(
+      (chip) => chip.textContent,
+    );
+  async function open(): Promise<void> {
+    await reviewing(3);
+    tap("Keep");
+    await until("kept");
+    tap("Open the takes");
+    $(".over").getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
+    const plays = () =>
+      vi.waitFor(() => {
+        phone.run(0.1);
+        expect(named("Pause")).toBeDefined();
+      });
+    named("Pause")?.click();
+    phone.run(0.1);
+    // Whoever is alone on the stage is at hand once it stands still.
+    named("Play the scene").click();
+    await plays();
+    named("Pause").click();
+    expect(overlay().hasAttribute("data-hand")).toBe(true);
+    tap("Voice");
+    await plays();
+  }
+  async function made(): Promise<void> {
+    await vi.waitFor(() => expect(phone.voices.open).not.toEqual([]));
+    phone.voices.answer();
+    await vi.waitFor(() => expect($(".making").hidden).toBe(true));
+  }
+
+  it("plays his part, and a tap gives him another voice", async () => {
+    await open();
+    expect(sheet().hidden).toBe(false);
+    expect(overlay().hasAttribute("data-sheet")).toBe(true);
+    expect(acts()).toEqual([]);
+    expect(chosen()).toEqual(["Unchanged"]);
+    expect(named("Hold to hear your own voice").disabled).toBe(true);
+    named("Small and high").click();
+    phone.run(0.1);
+    expect(chosen()).toEqual(["Small and high"]);
+    expect($(".making").hidden).toBe(false);
+    await made();
+    expect(wordsAt("Pitch")).toBe("high");
+    expect(named("Hold to hear your own voice").disabled).toBe(false);
+    tap("Undo");
+    expect(chosen()).toEqual(["Unchanged"]);
+    tap("Done");
+    expect(sheet().hidden).toBe(true);
+    expect(named("Play the scene")).toBeDefined();
+  });
+
+  it("shows where a slider goes, and changes the voice once it is let go", async () => {
+    await open();
+    for (const to of [2, 5, 8]) slide("Pitch", to, "input");
+    phone.run(0.2);
+    // The size goes along, and nothing is made yet.
+    expect([wordsAt("Pitch"), wordsAt("Size")]).toEqual(["squeaky", "child"]);
+    expect(line("Pitch").valueAsNumber).toBe(8);
+    expect(phone.voices.jobs).toEqual([]);
+    expect(named("Undo").disabled).toBe(true);
+    slide("Pitch", 8, "change");
+    phone.run(0.1);
+    await made();
+    expect(phone.voices.jobs).toHaveLength(1);
+    // One step takes all of it back.
+    tap("Undo");
+    expect(line("Pitch").valueAsNumber).toBe(0);
+    expect(named("Undo").disabled).toBe(true);
+  });
+
+  it("makes a bigger body to the right", async () => {
+    await open();
+    slide("Size", 6, "change");
+    phone.run(0.1);
+    expect(wordsAt("Size")).toBe("giant");
+    expect(phone.voices.jobs[0]!.settings).toMatchObject({ size: -6 });
+  });
+
+  it("goes back to where the voice is when the finger is taken away", async () => {
+    await open();
+    slide("Rough", 0.5, "input");
+    expect(wordsAt("Rough")).toBe("rough");
+    line("Rough").dispatchEvent(new Event("pointercancel"));
+    expect(wordsAt("Rough")).toBe("smooth");
+    expect(line("Rough").valueAsNumber).toBe(0);
+  });
+
+  it("lets the own voice be heard only as long as it is held", async () => {
+    await open();
+    const { started } = phone.context;
+    const buffer = () =>
+      started.filter((one) => one.stoppedAt === null).at(-1)!.buffer;
+    const spoken = buffer();
+    named("Rough").click();
+    phone.run(0.1);
+    await made();
+    phone.run(0.1);
+    const rough = buffer();
+    expect(rough).not.toBe(spoken);
+    const own = named("Hold to hear your own voice");
+    const press = (type: string) =>
+      own.dispatchEvent(
+        Object.assign(new MouseEvent(type), { pointerId: 1, isPrimary: true }),
+      );
+    press("pointerdown");
+    phone.run(0.1);
+    expect(buffer()).toBe(spoken);
+    press("pointerup");
+    phone.run(0.1);
+    expect(buffer()).toBe(rough);
+  });
+
+  it("says in words what went wrong, and shows what is heard", async () => {
+    await open();
+    named("Old").click();
+    phone.run(0.1);
+    phone.voices.die();
+    phone.voices.die();
+    await vi.waitFor(() =>
+      expect($(".sheet .bad").textContent).toMatch(/could not be made/),
+    );
+    expect($(".sheet .bad").hidden).toBe(false);
+    expect(chosen()).toEqual(["Unchanged"]);
+  });
+});
+
 describe("files", () => {
   it("are saved by one tap, with what came of it in words", async () => {
     await reviewing();
