@@ -31,10 +31,12 @@ interface ListedTake extends Pick<NewTake, "takeId" | "startS" | "lengthS"> {
 
 /** One who plays, with the takes in the scene and those that wait, in the
  *  order they are played. */
-interface Lane {
+export interface Lane {
   readonly actorId: string;
   readonly libraryId: string;
   readonly name: string;
+  /** Its place among all who can play in the scene, 0-based. */
+  readonly place: number;
   readonly takes: readonly ListedTake[];
 }
 
@@ -139,6 +141,33 @@ async function foundIn(
   }
 }
 
+/** Who plays, with the takes that are in the scene and those that wait. */
+export function lanesOf(
+  { actors }: Pick<TheaterScene, "actors">,
+  kept: readonly NewTake[],
+  waiting: readonly NewTake[],
+): Lane[] {
+  const all = [
+    ...kept.map((take) => ({ ...take, isWaiting: false })),
+    ...waiting.map((take) => ({ ...take, isWaiting: true })),
+  ].sort((a, b) => a.startS - b.startS);
+  const lanes = actors.map((actor, place) => ({
+    actorId: actor.actorId,
+    libraryId: actor.libraryId,
+    name: actor.name,
+    place,
+    takes: all
+      .filter((take) => take.actorId === actor.actorId)
+      .map(({ takeId, startS, lengthS, isWaiting }) => ({
+        takeId,
+        startS,
+        lengthS,
+        isWaiting,
+      })),
+  }));
+  return lanes.filter((lane) => lane.takes.length > 0);
+}
+
 /** What is in the scene; `null` when nothing is that anybody would miss, or
  *  when it is marked as none. Rejects when the disk does not give it. */
 export async function contentOf(
@@ -165,27 +194,10 @@ export async function contentOf(
   const isUntouched = name === null && !hasSettings(scene);
   if (isEmpty && isUntouched && names.every(isOwn)) return null;
   const kept = keptTakes(scene);
-  const all = [
-    ...kept.map((take) => ({ ...take, isWaiting: false })),
-    ...waiting.map((take) => ({ ...take, isWaiting: true })),
-  ].sort((a, b) => a.startS - b.startS);
-  const lanes = scene.actors.map((actor) => ({
-    actorId: actor.actorId,
-    libraryId: actor.libraryId,
-    name: actor.name,
-    takes: all
-      .filter((take) => take.actorId === actor.actorId)
-      .map(({ takeId, startS, lengthS, isWaiting }) => ({
-        takeId,
-        startS,
-        lengthS,
-        isWaiting,
-      })),
-  }));
   return {
     name,
     importedFrom,
-    lanes: lanes.filter((lane) => lane.takes.length > 0),
+    lanes: lanesOf(scene, kept, waiting),
     lengthS: sceneLengthS(kept),
     waiting: waiting.length,
     unusable,

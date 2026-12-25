@@ -8,9 +8,10 @@ What a list says of a scene without opening it, for a tile with a small drawing 
 
 - `contentOf(files, sceneId) -> Promise<SceneContent | null>` - what is in a scene; `null` when nothing is that anybody would miss (see below), or when the folder is marked as none. Rejects when the disk does not give the folder or its scene file.
   - `name` - what a person called it, or `null`. `importedFrom` - the scene it was made as, when it came from a file.
-  - `lanes` - only those who play: `{ actorId, libraryId, name, takes }`, each take `{ takeId, startS, lengthS, isWaiting }` in the order they are played. `isWaiting`: nobody has decided about it, and opening the scene offers it.
+  - `lanes` - only those who play: `{ actorId, libraryId, name, place, takes }`, each take `{ takeId, startS, lengthS, isWaiting }` in the order they are played. `isWaiting`: nobody has decided about it, and opening the scene offers it. `place` is that among all who can play in the scene, so that a character has one colour everywhere.
   - `lengthS` - when the last take that is in the scene ends. A take that waits does not count.
   - `waiting` - how many takes wait. `unusable` - how much there is that this page cannot use: recordings, and scene files that were put aside.
+- `lanesOf(scene, kept, waiting) -> Lane[]` - the same for a scene that is open.
 - `listed(sceneId, content | null, open) -> ListedScene` - the same with
   - `sceneId`, `madeAtMs` (when it was made, for one from a file the time of the original), `importedAtMs` (when it was taken in, or `null`).
   - `open` - `"here"`, `"elsewhere"`, `"no"` or `"unknown"`.

@@ -2,14 +2,14 @@
 
 ## Purpose
 
-The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `pin-editor.ts`, `sheet-editor.ts`, `scene-keeper.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
+The theater page without its looks: every step of the flow and what follows from it, on the phone, on the disk and in AR. It holds the store and joins `take-maker.ts`, `pin-editor.ts`, `sheet-editor.ts`, `scene-keeper.ts`, `scene-cards.ts`, `scene-player.ts` and `ar-stage.ts`, which do not know each other.
 
 ## Public API
 
 - `createTheaterDirector(device, search, colours = PLAIN) -> TheaterDirector` - `search` is the query of the page's address: `voice=raw` leaves the voice as it is, the other settings are those of `hearing.ts`. `colours` are those of the marks around a figure at hand.
   - `getState()`, `subscribe(heard)`, `onFrame(heard)`.
   - `open()` - the last scene; also to try again.
-  - `scenes` - the scenes of this phone: `list`, `open`, `create`, `openFile`, `rename` (`scene-keeper.ts`). Outside of AR, but for the list. The play head of the next AR is at the start of the scene that is open then.
+  - `scenes` - the scenes of this phone: `list`, `open`, `create`, `openFile`, `rename` (`scene-keeper.ts`). Outside of AR, but for the list. `cards` - the same as the start page has them (`scene-cards.ts`). The play head of the next AR is at the start of the scene that is open then.
   - `start(overlay)` - from a tap: microphone, then AR.
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.
@@ -18,7 +18,8 @@ The theater page without its looks: every step of the flow and what follows from
   - `saveZip()`, `saveLog()` - outside of AR. `writeAgain()` - also in AR.
   - `isWriting()` - the scene is on its way to the disk.
   - `ask(what | null)`, `confirm()` - the question whether to delete `bin`, `lost` or `scene` for good, and the answer yes. `ask` is ignored while something runs.
-  - `left()`, `returned()` - the page is hidden, or back.
+  - `toldClearing()` - the word that the browser may clear the scenes was read.
+  - `left()`, `returned()` - the page is hidden, or back; outside of AR the scenes are listed anew then.
   - `broken(where, thrown)` - an error nobody expected, for the log.
 - None throws or rejects: what goes wrong is in the state, in words, and in the log.
 

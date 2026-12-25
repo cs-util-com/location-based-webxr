@@ -9,7 +9,7 @@ The scene of the page on its way to and from the disk: which one is open, going 
 - `createSceneKeeper(options) -> SceneKeeper`
   - `open()` - the last scene of this phone. Never rejects: the page's state says `open`, `busy` (another tab has it) or `failed` with the reason.
   - `scenes` - a `SceneShelf`, the scenes of this phone. None of it rejects.
-    - `list() -> ListedScene[] | null` - those in which there is something (`scene-list.ts`); `null` and a reason in the page's state when they cannot be read. Also in AR.
+    - `list() -> ListedScene[] | null` - those in which there is something (`scene-list.ts`); `null` and a reason in the page's state when they cannot be read. The page's state has the last list (`page.scenes`). Also in AR.
     - `open(sceneId) -> boolean`, `create() -> boolean` - go over to that scene, or to an empty one. They give whether the page has it now. If not, the scene before is open as it was, and the reason is in the page's state: open in another tab, not there any more, no room, or not readable.
     - `openFile(file, signal?) -> ImportOutcome | null` - makes a new scene out of a file and opens none (`scene-import.ts` has the outcomes). The caller says what came of it. `null`: nothing was begun, or the disk failed, and then the reason is in the page's state.
     - `rename(text)` - names the scene that is open, by the rules of `cleanName`; a text of which nothing is left takes the name away.

@@ -71,6 +71,7 @@ describe("a scene in the list", () => {
           actorId: "king",
           libraryId: "builtin:king",
           name: NEW_SCENE.actors[0]!.name,
+          place: 0,
           takes: [
             {
               takeId: takes[1]!.takeId,
@@ -90,6 +91,7 @@ describe("a scene in the list", () => {
           actorId: "squirrel",
           libraryId: "builtin:squirrel",
           name: NEW_SCENE.actors[2]!.name,
+          place: 2,
           takes: [
             { takeId: waitingId, startS: 5, lengthS: 2, isWaiting: true },
           ],

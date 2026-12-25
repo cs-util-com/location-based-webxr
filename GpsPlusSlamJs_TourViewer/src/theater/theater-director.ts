@@ -25,6 +25,7 @@ import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";
 import { OPEN } from "./pin-view";
 import { createSheetEditor, type SheetEditor } from "./sheet-editor";
+import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
@@ -49,6 +50,8 @@ export interface TheaterDirector {
   readonly onFrame: (heard: () => void) => void;
   /** All scenes of this phone, and going from one to another. */
   readonly scenes: SceneShelf;
+  /** The same as the start page has them. */
+  readonly cards: SceneCards;
   /** Opens the last scene, also again after it could not be. */
   open(): Promise<void>;
   /** From a tap: asks for the microphone, then starts AR over `overlay`. */
@@ -82,6 +85,8 @@ export interface TheaterDirector {
   ask(what: Deletes | null): void;
   /** Deletes what was asked about. */
   confirm(): Promise<void>;
+  /** The word that the browser may clear the scenes was read. */
+  toldClearing(): void;
   /** The page is hidden or goes: whatever runs ends now. */
   left(): void;
   returned(): void;
@@ -259,6 +264,12 @@ export function createTheaterDirector(
     opened: () => player?.seek(0),
   });
 
+  const cards = createSceneCards({
+    shelf: keeper.scenes,
+    state: getState,
+    dispatch,
+  });
+  const isInAr = (): boolean => theater().session.state !== "not-in-ar";
   const written = (): void => {
     keeper.saveScene();
     keeper.saveLog();
@@ -373,6 +384,7 @@ export function createTheaterDirector(
 
   async function start(overlay: HTMLElement): Promise<void> {
     if (getState().page.busy !== null) return;
+    cards.keepName();
     dispatch(pageActions.asked(null));
     dispatch(begun("starting"));
     /** Without AR nobody hears the scene: its sound stops too. */
@@ -471,6 +483,10 @@ export function createTheaterDirector(
       () => dispatch(pageActions.arProbed(false)),
     );
     await keeper.open();
+    await cards.refresh();
+    // Without a list for the reason for which no scene opened: said already.
+    const { scene, scenes } = getState().page;
+    if (scene.is === "failed" && scenes === null) dispatch(begun(null));
     const facts = await device.facts().catch(() => null);
     if (facts !== null) log.add("page", facts);
     const room = await device.storageFacts().catch(() => null);
@@ -483,6 +499,7 @@ export function createTheaterDirector(
     subscribe: (heard) => store.subscribe(heard),
     onFrame: (heard) => void frames.push(heard),
     scenes: keeper.scenes,
+    cards,
     open,
     start,
     act: (id) => tapped(does[id]),
@@ -522,14 +539,24 @@ export function createTheaterDirector(
     hand,
     sheet,
     take: maker,
-    saveZip: () => keeper.saveFile("zip"),
+    saveZip() {
+      cards.keepName();
+      return keeper.saveFile("zip");
+    },
     saveLog: () => keeper.saveFile("log"),
     writeAgain: () => keeper.writeAgain(),
     isWriting: () => keeper.isWriting(),
     ask(what) {
-      if (getState().page.busy === null) dispatch(pageActions.asked(what));
+      if (getState().page.busy !== null) return;
+      cards.keepName();
+      dispatch(pageActions.asked(what));
     },
-    confirm: () => keeper.confirm(),
+    async confirm() {
+      const { asking } = getState().page;
+      await keeper.confirm();
+      if (asking === "scene") await cards.refresh();
+    },
+    toldClearing: () => void told(),
     left() {
       log.add("visibility", { state: "hidden" });
       maker.interrupt("The page was left.");
@@ -538,7 +565,11 @@ export function createTheaterDirector(
       player?.pause();
       keeper.saveLog();
     },
-    returned: () => log.add("visibility", { state: "visible" }),
+    returned() {
+      log.add("visibility", { state: "visible" });
+      // Another tab may have opened or deleted one meanwhile.
+      if (!isInAr() && getState().page.busy === null) void cards.refresh();
+    },
     broken,
     logText: () => log.text(),
   };

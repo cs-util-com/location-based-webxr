@@ -366,6 +366,7 @@ export function createSceneKeeper({
     dispatch(
       sceneChanged({
         scene: { is: "open" },
+        sceneId: opened.sceneId,
         waiting: opened.found,
         unusable: lost.map((one) => one.takeId),
         copy: opened.copy,
@@ -505,10 +506,16 @@ export function createSceneKeeper({
     return isThere;
   }
 
+  let listsAsked = 0;
   const scenes: SceneShelf = {
     async list() {
+      listsAsked += 1;
+      const mine = listsAsked;
       try {
-        return await (await theStore()).list();
+        const all = await (await theStore()).list();
+        // One that was asked for earlier can come later.
+        if (mine === listsAsked) dispatch(pageActions.scenesListed(all));
+        return all;
       } catch (e) {
         failed("list the scenes", e);
         dispatch(warned("The scenes on this phone cannot be read."));

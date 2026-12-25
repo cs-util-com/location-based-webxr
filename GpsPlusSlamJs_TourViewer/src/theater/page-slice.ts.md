@@ -9,6 +9,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `pageReducer`, `pageActions`, `PageRootState` (`{ theater, page }`).
 - `ownOf(known, takeId) -> T | undefined` - what `takes` or `lengths` says of a take. A take from a file may be called `constructor`; read by a plain index that would find something every object has.
 - `Deletes` - what can be deleted for good: `bin` (takes that are not in the scene), `lost` (recordings that cannot be read), `scene`.
+- `GoingTo` - what the page is on its way to: a scene, a new one, or what is in a file.
 - `TakeStatus` - what came of reading a take:
   - `reading` - not known yet;
   - `ready` - it can be seen and heard;
@@ -25,7 +26,10 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `trouble`, that something is not on the disk, stays until all of it is written.
 - One thing runs at a time (`busy`). Whoever starts one ends it, on every path.
 - `mayBeCleared` is told until a button beside it is tapped, and then forgotten.
-- Another scene forgets the takes of the last one, not what the phone can do.
+- Another scene forgets the takes of the last one, not what the phone can do nor the list of its scenes.
+- `sceneId` is the scene that is open. `scenes` is the list as it was read last: of the open scene the document says more. `goingTo` lasts from a tap to the end of what it began (`scene-cards.ts`), `busy` only over each part of it.
+- `copy` is the last copy that was saved of the open scene (`last-copy.ts`).
+- `hasMore` - what else can be done with the open scene is on show. A question takes its place. `nameDraft` is the name while it is written, not cleaned yet.
 - `asking` is the question whether to delete something. It stays over the steps in between, such as saving the file, until it is answered or another scene is opened. A new question forgets what the last step said.
 - `unusable` names the takes whose files are there and cannot be read. Folders in which nobody ever spoke are not among them.
 - `waiting` holds the takes a page left behind that were not offered yet. The one that is offered is the draft of the scene.
@@ -42,4 +46,4 @@ dispatch(pageActions.ended({ said: "Saved." }));
 
 ## Tests
 
-- Through its users: `theater-director.test.ts`, `pin-editor.test.ts`, `page-view.test.ts` and `theater-page.test.ts`.
+- Through its users: `theater-director.test.ts`, `scene-cards.test.ts`, `pin-editor.test.ts`, `page-view.test.ts` and `theater-page.test.ts`.

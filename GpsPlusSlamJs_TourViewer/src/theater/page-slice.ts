@@ -9,6 +9,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { NewTake } from "../theater-document";
 import type { LastCopy } from "./last-copy";
+import type { ListedScene } from "./scene-list";
 import type { TheaterState } from "./theater-session-slice";
 
 type SceneStatus =
@@ -26,6 +27,13 @@ export type Deletes = "bin" | "lost" | "scene";
 type BusyWith =
   "starting" | "microphone" | "zip" | "log" | "writes" | "scenes" | Deletes;
 
+/** What the page is on its way to: a scene, a new one, or what is in a file.
+ *  `isCalledOff`: the person does not want the file any more. */
+export type GoingTo =
+  | { readonly is: "scene"; readonly sceneId: string }
+  | { readonly is: "new" }
+  | { readonly is: "file"; readonly isCalledOff: boolean };
+
 /** What came of reading a take:
  *  - `reading`: not known yet.
  *  - `ready`: it can be seen and heard.
@@ -41,6 +49,12 @@ interface PageState {
   /** `null`: not known yet. */
   readonly hasAr: boolean | null;
   readonly scene: SceneStatus;
+  /** The one that is open. */
+  readonly sceneId: string | null;
+  /** Those of this phone in which there is something, as they were listed
+   *  last, the newest first; `null` while nobody could. */
+  readonly scenes: readonly ListedScene[] | null;
+  readonly goingTo: GoingTo | null;
   readonly busy: BusyWith | null;
   /** Why the last step failed, or a take was cut off; until the next step. */
   readonly reason: string | null;
@@ -57,6 +71,10 @@ interface PageState {
   readonly unusable: readonly string[];
   /** The last copy that was saved of the scene. */
   readonly copy: LastCopy | null;
+  /** What else can be done with the open scene is on show. */
+  readonly hasMore: boolean;
+  /** The name that is being written; `null` while none is. */
+  readonly nameDraft: string | null;
   /** What the person is asked whether to delete. */
   readonly asking: Deletes | null;
   /** Why something is not on the disk; `null` when everything is. */
@@ -103,6 +121,9 @@ export interface PageRootState {
 const initialState: PageState = {
   hasAr: null,
   scene: { is: "opening" },
+  sceneId: null,
+  scenes: null,
+  goingTo: null,
   busy: null,
   reason: null,
   isCutOff: false,
@@ -111,6 +132,8 @@ const initialState: PageState = {
   waiting: [],
   unusable: [],
   copy: null,
+  hasMore: false,
+  nameDraft: null,
   asking: null,
   trouble: null,
   mayBeCleared: false,
@@ -137,9 +160,16 @@ const pageSlice = createSlice({
     sceneChanged: (
       s,
       {
-        payload: { scene, waiting = [], unusable = [], copy = null },
+        payload: {
+          scene,
+          sceneId = null,
+          waiting = [],
+          unusable = [],
+          copy = null,
+        },
       }: PayloadAction<{
         scene: SceneStatus;
+        sceneId?: string | null;
         waiting?: readonly NewTake[];
         unusable?: readonly string[];
         copy?: LastCopy | null;
@@ -147,13 +177,45 @@ const pageSlice = createSlice({
     ) => ({
       ...initialState,
       hasAr: s.hasAr,
+      scenes: s.scenes,
+      goingTo: s.goingTo,
       busy: s.busy,
       trouble: s.trouble,
       mayBeCleared: s.mayBeCleared,
       scene,
+      sceneId,
       waiting,
       unusable,
       copy,
+    }),
+    scenesListed: (s, { payload }: PayloadAction<readonly ListedScene[]>) => ({
+      ...s,
+      scenes: payload,
+    }),
+    /** The page sets out for this, or is there. */
+    wentFor: (s, { payload }: PayloadAction<GoingTo | null>) => ({
+      ...s,
+      goingTo: payload,
+    }),
+    /** Shows what else can be done, or puts it away. What was said before is
+     *  over: what comes of it is said there. */
+    moreShown: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      hasMore: payload,
+      asking: null,
+      ...(payload && { reason: null, isCutOff: false, said: null }),
+    }),
+    /** The name as far as it is written, or none is written any more. */
+    nameWritten: (s, { payload }: PayloadAction<string | null>) => ({
+      ...s,
+      nameDraft: payload,
+    }),
+    /** Something to be told that is no failure. */
+    told: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      reason: null,
+      isCutOff: false,
+      said: payload,
     }),
     copySaved: (s, { payload }: PayloadAction<LastCopy>) => ({
       ...s,
@@ -188,6 +250,7 @@ const pageSlice = createSlice({
     asked: (s, { payload }: PayloadAction<Deletes | null>) => ({
       ...s,
       asking: payload,
+      hasMore: false,
       reason: null,
       isCutOff: false,
       said: null,
