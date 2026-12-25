@@ -8,6 +8,7 @@ Where a finger on the picture points to in the room, so that a figure is dragged
 
 - `createSurfaceAt() -> SurfaceAt`
   - `frame(context)` - every frame of AR.
+  - `camera() -> { eye, on } | null` - the camera of the last frame that had one, in the phone's own coordinates: where it is, and the way from the room onto the picture.
   - `toScreen(point) -> OnScreen | null` - where a point of the phone's own coordinates is on the picture. `null` behind the phone, and before it knew its place.
   - `placeAt(at | null, elseY) -> Vector3 | null` - the place on the surface that is seen at `at`, or at the height `elseY` until one was seen. `null` above the horizon and further away than 6 m. Asked in every frame that needs it; `null` instead of a place ends the questions and forgets the surface.
   - `isSeen() -> boolean` - whether a level surface was seen where was asked last, within the last 20 frames. A finger that moves is answered some frames late, so one frame without an answer says nothing.
@@ -31,5 +32,5 @@ const place = at.placeAt({ x: 0, y: -0.3 }, floorY);
 
 ## Tests
 
-- `surface-at.test.ts` - with a camera and a made up room: the way to the picture and back, a table, a phone that moves, one question for a resting finger, walls, gaps, the horizon, the reach, whether a surface is seen at all, a phone that is lost or refuses.
+- `surface-at.test.ts` - with a camera and a made up room: that camera, the way to the picture and back, a table, a phone that moves, one question for a resting finger, walls, gaps, the horizon, the reach, whether a surface is seen at all, a phone that is lost or refuses.
 - How well real tables and chairs are seen only a phone can show.

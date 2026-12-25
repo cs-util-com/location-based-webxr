@@ -123,6 +123,17 @@ describe("a place on the picture", () => {
     expect(surface.toScreen(new Vector3(1, 1.5, 4))).toBe(null);
   });
 
+  it("comes from the camera that the page asks for", () => {
+    const surface = createSurfaceAt();
+    expect(surface.camera()).toBe(null);
+    surface.frame(context());
+    const { eye, on } = surface.camera()!;
+    expect(eye.distanceTo(camera.position)).toBeCloseTo(0, 9);
+    const point = new Vector3(1.2, 0.4, -1);
+    const want = point.clone().project(camera);
+    expect(point.applyMatrix4(on).distanceTo(want)).toBeCloseTo(0, 6);
+  });
+
   it("is on the surface that is seen there", async () => {
     room = floorAt(0.7);
     const surface = createSurfaceAt();

@@ -5,6 +5,7 @@
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Group } from "three";
+import type { ArView } from "../ar-edit/ar-view";
 import { vi, type Mock } from "vitest";
 import type { ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
@@ -65,6 +66,15 @@ export function theaterPhone(page: TheaterPage) {
     surfaceBelow: vi.fn(
       (point: Pose["position"] | null): number | null => point && 0,
     ),
+    /** The same picture as `toScreen` draws of what is at z 0. */
+    view: vi.fn((): ArView | null => ({
+      viewProjection: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1].concat([
+        ...[0, 0, 0, SEEN_M],
+      ]),
+      eye: { x: 0, y: 0, z: SEEN_M },
+      widthPx: 2 * SEEN_M,
+      heightPx: 2 * SEEN_M,
+    })),
     /** The room is seen from the front and drawn flat, `SEEN_M` from the
      *  middle to each edge. */
     toScreen: vi.fn(([x, y]: Pose["position"]) => ({

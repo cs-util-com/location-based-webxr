@@ -16,7 +16,7 @@ import type { Edit } from "./actor-path";
 import type { ArStage } from "./ar-stage";
 import { characterOf } from "./characters";
 import { headingOf, isCarried } from "./figure-place";
-import { pickFigure } from "./figure-pick";
+import { figuresAt, nextOf } from "./figure-pick";
 import { pageActions, type PageRootState, type PinAsk } from "./page-slice";
 import {
   isStray,
@@ -54,7 +54,7 @@ interface EditorOptions {
   /** `null` outside of AR. */
   readonly stage: () => Pick<
     ArStage,
-    "toScreen" | "surfaceAt" | "isSurfaceSeen"
+    "view" | "toScreen" | "surfaceAt" | "isSurfaceSeen"
   > | null;
   /** The scene was changed: it has to be written. */
   readonly changed: () => void;
@@ -309,18 +309,19 @@ export function createPinEditor({
   }
 
   function pick(at: Finger): string | null {
-    const figures = (player()?.shown() ?? []).flatMap((one) => {
-      const { feet, size = 1 } = one.placed;
-      const { sizeM } = characterOf(one.libraryId).size;
-      const [x, y, z] = feet;
-      const foot = stage()?.toScreen(feet);
-      const top = stage()?.toScreen([x, y + sizeM * size, z]);
-      if (!foot || !top) return [];
-      const isStout = isCarried(sizeM);
-      const spot = { foot: onGlass(foot, at), top: onGlass(top, at) };
-      return [{ actorId: one.actorId, ...spot, isStout }];
-    });
-    return pickFigure(figures, at, selectedOf(state()));
+    const view = stage()?.view();
+    if (!view) return null;
+    const figures = (player()?.shown() ?? []).map(
+      ({ actorId, libraryId, placed: { feet, size = 1 } }) => {
+        const { sizeM } = characterOf(libraryId).size;
+        const isStout = isCarried(sizeM);
+        return { actorId, feet, tallM: sizeM * size, isStout };
+      },
+    );
+    const glass = { widthPx: at.width, heightPx: at.height };
+    const meant = figuresAt({ ...view, ...glass }, figures, at);
+    const heldId = selectedOf(state());
+    return meant.find((actorId) => actorId === heldId) ?? nextOf(meant, null);
   }
 
   /** Whether the face of the figure at hand is seen. */

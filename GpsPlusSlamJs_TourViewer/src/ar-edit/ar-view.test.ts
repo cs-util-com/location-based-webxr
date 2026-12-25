@@ -15,6 +15,7 @@ import {
   metresPerPxAt,
   projectToScreen,
   upOnScreen,
+  wayThrough,
 } from "./ar-view.js";
 
 const anyView = fc
@@ -44,6 +45,33 @@ describe("projectToScreen", () => {
     expect(projectToScreen(phoneView(), { x: 0, y: 1.6, z: 3 })).toBeNull();
     const level = phoneView({ pitchDeg: 0 });
     expect(projectToScreen(level, { x: 0, y: 1.6, z: -0.05 })).toBeNull();
+  });
+});
+
+describe("wayThrough", () => {
+  // Why: whoever is too near to be drawn whole is found along this way. With
+  // the wrong sign it leads to those behind the person.
+  it("leads from the eye to what is drawn there, never backwards", () => {
+    fc.assert(
+      fc.property(
+        anyView,
+        uniformIn(0, 412),
+        uniformIn(0, 915),
+        uniformIn(0.5, 20),
+        (view, x, y, far) => {
+          const way = wayThrough(view, { x, y });
+          expect(Math.hypot(way.x, way.y, way.z)).toBeCloseTo(1, 9);
+          const { eye } = view;
+          const drawn = projectToScreen(view, {
+            x: eye.x + way.x * far,
+            y: eye.y + way.y * far,
+            z: eye.z + way.z * far,
+          })!;
+          expect(drawn.x).toBeCloseTo(x, 4);
+          expect(drawn.y).toBeCloseTo(y, 4);
+        },
+      ),
+    );
   });
 });
 

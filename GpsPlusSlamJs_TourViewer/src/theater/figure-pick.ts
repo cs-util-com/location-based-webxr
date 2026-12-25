@@ -4,54 +4,112 @@
  * Sidecar: `figure-pick.ts.md`.
  */
 
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
+import {
+  metresPerPxAtOneM,
+  projectToScreen,
+  wayThrough,
+  type ArView,
+} from "../ar-edit/ar-view";
+import type { ScreenPoint, WorldPoint } from "../editor3d/gizmo-maths";
+import type { PlacedFigure } from "./figure-place";
 
-/** A figure as it is seen, px. */
-export interface SeenFigure {
+/** A figure on the stage. */
+export interface StandingFigure {
   readonly actorId: string;
-  readonly foot: Point;
-  readonly top: Point;
+  readonly feet: PlacedFigure["feet"];
+  /** As tall as it is seen, metres. */
+  readonly tallM: number;
   /** It is broad for its height. */
   readonly isStout: boolean;
 }
 
-/** Half its width, part of its height as it is seen. */
+/** Half its width, part of its height. */
 const HALF = { stout: 0.42, slim: 0.2 } as const;
 /** A finger this near to the middle of a figure means it, however small it
  *  is, px: a target of 56 px. */
 const NEAR_PX = 28;
 /** And this near to the edge of a large one, px. */
 const AIR_PX = 6;
+/** Nothing is seen nearer to the eye, metres. */
+const LEAST_M = 0.1;
 
-/** How far `at` is from the line between `a` and `b`. */
-function farFrom(at: Point, a: Point, b: Point): number {
-  const [x, y] = [b.x - a.x, b.y - a.y];
-  const long = x * x + y * y;
-  const along = ((at.x - a.x) * x + (at.y - a.y) * y) / (long || 1);
-  const k = Math.min(1, Math.max(0, along));
-  return Math.hypot(at.x - a.x - k * x, at.y - a.y - k * y);
+/** Half the width of a figure, metres. */
+export const halfWidthOf = ({
+  tallM,
+  isStout,
+}: Pick<StandingFigure, "tallM" | "isStout">): number =>
+  tallM * (isStout ? HALF.stout : HALF.slim);
+
+const dot = (a: WorldPoint, b: WorldPoint): number =>
+  a.x * b.x + a.y * b.y + a.z * b.z;
+
+/** How the way from the eye through the finger passes the upright line of a
+ *  figure: how near it comes, and how far ahead that is, metres. */
+function pass(
+  view: ArView,
+  way: WorldPoint,
+  { feet: [x, y, z], tallM }: StandingFigure,
+): { readonly besideM: number; readonly aheadM: number } {
+  const { eye } = view;
+  const foot = { x: x - eye.x, y: y - eye.y, z: z - eye.z };
+  const onLine = (upM: number): number => Math.min(tallM, Math.max(0, upM));
+  // Where two lines are nearest to each other, held to the figure's height
+  // and to what lies ahead.
+  const steep = 1 - way.y * way.y;
+  const upM =
+    steep < 1e-9 ? 0 : onLine((way.y * dot(foot, way) - foot.y) / steep);
+  const aheadM = Math.max(LEAST_M, dot({ ...foot, y: foot.y + upM }, way));
+  const nearest = onLine(way.y * aheadM - foot.y);
+  const besideM = Math.hypot(
+    foot.x - way.x * aheadM,
+    foot.y + nearest - way.y * aheadM,
+    foot.z - way.z * aheadM,
+  );
+  return { besideM, aheadM };
 }
 
-/** The figure at `at`: `heldId` when it is one of those that may be meant,
- *  else the one that is seen smallest, for a large one is easy to hit beside
- *  it. `null` for the room. */
-export function pickFigure(
-  figures: readonly SeenFigure[],
-  at: Point,
-  heldId: string | null = null,
-): string | null {
-  const meant = figures
-    .map(({ actorId, foot, top, isStout }) => {
-      const tall = Math.hypot(top.x - foot.x, top.y - foot.y);
-      const half = tall * (isStout ? HALF.stout : HALF.slim);
-      const reach = Math.max(NEAR_PX, half + AIR_PX);
-      return { actorId, tall, isMeant: farFrom(at, foot, top) <= reach };
+/** Whether any of a figure is ahead of the phone. */
+const isAhead = (
+  view: ArView,
+  { feet: [x, y, z], tallM }: StandingFigure,
+): boolean =>
+  [0, tallM].some((up) => projectToScreen(view, { x, y: y + up, z }) !== null);
+
+/** Those that a finger at `at` may mean, the one that is seen smallest first,
+ *  for a large one is easy to hit beside it. A figure that reaches out of the
+ *  picture or behind the phone is meant wherever it is seen. */
+export function figuresAt(
+  view: ArView,
+  figures: readonly StandingFigure[],
+  at: ScreenPoint,
+): string[] {
+  const way = wayThrough(view, at);
+  const perPx = metresPerPxAtOneM(view);
+  return figures
+    .filter((figure) => isAhead(view, figure))
+    .map((figure) => {
+      const { besideM, aheadM } = pass(view, way, figure);
+      const pxM = perPx * aheadM;
+      const reachM = Math.max(
+        NEAR_PX * pxM,
+        halfWidthOf(figure) + AIR_PX * pxM,
+      );
+      return {
+        actorId: figure.actorId,
+        seen: figure.tallM / aheadM,
+        isMeant: besideM <= reachM,
+      };
     })
     .filter(({ isMeant }) => isMeant)
-    .sort((a, b) => a.tall - b.tall);
-  const held = meant.find(({ actorId }) => actorId === heldId);
-  return (held ?? meant[0])?.actorId ?? null;
+    .sort((a, b) => a.seen - b.seen)
+    .map(({ actorId }) => actorId);
 }
+
+/** Whom of those `meant` a tap takes: the one after `heldId`, so that a
+ *  further tap at the same place gets to everybody who stands there. `null`
+ *  for nobody. */
+export const nextOf = (
+  meant: readonly string[],
+  heldId: string | null,
+): string | null =>
+  meant[(meant.indexOf(heldId ?? "") + 1) % meant.length] ?? null;

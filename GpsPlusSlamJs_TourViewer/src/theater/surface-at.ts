@@ -19,9 +19,18 @@ export interface OnScreen {
   readonly y: number;
 }
 
+/** The camera of a frame, in the phone's own coordinates. */
+export interface SeenThrough {
+  readonly eye: Vector3;
+  /** From the room onto the picture. */
+  readonly on: Matrix4;
+}
+
 interface SurfaceAt {
   /** Every frame of AR. */
   frame(context: HitContext & Pick<FrameContext, "pose">): void;
+  /** The camera of the last frame that had one. */
+  camera(): SeenThrough | null;
   /** Where `point`, in the phone's own coordinates, is on the picture; `null`
    *  behind the phone, and while it does not know its place. */
   toScreen(point: Vector3): OnScreen | null;
@@ -49,13 +58,9 @@ const REACH_M = 6;
 
 const UP = new Vector3(0, 1, 0);
 
-/** The camera of the last frame that had one. */
-interface Lens {
-  readonly eye: Vector3;
+interface Lens extends SeenThrough {
   /** From the picture into the room. */
   readonly out: Matrix4;
-  /** From the room onto the picture. */
-  readonly on: Matrix4;
   /** From the room to the phone. */
   readonly toPhone: Matrix4;
 }
@@ -120,6 +125,7 @@ export function createSurfaceAt(): SurfaceAt {
       seenY = position.y;
       unseen = 0;
     },
+    camera: () => lens,
     toScreen(point) {
       if (lens === null) return null;
       const { x, y, z } = point.clone().applyMatrix4(lens.on);

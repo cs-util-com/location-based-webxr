@@ -27,6 +27,7 @@ const below = vi.hoisted(() => ({ frame: vi.fn(), heightAt: vi.fn() }));
 vi.mock("./surface-below", () => ({ createSurfaceBelow: () => below }));
 const finger = vi.hoisted(() => ({
   frame: vi.fn(),
+  camera: vi.fn<() => { eye: Vector3; on: Matrix4 } | null>(),
   toScreen: vi.fn<(point: Vector3) => object | null>(),
   placeAt: vi.fn<(at: object | null, elseY: number) => Vector3 | null>(),
 }));
@@ -46,7 +47,7 @@ vi.mock("gps-plus-slam-app-framework/ar", () => ({
 
 const { openArStage } = await import("./ar-stage");
 
-const overlay = {} as HTMLElement;
+const overlay = { clientWidth: 832, clientHeight: 750 } as HTMLElement;
 const onFrame = vi.fn();
 const onEnded = vi.fn();
 const onReset = vi.fn();
@@ -250,6 +251,28 @@ describe("when the phone's coordinates move", () => {
     expect(elseY).toBeCloseTo(0.35, 9);
     expect(stage.surfaceAt(null, 0)).toBe(null);
     expect(finger.placeAt).toHaveBeenLastCalledWith(null, 0);
+  });
+
+  // Why: whoever looks for a figure on the picture knows the stage only.
+  it("tells what the phone sees from the stage", async () => {
+    const stage = await open();
+    const on = new Matrix4().makePerspective(-1, 1, 1, -1, 1, 100);
+    finger.camera.mockReturnValue(null);
+    frame(new Vector3(4, 1.5, -3));
+    stage.place();
+    expect(stage.view()).toBe(null);
+    finger.camera.mockReturnValue({ eye: new Vector3(4, 1.5, -3), on });
+    const { viewProjection, eye, widthPx, heightPx } = stage.view()!;
+    near([eye.x, eye.y, eye.z], [0, 1.6, 2]);
+    expect([widthPx, heightPx]).toEqual([832, 750]);
+    // A metre towards the person, who is on the right.
+    const seen = new Vector3(3, -0.1, -3).applyMatrix4(on);
+    const got = new Vector3(0, 0, 1).applyMatrix4(
+      new Matrix4().fromArray([...viewProjection]),
+    );
+    near(got.toArray(), seen.toArray());
+    stage.unplace();
+    expect(stage.view()).toBe(null);
   });
 
   it("says nothing before the stage is placed", async () => {
