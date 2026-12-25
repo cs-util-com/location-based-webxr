@@ -530,6 +530,12 @@ export function createScenePlayer({
         return placed === null ? [] : [placed.feet];
       });
     }
+    // The phone never knew its place: the figure stands where the take before
+    // left it, and there is no way to draw.
+    if (recorded.length < times.length) {
+      ways = { of, way: [], acted: [], times, recorded, media };
+      return ways;
+    }
     const way = times.flatMap((t) => {
       const now = path.at(startS + t);
       return now === null ? [] : [now.placed.feet];

@@ -456,6 +456,25 @@ describe("the figure at hand", () => {
     expect(seen()).toMatchObject({ way, ring: true });
   });
 
+  // Why this test matters: the figure goes on standing where the take before
+  // left it, so it can be taken there. An error in one frame comes again in
+  // every following one, and the page draws nothing any more.
+  it("has no way where the phone never knew the place of the take", async () => {
+    const { seen, pick, player, held, keep, onStatus } = await atHand();
+    const nowhere = () => ({ times: [], poses: [] });
+    const lost = await record(held, 2, { startS: 3 }, nowhere);
+    keep(lost);
+    player.sync();
+    await vi.waitFor(() =>
+      expect(onStatus).toHaveBeenLastCalledWith(lost.takeId, "ready", 2),
+    );
+    player.seek(4);
+    pick();
+    expect(seen()).toMatchObject({ way: 0, acted: 0, ring: true });
+    player.seek(1);
+    expect(seen().way).toBeGreaterThan(20);
+  });
+
   it("stands pale at its other pins, and its acted way is seen too", async () => {
     const { seen, pick, pinAt, reduce, player, update } = await atHand();
     reduce(pinAt(0.5, 0), pinAt(1, 0), pinAt(1.5, 3));
