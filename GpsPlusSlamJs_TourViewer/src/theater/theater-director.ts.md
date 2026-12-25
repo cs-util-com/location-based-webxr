@@ -9,6 +9,7 @@ The theater page without its looks: every step of the flow and what follows from
 - `createTheaterDirector(device, search, colours = PLAIN) -> TheaterDirector` - `search` is the query of the page's address: `voice=raw` leaves the voice as it is, the other settings are those of `hearing.ts`. `colours` are those of the marks around a figure at hand.
   - `getState()`, `subscribe(heard)`, `onFrame(heard)`.
   - `open()` - the last scene; also to try again.
+  - `scenes` - the scenes of this phone: `list`, `open`, `create`, `openFile`, `rename` (`scene-keeper.ts`). Outside of AR, but for the list. The play head of the next AR is at the start of the scene that is open then.
   - `start(overlay)` - from a tap: microphone, then AR.
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.

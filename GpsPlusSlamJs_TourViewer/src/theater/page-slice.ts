@@ -22,7 +22,8 @@ type SceneStatus =
 export type Deletes = "bin" | "lost" | "scene";
 
 /** One thing at a time, each started by a tap. */
-type BusyWith = "starting" | "microphone" | "zip" | "log" | "writes" | Deletes;
+type BusyWith =
+  "starting" | "microphone" | "zip" | "log" | "writes" | "scenes" | Deletes;
 
 /** What came of reading a take:
  *  - `reading`: not known yet.

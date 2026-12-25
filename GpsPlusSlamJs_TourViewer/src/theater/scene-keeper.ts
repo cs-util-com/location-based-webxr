@@ -1,6 +1,6 @@
 /**
  * The scene of the page on its way to and from the disk: which one is open,
- * the takes a page left behind, keeping a take, what is handed over, and
+ * going over to another one, the takes a page left behind, keeping a take, what is handed over, and
  * what is deleted for good.
  *
  * Sidecar: `scene-keeper.ts.md`.
@@ -20,6 +20,8 @@ import {
 import { pageActions, type Deletes, type PageRootState } from "./page-slice";
 import { VOICELESS } from "./page-view";
 import { exportLog, exportScene } from "./scene-export";
+import type { ImportOutcome } from "./scene-import";
+import type { ListedScene } from "./scene-list";
 import {
   createTheaterStore,
   type HeldScene,
@@ -50,11 +52,35 @@ interface KeeperOptions {
   readonly step: (event: FlowEvent) => boolean;
   /** Resolves when the recorder has given all of the last take. */
   readonly finished: () => Promise<void>;
+  /** Another scene is open now. */
+  readonly opened: () => void;
+}
+
+/** The scenes of this phone. Only outside of AR and while nothing else runs
+ *  one is opened, made, taken in or named; asked at another time nothing
+ *  happens. None rejects: why something failed is said in the page's state. */
+export interface SceneShelf {
+  /** Every scene in which there is something, the newest first; `null` when
+   *  they cannot be read. */
+  list(): Promise<readonly ListedScene[] | null>;
+  /** Goes over to this scene; gives whether the page has it now. If not, the
+   *  one before is still open, as it was. */
+  open(sceneId: string): Promise<boolean>;
+  /** Goes over to an empty scene: the one that is open when it is empty. */
+  create(): Promise<boolean>;
+  /** Makes a new scene out of a file and opens none. What came of it is for
+   *  the caller to say; `null`: nothing was begun, or the disk failed, which
+   *  is said. */
+  openFile(file: Blob, signal?: AbortSignal): Promise<ImportOutcome | null>;
+  /** Names the scene that is open; a text without a letter takes the name
+   *  away. */
+  rename(text: string): void;
 }
 
 interface SceneKeeper {
   /** The last scene of this phone, or why there is none. Never rejects. */
   open(): Promise<void>;
+  readonly scenes: SceneShelf;
   /** Throws while no scene is open. */
   scene(): HeldScene;
   /** Offers the next take a page left behind, unless one waits for its
@@ -94,6 +120,11 @@ const STILL_THERE =
 const NOT_KNOWN =
   "It is not certain that the scene is deleted. Open this page again to see whether it is still there.";
 
+const ELSEWHERE =
+  "That scene is open in another tab. Close it there and try again.";
+const GONE = "That scene is not on this phone any more.";
+const NOT_CHANGED = "The other scene could not be opened. Try again.";
+
 const words = (e: unknown, otherwise: string): string =>
   e instanceof Said ? e.message : diskWords(e, otherwise);
 
@@ -104,12 +135,15 @@ export function createSceneKeeper({
   dispatch,
   step,
   finished,
+  opened: hasOpened,
 }: KeeperOptions): SceneKeeper {
-  let store: TheaterStore | null = null;
+  let store: Promise<TheaterStore> | null = null;
   let held: HeldScene | null = null;
   /** AR may end and begin again while a slow disk still has the last one. */
   let keepsRunning = 0;
   let writesRunning = 0;
+  /** What still reads or writes the scene that is open. */
+  const running = new Set<Promise<void>>();
 
   const { sceneChanged, begun, ended, warned } = pageActions;
   const document = (): TheaterDocumentState => state().theater.document;
@@ -128,6 +162,12 @@ export function createSceneKeeper({
     } finally {
       writesRunning -= 1;
     }
+  }
+  function tracked(job: Promise<void>): Promise<void> {
+    running.add(job);
+    const over = (): void => void running.delete(job);
+    void job.then(over, over);
+    return job;
   }
   // A write that fails is told by the store.
   function saveScene(): void {
@@ -292,8 +332,9 @@ export function createSceneKeeper({
       }),
     );
     offerNext();
-    void clearAway(opened);
+    void tracked(clearAway(opened));
     void measure(opened);
+    hasOpened();
   }
 
   const makeStore = async (): Promise<TheaterStore> =>
@@ -310,6 +351,12 @@ export function createSceneKeeper({
       },
     });
 
+  const theStore = (): Promise<TheaterStore> =>
+    (store ??= makeStore().catch((e: unknown) => {
+      store = null;
+      throw e;
+    }));
+
   /** Hands over the scene or the log; gives the name of the file. */
   async function handOver(kind: "zip" | "log"): Promise<string> {
     const text = log.text();
@@ -325,14 +372,15 @@ export function createSceneKeeper({
 
   /** Does what a button outside of AR asked for, and says what came of it. */
   async function run(
-    kind: "zip" | "log" | "writes" | Deletes,
+    kind: "zip" | "log" | "writes" | "scenes" | Deletes,
     otherwise: string,
-    job: () => Promise<string>,
+    job: () => Promise<string | null>,
   ): Promise<void> {
     if (state().page.busy !== null) return;
     dispatch(begun(kind));
     try {
-      dispatch(ended({ said: await job() }));
+      const said = await job();
+      dispatch(ended(said === null ? {} : { said }));
     } catch (e) {
       failed(kind, e);
       dispatch(ended({ reason: words(e, otherwise) }));
@@ -342,8 +390,7 @@ export function createSceneKeeper({
   async function open(): Promise<void> {
     dispatch(sceneChanged({ scene: { is: "opening" } }));
     try {
-      store ??= await makeStore();
-      const opened = await store.openLast();
+      const opened = await (await theStore()).openLast();
       if (opened === "busy") {
         dispatch(sceneChanged({ scene: { is: "busy" } }));
       } else {
@@ -356,46 +403,118 @@ export function createSceneKeeper({
     }
   }
 
+  /** Whether the page may turn to another scene. */
+  const isFree = (): boolean =>
+    state().theater.session.state === "not-in-ar" &&
+    state().page.busy === null &&
+    state().page.scene.is !== "opening";
+
+  /** Goes over to what `opening` gives. The history, the takes that wait and
+   *  what is said belong to one scene: they are forgotten only when the other
+   *  one is there. */
+  async function change(
+    opening: (
+      from: TheaterStore,
+      before: HeldScene | null,
+    ) => Promise<HeldScene | "busy" | "gone">,
+  ): Promise<boolean> {
+    if (!isFree()) return false;
+    let isThere = false;
+    await run("scenes", NOT_CHANGED, async () => {
+      const from = await theStore();
+      // AR may have ended with a take that is still on its way.
+      await finished();
+      while (running.size > 0) await Promise.allSettled(running);
+      saveLog();
+      const next = await opening(from, held);
+      if (next === "busy") throw new Said(ELSEWHERE);
+      if (next === "gone") throw new Said(GONE);
+      isThere = true;
+      if (next === held) return null;
+      dispatch(theaterDocumentActions.sceneLeft());
+      adopt(next);
+      saveLog();
+      return null;
+    });
+    return isThere;
+  }
+
+  const scenes: SceneShelf = {
+    async list() {
+      try {
+        return await (await theStore()).list();
+      } catch (e) {
+        failed("list the scenes", e);
+        dispatch(warned("The scenes on this phone cannot be read."));
+        return null;
+      }
+    },
+    open: (sceneId) => change((from, before) => from.open(sceneId, before)),
+    create: () => change((from, before) => from.openNew(before)),
+    async openFile(file, signal) {
+      if (!isFree()) return null;
+      let outcome: ImportOutcome | null = null;
+      const otherwise = "The file could not be opened. Try again.";
+      await run("scenes", otherwise, async () => {
+        outcome = await (await theStore()).importFile(file, signal);
+        return null;
+      });
+      saveLog();
+      return outcome;
+    },
+    rename(text) {
+      if (held === null || !isFree()) return;
+      dispatch(theaterDocumentActions.sceneNamed(text));
+      saveScene();
+    },
+  };
+
+  async function keep(): Promise<void> {
+    const takeId = document().draft?.takeId ?? "";
+    if (!step({ type: "keep" })) return;
+    let done: Extract<FlowEvent, { type: "done" }> = { type: "done", takeId };
+    keepsRunning += 1;
+    try {
+      await finished();
+      const take = await scene().read(takeId);
+      if (take?.voiceChunks === 0) throw new Said(VOICELESS);
+      const asActed = take !== null && isActedThere(take.start);
+      done = { ...done, asActed };
+      await scene().save(takeId);
+      const next = stepTheater(state().theater, done);
+      if (next.refusal === null) {
+        await scene().saveScene(next.state.document.scene);
+      }
+      keepsRunning -= 1;
+    } catch (e) {
+      keepsRunning -= 1;
+      failed("keep", e);
+      step({ type: "failed", takeId });
+      saveUnkept();
+      const reason = words(e, "The take could not be saved. Try again.");
+      dispatch(warned(reason));
+      return;
+    }
+    // AR may have ended meanwhile.
+    if (!step(done)) saveUnkept();
+  }
+
   return {
     open,
+    scenes,
     scene,
     offerNext,
     saveScene,
     isWriting: () => writesRunning > 0 || keepsRunning > 0,
     saveLog,
-    async keep() {
-      const takeId = document().draft?.takeId ?? "";
-      if (!step({ type: "keep" })) return;
-      let done: Extract<FlowEvent, { type: "done" }> = { type: "done", takeId };
-      keepsRunning += 1;
-      try {
-        await finished();
-        const take = await scene().read(takeId);
-        if (take?.voiceChunks === 0) throw new Said(VOICELESS);
-        const asActed = take !== null && isActedThere(take.start);
-        done = { ...done, asActed };
-        await scene().save(takeId);
-        const next = stepTheater(state().theater, done);
-        if (next.refusal === null) {
-          await scene().saveScene(next.state.document.scene);
-        }
-        keepsRunning -= 1;
-      } catch (e) {
-        keepsRunning -= 1;
-        failed("keep", e);
-        step({ type: "failed", takeId });
-        saveUnkept();
-        const reason = words(e, "The take could not be saved. Try again.");
-        dispatch(warned(reason));
-        return;
-      }
-      // AR may have ended meanwhile.
-      if (!step(done)) saveUnkept();
-    },
+    keep: () => tracked(keep()),
     async exportInAr() {
       if (!step({ type: "export" })) return;
+      const from = held;
       try {
-        dispatch(pageActions.fileWritten(await handOver("zip")));
+        const name = await handOver("zip");
+        // The page may have left AR and turned to another scene.
+        if (held === from) dispatch(pageActions.fileWritten(name));
         step({ type: "done", takeId: null });
       } catch (e) {
         failed("export", e);

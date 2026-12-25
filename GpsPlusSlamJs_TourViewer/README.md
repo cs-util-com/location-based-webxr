@@ -314,7 +314,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   of three.
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
-  takes on the device. A figure stays on the stage from its first take to the
+  scenes and their takes on the device. `theater/scene-export.ts` makes a file
+  of a scene and `theater/scene-import.ts` a new scene of such a file; no page
+  opens one yet. A figure stays on the stage from its first take to the
   end of the scene (`theater/actor-path.ts`). A person can put it elsewhere
   by hand at any moment of the scene (`theater/pins.ts` plays that,
   `theater/pin-editor.ts` sets it). A picked take can be gone on from at the play head: what came

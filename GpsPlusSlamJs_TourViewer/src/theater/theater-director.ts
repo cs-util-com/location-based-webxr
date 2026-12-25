@@ -24,7 +24,7 @@ import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";
 import { OPEN } from "./pin-view";
 import { createSheetEditor, type SheetEditor } from "./sheet-editor";
-import { createSceneKeeper } from "./scene-keeper";
+import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
@@ -46,6 +46,8 @@ export interface TheaterDirector {
   readonly subscribe: (heard: () => void) => () => void;
   /** Hears every frame of AR, after everything has moved. */
   readonly onFrame: (heard: () => void) => void;
+  /** All scenes of this phone, and going from one to another. */
+  readonly scenes: SceneShelf;
   /** Opens the last scene, also again after it could not be. */
   open(): Promise<void>;
   /** From a tap: asks for the microphone, then starts AR over `overlay`. */
@@ -250,6 +252,8 @@ export function createTheaterDirector(
     dispatch,
     step,
     finished: () => maker.finished(),
+    // The next AR begins at the start of the scene that is open then.
+    opened: () => player?.seek(0),
   });
 
   const written = (): void => {
@@ -474,6 +478,7 @@ export function createTheaterDirector(
     getState,
     subscribe: (heard) => store.subscribe(heard),
     onFrame: (heard) => void frames.push(heard),
+    scenes: keeper.scenes,
     open,
     start,
     act: (id) => tapped(does[id]),
