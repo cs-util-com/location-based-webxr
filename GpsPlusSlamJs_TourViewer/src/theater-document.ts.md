@@ -72,6 +72,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - The base belongs to the actor and outlives the take it was set in, also a purge of it. The pins of a take go with the take.
 - `pins`, `continuesId`, `joint` and `asActed` are there only when there are any, and `base`, `voice` and `movement` only when there is one: a scene without them is the file it always was. A page of an earlier version drops them when it saves.
 - The history is not in the file either.
+- **No scene is longer than an hour.** A take that says it begins later or is longer is refused, in a scene file as in `takeRecorded`: its way is walked in small steps, and a made-up length would hold the page up for good.
 - `takeId` and `actorId` are 1 to 64 letters, digits, `_` or `-`: a take's id is the name of its folder.
 - An unknown `libraryId` is no error: the host shows a placeholder. Fields nobody knows are left out.
 - `scene` is a new object only when it changed, so a store can compare it to know what to write.

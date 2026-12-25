@@ -457,6 +457,17 @@ describe("a file that is refused", () => {
       { because: "damaged" },
     ],
     [
+      // Its way would be walked in small steps until the page stands still.
+      "a take of years",
+      { "scene.json": { ...SCENE, takes: [{ ...TAKE, lengthS: 1e8 }] } },
+      { because: "damaged" },
+    ],
+    [
+      "a take that begins in years",
+      { "scene.json": { ...SCENE, takes: [{ ...TAKE, startS: 1e8 }] } },
+      { because: "damaged" },
+    ],
+    [
       "a scene of a later version",
       { "scene.json": { ...SCENE, version: 2 } },
       { because: "newer" },
