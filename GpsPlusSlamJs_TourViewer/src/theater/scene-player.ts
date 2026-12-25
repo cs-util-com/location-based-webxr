@@ -27,7 +27,7 @@ import { createSceneSound, type VoicePart } from "./scene-sound";
 import { isActedAtBase, type OtherAt } from "./pins";
 import { createStageShow, type ShownFigure } from "./stage-show";
 import type { StoredTake } from "./take-files";
-import { voicePlace, withoutSilentEnd } from "./take-media";
+import { voicePlace } from "./take-media";
 import { createTakeShelf } from "./take-shelf";
 import type { TheaterFigure } from "./theater-figure";
 import type { TheaterLog } from "./theater-log";
@@ -40,8 +40,7 @@ interface PlayerOptions {
   readonly state: () => PageRootState;
   readonly read: (takeId: string) => Promise<StoredTake | null>;
   readonly log: Pick<TheaterLog, "add">;
-  /** `lengthS` is how long the take could be in the scene, once that is
-   *  known: its recording without a silent end. */
+  /** `lengthS` is how long its recording is, once that is known. */
   readonly onStatus: (
     takeId: string,
     status: TakeStatus,
@@ -73,9 +72,6 @@ export interface ScenePlayer {
   /** Wakes the sound, and resolves when every take of the scene is read.
    *  Never rejects. */
   ready(): Promise<void>;
-  /** Resolves when it is known what this take holds, at once when it is not
-   *  held. Never rejects. */
-  read(takeId: string): Promise<void>;
   /** Plays those who play along with a take that is about to begin at `headS`,
    *  from `leadS` before it and until something else is asked; before second 0
    *  they stand still and are silent. Gives the seconds until they are heard
@@ -122,7 +118,7 @@ export function createScenePlayer({
     onStatus(takeId, status) {
       const media = shelf.get(takeId);
       if (media === null) onStatus(takeId, status);
-      else onStatus(takeId, status, withoutSilentEnd(media, media.recordedS));
+      else onStatus(takeId, status, media.recordedS);
     },
   });
   let ears = NOWHERE;
@@ -369,7 +365,6 @@ export function createScenePlayer({
       wake();
       await allRead();
     },
-    read: async (takeId) => void (await shelf.statusOf(takeId)),
     runUp,
     jointAt(pose, stand) {
       const { actorId, headS: startS } = state().theater.session;

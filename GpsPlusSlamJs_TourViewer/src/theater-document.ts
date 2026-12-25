@@ -592,18 +592,6 @@ const theaterDocumentSlice = createSlice({
         ),
       } as Draft<NewTake>;
     },
-    /** The end of the take that waits is left out: nothing is heard there.
-     *  Named by its id, so that a late answer shortens no other take. */
-    draftShortened(
-      s,
-      {
-        payload: { takeId, lengthS },
-      }: PayloadAction<Pick<NewTake, "takeId" | "lengthS">>,
-    ) {
-      if (s.draft?.takeId !== takeId) return;
-      const isShorter = lengthS >= SHORTEST_TAKE_S && lengthS < s.draft.lengthS;
-      if (isShorter) s.draft.lengthS = lengthS;
-    },
     /** Named by its id, so that a late answer keeps no other take. `asActed`
      *  as the take has it, but one that goes on from another is put where
      *  that one is. */

@@ -49,8 +49,6 @@ interface KeeperOptions {
   readonly step: (event: FlowEvent) => boolean;
   /** Resolves when the recorder has given all of the last take. */
   readonly finished: () => Promise<void>;
-  /** Resolves when the take is as long as it will be kept. */
-  readonly measured: (takeId: string) => Promise<void>;
 }
 
 interface SceneKeeper {
@@ -103,7 +101,6 @@ export function createSceneKeeper({
   dispatch,
   step,
   finished,
-  measured,
 }: KeeperOptions): SceneKeeper {
   let store: TheaterStore | null = null;
   let held: HeldScene | null = null;
@@ -347,7 +344,6 @@ export function createSceneKeeper({
         await finished();
         const take = await scene().read(takeId);
         if (take?.voiceChunks === 0) throw new Said(VOICELESS);
-        await measured(takeId);
         const asActed = take !== null && isActedThere(take.start);
         done = { ...done, asActed };
         await scene().save(takeId);

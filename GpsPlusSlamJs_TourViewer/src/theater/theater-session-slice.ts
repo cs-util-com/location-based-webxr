@@ -545,14 +545,10 @@ const purging = (s: TheaterState, isPurging: boolean): TheaterState =>
  *  be offered at once. `retake` is where a discarded one leads. */
 const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 
-/** Where a take that was just made waits, also while it is being kept. */
-const MAY_SHORTEN: readonly FlowState[] = ["recovering", "reviewing", "saving"];
-
 /** Where nobody acts and nothing waits: a figure can be put elsewhere. */
 const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
-const { sceneOpened, sceneDeleted, takesPurged, draftShortened } =
-  theaterDocumentActions;
+const { sceneOpened, sceneDeleted, takesPurged } = theaterDocumentActions;
 const { pinSet, pinRemoved, baseSet } = theaterDocumentActions;
 
 /** Whether the document may take `action` from outside the flow now. */
@@ -562,7 +558,6 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
   if ([pinSet, pinRemoved, baseSet].some((one) => one.match(action))) {
     return MAY_PIN.includes(state) && !isPurging;
   }
-  if (draftShortened.match(action)) return MAY_SHORTEN.includes(state);
   if (sceneOpened.match(action)) return isStart;
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
   return takesPurged.match(action);
@@ -571,8 +566,8 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
- * nobody is busy with another, the shorter length of the take that waits, pins
- * where nobody is, a purge, and outside of AR that its scene was deleted.
+ * nobody is busy with another, pins where nobody is, a purge, and outside of
+ * AR that its scene was deleted.
  */
 export function theaterReducer(
   s: TheaterState = initialState,

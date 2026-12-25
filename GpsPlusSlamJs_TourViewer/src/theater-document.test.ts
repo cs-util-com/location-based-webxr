@@ -789,33 +789,6 @@ describe("the rest of a take", () => {
   });
 });
 
-describe("the end of a take that waits", () => {
-  it("can be left out", () => {
-    const state = run([
-      act.takeRecorded(take("a")),
-      act.draftShortened({ takeId: "a", lengthS: 9.5 }),
-    ]);
-    expect(state.draft).toEqual(take("a", { lengthS: 9.5 }));
-  });
-
-  // Why this test matters: what measures the voice answers late, when another
-  // take may wait or none.
-  it("is left out of no other take, and never makes one longer", () => {
-    const state = run([...kept(take("a")), act.takeRecorded(take("b"))]);
-    for (const [takeId, lengthS] of [
-      ["a", 9.5],
-      ["b", 10],
-      ["b", 11],
-      ["b", 0.2],
-      ["b", NaN],
-    ] as const) {
-      expect(reduce(state, act.draftShortened({ takeId, lengthS }))).toBe(
-        state,
-      );
-    }
-  });
-});
-
 describe("a take that was acted where its actor was put", () => {
   it("says so in the scene, and one that goes on from it does too", () => {
     const state = run([

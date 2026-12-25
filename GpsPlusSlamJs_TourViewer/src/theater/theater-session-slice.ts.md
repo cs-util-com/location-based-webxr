@@ -15,7 +15,6 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `takeRecorded` - an interrupted take that was found. Before the stage is placed it waits for `place`; in `choosing`, `kept`, `takes` and `retake` it leads to `recovering` at once. Not while another take waits.
   - `sceneDeleted` - only in `not-in-ar`; everything begins anew.
   - `pinSet`, `pinRemoved`, `baseSet` - in `choosing`, `kept` and `takes`, and not during a purge: while a take is made or decided about its figures stay where they are.
-  - `draftShortened` - in `recovering`, `reviewing` and `saving`: how much of the end holds a voice is known only after the take waits.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
 - `goesOnFrom(scene, takeId, headS) -> takeId | null` - that take, if one from `headS` can go on from it: it is in the scene and `headS` is inside it or at its end, with at least 0.3 s of it left.

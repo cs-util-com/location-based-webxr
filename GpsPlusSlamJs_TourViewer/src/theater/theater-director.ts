@@ -7,7 +7,7 @@
 
 import { configureStore } from "@reduxjs/toolkit";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { keptTakes, theaterDocumentActions } from "../theater-document";
+import { keptTakes } from "../theater-document";
 import type { ArStage, StageFrame } from "./ar-stage";
 import { characterOf } from "./characters";
 import { isCarried, startPoint } from "./figure-place";
@@ -77,9 +77,6 @@ export interface TheaterDirector {
   logText(): string;
 }
 
-/** A Keep waits no longer than this for a phone that does not say what is in
- *  a voice, ms. */
-const LISTEN_MS = 2000;
 const OPEN: readonly FlowState[] = ["choosing", "takes"];
 /** The scene plays on: the first three change only what the strip shows, and
  *  a take begins while the others play already. */
@@ -170,19 +167,12 @@ export function createTheaterDirector(
     const { scene } = theater().document;
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
-    if (event.type === "stop") noteStop();
     if (!PLAYS_ON.includes(event.type)) player?.pause();
     // The others played up to a take that does not come.
     const isCount = before.session.state === "countdown";
     if (isCount && event.type !== "countdown end") hush();
     const hasOffered = mayOffer(event, to) && keeper.offerNext();
     if (player !== null) show(player, event, to, hasOffered);
-  }
-
-  /** A tap ended the take that waits. */
-  function noteStop(): void {
-    const { draft } = theater().document;
-    if (draft !== null) dispatch(pageActions.takeStopped(draft.takeId));
   }
 
   /** Stops where the next take begins. */
@@ -240,11 +230,6 @@ export function createTheaterDirector(
     dispatch,
     step,
     finished: () => maker.finished(),
-    measured: (takeId) =>
-      Promise.race([
-        player?.read(takeId),
-        new Promise<void>((resolve) => setTimeout(resolve, LISTEN_MS)),
-      ]),
   });
 
   /** Looks below a small figure while its take is counted down. */
@@ -328,11 +313,6 @@ export function createTheaterDirector(
       onStatus(takeId, status, lengthS) {
         const length = lengthS === undefined ? {} : { lengthS };
         dispatch(pageActions.takeRead({ takeId, status, ...length }));
-        // The way of the thumb to the button is no part of the take.
-        if (takeId === getState().page.stopped && lengthS !== undefined) {
-          const { draftShortened } = theaterDocumentActions;
-          dispatch(draftShortened({ takeId, lengthS }));
-        }
       },
     });
   }

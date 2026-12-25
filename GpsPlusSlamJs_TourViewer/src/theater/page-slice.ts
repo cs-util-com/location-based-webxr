@@ -54,11 +54,8 @@ interface PageState {
   /** The browser may clear the recordings, and nobody has been told. */
   readonly mayBeCleared: boolean;
   readonly takes: Readonly<Record<string, TakeStatus>>;
-  /** How long those that can be seen could be in the scene, seconds: their
-   *  recording without a silent end. */
+  /** How long the recordings of those that can be seen are, seconds. */
   readonly lengths: Readonly<Record<string, number>>;
-  /** The last take that a tap on Stop ended. */
-  readonly stopped: string | null;
   /** Takes for a part of which the microphone gave silence. */
   readonly silent: readonly string[];
   /** The first take of a small figure under which no surface was seen. It
@@ -88,7 +85,6 @@ const initialState: PageState = {
   mayBeCleared: false,
   takes: {},
   lengths: {},
-  stopped: null,
   silent: [],
   onFloor: null,
   hasSurface: false,
@@ -205,11 +201,6 @@ const pageSlice = createSlice({
       ...(lengthS !== undefined && {
         lengths: { ...s.lengths, [takeId]: lengthS },
       }),
-    }),
-    /** A tap ended this take. */
-    takeStopped: (s, { payload }: PayloadAction<string>) => ({
-      ...s,
-      stopped: payload,
     }),
     surfaceSeen: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,

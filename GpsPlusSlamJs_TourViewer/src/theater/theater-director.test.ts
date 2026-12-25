@@ -804,66 +804,46 @@ describe("a take that was cut off", () => {
 });
 
 describe("a take that a tap ended", () => {
-  // Why these tests matter: the thumb goes down to the button and the phone
-  // with it. Left in, the figure bows after every last word; left out of the
-  // files, or in any other take, something acted would be gone.
-  const silence = () => ({ samples: new Float32Array(8000), rate: 1000 });
+  // Why these tests matter: the last word of a scene is often a short one
+  // after a long silence. Whatever the page thinks of the sound, all that was
+  // acted up to the tap belongs to the take.
+  const RATE = 1000;
+  /** The sound of a take: `loudAt` says how loud its second `t` is. */
+  const soundOf = (seconds: number, loudAt: (t: number) => number) => () => ({
+    rate: RATE,
+    samples: Float32Array.from(
+      { length: seconds * RATE },
+      (_, i) => loudAt(i / RATE) * Math.sin(i),
+    ),
+  });
 
-  it("is without the silent moment before the tap, but not on the disk", async () => {
-    phone.context.decode = silence;
+  it.each([
+    ["a word that ends at the tap, after room noise", 20, 0.45, 20],
+    ["a sound that ends before the movement", 6, 0, 4],
+  ])("is kept whole with %s", async (_name, seconds, wordS, soundS) => {
+    phone.context.decode = soundOf(soundS, (t) =>
+      t >= seconds - wordS ? 0.3 : 0.004,
+    );
     await ready();
-    await act(3);
-    await vi.waitFor(() => expect(draft()!.lengthS).toBeCloseTo(2.5));
+    await act(seconds);
     const { takeId } = draft()!;
+    await vi.waitFor(() => expect(s().page.takes[takeId]).toBe("ready"));
     await keep();
-    expect(kept()[0]!.lengthS).toBeCloseTo(2.5);
+    const about = expect.closeTo(seconds, 5) as unknown;
+    expect(kept()[0]!.lengthS).toEqual(about);
+    expect(s().page.lengths[takeId]).toEqual(about);
     crash();
     await openPage();
-    expect(kept()[0]!.lengthS).toBeCloseTo(2.5);
-    const [sceneId] = (await bed.disk.list("")).folders;
-    const stored = await readTake((name) =>
-      bed.disk.read(`${sceneId}/${takeId}/${name}`),
-    );
-    expect(stored!.lengthS).toBeCloseTo(3);
+    expect(kept()[0]!.lengthS).toEqual(about);
   });
 
-  it("is whole when something else ended it", async () => {
-    phone.context.decode = silence;
-    await ready();
-    await act(3, "open");
-    director.left();
-    director.act("watch");
-    await vi.waitFor(() =>
-      expect(s().page.takes[draft()!.takeId]).toBe("ready"),
-    );
-    expect(draft()!.lengthS).toBeCloseTo(3);
-  });
-
-  it("is kept without it also when Keep comes first", async () => {
-    let answer = (): void => undefined;
-    const { decodeAudioData } = phone.context;
-    phone.context.decode = silence;
-    phone.context.decodeAudioData = async (bytes) => {
-      await new Promise<void>((resolve) => (answer = resolve));
-      return decodeAudioData.call(phone.context, bytes);
-    };
-    await ready();
-    await act(3);
-    await settled();
-    director.act("keep");
-    await settled();
-    expect(state()).toBe("saving");
-    answer();
-    await until("kept");
-    expect(kept()[0]!.lengthS).toBeCloseTo(2.5);
-  });
-
-  it("is kept whole when the phone never says whether it is silent", async () => {
+  it("is kept at once when the phone never says what is in its voice", async () => {
     phone.context.decodeAudioData = () => new Promise(() => undefined);
     await ready();
     await act(3);
-    director.act("keep");
-    await vi.waitFor(() => expect(state()).toBe("kept"), 4000);
+    const before = Date.now();
+    await keep();
+    expect(Date.now() - before).toBeLessThan(1000);
     expect(kept()[0]!.lengthS).toBeCloseTo(3);
   });
 });

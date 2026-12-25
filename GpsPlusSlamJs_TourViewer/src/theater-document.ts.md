@@ -33,7 +33,6 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - `theaterDocumentActions`:
   - `sceneOpened(scene)` - another scene, without a history. Ignored while a take waits.
   - `takeRecorded(take)` - the take waits as `draft`. An `againId` the scene does not know becomes `null`, a `continuesId` is left out.
-  - `draftShortened({ takeId, lengthS })` - the end of the take that waits is left out. Never makes it longer.
   - `takeKept({ takeId, asActed? })`, `takeDropped()` - the decision about it. One that goes on from a take of the scene is `asActed` when that one is.
   - `restBrought({ takeId, lengthS })` - a cut take is `lengthS` long again, which its recording has to be; the scene does not know that length.
   - `takeBroughtBack()` - the take dropped last waits again; one that waited goes to the far end of the dropped ones.
@@ -80,5 +79,5 @@ dispatch(theaterDocumentActions.takeKept({ takeId: take.takeId }));
 
 ## Tests
 
-- `theater-document.test.ts` - keep, undo, redo, pins and the base, a take that goes on from another and the rest it cuts off, the end left out of a take that waits, dropped takes, the bin after a reload, purge, each refusal of the file, and that the module reaches nothing but the store and the JSON guards.
+- `theater-document.test.ts` - keep, undo, redo, pins and the base, a take that goes on from another and the rest it cuts off, dropped takes, the bin after a reload, purge, each refusal of the file, and that the module reaches nothing but the store and the JSON guards.
 - `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, no take lost but by a purge or with the scene that is closed or deleted, a way back for every take in the bin, all undos and redos lead back, all undos lead to the lengths the takes were recorded with, and the takes shown are those of the prototype's `scene.js`, run in the test.

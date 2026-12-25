@@ -1101,23 +1101,6 @@ describe("theaterReducer", () => {
     expect(theaterReducer(counted, pinSet)).toBe(counted);
   });
 
-  it("shortens the take that waits, and no take of the scene", () => {
-    // Why this test matters: how long the voice of a take is, is known a
-    // moment after its end. By then the person may have kept it already.
-    const shorter = theaterDocumentActions.draftShortened({
-      takeId: "a",
-      lengthS: 1,
-    });
-    for (const events of [REVIEW, [...REVIEW, { type: "keep" } as const]]) {
-      const s = run(START, ...events);
-      const next = theaterReducer(s, shorter);
-      expect(next.session).toBe(s.session);
-      expect(next.document.draft).toEqual({ ...s.document.draft, lengthS: 1 });
-    }
-    const kept = run(START, ...KEPT);
-    expect(theaterReducer(kept, shorter)).toBe(kept);
-  });
-
   it("brings no take back while files are being deleted", () => {
     // Why this test matters: the undo of a delete would put a take back into
     // the scene whose voice is being deleted right then.
