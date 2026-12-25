@@ -175,7 +175,13 @@ to a station, a story's name in the head takes the focus, selected.
     to make room for another (the 3D view gives way). A selection that
     appears shows Details over Files, and the Details panel says "Select
     a station or an item, in the list or in the view." while nothing is
-    selected. The docking gets the browser's storage to keep its layout
+    selected. With nothing selected the details' column takes no room: it
+    rests on its rail (`dock-host.ts`'s `rest`) from the start, opens with
+    a selection and rests again when that goes or when Files in front of
+    it are put away. `foldedDocks.inspector` stays the creator's own fold,
+    which a selection never undoes. The place kept free while the docking
+    loads is that rail too, unless something was selected or Files or
+    Details were asked for meanwhile. The docking gets the browser's storage to keep its layout
     in; a kept layout's folds are taken into the store (`restored()`)
     rather than undone by it. The tour's problem count (`bottom-panel-model.ts`'s
     `problemsBadge`, the Problems toggle's own) is the Problems tab's
@@ -598,6 +604,11 @@ else shell.hide();
 
 ## Tests
 
+- "details with nothing to show" in `editor-shell.test.ts`: a rail until
+  a selection and after it, the creator's own fold kept over the next
+  selection, a column opened by hand staying open (Problems put away
+  below it included), and the rest when Files or Problems in front of the
+  empty details are put away.
 - "the context menus" in `editor-shell.test.ts`: a row's right click
   selects it and offers the Edit menu's states, its click running the
   page's command; a pick kept when its row is right-clicked, Duplicate

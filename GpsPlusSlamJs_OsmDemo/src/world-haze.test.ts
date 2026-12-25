@@ -13,7 +13,7 @@ import {
   type Rgb,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
-import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
+import { globeAirFrame, hazeShareAt, takeGlobeHaze } from "./world-haze.js";
 
 /** A sky as the haze reads it: its visibility and its aerosols agree. */
 function sky(radiance: number, visibilityKm = 60, heightKm = 5): HazeSource {
@@ -70,9 +70,9 @@ describe("globeAirFrame", () => {
   it("carries the city's visibility of this very frame", () => {
     const city = { hazeVisibilityKm: 9 };
     const relief = { shareClouds: () => 1 };
-    expect(globeAirFrame(city, relief).visibilityKm).toBe(9);
+    expect(globeAirFrame(city, relief, 0).visibilityKm).toBe(9);
     city.hazeVisibilityKm = 20;
-    expect(globeAirFrame(city, relief).visibilityKm).toBe(20);
+    expect(globeAirFrame(city, relief, 0).visibilityKm).toBe(20);
   });
 
   // Why this test matters: asked with the clouds off, the relief gives the
@@ -87,9 +87,32 @@ describe("globeAirFrame", () => {
           return 0.25;
         },
       },
+      0,
     );
     expect(frame.shareClouds(0.75)).toBe(0.25);
     expect(asked).toEqual([[true, 0.75]]);
+  });
+});
+
+describe("hazeShareAt", () => {
+  // Why this test matters: the whole of the air's haze, seen from above, laid
+  // a blue veil over all the land at 15 to 40 km. The street keeps its air.
+  it("is whole near the street and from space, a fifth between, without a step", () => {
+    for (const m of [-400, 0, 2, 800]) expect(hazeShareAt(m)).toBe(1);
+    for (const m of [3e6, 1e7]) expect(hazeShareAt(m)).toBeCloseTo(1, 9);
+    for (const m of [6000, 20_000, 80_000]) {
+      expect(hazeShareAt(m)).toBeCloseTo(0.2, 9);
+    }
+    for (let m = 500; m < 1e7; m *= 1.005) {
+      const step = hazeShareAt(m * 1.005) - hazeShareAt(m);
+      expect(Math.abs(step)).toBeLessThan(0.01);
+    }
+  });
+
+  it("goes to the globe's air with the frame's height", () => {
+    const relief = { shareClouds: () => 1 };
+    const frame = globeAirFrame({ hazeVisibilityKm: 9 }, relief, 3000);
+    expect(frame.hazeShare).toBe(hazeShareAt(3000));
   });
 });
 

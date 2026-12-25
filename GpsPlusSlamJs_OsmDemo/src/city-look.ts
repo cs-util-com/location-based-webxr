@@ -52,8 +52,8 @@ export interface CityLookTargets {
     slope: GroundSlopeColours,
     water: number,
   ) => void;
-  /** The ground's colour until the first `setGroundColours` (sRGB). */
-  readonly expectGround: (ground: number) => void;
+  /** The ground and the water until the first `setGroundColours` (sRGB). */
+  readonly expectGround: (ground: number, water: number) => void;
   /** The land-use tint's look weights; undefined for a fixed scheme. */
   readonly setLandUseLookWeights: (
     lookWeights: readonly number[] | undefined,
@@ -176,11 +176,13 @@ export class CityLook {
    */
   expectScheme(scheme: string, lookWeights: readonly number[]): void {
     if (this.scheme !== undefined) return;
-    this.targets.expectGround(
-      scheme === TIME_OF_DAY
-        ? mixedPageLook(lookWeights).ground
-        : colourSchemeOf(scheme).city.ground,
-    );
+    if (scheme === TIME_OF_DAY) {
+      const { ground, water } = mixedPageLook(lookWeights);
+      this.targets.expectGround(ground, water);
+      return;
+    }
+    const look = colourSchemeOf(scheme);
+    this.targets.expectGround(look.city.ground, waterOf(look));
   }
 
   /**

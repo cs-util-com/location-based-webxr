@@ -253,6 +253,35 @@ describe("mountGlobeViewAir", () => {
     expect(calls).toEqual([{ visibilityKm: 9 }, "update", "update"]);
   });
 
+  // Why this test matters: an app thins the haze on the way up and gives its
+  // own scene the same share. A share that sticks after a frame without one
+  // would leave the land clear beside a hazed scene.
+  it("hazes the ground by the frame's share, whole without one", () => {
+    const fakes = fakeDrawers({ weight: 0.5, exposure: 3.5 });
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    air.step({ hazeShare: 0.25 });
+    expect(fakes.log).toContain("haze 0.5 x 0.25");
+    fakes.log.length = 0;
+    air.step();
+    expect(fakes.log).toContain("haze 0.5 x 1");
+  });
+
+  // Why this test matters: above the hand-over the space pass draws the veil.
+  // Whole again there, it would turn the land blue between 40 and 80 km.
+  it("draws the space pass's veil over the ground by the same share", () => {
+    const fakes = fakeDrawers({ weight: 0.5, exposure: 3.5 });
+    const air = mountGlobeViewAir(fakeView(60), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    air.step({ hazeShare: 0.2 });
+    air.afterScene();
+    expect(fakes.renders[0]).toMatchObject({ skyShare: 0.5, groundShare: 0.1 });
+  });
+
   it("has no haze source where the device draws no ground sky", () => {
     const fakes = fakeDrawers();
     (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = null;

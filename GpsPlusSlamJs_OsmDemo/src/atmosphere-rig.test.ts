@@ -172,6 +172,10 @@ class StubSky {
     return new THREE.Color(0.2, 0.3 + 0.1 * this.sun.y, 0.5);
   }
 
+  skyLight(): THREE.Color {
+    return new THREE.Color(0.1, 0.2, 0.4);
+  }
+
   redrawTables(): void {
     this.calls.push("redrawTables");
   }
@@ -942,29 +946,6 @@ describe("AtmosphereRig: the veil up the sky and at the ground's rim", () => {
     view.setGroundRim({ x: 0, z: 0 }, 2400);
     expect(view.haze.rim?.centre).toEqual({ x: 0, z: 0 });
     view.setHazeVeil(null);
-    expect(view.haze.rim).toBeNull();
-  });
-
-  // WHY: land that reaches the far plane has no haze of its own to end in
-  // without a veil, and stood as a hard green edge against the sky.
-  it("hazes the rim without a veil where the ground says how", () => {
-    const { view } = rig();
-    view.setSun(sunAt(25, 200));
-    view.setGroundRim({ x: 1, z: 2 }, 20_000, 14_000);
-    const rim = {
-      centre: { x: 1, z: 2 },
-      innerM: 14_000,
-      outerM: 20_000,
-      strength: 1,
-    };
-    expect(view.haze.rim).toEqual(rim);
-    view.setHazeVeil({ lightness: 72, tint: -4 });
-    expect(view.haze.rim).toEqual(rim);
-    view.setHazeVeil(null);
-    expect(() => view.setGroundRim({ x: 0, z: 0 }, 2400, 2400)).toThrow(
-      RangeError,
-    );
-    view.setGroundRim({ x: 0, z: 0 }, 2400);
     expect(view.haze.rim).toBeNull();
   });
 

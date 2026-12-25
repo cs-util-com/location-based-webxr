@@ -87,7 +87,7 @@ function cityLook(): {
   root: THREE.Group;
   grounds: { ground: number; slope: GroundSlopeColours; water: number }[];
   landUse: (readonly number[] | undefined)[];
-  expected: number[];
+  expected: { ground: number; water: number }[];
 } {
   const root = new THREE.Group();
   const grounds: {
@@ -96,10 +96,10 @@ function cityLook(): {
     water: number;
   }[] = [];
   const landUse: (readonly number[] | undefined)[] = [];
-  const expected: number[] = [];
+  const expected: { ground: number; water: number }[] = [];
   const look = new CityLook({
     root,
-    expectGround: (ground) => expected.push(ground),
+    expectGround: (ground, water) => expected.push({ ground, water }),
     setGroundColours: (ground, slope, water) =>
       grounds.push({ ground, slope, water }),
     setLandUseLookWeights: (weights) => landUse.push(weights),
@@ -308,7 +308,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
 
 describe("CityLook - before the first city", () => {
   // WHY: the ground must open in the colour the city's first part brings, or
-  // it jumps when that part comes. Nothing else may count as drawn: the light
+  // it jumps when that part comes, and the sea around it was near black. Nothing else may count as drawn: the light
   // and the blend follow what is on screen.
   it.each([
     ["painted", GOLDEN],
@@ -321,7 +321,9 @@ describe("CityLook - before the first city", () => {
     expect(look.drawnScheme).toBeUndefined();
     expect(look.lookWeights).toBeUndefined();
     look.followScheme(scheme, weights);
-    expect(expected).toEqual([grounds[0]?.ground]);
+    expect(expected).toEqual([
+      { ground: grounds[0]?.ground, water: grounds[0]?.water },
+    ]);
   });
 
   // WHY: a switch rebuilds the city, and the ground must not change before

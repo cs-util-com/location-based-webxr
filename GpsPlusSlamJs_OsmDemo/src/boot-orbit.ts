@@ -108,7 +108,7 @@ export function startWoodsOverAfterLoad({
 }
 
 /**
- * Starts the world around the city (`?world`) {@link afterFirstLoad}. The
+ * Starts the world around the city {@link afterFirstLoad}. The
  * boot's end is told too, however it ended: without a city nothing starts,
  * and the world must not wait for that start.
  */
@@ -130,24 +130,21 @@ export function startWorldAfterLoad({
 
 /**
  * The orbit's view with the globe around the city. The turn keeps the
- * distance it starts with, so where `waits` says so it starts only once the
+ * distance it starts with and times its frames, so it starts only once the
  * globe is drawn or has failed.
  */
 export function orbitBesideGlobe(
   view: OrbitView,
   world: { whenDrawn(run: () => void): void },
-  waits: () => boolean,
 ): OrbitView {
   return {
     markOrbitWaiting: () => {
       view.markOrbitWaiting();
     },
     startOrbit: (seconds, cue) => {
-      const start = () => {
+      world.whenDrawn(() => {
         view.startOrbit(seconds, cue);
-      };
-      if (waits()) world.whenDrawn(start);
-      else start();
+      });
     },
   };
 }

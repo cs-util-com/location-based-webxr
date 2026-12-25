@@ -334,7 +334,7 @@ describe("BuildingView.noteGroundSwitch", () => {
   // switch of both axes would read as two, and the boot as a switch), so
   // the one record is this call, made per switch, after both axes are set.
   function switchView(recording: boolean) {
-    return {
+    return Object.assign(Object.create(BuildingView.prototype) as object, {
       perfRecorder: recording ? {} : undefined,
       groundChanges: [] as {
         displacement: string;
@@ -342,9 +342,9 @@ describe("BuildingView.noteGroundSwitch", () => {
         ao: string;
       }[],
       displacement: "none",
-      groundAppearance: "painted" as GroundAppearance,
+      groundAppearance: "painted",
       ao: { enabled: false },
-    };
+    });
   }
 
   it("lists the ground in use once per call while the perf log records", () => {
@@ -357,6 +357,24 @@ describe("BuildingView.noteGroundSwitch", () => {
         ao: "off",
       }),
     ]);
+  });
+
+  // Why: the occlusion is drawn in the city's own frames only, so a log of a
+  // page with the globe in it must not say that it ran.
+  it("says the ambient occlusion is off while the globe draws the frames", () => {
+    for (const [drawsAlone, said] of [
+      [true, "off"],
+      [false, "on"],
+    ] as const) {
+      const v = Object.assign(switchView(true), {
+        ao: { enabled: true },
+        world: { drawsAlone: () => drawsAlone },
+      });
+      BuildingView.prototype.noteGroundSwitch.call(
+        v as unknown as BuildingView,
+      );
+      expect(v.groundChanges[0]?.ao).toBe(said);
+    }
   });
 
   it("lists nothing without the perf log", () => {

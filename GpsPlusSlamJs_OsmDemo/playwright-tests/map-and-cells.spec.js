@@ -82,7 +82,8 @@ test.beforeAll(async ({ browser }) => {
     baseUrl: test.info().project.use.baseURL,
   });
   await stubNetwork(shared);
-  await shared.goto(AT_FIXTURE);
+  // By hand: this page is not the suite's `page`, so it gets no pins.
+  await shared.goto(`${AT_FIXTURE}&world=off`);
   await waitForRefresh(shared);
   baseline = await captureUiBaseline(shared);
 });

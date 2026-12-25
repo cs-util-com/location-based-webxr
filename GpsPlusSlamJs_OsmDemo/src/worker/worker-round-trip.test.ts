@@ -287,21 +287,4 @@ describe("a forest tile across the worker boundary", () => {
     expect(words.byteLength).toBe(0);
     expect(transferablesOf("forestTile", { status: "not-ready" })).toEqual([]);
   });
-
-  // WHY: the land out to the horizon is megabytes of mesh; copied, it would
-  // stall the page for a view in the distance.
-  it("moves the far land's mesh, and nothing without one", () => {
-    const land = {
-      positions: new Float32Array([1, 2, 3]),
-      normals: new Float32Array([0, 0, 1]),
-      indices: new Uint32Array([0, 0, 0]),
-    };
-    const transfer = transferablesOf("farLand", land);
-    const arrived = structuredClone(land, { transfer });
-    expect(Array.from(arrived.positions)).toEqual([1, 2, 3]);
-    for (const { byteLength } of Object.values(land)) {
-      expect(byteLength).toBe(0);
-    }
-    expect(transferablesOf("farLand", undefined)).toEqual([]);
-  });
 });

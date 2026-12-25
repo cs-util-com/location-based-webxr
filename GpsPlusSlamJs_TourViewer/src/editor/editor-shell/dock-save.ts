@@ -41,6 +41,9 @@ export function dockSaveKey(formFactor: DockFormFactor): string {
 export interface SavedFold {
   readonly panel: DockPanelId;
   readonly prevPx: number;
+  /** Folded only while the panel has nothing to show, not by the
+   *  creator (`dock-host.ts`'s `rest`). */
+  readonly resting?: true;
 }
 
 /** A kept layout: the docking library's own description and the folds. */
@@ -118,12 +121,12 @@ function checkedLayout(layout: unknown): SerializedDockview | null {
 /** A kept fold when it names a foldable panel and a usable size. */
 function checkedFold(fold: unknown): SavedFold | null {
   if (!isRecord(fold)) return null;
-  const { panel, prevPx } = fold;
+  const { panel, prevPx, resting } = fold;
   if (!isDockPanelId(panel) || panel === "view") return null;
   if (typeof prevPx !== "number" || !Number.isFinite(prevPx) || prevPx <= 0) {
     return null;
   }
-  return { panel, prevPx };
+  return { panel, prevPx, ...(resting === true ? { resting } : {}) };
 }
 
 /** A kept layout read back, or null when there is none or it is refused:

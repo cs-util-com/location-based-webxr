@@ -44,8 +44,8 @@ load, `dock-place.ts` holds the panels' place.
   - `fold(id, folded)` / `folded(id)` - the group holding `id` folded to
     a rail, or unfolded (`dock-rail.ts` is the rule): a column (55 % of
     the layout's height or more) folds its width, its tabs turned upright
-    along it (the header on its left), a group above or below the view
-    folds its height; the rail is `railPx` thick (34 px for a mouse, 44
+    along it (the header on its left), a group above or below the view, or
+    above or below another in a column, folds its height; the rail is `railPx` thick (34 px for a mouse, 44
     for a coarse pointer), pinned (least = most). The 3D view's group and
     a floating one never fold. The other docked groups keep their sizes
     along their own axes, so the 3D view takes or gives the room. An
@@ -53,6 +53,21 @@ load, `dock-place.ts` holds the panels' place.
     `UNFOLD_MIN_PX`) and releases it after the next layout. A folded
     group's panel stays in its group: the rail hides its content
     (`.dock-folded`), so nothing in it takes the focus.
+    `folded(id)` is false while the group only rests (below).
+  - `rest(id, resting)` - `id` has nothing to show (`true`) or has
+    something again (`false`): its group rests on its rail meanwhile and
+    comes back at the size it had. Only a shown group with `id` in front
+    rests, so Files in front keep the column open, and never one that
+    holds the list (a phone's one group), the way to a selection. The rest
+    is the page's fold, not the creator's: `folded` does not report it, a
+    kept layout marks it (`SavedFold.resting`), a turn does not carry it
+    into the other form factor (where the details show nothing, their group
+    rests again after it). A group the creator folded stays folded whatever
+    is asked here; one they open from its rest is theirs from then on, until they
+    shut it again with the details in front and empty: that is a rest, so
+    the next selection opens it. While a group has the whole layout (a
+    keyboard over a short window) a rest waits for the layout to be given
+    back.
   - `badge(id, badge | null)` - the count on `id`'s tabs (`DockBadge`:
     count, `bad`, the words a screen reader says for it), kept for tabs
     drawn later (a tab dragged elsewhere is drawn again).
@@ -78,8 +93,10 @@ load, `dock-place.ts` holds the panels' place.
     When the keyboard goes or leaves enough room, the layout is given
     back: each group shown before at its size
     and with its shown tab (a side group at the new window's width if the
-    window was resized meanwhile). A group shown or hidden meanwhile ends the
-    maximized state through the docking itself; nothing is then held.
+    window was resized meanwhile). `reveal` of another group and a fold give
+    it back first, so no size is taken from the maximized layout. A group
+    shown or hidden otherwise ends the maximized state through the docking
+    itself; nothing is then held.
     Maximized, every group's least height is 0 (given back after), and the
     layout carries `keyboard-max`: the docking library never lays its
     centre out under 100 px tall, so where the keyboard leaves less the
@@ -213,7 +230,10 @@ load, `dock-place.ts` holds the panels' place.
   it next shows. The bottom group likewise takes `bottomStartPx` of the new
   layout, now or when it next shows, while its group holds only the bottom
   panel's panes (Problems dragged into the right column leaves that
-  column's height alone). A folded group keeps its rail. A size dragged
+  column's height alone). A folded group keeps its rail; one folded in its
+  height above others in a column still takes the column's width, and one
+  that only rests opens at the new window's width. A fold made while the fit
+  waits for its layout is fitted after it. A size dragged
   by hand therefore lasts until the next window resize, or a reload at
   another window size.
 - A fold takes the focus out of the group's panel: it goes to the group's
@@ -269,7 +289,12 @@ dock.dispose();
 - `dock-host.test.ts` (jsdom, the real library, one of its calls made to
   throw): a mount that throws at four points leaves the page's markup as it
   was, no listener and nothing kept; `dispose` puts the page back and keeps
-  a pending change. The rest is DOM and library glue, covered by the
+  a pending change. `rest`: the rail and back, the creator's own fold and
+  the files in front left alone, never the list's group, a kept layout, a
+  turn of the window, a keyboard over the details and over the list, files
+  docked below them, a phone's group folded by hand, the long text's writer, the width after a resize, and the list's width when
+  a kept layout opens in a wider window. Everything else is DOM and
+  library glue, covered by the
   layout e2e (`playwright-tests/editor3d-docking.spec.js`) at four window
   sizes; its data is `dock-layout.ts`'s, unit and property tested.
 - The same spec covers a tab's Delete and Backspace (nothing closed, nothing

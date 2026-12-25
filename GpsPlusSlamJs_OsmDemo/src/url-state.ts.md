@@ -17,22 +17,19 @@
 - `CameraInUrl` — `{ target: LatLng; distanceM: number }`.
 - `writeCamera(url: PlaceUrl, camera: CameraInUrl): void` — with the same no-op
   guard.
-- `startPlace(params, search, warn?): LatLng` names where the page loads the
-  city: the usable place in the address; else, when it names a place that is
-  not usable or carries the globe's switch (`world`), the target of a usable
-  camera; else `DEFAULT_START`.
-  `parseStartPosition` returns it, and the ground limit below measures from
-  it, so the two cannot disagree about the city. Two module-internal helpers
-  do the reading: `parsePlace` takes a finite, in-range coordinate pair or a
+- `startPlace(params, warn?): LatLng` names where the page loads the
+  city: the usable place in the address; else the target of a usable
+  camera; else `DEFAULT_START`. `parseStartPosition` returns it. The
+  module-internal `parsePlace` takes a finite, in-range coordinate pair or a
   recognised picker or corpus site, and calls `warn` once with the missing key
-  when exactly one coordinate parses as a finite number; `namesPlace` says
-  whether `lat`, `lng` or `site` is present at all, usable or not, and without
-  the globe only then does the camera target stand in.
+  when exactly one coordinate parses as a finite number.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
-  incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
-  a target farther than `OUTER_RING.extentM` from the start place.
-  This great-circle distance is separate from `cdist`, which
-  measures from the camera to its target.
+  incomplete or invalid camera, and a target too far from the place: the
+  page's plane is flat and floats over the Earth there, by the square of the way
+  over twice the Earth's radius (71 m at 30 km, 785 m at 100 km). Kept up to
+  half the camera's distance, so 76 km away at a `cdist` of 900 m and 798 km at
+  100 km. `cdist`, the camera's distance to it, goes up to
+  `MAX_WORLD_DISTANCE_M` (100 km).
 - `lightQuery(search: string, value: string | null): string` and
   `writeLight(url: PlaceUrl, value: string | null): void` — the third writer,
   owning `light` only (the light dialog). `null` removes
@@ -83,10 +80,9 @@
   along, compass degrees, 0 north and 90 east; any finite value folded into
   [0, 360)) and `cpitch` (degrees below the horizon, kept only from 5 to
   89). Each key is read alone; a blank, non-finite or out-of-range value
-  is ignored. Only a target beyond the city ground limit drops both angles,
-  measured from `clat` and `clng` alone, so a target also refused for its
-  `cdist` still takes its angles with it.
-  Angles without a camera target still work independently.
+  is ignored. The angles
+  work without a camera target too. A target refused for how far it is from the
+  place takes them with it.
   `main.ts` applies them with `BuildingView.setViewAngles` after the target
   restore, keeping the target and distance.
 - `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
@@ -98,14 +94,9 @@
 - `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
   the ground's end is complete, metres from the ground's centre, 2400 to 5568;
   anything else ignored. Without it the haze follows the ground.
-- `farLandAtBoot(search): boolean` - `farland`, the land around the city out to
-  20 km; true only for exactly `farland=on`.
 - `liveWeatherAtBoot(search): boolean` - `weather`, the live weather on the
   city's sky (`live-weather.ts.md`); true only for exactly `weather=live`,
   because it is what lets the page ask a weather service.
-- `farHazeAtBoot(search): number | undefined` - `farhaze`, where the haze over
-  that land begins, 5568 to 19000 metres; anything else ignored. For comparing
-  pictures.
 - `groundSwitchSecondsAtBoot(search): number | undefined` - `groundswitch`,
   how many seconds into the orbit the ground switches to `cpu-painted`, 0
   to 600; anything else ignored. Acts only with `orbit` (`main.ts` hands it
@@ -113,9 +104,10 @@
   frame without a touch. With `ground=cpu-painted` the cue fires but
   switches nothing (the perf log's `ground.changes` stays empty), and a
   `groundswitch` at or past the `orbit` length never fires.
-- `worldAtBoot(search): WorldMode | undefined` - `world`, the globe around the
-  city, a trial: `zoom` or `on`; anything else never loads it. With it `cdist`
-  may be up to `MAX_WORLD_DISTANCE_M` (100 km), read and written.
+- `worldShownAtBoot(search): boolean` - whether the globe is drawn around the
+  city: true but for exactly `world=off`. That key is a test switch, no view of
+  the app: the browser suite's software renderer needs seconds for one frame of
+  air and clouds, and most of its tests measure the city's own frame.
 - `cityDistanceM(distanceM): number` - how far out the page opens for it: no
   farther than the city alone is drawn (`MAX_DISTANCE_M`), since the globe
   comes later or not at all.
@@ -131,7 +123,7 @@
   look of the clouds' shadows on the city, 1 to 3; anything else is none.
 - `zoomRunSecondsAtBoot(search): number | undefined` - `zoomrun`, the length of
   the hands-off run to the whole Earth and back, 20 to 600 seconds; anything
-  else ignored. Acts only with `world` and without `orbit`.
+  else ignored. Acts only without `orbit`.
 
 ## The camera target (DEC-R13-7), and why it is a safe partial reversal
 
@@ -156,25 +148,13 @@ kann"_.
   decides the whole query. Each deletes only its own keys and carries everything
   else through — this is the one place stage 5 could silently break DEC-R12-5's
   shipped behaviour, and it is asserted in both orders.
-- **The place and camera readers share `startPlace`.** When the address names a
-  place (`lat`, `lng` or `site`) that is not usable, `parseStartPosition` uses
-  the target to load the city: `?lat=&lng=&clat=2&clng=3&cdist=900` opens at
-  the target, while `?clat=2&clng=3&cdist=900` names no place and opens at the
-  default place. Adding `&lat=0&lng=0` opens at the explicit place with the
-  default view. With `world` a camera without a place is enough: a globe link
-  shows any point of the Earth, and with the city left at the default place it
-  opened over bare ground. What this costs: a page opened with `world` and no
-  place, panned and then reloaded opens the city at the view's target.
-- **The ground limit is measured from the start place,** where the page loads
-  the city. Without the globe, `parseCameraTarget` drops a target more than
-  5,568 m (`OUTER_RING.extentM`, a circle inside the square of outer ground)
-  from it: the named, usable place, or `DEFAULT_START` for an address with no
-  place, which the app writes after a 2D map drag. A named but unusable place
-  lets a usable camera's target supply the start, which is then always
-  within; when that camera is refused (a blank or missing `cdist`, or one
-  past the cap), the city loads at `DEFAULT_START` and the limit measures
-  from there, so the heading and tilt of a distant target go too. Both sides
-  share `startPlace`.
+- **The city opens where the view looks.** When the address names no usable
+  place, `startPlace` takes the camera's target: `?clat=2&clng=3&cdist=900`
+  opens there, and so does `?lat=&lng=&clat=2&clng=3&cdist=900`. Adding
+  `&lat=0&lng=0` opens at the explicit place, with the camera where the link
+  says when that is near enough. With the city left at the
+  default place it opened over bare ground. What this costs: a page without a
+  place, panned and then reloaded, opens the city at the view's target.
   `DEFAULT_START` lives in `picker-places.ts`, since `start-position.ts`
   imports this module.
 - **All three parameters are required together**, and emptiness is checked before
@@ -240,12 +220,9 @@ writePlace(placeUrl, { position });
 
 ## Tests
 
-- `start-position.test.ts` covers incomplete pairs, panned globe views and
-  both sides of the outer ground limit. `url-state.test.ts` also covers
-  unusable places, a blank place whose target supplies the start, distant
-  cameras with a named site, both sides of the limit around `DEFAULT_START`
-  for an address with no place, and the angles of a distant target dropped on
-  both sides of `MAX_DISTANCE_M`.
+- `start-position.test.ts` covers incomplete pairs and panned views.
+  `url-state.test.ts` also covers unusable places, a blank place or none whose
+  camera's target supplies the start.
 - `url-state.test.ts` — the two output forms, dropping the stale key of the other form, leaving unrelated parameters alone, the written precision, the no-op guard, and `replaceState` (including the empty-query fallback) against a faked `window`.
 - The **round trip through `parseStartPosition`** is asserted both by example (a site id) and as a property over arbitrary coordinates: whatever this writes, the reader must return the same place to within the written precision. The two modules are separate and their formats could drift, so the join is stated rather than trusted.
 - `playwright-tests/boot-and-shell.spec.js` — "writes the place into the URL, so a reload comes back to it": the real round trip through an actual browser reload, plus a map click replacing `?site=` with coordinates.
@@ -273,7 +250,7 @@ writePlace(placeUrl, { position });
   everything else ignored; `groundswitch` within 0 to 600 s and everything
   else ignored; a property that every writer, in any order, keeps all four
   as given; `world`, `cloudshadow`, `clouds` and `zoomrun` read as given and everything else
-  ignored; `cdist` to 100 km with `world` and to 4.8 km without.
+  ignored; `cdist` to 100 km.
 
 No test data required.
 
@@ -290,7 +267,7 @@ default removes, a property over arbitrary queries, no write when unchanged).
 
 `roofs=off` (invented roofs off), `markings=off` (no zebras or pedestrian
 areas), `furniture=off` (the street furniture layer off), `ao=off` (the
-ambient occlusion off), `woodsauto=off` (the woods governor never thins the
+ambient occlusion off in the city's own frames; the globe's have none), `woodsauto=off` (the woods governor never thins the
 forests), `forests=off` (the forests switch off at boot, `forestsAtBoot`),
 `forestdensity=`, `forestnear=`, `forestfar=` and `forestreach=` (the forests' trees a
 hectare, near ring, far edge from the eye and planted radius, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the
@@ -304,4 +281,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `farland` (`farLandAtBoot`) and `weather` (`liveWeatherAtBoot`) and `farhaze` (`farHazeAtBoot`) and `world` (`worldAtBoot`) and `cloudshadow` (`cloudShadowAtBoot`) and `clouds` (`liveCloudsAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `weather` (`liveWeatherAtBoot`) and `world` (`worldShownAtBoot`, the browser suite's switch) and `cloudshadow` (`cloudShadowAtBoot`) and `clouds` (`liveCloudsAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

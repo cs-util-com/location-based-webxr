@@ -1,5 +1,5 @@
 /**
- * The globe around the demo's city, for the trial `?world`: the globe
+ * The globe around the demo's city: the globe
  * package's view, relief, air and clouds on the demo's own renderer, with the
  * demo's scene drawn into the same frame and a hole in the globe's terrain
  * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, once
@@ -24,6 +24,7 @@ import {
   mountGlobeRelief,
   mountGlobeViewAir,
   resolveGlobeQuality,
+  skyLevel,
   topLevelReady,
   type GlobeViewAir,
   type GlobeViewSettings,
@@ -51,7 +52,7 @@ import {
   type GroundBase,
 } from "./ground-base.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
-import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
+import { WORLD_GROUND } from "./world-ground.js";
 import {
   clipRangeM,
   cloudShadowShares,
@@ -67,8 +68,9 @@ import {
   type WorldLevel,
   type WorldLoaded,
 } from "./world-hand-over.js";
-import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
+import { globeAirFrame, hazeShareAt, takeGlobeHaze } from "./world-haze.js";
 import { createWorldHole } from "./world-hole.js";
+import { createOverPlace } from "./world-over-place.js";
 import { createWorldRelief } from "./world-relief.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
@@ -86,6 +88,8 @@ export interface WorldParts {
   };
   /** The ground's colour without any land use, packed sRGB. */
   readonly groundNeutral: () => number;
+  /** The painted water's colour, packed sRGB. */
+  readonly groundWater: () => number;
   /** The city's meshes. */
   readonly city: THREE.Object3D;
   readonly atmosphere: AtmosphereRig;
@@ -155,6 +159,8 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
+/** The light the clouds take from the ground: soft, or it reads as holes. */
+const CLOUD_SHADOW = 0.25;
 /** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
 const DEMO_SKIES = ["atmosphere-sky", "fallback-sky-dome"];
@@ -223,7 +229,7 @@ function createSkirt(ground: THREE.Mesh, base: GroundBase) {
       mesh.geometry.dispose();
       mesh.geometry = new THREE.BufferGeometry();
       if (field === undefined) return;
-      const { positions, index } = skirtPositions(
+      const { positions, tops, index } = skirtPositions(
         {
           side: field.side,
           lines: gridOffsets(field),
@@ -235,6 +241,10 @@ function createSkirt(ground: THREE.Mesh, base: GroundBase) {
       mesh.geometry.setAttribute(
         "position",
         new THREE.BufferAttribute(positions, 3),
+      );
+      mesh.geometry.setAttribute(
+        "groundTop",
+        new THREE.BufferAttribute(tops, 1),
       );
       mesh.geometry.setIndex(new THREE.BufferAttribute(index, 1));
       // Lit as the flat ground above it (its up is z), or the city would
@@ -337,7 +347,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     const globeExposure = renderer.toneMappingExposure;
     const { camera, scene, globe } = view;
-    scene.add(new THREE.HemisphereLight(0xe9eef5, 0x5d5a52, 0.9));
+    const skyFill = new THREE.HemisphereLight(0xe9eef5, 0x5d5a52, 0.9);
+    scene.add(skyFill);
 
     const source = mapterhornRelief({
       url: MAPTERHORN_URL_TEMPLATE,
@@ -379,6 +390,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
+        shadow: CLOUD_SHADOW,
         coverShare: () => cloudCoverShareAt(altitudeM),
         extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),
@@ -412,7 +424,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       WORLD_GROUND.returnToM,
     );
     undo.push(() => {
-      feedGlobeGround(base, groundBase.near, undefined);
+      feedGlobeGround(base, groundBase, undefined);
     });
     let frameAt = enuFrameAt(anchor());
     const placer = createCutPlacer(groundBase, frameAt);
@@ -422,22 +434,34 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     undo.push(() => {
       cut.dispose();
     });
+    const flatLight = new THREE.Vector3();
+    /** The globe's light on level ground at the place, as the city sees it. */
+    const globeLight = (at: LatLng) => {
+      const up = Math.sin(solarPosition(sunMs(), at.lat, at.lng).elevationRad);
+      const sky = base.uSkyShare.value;
+      const sun =
+        globe.sunExposure.value *
+        ((1 - sky) * Math.max(0, up) +
+          sky * skyLevel(up, base.uSkyFloor.value));
+      const { r, g, b } = skyFill.color;
+      return flatLight
+        .set(r, g, b)
+        .multiplyScalar(skyFill.intensity)
+        .addScalar(sun)
+        .multiplyScalar(globeExposure / demoExposure / Math.PI);
+    };
+    /** The field whose heights the ground's water is drawn by. */
+    let heightsOf: Heightfield | undefined;
     /** One base colour on both sides of the edge, for this frame. */
     const followGround = () => {
-      feedGlobeGround(
-        base,
-        groundBase.near,
-        field === undefined ? undefined : distanceM,
-      );
-      if (field === undefined) return;
       const { lat, lng } = anchor();
+      groundBase.matchGlobe(globeLight({ lat, lng }));
+      feedGlobeGround(base, groundBase, distanceM);
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
         placer.moveTo(frameAt);
       }
       const { x, z } = parts.ground.position;
-      const half = field.extentM;
-      groundBase.setExtent(half);
       const centre = frameAt.toLatLng({ x, y: -z });
       const around = Math.cos(centre.lat * DEG);
       base.uGroundAt.value.set(
@@ -445,6 +469,17 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         around * Math.sin(centre.lng * DEG),
         Math.sin(centre.lat * DEG),
       );
+      if (field === undefined) return;
+      const half = field.extentM;
+      groundBase.setExtent(half);
+      if (field !== heightsOf)
+        groundBase.setHeights({
+          heights: field.heights,
+          datum: field.datum,
+          extentM: field.extentM,
+          centre,
+        });
+      heightsOf = field;
       const southWest = frameAt.toLatLng({ x: x - half, y: -z - half });
       const northEast = frameAt.toLatLng({ x: x + half, y: -z + half });
       cut.follow({
@@ -480,6 +515,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       followGround();
     };
 
+    const overPlace = createOverPlace();
     const centreLook = new THREE.Matrix4();
     const centreTurn = new THREE.Quaternion();
     const up = new THREE.Vector3();
@@ -495,8 +531,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     };
     const placeCamera = () => {
       placeNear();
-      camera.position.copy(parts.camera.position).applyMatrix4(worldFromNear);
+      camera.position.copy(parts.camera.position);
       camera.quaternion.copy(parts.camera.quaternion);
+      overPlace.turn(camera.position, camera.quaternion, parts.controls.target);
+      camera.position.applyMatrix4(worldFromNear);
       const share = lookAtCentreShare(distanceM);
       if (share > 0) {
         up.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -570,7 +608,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         updateRelief();
       }
       camera.updateMatrixWorld();
-      mountedAir.step(globeAirFrame(atmosphere, relief));
+      mountedAir.step(globeAirFrame(atmosphere, relief, altitudeM));
     };
 
     /** The demo's scene without its own sky and air. */
@@ -594,23 +632,22 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       fog.near = NOWHERE_M;
       fog.far = 2 * NOWHERE_M;
       const globeSky = mountedAir.hazeSource();
-      const gain = worldBrightnessAt(distanceM);
       const ownHaze =
         globeSky === null
           ? undefined
           : takeGlobeHaze(
               atmosphere.haze,
               globeSky,
-              mountedAir.state().weight,
+              mountedAir.state().weight * hazeShareAt(altitudeM),
               globeExposure / demoExposure,
               altitudeM,
             );
       skirt.mesh.visible = true;
-      renderer.toneMappingExposure = demoExposure * gain;
+      renderer.toneMappingExposure = demoExposure;
       try {
         renderer.render(parts.scene, nearCamera);
       } finally {
-        renderer.toneMappingExposure = globeExposure * gain;
+        renderer.toneMappingExposure = globeExposure;
         skirt.mesh.visible = false;
         ownHaze?.();
         fog.near = near;
@@ -645,8 +682,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         }
         const restore = keepRenderer(renderer);
         renderer.autoClear = false;
-        renderer.toneMappingExposure =
-          globeExposure * worldBrightnessAt(distanceM);
+        renderer.toneMappingExposure = globeExposure;
         try {
           view.frame();
         } finally {

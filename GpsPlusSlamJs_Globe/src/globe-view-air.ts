@@ -137,6 +137,12 @@ interface AirStepFrame {
    * keeps the visibility it has. RangeError unless positive and finite.
    */
   readonly visibilityKm?: number;
+  /**
+   * How much of the air's veil over the ground this frame has, 0 to 1: the
+   * haze's below the sky's hand-over, the space pass's above it. Absent: all
+   * of it. The sky keeps its own.
+   */
+  readonly hazeShare?: number;
 }
 
 export interface GlobeViewAir {
@@ -323,6 +329,7 @@ export function mountGlobeViewAir(
         mieExtinctionForVisibility(frame.visibilityKm);
         groundSky.atmosphere?.configure({ visibilityKm: frame.visibilityKm });
       }
+      params.hazeScale = frame.hazeShare ?? 1;
       stepAir();
       view.sea?.setSky(groundSky.atmosphere?.sharedUniforms ?? null);
       stepClouds(frame.shareClouds ?? (() => 0));

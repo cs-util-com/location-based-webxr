@@ -12,7 +12,7 @@ const GLOBE_ASSETS_DIR = fileURLToPath(
 ).replaceAll("\\", "/");
 
 /**
- * The globe's images on the dev server, asked for with `?world` only: Vite
+ * The globe's images on the dev server, asked for by the globe around the city: Vite
  * serves them as its own files. The site build ships them once at the site
  * root, where the same paths lead.
  */

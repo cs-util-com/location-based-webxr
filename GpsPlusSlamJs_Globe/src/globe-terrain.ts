@@ -50,6 +50,7 @@ import {
   reliefCacheBudget,
   watchReliefCache,
 } from "./globe-relief-cache.js";
+import { lowTileMark, patchReliefWater } from "./globe-relief-water.js";
 import { installReliefFallback } from "./globe-relief-fallback.js";
 import { forgetFailedGrids } from "./globe-relief-retry.js";
 import { createMaterialRetirer } from "./globe-warm-material.js";
@@ -386,6 +387,7 @@ export function litTerrainMaterial(
     );
     if (lit.bumpMap) {
       shader.fragmentShader = seaClampedBump(shader.fragmentShader);
+      patchReliefWater(shader, lowTileMark(lit.bumpMap, bounds));
     }
     if (detail) {
       Object.assign(shader.uniforms, detail);

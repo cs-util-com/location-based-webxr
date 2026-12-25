@@ -1,60 +1,55 @@
 /**
- * How the ground's colours and the light change with the camera's distance
- * while the globe stands around the city (`?world`, a trial): the base colour
- * city and globe share, the weight of the painted map, and the middle-distance
- * brightness lift. Pure numbers; `ground-base.ts` and `world-globe.ts` draw
- * them.
+ * How the ground's colours change with the camera's distance while the globe
+ * stands around the city: the base colour city and globe share, and
+ * the weight of the painted map and the houses. Pure numbers; `ground-base.ts`
+ * and `world-globe.ts` draw them.
  *
  * @see world-ground.ts.md
  */
 import { smoothstep } from "./easing.js";
 
 export const WORLD_GROUND = Object.freeze({
-  /** The base colour goes from the city's neutral to the satellite picture. */
+  /**
+   * The base under the map goes from the city's neutral to the satellite
+   * picture in the map's colours, as the land around has it at any distance.
+   */
   baseFromM: 2000,
-  baseToM: 15_000,
+  baseToM: 8000,
   /** The picture's water is there as soon as the globe is, as on the globe. */
   seaToM: 2000,
-  /** The painted land fades, the painted water later and further out. */
-  paintFromM: 3000,
-  paintToM: 15_000,
-  paintSeaFromM: 10_000,
-  paintSeaToM: 30_000,
+  /** The painted map and the houses go over into that base. */
+  paintFromM: 10_000,
+  paintToM: 30_000,
+  /** And the map's colours into the picture as it is, all over the Earth. */
+  pictureFromM: 60_000,
+  pictureToM: 600_000,
   /**
    * The painted map's soft edge: the street's width, then the far one, reached
    * late enough that the edge grows evenly on the way out.
    */
   edgeFromM: 1500,
-  edgeToM: 8000,
+  edgeToM: 16_000,
   edgeNearM: 40,
-  edgeFarM: 2000,
-  /**
-   * The city's light and exposure show a colour this much darker than the
-   * globe's: its satellite picture is lifted by it, the globe's neutral cut.
-   */
-  satelliteGain: 2.2,
-  /** On the globe the land returns to its own picture, metres from the city. */
-  returnFromM: 8000,
-  returnToM: 45_000,
-});
-
-/** City and globe are brighter together between these distances. */
-const WORLD_BRIGHTNESS = Object.freeze({
-  riseFromM: 8000,
-  riseToM: 15_000,
-  fallFromM: 30_000,
-  fallToM: 60_000,
-  gain: 1.5,
+  edgeFarM: 4500,
+  /** The painted map says what is water up to here from its edge. */
+  edgeWaterM: 600,
+  /** The most and least the globe's light may be over the city's. */
+  gainMin: 0.5,
+  gainMax: 20,
+  /** The land around leaves the neutral here, metres from the city. */
+  returnFromM: 2500,
+  returnToM: 12_000,
 });
 
 /** The ground's colours at one camera distance. */
 export interface WorldGround {
-  /** 0 the city's neutral, 1 the satellite picture: land, then water. */
+  /** 0 the city's neutral, 1 what the satellite sees: land, then water. */
   readonly landMix: number;
   readonly seaMix: number;
-  /** The painted map's weight: the land's classes, then the water. */
+  /** The satellite's land: 0 in the map's colours, 1 as it is. */
+  readonly picture: number;
+  /** The weight of the painted map, and of the houses' own colours. */
   readonly paint: number;
-  readonly paintSea: number;
   /** The painted map's soft edge, metres. */
   readonly edgeM: number;
 }
@@ -72,21 +67,12 @@ export function worldGroundAt(distanceM: number): WorldGround {
   return {
     landMix: share(g.baseFromM, g.baseToM, distanceM),
     seaMix: share(g.edgeFromM, g.seaToM, distanceM),
+    picture: share(g.pictureFromM, g.pictureToM, distanceM),
     paint: 1 - share(g.paintFromM, g.paintToM, distanceM),
-    paintSea: 1 - share(g.paintSeaFromM, g.paintSeaToM, distanceM),
     edgeM: between(
       g.edgeNearM,
       g.edgeFarM,
       share(g.edgeFromM, g.edgeToM, distanceM),
     ),
   };
-}
-
-/** The factor on both exposures at a distance. */
-export function worldBrightnessAt(distanceM: number): number {
-  const b = WORLD_BRIGHTNESS;
-  const weight =
-    share(b.riseFromM, b.riseToM, distanceM) -
-    share(b.fallFromM, b.fallToM, distanceM);
-  return 1 + (b.gain - 1) * weight;
 }

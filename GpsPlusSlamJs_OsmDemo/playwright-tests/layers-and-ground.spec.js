@@ -592,10 +592,11 @@ test.describe("the layer toggles", () => {
     // `hidden` property stands for it.
     await stubNetwork(page);
     // The camera and the sun (about 20 degrees up) are pinned for the
-    // brightness reading at the end.
+    // brightness reading at the end, which is the city's own light: the
+    // globe around it is left out.
     await page.goto(
       `${AT_FIXTURE}&clat=50.9231&clng=6.9445&cdist=1430&cyaw=19&cpitch=20` +
-        `&time=16:10&${APP_LOOK_TOKEN}`,
+        `&time=16:10&world=off&${APP_LOOK_TOKEN}`,
     );
     await waitForRefresh(page);
     const ground = page.locator("#ground-mode");
@@ -691,7 +692,7 @@ test.describe("the layer toggles", () => {
     });
   });
 
-  test("look=app boots the app's own default look: the painted ground and the painted colours @pr", async ({
+  test("look=app boots the app's own default look: the painted ground, the painted colours and the globe @pr", async ({
     page,
   }) => {
     // WHY THIS TEST MATTERS. Every other spec pins its look in the URL, so a
@@ -707,6 +708,13 @@ test.describe("the layer toggles", () => {
     expect(params.has("ground")).toBe(false);
     await expect(page.locator("#ground-mode")).toHaveValue("cpu-painted");
     await expect(page.locator("#colour-scheme")).toHaveValue("painted");
+    expect(params.has("world")).toBe(false);
+    // Not the city alone: that is the limited view. The globe's own spec
+    // (`scene-frame.spec.js`) waits until it is there.
+    await expect(page.locator("#scene")).toHaveAttribute(
+      "data-world",
+      /^(loading|globe)$/,
+    );
   });
 
   test("a link keeps the look it names, and the address states every scheme but the default", async ({
@@ -726,7 +734,8 @@ test.describe("the layer toggles", () => {
     const param = (key) => new URL(page.url()).searchParams.get(key);
     /** @param {string} query */
     const boot = async (query) => {
-      await page.goto(`${AT_FIXTURE}${query}&${APP_LOOK_TOKEN}`);
+      // Four boots about the look alone, so without the globe.
+      await page.goto(`${AT_FIXTURE}${query}&world=off&${APP_LOOK_TOKEN}`);
       await waitForRefresh(page);
     };
 
@@ -752,10 +761,10 @@ test.describe("the layer toggles", () => {
     expect(param("light")).toBe("v1:ev=-2");
   });
 
-  test("the suite's boot pins: added once, all four for the early return, and look=app for the default look @pr", () => {
+  test("the suite's boot pins: added once, all five for the early return, and look=app for the default look @pr", () => {
     // WHY THIS TEST MATTERS. Every spec boots through these pins, so the
     // look each spec's bounds were measured with (slope ground, today's
-    // colours) holds whatever the app opens in. A pin added twice,
+    // colours, no globe) holds whatever the app opens in. A pin added twice,
     // or one dropped by the early return, would move every bound at once.
     const pinned = new URLSearchParams(
       withPinnedSunDate("/?lat=1&lng=2").split("?")[1],
@@ -763,31 +772,34 @@ test.describe("the layer toggles", () => {
     expect(pinned.getAll("date")).toEqual([SUN_PIN_DATE]);
     expect(pinned.getAll("forests")).toEqual(["off"]);
     expect(pinned.getAll("ground")).toEqual([SUITE_GROUND]);
+    expect(pinned.getAll("world")).toEqual(["off"]);
     expect(pinned.getAll("scheme")).toEqual([SUITE_SCHEME]);
     const again = withPinnedSunDate(`/?${pinned.toString()}`);
     expect(again).toBe(`/?${pinned.toString()}`);
-    // The early return needs all four: with three the fourth is added.
+    // The early return needs all five: what is missing is added.
     expect(
       withPinnedSunDate("/?date=x&forests=on&ground=cpu").split("?")[1],
-    ).toBe(`date=x&forests=on&ground=cpu&scheme=${SUITE_SCHEME}`);
+    ).toBe(`date=x&forests=on&ground=cpu&world=off&scheme=${SUITE_SCHEME}`);
     // A spec's own keys win.
     const own = new URLSearchParams(
-      withPinnedSunDate("/?ground=none&scheme=night").split("?")[1],
+      withPinnedSunDate("/?ground=none&scheme=night&world=on").split("?")[1],
     );
     expect(own.get("ground")).toBe("none");
     expect(own.get("scheme")).toBe("night");
-    // look=app removes itself and adds neither look pin.
+    expect(own.getAll("world")).toEqual(["on"]);
+    // look=app removes itself and adds no look pin, nor the globe's.
     const app = new URLSearchParams(
       withPinnedSunDate("/?lat=1&look=app").split("?")[1],
     );
     expect(app.has("look")).toBe(false);
     expect(app.has("ground")).toBe(false);
     expect(app.has("scheme")).toBe(false);
+    expect(app.has("world")).toBe(false);
     expect(app.get("date")).toBe(SUN_PIN_DATE);
     expect(app.get("forests")).toBe("off");
-    // appSearch: `ground` always goes; `scheme=today` only when the fixture
+    // appSearch: `ground` and `world` always go; `scheme=today` only when the fixture
     // added it, never under look=app.
-    expect(appSearch("http://h/?lat=1&ground=cpu&scheme=today")).toBe(
+    expect(appSearch("http://h/?lat=1&ground=cpu&world=off&scheme=today")).toBe(
       "?lat=1&scheme=today",
     );
     withPinnedSunDate("/?lat=1");
@@ -801,13 +813,13 @@ test.describe("the layer toggles", () => {
     expect(appSearch("http://h/?lat=1&scheme=today")).toBe(
       "?lat=1&scheme=today",
     );
-    // With all four already named, look=app still goes and nothing else
+    // With all of them already named, look=app still goes and nothing else
     // changes: the early return must not keep the token.
     expect(
       withPinnedSunDate(
-        "/?date=x&forests=on&ground=cpu&scheme=night&look=app#here",
+        "/?date=x&forests=on&ground=cpu&world=on&scheme=night&look=app#here",
       ),
-    ).toBe("/?date=x&forests=on&ground=cpu&scheme=night#here");
+    ).toBe("/?date=x&forests=on&ground=cpu&world=on&scheme=night#here");
     // Another look value is the spec's own key: it stays, beside look=app's
     // removal, and alone it adds the look pins as usual.
     const other = new URLSearchParams(
