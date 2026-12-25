@@ -26,4 +26,4 @@ const scene = sceneIn(await file.text(), (where) => log(where));
 
 ## Tests
 
-- `scene-store.test.ts`, `scene-store.several.test.ts`, `scene-list.test.ts` - through the store.
+- `scene-store.test.ts`, `scene-store.several.test.ts`, `scene-list.test.ts`, `scene-import.test.ts` - through the store.

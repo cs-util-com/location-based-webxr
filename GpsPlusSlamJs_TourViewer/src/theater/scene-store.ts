@@ -18,11 +18,13 @@ import {
 import type { SceneFiles } from "./scene-files";
 import {
   DELETED_FILE,
+  IMPORTING_FILE,
   isSceneId,
   markIn,
   nameAfter,
   sceneIn,
 } from "./scene-folder";
+import { importScene, type ImportOutcome } from "./scene-import";
 import {
   contentOf,
   listed,
@@ -89,6 +91,10 @@ export interface TheaterStore {
   /** Every scene in which there is something, the newest first. Opens no
    *  voice and changes nothing. */
   list(): Promise<ListedScene[]>;
+  /** Makes a new scene out of a file that was exported, and opens none. It is
+   *  there as a whole or not at all: also when `signal` calls it off, which it
+   *  can until the last moment. */
+  importFile(file: Blob, signal?: AbortSignal): Promise<ImportOutcome>;
 }
 
 const LOCKS = "theater/";
@@ -276,7 +282,10 @@ export function createTheaterStore({
     await attempt(async () => {
       const { folders, files: names } = await files.list(sceneId);
       const mark = markIn(names);
-      if (mark === undefined) await files.write(markOf(sceneId), "");
+      const isBegun = folders.length + names.length > 0;
+      if (mark === undefined && isBegun) {
+        await files.write(markOf(sceneId), "");
+      }
       result = "gone";
       for (const name of [...folders, ...names]) {
         if (name === mark) continue;
@@ -478,10 +487,61 @@ export function createTheaterStore({
     return (await Promise.all(all)).filter((one) => one !== null);
   }
 
+  /** The next page opens what it would open now, whatever comes to be. */
+  async function pinNext(): Promise<void> {
+    const next = await nextOpened();
+    if (next === null || next === (await lastUsed())) return;
+    await files.write(LAST_USED_FILE, next);
+  }
+
+  async function importFile(
+    file: Blob,
+    signal?: AbortSignal,
+  ): Promise<ImportOutcome> {
+    let folder: string | null = null;
+    let letGo = (): Promise<void> => Promise.resolve();
+    let isWhole = false;
+    async function begin(): Promise<string> {
+      // A scene that nobody has looked at yet is not the one used last.
+      await pinNext();
+      const sceneId = newName(await sceneIds());
+      const lock = await hold(sceneId);
+      if (!lock.granted) throw new Error("The new scene could not be held.");
+      letGo = async () => {
+        lock.release();
+        await lock.released;
+      };
+      folder = sceneId;
+      await files.write(`${sceneId}/${IMPORTING_FILE}`, "");
+      return sceneId;
+    }
+    try {
+      const leftOut = (where: string): void =>
+        log.add("value left out", { where });
+      const place = { files, begin, leftOut };
+      const outcome = await importScene(file, place, signal);
+      const isTaken = outcome.is === "imported";
+      if (isTaken) {
+        await files.remove(`${outcome.sceneId}/${IMPORTING_FILE}`);
+        isWhole = true;
+        askToPersist();
+      }
+      log.add("file opened", {
+        outcome: outcome.is === "refused" ? outcome.because : outcome.is,
+        skipped: isTaken ? outcome.skipped : null,
+      });
+      return outcome;
+    } finally {
+      if (folder !== null && !isWhole) await clear(folder);
+      await letGo();
+    }
+  }
+
   return {
     openLast,
     openNew,
     open,
     list,
+    importFile,
   };
 }

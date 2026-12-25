@@ -69,6 +69,7 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "movement changed": ["actorId", "upright", "smooth"],
   "value left out": ["where"],
   "scene put aside": ["file", "reason"],
+  "file opened": ["outcome", "skipped"],
   visibility: ["state"],
   storage: ["usedBytes", "quotaBytes", "persisted"],
   "write failed": ["file", "name", "message"],

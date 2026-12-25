@@ -69,7 +69,11 @@ describe("the zip of a scene", () => {
     }
     expect([...files.keys()].sort()).toEqual(expected.sort());
     expect(expected).toContain(`${kept.takeId}/voice-1.webm`);
-    expect(JSON.parse(textOf(files.get("scene.json")))).toEqual(scene);
+    // Whoever opens it makes a new scene of it, and knows of which.
+    expect(JSON.parse(textOf(files.get("scene.json")))).toEqual({
+      ...scene,
+      importedFrom: store.sceneId,
+    });
     expect(textOf(files.get("log.json"))).toBe("the log");
     const tail = store.sceneId.slice(-4);
     expect(name).toBe(`2026-01-02-0304-theater-${tail}.zip`);

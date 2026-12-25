@@ -59,7 +59,7 @@ export interface StoredTake extends TakeEnd {
 }
 
 export const START_FILE = "take-start.json";
-const END_FILE = "take.json";
+export const END_FILE = "take.json";
 const poseFile = (n: number): string => `pose-${n}.f32`;
 const VOICE_FILE = /^voice-(\d+)\.(webm|mp4|ogg|bin)$/;
 export const isVoiceFile = (name: string): boolean => VOICE_FILE.test(name);

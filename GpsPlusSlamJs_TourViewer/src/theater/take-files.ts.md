@@ -19,6 +19,7 @@ The files of one take: how they are written while it is recorded, and how they a
   - `stop()` - writes nothing until `goOn()`; resolves when a write that runs has ended.
 - `cutFiles(files, lengthS) -> Promise<files>` - the files of a take that is only `lengthS` long in the scene, to be handed over.
 - `START_FILE` - without it a folder is no take.
+- `END_FILE` - without it a take was cut off.
 - `isTakeFile(name)`, `isVoiceFile(name)` - whether a file of this name is one of those below.
 
 ## Invariants & assumptions

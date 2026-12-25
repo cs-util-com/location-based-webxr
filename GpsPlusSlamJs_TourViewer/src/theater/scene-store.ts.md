@@ -14,6 +14,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - `openNew(from?)` - an empty scene beside the others. `from` itself when nothing is in it.
 - `open(sceneId, from?)` - that scene. `"gone"`: there is none, or it was deleted. `from` itself when it is that one.
 - `list() -> ListedScene[]` - every scene in which there is something, the newest first (`scene-list.ts`). Opens no voice and changes nothing. One that the disk does not give is in it with `isReadable: false`, and rejects nothing.
+- `importFile(file, signal?) -> ImportOutcome` - makes a new scene out of a file that was exported, and opens none (`scene-import.ts` has the outcomes and the limits). Rejects with the disk's own error when that is not that it is full, and with an `Error` when the browser has no Web Locks. Whatever is not `imported` leaves nothing behind.
 - The three that open give a `HeldScene`, or `"busy"` when another tab has it.
   - `from` is the scene that this page has. All of it is on the disk and it is let go of before the answer. When the answer is a word, or a rejection, the page still has `from`, as it was.
 - They reject with an `Error` whose message can be shown when the browser has no Web Locks or does not answer, and with the disk's own when it does not give or take a file.
@@ -32,6 +33,8 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
   - A note that is missing, spoilt or not readable, or names a scene that is gone, counts for nothing: the newest scene opens.
   - A scene used last that another tab has is `"busy"`, and one that cannot be read rejects. It is not passed over for another one in silence.
   - A note that cannot be written is logged and nothing else: the next start may open another scene.
+- **A scene out of a file is offered as a whole or not at all.** Its folder is held and marked before anything is in it, and the mark is what goes last. A page that ends before leaves a marked folder, which the next `openLast` deletes.
+  - It does not become the scene used last: when the next start would open it only because it is the newest, the one that it would have opened is noted first.
 - **Nothing is in a scene** when it has no name, no take in any state, no folder of a take and no file that was put aside. Only such a scene is deleted unasked, when the page leaves it.
 - **The log belongs to the scene that is open.** What was logged while another one was opened goes along to that one; the rest stays with the scene before, which has to be saved before the page leaves it.
 - A folder's name begins with the time it was made, so that later ones sort last. A new name is after all others also when the clock was set back.
@@ -48,7 +51,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
   - When the folder of the scene to open cannot be looked at, `openLast` rejects: another scene is not opened in its place.
   - The mark needs room for an empty file. When the disk does not take it, nothing is deleted.
   - It is not enough that the write failed: the mark may be there all the same. The deletion is refused only when the folder's list or the mark's removal tells that it is not. When both fail as well, the deletion goes on and may end as `"unsure"`, for what is recorded in a scene with a mark is deleted by the next page. No file is deleted before the list shows the mark, or it could be written after all: so the next page finds the whole scene when the mark never came to be, though the person asked for its deletion, and never a half of it.
-- `persist` is called at the first take of a page, not when it opens: some browsers ask the person then. Whatever becomes of the question, the take begins.
+- `persist` is called at the first take of a page or its first file, not when it opens: some browsers ask the person then. Whatever becomes of the question, the take begins.
 - `log.json` of the scene is read when it opens, so the log goes on over pages.
 
 ## Example
@@ -70,5 +73,6 @@ if (opened !== "busy")
 
 - `scene-store.several.test.ts` - going from one scene to another and to a new one, ended at every single step and refused at every single step; another tab that has it or deletes it; which scene opens at the start; what the log takes along.
 - `scene-list.test.ts` - the list.
+- `scene-import.test.ts`, `scene-import.property.test.ts` - a scene out of a file.
 - `scene-store.test.ts` - a take from its start to its purge, a disk that is full, takes that were cut off, scenes that are none, two tabs, a clock set back, and the deletion of a scene ended at every single step and refused at every single step, also by a disk that does not tell whether the mark is there or while another tab looks for the last scene.
 - `scene-store.property.test.ts` - an evening of takes that are kept, deleted, purged or left, and of a scene file that is spoilt, ended at every single write: kept takes are whole, the others come back as far as they were written, deleted ones are not kept, purged ones never come back, a refused file is never lost. Scenes read back equal to the last one saved.

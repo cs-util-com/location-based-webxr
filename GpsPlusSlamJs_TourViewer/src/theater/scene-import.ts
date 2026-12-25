@@ -1,0 +1,456 @@
+/**
+ * A scene out of a file that `exportScene` wrote, perhaps on another phone and
+ * perhaps changed since. The file is not trusted: nothing of it is written
+ * before its list and its scene are read, only names that the export writes
+ * are taken, and what was written is read back like any other scene.
+ *
+ * Sidecar: `scene-import.ts.md`.
+ */
+
+import {
+  ArchiveLimitError,
+  DecompressionBudget,
+  DEFAULT_ARCHIVE_LIMITS,
+  readZipEntryBlob,
+} from "gps-plus-slam-app-framework/storage";
+import {
+  withCappedZipEntries,
+  type Entry,
+} from "gps-plus-slam-app-framework/storage/zip-reader";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
+import {
+  isFiniteNumber,
+  isJsonObject,
+} from "gps-plus-slam-app-framework/utils/json-guards";
+import {
+  keptTakes,
+  theaterDocumentActions,
+  theaterDocumentReducer,
+  type TheaterScene,
+} from "../theater-document";
+import { LOG_FILE, offerOf, REFUSED_FILE, SCENE_FILE } from "./open-scene";
+import type { SceneFiles } from "./scene-files";
+import { markIn, sceneIn } from "./scene-folder";
+import {
+  END_FILE,
+  isTakeFile,
+  isVoiceFile,
+  readTake,
+  START_FILE,
+  type StoredTake,
+} from "./take-files";
+
+/** Why a file is not taken in:
+ *  - `no scene`: it is none that this page wrote.
+ *  - `nothing in it`: a scene without a take.
+ *  - `missing`: a take of the scene is not all there.
+ *  - `too large`: more than this page unpacks.
+ *  - `damaged`: it is cut off or was changed.
+ *  - `newer`: a later version of this page made it.
+ *  - `disk full`: there is no room for it.
+ *  - `not readable`: the phone does not give the file. */
+type Refusal =
+  | {
+      readonly because:
+        | "no scene"
+        | "nothing in it"
+        | "too large"
+        | "damaged"
+        | "newer"
+        | "disk full"
+        | "not readable";
+    }
+  | {
+      readonly because: "missing";
+      readonly what: "voice" | "movement" | "voice and movement";
+      /** Whose take it is, as the scene calls them. */
+      readonly actorName: string;
+      readonly takeId: string;
+    };
+
+export type ImportOutcome =
+  /** `skipped`: how many files in it were left out. */
+  | {
+      readonly is: "imported";
+      readonly sceneId: string;
+      readonly skipped: number;
+    }
+  | ({ readonly is: "refused" } & Refusal)
+  | { readonly is: "called off" };
+
+type FileEntry = Extract<Entry, { directory: false }>;
+
+const MIB = 1024 * 1024;
+/** A scene of a whole evening has a tenth of it. More makes the page stand
+ *  still: each take is compared with each other one. */
+const LARGEST_SCENE = MIB;
+/** Of the movement of one take. Three minutes have less than one. */
+const LARGEST_MOVEMENT = 8 * MIB;
+/** One slice of a voice, which is about a second. */
+const LARGEST_VOICE = 16 * MIB;
+/** How a take begins and ends. */
+const LARGEST_NOTE = MIB / 16;
+const LARGEST_LOG = 8 * MIB;
+/** A slice of voice and one of movement for each second: a quarter of an
+ *  hour. */
+const MOST_FILES_OF_A_TAKE = 2000;
+
+const TAKE_PATH = /^([A-Za-z0-9_-]{1,64})\/([a-z0-9.-]{1,40})$/;
+const isMovement = (name: string): boolean => name.startsWith("pose-");
+
+class Refused extends Error {
+  readonly refusal: Refusal;
+  constructor(refusal: Refusal) {
+    super(refusal.because);
+    this.refusal = refusal;
+  }
+}
+class CalledOff extends Error {}
+
+const refuse = (because: Exclude<Refusal["because"], "missing">): Refused =>
+  new Refused({ because });
+
+const nameOf = (e: unknown): string => (e instanceof Error ? e.name : "");
+
+/** What a failure to read the file means. */
+function whyUnread(e: unknown): Refused {
+  if (e instanceof Refused) return e;
+  if (e instanceof ArchiveLimitError) return refuse("too large");
+  const names = [e, e instanceof Error ? e.cause : null].map(nameOf);
+  const isGone = ["NotReadableError", "NotFoundError"].some((name) =>
+    names.includes(name),
+  );
+  return refuse(isGone ? "not readable" : "damaged");
+}
+
+/** The value of a file of text; `null` when it is none. */
+function valueIn(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+const isNewer = (value: unknown): boolean =>
+  isJsonObject(value) && isFiniteNumber(value["version"])
+    ? value["version"] > 1
+    : false;
+
+/** The files of a take in the file, by their names. */
+type TakeEntries = ReadonlyMap<string, FileEntry>;
+
+/** What the list of the file holds that the export writes. */
+interface Contents {
+  readonly scene: FileEntry | null;
+  /** The log, and scene files that were put aside. */
+  readonly others: readonly FileEntry[];
+  readonly takes: ReadonlyMap<string, TakeEntries>;
+  readonly skipped: number;
+}
+
+/** Throws when a name is there twice: nobody can say which one is meant. */
+function contentsOf(entries: readonly Entry[]): Contents {
+  let scene: FileEntry | null = null;
+  let skipped = 0;
+  const others: FileEntry[] = [];
+  const takes = new Map<string, Map<string, FileEntry>>();
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (entry.directory) continue;
+    const { filename } = entry;
+    const [, takeId = "", name = ""] = TAKE_PATH.exec(filename) ?? [];
+    const isOther = filename === LOG_FILE || REFUSED_FILE.test(filename);
+    // A take cannot have the name of a file that marks the folder.
+    const isOfTake = isTakeFile(name) && markIn([takeId]) === undefined;
+    if (filename !== SCENE_FILE && !isOther && !isOfTake) {
+      skipped += 1;
+      continue;
+    }
+    if (seen.has(filename)) throw refuse("damaged");
+    seen.add(filename);
+    if (filename === SCENE_FILE) scene = entry;
+    else if (isOther) others.push(entry);
+    else {
+      const files = takes.get(takeId) ?? new Map<string, FileEntry>();
+      takes.set(takeId, files.set(name, entry));
+    }
+  }
+  return { scene, others, takes, skipped };
+}
+
+function largestOf(name: string): number {
+  if (isVoiceFile(name)) return LARGEST_VOICE;
+  return isMovement(name) ? LARGEST_MOVEMENT : LARGEST_NOTE;
+}
+
+const sizeOf = (entries: Iterable<FileEntry>): number =>
+  [...entries].reduce((sum, entry) => sum + entry.uncompressedSize, 0);
+
+/** By what the file says of itself, before anything of it is unpacked. */
+function isTooLarge(files: TakeEntries): boolean {
+  const all = [...files];
+  const ofMovement = all.filter(([name]) => isMovement(name));
+  return (
+    files.size > MOST_FILES_OF_A_TAKE ||
+    sizeOf(ofMovement.map(([, entry]) => entry)) > LARGEST_MOVEMENT ||
+    all.some(([name, entry]) => entry.uncompressedSize > largestOf(name))
+  );
+}
+
+/** What of a take is missing, by the names of its files. */
+function missingOf(
+  files: TakeEntries,
+): "voice" | "movement" | "voice and movement" | null {
+  const names = [...files.keys()];
+  const hasVoice = names.some(isVoiceFile);
+  const hasMovement = names.some(isMovement);
+  if (!hasVoice && !hasMovement) return "voice and movement";
+  if (!hasVoice) return "voice";
+  return hasMovement ? null : "movement";
+}
+
+/** The scene without the takes of its bin: the file has none of their voices,
+ *  and a take that is brought back has to be there. */
+function withoutBin(scene: TheaterScene): TheaterScene {
+  const takeIds = scene.takes
+    .filter((take) => take.status !== "kept")
+    .map((take) => take.takeId);
+  return theaterDocumentReducer(
+    { scene, draft: null, past: [], future: [] },
+    theaterDocumentActions.takesPurged({ takeIds }),
+  ).scene;
+}
+
+interface Plan {
+  readonly scene: TheaterScene;
+  readonly kept: readonly {
+    readonly takeId: string;
+    readonly actorName: string;
+    readonly files: TakeEntries;
+  }[];
+  readonly undecided: readonly (readonly [takeId: string, TakeEntries])[];
+  readonly others: readonly FileEntry[];
+  readonly skipped: number;
+}
+const NO_FILES: TakeEntries = new Map();
+
+/** A file that is cut off still begins like one; any other is none at all. */
+async function looksLikeZip(file: Blob): Promise<void> {
+  let head: Uint8Array;
+  try {
+    head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  } catch {
+    throw refuse("not readable");
+  }
+  if (head[0] !== 0x50 || head[1] !== 0x4b) throw refuse("no scene");
+}
+
+/** Where the scene is written. */
+interface Place {
+  readonly files: Pick<SceneFiles, "read" | "write" | "remove">;
+  /** Makes the folder, marked as not whole; called when the file looks good.
+   *  Gives its name. */
+  readonly begin: () => Promise<string>;
+  /** Hears of a value of the scene that is left out. */
+  readonly leftOut: (where: string) => void;
+}
+
+/** Takes in `file`. When it is `imported`, all of the scene is in its folder
+ *  and only the mark has to go; after anything else, and when it rejects, the
+ *  folder has to go if `begin` was called. Rejects with what the disk says when
+ *  that is not that it is full. */
+export async function importScene(
+  file: Blob,
+  { files, begin, leftOut }: Place,
+  signal: AbortSignal | undefined,
+): Promise<ImportOutcome> {
+  const goOn = (): void => {
+    if (signal?.aborted === true) throw new CalledOff();
+  };
+  const budget = DecompressionBudget.forArchive(file.size);
+
+  /** One file of it, unpacked and compared with its check sum. */
+  async function unpack(entry: FileEntry, largest: number): Promise<Blob> {
+    goOn();
+    const said = entry.uncompressedSize;
+    if (said > largest) throw refuse("too large");
+    try {
+      const blob = await readZipEntryBlob(entry, budget, "", largest);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (bytes.length !== said || crc32(bytes) !== entry.signature) {
+        throw refuse("damaged");
+      }
+      return blob;
+    } catch (e) {
+      throw whyUnread(e);
+    }
+  }
+
+  async function readSceneFile(entry: FileEntry | null): Promise<TheaterScene> {
+    if (entry === null) throw refuse("no scene");
+    const text = await (await unpack(entry, LARGEST_SCENE)).text();
+    try {
+      return sceneIn(text, leftOut);
+    } catch {
+      const value = valueIn(text);
+      if (isNewer(value)) throw refuse("newer");
+      // Another program may have a file of this name.
+      const isOurs = isJsonObject(value) && "version" in value;
+      throw refuse(value === null || isOurs ? "damaged" : "no scene");
+    }
+  }
+
+  /** Writes the files of one take and reads them back. */
+  async function writeTake(
+    folder: string,
+    entries: TakeEntries,
+  ): Promise<StoredTake | null> {
+    for (const [name, entry] of entries) {
+      const data = await unpack(entry, largestOf(name));
+      goOn();
+      await files.write(`${folder}/${name}`, data);
+    }
+    goOn();
+    return readTake((name) => files.read(`${folder}/${name}`));
+  }
+
+  /** Why a take that was written cannot be played as a whole. */
+  async function whyBroken(
+    folder: string,
+    actorName: string,
+    takeId: string,
+    take: StoredTake | null,
+  ): Promise<Refused> {
+    const noteOf = async (name: string): Promise<unknown> =>
+      valueIn((await (await files.read(`${folder}/${name}`))?.text()) ?? "");
+    const end = await noteOf(END_FILE);
+    if (isNewer(end) || isNewer(await noteOf(START_FILE))) {
+      return refuse("newer");
+    }
+    const lacks = (key: "voiceChunks" | "poseChunks"): boolean => {
+      const said = isJsonObject(end) ? end[key] : null;
+      return take !== null && isFiniteNumber(said) && said > take[key];
+    };
+    const what = lacks("voiceChunks")
+      ? "voice"
+      : lacks("poseChunks")
+        ? "movement"
+        : null;
+    return what === null
+      ? refuse("damaged")
+      : new Refused({ because: "missing", what, actorName, takeId });
+  }
+
+  /** What is written, once the list and the scene look good. */
+  async function planOf(entries: readonly Entry[]): Promise<Plan> {
+    const { scene: sceneEntry, others, takes, skipped } = contentsOf(entries);
+    const whole = await readSceneFile(sceneEntry);
+    const kept = keptTakes(whole).map(({ takeId, actorId }) => ({
+      takeId,
+      actorName:
+        whole.actors.find((actor) => actor.actorId === actorId)?.name ?? "",
+      files: takes.get(takeId) ?? NO_FILES,
+    }));
+    for (const { takeId, actorName, files: names } of kept) {
+      const what = missingOf(names);
+      if (what === null) continue;
+      throw new Refused({ because: "missing", what, actorName, takeId });
+    }
+    const named = new Set(whole.takes.map((one) => one.takeId));
+    const undecided = [...takes].filter(([takeId]) => !named.has(takeId));
+    const wanted = [
+      ...kept.map((one) => one.files),
+      ...undecided.map(([, one]) => one),
+    ];
+    const known = others.filter((one) => one.uncompressedSize <= LARGEST_LOG);
+    const size = [known, ...wanted.map((one) => one.values())]
+      .map(sizeOf)
+      .reduce((sum, one) => sum + one, 0);
+    if (wanted.some(isTooLarge) || size > budget.maxTotalBytes) {
+      throw refuse("too large");
+    }
+    const filesIn = [...takes.values()].reduce((sum, one) => sum + one.size, 0);
+    const taken = wanted.reduce((sum, one) => sum + one.size, 0);
+    return {
+      scene: withoutBin(whole),
+      kept,
+      undecided,
+      others: known,
+      skipped: skipped + filesIn - taken + others.length - known.length,
+    };
+  }
+
+  /** Writes all of it; gives how many files of it were left out after all. */
+  async function writeAll(folder: string, plan: Plan): Promise<number> {
+    const { scene, kept, undecided, others } = plan;
+    for (const entry of others) {
+      const data = await unpack(entry, LARGEST_LOG);
+      goOn();
+      await files.write(`${folder}/${entry.filename}`, data);
+    }
+    for (const { takeId, actorName, files: entries } of kept) {
+      const path = `${folder}/${takeId}`;
+      const take = await writeTake(path, entries);
+      if (take?.isWhole !== true) {
+        throw await whyBroken(path, actorName, takeId, take);
+      }
+    }
+    let left = 0;
+    let taken = 0;
+    for (const [takeId, entries] of undecided) {
+      const path = `${folder}/${takeId}`;
+      const take = await writeTake(path, entries);
+      if (typeof offerOf(scene, takeId, take) === "string") {
+        await files.remove(path);
+        left += entries.size;
+      } else taken += 1;
+    }
+    const isNamed = scene.name !== undefined;
+    const refused = others.filter((entry) => entry.filename !== LOG_FILE);
+    if (kept.length + taken + refused.length === 0 && !isNamed) {
+      throw refuse(left > 0 ? "damaged" : "nothing in it");
+    }
+    return left;
+  }
+
+  async function takeIn(entries: readonly Entry[]): Promise<ImportOutcome> {
+    const plan = await planOf(entries);
+    goOn();
+    const sceneId = await begin();
+    const left = await writeAll(sceneId, plan);
+    goOn();
+    // One that went through several files keeps the first name.
+    const { importedFrom = sceneId } = plan.scene;
+    const text = JSON.stringify({ ...plan.scene, importedFrom });
+    await files.write(`${sceneId}/${SCENE_FILE}`, text);
+    goOn();
+    return { is: "imported", sceneId, skipped: plan.skipped + left };
+  }
+
+  try {
+    goOn();
+    if (file.size > DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes) {
+      throw refuse("too large");
+    }
+    await looksLikeZip(file);
+    /** A failure within is one of the disk, or is known already. */
+    let inside: { readonly thrown: unknown } | null = null;
+    try {
+      return await withCappedZipEntries(file, (entries) =>
+        takeIn(entries).catch((thrown: unknown) => {
+          inside = { thrown };
+          throw thrown;
+        }),
+      );
+    } catch (e) {
+      throw inside === null ? whyUnread(e) : e;
+    }
+  } catch (e) {
+    if (e instanceof CalledOff) return { is: "called off" };
+    if (e instanceof Refused) return { is: "refused", ...e.refusal };
+    if (nameOf(e) === "QuotaExceededError") {
+      return { is: "refused", because: "disk full" };
+    }
+    throw e;
+  }
+}

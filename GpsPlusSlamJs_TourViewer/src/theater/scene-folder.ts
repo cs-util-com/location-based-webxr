@@ -14,7 +14,7 @@ import { withUsableSettings } from "./actor-settings";
 export const DELETED_FILE = "scene-deleted";
 /** The same for one that is still being written from a file: nothing says yet
  *  that all of it is there. */
-const IMPORTING_FILE = "scene-importing";
+export const IMPORTING_FILE = "scene-importing";
 
 /** The file among `names` that says that the folder is no scene. */
 export const markIn = (names: readonly string[]): string | undefined =>

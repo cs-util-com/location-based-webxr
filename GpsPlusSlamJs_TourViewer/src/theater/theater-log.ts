@@ -99,6 +99,7 @@ const ENTRIES = {
   "voice failed": { actorId: "text", name: "text", message: "text" },
   "value left out": { where: "text" },
   "scene put aside": { file: "text", reason: "text" },
+  "file opened": { outcome: "text", skipped: "number" },
   visibility: { state: "text" },
   storage: { usedBytes: "number", quotaBytes: "number", persisted: "flag" },
   "write failed": { file: "text", name: "text", message: "text" },
