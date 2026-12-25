@@ -4,14 +4,17 @@ Status: open. Nothing here loses a recording. Found by reading the code and by t
 
 ## Moving figures in the room
 
-- **Reach:** a figure can be dragged up to the shared default of 30 m (`src/ar-edit/`), while a room needs about 10 m. A drag near the horizon therefore throws a figure far away; one undo brings it back. A shorter reach needs a fake camera with a true scale in the tests first: with the present one 29 tests fail at 10 m.
-- **Lowering without a surface:** a lifted figure cannot be brought down with the height handle while the phone sees no surface below it. Dragging it lands it.
+- **Reach:** a figure can be dragged up to the shared default of 30 m (`src/ar-edit/`), while a room needs about 10 m. Far away a finger moves it only slowly, so it is no longer thrown there by accident. A shorter reach needs a fake camera with a true scale in the tests first: with the present one 29 tests fail at 10 m.
+- **Onto a sofa in one go:** a figure that is dragged keeps its height. To put it on a sofa it has to be lifted, too. A help that offers the surface below, and never forces it, is conceivable.
 - **Wrong sentence:** with the phone on its side and the figure outside of the picture, the page says that the figure is too far away.
 - **Refusals without a word:** a touch behind an open sheet, or one that comes too soon after another, does nothing and says nothing. The log names both.
 - **Small beside large:** a small figure that stands inside a large one can be covered by the large one's ring. Tapping the same place again takes the next figure, and the names in the strip always work.
 - **Several at one place:** figures that share one place flicker where their pictures cut each other.
 - **Strip over the handles:** the strip at the lower edge can hide a dot of the ring or the height handle.
 - **Playing a character again:** where the takes are open, the first tap on a name takes the figure at hand and the second one plays the character. Nothing on the page says so.
+
+- **A new take before it is kept:** its figure cannot be moved. The page says that the take has to be kept first, and a person who wants to place it right away has to read that.
+- **Between two takes** of one character, with a pause in which it stands about, it still goes over to the next one shortly before that begins. Two pins make a slow way of it only where both belong to the same take.
 
 ## Sound
 

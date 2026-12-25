@@ -178,7 +178,7 @@ for (const size of [SIZES[0], SIZES[2]]) {
     const PARTS = [
       ["knob", 50, -10, /^\d+°$/, "turn"],
       ["dot", 30, 0, /^\d+ %$/, "size"],
-      ["handle", 0, -60, /^0\.\d\d m$/, "height"],
+      ["handle", 0, -60, /^\+0\.\d\d m$/, "height"],
     ];
     for (const [part, dx, dy, value, what] of PARTS) {
       const at = sure(await partOn(page, part));
@@ -187,7 +187,7 @@ for (const size of [SIZES[0], SIZES[2]]) {
       await fingers.lift();
       await expect(words).toHaveText(`The ${what} is held by the pin at 0:00.`);
     }
-    // In the air it has its ring on the ground.
-    expect(sure(await ringOf(page)).y).toBeCloseTo(before.y, 2);
+    // Its ring goes up with it: that is the level on which it is moved next.
+    expect(sure(await ringOf(page)).y).toBeGreaterThan(before.y + 0.05);
   });
 }

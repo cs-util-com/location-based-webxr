@@ -34,7 +34,6 @@ const DOWN = new Vector3(0, -1, 0);
 /** `holdS`: how long a height counts after the last frame that saw it. */
 export function createSurfaceBelow(holdS = HOLD_S): SurfaceBelow {
   const follower = createHitFollower(
-    ({ referenceSpace }) => referenceSpace,
     (a, b) => a.from.distanceTo(b.from) < SAME_PLACE_M,
   );
   let wanted: Vector3 | null = null;

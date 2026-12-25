@@ -6,20 +6,24 @@
 import fc from "fast-check";
 import { Euler, Quaternion } from "three";
 import { describe, expect, it } from "vitest";
-import { createActorPath, type PathTake } from "./actor-path";
+import { createActorPath, JUMP_S, type PathTake } from "./actor-path";
 import type { Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
-import { JUMP_S } from "./pins";
 import type { QuietStretch } from "./quiet-stretches";
 
 const HEAD_M = 1.36;
 const FRAME_S = 1 / 30;
 /** How fast the actor walks in these takes, metres a second. */
 const WALK = 1.2;
-/** The walk, half as much again where it takes a change along, the last steps
- *  to a next take that begins near, and the sway of standing about; metres a
- *  second. */
-const MOST_ON_GROUND = 1.5 * WALK + 0.15 + 0.35;
+/** Farthest from one pin to the next, metres, and the least time for it,
+ *  seconds. */
+const [PINS_M, PINS_S] = [2 * Math.hypot(2, 2), 1.1];
+/** The walk, the way from pin to pin, a turn about a place that is up to two
+ *  steps away, the last steps to a next take that begins near, and the sway of
+ *  standing about; metres a second. All of the way from pin to pin in one
+ *  frame would be ten times as much. */
+const MOST_ON_GROUND =
+  2 * WALK + PINS_M / PINS_S + (2 * Math.PI) / PINS_S + 0.15 + 0.35;
 /** Radians a second. Half a circle to one who is looked at takes half a
  *  second, and at its quickest one and a half times that pace; one who comes
  *  on just then and the turn of a jump can fall together with it. */
@@ -156,15 +160,15 @@ describe("a take that goes on from another", () => {
           );
           const jester = { feet: [0, 0, 50] as const, sinceS: 99 };
           const at = (t: number) => path.at(t, () => jester)!.placed;
-          const [a, b] = [at(startS - 0.001), at(startS + 0.001)];
-          // The quickest jump takes 0.05 s.
+          // Two pins may be 0.05 s apart: within so short a time even such a
+          // way is less than the bound, and only a break is more.
+          const [a, b] = [at(startS - 1e-5), at(startS + 1e-5)];
           const farM = Math.hypot(...a.feet.map((v, i) => v - b.feet[i]!));
-          const isJump = Math.abs(a.feet[1] - b.feet[1]) > 1e-9;
-          expect(farM).toBeLessThan(isJump ? 0.35 : 0.01);
+          expect(farM).toBeLessThan(0.01);
           const [headA, headB] = [a, b].map(
             ({ head }) => new Quaternion(...head.rotation),
           );
-          expect(headA!.angleTo(headB!)).toBeLessThan(isJump ? 0.3 : 0.03);
+          expect(headA!.angleTo(headB!)).toBeLessThan(0.01);
           const rises = a.head.position[1] - b.head.position[1];
           expect(Math.abs(rises)).toBeLessThan(0.001);
         },

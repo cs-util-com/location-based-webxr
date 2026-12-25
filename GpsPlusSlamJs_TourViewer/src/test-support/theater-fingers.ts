@@ -56,12 +56,12 @@ export function fingersOn(room: HTMLElement, phone: TheaterPhone) {
       self.move(plus(spot, { x: 0, y: STARTS_PX }));
       phone.run(0.1);
     },
-    /** The finger goes on by the way on the picture from the ground at
-     *  `fromM` to that at `toM`. */
-    pull(fromM: number, toM: number, zM = 0, id = 1): void {
-      const [from, to] = [self.on(fromM, 0, zM), self.on(toM, 0, zM)];
+    /** The finger goes on by the way on the picture from `fromM` to `toM`,
+     *  both `upM` over the ground. */
+    pull(fromM: number, toM: number, zM = 0, upM = 0): void {
+      const [from, to] = [self.on(fromM, upM, zM), self.on(toM, upM, zM)];
       const by = { x: to.x - from.x, y: to.y - from.y };
-      self.move(plus(at[id]!, by), id);
+      self.move(plus(at[1]!, by));
       phone.run(0.1);
     },
   };

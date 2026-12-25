@@ -305,14 +305,12 @@ export function createTheaterDirector(
     log,
   });
 
-  /** Looks below a small figure while its take is counted down, else below the
-   *  one at hand. */
+  /** Looks below a small figure while its take is counted down. */
   function lookBelow({ pose }: StageFrame): void {
     const { state, actorId } = theater().session;
     const { sizeM } = sizeOf(actorId ?? "");
     if (state !== "countdown" || !isCarried(sizeM)) {
-      surfaceY = null;
-      room.lookBelow();
+      surfaceY = stage?.surfaceBelow(null) ?? null;
     } else if (pose !== null) {
       const [x, z] = startPoint(pose, sizeM);
       const point: Pose["position"] = [x, pose.position[1], z];

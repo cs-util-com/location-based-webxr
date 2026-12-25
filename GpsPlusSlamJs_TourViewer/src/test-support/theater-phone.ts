@@ -7,7 +7,6 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Group, PerspectiveCamera, Texture } from "three";
 import type { ArView } from "../ar-edit/ar-view";
 import { vi, type Mock } from "vitest";
-import type { ScreenPoint } from "../editor3d/gizmo-maths";
 import type { ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
 import type { TheaterDevice } from "../theater/theater-device";
@@ -88,8 +87,6 @@ export function theaterPhone(page: TheaterPage) {
       (point: Pose["position"] | null): number | null => point && 0,
     ),
     view: vi.fn((): ArView | null => viewFromAbove()),
-    heightAt: vi.fn((at: ScreenPoint | null): number | null => at && 0),
-    isSurfaceSeen: vi.fn(() => true),
     place: vi.fn(() => true),
     unplace: vi.fn<() => void>(),
   };

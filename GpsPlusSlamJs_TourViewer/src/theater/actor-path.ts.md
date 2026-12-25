@@ -16,7 +16,7 @@ Where one actor's figure is at any second of the scene: in its takes as it was a
 - The figure is there from the start of its first take on, without end. A take that nobody decided about yet (`isDraft`) is also seen before its start.
 - After a take it settles within one second into standing about (`idle-motion.ts`), with the quiet moments of all its takes.
 - What is pinned is laid over all of that (`pins.ts`), also while the figure stands about: a pin may lie before or after its take.
-- To its next take it jumps shortly before that begins, or in the pause where that is shorter (`goingOver`). Where the take begins within 0.1 m it moves there within the last second instead. It is exactly there when the take begins.
+- To its next take it jumps shortly before that begins, or in the pause where that is shorter (`JUMP_S`, 0.6 s, in an arc that rises 0.1 m above the higher end). Where the take begins within 0.1 m it moves there within the last second instead. It is exactly there when the take begins.
 - On the way to its next take the head turns by what its last look in the one and the first in the other differ by. That stays the same while it still turns towards somebody, so it never changes the way round.
 - A figure that stands about asks the recording for nothing: its first and last pose are kept.
 - Where one take ends and the next one begins, the later one counts.

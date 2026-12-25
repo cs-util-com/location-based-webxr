@@ -25,12 +25,10 @@ const ar = vi.hoisted((): Ar => ({
 }));
 const below = vi.hoisted(() => ({ frame: vi.fn(), heightAt: vi.fn() }));
 vi.mock("./surface-below", () => ({ createSurfaceBelow: () => below }));
-const finger = vi.hoisted(() => ({
-  frame: vi.fn(),
-  camera: vi.fn<() => { eye: Vector3; on: Matrix4 } | null>(),
-  heightAt: vi.fn<(at: object | null) => number | null>(),
-}));
-vi.mock("./surface-at", () => ({ createSurfaceAt: () => finger }));
+const camera = vi.hoisted(() =>
+  vi.fn<() => { eye: Vector3; on: Matrix4 } | null>(),
+);
+vi.mock("./room-camera", () => ({ roomCameraOf: camera }));
 vi.mock("gps-plus-slam-app-framework/ar", () => ({
   initAR: ar.initAR,
   getArWorldGroup: () => ar.world,
@@ -88,7 +86,6 @@ beforeEach(() => {
   ar.world = new Group();
   ar.initAR.mockResolvedValue(undefined);
   below.heightAt.mockReturnValue(null);
-  finger.heightAt.mockReturnValue(null);
   ar.reticle.isVisible.mockReturnValue(true);
   ar.reticle.getWorldPosition.mockImplementation((out: Vector3) =>
     out.copy(HIT).applyMatrix4(WEBXR_TO_NUE),
@@ -231,32 +228,19 @@ describe("when the phone's coordinates move", () => {
     },
   );
 
-  // Why: the floor of the stage is not at 0 for the phone.
-  it("tells how high it is under a finger from its own floor", async () => {
-    const stage = await open();
-    const AT = { x: 624, y: 150 };
-    finger.heightAt.mockReturnValue(0.6);
-    frame(new Vector3(4, 1.5, -3), Math.PI / 2);
-    expect(stage.heightAt(AT)).toBe(null);
-    stage.place();
-    expect(stage.heightAt(AT)).toBeCloseTo(0.7, 9);
-    // From px on the overlay to the camera's own measure.
-    const [at] = finger.heightAt.mock.lastCall! as [{ x: number; y: number }];
-    near([at.x, at.y], [0.5, 0.6]);
-    finger.heightAt.mockReturnValue(null);
-    expect(stage.heightAt(null)).toBe(null);
-    expect(finger.heightAt).toHaveBeenLastCalledWith(null);
-  });
-
   // Why: whoever looks for a figure on the picture knows the stage only.
   it("tells what the phone sees from the stage", async () => {
     const stage = await open();
     const on = new Matrix4().makePerspective(-1, 1, 1, -1, 1, 100);
-    finger.camera.mockReturnValue(null);
+    camera.mockReturnValue(null);
     frame(new Vector3(4, 1.5, -3));
     stage.place();
     expect(stage.view()).toBe(null);
-    finger.camera.mockReturnValue({ eye: new Vector3(4, 1.5, -3), on });
+    camera.mockReturnValueOnce({ eye: new Vector3(4, 1.5, -3), on });
+    frame(new Vector3(4, 1.5, -3));
+    // It stays while the phone is lost.
+    camera.mockReturnValue(null);
+    frame(null);
     const { viewProjection, eye, widthPx, heightPx } = stage.view()!;
     near([eye.x, eye.y, eye.z], [0, 1.6, 2]);
     expect([widthPx, heightPx]).toEqual([832, 750]);

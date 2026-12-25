@@ -21,7 +21,6 @@ import { jointOf, NO_JOINT, recordingOf } from "./joint";
 import {
   correctTake,
   distance,
-  goingOver,
   type Corrected,
   ownPins,
   type Held,
@@ -112,6 +111,23 @@ const NEAR = { withinM: 0.1, leavesS: 1 } as const;
  *  within this, seconds. */
 const BLEND_S = 0.3;
 const NOBODY: OtherAt = () => null;
+/** From leaving the ground to landing where the next take begins, seconds. */
+export const JUMP_S = 0.6;
+/** What a jump rises above its higher end, metres. */
+const HOP_M = 0.1;
+
+/** From `a` (0) to `b` (1) through the air, as something thrown. */
+function thrown(
+  { feet: a }: PlacedFigure,
+  { feet: b }: PlacedFigure,
+  k: number,
+): PlacedFigure["feet"] {
+  const rise = Math.abs(b[1] - a[1]);
+  // The arc whose top is `HOP_M` above the higher end.
+  const arc = rise + 2 * HOP_M + 2 * Math.sqrt(HOP_M * (HOP_M + rise));
+  const [x, y, z] = a.map((v, axis) => v + (b[axis]! - v) * k);
+  return [x!, y! + arc * k * (1 - k), z!];
+}
 
 /** A take as it plays, `t` seconds into it. */
 interface Played {
@@ -257,11 +273,9 @@ export function createActorPath(
     const pauseS = startS - endOf(take);
     const there = placedIn(next, startS, thenAt);
     const from = placedIn(take, startS, thenAt);
-    const farM = distance(from.feet, there.feet);
-    const isNear = farM < NEAR.withinM;
-    const jump = goingOver(farM, false);
-    const leavesS = Math.min(isNear ? NEAR.leavesS : jump.leavesS, pauseS);
-    return { from, there, isNear, jump, leavesS };
+    const isNear = distance(from.feet, there.feet) < NEAR.withinM;
+    const leavesS = Math.min(isNear ? NEAR.leavesS : JUMP_S, pauseS);
+    return { from, there, isNear, leavesS };
   }
 
   /** `otherAt` as it will be at `startS`, asked at `sceneS`. */
@@ -282,7 +296,7 @@ export function createActorPath(
     const here = placedIn(take, sceneS, otherAt, isStill);
     if (startS - sceneS > NEAR.leavesS) return here;
     const thenAt = othersThen(startS, sceneS, otherAt);
-    const { from, there, isNear, jump, leavesS } = wayTo(take, next, thenAt);
+    const { from, there, isNear, leavesS } = wayTo(take, next, thenAt);
     const mixed = (k: number): PlacedFigure => {
       const { feet, head, size } = mixPlaced(here, there, k);
       const { position } = head;
@@ -291,8 +305,7 @@ export function createActorPath(
     };
     if (isNear) return mixed(smoothstep(startS - leavesS, startS, sceneS));
     const k = Math.max(0, 1 - (startS - sceneS) / leavesS);
-    const feet = jump.at(here.feet, there.feet, k);
-    return { ...mixed(k), feet };
+    return { ...mixed(k), feet: thrown(here, there, k) };
   }
 
   /** The take that is on at `sceneS`, or was last, and the one after it. */

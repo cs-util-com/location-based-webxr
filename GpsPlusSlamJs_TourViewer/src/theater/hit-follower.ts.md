@@ -31,4 +31,4 @@ const hit = follower.frame({ from, way }, context);
 
 ## Tests
 
-- Through its users: `surface-below.test.ts` and `surface-at.test.ts`.
+- Through its user: `surface-below.test.ts`.

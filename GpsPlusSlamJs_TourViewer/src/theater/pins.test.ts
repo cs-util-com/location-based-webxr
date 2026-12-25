@@ -1,21 +1,13 @@
 /**
  * Why these tests matter: a pin is the creator's hand on the figure. It has
- * to stand where it was put, and what was acted has to stay: a figure that
- * slides, or walks through the air, shows that nobody acted this.
+ * to stand where it was put, and what was acted has to stay: every step of
+ * it, as long as it was, with the way from pin to pin spread evenly on top.
  */
 import { Euler, Quaternion } from "three";
 import { describe, expect, it } from "vitest";
 import type { Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
-import {
-  correctTake,
-  HEIGHT_M,
-  heldNear,
-  isActedAtBase,
-  JUMP_S,
-  RADIUS_M,
-  type Held,
-} from "./pins";
+import { correctTake, isActedAtBase, type Held } from "./pins";
 import { turnsOf } from "./quiet-stretches";
 
 type Recorded = (t: number) => PlacedFigure;
@@ -51,11 +43,6 @@ function pinned(recorded: Recorded, ...pins: Pin[]) {
   return (t: number, feetOf: Parameters<typeof corrected>[1] = nobody) =>
     corrected(t, feetOf);
 }
-const heights = (at: (t: number) => PlacedFigure, from: number, to: number) =>
-  Array.from(
-    { length: 201 },
-    (_, i) => at(from + ((to - from) * i) / 200).feet[1],
-  );
 const yawOf = (figure: PlacedFigure): number =>
   turnsOf(figure.head.rotation).yaw;
 
@@ -96,14 +83,12 @@ describe("a take", () => {
     expect(at(1).feet).toEqual([0, 0, 0]);
   });
 
-  it("is never below the floor", () => {
+  // Why this test matters: what the phone takes for the floor may be a sofa.
+  // Whoever puts a figure lower sees where it belongs.
+  it("goes as low as it is put", () => {
     const at = pinned(stands, pinAt(1, { shift: [0, -0.4, 0] }));
-    expect(at(1).feet[1]).toBe(0);
-    // One that was acted on a step below the stage stays there.
-    const low: Recorded = (t) => ({ ...stands(t), feet: [0, -0.3, 0] });
-    expect(pinned(low, pinAt(1))(1).feet[1]).toBe(-0.3);
-    const lower = pinned(low, pinAt(1, { shift: [0, -0.4, 0] }));
-    expect(lower(1).feet[1]).toBe(-0.3);
+    expect(at(1).feet[1]).toBeCloseTo(-0.4, 9);
+    expect(at(5).feet[1]).toBeCloseTo(-0.4, 9);
   });
 });
 
@@ -128,17 +113,13 @@ describe("a take that goes on from another", () => {
 
   it("goes on with the pin that holds there", () => {
     const sofa = pinAt(1, { shift: [1, 0.4, 0], turn: 1, size: 2 });
-    const older = correctTake(walks, {
-      ...{ takeId: TAKE, base: null },
-      pins: [sofa, pinAt(9, { shift: [5, 0, 5] })],
-    })!;
+    const older = pinnedTake(walks, sofa);
     const on = goneOn(from(walks, 4), older.heldAt(4))!;
-    // Also later than the next pin of that one, which is behind the cut.
     for (const t of [0, 0.5, 2]) near(on(t, nobody), older(4 + t, nobody));
     expect(on(6, nobody).feet[1]).toBeCloseTo(0.4, 9);
   });
 
-  it("goes on with what is reached on a walked way", () => {
+  it("goes on with what is reached on the way to the next pin", () => {
     const to = pinAt(9, { shift: [3, 0, 0], turn: 0.05, size: 2 });
     const older = pinnedTake(walks, HERE, to);
     const on = goneOn(from(walks, 5), older.heldAt(5))!;
@@ -148,17 +129,7 @@ describe("a take that goes on from another", () => {
     expect(x).toBeLessThan(2.5);
   });
 
-  it("goes on with where a jump under way leads", () => {
-    const older = pinnedTake(stands, HERE, pinAt(5, { shift: [3, 0, 0] }));
-    const on = goneOn(from(stands, 4.8), older.heldAt(4.8))!;
-    expect(on(0, nobody).feet[0]).toBeCloseTo(3 + stands(4.8).feet[0], 9);
-    expect(goneOn(stands, older.heldAt(4.3))!(0, nobody).feet[0]).toBeCloseTo(
-      1 + stands(0).feet[0],
-      9,
-    );
-  });
-
-  it("goes over to its own first pin from there", () => {
+  it("goes over to its own first pin from there, evenly", () => {
     const own = pinAt(3, { shift: [5, 0, 0] });
     const pinnedOne = pinnedTake(stands, HERE);
     for (const [start, x] of [
@@ -166,14 +137,31 @@ describe("a take that goes on from another", () => {
       [null, 0],
     ] as const) {
       const on = goneOn(stands, start, own)!;
-      for (const t of [-5, 0, 2.3])
-        expect(on(t, nobody).feet[0]).toBeCloseTo(x + stands(t).feet[0], 9);
-      expect(on(3, nobody).feet[0]).toBeCloseTo(5 + stands(3).feet[0], 9);
+      for (const [t, wayM] of [
+        [-5, x],
+        [0, x],
+        [1.5, (x + 5) / 2],
+        [3, 5],
+        [9, 5],
+      ] as const)
+        expect(on(t, nobody).feet[0]).toBeCloseTo(wayM + stands(t).feet[0], 9);
     }
-    // And along with its steps, also seen before it begins.
-    const on = goneOn(walks, pinnedOne.heldAt(2), pinAt(9, own))!;
-    expect(on(-1, nobody).feet[0]).toBeCloseTo(1, 9);
-    expect(on(4, nobody).feet[0]).toBeGreaterThan(1.5);
+  });
+
+  // Why this test matters: what the older take was turned about may be far
+  // away. Turned back about that place, this one would fly in a wide arc.
+  it("turns where it stands on its way to its own pin", () => {
+    const far = pinnedTake(walks, pinAt(0, { turn: 2 })).heldAt(9);
+    const on = goneOn(from(walks, 9), far, pinAt(4))!;
+    const steps = Array.from({ length: 41 }, (_, i) => on(i / 10, nobody).feet);
+    const straight = Math.hypot(
+      steps[40]![0] - steps[0]![0],
+      steps[40]![2] - steps[0]![2],
+    );
+    const way = steps.slice(1).reduce((sum, [x, , z], i) => {
+      return sum + Math.hypot(x - steps[i]![0], z - steps[i]![2]);
+    }, 0);
+    expect(way).toBeLessThan(straight + 4 + 0.01);
   });
 
   it("begins at its own pin when that is at its start", () => {
@@ -215,9 +203,10 @@ it("tells a take that was acted where the base has put the figure", () => {
   const up = { ...base, shift: [0, 0.4, 0] as const };
   expect(isActedAtBase(up, [0.3, 0.38, 0])).toBe(true);
   expect(isActedAtBase(up, [0.3, 0, 0])).toBe(false);
-  // Nothing is put below the floor.
+  // Also where the base has put it below the floor.
   const down = { ...base, shift: [0, -5, 1] as const };
-  expect(isActedAtBase(down, [0, 0, 0.9])).toBe(true);
+  expect(isActedAtBase(down, [0, 0, 0.9])).toBe(false);
+  expect(isActedAtBase(down, [0, -4, 0.9])).toBe(true);
 });
 
 describe("the base of an actor", () => {
@@ -256,132 +245,90 @@ describe("the base of an actor", () => {
   });
 });
 
-describe("between two pins the figure", () => {
-  it("goes over with its own steps where it walks", () => {
-    const at = pinned(walks, pinAt(1), pinAt(7, { shift: [1, 0, 0] }));
-    expect(Math.max(...heights(at, 1, 7))).toBe(0);
-    expect(at(1).feet).toEqual([0, 0, -1]);
-    expect(at(7).feet).toEqual([1, 0, -7]);
-    expect(at(4).feet[0]).toBeGreaterThan(0.4);
-    expect(at(4).feet[0]).toBeLessThan(0.6);
-  });
+describe("between two pins", () => {
+  const FROM = { shift: [1, 0, 0], size: 1, nod: 0, roll: 0.2 } as const;
+  const TO = { shift: [3, 0.8, -2], size: 4, nod: 0.4, roll: 0 } as const;
 
-  it("stands still while it does so", () => {
-    /** Walks, stands from 3 to 6, walks on. */
-    const halts: Recorded = (t) =>
-      figureAt(0, -(t < 3 ? t : t < 6 ? 3 : t - 3));
-    const at = pinned(halts, pinAt(0), pinAt(9, { shift: [1, 0, 0] }));
-    expect(at(5.8).feet).toEqual(at(3.2).feet);
-    expect(at(9).feet).toEqual([1, 0, -6]);
-  });
-
+  // Why this test matters: a figure that stays, and is at the next pin all of
+  // a sudden, is what nobody expects who has ever set two pins.
   it.each([
     ["stands", stands],
-    ["goes a few centimetres", (t: number) => figureAt(0, -0.01 * t)],
-  ])("jumps shortly before the second one where it %s", (_, recorded) => {
-    // Why this test matters: a figure that slides over the floor is no
-    // figure any more.
-    const at = pinned(recorded, pinAt(1), pinAt(7, { shift: [1, 0, 0] }));
-    const before = 7 - JUMP_S - 0.01;
-    recorded(before).feet.forEach((v, i) =>
-      expect(at(before).feet[i]).toBeCloseTo(v, 9),
+    ["walks", walks],
+  ])("the change is spread evenly where it %s", (_, recorded) => {
+    const at = pinned(recorded, pinAt(2, FROM), pinAt(10, TO));
+    for (const [t, k] of [
+      [0, 0],
+      [2, 0],
+      [4, 0.25],
+      [6, 0.5],
+      [9, 0.875],
+      [10, 1],
+      [12, 1],
+    ] as const) {
+      const now = at(t);
+      now.feet.forEach((v, axis) => {
+        const [a, b] = [FROM.shift[axis]!, TO.shift[axis]!];
+        const acted = recorded(t).feet[axis]!;
+        expect(v).toBeCloseTo(acted + a + (b - a) * k, 9);
+      });
+      // Twice as large halfway to four times as large.
+      expect(now.size).toBeCloseTo(4 ** k, 9);
+      const { pitch, roll } = turnsOf(now.head.rotation);
+      const nods = turnsOf(recorded(t).head.rotation).pitch;
+      expect(pitch).toBeCloseTo(nods + 0.4 * k, 9);
+      expect(roll).toBeCloseTo(0.2 * (1 - k), 9);
+    }
+  });
+
+  it("turns evenly, the short way", () => {
+    const at = pinned(
+      () => figureAt(0, 0),
+      pinAt(0, { turn: 3 }),
+      pinAt(4, { turn: -3 }),
     );
-    const up = heights(at, 7 - JUMP_S, 7);
-    expect(Math.max(...up)).toBeCloseTo(0.1, 3);
-    expect(at(7).feet[0]).toBeCloseTo(1 + recorded(7).feet[0], 9);
-    expect(at(7).feet[1]).toBeCloseTo(0, 9);
+    const short = 2 * Math.PI - 6;
+    for (const t of [0, 1, 2, 3, 4]) {
+      const turned = yawOf(at(t)) - 3 - (short * t) / 4;
+      expect(Math.cos(turned)).toBeCloseTo(1, 12);
+    }
   });
 
-  it("jumps too where a pin only turns it while it walks", () => {
-    // Why this test matters: about the pin's own place a turn changes
-    // nothing. Just before, the turned way is far beside the other one, and
-    // the figure would slide over to it.
-    const at = pinned(walks, pinAt(1), pinAt(4, { turn: Math.PI / 2 }));
-    const lands = 4 - JUMP_S;
-    expect(at(lands).feet[0]).toBeCloseTo(0, 9);
-    expect(Math.max(...heights(at, lands, 4))).toBeGreaterThan(0.05);
-    expect(at(4).feet[1]).toBeCloseTo(0, 9);
-    expect(at(4).feet[2]).toBeCloseTo(-4, 9);
-  });
-
-  it("jumps where the way is short for the change", () => {
-    const at = pinned(walks, pinAt(1), pinAt(3, { shift: [1.5, 0, 0] }));
-    expect(Math.max(...heights(at, 1, 3))).toBeGreaterThan(0.05);
-  });
-
+  // Why this test matters: a squirrel that ran over the whole sofa ran on the
+  // spot after it had been lifted onto it.
   it.each([
-    ["from the floor to a table", 0, 0.7],
-    ["from a table to the floor", 0.7, 0],
-    ["from a sofa to a chair of the same height", 0.45, 0.45],
-  ])("jumps %s, though it walks", (_, from, to) => {
-    // Why this test matters: spread over the walk it would go through the
-    // air between the two.
+    ["one pin that raises it", [pinAt(1, { shift: [0, 0.5, 0] })]],
+    [
+      "pins at two heights",
+      [
+        pinAt(1, { shift: [0, 0.5, 0] }),
+        pinAt(9, { shift: [0, 1.2, 0], size: 0.5 }),
+      ],
+    ],
+  ])("every step stays as long as it was acted with %s", (_, pins) => {
+    const at = pinned(walks, ...pins);
+    for (let t = 0; t < 10; t += 0.5) {
+      expect(at(t).feet[2]).toBeCloseTo(-t, 9);
+    }
+  });
+
+  // Why this test matters: halfway between two opposite directions the mean of
+  // both ways is no way at all.
+  it("its steps stay as long while it is turned round", () => {
+    /** To and fro, a step a second. */
+    const paces: Recorded = (t) => figureAt(Math.sin(Math.PI * t), 0);
+    const at = pinned(paces, pinAt(0), pinAt(40, { turn: 3 }));
+    for (const t of [0.5, 10.5, 20.5, 30.5]) {
+      const [a, b] = [at(t).feet, at(t + 1).feet];
+      expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeCloseTo(2, 1);
+    }
+  });
+
+  it("goes on from the pin in the middle without a halt", () => {
     const at = pinned(
-      walks,
-      pinAt(1, { shift: [0, from, 0] }),
-      pinAt(7, { shift: [0.4, to, 0] }),
+      () => figureAt(0, 0),
+      ...[0, 1, 2].map((s) => pinAt(s, { shift: [s, 0, 0] })),
     );
-    expect(at(7 - JUMP_S - 0.01).feet[1]).toBeCloseTo(from, 9);
-    const top = Math.max(...heights(at, 7 - JUMP_S, 7));
-    expect(top).toBeGreaterThan(Math.max(from, to) + 0.09);
-    expect(top).toBeLessThan(Math.max(from, to) + 0.11);
-    expect(at(7).feet[1]).toBeCloseTo(to, 9);
-    expect(at(8).feet[1]).toBeCloseTo(to, 9);
-  });
-
-  it("does not jump between two places near each other on one table", () => {
-    const at = pinned(
-      stands,
-      pinAt(1, { shift: [0, 0.7, 0] }),
-      pinAt(5, { shift: [0.05, 0.7, 0] }),
-    );
-    for (const y of heights(at, 0, 6)) expect(y).toBeCloseTo(0.7, 9);
-    expect(at(5).feet[0]).toBeCloseTo(0.05 + stands(5).feet[0], 9);
-  });
-
-  it("does not jump where only its size and its head change", () => {
-    const at = pinned(stands, pinAt(1), pinAt(5, { size: 4, nod: 0.5 }));
-    expect(Math.max(...heights(at, 1, 5))).toBe(0);
-    expect(at(5 - JUMP_S / 2).size).toBeCloseTo(2, 9);
-    expect(at(1).size).toBe(1);
-  });
-
-  it("needs no second jump where one was acted", () => {
-    // Why this test matters: the corrections are compared, not the places.
-    const hops: Recorded = (t) => ({
-      ...figureAt(t < 3 ? 0 : 1, 0),
-      feet: [t < 3 ? 0 : 1, t < 3 ? 0 : 0.5, 0],
-    });
-    const same = { shift: [0.3, 0.02, 0] as const };
-    const at = pinned(hops, pinAt(1, same), pinAt(5, same));
-    expect(at(4.8).feet[1]).toBeCloseTo(0.52, 9);
-    expect(at(2.9).feet[1]).toBeCloseTo(0.02, 9);
-  });
-
-  it("jumps as long as there is time", () => {
-    const at = pinned(stands, pinAt(1), pinAt(1.2, { shift: [0, 0.5, 0] }));
-    expect(at(1).feet[1]).toBeCloseTo(0, 9);
-    expect(at(1.2).feet[1]).toBeCloseTo(0.5, 9);
-  });
-});
-
-describe("on furniture", () => {
-  it("the figure does not walk off through the air", () => {
-    const at = pinned(walks, pinAt(1, { shift: [0, HEIGHT_M + 0.01, 0] }));
-    expect(at(1).feet[2]).toBeCloseTo(-1, 9);
-    expect(at(9).feet[2]).toBeGreaterThanOrEqual(-1 - RADIUS_M);
-    // Near the pin its steps are as long as they were acted.
-    expect(at(1.02).feet[2]).toBeCloseTo(-1.02, 4);
-  });
-
-  it("a way that was acted up there is not held back", () => {
-    const high: Recorded = (t) => ({ ...walks(t), feet: [0, 0.7, -t] });
-    const at = pinned(high, pinAt(1, { shift: [0, HEIGHT_M - 0.01, 0] }));
-    expect(at(4).feet[2]).toBeCloseTo(-4, 9);
-  });
-
-  it("the middle is left as it is", () => {
-    expect(heldNear([0, 0], 0.25)).toEqual([0, 0]);
+    for (let t = 0; t <= 2; t += 0.1) expect(at(t).feet[0]).toBeCloseTo(t, 9);
   });
 });
 

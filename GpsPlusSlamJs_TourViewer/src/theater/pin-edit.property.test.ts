@@ -29,7 +29,6 @@ import {
   turnedBy,
   type PinValues,
 } from "./pin-edit";
-import { JUMP_S } from "./pins";
 
 const HEAD_M = 1.36;
 const n = (min: number, max: number) =>
@@ -172,16 +171,15 @@ describe("a pin that is set by hand", () => {
             const isOnItsWay = pinsOf(page.scene(), "king").some(
               (spot) =>
                 spot.sceneS > now.sceneS - 0.5 - 1e-6 &&
-                spot.sceneS < now.sceneS + JUMP_S + 1e-6 &&
+                spot.sceneS < now.sceneS + 1e-6 &&
                 spot.atS !== now.atS,
             );
             const { lengthS } = made.find((o) => o.takeId === now.takeId)!;
             const isAtCut = now.atS > lengthS && now.atS < lengthS + AT_CUT_S;
             page.set(now, standing.pin);
             const seen = page.at(now.sceneS);
-            // Nothing moves by asking what could be changed. In a jump it
-            // lands, a look that has just begun is finished, and so is what a
-            // cut left to be made up.
+            // Nothing moves by asking what could be changed. A look that has
+            // just begun is finished, and so is what a cut left to be made up.
             expect(isOnItsWay || isAtCut ? 0 : apart(shown, seen)).toBeLessThan(
               1e-6,
             );

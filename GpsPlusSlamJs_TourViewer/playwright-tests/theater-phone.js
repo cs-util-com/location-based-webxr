@@ -75,9 +75,6 @@ export async function replaceTheDevice(page) {
         heightPx: innerHeight,
       };
     };
-    /** The bench is everywhere. */
-    const heightAt = (at) =>
-      at === null || !window["__watches"] ? null : BENCH_M;
     const openAr = (_overlay, handlers) => {
       let isPlaced = false;
       let last = performance.now();
@@ -105,8 +102,6 @@ export async function replaceTheDevice(page) {
         hasSurface: () => true,
         surfaceBelow: (point) => (point === null ? null : BENCH_M),
         view,
-        heightAt,
-        isSurfaceSeen: () => true,
         place: () => (isPlaced = true),
         unplace: () => (isPlaced = false),
       });

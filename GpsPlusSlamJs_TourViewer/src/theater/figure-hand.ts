@@ -16,6 +16,7 @@ import {
   type ControlPictures,
 } from "../ar-edit/ar-controls";
 import {
+  DEFAULT_GESTURE_PARAMS,
   gestureStep,
   NO_STEP,
   type ArEditKind,
@@ -48,10 +49,7 @@ interface HandOptions {
     "shown" | "standsAt" | "isPlaying"
   > | null;
   /** `null` outside of AR. */
-  readonly stage: () => Pick<
-    ArStage,
-    "view" | "heightAt" | "isSurfaceSeen" | "surfaceBelow"
-  > | null;
+  readonly stage: () => Pick<ArStage, "view"> | null;
   readonly pins: Pick<PinEditor, "tap" | "stop" | "show" | "drop" | "cancel">;
   /** Painted when the first figure is taken. */
   readonly pictures: () => ControlPictures;
@@ -75,9 +73,6 @@ export interface FigureHand {
   frame(): void;
   /** Every frame, after that. */
   draw(): void;
-  /** Looks for the ground below the figure at hand. The one question of the
-   *  frame to `surfaceBelow`: not while a small figure is counted down. */
-  lookBelow(): void;
   /** What a hand still changes is taken back, and the fingers that are down
    *  mean nothing any more. */
   cancel(): void;
@@ -88,11 +83,10 @@ export interface FigureHand {
 /** A tap that comes sooner after a change was meant for what stood there
  *  before, ms. */
 export const SETTLE_MS = 350;
-/** A figure this near over a surface stands on it, metres: what two hit tests
- *  say of one floor differs by less. */
-const STANDS_M = 0.04;
-/** The ground is looked for from so far above the feet, metres. */
-const OVER_M = 0.05;
+/** A hand sets how high a figure is, and nothing in the room does: what looks
+ *  like a sofa to the phone may be the air beside it. */
+const { maxLiftM } = DEFAULT_GESTURE_PARAMS;
+const PARAMS = { ...DEFAULT_GESTURE_PARAMS, minLiftM: -maxLiftM };
 /** Words about a figure that is not on the picture: this far from its upper
  *  edge, px. */
 const TAG_EDGE_PX = 56;
@@ -101,8 +95,9 @@ const RAD = Math.PI / 180;
 /** The figure at hand, for the gestures. */
 interface AtHand {
   readonly actorId: string;
+  /** Its height counts from where it stood as the hand came. */
   readonly pose: ArItemPose;
-  readonly feetY: number;
+  readonly baseY: number;
   /** As tall as it is without a pin. */
   readonly sizeM: number;
 }
@@ -161,16 +156,14 @@ export function createFigureHand({
   let controls: ArControls | null = null;
   let fingers: GestureInput | null = null;
   let step: GestureStep = NO_STEP;
-  /** Whether the ground under the finger was looked for: nobody asks for it
-   *  while the figure is not in the picture. */
-  let isLookedFor = false;
   /** The figure as it was when its value began to change. */
   let from: ArItemPose | null = null;
   let aimed: Pick<TouchOn, "meant" | "part"> = { meant: [], part: null };
   /** The touch of which it is not known yet what it is. */
   let touch: TouchOn | null = null;
-  /** How high the ground under this figure is. */
-  let ground: { readonly actorId: string; readonly y: number } | null = null;
+  /** Where this figure stood as the first finger came, until the last one is
+   *  up. */
+  let stood: { readonly actorId: string; readonly y: number } | null = null;
   let flow = { state: "", sinceMs: -Infinity };
 
   /** Another state of the flow is another question to answer. */
@@ -194,13 +187,13 @@ export function createFigureHand({
     if (!actorId || !placed) return null;
     const { sizeM } = characterOf(libraryOf(actorId)).size;
     const [x, feetY, z] = placed.feet;
-    const groundY = ground?.actorId === actorId ? ground.y : feetY;
+    const baseY = stood?.actorId === actorId ? stood.y : feetY;
     const pose = {
-      ...{ x, z, liftM: feetY - groundY },
+      ...{ x, z, liftM: feetY - baseY },
       headingDeg: norm360(-headingOf(placed.head) / RAD),
       sizeM: sizeM * (placed.size ?? 1),
     };
-    return { actorId, pose, feetY, sizeM };
+    return { actorId, pose, baseY, sizeM };
   }
 
   // ---- what a finger meets ----
@@ -284,25 +277,20 @@ export function createFigureHand({
   const sceneOf = (view: ArView): GestureScene => {
     const one = atHand();
     return {
-      ...{ view, groundY: one ? one.feetY - one.pose.liftM : 0 },
+      ...{ view, groundY: one?.baseY ?? 0 },
       selected: one && {
         pose: one.pose,
         sizeBounds: { min: one.sizeM / SIZE_MOST, max: one.sizeM * SIZE_MOST },
-      },
-      groundAt(at) {
-        isLookedFor = true;
-        return stage()?.heightAt(at) ?? null;
       },
       pushesUnseen: true,
     };
   };
 
-  const groundY = (): number => step.groundY ?? ground?.y ?? 0;
-
   function changeOf(is: ArEditKind, pose: ArItemPose): HandChange {
     if (is === "size") return { is, times: pose.sizeM / from!.sizeM };
     if (is === "turn") return { is, left: -turnedDeg(from!, pose) * RAD };
-    return { is, feet: [pose.x, groundY() + pose.liftM, pose.z] };
+    const baseY = atHand()?.baseY ?? 0;
+    return { is, feet: [pose.x, baseY + pose.liftM, pose.z] };
   }
 
   /** The hand has let go of what it changed: it is made, or taken back. */
@@ -310,14 +298,7 @@ export function createFigureHand({
     const actorId = selectedOf(state());
     const { edit, isOut } = step;
     if (edit === null) pins.cancel(isOut);
-    else {
-      // Where it stands now, until it has been looked for.
-      if (actorId !== null) ground = { actorId, y: groundY() };
-      const isUnseen = isLookedFor && stage()?.isSurfaceSeen() === false;
-      pins.drop(isOut ? "far" : isUnseen ? "unseen" : null);
-    }
-    stage()?.heightAt(null);
-    isLookedFor = false;
+    else pins.drop(isOut);
     from = null;
     // Two fingers that landed one after the other are not done yet.
     if (step.state.now.phase === "two" && edit === null) return;
@@ -339,16 +320,22 @@ export function createFigureHand({
     if (!view) return;
     const before = step;
     const { state: was } = before;
-    step = gestureStep(was, event, sceneOf(view));
+    if (was.ids.length === 0) {
+      stood = null;
+      const one = atHand();
+      stood = one && { actorId: one.actorId, y: one.baseY };
+    }
+    step = gestureStep(was, event, sceneOf(view), PARAMS);
     // A figure that moves is stopped first: it is changed where it stands.
     if (step.pose !== null && pins.stop()) {
-      step = gestureStep(was, event, sceneOf(view));
+      step = gestureStep(was, event, sceneOf(view), PARAMS);
     }
     if (event.kind === "down" && was.ids.length === 0) {
       const isSoon = performance.now() - flow.sinceMs < SETTLE_MS;
       touch = { ...aimed, isSoon };
     }
     follow(before);
+    if (step.state.ids.length === 0) stood = null;
     const meaning = touch && meaningOf(step, event, touch);
     if (!meaning) return;
     if (meaning.holds) tell(meaning.is, null);
@@ -356,11 +343,8 @@ export function createFigureHand({
   }
 
   function cancel(): void {
-    const { changing } = step;
     step = NO_STEP;
-    from = touch = null;
-    if (changing !== null) stage()?.heightAt(null);
-    isLookedFor = false;
+    from = touch = stood = null;
     pins.cancel();
   }
 
@@ -380,7 +364,7 @@ export function createFigureHand({
     return {
       ...{ stored: from ?? one.pose, shown, changing },
       shape: { halfWidthM: halfWidthOf({ tallM, isStout }), heightM: tallM },
-      groundY: step.groundY ?? one.feetY - one.pose.liftM,
+      groundY: one.baseY,
     };
   }
 
@@ -393,37 +377,18 @@ export function createFigureHand({
     controls?.draw(view);
   }
 
-  // ---- the ground below ----
-
-  /** How high the ground below the figure is, as far as that is known. */
-  function groundBelow({ actorId, feetY, pose: { x, z } }: AtHand): number {
-    const known = ground?.actorId === actorId ? ground : null;
-    // What was seen below another one says nothing.
-    if (known === null) stage()?.surfaceBelow(null);
-    const seenY = stage()?.surfaceBelow([x, feetY + OVER_M, z]) ?? null;
-    return seenY ?? known?.y ?? feetY;
-  }
-
-  function lookBelow(): void {
-    const isStill = step.changing === null && isDrawn();
-    const one = isStill ? atHand() : null;
-    if (one === null) {
-      stage()?.surfaceBelow(null);
-      return;
-    }
-    const y = groundBelow(one);
-    const isOnIt = one.feetY - y < STANDS_M;
-    ground = { actorId: one.actorId, y: isOnIt ? one.feetY : y };
-  }
-
   // ---- the words beside it ----
 
   function valueText(pose: ArItemPose, sizeM: number): string | null {
     const { changing } = step;
     if (changing === "size")
       return `${Math.round((100 * pose.sizeM) / sizeM)} %`;
-    if (changing === "lift") return `${pose.liftM.toFixed(2)} m`;
-    if (changing !== "turn" || from === null) return null;
+    if (from === null) return null;
+    if (changing === "lift") {
+      const by = pose.liftM - from.liftM;
+      return `${by < 0 ? "-" : "+"}${Math.abs(by).toFixed(2)} m`;
+    }
+    if (changing !== "turn") return null;
     return `${Math.abs(Math.round(turnedDeg(from, pose)))}°`;
   }
 
@@ -455,15 +420,8 @@ export function createFigureHand({
     frame() {
       noteFlow();
       fingers?.flush();
-      // What is under a finger is known some frames late: one that rests is
-      // asked about again.
-      const { now } = step.state;
-      if (step.changing === "move" && now.phase === "one") {
-        send({ kind: "move", touches: [now.finger] });
-      }
     },
     draw,
-    lookBelow,
     cancel,
     tag,
   };

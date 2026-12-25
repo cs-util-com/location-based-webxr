@@ -80,9 +80,9 @@ export interface PinEditor {
   stop(): boolean;
   /** Shows what the hand makes of the figure at hand. */
   show(change: HandChange): void;
-  /** The hand has let go: what was shown is made. `missed`: what was wrong
-   *  with the place that a finger pointed to last. */
-  drop(missed: Missed | null): void;
+  /** The hand has let go: what was shown is made. `isFar`: the finger pointed
+   *  too far away at the end. */
+  drop(isFar?: boolean): void;
   /** Nothing was meant, or it came to nothing: `isFar` says why. */
   cancel(isFar?: boolean): void;
   /** The figure at hand holds its head as the knob says. */
@@ -123,12 +123,6 @@ interface Hold {
   readonly edit: Edit;
   values: PinValues | null;
 }
-
-const MISSED = {
-  far: " Your finger was too far away at the end.",
-  unseen: " No surface was seen there, so it keeps its height.",
-} as const;
-type Missed = keyof typeof MISSED;
 
 const HELD = {
   lift: "height",
@@ -217,7 +211,7 @@ export function createPinEditor({
   }
 
   function begin(is: Hold["is"]): boolean {
-    drop(null);
+    drop();
     const actorId = selectedOf(state());
     const edit = actorId === null ? null : player()?.editAt(actorId);
     if (actorId === null || !edit) return false;
@@ -248,7 +242,7 @@ export function createPinEditor({
   }
 
   /** The hand lets go: what it changed is made. */
-  function drop(missed: Missed | null): void {
+  function drop(isFar = false): void {
     const on = hold;
     hold = null;
     if (on === null) return;
@@ -259,7 +253,8 @@ export function createPinEditor({
     }
     const words =
       is === "move"
-        ? movedWords(on) + (missed === null ? "" : MISSED[missed])
+        ? movedWords(on) +
+          (isFar ? " Your finger was too far away at the end." : "")
         : `The ${HELD[is]} is held by the pin at ${clock(edit.sceneS)}.`;
     make(setting(edit, values), edit.sceneS, words);
   }
@@ -369,7 +364,7 @@ export function createPinEditor({
       const { nod, roll } = tiltOf(knob, isFacing());
       tryOut(hold!, tilted(hold!.edit.standing, nod, roll));
     },
-    tilted: () => drop(null),
+    tilted: () => drop(),
     knob: () => knobOf(spotHere()?.pin ?? { nod: 0, roll: 0 }, isFacing()),
     pinHere() {
       change(

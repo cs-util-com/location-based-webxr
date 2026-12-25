@@ -24,7 +24,7 @@ export function turnedWay(
 }
 
 /** The height `y` raised by `riseM`, but nothing is put below the floor. */
-export const raised = (y: number, riseM: number): number =>
+const raised = (y: number, riseM: number): number =>
   Math.max(Math.min(0, y), y + riseM);
 
 /** Changes nothing. */

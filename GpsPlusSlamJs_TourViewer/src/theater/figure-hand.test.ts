@@ -90,9 +90,9 @@ function openTakes(): void {
 }
 /** Whoever is at hand goes to `x`. */
 function dragTo(actorId: string, x: number): void {
-  const [from, , z] = placed(actorId).feet;
+  const [from, up, z] = placed(actorId).feet;
   fingers.grab({ x: 1000, y: 1500 });
-  fingers.pull(from, x, z);
+  fingers.pull(from, x, z, up);
   fingers.up();
 }
 
@@ -416,7 +416,7 @@ describe("the figure at hand", () => {
     [1, 2].forEach((id) => fingers.up(id));
   }
 
-  it("is lifted over the ground, and stays as high when it is moved on", () => {
+  it("is lifted, and stays as high when it is moved on", () => {
     liftBy(60);
     const [x, up] = placed().feet;
     expect(up).toBeGreaterThan(0.2);
@@ -429,27 +429,49 @@ describe("the figure at hand", () => {
     expect(placed().feet[1]).toBeCloseTo(up, 6);
   });
 
-  it("lands on the table under the finger, and is lifted from there", () => {
-    const x = xOf();
-    phone.stage.heightAt.mockImplementation((at) => at && 0.75);
-    phone.stage.surfaceBelow.mockImplementation((at) => at && 0.75);
-    dragTo("king", x + 2);
-    expect(placed().feet[1]).toBeCloseTo(0.75, 6);
-    liftBy(60);
-    expect(placed().feet[1]).toBeGreaterThan(0.95);
-    // Down again no farther than the table.
-    liftBy(-400);
-    expect(placed().feet[1]).toBeCloseTo(0.75, 6);
-  });
-
-  // Why this test matters: a table that was put under a figure in the air
-  // must not become its floor by a hit test that comes late.
-  it("does not fall when the ground below it is seen lower", () => {
+  // Why this test matters: a sofa or what the phone takes for one must not
+  // stop a hand. Whoever moves a figure sees best where it belongs.
+  it("goes as low as the hand wants, also below the floor", () => {
     liftBy(60);
     const [, up] = placed().feet;
-    phone.stage.surfaceBelow.mockImplementation((at) => at && -0.3);
+    liftBy(-20);
+    const [, lower] = placed().feet;
+    expect(lower).toBeLessThan(up - 0.05);
+    expect(lower).toBeGreaterThan(0);
+    liftBy(-160);
+    const [x, under] = placed().feet;
+    expect(under).toBeLessThan(-0.2);
+    // And it can be moved about down there, and be lifted out again.
+    dragTo("king", x + 2);
+    expect(placed().feet[0]).toBeCloseTo(x + 2, 6);
+    expect(placed().feet[1]).toBeCloseTo(under, 6);
+    liftBy(300);
+    expect(placed().feet[1]).toBeGreaterThan(0);
+  });
+
+  it("shows by how much it goes up or down", () => {
+    liftBy(60);
+    const at = [900, 1100];
+    at.forEach((x, i) => fingers.down({ x, y: 1300 }, i + 1));
+    for (const y of [1330, 1360]) {
+      at.forEach((x, i) => fingers.move({ x, y }, i + 1));
+      phone.run(0.1);
+    }
+    expect(director.room.tag()?.text).toMatch(/^-0\.\d\d m$/);
+    for (const y of [1330, 1280]) {
+      at.forEach((x, i) => fingers.move({ x, y }, i + 1));
+      phone.run(0.1);
+    }
+    expect(director.room.tag()?.text).toMatch(/^\+0\.\d\d m$/);
+  });
+
+  it("asks for no surface, whatever a hand does", () => {
+    phone.stage.surfaceBelow.mockClear();
+    dragTo("king", xOf() + 2);
+    liftBy(60);
     phone.run(1);
-    expect(placed().feet[1]).toBeCloseTo(up, 6);
+    for (const [point] of phone.stage.surfaceBelow.mock.calls)
+      expect(point).toBe(null);
   });
 
   it("can be moved while it is not in the picture, and that is said", () => {
@@ -457,7 +479,6 @@ describe("the figure at hand", () => {
     // The person has turned round.
     const viewProjection = seen.viewProjection.map((v) => -v);
     phone.stage.view.mockReturnValue({ ...seen, viewProjection });
-    phone.stage.isSurfaceSeen.mockReturnValue(false);
     phone.run(0.1);
     expect(director.room.tag()).toMatchObject({
       text: "The King is not in the picture",
@@ -472,7 +493,6 @@ describe("the figure at hand", () => {
     // Up on the screen is where the person looks now.
     expect(after[2] - before[2]).toBeGreaterThan(0.3);
     expect(pins("king")).toHaveLength(1);
-    // Nobody has looked for a surface out there.
     expect(words()).toBe("Pinned. The whole path of the King moved along.");
   });
 

@@ -35,7 +35,7 @@ export function gesturePlayer(start: {
     taps: [] as { readonly itemId: string | null }[],
     last: NO_STEP,
     /** What only some scenes have. */
-    more: {} as Pick<GestureScene, "groundAt" | "pushesUnseen">,
+    more: {} as Pick<GestureScene, "pushesUnseen">,
     groundY: 0,
     /** The pose on the screen. */
     shown: () => player.last.pose ?? player.pose,

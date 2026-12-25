@@ -225,23 +225,7 @@ describe("a figure that is dragged", () => {
     phone.stage.view.mockReturnValue({ ...seen, eye, viewProjection: by });
     expect(feet()[0]).toBeCloseTo(before + 1, 6);
     fingers.up();
-    expect(phone.stage.heightAt).toHaveBeenLastCalledWith(null);
     expect(feet()[0]).toBeCloseTo(before + 1, 6);
-  });
-
-  // Why: the phone sees the table some frames after the finger is there.
-  it("goes up onto a table that is seen while the finger rests", () => {
-    const before = grab();
-    fingers.pull(before, before + 1);
-    expect(feet()[1]).toBeCloseTo(0, 6);
-    const drawnAt = () => fingers.on(feet()[0]!, feet()[1], feet()[2]);
-    const seen = drawnAt();
-    phone.stage.heightAt.mockReturnValue(0.7);
-    expect(feet()[1]).toBeCloseTo(0.7, 6);
-    expect(drawnAt().x).toBeCloseTo(seen.x, 3);
-    expect(drawnAt().y).toBeCloseTo(seen.y, 3);
-    fingers.up();
-    expect(feet()[1]).toBeCloseTo(0.7, 6);
   });
 
   // Why: a hand never rests, and each change makes the whole way anew.
@@ -267,33 +251,22 @@ describe("a figure that is dragged", () => {
     expect(dots()).toHaveLength(1);
   });
 
-  it("waits where it was while the finger points nowhere", () => {
+  // Why this test matters: there a pixel is metres. The figure would be gone.
+  it("goes on, and does not fly off, when the finger points too far away", () => {
     const before = grab();
     fingers.pull(before, before + 1);
-    const horizon = { x: 1000, y: 5 };
-    fingers.move(horizon);
-    expect(feet()[0]).toBeCloseTo(before + 1, 6);
+    const [, , z] = feet();
+    // The ground that is drawn there is too far away.
+    fingers.move({ x: 1000, y: 600 });
+    phone.run(0.1);
+    expect(feet()[2]!).toBeLessThan(z! - 5);
+    expect(feet()[2]!).toBeGreaterThan(z! - 30);
     fingers.up();
     expect(dots()).toHaveLength(1);
   });
 
-  it("says that no surface was seen where it was let go", () => {
-    // Why this test matters: it keeps its height then, and beside a table it
-    // hangs in the air. The person has to know that the phone did not see it.
-    const before = grab();
-    phone.stage.isSurfaceSeen.mockReturnValue(false);
-    fingers.pull(before, before + 2);
-    fingers.up();
-    expect(dock().text).toBe(
-      "Pinned. The whole path of the King moved along. No surface was seen there, so it keeps its height.",
-    );
-    phone.stage.isSurfaceSeen.mockReturnValue(true);
-    dragBy(1);
-    expect(dock().text).toBe("Moved the pin at 0:02.");
-  });
-
   it("says that the finger pointed too far away, also when nothing came of it", () => {
-    const FAR = { x: 1000, y: 5 };
+    const FAR = { x: 1000, y: -3000 };
     grab();
     fingers.move(FAR);
     phone.run(0.1);

@@ -398,7 +398,13 @@ it("does not go on with old ways when the new ones cannot be made", async () => 
   const { player, pinned } = await playerOf(false);
   player.frame(frame, 0);
   const flat = { ...moved, shift: [3, 0, 0] as const };
-  pinned(flat, [{ ...flat, atS: -Infinity }, flat]);
+  const broken = {
+    ...flat,
+    get atS(): number {
+      throw new Error("no way");
+    },
+  };
+  pinned(flat, [broken]);
   expect(() => player.frame(frame, 0)).toThrow();
   expect(() => player.frame(frame, 0)).toThrow();
 });

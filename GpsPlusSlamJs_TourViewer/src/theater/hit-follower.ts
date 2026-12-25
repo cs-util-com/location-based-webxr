@@ -24,7 +24,7 @@ export interface Ray {
 }
 
 interface HitFollower {
-  /** The first thing on `ray` in this frame; `null` while nothing is seen
+  /** The first thing on `ray`, both in the phone's own coordinates, in this frame; `null` while nothing is seen
    *  there or no answer came yet. A ray that has only just changed is
    *  answered for the last one. */
   frame(ray: Ray, context: HitContext): XRPose | null;
@@ -51,10 +51,8 @@ function cancel(hits: XRHitTestSource): void {
   }
 }
 
-/** `spaceOf` is the space the rays are in; `isSame` whether two are close
- *  enough to be one question. */
+/** `isSame`: whether two rays are close enough to be one question. */
 export function createHitFollower(
-  spaceOf: (context: HitContext) => XRSpace | Promise<XRSpace>,
   isSame: (a: Ray, b: Ray) => boolean,
 ): HitFollower {
   let source: Source | null = null;
@@ -74,8 +72,7 @@ export function createHitFollower(
         { x: from.x, y: from.y, z: from.z, w: 1 },
         { x: way.x, y: way.y, z: way.z, w: 0 },
       );
-      const space = await spaceOf(context);
-      const options = { space, offsetRay };
+      const options = { space: context.referenceSpace, offsetRay };
       const hits = await context.session.requestHitTestSource?.(options);
       if (hits === undefined) return;
       if (isWanted) adopt({ ray, hits });

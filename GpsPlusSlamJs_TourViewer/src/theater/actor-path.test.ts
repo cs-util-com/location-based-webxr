@@ -287,7 +287,7 @@ describe("the figure of an actor", () => {
       const own = { ...pin, atS: 1.2, shift: [0, 0, -2] as const };
       const path = pathOf([cut, { ...on, pins: [own] }]);
       expect(at(path, 1.5).feet).toEqual([1.5, 0, 0]);
-      expect(at(path, 2).feet[2]).toBeCloseTo(0, 6);
+      expect(at(path, 2.1).feet[2]).toBeCloseTo(-1, 9);
       expect(at(path, 2.7).feet[2]).toBeCloseTo(-2, 9);
       // One right after the start leaves no time to move over.
       const soon = pathOf([cut, { ...on, pins: [{ ...own, atS: 0.1 }] }]);

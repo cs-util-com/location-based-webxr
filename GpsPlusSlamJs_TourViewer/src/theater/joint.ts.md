@@ -10,7 +10,7 @@ Joins a take to the one it goes on from. The two were acted at different places 
 - `recordingOf(take) -> (t) => PlacedFigure | null` - the recording of `take` where its joint puts it.
   - `take` is `{ startS, media, joint?, older? }`; `older` may go on from another one itself.
 - `joinedFeet(joint, feet)` - where the joint puts one place; `NO_JOINT` leaves it.
-- `turnedWay([x, z], turn)`, `raised(y, riseM)` - a way on the ground turned, a height raised and never put below the floor.
+- `turnedWay([x, z], turn)` - a way on the ground turned.
 - None throws.
 
 ## Invariants & assumptions

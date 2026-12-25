@@ -19,7 +19,7 @@ What the specs of the theater page share: a phone without AR and without a micro
 ## Invariants & assumptions
 
 - Only AR, the microphone, the loudspeaker and the save dialog are replaced. The recorder, the files, the locks, the decoder and the painted figures are the browser's own.
-- The phone walks a circle of 1 m at a height of 1.5 m. Below it is a surface at 0.4 m. Only after `watch` are the figures on its picture, so that they can be touched and dragged over that surface.
+- The phone walks a circle of 1 m at a height of 1.5 m. Below it is a surface at 0.4 m. Only after `watch` are the figures on its picture, so that they can be touched and dragged.
 - The picture has no colours: nothing is drawn of the stage.
 - The voice is a tone that swells three times a second. No recording of a person is used.
 
