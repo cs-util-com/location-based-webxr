@@ -11,6 +11,7 @@ Status: open. Nothing here loses a recording. Found by reading the code and by t
 - **Small beside large:** a small figure that stands inside a large one can be covered by the large one's ring. Tapping the same place again takes the next figure, and the names in the strip always work.
 - **Several at one place:** figures that share one place flicker where their pictures cut each other.
 - **Strip over the handles:** the strip at the lower edge can hide a dot of the ring or the height handle.
+- **Playing a character again:** where the takes are open, the first tap on a name takes the figure at hand and the second one plays the character. Nothing on the page says so.
 
 ## Sound
 

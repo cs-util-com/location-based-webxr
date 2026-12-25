@@ -71,6 +71,8 @@ async function act(
 ): Promise<void> {
   director.seek(0);
   director.pick("king");
+  // Where the takes are open, the first tap takes the figure at hand.
+  if (state() === "takes") director.pick("king");
   director.act("record");
   await until("countdown");
   phone.run(3);
