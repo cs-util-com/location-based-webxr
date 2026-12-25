@@ -3396,6 +3396,24 @@ describe("panels that cannot be docked", () => {
     shell.hide();
   });
 
+  // Why: details asked for before there is a panel are opened as after the
+  // load, although nothing is selected.
+  it("open the details asked for while they loaded", async () => {
+    const { host, load } = fakeDocking();
+    let arrive = () => undefined as void;
+    const { shell } = await shownWith(async () => {
+      await new Promise<void>((then) => {
+        arrive = then;
+      });
+      return load();
+    });
+    shell.reveal("details");
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.groupShown("details")).toBe(true);
+    shell.hide();
+  });
+
   // Why: until the library is there the creator sees no notice, only the
   // panels' empty place.
   it("say nothing while the docking still loads", async () => {

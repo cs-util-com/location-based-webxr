@@ -497,7 +497,7 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       const shut = !folds.has(group.id);
       // Empty details shut again after a look inside are back at rest: the
       // next selection opens them.
-      const empty = group.activePanel?.id === "details" && !detailsShown();
+      const empty = canRest(group, "details") && !detailsShown();
       foldGroup(group, shut, shut && empty);
     });
     let drawn = "";
@@ -632,8 +632,8 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       group.api.setSize({ height: px });
     }
     afterLayout(() => {
-      // Folded meanwhile: the rail keeps its size.
-      if (disposed || folds.has(group.id)) return;
+      // Folded along it meanwhile: the rail keeps its size.
+      if (disposed || folds.get(group.id)?.axis === axis) return;
       if (axis === "width" && !group.api.isVisible && phoneShape() === null) {
         for (const side of SIDES) if (groupOf(side) === group) stale.add(side);
       }
@@ -1400,6 +1400,12 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     group.api.setVisible(false);
     deps.onChange();
   };
+  /** Whether `group` shows `id` and may rest for it: never the list's
+   *  group, the way to a selection. */
+  const canRest = (group: DockviewGroupPanel, id: DockPanelId): boolean =>
+    group.api.isVisible &&
+    group.activePanel?.id === id &&
+    !group.panels.some((p) => p.id === "list");
   /** `DockHost.rest`. */
   const rest = (id: DockPanelId, resting: boolean) => {
     const group = groupOf(id);
@@ -1411,10 +1417,7 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       if (rests(group)) foldGroup(group, false);
       return;
     }
-    if (!group.api.isVisible || group.activePanel?.id !== id) return;
-    // The list is the way to a selection: its group never rests.
-    if (group.panels.some((p) => p.id === "list")) return;
-    foldGroup(group, true, true);
+    if (canRest(group, id)) foldGroup(group, true, true);
   };
   /** The kept layout's folds given back, each at the size it unfolds to. */
   const refold = () => {

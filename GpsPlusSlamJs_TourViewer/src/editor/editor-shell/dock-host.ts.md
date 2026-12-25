@@ -292,7 +292,7 @@ dock.dispose();
   a pending change. `rest`: the rail and back, the creator's own fold and
   the files in front left alone, never the list's group, a kept layout, a
   turn of the window, a keyboard over the details and over the list, files
-  docked below them, the long text's writer, the width after a resize, and the list's width when
+  docked below them, a phone's group folded by hand, the long text's writer, the width after a resize, and the list's width when
   a kept layout opens in a wider window. Everything else is DOM and
   library glue, covered by the
   layout e2e (`playwright-tests/editor3d-docking.spec.js`) at four window

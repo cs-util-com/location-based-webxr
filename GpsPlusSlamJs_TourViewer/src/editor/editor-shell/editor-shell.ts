@@ -3163,9 +3163,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     });
     if (keyboardPx > 0) host.keyboard(keyboardPx);
     drawInspectorNow(inspectorModel(state().editorView));
+    restDetails();
     if (askedFor !== null) host.reveal(askedFor);
     askedFor = null;
-    restDetails();
   };
   /** Takes the docked layout down, whole or half set up: the panels are
    *  home again, nothing drives the docking any more. */

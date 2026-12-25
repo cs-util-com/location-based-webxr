@@ -440,9 +440,9 @@ describe("a column that rests while it has nothing to show", () => {
     expect(sizeOf(kept, "details")).toBe(dockWidths(1024).column);
   });
 
-  // Why: files docked below the details stay in use with nothing selected.
-  // A tall group of details folded to its side would take their width.
-  it("leaves the width to the files docked below it, however tall it is", async () => {
+  /** A layout kept with the files docked below tall details; the
+   *  column's width. */
+  const keepStacked = async () => {
     const plain = await keptOf(mount());
     const text = JSON.stringify(plain?.layout);
     const leaf =
@@ -463,6 +463,13 @@ describe("a column that rests while it has nothing to show", () => {
         folds: [],
       }),
     );
+    return Number(width);
+  };
+
+  // Why: files docked below the details stay in use with nothing selected.
+  // A tall group of details folded to its side would take their width.
+  it("leaves the width to the files docked below it, however tall it is", async () => {
+    const width = await keepStacked();
     const host = mount();
     host.rest("details", true);
     expect(host.groupShown("details")).toBe(false);
@@ -471,6 +478,42 @@ describe("a column that rests while it has nothing to show", () => {
       new RegExp(`"views":\\["files"\\][^]*?\\],"size":${String(width)}\\b`),
     );
     expect(kept?.folds[0]?.prevPx).toBeGreaterThan(400);
+  });
+
+  // Why: the long text's writer holds the column at a width for a moment.
+  // Let go together with the selection it must release it, although the
+  // details rest: the files below are still sized by the splitter and by
+  // the window.
+  it("lets the column be sized after a long text let go above the files", async () => {
+    await keepStacked();
+    const id = DOCK_PANELS.find((p) => p.id === "details")?.element ?? "";
+    const host = mount();
+    document.getElementById(id)?.classList.add("lw");
+    await new Promise((then) => setTimeout(then, 80));
+    document.getElementById(id)?.classList.remove("lw");
+    host.rest("details", true);
+    await new Promise((then) => setTimeout(then, 80));
+    windowOf(880);
+    for (const run of resized) run();
+    const kept = await keptOf(host);
+    expect(JSON.stringify(kept?.layout)).toMatch(
+      new RegExp(
+        `"views":\\["files"\\][^]*?\\],"size":${String(dockWidths(880).column)}\\b`,
+      ),
+    );
+  });
+
+  // Why: a phone's one group holds the list: folded by hand over empty
+  // details it is the creator's fold, kept as theirs.
+  it("takes a phone's group folded by hand as the creator's", () => {
+    turnTo(390, 844);
+    selected(false);
+    const host = mount();
+    host.reveal("details");
+    foldButton("details")?.click();
+    expect(host.groupShown("list")).toBe(false);
+    expect(host.folded("list")).toBe(true);
+    host.dispose();
   });
 
   // Why: a look into the empty column and out again is no wish to keep it
