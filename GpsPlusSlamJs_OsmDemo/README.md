@@ -250,7 +250,8 @@ Read-only link keys, read once at boot and never written back:
   globe at every distance, from the street with all mountains to the horizon out
   to the whole Earth. The Earth comes first: the land around the place (from
   farther out than 4 km the globe's coarse pictures before it), then the city in
-  it. Until its first picture the page shows "Loading the globe". If the globe
+  it. Until its first picture the page shows a plain sky and land under "Loading the
+  globe". If the globe
   does not load in time, the city goes on alone, an `orbit` too, the page says
   "The globe did not load", and a `perf=1` log has `failed` as the last stage of
   its `world` section. With the browser's data saver on the globe is loaded too.

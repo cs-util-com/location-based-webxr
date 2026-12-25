@@ -71,6 +71,8 @@ export interface GroundBase {
    * the two lights part, and the city stands on a square of its own colour.
    */
   matchGlobe(light: THREE.Vector3): void;
+  /** The neutral as level ground shows it in the light of now. */
+  litNeutral(into: THREE.Vector3): THREE.Vector3;
   /** The neutral in linear light, shared with the globe. */
   readonly near: THREE.Vector3;
   /** The globe's light over the city's, per channel, shared with the globe. */
@@ -350,6 +352,14 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
       // Before the sky's first tables, and in a night without any light.
       own.addScalar(1e-6);
       gain.copy(light).divide(own).clampScalar(gainMin, gainMax);
+    },
+    litNeutral(into) {
+      flatGroundLight(scene, skyLight?.(), into);
+      colour.setHex(neutral());
+      into.x *= colour.r;
+      into.y *= colour.g;
+      into.z *= colour.b;
+      return into;
     },
     follow(distanceM) {
       const on = distanceM !== undefined && distanceM > WORLD_GROUND.edgeFromM;

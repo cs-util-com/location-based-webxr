@@ -217,6 +217,7 @@ import {
   globeIsSure,
   type WorldMode,
 } from "./world-hand-over.js";
+import { fetchLandAhead } from "./world-land-ahead.js";
 import { createWorldTrial, type WorldTrial } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
@@ -4394,8 +4395,9 @@ function worldRunSeconds(search: string): number | undefined {
 }
 
 /**
- * The globe's code beside the worker's start, when the link is sure to show it
- * before the city; the trial asks for it again and handles its failure.
+ * The globe's code and the coarse land around the page's place beside the
+ * worker's start, when the link is sure to show the globe before the city; the
+ * trial asks for the code again and handles its failure.
  */
 function fetchSureGlobe(mode: WorldMode): void {
   const search = window.location.search;
@@ -4409,6 +4411,7 @@ function fetchSureGlobe(mode: WorldMode): void {
   // Without a distance in the link the page opens near the ground.
   if (sure && !cityComesFirst(mode, standAtM ?? 0)) {
     void import("./world-globe.js").catch(() => undefined);
+    fetchLandAhead(parseStartPosition(search), standAtM ?? 0);
   }
 }
 

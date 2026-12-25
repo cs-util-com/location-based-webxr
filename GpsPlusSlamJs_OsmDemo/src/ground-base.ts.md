@@ -22,6 +22,8 @@ the city, by the weights of [`world-ground.ts`](./world-ground.ts.md). With
     patches the materials; one that is known costs a set lookup.
   - `matchGlobe(light)`: takes the light the globe gives level ground there, in
     the city's exposure, and sets `gain` to its ratio to the city's own.
+  - `litNeutral(into)`: the neutral as level ground shows it in the light of
+    now, linear; the page's first picture has that land.
   - `near`: the neutral in linear light; `gain`: that ratio, per channel.
 - `createCutPlacer(groundBase, frame) -> CutPlacer`: `show(cut | undefined)`
   places a satellite picture by its box in degrees; `moveTo(frame)` places the
@@ -78,7 +80,7 @@ base.follow(undefined); // the city's own ground again
   the height ramp; the order with the tint's patch; the water's narrow edge; the gain from the two
   sides' light; the houses' patch, once per material and per instance; the same
   base as the globe at 2, 5, 15 and 30 km; the missing picture, and the held one
-  after a move of the origin; the wall after a jump to the street; the ramp's
+  after a move of the origin; the wall after a jump to the street; the lit neutral; the ramp's
   light, read without a walk through the scene; the patch's code after each
   chunk of three's own standard and basic shaders, and the error for each
   missing one on the lit, the ramp's and the bare material.

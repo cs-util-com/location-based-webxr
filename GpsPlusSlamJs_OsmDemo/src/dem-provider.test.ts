@@ -15,7 +15,7 @@
  * would re-test those parts through one fixed configuration.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mapterhornRelief } from "gps-plus-slam-globe/editor";
 
 import {
@@ -556,6 +556,22 @@ describe("createRimDemProvider", () => {
     await provider?.elevationAt([COLOGNE]);
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.every((url) => url.includes(`/${RIM_DEM_ZOOM}/`))).toBe(true);
+  });
+
+  // WHY: its tiles come from the server of the globe's land. Asked for alike,
+  // they stood before the land's last tile, and the land came seconds later.
+  it("lets the globe's land go first on the line", async () => {
+    const { fetchImpl } = fakeNetwork();
+    const asked = vi.fn(fetchImpl);
+    const provider = createRimDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      fetchImpl: asked,
+      besideGlobe: true,
+    });
+    await provider?.elevationAt([COLOGNE]);
+    expect(asked.mock.calls.length).toBeGreaterThan(0);
+    for (const [, init] of asked.mock.calls) expect(init?.priority).toBe("low");
   });
 });
 

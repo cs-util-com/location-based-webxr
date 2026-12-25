@@ -339,14 +339,20 @@ export function createOuterDemProvider(
 /**
  * The globe's heights for the ground's rim (`worker/rim-blend.ts`), at
  * `RIM_DEM_ZOOM`: beside the globe only. Without it there is no rim to meet,
- * so there is no provider and nothing is read.
+ * so there is no provider and nothing is read. Its up to 32 tiles are asked for
+ * with low priority: the rim meets the globe's land, and that comes from the
+ * same server and waited for them.
  */
 export function createRimDemProvider(
   options: Pick<DemProviderOptions, "store" | "decodePng" | "fetchImpl"> & {
     readonly besideGlobe: boolean;
   },
 ): ElevationProvider | undefined {
-  const { besideGlobe, ...rest } = options;
+  const { besideGlobe, fetchImpl = fetch, ...rest } = options;
   if (!besideGlobe) return undefined;
-  return createOuterDemProvider({ ...rest, zoom: RIM_DEM_ZOOM });
+  return createOuterDemProvider({
+    ...rest,
+    zoom: RIM_DEM_ZOOM,
+    fetchImpl: (input, init) => fetchImpl(input, { ...init, priority: "low" }),
+  });
 }

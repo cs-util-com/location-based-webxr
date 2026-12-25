@@ -13,6 +13,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  Fog,
   Group,
   type Material,
   Mesh,
@@ -120,7 +121,9 @@ function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
           fades.push(uniforms["uOpacity"]!.value);
         }
         const p = programs.get(m) ?? make(m);
-        if (!p.isReady()) stalls += 1;
+        // The plain first picture is waited for: one quad's small program,
+        // and nothing is on the page before it.
+        if (!p.isReady() && m.name !== "world-start") stalls += 1;
         p.polls = Number.POSITIVE_INFINITY;
       }
     }),
@@ -249,7 +252,8 @@ function setup(
       groundMaterials: { lit, ramp: new MeshBasicMaterial() },
       groundNeutral: () => 0x808080,
       terrain: () => (world.ground ? {} : undefined),
-      atmosphere: { setCloudShadowShare },
+      atmosphere: { setCloudShadowShare, skyLight: () => undefined },
+      fog: new Fog(0x88aacc),
     } as unknown as WorldParts,
     loadGlobe,
     globe: {
@@ -1321,7 +1325,31 @@ describe("a page with `on` never shows the city alone", () => {
  * floats over it; shown too late the page is the empty view it was.
  */
 describe("the Earth before the city", () => {
-  it("shows nothing but its label until the first picture, and that without a wait on a shader", async () => {
+  // Why this test matters: until the globe is there the page was black for up to
+  // ten seconds. The plain Earth has to be on the canvas from the first frame,
+  // and be the picture the globe then fades in over.
+  it("shows a plain sky and land from the first frame until the globe", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    const starts = () =>
+      t.renderer.render.mock.calls.filter(([scene]) =>
+        (scene.children as Mesh[]).some(
+          (o) => (o.material as Material | undefined)?.name === "world-start",
+        ),
+      ).length;
+    t.frame(0);
+    expect(starts()).toBe(1);
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 16, 2000);
+    expect(t.container.dataset["world"]).toBe("globe");
+    expect(t.gpu.fades[0]).toBe(1);
+    const drawn = starts();
+    expect(drawn).toBeGreaterThan(1);
+    framesFor(t, 3000, 1000);
+    expect(starts()).toBe(drawn);
+  });
+
+  it("shows nothing but that and its label until the first picture, without a wait on a shader", async () => {
     const t = setup("on", { bare: true, fromM: 1800, readyAfter: 3 });
     // True: the city's own frame, an empty ground, is not drawn.
     expect(t.frame(0)).toBe(true);

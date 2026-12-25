@@ -37,7 +37,7 @@ the page's default, the city is never drawn alone unless the globe fails.
   run not before the camera is 2 km from its target.
 - **With `on` the city is never drawn alone**: not while the globe loads, not
   with houses on screen, the data saver on or after AR. The stage is `loading`
-  from the start, every frame before the globe's first is empty under its label
+  from the start, every frame before the globe's first is the plain picture
   (`drawsAlone()` is true, so the city's own shaders are not waited for), and
   the globe is asked for at once at every distance. Once the first load is over
   (after AR) it comes back whole, with the city in it. The city alone shows
@@ -79,8 +79,10 @@ the page's default, the city is never drawn alone unless the globe fails.
   programs never report ready comes after 20 s (`maxLoadMs`), as the first
   picture does; the driver then finishes them in that frame.
 
-- **Until the Earth's first picture the page is empty** apart from the label: the
-  canvas is cleared and the city's own frame, a grey plain, is not drawn.
+- **Until the Earth's first picture the page shows a plain one**
+  ([`world-start.ts`](./world-start.ts.md)): sky and a round Earth in the land's
+  colour, from the link's distance, under the label. It needs no download and is
+  the one small program the page waits for. The city's own frame is not drawn.
 - **What goes first on the line, and why.** Where the Earth comes first, the
   globe's code is fetched beside the worker's start (`main.ts`), its few coarse
   pictures and the coarse land (`setCoarse`) as soon as it is made: together
@@ -95,14 +97,14 @@ the page's default, the city is never drawn alone unless the globe fails.
   for: it is the whole picture, and would move in steps under the hand.
 - **The longest wait** of a load beside the first one counts from `start()`,
   and so does the time limit of the globe's code, as they share the line. Two
-  cases do not wait for `start()`, as the page would else stay empty for the
+  cases do not wait for `start()`, as the page would else show no Earth for the
   whole first load: level 0 counts from its beginning (a base picture may have
   failed for good), and level 1 from the moment its land is in (a program may
   never report ready). With the camera at rest the first picture therefore
   comes within about 26 s after the globe was made.
 - **With the browser's data saver on `zoom` asks for nothing early** but waits for
   the way out. `on` asks at once all the same: it shows no city alone, so
-  waiting would leave the page empty and save nothing.
+  waiting would leave the page with that plain picture and save nothing.
 - **After AR with `zoom` nobody waits for the globe any more.** Asked for again while the
   first load still runs, it comes after the first houses, coarse, paced and
   without a longest wait until that load is over.
@@ -219,7 +221,8 @@ world.start(); // once the first load is done
   that opens near the ground: the city's own frames and nothing of the globe
   before the first houses, the globe whole under them, the Earth first from 1501
   m on, the camera that goes out before the houses, no city at all, and AR; the
-  Earth before the city: nothing but the label before the first picture, the
+  Earth before the city: a plain sky and land from the first frame until the
+  globe, the
   three levels in order from far out with no draw waiting on a program, the city
   without a land that never comes, the first picture without the land or without
   a base picture, a step's program that does not link and one that is never

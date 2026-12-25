@@ -199,9 +199,11 @@ const worldOf = (parts: WorldParts, coarsePointer = false) =>
       setExtent: () => undefined,
       setCut: () => undefined,
       paintBare: () => undefined,
+      paintCity: () => undefined,
       near: new THREE.Vector3(),
       gain: new THREE.Vector3(1, 1, 1),
       matchGlobe: () => undefined,
+      litNeutral: (into: THREE.Vector3) => into,
     },
   });
 
@@ -302,9 +304,11 @@ describe("createWorldGlobe", () => {
         setExtent: () => undefined,
         setCut: () => undefined,
         paintBare: () => undefined,
+        paintCity: () => undefined,
         near: new THREE.Vector3(),
         gain: new THREE.Vector3(1, 1, 1),
         matchGlobe: () => undefined,
+        litNeutral: (into: THREE.Vector3) => into,
       },
     });
     for (const heightM of [HEIGHT_M, 3000, 5000, 11_000, 30_000, HEIGHT_M]) {
@@ -336,9 +340,11 @@ describe("createWorldGlobe", () => {
         setExtent: () => undefined,
         setCut: () => undefined,
         paintBare: () => undefined,
+        paintCity: () => undefined,
         near: new THREE.Vector3(),
         gain: new THREE.Vector3(1, 1, 1),
         matchGlobe: () => undefined,
+        litNeutral: (into: THREE.Vector3) => into,
       },
     });
     // Under the deck, in it, above it with some of the city's shadow left,
@@ -380,9 +386,11 @@ describe("createWorldGlobe", () => {
         setExtent: () => undefined,
         setCut: () => undefined,
         paintBare: () => undefined,
+        paintCity: () => undefined,
         near: new THREE.Vector3(),
         gain: new THREE.Vector3(1, 1, 1),
         matchGlobe: () => undefined,
+        litNeutral: (into: THREE.Vector3) => into,
       },
     });
     // Under the deck, in it, and twice above it while the city's shadows go.

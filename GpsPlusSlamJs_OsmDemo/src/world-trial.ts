@@ -11,7 +11,7 @@
  *
  * @see world-trial.ts.md
  */
-import { MOUSE, TOUCH } from "three";
+import { MOUSE, TOUCH, Vector3 } from "three";
 import type { PerfSection } from "gps-plus-slam-app-framework/utils/perf-recorder";
 
 import type {
@@ -27,6 +27,7 @@ import {
   type CompileAhead,
 } from "./world-compile-ahead.js";
 import { createWorldFade } from "./world-fade.js";
+import { createWorldStart, type WorldStart } from "./world-start.js";
 import { readDownloads } from "./world-cost.js";
 import {
   cityComesFirst,
@@ -381,6 +382,27 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     stage !== "failed" &&
     (always || !cityReaches(distanceM()) || !cityThere());
 
+  let start: WorldStart | undefined;
+  const land = new Vector3();
+  /** Sky and a plain round Earth, from where the page will stand. */
+  const drawStart = () => {
+    start ??= createWorldStart(renderer);
+    start.draw(
+      camera,
+      controls.target,
+      Math.max(distanceM(), Math.min(linkM ?? 0, WORLD_TRIAL.runToM)),
+      {
+        land: groundBase.litNeutral(land),
+        horizon: parts.fog.color,
+        skyLight: parts.atmosphere.skyLight(),
+      },
+    );
+  };
+  const dropStart = () => {
+    start?.dispose();
+    start = undefined;
+  };
+
   const dropRising = () => {
     rising?.ahead.dispose();
     rising = undefined;
@@ -397,6 +419,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     ahead = leaving = false;
     openedAtM = 0;
     fade.dispose();
+    dropStart();
     linkM = undefined;
     groundBase.follow(undefined);
     try {
@@ -746,6 +769,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         // The globe's unseen frames may have drawn on the canvas.
         renderer.setRenderTarget(null);
         renderer.clear();
+        drawStart();
         drewNothing = true;
         drewCity = false;
         return true;
@@ -763,6 +787,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
           if (!loadUnder(globe, m, atMs)) return without();
           note(atMs, `first globe picture ${LEVEL_NOTES[level] ?? ""}`);
           show(wanted ? "globe" : "city", atMs);
+          dropStart();
           if (!wanted) return false;
           if (!fade.fading()) fade.start(atMs);
         }
@@ -879,6 +904,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       compiling?.dispose();
       compiling = undefined;
       fade.dispose();
+      dropStart();
       const held = globe;
       globe = undefined;
       held?.dispose();

@@ -338,6 +338,17 @@ describe("the ground beside the globe", () => {
     expect(light.x).toBeCloseTo((2 * Math.SQRT1_2 + 0.5) / Math.PI, 6);
   });
 
+  // Why this matters: the page's first picture shows the land by it. Another
+  // light than the ground's own is a jump when the globe comes.
+  it("gives the neutral in the light of level ground", () => {
+    const { base } = setup();
+    const { r } = new THREE.Color(NEUTRAL);
+    expect(base.litNeutral(new THREE.Vector3()).x).toBeCloseTo(
+      (r * (2 * Math.SQRT1_2 + 0.5)) / Math.PI,
+      6,
+    );
+  });
+
   // Why this matters: this runs in every frame, and a city's scene holds
   // thousands of objects. The lights change with the sky, so they are read
   // each time, but without a walk through the buildings.

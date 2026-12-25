@@ -44,7 +44,8 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` â
   degrees of latitude.
 - `createRimDemProvider({ store, decodePng, fetchImpl?, besideGlobe })`: that
   provider at `RIM_DEM_ZOOM` beside the globe, and none without it, so away
-  from the globe nothing of the rim is read. The worker's choice lives here so
+  from the globe nothing of the rim is read. It asks with low priority, as the
+  globe's land comes from the same server and would wait behind it. The worker's choice lives here so
   a test holds it.
 - `PRIMARY_DEM_TIMEOUT_MS`, `FALLBACK_DEM_TIMEOUT_MS`, `PUBLISH_DEADLINE_MS` â€”
   exported so a test can assert the relationships between them and the terrain
