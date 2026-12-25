@@ -39,9 +39,6 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
     gives none.
   - A DEM outage stores `undefined`, deliberately, so a later mesh build cannot
     silently stand on the **previous** position's relief.
-- **`farLand` is built from the held grid**, so its inner edge is the ground the
-  page draws. A request for another frame's origin answers `undefined`. Its
-  height source asks for no tile until the first call.
 - **OPFS works here, and is better here.** `navigator.storage.getDirectory()` is
   available in workers, and OPFS offers synchronous access handles only off the
   main thread. The tile cache moved with the fetching rather than staying behind.

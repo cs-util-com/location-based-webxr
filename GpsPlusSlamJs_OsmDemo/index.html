@@ -400,6 +400,12 @@
         display: flex;
         align-items: center;
       }
+      /* Both work on the city's own frames only, and the globe draws the
+         frames unless it failed or was left out. */
+      body:has(#scene[data-world]:not([data-world="failed"]))
+        :is(#render-distance-label, .light-row:has(> #light-ao)) {
+        display: none;
+      }
       #light-dialog .light-note {
         margin: 0 0 0.35rem;
         font-style: italic;

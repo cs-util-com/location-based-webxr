@@ -68,7 +68,7 @@ replaced and whether that asks for a rebuild of the city. Outside
   previous place's relief, nor wait for terrain that will not come.
 - A request without `outer` gives exactly the near square, centred on the user.
 - **Beside the globe** (`rimProvider`, which the worker's
-  `createRimDemProvider` gives only with `world=`) the globe's heights at the outer part's rim are read with the outer
+  `createRimDemProvider` gives only then) the globe's heights at the outer part's rim are read with the outer
   heights, and the two are joined as one: the rim is brought to them
   ([`rim-blend.ts`](./rim-blend.ts.md)) in the same reply, so the city is
   rebuilt once. When the globe's heights fail, the outer part comes without the

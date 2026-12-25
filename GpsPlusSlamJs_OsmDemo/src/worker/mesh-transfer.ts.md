@@ -14,7 +14,6 @@ of being copied. Its own module so the list is testable without a worker.
   `lookColours` buffer.
 - `forestTile` with an `ok` reply: the tile's `words` buffer, the reply's own
   copy (the provider's cache keeps its buffer).
-- `farLand` with a mesh: its positions, normals and indices.
 - Anything else (terrain, init, explain, a reply without either, a forest
   reply without a tile): `[]`.
 

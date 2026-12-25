@@ -63,8 +63,6 @@ import {
   WOODS_GOVERNOR,
   type ForestCrownSet,
 } from "osm-h3/three";
-import { FAR_LAND_VIEW_M, FarLandView } from "./far-land-view.js";
-import type { FarLandMesh } from "./worker/far-land-mesh.js";
 import { CityLook, type CityDrawContext } from "./city-look.js";
 import { groundGeometryFor } from "./ground-geometry.js";
 import { raycastGround } from "./ground-raycast.js";
@@ -366,12 +364,10 @@ export interface BuildingViewOptions {
    * the ground's centre; absent means where the ground ends.
    */
   readonly hazeRimM?: number | undefined;
-  /** Where the haze over the far land begins (`far-land-view.ts`), metres. */
-  readonly farHazeM?: number | undefined;
   /** The shadows the sky's clouds cast (`cloudshadow`); absent means none. */
   readonly cloudShadow?: CloudShadowLook | undefined;
   /**
-   * The world view (`?world`): the haze is built able to take the mean air
+   * The world view: the haze is built able to take the mean air
    * along the line of sight, for the frames drawn under the globe's haze
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
@@ -396,7 +392,7 @@ export interface BuildingViewOptions {
    * draws at the smaller of the cap and the device's ratio.
    */
   readonly pixelRatioCap?: PixelRatioCap;
-  /** A stencil buffer, for the globe around the city (`?world`). */
+  /** A stencil buffer, for the globe around the city. */
   readonly stencil?: boolean;
 }
 
@@ -610,10 +606,10 @@ export class BuildingView {
     setGroundColours: (ground, slope, water) => {
       this.setGroundColours(ground, slope);
       this.waterColour = water;
-      this.farLand?.setWaterColour(water);
     },
-    expectGround: (ground) => {
+    expectGround: (ground, water) => {
       this.landUse.expectGround(ground);
+      this.waterColour = water;
       this.requestFrame();
     },
     setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
@@ -622,20 +618,8 @@ export class BuildingView {
   private lightSettings: LightSettings = DEFAULT_LIGHT_SETTINGS;
   /** The desktop view's distance haze (`scene.fog` outside AR). */
   private readonly viewFog = new THREE.Fog(0x000000, FOG_NEAR_M, FAR_PLANE_M);
-  /**
-   * The land out to the horizon (`far-land-view.ts`), made when the first
-   * arrives: without it the far plane and the haze are the dial's alone.
-   */
-  private farLand: FarLandView | undefined;
-  /** The scheme's water, for a far land that comes later. */
+  /** The scheme's water, as the globe's land draws it. */
   private waterColour = 0x000000;
-  /** The far plane the caller asked for (`setFarPlane`), metres. */
-  private askedFarM = FAR_PLANE_M;
-  /** The ground's place and the distance its haze ends at (`moveGroundTo`). */
-  private groundRim: {
-    readonly centre: { readonly x: number; readonly z: number };
-    readonly extentM: number;
-  } = { centre: { x: 0, z: 0 }, extentM: TERRAIN_EXTENT_M };
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -751,7 +735,6 @@ export class BuildingView {
   private forests: ViewForests | undefined;
   /** The full forests' near ring and the density in force. */
   private readonly hazeRimM: number | undefined;
-  private readonly farHazeM: number | undefined;
   private readonly forestNearM: number;
   private readonly forestDensityPerHa: number;
   /** The crown set and its detail radius in force. */
@@ -781,6 +764,8 @@ export class BuildingView {
   private frameTask: (() => void) | undefined;
   /** Holds the first frame, and the first with a city, for their shaders. */
   private readonly firstDraw: FirstDrawCompile;
+  /** Holds the first frame with the globe in front, for the sky's shaders. */
+  private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
 
@@ -792,7 +777,6 @@ export class BuildingView {
     this.perfRecorder = recorder;
     this.woodsAuto = options.woodsAuto ?? false;
     this.hazeRimM = options.hazeRimM;
-    this.farHazeM = options.farHazeM;
     this.forestNearM = options.forestNearM ?? FOREST_NEAR_M;
     this.forestDensityPerHa =
       options.forestDensityPerHa ??
@@ -1069,6 +1053,11 @@ export class BuildingView {
       },
       released: () => this.requestFrame(),
     });
+    this.skyDraw = createFirstDrawCompile({
+      renderer: this.renderer,
+      draw: () => this.atmosphere.redraw(),
+      released: () => this.requestFrame(),
+    });
 
     // `MapControls` rather than `OrbitControls` (DEC-5): pan-first suits a
     // top-down city view, where dragging should slide the ground rather than
@@ -1170,7 +1159,8 @@ export class BuildingView {
 
   /**
    * Switches the ambient occlusion and redraws; nothing is rebuilt. Published
-   * as `data-ao` ("on" / "off") on the container for tests and people.
+   * as `data-ao` ("on" / "off") on the container for tests and people. Only
+   * the city's own frames have it: with the globe the switch changes nothing.
    * Returns whether the pass flipped, so the perf log lists only a
    * switch that changed the frames.
    */
@@ -1216,68 +1206,12 @@ export class BuildingView {
    */
   setFarPlane(farPlaneM: number): void {
     if (!Number.isFinite(farPlaneM) || farPlaneM <= 0) return;
-    this.askedFarM = farPlaneM;
-    this.fitReach();
-  }
-
-  /**
-   * Draws the land around the ground out to the horizon, or takes it away.
-   * While it is drawn the view reaches `FAR_LAND_VIEW_M` at least and the
-   * haze closes over its end; without it both are as they were.
-   */
-  setFarLand(land: FarLandMesh | undefined): void {
-    if (land === undefined && this.farLand === undefined) return;
-    this.farLand ??= new FarLandView(
-      this.scene,
-      this.groundMaterial,
-      this.farHazeM,
-    );
-    this.farLand.setWaterColour(this.waterColour);
-    this.farLand.set(land);
-    this.container.dataset["farLand"] =
-      land === undefined ? "none" : String(land.extentM);
-    this.fitReach();
-    this.requestFrame();
-  }
-
-  /**
-   * Fits the far plane and the haze to what is drawn. The height ramp hides
-   * the far land (it has no ramp), and so does the globe, which draws its
-   * own.
-   */
-  private fitReach(underGlobe = false): void {
-    const land = this.farLand?.show(
-      !underGlobe && !this.groundDebug && this.displacement !== "none",
-    );
-    const farM =
-      land === undefined
-        ? this.askedFarM
-        : Math.max(this.askedFarM, FAR_LAND_VIEW_M);
-    this.camera.far = farM;
+    this.camera.far = farPlaneM;
     this.camera.updateProjectionMatrix();
-    const ratio = this.atmosphere.hazeStartRatio;
-    const hazeFromM =
-      land === undefined
-        ? farM * ratio
-        : // The light dialog's haze start moves this one in proportion, but a
-          // haze that starts past its end is undefined in the shader.
-          Math.min(
-            land.innerM * (ratio / HAZE_START_RATIO),
-            land.outerM * 0.95,
-          );
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = hazeFromM;
-      // The stock fog has no rim, so it must itself end with the land.
-      this.scene.fog.far =
-        land !== undefined && this.atmosphere.usingFallback
-          ? land.outerM
-          : farM;
+      this.scene.fog.near = farPlaneM * this.atmosphere.hazeStartRatio;
+      this.scene.fog.far = farPlaneM;
     }
-    // Only a view that has had a far land has a rim to put back.
-    if (this.farLand === undefined) return;
-    const { centre, extentM } = this.groundRim;
-    if (land === undefined) this.atmosphere.setGroundRim(centre, extentM);
-    else this.atmosphere.setGroundRim(land.centre, land.outerM, hazeFromM);
   }
 
   /**
@@ -1364,9 +1298,7 @@ export class BuildingView {
     const centre = { x: at.x, z: at.z };
     // Never beyond the ground: its end would then stand in clear air.
     const extentM = Math.min(this.hazeRimM ?? reachM, reachM);
-    this.groundRim = { centre, extentM };
     this.atmosphere.setGroundRim(centre, extentM);
-    if (this.farLand !== undefined) this.fitReach();
   }
 
   /** How long the last `setTerrain` took, and whether the ground is drawn. */
@@ -1387,7 +1319,6 @@ export class BuildingView {
     if (mode === this.displacement) return;
     this.displacement = mode;
     this.ground.visible = mode !== "none";
-    if (this.farLand !== undefined) this.fitReach();
     this.requestFrame();
   }
 
@@ -1497,10 +1428,15 @@ export class BuildingView {
     this.ground.material = this.groundDebug
       ? this.groundRampMaterial
       : this.groundMaterial;
-    if (this.farLand !== undefined) this.fitReach();
     // On demand rendering: without this the swap is invisible until the camera
     // moves, which is finding R2-3 in a new place.
     this.requestFrame();
+  }
+
+  /** Whether the frames have the ambient occlusion: never with the globe. */
+  private aoDrawn(): "on" | "off" {
+    const own = this.world?.drawsAlone() !== true;
+    return this.ao.enabled && own ? "on" : "off";
   }
 
   /**
@@ -1516,7 +1452,7 @@ export class BuildingView {
       atMs: performance.now(),
       displacement: this.displacement,
       appearance: this.groundAppearance,
-      ao: this.ao.enabled ? "on" : "off",
+      ao: this.aoDrawn(),
     });
   }
 
@@ -1907,7 +1843,6 @@ export class BuildingView {
     // fog and restores this one after, so a change made meanwhile still
     // lands where the desktop view will draw it.
     this.viewFog.near = this.viewFog.far * this.atmosphere.hazeStartRatio;
-    if (this.farLand !== undefined) this.fitReach();
     this.finishSunStep(direction);
     this.requestFrame();
   }
@@ -1964,6 +1899,7 @@ export class BuildingView {
 
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
+    this.world?.prepareCity();
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
@@ -2185,8 +2121,13 @@ export class BuildingView {
     this.frame = requestAnimationFrame((atMs) => {
       // A held frame draws nothing and leaves its queued task to the frame
       // the hold ends with.
-      // A frame with none of the city in it needs none of its shaders.
-      if (this.world?.drawsAlone() !== true && this.firstDraw.holds()) {
+      // A frame with none of the city in it needs none of its shaders, only
+      // the sky's, for the light.
+      const held =
+        this.world?.drawsAlone() === true
+          ? this.skyDue && this.skyDraw.holds()
+          : this.firstDraw.holds();
+      if (held) {
         this.frame = undefined;
         return;
       }
@@ -2276,10 +2217,7 @@ export class BuildingView {
       cameraDistanceM: this.camera.position.distanceTo(target),
     });
     const renderStartMs = performance.now();
-    const hidesFarLand = this.world !== undefined && this.farLand !== undefined;
-    if (hidesFarLand) this.fitReach(true);
     const worldDrew = this.world?.draw(atMs) === true;
-    if (hidesFarLand && !worldDrew) this.fitReach();
     if (!worldDrew) this.renderer.render(this.scene, this.camera);
     if (shadowPlan.near || shadowPlan.far) {
       this.lastShadowFrameMs = performance.now() - renderStartMs;
@@ -2485,7 +2423,7 @@ export class BuildingView {
             largeCellM: this.groundUniforms.uPaintLargeCell.value,
             sunWeight: this.groundUniforms.uPaintSun.value,
           },
-          ao: this.ao.enabled ? "on" : "off",
+          ao: this.aoDrawn(),
           pixelRatio: this.renderer.getPixelRatio(),
           pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
@@ -3004,8 +2942,13 @@ export class BuildingView {
     this.stopOrbit();
   }
 
+  /** The scene's frame has moved to another place on the Earth. */
+  placeChanged(): void {
+    this.world?.placeChanged();
+  }
+
   /**
-   * Puts a world around the city (`?world`, `world-trial.ts`): it may move
+   * Puts a world around the city (`world-trial.ts`): it may move
    * the camera and draw whole frames in place of this view's own.
    */
   setWorld<T extends WorldDrawer>(
@@ -3024,6 +2967,7 @@ export class BuildingView {
           ramp: this.groundRampMaterial,
         },
         groundNeutral: () => this.landUse.neutral(),
+        groundWater: () => this.waterColour,
         city: this.group,
         atmosphere: this.atmosphere,
         fog: this.viewFog,
@@ -3410,6 +3354,7 @@ export class BuildingView {
     // disposed context, which crashes rather than leaks.
     this.cancelFrame();
     this.firstDraw.dispose();
+    this.skyDraw.dispose();
     this.frameTask = undefined;
     // THE BEACONS OWN THREE GEOMETRIES AND A MATERIAL, and nothing else frees
     // them: they hang off `this.content`, so the scene-level teardown below
@@ -3450,7 +3395,6 @@ export class BuildingView {
     // material twice and never freed the standard one. Naming both is the only
     // form that does not depend on which mode the view happened to be in.
     this.ground.geometry.dispose();
-    this.farLand?.dispose();
     // The tint's texture is not on the material's dispose path.
     this.landUse.dispose();
     this.groundMaterial.dispose();

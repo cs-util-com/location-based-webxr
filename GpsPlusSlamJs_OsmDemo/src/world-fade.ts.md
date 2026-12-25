@@ -2,10 +2,10 @@
 
 ## Purpose
 
-The cross-fade at the switch between the city and the globe (`world=zoom`):
-the two draw sky, haze and the city's edge each their own way, so a cut
-between them changed all three in one frame. The old view's last picture is
-copied from the canvas and drawn over the new view's frames, from whole to
+The cross-fade at each step the world is built up in: from the plain start
+picture to the globe, to its land, to the city in it. A cut changed sky, haze
+and land in one frame. The old picture is copied from the canvas and drawn over
+the new frames, from whole to
 nothing, then freed.
 
 ## Public API
@@ -55,6 +55,6 @@ if (!fade.draw(nowMs)) {
   material; the program compiled without a draw; the default time. A fake
   renderer.
 - Its use in the switch: `world-trial.test.ts` ("the switch to the globe and
-  back").
+  back", "the Earth before the city").
 
 No test data required.

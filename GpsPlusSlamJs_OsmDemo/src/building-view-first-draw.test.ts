@@ -27,6 +27,7 @@ function minimalView(holds: () => boolean) {
     framesHeld: false,
     frame: undefined as number | undefined,
     firstDraw: { holds, arrived: vi.fn(), dispose: vi.fn() },
+    skyDraw: { holds: () => false, dispose: vi.fn() },
     drawFrame,
     frameTask: task as (() => void) | undefined,
   });
@@ -210,6 +211,69 @@ describe("BuildingView's sky before the first frame", () => {
     );
     expect(hold?.[0]).toMatch(
       /if \(this\.skyDue\) this\.atmosphere\.redraw\(\);[\s\S]*this\.renderer\.render\(/,
+    );
+  });
+});
+
+/**
+ * WHY THESE TESTS MATTER. With the globe in front the city's shaders must not
+ * hold the frames, but the first frame draws the sky, whose light the globe's
+ * first picture takes. Drawn before its shaders were linked it stopped the
+ * page for about a second, the longest standstill of the start.
+ */
+describe("BuildingView's first frame with the globe in front", () => {
+  function behindGlobe(skyDue: boolean) {
+    const cityHolds = vi.fn(() => true);
+    const made = minimalView(cityHolds);
+    const order: string[] = [];
+    const sky = { held: true, asked: vi.fn() };
+    Object.assign(made.view, {
+      world: { drawsAlone: () => true },
+      skyDue,
+      skyDraw: {
+        holds: () => {
+          sky.asked();
+          return sky.held;
+        },
+      },
+      atmosphere: { redraw: () => order.push("sky") },
+      drawFrame: () => order.push("frame"),
+    });
+    return { ...made, cityHolds, order, sky };
+  }
+
+  it("waits for the sky's shaders, then draws the sky and the frame", () => {
+    const { callbacks, cityHolds, order, sky, task, requestFrame } =
+      behindGlobe(true);
+    requestFrame();
+    callbacks.shift()?.(16);
+    expect(order).toEqual([]);
+    expect(task).not.toHaveBeenCalled();
+    sky.held = false;
+    requestFrame();
+    callbacks.shift()?.(32);
+    expect(order).toEqual(["sky", "frame"]);
+    expect(task).toHaveBeenCalledTimes(1);
+    expect(cityHolds).not.toHaveBeenCalled();
+  });
+
+  it("holds no frame once the sky is drawn", () => {
+    const { callbacks, order, sky, requestFrame } = behindGlobe(false);
+    requestFrame();
+    callbacks.shift()?.(16);
+    expect(order).toEqual(["frame"]);
+    expect(sky.asked).not.toHaveBeenCalled();
+  });
+
+  // Why: a wait for anything but the sky would bring back the wait for the
+  // city's shaders, a second or more in which the globe could be seen.
+  it("compiles the sky alone for that wait", () => {
+    const source = readFileSync(
+      new URL("./building-view.ts", import.meta.url),
+      "utf8",
+    );
+    expect(source).toMatch(
+      /this\.skyDraw = createFirstDrawCompile\(\{\s*renderer: this\.renderer,\s*draw: \(\) => this\.atmosphere\.redraw\(\),\s*released: \(\) => this\.requestFrame\(\),\s*\}\);/,
     );
   });
 });

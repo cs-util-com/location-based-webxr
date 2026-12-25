@@ -307,7 +307,7 @@ describe("patchGlobeSurfaceShader", () => {
       "reflectedLight.directDiffuse *= 1.0 - globeSkyShare;",
     );
     expect(fs).toContain(
-      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
+      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
     );
     const at = (x: string) => fs.indexOf(x);
     expect(at("#include <lights_fragment_end>")).toBeLessThan(
@@ -631,8 +631,9 @@ describe("the clouds in the surface or on their own shell", () => {
   it("keeps the program key in step with the shader", () => {
     // v12: the clouds through the B-spline; v13: the sea; v14: the far
     // clouds' look; v15: the ground around a city; v16: the far clouds'
-    // one look, without the screen-space shading.
-    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v16");
+    // one look, without the screen-space shading; v17: the water around a
+    // city in the map's colour.
+    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v17");
   });
 });
 
@@ -651,7 +652,7 @@ describe("the ground around a city", () => {
     // The one formula the city's side computes with too.
     expect(count(fs, GROUND_BASE_GLSL)).toBe(1);
     expect(fs).toContain(
-      "groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain",
+      "groundBaseColour( uGroundNear, uGroundSea, diffuseColor.rgb, groundClear, 1.0 - globeWater, mix( uGroundMix, 1.0, groundAway ), 1.0, uGroundPicture, uGroundGain ) / uGroundGain",
     );
     const at = fs.indexOf("if ( uGroundOn > 0.0 ) {");
     expect(at).toBeGreaterThan(fs.indexOf("globeWater = mix("));
@@ -659,8 +660,10 @@ describe("the ground around a city", () => {
     for (const name of [
       "uGroundOn",
       "uGroundNear",
+      "uGroundSea",
       "uGroundAt",
       "uGroundMix",
+      "uGroundPicture",
       "uGroundGain",
       "uGroundReturn",
     ]) {
@@ -673,36 +676,27 @@ describe("the ground around a city", () => {
   // Why this test matters: a matte ground still has a faint sheen. Beside a
   // dark wood it is a third of the light, and the globe's stronger sun would
   // show more of it than the city's: the square stood out, most with a low sun.
-  it("has the city's share of the sheen on land, only around the city", () => {
+  // The sea's waves reflect a dark sky, so rivers turned from the map's teal to
+  // near black at the city's edge.
+  it("has the city's share of the sheen, and no sea of its own, around the city", () => {
     const shader = standardShader();
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
     // Whole without a city, whatever the gain.
-    expect(fs.indexOf("float groundSheen = 1.0;")).toBeLessThan(
+    expect(fs.indexOf("vec3 groundSheen = vec3( 1.0 );")).toBeLessThan(
       fs.indexOf("if ( uGroundOn > 0.0 ) {"),
     );
     expect(
       count(
         fs,
-        "groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );",
+        "groundSheen = mix( 1.0 / uGroundGain, vec3( 1.0 ), uGroundPicture );",
       ),
     ).toBe(1);
+    const matte = fs.indexOf("globeWater *= uGroundPicture;");
+    expect(matte).toBeGreaterThan(fs.indexOf("/ uGroundGain;"));
+    expect(matte).toBeLessThan(fs.indexOf("uSeaBlue * globeWater"));
     const at = fs.indexOf("reflectedLight.directSpecular *= groundSheen;");
     expect(at).toBeGreaterThan(fs.indexOf("#include <lights_fragment_end>"));
     expect(at).toBeLessThan(fs.indexOf("#include <opaque_fragment>"));
-  });
-
-  // Why this test matters: the globe's sky light keeps a floor when the sun is
-  // low, the city's light has none. With the floor, the land beside the square
-  // was a fifth brighter than the city at a sun of 15 degrees.
-  it("lowers the sky light's floor around the city, and nowhere else", () => {
-    const shader = standardShader();
-    patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
-    const fs = shader.fragmentShader;
-    expect(fs.indexOf("float groundFloor = 1.0;")).toBeGreaterThan(-1);
-    expect(fs.indexOf("float groundFloor = 1.0;")).toBeLessThan(
-      fs.indexOf("if ( uGroundOn > 0.0 ) {"),
-    );
-    expect(count(fs, "groundFloor = mix( 0.7, 1.0, groundAway );")).toBe(1);
   });
 });

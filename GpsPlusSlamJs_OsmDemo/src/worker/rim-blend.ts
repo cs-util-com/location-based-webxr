@@ -37,7 +37,7 @@ export const RIM_BAND_M = 300;
  * drawn d^2/2R above the ellipsoid point of the same height. Against the
  * page's own placement on WGS84 this is within 1.2 cm at the ring's corners.
  */
-const EARTH_RADIUS_M = 6_371_000;
+export const EARTH_RADIUS_M = 6_371_000;
 
 /**
  * The border posts of the grid that `near` with `ring` around it becomes, in

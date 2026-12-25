@@ -386,9 +386,9 @@ map scored.
   next frame; `suspend` only warns about it, so the AR start goes on. Until
   the sky is drawn, the exposure, the sun light and the fog colour are those
   of empty tables: nothing may read them before the first draw. **A new call that changes the sky must go through
-  `changeSky`.** Not covered: where the globe comes first
-  (`drawsAlone`), frames are not held, so the first one draws the sky and
-  waits for what is left of its links.
+  `changeSky`.** Where the globe comes first (`drawsAlone`), the city's
+  shaders hold no frame, but the first one waits for the sky's (`skyDraw`, a
+  second hold of the same kind): its light is in the globe's first picture.
   `building-view-first-draw.test.ts` runs the real methods.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.
@@ -565,15 +565,14 @@ affordance slabs in the table while losing to them on screen.
 
 ## `setWorld(make)` and the `stencil` option
 
-For the trial `?world` ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
+For the globe around the city ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
 the view's renderer, scene, camera, controls and ground and returns a
 `WorldDrawer`. Each frame asks it to move the camera before the controls'
 update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
-its turn (the switch's fade picture). While its frames have none of the city
-in them (`drawsAlone`), the first frames' wait for the city's shaders does not
-hold them; the world gives that up for one frame before such a city takes over,
-so the wait falls under its last picture. It can ask for the next frame, hears a user's gesture,
+its turn (the fade's picture). While the world draws the city (`drawsAlone`),
+the first frames' wait for the city's own shaders does not hold them, only the
+wait for the sky's before the first one. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `hazeAlongView` builds
@@ -621,7 +620,10 @@ location; `building-view-content.test.ts` pins the four invariants above.
   (`data-ao="off"`); `main.ts` switches it from the store at boot. It
   returns whether the pass flipped, so `main.ts` lists only such a switch in the perf log. Tested in
   `building-view-ground-paint.test.ts` ("BuildingView.setAmbientOcclusion").
-- **Every render path multiplies it on**: the frame (`requestFrame`) and
+- **Only the city's own frames have it.** The globe's frames
+  (`setWorld`, `drawsAlone`) are drawn without it, whatever the switch says; the perf log then says
+  `ao off`.
+- **Every render path of the city's own multiplies it on**: the frame (`requestFrame`) and
   `measureLight`'s reads, so the brightness readout measures the view as
   seen. In the frame it runs AFTER `lastDrawCost` is captured, because
   its own renders reset `renderer.info`, and the cost reported is the
@@ -640,7 +642,7 @@ location; `building-view-content.test.ts` pins the four invariants above.
   stays unchanged for every other caller. The stronger look was chosen
   side by side on the phone; it is fixed here, and no link or option
   changes it (`building-view-ambient-occlusion.test.ts` pins both).
-- `data-ao` ("on" / "off") on the container says which is drawn.
+- `data-ao` ("on" / "off") on the container says how the switch stands.
 - `dispose()` frees the pass with the renderer.
 - Tests: `building-view-ambient-occlusion.test.ts` (source-level: the
   fade ends before the fog, the draw order, the only importer); the frame itself in
@@ -677,20 +679,11 @@ nothing about a phone's GPU, so the cost is measured there:
    purpose, so it reads the same with the AO on and off; the cost shows
    only in the frame times.
 
-## `setFarLand()` - the land out to the horizon
+## `placeChanged()`
 
-- `setFarLand(land: FarLandMesh | undefined): void` draws the land around the
-  ground ([`far-land-view.ts`](./far-land-view.ts.md)) or takes it away.
-  `data-far-land` on the scene pane says how far it goes, or `none`.
-- While it is drawn, the camera's far plane is at least 24 km, the haze begins
-  at `farHazeM` (default 6 km) and is complete where the land ends. The light
-  dialog's haze start moves that beginning in proportion, up to 95 % of the
-  land's end. Without the sky's shader the stock fog ends with the land.
-- It is hidden, and the far plane and haze are the dial's, while the globe is
-  drawn, in the height-ramp mode and without ground. The globe's frame is asked
-  for first and may decline; the land is then shown again for that frame.
-- Until the first land arrives nothing of it exists, and the far plane, haze and
-  rim are what `setFarPlane` and `moveGroundTo` set.
+`placeChanged(): void` tells the world around the city that the scene's frame
+has moved to another place ([`world-trial.ts`](./world-trial.ts.md)). Without a
+world it does nothing.
 
 ## `setFarPlane()` — the render-distance dial (r541 Q9/Q10)
 
@@ -702,8 +695,7 @@ it exactly, and the control is inert at 1x.
   `updateProjectionMatrix()`, and moves **both** fog terms. Non-finite or
   non-positive input is ignored rather than applied: the value reaches the
   projection matrix, where a `NaN` renders nothing and raises no error.
-- `farPlaneM(): number` — read back from the **camera**; with the far land it is
-  24 km at least, whatever the dial asks for.
+- `farPlaneM(): number`: read back from the **camera**.
 - `fogNearM(): number` — read back from the **fog**.
 
 **Why the fog moves with it.** `THREE.Fog` is linear and built with
@@ -888,7 +880,7 @@ field ask that raised the default was literally about zooming further out.
   damping through the controls' `change`, a walk), and only such a frame's
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
-  frames and thin its forests. With `?world` a frame after one the globe took
+  frames and thin its forests. With the globe a frame after one the globe took
   part in (`globeTookPart`) measures nothing for the governor either: a slow
   globe must not cost the city its trees. The perf log gets the real flag and
   counts the frame as unjudged.

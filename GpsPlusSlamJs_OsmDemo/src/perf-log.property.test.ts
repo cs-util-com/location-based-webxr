@@ -279,8 +279,6 @@ describe("perf log properties", () => {
             "clouds",
             "cloudshadow",
             "damping",
-            "farhaze",
-            "farland",
             "forestdensity",
             "forestfar",
             "forestnear",
