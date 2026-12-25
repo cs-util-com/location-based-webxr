@@ -293,12 +293,12 @@ describe("the camera target in the URL", () => {
 
   it("keeps a named place when the camera points outside its city", () => {
     // Why this test matters: a site can supply the city even with a blank pair,
-    // and panning far away must not move it.
+    // and a view from another continent must not move it.
     const place = "?lat=&lng=&site=london-tower-bridge";
     const search = `${place}&clat=0&clng=2&cdist=900&cyaw=90`;
     expect(parseStartPosition(search)).toEqual(parseStartPosition(place));
-    expect(parseCameraTarget(search)?.target).toEqual({ lat: 0, lng: 2 });
-    expect(parseCameraAngles(search)).toEqual({ yawDeg: 90 });
+    expect(parseCameraTarget(search)).toBeUndefined();
+    expect(parseCameraAngles(search)).toEqual({});
   });
 
   it("writes the target and the distance under their own keys", () => {

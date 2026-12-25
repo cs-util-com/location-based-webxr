@@ -22,11 +22,15 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { CORPUS_SITES } from "osm-h3";
+import { CORPUS_SITES, distanceMetres } from "osm-h3";
 
 import { PICKER_PLACES, placeById } from "./picker-places.js";
 import { DEFAULT_START, parseStartPosition } from "./start-position.js";
-import { parseCameraAngles, parseCameraTarget } from "./url-state.js";
+import {
+  cameraQuery,
+  parseCameraAngles,
+  parseCameraTarget,
+} from "./url-state.js";
 
 function parseStartView(search: string) {
   return {
@@ -83,6 +87,71 @@ describe("the city and camera at boot", () => {
         camera: { target: farTarget, distanceM },
         angles,
       });
+    }
+  });
+
+  it("opens the default view when the target is thousands of kilometres away", () => {
+    // Why this test matters: the page's ground is a flat plane, which lies
+    // thousands of kilometres above the Earth there, so the camera looked at
+    // nothing. Stale angles and distance must go with a stale target.
+    for (const cdist of ["900", "100000", "", "1e9"]) {
+      expect(
+        parseStartView(
+          `?lat=40.7677&lng=-73.9807&clat=46.97630&clng=7.75056&cyaw=45&cpitch=30&cdist=${cdist}`,
+        ),
+      ).toEqual({
+        start: { lat: 40.7677, lng: -73.9807 },
+        camera: undefined,
+        angles: {},
+      });
+    }
+  });
+
+  it("keeps a target until the plane floats half the camera's distance over it", () => {
+    // Why this test matters: the page writes such links itself after a long
+    // pan. From far out the height of the plane does not show; from near it is
+    // the whole view. It is 0.45 km at 75.7 km, and 50 km at 798 km.
+    const away = (km: number, distanceM: number) =>
+      parseStartView(
+        `?lat=46&lng=7&clat=${46 + km / 111.195}&clng=7&cyaw=45&cpitch=30&cdist=${distanceM}`,
+      );
+    for (const [km, distanceM] of [
+      [75, 900],
+      [100, 2000],
+      [780, 100_000],
+    ] as const) {
+      expect(away(km, distanceM).camera?.distanceM).toBe(distanceM);
+      expect(away(km, distanceM).angles).toEqual(angles);
+    }
+    for (const [km, distanceM] of [
+      [77, 900],
+      [100, 1500],
+      [815, 100_000],
+    ] as const) {
+      expect(away(km, distanceM)).toEqual({
+        start: { lat: 46, lng: 7 },
+        camera: undefined,
+        angles: {},
+      });
+    }
+  });
+
+  it("opens every link the page writes on the city or on the panned view", () => {
+    // Why this test matters: a pan has no limit, and what the page wrote after
+    // it must never open on nothing. The place stays the city's in both cases.
+    const place = { lat: 46.98, lng: 7.78 };
+    for (const lat of [47.1, 48, 52, 60, 80]) {
+      for (const distanceM of [300, 5000, 100_000]) {
+        const written = cameraQuery("?lat=46.98&lng=7.78", {
+          target: { lat, lng: 7.78 },
+          distanceM,
+        });
+        const { start, camera: opened } = parseStartView(written);
+        expect(start).toEqual(place);
+        const floatsM =
+          distanceMetres(place, { lat, lng: 7.78 }) ** 2 / 12.742e6;
+        expect(opened !== undefined).toBe(floatsM <= distanceM / 2);
+      }
     }
   });
 
