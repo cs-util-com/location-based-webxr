@@ -342,7 +342,7 @@ describe("BuildingView.noteGroundSwitch", () => {
         ao: string;
       }[],
       displacement: "none",
-      groundAppearance: "painted" as GroundAppearance,
+      groundAppearance: "painted",
       ao: { enabled: false },
     });
   }
