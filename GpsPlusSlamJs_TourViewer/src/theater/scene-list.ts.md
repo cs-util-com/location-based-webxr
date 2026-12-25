@@ -23,6 +23,7 @@ What a list says of a scene without opening it, for a tile with a small drawing 
 - Nothing is changed: a scene file that holds no scene stays where it is, and the takes beside it are listed as opening would offer them.
 - **How sure `open` is.** `"here"` is certain. `"elsewhere"` and `"no"` are what the browser said when it was asked (`navigator.locks.query()`), and another tab can take or leave a scene a moment later. `"unknown"` is said by a browser that has no such question or did not answer. So a tile may show it, and only opening tells: that asks for the lock itself.
 - A scene that is recorded in another tab at this moment has a take that waits.
+- A take from the bin that an open page asks about again counts as one of the bin here: that is where its file has it, and where opening the scene would find it.
 - `importedFrom` can be a name of another kind than those of this page. Then `madeAtMs` is the time it was taken in.
 
 ## Example

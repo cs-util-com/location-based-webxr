@@ -708,7 +708,7 @@ const theaterDocumentSlice = createSlice({
     /** The scene is gone from the disk, the take that waits with it. */
     sceneDeleted: () => initialState,
     /** The scene is closed with all of it on the disk, the take that waits
-     *  too: it is offered again when the scene is opened. */
+     *  too: it is there again when the scene is opened. */
     sceneLeft: () => initialState,
     /** Another name, or none when nothing of it is left. No step: an undo is
      *  about the takes. */

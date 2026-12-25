@@ -47,7 +47,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `settingsWithdrawn({ actorId, of })` - the last such step never was, whatever else was done since: it could not be carried out. No step is made for it.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.
   - `sceneDeleted()` - begins anew, without the take that waits. The caller has deleted the files.
-  - `sceneLeft()` - the same for a scene that was closed. The caller has everything of it on the disk; the take that waits is found there when the scene is opened again.
+  - `sceneLeft()` - the same for a scene that was closed. The caller has everything of it on the disk; the take that waits is there again when the scene is opened, waiting or in the bin.
   - `sceneNamed(text)` - another name, none when `cleanName` leaves nothing. No step for undo.
   - `takesPurged({ takeIds })` - for good. The caller deletes the files first and then dispatches this: a page that ends in between leaves an entry without files, not files that would be offered again.
 
@@ -66,7 +66,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - **Every take in the bin has a way back**, also after a reload: an undo or a redo, or `binOffered` and `takeBroughtBack`. A take that a step names is never offered from the bin: the step would not find it while it waits as `draft`.
 - Undo and redo are about keep, delete, pins, settings and a rest that was brought back. An undone keep leaves its take `deleted`; the takes that were dropped before it stay `deleted` too.
 - After a purge an undo still does what the step did to the other takes. The redo list ends at the first step that names a purged take: such a redo would take a take out and put nothing in its place.
-- `draft` is not in the scene, so not in the file. After a crash the take's folder is one that no scene names. `sceneOpened` puts no other scene in its place while it waits.
+- `draft` is not in `scene`. A host that writes `scene` alone finds the take's folder after a crash as one that no scene names, without the pins and the cut that a take from the bin has. So the page's file has such a take in the bin until it is decided (`theater/scene-keeper.ts`). `sceneOpened` puts no other scene in its place while it waits.
 - What `takeRecorded` accepts can be read back from the scene's file, whatever a crash left in the file it comes from.
 - **A take never has two pins at one moment**, the base that was set in it included: only one of them could be seen, and the next change would begin from the other. In a file that has them the base wins, which was set last, and `leftOut` hears of the other.
 - The base belongs to the actor and outlives the take it was set in, also a purge of it. The pins of a take go with the take.

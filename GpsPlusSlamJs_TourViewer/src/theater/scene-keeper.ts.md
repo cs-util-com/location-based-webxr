@@ -32,9 +32,10 @@ The scene of the page on its way to and from the disk: which one is open, going 
 - **What belongs to one scene stays with it.** The history, the take that waits, the lengths of the takes and what was said are forgotten in the moment in which the other scene is there, and not when it cannot be had. A take that waited is offered again when its scene is opened again.
   - Before the page turns, it waits for the last slice of the recorder, for a Keep that still runs, and for folders that are being cleared away. Each of them would write into a scene that the page does not have any more.
   - A file that is handed over from AR and ends later is not named in another scene.
-  - **A take that was brought back out of the bin lies there again**, as the last one that was dropped, before the page turns: where it was put and where it was cut is only in the scene, and a take that is found by its files alone has neither. One that was never in the bin waits, as before.
-    - This is for going to another scene. A page that ends while such a take waits offers it again when it opens, from its files alone.
   - `open()` does nothing while the page is on its way to a scene: it would find the lock that this page has itself.
+- **A take that was brought back out of the bin stays in the bin of the scene's file until it is decided**, whole, as the last one that was dropped: where it was put and where it was cut is only in the scene, and a take that is found by its files alone has neither. Every write of the scene has it so. When the page ends or turns to another scene, the take is back in the bin and can be brought back again. One that was never in the bin is not in the file, and is offered again.
+  - A bin that is emptied meanwhile leaves this take, its files and its entry.
+  - A file that is handed over then has the take as one that nobody decided about, for that is what the page shows. It is without its pins and its cut there: a scene's file has no place for those of a take that waits.
 - **A file is called saved with what is wrong with it.** When a kept take is not whole in it, `importScene` refuses the file. It is written all the same, for its other takes are worth having, and the page says whose take it is and that the file cannot be opened again: in the words after the name of the file, in AR in their place.
   - A file that is asked for right after AR has ended waits for the last slice of the recorder.
 - A browser without Web Locks is told that it cannot do it, not to try again.
@@ -58,5 +59,5 @@ await keeper.saveFile("zip");
 
 ## Tests
 
-- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, what came out of the bin, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, and a scene out of a file that has the same takes as the one that is open.
+- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, a take from the bin with the page ended at every change of the disk until it is kept or deleted, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, and a scene out of a file that has the same takes as the one that is open.
 - `theater-director.test.ts` - on the scene's real files over a disk in memory: opening, takes that were left behind, keeping and its failures, the zip's content, the log alone, and what is deleted for good, also when the disk refuses.

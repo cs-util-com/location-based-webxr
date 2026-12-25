@@ -527,6 +527,219 @@ it("measures a take whatever it is called", async () => {
   );
 });
 
+// Why these tests matter: where a take was put and where it was cut is only in
+// the scene. While somebody looks at one from the bin again it is in no list of
+// the page, and a file that leaves it out makes it a take without either.
+describe("a take from the bin that is looked at again", () => {
+  const pin = { atS: 0.5, turn: 1, size: 2, nod: 0, roll: 0, lookAt: null };
+  const LOOK = { lengthS: 1, pins: [{ ...pin, shift: [0, 1, 0] as const }] };
+
+  /** A page with a kept take and two in the bin, of which the last one was cut
+   *  and put elsewhere. */
+  async function binned() {
+    phone.leaveAr();
+    phone.page.die();
+    bed = theaterBed();
+    const page = bed.page();
+    const scene = await openLast(page);
+    const kept = await record(scene, 2);
+    const other = await record(scene, 2);
+    const looked = { ...(await record(scene, 2)), ...LOOK };
+    await scene.flush();
+    await scene.saveScene({
+      ...scene.scene,
+      takes: [
+        { ...kept, status: "kept" },
+        { ...other, status: "deleted" },
+        { ...looked, status: "deleted" },
+      ],
+    });
+    page.die();
+    await openPage();
+    await enter();
+    await settled();
+    return {
+      sceneId: scene.sceneId,
+      keptId: kept.takeId,
+      otherId: other.takeId,
+      takeId: looked.takeId,
+    };
+  }
+  const lookAgain = (takeId: string): void => {
+    director.act("open bin");
+    expect(document().draft).toMatchObject({ takeId, ...LOOK });
+  };
+  const foldersOf = async (sceneId: string): Promise<string[]> =>
+    [...(await bed.disk.list(sceneId)).folders].sort();
+  const entriesOf = (takeId: string) =>
+    document().scene.takes.filter((take) => take.takeId === takeId);
+
+  /** Does `way` once for each change of the disk in it, and the page is gone
+   *  before that one; `then` looks at the next page. */
+  async function endedAnywhere(
+    way: (takeId: string) => Promise<void>,
+    then: (made: Awaited<ReturnType<typeof binned>>, at: string) => unknown,
+  ): Promise<void> {
+    await binned();
+    const first = phone.page.steps.length;
+    const { takeId } = document().scene.takes[2]!;
+    await way(takeId);
+    await settled();
+    const steps = phone.page.steps.slice(first);
+    expect(steps.length).toBeGreaterThan(3);
+    for (let n = 0; n <= steps.length; n++) {
+      const made = await binned();
+      phone.page.dieAt = phone.page.steps.length + n;
+      await way(made.takeId);
+      await settled();
+      phone.page.die();
+      await openPage();
+      await settled();
+      await then(made, `died before ${steps[n]}`);
+    }
+  }
+
+  it("is in the bin or kept, whole, wherever the page ends before Keep", async () => {
+    const ends = { bin: 0, kept: 0 };
+    await endedAnywhere(
+      async (takeId) => {
+        lookAgain(takeId);
+        await settled();
+        director.act("keep");
+      },
+      async ({ takeId, sceneId }, at) => {
+        expect(document().draft, at).toBeNull();
+        expect(s().page.waiting, at).toEqual([]);
+        expect(entriesOf(takeId), at).toMatchObject([LOOK]);
+        expect(await foldersOf(sceneId), at).toHaveLength(3);
+        const isKept = keptIds().includes(takeId);
+        ends[isKept ? "kept" : "bin"] += 1;
+        if (isKept) return;
+        await enter();
+        lookAgain(takeId);
+        director.act("keep");
+        await until("kept");
+        expect(keptIds(), at).toEqual([takeId]);
+        expect(entriesOf(takeId), at).toMatchObject([LOOK]);
+      },
+    );
+    expect(Math.min(...Object.values(ends))).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("is in the bin or gone, wherever the page ends before it is deleted", async () => {
+    const ends = { bin: 0, gone: 0 };
+    await endedAnywhere(
+      async (takeId) => {
+        lookAgain(takeId);
+        await settled();
+        director.act("retake");
+        phone.leaveAr();
+        await settled();
+        director.ask("bin");
+        await director.confirm();
+      },
+      async ({ takeId, sceneId, keptId }, at) => {
+        // It does not come back as one that nobody decided about.
+        expect(document().draft, at).toBeNull();
+        expect(s().page.waiting, at).toEqual([]);
+        expect(keptIds(), at).toEqual([keptId]);
+        const named = document().scene.takes.map((take) => take.takeId);
+        for (const folder of await foldersOf(sceneId)) {
+          expect(named, at).toContain(folder);
+        }
+        const isThere = named.includes(takeId);
+        expect(entriesOf(takeId), at).toMatchObject(isThere ? [LOOK] : []);
+        ends[isThere ? "bin" : "gone"] += 1;
+      },
+    );
+    expect(Math.min(...Object.values(ends))).toBeGreaterThan(0);
+  }, 60_000);
+
+  // Why this test matters: the bin is emptied of what nobody looks at. This
+  // one waits for a decision, and its voice is its only one.
+  it("stays when the bin is emptied", async () => {
+    const { takeId, sceneId, keptId, otherId } = await binned();
+    lookAgain(takeId);
+    phone.leaveAr();
+    await settled();
+    director.ask("bin");
+    await director.confirm();
+    expect(start().text).toBe("The bin is empty.");
+    expect(document().draft).toMatchObject({ takeId, ...LOOK });
+    expect(await foldersOf(sceneId)).toEqual([keptId, takeId].sort());
+    phone.page.die();
+    await openPage();
+    expect(document().draft).toBeNull();
+    expect(entriesOf(otherId)).toEqual([]);
+    expect(entriesOf(takeId)).toMatchObject([{ ...LOOK, status: "dropped" }]);
+    await enter();
+    lookAgain(takeId);
+    director.act("keep");
+    await until("kept");
+  });
+
+  // Why this test matters: the page still asks about it, and the file must not
+  // say anything else, in the bin or not.
+  it.each(["fails", "outlives AR"])(
+    "is in the bin of the file when its Keep %s",
+    async (what) => {
+      const { takeId, sceneId } = await binned();
+      lookAgain(takeId);
+      await settled();
+      if (what === "fails") phone.page.failOf = /write .*scene\.json/;
+      else phone.page.holdOf = /write .*scene\.json/;
+      director.act("keep");
+      await settled();
+      if (what === "fails") {
+        await until("reviewing");
+        phone.page.failOf = null;
+        phone.leaveAr();
+        await director.writeAgain();
+      } else {
+        phone.leaveAr();
+        phone.page.release();
+      }
+      await settled();
+      expect(document().draft).toMatchObject({ takeId, ...LOOK });
+      const stored = await takesOnDisk(sceneId);
+      expect(stored).toHaveLength(3);
+      expect(stored).toContainEqual(
+        expect.objectContaining({ takeId, ...LOOK, status: "dropped" }),
+      );
+    },
+  );
+
+  it("is written once when it is kept", async () => {
+    const { takeId } = await binned();
+    lookAgain(takeId);
+    await settled();
+    const before = phone.page.steps.length;
+    director.act("keep");
+    await until("kept");
+    await settled();
+    const steps = phone.page.steps.slice(before);
+    const writes = steps.filter((step) => /^write .*scene\.json$/.test(step));
+    expect(writes).toHaveLength(1);
+  });
+
+  // Why this test matters: what is in the bin stays out of a file that is
+  // handed on, and this one is there on the disk. The page says that it waits.
+  it("is handed over as one that waits", async () => {
+    const { takeId, otherId } = await binned();
+    lookAgain(takeId);
+    phone.leaveAr();
+    await director.saveZip();
+    const other = theaterBed().page();
+    const file = phone.files[0]!.blob;
+    const outcome = await other.store.importFile(file);
+    expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+    const { found, scene } = await openLast(other);
+    expect(found).toMatchObject([{ takeId }]);
+    expect(scene.takes).toHaveLength(1);
+    expect(JSON.stringify([found, scene])).not.toContain(otherId);
+  });
+});
+
 describe("the list of the scenes", () => {
   it("says when it cannot be read, and is there the next time", async () => {
     phone.page.die();

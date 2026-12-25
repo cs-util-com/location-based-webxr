@@ -1946,22 +1946,36 @@ describe("what is deleted for good", () => {
     expect(labels()).toEqual(["Export the scene", "Bring back a take"]);
   });
 
-  // Why this test matters: between "Bring back" and "Keep" the take is in no
-  // list on the disk. A page that ends there must offer it again.
+  // Why this test matters: a page that ends between "Bring back" and "Keep"
+  // must leave the take where the person took it from. Offered from its files
+  // alone, as one that nobody decided about, it lost where it was put and where
+  // it was cut: only the scene knows that.
   it("is not lost by a crash while it is looked at again", async () => {
     await twoTakes();
-    const first = s().theater.document.scene.takes[0]!.takeId;
+    const { scene } = s().theater.document;
+    const pin = { atS: 0.5, turn: 1, size: 2, nod: 0, roll: 0, lookAt: null };
+    const look = { lengthS: 1, pins: [{ ...pin, shift: [0, 1, 0] }] };
+    const first = { ...scene.takes[0]!, ...look };
+    const { takeId } = first;
     crash();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const text = JSON.stringify({ ...scene, takes: [first, scene.takes[1]] });
+    await bed.disk.write(`${sceneId}/scene.json`, text);
     await openPage();
-    await enter();
-    director.act("place");
-    director.act("open bin");
-    expect(draft()?.takeId).toBe(first);
-    await settled();
-    crash();
-    await openPage();
-    expect(draft()?.takeId).toBe(first);
-    expect(await foldersOf()).toHaveLength(2);
+    for (let time = 0; time < 2; time++) {
+      await enter();
+      director.act("place");
+      director.act("open bin");
+      expect(draft()).toMatchObject({ takeId, ...look });
+      await settled();
+      crash();
+      await openPage();
+      expect(draft()).toBeNull();
+      const { takes } = s().theater.document.scene;
+      const same = takes.filter((take) => take.takeId === takeId);
+      expect(same).toMatchObject([{ ...look, status: "dropped" }]);
+      expect(await foldersOf()).toHaveLength(2);
+    }
   });
 
   // Why this test matters: a person who is told that a voice is gone must be

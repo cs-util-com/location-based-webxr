@@ -199,6 +199,14 @@ export function createSceneKeeper({
   }
   const nameAll = ({ takes }: TheaterScene): void =>
     takes.forEach((take) => named.add(take.takeId));
+  /** The scene as its file has it: a take that was brought back out of the bin
+   *  lies there until it is decided. Where it was put and cut is only in the
+   *  scene: one that is found by its files alone has lost that. */
+  function asStored(now: TheaterDocumentState): TheaterScene {
+    if (now.draft === null || !named.has(now.draft.takeId)) return now.scene;
+    const { takeDropped } = theaterDocumentActions;
+    return theaterDocumentReducer(now, takeDropped()).scene;
+  }
   /** While a Keep runs its take is undecided here and may be kept on the disk
    *  already: this scene must not land after that one. Every Keep ends with a
    *  write of its own when anything is left to be written.
@@ -206,7 +214,7 @@ export function createSceneKeeper({
   function saveScene(): void {
     nameAll(document().scene);
     if (held === null || keepsRunning > 0) return;
-    const saving = held.saveScene(document().scene);
+    const saving = held.saveScene(asStored(document()));
     void writing(saving).catch(() => undefined);
   }
   function saveLog(): void {
@@ -303,7 +311,7 @@ export function createSceneKeeper({
         // Told by the store when it fails; the next page can empty it again.
         const isChanged = document().scene.takes !== takes;
         if (isChanged) {
-          const saving = scene().saveScene(document().scene);
+          const saving = scene().saveScene(asStored(document()));
           await saving.catch(() => undefined);
         }
       }
@@ -443,17 +451,6 @@ export function createSceneKeeper({
     state().page.busy === null &&
     state().page.scene.is !== "opening";
 
-  /** A take that was brought back out of the bin lies there again before the
-   *  page turns away. Where it was put and cut is only in the scene: one that
-   *  is found by its files alone has lost that. */
-  async function layBack(): Promise<void> {
-    const { draft } = document();
-    if (held === null || draft === null || !named.has(draft.takeId)) return;
-    const { takeDropped } = theaterDocumentActions;
-    const { scene: whole } = theaterDocumentReducer(document(), takeDropped());
-    await writing(held.saveScene(whole));
-  }
-
   /** Goes over to what `opening` gives. The history, the takes that wait and
    *  what is said belong to one scene: they are forgotten only when the other
    *  one is there. */
@@ -471,7 +468,6 @@ export function createSceneKeeper({
       await finished();
       while (running.size > 0) await Promise.allSettled(running);
       saveLog();
-      await layBack();
       const next = await opening(from, held);
       if (next === "busy") throw new Said(ELSEWHERE);
       if (next === "gone") throw new Said(GONE);
@@ -530,7 +526,7 @@ export function createSceneKeeper({
       await scene().save(takeId);
       const next = stepTheater(state().theater, done);
       if (next.refusal === null) {
-        const { scene: withIt } = next.state.document;
+        const withIt = asStored(next.state.document);
         await scene().saveScene(withIt);
         written = JSON.stringify(withIt);
       }
@@ -539,7 +535,7 @@ export function createSceneKeeper({
       keepsRunning -= 1;
       failed("keep", e);
       step({ type: "failed", takeId });
-      // Its take waits again, in the file too.
+      // The file says again what it said of its take.
       saveScene();
       const reason = words(e, "The take could not be saved. Try again.");
       dispatch(warned(reason));
@@ -547,7 +543,8 @@ export function createSceneKeeper({
     }
     // AR may have ended meanwhile, or a voice was withdrawn.
     const isKept = step(done);
-    if (!isKept || JSON.stringify(document().scene) !== written) saveScene();
+    const isWritten = JSON.stringify(asStored(document())) === written;
+    if (!isKept || !isWritten) saveScene();
   }
 
   return {
