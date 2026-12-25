@@ -20,6 +20,7 @@ The controls of a selected item in AR, drawn: the editor's ring on the ground wi
 
 - The ring lies on the ground at `groundY`, also under an item in the air.
 - The ring's parts lie within 1.5 cm of the floor (`LIFTS`): from eye height the 3D view's heights draw the knob off its ring.
+- In the scene the parts are called `ring`, `knob`, `dot` (the first one) and `handle`, for whoever looks at a page from outside.
 - A ring and a handle that are held go with the value from where they were when it began to change. The handle keeps the side it stood on last.
 - While a value changes, only its part is shown. The line from an item in the air to the ground always stays.
 - An item whose spot is behind the viewer has no ring and no handle; its name stands over what is seen of it.

@@ -100,6 +100,11 @@ export function createArControls(
 ): ArControls {
   const gizmo = createGizmo(parent, pictures.gizmo, LIFTS);
   const handle = createHeightHandle(parent, pictures.handle);
+  // For whoever looks for them in the scene.
+  gizmo.parts.ring.name = "ring";
+  gizmo.parts.knob.name = "knob";
+  gizmo.parts.dots[0]!.name = "dot";
+  handle.parts.arrow.name = "handle";
   let item: ControlledItem | null = null;
   let parts: ArParts | null = null;
   /** What the controls were when the value began to change. */

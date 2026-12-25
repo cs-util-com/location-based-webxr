@@ -196,7 +196,7 @@ export interface GestureStep {
   readonly isOut: boolean;
 }
 
-export const NO_GESTURE: GestureState = Object.freeze({
+const NO_GESTURE: GestureState = Object.freeze({
   ids: Object.freeze([]),
   now: Object.freeze({ phase: "idle" as const }),
 });

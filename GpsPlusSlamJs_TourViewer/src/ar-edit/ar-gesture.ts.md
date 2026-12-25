@@ -13,7 +13,7 @@ The gestures on a selected item in AR as a pure state machine: finger events in,
   - `tap`: a tap and the item it is on (null: empty ground).
   - `groundY`: the height of the ground under an item that is moved, also with the edit that ends the move; null where the scene does not tell it.
   - `isOut`: the finger that moves the item points over the horizon or too far away, so the item waits at the last good place.
-- `NO_GESTURE`, `NO_STEP`: the state and the step to begin with.
+- `NO_STEP`: the step to begin with, and in it the state.
 - `scene`: the view, the height of the ground, the selected item with the bounds of its size, and two things only some scenes have:
   - `groundAt(at)`: how high the ground is that is seen at a place of the screen, null where that is not known. It is asked where the item's spot is about to be drawn, during a move only.
   - `pushesUnseen`: an item whose spot is not on the screen is pushed.
