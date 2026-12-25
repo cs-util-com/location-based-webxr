@@ -25,6 +25,8 @@
     buffers); `mapLoader`, `band`, `fill` (the surface's); `liveClouds` (today's
     satellite clouds, `globe-live-clouds.ts`: `{}` for the real service; with
     them the clouds hold still, the drift offset 0 and `cloudDriftRate` 0);
+    `holdFullClouds` (while it says true, the cloud map's four large pictures
+    wait and its preview shows: a page's own data first on the line);
     `seams`; `grade` (a name of `GLOBE_GRADES`, `globe-grade.ts`; fixed for the
     view's life); `quality` (a name of `GLOBE_QUALITIES`, `globe-quality.ts`;
     fixed for the view's life, `high` when not named); `borrowedRenderer` (the

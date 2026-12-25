@@ -37,4 +37,17 @@ describe("the stretch a point of the line belongs to", () => {
     expect(stretchAt(0, [{ fromM: 0, toM: 0 }])).toEqual({ fromM: 0, toM: 0 });
     expect(stretchAt(0, [])).toBeUndefined();
   });
+
+  // Why: somebody who stood still leaves stretches of no length at the metre
+  // where the next one starts. The one that goes on from there has the point;
+  // a viewer that took another one would wait for a stretch it never loads.
+  it("is the one that goes on where several start at the same metre", () => {
+    const same = [
+      { number: 1, fromM: 0, toM: 0 },
+      { number: 2, fromM: 0, toM: 0 },
+      { number: 3, fromM: 0, toM: 30 },
+    ];
+    expect(stretchAt(0, same)?.number).toBe(3);
+    expect(stretchAt(0, [...same].reverse())?.number).toBe(3);
+  });
 });

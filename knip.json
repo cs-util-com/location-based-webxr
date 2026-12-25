@@ -231,6 +231,7 @@
         "src/checks/feature-match/worker-spike.ts",
         "src/characters/maker-main.ts",
         "src/splat-trainer/splat-main.ts",
+        "src/splat-viewer/viewer-main.ts",
         "src/checks/splat-scene/splat-scene.ts",
         "src/checks/splat-view/splat-view-check.ts",
         "config/stylelint.config.mjs",

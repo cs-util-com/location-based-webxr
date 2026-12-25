@@ -147,7 +147,8 @@ surfaceShadow }`, or null where the ground sky cannot draw).
   whole window there, else at zoom 12, `deepHeightsZoom`), so the city's
   ground and the drawn relief agree by construction
   (`stats().city.parityM`). The approach's start warms them up (a fresh
-  load during the fall, `warmCity`); each frame (`stepCity`, after the
+  load during the fall, `warmCity`), and the clouds' four large pictures
+  wait until its heights are in (`holdFullClouds`, `wantsLine`); each frame (`stepCity`, after the
   uploads) loads them once below 30 km and fades them in by altitude, and
   the selection's place, its up and its radius turn the buildings and
   trees around it see-through. `setBuildings(on)` shows or hides them (no

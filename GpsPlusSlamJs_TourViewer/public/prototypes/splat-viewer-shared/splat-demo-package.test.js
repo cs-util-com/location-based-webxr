@@ -43,6 +43,8 @@ describe("the reader the splat viewer prototypes share", () => {
     }
   });
 
+  // Why this test matters: a file from a later trainer may change the line or
+  // the splats; opening it as if it were known would show a wrong walk.
   it("refuses a version it does not know", async () => {
     await expect(reopened({ version: 2 })).rejects.toMatchObject({ kind: "newer" });
   });

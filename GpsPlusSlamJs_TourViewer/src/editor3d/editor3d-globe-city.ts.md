@@ -13,8 +13,8 @@ depth objects and the page's stats.
 - `EDITOR_CITY` - `topM` 30 000 (the city loads and fades in below it,
   the globe lab's value), `law` `{ near: 1 }` (the editor's relief is at
   true heights everywhere), `seeThroughM` 30 (added to the selection's
-  radius).
-- `mountEditorCity({ city, place, zoom, step? })` -> `EditorCity`:
+  radius), `lineFirstMs` 10 000 (see `wantsLine`).
+- `mountEditorCity({ city, place, zoom, step?, now? })` -> `EditorCity`:
   - `city` - the Globe package's city (`root`, `load`, `abort`,
     `setFade`, `state`, `dispose`);
   - `place` - the tour's centre (degrees); `zoom` - the relief's global
@@ -28,6 +28,13 @@ depth objects and the page's stats.
     `at`, world `up`, `radiusM`; null turns it off). A non-finite altitude
     skips the frame.
   - `warmUp()` - a fresh load at the place, at the approach's start.
+  - `wantsLine()` - whether other large downloads (the clouds' four large
+    pictures) should wait: true from the warm-up until every height of the
+    load was answered, false once the load ends, fails or is stopped, and
+    after `lineFirstMs` at the latest. The heights and not the map file,
+    because nothing can be built before the last height is stored, decoded
+    and sampled, and because the map file's host can be slower than the
+    line: the clouds would then wait for nothing. False without a warm-up.
   - `setShown(on)` - hiding stops a running load (`city.abort()`: the
     worker is told, nothing it still sends is built); while hidden: no
     load, fade 0, see-through off, no `extra()`; shown again, the place
@@ -89,7 +96,8 @@ city.step({ altitudeM, selection: { at, up, radiusM } });
 ## Tests
 
 `editor3d-globe-city.test.ts`: no load from orbit and a load at the
-relief's zoom below the top; the warm-up's fresh load; the toggle; a
+relief's zoom below the top; the warm-up's fresh load; the line wanted
+first until the heights are in, and every way that ends; the toggle; a
 running load stopped on hide, end to end over the Globe package's city
 (the worker told, a late delivery not built); a
 throwing city held off; a frame without an altitude skipped; the counts,

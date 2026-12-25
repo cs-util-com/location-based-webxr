@@ -113,6 +113,7 @@ interface Fakes {
     stencil?: boolean;
     fill?: boolean;
     reversedDepth?: boolean;
+    holdFullClouds?: () => boolean;
   };
   /** The options the air was mounted with. */
   airOptions: null | { clouds?: unknown };
@@ -234,21 +235,31 @@ vi.mock("gps-plus-slam-globe/view", async (importOriginal) => {
       fakes.cityOptions.push(options);
       const root = new THREE.Group();
       let fade = 0;
+      const none = { total: 0, warm: 0, fetched: 0, failed: 0 };
+      const running = {
+        outcome: null,
+        ended: false,
+        progress: 0,
+        counts: { overpass: none, dem: none },
+      };
+      let load: typeof running | null = null;
       return {
         root,
-        load: (target: unknown, load: { zoom: number; fresh?: boolean }) => {
+        load: (target: unknown, asked: { zoom: number; fresh?: boolean }) => {
+          load = running;
           fakes.cityLoads.push({
             target,
-            zoom: load.zoom,
-            fresh: load.fresh === true,
+            zoom: asked.zoom,
+            fresh: asked.fresh === true,
           });
           return { progress: () => 0, done: false };
         },
         setFade: (value: number) => {
           fade = value;
         },
-        state: () => ({ phase: "loading", fade, shown: 0, load: null }),
+        state: () => ({ phase: "loading", fade, shown: 0, load }),
         abort() {
+          load = null;
           fakes.cityAborts += 1;
         },
         dispose() {},
@@ -1730,6 +1741,8 @@ describe("openGlobeEditor's wiring", () => {
     ]);
     // The approach's start warms the city up at the tour's centre.
     expect(fakes.cityLoads[0]).toMatchObject({ zoom: 12, fresh: true });
+    // The clouds' large pictures leave it the line meanwhile.
+    expect(fakes.viewOptions?.holdFullClouds?.()).toBe(true);
     // Taken from the flight near the tour: the frame loads it there.
     view.setDistance(200);
     frameAt(16);
@@ -1741,6 +1754,7 @@ describe("openGlobeEditor's wiring", () => {
     });
     view.setBuildings(false);
     expect(fakes.cityAborts).toBe(1); // the running load is stopped
+    expect(fakes.viewOptions?.holdFullClouds?.()).toBe(false);
     expect(view.stats().city?.shown).toBe(false);
     expect(fakes.cloudsOptions?.extra?.()).toEqual([]);
     vi.stubGlobal("Worker", noWorker);
