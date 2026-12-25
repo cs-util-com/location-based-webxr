@@ -7,6 +7,7 @@ import fc from "fast-check";
 import { uniformIn } from "gps-plus-slam-app-framework/test-utils/uniform-arbitrary";
 import { describe, expect, it } from "vitest";
 
+import type { ScreenPoint } from "../editor3d/gizmo-maths.js";
 import { phoneView } from "./ar-test-view.js";
 import {
   beside,
@@ -14,6 +15,7 @@ import {
   liftToReach,
   metresPerPxAt,
   projectToScreen,
+  pushedOver,
   upOnScreen,
   wayThrough,
 } from "./ar-view.js";
@@ -165,6 +167,38 @@ describe("metresPerPxAt", () => {
     const beside = projectToScreen(view, { ...p, x: m })!;
     expect(beside.x - 206).toBeCloseTo(1, 6);
     expect(metresPerPxAt(view, { ...p, z: 6 })).toBeNull();
+  });
+});
+
+describe("pushedOver", () => {
+  const UP: ScreenPoint = { x: 0, y: -100 };
+  const RIGHT: ScreenPoint = { x: 100, y: 0 };
+  it.each([-80, 0, 45, 90])(
+    "goes away from the person upwards and to their right, %d degrees down",
+    (pitchDeg) => {
+      // They look east: away is east, and their right is south.
+      const view = phoneView({ headingDeg: 90, pitchDeg });
+      const p = { x: -2, y: 0, z: 0 };
+      const away = pushedOver(view, p, UP)!;
+      expect(away.x).toBeGreaterThan(p.x + 0.2);
+      expect(away.z).toBeCloseTo(0, 6);
+      const aside = pushedOver(view, p, RIGHT)!;
+      expect(aside.z).toBeGreaterThan(0.1);
+      expect(aside.x).toBeCloseTo(p.x, 6);
+    },
+  );
+
+  it("goes sideways as far as it is drawn, where it lies ahead", () => {
+    const view = phoneView({ pitchDeg: 0 });
+    const p = { x: 0, y: 0, z: -0.4 };
+    const to = pushedOver(view, p, RIGHT)!;
+    const [a, b] = [p, { ...to, y: 0 }].map((at) => projectToScreen(view, at)!);
+    expect(b!.x - a!.x).toBeCloseTo(100, 6);
+  });
+
+  it("goes nowhere while the phone lies on its side", () => {
+    const view = phoneView({ pitchDeg: 0, rollDeg: 90 });
+    expect(pushedOver(view, { x: 0, y: 0, z: 2 }, UP)).toBeNull();
   });
 });
 

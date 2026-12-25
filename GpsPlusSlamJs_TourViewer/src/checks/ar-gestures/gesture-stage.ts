@@ -6,7 +6,7 @@
  */
 import * as THREE from "three";
 import {
-  NO_GESTURE,
+  NO_STEP,
   gestureStep,
   type ArEditKind,
   type ArItemPose,
@@ -140,13 +140,7 @@ export function createGestureStage(input: {
 
   let camera: THREE.PerspectiveCamera | null = null;
   let view: ArView | null = null;
-  let step: GestureStep = {
-    state: NO_GESTURE,
-    pose: null,
-    changing: null,
-    edit: null,
-    tap: null,
-  };
+  let step: GestureStep = NO_STEP;
   let parts: ArParts | null = null;
   /** What the controls were when the value began to change. */
   let held: {

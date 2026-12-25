@@ -126,6 +126,32 @@ export function groundUnder(
   return groundDistanceM(view, spot) <= maxM ? spot : null;
 }
 
+/**
+ * Where `p` goes on its plane when it is pushed by `by` px and is not seen,
+ * so that nothing under the finger could follow it: up is away from the
+ * viewer, by as much as a pixel covers at its distance. Sideways it goes with
+ * the finger where it lies ahead. Null where the phone is held on its side.
+ */
+export function pushedOver(
+  view: ArView,
+  p: WorldPoint,
+  by: ScreenPoint,
+): GroundSpot | null {
+  const m = view.viewProjection;
+  const level = Math.hypot(m[0]!, m[8]!);
+  if (level < 0.3 * Math.hypot(m[0]!, m[4]!, m[8]!)) return null;
+  const right = { x: m[0]! / level, z: m[8]! / level };
+  const { eye } = view;
+  const farM = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+  const perPx = farM * metresPerPxAtOneM(view);
+  const aside = by.x * (metresPerPxAt(view, p) ?? perPx);
+  const away = -by.y * perPx;
+  return {
+    x: p.x + right.x * aside + right.z * away,
+    z: p.z + right.z * aside - right.x * away,
+  };
+}
+
 /** The direction (one metre long) from the eye to all that is drawn at
  *  `at`. */
 export function wayThrough(view: ArView, at: ScreenPoint): WorldPoint {
