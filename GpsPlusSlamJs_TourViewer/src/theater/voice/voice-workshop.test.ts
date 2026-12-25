@@ -290,13 +290,60 @@ describe("a worker that dies", () => {
   });
 
   // Why this test matters: a long recording takes long, which is no death.
-  it("is given two seconds more for each second of sound", () => {
+  // And a person waits for the word that it is dead: twice, for it is tried
+  // again.
+  it.each([
+    [0, 30],
+    [60, 42],
+    [120, 54],
+  ])("is given for %s s of sound %s s in all", (seconds, patienceS) => {
     const s = open();
-    void s.workshop.render(sound(1, 48000 * 60), voice(1));
-    vi.advanceTimersByTime(149_000);
+    void s.workshop.render(sound(1, 48000 * seconds + 1), voice(1));
+    vi.advanceTimersByTime(patienceS * 1000 - 500);
     expect(s.workers).toHaveLength(1);
-    vi.advanceTimersByTime(2_000);
+    vi.advanceTimersByTime(1000);
     expect(s.workers).toHaveLength(2);
+  });
+
+  // Why this test matters: whoever tries voices while a worker dies would be
+  // told that a voice cannot be made which was tried only once.
+  it("over a voice that nobody wants any more does not count for the next", async () => {
+    const s = open();
+    const a = sound(1);
+    void s.workshop.render(a, voice(5));
+    const made = s.workshop.render(a, voice(6));
+    s.worker.die();
+    s.worker.die();
+    s.worker.answer();
+    expect(await made).toEqual(madeOf(a.samples, voice(6)));
+  });
+
+  // The same when the first one was still wanted as it died.
+  it("twice over two voices, once each, rejects none", async () => {
+    const s = open();
+    const a = sound(1);
+    void s.workshop.render(a, voice(5));
+    void s.workshop.render(sound(2), voice(1));
+    s.worker.die();
+    // It waits behind the other one as it is replaced.
+    const made = s.workshop.render(a, voice(6));
+    s.worker.answer();
+    s.worker.die();
+    s.worker.answer();
+    expect(await made).toEqual(madeOf(a.samples, voice(6)));
+  });
+
+  // Why this test matters: a pitch that is waited for would never come.
+  it("over a voice that nobody wants any more still finds its pitch", async () => {
+    const s = open();
+    const a = sound(1);
+    void s.workshop.render(a, voice(5));
+    const found = s.workshop.analyse(a);
+    void s.workshop.render(a, UNCHANGED);
+    s.worker.die();
+    s.worker.answer();
+    await found;
+    expect(s.jobs).toHaveLength(2);
   });
 });
 

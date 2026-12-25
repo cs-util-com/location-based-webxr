@@ -43,8 +43,9 @@ const MOST_KEPT = 48e6;
 /** A worker this long without an answer is dead, ms: some of them are ended
  *  without a word. The first job also loads the library. */
 const PATIENCE_MS = 30_000;
-/** And this much more for each second of sound. */
-const PATIENCE_MS_PER_S = 2000;
+/** And this much more for each second of sound: about fifteen times what a
+ *  phone needs. */
+const PATIENCE_MS_PER_S = 200;
 
 interface Promised<T> {
   readonly promise: Promise<T>;
@@ -69,7 +70,7 @@ interface Voice {
   analysis: Promised<void> | null;
   /** The latest wish, until it is fulfilled. */
   wish: Wish | null;
-  /** Workers that died over it since the last answer. */
+  /** Workers that died over what is wanted now, since the last answer. */
   deaths: number;
 }
 
@@ -227,8 +228,9 @@ export function createVoiceWorkshop(
     worker = null;
     if (lost !== null) {
       const { voice, sound, wish } = lost;
-      voice.deaths += 1;
-      if (voice.deaths === 1) {
+      const isWanted = wish === null || voice.wish === wish;
+      if (isWanted) voice.deaths += 1;
+      if (voice.deaths < 2) {
         queue.set(voice, sound);
       } else {
         voice.deaths = 0;
@@ -249,6 +251,7 @@ export function createVoiceWorkshop(
     const old = voice.wish;
     voice.wish = wish;
     if (old === null) return;
+    voice.deaths = 0;
     old.resolve(null);
     if (run?.wish === old) worker?.postMessage({ stop: run.job }, []);
   }

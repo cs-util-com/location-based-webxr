@@ -25,7 +25,8 @@ The one object a page needs for changed voices: it takes wishes, has a worker ma
 - One job is in the worker at a time. For each recording one wish waits at most: a newer one takes its place, and the work on the older one is stopped. Voices wait in the order they were asked for; one that is changed while it is made goes to the end, so dragging a slider does not hold up the others.
 - The same wish asked twice is one job, and both get the same array: do not write to a result.
 - Kept: results up to the bound, the longest unused go first, and one that is larger alone is given but not kept. Besides that the pitch of each recording, as long as the recording itself lives. A minute at 48 kHz is 11.5 MB.
-- A worker is given up when it reports an error or gives no answer for 30 s plus 2 s for each second of sound. The next one tries the same voice once more, after the others.
+- A worker is given up when it reports an error or gives no answer for 30 s, which loads the library, plus 0.2 s for each second of sound; a phone needed 0.011 to 0.013 s. The next one tries the same voice once more, after the others. So a person hears after 108 s at most that a voice of two minutes cannot be made.
+- A death counts for the wish that was lost with it, and only while that is still wanted: a newer one is tried twice too.
 
 ## Example
 
