@@ -148,33 +148,42 @@ interface Contents {
   readonly skipped: number;
 }
 
+/** The take that a file belongs to and its name there; `null` for a file of the
+ *  scene itself, and `"none"` for one that the export does not write. */
+function ownerOf(
+  filename: string,
+): { readonly takeId: string; readonly name: string } | null | "none" {
+  if (filename === SCENE_FILE || filename === LOG_FILE) return null;
+  if (REFUSED_FILE.test(filename)) return null;
+  const [, takeId = "", name = ""] = TAKE_PATH.exec(filename) ?? [];
+  // A take cannot have the name of a file that marks the folder.
+  const isOfTake = isTakeFile(name) && markIn([takeId]) === undefined;
+  return isOfTake ? { takeId, name } : "none";
+}
+
 /** Throws when a name is there twice: nobody can say which one is meant. */
 function contentsOf(entries: readonly Entry[]): Contents {
-  let scene: FileEntry | null = null;
   let skipped = 0;
-  const others: FileEntry[] = [];
+  const own = new Map<string, FileEntry>();
   const takes = new Map<string, Map<string, FileEntry>>();
-  const seen = new Set<string>();
   for (const entry of entries) {
     if (entry.directory) continue;
-    const { filename } = entry;
-    const [, takeId = "", name = ""] = TAKE_PATH.exec(filename) ?? [];
-    const isOther = filename === LOG_FILE || REFUSED_FILE.test(filename);
-    // A take cannot have the name of a file that marks the folder.
-    const isOfTake = isTakeFile(name) && markIn([takeId]) === undefined;
-    if (filename !== SCENE_FILE && !isOther && !isOfTake) {
+    const owner = ownerOf(entry.filename);
+    if (owner === "none") {
       skipped += 1;
       continue;
     }
-    if (seen.has(filename)) throw refuse("damaged");
-    seen.add(filename);
-    if (filename === SCENE_FILE) scene = entry;
-    else if (isOther) others.push(entry);
-    else {
-      const files = takes.get(takeId) ?? new Map<string, FileEntry>();
-      takes.set(takeId, files.set(name, entry));
-    }
+    const { takeId, name } = owner ?? { takeId: null, name: entry.filename };
+    const files =
+      takeId === null
+        ? own
+        : (takes.get(takeId) ?? new Map<string, FileEntry>());
+    if (files.has(name)) throw refuse("damaged");
+    files.set(name, entry);
+    if (takeId !== null) takes.set(takeId, files);
   }
+  const scene = own.get(SCENE_FILE) ?? null;
+  const others = [...own.values()].filter((entry) => entry !== scene);
   return { scene, others, takes, skipped };
 }
 

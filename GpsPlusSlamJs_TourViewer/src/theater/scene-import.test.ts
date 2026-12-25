@@ -580,7 +580,8 @@ describe("a file that is refused", () => {
           }
           const value: unknown = Reflect.get(target, key, target);
           if (typeof value !== "function") return value;
-          return (...all: unknown[]) => Reflect.apply(value, target, all);
+          return (...all: unknown[]): unknown =>
+            Reflect.apply(value, target, all);
         },
       });
       expect(await refusalOf(sick)).toEqual({ because: "not readable" });
