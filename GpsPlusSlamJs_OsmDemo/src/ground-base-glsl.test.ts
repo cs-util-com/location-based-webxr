@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   GROUND_BASE_GLSL,
   isLowCountry,
+  lowRegionMark,
 } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 
 import { createGroundBase } from "./ground-base.js";
@@ -403,6 +404,12 @@ describe("the water by the heights", () => {
     expect(waterOf(0.5, 0, 1, 0, 300)).toBe(1);
     expect(waterOf(0, 1, 1, 1, 0)).toBe(0);
     expect(waterOf(0.5, 1, 1, 1, 0)).toBe(1);
+    // The streets behind the lake's dike, and the lake.
+    expect(waterOf(0.5, 1, 0, 2, -2)).toBe(0);
+    expect(waterOf(0.5, 1, 0, 2, -0.5)).toBe(1);
+    expect(waterOf(0, 1, 0, 2, -0.5)).toBe(0);
+    // Only there: Gouda's lakes and New York's harbour lie as deep.
+    expect(waterOf(0.5, 1, 0, 1, -2)).toBe(1);
     // Rough land beside the water, and the middle of a lake.
     expect(waterOf(0.8, 0, 0, 0, 300)).toBe(0);
     expect(waterOf(1, 0, 0, 0, 300)).toBe(1);
@@ -429,6 +436,29 @@ describe("the water by the heights", () => {
     expect(isLowCountry([])).toBe(false);
     // Every second height only: the low ones are not among them.
     expect(isLowCountry([1, -4, 1, -4], 2)).toBe(false);
+  });
+
+  // Why this matters: New Orleans' streets lie as low as New York's rivers, so
+  // no height tells them apart, and the town was drawn as sea.
+  it("knows the towns below the sea by their place, and no tidal river", () => {
+    for (const [lat, lng, mark] of [
+      [29.965, -90.075, 2], // New Orleans, its water never under -1 m
+      [52.63, 4.75, 1], // Alkmaar
+      [53.2, 5.8, 1], // Leeuwarden
+      [52.0115, 4.7105, 1], // Gouda, whose lakes lie at -2 m
+    ] as const) {
+      expect(lowRegionMark({ lat, lng })).toBe(mark);
+    }
+    for (const [lat, lng] of [
+      [40.758, -73.985], // New York
+      [43.295, 5.37], // Marseille
+      [53.55, 8.58], // Bremerhaven, on the tidal Weser
+      [52.754, 0.4], // King's Lynn, on the Great Ouse
+      [51.225, 4.398], // Antwerp and its docks
+      [29.965, 90.075],
+    ] as const) {
+      expect(lowRegionMark({ lat, lng })).toBe(0);
+    }
   });
 });
 

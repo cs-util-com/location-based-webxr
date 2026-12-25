@@ -21,11 +21,16 @@ picture, gain)`. `near` is the city's ground without any land use, `sea` the
     `satellite * gain`. `gain` is per channel. The colour of a texel that is
     half water or more is not used for land, which takes `near`.
   - `groundWater(coarse, sea, level, low, heightM)`: the water at a place, 0 to
-    1; each term below.
+    1; each term below. `low` is 0, 1 in a low country, 2 as at
+    New Orleans.
   - `groundSeaAt(heightM)`: how much a height is the sea's (about -2 to 0.5 m).
   - `groundMapColour(satellite, near)`: the picture's land in the map's
     brightness. Plain text, no error modes.
 
+- `lowRegionMark({ lat, lng })`: the mark of the known region of inhabited land
+  under its sea the place, in degrees, is in: 2 for New Orleans, 1 for Holland,
+  Friesland and Groningen, Flanders and Zeeland, the Po delta and the Fens, 0
+  elsewhere, where the heights decide (`isLowCountry`: 1).
 - `isLowCountry(heights, step = 1)`: whether more than 2 % of the heights
   (every `step`th is read) lie under -2.5 m. No finite height gives false.
 
@@ -41,6 +46,16 @@ picture, gain)`. `near` is the city's ground without any land use, `sea` the
   a coast.
 - In a low country (the Netherlands) fields lie at the sea's height too, so a
   height counts only near the mask's water.
+- **The regions are a list because no height tells them apart.** New Orleans'
+  streets are stored at -1 to -2 m, as New York's tidal rivers are. The cost: a tidal river
+  narrower than the mask's texel is land there where no app paints it. So a
+  coast with such a river (the Weser, the Elbe) is not listed, and the boxes
+  end before Antwerp's docks and the Great Ouse at King's Lynn.
+- **At New Orleans (mark 2) no height under about -1 m is water.** The mask's
+  blur reaches over the dike, and the lake is stored at 0 to -0.5 m, the streets
+  behind it at -1.5 to -2 m. At -0.5 m parts of the lake became land, at -2 m
+  streets became water. Nowhere else: Gouda's lakes lie at -2 m and the sea at
+  Vlissingen at -1 m.
 - Not found: a river above the sea's height where no app paints it, and a lake
   smaller than the mask's texel.
 - City and globe have lights and exposures of their own: the same colour comes

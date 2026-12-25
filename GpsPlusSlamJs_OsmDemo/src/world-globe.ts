@@ -472,7 +472,13 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       if (field === undefined) return;
       const half = field.extentM;
       groundBase.setExtent(half);
-      if (field !== heightsOf) groundBase.setHeights(field);
+      if (field !== heightsOf)
+        groundBase.setHeights({
+          heights: field.heights,
+          datum: field.datum,
+          extentM: field.extentM,
+          centre,
+        });
       heightsOf = field;
       const southWest = frameAt.toLatLng({ x: x - half, y: -z - half });
       const northEast = frameAt.toLatLng({ x: x + half, y: -z + half });

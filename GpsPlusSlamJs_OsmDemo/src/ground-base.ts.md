@@ -14,9 +14,10 @@ without the globe never makes it.
   - `follow(distanceM | undefined)`: sets the colours before a frame. Undefined
     and any distance up to 1.5 km give the ground back to the city.
   - `setExtent(halfM)`: the ground square's half width.
-  - `setHeights({ heights, datum, extentM })`: the ground's heights (m) and the one its
-    y = 0 stands for, for the water outside the painted map. Call it again
-    for a new field.
+  - `setHeights({ heights, datum, extentM, centre })`: the ground's heights (m), the
+    one its y = 0 stands for and the ground's middle in degrees, for the water
+    outside the painted map. Call it again for a new field. Before the first call
+    the flat ground is water only near the picture's.
   - `setCut(cut | undefined)`: the satellite picture and its place; without one
     the neutral stays.
   - `paintBare(material)`: the base alone, for the wall at the ground's edge.
