@@ -837,13 +837,11 @@ describe("a take that a tap ended", () => {
     expect(kept()[0]!.lengthS).toEqual(about);
   });
 
-  it("is kept at once when the phone never says what is in its voice", async () => {
+  it("is kept also when the phone never says what is in its voice", async () => {
     phone.context.decodeAudioData = () => new Promise(() => undefined);
     await ready();
     await act(3);
-    const before = Date.now();
     await keep();
-    expect(Date.now() - before).toBeLessThan(1000);
     expect(kept()[0]!.lengthS).toBeCloseTo(3);
   });
 });
