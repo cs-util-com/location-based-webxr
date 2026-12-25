@@ -42,7 +42,7 @@ export function listenToFingers(input: {
     flush();
     // The first finger on an empty screen: any other has gone without a word.
     if (e.isPrimary) {
-      for (const id of down) send({ kind: "up", id, timeMs: e.timeStamp });
+      for (const id of down) send({ kind: "cancel", id });
       down.clear();
     }
     down.add(e.pointerId);

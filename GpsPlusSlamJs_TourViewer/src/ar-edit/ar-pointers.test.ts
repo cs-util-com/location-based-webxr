@@ -90,7 +90,9 @@ describe("listenToFingers", () => {
     fire("pointerdown", 2, [90, 10]);
     fire("pointermove", 2, [99, 10]);
     fire("pointerdown", 3, [50, 50], root, true);
-    expect(kinds()).toEqual(["down", "down", "move", "up", "up", "down"]);
+    // Taken back, as whatever else a browser breaks off.
+    const gone = ["cancel", "cancel"];
+    expect(kinds()).toEqual(["down", "down", "move", ...gone, "down"]);
     expect(sent[3]).toMatchObject({ id: 1 });
     expect(sent[4]).toMatchObject({ id: 2 });
     fire("pointerup", 2);
