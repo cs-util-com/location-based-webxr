@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import type { EditorFileKind } from "./classify-editor-file.js";
 import { NOT_A_TOUR } from "./editor-open.js";
+import { editorViewActions } from "./editor-view.js";
 import {
   NO_FILE,
   ONE_SCAN_AT_A_TIME,
@@ -50,11 +51,61 @@ const act = editorStartActions;
  * is only looked at), and a scan never taken for the tour.
  */
 describe("the start card's answers (editorStart slice)", () => {
+  // Why: while a link opens the example the card is held back behind a
+  // loading line. The hold must end by itself when the globe takes over or
+  // cannot open (a later Try again is no link's), and must keep the answer
+  // when the fetch fails, so one press tries again.
+  describe("opened by a link", () => {
+    const linked = reduce(
+      initialEditorStartState,
+      act.startedByLink({ from: "example" }),
+    );
+
+    it("holds the example as the answer, the card held back", () => {
+      expect(linked).toMatchObject({ from: "example", byLink: true });
+      expect(startCardView(linked, "").canOpen).toBe(true);
+    });
+
+    it("keeps the hold while the 3D view loads", () => {
+      const loading = reduce(
+        linked,
+        editorViewActions.view3dClosed(),
+        editorViewActions.view3dRequested(),
+      );
+      expect(loading.byLink).toBe(true);
+    });
+
+    it.each([
+      ["the 3D view shows", editorViewActions.view3dShown()],
+      [
+        "the 3D view cannot open",
+        editorViewActions.view3dFailed({ reason: "webgl" }),
+      ],
+      ["the open failed", act.linkEnded()],
+    ])("ends when %s, the example still chosen", (_, action) => {
+      expect(reduce(linked, action)).toEqual({ ...linked, byLink: false });
+    });
+
+    it("ends when the card shows afresh, nothing chosen", () => {
+      expect(reduce(linked, act.startReset())).toEqual(initialEditorStartState);
+    });
+
+    it("takes no answer it does not know", () => {
+      expect(
+        reduce(
+          initialEditorStartState,
+          act.startedByLink({ from: "other" as "example" }),
+        ),
+      ).toEqual(initialEditorStartState);
+    });
+  });
+
   it("starts unanswered, and an answer replaces the last one", () => {
     expect(initialEditorStartState).toEqual({
       from: null,
       tour: null,
       scan: null,
+      byLink: false,
     });
     const state = reduce(
       initialEditorStartState,
@@ -72,7 +123,10 @@ describe("the start card's answers (editorStart slice)", () => {
       act.tourHeld({ name: 7 as unknown as string }),
       act.scanHeld({ name: "" }),
     );
-    expect(state).toEqual({ from: "tour", tour: null, scan: null });
+    expect(state).toEqual({
+      ...initialEditorStartState,
+      from: "tour",
+    });
   });
 
   it("holds a tour and a scan by name, lets them go, and forgets all at a reset", () => {
@@ -83,6 +137,7 @@ describe("the start card's answers (editorStart slice)", () => {
       act.scanHeld({ name: "walk.zip" }),
     );
     expect(state).toEqual({
+      ...initialEditorStartState,
       from: "tour",
       tour: "castle.zip",
       scan: "walk.zip",
@@ -177,7 +232,7 @@ describe("startCardView", () => {
         fc.string(),
         (from, tourName, scanName, link) => {
           const v = startCardView(
-            { from, tour: tourName, scan: scanName },
+            { from, tour: tourName, scan: scanName, byLink: false },
             link,
           );
           const named =

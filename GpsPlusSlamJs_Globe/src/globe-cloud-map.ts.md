@@ -8,11 +8,14 @@
   background and drawn into ONE one-channel 8,192 x 4,096 texture on the
   GPU, which then replaces the preview for every cloud reader at once.
 - Public API:
-  - `createGlobeCloudMap({ source, loader, builder?, now? })` - a
+  - `createGlobeCloudMap({ source, loader, builder?, holdFull?, now? })` - a
     `GlobeCloudMap` for a registry source with `pieces` (the clouds);
     `RangeError` for one without. `loader` is the surface's
     (`globe-map-loader.ts`: decoded off the main thread where the browser
-    can); `builder` the GPU step (default `gpuCloudMapBuilder`); `now`
+    can); `builder` the GPU step (default `gpuCloudMapBuilder`);
+    `holdFull` asked each frame before the first piece is requested: while
+    it says true the pieces wait (`full: "waiting"`, the preview shows),
+    for a page that needs the line for something else first; `now`
     the page clock for `fullAtMs`.
   - `GlobeCloudMap`:
     - `texture` - the map the readers sample now: the preview, then the
@@ -105,7 +108,8 @@ full, piece, x, y, last) }`, the GPU step as a seam.
   ```
 
 - Tests: `globe-cloud-map.test.ts` (the preview first, as one channel of
-  numbers; the pieces only after the preview and a renderer; one texture,
+  numbers; the pieces only after the preview and a renderer, and not while
+  the page holds them; one texture,
   each piece drawn as it arrives (in any order) at its place, one a
   frame, never more than two alive, the swap after the fourth; a failed piece asked for again twice on its backoff, then keeping the preview and reported; a piece failing inside the loader's own call freed and retried; a small
   device keeping the preview; the counter's settling; a context loss and

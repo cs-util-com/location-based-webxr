@@ -175,6 +175,11 @@ export interface GlobeViewOptions {
    */
   readonly liveClouds?: LiveCloudsOptions;
   /**
+   * While true, the full cloud map's four large pictures wait and the
+   * small preview shows: for a page whose own data needs the line first.
+   */
+  readonly holdFullClouds?: () => boolean;
+  /**
    * The page's own renderer, lent to the view: it draws with it as it is
    * (its `canvas`, its buffers) and never disposes it, as the page goes on
    * drawing. `createRenderer` is not asked then.
@@ -360,7 +365,10 @@ export function createGlobeView(options: GlobeViewOptions): GlobeView {
       fill: options.fill === true,
       ...(options.sea === false ? {} : { sea: GLOBE_QUALITIES[quality].sea }),
     },
-    options.liveClouds ? { live: options.liveClouds } : {},
+    {
+      ...(options.liveClouds ? { live: options.liveClouds } : {}),
+      holdFull: options.holdFullClouds,
+    },
   );
   const sea =
     options.sea === false

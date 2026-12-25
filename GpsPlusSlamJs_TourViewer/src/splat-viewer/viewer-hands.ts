@@ -11,6 +11,7 @@ import {
   phaseOf,
   runsOf,
   scaleOf,
+  shownStretches,
   SIDE_STEP_M,
   viewerActions as A,
   type ViewerState,
@@ -36,6 +37,14 @@ export interface HandsDeps {
   /** A hand is on it, or was lifted: the page looks again. */
   readonly onChange: () => void;
 }
+
+/** Where one can first stand in each stretch that can be shown. The start of
+ *  another stretch would snap back to where the person already is. */
+const stretchStarts = (s: ViewerState): number[] =>
+  shownStretches(s).flatMap(({ fromM, toM }) => {
+    const run = runsOf(s).find((r) => r.toM > fromM && r.fromM < toM);
+    return run === undefined ? [] : [Math.max(run.fromM, fromM)];
+  });
 
 export interface Hands {
   /** What the held keys do in `dt` seconds. */
@@ -262,7 +271,7 @@ export function attachHands(deps: HandsDeps): Hands {
   line.addEventListener(
     "pointerdown",
     (event) => {
-      if (!inView()) return;
+      if (!inView() || event.button > 0) return;
       line.setPointerCapture(event.pointerId);
       dispatch(A.walkStopped());
       dispatch(A.cardShown(false));
@@ -318,7 +327,7 @@ export function attachHands(deps: HandsDeps): Hands {
       // Without a line each stretch is one place, its middle, and every key
       // goes from one to the next.
       const places = hasLine()
-        ? s.stretches.map((x) => x.fromM)
+        ? stretchStarts(s)
         : runsOf(s).map((x) => x.fromM);
       const near = hasLine() ? 0.5 : 0;
       const next = places.find((m) => m > atM) ?? Infinity;
