@@ -612,8 +612,9 @@ export class BuildingView {
       this.waterColour = water;
       this.farLand?.setWaterColour(water);
     },
-    expectGround: (ground) => {
+    expectGround: (ground, water) => {
       this.landUse.expectGround(ground);
+      this.waterColour = water;
       this.requestFrame();
     },
     setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
@@ -3025,6 +3026,7 @@ export class BuildingView {
           ramp: this.groundRampMaterial,
         },
         groundNeutral: () => this.landUse.neutral(),
+        groundWater: () => this.waterColour,
         city: this.group,
         atmosphere: this.atmosphere,
         fog: this.viewFog,

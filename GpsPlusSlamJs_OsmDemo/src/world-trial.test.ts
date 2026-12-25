@@ -251,6 +251,7 @@ function setup(
       ground: new Mesh(undefined, lit),
       groundMaterials: { lit, ramp: new MeshBasicMaterial() },
       groundNeutral: () => 0x808080,
+      groundWater: () => 0x204060,
       terrain: () => (world.ground ? {} : undefined),
       atmosphere: { setCloudShadowShare, skyLight: () => undefined },
       fog: new Fog(0x88aacc),

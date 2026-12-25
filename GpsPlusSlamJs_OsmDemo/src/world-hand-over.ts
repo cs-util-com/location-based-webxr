@@ -267,12 +267,13 @@ export interface SkirtSource {
 /**
  * A wall hanging from the near ground's edge, in the ground plane's own axes
  * (x east, y north, z up over the datum). It covers the steps between the
- * two grounds, seen from outside and from inside.
+ * two grounds, seen from outside and from inside. `tops`: the wall's upper
+ * edge above each vertex, whose colour the whole wall has.
  */
 export function skirtPositions(
   source: SkirtSource,
   depthM: number,
-): { positions: Float32Array; index: Uint32Array } {
+): { positions: Float32Array; tops: Float32Array; index: Uint32Array } {
   const { side, lines, heights, datum } = source;
   const last = side - 1;
   const round: (readonly [row: number, col: number])[] = [];
@@ -281,6 +282,7 @@ export function skirtPositions(
   for (let i = last; i > 0; i -= 1) round.push([last, i]);
   for (let i = last; i > 0; i -= 1) round.push([i, 0]);
   const positions = new Float32Array(round.length * 6);
+  const tops = new Float32Array(round.length * 2);
   const index = new Uint32Array(round.length * 6);
   round.forEach(([row, col], i) => {
     const top = heights[row * side + col]! - datum;
@@ -288,9 +290,10 @@ export function skirtPositions(
       [lines[col]!, lines[row]!, top, lines[col]!, lines[row]!, top - depthM],
       i * 6,
     );
+    tops.set([top, top], i * 2);
     const a = i * 2;
     const b = ((i + 1) % round.length) * 2;
     index.set([a, a + 1, b, a + 1, b + 1, b], i * 6);
   });
-  return { positions, index };
+  return { positions, tops, index };
 }

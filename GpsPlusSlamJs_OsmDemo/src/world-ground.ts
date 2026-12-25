@@ -31,7 +31,7 @@ export const WORLD_GROUND = Object.freeze({
   edgeToM: 16_000,
   edgeNearM: 40,
   edgeFarM: 4500,
-  /** The painted water's widest edge: the picture does not know a river. */
+  /** The painted map says what is water up to here from its edge. */
   edgeWaterM: 600,
   /** The most and least the globe's light may be over the city's. */
   gainMin: 0.5,

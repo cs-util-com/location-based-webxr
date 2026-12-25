@@ -10,19 +10,39 @@ it before it loads any of the globe's code.
 
 ## Public API
 
-- `GROUND_BASE_GLSL`: two GLSL functions, all colours linear.
-  - `groundBaseColour(near, satellite, land, landMix, seaMix, picture, gain)`.
-    `near` is the city's ground without any land use, `satellite` the imagery's
-    texel, `land` the imagery's mask (1 land, 0 water). `landMix` and `seaMix`
-    go from `near` (0) to what the satellite sees (1): water is
-    `satellite * gain`; land is in the painted map's colours at `picture` 0 and
-    `satellite * gain` at 1. `gain` is per channel.
+- `GROUND_BASE_GLSL`: GLSL functions, all colours linear, heights in metres
+  over the sea.
+  - `groundBaseColour(near, sea, satellite, clear, land, landMix, seaMix,
+picture, gain)`. `near` is the city's ground without any land use, `sea` the
+    painted map's water, `satellite` the imagery's texel, `clear` its own mask
+    (1 land, 0 water), `land` what the place is (1 land, 0 water). `landMix`
+    and `seaMix` go from `near` (0) to the base (1): at `picture` 0 water is
+    `sea` and land is in the painted map's colours, at 1 both are
+    `satellite * gain`. `gain` is per channel. The colour of a texel that is
+    half water or more is not used for land, which takes `near`.
+  - `groundWater(coarse, sea, level, low, heightM)`: the water at a place, 0 to
+    1; each term below.
+  - `groundSeaAt(heightM)`: how much a height is the sea's (about -2 to 0.5 m).
   - `groundMapColour(satellite, near)`: the picture's land in the map's
     brightness. Plain text, no error modes.
+
+- `isLowCountry(heights, step = 1)`: whether more than 2 % of the heights
+  (every `step`th is read) lie under -2.5 m. No finite height gives false.
 
 ## Invariants & assumptions
 
 - No imports.
+- **The heights draw the shore, not the imagery.** The imagery's mask has texels
+  of about 2.4 km, so a river was a row of dark blobs. The height tiles are a
+  hundred times finer and loaded anyway. Water is a height at the sea's level
+  (this finds coasts, harbours and tidal rivers) or, only near the mask's
+  water, a level surface (a lake). A mask that is sure of its water stays right,
+  except on uneven ground 1 to 30 m over the sea: there the texel lies half on
+  a coast.
+- In a low country (the Netherlands) fields lie at the sea's height too, so a
+  height counts only near the mask's water.
+- Not found: a river above the sea's height where no app paints it, and a lake
+  smaller than the mask's texel.
 - City and globe have lights and exposures of their own: the same colour comes
   out differently on the two sides by the `gain`, the globe's light over the
   city's. The base carries it (the satellite picture is lifted by it) and the
@@ -46,6 +66,6 @@ shader.fragmentShader = shader.fragmentShader.replace(
 
 `globe-surface-material.test.ts` ("the ground around a city") for the globe's
 side; the OSM demo's `ground-base.test.ts` holds both sides to this text and
-its values.
+its values. The demo's `ground-base-glsl.test.ts` runs these functions on numbers.
 
 No test data required.

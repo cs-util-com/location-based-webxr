@@ -69,7 +69,7 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v16";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v17";
 
 /** The one uniforms object every tile's shader reads. */
 export interface GlobeSurfaceUniforms
@@ -152,10 +152,12 @@ export interface GlobeSurfaceUniforms
    * Between the two distances of `uGroundReturn`, metres along the ground,
    * the neutral goes over to the imagery in the map's colours at any mix.
    * `uGroundPicture` 1 is the imagery as it is, everywhere: the look from far
-   * out. The water keeps its own colour.
+   * out. The water has the map's colour (`uGroundSea`, linear) until then; on
+   * the relief its shore comes from the heights (`globe-relief-water.ts`).
    */
   readonly uGroundOn: { value: number };
   readonly uGroundNear: { value: THREE.Vector3 };
+  readonly uGroundSea: { value: THREE.Vector3 };
   readonly uGroundAt: { value: THREE.Vector3 };
   readonly uGroundMix: { value: number };
   readonly uGroundPicture: { value: number };
@@ -214,6 +216,7 @@ export function createGlobeSurfaceUniforms(textures: {
     uCloudShellM: { value: 0 },
     uGroundOn: { value: 0 },
     uGroundNear: { value: new THREE.Vector3() },
+    uGroundSea: { value: new THREE.Vector3() },
     uGroundAt: { value: new THREE.Vector3(1, 0, 0) },
     uGroundMix: { value: 1 },
     uGroundPicture: { value: 0 },
@@ -326,6 +329,7 @@ uniform float uCloudShadow;
 uniform float uCloudShellM;
 uniform float uGroundOn;
 uniform vec3 uGroundNear;
+uniform vec3 uGroundSea;
 uniform vec3 uGroundAt;
 uniform float uGroundMix;
 uniform float uGroundPicture;
@@ -402,8 +406,14 @@ globeWater = mix( globeWater, 1.0 - globeDay.a, uDayReady );
 vec3 groundSheen = vec3( 1.0 );
 if ( uGroundOn > 0.0 ) {
   float groundAway = smoothstep( uGroundReturn.x, uGroundReturn.y, length( globeN - uGroundAt ) * 6371000.0 );
-  diffuseColor.rgb = groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, mix( uGroundMix, 1.0, groundAway ), 1.0, uGroundPicture, uGroundGain ) / uGroundGain;
-  groundSheen = mix( 1.0 / uGroundGain, vec3( 1.0 ), max( globeWater, uGroundPicture ) );
+  float groundClear = 1.0 - globeWater;
+#ifdef GLOBE_RELIEF_WATER
+  if ( uGroundPicture < 1.0 ) globeWater = mix( globeReliefWater( globeWater ), globeWater, uGroundPicture );
+#endif
+  diffuseColor.rgb = groundBaseColour( uGroundNear, uGroundSea, diffuseColor.rgb, groundClear, 1.0 - globeWater, mix( uGroundMix, 1.0, groundAway ), 1.0, uGroundPicture, uGroundGain ) / uGroundGain;
+  groundSheen = mix( 1.0 / uGroundGain, vec3( 1.0 ), uGroundPicture );
+  // Painted water is as matte as the city's: waves and glint come with the picture.
+  globeWater *= uGroundPicture;
 }
 vec3 globeNight = textureGrad( uNight, globeUv, globeDx, globeDy ).rgb;
 diffuseColor.rgb += GLOBE_SEA_BLUE * ( uSeaBlue * globeWater );
@@ -467,9 +477,9 @@ reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloo
 #endif`;
 
 /**
- * The land around a city has the city's light on its colour (its base is
+ * The ground around a city has the city's light on its colour (its base is
  * divided by the gain), so its sheen, three's specular on a matte ground, is
- * divided too. Water keeps its glint.
+ * divided too.
  */
 const FRAGMENT_GROUND_SHEEN = /* glsl */ `
 reflectedLight.directSpecular *= groundSheen;`;

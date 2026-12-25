@@ -47,7 +47,8 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 - `ZoomRun`, `zoomRunDistanceM(run, atS)`, `zoomRunReachesAtS(run, distanceM)`:
   the hands-off run: out, a hold of a tenth of the time, back.
 - `SkirtSource`, `skirtPositions(source, depthM)`: a closed wall hanging from
-  the near ground's edge, in the ground plane's own axes.
+  the near ground's edge, in the ground plane's own axes. `tops` has the height
+  of the upper edge for each vertex.
 
 ## Invariants & assumptions
 

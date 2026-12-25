@@ -341,6 +341,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     ground: parts.ground,
     scene: parts.scene,
     neutral: parts.groundNeutral,
+    water: parts.groundWater,
     skyLight: () => parts.atmosphere.skyLight(),
   });
 

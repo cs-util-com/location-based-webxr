@@ -88,6 +88,8 @@ export interface WorldParts {
   };
   /** The ground's colour without any land use, packed sRGB. */
   readonly groundNeutral: () => number;
+  /** The painted water's colour, packed sRGB. */
+  readonly groundWater: () => number;
   /** The city's meshes. */
   readonly city: THREE.Object3D;
   readonly atmosphere: AtmosphereRig;
@@ -227,7 +229,7 @@ function createSkirt(ground: THREE.Mesh, base: GroundBase) {
       mesh.geometry.dispose();
       mesh.geometry = new THREE.BufferGeometry();
       if (field === undefined) return;
-      const { positions, index } = skirtPositions(
+      const { positions, tops, index } = skirtPositions(
         {
           side: field.side,
           lines: gridOffsets(field),
@@ -239,6 +241,10 @@ function createSkirt(ground: THREE.Mesh, base: GroundBase) {
       mesh.geometry.setAttribute(
         "position",
         new THREE.BufferAttribute(positions, 3),
+      );
+      mesh.geometry.setAttribute(
+        "groundTop",
+        new THREE.BufferAttribute(tops, 1),
       );
       mesh.geometry.setIndex(new THREE.BufferAttribute(index, 1));
       // Lit as the flat ground above it (its up is z), or the city would
@@ -444,6 +450,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         .addScalar(sun)
         .multiplyScalar(globeExposure / demoExposure / Math.PI);
     };
+    /** The field whose heights the ground's water is drawn by. */
+    let heightsOf: Heightfield | undefined;
     /** One base colour on both sides of the edge, for this frame. */
     const followGround = () => {
       const { lat, lng } = anchor();
@@ -464,6 +472,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       if (field === undefined) return;
       const half = field.extentM;
       groundBase.setExtent(half);
+      if (field !== heightsOf) groundBase.setHeights(field);
+      heightsOf = field;
       const southWest = frameAt.toLatLng({ x: x - half, y: -z - half });
       const northEast = frameAt.toLatLng({ x: x + half, y: -z + half });
       cut.follow({

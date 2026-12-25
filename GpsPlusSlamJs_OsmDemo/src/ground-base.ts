@@ -13,10 +13,15 @@ import {
   insertAfterAnchor,
   type ShaderPatch,
 } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
-import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
+import {
+  GROUND_BASE_GLSL,
+  isLowCountry,
+} from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import type { GroundCut } from "gps-plus-slam-globe/view";
 import type { EnuFrame } from "osm-h3";
 
+import { OUTER_RING } from "./worker/outer-heights.js";
+import { EARTH_RADIUS_M, RIM_BAND_M } from "./worker/rim-blend.js";
 import { WORLD_GROUND, worldGroundAt } from "./world-ground.js";
 
 /** The satellite picture under the city, placed in metres east and north. */
@@ -44,6 +49,8 @@ export interface GroundBaseOptions {
   readonly skyLight?: () => THREE.Color | undefined;
   /** The ground's neutral colour, sRGB 0xRRGGBB. */
   readonly neutral: () => number;
+  /** The painted water's colour, sRGB 0xRRGGBB. */
+  readonly water: () => number;
 }
 
 export interface GroundBase {
@@ -55,9 +62,21 @@ export interface GroundBase {
   follow(distanceM: number | undefined): void;
   /** The ground square's half width, for the height ramp's soft edge. */
   setExtent(halfM: number): void;
+  /**
+   * The ground's heights and the one its y = 0 stands for, m: the water
+   * outside the painted map is drawn by them.
+   */
+  setHeights(field: {
+    readonly heights: ArrayLike<number>;
+    readonly datum: number;
+    readonly extentM: number;
+  }): void;
   /** The satellite picture, or undefined: the neutral stays. */
   setCut(cut: PlacedCut | undefined): void;
-  /** Gives a material in the ground's world the bare base colour. */
+  /**
+   * Gives the wall at the ground's edge the bare base colour, by the height
+   * of its upper edge (the attribute `groundTop`, m over the ground's y = 0).
+   */
   paintBare(material: THREE.Material): void;
   /**
    * Lets every new material under `city` go over into the ground's base colour
@@ -75,6 +94,8 @@ export interface GroundBase {
   litNeutral(into: THREE.Vector3): THREE.Vector3;
   /** The neutral in linear light, shared with the globe. */
   readonly near: THREE.Vector3;
+  /** The painted water in linear light, shared with the globe. */
+  readonly sea: THREE.Vector3;
   /** The globe's light over the city's, per channel, shared with the globe. */
   readonly gain: THREE.Vector3;
 }
@@ -125,6 +146,7 @@ export function createCutPlacer(
 export interface GlobeGroundUniforms {
   readonly uGroundOn: { value: number };
   readonly uGroundNear: { readonly value: THREE.Vector3 };
+  readonly uGroundSea: { readonly value: THREE.Vector3 };
   readonly uGroundMix: { value: number };
   readonly uGroundPicture: { value: number };
   readonly uGroundGain: { readonly value: THREE.Vector3 };
@@ -136,12 +158,13 @@ export interface GlobeGroundUniforms {
  */
 export function feedGlobeGround(
   surface: GlobeGroundUniforms,
-  { near, gain }: Pick<GroundBase, "near" | "gain">,
+  { near, sea, gain }: Pick<GroundBase, "near" | "sea" | "gain">,
   distanceM: number | undefined,
 ): void {
   surface.uGroundOn.value = distanceM === undefined ? 0 : 1;
   if (distanceM === undefined) return;
   surface.uGroundNear.value.copy(near);
+  surface.uGroundSea.value.copy(sea);
   const { landMix, picture } = worldGroundAt(distanceM);
   surface.uGroundMix.value = landMix;
   surface.uGroundPicture.value = picture;
@@ -150,8 +173,11 @@ export function feedGlobeGround(
 
 const DECLARATIONS = `
 varying vec2 vGroundBaseXZ;
+varying float vGroundBaseY;
 uniform float baseOn;
 uniform vec3 baseNear;
+uniform vec3 baseSea;
+uniform vec3 baseHeights;
 uniform float baseLandMix;
 uniform float baseSeaMix;
 uniform float basePicture;
@@ -163,7 +189,16 @@ uniform vec3 baseSquare;
 uniform sampler2D baseCut;
 uniform vec4 baseCutPlace;
 ${GROUND_BASE_GLSL}
-vec3 groundBaseHere() {
+// The height over the sea. The rim is drawn lowered by the Earth's curve
+// (worker/rim-blend.ts): 2 to 5 m, which made the rivers land there.
+float groundHeightHere() {
+  vec2 fromEdge = baseSquare.zz - abs( vGroundBaseXZ - baseSquare.xy );
+  float rim = 1.0 - smoothstep( 0.0, ${RIM_BAND_M.toFixed(1)}, min( fromEdge.x, fromEdge.y ) );
+  return vGroundBaseY + baseHeights.x + baseHeights.z * rim * dot( vGroundBaseXZ, vGroundBaseXZ ) / ${(2 * EARTH_RADIUS_M).toFixed(1)};
+}
+// "painted" is the painted map's own water. It only adds to the heights':
+// the map says land too where it has not loaded.
+vec3 groundBaseHere( float painted ) {
   vec2 at = vec2( vGroundBaseXZ.x, -vGroundBaseXZ.y );
   ivec2 last = textureSize( baseCut, 0 ) - 1;
   vec2 texel = ( at - baseCutPlace.xy ) / baseCutPlace.zw * vec2( last + 1 ) - 0.5;
@@ -183,7 +218,10 @@ vec3 groundBaseHere() {
     known += weight;
   }
   sum /= max( known, 1e-6 );
-  return mix( baseNear, groundBaseColour( baseNear, sum.rgb, sum.a, baseLandMix, baseSeaMix, basePicture, baseGain ), known );
+  float heightM = groundHeightHere();
+  float water = groundWater( ( 1.0 - sum.a ) * known, groundSeaAt( heightM ), 0.0, baseHeights.y, heightM );
+  float land = 1.0 - max( water, painted );
+  return mix( mix( baseNear, baseSea, ( 1.0 - land ) * baseSeaMix ), groundBaseColour( baseNear, baseSea, sum.rgb, sum.a, land, baseLandMix, baseSeaMix, basePicture, baseGain ), known );
 }`;
 
 const VERTEX = `
@@ -191,18 +229,25 @@ vec4 groundBaseAt = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
 groundBaseAt = instanceMatrix * groundBaseAt;
 #endif
-vGroundBaseXZ = ( modelMatrix * groundBaseAt ).xz;`;
+groundBaseAt = modelMatrix * groundBaseAt;
+vGroundBaseXZ = groundBaseAt.xz;
+vGroundBaseY = groundBaseAt.y;`;
+
+const BARE_VERTEX = `
+vGroundBaseY = ( modelMatrix * vec4( position.xy, groundTop, 1.0 ) ).y;`;
 
 const BARE = `
-diffuseColor.rgb = groundBaseHere();`;
+diffuseColor.rgb = groundBaseHere( 0.0 );`;
 
 const LIT = `
 if ( baseOn > 0.0 ) {
-  vec3 base = groundBaseHere();
 #ifdef GROUND_TINT
-  float edgeM = mix( min( baseEdgeM, ${WORLD_GROUND.edgeWaterM.toFixed(1)} ), baseEdgeM, groundLand );
-  float inside = smoothstep( 0.0, max( groundFade, edgeM ), min( groundEdge.x, groundEdge.y ) ) * groundOn;
-  base = mix( base, groundPaint, inside * basePaint );
+  float fromEdge = min( groundEdge.x, groundEdge.y );
+  float known = smoothstep( 0.0, max( groundFade, min( baseEdgeM, ${WORLD_GROUND.edgeWaterM.toFixed(1)} ) ), fromEdge ) * groundOn;
+  float inside = smoothstep( 0.0, max( groundFade, baseEdgeM ), fromEdge ) * groundOn;
+  vec3 base = mix( groundBaseHere( known * ( 1.0 - groundLand ) ), groundPaint, inside * basePaint );
+#else
+  vec3 base = groundBaseHere( 0.0 );
 #endif
   diffuseColor.rgb = base;
 }`;
@@ -213,7 +258,7 @@ if ( baseOn > 0.0 ) {
   vec2 fromEdge = baseSquare.zz - abs( vGroundBaseXZ - baseSquare.xy );
   float inside = smoothstep( 0.0, max( 0.01, baseEdgeM - ${WORLD_GROUND.edgeNearM.toFixed(1)} ), min( fromEdge.x, fromEdge.y ) );
   float own = basePaint * inside;
-  if ( own < 1.0 ) diffuseColor.rgb = mix( groundBaseHere(), diffuseColor.rgb, own );
+  if ( own < 1.0 ) diffuseColor.rgb = mix( groundBaseHere( 0.0 ), diffuseColor.rgb, own );
 }`;
 
 /** The ramp has no light of its own: the base takes the flat ground's. */
@@ -221,7 +266,7 @@ const RAMP = `
 if ( baseOn > 0.0 ) {
   vec2 fromEdge = baseSquare.zz - abs( vGroundBaseXZ - baseSquare.xy );
   float inside = smoothstep( 0.0, max( 0.01, baseEdgeM - ${WORLD_GROUND.edgeNearM.toFixed(1)} ), min( fromEdge.x, fromEdge.y ) );
-  diffuseColor.rgb = mix( groundBaseHere() * baseFlatLight, diffuseColor.rgb, basePaint * inside );
+  diffuseColor.rgb = mix( groundBaseHere( 0.0 ) * baseFlatLight, diffuseColor.rgb, basePaint * inside );
 }`;
 
 /** One texel without a picture. */
@@ -273,7 +318,7 @@ function flatGroundLight(
  * chunk that three.js renames throws when the material compiles.
  */
 export function createGroundBase(options: GroundBaseOptions): GroundBase {
-  const { lit, ramp, ground, scene, neutral, skyLight } = options;
+  const { lit, ramp, ground, scene, neutral, water, skyLight } = options;
   const missing: PlacedCut = {
     texture: noCut(),
     east: 0,
@@ -282,12 +327,16 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     heightM: 1,
   };
   const near = new THREE.Vector3();
+  const sea = new THREE.Vector3();
   const gain = new THREE.Vector3(1, 1, 1);
   const own = new THREE.Vector3();
   const { gainMin, gainMax } = WORLD_GROUND;
   const uniforms = {
     baseOn: { value: 0 },
     baseNear: { value: near },
+    baseSea: { value: sea },
+    /** The height of y = 0, m; 1 in a low country; 1 with a lowered rim. */
+    baseHeights: { value: new THREE.Vector3(0, 0, 0) },
     baseLandMix: { value: 0 },
     baseSeaMix: { value: 0 },
     basePicture: { value: 0 },
@@ -301,7 +350,12 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     /** South-west corner and size, east and north. */
     baseCutPlace: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
-  const install = (material: THREE.Material, name: string, code: string) => {
+  const install = (
+    material: THREE.Material,
+    name: string,
+    code: string,
+    more = { declare: "", vertex: "" },
+  ) => {
     const patch: ShaderPatch = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       const vertex = `ground base (${name}): the vertex shader`;
@@ -309,11 +363,12 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
         insertAfterAnchor(
           shader.vertexShader,
           "#include <common>",
-          "\nvarying vec2 vGroundBaseXZ;",
+          "\nvarying vec2 vGroundBaseXZ;\nvarying float vGroundBaseY;" +
+            more.declare,
           vertex,
         ),
         "#include <begin_vertex>",
-        VERTEX,
+        VERTEX + more.vertex,
         vertex,
       );
       const fragment = `ground base (${name}): the fragment shader`;
@@ -346,6 +401,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
   };
   return {
     near,
+    sea,
     gain,
     matchGlobe(light) {
       flatGroundLight(scene, skyLight?.(), own);
@@ -366,6 +422,8 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
       uniforms.baseOn.value = on ? 1 : 0;
       colour.setHex(neutral());
       near.set(colour.r, colour.g, colour.b);
+      colour.setHex(water());
+      sea.set(colour.r, colour.g, colour.b);
       const at = worldGroundAt(on ? distanceM : 0);
       // Also at street level: the wall at the edge has no switch.
       uniforms.baseLandMix.value = at.landMix;
@@ -383,13 +441,24 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     setExtent(halfM) {
       uniforms.baseSquare.value.z = halfM;
     },
+    setHeights({ heights, datum, extentM }) {
+      uniforms.baseHeights.value.set(
+        datum,
+        isLowCountry(heights) ? 1 : 0,
+        // The near square alone gets no rim.
+        extentM >= OUTER_RING.extentM ? 1 : 0,
+      );
+    },
     setCut(cut) {
       const { texture, east, north, widthM, heightM } = cut ?? missing;
       uniforms.baseCut.value = texture;
       uniforms.baseCutPlace.value.set(east, north, widthM, heightM);
     },
     paintBare(material) {
-      install(material, "bare", BARE);
+      install(material, "bare", BARE, {
+        declare: "\nattribute float groundTop;",
+        vertex: BARE_VERTEX,
+      });
     },
     paintCity(city) {
       city.traverse((object) => {

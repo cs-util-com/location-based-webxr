@@ -237,7 +237,7 @@ describe("skirtPositions", () => {
     datum: 1,
   };
   it("hangs a closed wall down from the outer heights", () => {
-    const { positions, index } = skirtPositions(field, 120);
+    const { positions, tops, index } = skirtPositions(field, 120);
     // 8 edge points, each with a top and a foot.
     expect(positions.length).toBe(8 * 2 * 3);
     expect(index.length).toBe(8 * 6);
@@ -247,6 +247,9 @@ describe("skirtPositions", () => {
       expect(foot[0]).toBe(top[0]);
       expect(foot[1]).toBe(top[1]);
       expect(top[2]! - foot[2]!).toBe(120);
+      // The ground's colour goes by its height: without the edge's own the
+      // wall was a bar of land across a river, and of water across land.
+      expect([...tops.slice(i * 2, i * 2 + 2)]).toEqual([top[2], top[2]]);
       expect(Math.max(Math.abs(top[0]!), Math.abs(top[1]!))).toBe(10);
     }
     // South west corner: the first height, above the datum.

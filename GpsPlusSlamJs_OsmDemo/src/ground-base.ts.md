@@ -9,14 +9,19 @@ the city, by the weights of [`world-ground.ts`](./world-ground.ts.md). With
 
 ## Public API
 
-- `createGroundBase({ lit, ramp, ground, scene, neutral, skyLight? }) -> GroundBase`:
+- `createGroundBase({ lit, ramp, ground, scene, neutral, water, skyLight? }) -> GroundBase`:
   patches the lit material and the height ramp's for good.
   - `follow(distanceM | undefined)`: sets the colours before a frame. Undefined
     and any distance up to 1.5 km give the ground back to the city.
   - `setExtent(halfM)`: the ground square's half width.
+  - `setHeights({ heights, datum, extentM })`: the ground's heights (m) and the one its
+    y = 0 stands for, for the water outside the painted map. Call it again
+    for a new field.
   - `setCut(cut | undefined)`: the satellite picture and its place; without one
     the neutral stays.
   - `paintBare(material)`: the base alone, for the wall at the ground's edge.
+    Its geometry needs the attribute `groundTop`: the height of the wall's upper
+    edge, by which its water is found.
   - `paintCity(city)`: lets every new material under `city` go over into the
     base with the painted map. Call it before every frame and before the haze
     patches the materials; one that is known costs a set lookup.
@@ -24,11 +29,11 @@ the city, by the weights of [`world-ground.ts`](./world-ground.ts.md). With
     the city's exposure, and sets `gain` to its ratio to the city's own.
   - `litNeutral(into)`: the neutral as level ground shows it in the light of
     now, linear; the page's first picture has that land.
-  - `near`: the neutral in linear light; `gain`: that ratio, per channel.
+  - `near`: the neutral in linear light; `sea`: the painted water; `gain`: that ratio, per channel.
 - `createCutPlacer(groundBase, frame) -> CutPlacer`: `show(cut | undefined)`
   places a satellite picture by its box in degrees; `moveTo(frame)` places the
   held one again when the city's metres count from a new origin.
-- `feedGlobeGround(surface, { near, gain }, distanceM | undefined)`: the same numbers for
+- `feedGlobeGround(surface, { near, sea, gain }, distanceM | undefined)`: the same numbers for
   the globe's surface uniforms, or the globe's own picture.
 
 No function throws. A patched material's `onBeforeCompile` does, naming the
@@ -47,6 +52,13 @@ the patch goes after (`common` and `begin_vertex` in the vertex shader,
   weight; water has a narrower edge than land. Without land use
   (the layer off, or no tint built) the ground is the bare base, which is the
   neutral near the ground.
+- **Outside the painted map the heights draw the water** (`groundWater` in the
+  framework), as on the globe, in the painted water's colour. The painted map
+  only adds water: where its data has not loaded it says land.
+- The rim of a ground with its outer part is drawn lowered by the Earth's curve
+  ([`rim-blend.ts`](./worker/rim-blend.ts.md)), so that is added back before a
+  height is compared with the sea's. If the rim's heights did not load, the
+  rim counts 2 to 5 m too high and may show a river as land.
 - The height ramp is unlit, so there the base is multiplied with the light a
   flat, unshadowed ground gets from the scene's lights: its direct children,
   read every frame without a walk through the city, and `skyLight`, the light
@@ -86,7 +98,8 @@ base.follow(undefined); // the city's own ground again
   missing one on the lit, the ramp's and the bare material.
 - `ground-base-glsl.test.ts`: the shader's own text, run on numbers: the
   bilinear weights with every texel there, with one corner missing and with all
-  of them missing; the picture in the map's colours.
+  of them missing; the picture in the map's colours; the water by height, mask and
+  painted map, and the height at the lowered rim.
 - How both sides look beside each other needs a browser.
 
 No test data required.

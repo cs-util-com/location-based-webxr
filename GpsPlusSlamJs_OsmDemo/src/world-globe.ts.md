@@ -90,7 +90,8 @@ the globe is wanted or a link will want it for certain.
   out of the globe's tiles and given to the city's ground, and the globe's land
   takes the city's base colour around it, leaving the city's plain neutral
   between 2.5 and 12 km from the place ([`ground-base.ts`](./ground-base.ts.md)). A tile
-  that does not come leaves the city's neutral there.
+  that does not come leaves the city's neutral there. Water has the painted
+  map's colour on both sides, by the heights each side draws.
 - **One light on that colour.** Every frame the globe's light on level ground at
   the place (its sun, sky fill and hemisphere light, in the city's exposure) goes
   to `groundBase.matchGlobe`, which sets the gain between the two sides.

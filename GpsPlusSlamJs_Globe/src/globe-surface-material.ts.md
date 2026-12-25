@@ -50,7 +50,7 @@ fill: true`) under `-band-fill`.
     `uDayWest`, `uDayEast` and `uDayReady` (a tile without its imagery, the
     first look's sphere, shows the imagery's level 0 by longitude, its water
     from the images' alpha, once ready), the ground around a city an app draws into the globe's hole (`uGroundOn` 0
-    off, the look before; `uGroundNear` its neutral, `uGroundAt` its centre's
+    off, the look before; `uGroundNear` its neutral, `uGroundSea` its painted water, `uGroundAt` its centre's
     direction, `uGroundMix` the way to the imagery, `uGroundPicture` 0 its
     land in the map's colours and 1 as it is, `uGroundGain` (per channel) the
     globe's light over the city's, taken out again from the colour and from the
@@ -104,6 +104,9 @@ uCarrierShare`, so above the band (share 0) the globe look is unchanged and
       and their shadow through the B-spline's four taps, `globeCloudCubic`, so the texel grid no
       longer shows when the map is magnified; the program key went to v12 then), and the clouds
       whitening `diffuseColor` by `cloud * uCloudOpacity`;
+      around an app's city the water's shore is by the relief's heights
+      ([`globe-relief-water.ts`](./globe-relief-water.ts.md)) and its colour the city's, matte, until
+      `uGroundPicture` brings the glint, the waves and the imagery's sea back;
     - after `roughnessmap_fragment`: water with no cloud takes
       `uWaterRoughness` (the sun's glint);
     - after `emissivemap_fragment`: `night * uNightGain`, faded in across

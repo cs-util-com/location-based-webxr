@@ -21,6 +21,7 @@ function compiled(material: THREE.Material, lib: "standard" | "basic"): Shader {
 }
 
 const NEUTRAL = 0x8fa870;
+const WATER = 0x4f8088;
 
 function setup(shown: "lit" | "ramp" = "lit") {
   const lit = new THREE.MeshStandardMaterial({ color: NEUTRAL });
@@ -40,6 +41,7 @@ function setup(shown: "lit" | "ramp" = "lit") {
     ground,
     scene,
     neutral: () => NEUTRAL,
+    water: () => WATER,
   });
   return { lit, ramp, ground, scene, base };
 }
@@ -169,6 +171,22 @@ describe("the wall at the ground's edge", () => {
   });
 });
 
+describe("the wall and the water", () => {
+  // Why this matters: the wall hangs 120 m down. By its own height it was
+  // land under a river's edge, and water where it passed the sea's height.
+  it("colours the whole wall by its upper edge, and only the wall", () => {
+    const { lit, base } = setup();
+    const wall = new THREE.MeshBasicMaterial();
+    base.paintBare(wall);
+    const { vertexShader } = compiled(wall, "basic");
+    expect(vertexShader).toContain("attribute float groundTop;");
+    expect(
+      vertexShader.indexOf("vec4( position.xy, groundTop, 1.0 )"),
+    ).toBeGreaterThan(vertexShader.indexOf("vGroundBaseY = groundBaseAt.y;"));
+    expect(compiled(lit, "standard").vertexShader).not.toContain("groundTop");
+  });
+});
+
 describe("the ground beside the globe", () => {
   // Why this matters: the tint is applied after this patch and taken off with
   // every rebuild; in the wrong order the paint is not there yet, or the
@@ -181,12 +199,14 @@ describe("the ground beside the globe", () => {
       code.indexOf("vec3 groundBaseHere"),
     );
     expect(code.indexOf("vec3 groundPaint")).toBeLessThan(
-      code.indexOf("base = mix( base, groundPaint"),
+      code.indexOf(
+        "vec3 base = mix( groundBaseHere( known * ( 1.0 - groundLand ) )",
+      ),
     );
     expect(lit.customProgramCacheKey()).toContain("ground-base-lit");
     tint.dispose();
     expect(compiled(lit, "standard").fragmentShader).toContain(
-      "groundBaseHere()",
+      "groundBaseHere( 0.0 )",
     );
   });
 
@@ -204,12 +224,18 @@ describe("the ground beside the globe", () => {
   });
 
   // Why this matters: the satellite picture is too coarse for a river. Under
-  // the land's wide edge New York lost both of its own from 3 km up.
-  it("keeps the painted water nearly to the edge of the ground", () => {
+  // the land's wide edge New York lost both of its own from 3 km up, and with
+  // the map's colours again at 30 km.
+  it("keeps the painted water nearly to the edge, at every distance", () => {
     const { lit } = setup();
     applyGroundTint(lit, TINT, { enabled: true });
-    expect(compiled(lit, "standard").fragmentShader).toContain(
-      "float edgeM = mix( min( baseEdgeM, 600.0 ), baseEdgeM, groundLand );",
+    const code = compiled(lit, "standard").fragmentShader;
+    expect(code).toContain(
+      "float known = smoothstep( 0.0, max( groundFade, min( baseEdgeM, 600.0 ) ), fromEdge ) * groundOn;",
+    );
+    // Its weight does not leave with the paint's.
+    expect(code).toContain(
+      "mix( groundBaseHere( known * ( 1.0 - groundLand ) ), groundPaint, inside * basePaint )",
     );
   });
 
@@ -222,6 +248,7 @@ describe("the ground beside the globe", () => {
     const globe = {
       uGroundOn: { value: 0 },
       uGroundNear: { value: new THREE.Vector3() },
+      uGroundSea: { value: new THREE.Vector3() },
       uGroundMix: { value: 0 },
       uGroundPicture: { value: 0 },
       uGroundGain: { value: new THREE.Vector3() },
@@ -233,6 +260,8 @@ describe("the ground beside the globe", () => {
       feedGlobeGround(globe, base, m);
       expect(globe.uGroundOn.value).toBe(1);
       expect(globe.uGroundNear.value).toEqual(city.uniforms["baseNear"]!.value);
+      expect(globe.uGroundSea.value).toEqual(city.uniforms["baseSea"]!.value);
+      expect(globe.uGroundSea.value.z).toBeCloseTo(new THREE.Color(WATER).b, 9);
       expect(globe.uGroundMix.value).toBe(valueOf(city, "baseLandMix"));
       expect(globe.uGroundPicture.value).toBe(valueOf(city, "basePicture"));
       expect(globe.uGroundGain.value).toEqual(city.uniforms["baseGain"]!.value);
@@ -255,6 +284,7 @@ describe("the ground beside the globe", () => {
       ground: new THREE.Mesh(),
       scene,
       neutral: () => NEUTRAL,
+      water: () => WATER,
       skyLight: () => sky,
     });
     const own = 2 * Math.SQRT1_2 + 0.5;
@@ -284,7 +314,9 @@ describe("the ground beside the globe", () => {
       return THREE.DataUtils.fromHalfFloat((data as Uint16Array)[3]!);
     };
     expect(alpha()).toBe(-1);
-    expect(shader.fragmentShader).toContain("mix( baseNear, groundBaseColour(");
+    // The shader's own text runs on a missing picture in the test beside this
+    // one (ground-base-glsl.test.ts).
+    expect(shader.fragmentShader).toContain("basePicture, baseGain ), known )");
     // A filtered sample between land (1) and missing (-1) reads as water (0),
     // a dark seam beside a tile that did not come: the texels are read one by
     // one, and the missing ones left out.
@@ -298,6 +330,24 @@ describe("the ground beside the globe", () => {
     ).toEqual([-9, -8, 20, 30]);
     base.setCut(undefined);
     expect(alpha()).toBe(-1);
+  });
+
+  // Why this matters: the ground's y counts from the height under the user. By
+  // it alone Munich's streets would be at the sea's height.
+  it("hands the shader the ground's own height, and a low country's mark", () => {
+    const { lit, base } = setup();
+    const shader = compiled(lit, "standard");
+    const at = () =>
+      (shader.uniforms["baseHeights"]!.value as THREE.Vector3).toArray();
+    base.setHeights({
+      heights: [519, 520, 521],
+      datum: 520,
+      extentM: 5568,
+    });
+    expect(at()).toEqual([520, 0, 1]);
+    base.setHeights({ heights: [-4, 0, 1], datum: -1, extentM: 2400 });
+    expect(at()).toEqual([-1, 1, 0]);
+    expect(shader.vertexShader).toContain("vGroundBaseY = groundBaseAt.y;");
   });
 
   // Why this matters: when the user goes far away the page counts metres from
@@ -397,7 +447,9 @@ describe("the houses on that ground", () => {
     base.paintCity(houses(wall));
     const ground = compiled(lit, "standard");
     const shader = compiled(wall, "standard");
-    expect(shader.fragmentShader).toContain("mix( groundBaseHere(), diffuse");
+    expect(shader.fragmentShader).toContain(
+      "mix( groundBaseHere( 0.0 ), diffuse",
+    );
     // One switch and one weight with the ground: they cannot drift apart.
     for (const name of ["baseOn", "basePaint", "baseEdgeM", "baseCut"]) {
       expect(shader.uniforms[name]).toBe(ground.uniforms[name]);
@@ -415,7 +467,9 @@ describe("the houses on that ground", () => {
     const { vertexShader } = compiled(tree, "standard");
     const at = vertexShader.indexOf("groundBaseAt = instanceMatrix *");
     expect(at).toBeGreaterThan(vertexShader.indexOf("#ifdef USE_INSTANCING"));
-    expect(vertexShader.indexOf("vGroundBaseXZ = (")).toBeGreaterThan(at);
+    expect(
+      vertexShader.indexOf("vGroundBaseXZ = groundBaseAt"),
+    ).toBeGreaterThan(at);
   });
 
   // Why this matters: it runs before every frame. A material patched twice
