@@ -642,6 +642,40 @@ describe("a changed voice", () => {
     expect(sounding().buffer).toBe(own);
   });
 
+  it("is made in the order in which it is heard, that of the open sheet first", async () => {
+    // Why this test matters: a voice takes seconds on a phone. Made in the
+    // order of the scene, the next line is spoken before its voice is there.
+    const { held, keep, player, page, steps, reduce, worker, settle } =
+      await played();
+    keep(await record(held, 2, { startS: 3, actorId: "jester" }));
+    keep(await record(held, 2, { startS: 6, actorId: "squirrel" }));
+    player.sync();
+    await player.ready();
+    steps({ type: "open" });
+    player.seek(4);
+    const pitches = { king: 1, jester: 2, squirrel: 3 };
+    const orderAt = async (seconds: number): Promise<unknown[]> => {
+      player.seek(seconds);
+      const { length } = worker.jobs;
+      for (const [actorId, pitch] of Object.entries(pitches)) {
+        const settings = { ...voice(pitch), rough: seconds / 100 };
+        const of = "voice" as const;
+        reduce(theaterDocumentActions.settingsSet({ actorId, of, settings }));
+      }
+      await settle();
+      while (worker.open.length > 0) {
+        worker.answer();
+        await settle();
+      }
+      return worker.jobs.slice(length).map((job) => job.settings?.pitch);
+    };
+    // The jester speaks, then the squirrel; the king is over.
+    expect(await orderAt(4)).toEqual([2, 3, 1]);
+    expect(await orderAt(6)).toEqual([3, 1, 2]);
+    page(pageActions.figureSelected("jester"), pageActions.sheetOpened(true));
+    expect(await orderAt(7)).toEqual([2, 3, 1]);
+  });
+
   it("is made anew in the next AR, whose sound begins from nothing", async () => {
     const { give, worker, settle, player } = await played();
     give(5);

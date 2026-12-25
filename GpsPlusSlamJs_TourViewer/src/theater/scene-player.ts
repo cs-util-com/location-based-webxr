@@ -120,6 +120,8 @@ export interface ScenePlayer {
   /** Shows the scene as `change` to its document would make it; `null`: as it
    *  is. */
   preview(change: UnknownAction | null): void;
+  /** A voice of `actorId` that could not be made is tried again. */
+  makeVoiceAgain(actorId: string): void;
   /** Those who were seen in the last frame. */
   shown(): readonly ShownFigure[];
   /** The phone, as it was seen last. */
@@ -608,6 +610,10 @@ export function createScenePlayer({
       return pathsNow().get(actorId)?.editAt(nowS, othersAt(nowS)) ?? null;
     },
     preview: (change) => void (tried = change),
+    makeVoiceAgain(actorId) {
+      cast.tryAgain(actorId);
+      castFor = [];
+    },
     shown: () => last,
     viewer: () => ears,
     headS,

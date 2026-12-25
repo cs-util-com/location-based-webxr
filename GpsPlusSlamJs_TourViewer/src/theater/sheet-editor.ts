@@ -39,7 +39,8 @@ export interface SheetEditor {
   /** The sheet of the character at hand, whose takes begin to play. */
   open(): void;
   close(): void;
-  /** From here on the character sounds like this in all of its takes. */
+  /** From here on the character sounds like this in all of its takes. When it
+   *  does already, a voice that could not be made is tried again. */
   sound(voice: VoiceSettings): void;
   /** From here on it moves like this in all of its takes. */
   move(movement: MovementSettings): void;
@@ -64,22 +65,24 @@ export function createSheetEditor({
   }
 
   /** Gives the character at hand `settings`, and `noted` hears whom, when that
-   *  changes anything. */
+   *  changes anything. Gives whether it did. */
   function tune(
     of: Tuned,
     settings: Settings | null,
     noted: (actorId: string) => void,
-  ): void {
+  ): boolean {
     const actorId = sheetOf(state());
-    if (actorId === null) return;
+    if (actorId === null) return false;
     dispatch(begun(null));
     const before = state().theater.document;
     dispatch(settingsSet({ actorId, of, settings }));
-    if (state().theater.document !== before) {
+    const isChange = state().theater.document !== before;
+    if (isChange) {
       noted(actorId);
       changed();
     }
     listen();
+    return isChange;
   }
 
   /** Whether `voice` is what the last change gave to `actorId`. */
@@ -111,9 +114,12 @@ export function createSheetEditor({
     },
     sound(voice) {
       const { pitch, size, rough, tremble } = voice;
-      tune("voice", storedVoice(voice), (actorId) =>
+      const isChange = tune("voice", storedVoice(voice), (actorId) =>
         log.add("voice changed", { actorId, pitch, size, rough, tremble }),
       );
+      // Tapped once more: it could not be made before.
+      const actorId = sheetOf(state());
+      if (!isChange && actorId !== null) player()?.makeVoiceAgain(actorId);
     },
     move(movement) {
       const { upright, smooth } = movement;

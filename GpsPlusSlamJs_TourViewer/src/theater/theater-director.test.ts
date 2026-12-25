@@ -1507,6 +1507,14 @@ describe("the sheet of a character", () => {
     expect(s().page.reason).toMatch(/^The changed voice of the King cannot/);
     expect(sheet()).toMatchObject({ readyId: "high" });
     expect(await stored()).toMatchObject({ pitch: HIGH!.settings.pitch });
+    const { buffer } = sounding();
+    // The chosen one is tapped once more.
+    phone.voices.open = [];
+    director.sheet.sound(HIGH!.settings);
+    phone.run(0.1);
+    expect(sheet()).toMatchObject({ trouble: "", isMaking: true });
+    await made();
+    expect(sounding().buffer).not.toBe(buffer);
   });
 
   it("takes no take from the disk when it fails while one is kept", async () => {

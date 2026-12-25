@@ -8,7 +8,7 @@ Changes how a character sounds and moves, from its open sheet. Each change is on
 
 - `createSheetEditor(options) -> SheetEditor`. The director makes it and passes most of it on as `director.sheet`.
 - `open()` - the sheet of the character at hand; its takes begin to play. `close()` - and they stop.
-- `sound(voice)` - how the character sounds from here on, in all of its takes.
+- `sound(voice)` - how the character sounds from here on, in all of its takes. The voice it has already is tried again when it could not be made: a tap on the chosen ready voice does that.
 - `move(movement)` - how its movement is corrected from here on, in all of its takes.
 - `own(isHeld)` - its own voice is heard while a finger holds.
 - `failed(actorId, voice, error)` - the player says that a voice could not be made.

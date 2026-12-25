@@ -1,7 +1,7 @@
 /**
  * Has the changed voices of a scene made, the one first that is heard next,
- * and holds as many as a phone has room for. Until a voice is made the one
- * before it stays.
+ * and holds as many as a phone has room for, with those that were tried before
+ * in what is left. Until a voice is made the one before it stays.
  *
  * Sidecar: `voice-cast.ts.md`.
  */
@@ -33,8 +33,9 @@ interface CastOptions {
   /** The actors whose voices are being made; only when they are others than
    *  before. */
   readonly onMaking: (actorIds: readonly string[]) => void;
-  /** This voice cannot be made for a take of this actor. It is not tried
-   *  again before the actor gets another one. */
+  /** This voice cannot be made for a take of this actor, who is heard as
+   *  recorded in all of them. It is not tried again before the actor gets
+   *  another one, or `tryAgain`. */
   readonly onFailed: (
     actorId: string,
     voice: VoiceSettings,
@@ -49,18 +50,22 @@ interface VoiceCast {
   want(roles: readonly Role[], hurry: string | null): void;
   /** The changed voice of a take; `null` when it is heard as recorded. */
   voiceOf(takeId: string): HeardVoice | null;
+  /** What could not be made for this actor is made with the next `want`. */
+  tryAgain(actorId: string): void;
   /** Lets go of everything. */
   clear(): void;
 }
 
 /** Bytes of changed voices that are held at most: six takes of two minutes at
  *  48 kHz. */
-export const MOST_HELD = 144e6;
+const MOST_HELD = 144e6;
 const bytesOf = ({ length }: AudioBuffer): number =>
   length * Float32Array.BYTES_PER_ELEMENT;
 
 interface Made {
+  readonly takeId: string;
   readonly voice: VoiceSettings;
+  readonly bytes: number;
   readonly heard: HeardVoice;
 }
 
@@ -76,7 +81,10 @@ export function createVoiceCast({
 }: CastOptions): VoiceCast {
   let roles: readonly Role[] = [];
   let workshop: VoiceWorkshop | null = null;
+  /** What is heard, by take. */
   const made = new Map<string, Made>();
+  /** What was heard before and may be again, the longest unused first. */
+  let older: readonly Made[] = [];
   /** What could not be made, by actor. */
   const failed = new Map<string, VoiceSettings>();
   let job: Job | null = null;
@@ -103,6 +111,32 @@ export function createVoiceCast({
     });
   }
 
+  /** `made` alone never needs more than there is. */
+  function makeRoom(bytes: number): void {
+    const held = [...made.values(), ...older];
+    let all = held.reduce((sum, one) => sum + one.bytes, bytes);
+    while (all > MOST_HELD && older[0] !== undefined) {
+      all -= older[0].bytes;
+      older = older.slice(1);
+    }
+  }
+  function setAside(takeId: string): void {
+    const has = made.get(takeId);
+    if (has === undefined) return;
+    made.delete(takeId);
+    older = [...older, has];
+  }
+  /** The voice of `role` is heard again when it is still there. */
+  function bringBack({ takeId, voice }: Role): void {
+    const was = older.find(
+      (one) => one.takeId === takeId && soundsLike(one.voice, voice),
+    );
+    if (was === undefined) return;
+    older = older.filter((one) => one !== was);
+    setAside(takeId);
+    made.set(takeId, was);
+  }
+
   const isMissing = ({ takeId, actorId, voice }: Role): boolean => {
     const has = made.get(takeId);
     if (has !== undefined && soundsLike(has.voice, voice)) return false;
@@ -113,30 +147,41 @@ export function createVoiceCast({
   function start(role: Role): void {
     const mine: Job = { role };
     job = mine;
-    workshop ??= open();
-    const { recording, voice, takeId, actorId } = role;
-    workshop.render(soundOf(recording), voice).then(
-      (samples) => {
+    const { voice, actorId } = role;
+    makeFor(mine).then(
+      () => {
         if (job !== mine) return;
         job = null;
-        if (samples !== null) made.set(takeId, madeOf(role, samples));
         next();
       },
       (error: unknown) => {
         if (job !== mine) return;
         job = null;
         failed.set(actorId, voice);
+        // One actor has one voice.
+        for (const one of roles) {
+          if (one.actorId === actorId) setAside(one.takeId);
+        }
         onFailed(actorId, voice, error);
         next();
       },
     );
   }
 
-  function madeOf({ recording, voice }: Role, samples: Float32Array): Made {
+  /** Rejects also when the page itself has no room for what was made. */
+  async function makeFor(mine: Job): Promise<void> {
+    const { recording, voice, takeId } = mine.role;
+    workshop ??= open();
+    const samples = await workshop.render(soundOf(recording), voice);
+    if (samples === null || job !== mine) return;
+    const bytes = bytesOf(recording);
+    setAside(takeId);
+    makeRoom(bytes);
     const buffer = createBuffer(samples.length, recording.sampleRate);
     buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
     // Every changed voice is as loud as the others already, below `CEILING`.
-    return { voice, heard: { buffer, gain: PEAK / CEILING } };
+    const heard = { buffer, gain: PEAK / CEILING };
+    made.set(takeId, { takeId, voice, bytes, heard });
   }
 
   /** Whether the work under way is for nobody any more, or can wait. */
@@ -171,20 +216,23 @@ export function createVoiceCast({
     want(wanted, hurry) {
       roles = wanted;
       const kept = new Set(withRoom().map(({ takeId }) => takeId));
-      for (const takeId of made.keys()) {
-        if (!kept.has(takeId)) made.delete(takeId);
+      for (const takeId of [...made.keys()]) {
+        if (!kept.has(takeId)) setAside(takeId);
       }
       for (const [actorId, voice] of failed) {
         const has = roles.find((role) => role.actorId === actorId);
         if (has && !soundsLike(has.voice, voice)) failed.delete(actorId);
       }
+      for (const role of withRoom()) if (isMissing(role)) bringBack(role);
       next(hurry);
     },
+    tryAgain: (actorId) => void failed.delete(actorId),
     voiceOf: (takeId) => made.get(takeId)?.heard ?? null,
     clear() {
       roles = [];
       job = null;
       made.clear();
+      older = [];
       failed.clear();
       workshop?.dispose();
       workshop = null;

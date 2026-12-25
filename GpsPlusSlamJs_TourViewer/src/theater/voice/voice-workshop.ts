@@ -1,7 +1,7 @@
 /**
  * The page's side of the changed voices: takes wishes, has the worker make
- * them one by one, and keeps the last results. A newer wish for a voice
- * replaces the older one; other voices' wishes stay.
+ * them one by one, and hands them over: it keeps none. A newer wish for a
+ * voice replaces the older one; other voices' wishes stay.
  *
  * Sidecar: `voice-workshop.ts.md`.
  */
@@ -38,8 +38,6 @@ export interface VoiceWorkshop {
   dispose(): void;
 }
 
-/** Bytes of results that are kept: four minutes of speech at 48 kHz. */
-const MOST_KEPT = 48e6;
 /** A worker this long without an answer is dead, ms: some of them are ended
  *  without a word. The first job also loads the library. */
 const PATIENCE_MS = 30_000;
@@ -82,47 +80,12 @@ interface Run {
   readonly watch: ReturnType<typeof setTimeout>;
 }
 
-interface Kept {
-  readonly voice: Voice;
-  readonly settings: VoiceSettings;
-  readonly samples: Float32Array;
-}
-
-/** The results, up to `most` bytes; the longest unused go first. */
-function createShelf(most: number) {
-  let kept: readonly Kept[] = [];
-  const same = (a: Kept, voice: Voice, settings: VoiceSettings): boolean =>
-    a.voice === voice && soundsLike(a.settings, settings);
-  return {
-    take(voice: Voice, settings: VoiceSettings): Float32Array | null {
-      const found = kept.find((k) => same(k, voice, settings));
-      if (found === undefined) return null;
-      kept = [...kept.filter((k) => k !== found), found];
-      return found.samples;
-    },
-    put(one: Kept): void {
-      if (one.samples.byteLength > most) return;
-      kept = [...kept.filter((k) => !same(k, one.voice, one.settings)), one];
-      let bytes = kept.reduce((sum, k) => sum + k.samples.byteLength, 0);
-      while (bytes > most) {
-        bytes -= kept[0]!.samples.byteLength;
-        kept = kept.slice(1);
-      }
-    },
-    clear(): void {
-      kept = [];
-    },
-  };
-}
-
 export function createVoiceWorkshop(
   spawn: () => VoiceWorker = spawnVoiceWorker,
-  mostKept: number = MOST_KEPT,
 ): VoiceWorkshop {
   const voices = new WeakMap<Float32Array, Voice>();
   /** The voices with something to do, in their order. */
   const queue = new Map<Voice, Sound>();
-  const shelf = createShelf(mostKept);
   let worker: VoiceWorker | null = null;
   let run: Run | null = null;
   let jobs = 0;
@@ -212,7 +175,6 @@ export function createVoiceWorkshop(
     voice.analysis?.resolve();
     voice.analysis = null;
     if (wish !== null && answer.samples !== null) {
-      shelf.put({ voice, settings: wish.settings, samples: answer.samples });
       if (voice.wish === wish) voice.wish = null;
       wish.resolve(answer.samples);
     }
@@ -275,12 +237,9 @@ export function createVoiceWorkshop(
       if (voice.wish !== null && soundsLike(voice.wish.settings, settings)) {
         return voice.wish.promise;
       }
-      const ready = isUnchanged(settings)
-        ? sound.samples
-        : shelf.take(voice, settings);
-      if (ready !== null) {
+      if (isUnchanged(settings)) {
         replaceWish(voice, null);
-        return Promise.resolve(ready);
+        return Promise.resolve(sound.samples);
       }
       const wish = { settings, ...promised<Float32Array | null>() };
       replaceWish(voice, wish);
@@ -295,7 +254,6 @@ export function createVoiceWorkshop(
       worker?.terminate();
       worker = null;
       queue.clear();
-      shelf.clear();
       for (const voice of waiting) {
         voice.wish?.resolve(null);
         voice.analysis?.resolve();

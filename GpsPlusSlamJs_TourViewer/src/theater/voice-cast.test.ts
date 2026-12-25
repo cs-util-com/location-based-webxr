@@ -11,7 +11,7 @@ import {
   madeOf,
   voice,
 } from "./voice/test-support/fake-voice-worker";
-import { createVoiceCast, MOST_HELD, type Role } from "./voice-cast";
+import { createVoiceCast, type Role } from "./voice-cast";
 import { UNCHANGED } from "./voice/voice-settings";
 import { createVoiceWorkshop } from "./voice/voice-workshop";
 
@@ -25,10 +25,12 @@ function bed() {
   const spawn = vi.fn(() => worker);
   const onMaking = vi.fn<(actorIds: readonly string[]) => void>();
   const onFailed = vi.fn<(actorId: string) => void>();
+  const createBuffer = vi.fn((length: number, rate: number) =>
+    bufferOf({ samples: new Float32Array(length), rate }),
+  );
   const cast = createVoiceCast({
     open: () => createVoiceWorkshop(spawn),
-    createBuffer: (length, rate) =>
-      bufferOf({ samples: new Float32Array(length), rate }),
+    createBuffer,
     onMaking,
     onFailed,
   });
@@ -48,13 +50,23 @@ function bed() {
     return buffer;
   }
   return {
-    ...{ cast, worker, spawn, onMaking, onFailed, role, recordingOf },
+    ...{ cast, worker, spawn, createBuffer, onMaking, onFailed },
+    ...{ role, recordingOf },
     /** What the worker was asked to make: take and pitch. */
     asked: () =>
       worker.jobs.map((job) => [job.samples[0], job.settings?.pitch]),
     async answer(): Promise<void> {
       worker.answer();
       await settled();
+    },
+    /** What is being made cannot be made. */
+    async fail(): Promise<void> {
+      worker.die();
+      worker.die();
+      // The dead workers answer nothing.
+      worker.open = worker.open.slice(-1);
+      await settled();
+      worker.open = worker.open.slice(-1);
     },
     heard: (n: number): number | undefined =>
       cast.voiceOf(`take ${n}`)?.buffer?.getChannelData(0)[0],
@@ -148,11 +160,61 @@ describe("a voice that cannot be made", () => {
       voice(7),
       expect.any(Error),
     );
-    expect(heard(1)).toBe(made(1, 5));
+    // The page says that it is heard as it was spoken.
+    expect(heard(1)).toBeUndefined();
     expect(onMaking).toHaveBeenLastCalledWith([]);
     const { length } = worker.jobs;
     cast.want([role(1, 7), role(2, 7)], "king");
     expect(worker.jobs).toHaveLength(length);
+    // The voice before it is there at once when the choice is withdrawn.
+    cast.want([role(1, 5), role(2, 0)], "king");
+    expect(heard(1)).toBe(made(1, 5));
+    expect(worker.jobs).toHaveLength(length);
+  });
+
+  it("leaves its actor with one voice in all takes, until it is asked for again", async () => {
+    // Why this test matters: a character who changes the voice from one take
+    // to the next is another person, and the page says that it is heard as it
+    // was spoken.
+    const { cast, role, heard, answer, fail, asked } = bed();
+    const roles = [role(1, 7), role(2, 7), role(3, 4, "fox")];
+    cast.want(roles, null);
+    await answer();
+    expect(heard(1)).toBe(made(1, 7));
+    await fail();
+    await answer();
+    expect(heard(3)).toBe(made(3, 4));
+    expect([heard(1), heard(2)]).toEqual([undefined, undefined]);
+    cast.want(roles, null);
+    expect(heard(1)).toBeUndefined();
+    const { length } = asked();
+    cast.tryAgain("king");
+    cast.want(roles, null);
+    expect(heard(1)).toBe(made(1, 7));
+    expect(asked().slice(length)).toEqual([[2, 7]]);
+    await answer();
+    expect(heard(2)).toBe(made(2, 7));
+  });
+
+  it("for which the page has no room is one like that, and the next is made", async () => {
+    // Why this test matters: a phone short of memory would be asked for the
+    // same again four times a second.
+    const { cast, role, heard, answer, asked, createBuffer, onFailed } = bed();
+    createBuffer.mockImplementationOnce(() => {
+      throw new RangeError("no memory");
+    });
+    const roles = [role(1, 7), role(2, 4, "fox")];
+    cast.want(roles, null);
+    await answer();
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith(
+      "king",
+      voice(7),
+      expect.any(RangeError),
+    );
+    await answer();
+    expect(heard(2)).toBe(made(2, 4));
+    cast.want(roles, null);
+    expect(asked()).toHaveLength(2);
   });
 
   it("is tried again when it is chosen again", async () => {
@@ -170,14 +232,19 @@ describe("a voice that cannot be made", () => {
 });
 
 describe("the room for changed voices", () => {
+  /** Samples of two minutes. */
+  const LONG = 120 * RATE;
+  /** Only its length is that of two minutes. */
+  function long(recording: AudioBuffer): AudioBuffer {
+    Object.defineProperty(recording, "length", { value: LONG });
+    return recording;
+  }
+
   it("is that of six long takes, whatever the scene has", async () => {
     // Why this test matters: a phone ends a page that takes too much.
     const { cast, role, recordingOf, answer, heard, worker } = bed();
-    const LONG = MOST_HELD / 6 / 4;
     const all = Array.from({ length: 9 }, (_, i) => {
-      // Only its length is that of two minutes.
-      const recording = recordingOf(i + 1);
-      Object.defineProperty(recording, "length", { value: LONG });
+      const recording = long(recordingOf(i + 1));
       return { ...role(i + 1, 5), recording };
     });
     const there = () => all.map((_, i) => heard(i + 1) !== undefined);
@@ -189,6 +256,28 @@ describe("the room for changed voices", () => {
     cast.want([...all.slice(3), ...all.slice(0, 3)], null);
     while (worker.open.length > 0) await answer();
     expect(there()).toEqual([...six].reverse());
+  });
+
+  it("holds what was tried before as far as it goes, the last ones first", async () => {
+    // Why this test matters: whoever tries voices goes back and forth between
+    // two of them, and waits each time for what was there already.
+    const { cast, role, recordingOf, answer, heard, asked } = bed();
+    long(recordingOf(1));
+    const choose = (pitch: number) => cast.want([role(1, pitch)], "king");
+    for (let pitch = 1; pitch <= 7; pitch++) {
+      choose(pitch);
+      await answer();
+    }
+    choose(0);
+    expect(heard(1)).toBeUndefined();
+    for (const pitch of [7, 2, 5]) {
+      choose(pitch);
+      expect(heard(1)).toBe(made(1, pitch));
+    }
+    expect(asked()).toHaveLength(7);
+    // Six are held: the first one had to go.
+    choose(1);
+    expect(asked()).toHaveLength(8);
   });
 });
 

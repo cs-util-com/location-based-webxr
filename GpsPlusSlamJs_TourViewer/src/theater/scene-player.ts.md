@@ -18,6 +18,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `jointAt(pose, stand) -> Joint | null` - how a take that begins now is joined to the one it goes on from (`joint.ts`); `null` when it goes on from nothing, or that one cannot be seen.
   - `editAt(actorId) -> Edit | null` - what a change to this figure at the play head would change (`actor-path.ts`); `null` while it is not on.
   - `preview(change | null)` - shows the scene as this action would make it, without making it.
+  - `makeVoiceAgain(actorId)` - tries a voice of this actor again that could not be made.
   - `shown()`, `viewer()` - the figures and the phone of the last frame.
   - `frame(frame, surfaceY)` - every frame of AR. `surfaceY` is how high the person's own figure would stand.
 - None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene.

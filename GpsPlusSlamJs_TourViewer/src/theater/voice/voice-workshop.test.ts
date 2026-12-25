@@ -13,13 +13,13 @@ const sound = (mark: number, length = 4) => ({
   rate: 48000,
 });
 
-function open(mostKept?: number) {
+function open() {
   const workers: FakeWorker[] = [];
   const workshop = createVoiceWorkshop(() => {
     const worker = new FakeWorker();
     workers.push(worker);
     return worker;
-  }, mostKept);
+  });
   return {
     workshop,
     workers,
@@ -176,41 +176,6 @@ describe("the pitch of a recording", () => {
     s.worker.answer();
     await found;
     expect(s.jobs).toHaveLength(1);
-  });
-});
-
-describe("the results that are kept", () => {
-  // Why this test matters: a minute of sound is 11.5 MB; a phone closes the
-  // page that keeps every try.
-  it("are given again without work, the longest unused go first", async () => {
-    const s = open(32);
-    const [a, b, c] = [sound(1), sound(2), sound(3)];
-    const make = (x: typeof a) => {
-      const made = s.workshop.render(x, voice(1));
-      if (s.workers.length > 0 && s.worker.open.length > 0) s.worker.answer();
-      return made;
-    };
-    const first = await make(a);
-    await make(b);
-    expect(await make(a)).toBe(first);
-    expect(s.jobs).toHaveLength(2);
-    await make(c);
-    await make(a);
-    expect(s.jobs).toHaveLength(3);
-    await make(b);
-    expect(s.jobs).toHaveLength(4);
-  });
-
-  // Why this test matters: a very long recording must still get its voice.
-  it("leave out one that is larger than all the room, which is still given", async () => {
-    const s = open(32);
-    const [small, long] = [sound(1), sound(2, 100)];
-    const kept = s.workshop.render(small, voice(1));
-    s.worker.answer();
-    const made = s.workshop.render(long, voice(1));
-    s.worker.answer();
-    expect(await made).toHaveLength(100);
-    expect(await s.workshop.render(small, voice(1))).toBe(await kept);
   });
 });
 
