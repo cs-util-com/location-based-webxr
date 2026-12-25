@@ -66,8 +66,7 @@ the patch goes after (`common` and `begin_vertex` in the vertex shader,
   soft edge at street level, so its edge fade starts at 0 m, not at 40.
 - **The gain is measured, not fixed.** The city's light follows the time of day
   with its exposure and its sky's colour; the globe's sun is white and as
-  strong all day. One factor (2.2) fitted at noon and left the city on a darker,
-  browner square at a sun of 15 degrees. The globe divides its land by the
+  strong all day. So no fixed factor fits every hour. The globe divides its land by the
   gain, so it takes the city's light; from 60 to 600 km both leave it.
 - A house takes the base of the ground under it, for instances each its own.
   Materials without fog, with a shader of their own, and sprites stay as they

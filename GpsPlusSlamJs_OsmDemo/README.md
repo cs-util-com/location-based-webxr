@@ -240,6 +240,9 @@ Read-only link keys, read once at boot and never written back:
   does not load in time, the city goes on alone, an `orbit` too, the page says
   "The globe did not load", and a `perf=1` log has `failed` as the last stage of
   its `world` section. With the browser's data saver on the globe is loaded too.
+  The ambient occlusion (its box in the light dialog and `ao=off`) and the draw
+  distance slider work on the city's own frames only, so the page shows both
+  controls only when the globe is not there.
 
   `world=off` is a switch for the browser suite, not a view of the app: its
   software renderer needs seconds for a frame of air and clouds, so most of its
@@ -247,15 +250,19 @@ Read-only link keys, read once at boot and never written back:
 
   The globe builds its shaders before it is shown, so no step stalls on them;
   the old picture fades out over the new one in a quarter second.
-  City and globe share one ground colour: the city's green near the ground,
-  the satellite picture from 15 km on. The painted land fades on that way,
-  then the painted water, from 10 to 30 km; the streets stay. Both are drawn
-  1.5 times as bright while the camera is 15 to 30 km from the point it looks
-  at, rising from 8 km and back to normal at 60 km. That is the whole frame of
-  city and globe. The haze takes the mean air density between the camera and
-  the land it looks at, and the light scattered on that way: from about 10 km
-  out the land lies under a pale blue haze, the denser the lower the
-  visibility in the weather. The clouds thin out while the camera is 3 to 20 km
+  City and globe share one ground colour, by the camera's distance from the
+  point it looks at. Up to 2 km bare ground is the city's neutral; from there to
+  8 km it goes over to the satellite picture's land, kept as bright as the
+  painted map. The water beside the painted map comes in from 1.5 to 2 km, in the
+  painted water's colour. The painted map and the houses go over into that base
+  together, from 10 to 30 km, and the map's edge gets softer on the way, from
+  40 m to 4.5 km wide. From 60 to 600 km land and water become the satellite
+  picture as it is. Until then the globe's land has the city's light.
+  The haze takes the mean air density between the camera and the land it looks
+  at, and the light scattered on that way: the denser, the lower the visibility
+  in the weather. The ground has all of it while the camera is up to 800 m over
+  the sea, and only a fifth from 6 km up, so that the land seen from above is not
+  veiled; from 80 to 3,000 km up it comes back as the Earth's blue rim. The clouds thin out while the camera is 3 to 20 km
   up, the most between 3.6 and 6 km, so that they do not hide the place it looks
   at; seen from below they are unchanged. A link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
