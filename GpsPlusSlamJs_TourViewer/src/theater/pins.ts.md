@@ -7,9 +7,12 @@ Puts a take right where its creator pinned the figure to a place. The recorded m
 ## Public API
 
 - `correctTake(recorded, { takeId, pins, base, start? }, rules?) -> Corrected | null` - `recorded(t)` is the figure `t` seconds into the take, also before and after it. `null` when nothing is pinned: the take plays as it was recorded.
-  - `Corrected(t, otherAt) -> PlacedFigure` - `otherAt(actorId, agoS)` is where another actor stood `agoS` seconds before that moment (below 0: will stand) and since when it had been there, or `null`.
+  - `Corrected(t, otherAt, isStill?) -> PlacedFigure` - `otherAt(actorId, agoS)` is where another actor stood `agoS` seconds before that moment (below 0: will stand) and since when it had been there, or `null`.
+  - `isStill` - nothing plays: at the very moment of a pin its look is shown finished.
+  - `Corrected.standAt(t, otherAt) -> Standing` - `{ around, pin, turn }`: where the figure was recorded, the pin that would leave it as it is, and how far that turns it with its look. In a jump it is the one that is jumped to.
   - `Corrected.heldAt(t) -> Held` - what a take that goes on from this one at `t` begins with, to be given as its `start`.
   - `start` - of a take that goes on from another: the `Held` of that one, `null` when nothing is pinned there.
+- `unpinned(figure) -> Standing` - the same of a figure that nothing corrects.
 - `ownPins(takeId, pins, base)` - all pins of a take in order, with the base when it was set in that take.
 - `isActedAtBase(base, feet) -> boolean` - whether a figure that began there was acted nearer to where the base has put it than to where it was first recorded, in space.
 - `goingOver(farM, isOnThing, jumpS?) -> { leavesS, at }` - how a figure gets from one place to another without walking: a jump, or straight where they are next to each other. `farM` is the most they are apart while it goes. `at(a, b, k)` is the place with `k` of the time gone.
@@ -21,6 +24,7 @@ Puts a take right where its creator pinned the figure to a place. The recorded m
 ## Invariants & assumptions
 
 - **At a pin's moment the figure is exactly where it was put.** Before the first and after the last pin the nearest one holds.
+- A pin is found again although its moment is counted in the scene and in the take: within a millionth of a second it is the same.
 - **Which pins count:** a take with pins follows its own, one without follows the base of its actor. In the take in which the base was set it is one of the pins.
 - **A take that goes on from another** has what that one ended with from its second 0 on, as if a pin stood there: the pin that held, the one a jump under way leads to, or on a walked way what was reached of it. From there it goes over to its own first pin. The base of the actor reaches it only through that one, or when it was set in this take. A pin of its own at second 0 or before takes it off the other one.
 - A pin is a difference to the recording. Its turn turns the recorded way about the figure's place at that moment, so a turned figure still walks forward. The size does not stretch the way.

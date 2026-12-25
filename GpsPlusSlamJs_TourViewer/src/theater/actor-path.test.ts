@@ -81,6 +81,52 @@ describe("the figure of an actor", () => {
     expect(createActorPath([], HEAD_M).fromS).toBe(Infinity);
   });
 
+  it("says what a change would change, and where that is", () => {
+    // Why this test matters: a pin set while the figure is on its way to the
+    // next take would not hold it: that take pulls it along already.
+    const takes = [takeOf(2, 0), takeOf(9, 5)];
+    const path = createActorPath(takes, HEAD_M);
+    expect(path.editAt(1.9)).toBeNull();
+    const now = path.editAt(3)!;
+    expect(now).toMatchObject({ takeId: "take-2", atS: 1, sceneS: 3 });
+    expect(now.standing).toMatchObject({ around: [1, 0, 0], turn: 0 });
+    expect(path.editAt(8)).toMatchObject({ takeId: "take-2", atS: 6 });
+    for (const t of [8.7, 9])
+      expect(path.editAt(t)).toMatchObject({
+        ...{ takeId: "take-9", atS: 0, sceneS: 9 },
+      });
+  });
+
+  it("comes back to a pin that is there, at its own moment", () => {
+    const pin = {
+      ...{ atS: 1.1, shift: [0, 0, 2] as const, turn: 0, size: 2 },
+      ...{ nod: 0, roll: 0, lookAt: null },
+    };
+    const path = createActorPath([takeOf(0.3, 0, { pins: [pin] })], HEAD_M);
+    for (const t of [1.36, 1.4, 1.44]) {
+      const { atS, sceneS, standing } = path.editAt(t)!;
+      expect(atS).toBe(1.1);
+      expect(sceneS).toBeCloseTo(1.4, 12);
+      expect(standing.pin).toMatchObject({ shift: [0, 0, 2], size: 2 });
+    }
+    expect(path.editAt(1.46)!.atS).toBeCloseTo(1.16, 9);
+  });
+
+  it("shows a look at once where the scene stands still at its pin", () => {
+    // Why this test matters: a look takes half a second to begin. Whoever sets
+    // one while nothing plays would see nothing happen.
+    const pin = {
+      ...{ atS: 1, shift: [0, 0, 0] as const, turn: 0, size: 1 },
+      ...{ nod: 0, roll: 0, lookAt: "jester" },
+    };
+    const path = createActorPath([takeOf(0, 0, { pins: [pin] })], HEAD_M);
+    const beside = () => ({ feet: [50, 0, 0] as const, sinceS: 99 });
+    const yaw = (isStill: boolean) =>
+      path.at(1, beside, isStill)!.placed.head.rotation[1];
+    expect(yaw(false)).toBeCloseTo(0, 9);
+    expect(yaw(true)).toBeCloseTo(-Math.SQRT1_2, 6);
+  });
+
   it("does not look into the recording again while it stands about", () => {
     let looks = 0;
     const { media } = takeOf(0, 0);

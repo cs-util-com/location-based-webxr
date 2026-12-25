@@ -1,0 +1,34 @@
+# pin-edit.ts
+
+## Purpose
+
+What a hand on a figure makes of a pin, and which pins an actor has, in the scene's own time.
+
+## Public API
+
+- `movedTo(standing, feet)`, `turnedBy(standing, turn)`, `sized(standing, times)`, `tilted(standing, nod, roll)`, `lookingAt(standing, actorId | null)` `-> PinValues` - the pin that shows the figure so. `standing` is how it stands now (`Standing` of `pins.ts`, from `ActorPath.editAt`). With the moment of that `Edit` the result goes to `pinSet`.
+- `TILT_MOST` (0.65 radians, about 37 degrees), `SIZE_MOST` (3 times, or a third) - the limits by hand.
+- `pinsOf(scene, actorId) -> PinSpot[]` - `{ takeId, atS, sceneS, n, pin }`, in the order of the scene and counted from 1.
+- `pinAt(scene, actorId, sceneS, reachS?) -> PinSpot | null` - the nearest within `reachS`, or at the same moment (`SAME_MOMENT_S`).
+- `momentOf(scene, step) -> number | null` - the second of the scene at which a step of the history changed a pin; `null` for another step, or where its take is not in the scene.
+- None throws.
+
+## Invariants & assumptions
+
+- Each change leaves the rest of the pin as it is, but for a turn: it ends the look and goes on from the direction that look had reached.
+- The base of an actor is a pin of the take in which it was set, like any other. Whether a pin becomes the base is up to the document alone.
+- A pin that lies where the next take of its actor plays already cannot be seen or reached, and is not among `pinsOf`. It stays with its take.
+- The limits are for the hand: a file may hold more.
+
+## Example
+
+```ts
+const now = path.editAt(12.5)!;
+const pin = { ...movedTo(now.standing, [1, 0, 2]), atS: now.atS };
+dispatch(pinSet({ takeId: now.takeId, pin, around: now.standing.around }));
+```
+
+## Tests
+
+- `pin-edit.test.ts` - one thing changes at a time, a turn after a look, the limits, order and reach of the pins, the moment of a step.
+- `pin-edit.property.test.ts` - for any takes and up to eight changes at any moment: nothing moves by asking, the figure is exactly where it was put, and the pin is found again at exactly its moment.

@@ -123,7 +123,7 @@ interface Cut {
 }
 
 /** One change of the scene, to be undone and done again. */
-interface SceneStep {
+export interface SceneStep {
   readonly kind: "keep" | "delete" | "pin" | "rest";
   readonly actorId: string;
   /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */

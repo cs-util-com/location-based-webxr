@@ -8,7 +8,8 @@ Where one actor's figure is at any second of the scene: in its takes as it was a
 
 - `createActorPath(takes, headM, base?, blendS?) -> ActorPath` - `takes` are `{ takeId, startS, lengthS, pins?, joint?, asActed?, older?, media, isDraft }` in any order, `base` is that of the actor. `older` is the take that one goes on from, in the scene or not, with its whole recording. Never throws.
   - `fromS` - the second of the scene from which on it is there: `-Infinity` for a take nobody decided about yet, `Infinity` when it never is.
-  - `at(sceneS, otherAt?) -> { placed, mouth } | null` - `otherAt(actorId, agoS)` says where those are at whom the figure looks, and since when (`pins.ts`); without it it looks at nobody. `null` before the first take, or when no take ever knew its place.
+  - `at(sceneS, otherAt?, isStill?) -> { placed, mouth } | null` - `otherAt(actorId, agoS)` says where those are at whom the figure looks, and since when (`pins.ts`); without it it looks at nobody. `null` before the first take, or when no take ever knew its place. `isStill`: nothing plays, so a look that a pin begins at this very moment is shown finished.
+  - `editAt(sceneS, otherAt?) -> { takeId, atS, sceneS, standing } | null` - what a hand on the figure would change: the take that is on or was last, the moment in it, the same in the scene, and how the figure stands there (`Standing`, `pins.ts`).
 
 ## Invariants & assumptions
 
@@ -26,6 +27,7 @@ Where one actor's figure is at any second of the scene: in its takes as it was a
 - A take that was `asActed` is not moved by a base that was set in another take.
 - A take in which the phone never knew its place is passed over; its voice is heard without a figure.
 - `at` depends on the second alone.
+- **`editAt` gives the exact moment of a pin** that is within 0.05 s, so that a change goes to that pin and is found there again. While the figure is on its way to its next take, that take at its second 0 is what can be changed: a pin of the last one would not hold it any more.
 
 ### How long the difference is made up
 
@@ -49,5 +51,5 @@ const now = path.at(12.5);
 
 ## Tests
 
-- `actor-path.test.ts` - first take, after the last one, long and short pauses, takes that touch, a take that begins where the figure stands, a base, a pin in the pause, a take nobody decided about, a phone without a place, a take that goes on from another (pinned, after a base, with its own pins, a chain of three, the older one gone), a take cut before one of its pins (also while it was lowered), one acted where the base had put the figure.
+- `actor-path.test.ts` - first take, after the last one, long and short pauses, takes that touch, a take that begins where the figure stands, a base, a pin in the pause, a take nobody decided about, a phone without a place, a take that goes on from another (pinned, after a base, with its own pins, a chain of three, the older one gone), a take cut before one of its pins (also while it was lowered), one acted where the base had put the figure, what a change would change and where, a look at a pin while nothing plays.
 - `actor-path.property.test.ts` - nobody sees where one take ends and the one that goes on from it begins, for any two recordings, pins and base; the same whatever was asked before; no snap at any joint, neither of the feet nor of the head, for any takes with any pins that look at one who comes on at any second.

@@ -10,16 +10,24 @@
 import { Quaternion } from "three";
 import { smoothstep } from "../smoothstep";
 import { mixPlaced, type PlacedFigure } from "./figure-place";
-import type { ActorBase, NewTake, Pin } from "../theater-document";
+import {
+  SAME_MOMENT_S,
+  type ActorBase,
+  type NewTake,
+  type Pin,
+} from "../theater-document";
 import { createIdle, idleFrom } from "./idle-motion";
 import { jointOf, NO_JOINT, recordingOf } from "./joint";
 import {
   correctTake,
   distance,
   goingOver,
+  type Corrected,
   ownPins,
   type Held,
   type OtherAt,
+  type Standing,
+  unpinned,
 } from "./pins";
 import { MOST_STRETCHES } from "./quiet-stretches";
 import type { TakeMedia } from "./take-media";
@@ -69,14 +77,30 @@ export interface ActorPath {
    *  never is. */
   readonly fromS: number;
   /** The figure at a second of the scene; `null` before its first take.
-   *  `otherAt` says where those are at whom it looks. */
+   *  `otherAt` says where those are at whom it looks. `isStill`: nothing
+   *  plays, and a look that a pin begins is seen as it will be. */
   at(
     sceneS: number,
     otherAt?: OtherAt,
+    isStill?: boolean,
   ): {
     readonly placed: PlacedFigure;
     readonly mouth: Mouth;
   } | null;
+  /** What a change at a second of the scene would change; `null` before its
+   *  first take. */
+  editAt(sceneS: number, otherAt?: OtherAt): Edit | null;
+}
+
+/** Where a figure can be put elsewhere. */
+export interface Edit {
+  readonly takeId: string;
+  /** Seconds into the take: that of a pin when one is there. */
+  readonly atS: number;
+  /** The same in the scene. Not always where it was asked for: on its way to
+   *  the next take a figure is where that begins. */
+  readonly sceneS: number;
+  readonly standing: Standing;
 }
 
 /** From the end of a take to standing about, seconds. */
@@ -91,9 +115,15 @@ const NOBODY: OtherAt = () => null;
 
 /** A take as it plays, `t` seconds into it. */
 interface Played {
-  readonly placedAt: (t: number, otherAt: OtherAt) => PlacedFigure;
+  readonly placedAt: (
+    t: number,
+    otherAt: OtherAt,
+    isStill?: boolean,
+  ) => PlacedFigure;
   /** What a take that goes on from it at `t` begins with. */
   readonly heldAt: (t: number) => Held | null;
+  /** What a pin at `t` begins with. */
+  readonly standAt: (t: number, otherAt: OtherAt) => Standing;
 }
 
 /** The head of `here` with the share `k` of the turn that leads from `from`,
@@ -157,15 +187,28 @@ export function createActorPath(
       const before = playedOf(whole);
       const after = playedOf(standingAfter(take, own));
       return {
-        placedAt: (t, otherAt) =>
+        placedAt: (t, ...more) =>
           t <= lengthS
-            ? before.placedAt(t, otherAt)
-            : after.placedAt(t - lengthS, otherAt),
+            ? before.placedAt(t, ...more)
+            : after.placedAt(t - lengthS, ...more),
+        standAt: (t, otherAt) =>
+          t <= lengthS
+            ? before.standAt(t, otherAt)
+            : after.standAt(t - lengthS, otherAt),
         heldAt: (t) =>
           t <= lengthS ? before.heldAt(t) : after.heldAt(t - lengthS),
       };
     }
     const recorded = recordedIn(take);
+    const standing =
+      (corrected: Corrected | null): Played["standAt"] =>
+      (t, otherAt) => {
+        const behindS = t - lengthS;
+        // A pin behind the cut will find somebody who stands.
+        if (behindS > 0 && whole.lengthS > lengthS)
+          return playedOf(standingAfter(take, own)).standAt(behindS, otherAt);
+        return corrected?.standAt(t, otherAt) ?? unpinned(recorded(t));
+      };
     if (older === undefined) {
       const isMoved = asActed !== true || base?.takeId === takeId;
       const pinning = { takeId, pins, base: isMoved ? base : null };
@@ -173,6 +216,7 @@ export function createActorPath(
       return {
         placedAt: corrected ?? recorded,
         heldAt: (t) => corrected?.heldAt(t) ?? null,
+        standAt: standing(corrected),
       };
     }
     // Its recording goes on behind the cut.
@@ -185,8 +229,9 @@ export function createActorPath(
     const withinS = Math.min(blendS, ...own.map((pin) => pin.atS));
     return {
       heldAt: (t) => corrected?.heldAt(t) ?? null,
-      placedAt(t, otherAt) {
-        const here = placedAt(t, otherAt);
+      standAt: standing(corrected),
+      placedAt(t, otherAt, isStill) {
+        const here = placedAt(t, otherAt, isStill);
         const awayS = Math.abs(t);
         if (awayS >= withinS) return here;
         const on = before.placedAt(cutS + Math.max(0, t), otherAt);
@@ -197,9 +242,33 @@ export function createActorPath(
 
   const seen = known.map((take) => ({ ...take, ...playedOf(take) }));
   type Seen = (typeof seen)[number];
-  const placedIn = (take: Seen, sceneS: number, otherAt: OtherAt) =>
-    take.placedAt(sceneS - take.startS, otherAt);
+  const placedIn = (
+    take: Seen,
+    sceneS: number,
+    otherAt: OtherAt,
+    isStill?: boolean,
+  ) => take.placedAt(sceneS - take.startS, otherAt, isStill);
   const [entrance] = seen;
+
+  /** How the figure gets from `take` to `next`: `leavesS` seconds before that
+   *  one begins it sets off, `isNear` when it only moves over. */
+  function wayTo(take: Seen, next: Seen, thenAt: OtherAt) {
+    const { startS } = next;
+    const pauseS = startS - endOf(take);
+    const there = placedIn(next, startS, thenAt);
+    const from = placedIn(take, startS, thenAt);
+    const farM = distance(from.feet, there.feet);
+    const isNear = farM < NEAR.withinM;
+    const jump = goingOver(farM, false);
+    const leavesS = Math.min(isNear ? NEAR.leavesS : jump.leavesS, pauseS);
+    return { from, there, isNear, jump, leavesS };
+  }
+
+  /** `otherAt` as it will be at `startS`, asked at `sceneS`. */
+  const othersThen =
+    (startS: number, sceneS: number, otherAt: OtherAt): OtherAt =>
+    (actorId, agoS) =>
+      otherAt(actorId, agoS + sceneS - startS);
 
   /** The figure at `sceneS`, after `take` and before `next`. */
   function between(
@@ -207,55 +276,71 @@ export function createActorPath(
     next: Seen,
     sceneS: number,
     otherAt: OtherAt,
+    isStill?: boolean,
   ): PlacedFigure {
     const { startS } = next;
-    const pauseS = startS - endOf(take);
-    const here = placedIn(take, sceneS, otherAt);
+    const here = placedIn(take, sceneS, otherAt, isStill);
     if (startS - sceneS > NEAR.leavesS) return here;
-    // As the others will be by then.
-    const thenAt: OtherAt = (actorId, agoS) =>
-      otherAt(actorId, agoS + sceneS - startS);
-    const there = placedIn(next, startS, thenAt);
-    const from = placedIn(take, startS, thenAt);
+    const thenAt = othersThen(startS, sceneS, otherAt);
+    const { from, there, isNear, jump, leavesS } = wayTo(take, next, thenAt);
     const mixed = (k: number): PlacedFigure => {
       const { feet, head, size } = mixPlaced(here, there, k);
       const { position } = head;
       const rotation = turnedOn(here, from, there, k);
       return { feet, head: { position, rotation }, ...(size && { size }) };
     };
-    const farM = distance(from.feet, there.feet);
-    if (farM < NEAR.withinM) {
-      const leavesS = Math.min(NEAR.leavesS, pauseS);
-      return mixed(smoothstep(startS - leavesS, startS, sceneS));
-    }
-    const jump = goingOver(farM, false);
-    const leavesS = Math.min(jump.leavesS, pauseS);
+    if (isNear) return mixed(smoothstep(startS - leavesS, startS, sceneS));
     const k = Math.max(0, 1 - (startS - sceneS) / leavesS);
     const feet = jump.at(here.feet, there.feet, k);
     return { ...mixed(k), feet };
   }
 
+  /** The take that is on at `sceneS`, or was last, and the one after it. */
+  function takesAt(sceneS: number): readonly (Seen | undefined)[] {
+    const next = seen.findIndex(({ startS }) => startS > sceneS);
+    // Where one take ends and the next one begins both are on: the later one
+    // counts.
+    return [seen[(next < 0 ? seen.length : next) - 1], seen[next]];
+  }
+
   return {
     fromS: entrance?.isDraft ? -Infinity : (entrance?.startS ?? Infinity),
-    at(sceneS, otherAt = NOBODY) {
-      const next = seen.findIndex(({ startS }) => startS > sceneS);
-      const nextTake = seen[next];
-      // Where one take ends and the next one begins both are on: the later
-      // one counts.
-      const take = seen[(next < 0 ? seen.length : next) - 1];
+    at(sceneS, otherAt = NOBODY, isStill = false) {
+      const [take, nextTake] = takesAt(sceneS);
       if (take === undefined) {
         if (!nextTake?.isDraft) return null;
         return { placed: placedIn(nextTake, sceneS, otherAt), mouth: "idle" };
       }
       if (sceneS <= endOf(take)) {
         const mouth = take.media.mouthAt(sceneS - take.startS);
-        return { placed: placedIn(take, sceneS, otherAt), mouth };
+        return { placed: placedIn(take, sceneS, otherAt, isStill), mouth };
       }
       const placed =
         nextTake === undefined
-          ? placedIn(take, sceneS, otherAt)
-          : between(take, nextTake, sceneS, otherAt);
+          ? placedIn(take, sceneS, otherAt, isStill)
+          : between(take, nextTake, sceneS, otherAt, isStill);
       return { placed, mouth: "idle" };
+    },
+    editAt(sceneS, otherAt = NOBODY) {
+      const [take, next] = takesAt(sceneS);
+      if (take === undefined) return null;
+      const editOf = (one: Seen, soughtS: number, others: OtherAt): Edit => {
+        const { takeId, startS, pins = [] } = one;
+        const own = ownPins(takeId, pins, base);
+        const near = own
+          .map((pin) => ({ pin, farS: Math.abs(pin.atS - soughtS) }))
+          .filter(({ farS }) => farS < SAME_MOMENT_S)
+          .sort((a, b) => a.farS - b.farS)[0];
+        const atS = near?.pin.atS ?? soughtS;
+        const standing = one.standAt(atS, others);
+        return { takeId, atS, sceneS: startS + atS, standing };
+      };
+      if (next !== undefined && next.startS - sceneS < NEAR.leavesS) {
+        const thenAt = othersThen(next.startS, sceneS, otherAt);
+        const { leavesS } = wayTo(take, next, thenAt);
+        if (next.startS - sceneS < leavesS) return editOf(next, 0, thenAt);
+      }
+      return editOf(take, sceneS - take.startS, otherAt);
     },
   };
 }

@@ -1,0 +1,126 @@
+/**
+ * Why these tests matter: a person changes one thing at a time with a finger
+ * on the figure. Nothing else about the pin may change with it, and an undo
+ * has to show them the moment that it is about.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  NEW_SCENE,
+  theaterDocumentActions,
+  theaterDocumentReducer,
+  type NewTake,
+  type TheaterDocumentState,
+} from "../theater-document";
+import { withTake } from "../test-support/theater-bed";
+import {
+  lookingAt,
+  momentOf,
+  movedTo,
+  pinAt,
+  pinsOf,
+  SIZE_MOST,
+  sized,
+  TILT_MOST,
+  tilted,
+  turnedBy,
+} from "./pin-edit";
+import type { Standing } from "./pins";
+
+const STANDING: Standing = {
+  around: [1, 0, 2],
+  pin: {
+    ...{ shift: [0.5, 0, 0], turn: 0.3, size: 2, nod: 0.1, roll: -0.1 },
+    lookAt: "jester",
+  },
+  turn: 1.1,
+};
+const { pin: BEFORE } = STANDING;
+
+describe("a hand on a figure", () => {
+  it("changes one thing and leaves the others", () => {
+    const shift = [2, 0.45, 1];
+    expect(movedTo(STANDING, [3, 0.45, 3])).toEqual({ ...BEFORE, shift });
+    expect(sized(STANDING, 0.75)).toEqual({ ...BEFORE, size: 1.5 });
+    expect(tilted(STANDING, 0.2, 0.3)).toEqual({
+      ...{ ...BEFORE, nod: 0.2, roll: 0.3 },
+    });
+    expect(lookingAt(STANDING, "king")).toEqual({ ...BEFORE, lookAt: "king" });
+  });
+
+  it("goes on from where a look had turned it, and ends the look", () => {
+    // Why this test matters: a figure that springs back to where it looked
+    // before cannot be turned a little.
+    const turned = { ...BEFORE, turn: expect.closeTo(1.5, 9), lookAt: null };
+    expect(turnedBy(STANDING, 0.4)).toEqual(turned);
+    expect(lookingAt(STANDING, null)).toMatchObject({ turn: 1.1 });
+  });
+
+  it("goes no further than a body or a room allows", () => {
+    expect(sized(STANDING, 100).size).toBe(SIZE_MOST);
+    expect(sized(STANDING, 0.001).size).toBe(1 / SIZE_MOST);
+    const { nod, roll } = tilted(STANDING, 3, 4);
+    expect(Math.hypot(nod, roll)).toBeCloseTo(TILT_MOST, 9);
+    expect(nod / roll).toBeCloseTo(3 / 4, 9);
+  });
+});
+
+describe("the pins of an actor", () => {
+  const takeOf = (
+    takeId: string,
+    startS: number,
+    lengthS: number,
+  ): NewTake => ({
+    ...{ takeId, startS, lengthS, actorId: "king", againId: null },
+  });
+  const { pinSet, pinRemoved, takeDeleted } = theaterDocumentActions;
+  const reduce = (
+    s: TheaterDocumentState,
+    action: Parameters<typeof theaterDocumentReducer>[1],
+  ) => theaterDocumentReducer(s, action);
+  const setAt = (takeId: string, atS: number, size = 1) =>
+    pinSet({ takeId, around: [0, 0, 0], pin: { ...BEFORE, atS, size } });
+  const start = theaterDocumentReducer(undefined, { type: "" });
+  const two = withTake(
+    withTake(NEW_SCENE, takeOf("b", 10, 4)),
+    takeOf("a", 2, 3),
+  );
+  const opened = reduce(start, theaterDocumentActions.sceneOpened(two));
+  // The third lies where `b` plays already.
+  const pinned = [
+    ...[setAt("b", 1), setAt("a", 2), setAt("a", 9), setAt("a", 5)],
+  ].reduce<TheaterDocumentState>(reduce, opened);
+
+  it("are counted in the order of the scene, the base among them", () => {
+    const about = pinsOf(pinned.scene, "king");
+    expect(about.map(({ n, takeId, sceneS }) => [n, takeId, sceneS])).toEqual([
+      [1, "a", 4],
+      [2, "a", 7],
+      [3, "b", 11],
+    ]);
+    expect(pinsOf(pinned.scene, "jester")).toEqual([]);
+  });
+
+  it("are found near a moment, the nearest first", () => {
+    expect(pinAt(pinned.scene, "king", 7.3)).toBeNull();
+    expect(pinAt(pinned.scene, "king", 7.3, 0.5)?.n).toBe(2);
+    expect(pinAt(pinned.scene, "king", 5.4, 9)?.n).toBe(1);
+  });
+
+  it("are what an undo or a redo leads to", () => {
+    // Why this test matters: a change that is taken back out of sight looks
+    // as if the button did nothing.
+    const moment = ({ scene, past }: TheaterDocumentState) =>
+      momentOf(scene, past.at(-1)!);
+    expect(moment(pinned)).toBe(7);
+    expect(moment(reduce(opened, setAt("b", 1)))).toBe(11);
+    expect(moment(reduce(pinned, setAt("a", 5, 2)))).toBe(7);
+    const without = reduce(pinned, pinRemoved({ takeId: "a", atS: 2 }));
+    expect(moment(without)).toBe(4);
+    const noBase = reduce(pinned, pinRemoved({ takeId: "b", atS: 1 }));
+    expect(moment(noBase)).toBe(11);
+    const deleted = reduce(pinned, takeDeleted({ takeId: "b" }));
+    expect(moment(deleted)).toBeNull();
+    const [base] = deleted.past;
+    expect(momentOf(deleted.scene, base!)).toBeNull();
+  });
+});

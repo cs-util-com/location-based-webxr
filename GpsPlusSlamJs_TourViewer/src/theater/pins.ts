@@ -277,12 +277,33 @@ const NO_PIN: Held["pin"] = {
 
 export interface Corrected {
   /** The corrected figure `t` seconds into the take. `otherAt` says where
-   *  those are at whom it looks. */
-  (t: number, otherAt: OtherAt): PlacedFigure;
+   *  those are at whom it looks. `isStill`: nothing plays, so that at a pin a
+   *  look is seen as it will have come to its end. */
+  (t: number, otherAt: OtherAt, isStill?: boolean): PlacedFigure;
   /** What a take that goes on from this one at `t` begins with: the pin that
    *  holds, the one it jumps to, or on a walked way what is reached of it. */
   readonly heldAt: (t: number) => Held;
+  /** What a pin set at `t` begins with. */
+  readonly standAt: (t: number, otherAt: OtherAt) => Standing;
 }
+
+/** How a figure stands at one moment, to be put elsewhere. */
+export interface Standing {
+  /** Where its feet were recorded. */
+  readonly around: Point;
+  /** The pin that puts it there as it is, and changes nothing. */
+  readonly pin: Held["pin"];
+  /** How far that pin turns it, also by its look. */
+  readonly turn: number;
+}
+/** The same of a figure that nothing corrects. */
+export const unpinned = ({ feet }: PlacedFigure): Standing => ({
+  ...{ around: feet, pin: NO_PIN, turn: 0 },
+});
+
+/** The moment of a pin is found again within this, seconds: it is counted in
+ *  the scene and in the take. */
+const ROUNDED_S = 1e-6;
 
 /** Whether a figure with its `feet` there was acted where the base has put
  *  it, and not where it was first recorded. */
@@ -385,7 +406,12 @@ export function correctTake(
   type Place = ReturnType<typeof placeAt>;
 
   /** The turn at `now` with all that is looked at. */
-  function lookingTurn(now: number, here: Place, otherAt: OtherAt): number {
+  function lookingTurn(
+    now: number,
+    here: Place,
+    otherAt: OtherAt,
+    isStill: boolean,
+  ): number {
     const placeOf = (t: number): Place => (t === now ? here : placeAt(t));
     /** Towards whom the pin says; its own turn while nobody is there. */
     const towards = (lookAt: string | null, t: number): number => {
@@ -395,6 +421,7 @@ export function correctTake(
       const to = turnTo(feet, other.feet, calmYaw(recorded, t));
       return to ?? turn;
     };
+    if (isStill && times[here.last] === now) return towards(here.a.lookAt, now);
     /** The same, but one who comes on is not looked at all at once. */
     const wanted = (i: number, t: number): number => {
       const { lookAt } = held[i]!.pin;
@@ -427,6 +454,9 @@ export function correctTake(
     return reached(now, here.last);
   }
 
+  const exact = (t: number): number =>
+    times.find((atS) => Math.abs(atS - t) < ROUNDED_S) ?? t;
+
   function heldAt(t: number): Held {
     const { figure, from, to, isWalked, a, b, k, feet, turn } = placeAt(t);
     if (k === 0) return from;
@@ -443,10 +473,35 @@ export function correctTake(
     return { pin, around: [x, z] };
   }
 
-  const corrected = (t: number, otherAt: OtherAt): PlacedFigure => {
+  function standAt(sought: number, otherAt: OtherAt): Standing {
+    const t = exact(sought);
+    const holds = heldAt(t);
+    const here = placeAt(t);
+    const { feet: around } = here.figure;
+    const feet = feetBy(holds, here.figure, rules);
+    const { turn, size, nod, roll } = holds.pin;
+    // Nobody is looked at before the pin that says so.
+    const lookAt = here.last < 0 ? null : here.a.lookAt;
+    const other = lookAt === null ? null : otherAt(lookAt, 0);
+    return {
+      around,
+      pin: {
+        shift: [feet[0] - around[0], feet[1] - around[1], feet[2] - around[2]],
+        ...{ turn, size, nod, roll, lookAt },
+      },
+      turn: (other && turnTo(feet, other.feet, calmYaw(recorded, t))) ?? turn,
+    };
+  }
+
+  const corrected = (
+    sought: number,
+    otherAt: OtherAt,
+    isStill = false,
+  ): PlacedFigure => {
+    const t = exact(sought);
     const here = placeAt(t);
     const { figure, a, b, k, feet } = here;
-    const turn = lookingTurn(t, here, otherAt);
+    const turn = lookingTurn(t, here, otherAt, isStill);
     const { position, rotation } = figure.head;
     const q = new Quaternion()
       .setFromEuler(new Euler(0, turn, 0, AXIS_ORDER))
@@ -467,5 +522,5 @@ export function correctTake(
       size: mixSizes(a.size, b.size, k),
     };
   };
-  return Object.assign(corrected, { heldAt });
+  return Object.assign(corrected, { heldAt, standAt });
 }
