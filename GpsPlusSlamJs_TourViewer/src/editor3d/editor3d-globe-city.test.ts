@@ -132,6 +132,72 @@ describe("mountEditorCity", () => {
     expect(fake.loads.at(-1)?.fresh).toBe(false);
   });
 
+  // Why: the globe's large cloud pictures wait while this says so, so it
+  // must turn false on every way out: the heights in, the load over, the
+  // city hidden or broken, and, for a host that never answers, the limit.
+  // A view that opens at the tour, with no flight, holds nothing.
+  it("wants the line first from the warm-up until its heights are in", () => {
+    const parent = new THREE.Group();
+    let nowMs = 0;
+    const setup = () => {
+      let reply: (data: unknown) => void = () => undefined;
+      const globeCity = createGlobeCity({
+        parent,
+        ellipsoid: {} as never, // never read: nothing is drawn
+        createWorker: () => ({
+          addEventListener(type: string, listener: (e: unknown) => void) {
+            if (type === "message") reply = (data) => listener({ data });
+          },
+          postMessage() {},
+          terminate() {},
+        }),
+        loadCityThree: () => Promise.reject(new Error("not drawn here")),
+      });
+      const city = mountEditorCity({
+        city: globeCity,
+        place: BERN,
+        zoom: 12,
+        now: () => nowMs,
+      });
+      const heights = (total: number, warm: number, failed = 0) => {
+        const overpass = { total: 2, warm: 0, fetched: 0, failed: 0 };
+        const dem = { total, warm, fetched: 0, failed };
+        reply({ id: 1, kind: "progress", counts: { overpass, dem } });
+      };
+      return { city, heights, reply: (data: unknown) => reply(data) };
+    };
+
+    const loads = setup();
+    expect(loads.city.wantsLine()).toBe(false);
+    loads.city.warmUp();
+    expect(loads.city.wantsLine()).toBe(true);
+    loads.heights(3, 2);
+    expect(loads.city.wantsLine()).toBe(true);
+    loads.heights(3, 2, 1);
+    expect(loads.city.wantsLine()).toBe(false);
+
+    const hidden = setup();
+    hidden.city.warmUp();
+    hidden.city.setShown(false);
+    expect(hidden.city.wantsLine()).toBe(false);
+
+    const failed = setup();
+    failed.city.warmUp();
+    failed.reply({ id: 1, kind: "city", ok: false, message: "no data" });
+    expect(failed.city.wantsLine()).toBe(false);
+
+    const silent = setup();
+    silent.city.warmUp();
+    nowMs = EDITOR_CITY.lineFirstMs - 1;
+    expect(silent.city.wantsLine()).toBe(true);
+    nowMs = EDITOR_CITY.lineFirstMs;
+    expect(silent.city.wantsLine()).toBe(false);
+
+    const noFlight = setup();
+    noFlight.city.step({ altitudeM: 500, selection: null });
+    expect(noFlight.city.wantsLine()).toBe(false);
+  });
+
   // Why: the view's toggle: hidden, the city neither loads (no Overpass
   // traffic) nor draws, nor stands in the clouds' depth; shown again, it
   // carries on.

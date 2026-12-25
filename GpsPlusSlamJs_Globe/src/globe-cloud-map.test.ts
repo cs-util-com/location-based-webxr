@@ -230,6 +230,33 @@ describe("createGlobeCloudMap", () => {
   // on every load and every restore. Each piece is drawn as it arrives
   // (one a frame) and freed at once; no more than two are ever alive,
   // whatever the order they arrive in.
+  // Why: the four pieces are 4 MB that nobody waits for. A page that flies
+  // to a place needs the line for that place's data first; the pieces are
+  // only put off, never dropped, and the preview shows meanwhile.
+  it("puts the pieces off while the page holds them, then asks for all", () => {
+    let hold = true;
+    const loader = stubLoader();
+    const { builder } = stubBuilder();
+    const map = createGlobeCloudMap({
+      source: CLOUDS,
+      loader,
+      builder,
+      holdFull: () => hold,
+    });
+    const { renderer } = stubRenderer();
+    expect(loader.paths()).toEqual([CLOUDS.path]);
+    loader.call(CLOUDS.path).finish();
+    frames(map, renderer, 3);
+    expect(loader.pieceCalls()).toEqual([]);
+    expect(map.previewSettled).toBe(true);
+    expect(map.state()).toMatchObject({ stage: "preview", full: "waiting" });
+    hold = false;
+    map.update(renderer);
+    streamAll(map, loader, renderer);
+    expect(loader.pieceCalls().map((c) => c.source.path)).toEqual(PIECES);
+    expect(map.state().full).toBe("in");
+  });
+
   it("draws each piece as it arrives and frees it at once, never holding more than two", () => {
     const { loader, draws, created, map, renderer } = started();
     // The texture is allocated on the first frame, before any piece is in.

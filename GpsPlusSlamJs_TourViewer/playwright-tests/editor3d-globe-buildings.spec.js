@@ -1,5 +1,6 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
+import { OSM_TILES_BASE_URL } from "osm-h3/source";
 
 import {
   SQUARE_GROUND_M,
@@ -262,4 +263,74 @@ test("the buildings load in their worker on the relief's ground, the relief take
 
   expect(errors).toEqual([]);
   expect(await rejections(page)).toEqual([]);
+});
+
+/**
+ * Why this test matters: the camera used to land on empty ground, because
+ * the city's first map file (megabytes) was asked for only after every
+ * deep height tile of its window (megabytes too) had arrived. Here the deep
+ * heights are held back until the test lets them go, so a request that
+ * waits for them never comes. The file must be asked for at the flight's
+ * start, and each file only once: a route in the way turns the browser's
+ * HTTP cache off, so a second request would show. The clouds' large
+ * pictures give way to the heights, and must all come afterwards.
+ */
+test("the buildings' first map file is asked for at the flight's start, while their heights still load, and no file twice", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const errors = consoleErrors(page);
+  await page.setViewportSize({ width: 640, height: 480 });
+  await answerHosts(page, { globeAssets: "serve" });
+  await noClouds(page);
+  await page.addInitScript(() => {
+    // So long that the camera has hardly left the start during the test.
+    /** @type {any} */ (window).__tourEditorApproach = { durationMs: 600_000 };
+  });
+  /** @type {() => void} */
+  let release = () => undefined;
+  const released = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  await page.route(/^https:\/\/tiles\.mapterhorn\.com\/14\//, async (route) => {
+    await released;
+    await route.fallback();
+  });
+  /** @type {string[]} */
+  const files = [];
+  await page.route(`${OSM_TILES_BASE_URL}/**`, (route) => {
+    files.push(route.request().url());
+    return route.fulfill({
+      status: 200,
+      headers: { "Access-Control-Allow-Origin": "*" },
+      contentType: "application/json",
+      body: JSON.stringify(overpassFixture()),
+    });
+  });
+  /** @type {Set<string>} */
+  const cloudPictures = new Set();
+  page.on("request", (request) => {
+    if (request.url().includes("/clouds-8192-")) {
+      cloudPictures.add(request.url());
+    }
+  });
+  const overpassBefore = cityRequests.overpass;
+
+  await page.goto("/edit.html?start=example");
+  await expect.poll(() => files.length, { timeout: 120_000 }).toBe(1);
+  await expect
+    .poll(async () => (await view3d(page))?.globe?.approach?.flying ?? null, {
+      timeout: 120_000,
+    })
+    .toBe(true);
+  const { globe } = /** @type {any} */ (await view3d(page));
+  expect(globe.centreM).toBeGreaterThan(globe.startCentreM * 0.8);
+
+  release();
+  await cityReady(page);
+  await expect.poll(() => cloudPictures.size, { timeout: 120_000 }).toBe(4);
+  expect(new Set(files).size).toBe(files.length);
+  // The tile host had every file: the public map servers are not asked.
+  expect(cityRequests.overpass).toBe(overpassBefore);
+  expect(errors).toEqual([]);
 });
