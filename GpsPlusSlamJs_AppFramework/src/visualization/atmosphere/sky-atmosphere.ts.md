@@ -192,6 +192,9 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
 - `horizonColour()` — the sky at the drawn horizon (dir.y =
   `horizonClampDirY`, where the sky and the haze clamp), azimuth-averaged,
   in scene units (for `scene.fog`).
+- `skyLight()`: the clear sky's light on level ground without the sun, in scene
+  units, balance included: what the baked environment gives a matte surface
+  facing up, times π. For a page that matches another renderer's ground.
 - Getters: `sky`, `visibilityKm`, `exposure`, `radianceToScene`,
   `sharedUniforms`, `skyReadbackFailed` (the driver refused the sky-view
   readback: horizon colour stale, sky illuminance from the CPU estimate).

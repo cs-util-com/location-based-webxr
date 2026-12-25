@@ -46,7 +46,6 @@ import {
   toFetchTile,
   loadRuleTable,
   isPedestrianPath,
-  type ElevationProvider,
   type LatLng,
   type OsmFeature,
   type RuleTable,
@@ -59,7 +58,6 @@ import {
   createDemProvider,
   createOuterDemProvider,
   createRimDemProvider,
-  FAR_LAND_DEM_ZOOM,
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
 } from "../dem-provider.js";
 import { createOsmTileSource, openOsmStore } from "../osm-tile-cache.js";
@@ -96,7 +94,6 @@ import {
 } from "./ring-cells.js";
 import { userFirst } from "./cell-order.js";
 import { startEarlyCell } from "./early-cell.js";
-import { readFarLand } from "./far-land.js";
 import { readHeapMemory } from "../forest-perf.js";
 import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
 import { createTerrainLoads, type TerrainLoads } from "./terrain-loads.js";
@@ -154,8 +151,6 @@ interface WorkerState {
    * nearby, so walking costs only the new edge.
    */
   readonly terrainLoads: TerrainLoads;
-  /** The heights out to the horizon; asks for nothing until `farLand`. */
-  readonly farLandProvider: ElevationProvider;
 }
 
 let state: WorkerState | undefined;
@@ -664,11 +659,6 @@ async function handle<K extends WorkerCallKind>(
           updatesInFlight: () => updatesInFlight,
           loaded: (times) => workerTimes.terrainLoaded(times),
         }),
-        farLandProvider: createOuterDemProvider({
-          store,
-          decodePng,
-          zoom: FAR_LAND_DEM_ZOOM,
-        }),
       };
       return {
         categories: loaded.table.categories,
@@ -896,22 +886,6 @@ async function handle<K extends WorkerCallKind>(
         payload as WorkerCalls["terrainUpgrade"]["request"],
         signal,
       );
-
-    case "farLand": {
-      const { frameOrigin } = payload as WorkerCalls["farLand"]["request"];
-      const { terrainLoads, farLandProvider } = requireState();
-      const held = terrainLoads.frameOrigin;
-      // Ground of another frame means other places by the same metres.
-      if (held?.lat !== frameOrigin.lat || held.lng !== frameOrigin.lng) {
-        return undefined;
-      }
-      return readFarLand(
-        farLandProvider,
-        enuFrameAt(frameOrigin),
-        heldTerrain.grid,
-        signal,
-      );
-    }
 
     case "cellMesh": {
       const request = payload as WorkerCalls["cellMesh"]["request"];

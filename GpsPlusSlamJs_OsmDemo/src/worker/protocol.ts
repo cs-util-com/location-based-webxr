@@ -46,7 +46,6 @@ import type { WorkerStageTimings } from "../click-timings.js";
 import type { GeoEventStats } from "../geo-event-stats.js";
 import type { HeightfieldData, OuterRing } from "osm-h3";
 import type { HeapMemory } from "../forest-perf.js";
-import type { FarLandMesh } from "./far-land-mesh.js";
 import type { RingStatus } from "./ring-cells.js";
 
 /**
@@ -928,18 +927,6 @@ export interface WorkerCalls {
     readonly request: WorkerCalls["terrain"]["request"];
     readonly result: TerrainResult;
   };
-  /**
-   * The land around the held ground, out to the horizon (`far-land.ts`).
-   * `undefined` when that ground is missing, short or in another frame, or
-   * when a height of the land is: the page then draws what it drew before.
-   */
-  readonly farLand: {
-    readonly request: {
-      /** The frame the page's ground is drawn in. */
-      readonly frameOrigin: LatLng;
-    };
-    readonly result: FarLandMesh | undefined;
-  };
 }
 
 /**
@@ -1113,7 +1100,6 @@ const CALL_KINDS = new Set<string>(
     geoEvent: true,
     terrain: true,
     terrainUpgrade: true,
-    farLand: true,
     cellMesh: true,
     planRoute: true,
     forestTile: true,

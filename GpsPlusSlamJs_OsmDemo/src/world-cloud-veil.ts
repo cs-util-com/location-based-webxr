@@ -1,6 +1,6 @@
 /**
- * How much of their cover the globe's clouds keep at a camera height
- * (`?world`): the way out from a city goes up through the clouds, and the one
+ * How much of their cover the globe's clouds keep at a camera height:
+ * the way out from a city goes up through the clouds, and the one
  * over the looked-at place would hide it until the camera is far above. While
  * the camera is close above the deck few clouds are left; they come back
  * further out. Pure numbers; `world-globe.ts` hands them to the globe's

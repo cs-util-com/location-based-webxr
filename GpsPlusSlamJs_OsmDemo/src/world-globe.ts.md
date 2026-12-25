@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The globe around the demo's city, for the trial `?world`: the Globe package's
+The globe around the demo's city: the Globe package's
 view, relief, air and clouds on the demo's own renderer, with the demo's scene
 drawn into the same frame and a hole in the globe's terrain where the demo's
 ground lies. Heavy; only [`world-trial.ts`](./world-trial.ts.md) gets it, once
@@ -40,10 +40,10 @@ the globe is wanted or a link will want it for certain.
   disposes it.
 - **The hole** ([`world-hole.ts`](./world-hole.ts.md)) is one uniform shared by
   every globe tile's material, so a change compiles no shader. It closes when
-  the near ground is hidden, missing or beyond 100 km.
+  the near ground is hidden, missing or beyond 32 km.
 - **The wall** hangs 120 m from the ground's edge and covers the steps
   between both grounds that are left. The ground reads its outer heights at
-  zoom 12 with the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
+  zoom 12 beside the globe (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
   brings its rim to the globe's heights at zoom 14
   ([`worker/rim-blend.ts`](./worker/rim-blend.ts.md)), allowing for the
   Earth's curve under the flat scene, so the wall is a fallback: for a ground
@@ -63,17 +63,16 @@ the globe is wanted or a link will want it for certain.
   shell with it. With `cloudshadow` the city's own shadows take the share too,
   times the hand-over's, so none is whole while the globe draws few clouds.
   Known limit: the thinning goes by the height over the sea, the hand-over by
-  the height over the ground. On high ground the globe can come in with the
-  camera already above the deck: with `world=zoom&cloudshadow=2` at a place
-  2240 m high, seen at 50 degrees, the city's shadows drop to a fifth in the
-  frame of the switch. The clouds that cast them are thinned as much there, so
-  whole shadows would be the larger fault.
+  the height over the ground. On high ground both count: with
+  `cloudshadow=2` at a place 2240 m high, seen at 50 degrees from 2 km, the
+  city's shadows are a fifth of the whole. The clouds that cast them are thinned
+  as much there, so whole shadows would be the larger fault.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built in the middle of the zoom-out,
   they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).
 - **The air**: the demo's skies are hidden and its fog is out of reach while the
-  globe draws, so there is one sky. Its materials take the globe's haze, whole
-  at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's air
+  globe draws, so there is one sky. Its materials take the globe's haze, both
+  sides with one share by the camera's height ([`world-haze.ts`](./world-haze.ts.md)). The globe's air
   takes the demo's visibility each frame (the look's, or the hour's with
   `weather=live`), and the city takes its haze from that same air, so the land
   behind the city is never clearer than the city. Both hazes take the mean air
@@ -88,12 +87,15 @@ the globe is wanted or a link will want it for certain.
   relief is still loading, or when a relief tile fails.
 - **One ground colour.** The satellite picture under the city's square is cut
   out of the globe's tiles and given to the city's ground, and the globe's land
-  takes the city's base colour around it, returning to its own picture between
-  8 and 45 km from the place ([`ground-base.ts`](./ground-base.ts.md)). A tile
-  that does not come leaves the city's neutral there.
-- **The brightness lift** multiplies both exposures (1.5 between 15 and 30 km,
-  1 under 8 km and from 60 km on), so the edge does not see it
-  ([`world-ground.ts`](./world-ground.ts.md)).
+  takes the city's base colour around it, leaving the city's plain neutral
+  between 2.5 and 12 km from the place ([`ground-base.ts`](./ground-base.ts.md)). A tile
+  that does not come leaves the city's neutral there. Water has the painted
+  map's colour on both sides, by the heights each side draws.
+- **One light on that colour.** Every frame the globe's light on level ground at
+  the place (its sun, sky fill and hemisphere light, in the city's exposure) goes
+  to `groundBase.matchGlobe`, which sets the gain between the two sides.
+- The clouds' shadow on the ground is 0.25 of a whole one: hard dark shadows
+  read as holes in the land.
 - **Below level 2 the demo's scene is left out** and no hole is cut. The place
   stands on the ground that is drawn, on the globe's own without heights at
   level 0, so the camera's height over it is right. At level 0 the relief's

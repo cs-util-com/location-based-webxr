@@ -6,8 +6,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   firstLevel,
-  cityComesFirst,
-  globeIsSure,
   globeReady,
   nextLevel,
   clipRangeM,
@@ -20,70 +18,14 @@ import {
   lookAtCentreShare,
   nearSceneShown,
   skirtPositions,
-  wantsGlobe,
   WORLD_HAND_OVER as RULE,
   zoomRunDistanceM,
-  zoomRunReachesAtS,
   WORLD_HAND_OVER,
 } from "./world-hand-over.js";
-
-describe("wantsGlobe", () => {
-  it("shows the globe beyond 2 km and keeps it until the way back under 1.5 km", () => {
-    expect(wantsGlobe("zoom", 2000, false)).toBe(false);
-    expect(wantsGlobe("zoom", 2001, false)).toBe(true);
-    expect(wantsGlobe("zoom", 1600, true)).toBe(true);
-    expect(wantsGlobe("zoom", 1499, true)).toBe(false);
-  });
-
-  it("shows it at every distance with `on`", () => {
-    expect(wantsGlobe("on", 5, false)).toBe(true);
-  });
-});
-
-// Why: a link that shows the globe for certain loads it before the city. One
-// taken for certain by mistake slows a city nobody leaves; one missed waits
-// for the whole first load in front of an empty view; and the data saver is
-// the user's word against any load that is not needed yet.
-describe("globeIsSure", () => {
-  const link = {
-    mode: "zoom" as const,
-    runSeconds: undefined,
-    standAtM: undefined,
-    savesData: false,
-  };
-  it("holds for `on`, for the hands-off run and for a camera beyond the switch", () => {
-    expect(globeIsSure({ ...link, mode: "on" })).toBe(true);
-    expect(globeIsSure({ ...link, runSeconds: 20 })).toBe(true);
-    expect(globeIsSure({ ...link, standAtM: RULE.outM + 1 })).toBe(true);
-  });
-
-  it("does not hold for a link that opens the city, nor with the data saver on", () => {
-    expect(globeIsSure(link)).toBe(false);
-    expect(globeIsSure({ ...link, standAtM: RULE.outM })).toBe(false);
-    expect(
-      globeIsSure({
-        mode: "on",
-        runSeconds: 20,
-        standAtM: 3e7,
-        savesData: true,
-      }),
-    ).toBe(false);
-  });
-});
 
 // Why: these decide what may be seen before all has loaded. From far out the
 // globe's own coarse picture is enough; near the ground it is one blurred
 // colour; and houses before the land they stand on float over the bare globe.
-describe("cityComesFirst", () => {
-  // Why this matters: the page and the trial ask this at two places. The city
-  // is the whole view only where the zoom hands it back to the city.
-  it("holds up to the distance under which the city draws alone", () => {
-    expect(cityComesFirst(0)).toBe(true);
-    expect(cityComesFirst(RULE.backM)).toBe(true);
-    expect(cityComesFirst(RULE.backM + 1)).toBe(false);
-  });
-});
-
 describe("the levels the world is built up in", () => {
   const none = { baseIn: false, landIn: false, landDrawn: false };
   const near = { ...none, distanceM: 700, cityIn: false, late: false };
@@ -185,7 +127,7 @@ describe("lookAtCentreShare and nearSceneShown", () => {
   });
 
   it("draws the city until it is a few pixels, and the hole closes with it", () => {
-    expect(nearSceneShown(50_000)).toBe(true);
+    expect(nearSceneShown(30_000)).toBe(true);
     expect(nearSceneShown(RULE.hideNearM + 1)).toBe(false);
   });
 });
@@ -196,16 +138,6 @@ describe("zoomRunDistanceM", () => {
     expect(zoomRunDistanceM(run, 0)).toBeCloseTo(500, 6);
     expect(zoomRunDistanceM(run, 30)).toBeCloseTo(2e7, 0);
     expect(zoomRunDistanceM(run, 60)).toBeCloseTo(500, 6);
-  });
-
-  it("tells when the way out reaches a distance", () => {
-    for (const m of [500, 2500, 1e6, 2e7]) {
-      expect(zoomRunDistanceM(run, zoomRunReachesAtS(run, m)) / m).toBeCloseTo(
-        1,
-        6,
-      );
-    }
-    expect(zoomRunReachesAtS(run, 100)).toBe(0);
   });
 
   it("goes by equal factors, so each height gets its share of frames", () => {
@@ -226,7 +158,7 @@ describe("skirtPositions", () => {
     datum: 1,
   };
   it("hangs a closed wall down from the outer heights", () => {
-    const { positions, index } = skirtPositions(field, 120);
+    const { positions, tops, index } = skirtPositions(field, 120);
     // 8 edge points, each with a top and a foot.
     expect(positions.length).toBe(8 * 2 * 3);
     expect(index.length).toBe(8 * 6);
@@ -236,6 +168,9 @@ describe("skirtPositions", () => {
       expect(foot[0]).toBe(top[0]);
       expect(foot[1]).toBe(top[1]);
       expect(top[2]! - foot[2]!).toBe(120);
+      // The ground's colour goes by its height: without the edge's own the
+      // wall was a bar of land across a river, and of water across land.
+      expect([...tops.slice(i * 2, i * 2 + 2)]).toEqual([top[2], top[2]]);
       expect(Math.max(Math.abs(top[0]!), Math.abs(top[1]!))).toBe(10);
     }
     // South west corner: the first height, above the datum.

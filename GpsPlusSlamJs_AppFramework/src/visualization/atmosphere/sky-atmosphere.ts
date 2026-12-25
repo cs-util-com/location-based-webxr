@@ -354,6 +354,8 @@ export class SkyAtmosphere {
    * estimate when the readback failed.
    */
   private skyIlluminance = 0;
+  /** The same per channel, in LUT radiance units. */
+  private skyIrradianceLut: Rgb = [0, 0, 0];
   private readbackFailed = false;
   /**
    * Restored by `dispose()`: this object overwrites it with
@@ -1607,6 +1609,18 @@ export class SkyAtmosphere {
     );
   }
 
+  /**
+   * The clear sky's light on level ground (without the sun), in scene units
+   * and with the sky balance: what the baked environment gives a matte
+   * surface facing up, times π.
+   */
+  skyLight(): THREE.Color {
+    const scale = this.uniforms.atmRadianceToScene.value;
+    const [r, g, b] = this.skyIrradianceLut;
+    const [x, y, z] = this.skyBalanceState ?? [1, 1, 1];
+    return new THREE.Color(r * scale * x, g * scale * y, b * scale * z);
+  }
+
   /** One LUT texel, for the look-dev page's GPU/CPU parity check. */
   readLutTexel(lut: LutName, x: number, y: number): [number, number, number] {
     return this.device.readTexel(lut, x, y);
@@ -1661,9 +1675,9 @@ export class SkyAtmosphere {
     if (skyView !== null) {
       const r = EARTH_ATMOSPHERE.groundRadiusKm + this.observerKm;
       this.horizon = horizonAverage(skyView, width, height, r);
+      this.skyIrradianceLut = skyIrradiance(skyView, width, height, r);
       this.skyIlluminance =
-        luminance(skyIrradiance(skyView, width, height, r)) *
-        this.lutToRelative();
+        luminance(this.skyIrradianceLut) * this.lutToRelative();
     }
     const y = this.sun?.y ?? 1;
     if (skyView === null) {
@@ -1671,6 +1685,8 @@ export class SkyAtmosphere {
         Math.max(y, READBACK_FAILED_MIN_SUN_Y),
         this.params()
       );
+      const grey = this.skyIlluminance / this.lutToRelative();
+      this.skyIrradianceLut = [grey, grey, grey];
     }
     const s = sunLight(y, this.params());
     // The luminance the light actually delivers (colour × intensity), on a

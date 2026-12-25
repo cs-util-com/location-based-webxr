@@ -1245,8 +1245,8 @@ async function openSkyOnlyPage(page) {
     // `damping=off` as there, so both pages reach the same pose. And
     // `forests=off` by hand: this page is not the suite's `page`, so its
     // navigation does not get the suite's default, and the trees would be
-    // geometry the sky baseline must not hold.
-    await sky.goto(`${AT_FIXTURE}&ao=off&damping=off&forests=off`);
+    // geometry the sky baseline must not hold. So with `world=off`.
+    await sky.goto(`${AT_FIXTURE}&ao=off&damping=off&forests=off&world=off`);
     await waitForRefresh(sky);
     await setting(sky, "#ground-mode", (c) => c.selectOption("none"));
     for (const layer of [

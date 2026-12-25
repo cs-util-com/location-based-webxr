@@ -2,22 +2,13 @@
 
 ## Purpose
 
-The numbers and formulas of the zoom from the city to the globe (the trial
-behind `?world`): when the globe draws, how lens, clip range and looks change
+The numbers and formulas of the zoom from the street to the whole Earth: in which steps the world is built up, how lens, clip range and looks change
 on the way, the hole in the globe's terrain, the wall at the near ground's
 edge, and the hands-off run's distances. Pure: no scene, no clock.
 
 ## Public API
 
-- `WorldMode`: `"zoom"` (the globe once the camera is far out) or `"on"`.
 - `WORLD_HAND_OVER`: the trial's constants, each explained at its field.
-- `wantsGlobe(mode, distanceM, drawn)`: out over 2000 m, back under 1500 m,
-  so a camera that rests at the border does not switch to and fro.
-- `globeIsSure(link)`: whether the link shows the globe for certain (`on`, a
-  run, or a camera beyond the switch), so that it comes before the city; never
-  with the data saver on.
-- `cityComesFirst(distanceM)`: up to 1500 m, where the city is the whole view:
-  a page that opens there shows the city before the globe.
 - `WorldLevel` (0 the globe's own picture, 1 with the land, 2 with the city),
   `firstLevel(distanceM)`, `nextLevel(level, now)` and `globeReady(level, now)`
   with `WorldLoaded`: the steps the world is built up in and when each may be
@@ -30,7 +21,8 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
   ground's far grid (48 m) less than that ground.
 - `lookAtCentreShare(distanceM)`: 0 to 1,000 km (the camera aims at the
   place), 1 from 10,000 km (at the Earth's centre).
-- `nearSceneShown(distanceM)`: up to 100 km.
+- `nearSceneShown(distanceM)`: up to 32 km, just after the painted map and the
+  houses have gone over into the land (`WORLD_GROUND.paintToM`).
 - `nearOverClouds(altitudeM)`: true under 2000 m over the sea: the near scene
   is then drawn after the clouds. Over the sea with or without the city's
   shadows, so the switch does not change the order.
@@ -42,10 +34,11 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
   without them (the page as before). A ground below the sea counts from the
   sea, so the globe casts nothing while the near scene is drawn over its
   clouds.
-- `ZoomRun`, `zoomRunDistanceM(run, atS)`, `zoomRunReachesAtS(run, distanceM)`:
+- `ZoomRun`, `zoomRunDistanceM(run, atS)`:
   the hands-off run: out, a hold of a tenth of the time, back.
 - `SkirtSource`, `skirtPositions(source, depthM)`: a closed wall hanging from
-  the near ground's edge, in the ground plane's own axes.
+  the near ground's edge, in the ground plane's own axes. `tops` has the height
+  of the upper edge for each vertex.
 
 ## Invariants & assumptions
 
@@ -73,18 +66,15 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 ## Examples
 
 ```ts
-wantsGlobe("zoom", 1800, false); // false: not far enough out yet
-wantsGlobe("zoom", 1800, true); // true: keeps it until 1500 m
+firstLevel(30_000); // 0: the globe's own picture first
 handedOver(3000, 55, 50); // 52.5, the field of view half way
 ```
 
 ## Tests
 
-- `world-hand-over.test.ts`: both switch distances, which links are sure of the
-  globe, from where the city comes before it, the levels' order and when each may be shown (not while the ground
+- `world-hand-over.test.ts`: the levels' order and when each may be shown (not while the ground
   sky's tables are drawn again), the blend without a jump,
-  the clip range's precision and reach, the hole, the aim, the run and its
-  inverse, the closed wall, no shadow of the globe at the height where the
+  the clip range's precision and reach, the hole, the aim, the run, the closed wall, no shadow of the globe at the height where the
   drawing order changes, and the two shadows' hand-over from 0 to 6 km without
   a jump or a double shadow; `cloudShadowHeightM` at a place 3400 m high with
   and without the city's shadows; and a source guard that the globe's layer

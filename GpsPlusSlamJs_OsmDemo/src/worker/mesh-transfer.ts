@@ -35,7 +35,6 @@ function cityOf(kind: WorkerCallKind, value: unknown): CityUpdate | undefined {
  *   memory-ownership one.
  * - **forestTile**: the tile's words, a copy the provider made for this reply
  *   (its cache keeps its own buffer).
- * - **farLand**: the ring is built for this reply and kept by nobody here.
  * - **init / explain**: small plain objects with nothing worth transferring.
  *
  * Until this existed the package's `Float32Array` output was only transfer**able**,
@@ -53,14 +52,6 @@ export function transferablesOf(
     return reply?.status === "ok"
       ? [reply.tile.words.buffer as ArrayBuffer]
       : [];
-  }
-  if (kind === "farLand") {
-    const land = value as WorkerCalls["farLand"]["result"];
-    return land === undefined
-      ? []
-      : [land.positions, land.normals, land.indices].map(
-          ({ buffer }) => buffer as ArrayBuffer,
-        );
   }
   // A REPLY WITHOUT A PART MOVES NOTHING. The slabs and the outlines are not in
   // this list: they are small, and the win of such a reply is the build it

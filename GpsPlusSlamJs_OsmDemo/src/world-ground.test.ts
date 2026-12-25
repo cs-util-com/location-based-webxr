@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { worldBrightnessAt, worldGroundAt } from "./world-ground.js";
+import { WORLD_GROUND, worldGroundAt } from "./world-ground.js";
+import { WORLD_HAND_OVER } from "./world-hand-over.js";
 
 describe("worldGroundAt", () => {
   // Why this matters: the ground at street level is the city's own picture;
@@ -10,30 +11,31 @@ describe("worldGroundAt", () => {
       expect(worldGroundAt(m)).toEqual({
         landMix: 0,
         seaMix: 0,
+        picture: 0,
         paint: 1,
-        paintSea: 1,
         edgeM: 40,
       });
     }
   });
 
-  // Why this matters: from far out only the satellite picture may be left, or
-  // the painted map stands as a rectangle in it.
-  it("is the satellite picture from 15 km, with no paint on the land", () => {
-    const far = worldGroundAt(15_000);
-    expect(far.landMix).toBeCloseTo(1, 9);
-    expect(far.paint).toBeCloseTo(0, 9);
-    expect(far.edgeM).toBeCloseTo(2000, 6);
+  // Why this matters: the painted land once left at 3 to 15 km for the dark
+  // satellite picture, and the whole view turned dark in one turn of the
+  // wheel. The fields and forests stay while they can be told apart.
+  it("keeps the painted map whole to 10 km and the map's colours to 60 km", () => {
+    expect(worldGroundAt(10_000).paint).toBeCloseTo(1, 9);
+    expect(worldGroundAt(60_000).picture).toBeCloseTo(0, 9);
+    expect(worldGroundAt(600_000).picture).toBeCloseTo(1, 9);
   });
 
-  // Why this matters: from 15 km on the painted water alone ended in the
-  // straight line of the map's edge in a river; it goes later than the land.
-  it("keeps the painted water to 10 km and has none from 30 km", () => {
-    expect(worldGroundAt(10_000).paintSea).toBeCloseTo(1, 9);
-    expect(worldGroundAt(10_000).paint).toBeLessThan(0.2);
-    expect(worldGroundAt(15_000).paintSea).toBeGreaterThan(0.5);
-    expect(worldGroundAt(15_000).paintSea).toBeLessThan(0.9);
-    expect(worldGroundAt(30_000).paintSea).toBeCloseTo(0, 9);
+  // Why this matters: the painted map is a square on the Earth and the houses
+  // stand in it. Where they are left out, nothing of them may be left to see.
+  it("has nothing of the map and the houses left where they are left out", () => {
+    expect(WORLD_GROUND.paintToM).toBeLessThanOrEqual(
+      WORLD_HAND_OVER.hideNearM,
+    );
+    const gone = worldGroundAt(WORLD_HAND_OVER.hideNearM);
+    expect(gone.paint).toBeCloseTo(0, 9);
+    expect(gone.landMix).toBeCloseTo(1, 9);
   });
 
   // Why this matters: the globe's own water is there from its first frame, at
@@ -42,42 +44,25 @@ describe("worldGroundAt", () => {
     expect(worldGroundAt(2000).seaMix).toBeCloseTo(1, 9);
   });
 
-  // Why this matters: the far edge is wide enough that a map 7 km across
-  // blends into the picture, and it is whole by 8 km, where that was measured.
-  it("has the painted map's far edge, 2 km, from 8 km on", () => {
-    expect(worldGroundAt(8000).edgeM).toBeCloseTo(2000, 6);
+  // Why this matters: from far out the map is a patch; with a narrow edge it
+  // is a cut-out one. Near by, the edge must not eat the fields in view.
+  it("widens the painted map's soft edge on the way out", () => {
+    expect(worldGroundAt(8000).edgeM).toBeGreaterThan(2500);
+    expect(worldGroundAt(16_000).edgeM).toBeCloseTo(4500, 6);
     expect(worldGroundAt(3000).edgeM).toBeLessThan(1000);
   });
 
   // Why this matters: a step in any of them is a flash in the zoom.
   it("has no jump anywhere on the way out", () => {
     let last = worldGroundAt(1000);
-    for (let m = 1000; m < 200_000; m *= 1.005) {
+    for (let m = 1000; m < 2_000_000; m *= 1.005) {
       const now = worldGroundAt(m);
       expect(Math.abs(now.landMix - last.landMix)).toBeLessThan(0.02);
       expect(Math.abs(now.seaMix - last.seaMix)).toBeLessThan(0.03);
+      expect(Math.abs(now.picture - last.picture)).toBeLessThan(0.02);
       expect(Math.abs(now.paint - last.paint)).toBeLessThan(0.02);
-      expect(Math.abs(now.paintSea - last.paintSea)).toBeLessThan(0.03);
-      expect(Math.abs(now.edgeM - last.edgeM)).toBeLessThan(15);
+      expect(Math.abs(now.edgeM - last.edgeM)).toBeLessThan(20);
       last = now;
-    }
-  });
-});
-
-describe("worldBrightnessAt", () => {
-  // Why this matters: the brightness lift is for the dark middle distance
-  // only; the near view and the far globe have their own, settled brightness.
-  it("changes nothing under 8 km and from 60 km on", () => {
-    for (const m of [100, 3000, 5000, 8000, 60_000, 80_000, 1e6, 2e7]) {
-      expect(worldBrightnessAt(m)).toBeCloseTo(1, 9);
-    }
-  });
-
-  // Why this matters: city and globe are 1.5 times as bright between 15 and
-  // 30 km so the middle distance is neither too dark nor washed out.
-  it("lifts brightness to 1.5 between 15 and 30 km", () => {
-    for (const m of [15_000, 22_000, 30_000]) {
-      expect(worldBrightnessAt(m)).toBeCloseTo(1.5, 9);
     }
   });
 });
