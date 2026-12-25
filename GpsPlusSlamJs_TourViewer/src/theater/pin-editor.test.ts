@@ -537,6 +537,26 @@ describe("at a pin", () => {
     expect(doc().past).toHaveLength(length + 1);
   });
 
+  // Why this test matters: a finger moves in jumps, so the way back to the
+  // start can go from 125 % to nothing at once. A size that nobody sees any
+  // more must not be stored.
+  it("keeps nothing of two fingers that go back to where they began", () => {
+    const { length } = doc().past;
+    director.hand.pinch();
+    director.hand.size(1.25, 0);
+    director.hand.size(1, 0);
+    expect(director.hand.badge()).toBe(null);
+    director.hand.pinched();
+    expect(doc().past).toHaveLength(length);
+    // The same fingers may go on from there.
+    director.hand.pinch();
+    director.hand.size(1.25, 0);
+    director.hand.size(1, 0);
+    director.hand.size(1.1, 0);
+    director.hand.pinched();
+    expect(pin()).toMatchObject({ size: 1.1 });
+  });
+
   it("is removed, and comes back by an undo", () => {
     director.hand.pinHere();
     director.hand.remove();

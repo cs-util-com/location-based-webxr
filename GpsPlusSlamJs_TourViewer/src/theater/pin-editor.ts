@@ -387,7 +387,14 @@ export function createPinEditor({
       return actorId !== null && take(actorId) && begin("size");
     },
     size(times, turn) {
-      if (hold === null || (times === 1 && turn === 0)) return;
+      if (hold === null) return;
+      if (times === 1 && turn === 0) {
+        // Back where the fingers began: nothing of it is left.
+        if (hold.values !== null) player()?.preview(null);
+        hold.values = null;
+        hold.words = "";
+        return;
+      }
       const { standing } = hold.edit;
       const pin = sized(standing, times);
       // Clockwise on the screen is clockwise from above: to the right.

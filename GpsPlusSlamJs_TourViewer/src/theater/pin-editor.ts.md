@@ -15,6 +15,7 @@ What a hand does to the figures: it takes one, drags, sizes and turns it, lets i
 - `badge() -> { text, at } | null` - size and turn while two fingers are down.
 - `isHeld()` - fingers in the room move or size a figure now.
 - `frame()` - every frame, before the figures are drawn.
+- Two fingers that go back to where they began take back what they changed; let go there, they make no pin.
 - None throws. What has no figure or no time does nothing; `grab` and `pinch` say so with `false`.
 
 ## Invariants & assumptions
