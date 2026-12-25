@@ -81,6 +81,6 @@ store.dispatch(viewerActions.walkedBy(pace * dt)); // every frame
 `viewer-slice.test.ts`: opening, walking, seams with room for one and two,
 each kind of gap, pieces that touch, a stop during a leap, going to a place,
 looking aside, off the walk and back, reduced motion, a file without a line, a lost picture.
-`viewer-slice.property.test.ts`: for steps in any order the person stays on the
-walk, crosses gaps by leaps only, and can be pushed on wherever the walk goes
+`viewer-slice.property.test.ts`: for steps in any order, off the walk and back
+included, the person stays on the walk, crosses gaps by leaps only, and can be pushed on wherever the walk goes
 on; the stretch stood in is the first to be loaded, whatever the lengths.

@@ -535,3 +535,15 @@ it("moves freely from the view there is, and goes back to the walk", async () =>
   expect(log.text()).toContain("moves freely: glide");
   expect(log.text()).toContain("back on the walk");
 });
+
+// Why: a button that does nothing and says nothing looks broken.
+it("moves freely also where no splat is solid", async () => {
+  const { root, q, choose, phase } = setup();
+  const haze = plyOf([
+    { position: [0, 0, 0], colour: [1, 0, 0], radiusM: 1, opacity: 0.1 },
+  ]);
+  choose(await tinyPackage([haze, haze], "gpu", LINE));
+  await phase("view");
+  q("#free").click();
+  await vi.waitFor(() => expect(root.dataset.free).toBe("thumbs"));
+});

@@ -157,6 +157,19 @@ it.each(["thumbs", "glide", "turn"] as const)(
   },
 );
 
+// Why: a pinch on a trackpad arrives as a wheel with ctrl, in far smaller steps
+// than a wheel's. Spread to twice the size they sum to about 70 pixels.
+it("comes twice as close when a trackpad is pinched to twice the size", () => {
+  const { free } = setup("turn");
+  const pinch = (deltaY: number, ctrlKey: boolean): number => {
+    const before = free().pivotM;
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey }));
+    return before / free().pivotM;
+  };
+  expect(pinch(-70, true)).toBeCloseTo(2, 1);
+  expect(pinch(-70, false)).toBeLessThan(1.1);
+});
+
 // Why: a finger still down in the old way would go on moving in the new one.
 it("lets everything go when the way is changed or left", () => {
   const { on, free, tick, h, store, stick } = setup("thumbs");

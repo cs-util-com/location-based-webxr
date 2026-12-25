@@ -341,8 +341,12 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
       if (at === null) return;
       event.preventDefault();
       const { free, place } = at;
-      // By lines in some browsers, by pixels in others.
-      const by = -event.deltaY * (event.deltaMode === 1 ? 33 : 1);
+      // By lines in some browsers, by pixels in others. A pinch on a trackpad
+      // arrives as a wheel with ctrl, in much smaller steps.
+      const by =
+        -event.deltaY *
+        (event.deltaMode === 1 ? 33 : 1) *
+        (event.ctrlKey ? 10 : 1);
       if (free.way === "turn") {
         const pivotM = pivotCloser(place, free.pivotM, by * 0.001);
         step(place, moved(free.view, { ahead: free.pivotM - pivotM }), pivotM);

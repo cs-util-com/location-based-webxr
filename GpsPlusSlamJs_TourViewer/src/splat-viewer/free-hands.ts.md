@@ -23,7 +23,8 @@ FreeHands`:
 - **`turn`:** a drag turns the place round what stands in the middle of the
   picture; two fingers move it along with them, or bring it closer.
 - **In all three** a double tap turns to the tapped thing and goes most of the
-  way there. The wheel moves ahead. W A S D and the arrows move and turn, Q and
+  way there. The wheel moves ahead, and so does a pinch on a
+  trackpad: spread to twice the size, a turned place is twice as close. W A S D and the arrows move and turn, Q and
   E go down and up, Escape goes back to the walk.
 
 ## Invariants & assumptions

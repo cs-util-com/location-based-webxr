@@ -119,7 +119,7 @@ export function mountSplatViewer(
       freeHands.tick(dt);
     },
     busy: () => hands.busy() || freeHands.busy(),
-    dragged: hands.dragged,
+    dragged: () => hands.dragged(),
   };
 
   /* ----- the log ----- */

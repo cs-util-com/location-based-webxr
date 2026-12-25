@@ -329,12 +329,15 @@ export function startShow(deps: ShowDeps): Show {
 
   /** The splats held now, to move among. */
   function placeNow(): Place | null {
-    const numbers = layer.stats().stretches.map((x) => x.number);
-    const held = numbers.join();
+    const { stretches } = layer.stats();
+    const held = stretches.map((x) => x.number).join();
     if (held !== place.held && held !== "") {
       place = {
         held,
-        is: placeOf(numbers.flatMap((n) => solids.get(n) ?? [])),
+        is: placeOf(
+          stretches.flatMap((x) => solids.get(x.number) ?? []),
+          stretches.map((x) => x.bounds),
+        ),
       };
     }
     return place.is;

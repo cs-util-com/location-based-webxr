@@ -28,6 +28,9 @@ import {
 const metres = fc.double({ min: -60, max: 60, noNaN: true });
 const place = fc.double({ min: -10, max: 160, noNaN: true });
 const number = fc.integer({ min: 1, max: 5 });
+const viewAt = (x: number) => ({
+  ...{ position: [x, 1.5, -x] as const, yaw: x, pitch: 0 },
+});
 const stepArb = fc.oneof(
   metres.map((m) => A.movedBy(m)),
   metres.map((m) => A.walkedBy(Math.abs(m))),
@@ -38,9 +41,16 @@ const stepArb = fc.oneof(
   metres.map((side) => A.steppedAside(side)),
   metres.map((lift) => A.rose(lift)),
   metres.map((m) => A.cameNearer(Math.abs(m))),
+  metres.map((x) => A.freed({ view: viewAt(x), pivotM: 2 })),
+  metres.map((x) => A.movedFreely({ view: viewAt(x) })),
+  place.map((m) => A.strayedTo(m)),
+  fc
+    .constantFrom(...(["thumbs", "glide", "turn"] as const))
+    .map((way) => A.wayChosen({ way, pivotM: 2 })),
   fc.constantFrom(
     ...[A.walkStarted(), A.walkStopped(), A.mainActionTaken(), A.seen()],
     ...[A.leapCovered(), A.leapEnded(), A.cameBack(), A.resumed()],
+    ...[A.wentBack(), A.wayLearnt()],
     ...[A.cardShown(true), A.stopped({ file: FILE, kind: "lost" })],
   ),
   number.map((n) => V.stretchLoading({ file: FILE, number: n })),
@@ -91,6 +101,8 @@ function wrongAfter(
   const mayLeave =
     A.leapCovered.match(step) ||
     V.stretchRefused.match(step) ||
+    // Off the walk one goes past a gap, not over it.
+    (A.strayedTo.match(step) && before.free !== null) ||
     now.atM === before.atM;
   const stayed =
     run !== undefined && now.atM >= run.fromM && now.atM <= run.toM;
@@ -105,6 +117,11 @@ function wrongAfter(
     // Both at once would fight over the place.
     ["walks during a leap", !(now.walking && now.leap !== null)],
     ["walks without a line", !(now.walking && now.pieces === null)],
+    [
+      "moves on the walk while off it",
+      now.free === null ||
+        (!now.walking && now.leap === null && now.lift === 0),
+    ],
   ];
   return rules.flatMap(([what, right]) => (right ? [] : [what]));
 }
@@ -138,6 +155,7 @@ describe("the viewer's state, for any order of steps", () => {
         (setup, steps, direction) => {
           const store = viewerStore(setup);
           for (const step of steps) store.dispatch(step);
+          store.dispatch(A.wentBack());
           store.dispatch(A.leapCovered());
           store.dispatch(A.leapEnded());
           const s = store.getState();
@@ -217,6 +235,7 @@ describe("the viewer's state, for any order of steps", () => {
           expect(
             Math.abs(aside.yaw) <= 1 ||
               action === "ahead" ||
+              action === "back" ||
               action === "whole",
           ).toBe(true);
           store.dispatch(A.cameBack());

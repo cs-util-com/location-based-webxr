@@ -33,6 +33,7 @@ const WALL: Vector3[] = Array.from({ length: 81 * 81 }, (_, i) => [
 ]);
 const START: PathPose = { position: [0, 0, 0], yaw: 0, pitch: 0 };
 const room = placeOf(WALL)!;
+const KEEP = { share: 0.35, leastM: 0.6 };
 
 describe("a step", () => {
   it("goes where one looks, also up", () => {
@@ -75,6 +76,22 @@ describe("a place", () => {
     expect(placeOf([])).toBeNull();
   });
 
+  // Why: a file may hold nothing but haze, and somebody must be able to move
+  // in that too.
+  it("is as large as its boxes when no splat is solid", () => {
+    const place = placeOf(
+      [],
+      [
+        { min: [0, 0, 0], max: [2, 2, 2] },
+        { min: [2, 0, 0], max: [6, 1, 3] },
+      ],
+    )!;
+    expect(place.middle).toEqual([3, 1, 1.5]);
+    expect(place.farM).toBeCloseTo(Math.hypot(6, 2, 3) / 2);
+    expect(pivotIn(place, START)).toBeGreaterThan(1);
+    expect(goneTo(place, START, { x: 0, y: 0 }, KEEP)).toBeNull();
+  });
+
   // Why: a walking pace crosses a bathroom in a second.
   it("is moved through as fast as its size allows", () => {
     const of = (farM: number): number => topSpeedIn({ ...room, farM });
@@ -100,7 +117,6 @@ describe("what is pointed at", () => {
     expect(goneTo(room, turned(START, 3, 0), { x: 0, y: 0 }, KEEP)).toBeNull();
   });
 
-  const KEEP = { share: 0.35, leastM: 0.6 };
   it("is faced from nearer by after a double tap", () => {
     const tap = { x: 0.3, y: 0.2 };
     const gone = goneTo(room, START, tap, KEEP)!;

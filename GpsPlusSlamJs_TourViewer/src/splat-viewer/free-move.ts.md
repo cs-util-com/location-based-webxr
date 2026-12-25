@@ -10,8 +10,9 @@ The geometry of moving freely through a splat, off the walked line. Pure.
   - `moved(view, { ahead, right, up })` - in metres; ahead is where one looks.
   - `turned(view, yaw, pitch)`, `turnedRound(view, farM, yaw, pitch)` - round
     oneself, or round the point `farM` ahead.
-- `placeOf(solid) -> Place | null` - the splats held now with their middle and
-  reach; null for none. With it: `kept` (nobody gets lost), `topSpeedIn`,
+- `placeOf(solid, boxes?) -> Place | null` - the splats held now with their
+  middle and reach. Where no splat is solid (a file of haze) both come from
+  `boxes`, the stretches' own; null without either. With it: `kept` (nobody gets lost), `topSpeedIn`,
   `pivotIn` and `pivotCloser` (what the place is turned round), `goneTo` (where
   a double tap leads, null when it meets nothing).
 - `hitBy(solid, from, way) -> number | null` - metres to what a ray meets.
@@ -39,4 +40,5 @@ if (place !== null) view = kept(moved(view, { ahead: 0.2 }), place);
 
 ## Tests
 
-`free-move.test.ts`, with a real camera for where things are in the picture.
+`free-move.test.ts`, with a real camera for where things are in the picture;
+`free-move.property.test.ts` for any view, turn, distance and frame time.

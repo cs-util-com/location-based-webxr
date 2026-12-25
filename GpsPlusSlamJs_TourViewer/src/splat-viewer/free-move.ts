@@ -9,6 +9,7 @@
 import type { Vector3 } from "gps-plus-slam-app-framework/core";
 import { MathUtils } from "three";
 
+import type { SplatBounds } from "../splat-view/splat-bounds.js";
 import { type PathPose, turnBetween } from "./walk-path.js";
 
 const { clamp } = MathUtils;
@@ -90,11 +91,32 @@ export function turnedRound(
 /** Points the reach of a place is taken from, at most. */
 const REACH_POINTS = 6000;
 
-/** The place these splats make; null for none. A few far away do not count. */
-export function placeOf(solid: readonly Vector3[]): Place | null {
+/** The place the boxes make together; null for none. */
+function placeIn(boxes: readonly SplatBounds[]): Place | null {
+  if (boxes.length === 0) return null;
+  const on = (axis: 0 | 1 | 2): [low: number, high: number] => [
+    Math.min(...boxes.map((b) => b.min[axis])),
+    Math.max(...boxes.map((b) => b.max[axis])),
+  ];
+  const [x, y, z] = [on(0), on(1), on(2)];
+  const low: Vector3 = [x[0], y[0], z[0]];
+  const across = between(low, [x[1], y[1], z[1]]);
+  return {
+    solid: [],
+    middle: sum(low, across, 0.5),
+    farM: Math.hypot(...across) / 2,
+  };
+}
+
+/** The place these splats make. A few far away do not count. Where none is
+ *  solid it is as large as `boxes`, those of all the splats; null for none. */
+export function placeOf(
+  solid: readonly Vector3[],
+  boxes: readonly SplatBounds[] = [],
+): Place | null {
   const step = Math.ceil(solid.length / REACH_POINTS);
   const some = solid.filter((_, i) => i % step === 0);
-  if (some.length === 0) return null;
+  if (some.length === 0) return placeIn(boxes);
   const share = (values: number[], part: number): number =>
     values.sort((a, b) => a - b)[Math.floor(values.length * part)] ?? 0;
   const middleOn = (axis: 0 | 1 | 2): number =>
