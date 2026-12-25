@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The globe around the demo's city (`?world`): the Globe package's
+The globe around the demo's city: the Globe package's
 view, relief, air and clouds on the demo's own renderer, with the demo's scene
 drawn into the same frame and a hole in the globe's terrain where the demo's
 ground lies. Heavy; only [`world-trial.ts`](./world-trial.ts.md) gets it, once
@@ -43,7 +43,7 @@ the globe is wanted or a link will want it for certain.
   the near ground is hidden, missing or beyond 32 km.
 - **The wall** hangs 120 m from the ground's edge and covers the steps
   between both grounds that are left. The ground reads its outer heights at
-  zoom 12 with the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
+  zoom 12 beside the globe (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
   brings its rim to the globe's heights at zoom 14
   ([`worker/rim-blend.ts`](./worker/rim-blend.ts.md)), allowing for the
   Earth's curve under the flat scene, so the wall is a fallback: for a ground
@@ -63,11 +63,10 @@ the globe is wanted or a link will want it for certain.
   shell with it. With `cloudshadow` the city's own shadows take the share too,
   times the hand-over's, so none is whole while the globe draws few clouds.
   Known limit: the thinning goes by the height over the sea, the hand-over by
-  the height over the ground. On high ground the globe can come in with the
-  camera already above the deck: with `world=zoom&cloudshadow=2` at a place
-  2240 m high, seen at 50 degrees, the city's shadows drop to a fifth in the
-  frame of the switch. The clouds that cast them are thinned as much there, so
-  whole shadows would be the larger fault.
+  the height over the ground. On high ground both count: with
+  `cloudshadow=2` at a place 2240 m high, seen at 50 degrees from 2 km, the
+  city's shadows are a fifth of the whole. The clouds that cast them are thinned
+  as much there, so whole shadows would be the larger fault.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built in the middle of the zoom-out,
   they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).

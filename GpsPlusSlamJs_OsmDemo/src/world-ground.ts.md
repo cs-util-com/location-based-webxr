@@ -3,7 +3,7 @@
 ## Purpose
 
 How the ground's colours and the light change with the camera's distance while
-the globe stands around the city (`?world`). Pure numbers;
+the globe stands around the city. Pure numbers;
 [`ground-base.ts`](./ground-base.ts.md) and
 [`world-globe.ts`](./world-globe.ts.md) draw them.
 
@@ -43,8 +43,6 @@ Any number is taken; under 1 m counts as 1 m.
   as the heights do not tell it from a valley. The land's pattern outside the
   city has pixels of about 2.4 km, the finest picture served, so a wood or a
   town is a soft blot there.
-- The far land (`far-land-view.ts`) wears the ground's material and so this
-  colour too. It is hidden as soon as the globe is drawn.
 
 ## Examples
 

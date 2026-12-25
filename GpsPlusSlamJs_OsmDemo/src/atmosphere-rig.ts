@@ -559,7 +559,6 @@ export class AtmosphereRig {
     | {
         readonly centre: { x: number; z: number };
         readonly extentM: number;
-        readonly innerM: number | undefined;
       }
     | undefined;
 
@@ -834,19 +833,10 @@ export class AtmosphereRig {
    * extent), so the tile's edge vanishes into the veil the way the horizon
    * does; without a veil the haze is the shipped one. Validated first.
    *
-   * With `innerM` the rim is hazed fully whether a veil is on or not, from
-   * there to the extent: land that ends at the far plane and not well
-   * before it (`far-land-view.ts`) would else stand as a hard edge against
-   * the sky.
-   *
    * @throws RangeError for a centre that is not finite or an extent that is
-   *   not positive and finite, or an `innerM` outside 0 to the extent.
+   *   not positive and finite.
    */
-  setGroundRim(
-    centre: { x: number; z: number },
-    extentM: number,
-    innerM?: number,
-  ): void {
+  setGroundRim(centre: { x: number; z: number }, extentM: number): void {
     if (!(Number.isFinite(centre.x) && Number.isFinite(centre.z))) {
       throw new RangeError(
         `the ground's centre must be finite, got ${centre.x}, ${centre.z}`,
@@ -857,21 +847,12 @@ export class AtmosphereRig {
         `the ground's extent must be positive, got ${extentM}`,
       );
     }
-    if (innerM !== undefined && !(innerM >= 0 && innerM < extentM)) {
-      throw new RangeError(
-        `the rim must start inside the ground's extent, got ${innerM}`,
-      );
-    }
-    this.groundRim = { centre: { x: centre.x, z: centre.z }, extentM, innerM };
+    this.groundRim = { centre: { x: centre.x, z: centre.z }, extentM };
     this.applyRim();
   }
 
   private applyRim(): void {
     const rim = this.groundRim;
-    if (rim?.innerM !== undefined) {
-      this.haze.setRim(rim.centre, rim.innerM, rim.extentM, 1);
-      return;
-    }
     if (this.veil === null || rim === undefined) {
       this.haze.setRim(null);
       return;

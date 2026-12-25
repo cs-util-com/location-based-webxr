@@ -14,9 +14,6 @@ union, and two runtime guards. No behaviour.
   points at.
 - `init` may carry `forestDensityPerHa`: the forests' wood density for this
   page (the `forestdensity` knob); absent keeps the library's default.
-- `farLand`: the land around the ground of one `frameOrigin`
-  ([`far-land.ts`](./far-land.ts.md)); `undefined` when the worker holds other
-  ground by now, or a height is missing.
 - `TransferableMesh` - built geometry plus the status-line counters.
 - `CityPart` - one map cell's share of it: the geometry without region slabs,
   the `cell`, the `buildKey`, the choices it was built with, and its

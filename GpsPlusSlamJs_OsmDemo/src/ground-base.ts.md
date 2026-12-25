@@ -2,10 +2,10 @@
 
 ## Purpose
 
-The city's ground beside the globe (`?world`): a patch on the ground's
+The city's ground beside the globe: a patch on the ground's
 materials that puts the painted map over the base colour the globe has around
-the city, by the weights of [`world-ground.ts`](./world-ground.ts.md). With
-`world=off` the page never makes it.
+the city, by the weights of [`world-ground.ts`](./world-ground.ts.md). A page
+without the globe never makes it.
 
 ## Public API
 

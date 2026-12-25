@@ -96,9 +96,6 @@ riseDeg)`): full at and below the horizon, falling off over a few
       (`AtmosphereHaze.setRim`). It is on only while a veil is set: without
       one the rim would fade into the sky's own colour, which is not what
       the look without a veil showed before. Validated before any change.
-      `setGroundRim(centre, extentM, innerM)` fades from `innerM` on
-      instead, with or without a veil: the far land reaches to the far
-      plane, and without the fade its end would be a hard edge.
   - `HAZE_VISIBILITY_KM` (45) and `HAZE_START_RATIO` (0.66): the shipped
     haze, and the light dialog's defaults.
   - **What the two values are, in the haze's own terms.** The haze on a
@@ -253,7 +250,7 @@ value, so the switch moves nothing until an hour arrives.
   ones that changed (none: no configure). The weather's visibility wins over
   the light dialog's while it holds: the dialog's value is kept and comes
   back with null. `hazeVisibilityKm` is the air's (the weather's or the
-  dialog's), since the far land's haze reads it and must agree with the sky.
+  dialog's).
 - **The light.** After the sky (or the fallback) sets the sun light,
   `directSunShare(diffuseShare, elevation)` gives d, the share of the
   direct sun the weather leaves. The sun keeps `sunFloor + (1 - sunFloor) d`

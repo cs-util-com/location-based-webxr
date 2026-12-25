@@ -37,14 +37,9 @@ once and names the missing, blank or invalid coordinate.
 
 When the link names a place (`lat`, `lng` or `site`) that is not usable,
 the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
-With the globe (always, unless the link says `world=off`) that also holds when
-it names no place at all.
-Otherwise it opens at the default place: an unusable place whose camera is refused (a blank or missing `cdist`,
-or one beyond 4,800 m without the globe) opens there too. Without the globe, a
-target more than 5,568 m from the place the city opens at, whichever of these
-it is, lies outside a circle that the outer ground covers. The city then opens
-in its default view, ignoring the target, distance, heading and tilt, whatever
-the distance says.
+That also holds when it names no place at all.
+Otherwise it opens at the default place: an unusable place whose camera is
+refused (a blank or missing `cdist`, or one beyond 100 km) opens there too.
 
 ## What this demo is for
 
@@ -213,16 +208,6 @@ Read-only link keys, read once at boot and never written back:
   over a band of 300 m inside it, so the two meet without a step where both
   are drawn; the buildings, roads and trees in that band stand on the
   same heights. The ground 300 m or more inside the rim is unchanged.
-- `farland=on` draws the land on out to 20 km around the city, so hills stand
-  behind it instead of white haze: coarse land in the ground's colour, sea in the
-  water's, without forests, roads or houses. It loads after the first houses (a few
-  height tiles, about 0.5 MB, more in the far north); not in AR, not with
-  the browser's data saver on, and not while the globe is shown or with
-  `ground=cpu-ramp` or `ground=none`. If one height is missing, the view stays
-  as without the key. When the ground moves on with the user, the far land is
-  gone until the new one has loaded. Open sea within 5.6 km is still drawn as
-  land.
-  `farhaze=<metres>` (5568 to 19000, default 6000) moves the start of its haze.
 - `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
   ground, the woods and the buildings. The clouds drift then, and are smaller
   than without the key, so that a shadow has an outline a camera near the
@@ -255,15 +240,10 @@ Read-only link keys, read once at boot and never written back:
   does not load in time, the city goes on alone, an `orbit` too, the page says
   "The globe did not load", and a `perf=1` log has `failed` as the last stage of
   its `world` section. With the browser's data saver on the globe is loaded too.
-  - `world=off` leaves the globe out and loads nothing of it: the city alone,
-    with its haze and its limits (camera to 4.8 km, target to 5.6 km). It
-    exists only for tests and for comparing.
-  - `world=zoom` shows the globe once the camera is more than 2 km from its
-    target, and the city alone again under 1.5 km. The globe loads on the first
-    zoom-out, or at once with a `zoomrun` or a `cdist` over 2000 (with the
-    browser's data saver on, not before the zoom-out). A page that opens at
-    1.5 km or nearer shows the city first.
-  - Any other value, `world=on` included, is the page without the key.
+
+  `world=off` is a switch for the browser suite, not a view of the app: its
+  software renderer needs seconds for a frame of air and clouds, so most of its
+  tests open the page without the globe.
 
   The globe builds its shaders before it is shown, so no step stalls on them;
   the old picture fades out over the new one in a quarter second.
@@ -283,10 +263,9 @@ Read-only link keys, read once at boot and never written back:
   `lat` and `lng` say where the city is built);
   the camera stands there from the globe's first picture on, unless the user
   moved it before or a `zoomrun` drives it.
-  Unless `world=off` the linked camera and its angles are kept even when the
-  target lies beyond the city's outer ground limit.
+  The linked camera and its angles are kept wherever the target lies.
 
-- `clouds=live` (not with `world=off`) gives the globe today's clouds: NOAA's hourly
+- `clouds=live` gives the globe today's clouds: NOAA's hourly
   global infrared satellite mosaic (GMGSI), fetched once from nowCOAST's map
   service when the globe first loads (a globe made again after AR reuses
   it), replaces the fixed cloud map after it is decoded. With the
@@ -299,7 +278,7 @@ Read-only link keys, read once at boot and never written back:
   warm and show as clear, and cold snow and ice can show as cloud. A failed
   or slow fetch keeps the fixed map, with one console warning. Without the
   key nothing is requested.
-- `zoomrun=<seconds>` (20 to 600, not with `world=off`, without `orbit`) drives the
+- `zoomrun=<seconds>` (20 to 600, without `orbit`) drives the
   camera out to the whole Earth and back, hands off, from the globe's first
   picture on; with `perf=1` the log
   dates the distances it passed. A drag stops it.

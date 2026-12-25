@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The page's first picture while the globe still loads (`?world`): sky, horizon
+The page's first picture while the globe still loads: sky, horizon
 and a round Earth in the colour of the land, from the camera's own place and in
 the light of the hour. Before it the canvas was black for up to ten seconds.
 

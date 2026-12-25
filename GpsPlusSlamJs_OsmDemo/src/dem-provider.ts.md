@@ -34,10 +34,8 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` â
   Mapterhorn alone, at zoom `OUTER_DEM_ZOOM` (11), through the same store: the
   AWS tiles have broken pixels at that zoom, and a failed tile must show as a
   gap, not be filled from elsewhere. `zoom` may be
-  `OUTER_DEM_ZOOM_BESIDE_GLOBE` (12), used with `?world`: the ground's edge
-  then stays nearer to the globe's terrain beside it, for more tiles. Or
-  `FAR_LAND_DEM_ZOOM` (9), for the land out to the horizon
-  ([`worker/far-land.ts`](./worker/far-land.ts.md)). Or `RIM_DEM_ZOOM` (14),
+  `OUTER_DEM_ZOOM_BESIDE_GLOBE` (12), used beside the globe: the ground's edge
+  then stays nearer to the globe's terrain beside it, for more tiles. Or `RIM_DEM_ZOOM` (14),
   the finest zoom of the globe's relief, read along the ground's rim only
   ([`worker/rim-blend.ts`](./worker/rim-blend.ts.md)); a test holds it equal
   to the relief's own. It keeps 32 decoded tiles, the whole rim up to 50

@@ -22,16 +22,11 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { CORPUS_SITES, distanceMetres } from "osm-h3";
+import { CORPUS_SITES } from "osm-h3";
 
 import { PICKER_PLACES, placeById } from "./picker-places.js";
 import { DEFAULT_START, parseStartPosition } from "./start-position.js";
-import {
-  MAX_DISTANCE_M,
-  parseCameraAngles,
-  parseCameraTarget,
-} from "./url-state.js";
-import { OUTER_RING } from "./worker/outer-heights.js";
+import { parseCameraAngles, parseCameraTarget } from "./url-state.js";
 
 function parseStartView(search: string) {
   return {
@@ -67,26 +62,14 @@ describe("the city and camera at boot", () => {
     }
   });
 
-  it("keeps the default start for an address without the globe that names no place", () => {
-    // Why this test matters: the app writes camera keys into a bare address
-    // before any place key, so a reload of that address must not move the user
-    // to wherever the view was looking.
-    const nearDefault = "world=off&clat=40.7700&clng=-73.9700&cdist=900";
-    expect(parseStartPosition(`?${nearDefault}`)).toEqual(DEFAULT_START);
-  });
-
   it("opens the city where a globe link looks when it names no place", () => {
     // Why this test matters: with the globe every target can be seen, so such
     // a link showed bare land in one country and loaded the city in another.
     const camera = "clat=46.97630&clng=7.75056&cdist=3000";
     const target = { lat: 46.9763, lng: 7.75056 };
-    for (const world of ["", "world=zoom&", "world=on&"]) {
-      expect(parseStartPosition(`?${world}${camera}`)).toEqual(target);
-    }
+    expect(parseStartPosition(`?${camera}`)).toEqual(target);
     // A camera that cannot be used names nothing.
-    expect(parseStartPosition("?world=on&clat=46.97&cdist=3000")).toEqual(
-      DEFAULT_START,
-    );
+    expect(parseStartPosition("?clat=46.97&cdist=3000")).toEqual(DEFAULT_START);
   });
 
   it("keeps a panned globe view beyond the city limits", () => {
@@ -94,25 +77,13 @@ describe("the city and camera at boot", () => {
     const place = { lat: 46.98, lng: 7.78 };
     const far = "lat=46.98&lng=7.78&clat=47.1&clng=7.78&cdist=";
     const farTarget = { lat: 47.1, lng: 7.78 };
-    expect(parseCameraTarget(`?world=zoom&${far}30000`)).toEqual({
-      target: farTarget,
-      distanceM: 30000,
-    });
-    expect(parseCameraTarget(`?world=off&${far}30000`)).toBeUndefined();
-    // A shorter distance isolates the target limit from the city distance cap.
-    const tilted = `${far}3000&cyaw=45&cpitch=30`;
-    for (const world of ["", "world=zoom&", "world=on&"]) {
-      expect(parseStartView(`?${world}${tilted}`)).toEqual({
+    for (const distanceM of [3000, 30_000]) {
+      expect(parseStartView(`?${far}${distanceM}&cyaw=45&cpitch=30`)).toEqual({
         start: place,
-        camera: { target: farTarget, distanceM: 3000 },
+        camera: { target: farTarget, distanceM },
         angles,
       });
     }
-    expect(parseStartView(`?world=off&${tilted}`)).toEqual({
-      start: place,
-      camera: undefined,
-      angles: {},
-    });
   });
 
   it("warns only when exactly one coordinate has a finite value", () => {
@@ -131,78 +102,6 @@ describe("the city and camera at boot", () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  it("opens the default view when the target is thousands of kilometres away", () => {
-    // Why this test matters: stale angles and distance must go with a stale target.
-    expect(
-      parseStartView(`?world=off&lat=40.7677&lng=-73.9807&${view}`),
-    ).toEqual({
-      start: { lat: 40.7677, lng: -73.9807 },
-      camera: undefined,
-      angles: {},
-    });
-  });
-
-  it("drops the angles of an unusable place whose camera is refused", () => {
-    // Why this test matters: an unusable place lets the target supply the
-    // start only when the camera is usable; otherwise the city loads at
-    // DEFAULT_START, an ocean from this target, and stale angles would turn a
-    // default view toward nothing. MAX_DISTANCE_M (4,800 m) decides which, so
-    // both sides of it are here.
-    const keys = "clat=2&clng=3&cyaw=45&cpitch=30";
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      for (const place of ["lat=&lng=", "lat=1", "site=atlantis"]) {
-        for (const cdist of [
-          `cdist=${MAX_DISTANCE_M + 1}`,
-          "cdist=",
-          "debug=1",
-        ]) {
-          expect(
-            parseStartView(`?world=off&${place}&${keys}&${cdist}`),
-          ).toEqual({
-            start: DEFAULT_START,
-            camera: undefined,
-            angles: {},
-          });
-        }
-        expect(
-          parseStartView(`?world=off&${place}&${keys}&cdist=${MAX_DISTANCE_M}`),
-        ).toEqual({
-          start: { lat: 2, lng: 3 },
-          camera: { target: { lat: 2, lng: 3 }, distanceM: MAX_DISTANCE_M },
-          angles: { yawDeg: 45, pitchDeg: 30 },
-        });
-      }
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  it("keeps the in-city view until the target crosses the outer ground limit", () => {
-    // Why this test matters: a valid offset must survive even near the edge of
-    // the city. The two places sit on either side of OUTER_RING.extentM
-    // (5,568 m) from the target, asserted here so the limit cannot move unseen.
-    const nearEdge = { lat: 47.0263, lng: 7.75056 };
-    const pastEdge = { lat: 47.0273, lng: 7.75056 };
-    expect(distanceMetres(nearEdge, target)).toBeLessThan(OUTER_RING.extentM);
-    expect(distanceMetres(pastEdge, target)).toBeGreaterThan(
-      OUTER_RING.extentM,
-    );
-    expect(parseStartView(`?world=off&lat=46.9822&lng=7.7769&${view}`)).toEqual(
-      {
-        start: { lat: 46.9822, lng: 7.7769 },
-        camera,
-        angles,
-      },
-    );
-    expect(
-      parseStartView(`?world=off&lat=47.0263&lng=7.75056&${view}`).camera,
-    ).toEqual(camera);
-    expect(
-      parseStartView(`?world=off&lat=47.0273&lng=7.75056&${view}`).camera,
-    ).toBeUndefined();
   });
 });
 

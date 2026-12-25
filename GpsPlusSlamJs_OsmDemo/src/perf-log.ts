@@ -64,8 +64,6 @@ const QUERY_KNOBS = [
   "world",
   "zoomrun",
   "cloudshadow",
-  "farland",
-  "farhaze",
   "cityShadows",
   "clouds",
   "weather",

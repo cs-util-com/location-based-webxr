@@ -22,7 +22,6 @@ const EVERY_KIND = {
   planRoute: true,
   terrain: true,
   terrainUpgrade: true,
-  farLand: true,
   forestTile: true,
 } satisfies Record<WorkerCallKind, true>;
 

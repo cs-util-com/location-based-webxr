@@ -3,7 +3,7 @@
 ## Purpose
 
 Asks for the coarse land's height tiles with the page's first request, so that
-they are in the browser's cache when the globe wants them (`?world`).
+they are in the browser's cache when the globe wants them.
 
 ## Public API
 
@@ -26,7 +26,7 @@ they are in the browser's cache when the globe wants them (`?world`).
 - The addresses are the relief's own (`MAPTERHORN_URL_TEMPLATE`), and the
   server allows them to be cached; without a cache they would come twice.
 - It is called where the globe is sure to be shown first (`main.ts`,
-  `fetchSureGlobe`), so no tile is read for a page without the globe.
+  `fetchGlobeAhead`), so no tile is read for a page without the globe.
 
 ## Examples
 

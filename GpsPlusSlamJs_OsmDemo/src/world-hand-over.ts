@@ -1,5 +1,5 @@
 /**
- * The numbers of the zoom from the city to the globe (`?world`):
+ * The numbers of the zoom from the city to the globe:
  * when the globe draws, how the camera's lens and clip range change on the
  * way, how wide the hole in the globe's terrain is, and the hands-off run's
  * distances. Pure: no scene, no clock.
@@ -7,8 +7,6 @@
  * @see world-hand-over.ts.md
  */
 import { smoothstep } from "./easing.js";
-
-export type WorldMode = "zoom" | "on";
 
 /**
  * How much of the world a globe frame shows: 0 the globe's own picture
@@ -18,10 +16,6 @@ export type WorldMode = "zoom" | "on";
 export type WorldLevel = 0 | 1 | 2;
 
 export const WORLD_HAND_OVER = Object.freeze({
-  /** Camera to target, metres: beyond it the globe is loaded and drawn. */
-  outM: 2000,
-  /** On the way back, under it the city draws alone again. */
-  backM: 1500,
   /** The looks blend between these two distances. */
   blendFromM: 2000,
   blendToM: 4000,
@@ -58,45 +52,8 @@ function eased(from: number, to: number, x: number): number {
   return smoothstep(Math.min(1, Math.max(0, (x - from) / (to - from))));
 }
 
-/** Whether the globe should draw, with a gap between going out and back. */
-export function wantsGlobe(
-  mode: WorldMode,
-  distanceM: number,
-  drawn: boolean,
-): boolean {
-  if (mode === "on") return true;
-  return distanceM > (drawn ? WORLD_HAND_OVER.backM : WORLD_HAND_OVER.outM);
-}
-
 /**
- * Whether the page's link shows the globe for certain, so that it loads at
- * once and comes before the city. With the browser's data saver on only `on`
- * does: it shows no city alone, so waiting would save nothing.
- */
-export function globeIsSure(link: {
-  readonly mode: WorldMode;
-  readonly runSeconds: number | undefined;
-  readonly standAtM: number | undefined;
-  readonly savesData: boolean;
-}): boolean {
-  if (link.mode === "on") return true;
-  if (link.savesData) return false;
-  return (
-    link.runSeconds !== undefined || (link.standAtM ?? 0) > WORLD_HAND_OVER.outM
-  );
-}
-
-/**
- * Whether a page that opens this near its place shows the city before the
- * globe: with `zoom` the city is the whole view there. `on` never shows the
- * city alone.
- */
-export function cityComesFirst(mode: WorldMode, distanceM: number): boolean {
-  return mode === "zoom" && distanceM <= WORLD_HAND_OVER.backM;
-}
-
-/**
- * The level a globe that comes before the city starts with. From far out
+ * The level the world starts with. From far out
  * the globe's own picture is the whole view. Near the ground it is one
  * blurred colour at the wrong height, so there the land comes with it.
  */
@@ -246,12 +203,6 @@ export function zoomRunDistanceM(run: ZoomRun, atS: number): number {
   const leg = (1 - HOLD_SHARE) / 2;
   const share = t < leg ? t / leg : t > 1 - leg ? (1 - t) / leg : 1;
   return run.fromM * (run.toM / run.fromM) ** share;
-}
-
-/** When the way out reaches `distanceM`: {@link zoomRunDistanceM} inverted. */
-export function zoomRunReachesAtS(run: ZoomRun, distanceM: number): number {
-  const share = Math.log(distanceM / run.fromM) / Math.log(run.toM / run.fromM);
-  return ((1 - HOLD_SHARE) / 2) * run.seconds * Math.min(1, Math.max(0, share));
 }
 
 /** What the skirt reads of the near ground's heights. */

@@ -565,15 +565,13 @@ affordance slabs in the table while losing to them on screen.
 
 ## `setWorld(make)` and the `stencil` option
 
-For the globe around the city (`?world`, [`world-trial.ts`](./world-trial.ts.md)). `make` gets
+For the globe around the city ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
 the view's renderer, scene, camera, controls and ground and returns a
 `WorldDrawer`. Each frame asks it to move the camera before the controls'
 update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
-its turn (the switch's fade picture). While its frames have none of the city
-in them (`drawsAlone`), the first frames' wait for the city's shaders does not
-hold them; the world gives that up for one frame before such a city takes over,
-so the wait falls under its last picture. It can ask for the next frame, hears a user's gesture,
+its turn (the fade's picture). While the world draws the city (`drawsAlone`),
+the first frames' wait for the city's own shaders does not hold them. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `hazeAlongView` builds
@@ -683,21 +681,6 @@ nothing about a phone's GPU, so the cost is measured there:
 has moved to another place ([`world-trial.ts`](./world-trial.ts.md)). Without a
 world it does nothing.
 
-## `setFarLand()` - the land out to the horizon
-
-- `setFarLand(land: FarLandMesh | undefined): void` draws the land around the
-  ground ([`far-land-view.ts`](./far-land-view.ts.md)) or takes it away.
-  `data-far-land` on the scene pane says how far it goes, or `none`.
-- While it is drawn, the camera's far plane is at least 24 km, the haze begins
-  at `farHazeM` (default 6 km) and is complete where the land ends. The light
-  dialog's haze start moves that beginning in proportion, up to 95 % of the
-  land's end. Without the sky's shader the stock fog ends with the land.
-- It is hidden, and the far plane and haze are the dial's, while the globe is
-  drawn, in the height-ramp mode and without ground. The globe's frame is asked
-  for first and may decline; the land is then shown again for that frame.
-- Until the first land arrives nothing of it exists, and the far plane, haze and
-  rim are what `setFarPlane` and `moveGroundTo` set.
-
 ## `setFarPlane()` — the render-distance dial (r541 Q9/Q10)
 
 A **debug instrument, not a new default.** `FAR_PLANE_M` is unchanged and
@@ -708,8 +691,7 @@ it exactly, and the control is inert at 1x.
   `updateProjectionMatrix()`, and moves **both** fog terms. Non-finite or
   non-positive input is ignored rather than applied: the value reaches the
   projection matrix, where a `NaN` renders nothing and raises no error.
-- `farPlaneM(): number` — read back from the **camera**; with the far land it is
-  24 km at least, whatever the dial asks for.
+- `farPlaneM(): number`: read back from the **camera**.
 - `fogNearM(): number` — read back from the **fog**.
 
 **Why the fog moves with it.** `THREE.Fog` is linear and built with
@@ -894,7 +876,7 @@ field ask that raised the default was literally about zooming further out.
   damping through the controls' `change`, a walk), and only such a frame's
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
-  frames and thin its forests. With `?world` a frame after one the globe took
+  frames and thin its forests. With the globe a frame after one the globe took
   part in (`globeTookPart`) measures nothing for the governor either: a slow
   globe must not cost the city its trees. The perf log gets the real flag and
   counts the frame as unjudged.

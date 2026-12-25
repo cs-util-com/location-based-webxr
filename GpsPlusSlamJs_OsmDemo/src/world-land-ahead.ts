@@ -1,6 +1,6 @@
 /**
- * The coarse land's height tiles, asked for with the page's first request
- * (`?world`). The globe asks for them level by level once its code is there,
+ * The coarse land's height tiles, asked for with the page's first request.
+ * The globe asks for them level by level once its code is there,
  * behind the city's own tiles; before that the line is idle.
  *
  * @see world-land-ahead.ts.md

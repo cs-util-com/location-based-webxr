@@ -37,7 +37,6 @@ import {
   FALLBACK_DEM_TIMEOUT_MS,
   PRIMARY_DEM_TIMEOUT_MS,
   PUBLISH_DEADLINE_MS,
-  FAR_LAND_DEM_ZOOM,
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
   RIM_DEM_ZOOM,
   createDemProvider,
@@ -516,7 +515,6 @@ describe("createOuterDemProvider", () => {
   it.each([
     ["11 by default", undefined, "/11/"],
     ["12 beside the globe", OUTER_DEM_ZOOM_BESIDE_GLOBE, "/12/"],
-    ["9 for the far land", FAR_LAND_DEM_ZOOM, "/9/"],
     ["14 at the rim beside the globe", RIM_DEM_ZOOM, "/14/"],
   ] as const)("reads zoom %s", async (_name, zoom, part) => {
     const { fetchImpl, urls } = fakeNetwork();

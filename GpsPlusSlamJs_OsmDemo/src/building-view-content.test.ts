@@ -178,7 +178,7 @@ describe("the clouds' shadows (`?cloudshadow`)", () => {
   });
 });
 
-describe("the world around the city (`?world`)", () => {
+describe("the world around the city", () => {
   // WHY, for all of these: `world-trial.ts` is tested with fakes, and the
   // lines that call it sit in a class that needs a WebGL context.
   it("is freed before AR takes the GPU, and on teardown", () => {
@@ -192,14 +192,9 @@ describe("the world around the city (`?world`)", () => {
 
   it("draws in place of the city's frame and its ambient occlusion, or not at all", () => {
     expect(SOURCE).toMatch(
-      /const worldDrew = this\.world\?\.draw\(atMs\) === true;\s*if \(hidesFarLand && !worldDrew\) this\.fitReach\(\);\s*if \(!worldDrew\) this\.renderer\.render\(this\.scene, this\.camera\);/,
+      /const worldDrew = this\.world\?\.draw\(atMs\) === true;\s*if \(!worldDrew\) this\.renderer\.render\(this\.scene, this\.camera\);/,
     );
     expect(SOURCE).toContain("if (!worldDrew) this.ao.render();");
-    // The globe draws its own far land: the city's goes for its frame and is
-    // back, with its haze, before the city's own.
-    expect(SOURCE).toMatch(
-      /if \(hidesFarLand\) this\.fitReach\(true\);\s*const worldDrew/,
-    );
   });
 
   it("cross-fades over the finished frame, the ambient occlusion's too", () => {
@@ -218,7 +213,7 @@ describe("the world around the city (`?world`)", () => {
   });
 
   // Why this test matters: the globe's code is as large as the page's own. In
-  // the page's first file it would hold back the city and `world=off` alike.
+  // the page's first file it would hold everything back.
   it("has its globe in a file of its own, and its rules with the page", () => {
     const read = (file: string) => readFileSync(path.join(HERE, file), "utf-8");
     const main = read("main.ts");

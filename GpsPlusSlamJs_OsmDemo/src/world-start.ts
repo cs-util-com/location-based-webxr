@@ -1,5 +1,5 @@
 /**
- * The page's first picture, while the globe still loads (`?world`): sky,
+ * The page's first picture, while the globe still loads: sky,
  * horizon and a round Earth in the colour of the land, from the camera's own
  * place and in the light of the hour. One small program and no download, so it
  * is there with the page's first frame, where the canvas was black.

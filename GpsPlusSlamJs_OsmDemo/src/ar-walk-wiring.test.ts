@@ -241,27 +241,6 @@ describe("the desktop renderer's AR lifecycle is wired into main.ts", () => {
   });
 });
 
-describe("the far land's AR lifecycle is wired into main.ts", () => {
-  it("turns far land off before the geoid await on AR entry and back on in stopWalking", () => {
-    // Why this test matters: AR draws no ground and must not download or build
-    // the 20 km far-land ring. Calling `setAr(true)` after `await geoid()` (or
-    // only in `startWalking`) leaves the ring running during the geoid download
-    // on entry, and omitting `setAr(false)` in `stopWalking` leaves far land
-    // suppressed on every AR exit, including the Android back gesture.
-    const started = CODE.match(/if \(mode\.started\) \{[\s\S]*?\n {6}\}/)?.[0];
-    expect(started).toBeDefined();
-    expect(started).toContain("farLand?.setAr(true)");
-    const setArTrueAt = CODE.indexOf("farLand?.setAr(true)");
-    const geoidAt = CODE.indexOf("await geoid()");
-    expect(setArTrueAt).toBeGreaterThan(-1);
-    expect(geoidAt).toBeGreaterThan(setArTrueAt);
-
-    const stop = CODE.match(/const stopWalking[\s\S]*?\n {2}\};/)?.[0];
-    expect(stop).toBeDefined();
-    expect(stop).toContain("farLand?.setAr(false)");
-  });
-});
-
 describe("the GPS→store→alignment loop is wired into main.ts", () => {
   // WHY THIS BLOCK EXISTS. The owner reported on 2026-08-14 that AR mode
   // "doesn't really use the AR framework — GPS events … dispatched into the

@@ -452,20 +452,14 @@ and the failure message it shows when a tile cannot be fetched.
   that draws it stamps the time, and passes
   `reportMemory` so the worker's memory and step times reach the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
-- **`?farland=on`.** `createFarLandCycle` asks the worker for the land out to
-  20 km once the city's first part has come, follows every
-  `setTerrain`, and is told when AR starts and ends. With the browser's data
-  saver on, or without the key, it is not made.
-- **The globe around the city** (`worldAtBoot`: unless `world=off`). Its
+- **The globe around the city** (`worldShownAtBoot`: always, but for the browser suite's `world=off`). Its
   controller, `world-trial.ts`, is part of the page's own code, so no slow file
-  can leave the city alone. The controller imports the globe once it is wanted;
-  when the link is sure to show it (`globeIsSure`, always without a key) and the
-  city does not come first (`cityComesFirst`), `fetchSureGlobe` fetches the
-  globe's code already beside the worker's start; the view's
+  can leave the city alone. The controller imports the globe at
+  once, after `fetchGlobeAhead` has fetched the globe's code already beside the worker's start; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
   zoom finer, and the view's haze is built able to take the mean air density
   along the line of sight (`hazeAlongView`, `building-view.ts`). With
-  `world=off` no further file is asked for. By default the
+  `world=off` no further file is asked for. The
   orbit starts once the globe is drawn, so its frames are the globe's. When the
   globe fails, or its code does not arrive in time, the orbit still runs, with
   the city's own frames: the log's `world` section then ends in `failed`.

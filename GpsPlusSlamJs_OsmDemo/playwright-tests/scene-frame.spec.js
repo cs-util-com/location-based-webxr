@@ -59,10 +59,12 @@ test.describe("one world to the whole Earth", () => {
   // Small: the software renderer pays for every pixel of air and clouds.
   test.use({ viewport: { width: 480, height: 360 } });
 
-  // WHY THIS TEST MATTERS. The globe costs megabytes. A link that leaves it
-  // out must not fetch a byte of it, and `world=zoom` only once the user zooms
-  // out.
-  test("asks for the globe only at the zoom-out @pr", async ({ page }) => {
+  // WHY THIS TEST MATTERS. The whole suite but for a few tests opens the page
+  // with `world=off`, and counts on a page without a byte of the globe. The
+  // page of a visitor has to ask for it, at once.
+  test("asks for the globe, but not with the suite's `world=off` @pr", async ({
+    page,
+  }) => {
     await stubNetwork(page);
     const asked = watchGlobeRequests(page);
     const scene = page.locator("#scene");
@@ -72,22 +74,14 @@ test.describe("one world to the whole Earth", () => {
     expect(asked).toEqual([]);
     expect(await scene.getAttribute("data-world")).toBeNull();
 
-    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
-    await expect(scene).toHaveAttribute("data-world", "city", REPAINT);
-    await waitForRefresh(page);
-    expect(asked).toEqual([]);
-
     const globe = page.waitForRequest(/world-globe/);
-    const box = await scene.boundingBox();
-    if (box === null) throw new Error("the scene has no box");
-    await page.mouse.move(box.x + box.width / 2, box.y + 0.8 * box.height);
-    await expect(async () => {
-      await page.mouse.wheel(0, 1000);
-      await expect(scene).not.toHaveAttribute("data-world", "city", {
-        timeout: 500,
-      });
-    }).toPass(REPAINT);
+    await page.goto(`${AT_FIXTURE}&ring=off&${APP_LOOK_TOKEN}`);
     await globe;
+    await expect(scene).toHaveAttribute(
+      "data-world",
+      /^(loading|globe)$/,
+      REPAINT,
+    );
   });
 
   // WHY THIS TEST MATTERS. This is the page every visitor opens. The city
@@ -127,38 +121,21 @@ test.describe("one world to the whole Earth", () => {
 
   // WHY THIS TEST MATTERS. The whole way through the real renderer: a broken
   // shader or a globe that never settles shows nowhere else.
-  test("goes out to the whole Earth and returns to the city", async ({
+  test("goes out to the whole Earth and returns to the place", async ({
     page,
   }) => {
     test.setTimeout(240_000);
     await stubNetwork(page);
     const scene = page.locator("#scene");
-    await page.goto(`${AT_FIXTURE}&world=zoom&zoomrun=20&ring=off`);
+    await page.goto(`${AT_FIXTURE}&zoomrun=20&ring=off&${APP_LOOK_TOKEN}`);
     await expect(scene).toHaveAttribute("data-world", "globe", {
       timeout: 120_000,
     });
     await expect(scene).toHaveAttribute("data-zoomrun", "done", {
       timeout: 90_000,
     });
-    await expect(scene).toHaveAttribute("data-world", "city", REPAINT);
-  });
-});
-
-test.describe("the land around the city (`farland=on`)", () => {
-  test("comes with the first houses, while the neighbours still load", async ({
-    page,
-  }) => {
-    // WHY THIS TEST MATTERS. The neighbour cells take up to a minute more
-    // than the first houses, which stand on a plate until the land comes. The
-    // neighbours' answers are held, so land that waited for them never comes.
-    const counts = await stubNetwork(page, { holdOtherTiles: true });
-    await page.goto(`${AT_FIXTURE}&farland=on`);
-    const scene = page.locator("#scene");
-    await expect(scene).toHaveAttribute("data-far-land", /^\d+$/, {
-      timeout: 60_000,
-    });
-    await expect(scene).toHaveAttribute("data-ring", "loading");
-    counts.releaseOverpass();
+    // Still the one world: no other way to draw the city takes over.
+    await expect(scene).toHaveAttribute("data-world", "globe");
   });
 });
 

@@ -167,17 +167,11 @@ export const PUBLISH_DEADLINE_MS = 12_000;
 export const OUTER_DEM_ZOOM = 11;
 
 /**
- * The same ground's zoom where the globe's terrain stands beside it: its
- * edge then stays nearer to that terrain in steep country.
+ * The same ground's zoom beside the globe's terrain, so on every page but the
+ * browser suite's globe-free one: its edge stays nearer to that terrain in
+ * steep country.
  */
 export const OUTER_DEM_ZOOM_BESIDE_GLOBE = 12;
-
-/**
- * The zoom of the land out to the horizon (`worker/far-land.ts`): pixels of
- * about 100 m in the middle latitudes for a height every 192 m, and the
- * whole ring in a few tiles.
- */
-export const FAR_LAND_DEM_ZOOM = 9;
 
 /**
  * The zoom of the globe's heights at the ground's rim (`worker/rim-blend.ts`):
@@ -189,20 +183,18 @@ export const RIM_DEM_ZOOM = 14;
 type OuterDemZoom =
   | typeof OUTER_DEM_ZOOM
   | typeof OUTER_DEM_ZOOM_BESIDE_GLOBE
-  | typeof FAR_LAND_DEM_ZOOM
   | typeof RIM_DEM_ZOOM;
 
 /**
  * Decoded outer tiles kept, about 1 MB each. The square touches at most three
- * by three of them up to 70 degrees of latitude, five by five a zoom finer;
- * the far land, three by three of its own. Its rim, at the globe's zoom,
+ * by three of them up to 70 degrees of latitude, five by five a zoom finer.
+ * Its rim, at the globe's zoom,
  * touches at most 32 up to 50 degrees, so a move up to there decodes none
  * again.
  */
 const OUTER_TILES_KEPT: Readonly<Record<OuterDemZoom, number>> = {
   [OUTER_DEM_ZOOM]: 9,
   [OUTER_DEM_ZOOM_BESIDE_GLOBE]: 25,
-  [FAR_LAND_DEM_ZOOM]: 9,
   [RIM_DEM_ZOOM]: 32,
 };
 

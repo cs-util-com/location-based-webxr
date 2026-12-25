@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The way out to the whole Earth ends straight over the place it began at
-(`?world`), whatever the tilt of the view down there, and the way in comes back
+The way out to the whole Earth ends straight over the place it began at,
+whatever the tilt of the view down there, and the way in comes back
 to the same view.
 
 ## Public API

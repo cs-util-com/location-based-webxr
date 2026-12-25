@@ -3,7 +3,7 @@
 ## Purpose
 
 Says when the city's first part is drawn and when the whole city is, for what
-must not wait for the neighbour ring (the land around the city) and what must
+must not wait for the neighbour ring (the load's time mark) and what must
 (the orbit, the woods governor's fresh start). `main.ts` owns one instance.
 
 ## Public API
@@ -28,7 +28,7 @@ No function throws; the callbacks' own errors pass through.
 ```ts
 const cityArrival = createCityArrival({
   waitsForRing: ringOn,
-  firstPart: () => farLand?.cityStands(),
+  firstPart: () => view.loadDrawn("centre"),
   cityDrawn,
 });
 cityArrival.partDrawn();
@@ -39,5 +39,3 @@ cityArrival.partDrawn();
 - `city-arrival.test.ts`: the first part told once and before the ring; the
   whole city at the settled ring and at later parts; a ring that settles
   first; no ring.
-- That the page asks for the land while the ring still loads:
-  `playwright-tests/scene-frame.spec.js`, "the land around the city".

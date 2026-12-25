@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How much of their cover the globe's clouds keep at a camera height (`?world`). The way out from a city goes up through the cloud deck, and a cloud
+How much of their cover the globe's clouds keep at a camera height. The way out from a city goes up through the cloud deck, and a cloud
 over the looked-at place hid it until the camera was far above. While the
 camera is close above the deck few clouds are left; they come back further out,
 and the same on the way in. Pure numbers;

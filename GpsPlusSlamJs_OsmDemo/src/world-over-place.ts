@@ -1,6 +1,6 @@
 /**
- * The way out to the whole Earth ends straight over the place it began at
- * (`?world`), whatever the tilt of the view down there. Seen along a slanted
+ * The way out to the whole Earth ends straight over the place it began at,
+ *  whatever the tilt of the view down there. Seen along a slanted
  * line from thousands of km, the place would lie at the Earth's edge or behind
  * it.
  *
