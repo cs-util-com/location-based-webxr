@@ -59,7 +59,8 @@ function chip(
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = text;
-  button.classList.toggle("lit", isMain);
+  button.className = "btn btn--prose";
+  button.classList.toggle("btn--accent", isMain);
   if (isOn !== undefined) button.setAttribute("aria-pressed", String(isOn));
   if (icon !== undefined) {
     const svg = `<svg viewBox="0 0 24 24" aria-hidden="true">${PATHS[icon]}</svg>`;

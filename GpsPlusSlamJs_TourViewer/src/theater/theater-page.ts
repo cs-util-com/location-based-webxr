@@ -9,7 +9,6 @@
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 import { onHold } from "./hold-area";
 import { createBubble } from "./pin-bubble";
-import { PLAIN, type GuideColours } from "./pin-guides";
 import { bubbleView, selectedOf } from "./pin-view";
 import { onRoom } from "./room-touch";
 import type { Deletes } from "./page-slice";
@@ -21,6 +20,7 @@ import {
   type Act,
   type StartButton,
 } from "./page-view";
+import { stageColoursOf } from "./stage-colours";
 import { theaterDevice, type TheaterDevice } from "./theater-device";
 import { createTheaterDirector } from "./theater-director";
 import type { FlowState } from "./theater-session-slice";
@@ -50,17 +50,6 @@ function setButton(
   button.setAttribute("aria-busy", String(isBusy));
 }
 
-/** The colours of what is drawn on the stage: the page's own variables. */
-function guideColours(doc: Document): GuideColours {
-  const style = getComputedStyle(doc.documentElement);
-  const colour = (name: keyof GuideColours): string =>
-    style.getPropertyValue(`--theater-${name}`).trim() || PLAIN[name];
-  return {
-    ...{ pin: colour("pin"), free: colour("free"), ask: colour("ask") },
-    ...{ way: colour("way"), acted: colour("acted") },
-  };
-}
-
 /** Runs `draw` with a value only when it is another one than the last. */
 function whenChanged<T>(draw: (value: T) => void): (value: T) => void {
   let last: string | undefined;
@@ -85,7 +74,9 @@ export function startTheaterPage(
     if (element === null) throw new Error(`the page has no ${selector}`);
     return element;
   };
-  const director = createTheaterDirector(device, search, guideColours(doc));
+  // Read once: who changes them later changes the page and not the stage.
+  const colours = stageColoursOf(getComputedStyle(doc.documentElement));
+  const director = createTheaterDirector(device, search, colours);
   const { take, hand } = director;
   const flow = () => director.getState().theater.session.state;
 
@@ -223,7 +214,8 @@ export function startTheaterPage(
   function buttonOf({ id, label, look, isBusy, isDisabled }: Act): HTMLElement {
     const button = doc.createElement("button");
     button.type = "button";
-    button.className = look;
+    button.className = `btn btn--prose ${look}`.trimEnd();
+    button.classList.toggle("btn--accent", look.startsWith("main"));
     setButton(button, { label, isBusy, isDisabled });
     button.addEventListener(
       "click",

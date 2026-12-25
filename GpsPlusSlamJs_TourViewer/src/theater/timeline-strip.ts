@@ -13,10 +13,14 @@ const TAP_PX = 8;
 /** A shorter block has no room for words. */
 const WORDS_FROM_S = 3;
 
+/** So many colours for lanes has the style sheet, `--theater-lane-1` and on. */
+export const LANE_COLOURS = 6;
+
 interface StripLane {
   readonly actorId: string;
   readonly name: string;
-  readonly colour: string;
+  /** Its place among all who are in the scene, seen or not, from 0. */
+  readonly n: number;
   /** It has a take. */
   readonly isUsed: boolean;
   /** It is the one who is played, or whose figure is at hand. */
@@ -218,7 +222,7 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
     const placed: { block: HTMLElement; take: StripBlock["take"] | null }[] =
       [];
     const dots: { dot: StripDot; shown: HTMLElement }[] = [];
-    const lanes = model.lanes.map(({ actorId, name, colour, ...lane }) => {
+    const lanes = model.lanes.map(({ actorId, name, n, ...lane }) => {
       const track = div("track");
       for (const block of model.blocks) {
         if (block.take.actorId !== actorId) continue;
@@ -246,7 +250,8 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
         lane.isUsed ? "" : "unused",
       ];
       const row = div(classes.filter(Boolean).join(" "), label, track);
-      row.style.setProperty("--colour", colour);
+      const colour = `--theater-lane-${(n % LANE_COLOURS) + 1}`;
+      row.style.setProperty("--colour", `var(${colour})`);
       return row;
     });
     const headText = document.createElement("b");

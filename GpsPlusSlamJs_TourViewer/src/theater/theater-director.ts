@@ -21,7 +21,7 @@ import {
 } from "./page-slice";
 import type { ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
-import { PLAIN, type GuideColours } from "./pin-guides";
+import { PLAIN, type StageColours } from "./stage-colours";
 import { OPEN } from "./pin-view";
 import { createSceneKeeper } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
@@ -124,7 +124,7 @@ const mayOffer = (event: FlowEvent, to: FlowState): boolean =>
 export function createTheaterDirector(
   device: TheaterDevice,
   search: string,
-  colours: GuideColours = PLAIN,
+  colours: StageColours = PLAIN,
 ): TheaterDirector {
   const store = configureStore({
     reducer: { theater: theaterReducer, page: pageReducer },

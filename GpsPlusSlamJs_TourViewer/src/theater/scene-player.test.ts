@@ -25,7 +25,7 @@ import { SOUND_SETTINGS } from "./hearing";
 import { pageActions, pageReducer } from "./page-slice";
 import { createScenePlayer } from "./scene-player";
 import { tiltOf } from "./pin-edit";
-import { PLAIN } from "./pin-guides";
+import { PLAIN } from "./stage-colours";
 import type { FigureGhost, TheaterFigure } from "./theater-figure";
 import {
   theaterReducer,

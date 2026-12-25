@@ -15,25 +15,9 @@ import {
   SphereGeometry,
 } from "three";
 import type { PlacedFigure } from "./figure-place";
+import type { StageColours } from "./stage-colours";
 
 type Point = PlacedFigure["feet"];
-
-/** Colours as CSS writes them. */
-export interface GuideColours {
-  /** Under the figure where it has a pin, and where it has none. */
-  readonly pin: string;
-  readonly free: string;
-  /** Under those who can be looked at. */
-  readonly ask: string;
-  readonly way: string;
-  readonly acted: string;
-}
-
-/** Where nobody says how a figure at hand is marked. */
-export const PLAIN: GuideColours = {
-  ...{ pin: "white", free: "white", ask: "white" },
-  ...{ way: "white", acted: "white" },
-};
 
 /** A figure that stands on a ring. */
 interface OnRing {
@@ -123,7 +107,9 @@ function dotted(
   };
 }
 
-export function createPinGuides(colours: GuideColours): PinGuides {
+export function createPinGuides(
+  colours: Omit<StageColours, "stage" | "mark">,
+): PinGuides {
   const object = new Group();
   const way = dotted("way", colours.way, WAY);
   const acted = dotted("acted way", colours.acted, ACTED);

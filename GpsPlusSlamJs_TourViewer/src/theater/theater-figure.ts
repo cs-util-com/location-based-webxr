@@ -24,7 +24,6 @@ const ANISOTROPY = 8;
 const SHADOW = {
   /** Part of the figure's height. */
   radius: 0.17,
-  colour: "#1e1814",
   opacity: 0.25,
   /** Above the floor, or the two would fight for each pixel. */
   liftM: 0.006,
@@ -164,7 +163,7 @@ export function createTheaterFigure(
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(SHADOW.radius * sizeM, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
-      color: SHADOW.colour,
+      color: "black",
       transparent: true,
       opacity: SHADOW.opacity,
       depthWrite: false,

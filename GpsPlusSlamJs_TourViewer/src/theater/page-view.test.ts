@@ -121,7 +121,7 @@ describe("a take that goes on from another", () => {
     // one would be made anew under a finger that moves the line.
     const s = pageOf([...IN_AR, { type: "select", takeId: "a" }], old);
     const [go, ...others] = dockView(s, 4).acts;
-    expect(go).toMatchObject({ label: "Continue from here", look: "main" });
+    expect(go).toMatchObject({ label: "Continue here", look: "main" });
     expect(others.map(({ label, look }) => [label, look])).toEqual([
       ["Retake", ""],
       ["Delete", ""],
@@ -131,7 +131,7 @@ describe("a take that goes on from another", () => {
     for (const headS of [0, 10.2, 21]) {
       const { text, acts } = dockView(s, headS);
       expect(acts.map(({ label }) => label)).toEqual([
-        ...["Continue from here", "Retake", "Delete"],
+        ...["Continue here", "Retake", "Delete"],
       ]);
       expect(acts[0]).toMatchObject({ isDisabled: true, look: "" });
       expect(acts[1]).toMatchObject({ isDisabled: false, look: "main" });
@@ -206,7 +206,7 @@ describe("a take that goes on from another", () => {
     ];
     const s = pageOf([...picked, read(10)], cut);
     expect(labels(s)).toEqual([
-      ...["Continue from here", "Retake", "Delete", "Bring back the rest"],
+      ...["Continue here", "Retake", "Delete", "Bring back the rest"],
     ]);
     expect(dockView(s, 0).text).toContain(
       "It was recorded up to 0:10. Its rest would replace 1 other take.",
@@ -508,7 +508,7 @@ describe("the dock", () => {
     expect(labels(reloaded([old]))).toEqual(["Move the stage", BIN]);
     const select = { type: "select", takeId: "now" } as const;
     expect(labels(reloaded([old], [now], select))).toEqual([
-      "Continue from here",
+      "Continue here",
       "Retake",
       "Delete",
     ]);
@@ -716,6 +716,8 @@ describe("the strip", () => {
       ["King", true, false],
       ["Squirrel", false, true],
     ]);
+    // Who is not shown leaves a gap: nobody changes colour.
+    expect(lanes.map(({ n }) => n)).toEqual([0, 2]);
   });
 
   it("lets the others play while a take is made, and nobody meet themselves", () => {

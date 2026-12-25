@@ -10,7 +10,7 @@ What is drawn on the stage around a figure that is put elsewhere by hand: a ring
   - `object` - to be put on the stage.
   - `show(guides | null)` - draws these, or nothing.
 - `Guides` - `selected` (feet, height, whether it has a pin there), `asked`, `way`, `acted`, all in the coordinates of the stage.
-- `GuideColours` - as CSS writes them; `PLAIN` is all white, for a host that says none.
+- `colours` - those of `stage-colours.ts`.
 - `dotsOf(way) -> points` - the points that are 0.08 m apart along the way.
 - None throws.
 

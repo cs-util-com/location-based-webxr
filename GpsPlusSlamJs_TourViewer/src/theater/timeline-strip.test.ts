@@ -5,12 +5,17 @@
  * next one at the wrong second.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { createStrip, type Strip, type StripModel } from "./timeline-strip";
+import {
+  createStrip,
+  LANE_COLOURS,
+  type Strip,
+  type StripModel,
+} from "./timeline-strip";
 
 const KING = {
   actorId: "king",
   name: "King",
-  colour: "#c8374a",
+  n: 0,
   isUsed: true,
   isNow: true,
 };
@@ -54,6 +59,10 @@ function draw(change: Partial<StripModel> = {}): void {
   strip.render({ ...MODEL, ...change });
   strip.frame(0, false);
 }
+const colours = () =>
+  [...root.querySelectorAll<HTMLElement>(".lane")].map((lane) =>
+    lane.style.getPropertyValue("--colour"),
+  );
 const area = () => root.querySelector<HTMLElement>(".lanes")!;
 const block = () => root.querySelector<HTMLElement>(".block")!;
 const at = (type: string, clientX: number, target = area()): void => {
@@ -224,4 +233,22 @@ it("says where its play head is, for what grows out of it", () => {
   draw();
   strip.frame(5, false);
   expect(strip.headX()).toBe(100);
+});
+
+describe("the colour of a lane", () => {
+  // Why: a host may bring more characters than there are colours. A lane
+  // without one has blocks that nobody sees.
+  it("is that of its number, and begins again behind the last", () => {
+    const lanes = [0, 1, LANE_COLOURS].map((n) => ({
+      ...KING,
+      actorId: `actor ${n}`,
+      n,
+    }));
+    draw({ lanes });
+    expect(colours()).toEqual([
+      "var(--theater-lane-1)",
+      "var(--theater-lane-2)",
+      "var(--theater-lane-1)",
+    ]);
+  });
 });

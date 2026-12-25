@@ -6,7 +6,7 @@ What stands on the stage: the figures of a frame, the stage's edge, and the mark
 
 ## Public API
 
-- `createStageShow(makeFigure) -> StageShow`
+- `createStageShow(makeFigure, colours) -> StageShow` - `colours` are the `stage` and the `mark` of `stage-colours.ts`.
   - `object` - to be put on the stage.
   - `prepare(actors)` - makes their figures ahead of time.
   - `frame(figures, dt, viewer)` - shows these and no others.
@@ -21,11 +21,11 @@ What stands on the stage: the figures of a frame, the stage's edge, and the mark
 ## Example
 
 ```ts
-const show = createStageShow(device.createFigure);
+const show = createStageShow(device.createFigure, colours);
 stage.content.add(show.object);
 show.frame([figure], dt, phonePosition);
 ```
 
 ## Tests
 
-- `stage-show.test.ts` - figures made only once, who is seen, a jump, one's own figure near and far, pale ones.
+- `stage-show.test.ts` - figures made only once, who is seen, a jump, one's own figure near and far, pale ones, the colours of the rings.

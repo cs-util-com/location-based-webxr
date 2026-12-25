@@ -12,7 +12,7 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 
 - **The picture of the camera takes fingers only where nothing else lies.** `.room` is the lowest layer of the overlay; what a finger there means says `room-touch.ts`, what comes of it `pin-editor.ts`.
 - While fingers move or size a figure only the room and the strip are seen. The dock and the bubble keep their places, so that nothing has moved when the hand lets go.
-- The colours of the marks on the stage are the variables `--theater-pin`, `-free`, `-ask`, `-way` and `-acted` of the page, read once at the start: numbers as three.js reads them (hex, `rgb()`, `hsl()`). A page without them gets white.
+- The colours of the marks on the stage are variables of the page, read once at the start (`stage-colours.ts.md`).
 - A tap within 350 ms after the question changed was meant for what stood there before and does nothing. So a finger that taps twice opens the question whether to delete something, and does not answer it.
 - The focus goes to that question when it opens, and afterwards back to where it was asked. What came of it is read out as the page's status.
 - Buttons are made anew only when they change: words that follow the play head do not take a button from under a finger.

@@ -5,15 +5,9 @@
  */
 import type { InstancedMesh, Mesh, MeshBasicMaterial } from "three";
 import { describe, expect, it } from "vitest";
-import {
-  createPinGuides,
-  DOTS_M,
-  dotsOf,
-  type GuideColours,
-  type Guides,
-} from "./pin-guides";
+import { createPinGuides, DOTS_M, dotsOf, type Guides } from "./pin-guides";
 
-const COLOURS: GuideColours = {
+const COLOURS = {
   ...{ pin: "#ff0000", free: "#ffffff", ask: "#00ff00" },
   ...{ way: "#0000ff", acted: "#808080" },
 };

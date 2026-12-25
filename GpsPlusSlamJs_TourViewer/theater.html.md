@@ -27,7 +27,8 @@ Act out a scene with a phone: one person plays a character with their voice and 
 
 ## Code
 
-- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `page-view.ts` holds the words, `theater.css` the looks.
+- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `page-view.ts` holds the words, `design.css` type, surfaces and buttons, `theater.css` where things are.
+- **Colours for a host:** all that the page adds to `design.css` are the `--theater-*` variables in the first block of `theater.css`. A rule for `:root` sets others, wherever it stands. The lanes have six colours, by the place of a character in the scene.
 
 ## Tests
 

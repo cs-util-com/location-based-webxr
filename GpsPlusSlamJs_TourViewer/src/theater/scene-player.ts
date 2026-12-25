@@ -35,7 +35,8 @@ import { playedTakes } from "./page-view";
 import { createSceneSound, type VoicePart } from "./scene-sound";
 import { isActedAtBase, type OtherAt } from "./pins";
 import { pinAt, pinsOf } from "./pin-edit";
-import { createPinGuides, type GuideColours, type Guides } from "./pin-guides";
+import { createPinGuides, type Guides } from "./pin-guides";
+import type { StageColours } from "./stage-colours";
 import { selectedOf } from "./pin-view";
 import { createStageShow, type Ghost, type ShownFigure } from "./stage-show";
 import type { StoredTake } from "./take-files";
@@ -49,7 +50,7 @@ interface PlayerOptions {
   readonly context: AudioContext;
   readonly setting: SoundSetting;
   readonly createFigure: (libraryId: string) => TheaterFigure;
-  readonly colours: GuideColours;
+  readonly colours: StageColours;
   readonly state: () => PageRootState;
   readonly read: (takeId: string) => Promise<StoredTake | null>;
   readonly log: Pick<TheaterLog, "add">;
@@ -141,7 +142,7 @@ export function createScenePlayer({
   onStatus,
 }: PlayerOptions): ScenePlayer {
   const sound = createSceneSound(context, setting);
-  const show = createStageShow(createFigure);
+  const show = createStageShow(createFigure, colours);
   const guides = createPinGuides(colours);
   show.object.add(guides.object);
   const shelf = createTakeShelf({

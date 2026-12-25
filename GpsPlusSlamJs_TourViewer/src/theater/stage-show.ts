@@ -12,7 +12,7 @@ import {
   RingGeometry,
   type Vector3,
 } from "three";
-import { characterOf } from "./characters";
+import type { StageColours } from "./stage-colours";
 import type { FigureGhost, TheaterFigure } from "./theater-figure";
 import type { Mouth } from "./voice-loudness";
 
@@ -46,7 +46,7 @@ interface StageShow {
 const IN_IT_M = 0.3;
 /** Above what it lies on and above the figures' shadows, metres. */
 const LIFT_M = 0.01;
-const STAGE = { from: 0.96, to: 1, opacity: 0.55, colour: "#eeb63c" } as const;
+const STAGE = { from: 0.96, to: 1, opacity: 0.55 } as const;
 const MARK = { from: 0.24, to: 0.3, opacity: 0.9 } as const;
 
 function floorRing({
@@ -67,11 +67,13 @@ function floorRing({
 
 export function createStageShow(
   makeFigure: (libraryId: string) => TheaterFigure,
+  colours: Pick<StageColours, "stage" | "mark">,
 ): StageShow {
   const object = new Group();
   const stage = floorRing(STAGE);
-  stage.material.color.set(STAGE.colour);
+  stage.material.color.set(colours.stage);
   const mark = floorRing(MARK);
+  mark.material.color.set(colours.mark);
   mark.name = "your mark";
   mark.visible = false;
   object.add(stage, mark);
@@ -122,7 +124,6 @@ export function createStageShow(
         figure.update(placed, dt, mouth, viewer);
         if (!isYou) continue;
         mark.position.set(x, y + LIFT_M, z);
-        mark.material.color.set(characterOf(actor.libraryId).colour);
       }
     },
     haunt(shown, viewer) {

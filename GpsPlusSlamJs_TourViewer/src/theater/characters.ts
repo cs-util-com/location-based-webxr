@@ -12,25 +12,20 @@ import type { FigureSheet } from "./sheet-paint";
 
 export interface Character {
   readonly size: FigureSize;
-  /** Marks it on the strip. */
-  readonly colour: string;
   /** Its pictures. Takes a moment. */
   readonly paint: () => FigureSheet;
 }
 
 const KING: Character = {
   size: { sizeM: 1.7, headM: 1.36 },
-  colour: "#c8374a",
   paint: paintKingSheet,
 };
 const JESTER: Character = {
   size: { sizeM: 1.7, headM: 1.36 },
-  colour: "#2f8f6b",
   paint: paintJesterSheet,
 };
 const SQUIRREL: Character = {
   size: { sizeM: 0.3, headM: 0.24 },
-  colour: "#b8692e",
   paint: paintSquirrelSheet,
 };
 

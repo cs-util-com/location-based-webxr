@@ -310,7 +310,7 @@ describe("one character", () => {
     const [old] = kept();
     director.act("next");
     director.select(old!.takeId);
-    expect(labels()).toEqual(["Continue from here", "Retake", "Delete"]);
+    expect(labels()).toEqual(["Continue here", "Retake", "Delete"]);
     director.act("retake picked");
     expect(director.headS()).toBe(old!.startS);
     await act(1);
@@ -636,7 +636,7 @@ describe("changing the scene", () => {
     director.act("redo");
     expect(actors()).toEqual(["king", "jester"]);
     director.select(king!.takeId);
-    expect(labels()).toEqual(["Continue from here", "Retake", "Delete"]);
+    expect(labels()).toEqual(["Continue here", "Retake", "Delete"]);
     director.act("delete");
     expect(actors()).toEqual(["jester"]);
     expect(labels()).toEqual(["Export the scene", "Undo delete King"]);

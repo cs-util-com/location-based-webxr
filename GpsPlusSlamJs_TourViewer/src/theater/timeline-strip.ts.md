@@ -16,12 +16,14 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
   - `open` - lanes with names; takes and names can be tapped.
   - `still` - shows, but takes no touch.
   - `line` - while a take is made.
+- `LANE_COLOURS` - how many colours the style sheet has for lanes.
 - None throws.
 
 ## Invariants & assumptions
 
 - A touch that moves less than 8 px is a tap, any other moves the play head.
 - The scale stays the same while a finger drags, so the time under the finger does not run away.
+- The colour of a lane goes by its place in the scene, so a character keeps it when others are hidden. The seventh has that of the first.
 - It keeps no state of the scene. It never plays or records anything by itself.
 - A take whose files are gone is marked as missing and can still be tapped.
 

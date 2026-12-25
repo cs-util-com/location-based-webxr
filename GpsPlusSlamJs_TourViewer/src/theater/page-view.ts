@@ -311,7 +311,7 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
   return {
     text: parts.filter(Boolean).join(" "),
     acts: [
-      act("continue", "Continue from here", {
+      act("continue", "Continue here", {
         ...look(isIn),
         isDisabled: !isIn,
       }),
@@ -526,15 +526,12 @@ export function stripModel(s: PageRootState): StripModel {
   const isOpen = OPEN.includes(state);
   const isBusy = s.page.busy !== null;
   const selectedId = selectedOf(s);
-  const lanes = scene.actors.flatMap((actor) => {
+  const lanes = scene.actors.flatMap((actor, n) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
     const isNow = actor.actorId === (selectedId ?? actorId);
     const isShown = isUsed || isNow || (isOpen && isOffered(actor.libraryId));
-    const { colour } = characterOf(actor.libraryId);
     const { name } = actor;
-    return isShown
-      ? [{ actorId: actor.actorId, name, colour, isUsed, isNow }]
-      : [];
+    return isShown ? [{ actorId: actor.actorId, name, n, isUsed, isNow }] : [];
   });
   const dots = scene.actors.flatMap(({ actorId: of }) =>
     pinsOf(scene, of).map(({ takeId, n, sceneS }) => ({

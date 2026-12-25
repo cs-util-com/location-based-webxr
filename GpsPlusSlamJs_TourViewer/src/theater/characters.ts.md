@@ -7,7 +7,7 @@ Who can be played: the king, the jester and the squirrel, how large they are and
 ## Public API
 
 - `isOffered(libraryId)` - whether this page can draw the character, and so offers it.
-- `characterOf(libraryId) -> Character` - `size`, `colour`, the mark on the strip, and `paint()`, which makes the pictures. Never throws: a character this page does not know is the king.
+- `characterOf(libraryId) -> Character` - `size` and `paint()`, which makes the pictures. Never throws: a character this page does not know is the king.
 
 ## Invariants & assumptions
 

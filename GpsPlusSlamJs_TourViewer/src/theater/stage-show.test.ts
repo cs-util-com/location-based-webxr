@@ -3,7 +3,13 @@
  * the frame. One that is shown a moment too long, or that turns from where it
  * stood in another take, is seen as a ghost of the scene.
  */
-import { Group, Vector3 } from "three";
+import {
+  Group,
+  Vector3,
+  type BufferGeometry,
+  type Mesh,
+  type MeshBasicMaterial,
+} from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStageShow, type ShownFigure } from "./stage-show";
 import type { FigureGhost, TheaterFigure } from "./theater-figure";
@@ -37,6 +43,7 @@ const shown = (over: Partial<ShownFigure> = {}): ShownFigure => ({
   isYou: false,
   ...over,
 });
+const COLOURS = { stage: "#010203", mark: "#040506" };
 const VIEWER = new Vector3(0, 1.5, 0);
 const king = () => made.get("builtin:king")!;
 
@@ -47,7 +54,7 @@ beforeEach(() => {
 
 describe("the figures on the stage", () => {
   it("are made once, ahead of time", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     show.prepare([{ actorId: "king", libraryId: "builtin:king" }]);
     expect(king().object.visible).toBe(false);
     show.frame([shown()], 0.02, VIEWER);
@@ -56,7 +63,7 @@ describe("the figures on the stage", () => {
   });
 
   it("are seen only while they are on, and stand there at once", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     show.frame([shown({ mouth: "talk-a" })], 0.02, VIEWER);
     expect(king().object.visible).toBe(true);
     const { placed } = shown();
@@ -77,7 +84,7 @@ describe("the figures on the stage", () => {
   });
 
   it("jump when the play head did", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     show.frame([shown()], 0.02, VIEWER);
     show.jump();
     show.frame([shown()], 0.02, VIEWER);
@@ -92,7 +99,7 @@ describe("the figure that the person is about to be", () => {
   // Why: a mark on the floor below a bench says that the figure will stand
   // there.
   it("lies on the surface that the figure stands on", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     const { head } = shown().placed;
     show.frame(
       [shown({ isYou: true, placed: { feet: [1, 0.45, 2], head } })],
@@ -107,7 +114,7 @@ describe("the figure that the person is about to be", () => {
   // Why: the phone is where the figure's head is. Its picture would fill the
   // screen, and without any mark the person does not see where it will stand.
   it("is a mark on the floor while the phone is in it", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     const inIt = new Vector3(1.1, 1.5, 2);
     show.frame([shown({ isYou: true })], 0.02, inIt);
     expect(king().showPicture).toHaveBeenLastCalledWith(false);
@@ -117,13 +124,24 @@ describe("the figure that the person is about to be", () => {
   });
 
   it("is seen where it stands away from the phone", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     show.frame([shown({ isYou: true })], 0.02, new Vector3(1, 1.5, 2.4));
     expect(king().showPicture).toHaveBeenLastCalledWith(true);
   });
 
+  it("has the mark, and the stage its ring, in the colours that are given", () => {
+    const { object } = createStageShow(make, COLOURS);
+    const rings = object.children.map(
+      (ring) => (ring as Mesh<BufferGeometry, MeshBasicMaterial>).material,
+    );
+    expect(rings.map(({ color }) => `#${color.getHexString()}`)).toEqual([
+      COLOURS.stage,
+      COLOURS.mark,
+    ]);
+  });
+
   it("leaves no mark behind when the take begins", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     show.frame([shown({ isYou: true })], 0.02, VIEWER);
     show.frame([], 0.02, VIEWER);
     expect(mark(show).visible).toBe(false);
@@ -137,7 +155,7 @@ describe("pale figures", () => {
   // Why this test matters: one is made in the time of several frames, and one
   // that is left standing looks like an actor.
   it("are shown as many as are asked for, and made only once", () => {
-    const show = createStageShow(make);
+    const show = createStageShow(make, COLOURS);
     const pale = (n: number) =>
       Array.from({ length: n }, (_, i) => {
         const { actorId, libraryId, placed } = shown();
