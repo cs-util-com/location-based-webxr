@@ -48,6 +48,29 @@ const drawn = (view: ArView, spot: { x: number; z: number }) =>
 const apart = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y);
 
+describe("a ring about as high as the eye", () => {
+  // Why: a figure on a cupboard. Its ring is a line there, on which the
+  // breadth of a finger is a turn halfway round.
+  it.each([
+    [1.4, 0],
+    [1.6, 0],
+    [1.8, 0],
+    [1.1, 2],
+    [2.1, 2],
+  ])("at %f m has knob and dots only where they can be held", (y, least) => {
+    const { layout, handle } = arParts({
+      view: phoneView({ pitchDeg: 0 }),
+      groundY: y,
+      pose: pose(3, 0.5),
+      shape: shape(0.5),
+      turns: true,
+    })!;
+    expect(layout.knob !== null).toBe(least > 0);
+    expect(Math.min(2, layout.dots.length)).toBe(least);
+    expect(handle).not.toBeNull();
+  });
+});
+
 describe.each(PLACES)("the ring $at m away", ({ at, sizeM }) => {
   const view = facing(at);
 
@@ -126,7 +149,8 @@ describe("the height handle", () => {
   it("never covers the knob, from any side, distance and height, lifted or not", () => {
     fc.assert(
       fc.property(
-        uniformIn(1.2, 15),
+        // Farther away the ring is too flat for a knob.
+        uniformIn(1.2, 12.9),
         uniformIn(0.2, 3),
         uniformIn(0, 360),
         uniformIn(0, 2.5),

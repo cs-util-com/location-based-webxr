@@ -79,10 +79,14 @@ async function enter(): Promise<void> {
   phone.run(0.1);
   director.act("place");
 }
-/** Records and keeps a take of `seconds` from the scene's start. */
-async function perform(actorId: string, seconds: number): Promise<void> {
+/** Records and keeps a take of `seconds`, from `fromS` of the scene on. */
+async function perform(
+  actorId: string,
+  seconds: number,
+  fromS = 0,
+): Promise<void> {
   if (state() === "kept") director.act("next");
-  director.seek(0);
+  director.seek(fromS);
   director.pick(actorId);
   director.act("record");
   await until("countdown");
@@ -226,6 +230,24 @@ describe("a figure that is dragged", () => {
     expect(feet()[0]).toBeCloseTo(before + 1, 6);
     fingers.up();
     expect(feet()[0]).toBeCloseTo(before + 1, 6);
+  });
+
+  // Why: two takes have a pause between them, and no way from pin to pin. Who
+  // is promised one waits for something that never comes.
+  it("promises a way from pin to pin only within one take", async () => {
+    dragBy(1);
+    await settled();
+    director.toggle();
+    await perform("king", 3, 9);
+    await openAt(10);
+    dragBy(1);
+    expect(dock().text).toBe("Pinned at 0:10.");
+    director.seek(11);
+    phone.run(0.6);
+    dragBy(1);
+    expect(dock().text).toBe(
+      "Pinned at 0:11. From pin to pin it goes by itself.",
+    );
   });
 
   // Why: a hand never rests, and each change makes the whole way anew.

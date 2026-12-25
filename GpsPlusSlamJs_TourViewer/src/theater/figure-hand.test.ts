@@ -429,6 +429,32 @@ describe("the figure at hand", () => {
     expect(placed().feet[1]).toBeCloseTo(up, 6);
   });
 
+  // Why this test matters: the way from pin to pin may go up. The ring and the
+  // finger would keep to the level that the figure has left.
+  it("is held on the level on which a hand has stopped it", async () => {
+    liftBy(120);
+    const [, high] = placed().feet;
+    director.seek(2.5);
+    phone.run(0.6);
+    liftBy(-120);
+    director.seek(1);
+    phone.run(0.1);
+    director.playPause();
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    phone.run(0.2);
+    expect(placed().feet[1]).toBeLessThan(high);
+    fingers.down({ x: 1000, y: 1500 });
+    phone.run(0.6);
+    fingers.move({ x: 1000, y: 1520 });
+    phone.run(0.1);
+    expect(director.isPlaying()).toBe(false);
+    const [x, up, z] = placed().feet;
+    fingers.pull(x, x + 1, z, up);
+    expect(placed().feet[0]).toBeCloseTo(x + 1, 6);
+    expect(placed().feet[1]).toBeCloseTo(up, 6);
+    fingers.up();
+  });
+
   // Why this test matters: a sofa or what the phone takes for one must not
   // stop a hand. Whoever moves a figure sees best where it belongs.
   it("goes as low as the hand wants, also below the floor", () => {

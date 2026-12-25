@@ -24,9 +24,9 @@ export interface Ray {
 }
 
 interface HitFollower {
-  /** The first thing on `ray`, both in the phone's own coordinates, in this frame; `null` while nothing is seen
-   *  there or no answer came yet. A ray that has only just changed is
-   *  answered for the last one. */
+  /** The first thing on `ray` in this frame, both in the phone's own
+   *  coordinates; `null` while nothing is seen there or no answer came yet. A
+   *  ray that has only just changed is answered for the last one. */
   frame(ray: Ray, context: HitContext): XRPose | null;
   /** Asks no more. */
   end(): void;

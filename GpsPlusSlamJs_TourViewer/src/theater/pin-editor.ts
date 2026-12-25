@@ -236,8 +236,13 @@ export function createPinEditor({
         ? `Pinned at ${at}, in place of the pin from a take that is gone.`
         : `Moved the pin at ${at}.`;
     }
-    return pinsOf(scene, actorId).length === 0
-      ? `Pinned. The whole path of ${theName(actorId)} moved along.`
+    const others = pinsOf(scene, actorId);
+    if (others.length === 0)
+      return `Pinned. The whole path of ${theName(actorId)} moved along.`;
+    // Between two takes there is no way from pin to pin.
+    const isAlone = others.every(({ takeId }) => takeId !== edit.takeId);
+    return isAlone
+      ? `Pinned at ${at}.`
       : `Pinned at ${at}. From pin to pin it goes by itself.`;
   }
 

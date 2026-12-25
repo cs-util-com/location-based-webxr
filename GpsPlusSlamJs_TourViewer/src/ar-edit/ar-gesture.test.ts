@@ -528,7 +528,6 @@ describe("an item that is seen along its own plane", () => {
   it.each([
     ["a little below the eye", 0.2],
     ["as high as the eye", 0],
-    ["above the eye", -0.5],
   ])("goes as far as one before a wall would: %s", (_, belowM) => {
     const p = play();
     p.groundY = VIEW.eye.y - belowM;
@@ -548,6 +547,51 @@ describe("an item that is seen along its own plane", () => {
     expect(p.shown().x).toBeLessThan(0.6);
     expect(p.last.isOut).toBe(false);
   });
+
+  // Why: on a high shelf what is nearer is drawn higher. A figure that sinks
+  // while the finger goes up cannot be steered.
+  it.each([
+    ["a little above the eye", 0.3],
+    ["well above it", 1.2],
+  ])("is drawn higher as the finger goes up: %s", (_, aboveM) => {
+    const p = play();
+    p.groundY = VIEW.eye.y + aboveM;
+    p.more = { pushesUnseen: true };
+    p.down(1, 200, 500);
+    p.move([1, 200, 480]);
+    let before = p.shown();
+    // Down again too, over where it begins to be seen flat.
+    let y = 480;
+    for (const by of [-10, -10, -10, 10, 10, 10, 10, 10, 10, 10, 10]) {
+      y += by;
+      p.move([1, 200, y]);
+      const now = p.shown();
+      const rise = drawn(before, p.groundY).y - drawn(now, p.groundY).y;
+      expect(Math.sign(rise)).toBe(-Math.sign(by));
+      expect(Math.abs(rise)).toBeLessThan(10 + 1e-6);
+      before = now;
+    }
+  });
+
+  // Why: seen well enough it stays under the finger, as everywhere else.
+  it.each([
+    [0.21, 10],
+    [0.19, 3],
+  ])(
+    "follows the finger down to a fifth of its distance: %f",
+    (share, most) => {
+      const p = play();
+      p.groundY = VIEW.eye.y - share * 4;
+      p.more = { pushesUnseen: true };
+      p.down(1, 200, 500);
+      p.move([1, 200, 480]);
+      const before = drawn(p.shown(), p.groundY);
+      p.move([1, 200, 490]);
+      const went = drawn(p.shown(), p.groundY).y - before.y;
+      expect(went).toBeLessThanOrEqual(most + 1e-6);
+      expect(went).toBeGreaterThan(most === 10 ? 9.999 : 0.1);
+    },
+  );
 
   // Why: a finger is quicker than a frame, and may skip where it gets flat.
   it("does not fly off when the finger leaps to the horizon", () => {

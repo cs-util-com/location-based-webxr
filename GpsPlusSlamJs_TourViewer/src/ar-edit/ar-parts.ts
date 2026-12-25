@@ -37,6 +37,9 @@ export const AR_PARTS = Object.freeze({
   handleGapPx: 44,
   /** Kept free between the handle and the highest place of the knob. */
   clearPx: 6,
+  /** With the eye less far over or under the ring than this, as a share of
+   *  its distance (about 6 degrees), knob and dots are not shown. */
+  flatShare: 0.1,
 });
 
 /** The item's outline, for what stands beside it (m). */
@@ -219,8 +222,14 @@ export function arParts(input: {
   };
 }
 
+/** Whether the ring is seen so flat that a few pixels turn or size the item
+ *  by all there is. Two fingers do both then. */
+const isFlat = ({ eye }: ArView, { x, y, z }: WorldPoint): boolean =>
+  Math.abs(eye.y - y) < AR_PARTS.flatShare * Math.hypot(x - eye.x, z - eye.z);
+
 /** The layout without what would only confuse: while a value changes, the
- *  parts that set another one; else a dot that the knob is drawn onto (all
+ *  parts that set another one; knob and dots of a ring that is seen flat; else
+ *  a dot that the knob is drawn onto (all
  *  dots do the same, the knob does something else). */
 function shownLayout(
   view: ArView,
@@ -235,6 +244,9 @@ function shownLayout(
     };
   }
   const y = layout.centre.y;
+  if (isFlat(view, layout.centre)) {
+    return { ...layout, dots: [], knob: null, bar: null };
+  }
   const knob = layout.knob && projectToScreen(view, { ...layout.knob, y });
   if (knob === null) return layout;
   const dots = layout.dots.filter((dot) => {

@@ -376,15 +376,15 @@ function dragged(
   return { ...kept, ahead: up === null ? ahead : along(up, ahead) };
 }
 
-/** Seen from less high over its plane than this a spot is seen flat, as a
- *  share of its distance: about 12 degrees. A pixel is five times as far there
+/** Seen from less far over or under its plane than this a spot is seen flat,
+ *  as a share of its distance: about 12 degrees. A pixel is five times as far there
  *  as on a wall. */
 const FLAT = 0.2;
 
 const isFlat = (
   spot: GroundSpot,
   { view: { eye }, groundY }: GestureScene,
-): boolean => eye.y - groundY < FLAT * spotDistance(spot, eye);
+): boolean => Math.abs(eye.y - groundY) < FLAT * spotDistance(spot, eye);
 
 /** Whether what a finger drags is drawn where the finger could take it along.
  *  A height is changed on the item itself, which may be seen while its spot

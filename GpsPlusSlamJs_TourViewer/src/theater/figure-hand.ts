@@ -161,8 +161,8 @@ export function createFigureHand({
   let aimed: Pick<TouchOn, "meant" | "part"> = { meant: [], part: null };
   /** The touch of which it is not known yet what it is. */
   let touch: TouchOn | null = null;
-  /** Where this figure stood as the first finger came, until the last one is
-   *  up. */
+  /** Where this figure stood as the first finger came or stopped it, until
+   *  the last one is up. */
   let stood: { readonly actorId: string; readonly y: number } | null = null;
   let flow = { state: "", sinceMs: -Infinity };
 
@@ -314,20 +314,24 @@ export function createFigureHand({
     pins.show(changeOf(changing, pose));
   }
 
+  /** From here on a height counts from where the figure at hand stands. */
+  function standHere(): void {
+    stood = null;
+    const one = atHand();
+    stood = one && { actorId: one.actorId, y: one.baseY };
+  }
+
   function send(event: GestureEvent): void {
     noteFlow();
     const view = stage()?.view();
     if (!view) return;
     const before = step;
     const { state: was } = before;
-    if (was.ids.length === 0) {
-      stood = null;
-      const one = atHand();
-      stood = one && { actorId: one.actorId, y: one.baseY };
-    }
+    if (was.ids.length === 0) standHere();
     step = gestureStep(was, event, sceneOf(view), PARAMS);
     // A figure that moves is stopped first: it is changed where it stands.
     if (step.pose !== null && pins.stop()) {
+      standHere();
       step = gestureStep(was, event, sceneOf(view), PARAMS);
     }
     if (event.kind === "down" && was.ids.length === 0) {

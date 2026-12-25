@@ -129,7 +129,8 @@ export function groundUnder(
 /**
  * Where `p` goes on its plane when it is pushed by `by` px and is not seen,
  * so that nothing under the finger could follow it: up is away from the
- * viewer, by as much as a pixel covers at its distance. Sideways it goes with
+ * viewer, by as much as a pixel covers at its distance. On a plane above the
+ * eye up is nearer, for there what is nearer is drawn higher. Sideways it goes with
  * the finger where it lies ahead. Null where the phone is held on its side.
  */
 export function pushedOver(
@@ -145,7 +146,7 @@ export function pushedOver(
   const farM = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
   const perPx = farM * metresPerPxAtOneM(view);
   const aside = by.x * (metresPerPxAt(view, p) ?? perPx);
-  const away = -by.y * perPx;
+  const away = (p.y > eye.y ? by.y : -by.y) * perPx;
   return {
     x: p.x + right.x * aside + right.z * away,
     z: p.z + right.z * aside - right.x * away,

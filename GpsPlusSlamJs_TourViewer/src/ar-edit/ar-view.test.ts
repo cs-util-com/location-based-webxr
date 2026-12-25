@@ -188,6 +188,15 @@ describe("pushedOver", () => {
     },
   );
 
+  // Why: the ring of a figure on a high shelf is seen from below. Pushed the
+  // other way it would sink while the finger goes up.
+  it("comes nearer upwards on a plane above the eye", () => {
+    const p = { x: 0, y: 2.6, z: -3 };
+    const to = pushedOver(phoneView(), p, UP)!;
+    expect(to.z).toBeGreaterThan(p.z + 0.2);
+    expect(to.z).toBeLessThan(0);
+  });
+
   it("goes sideways as far as it is drawn, where it lies ahead", () => {
     const view = phoneView({ pitchDeg: 0 });
     const p = { x: 0, y: 0, z: -0.4 };
