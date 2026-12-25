@@ -6,8 +6,10 @@
  */
 
 import {
+  actedAfter,
   keptTakes,
   SAME_MOMENT_S,
+  type ActorBase,
   type NewTake,
   type Pin,
   type SceneStep,
@@ -68,7 +70,10 @@ export const lookingAt = (
 
 /** A pin as it is found in the scene. */
 export interface PinSpot {
+  /** The take it was set in. */
   readonly takeId: string;
+  /** The take it is seen on: another one for a base whose take is gone. */
+  readonly on: string;
   readonly atS: number;
   /** Its moment in the scene. */
   readonly sceneS: number;
@@ -82,21 +87,60 @@ const takesOf = (scene: TheaterScene, actorId: string): NewTake[] =>
     .filter((take) => take.actorId === actorId)
     .sort((a, b) => a.startS - b.startS);
 
+/** Whether `take` stands at its start as `base` says, which was set in
+ *  another one. */
+function isMovedBy(scene: TheaterScene, base: ActorBase, take: NewTake) {
+  const { pins = [], startS, asActed } = take;
+  const older = actedAfter(scene, take);
+  if (older === undefined) return pins.length === 0 && asActed !== true;
+  if (pins.some(({ atS }) => atS <= 0)) return false;
+  const cutS = startS - older.startS;
+  const isBase = base.takeId === older.takeId;
+  const own = [...(older.pins ?? []), ...(isBase ? [base] : [])].sort(
+    (a, b) => a.atS - b.atS,
+  );
+  const holds = own.filter(({ atS }) => atS <= cutS).at(-1);
+  if (holds !== undefined) return holds === base;
+  // Before its first pin a take stands as that says, or as it goes on.
+  const isFirst = actedAfter(scene, older) === undefined;
+  if (isFirst && own.length > 0) return own[0] === base;
+  return isMovedBy(scene, base, older);
+}
+
+/** The first of `takes` that is moved by a base whose own take is not among
+ *  them. */
+const strayOn = (
+  scene: TheaterScene,
+  takes: readonly NewTake[],
+  base: ActorBase | undefined,
+): NewTake | undefined =>
+  base === undefined || takes.some((take) => take.takeId === base.takeId)
+    ? undefined
+    : takes.find((take) => isMovedBy(scene, base, take));
+
 /** The pins of an actor that can be reached: one that lies where a later
- *  take plays already cannot. */
+ *  take plays already cannot. A base whose take is gone is reached at the
+ *  start of the first take that it moves. */
 export function pinsOf(scene: TheaterScene, actorId: string): PinSpot[] {
   const base = scene.actors.find((actor) => actor.actorId === actorId)?.base;
   const takes = takesOf(scene, actorId);
+  const stray = strayOn(scene, takes, base);
   return takes
-    .flatMap(({ takeId, startS, pins = [] }, i) => {
+    .flatMap(({ takeId, startS, pins = [] }, i): Omit<PinSpot, "n">[] => {
       const own = base?.takeId === takeId ? [...pins, base] : pins;
       const untilS = takes[i + 1]?.startS ?? Infinity;
-      return own
+      const spots = own
         .map((pin) => ({
-          ...{ takeId, pin, atS: pin.atS },
+          ...{ takeId, on: takeId, pin, atS: pin.atS },
           sceneS: startS + pin.atS,
         }))
         .filter(({ sceneS }) => sceneS < untilS);
+      if (stray?.takeId !== takeId) return spots;
+      const { takeId: of, atS } = base!;
+      return [
+        { takeId: of, on: takeId, pin: base!, atS, sceneS: startS },
+        ...spots,
+      ];
     })
     .sort((a, b) => a.sceneS - b.sceneS)
     .map((spot, i) => ({ ...spot, n: i + 1 }));
@@ -119,14 +163,16 @@ export function pinAt(
  *  step, and where its take is not in the scene. */
 export function momentOf(
   scene: TheaterScene,
-  { pinned }: SceneStep,
+  { pinned, actorId }: SceneStep,
 ): number | null {
   if (pinned === undefined) return null;
   let takeId: string | undefined;
   let changed: Pin | undefined;
   if (pinned.takeId === null) {
-    const base = pinned.to ?? pinned.from;
-    changed = base ?? undefined;
+    const base = pinned.to ?? pinned.from ?? undefined;
+    const stray = strayOn(scene, takesOf(scene, actorId), base);
+    if (stray !== undefined) return stray.startS;
+    changed = base;
     takeId = base?.takeId;
   } else {
     const { from, to } = pinned;

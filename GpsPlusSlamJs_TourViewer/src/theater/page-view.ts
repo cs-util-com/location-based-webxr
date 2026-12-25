@@ -534,8 +534,8 @@ export function stripModel(s: PageRootState): StripModel {
     return isShown ? [{ actorId: actor.actorId, name, n, isUsed, isNow }] : [];
   });
   const dots = scene.actors.flatMap(({ actorId: of }) =>
-    pinsOf(scene, of).map(({ takeId, n, sceneS }) => ({
-      ...{ actorId: of, takeId, n, sceneS },
+    pinsOf(scene, of).map(({ on, n, sceneS }) => ({
+      ...{ actorId: of, takeId: on, n, sceneS },
       isPicked: of === selectedId,
     })),
   );

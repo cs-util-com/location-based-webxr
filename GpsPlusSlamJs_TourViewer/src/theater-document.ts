@@ -814,15 +814,16 @@ const theaterDocumentSlice = createSlice({
         payload: { takeId, atS },
       }: PayloadAction<Pick<ActorBase, "takeId" | "atS">>,
     ) {
-      const take = takeOf(s, takeId);
-      if (take?.status !== "kept") return;
-      const { actorId, pins: from = [] } = take;
       const isIt = (pin: Pin): boolean => isSameMoment(pin, { atS });
-      const base = baseOf(s, actorId);
-      if (base?.takeId === takeId && isIt(base)) {
+      // Its take may be gone: it still moves the others.
+      for (const { actorId, base } of s.scene.actors) {
+        if (base?.takeId !== takeId || !isIt(base)) continue;
         doStep(s, pinStep(actorId, { takeId: null, from: base, to: null }));
         return;
       }
+      const take = takeOf(s, takeId);
+      if (take?.status !== "kept") return;
+      const { actorId, pins: from = [] } = take;
       const to = from.filter((pin) => !isIt(pin));
       if (to.length === from.length) return;
       doStep(s, pinStep(actorId, { takeId, from: [...from], to }));

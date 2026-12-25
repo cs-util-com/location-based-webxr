@@ -39,6 +39,7 @@ interface StripBlock {
 /** A pin on its take. */
 export interface StripDot {
   readonly actorId: string;
+  /** The take it is seen on. */
   readonly takeId: string;
   /** Its number within its actor. */
   readonly n: number;

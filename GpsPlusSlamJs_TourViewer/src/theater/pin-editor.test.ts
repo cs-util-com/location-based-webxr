@@ -457,6 +457,46 @@ describe("at a pin", () => {
   });
 });
 
+describe("a base whose take is deleted", () => {
+  // Why this test matters: it still moves the takes that are left.
+  it("is a dot on the next take, and is removed there", async () => {
+    await enter();
+    await perform("king", 2);
+    const first = keptTakes(doc().scene)[0]!.takeId;
+    director.act("next");
+    director.pick("king");
+    director.seek(5);
+    director.act("record");
+    await until("countdown");
+    phone.run(3.2);
+    phone.speak(1);
+    phone.run(1);
+    director.take.press();
+    phone.run(0.6);
+    director.act("keep");
+    await until("kept");
+    await openAt(1);
+    dragBy(3);
+    director.select(first);
+    director.act("delete");
+    const [dot] = dots();
+    expect(dots()).toHaveLength(1);
+    expect(dot!.sceneS).toBeCloseTo(keptTakes(doc().scene)[0]!.startS, 9);
+    expect(dot!.takeId).not.toBe(first);
+    director.hand.goTo(dot!);
+    const [x] = feet();
+    expect(bubble()).toMatchObject({ is: "pin" });
+    director.hand.remove();
+    expect(dots()).toHaveLength(0);
+    expect(feet()[0]).toBeCloseTo(x! - 3, 3);
+    await settled();
+    expect((await onDisk()).actors[0]!.base).toBeUndefined();
+    director.act("undo");
+    expect(dots()).toHaveLength(1);
+    expect(director.headS()).toBeCloseTo(dot!.sceneS, 9);
+  });
+});
+
 describe("a pin and a Keep that is still written", () => {
   // Why these tests matter: AR may end in the middle of a Keep, and a slow
   // disk still writes that when the person is back and pins a figure. What

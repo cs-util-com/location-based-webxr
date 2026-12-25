@@ -123,4 +123,58 @@ describe("the pins of an actor", () => {
     const [base] = deleted.past;
     expect(momentOf(deleted.scene, base!)).toBeNull();
   });
+
+  // Why these tests matter: a base goes on moving the other takes after the
+  // one it was set in is deleted. Without a dot nobody sees why a figure
+  // stands beside its place, and nobody can end that.
+  describe("whose base is set in a take that is gone", () => {
+    const three = withTake(two, takeOf("c", 20, 4));
+    const { sceneOpened } = theaterDocumentActions;
+    const based = [setAt("a", 1), takeDeleted({ takeId: "a" })].reduce(
+      reduce,
+      reduce(start, sceneOpened(three)),
+    );
+    const spots = (doc: TheaterDocumentState) =>
+      pinsOf(doc.scene, "king").map(({ on, n, sceneS }) => [on, n, sceneS]);
+
+    it("have it at the start of the first take that it moves", () => {
+      expect(spots(based)).toEqual([["b", 1, 10]]);
+      expect(pinAt(based.scene, "king", 10)).toMatchObject({ takeId: "a" });
+      // With a pin of its own `b` is not moved by it.
+      const own = reduce(based, setAt("b", 1));
+      expect(spots(own)).toEqual([
+        ["b", 1, 11],
+        ["c", 2, 20],
+      ]);
+      const both = reduce(own, setAt("c", 0));
+      expect(spots(both)).toEqual([
+        ["b", 1, 11],
+        ["c", 2, 20],
+      ]);
+      expect(pinAt(both.scene, "king", 20)).toMatchObject({ takeId: "c" });
+    });
+
+    it("have it where a take goes on from one that it moves", () => {
+      const on = { ...takeOf("d", 12, 9), continuesId: "b" };
+      const cut = withTake(
+        withTake(withTake(NEW_SCENE, takeOf("a", 2, 3)), takeOf("b", 10, 2)),
+        on,
+      );
+      const goesOn = [
+        ...[setAt("a", 1), takeDeleted({ takeId: "a" })],
+        ...[takeDeleted({ takeId: "b" })],
+      ].reduce(reduce, reduce(start, sceneOpened(cut)));
+      expect(spots(goesOn)).toEqual([["d", 1, 12]]);
+    });
+
+    it("lose it by a hand, and an undo leads back to it", () => {
+      const { takeId, atS } = pinAt(based.scene, "king", 10)!;
+      const without = reduce(based, pinRemoved({ takeId, atS }));
+      expect(spots(without)).toEqual([]);
+      expect(without.scene.actors[0]!.base).toBeUndefined();
+      const undone = reduce(without, theaterDocumentActions.undone());
+      expect(spots(undone)).toEqual([["b", 1, 10]]);
+      expect(momentOf(undone.scene, without.past.at(-1)!)).toBe(10);
+    });
+  });
 });
