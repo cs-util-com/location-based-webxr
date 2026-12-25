@@ -66,6 +66,7 @@ shader.fragmentShader = shader.fragmentShader.replace(
 
 `globe-surface-material.test.ts` ("the ground around a city") for the globe's
 side; the OSM demo's `ground-base.test.ts` holds both sides to this text and
-its values. The demo's `ground-base-glsl.test.ts` runs these functions on numbers.
+its values. `ground-base-colour.property.test.ts`: holes in the heights do not
+count. The demo's `ground-base-glsl.test.ts` runs these functions on numbers.
 
 No test data required.

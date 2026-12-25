@@ -74,7 +74,8 @@ back?.();
 
 ## Tests
 
-`world-haze.test.ts`: the city's visibility handed to the globe's air as it
+`world-haze.property.test.ts`: the share by height, in its range and without a
+jump. `world-haze.test.ts`: the city's visibility handed to the globe's air as it
 is at that frame, with the cloud shell's share; never less haze behind the
 city's edge than before it, and the extinction of the globe sky's visibility
 at the camera's height (four visibilities, four heights, four edges from right
