@@ -11,6 +11,7 @@ import {
   parseTheaterScene,
   type TheaterScene,
 } from "../theater-document";
+import { withUsableSettings } from "./actor-settings";
 import {
   DELETED_FILE,
   LOG_FILE,
@@ -144,9 +145,10 @@ export function createTheaterStore({
     if (file === null || file.size === 0) return NEW_SCENE;
     const text = await file.text();
     try {
-      return parseTheaterScene(JSON.parse(text), (where) =>
-        log.add("value left out", { where }),
-      );
+      const leftOut = (where: string): void =>
+        log.add("value left out", { where });
+      const scene = parseTheaterScene(JSON.parse(text), leftOut);
+      return withUsableSettings(scene, leftOut);
     } catch (e) {
       const aside = await putAside(sceneId, file);
       await files.remove(path);

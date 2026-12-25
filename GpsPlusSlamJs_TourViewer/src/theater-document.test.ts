@@ -870,6 +870,109 @@ describe("the first free moment of an actor", () => {
   });
 });
 
+describe("the settings of an actor", () => {
+  const voice = { pitch: 6, size: 3, sizeTouched: false };
+  const set = (
+    of: "voice" | "movement",
+    settings: Record<string, number | boolean> | null,
+    actorId = "king",
+  ) => act.settingsSet({ actorId, of, settings });
+  const king = ({ scene }: TheaterDocumentState) => scene.actors[0]!;
+
+  // Why this test matters: a voice is tried many times. Each try is one step
+  // back, and a scene that is back at its start is the file it was.
+  it("are one step each, and gone again without a trace", () => {
+    const s = run([set("voice", voice), set("movement", { smooth: 0.5 })]);
+    expect(king(s)).toMatchObject({ voice, movement: { smooth: 0.5 } });
+    expect(s.past.map((step) => step.kind)).toEqual(["voice", "movement"]);
+    expect(run([act.undone()], s).scene.actors[0]).toMatchObject({ voice });
+    const back = run([act.undone(), act.undone()], s);
+    expect(back.scene).toEqual(NEW_SCENE);
+    expect(run([act.redone(), act.redone()], back).scene).toEqual(s.scene);
+    expect(run([set("voice", null)], s).scene.actors[0]).not.toHaveProperty(
+      "voice",
+    );
+  });
+
+  it("do nothing when they are the same, or nobody's", () => {
+    const s = run([set("voice", voice)]);
+    for (const none of [
+      set("voice", { sizeTouched: false, size: 3, pitch: 6 }),
+      set("movement", null),
+      set("voice", voice, "nobody"),
+    ]) {
+      expect(reduce(s, none)).toBe(s);
+    }
+  });
+
+  // Why this test matters: a voice that cannot be made is noticed seconds
+  // later. Meanwhile something else was changed, which has to stay.
+  it("are withdrawn as if they had never been set, and nothing else is", () => {
+    const s = run([
+      set("voice", voice),
+      set("voice", { pitch: -5 }),
+      ...kept(take("a")),
+      set("movement", { smooth: 1 }),
+    ]);
+    const withdrawn = act.settingsWithdrawn({ actorId: "king", of: "voice" });
+    const once = run([withdrawn], s);
+    expect(king(once)).toMatchObject({ voice, movement: { smooth: 1 } });
+    expect(once.past.map((step) => step.kind)).toEqual([
+      ...["voice", "keep", "movement"],
+    ]);
+    expect(statuses(once)).toEqual({ a: "kept" });
+    const twice = run([withdrawn], once);
+    expect(king(twice)).not.toHaveProperty("voice");
+    expect(reduce(twice, withdrawn)).toBe(twice);
+  });
+
+  it("are withdrawn also from under a step that was undone", () => {
+    const s = run([
+      set("voice", voice),
+      set("voice", { pitch: -5 }),
+      act.undone(),
+      act.settingsWithdrawn({ actorId: "king", of: "voice" }),
+      act.redone(),
+    ]);
+    expect(king(s)).toMatchObject({ voice: { pitch: -5 } });
+    expect(king(run([act.undone()], s))).not.toHaveProperty("voice");
+  });
+
+  it("stay when takes are purged, with the way back", () => {
+    const s = run([
+      ...dropped(take("a")),
+      set("voice", voice),
+      act.takesPurged({ takeIds: ["a"] }),
+    ]);
+    expect(king(run([act.undone()], s))).not.toHaveProperty("voice");
+  });
+
+  it("are read back from a file, without what is no setting", () => {
+    const [actor, ...others] = NEW_SCENE.actors;
+    const read = (more: object) => {
+      const where: string[] = [];
+      const actors = [{ ...actor!, ...more }, ...others];
+      const scene = parseTheaterScene({ ...NEW_SCENE, actors }, (at) =>
+        where.push(at),
+      );
+      return { king: scene.actors[0], where };
+    };
+    const movement = { smooth: 0.5, isUpright: false };
+    expect(read({ voice, movement })).toEqual({
+      king: { ...actor!, voice, movement },
+      where: [],
+    });
+    expect(read({ voice: { ...voice, size: "x" }, movement: [1] })).toEqual({
+      king: { ...actor!, voice: { pitch: 6, sizeTouched: false } },
+      where: ["voice.size of actor king", "movement of actor king"],
+    });
+    expect(read({ voice: null, movement: {} })).toEqual({
+      king: actor,
+      where: [],
+    });
+  });
+});
+
 describe("a scene file", () => {
   const king = { actorId: "king", libraryId: "builtin:king", name: "King" };
   const first = {

@@ -14,6 +14,7 @@ import {
   voiceOf,
   withTake,
 } from "../test-support/theater-bed";
+import { parseTheaterScene } from "../theater-document";
 import { exportLog, exportScene } from "./scene-export";
 
 const NOW = new Date(2026, 0, 2, 3, 4);
@@ -103,6 +104,25 @@ describe("the zip of a scene", () => {
     // On the phone all of it is still there.
     const stored = await store.read(written.takeId);
     expect(stored).toMatchObject({ lengthS: 4, voiceChunks: 4 });
+  });
+
+  // Why this test matters: whoever gets the zip can still change the voice.
+  // What was made of it here is no recording, and is not among the files.
+  it("holds a changed voice as its settings beside the recording", async () => {
+    const bed = theaterBed();
+    const store = await openLast(bed.page());
+    const take = await record(store, 2);
+    await store.save(take.takeId);
+    const voice = { pitch: 6, size: 3, sizeTouched: false };
+    const scene = withTake(store.scene, take);
+    const actors = scene.actors.map((actor) => ({ ...actor, voice }));
+    const { blob } = await exportScene(store, { ...scene, actors }, "", NOW);
+    const files = await filesIn(blob);
+    const read = parseTheaterScene(JSON.parse(textOf(files.get("scene.json"))));
+    expect(read.actors[0]).toMatchObject({ voice });
+    const path = `${take.takeId}/voice-0.webm`;
+    const stored = await bed.disk.read(`${store.sceneId}/${path}`);
+    expect(files.get(path)).toEqual(await bytesOf(stored!));
   });
 
   // Why this test matters: on a full disk this is the only way a take gets

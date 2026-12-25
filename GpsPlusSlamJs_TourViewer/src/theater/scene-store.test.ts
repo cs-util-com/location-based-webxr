@@ -765,7 +765,7 @@ describe("the scene's file", () => {
     ]);
   });
 
-  it("is read without a pin that is broken, which the log says", async () => {
+  it("is read without a pin or a voice that is broken, which the log says", async () => {
     // Why this test matters: a figure that stands elsewhere is a small loss,
     // but nobody would know why without a word in the log.
     const bed = theaterBed();
@@ -773,7 +773,8 @@ describe("the scene's file", () => {
     const { sceneId } = await openLast(page);
     page.die();
     const [king, ...others] = NEW_SCENE.actors;
-    const actors = [{ ...king, base: { atS: "now" } }, ...others];
+    const broken = { base: { atS: "now" }, voice: { pitch: "high", size: 90 } };
+    const actors = [{ ...king, ...broken }, ...others];
     const file = JSON.stringify({ ...NEW_SCENE, actors });
     await bed.disk.write(`${sceneId}/scene.json`, file);
 
@@ -781,6 +782,8 @@ describe("the scene's file", () => {
     expect((await openLast(next)).scene).toEqual(NEW_SCENE);
     expect(logged(next, "value left out")).toEqual([
       { kind: "value left out", where: "base of actor king" },
+      { kind: "value left out", where: "voice.pitch of actor king" },
+      { kind: "value left out", where: "voice.size of actor king" },
     ]);
     expect(logged(next, "scene put aside")).toEqual([]);
   });

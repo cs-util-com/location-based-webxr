@@ -53,12 +53,23 @@ export interface Joint {
   readonly around: readonly [x: number, z: number];
 }
 
+/** Numbers and switches of one part of an actor. What they mean, and how far
+ *  each may go, is known to whoever plays the scene. */
+export type Settings = Readonly<Record<string, number | boolean>>;
+
+/** The parts of an actor that have settings, for all of its takes: what is
+ *  changed in its voice, and in how it moves. */
+const TUNED = ["voice", "movement"] as const;
+export type Tuned = (typeof TUNED)[number];
+
 interface TheaterActor {
   readonly actorId: string;
   /** The figure it is drawn as: `builtin:<name>`, or a library's own id. */
   readonly libraryId: string;
   readonly name: string;
   readonly base?: ActorBase;
+  readonly voice?: Settings;
+  readonly movement?: Settings;
 }
 
 const TAKE_STATUSES = ["kept", "dropped", "replaced", "deleted"] as const;
@@ -115,6 +126,13 @@ type PinChange =
       readonly to: readonly Pin[];
     };
 
+/** Other settings for one part of the step's actor. */
+interface Tuning {
+  readonly of: Tuned;
+  readonly from: Settings | null;
+  readonly to: Settings | null;
+}
+
 /** A take of the scene gets another length. Its files know the whole one. */
 interface Cut {
   readonly takeId: string;
@@ -124,12 +142,14 @@ interface Cut {
 
 /** One change of the scene, to be undone and done again. */
 export interface SceneStep {
-  readonly kind: "keep" | "delete" | "pin" | "rest";
+  readonly kind: "keep" | "delete" | "pin" | "rest" | Tuned;
   readonly actorId: string;
   /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */
   readonly cut?: Cut;
   /** Of `pin`: what was changed. */
   readonly pinned?: PinChange;
+  /** Of `voice` and `movement`. */
+  readonly tuned?: Tuning;
   readonly changes: readonly {
     readonly takeId: string;
     readonly from: TakeStatus;
@@ -349,6 +369,36 @@ function jointIn(value: unknown): Joint | null {
     : null;
 }
 
+/** The settings in `value`, `null` without any; `leftOut` hears the name of
+ *  each that is neither a number nor a switch. */
+function settingsIn(
+  value: unknown,
+  leftOut: (name: string) => void = () => undefined,
+): Settings | null {
+  if (value === undefined || value === null) return null;
+  if (!isJsonObject(value)) {
+    leftOut("");
+    return null;
+  }
+  const usable = Object.entries(value).filter(
+    (entry): entry is [string, number | boolean] => {
+      const isOne = isFiniteNumber(entry[1]) || typeof entry[1] === "boolean";
+      if (!isOne) leftOut(`.${entry[0]}`);
+      return isOne;
+    },
+  );
+  return usable.length === 0 ? null : Object.fromEntries(usable);
+}
+
+const isSameSettings = (a: Settings | null, b: Settings | null): boolean => {
+  if (a === null || b === null) return a === b;
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => a[name] === b[name])
+  );
+};
+
 /** What a take may say of another one it goes on from, and of its base. */
 type Links = Pick<NewTake, "continuesId" | "joint" | "asActed">;
 
@@ -448,13 +498,20 @@ function parseActor(value: unknown, i: number, leftOut: LeftOut): TheaterActor {
     throw new Error(`${at} has no libraryId`);
   }
   if (typeof name !== "string") throw new Error(`${at} has no name`);
-  const actor = { actorId, libraryId, name };
   const { base = null } = value;
-  if (base === null) return actor;
-  const whole = baseIn(base);
-  if (whole !== null) return { ...actor, base: whole };
-  leftOut(`base of actor ${actorId}`);
-  return actor;
+  const whole = base === null ? null : baseIn(base);
+  if (base !== null && whole === null) leftOut(`base of actor ${actorId}`);
+  const tuned = TUNED.flatMap((of) => {
+    const settings = settingsIn(value[of], (part) =>
+      leftOut(`${of}${part} of actor ${actorId}`),
+    );
+    return settings === null ? [] : [[of, settings] as const];
+  });
+  return {
+    ...{ actorId, libraryId, name },
+    ...(whole && { base: whole }),
+    ...Object.fromEntries(tuned),
+  };
 }
 
 function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
@@ -520,18 +577,33 @@ type Doc = Draft<TheaterDocumentState>;
 const takeOf = (s: Doc, takeId: string): Draft<TheaterTake> | undefined =>
   s.scene.takes.find((take) => take.takeId === takeId);
 
+const actorOf = (s: Doc, actorId: string): Draft<TheaterActor> | undefined =>
+  s.scene.actors.find((actor) => actor.actorId === actorId);
+
+function tune(
+  s: Doc,
+  actorId: string,
+  of: Tuned,
+  settings: Settings | null,
+): void {
+  const actor = actorOf(s, actorId)!;
+  if (settings === null) delete actor[of];
+  else actor[of] = settings;
+}
+
 function setSide(
   s: Doc,
-  { actorId, changes, pinned, cut }: SceneStep,
+  { actorId, changes, pinned, tuned, cut }: SceneStep,
   side: "from" | "to",
 ): void {
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
   for (const change of changes) {
     takeOf(s, change.takeId)!.status = change[side];
   }
+  if (tuned !== undefined) tune(s, actorId, tuned.of, tuned[side]);
   if (pinned === undefined) return;
   if (pinned.takeId === null) {
-    const actor = s.scene.actors.find((o) => o.actorId === actorId)!;
+    const actor = actorOf(s, actorId)!;
     const base = pinned[side];
     if (base === null) delete actor.base;
     else actor.base = base as Draft<ActorBase>;
@@ -547,7 +619,7 @@ const pinStep = (actorId: string, pinned: PinChange): Draft<SceneStep> =>
   ({ kind: "pin", actorId, changes: [], pinned }) as Draft<SceneStep>;
 
 const baseOf = (s: Doc, actorId: string): ActorBase | null =>
-  s.scene.actors.find((actor) => actor.actorId === actorId)?.base ?? null;
+  actorOf(s, actorId)?.base ?? null;
 
 /** `replaced` leave the scene for another take of their actor. */
 const leaving = (
@@ -774,6 +846,43 @@ const theaterDocumentSlice = createSlice({
       if (take && hasPinAt(take, to)) return;
       doStep(s, pinStep(actorId, { takeId: null, from, to }));
     },
+    /** Other settings for one part of an actor, or none: as it was acted. */
+    settingsSet(
+      s,
+      {
+        payload: { actorId, of, settings },
+      }: PayloadAction<{
+        readonly actorId: string;
+        readonly of: Tuned;
+        readonly settings: Settings | null;
+      }>,
+    ) {
+      const actor = actorOf(s, actorId);
+      const from = actor?.[of] ?? null;
+      const to = settingsIn(settings);
+      if (actor === undefined || isSameSettings(from, to)) return;
+      const tuned = { of, from: from && { ...from }, to };
+      doStep(s, { kind: of, actorId, changes: [], tuned });
+    },
+    /** The last step that set this part of an actor never was, whatever was
+     *  done to anything else since: it could not be carried out. */
+    settingsWithdrawn(
+      s,
+      {
+        payload: { actorId, of },
+      }: PayloadAction<{ readonly actorId: string; readonly of: Tuned }>,
+    ) {
+      const isIt = (step: SceneStep): boolean =>
+        step.actorId === actorId && step.tuned?.of === of;
+      const failed = s.past.filter(isIt).at(-1);
+      if (failed?.tuned === undefined) return;
+      const { from } = failed.tuned;
+      tune(s, actorId, of, from);
+      s.past.splice(s.past.indexOf(failed), 1);
+      // The one that came after it, when that is undone, begins there too.
+      const next = s.future.filter(isIt).at(-1);
+      if (next?.tuned) next.tuned.from = from;
+    },
     undone(s) {
       const step = s.past.pop();
       if (step === undefined) return;
@@ -811,9 +920,10 @@ const theaterDocumentSlice = createSlice({
         if (step.cut && gone.has(step.cut.takeId)) delete step.cut;
       }
       s.past = s.past.filter(
-        ({ changes, pinned, cut }) =>
+        ({ changes, pinned, tuned, cut }) =>
           changes.length > 0 ||
           cut ||
+          tuned ||
           (pinned && !gone.has(pinned.takeId ?? "")),
       );
       // A redo would take out what a purged take had replaced and put nothing

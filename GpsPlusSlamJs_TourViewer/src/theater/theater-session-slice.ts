@@ -549,25 +549,29 @@ const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
 const { sceneOpened, sceneDeleted, takesPurged } = theaterDocumentActions;
-const { pinSet, pinRemoved, baseSet } = theaterDocumentActions;
+const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
+  theaterDocumentActions;
 
 /** Whether the document may take `action` from outside the flow now. */
 function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
   const { state, isPurging } = session;
   const isStart = state === "not-in-ar" || state === "placing";
-  if ([pinSet, pinRemoved, baseSet].some((one) => one.match(action))) {
+  const sets = [pinSet, pinRemoved, baseSet, settingsSet];
+  if (sets.some((one) => one.match(action))) {
     return MAY_PIN.includes(state) && !isPurging;
   }
   if (sceneOpened.match(action)) return isStart;
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
-  return takesPurged.match(action);
+  // What failed is known late: whatever is done by then, it is no use.
+  return settingsWithdrawn.match(action) || takesPurged.match(action);
 }
 
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
- * nobody is busy with another, pins where nobody is, a purge, and outside of
- * AR that its scene was deleted.
+ * nobody is busy with another, pins and settings where nobody is, at any time
+ * that a setting could not be carried out or files are gone, and outside of AR
+ * that its scene was deleted.
  */
 export function theaterReducer(
   s: TheaterState = initialState,

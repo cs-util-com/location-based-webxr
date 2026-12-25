@@ -70,6 +70,12 @@ type Edit =
       readonly pick: number;
       readonly atS: number;
     }
+  | {
+      readonly do: "tune" | "withdraw";
+      readonly actorId: string;
+      readonly of: "voice" | "movement";
+      readonly to: number;
+    }
   | { readonly do: Simple };
 
 const seconds = (max: number) =>
@@ -108,6 +114,12 @@ const rest: fc.Arbitrary<Edit> = fc.record({
   pick: fc.nat({ max: 6 }),
   lengthS: seconds(20),
 });
+const tuning: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("tune", "tune", "withdraw"),
+  actorId: fc.constantFrom(...NEW_SCENE.actors.map((actor) => actor.actorId)),
+  of: fc.constantFrom("voice", "movement"),
+  to: fc.nat({ max: 3 }),
+});
 const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   fc.array(
     fc.oneof(
@@ -128,6 +140,8 @@ const ALL_EDITS = editsOf(
   going,
   going,
   rest,
+  tuning,
+  tuning,
   simple("offer the bin", "open", "open", "delete the scene"),
 );
 
@@ -212,6 +226,13 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       });
     case "unpin":
       return act.pinRemoved({ takeId: picked(edit.pick), atS: edit.atS });
+    case "tune": {
+      const { actorId, of, to } = edit;
+      const settings = to === 0 ? null : { amount: to };
+      return act.settingsSet({ actorId, of, settings });
+    }
+    case "withdraw":
+      return act.settingsWithdrawn(edit);
     case "purge":
       return act.takesPurged({ takeIds: [picked(edit.pick)] });
     case "undo":

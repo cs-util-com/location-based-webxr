@@ -7,7 +7,8 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 ## Public API
 
 - `TheaterScene` - `{ version: 1, actors, takes }`, what a scene file holds; `JSON.stringify` of it is the file.
-  - An actor is `{ actorId, libraryId, name, base? }`. `libraryId` is `builtin:<name>` for a figure the app draws itself, otherwise an id of the character library.
+  - An actor is `{ actorId, libraryId, name, base?, voice?, movement? }`. `libraryId` is `builtin:<name>` for a figure the app draws itself, otherwise an id of the character library.
+  - `voice` and `movement` are `Settings`, named numbers and switches for all takes of the actor. What they mean is up to the host (`theater/actor-settings.ts`).
   - A take is `{ takeId, actorId, startS, lengthS, againId, status, pins?, continuesId?, joint?, asActed? }`, seconds in the scene. `againId` is the take it was made again for, or `null`.
     - `continuesId` is the take of the same actor that it goes on from, `joint` leads from where it was recorded to where that one stood (`theater/actor-path.ts`).
     - `asActed` says that it was acted where the actor's base had put the figure: the base does not move it.
@@ -19,7 +20,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `dropped` - not kept, or asked for from the bin; can be brought back until the next take is kept.
   - `replaced` - a newer take stands in its place.
   - `deleted` - taken out, or dropped before another take was kept, or its keep was undone.
-- `parseTheaterScene(value, leftOut?) -> TheaterScene` - a parsed file. Throws an `Error` that says where it is wrong. A broken pin or base, `continuesId`, `joint` or `asActed` is left out instead, and `leftOut(where)` hears of each. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
+- `parseTheaterScene(value, leftOut?) -> TheaterScene` - a parsed file. Throws an `Error` that says where it is wrong. A broken pin or base, `continuesId`, `joint` or `asActed` is left out instead, and `leftOut(where)` hears of each. So is a setting that is neither a number nor a switch. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
 - `NEW_SCENE` - no takes; king, jester and squirrel.
 - `SAME_MOMENT_S` - 0.05: two pins of a take that are nearer in time are the same one.
 - `SHORTEST_TAKE_S` - 0.3 s: a figure that only blinks could not be tapped.
@@ -29,7 +30,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - `keptTakes(scene)`, `binnedTakes(scene)` (all others), `takesReplacedBy(scene, take)`, `actedAfter(scene, take)` (the take it was acted to go on from, in the bin too), `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
 - `binToOffer(state)` - the binned takes that no step of `past` or `future` names, so that neither an undo nor a redo leads back to them. After a reload these are all of them.
 - `isRecordable(state, take) -> boolean` - whether `takeRecorded(take)` would be accepted. Ask before the recording, not after.
-- `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete" | "pin" | "rest", actorId, changes, pinned?, cut? }`.
+- `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete" | "pin" | "rest" | "voice" | "movement", actorId, changes, pinned?, tuned?, cut? }`.
 - `theaterDocumentActions`:
   - `sceneOpened(scene)` - another scene, without a history. Ignored while a take waits.
   - `takeRecorded(take)` - the take waits as `draft`. An `againId` the scene does not know becomes `null`, a `continuesId` is left out.
@@ -40,6 +41,8 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `pinSet({ takeId, pin, around })` - pins the figure at a moment of a kept take, in place of a pin at the same moment. The first pin of an actor becomes its base, and so does the next one that is set anew once the base was removed. The base keeps its `atS` when it is changed.
   - `pinRemoved({ takeId, atS })` - also takes the base away, in the take it was set in.
   - `baseSet({ actorId, base | null })` - another base or none, also when its take is gone from the scene. Not at a moment where that take has a pin of its own.
+  - `settingsSet({ actorId, of: "voice" | "movement", settings | null })` - one step for all of them; `null` or an empty one: none.
+  - `settingsWithdrawn({ actorId, of })` - the last such step never was, whatever else was done since: it could not be carried out. No step is made for it.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.
   - `sceneDeleted()` - begins anew, without the take that waits. The caller has deleted the files.
   - `takesPurged({ takeIds })` - for good. The caller deletes the files first and then dispatches this: a page that ends in between leaves an entry without files, not files that would be offered again.
@@ -57,13 +60,13 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - Only a purge removes a take's entry, but for a scene that is closed or deleted. A purge never takes a kept take or the waiting one.
 - An action that is not possible changes nothing and returns the same state object, so a caller can tell. None throws.
 - **Every take in the bin has a way back**, also after a reload: an undo or a redo, or `binOffered` and `takeBroughtBack`. A take that a step names is never offered from the bin: the step would not find it while it waits as `draft`.
-- Undo and redo are about keep, delete, pins and a rest that was brought back. An undone keep leaves its take `deleted`; the takes that were dropped before it stay `deleted` too.
+- Undo and redo are about keep, delete, pins, settings and a rest that was brought back. An undone keep leaves its take `deleted`; the takes that were dropped before it stay `deleted` too.
 - After a purge an undo still does what the step did to the other takes. The redo list ends at the first step that names a purged take: such a redo would take a take out and put nothing in its place.
 - `draft` is not in the scene, so not in the file. After a crash the take's folder is one that no scene names. No other scene takes its place while it waits.
 - What `takeRecorded` accepts can be read back from the scene's file, whatever a crash left in the file it comes from.
 - **A take never has two pins at one moment**, the base that was set in it included: only one of them could be seen, and the next change would begin from the other. In a file that has them the base wins, which was set last, and `leftOut` hears of the other.
 - The base belongs to the actor and outlives the take it was set in, also a purge of it. The pins of a take go with the take.
-- `pins`, `continuesId`, `joint` and `asActed` are there only when there are any, and `base` only when there is one: a scene without them is the file it always was. A page of an earlier version drops them when it saves.
+- `pins`, `continuesId`, `joint` and `asActed` are there only when there are any, and `base`, `voice` and `movement` only when there is one: a scene without them is the file it always was. A page of an earlier version drops them when it saves.
 - The history is not in the file either.
 - `takeId` and `actorId` are 1 to 64 letters, digits, `_` or `-`: a take's id is the name of its folder.
 - An unknown `libraryId` is no error: the host shows a placeholder. Fields nobody knows are left out.
@@ -80,5 +83,5 @@ dispatch(theaterDocumentActions.takeKept({ takeId: take.takeId }));
 
 ## Tests
 
-- `theater-document.test.ts` - keep, undo, redo, pins and the base, a take that goes on from another and the rest it cuts off, dropped takes, the bin after a reload, purge, each refusal of the file, and that the module reaches nothing but the store and the JSON guards.
+- `theater-document.test.ts` - keep, undo, redo, pins and the base, the settings of an actor, a take that goes on from another and the rest it cuts off, dropped takes, the bin after a reload, purge, each refusal of the file, and that the module reaches nothing but the store and the JSON guards.
 - `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, never two pins at one moment, no take lost but by a purge or with the scene that is closed or deleted, a way back for every take in the bin, all undos and redos lead back, all undos lead to the lengths the takes were recorded with, and the takes shown are those of the prototype's `scene.js`, run in the test.

@@ -1101,6 +1101,31 @@ describe("theaterReducer", () => {
     expect(theaterReducer(counted, pinSet)).toBe(counted);
   });
 
+  it("lets a voice be set where a figure may be pinned, and withdrawn anywhere", () => {
+    // Why this test matters: a voice that fails is known only when a take of
+    // it was made, and by then the next one may be recorded.
+    const of = { actorId: "king", of: "voice" } as const;
+    const { settingsSet, settingsWithdrawn } = theaterDocumentActions;
+    const settings = { pitch: 4 };
+    const s = theaterReducer(
+      run(START, ...KEPT),
+      settingsSet({ ...of, settings }),
+    );
+    expect(s.document.scene.actors[0]).toMatchObject({ voice: settings });
+    const busy = [
+      { type: "next" },
+      choose("jester"),
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    ].reduce((at, event) => stepTheater(at, event as FlowEvent).state, s);
+    expect(busy.session.state).toBe("countdown");
+    const other = settingsSet({ ...of, settings: { pitch: 5 } });
+    expect(theaterReducer(busy, other)).toBe(busy);
+    const withdrawn = theaterReducer(busy, settingsWithdrawn(of));
+    expect(withdrawn.document.scene.actors[0]).not.toHaveProperty("voice");
+    expect(withdrawn.session).toEqual(busy.session);
+  });
+
   it("brings no take back while files are being deleted", () => {
     // Why this test matters: the undo of a delete would put a take back into
     // the scene whose voice is being deleted right then.
