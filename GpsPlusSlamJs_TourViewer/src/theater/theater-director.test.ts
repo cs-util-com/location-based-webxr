@@ -1509,6 +1509,39 @@ describe("the sheet of a character", () => {
     expect(await stored()).toMatchObject({ pitch: HIGH!.settings.pitch });
   });
 
+  it("takes no take from the disk when it fails while one is kept", async () => {
+    // Why this test matters: a take is on the disk before the page counts it
+    // as kept. A scene that is written in between knows nothing of it, and
+    // written last the next page asks about a take that this one showed as
+    // kept, and has the voice that was withdrawn.
+    await open();
+    director.sheet.sound(HIGH!.settings);
+    phone.run(0.1);
+    await vi.waitFor(() => expect(phone.voices.open).not.toEqual([]), OFTEN);
+    director.sheet.close();
+    director.seek(0);
+    director.pick("jester");
+    await act(1);
+    await settled();
+    phone.page.holdOf = /write [^/]+\/scene\.json/;
+    director.act("keep");
+    await settled();
+    expect(state()).toBe("saving");
+    phone.voices.die();
+    phone.voices.die();
+    await vi.waitFor(() => expect(s().page.reason).not.toBeNull(), OFTEN);
+    await settled();
+    phone.page.release();
+    await until("kept");
+    expect(await stored()).toBeUndefined();
+    const before = kept().map((take) => take.takeId);
+    expect(before).toHaveLength(2);
+    crash();
+    await openPage();
+    expect(kept().map((take) => take.takeId)).toEqual(before);
+    expect(draft()).toBeNull();
+  });
+
   it("is closed by Done, and by the end of AR", async () => {
     await open();
     director.sheet.close();
