@@ -245,6 +245,46 @@ describe("going to another scene", () => {
     },
   );
 
+  // Why this test matters: nothing of the scene is written while a Keep runs.
+  // A name that was given then would be gone with the page.
+  it.each([
+    ["read", /^$/],
+    ["written", /write .*scene\.json/],
+  ])("stores a name that is given while a take is %s", async (_, holdOf) => {
+    await enter();
+    await act(1, "hold");
+    await settled();
+    const { takeId } = document().draft!;
+    const first = await hereId();
+    let goOn = (): void => undefined;
+    const { read } = phone.page.files;
+    const isRead = holdOf.source === "^$";
+    const waits = new Promise<void>((resolve) => (goOn = resolve));
+    phone.page.files.read = async (path) => {
+      if (isRead && path.includes(takeId)) await waits;
+      return read(path);
+    };
+    phone.page.holdOf = holdOf;
+    const before = phone.page.steps.length;
+    director.act("keep");
+    phone.leaveAr();
+    await vi.waitFor(() => {
+      const steps = phone.page.steps.slice(before);
+      expect(isRead || steps.some((step) => holdOf.test(step))).toBe(true);
+    });
+    director.scenes.rename("A play");
+    await settled();
+    goOn();
+    phone.page.holdOf = null;
+    phone.page.release();
+    expect(document().scene.name).toBe("A play");
+    await vi.waitFor(async () => {
+      const stored = await bed.disk.read(`${first}/scene.json`);
+      const scene: unknown = JSON.parse(await stored!.text());
+      expect(scene).toMatchObject({ name: "A play" });
+    });
+  });
+
   // Why this test matters: a take that is looked at again keeps where it was
   // put and where it was cut only in the scene. Its files know neither.
   it("puts a take back into the bin that came from there", async () => {

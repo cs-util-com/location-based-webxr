@@ -19,6 +19,7 @@ import {
   plan,
   storeAt,
 } from "../test-support/splat-trainer-fixtures.js";
+import { viewerLinks } from "../splat-viewer/hand-over.js";
 import type { TrainProgress } from "./trainer-adapter.js";
 import {
   initialTrainerPageState,
@@ -44,6 +45,7 @@ afterEach(() => {
   // A canvas spy restored here, not at the end of its test, cannot leak
   // into the next test when an assertion fails first.
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function mount(
@@ -51,12 +53,13 @@ function mount(
   isPhone = false,
   decode?: (blob: Blob) => Promise<CanvasImageSource>,
   log?: PageEnvironment["log"],
+  viewer?: PageEnvironment["viewer"],
 ) {
   const root = document.createElement("div");
   document.body.append(root);
   const controller: PageController = {
     store,
-    sides: { previews: new Map(), sharpLooks: new Map() },
+    sides: { previews: new Map(), sharpLooks: new Map(), splats: new Map() },
     chooseRecording: vi.fn(),
     save: vi.fn(() => Promise.resolve()),
   };
@@ -65,6 +68,7 @@ function mount(
     isPhone,
     ...(decode === undefined ? {} : { decode }),
     ...(log === undefined ? {} : { log }),
+    ...(viewer === undefined ? {} : { viewer }),
   });
   const q = <T extends HTMLElement = HTMLElement>(sel: string): T => {
     const el = root.querySelector<T>(sel);
@@ -76,6 +80,81 @@ function mount(
 
 const printOf = (root: HTMLElement, n: number) =>
   root.querySelector<HTMLElement>(`.print[data-id="w${n - 1}"]`);
+
+describe("looking at what was made", () => {
+  // Why: a poor stretch is worth a look before somebody trains it for another
+  // half hour or throws it away; a stretch without a splat has nothing to
+  // show, and a link to it would open an empty viewer.
+  it("links each finished stretch that has a splat to the viewer", () => {
+    const store = storeAt(3, "gpu");
+    const { root, controller } = mount(
+      store,
+      false,
+      undefined,
+      undefined,
+      (n) => `view/?n=${String(n)}`,
+    );
+    const link = (n: number) =>
+      printOf(root, n)?.querySelector<HTMLAnchorElement>(".print-look");
+    store.dispatch(A.trainingStarted());
+    expect(link(1)?.hidden).toBe(true);
+    controller.sides.splats.set("w0", new Blob(["a"]));
+    finishCurrent(store, "poor");
+    finishCurrent(store);
+    expect(link(1)?.hidden).toBe(false);
+    expect(link(1)?.getAttribute("href")).toBe("view/?n=1");
+    expect(link(2)?.hidden).toBe(true);
+    store.dispatch(A.decided({ id: "w0", decision: "discard" }));
+    expect(link(1)?.hidden).toBe(true);
+  });
+
+  // Why: where the browser has no channel between tabs the viewer would wait for
+  // a walk that never comes. No link is better than one that leads there.
+  it.each([true, false])(
+    "links to the viewer only where a walk can be handed over: %s",
+    (channel) => {
+      vi.stubGlobal("BroadcastChannel", channel ? class {} : undefined);
+      const store = storeAt(2, "gpu");
+      const { root, q, controller } = mount(
+        store,
+        ...([false, undefined, undefined] as const),
+        viewerLinks("ab"),
+      );
+      store.dispatch(A.trainingStarted());
+      controller.sides.splats.set("w0", new Blob(["a"]));
+      finishCurrent(store);
+      finishCurrent(store);
+      store.dispatch(A.saveStarted());
+      store.dispatch(A.saveSucceeded({ count: 2 }));
+      const link = printOf(root, 1)?.querySelector<HTMLElement>(".print-look");
+      expect(link?.hidden).toBe(!channel);
+      expect(link?.getAttribute("href")).toBe(
+        channel ? "view/?from=ab&stretch=1" : null,
+      );
+      expect(q('[data-ref="lookLink"]').hidden).toBe(!channel);
+    },
+  );
+
+  it("links the whole walk once it is saved", () => {
+    const store = storeAt(1, "gpu");
+    const { q, controller } = mount(
+      store,
+      false,
+      undefined,
+      undefined,
+      (n) => `view/?n=${String(n)}`,
+    );
+    const link = q<HTMLAnchorElement>('[data-ref="lookLink"]');
+    store.dispatch(A.trainingStarted());
+    controller.sides.splats.set("w0", new Blob(["a"]));
+    finishCurrent(store);
+    expect(link.hidden).toBe(true);
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 1 }));
+    expect(link.hidden).toBe(false);
+    expect(link.getAttribute("href")).toBe("view/?n=null");
+  });
+});
 
 describe("census and the trainer", () => {
   it("offers the practice run only with the practice trainer", () => {

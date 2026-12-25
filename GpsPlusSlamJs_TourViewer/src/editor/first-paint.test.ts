@@ -77,6 +77,7 @@ beforeEach(() => {
     ...[...page.body.childNodes].map((n) => document.importNode(n, true)),
   );
   delete document.body.dataset["view"];
+  delete document.body.dataset["start"];
 });
 
 describe("the editor's first paint", () => {
@@ -119,5 +120,23 @@ describe("the editor's first paint", () => {
     expect(shown()).toEqual([false, false]);
     view.classList.add("docked");
     expect(shown()).toEqual([true, true]);
+  });
+
+  // Why: a link that opens the example must never flash the start card, and
+  // a dark empty page until the editor's code comes looks broken. The
+  // page's own script marks the body before the paint (start-link.test.ts);
+  // this is what the mark shows.
+  it("shows the loading line in place of the start card for a link that opens the example", () => {
+    // The bar's own status line would say the same words a second time.
+    byId("view-loading").hidden = false;
+    const shown = () =>
+      ["open-modal", "view-loading", "start-loading"].map(
+        (id) => getComputedStyle(byId(id)).display !== "none",
+      );
+    expect(shown()).toEqual([true, true, false]);
+    document.body.dataset["start"] = "example";
+    expect(shown()).toEqual([false, false, true]);
+    const words = painted(byId("start-loading"), "color");
+    expect(lightness(words), words).toBeGreaterThan(LIGHT);
   });
 });

@@ -15,6 +15,10 @@ hands out its stretches one at a time. The only reader of these files.
 splats, bounds }` (the PLY byte for byte, its splat count, its box by
   `splat-bounds.ts`) or `{ kind: "refused", refusal }`. Rejects with a
   RangeError for a number the manifest does not list, a caller's mistake.
+- `openSplatParts({ manifest, splats }) -> SplatPackageRead` - the same for a
+  package that was never packed: the page that trained the stretches has them
+  as Blobs already, and a zip of them would hold a walk of 300 MB twice. The
+  manifest is checked as a file's is.
 - `StretchSplat` - what `readStretch` read, which `splat-layer.ts` draws.
 - `manifest.version` is the file's own, 0 or 1. `manifest.line` is the
   walked line, or null: for a version 0 file, which has none; for a file
@@ -28,6 +32,8 @@ The kinds, for the whole file:
 - `unreadable`: the browser cannot read the file (moved or changed since it
   was picked);
 - `not-a-zip`; `no-manifest`;
+- `cut-off`: it starts as a zip and has no readable end, as a file that was
+  not copied or downloaded to its end;
 - `bad-manifest`: no JSON, a field that is not what the format says (the
   line excepted), or two manifests in the zip;
 - `newer-version`: a version above `PACKAGE_VERSION`, judged before every
@@ -93,7 +99,8 @@ for (const { number } of read.manifest.stretches) {
 read back byte for byte; no stretch read before it is asked for; every
 manifest field broken once; every refusal kind; a version 0 file; the line,
 and a damaged one; one bad stretch leaving the next readable; a file that
-goes away after opening, and no room for a stretch.
+goes away after opening, one that was cut off, no room for a stretch, and a
+package in parts.
 `read-splat-package.property.test.ts`: for any JSON manifest it never
 rejects, refuses with a declared kind only, and hands out only lines
 that are finite, look somewhere and run forward.

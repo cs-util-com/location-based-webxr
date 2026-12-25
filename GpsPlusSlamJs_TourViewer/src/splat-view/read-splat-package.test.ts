@@ -18,6 +18,7 @@ import {
   tinyPackage,
 } from "../checks/splat-view/tiny-package.js";
 import {
+  openSplatParts,
   readSplatPackage,
   type SplatPackageRead,
 } from "./read-splat-package.js";
@@ -199,6 +200,15 @@ describe("refusing a file whole", () => {
   it("refuses a file that is no zip", async () => {
     expect((await refusalOf(new Blob(["hello"]))).kind).toBe("not-a-zip");
     expect((await refusalOf(new Blob([]))).kind).toBe("not-a-zip");
+  });
+
+  // Why: a file that was not copied to its end has lost the list of what is
+  // in it, which stands at the end. "Not a splat file" would send the person
+  // looking for another one; what helps is to copy this one again.
+  it.each([0.6, 0.99])("tells a zip that was cut off: %d", async (share) => {
+    const file = await tinyPackage([PLY_A, PLY_B]);
+    const cut = file.slice(0, Math.floor(file.size * share));
+    expect((await refusalOf(cut)).kind).toBe("cut-off");
   });
 
   it("refuses a zip without the manifest", async () => {
@@ -401,6 +411,48 @@ describe("refusing a file whole", () => {
       throw new DOMException("gone", "NotReadableError");
     });
     expect((await refusalOf(file)).kind).toBe("unreadable");
+  });
+});
+
+describe("a package that was never packed", () => {
+  const partsOf = async (splats: [number, ArrayBuffer][]) => ({
+    manifest: await goodManifest(),
+    splats: new Map(splats.map(([n, ply]) => [n, new Blob([ply])])),
+  });
+
+  // Why: the trainer page has the stretches already. Packing them for a look
+  // would hold a walk of 300 MB twice; the rules of a file still apply.
+  it("reads like the file", async () => {
+    const pkg = openSplatParts(
+      await partsOf([
+        [1, PLY_A],
+        [2, PLY_B],
+      ]),
+    );
+    if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+    expect(pkg.manifest).toEqual(await goodManifest());
+    const second = await pkg.readStretch(2);
+    if (second.kind === "refused") throw new Error(second.refusal.sentence);
+    expect(new Uint8Array(second.bytes)).toEqual(new Uint8Array(PLY_B));
+    await expect(pkg.readStretch(7)).rejects.toThrow(RangeError);
+  });
+
+  it("is refused like the file", async () => {
+    const parts = await partsOf([[1, PLY_A.slice(0, -4)]]);
+    const pkg = openSplatParts(parts);
+    if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+    expect(await pkg.readStretch(1)).toMatchObject({
+      refusal: { kind: "stretch-unreadable" },
+    });
+    expect(await pkg.readStretch(2)).toMatchObject({
+      refusal: { kind: "stretch-missing" },
+    });
+    expect(openSplatParts({ ...parts, splats: new Map() })).toMatchObject({
+      refusal: { kind: "no-splat" },
+    });
+    expect(openSplatParts({ ...parts, manifest: "no" })).toMatchObject({
+      refusal: { kind: "bad-manifest" },
+    });
   });
 });
 

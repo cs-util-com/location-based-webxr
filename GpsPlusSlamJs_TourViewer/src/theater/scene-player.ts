@@ -120,6 +120,8 @@ export interface ScenePlayer {
   /** Shows the scene as `change` to its document would make it; `null`: as it
    *  is. */
   preview(change: UnknownAction | null): void;
+  /** A voice of `actorId` that could not be made is tried again. */
+  makeVoiceAgain(actorId: string): void;
   /** Those who were seen in the last frame. */
   shown(): readonly ShownFigure[];
   /** The phone, as it was seen last. */
@@ -528,6 +530,12 @@ export function createScenePlayer({
         return placed === null ? [] : [placed.feet];
       });
     }
+    // The phone never knew its place: the figure stands where the take before
+    // left it, and there is no way to draw.
+    if (recorded.length < times.length) {
+      ways = { of, way: [], acted: [], times, recorded, media };
+      return ways;
+    }
     const way = times.flatMap((t) => {
       const now = path.at(startS + t);
       return now === null ? [] : [now.placed.feet];
@@ -608,6 +616,10 @@ export function createScenePlayer({
       return pathsNow().get(actorId)?.editAt(nowS, othersAt(nowS)) ?? null;
     },
     preview: (change) => void (tried = change),
+    makeVoiceAgain(actorId) {
+      cast.tryAgain(actorId);
+      castFor = [];
+    },
     shown: () => last,
     viewer: () => ears,
     headS,

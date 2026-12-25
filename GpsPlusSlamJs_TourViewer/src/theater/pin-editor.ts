@@ -19,6 +19,7 @@ import { headingOf, isCarried } from "./figure-place";
 import { pickFigure } from "./figure-pick";
 import { pageActions, type PageRootState, type PinAsk } from "./page-slice";
 import {
+  isStray,
   knobOf,
   looksLike,
   lookingAt,
@@ -255,8 +256,11 @@ export function createPinEditor({
   function movedWords({ actorId, edit }: Hold): string {
     const { scene } = document();
     const at = clock(edit.sceneS);
-    if (pinAt(scene, actorId, edit.sceneS) !== null) {
-      return `Moved the pin at ${at}.`;
+    const spot = pinAt(scene, actorId, edit.sceneS);
+    if (spot !== null) {
+      return isStray(spot)
+        ? `Pinned at ${at}, in place of the pin from a take that is gone.`
+        : `Moved the pin at ${at}.`;
     }
     return pinsOf(scene, actorId).length === 0
       ? `Pinned. The whole path of ${theName(actorId)} moved along.`
@@ -383,7 +387,14 @@ export function createPinEditor({
       return actorId !== null && take(actorId) && begin("size");
     },
     size(times, turn) {
-      if (hold === null || (times === 1 && turn === 0)) return;
+      if (hold === null) return;
+      if (times === 1 && turn === 0) {
+        // Back where the fingers began: nothing of it is left.
+        if (hold.values !== null) player()?.preview(null);
+        hold.values = null;
+        hold.words = "";
+        return;
+      }
       const { standing } = hold.edit;
       const pin = sized(standing, times);
       // Clockwise on the screen is clockwise from above: to the right.

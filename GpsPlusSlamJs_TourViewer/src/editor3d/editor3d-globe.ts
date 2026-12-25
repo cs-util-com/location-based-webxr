@@ -500,6 +500,9 @@ export async function openGlobeEditor(
       fill: true,
       grade: resolveGlobeGrade(knobs.grade),
       quality,
+      // The buildings' data before the clouds' large pictures: a camera
+      // that lands on empty ground costs more than soft clouds.
+      holdFullClouds: () => editorCity?.wantsLine() === true,
       createRenderer: (parameters) => createViewRenderer(parameters),
       seams: {
         driveCamera: () => {

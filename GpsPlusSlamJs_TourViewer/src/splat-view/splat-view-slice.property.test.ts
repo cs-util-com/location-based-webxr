@@ -2,8 +2,8 @@
  * Why these properties matter: a stretch takes seconds to load and a person
  * may open another file meanwhile, so steps arrive late, twice and out of
  * order. Whatever the order, a step of a replaced file must not touch the
- * new one, and a stretch once drawn or refused must not go back to loading:
- * a page would wait for it for ever.
+ * new one, and a stretch once drawn or refused must not go back to loading
+ * unless it was let go: a page would wait for it for ever.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -30,6 +30,7 @@ const stepOf = (file: string): fc.Arbitrary<Action> =>
       .map((stretches) => A.fileOpened({ file, stretches })),
     numberArb.map((number) => A.stretchLoading({ file, number })),
     numberArb.map((number) => A.stretchLoaded({ file, number })),
+    numberArb.map((number) => A.stretchLetGo({ file, number })),
     numberArb.map((number) => A.stretchRefused({ file, number, sentence })),
     fc
       .tuple(numberArb, fc.boolean())
@@ -86,7 +87,7 @@ describe("the splat view's state, for any order of steps", () => {
     );
   });
 
-  it("moves the file and every stretch forward only", () => {
+  it("moves the file and every stretch forward only, or back when let go", () => {
     fc.assert(
       fc.property(stepsOf("a"), (steps) => {
         let state = after(START, [A.fileOpening({ file: "a" })]);
@@ -96,7 +97,12 @@ describe("the splat view's state, for any order of steps", () => {
           expect([from, ...FILE_NEXT[from]]).toContain(next.file?.status);
           for (const { number, status } of state.stretches) {
             const later = next.stretches.find((s) => s.number === number);
-            expect([status, ...NEXT[status]]).toContain(later?.status);
+            const back = A.stretchLetGo.match(step) && status === "loaded";
+            expect([
+              status,
+              ...NEXT[status],
+              ...(back ? ["waiting"] : []),
+            ]).toContain(later?.status);
           }
           // A reason exactly where something is refused.
           for (const { status, refusal } of next.stretches) {

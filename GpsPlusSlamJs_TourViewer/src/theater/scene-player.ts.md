@@ -18,6 +18,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `jointAt(pose, stand) -> Joint | null` - how a take that begins now is joined to the one it goes on from (`joint.ts`); `null` when it goes on from nothing, or that one cannot be seen.
   - `editAt(actorId) -> Edit | null` - what a change to this figure at the play head would change (`actor-path.ts`); `null` while it is not on.
   - `preview(change | null)` - shows the scene as this action would make it, without making it.
+  - `makeVoiceAgain(actorId)` - tries a voice of this actor again that could not be made.
   - `shown()`, `viewer()` - the figures and the phone of the last frame.
   - `frame(frame, surfaceY)` - every frame of AR. `surfaceY` is how high the person's own figure would stand.
 - None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene.
@@ -49,7 +50,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - When the ways cannot be made, every frame says so again: a figure that stands on where it was would look like a pin that does nothing.
 - Whom a figure looks at is asked for the same second, as that one stands without looking at anybody.
 
-- **While nothing plays, the figure at hand has a ring, its way and pale figures at its other pins**, at most the six nearest in time. The way as it was acted is seen beside it once pins have moved it by more than 2 cm. While the scene plays or a take is made none of this is seen.
+- **While nothing plays, the figure at hand has a ring, its way and pale figures at its other pins**, at most the six nearest in time. The way as it was acted is seen beside it once pins have moved it by more than 2 cm. While the scene plays or a take is made none of this is seen. In a take whose place the phone never knew there is a ring and no way.
   - A way is looked at every 0.2 s, and while a figure is dragged at most 300 times. With 0.1 s it takes about twice as long and looks the same.
   - What a frame costs while a figure is dragged, on a desktop, in the middle of three pins, two actors with a take of 180 s and three pins each: 5.4 ms when all ways were made anew at 0.2 s, 3.4 ms with only its own, 2.3 ms with each moment between two pins looked up once, 1.6 ms with 300 looks. A finger that rests costs nothing more (0.02 ms, `looksLike` in `pin-edit.ts`).
 - While nothing plays a figure stands without moving by itself, so that it can be aimed.

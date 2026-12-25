@@ -363,7 +363,12 @@ editor's own namespace, one tab at a time.
 
 ```ts
 const draft = createEditorDraft({
-  openStore: (key) => openDraftStore(navigator, key),
+  // Without the browser's `persist`: the page asks at its own moments.
+  openStore: (key) =>
+    openDraftStore(
+      { storage: { getDirectory: () => navigator.storage.getDirectory() } },
+      key,
+    ),
   holdLock: (key) => holdEditorDraftLock(navigator.locks, key),
   noBackup: (reason) => say(NO_BACKUP[reason]),
 });

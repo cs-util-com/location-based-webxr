@@ -94,6 +94,10 @@ export interface PinSpot {
   readonly pin: Pin;
 }
 
+/** Whether the take it was set in is gone. Whoever changes the figure there
+ *  makes another pin. */
+export const isStray = ({ takeId, on }: PinSpot): boolean => takeId !== on;
+
 const takesOf = (scene: TheaterScene, actorId: string): NewTake[] =>
   keptTakes(scene)
     .filter((take) => take.actorId === actorId)

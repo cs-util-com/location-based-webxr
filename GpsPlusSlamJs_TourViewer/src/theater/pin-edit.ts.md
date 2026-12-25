@@ -19,7 +19,7 @@ What a hand on a figure makes of a pin, and which pins an actor has, in the scen
 
 - Each change leaves the rest of the pin as it is, but for a turn: it ends the look and goes on from the direction that look had reached.
 - The base of an actor is a pin of the take in which it was set, like any other. Whether a pin becomes the base is up to the document alone.
-- **A base whose take is gone is found at the start of the first take that it moves.** `takeId` and `atS` are its own, for `pinRemoved`; `on` is the take that it is seen on. It never meets a pin there: a take with a pin of its own is not moved by the base. Who changes the figure there gives that take its own pin, and the dot of the base goes on to the next take that it moves. A base that moves none is not found.
+- **A base whose take is gone is found at the start of the first take that it moves.** `takeId` and `atS` are its own, for `pinRemoved`; `on` is the take that it is seen on. It never meets a pin there: a take with a pin of its own is not moved by the base. Who changes the figure there gives that take its own pin, and the dot of the base goes on to the next take that it moves. A base that moves none is not found. `isStray(spot)` tells such a pin.
 - A pin that lies where the next take of its actor plays already cannot be seen or reached, and is not among `pinsOf`. It stays with its take.
 - The limits are for the hand: a file may hold more.
 - The top of the head goes where the knob goes on the picture: down is towards the viewer who sees its face, and seen from behind left and right change places. Nearer to the middle than 0.12 is upright.

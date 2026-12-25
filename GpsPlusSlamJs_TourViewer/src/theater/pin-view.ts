@@ -7,7 +7,7 @@
 
 import { keptTakes, type TheaterScene } from "../theater-document";
 import type { PageRootState } from "./page-slice";
-import { pinAt, pinsOf } from "./pin-edit";
+import { isStray, pinAt, pinsOf } from "./pin-edit";
 import type { FlowState } from "./theater-session-slice";
 import { clock } from "./timeline";
 
@@ -66,7 +66,11 @@ export function hintOf(
   if (!isOn(scene, actorId, headS)) {
     return `The ${nameOf(scene, actorId)} is not on yet at ${clock(headS)}.`;
   }
-  if (pinAt(scene, actorId, headS) !== null) {
+  const spot = pinAt(scene, actorId, headS);
+  if (spot !== null) {
+    if (isStray(spot)) {
+      return `This pin is from a take that is gone. Drag ${the} to set a new one here.`;
+    }
     return `Drag ${the} to move this pin. Two fingers turn and size it.`;
   }
   return headS === 0 && pinsOf(scene, actorId).length === 0

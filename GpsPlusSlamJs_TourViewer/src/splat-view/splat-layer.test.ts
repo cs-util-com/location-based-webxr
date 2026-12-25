@@ -14,6 +14,8 @@ import { createSplatLayer, type Spark } from "./splat-layer.js";
 
 class FakeRenderer extends Object3D {
   display = { mapping: [] as { node: Object3D }[] };
+  sorting = false;
+  sortDirty = false;
   dispose = vi.fn();
   constructor(readonly options: { onDirty?: () => void; enableLod?: boolean }) {
     super();
@@ -30,6 +32,7 @@ class FakeMesh extends Object3D {
   private settle = { resolve: (): void => {}, reject: (_: Error): void => {} };
   dispose = vi.fn();
   numSplats = 0;
+  opacity = 1;
   readonly bytes: number;
   constructor(readonly options: { fileBytes?: ArrayBuffer }) {
     super();
@@ -171,6 +174,46 @@ describe("the splat layer", () => {
     expect(settled).not.toHaveBeenCalled();
     renderers[0]!.frame(first, second);
     expect(await layer.drawn(2)).toBe(true);
+  });
+
+  // Why: one stretch turns into the next while a person walks over the seam.
+  // One that is faded out costs nothing only when it is not drawn at all.
+  it("fades a stretch, also before it is loaded, and leaves out a clear one", async () => {
+    const { layer, onChange } = layerWith();
+    const adding = layer.add(1, stretch(5));
+    layer.setOpacity(1, 0);
+    const mesh = await meshAt(1);
+    mesh.finish();
+    await adding;
+    expect(mesh.visible).toBe(false);
+    onChange.mockClear();
+    layer.setOpacity(1, 0.4);
+    expect([mesh.visible, mesh.opacity]).toEqual([true, 0.4]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    // Said again it is no news: every frame says it.
+    layer.setOpacity(1, 0.4);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    layer.setShown(1, false);
+    layer.setOpacity(1, 1);
+    expect(mesh.visible).toBe(false);
+  });
+
+  // Why: after a leap to another place the picture still shows the old
+  // order, or nothing of the new stretch; a page lifts its cover only once
+  // the stretch is in the picture and nothing is left to sort.
+  it("says when a stretch is in the picture and sorted for this view", async () => {
+    const { layer } = layerWith();
+    const mesh = await loaded(layer, 1);
+    const spark = renderers[0]!;
+    expect(layer.settled(1)).toBe(false);
+    spark.frame(mesh);
+    expect(layer.settled(1)).toBe(true);
+    spark.sorting = true;
+    expect(layer.settled(1)).toBe(false);
+    spark.sorting = false;
+    spark.sortDirty = true;
+    expect(layer.settled(1)).toBe(false);
+    expect(layer.settled(7)).toBe(false);
   });
 
   it("asks for a new picture on every change, Spark's own included", async () => {
