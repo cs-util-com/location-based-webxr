@@ -22,7 +22,7 @@ Where one actor's figure is at any second of the scene: in its takes as it was a
 - **A take that goes on from another** begins exactly where that one was cut, as its pins, the base and its own older take put it. Its recording is laid on that one (`joint.ts`), and what the other ended with holds for it too (`pins.ts`).
   - What is left of the difference (how the head was held, how fast the figure went) is made up once, within 0.3 s from its start. For that the older one plays on behind its cut. At a pin that comes sooner it is already there.
   - Without the older recording it stands by its stored joint, and the base takes the place of the pins of the other one.
-- **What is cut off a take changes nothing before the cut.** Its pins behind the cut stay with it and were set to a recording that is not played there. After the cut the figure stands about, and those pins find it standing.
+- **What is cut off a take changes nothing before the cut.** Its pins behind the cut stay with it and were set to a recording that is not played there. After the cut the figure stands about, as high as it was last, and those pins find it standing.
 - A take that was `asActed` is not moved by a base that was set in another take.
 - A take in which the phone never knew its place is passed over; its voice is heard without a figure.
 - `at` depends on the second alone.
@@ -49,5 +49,5 @@ const now = path.at(12.5);
 
 ## Tests
 
-- `actor-path.test.ts` - first take, after the last one, long and short pauses, takes that touch, a take that begins where the figure stands, a base, a pin in the pause, a take nobody decided about, a phone without a place, a take that goes on from another (pinned, after a base, with its own pins, a chain of three, the older one gone), a take cut before one of its pins, one acted where the base had put the figure.
+- `actor-path.test.ts` - first take, after the last one, long and short pauses, takes that touch, a take that begins where the figure stands, a base, a pin in the pause, a take nobody decided about, a phone without a place, a take that goes on from another (pinned, after a base, with its own pins, a chain of three, the older one gone), a take cut before one of its pins (also while it was lowered), one acted where the base had put the figure.
 - `actor-path.property.test.ts` - nobody sees where one take ends and the one that goes on from it begins, for any two recordings, pins and base; the same whatever was asked before; no snap at any joint, neither of the feet nor of the head, for any takes with any pins that look at one who comes on at any second.

@@ -12,7 +12,7 @@ import { smoothstep } from "../smoothstep";
 import { mixPlaced, type PlacedFigure } from "./figure-place";
 import type { ActorBase, NewTake, Pin } from "../theater-document";
 import { createIdle, idleFrom } from "./idle-motion";
-import { recordingOf } from "./joint";
+import { jointOf, NO_JOINT, recordingOf } from "./joint";
 import {
   correctTake,
   distance,
@@ -58,6 +58,8 @@ function standingAfter(take: PathTake, pins: readonly Pin[]): PathTake {
     pins: pins
       .filter(({ atS }) => atS > lengthS)
       .map((pin) => ({ ...pin, atS: pin.atS - lengthS })),
+    // It stands on what the take began on, also when it was carried off that.
+    joint: jointOf(take) ?? NO_JOINT,
     older: take,
   };
 }

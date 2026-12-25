@@ -182,6 +182,26 @@ describe("the figure of an actor", () => {
       expect(at(isCut, 1.9).feet[2]).toBeCloseTo(3, 9);
     });
 
+    it("stays as low as it was carried when it is cut there", () => {
+      // Why this test matters: the person kneels while the squirrel stands on
+      // the table. It must not hop back up right behind the cut.
+      const lowered = takeOf(0, 0, {
+        lengthS: 5,
+        pins: [
+          { ...pin, shift: [0, 0, 0], size: 1, atS: 2 },
+          { ...pin, shift: [0, 0, 0], size: 1, atS: 8 },
+        ],
+      });
+      const placedAt = (t: number) => {
+        const placed = older.media.placedAt(t)!;
+        return { ...placed, feet: [0, t < 1 ? 0.8 : 0.3, 0] as const };
+      };
+      const media = { ...lowered.media, placedAt, recordedS: 9 };
+      const path = pathOf([{ ...lowered, media }]);
+      for (const t of [4.9, 5, 5.1, 5.3, 7, 8, 9])
+        expect(at(path, t).feet[1]).toBeCloseTo(0.3, 2);
+    });
+
     /** The whole one, as if it had not been cut. */
     const whole = (more: Partial<PathTake>, of: ActorBase | null = null) =>
       at(pathOf([{ ...older, ...more }], of), 1.5);
