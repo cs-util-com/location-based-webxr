@@ -1,0 +1,193 @@
+/**
+ * What a list says of a scene without opening it: read from its small files
+ * alone. No voice is opened for it.
+ *
+ * Sidecar: `scene-list.ts.md`.
+ */
+
+import {
+  keptTakes,
+  NEW_SCENE,
+  type NewTake,
+  type TheaterScene,
+} from "../theater-document";
+import { offerOf, REFUSED_FILE, SCENE_FILE, SWAP } from "./open-scene";
+import { isSceneId, madeAt, markIn, sceneIn } from "./scene-folder";
+import type { SceneFiles } from "./scene-files";
+import { isTakeFile, isVoiceFile, readTake } from "./take-files";
+import { sceneLengthS } from "./timeline";
+
+interface ListedTake extends Pick<NewTake, "takeId" | "startS" | "lengthS"> {
+  /** Nobody has decided about it: opening the scene offers it. */
+  readonly isWaiting: boolean;
+}
+
+/** One who plays, with the takes in the scene and those that wait, in the
+ *  order they are played. */
+interface Lane {
+  readonly actorId: string;
+  readonly libraryId: string;
+  readonly name: string;
+  readonly takes: readonly ListedTake[];
+}
+
+/** What is in a scene. */
+export interface SceneContent {
+  readonly name: string | null;
+  /** The scene that it was made as, when it came from a file. */
+  readonly importedFrom: string | null;
+  /** Only those who play. */
+  readonly lanes: readonly Lane[];
+  /** When the last take that is in the scene ends, seconds. */
+  readonly lengthS: number;
+  /** How many takes wait for a decision. */
+  readonly waiting: number;
+  /** How much there is in it that this page cannot use: recordings, and scene
+   *  files that were put aside. */
+  readonly unusable: number;
+}
+
+/** Where a scene is open:
+ *  - `here`: this page has it. Certain.
+ *  - `elsewhere`: another tab had it when the browser was asked. It may have
+ *    let go since.
+ *  - `no`: none had it then. Another tab may have taken it since.
+ *  - `unknown`: the browser does not say. */
+export type WhereOpen = "here" | "elsewhere" | "no" | "unknown";
+
+export interface ListedScene extends SceneContent {
+  readonly sceneId: string;
+  /** When it was made, by the clock of the phone that made it, ms. */
+  readonly madeAtMs: number;
+  /** When it was taken in from a file; `null` for one that was made here. */
+  readonly importedAtMs: number | null;
+  readonly open: WhereOpen;
+  /** `false`: the disk did not give it this time. Nothing is known of what is
+   *  in it. */
+  readonly isReadable: boolean;
+}
+
+const NOTHING: SceneContent = {
+  name: null,
+  importedFrom: null,
+  lanes: [],
+  lengthS: 0,
+  waiting: 0,
+  unusable: 0,
+};
+
+const inSilence = (): void => undefined;
+
+/** What opening the folder would give, without a change to the disk; `null`:
+ *  its file holds no scene and would be put aside. */
+async function sceneOf(file: Blob | null): Promise<TheaterScene | null> {
+  if (file === null || file.size === 0) return NEW_SCENE;
+  const text = await file.text();
+  try {
+    return sceneIn(text, inSilence);
+  } catch {
+    return null;
+  }
+}
+
+type Found = NewTake | "nothing" | "unusable";
+
+/** The take in a folder that the scene does not name. Of its voice only the
+ *  names of the files are looked at. */
+async function foundIn(
+  files: Pick<SceneFiles, "list" | "read">,
+  scene: TheaterScene,
+  sceneId: string,
+  takeId: string,
+): Promise<Found> {
+  const folder = `${sceneId}/${takeId}`;
+  try {
+    const all = (await files.list(folder)).files;
+    const names = all.filter((name) => !name.endsWith(SWAP));
+    const take = await readTake((name) => {
+      if (!names.includes(name)) return Promise.resolve(null);
+      if (isVoiceFile(name)) return Promise.resolve(new Blob(["voice"]));
+      return files.read(`${folder}/${name}`);
+    });
+    const found = offerOf(scene, takeId, take);
+    if (typeof found !== "string") return found.offer;
+    const hasMore = names.some(
+      (name) => isVoiceFile(name) || !isTakeFile(name),
+    );
+    return hasMore ? "unusable" : "nothing";
+  } catch {
+    return "unusable";
+  }
+}
+
+/** What is in the scene; `null` when nothing is that anybody would miss, or
+ *  when it is marked as none. Rejects when the disk does not give it. */
+export async function contentOf(
+  files: Pick<SceneFiles, "list" | "read">,
+  sceneId: string,
+): Promise<SceneContent | null> {
+  const { folders, files: names } = await files.list(sceneId);
+  if (markIn(names) !== undefined) return null;
+  const read = await sceneOf(await files.read(`${sceneId}/${SCENE_FILE}`));
+  const scene = read ?? NEW_SCENE;
+  const named = new Set(scene.takes.map((take) => take.takeId));
+  const undecided = folders.filter((takeId) => !named.has(takeId));
+  const found = await Promise.all(
+    undecided.map((takeId) => foundIn(files, scene, sceneId, takeId)),
+  );
+  const waiting = found.filter((one) => typeof one !== "string");
+  const refused = names.filter((name) => REFUSED_FILE.test(name)).length;
+  const unusable =
+    found.filter((one) => one === "unusable").length +
+    refused +
+    (read === null ? 1 : 0);
+  const { name = null, importedFrom = null } = scene;
+  const isEmpty = named.size + waiting.length + unusable === 0;
+  if (isEmpty && name === null) return null;
+  const kept = keptTakes(scene);
+  const all = [
+    ...kept.map((take) => ({ ...take, isWaiting: false })),
+    ...waiting.map((take) => ({ ...take, isWaiting: true })),
+  ].sort((a, b) => a.startS - b.startS);
+  const lanes = scene.actors.map((actor) => ({
+    actorId: actor.actorId,
+    libraryId: actor.libraryId,
+    name: actor.name,
+    takes: all
+      .filter((take) => take.actorId === actor.actorId)
+      .map(({ takeId, startS, lengthS, isWaiting }) => ({
+        takeId,
+        startS,
+        lengthS,
+        isWaiting,
+      })),
+  }));
+  return {
+    name,
+    importedFrom,
+    lanes: lanes.filter((lane) => lane.takes.length > 0),
+    lengthS: sceneLengthS(kept),
+    waiting: waiting.length,
+    unusable,
+  };
+}
+
+/** The entry of the list; `content` is `null` for one that the disk did not
+ *  give. */
+export function listed(
+  sceneId: string,
+  content: SceneContent | null,
+  open: WhereOpen,
+): ListedScene {
+  const { importedFrom } = content ?? NOTHING;
+  const origin = importedFrom ?? sceneId;
+  return {
+    ...(content ?? NOTHING),
+    sceneId,
+    // An origin that tells no time is one of a page with other names.
+    madeAtMs: madeAt(isSceneId(origin) ? origin : sceneId),
+    importedAtMs: importedFrom === null ? null : madeAt(sceneId),
+    open,
+    isReadable: content !== null,
+  };
+}

@@ -27,8 +27,9 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
   - `gone` - no takes any more. The caller takes them out of the scene.
   - `failed` - some of their files are still there. One that is in `gone` too cannot be played; any other is as it was. Both can be purged again.
 - `flush()` - writes what is missing: the scene first, then the takes, then the log, each whatever became of the one before. Rejects with the first failure, or when a take still runs.
-- `over()` - the scene is deleted: every later write rejects, and one that failed before is not told as trouble any more. Resolves when the last write has ended. Never rejects.
-- `DELETED_FILE` - a folder that holds this file is a scene somebody deleted, whatever else is in it.
+- `over()` - the scene is deleted or closed: every later write rejects, and one that failed before is not told as trouble any more. Resolves when the last write has ended. Never rejects.
+- `offerOf(scene, takeId, stored) -> { offer, facts } | string` - the take of a folder that the scene does not name, as it is offered, or why it is none. The list and the import ask the same.
+- `SCENE_FILE`, `LOG_FILE`, `REFUSED_FILE`, `SWAP` - the names of the files of a scene, and the end of the name under which a browser writes one.
 
 ## Invariants & assumptions
 

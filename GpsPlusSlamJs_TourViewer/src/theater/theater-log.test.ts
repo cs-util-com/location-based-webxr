@@ -221,6 +221,49 @@ describe("a long log", () => {
   );
 });
 
+describe("the log of another scene", () => {
+  const kindsOf = (log: ReturnType<typeof newLog>): string[] =>
+    read(log)
+      .pages.at(-1)!
+      .entries.map((entry) => String(entry["kind"]));
+
+  // Why this test matters: a page can open one scene after the other, and
+  // hands the log over with one of them.
+  it("keeps what is said of the phone, and what was added since", () => {
+    const log = newLog();
+    const phone = { build: null, userAgent: null, phone: null };
+    log.add("page", phone);
+    log.add("space reset", {});
+    // The first scene takes over what was said before it.
+    log.continueFrom(null);
+    expect(kindsOf(log)).toEqual(["page", "space reset"]);
+    log.add("visibility", { state: "hidden" });
+    const since = log.count();
+    log.add("value left out", { where: "a" });
+    log.continueFrom(null, since);
+    expect(kindsOf(log)).toEqual(["page", "value left out"]);
+    // The same one again loses nothing.
+    log.continueFrom(null, 0);
+    expect(kindsOf(log)).toEqual(["page", "value left out"]);
+    log.continueFrom(null);
+    expect(kindsOf(log)).toEqual(["page"]);
+  });
+
+  // Why this test matters: entries are left out in the front when there are
+  // too many, so their places move.
+  it("knows what was added since also when the oldest are left out", () => {
+    const log = newLog();
+    log.continueFrom(null);
+    for (let i = 0; i < 2500; i++) log.add("space reset", {});
+    expect(read(log).pages.at(-1)!.dropped).toBe(500);
+    const since = log.count();
+    log.add("visibility", { state: "hidden" });
+    log.continueFrom(null, since);
+    expect(kindsOf(log)).toEqual(["visibility"]);
+    expect(read(log).pages.at(-1)!.dropped).toBe(0);
+  });
+});
+
 describe("what the log says of a track", () => {
   // Why this test matters: this is what tells a stutter from a lost phone,
   // and it must tell nothing of the place.

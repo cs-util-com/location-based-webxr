@@ -119,23 +119,20 @@ export interface OpenScene {
   /** Writes what is missing, as much of it as the disk takes, the scene
    *  first. Rejects while something of the scene is not on the disk. */
   flush(): Promise<void>;
-  /** The scene is deleted: nothing of it is written any more. Resolves when
-   *  the last write has ended. */
+  /** The scene is deleted or closed: nothing of it is written any more.
+   *  Resolves when the last write has ended. */
   over(): Promise<void>;
 }
 
 export const SCENE_FILE = "scene.json";
 export const LOG_FILE = "log.json";
-/** A folder that holds this file is a scene somebody deleted, whatever else
- *  is still in it. */
-export const DELETED_FILE = "scene-deleted";
 /** Where a file that holds no scene is put. */
 export const refusedFile = (name: string): string =>
   `scene-refused-${name}.json`;
-const REFUSED_FILE = /^scene-refused-[0-9a-z-]+\.json$/;
+export const REFUSED_FILE = /^scene-refused-[0-9a-z-]+\.json$/;
 
 /** The end of the name under which a browser writes a file. */
-const SWAP = ".crswap";
+export const SWAP = ".crswap";
 
 /** What a scene needs of the store it belongs to. */
 interface SceneTools {
@@ -158,7 +155,7 @@ interface FoundTake {
 }
 
 /** The take of a folder that `scene` does not name, or why it is none. */
-function offerOf(
+export function offerOf(
   scene: TheaterScene,
   takeId: string,
   take: StoredTake | null,
@@ -269,7 +266,7 @@ export async function openScene(
   const underWay = new Set<Promise<void>>();
   /** Every write of the scene. */
   async function put(name: string, data: Blob | string): Promise<void> {
-    if (isOver) throw new Error("the scene is deleted");
+    if (isOver) throw new Error("the scene is closed or deleted");
     const writing = writes.write(pathOf(name), data);
     underWay.add(writing);
     try {

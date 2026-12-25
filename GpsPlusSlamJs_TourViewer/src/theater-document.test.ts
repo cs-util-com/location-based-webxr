@@ -410,7 +410,8 @@ describe("the name of a scene", () => {
     ["", null],
   ])("%j becomes %j", (text, name) => {
     expect(cleanName(text)).toBe(name);
-    if (name !== null) expect(cleanName(name)).toBe(name);
+    // Cleaned again it stays the same.
+    expect(cleanName(name ?? "")).toBe(name);
   });
 
   // Why this test matters: a name out of a file may be of any length.

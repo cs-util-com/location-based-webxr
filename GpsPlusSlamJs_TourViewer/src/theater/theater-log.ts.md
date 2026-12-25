@@ -8,7 +8,8 @@ The log of a recording session, to be handed over when something went wrong. It 
 
 - `createTheaterLog(startedAt, clockMs) -> TheaterLog`
   - `add(kind, fields)` - never throws. Every field of the kind has to be named, `null` where it is not known.
-  - `continueFrom(file | null)` - puts the pages of an earlier log before this one. A file that cannot be read has none.
+  - `count()` - how many entries were added so far.
+  - `continueFrom(file | null, since?)` - the log is that of another scene from here on. Puts the pages of the scene's earlier log before this one; a file that cannot be read has none. Of the entries of the scene before it only those stay that were added after the first `since` of them (none unless given), and what is said of the phone: `page`, `storage`, `scene deleted`. The first scene of a page takes over everything.
   - `text()` - the file.
 - `errorFields(where, thrown)` - the fields of an `error` entry for anything that was thrown.
 - `trackFacts(track)` - how long a track is, its frame times and how often the phone was lost.
@@ -37,5 +38,5 @@ log.add("error", errorFields("decode", e));
 
 ## Tests
 
-- `theater-log.test.ts` - the fields of each kind, written down a second time; values of the wrong type, limits, pages before this one, what is said of a track.
+- `theater-log.test.ts` - what goes along to another scene, the fields of each kind, written down a second time; values of the wrong type, limits, pages before this one, what is said of a track.
 - `scene-export.test.ts` - a voice that can be found by its text is not in the log.

@@ -1,0 +1,36 @@
+# scene-list.ts
+
+## Purpose
+
+What a list says of a scene without opening it, for a tile with a small drawing of who plays when.
+
+## Public API
+
+- `contentOf(files, sceneId) -> Promise<SceneContent | null>` - what is in a scene; `null` when nothing is that anybody would miss, or when the folder is marked as none. Rejects when the disk does not give the folder or its scene file.
+  - `name` - what a person called it, or `null`. `importedFrom` - the scene it was made as, when it came from a file.
+  - `lanes` - only those who play: `{ actorId, libraryId, name, takes }`, each take `{ takeId, startS, lengthS, isWaiting }` in the order they are played. `isWaiting`: nobody has decided about it, and opening the scene offers it.
+  - `lengthS` - when the last take that is in the scene ends. A take that waits does not count.
+  - `waiting` - how many takes wait. `unusable` - how much there is that this page cannot use: recordings, and scene files that were put aside.
+- `listed(sceneId, content | null, open) -> ListedScene` - the same with
+  - `sceneId`, `madeAtMs` (when it was made, for one from a file the time of the original), `importedAtMs` (when it was taken in, or `null`).
+  - `open` - `"here"`, `"elsewhere"`, `"no"` or `"unknown"`.
+  - `isReadable` - `false` for a `content` of `null`: the disk did not give it, and nothing is known of what is in it.
+
+## Invariants & assumptions
+
+- **No voice is opened.** Of the voice of a take that waits only the names of its files are looked at, so a voice file that was made and never written counts here and not when the scene is opened. The movement of such a take is read, for a take that was cut off has its length from there.
+- Nothing is changed: a scene file that holds no scene stays where it is, and the takes beside it are listed as opening would offer them.
+- **How sure `open` is.** `"here"` is certain. `"elsewhere"` and `"no"` are what the browser said when it was asked (`navigator.locks.query()`), and another tab can take or leave a scene a moment later. `"unknown"` is said by a browser that has no such question or did not answer. So a tile may show it, and only opening tells: that asks for the lock itself.
+- A scene that is recorded in another tab at this moment has a take that waits.
+- `importedFrom` can be a name of another kind than those of this page. Then `madeAtMs` is the time it was taken in.
+
+## Example
+
+```ts
+const scenes = await store.list();
+const copies = scenes.filter((one) => one.importedFrom === mine.sceneId);
+```
+
+## Tests
+
+- `scene-list.test.ts` - through the store: what is said of a scene, that fifteen of them cost no voice and no write, empty, marked, spoilt and unreadable ones, and where one is open.

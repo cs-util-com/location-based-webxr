@@ -19,6 +19,7 @@ import { openArStage, type ArStage, type ArStageHandlers } from "./ar-stage";
 import { characterOf } from "./characters";
 import { micKind, openMic, type OpenMic } from "./mic-recorder";
 import { deviceSceneFiles, type SceneFiles } from "./scene-files";
+import type { SceneLocks } from "./scene-store";
 import {
   createVoiceWorkshop,
   type VoiceWorkshop,
@@ -44,7 +45,7 @@ export interface TheaterDevice {
   readonly outputDevice: () => Promise<string>;
   /** Rejects with words to show. */
   readonly files: () => Promise<SceneFiles>;
-  readonly locks: Pick<LockManager, "request"> | undefined;
+  readonly locks: SceneLocks | undefined;
   /** Asks the browser not to clear the storage. */
   readonly persist: () => Promise<boolean>;
   readonly storageFacts: () => Promise<StorageFacts>;

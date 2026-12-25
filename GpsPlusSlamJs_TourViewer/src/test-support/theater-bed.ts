@@ -15,6 +15,7 @@ import { sceneFilesIn, type SceneFiles } from "../theater/scene-files";
 import {
   createTheaterStore,
   type HeldScene,
+  type SceneLocks,
   type TheaterStore,
 } from "../theater/scene-store";
 import type { StoredTake, TakeStart } from "../theater/take-files";
@@ -23,11 +24,13 @@ import { createTheaterLog, type TheaterLog } from "../theater/theater-log";
 export interface TheaterPage {
   /** What the page itself has of the device. */
   readonly files: SceneFiles;
-  readonly locks: Pick<LockManager, "request">;
+  readonly locks: { -readonly [K in keyof SceneLocks]: SceneLocks[K] };
   readonly store: TheaterStore;
   readonly log: TheaterLog;
   /** Every change so far: `create|write|remove <path>`. */
   readonly steps: string[];
+  /** Every file it read. */
+  readonly reads: string[];
   /** What the page was told of failed writes. */
   readonly troubles: (string | null)[];
   /** How often the browser was asked to keep the storage. */
@@ -90,6 +93,7 @@ export function theaterBed() {
       },
       async read(path) {
         alive();
+        self.reads.push(path);
         if (self.unreadable?.test(path)) {
           throw failure("bad sector", "NotReadableError");
         }
@@ -134,7 +138,12 @@ export function theaterBed() {
     const log = createTheaterLog(new Date(NOW_MS), () => 0);
     const troubles: (string | null)[] = [];
     const keeps: boolean[] = [];
-    const locks = { request } as unknown as LockManager;
+    const query = (): Promise<LockManagerSnapshot> =>
+      Promise.resolve({
+        held: [...held.keys()].map((name) => ({ name })),
+        pending: [],
+      });
+    const locks = { request, query } as unknown as LockManager;
     const self: TheaterPage = {
       files,
       locks,
@@ -155,6 +164,7 @@ export function theaterBed() {
         random: () => 0.5,
       }),
       steps: [],
+      reads: [],
       asked: 0,
       persist: () => Promise.resolve(true),
       dieAt: null,
@@ -176,6 +186,13 @@ export function theaterBed() {
     return self;
   }
   return { page, disk };
+}
+
+/** A disk that refuses the step with this number, counted from now on, and no
+ *  other. */
+export function refusing(step: number): RegExp {
+  let taken = 0;
+  return { test: () => taken++ === step } as unknown as RegExp;
 }
 
 /** The last scene, which nobody else has. */
