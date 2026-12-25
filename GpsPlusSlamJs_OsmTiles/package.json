@@ -14,6 +14,7 @@
     "region:build": "node --import ./scripts/ts-resolve.mjs scripts/build-region.ts",
     "region:compare": "node --import ./scripts/ts-resolve.mjs scripts/compare-tiles.ts",
     "region:upload": "node --import ./scripts/ts-resolve.mjs scripts/upload-region.ts",
+    "tiles:repack": "node --import ./scripts/ts-resolve.mjs scripts/repack-tiles.ts",
     "build:osm": "node ../scripts/build-workspace-package-if-stale.mjs osm-h3 GpsPlusSlamJs_Osm"
   },
   "engines": {
