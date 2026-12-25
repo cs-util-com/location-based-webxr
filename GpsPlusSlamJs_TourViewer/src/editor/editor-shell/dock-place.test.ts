@@ -122,6 +122,53 @@ describe("dockPlace", () => {
     expect(at(leaf(200, BOTTOM, false)).bottom).toBe(0);
   });
 
+  // Why: the details' column, open when the layout was kept (a station was
+  // selected), rests once the panels dock with nothing selected. The view
+  // must stand at its rail already, or it jumps sideways then. Files in
+  // front keep the column open.
+  it("leaves only the rail of a kept column of details the page has folded", () => {
+    const layout = kept(leaf(200, BOTTOM));
+    const at = (over: SerializedDockview) =>
+      dockPlace({
+        ...DESK,
+        folded: { list: false, details: true },
+        kept: { layout: over, folds: [] },
+      });
+    expect(at(layout)).toEqual({ top: 0, right: 34, bottom: 200, left: 300 });
+    const files = JSON.parse(
+      JSON.stringify(layout).replace(
+        '"activeView":"details"',
+        '"activeView":"files"',
+      ),
+    ) as SerializedDockview;
+    expect(at(files).right).toBe(400);
+  });
+
+  // Why: most layouts are kept at rest, their details a rail. A selection
+  // made, or Files asked for, while the panels load opens the column: its
+  // place is the width it opens at.
+  it("leaves the whole column of details kept at rest once they will open", () => {
+    const layout = JSON.parse(
+      JSON.stringify(kept(leaf(200, BOTTOM)))
+        .replace('"size":400', '"size":34')
+        .replace('"size":740', '"size":1106'),
+    ) as SerializedDockview;
+    const right = (details: boolean, resting: boolean) =>
+      dockPlace({
+        ...DESK,
+        folded: { list: false, details },
+        kept: {
+          layout,
+          folds: [
+            { panel: "details", prevPx: 400, ...(resting ? { resting } : {}) },
+          ],
+        },
+      }).right;
+    expect(right(true, true)).toBe(34);
+    expect(right(false, true)).toBe(400);
+    expect(right(false, false)).toBe(34);
+  });
+
   // Why: a layout kept at another window size is fitted to this one, its
   // side columns back at their first widths; its sizes say nothing here.
   it("takes the default's place for a layout kept at another size", () => {

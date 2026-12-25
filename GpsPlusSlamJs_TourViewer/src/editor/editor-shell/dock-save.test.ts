@@ -92,6 +92,21 @@ describe("readSavedDock", () => {
     });
   });
 
+  // Why: a column folded only because it had nothing to show opens over
+  // the next selection; read back without its mark it would stay shut as
+  // the creator's own. Anything but the mark itself is none.
+  it("reads back which fold is only a rest", () => {
+    const layout = layoutOf(DEFAULT_GROUPS);
+    const resting = { panel: "details", prevPx: 250, resting: true } as const;
+    expect(readSavedDock(writeSavedDock(layout, [resting]))?.folds).toEqual([
+      resting,
+    ]);
+    const odd = { ...resting, resting: "yes" as never };
+    expect(readSavedDock(writeSavedDock(layout, [odd]))?.folds).toEqual([
+      { panel: "details", prevPx: 250 },
+    ]);
+  });
+
   it("reads a panel floated out of the grid", () => {
     const layout = layoutOf(
       [["list"], ["view"], ["details", "files"], ["problems", "tiles", "perf"]],

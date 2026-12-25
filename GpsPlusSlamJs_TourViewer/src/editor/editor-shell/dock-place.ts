@@ -69,17 +69,23 @@ interface Box {
 
 type GridNode = SavedDock["layout"]["grid"]["root"];
 
-/** The 3D view's box in a kept grid's `node`, which fills `box` and lays
- *  its children out `across` (side by side) or below each other; null when
- *  the view is not in it. */
-function viewIn(node: GridNode, across: boolean, box: Box): Box | null {
+/** The box of the group showing panel `id` in a kept grid's `node`, which
+ *  fills `box` and lays its children out `across` (side by side) or below
+ *  each other; null when no group in it shows that panel. */
+function boxOf(
+  id: DockPanelId,
+  node: GridNode,
+  across: boolean,
+  box: Box,
+): Box | null {
   if (!Array.isArray(node.data)) {
-    return node.data.views.includes("view") ? box : null;
+    return (node.data.activeView ?? node.data.views[0]) === id ? box : null;
   }
   let at = across ? box.x : box.y;
   for (const child of node.data) {
     const size = child.visible === false ? 0 : (child.size ?? 0);
-    const found = viewIn(
+    const found = boxOf(
+      id,
       child,
       !across,
       across ? { ...box, x: at, width: size } : { ...box, y: at, height: size },
@@ -118,17 +124,32 @@ export function dockPlace(input: DockPlaceInput): DockPlace {
     return defaultPlace(input);
   }
   const { root, width, height, orientation } = kept.layout.grid;
-  const view = viewIn(root, String(orientation) === "HORIZONTAL", {
-    x: 0,
-    y: 0,
-    width,
-    height,
-  });
+  const find = (id: DockPanelId) =>
+    boxOf(id, root, String(orientation) === "HORIZONTAL", {
+      x: 0,
+      y: 0,
+      width,
+      height,
+    });
+  const view = find("view");
   if (view === null) return defaultPlace(input);
   const px = (value: number) => Math.max(0, Math.round(value));
+  // The details' column at the right edge, kept open, is a rail here when
+  // the page has it folded; kept at rest, it opens to its width when not.
+  const details = find("details");
+  const rested = kept.folds.find((fold) => fold.resting === true)?.prevPx;
+  let shut = 0;
+  if (
+    details !== null &&
+    details.height === height &&
+    details.x + details.width === width
+  ) {
+    if (input.folded.details) shut = Math.max(0, details.width - input.railPx);
+    else if (rested !== undefined) shut = Math.min(0, details.width - rested);
+  }
   return {
     top: px(view.y),
-    right: px(width - view.x - view.width),
+    right: px(width - view.x - view.width - shut),
     bottom: px(height - view.y - view.height),
     left: px(view.x),
   };
