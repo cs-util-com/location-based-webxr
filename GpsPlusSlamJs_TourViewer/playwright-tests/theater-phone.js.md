@@ -31,4 +31,4 @@ const { tap, act, hold } = handOn(page);
 
 ## Tests
 
-- `theater.spec.js`, `theater-layout.spec.js` and `theater-pins.spec.js` use it.
+- `theater.spec.js`, `theater-layout.spec.js`, `theater-pins.spec.js` and `theater-voice.spec.js` use it.

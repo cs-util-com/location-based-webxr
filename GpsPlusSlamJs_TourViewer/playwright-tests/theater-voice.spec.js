@@ -1,0 +1,216 @@
+// @ts-check
+/**
+ * Why these tests matter: the unit tests pretend the sound and the worker.
+ * Only a browser can say whether a voice that takes over leaves a mark in what
+ * is heard, whether the worker and its library load, and whether the sheet
+ * finds room beside the figure it is about.
+ */
+import { expect, test } from "@playwright/test";
+import {
+  areApart,
+  figureOn,
+  handOn,
+  replaceTheDevice,
+  voicesPlayed,
+  watch,
+} from "./theater-phone.js";
+
+test.use({ hasTouch: true });
+
+test("a voice that takes over leaves no gap and no click", async ({ page }) => {
+  await page.goto("/theater.html");
+  const { largest, peak, plain } = await page.evaluate(async () => {
+    const from = (/** @type {string} */ name) =>
+      import(`/src/theater/${name}.ts`);
+    const { createSceneSound } = await from("scene-sound");
+    const { placeOf } = await from("voice-sound");
+    const { soundSettingOf } = await from("hearing");
+    const RATE = 48000;
+    const ears = { position: [0, 1.5, 3], rotation: [0, 0, 0, 1] };
+    const mouth = placeOf({ ...ears, position: [0, 1.4, 0] });
+    /** What is heard of one second. At `changeAt` a copy of the same
+     *  recording takes over: any difference is the mark of the change. */
+    const heard = async (/** @type {number | null} */ changeAt) => {
+      const context = new OfflineAudioContext(2, RATE, RATE);
+      const take = () => {
+        const buffer = context.createBuffer(1, RATE, RATE);
+        const data = buffer.getChannelData(0);
+        for (let n = 0; n < RATE; n++) {
+          data[n] = 0.5 * Math.sin((2 * Math.PI * 220 * n) / RATE);
+        }
+        return buffer;
+      };
+      let voice = { buffer: take(), gain: 1 };
+      const sound = createSceneSound(context, soundSettingOf(""));
+      const part = {
+        startS: 0,
+        lengthS: 1,
+        voice: () => voice,
+        placeAt: () => mouth,
+      };
+      sound.play([part], 0, Infinity, ears);
+      // Both are asked at the same moments, as in the frames of the page.
+      const frames = [0.2, 0.4, 0.6].map(async (at) => {
+        await context.suspend(at);
+        try {
+          if (at === changeAt) voice = { buffer: take(), gain: 1 };
+          sound.hear(ears);
+        } finally {
+          void context.resume();
+        }
+      });
+      const rendered = await context.startRendering();
+      await Promise.all(frames);
+      return rendered.getChannelData(0);
+    };
+    const one = await heard(null);
+    const other = await heard(0.4);
+    const most = (/** @type {(n: number) => number} */ of) => {
+      let max = 0;
+      for (let n = 0; n < RATE; n++) max = Math.max(max, Math.abs(of(n)));
+      return max;
+    };
+    return {
+      largest: most((n) => one[n] - other[n]),
+      peak: most((n) => one[n]),
+      plain: one.length,
+    };
+  });
+  expect(plain).toBe(48000);
+  expect(peak).toBeGreaterThan(0.01);
+  expect(largest / peak).toBeLessThan(0.01);
+});
+
+/** @typedef {import("@playwright/test").Page} Page */
+
+/** Everything in the sheet can be seen and tapped, and the figure is seen
+ *  beside it.
+ * @param {Page} page */
+async function expectRoomForAll(page) {
+  const { parts, sheet } = await page.evaluate(() => {
+    const boxOf = (/** @type {Element} */ element) => {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return { name: element.textContent, left, top, right, bottom };
+    };
+    const all = document.querySelectorAll(
+      // The ready voices are a row to swipe through.
+      ".sheet .btn:not(.chips *), .sheet input, .sheet .words, .chips, .strip",
+    );
+    const root = document.querySelector(".sheet");
+    if (root === null) throw new Error("there is no sheet");
+    return { parts: [...all].map(boxOf), sheet: boxOf(root) };
+  });
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  for (const [i, a] of parts.entries()) {
+    const isOnPage =
+      a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height;
+    expect(isOnPage, `${a.name} is on the page`).toBe(true);
+    for (const b of parts.slice(i + 1)) {
+      expect(areApart(a, b), `${a.name} beside ${b.name}`).toBe(true);
+    }
+  }
+  const { x, y } = await figureOn(page);
+  const at = { left: x, right: x, top: y, bottom: y };
+  expect(areApart(at, sheet), "the figure is seen").toBe(true);
+  // Upright the sheet is below the room, sideways beside it.
+  const room = height > width ? sheet.top / height : sheet.left / width;
+  expect(room, "the part that is left to the room").toBeGreaterThan(0.4);
+}
+
+for (const size of [
+  { width: 360, height: 740 },
+  { width: 412, height: 839 },
+  { width: 915, height: 412 },
+]) {
+  test(`a voice is chosen and heard at ${size.width}x${size.height}`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await replaceTheDevice(page);
+    /** @type {string[]} */
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    let loads = 0;
+    page.on("load", () => (loads += 1));
+    const sheet = page.locator(".sheet");
+    const making = sheet.locator(".making");
+    const { button, isIn, tap, act, hold } = handOn(page);
+
+    await page.goto("/theater.html");
+    await button("Start AR").click();
+    await isIn("placing");
+    await tap("Put the stage here", "choosing");
+    await tap("Add the King", "ready");
+    await act("King");
+    await hold();
+    await tap("Keep", "kept");
+    await tap("Open the takes", "takes");
+    await watch(page);
+    await expect(async () => {
+      const { x, y } = await figureOn(page);
+      await page.touchscreen.tap(x, y);
+      await expect(button("Voice")).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+    // The page leaves out a tap that comes at once after a change.
+    await expect(async () => {
+      await button("Voice").click({ timeout: 500 });
+      await expect(sheet).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+    await expect(button("Unchanged")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".own")).toBeDisabled();
+
+    // The worker of the page makes it, and it takes over by itself.
+    await button("Small and high").click();
+    await expect(making).toBeVisible();
+    await expect(making).toBeHidden({ timeout: 30_000 });
+    await expect(sheet.locator(".bad")).toBeHidden();
+    await expect(button("Small and high")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator(".own")).toBeEnabled();
+    await expectRoomForAll(page);
+    await page.screenshot({ path: testInfo.outputPath(`${size.width}.png`) });
+
+    // A voice at the end of the row comes into view with the choice.
+    await button("Old").click();
+    await expect(making).toBeHidden({ timeout: 30_000 });
+    await expect(button("Old")).toBeInViewport({ ratio: 1 });
+    await button("Undo").click();
+    await expect(button("Small and high")).toBeInViewport({ ratio: 1 });
+
+    // A drag is one step, however far it goes.
+    const pitch = page.getByLabel("Pitch");
+    const box = await pitch.boundingBox();
+    if (box === null) throw new Error("there is no slider");
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.7, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.4, y, { steps: 5 });
+    await page.mouse.move(box.x + box.width * 0.1, y, { steps: 5 });
+    await page.mouse.up();
+    await expect(pitch).toHaveAttribute("aria-valuetext", "very deep");
+    await expect(making).toBeHidden({ timeout: 30_000 });
+    await button("Undo").click();
+    await expect(button("Small and high")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Its own voice is heard as long as the finger is down.
+    const own = await page.locator(".own").boundingBox();
+    if (own === null) throw new Error("there is no own voice");
+    const played = await voicesPlayed(page);
+    await page.mouse.move(own.x + own.width / 2, own.y + own.height / 2);
+    await page.mouse.down();
+    await expect.poll(() => voicesPlayed(page)).toBeGreaterThan(played);
+    await page.mouse.up();
+
+    await button("Done").click();
+    await expect(sheet).toBeHidden();
+    await expect(button("Voice")).toBeVisible();
+    expect(errors).toEqual([]);
+    expect(loads, "the page was not loaded again").toBe(1);
+  });
+}

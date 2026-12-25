@@ -182,6 +182,7 @@ export const SPECS = {
   "theater-layout.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-pins.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater.spec.js": { project: "dom", area: "viewer", lane: 1 },
+  "theater-voice.spec.js": { project: "dom", area: "viewer", lane: 3 },
   "then-now-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "travel-log.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "travelling-box-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
