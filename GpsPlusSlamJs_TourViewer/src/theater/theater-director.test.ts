@@ -848,35 +848,85 @@ describe("a take that a tap ended", () => {
   });
 });
 
-it.each([
-  ["at the new place stays as it is", 60, true],
-  ["at the old place goes along", 1000, undefined],
-])("a take acted %s after the king was moved", async (_, movedM, asActed) => {
-  // Why this test matters: a squirrel acted over the real sofa would float at
-  // double height. It is decided once, or a later pin would move this take.
+/** A page on whose disk an actor was moved by `shift` from `around`. */
+async function openMoved(
+  actorId: string,
+  { shift, around }: Pick<ActorBase, "shift" | "around">,
+): Promise<void> {
   crash();
   const page = bed.page();
   const scene = await openLast(page);
   const base: ActorBase = {
-    ...{ atS: 0, shift: [movedM, 0, 0], turn: 0, size: 1 },
-    ...{ nod: 0, roll: 0, lookAt: null },
-    ...{ takeId: "another", around: [0, 0, 0] },
+    ...{ atS: 0, shift, turn: 0, size: 1, nod: 0, roll: 0, lookAt: null },
+    ...{ takeId: "another", around },
   };
   const actors = scene.scene.actors.map((actor) =>
-    actor.actorId === "king" ? { ...actor, base } : actor,
+    actor.actorId === actorId ? { ...actor, base } : actor,
   );
   await scene.saveScene({ ...scene.scene, actors });
   page.die();
   await openPage();
-  await ready();
-  // The phone is some 55 m from the middle.
-  expect(phone.x).toBeGreaterThan(50);
-  await act(2);
-  await keep();
-  expect(kept()[0]!.asActed).toBe(asActed);
-  crash();
-  await openPage();
-  expect(kept()[0]!.asActed).toBe(asActed);
+}
+
+describe("a take acted after its figure was moved", () => {
+  // Why these tests matter: a squirrel acted over the real sofa would float at
+  // double height. It is decided once, or a later pin would move this take.
+  it.each([
+    ["at the new place stays as it is", 60, true],
+    ["at the old place goes along", 1000, undefined],
+  ])("%s", async (_, movedM, asActed) => {
+    await openMoved("king", { shift: [movedM, 0, 0], around: [0, 0, 0] });
+    await ready();
+    // The phone is some 55 m from the middle.
+    expect(phone.x).toBeGreaterThan(50);
+    await act(2);
+    await keep();
+    expect(kept()[0]!.asActed).toBe(asActed);
+    crash();
+    await openPage();
+    expect(kept()[0]!.asActed).toBe(asActed);
+  });
+
+  it.each([
+    ["on what it was put on stays there", 0.45, true],
+    ["on the floor below goes up with it", 0, undefined],
+  ])("%s", async (_, surfaceY, asActed) => {
+    await openMoved("squirrel", { shift: [0, 0.45, 0], around: [55, 0, 0] });
+    phone.stage.surfaceBelow.mockImplementation((point) => point && surfaceY);
+    await enter();
+    director.act("place");
+    await perform("squirrel", 2);
+    expect(kept()[0]!.asActed).toBe(asActed);
+  });
+
+  it("is judged by where it is played when what it went on from is gone", async () => {
+    // Why this test matters: the person had walked on meanwhile. Where they
+    // stood says nothing about where the figure is.
+    await ready();
+    await perform("king", 4);
+    director.act("next");
+    const older = kept()[0]!.takeId;
+    director.select(older);
+    director.seek(2);
+    director.act("continue");
+    // The old place is nearer to the figure, the new one to the person.
+    const midwayM = 57;
+    expect(phone.x).toBeGreaterThan(midwayM);
+    await act(2);
+    await settled();
+    crash();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    await bed.disk.remove(`${sceneId}/scene.json`);
+    await bed.disk.remove(`${sceneId}/${older}`);
+    const moved = { shift: [2 * midwayM, 0, 0], around: [0, 0, 0] } as const;
+    await openMoved("king", moved);
+    await enter();
+    director.act("place");
+    expect(draft()).toMatchObject({ joint: {} });
+    director.act("watch");
+    await keep();
+    expect(kept().map(({ asActed }) => asActed)).toEqual([undefined]);
+  });
 });
 
 describe("going on from a take", () => {
