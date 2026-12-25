@@ -526,6 +526,7 @@ export function createTheaterDirector(
     start,
     act: (id) => tapped(does[id]),
     seek(s) {
+      room.cancel();
       hand.moved();
       player?.seek(s);
     },
@@ -538,11 +539,11 @@ export function createTheaterDirector(
         ),
       ),
     pick: (actorId) =>
-      tapped(() =>
-        nameTapOf(getState(), actorId) === "select"
-          ? hand.callUp(actorId)
-          : step({ type: "choose", actorId, headS: headS() }),
-      ),
+      tapped(() => {
+        room.cancel();
+        if (nameTapOf(getState(), actorId) === "select") hand.callUp(actorId);
+        else step({ type: "choose", actorId, headS: headS() });
+      }),
     toggle: () =>
       tapped(() =>
         step({
@@ -562,7 +563,13 @@ export function createTheaterDirector(
     },
     headS,
     isPlaying: () => player?.isPlaying() ?? false,
-    hand,
+    hand: {
+      ...hand,
+      goTo(dot) {
+        room.cancel();
+        hand.goTo(dot);
+      },
+    },
     room,
     sheet,
     take: maker,

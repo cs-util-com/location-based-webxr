@@ -249,6 +249,34 @@ describe("a figure that is touched", () => {
     expect(tag.at.y).toBeLessThan(headAt!.y);
   });
 
+  // Why this test matters: whoever is not sure whether a figure can be touched
+  // presses longer than one taps, and must not be left without an answer.
+  it("is taken by a slow press, too", async () => {
+    await perform("king");
+    openTakes();
+    phone.run(0.5);
+    const spot = fingers.on(xOf(), 0.5);
+    fingers.down(spot);
+    await new Promise((done) => setTimeout(done, 450));
+    phone.run(0.1);
+    fingers.up();
+    expect(held()).toBe("king");
+    expect(words()).toMatch(/^Drag anywhere to /);
+    expect(logged("room touch")).toMatchObject([
+      { is: "press", met: "king", refused: null },
+    ]);
+  });
+
+  it("is not taken by a finger that the browser took away", async () => {
+    await perform("king");
+    openTakes();
+    phone.run(0.5);
+    fingers.down(fingers.on(xOf(), 0.5));
+    fingers.lose();
+    expect(held()).toBe(null);
+    expect(logged("room touch")).toMatchObject([{ is: "rest", met: "king" }]);
+  });
+
   // Why this test matters: a drag that takes and moves in one could mean
   // anybody of those who stand there.
   it("is only taken by the first drag, and moved by the next", async () => {
@@ -447,6 +475,33 @@ describe("the figure at hand", () => {
     // Nobody has looked for a surface out there.
     expect(words()).toBe("Pinned. The whole path of the King moved along.");
   });
+
+  // Why this test matters: the other hand is free while one finger drags. What
+  // it asks for must not get the change that was meant for this moment.
+  it.each(["another name", "another moment", "a pin"])(
+    "is let go of when the strip is asked for %s",
+    async (what) => {
+      await perform("jester");
+      openTakes();
+      tap("king");
+      phone.run(0.5);
+      dragTo("king", xOf() + 1);
+      const [pin] = pins("king");
+      const { scene } = s().theater.document;
+      const before = xOf();
+      fingers.grab({ x: 1000, y: 1500 });
+      fingers.pull(before, before + 2);
+      expect(director.hand.isHeld()).toBe(true);
+      if (what === "another name") director.pick("jester");
+      else if (what === "another moment") director.seek(2);
+      else director.hand.goTo(pin!);
+      expect(director.hand.isHeld()).toBe(false);
+      fingers.move({ x: 1300, y: 1500 });
+      phone.run(0.1);
+      fingers.up();
+      expect(s().theater.document.scene).toBe(scene);
+    },
+  );
 
   // Why this test matters: a log is given to others. It says what happened,
   // and not where in somebody's home.

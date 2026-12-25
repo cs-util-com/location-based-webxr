@@ -122,9 +122,13 @@ const turnedDeg = (from: ArItemPose, to: ArItemPose): number => {
   return by - 360 * Math.round(by / 360);
 };
 
-/** What `next`, which came from `before`, says of the fingers that hold
- *  nothing or something; `null` while that is open. */
-function meaningOf({ state: { now, ids }, tap }: GestureStep) {
+/** What a step after `event` says of the fingers that came down `on` something;
+ *  `null` while that is open. */
+function meaningOf(
+  { state: { now, ids }, tap }: GestureStep,
+  event: GestureEvent,
+  on: TouchOn,
+) {
   if (tap !== null) return { is: "tap", holds: false } as const;
   if (now.phase === "two") return { is: "two fingers", holds: true } as const;
   if (now.phase === "one" && now.moved) {
@@ -133,7 +137,13 @@ function meaningOf({ state: { now, ids }, tap }: GestureStep) {
   if (now.phase === "spent" && ids.length > 1) {
     return { is: "two fingers", holds: false } as const;
   }
-  return ids.length === 0 ? ({ is: "rest", holds: true } as const) : null;
+  if (ids.length > 0) return null;
+  // Too slow for a tap, on somebody: it means the same.
+  const isPress =
+    event.kind === "up" && on.part === null && on.meant.length > 0;
+  return isPress
+    ? ({ is: "press", holds: false } as const)
+    : ({ is: "rest", holds: true } as const);
 }
 
 export function createFigureHand({
@@ -255,10 +265,10 @@ export function createFigureHand({
 
   /** Fingers that hold nothing: they take whom they met, or it is said why
    *  nobody was taken. */
-  function take(is: "tap" | "drag" | "two fingers"): void {
+  function take(is: "tap" | "press" | "drag" | "two fingers"): void {
     const { meant } = touch!;
     const [first = null] = meant;
-    const refused = whyNot(is === "tap", first);
+    const refused = whyNot(is === "tap" || is === "press", first);
     tell(is, refused);
     if (refused === null) {
       pins.tap(meant);
@@ -339,7 +349,7 @@ export function createFigureHand({
       touch = { ...aimed, isSoon };
     }
     follow(before);
-    const meaning = touch && meaningOf(step);
+    const meaning = touch && meaningOf(step, event, touch);
     if (!meaning) return;
     if (meaning.holds) tell(meaning.is, null);
     else take(meaning.is);

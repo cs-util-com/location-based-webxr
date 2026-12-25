@@ -19,13 +19,14 @@ The fingers on the picture of the room: the gestures that every AR page shares (
 ## Invariants & assumptions
 
 - **First a figure is taken, then the fingers may be anywhere**: one moves it, two pinch, twist or lift it. On the ground lies a ring whose knob turns and whose dots size it, beside the figure a handle that lifts it. What each finger does, and after how many pixels, is up to `ar-gesture.ts`, with its own defaults.
-- **No touch stays without an answer.**
-  - A tap, a drag or two fingers on a figure that is not at hand take it. They change nothing yet: the first drag shows what the next one will move.
+- **A touch on somebody is answered**, but for two that are only written into the log: one that comes within `SETTLE_MS` of another question, and a drag or pinch behind an open sheet.
+  - A tap, also a slow one, a drag or two fingers on a figure that is not at hand take it. They change nothing yet: the first drag shows what the next one will move.
   - Where no figure may be touched the words say what comes first (`waitWords`).
   - A drag or a pinch beside everybody says that a figure is to be tapped first.
   - Each touch is written into the log once, with whom it met or why it was not taken.
 - The value that changes is shown while the hand is down and made when it lets go, as one pin and one step to undo. A figure that plays is stopped first.
 - **It lands on the surface that is seen under it**, a table as well as the floor. What it was lifted by stays when it is moved on. A figure that stands is never let down because the ground below is seen lower: only a hand changes how high it is.
+- What the strip is asked for while a hand is down takes back what it changes: it was meant for the moment and the figure before.
 - A finger that rests is asked about again in every frame, since a surface is seen some frames late.
 - A figure that is not in the picture is moved too: up on the glass is where the person looks. No ground is looked for there, and nothing is said about that.
 - Behind an open sheet only a tap counts; it turns the sheet to that character.
