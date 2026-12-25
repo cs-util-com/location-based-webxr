@@ -13,6 +13,7 @@ export const METHODS = Object.freeze({
   own: "Our own: moves each period of the voice",
   stretch: "Signalsmith Stretch: works on the sound's tones",
   film: "The film chipmunk's way: faster, then stretched",
+  finer: "Signalsmith Stretch, looking at the resonances more finely",
 });
 
 const LOUDEST_IN = 4;
@@ -51,7 +52,7 @@ export function analyse(samples, rate) {
 }
 
 /**
- * @param {"none" | "own" | "stretch" | "film"} method
+ * @param {"none" | "own" | "stretch" | "film" | "finer"} method
  * @param {{ pitch: number, size: number, rough: number, tremble: number }} voice
  *   `pitch` and `size` in semitones, where a size above 0 is a smaller throat;
  *   `rough` and `tremble` 0 to 1. The film's way has one control and takes
@@ -68,8 +69,10 @@ export async function render(method, { x, calm, rate, stretches, voiceHz }, voic
     const pitchAt = voice.tremble > 0 ? (n) => factor * wave(n) : () => factor;
     const same = voice.pitch === 0 && voice.size === 0 && voice.tremble === 0;
     out = same ? x.slice() : changeVoice(x, calm, rate, stretches, pitchAt, factorOf(voice.size));
-  } else if (method === "stretch") {
-    out = await stretchVoice(calm, rate, voice.pitch, voice.size, voiceHz);
+  } else if (method === "stretch" || method === "finer") {
+    // Half the pitch keeps the resonances apart: on made speech they are then
+    // 0.4 semitones off in the mean, 0.9 with the whole pitch.
+    out = await stretchVoice(calm, rate, voice.pitch, voice.size, method === "finer" ? voiceHz / 2 : voiceHz);
   } else {
     out = speedAndStretch(calm, rate, factor);
   }

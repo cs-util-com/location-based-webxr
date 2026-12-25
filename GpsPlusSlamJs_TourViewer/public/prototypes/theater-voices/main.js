@@ -1,5 +1,5 @@
 // The page: record a sentence, hear it in a loop, tune one voice a character,
-// and compare the three methods. Its choices are plain data in `state`; every
+// and compare the methods. Its choices are plain data in `state`; every
 // change of them ends in `draw` and `sound`.
 import { createPlayer } from "./player.js";
 import { decode, LONGEST_S, record } from "./mic.js";
@@ -41,7 +41,7 @@ const testVoice = () => TEST_VOICES[state.compare.voice];
 const chosen = () =>
   state.compare.open
     ? { method: state.compare.way, voice: testVoice() }
-    : { method: WAYS[0], voice: state.voices[state.who] };
+    : { method: "stretch", voice: state.voices[state.who] };
 
 /** Makes a voice, or takes it from those already made. */
 async function made(sentence, method, voice) {

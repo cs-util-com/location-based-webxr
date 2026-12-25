@@ -319,7 +319,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   by hand at any moment of the scene (`theater/pins.ts` plays that,
   `theater/pin-editor.ts` sets it). A picked take can be gone on from at the play head: what came
   after is acted anew, and the old take is only shortened, never written over
-  (`theater/joint.ts`). `theater.html` (`/tour/theater.html`) is the page,
+  (`theater/joint.ts`). `theater/voice/` makes a character's voice from a
+  recorded one, in a worker (`voice-workshop.ts` is its entry); no page uses
+  it yet. `theater.html` (`/tour/theater.html`) is the page,
   `theater/theater-director.ts` runs it.
 - `splat-trainer/` and `splat-view/`: making a splat from a recording, and
   reading and drawing a saved one

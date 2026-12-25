@@ -22,8 +22,8 @@ It writes to `third-party-licenses/` in the output:
 - `<name>-NOTICE.txt`: its NOTICE file, where it has one (Apache-2.0, 4(d)).
 - `<name>-THIRD-PARTY-NOTICES.txt`: the notices it passes on, where it has such
   a file.
-- `sjcl-`, `zlib-`, `web-vitals-` and `zxing-cpp-LICENSE.txt`: see "Code inside
-  packages".
+- `sjcl-`, `zlib-`, `web-vitals-`, `zxing-cpp-` and
+  `signalsmith-linear-LICENSE.txt`: see "Code inside packages".
 - `NOTICE.txt`: the app's own `NOTICE` (from the Vite root, where there is
   one), then every package with version, address, licence and the names of its
   files here, that a package patched by the workspace is modified
@@ -39,7 +39,8 @@ when it names one.
 
 The build **fails** when
 
-- a bundled package has no licence file (the error names each);
+- a bundled package has no licence file and no entry of its version in
+  `WITHOUT_TEXT` (the error names each);
 - a bundled package with an entry in `EMBEDDED` has another version than the
   entry was checked against (the error says what to check);
 - the bundle holds a virtual module (`\0...`) that is not on the short list of
@@ -83,6 +84,15 @@ bundles any more fails the site build.
 
 **Look for such code when a package is added:** nothing fails when an entry was
 never written.
+
+## Packages that ship no text
+
+An npm release may name its licence and lack the text (`signalsmith-stretch`).
+`WITHOUT_TEXT` lists those, each with the version it was `checked` against; the
+text, copied from the package's own source, is in `third-party-licenses/` at the
+repository root as `<name>-LICENSE.txt`. The entry also names other code inside
+the package, as `EMBEDDED` does. The site build does not ask for an entry that
+no page bundles; the plugin's tests fail when the package is not installed.
 
 ## Invariants & assumptions
 

@@ -18,7 +18,7 @@ const jobs = {
     const mine = analysis;
     if (!mine) throw new Error("no recording");
     // Signalsmith's engine is opened first, so that its time is not counted.
-    if (method === "stretch") await render(method, analyse(new Float32Array(64), mine.rate), voice);
+    if (method === "stretch" || method === "finer") await render(method, analyse(new Float32Array(64), mine.rate), voice);
     const started = performance.now();
     const samples = await render(method, mine, voice);
     return { ms: performance.now() - started, samples };
