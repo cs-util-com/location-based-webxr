@@ -737,6 +737,32 @@ function restNote(s: PageRootState, file: string): string {
   return `What was recorded behind the end of ${takes} is not in ${file}.`;
 }
 
+/** Says of the takes outside of the bin that they lose what holds them when
+ *  it is emptied: the pins of one before them. Empty without any. */
+function movedNote({ theater, page }: PageRootState): string {
+  const { scene, draft } = theater.document;
+  const binned = new Map(binnedTakes(scene).map((take) => [take.takeId, take]));
+  const olderOf = ({ continuesId = "" }: NewTake) => binned.get(continuesId);
+  const isHeld = (take: NewTake): boolean => {
+    const older = olderOf(take);
+    // A file may say anything: each has to begin behind the one before it.
+    if (older === undefined || older.startS >= take.startS) return false;
+    return older.pins !== undefined || isHeld(older);
+  };
+  const left = [
+    ...keptTakes(scene),
+    ...page.waiting,
+    ...(draft ? [draft] : []),
+  ];
+  const n = left.filter(isHeld).length;
+  if (n === 0) return "";
+  const go =
+    n === 1
+      ? "goes on from there: its figure"
+      : "go on from there: their figures";
+  return `${count(n, "take", "takes")} ${go} may stand differently afterwards.`;
+}
+
 /** What the zip holds. */
 const ZIPPED: readonly Part[] = ["kept", "waiting", "unusable"];
 
@@ -818,6 +844,7 @@ function questionOf(s: PageRootState, asking: Deletes): QuestionView {
       ? "The file does not hold the takes that you dropped, replaced or deleted."
       : "",
     hasFile && parts.includes("kept") ? restNote(s, "the file") : "",
+    asking === "bin" ? movedNote(s) : "",
     "This cannot be undone.",
   ];
   return {

@@ -4,7 +4,7 @@
  * not saved, not heard or not decided before it is lost.
  */
 import { describe, expect, it } from "vitest";
-import { NEW_SCENE, type NewTake } from "../theater-document";
+import { NEW_SCENE, type NewTake, type Pin } from "../theater-document";
 import { withTake } from "../test-support/theater-bed";
 import { pageActions, pageReducer, type PageRootState } from "./page-slice";
 import {
@@ -30,6 +30,10 @@ const takeOf = (takeId: string, over: Partial<NewTake> = {}): NewTake => ({
   againId: null,
   ...over,
 });
+const PIN: Pin = {
+  ...{ atS: 1, shift: [1, 0, 0], turn: 0, size: 1 },
+  ...{ nod: 0, roll: 0, lookAt: null },
+};
 type PageAction = Parameters<typeof pageReducer>[1];
 
 /** The page after `steps`, its scene open with `kept` in it. */
@@ -807,6 +811,40 @@ describe("the page before AR", () => {
       expect(zip?.label ?? null).toBe(hasZip ? "Save the recordings" : null);
       // One thing at a time.
       expect(view.deletes).toEqual([]);
+    },
+  );
+
+  it.each<[string, Partial<NewTake>[], boolean]>([
+    ["had a pin", [{ pins: [PIN] }, {}], true],
+    ["had none", [{}, {}], false],
+    ["held to a pin of one before it", [{ pins: [PIN] }, {}, {}], true],
+  ])(
+    "says that a figure may stand differently without a take that %s",
+    (_name, older, isSaid) => {
+      // Why this test matters: a take that goes on from a deleted one is held
+      // by its pins. Emptying the bin looks as if it changed nothing.
+      const chain = older.map((more, i) =>
+        takeOf(`t${i}`, {
+          startS: 5 * i,
+          ...more,
+          ...(i > 0 && { continuesId: `t${i - 1}` }),
+        }),
+      );
+      const s = pageOf([pageActions.asked("bin")], chain);
+      const { document } = s.theater;
+      const takes = chain.map((take, i) => ({
+        ...take,
+        status: i === chain.length - 1 ? ("kept" as const) : "deleted",
+      }));
+      const scene = { ...document.scene, takes } as typeof document.scene;
+      const text = startView({
+        ...s,
+        theater: { ...s.theater, document: { ...document, scene } },
+      }).question!.text;
+      const words =
+        "1 take goes on from there: its figure may stand differently afterwards.";
+      expect(text.includes(words)).toBe(isSaid);
+      expect(text.includes("differently")).toBe(isSaid);
     },
   );
 
