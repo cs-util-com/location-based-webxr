@@ -1654,11 +1654,13 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       if (pending !== null) commitField(pending, cardOf(pending) ?? was);
       panels.flush();
     }
-    // The panels' place follows a fold made while they still load.
+    // The panels' place follows a fold and a selection made while they
+    // still load.
     if (
       dockLoading &&
       dockHost === null &&
-      placedFor !== state().editorView.foldedDocks
+      (placedFor.foldedDocks !== state().editorView.foldedDocks ||
+        placedFor.selected !== (selected !== null))
     ) {
       keepPlace();
     }
@@ -3051,15 +3053,18 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       deps.reload();
     },
   });
-  /** The folds the place was last kept free for. */
-  let placedFor: EditorViewState["foldedDocks"] | null = null;
+  /** What the place was last kept free for. */
+  let placedFor: Pick<EditorViewState, "foldedDocks"> & {
+    readonly selected: boolean;
+  } = { foldedDocks: { tree: false, inspector: false }, selected: false };
   const keepPlace = () => {
-    placedFor = state().editorView.foldedDocks;
-    const { tree: list, inspector: folded } = placedFor;
+    const { foldedDocks, selected } = state().editorView;
+    placedFor = { foldedDocks, selected: selected !== null };
+    const { tree: list, inspector: folded } = foldedDocks;
     // A desk's column of details rests while nothing is selected; a
     // phone's one group holds the list, and stays.
     const rests =
-      state().editorView.selected === null &&
+      !placedFor.selected &&
       askedFor !== "files" &&
       askedFor !== "details" &&
       dockFormFactor(window.innerWidth, window.innerHeight) === "desk";

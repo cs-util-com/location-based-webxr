@@ -494,7 +494,11 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       event.stopPropagation();
     });
     button.addEventListener("click", () => {
-      foldGroup(group, !folds.has(group.id));
+      const shut = !folds.has(group.id);
+      // Empty details shut again after a look inside are back at rest: the
+      // next selection opens them.
+      const empty = group.activePanel?.id === "details" && !detailsShown();
+      foldGroup(group, shut, shut && empty);
     });
     let drawn = "";
     const update = () => {
@@ -888,18 +892,22 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
         )
       : null;
     if (want === writerPx) return;
-    if (writerPx === null) beforeWriter = group.api.width;
+    const fold = folds.get(group.id);
+    if (writerPx === null) {
+      beforeWriter = fold?.axis === "width" ? fold.prevPx : group.api.width;
+    }
     writerPx = want;
     const px = want ?? beforeWriter;
     if (want === null) beforeWriter = null;
     if (px === null) return;
     // Folded, the rail keeps its width and the group unfolds at this one.
-    const fold = folds.get(group.id);
     if (fold?.axis === "width") {
       folds = new Map(folds).set(group.id, { ...fold, prevPx: px });
       return;
     }
-    group.api.setSize({ width: px });
+    // Pinned: a group opened a moment ago for this text is still held at
+    // the width it opened at.
+    pin(group, "width", px);
   };
   const writerWatch = new MutationObserver(fitWriter);
 
@@ -909,6 +917,14 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     const widths = dockWidths(window.innerWidth);
     if (side === "list") return widths.list;
     return writerPx ?? widths.column;
+  };
+  /** A side group at rest opens at the window's width, as the shown one
+   *  would have been fitted; the creator's fold at the width it had. */
+  const fitRest = (side: SidePanel) => {
+    const group = groupOf(side);
+    const fold = folds.get(group.id);
+    if (fold?.axis !== "width" || !rests(group)) return;
+    folds = new Map(folds).set(group.id, { ...fold, prevPx: sideWidth(side) });
   };
   // A window resize scales every group with it (the docking's own
   // proportional layout); the side groups then take the widths of the new
@@ -928,17 +944,9 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     }
     for (const side of SIDES) {
       const group = groupOf(side);
-      const fold = folds.get(group.id);
+      fitRest(side);
       // Folded to a rail across its column, the column still has a width.
-      if (fold?.axis === "width") {
-        // The creator's fold opens at the width it had, a rest at the
-        // window's, as the shown column would have been fitted.
-        if (rests(group)) {
-          const prevPx = sideWidth(side);
-          folds = new Map(folds).set(group.id, { ...fold, prevPx });
-        }
-        continue;
-      }
+      if (folds.get(group.id)?.axis === "width") continue;
       if (group.api.isVisible) group.api.setSize({ width: sideWidth(side) });
       else stale.add(side);
     }
@@ -1019,6 +1027,14 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       g.api.setConstraints({ minimumHeight });
     }
   };
+  /** The details emptied while a group had the whole layout: they rest
+   *  once it is given back. */
+  let restDue = false;
+  const restNow = () => {
+    if (disposed || !restDue) return;
+    restDue = false;
+    rest("details", !detailsShown());
+  };
   const giveBack = () => {
     if (maxed === null) return;
     const { before, minimumHeights } = maxed;
@@ -1032,8 +1048,9 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     for (const was of before) {
       if (!was.group.api.isVisible) continue;
       const side = SIDES.find((id) => groupOf(id) === was.group);
-      const width =
-        side !== undefined && stale.delete(side) ? sideWidth(side) : was.width;
+      const fits = side !== undefined && stale.delete(side);
+      if (fits) fitRest(side);
+      const width = fits ? sideWidth(side) : was.width;
       was.group.api.setSize({ width, height: was.height });
       if (was.active !== undefined && was.group.activePanel !== was.active) {
         was.active.api.setActive();
@@ -1041,6 +1058,7 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     }
     fitStrips();
     fitUnder();
+    restNow();
   };
   /** How far below the layout's top `group` stands now. */
   const belowTop = (group: DockviewGroupPanel) =>
@@ -1119,6 +1137,7 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     maxed = null;
     fitStrips();
     fitUnder();
+    afterLayout(restNow);
   });
   teardown.add(() => {
     unmaxed.dispose();
@@ -1266,6 +1285,15 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     }
   };
 
+  /** Whether another shown group stands above or below `group` in its
+   *  column: a rail along the column's side would take its width too. */
+  const sharesColumn = (group: DockviewGroupPanel): boolean => {
+    const column = group.element.closest(".dv-split-view-container");
+    if (column?.classList.contains("dv-vertical") !== true) return false;
+    return dock.groups.some(
+      (g) => g !== group && g.api.isVisible && column.contains(g.element),
+    );
+  };
   /** Folds `group` to its rail or unfolds it, the other docked groups
    *  keeping their sizes along their own axes (the 3D view takes or gives
    *  the room). A focus inside the group that the rail hides goes to its
@@ -1275,7 +1303,11 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
     shut: boolean,
     resting = false,
   ) => {
-    if (disposed || shut === folds.has(group.id)) return;
+    if (disposed) return;
+    if (shut === folds.has(group.id)) return;
+    // The sizes are the layout's own only once no group has all of it.
+    giveBack();
+    if (shut === folds.has(group.id)) return;
     const ids = group.panels.map((p) => p.id);
     if (shut && !canFold(ids, group.api.location.type)) return;
     const layout = { width: root.clientWidth, height: root.clientHeight };
@@ -1301,6 +1333,7 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
         group.id,
         { width: group.api.width, height: group.api.height },
         layout,
+        sharesColumn(group),
       );
       const fold = next.get(group.id);
       if (fold === undefined) return;
@@ -1370,6 +1403,10 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
   /** `DockHost.rest`. */
   const rest = (id: DockPanelId, resting: boolean) => {
     const group = groupOf(id);
+    if (maxed !== null) {
+      restDue = resting;
+      if (resting) return;
+    }
     if (!resting) {
       if (rests(group)) foldGroup(group, false);
       return;
@@ -1548,6 +1585,9 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       // The focus stays where it was (a row picked from the keyboard shows
       // its details): a tab made active takes it otherwise.
       const back = holdFocus([...contents.values()]);
+      // Showing it ends another group's hold of the whole layout: every
+      // size as it was first, or that group keeps the window's.
+      if (maxed !== null && maxed.group !== groupOf(id)) giveBack();
       showGroup(id);
       foldGroup(groupOf(id), false);
       const panel = panelOf(id);

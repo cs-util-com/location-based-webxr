@@ -51,8 +51,10 @@ export function railPx(coarse: boolean): number {
  *  when it is as wide as the layout (no side to fold to: a phone's group
  *  held upright), else its width when it is at least 55 % of the layout's
  *  height, else its height. A height that is not a positive number folds
- *  the width. */
-export function foldAxis(group: Size, layout: Size): RailAxis {
+ *  the width. `shared`, with another group above or below it in its column:
+ *  its height, whatever the size, so the other keeps the column's width. */
+export function foldAxis(group: Size, layout: Size, shared = false): RailAxis {
+  if (shared) return "height";
   if (
     !(group.height > 0) ||
     !(layout.height > 0) ||
@@ -84,9 +86,10 @@ export function foldedAt(
   id: string,
   group: Size,
   layout: Size,
+  shared = false,
 ): Folds {
   if (folds.has(id)) return folds;
-  const axis = foldAxis(group, layout);
+  const axis = foldAxis(group, layout, shared);
   const prevPx = axis === "width" ? group.width : group.height;
   if (!Number.isFinite(prevPx) || prevPx < 0) return folds;
   return new Map(folds).set(id, { axis, prevPx });

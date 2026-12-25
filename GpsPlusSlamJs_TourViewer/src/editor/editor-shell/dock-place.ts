@@ -135,14 +135,18 @@ export function dockPlace(input: DockPlaceInput): DockPlace {
   if (view === null) return defaultPlace(input);
   const px = (value: number) => Math.max(0, Math.round(value));
   // The details' column at the right edge, kept open, is a rail here when
-  // the page has it folded.
-  const details = input.folded.details ? find("details") : null;
-  const shut =
+  // the page has it folded; kept at rest, it opens to its width when not.
+  const details = find("details");
+  const rested = kept.folds.find((fold) => fold.resting === true)?.prevPx;
+  let shut = 0;
+  if (
     details !== null &&
     details.height === height &&
     details.x + details.width === width
-      ? Math.max(0, details.width - input.railPx)
-      : 0;
+  ) {
+    if (input.folded.details) shut = Math.max(0, details.width - input.railPx);
+    else if (rested !== undefined) shut = Math.min(0, details.width - rested);
+  }
   return {
     top: px(view.y),
     right: px(width - view.x - view.width - shut),

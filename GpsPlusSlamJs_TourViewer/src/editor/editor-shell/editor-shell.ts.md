@@ -180,8 +180,8 @@ to a station, a story's name in the head takes the focus, selected.
     a selection and rests again when that goes or when Files in front of
     it are put away. `foldedDocks.inspector` stays the creator's own fold,
     which a selection never undoes. The place kept free while the docking
-    loads is that rail too, unless Files or Details were asked for
-    meanwhile. The docking gets the browser's storage to keep its layout
+    loads is that rail too, unless something was selected or Files or
+    Details were asked for meanwhile. The docking gets the browser's storage to keep its layout
     in; a kept layout's folds are taken into the store (`restored()`)
     rather than undone by it. The tour's problem count (`bottom-panel-model.ts`'s
     `problemsBadge`, the Problems toggle's own) is the Problems tab's

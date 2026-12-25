@@ -144,6 +144,31 @@ describe("dockPlace", () => {
     expect(at(files).right).toBe(400);
   });
 
+  // Why: most layouts are kept at rest, their details a rail. A selection
+  // made, or Files asked for, while the panels load opens the column: its
+  // place is the width it opens at.
+  it("leaves the whole column of details kept at rest once they will open", () => {
+    const layout = JSON.parse(
+      JSON.stringify(kept(leaf(200, BOTTOM)))
+        .replace('"size":400', '"size":34')
+        .replace('"size":740', '"size":1106'),
+    ) as SerializedDockview;
+    const right = (details: boolean, resting: boolean) =>
+      dockPlace({
+        ...DESK,
+        folded: { list: false, details },
+        kept: {
+          layout,
+          folds: [
+            { panel: "details", prevPx: 400, ...(resting ? { resting } : {}) },
+          ],
+        },
+      }).right;
+    expect(right(true, true)).toBe(34);
+    expect(right(false, true)).toBe(400);
+    expect(right(false, false)).toBe(34);
+  });
+
   // Why: a layout kept at another window size is fitted to this one, its
   // side columns back at their first widths; its sizes say nothing here.
   it("takes the default's place for a layout kept at another size", () => {

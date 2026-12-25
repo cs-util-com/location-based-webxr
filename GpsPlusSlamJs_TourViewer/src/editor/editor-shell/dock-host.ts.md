@@ -44,8 +44,8 @@ load, `dock-place.ts` holds the panels' place.
   - `fold(id, folded)` / `folded(id)` - the group holding `id` folded to
     a rail, or unfolded (`dock-rail.ts` is the rule): a column (55 % of
     the layout's height or more) folds its width, its tabs turned upright
-    along it (the header on its left), a group above or below the view
-    folds its height; the rail is `railPx` thick (34 px for a mouse, 44
+    along it (the header on its left), a group above or below the view, or
+    above or below another in a column, folds its height; the rail is `railPx` thick (34 px for a mouse, 44
     for a coarse pointer), pinned (least = most). The 3D view's group and
     a floating one never fold. The other docked groups keep their sizes
     along their own axes, so the 3D view takes or gives the room. An
@@ -63,7 +63,11 @@ load, `dock-place.ts` holds the panels' place.
     kept layout marks it (`SavedFold.resting`), a turn does not carry it
     into the other form factor (where the details show nothing, their group
     rests again after it). A group the creator folded stays folded whatever
-    is asked here; one they open from its rest is theirs from then on.
+    is asked here; one they open from its rest is theirs from then on, until they
+    shut it again with the details in front and empty: that is a rest, so
+    the next selection opens it. While a group has the whole layout (a
+    keyboard over a short window) a rest waits for the layout to be given
+    back.
   - `badge(id, badge | null)` - the count on `id`'s tabs (`DockBadge`:
     count, `bad`, the words a screen reader says for it), kept for tabs
     drawn later (a tab dragged elsewhere is drawn again).
@@ -89,8 +93,10 @@ load, `dock-place.ts` holds the panels' place.
     When the keyboard goes or leaves enough room, the layout is given
     back: each group shown before at its size
     and with its shown tab (a side group at the new window's width if the
-    window was resized meanwhile). A group shown or hidden meanwhile ends the
-    maximized state through the docking itself; nothing is then held.
+    window was resized meanwhile). `reveal` of another group and a fold give
+    it back first, so no size is taken from the maximized layout. A group
+    shown or hidden otherwise ends the maximized state through the docking
+    itself; nothing is then held.
     Maximized, every group's least height is 0 (given back after), and the
     layout carries `keyboard-max`: the docking library never lays its
     centre out under 100 px tall, so where the keyboard leaves less the
@@ -285,7 +291,8 @@ dock.dispose();
   was, no listener and nothing kept; `dispose` puts the page back and keeps
   a pending change. `rest`: the rail and back, the creator's own fold and
   the files in front left alone, never the list's group, a kept layout, a
-  turn of the window, the width after a resize, and the list's width when
+  turn of the window, a keyboard over the details and over the list, files
+  docked below them, the long text's writer, the width after a resize, and the list's width when
   a kept layout opens in a wider window. Everything else is DOM and
   library glue, covered by the
   layout e2e (`playwright-tests/editor3d-docking.spec.js`) at four window

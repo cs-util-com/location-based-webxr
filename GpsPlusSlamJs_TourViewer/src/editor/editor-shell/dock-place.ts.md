@@ -20,7 +20,8 @@ back on.
   what the panels take at each edge of the layout. Pure. The layout kept
   for the window's form factor (`dock-save.ts`) at the size it was kept at,
   its hidden groups taking no room and the details' column at the right
-  edge a rail where the page has it folded; else the default layout's
+  edge a rail where the page has it folded, or at the width it opens at
+  where it was kept at rest (`SavedFold.resting`) and will open; else the default layout's
   (`dock-layout.ts`): a desk's list at the left and its column at the
   right, a phone's one group below the view (upright) or beside it
   (sideways), each a rail (`dock-rail.ts`) where the page has it folded.
@@ -65,7 +66,7 @@ load().then(dock).then(place.clear, place.fail);
 
 `dock-place.test.ts`: the default's edges per form factor, folded and not;
 a kept layout's, with a hidden bottom group, with the details' column a
-rail, and kept at another size; the
+rail, with one kept at rest and about to open, and kept at another size; the
 variables written and taken back; storage that throws or holds nonsense;
 the slow load's line, counted from the first wait, and gone once the panels
 came or failed; the notice once, its words, its place and its button.

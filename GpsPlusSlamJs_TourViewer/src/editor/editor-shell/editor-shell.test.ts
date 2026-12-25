@@ -3147,7 +3147,7 @@ describe("docked folds and counts", () => {
 
 describe("details with nothing to show", () => {
   // Why: with nothing selected the column says only that something can be
-  // selected; on a wide phone it took a third of the screen for that. It
+  // selected; on a wide phone that is a third of the screen. It
   // opens with the first selection and goes with the last, and none of
   // that is a fold of the creator's.
   it("stand on their rail until something is selected, and again after", async () => {
@@ -3387,9 +3387,9 @@ describe("panels that cannot be docked", () => {
     );
     expect(place("right")).toBe("34px");
     select("station:a");
-    window.dispatchEvent(new Event("resize"));
     expect(place("right")).not.toBe("34px");
     select(null);
+    expect(place("right")).toBe("34px");
     vi.stubGlobal("innerWidth", 390);
     window.dispatchEvent(new Event("resize"));
     expect(place("bottom")).not.toBe("34px");
