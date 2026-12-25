@@ -17,7 +17,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { handOn, replaceTheDevice } from "./theater-phone.js";
+import { areApart, handOn, replaceTheDevice } from "./theater-phone.js";
 
 const SIZES = [
   { width: 360, height: 670 },
@@ -95,11 +95,6 @@ async function walk(page, root, see) {
 
 const near = (/** @type {number} */ a, /** @type {number} */ b) =>
   Math.abs(a - b) <= 1.5;
-const areApart = (/** @type {Box} */ a, /** @type {Box} */ b) =>
-  a.right <= b.left ||
-  b.right <= a.left ||
-  a.bottom <= b.top ||
-  b.bottom <= a.top;
 
 /** What has to hold of the page by itself.
  * @param {string} state
@@ -164,9 +159,19 @@ const rowsOf = ({ mains, others }) =>
     [...mains, ...others].map(({ top, bottom }) => Math.round(top + bottom)),
   ).size;
 
-/** The words of the two may differ, and with them the width of a button. The
- *  page may so need fewer rows of buttons than the prototype, never more; its
- *  main button is then lower.
+/** Where the page is not as its prototype. In a take that is picked it also
+ *  offers to go on from there. */
+const DIFFERS = {
+  /** Buttons beside the main one that the prototype does not have.
+   * @type {Record<string, number>} */
+  moreButtons: { picked: 1 },
+  /** Its words are shorter there, and the buttons may need a row less: the
+   *  main one is then lower.
+   * @type {readonly string[]} */
+  mayNeedFewerRows: ["takes", "picked"],
+};
+
+/** The words of the two may differ, and with them the width of a button.
  * @param {string} state
  * @param {Look} page
  * @param {Look} prototype */
@@ -176,7 +181,14 @@ function expectAsInPrototype(state, page, prototype) {
   const { strip, mains } = page;
   check(mains.length, state).toBe(prototype.mains.length);
   const rows = [rowsOf(page), rowsOf(prototype)];
-  check(rows[0], `${state}: rows of buttons`).toBeLessThanOrEqual(rows[1]);
+  if (DIFFERS.mayNeedFewerRows.includes(state)) {
+    check(rows[0], `${state}: rows of buttons`).toBeLessThanOrEqual(rows[1]);
+  } else {
+    check(rows[0], `${state}: rows of buttons`).toBe(rows[1]);
+  }
+  check(page.others.length, `${state}: other buttons`).toBe(
+    prototype.others.length + (DIFFERS.moreButtons[state] ?? 0),
+  );
   const pairs = [[strip, prototype.strip]];
   if (rows[0] === rows[1]) pairs.push([mains[0], prototype.mains[0]]);
   for (const [mine, theirs] of pairs) {

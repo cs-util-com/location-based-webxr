@@ -7,6 +7,9 @@ What the specs of the theater page share: a phone without AR and without a micro
 ## Public API
 
 - `replaceTheDevice(page)` - before the page opens. It hands parts to `window.__theaterDevice`, which only the dev server's page listens to.
+- `watch(page)` - the phone stands still from here on, 3 m from the middle, with all of the stage on its picture.
+- `figureOn(page, upM?) -> Promise<{ x, y }>` - where the only figure that is seen is on the page, px, `upM` above its feet. Rejects when none or several are seen.
+- `areApart(a, b) -> boolean` - whether neither of two boxes covers a part of the other.
 - `voicesPlayed(page) -> Promise<number>` - how many voices have begun to play since the page was opened.
 - `handOn(page, root?)` - `button(name)`, `isIn(state, timeout?)`, `until(press, state)`, `tap(name, state)`, `act(name)`, which records until the take is a second long, and `hold()`, which ends it. `root` names the element whose `data-flow` holds the state: another for the prototype of the page.
 - Each step rejects as an `expect` does.
@@ -14,7 +17,8 @@ What the specs of the theater page share: a phone without AR and without a micro
 ## Invariants & assumptions
 
 - Only AR, the microphone and the loudspeaker are replaced. The recorder, the files, the locks, the decoder and the painted figures are the browser's own.
-- The phone walks a circle of 1 m at a height of 1.5 m. Below it is a surface at 0.4 m. No figure is on its picture, so none can be touched.
+- The phone walks a circle of 1 m at a height of 1.5 m. Below it is a surface at 0.4 m. Only after `watch` are the figures on its picture, so that they can be touched and dragged over that surface.
+- The picture has no colours: nothing is drawn of the stage.
 - The voice is a tone that swells three times a second. No recording of a person is used.
 
 ## Example
@@ -27,4 +31,4 @@ const { tap, act, hold } = handOn(page);
 
 ## Tests
 
-- `theater.spec.js` and `theater-layout.spec.js` use it.
+- `theater.spec.js`, `theater-layout.spec.js` and `theater-pins.spec.js` use it.

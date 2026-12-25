@@ -11,6 +11,17 @@ import { expect } from "@playwright/test";
 
 /** @typedef {import("@playwright/test").Page} Page */
 
+/** @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
+
+/** Whether neither of two things covers a part of the other.
+ * @param {Box} a
+ * @param {Box} b */
+export const areApart = (a, b) =>
+  a.right <= b.left ||
+  b.right <= a.left ||
+  a.bottom <= b.top ||
+  b.bottom <= a.top;
+
 /** @param {Page} page */
 export async function replaceTheDevice(page) {
   await page.addInitScript(() => {
@@ -25,16 +36,40 @@ export async function replaceTheDevice(page) {
     };
     // Sound that goes nowhere: the machine may have no loudspeaker.
     const silent = () => new AudioContext({ sinkId: { type: "none" } });
+    /** Set by `watch`: the phone stands still, 3 m from the middle, and sees
+     *  all of the stage. */
+    window["__watches"] = false;
+    /** What the page put on the stage. */
+    window["__onStage"] = [];
+    const BENCH_M = 0.4;
+    const EYE = [0, 1.5, 3];
+    // It looks along -z, 45 degrees up and down, and the picture is moved up:
+    // the deck covers its lower half.
+    const UP = 0.6;
+    const wide = () => innerWidth / innerHeight;
+    const toScreen = ([x, y, z]) => {
+      const farM = EYE[2] - z;
+      if (!window["__watches"] || farM <= 0) return null;
+      return { x: (x - EYE[0]) / farM / wide(), y: (y - EYE[1]) / farM + UP };
+    };
+    window["__toScreen"] = toScreen;
+    const surfaceAt = (at) => {
+      if (at === null || !window["__watches"] || at.y > UP - 0.1) return null;
+      const farM = (BENCH_M - EYE[1]) / (at.y - UP);
+      return [EYE[0] + at.x * wide() * farM, BENCH_M, EYE[2] - farM];
+    };
     const openAr = (_overlay, handlers) => {
       let isPlaced = false;
       let last = performance.now();
       const frame = () => {
         const now = performance.now();
         const turn = now / 2000;
-        const pose = {
-          position: [Math.sin(turn), 1.5, Math.cos(turn)],
-          rotation: [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)],
-        };
+        const pose = window["__watches"]
+          ? { position: EYE, rotation: [0, 0, 0, 1] }
+          : {
+              position: [Math.sin(turn), 1.5, Math.cos(turn)],
+              rotation: [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)],
+            };
         handlers.onFrame({
           timeMs: now,
           dt: (now - last) / 1000,
@@ -46,11 +81,12 @@ export async function replaceTheDevice(page) {
       requestAnimationFrame(frame);
       return Promise.resolve({
         features: ["hit-test"],
-        content: { add: () => undefined },
+        content: { add: (object) => window["__onStage"].push(object) },
         hasSurface: () => true,
-        surfaceBelow: (point) => (point === null ? null : 0.4),
-        toScreen: () => null,
-        surfaceAt: () => null,
+        surfaceBelow: (point) => (point === null ? null : BENCH_M),
+        toScreen,
+        surfaceAt,
+        isSurfaceSeen: () => true,
         place: () => (isPlaced = true),
         unplace: () => (isPlaced = false),
       });
@@ -87,6 +123,35 @@ export async function replaceTheDevice(page) {
  * @param {Page} page
  * @returns {Promise<number>} */
 export const voicesPlayed = (page) => page.evaluate(() => window["__voices"]);
+
+/** The phone is held still from here on, and all of the stage is on its
+ *  picture.
+ * @param {Page} page */
+export const watch = (page) =>
+  page.evaluate(() => void (window["__watches"] = true));
+
+/** The only figure that is seen, px on the page: `upM` above its feet.
+ * @param {Page} page
+ * @param {number} [upM]
+ * @returns {Promise<{ x: number, y: number }>} */
+export const figureOn = (page, upM = 0.4) =>
+  page.evaluate((up) => {
+    const seen = [];
+    for (const object of window["__onStage"]) {
+      object.traverseVisible((one) => {
+        if (one.name === "picture" && one.material.opacity === 1) {
+          seen.push(one.parent.position);
+        }
+      });
+    }
+    if (seen.length !== 1) throw new Error(`${seen.length} figures are seen`);
+    const [{ x, y, z }] = seen;
+    const at = window["__toScreen"]([x, y + up, z]);
+    return {
+      x: ((at.x + 1) / 2) * innerWidth,
+      y: ((1 - at.y) / 2) * innerHeight,
+    };
+  }, upM);
 
 /**
  * A hand on the page. `root` is the element whose `data-flow` says what the
