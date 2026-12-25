@@ -217,3 +217,75 @@ export function handOn(page, root = "#ar-overlay") {
     },
   };
 }
+
+/** A take of a scene that is put on the disk: who, when it starts and how
+ *  long it is, seconds, and what became of it.
+ * @typedef {[who: "king" | "jester" | "squirrel", startS: number, lengthS: number, status?: string]} PutTake */
+
+/** A scene that is put on the disk. `daysAgo` and `time` say when it was
+ *  made; `lost`: how many recordings lie in it that cannot be read.
+ * @typedef {{ daysAgo: number, time: [hours: number, minutes: number], name?: string, importedFrom?: string, lost?: number, takes: PutTake[] }} PutScene */
+
+/** Puts these scenes on the disk before the page opens, and gives their
+ *  names there. They have no voices: they can be seen and opened, not played.
+ * @param {Page} page
+ * @param {PutScene[]} scenes
+ * @returns {Promise<string[]>} */
+export async function putScenes(page, scenes) {
+  const files = scenes.map((scene, n) => {
+    const { daysAgo, time, name, importedFrom, lost = 0, takes } = scene;
+    const at = new Date();
+    at.setDate(at.getDate() - daysAgo);
+    at.setHours(...time, 0, 0);
+    const inDigits = (
+      /** @type {number} */ value,
+      /** @type {number} */ length,
+    ) => value.toString(36).padStart(length, "0");
+    const id = `${inDigits(at.getTime(), 9)}-${inDigits(n, 4)}`;
+    const takeId = (/** @type {number} */ i) =>
+      `${inDigits(at.getTime() + i, 9)}-take`;
+    const actors = ["king", "jester", "squirrel"].map((actorId) => ({
+      actorId,
+      libraryId: `builtin:${actorId}`,
+      name: actorId.replace(/^./, (first) => first.toUpperCase()),
+    }));
+    const content = {
+      version: 1,
+      ...(name && { name }),
+      ...(importedFrom && { importedFrom }),
+      actors,
+      takes: takes.map(([actorId, startS, lengthS, status = "kept"], i) => ({
+        ...{ takeId: takeId(i), actorId, startS, lengthS },
+        ...{ againId: null, status },
+      })),
+    };
+    const broken = Array.from({ length: lost }, (_, i) => takeId(100 + i));
+    return { id, text: JSON.stringify(content), broken };
+  });
+  // A page of the same origin that has no scene open.
+  await page.goto("/design.css");
+  await page.evaluate(async (all) => {
+    const disk = await navigator.storage.getDirectory();
+    const root = await disk.getDirectoryHandle("theater", { create: true });
+    /** @param {FileSystemDirectoryHandle} folder
+     *  @param {string} name
+     *  @param {string} text */
+    const write = async (folder, name, text) => {
+      const file = await folder.getFileHandle(name, { create: true });
+      const stream = await file.createWritable();
+      await stream.write(text);
+      await stream.close();
+    };
+    for (const { id, text, broken } of all) {
+      const folder = await root.getDirectoryHandle(id, { create: true });
+      await write(folder, "scene.json", text);
+      for (const takeId of broken) {
+        const take = await folder.getDirectoryHandle(takeId, { create: true });
+        // As a later version of the page would write it.
+        await write(take, "take-start.json", '{"version":2}');
+        await write(take, "voice-0.webm", "not a voice");
+      }
+    }
+  }, files);
+  return files.map(({ id }) => id);
+}
