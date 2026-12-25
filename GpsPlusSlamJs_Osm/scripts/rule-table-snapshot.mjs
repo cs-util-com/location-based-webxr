@@ -116,9 +116,8 @@ export function renderSnapshotModule({ csv, version, sourceUrl }) {
  * **Why this file exists.** The rule table is fetched at runtime by design
  * (so the table can be tuned live), which makes it a live, unversioned,
  * externally-editable network dependency. This snapshot is the floor under
- * that: tests are deterministic and offline, a first run with no network still
- * produces sensible results, and \`checkDrift\` has something to compare a
- * fetched table against.
+ * that: tests are deterministic and offline, and a first run with no network
+ * still produces sensible results.
  *
  * It is **vendored data, not a dependency**: a table we own and version, which
  * is categorically different from executing someone else's code.

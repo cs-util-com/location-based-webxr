@@ -8,7 +8,8 @@ scoring engine consumes; contains no scoring logic itself.
 ## Public API
 
 - `parseRuleTable(csv, { source, fetchedAt, version? }): RuleTable` — **throws**
-  on an over-long column name or a table with no numeric categories.
+  without an `id` column (this is not the rule sheet) or without a numeric
+  category.
 - `ruleValue(table, key, category): number` — `1` (the identity) when unknown.
 - `thresholdFor(table, category): number`
 - `ruleTableKeys(table): readonly string[]`
@@ -50,9 +51,9 @@ column, and the text as written.
   - A row without any readable cell is in `skipped` as well, with the reason
     for a row that scores nothing.
   - Not covered: a column in which no cell at all is a number. It is no
-    category, and cannot be told from a column of remarks. The cells of a row
-    without an id or with a wrong field count are not looked at either; such a
-    row is in `skipped`.
+    category, and cannot be told from a column of remarks; `skipped` names
+    it. The cells of a row without an id or with a wrong field count are not
+    looked at either; such a row is in `skipped`.
 - **`keys` comes from the sheet's own `Key` column, never from splitting the rule
   id.** "Split on the first underscore" would assume that an OSM _value_ may
   contain underscores (`surface_fine_gravel`). True but incomplete: an OSM _key_
@@ -61,10 +62,16 @@ column, and the text as written.
   into `man`, `public`, `leaf`, `drinking`, which match nothing in Overpass and
   drop their elements silently. **No split gets both cases right**, which is why
   the explicit column wins.
-- **Refused rows are counted, never dropped.** Three kinds, all visible in
-  `skipped`: empty ids (8 on the live sheet — spacers and notes), rows that score
-  nothing anywhere (**253** on the live sheet), and rows whose field count
-  disagrees with the header.
+- **What became no rule is in `skipped`, never dropped in silence.** `ordinary`
+  marks the rows nobody meant as a rule: spacers and notes without an id (8 on
+  the live sheet) and tags that are only documented (**253**). The others were
+  left out: a row whose field count disagrees with the header, a row with
+  scores but no id, an id that stands twice, a category column that stands
+  twice, a column of text without a number.
+- **Of two rows with one id, or two columns with one name, the last counts.**
+- **Only the `id` cell decides which tag a row scores.** `Key` feeds the
+  Overpass filter, `Value` is not read.
+- **Any length of a column name will do**: the sheet decides what a category is.
 - **The live sheet has 721 rows with ids but only 468 SCORING rules.** The "721
   rules" figure quoted throughout this project's docs counts documentation rows
   too. Pinned by test so the discrepancy cannot be mistaken for a parser bug.

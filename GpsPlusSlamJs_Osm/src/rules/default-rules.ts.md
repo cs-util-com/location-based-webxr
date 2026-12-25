@@ -19,16 +19,11 @@ bottom tier, and the only one that works with no network and no cache.
 ## Invariants & assumptions
 
 - **It is a snapshot, not a default.** The rule table is fetched at runtime by
-  design; this exists so a first run offline, a rate-limited
-  sheet or a bad edit still produces a working table.
+  design; this exists so a first run offline or a sheet that cannot be read
+  still produces a working table.
 - **It must stay parseable by the CURRENT parser.** It goes through
   `parseRuleTable` at load, so a parser change that would reject it fails a test
   rather than only failing in the field.
-- **It is deliberately NOT the drift baseline.** Drift is comparative — "did
-  this change suspiciously fast?" — and measuring a live sheet against a
-  months-old snapshot measures elapsed time instead. `rule-table-loader.ts` says
-  so at length; the baseline is the cache, which is why the demo passing a
-  `store` is load-bearing.
 - **It ships inside the npm package, so it carries only what the package
   needs.** `scripts/rule-table-snapshot.mjs` strips the OpenStreetMap-wiki text
   (`Description`, CC BY-SA), the wiki-page marker (`w`), the usage counts

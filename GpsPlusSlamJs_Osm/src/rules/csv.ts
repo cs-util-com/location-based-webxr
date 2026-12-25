@@ -132,6 +132,8 @@ function stepOutsideQuotes(state: ReaderState, char: string): number {
 export function parseCsvObjects(text: string): {
   readonly header: readonly string[];
   readonly rows: readonly Record<string, string>[];
+  /** For each of `rows` its place in the CSV; the header is record 1. */
+  readonly lines: readonly number[];
   readonly malformed: readonly {
     readonly line: number;
     readonly fields: number;
@@ -143,6 +145,7 @@ export function parseCsvObjects(text: string): {
   }
   const header = raw[0]!;
   const rows: Record<string, string>[] = [];
+  const lines: number[] = [];
   const malformed: { line: number; fields: number }[] = [];
 
   for (let i = 1; i < raw.length; i++) {
@@ -156,7 +159,8 @@ export function parseCsvObjects(text: string): {
       record[name] = fields[column] ?? "";
     });
     rows.push(record);
+    lines.push(i + 1);
   }
 
-  return { header, rows, malformed };
+  return { header, rows, lines, malformed };
 }

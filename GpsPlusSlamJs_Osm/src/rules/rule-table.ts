@@ -34,7 +34,7 @@ export interface RuleTable {
    * rule id — see {@link ruleTableKeys}.
    */
   readonly keys: readonly string[];
-  /** Rows the parser refused, with reasons. Never silently dropped. */
+  /** Rows and columns that became no rule, with reasons. */
   readonly skipped: readonly SkippedRule[];
   /** Cells of a category that hold text but no readable number. */
   readonly refusedCells: readonly RefusedCell[];
@@ -43,6 +43,11 @@ export interface RuleTable {
 export interface SkippedRule {
   readonly id: string;
   readonly reason: string;
+  /**
+   * Set for a row nobody meant as a rule: a spacer, or a tag that is only
+   * documented. Without it something of the table was left out.
+   */
+  readonly ordinary?: true;
 }
 
 /** A cell that counts as blank because its text is no number. */
@@ -75,14 +80,6 @@ const NEVER_CATEGORIES = new Set([
   "w",
 ]);
 
-/** Ported from `OsmRules.EnsureFieldNamesValid`. */
-const MAX_FIELD_NAME_LENGTH = 40;
-/**
- * Over this length a column is recorded as skipped rather than taken as a
- * category (`discoverCategories`).
- */
-const MAX_CATEGORY_NAME_LENGTH = 20;
-
 /**
  * Applied when a table declares no threshold for a category.
  *
@@ -104,9 +101,10 @@ const THRESHOLD_ROW_ID = "__threshold__";
  * can grow a category without any code change — which is the live-tuning loop
  * the design keeps.
  *
- * @throws if the CSV cannot be parsed at all, or if it yields no categories —
- *   a table with no categories scores nothing, and returning it would present
- *   as "this whole area is unmapped".
+ * @throws if this is not our table: the CSV cannot be parsed at all, has no
+ *   `id` column (a login page), or yields no categories. A table with no
+ *   categories scores nothing, and returning it would present as "this whole
+ *   area is unmapped".
  */
 export function parseRuleTable(
   csv: string,
@@ -116,14 +114,9 @@ export function parseRuleTable(
     readonly version?: string;
   },
 ): RuleTable {
-  const { header, rows, malformed } = parseCsvObjects(csv);
-
-  for (const name of header) {
-    if (name.length > MAX_FIELD_NAME_LENGTH) {
-      throw new Error(
-        `Rule table column name exceeds ${MAX_FIELD_NAME_LENGTH} chars: ${JSON.stringify(name.slice(0, 60))}`,
-      );
-    }
+  const { header, rows, lines, malformed } = parseCsvObjects(csv);
+  if (!header.includes("id")) {
+    throw new Error("Rule table has no id column; this is not the rule sheet");
   }
 
   const skipped: SkippedRule[] = malformed.map((m) => ({
@@ -142,10 +135,19 @@ export function parseRuleTable(
   const thresholds: Record<string, number> = {};
   const keys = new Set<string>();
   const refusedCells: RefusedCell[] = [];
+  const seenAt = new Map<RuleKey, number>();
 
-  for (const row of rows) {
-    applyRow(row, categories, rules, thresholds, keys, skipped, refusedCells);
-  }
+  rows.forEach((row, i) => {
+    applyRow(row, lines[i]!, {
+      categories,
+      rules,
+      thresholds,
+      keys,
+      skipped,
+      refusedCells,
+      seenAt,
+    });
+  });
 
   for (const category of categories) {
     thresholds[category] ??= DEFAULT_THRESHOLD;
@@ -164,24 +166,47 @@ export function parseRuleTable(
   };
 }
 
+/** What the rows add to while the table is read. */
+interface TableInProgress {
+  readonly categories: readonly string[];
+  readonly rules: Record<RuleKey, Record<string, number>>;
+  readonly thresholds: Record<string, number>;
+  readonly keys: Set<string>;
+  readonly skipped: SkippedRule[];
+  readonly refusedCells: RefusedCell[];
+  /** The line each id with a score last stood in. */
+  readonly seenAt: Map<RuleKey, number>;
+}
+
 /** One CSV row -> either a rule, a threshold declaration, or a skip record. */
 function applyRow(
   row: Record<string, string>,
-  categories: readonly string[],
-  rules: Record<RuleKey, Record<string, number>>,
-  thresholds: Record<string, number>,
-  keys: Set<string>,
-  skipped: SkippedRule[],
-  refusedCells: RefusedCell[],
+  line: number,
+  into: TableInProgress,
 ): void {
+  const { categories, rules, thresholds, keys, skipped, refusedCells } = into;
   const id = (row["id"] ?? "").trim();
   if (id === "") {
-    // 8 such rows exist on the live sheet — spacers and notes. Counted so the
-    // number is visible rather than mysterious, but not an error.
-    skipped.push({ id: "(empty)", reason: "row has no id" });
+    // 8 such rows exist on the live sheet: spacers and notes, counted but no
+    // error. One with a score was meant as a rule and has lost its id.
+    skipped.push(
+      categories.some((category) => (row[category] ?? "").trim() !== "")
+        ? { id: `line ${line}`, reason: "row has scores but no id" }
+        : { id: "(empty)", reason: "row has no id", ordinary: true },
+    );
     return;
   }
   const values = readValues(id, row, categories, refusedCells);
+  if (Object.keys(values).length > 0) {
+    const before = into.seenAt.get(id);
+    if (before !== undefined) {
+      skipped.push({
+        id,
+        reason: `stands in rows ${before} and ${line}, the later one counts`,
+      });
+    }
+    into.seenAt.set(id, line);
+  }
   if (id === THRESHOLD_ROW_ID) {
     Object.assign(thresholds, values);
     return;
@@ -193,7 +218,11 @@ function applyRow(
     // "721 rules" figure quoted throughout this project's docs is really
     // 468 scoring rules plus 253 documented-but-unscored tags. Counted here so
     // the discrepancy is visible instead of looking like a parser bug.
-    skipped.push({ id, reason: "documented but scores nothing" });
+    skipped.push({
+      id,
+      reason: "documented but scores nothing",
+      ordinary: true,
+    });
     return;
   }
   rules[id] = values;
@@ -248,25 +277,24 @@ function discoverCategories(
   skipped: SkippedRule[],
 ): string[] {
   const categories: string[] = [];
-  for (const name of header) {
+  for (const name of new Set(header)) {
     if (NEVER_CATEGORIES.has(name)) continue;
     if (name.trim() === "") continue;
-    if (name.length > MAX_CATEGORY_NAME_LENGTH) {
-      // RECORDED, not silently dropped. The 40-char field-name check throws
-      // loudly; this one used to just `continue`, so a sheet edit adding a
-      // legitimately numeric column named 21-40 chars long would be treated as
-      // "not a category" with nothing anywhere to say so - and every cell would
-      // then score the identity for it, which is indistinguishable from
-      // unmapped ground. That is the exact failure mode this module goes out of
-      // its way to make visible everywhere else.
+    const cells = rows.map((row) => row[name]);
+    const isCategory = cells.some((cell) => toNumber(cell) !== undefined);
+    if (isCategory) categories.push(name);
+    if (isCategory && header.indexOf(name) !== header.lastIndexOf(name)) {
       skipped.push({
         id: `column ${JSON.stringify(name)}`,
-        reason: `column name is ${name.length} chars, over the ${MAX_CATEGORY_NAME_LENGTH}-char limit, so it is not treated as a category`,
+        reason: "stands twice, the last one counts",
       });
-      continue;
     }
-    if (rows.some((row) => toNumber(row[name]) !== undefined)) {
-      categories.push(name);
+    // Remarks, or a new category in which every cell is a typo.
+    if (!isCategory && cells.some((cell) => (cell ?? "").trim() !== "")) {
+      skipped.push({
+        id: `column ${JSON.stringify(name)}`,
+        reason: "holds text but no number, so it is no category",
+      });
     }
   }
   return categories;

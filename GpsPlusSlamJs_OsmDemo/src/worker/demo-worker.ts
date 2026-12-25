@@ -43,6 +43,7 @@ import {
   type CityGround,
   explainCell,
   fetchTilesForScoreWorkingSet,
+  toFetchTile,
   loadRuleTable,
   isPedestrianPath,
   type ElevationProvider,
@@ -94,6 +95,7 @@ import {
   type RingCells,
 } from "./ring-cells.js";
 import { userFirst } from "./cell-order.js";
+import { startEarlyCell } from "./early-cell.js";
 import { readFarLand } from "./far-land.js";
 import { readHeapMemory } from "../forest-perf.js";
 import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
@@ -502,14 +504,8 @@ async function handle<K extends WorkerCallKind>(
 ): Promise<unknown> {
   switch (kind) {
     case "init": {
-      // ONE STORE, AND THE RULE TABLE GETS IT TOO. This was
-      // `loadRuleTable({})` — no store — which quietly disabled two things the
-      // loader documents as load-bearing: `readCache` returns `undefined`
-      // immediately, so the TTL short-circuit never fires and every boot went to
-      // the network; and `checkDrift` has no baseline to compare against, since
-      // drift is comparative and the shipped snapshot is explicitly the wrong
-      // baseline (the loader's own header says so). The guard existed and was
-      // inert in its only consumer. Raised in review on #233.
+      // ONE STORE, AND THE RULE TABLE GETS IT TOO: the last sheet it read is
+      // what a start without the sheet falls back to.
       //
       // The same OPFS store serves both because the keys are namespaced —
       // `rules/v1/table.csv` against `osm/v{n}/{tile}` — and a second store would
@@ -521,7 +517,6 @@ async function handle<K extends WorkerCallKind>(
       // itself; whether they reach an error report depends on whether the
       // app starts error reporting.
       const store = await openOsmStore({ warn: osmStoreWarn });
-      const loaded = await loadRuleTable({ store });
       // The static tile host only on an explicit true (main reads `tiles=off`).
       const {
         staticTiles,
@@ -529,6 +524,7 @@ async function handle<K extends WorkerCallKind>(
         ring: ringKey,
         besideGlobe,
         skipNeighbours,
+        startAt,
       } = payload as WorkerCalls["init"]["request"];
       // THE NEIGHBOUR RING, unless the link says `ring=off` or the data saver
       // is on: the page holds that default and sends an explicit true.
@@ -537,6 +533,7 @@ async function handle<K extends WorkerCallKind>(
       if (forestDensityPerHa !== undefined) {
         forests = makeForests({ woodDensityPerHa: forestDensityPerHa });
       }
+      let earlyDownload = false;
       const source = createOsmTileSource(store, {
         staticTiles: staticTiles === true,
         writeTurn: cellWriteHold.turn,
@@ -544,10 +541,31 @@ async function handle<K extends WorkerCallKind>(
         // work and the overlay says so; only a fetch that went past the cache
         // (never a ring warm) is a download worth naming.
         onForegroundDownload: () => {
-          postToMain({ notice: "downloadStarted" } satisfies WorkerNotice);
+          // Before the page is ready for it, see `startEarlyCell` below.
+          if (state === undefined) earlyDownload = true;
+          else postToMain({ notice: "downloadStarted" } satisfies WorkerNotice);
         },
       });
-      const pipeline = new DemoPipeline({ source, table: loaded.table });
+      // THE START WAITS FOR THE SHEET, and the user's own cell is fetched
+      // meanwhile. It is not stored before the first picture either: the
+      // hold goes over to the first update's own.
+      const releaseEarlyWrite = cellWriteHold.hold();
+      const cells = startEarlyCell(
+        source,
+        toFetchTile(DemoPipeline.chunkFor(startAt)),
+        (running) => {
+          releaseEarlyWrite();
+          if (running && earlyDownload) {
+            postToMain({ notice: "downloadStarted" } satisfies WorkerNotice);
+          }
+        },
+      );
+      // Every start asks the sheet, so an edit shows on the next load.
+      const loaded = await loadRuleTable({ store });
+      const pipeline = new DemoPipeline({
+        source: cells,
+        table: loaded.table,
+      });
       // WHERE THE PREFETCH'S EXEMPTION IS DECLARED. Everything the queue
       // below fetches is a background ring warm nobody is waiting on, so the
       // flag belongs to the WIRING rather than inside the queue - the queue
