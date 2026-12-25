@@ -582,3 +582,66 @@ describe("how far one can walk now", () => {
     expect(reachOf(store.getState())).toEqual({ fromM: 0, toM: 0 });
   });
 });
+
+describe("off the walk", () => {
+  const view = { position: [1, 2, 3], yaw: 1, pitch: 0 } as const;
+  const leave = (store: Store) => store.dispatch(A.freed({ view, pivotM: 2 }));
+
+  it("nothing on the walk moves any more until one goes back", () => {
+    const store = viewerStore();
+    store.dispatch(A.movedBy(3));
+    store.dispatch(A.walkStarted());
+    leave(store);
+    store.dispatch(A.movedBy(5));
+    store.dispatch(A.turnedBy({ yaw: 1, pitch: 0 }));
+    store.dispatch(A.walkStarted());
+    store.dispatch(A.cardShown(true));
+    expect(store.getState()).toMatchObject({
+      ...{ atM: 3, walking: false, card: false, free: { view, way: "thumbs" } },
+    });
+    expect(mainActionOf(store.getState())).toBe("back");
+    store.dispatch(A.mainActionTaken());
+    expect(store.getState().free).toBeNull();
+    expect(mainActionOf(store.getState())).toBe("walk");
+  });
+
+  // Why: the stretches round the person are loaded by this metre, and there
+  // they come back.
+  it("one is near the walk only where somebody can stand", () => {
+    const store = viewerStore({ stretches: WITH_HOLE });
+    leave(store);
+    store.dispatch(A.strayedTo(44));
+    expect(at(store)).toBeCloseTo(29.8);
+    store.dispatch(A.strayedTo(70));
+    expect(at(store)).toBe(70);
+  });
+
+  it("one comes back behind the cover where nothing is loaded yet", () => {
+    const store = viewerStore({ loaded: [1] });
+    leave(store);
+    store.dispatch(A.strayedTo(70));
+    store.dispatch(A.wentBack());
+    expect(store.getState().leap?.toM).toBe(70);
+    land(store);
+    expect(at(store)).toBe(70);
+  });
+
+  it("the way chosen last is taken again, with its hint", () => {
+    const store = viewerStore();
+    leave(store);
+    store.dispatch(A.wayLearnt());
+    store.dispatch(A.wayChosen({ way: "turn", pivotM: 3 }));
+    expect(store.getState().free).toMatchObject({ learnt: false, pivotM: 3 });
+    store.dispatch(A.wentBack());
+    leave(store);
+    expect(store.getState().free?.way).toBe("turn");
+  });
+
+  it("a stretch seen from outside is gone back to as a whole", () => {
+    const store = viewerStore({ pieces: null });
+    leave(store);
+    expect(mainActionOf(store.getState())).toBe("whole");
+    store.dispatch(A.mainActionTaken());
+    expect(store.getState().free).toBeNull();
+  });
+});

@@ -136,6 +136,83 @@ button {
   transform: rotate(45deg);
 }
 
+/* The moving thumb's own stick: it stands where the thumb came down. */
+#stick {
+  position: fixed;
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 70%);
+  background: rgb(0 0 0 / 14%);
+  pointer-events: none;
+}
+#stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+#glide {
+  position: fixed;
+  width: 110px;
+  height: 110px;
+  margin: -55px 0 0 -55px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  box-shadow: 0 0 24px rgb(242 151 31 / 60%);
+  pointer-events: none;
+}
+
+/* Off the walk and the ways to move there, both at the top. */
+#free,
+#ways {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: var(--panel);
+}
+#free {
+  padding: 0 20px;
+  font-weight: 700;
+  transition: opacity 250ms;
+}
+#viewer-root.moving #free {
+  opacity: 0;
+  pointer-events: none;
+}
+#ways {
+  display: flex;
+  padding: 4px;
+}
+#ways button {
+  padding: 0 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+#ways button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+#viewer-root:not([data-phase="view"]) :is(#free, #ways) {
+  display: none;
+}
+
+@media (width <= 380px) {
+  #ways button {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
+
 #veil {
   display: grid;
   place-content: center;
@@ -309,6 +386,15 @@ button {
 #viewer-root.scrubbing #foot,
 #foot:has(:focus-visible) {
   opacity: 1 !important;
+}
+/* Off the walk there is no place on the line: the hint, and under it the
+   way back. */
+#viewer-root[data-free]:not([data-free=""]) #foot {
+  display: none;
+}
+#viewer-root[data-free]:not([data-free=""]) #act {
+  order: 1;
+  margin-bottom: calc(28px + env(safe-area-inset-bottom));
 }
 #row {
   display: flex;
@@ -544,6 +630,10 @@ summary {
     0 0 6px var(--paper),
     0 0 2px var(--paper);
 }
+/* Below the ways to move, which take the whole width of a phone. */
+#viewer-root[data-free]:not([data-free=""]) #log {
+  top: calc(66px + env(safe-area-inset-top));
+}
 #log:hover,
 #log:focus-visible {
   opacity: 1;
@@ -568,6 +658,9 @@ summary {
     margin-left: var(--side);
     max-width: none;
     text-align: left;
+  }
+  #viewer-root[data-free]:not([data-free=""]) :is(#act, #say) {
+    margin-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   #foot {
     grid-column: 1 / -1;
@@ -603,6 +696,7 @@ summary {
 @media (prefers-reduced-motion: reduce) {
   #act,
   #say,
+  #free,
   #foot {
     transition: none;
   }

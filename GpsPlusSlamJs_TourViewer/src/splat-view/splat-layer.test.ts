@@ -70,6 +70,7 @@ const stretch = (splats: number, x = 0): StretchSplat => ({
   bytes: new ArrayBuffer(splats),
   splats,
   bounds: { min: [x, 0, 0], max: [x + 1, 2, 3] },
+  solid: [],
 });
 
 function layerWith(loadSpark = vi.fn(() => Promise.resolve(FAKE))) {

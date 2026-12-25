@@ -269,6 +269,10 @@ looking where the camera looked. It runs on phones and computers.
 - **Moving:** the main button walks by itself; a swipe up or the wheel walks, a
   drag sideways looks round, a tap on the line at the bottom goes there. Every
   way to move is in `src/splat-viewer/viewer-hands.ts.md`.
+- **Moving freely:** "Move freely" at the top leaves the line, in one of three
+  ways: two thumbs (a stick and a look), one finger, or turning the place in the
+  hand. A double tap goes to what was tapped; "Back to the walk" returns to the
+  nearest place on it. See `src/splat-viewer/free-hands.ts.md`.
 - **Gaps** where the tracking jumped or a stretch is missing are crossed by a
   blink, never by a guessed way. A file without a line, or with a damaged one,
   shows each stretch from outside instead.

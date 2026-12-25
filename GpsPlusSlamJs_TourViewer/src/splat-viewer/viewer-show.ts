@@ -7,7 +7,10 @@
  * @see viewer-show.ts.md
  */
 
-import type { SplatPackageRead } from "../splat-view/read-splat-package.js";
+import type {
+  SplatPackageRead,
+  StretchSplat,
+} from "../splat-view/read-splat-package.js";
 import type { SplatBounds } from "../splat-view/splat-bounds.js";
 import {
   type Eased,
@@ -17,6 +20,8 @@ import {
   walkView,
   wantedOf,
 } from "./camera-ease.js";
+import type { Shown } from "./free-hands.js";
+import { easedView, mixed, type Place, placeOf } from "./free-move.js";
 import { opacityAt } from "./near-stretches.js";
 import {
   followWalk,
@@ -34,7 +39,13 @@ import {
 } from "./viewer-slice.js";
 import type { GroundLine, StageColours, ViewerStage } from "./viewer-stage.js";
 import type { Look } from "./viewer-words.js";
-import { paceAt, type PathPose, poseAt, type WalkPath } from "./walk-path.js";
+import {
+  nearestMetre,
+  paceAt,
+  type PathPose,
+  poseAt,
+  type WalkPath,
+} from "./walk-path.js";
 
 type Opened = Extract<SplatPackageRead, { kind: "read" }>;
 
@@ -68,6 +79,8 @@ export interface ShowDeps {
 
 export interface Show {
   readonly stage: ViewerStage;
+  /** What is in the picture; null before the first one. */
+  shown(): Shown | null;
   /** Something changed that a frame should show. */
   wake(): void;
   /** The tab was hidden or is seen again: the time up to the next frame is
@@ -88,6 +101,11 @@ const CALM_STEP_M = 2.5;
 const CALM_STEP_S = 2.2;
 /** m/s every second: how a walk by itself gets going. */
 const GET_GOING = 0.6;
+/** Per second: how fast the way back to the walk goes, and how fast the other
+ *  stretches come into view off the walk. */
+const HOME_RATE = 4;
+/** Seconds a way to move is used until its hint goes. */
+const LEARNT_S = 6;
 /** Points of the walk the view from above looks at, at most. */
 const ABOVE_POINTS = 200;
 
@@ -115,6 +133,19 @@ export function startShow(deps: ShowDeps): Show {
   let unseenMs = 0;
   let top: PathPose | null = null;
   const boxes = new Map<number, SplatBounds>();
+  const solids = new Map<number, StretchSplat["solid"]>();
+  let drawn: PathPose | null = null;
+  /** Off the walk, or on the way back to it: the view there and how much of
+   *  it is left, 1 to 0. */
+  let loose: { readonly view: PathPose; readonly left: number } | null = null;
+  /** How far all held stretches are in view, not only the one stood in. */
+  let roamed = 0;
+  let strayed: PathPose | null = null;
+  let used = { way: "", s: 0 };
+  let place: { readonly held: string; readonly is: Place | null } = {
+    held: "",
+    is: null,
+  };
 
   function wake(): void {
     // The only place that asks for a frame. The splat renderer calls it from
@@ -207,6 +238,49 @@ export function startShow(deps: ShowDeps): Show {
     // Behind the cover the person can be put elsewhere again, where the
     // stretch they were to stand in is refused.
     camera = wantedOf(state());
+    if (s.free === null) {
+      loose = null;
+      roamed = 0;
+    }
+  }
+
+  /** Off the walk the view goes after the hands; back on it, what is left of
+   *  the view there fades out. Says whether anything moved. */
+  function roam(dt: number): boolean {
+    const s = state();
+    const { free } = s;
+    if (free === null && loose === null && roamed === 0) return false;
+    const calm = deps.calm();
+    const share = calm ? 1 : 1 - Math.exp(-dt * HOME_RATE);
+    const goal = Number(free !== null);
+    const before = { loose, roamed };
+    roamed += (goal - roamed) * share;
+    if (Math.abs(goal - roamed) < 0.002) roamed = goal;
+    if (free === null) {
+      const left = (loose?.left ?? 0) * (1 - share);
+      loose = loose === null || left < 0.002 ? null : { ...loose, left };
+      return true;
+    }
+    camera = wantedOf(s);
+    const from = loose?.view ?? drawn ?? free.view;
+    const view = calm ? free.view : easedView(from, free.view, dt);
+    if (loose?.view !== view || loose.left !== 1) loose = { view, left: 1 };
+    const path = pathNow();
+    // Only after a step: an action wakes the next frame.
+    if (path !== null && strayed !== free.view) {
+      strayed = free.view;
+      dispatch(A.strayedTo(nearestMetre(path, strayed.position, s.atM)));
+    }
+    const moves = loose !== before.loose || roamed !== before.roamed;
+    if (used.way !== free.way) used = { way: free.way, s: 0 };
+    if (!free.learnt && (moves || hands.busy())) {
+      used.s += dt;
+      if (used.s > LEARNT_S) {
+        used.s = 0;
+        dispatch(A.wayLearnt());
+      }
+    }
+    return moves;
   }
 
   function fade(): void {
@@ -218,25 +292,55 @@ export function startShow(deps: ShowDeps): Show {
       if (stretch === undefined) continue;
       const seen =
         path === null
-          ? Number(stretch === here)
-          : opacityAt(stretch, camera.atM, camera.lift);
+          ? Math.max(Number(stretch === here), roamed)
+          : opacityAt(stretch, camera.atM, Math.max(camera.lift, roamed));
       layer.setOpacity(number, seen);
     }
   }
 
-  function draw(): void {
-    const path = pathNow();
+  /** The view the walk gives, or a stretch from outside. */
+  function boundView(path: WalkPath | null): PathPose | null {
     if (path !== null) {
       const above = (): PathPose => (top ??= stage.above(few));
-      const { position } = poseAt(path, camera.atM);
-      stage.draw(walkView(path, camera, above), camera.lift, position);
-      return;
+      return walkView(path, camera, above);
     }
     const here = hereOf(state());
     const box = here === undefined ? undefined : boxes.get(here.number);
-    if (box !== undefined) {
-      stage.draw(outsideView(box, camera, stage.narrowFov()), 0, [0, 0, 0]);
+    return box === undefined
+      ? null
+      : outsideView(box, camera, stage.narrowFov());
+  }
+
+  function draw(): void {
+    const path = pathNow();
+    const bound = boundView(path);
+    const view =
+      loose === null || bound === null || loose.left === 1
+        ? (loose?.view ?? bound)
+        : mixed(bound, loose.view, loose.left);
+    if (view === null) return;
+    drawn = view;
+    stage.draw(
+      view,
+      camera.lift,
+      path === null ? [0, 0, 0] : poseAt(path, camera.atM).position,
+    );
+  }
+
+  /** The splats held now, to move among. */
+  function placeNow(): Place | null {
+    const { stretches } = layer.stats();
+    const held = stretches.map((x) => x.number).join();
+    if (held !== place.held && held !== "") {
+      place = {
+        held,
+        is: placeOf(
+          stretches.flatMap((x) => solids.get(x.number) ?? []),
+          stretches.map((x) => x.bounds),
+        ),
+      };
     }
+    return place.is;
   }
 
   /** The first frames after a stretch was loaded, or after a leap, are empty
@@ -277,8 +381,9 @@ export function startShow(deps: ShowDeps): Show {
       calm: deps.calm(),
       dragged: hands.dragged(),
     });
-    const fast = Math.abs(camera.atM - before.atM) / dt;
-    if (!isThere(before, camera)) lastMoved = now;
+    const roams = roam(dt);
+    const fast = loose === null ? Math.abs(camera.atM - before.atM) / dt : 0;
+    if (roams || !isThere(before, camera)) lastMoved = now;
     const quiet = now - lastMoved > QUIET_MS;
     fade();
     draw();
@@ -323,10 +428,16 @@ export function startShow(deps: ShowDeps): Show {
     layer,
     readStretch: async (number) => {
       const read = await deps.readStretch(number);
-      if (read.kind === "read") boxes.set(number, read.bounds);
+      if (read.kind === "read") {
+        boxes.set(number, read.bounds);
+        solids.set(number, read.solid);
+      }
       return read;
     },
-    onNote: (note) => log.stretch(note),
+    onNote: (note) => {
+      if (note.kind === "let-go") solids.delete(note.number);
+      log.stretch(note);
+    },
     now: () => performance.now(),
   });
   const unsubscribe = store.subscribe(() => {
@@ -339,6 +450,12 @@ export function startShow(deps: ShowDeps): Show {
 
   return {
     stage,
+    shown: () => {
+      const is = placeNow();
+      return drawn === null || is === null
+        ? null
+        : { view: drawn, half: stage.halfView(), place: is };
+    },
     wake,
     pause: () => {
       lastAt = null;

@@ -15,6 +15,10 @@ of the walk, which way it looks and how fast the walk goes there.
   metre in no piece gives the nearest end.
 - `paceAt(path, atM)` - m/s, 1.2 on a straight line, slower where the view
   turns, never below 0.35.
+- `nearestMetre(path, position, atM)` - the recorded metre nearest to a place
+  off the walk. Another part of the walk counts only once it is 1 m nearer than
+  the part around `atM`: where a walk passes a place twice, it would change with
+  every step.
 - `turnBetween(from, to)` - the turn between two angles, the short way round.
 - `Span`, `WalkPath`, `PathPose`.
 

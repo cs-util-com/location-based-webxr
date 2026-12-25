@@ -31,6 +31,8 @@ Hands`:
 
 ## Invariants & assumptions
 
+- Off the walk (`free` in the store) it does nothing but keep the page from
+  scrolling: `free-hands.ts` takes over.
 - A movement is judged once, after 8 pixels, and then does one thing.
 - Only the first button of a mouse takes the picture or the line.
 - Any hand stops a walk that goes by itself and closes the card.

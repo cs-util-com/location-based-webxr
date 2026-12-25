@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Move freely</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/",
+          "@sparkjsdev/spark": "https://unpkg.com/@sparkjsdev/spark@2.4.0/dist/spark.module.js"
+        }
+      }
+    </script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-phase="empty">
+    <div id="view" aria-hidden="true"></div>
+    <div id="stick" aria-hidden="true" hidden><i></i></div>
+    <div id="glide" aria-hidden="true" hidden></div>
+
+    <main id="open" class="page">
+      <h1>Move freely</h1>
+      <p>Open a splat you saved and try three ways to move through it.</p>
+      <button class="main" id="choose" type="button">Open a saved walk</button>
+      <button class="text" id="example" type="button">Try a drawn example</button>
+      <p id="open-say" class="quiet" role="status"></p>
+    </main>
+
+    <div id="hud">
+      <div id="ways" role="radiogroup" aria-label="Way to move">
+        <button type="button" role="radio" data-way="thumbs">Two thumbs</button>
+        <button type="button" role="radio" data-way="glide">One finger</button>
+        <button type="button" role="radio" data-way="turn">Turn it</button>
+      </div>
+      <button id="log" class="text" type="button">Copy log</button>
+      <p id="hint" role="status"></p>
+      <button class="main" id="home" type="button" hidden>Back to the walk</button>
+    </div>
+    <input id="file" type="file" accept=".zip,application/zip" hidden />
+  </body>
+</html>

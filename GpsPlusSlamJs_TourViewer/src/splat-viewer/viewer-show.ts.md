@@ -15,6 +15,8 @@ leaps behind the cover, the fading of the stretches and their loading.
   - `pause()` - the tab was hidden or is seen again.
   - `repaint()` - the window or its colours changed.
   - `stage` - for the log.
+  - `shown()` - the view in the picture, its angles and the splats held, for
+    `free-hands.ts`; null before the first picture.
 
 ## Invariants & assumptions
 
@@ -32,6 +34,11 @@ leaps behind the cover, the fading of the stretches and their loading.
   are put elsewhere.
 - A frame moves the camera by at most a quarter of a second, however long it
   took.
+- **Off the walk** (`free` in the store) the camera follows the hands' view, and
+  every held stretch is in the picture, not only the one stood in. The nearest
+  metre of the walk goes into the store after each step, so that the stretches
+  round the person are held. Back on the walk, the view there fades into the
+  walk's; both start from the picture there is. A hint goes after 6 s of use.
 - With reduced motion nothing glides: a new view every 2.5 m, every 2.2 s.
 - A walk by itself starts slowly and slows down where the view turns
   (`paceAt`).

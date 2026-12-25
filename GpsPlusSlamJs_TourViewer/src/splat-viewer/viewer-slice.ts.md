@@ -23,10 +23,12 @@ aside, and the leap under way.
   is not loaded will be while the person stays).
 - Actions of a person: `movedBy`, `wentTo`, `draggedTo`, `turnedBy`,
   `steppedAside`, `rose`, `cameNearer`, `walkStarted`, `walkStopped`,
-  `mainActionTaken`, `cameBack`, `cardShown`.
+  `mainActionTaken`, `cameBack`, `cardShown`; off the walk `freed`,
+  `wayChosen`, `movedFreely`, `wentBack`.
 - Actions of the page: `walkedBy` and `steppedOn` (a walk by itself, gliding or
   view by view), `seen` (a frame held the stretch), `leapCovered`, `leapEnded`,
-  `resumed` (the picture is made anew).
+  `resumed` (the picture is made anew), `strayedTo` (the metre nearest to
+  somebody off the walk), `wayLearnt`.
 
 ## Invariants & assumptions
 
@@ -47,6 +49,10 @@ aside, and the leap under way.
 - A risen view and a step aside last only while a hand holds them, so both are
   gone when a lost picture is made anew: a hand that let go meanwhile was not
   heard. Where the person stands and looks stays.
+- **Off the walk** (`free`) no step on it counts until `wentBack`, which the main
+  action does too. `atM` then follows by `strayedTo` alone and stays where
+  somebody can stand. Who comes back where nothing is loaded waits behind the
+  cover. The way chosen last is kept, also for the next file.
 - A leap takes no other action until it ends, except a stop: a walk by itself
   then ends where the leap goes.
 - **A seam is waited at only while the next stretch is on its way**
@@ -74,7 +80,7 @@ store.dispatch(viewerActions.walkedBy(pace * dt)); // every frame
 
 `viewer-slice.test.ts`: opening, walking, seams with room for one and two,
 each kind of gap, pieces that touch, a stop during a leap, going to a place,
-looking aside, reduced motion, a file without a line, a lost picture.
-`viewer-slice.property.test.ts`: for steps in any order the person stays on the
-walk, crosses gaps by leaps only, and can be pushed on wherever the walk goes
+looking aside, off the walk and back, reduced motion, a file without a line, a lost picture.
+`viewer-slice.property.test.ts`: for steps in any order, off the walk and back
+included, the person stays on the walk, crosses gaps by leaps only, and can be pushed on wherever the walk goes
 on; the stretch stood in is the first to be loaded, whatever the lengths.

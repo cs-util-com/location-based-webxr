@@ -343,3 +343,58 @@ test("a policy that refuses the workers is said, not waited on", async ({
     page.getByRole("heading", { name: "The picture does not come" }),
   ).toBeVisible();
 });
+
+// Why: off the walk the controls lie over the picture a person steers with
+// their thumbs. One that covers another, or a way back that is not there,
+// strands them; and only the real picture shows that a step moves it.
+test("on a phone one moves freely and goes back to the walk", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/splat/view/");
+  await openWalk(page);
+  await phase(page, "view");
+  await still(page);
+  await page.getByRole("button", { name: "Move freely" }).click();
+  const back = page.getByRole("button", { name: "Back to the walk" });
+  await expect(back).toBeVisible();
+  await expect(page.locator("#foot")).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Two thumbs" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  /** @param {string} id */
+  const box = async (id) => {
+    const found = await page.locator(id).boundingBox();
+    if (found === null) throw new Error(`${id} is not there`);
+    return found;
+  };
+  const [ways, log, say, act] = [
+    await box("#ways"),
+    await box("#log"),
+    await box("#say"),
+    await box("#act"),
+  ];
+  expect(ways.x).toBeGreaterThanOrEqual(0);
+  expect(ways.x + ways.width).toBeLessThanOrEqual(412);
+  expect(ways.y + ways.height).toBeLessThanOrEqual(log.y);
+  expect(say.y + say.height).toBeLessThanOrEqual(act.y);
+  expect(act.y + act.height).toBeLessThanOrEqual(915 - 20);
+
+  // To the left: what stands ahead goes to the right in the picture.
+  const before = (await markers(page)).red ?? 0;
+  await page.keyboard.down("a");
+  await expect
+    .poll(async () => (await markers(page)).red ?? 0, { timeout: 30_000 })
+    .toBeGreaterThan(before + 0.05);
+  await page.keyboard.up("a");
+
+  await back.click();
+  await still(page);
+  await expect(page.locator("#foot")).toBeVisible();
+  await expect(page.locator("#ways")).toBeHidden();
+  expect(Math.abs(((await markers(page)).red ?? 0) - before)).toBeLessThan(
+    0.02,
+  );
+});

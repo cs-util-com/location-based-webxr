@@ -24,6 +24,7 @@ const SPLAT: StretchSplat = {
   bytes: new ArrayBuffer(8),
   splats: 3,
   bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+  solid: [],
 };
 
 type Add = StretchLoaderDeps["layer"]["add"];
