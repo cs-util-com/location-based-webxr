@@ -15,6 +15,7 @@ import {
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import { keptTakes } from "../theater-document";
+import { markNow } from "./last-copy";
 import { dockView, startView } from "./page-view";
 import {
   createTheaterDirector,
@@ -895,5 +896,110 @@ describe("the file of a scene", () => {
     const [take] = (await other.files.list(folder!)).folders;
     const { files } = await other.files.list(`${folder}/${take}`);
     expect(files).toContain("voice-1.webm");
+  });
+});
+
+describe("the last copy of a scene", () => {
+  const isCurrent = () => s().page.copy?.of === markNow(s());
+
+  // Why this test matters: a person deletes a scene because there is a copy.
+  // Whether that one still is a copy has to be known tomorrow, too.
+  it("is known by the next page, and that something changed since", async () => {
+    await perform(1);
+    expect(s().page.copy).toBeNull();
+    await director.saveZip();
+    const { copy } = s().page;
+    expect(isCurrent()).toBe(true);
+    await settled();
+    phone.page.die();
+    await openPage();
+    expect(s().page.copy).toEqual(copy);
+    expect(isCurrent()).toBe(true);
+
+    director.scenes.rename("The nut");
+    expect(isCurrent()).toBe(false);
+    await settled();
+    phone.page.die();
+    await openPage();
+    expect(s().page.copy).toEqual(copy);
+    expect(isCurrent()).toBe(false);
+  });
+
+  // Why this test matters: what lies in the bin is not in the copy, so that
+  // emptying it makes the copy no worse.
+  it("stays current when the bin is emptied", async () => {
+    await perform(1);
+    await enter();
+    await act(1, "hold");
+    director.act("discard");
+    phone.leaveAr();
+    await director.saveZip();
+    director.ask("bin");
+    await director.confirm();
+    expect(document().scene.takes).toHaveLength(1);
+    expect(isCurrent()).toBe(true);
+  });
+
+  it("is of one that left the page and can be opened again", async () => {
+    await perform(1);
+    phone.device.handOver.mockResolvedValueOnce(false);
+    await director.saveZip();
+    expect(s().page.copy).toBeNull();
+    const [takeId] = keptIds();
+    await bed.disk.remove(`${await hereId()}/${takeId}/voice-0.webm`);
+    await director.saveZip();
+    expect(s().page.said).toMatch(/cannot be opened again/);
+    expect(s().page.copy).toBeNull();
+    const { files } = await bed.disk.list(await hereId());
+    expect(files).not.toContain("last-copy.json");
+  });
+
+  // Why this test matters: the note is about this phone. In the file it would
+  // say of a scene on another phone that there is a copy of it.
+  it("is not in the file, and belongs to one scene", async () => {
+    await perform(1);
+    await director.saveZip();
+    await settled();
+    await director.saveZip();
+    const [first, second] = phone.files;
+    const at = first!.name.slice(0, 10);
+    expect(second!.name.slice(0, 10)).toBe(at);
+    expect(await second!.blob.text()).not.toContain("last-copy");
+    const outcome = await director.scenes.openFile(second!.blob);
+    if (outcome?.is !== "imported") throw new Error("not imported");
+    await director.scenes.open(outcome.sceneId);
+    expect(s().page.copy).toBeNull();
+  });
+
+  // Why this test matters: a scene in which there is nothing is not kept, and
+  // what the page noted beside it is nothing that anybody would miss.
+  it("makes no scene of an empty one", async () => {
+    await perform(1);
+    await director.saveZip();
+    await enter();
+    director.select(keptIds()[0]!);
+    director.act("delete");
+    phone.leaveAr();
+    await settled();
+    director.ask("bin");
+    await director.confirm();
+    const [sceneId] = (await bed.disk.list("")).folders;
+    expect(await bed.disk.read(`${sceneId}/last-copy.json`)).not.toBeNull();
+    expect(await listed()).toEqual([]);
+  });
+
+  // Why this test matters: a full disk is told as a recording that is lost.
+  // Without the note none is.
+  it("is no trouble when it cannot be noted", async () => {
+    await perform(1);
+    phone.page.failOf = /last-copy/;
+    await director.saveZip();
+    await settled();
+    expect(s().page).toMatchObject({ trouble: null, reason: null });
+    expect(s().page.said).toMatch(/^Saved as/);
+    phone.page.die();
+    await openPage();
+    expect(s().page.copy).toBeNull();
+    expect(s().page.scene.is).toBe("open");
   });
 });

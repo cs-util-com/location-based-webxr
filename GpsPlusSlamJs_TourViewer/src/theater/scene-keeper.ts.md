@@ -38,6 +38,7 @@ The scene of the page on its way to and from the disk: which one is open, going 
   - A file that is handed over then has the take as one that nobody decided about, for that is what the page shows. It is without its pins and its cut there: a scene's file has no place for those of a take that waits.
 - **A file is called saved with what is wrong with it.** When a kept take is not whole in it, `importScene` refuses the file. It is written all the same, for its other takes are worth having, and the page says whose take it is and that the file cannot be opened again: in the words after the name of the file, in AR in their place.
   - A file that is asked for right after AR has ended waits for the last slice of the recorder.
+- **A copy is noted when its file has left the page and can be opened again** (`last-copy.ts`): `page.copy` says when that was, and by its mark whether the scene is still the same. The mark is that of the scene as it went into the file. A note that the disk refuses costs only that the next page does not know of the copy.
 - A browser without Web Locks is told that it cannot do it, not to try again.
 - Folders in which nobody ever spoke are deleted when a scene opens. What cannot be read but holds something stays until the person says that it goes, and the page says how many there are.
 - **What is deleted for good was asked about.** `bin` takes every take that is not in the scene, `lost` the recordings that cannot be read, `scene` everything. Files go before their entries, and the scene is written after them.
@@ -59,5 +60,5 @@ await keeper.saveFile("zip");
 
 ## Tests
 
-- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, a take from the bin with the page ended at every change of the disk until it is kept or deleted, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, and a scene out of a file that has the same takes as the one that is open.
+- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, a take from the bin with the page ended at every change of the disk until it is kept or deleted, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, a scene out of a file that has the same takes as the one that is open, and the note of the last copy.
 - `theater-director.test.ts` - on the scene's real files over a disk in memory: opening, takes that were left behind, keeping and its failures, the zip's content, the log alone, and what is deleted for good, also when the disk refuses.

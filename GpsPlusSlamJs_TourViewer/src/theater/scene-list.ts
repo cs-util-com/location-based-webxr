@@ -11,6 +11,7 @@ import {
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
+import { COPY_FILE } from "./last-copy";
 import {
   LOG_FILE,
   offerOf,
@@ -106,7 +107,7 @@ const hasSettings = ({ actors }: TheaterScene): boolean =>
 /** Whether a file beside the takes is one that this page writes itself. A
  *  later version may have others. */
 const isOwn = (name: string): boolean =>
-  name === SCENE_FILE || name === LOG_FILE || name.endsWith(SWAP);
+  [SCENE_FILE, LOG_FILE, COPY_FILE].includes(name) || name.endsWith(SWAP);
 
 type Found = NewTake | "nothing" | "unusable";
 

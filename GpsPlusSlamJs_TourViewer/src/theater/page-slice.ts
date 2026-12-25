@@ -8,6 +8,7 @@
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { NewTake } from "../theater-document";
+import type { LastCopy } from "./last-copy";
 import type { TheaterState } from "./theater-session-slice";
 
 type SceneStatus =
@@ -54,6 +55,8 @@ interface PageState {
   readonly waiting: readonly NewTake[];
   /** Takes whose files are there and cannot be read. */
   readonly unusable: readonly string[];
+  /** The last copy that was saved of the scene. */
+  readonly copy: LastCopy | null;
   /** What the person is asked whether to delete. */
   readonly asking: Deletes | null;
   /** Why something is not on the disk; `null` when everything is. */
@@ -107,6 +110,7 @@ const initialState: PageState = {
   said: null,
   waiting: [],
   unusable: [],
+  copy: null,
   asking: null,
   trouble: null,
   mayBeCleared: false,
@@ -133,11 +137,12 @@ const pageSlice = createSlice({
     sceneChanged: (
       s,
       {
-        payload: { scene, waiting = [], unusable = [] },
+        payload: { scene, waiting = [], unusable = [], copy = null },
       }: PayloadAction<{
         scene: SceneStatus;
         waiting?: readonly NewTake[];
         unusable?: readonly string[];
+        copy?: LastCopy | null;
       }>,
     ) => ({
       ...initialState,
@@ -148,6 +153,11 @@ const pageSlice = createSlice({
       scene,
       waiting,
       unusable,
+      copy,
+    }),
+    copySaved: (s, { payload }: PayloadAction<LastCopy>) => ({
+      ...s,
+      copy: payload,
     }),
     arProbed: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,

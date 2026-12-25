@@ -22,6 +22,7 @@ import {
 import { pageActions, type Deletes, type PageRootState } from "./page-slice";
 import { VOICELESS } from "./page-view";
 import { exportLog, exportScene } from "./scene-export";
+import { markNow } from "./last-copy";
 import type { ImportOutcome } from "./scene-import";
 import type { ListedScene } from "./scene-list";
 import {
@@ -367,6 +368,7 @@ export function createSceneKeeper({
         scene: { is: "open" },
         waiting: opened.found,
         unusable: lost.map((one) => one.takeId),
+        copy: opened.copy,
       }),
     );
     offerNext();
@@ -395,19 +397,41 @@ export function createSceneKeeper({
       throw e;
     }));
 
-  /** Hands over the scene or the log. */
-  async function handOver(kind: "zip" | "log"): Promise<Saved> {
+  /** Hands over the log. */
+  async function handOverLog(): Promise<Saved> {
+    const id = held?.sceneId ?? "none";
+    const file = exportLog(id, log.text(), new Date());
+    if (!(await device.handOver(file, JSON_FILE_TYPE))) {
+      throw new Said(NOT_SAVED);
+    }
+    return savedAs(file.name, []);
+  }
+
+  /** Hands over the scene, and notes that there is a copy of it once the file
+   *  has left the page and can be opened again. */
+  async function handOverScene(): Promise<Saved> {
     // AR may have ended with a take that is still on its way.
-    if (kind === "zip") await finished();
-    const text = log.text();
+    await finished();
+    const from = scene();
     const now = new Date();
-    const { notWhole, ...file } =
-      kind === "zip"
-        ? await exportScene(scene(), document().scene, text, now)
-        : { ...exportLog(held?.sceneId ?? "none", text, now), notWhole: [] };
-    const type = kind === "zip" ? ZIP_FILE_TYPE : JSON_FILE_TYPE;
-    if (!(await device.handOver(file, type))) throw new Said(NOT_SAVED);
-    return savedAs(file.name, notWhole);
+    // What the file holds: the scene may change while it is on its way.
+    const of = markNow(state());
+    const { notWhole, ...file } = await exportScene(
+      from,
+      document().scene,
+      log.text(),
+      now,
+    );
+    if (!(await device.handOver(file, ZIP_FILE_TYPE))) {
+      throw new Said(NOT_SAVED);
+    }
+    const saved = savedAs(file.name, notWhole);
+    if (!saved.isBroken) {
+      const copy = { atMs: now.getTime(), of };
+      if (held === from) dispatch(pageActions.copySaved(copy));
+      void from.noteCopy(copy);
+    }
+    return saved;
   }
 
   /** Does what a button outside of AR asked for, and says what came of it. */
@@ -560,7 +584,7 @@ export function createSceneKeeper({
       if (!step({ type: "export" })) return;
       const from = held;
       try {
-        const saved = await handOver("zip");
+        const saved = await handOverScene();
         // The page may have left AR and turned to another scene.
         if (held === from) dispatch(pageActions.fileWritten(saved.name));
         step({ type: "done", takeId: null });
@@ -575,7 +599,8 @@ export function createSceneKeeper({
       run(
         kind,
         "The file could not be written. Try again.",
-        async () => (await handOver(kind)).words,
+        async () =>
+          (await (kind === "zip" ? handOverScene() : handOverLog())).words,
       ),
     writeAgain: () =>
       run("writes", "It still cannot be written.", async () => {

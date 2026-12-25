@@ -14,6 +14,8 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
   - `empty` - no voice in it, or its deletion had begun. **Only these may be deleted without asking the person.**
   - `unreadable` - the disk did not give it this time. It may be a good take.
   - `foreign` - something in it that this page cannot use: a take of a later version, an actor the scene does not have, a voice whose first slice is gone.
+- `copy` - what was noted of the last copy that was saved (`last-copy.ts`), or `null`. A note that cannot be read is `null`, too, and logged.
+- `noteCopy(copy)` - notes that one was saved. Never rejects and is no trouble that the page tells of: a note that cannot be written costs nobody a recording, and the one before stays true.
 - `begin(start) -> Promise<LiveTake>` - resolves when the start is on the disk. Only then may the recorder start. Rejects when it cannot be written, and leaves no folder.
 - `LiveTake.acted({ stand, clocks, joint? })` - the recorder starts now, and the figure stands there: writes the start anew. Never throws and never waits.
 - `LiveTake.add(voice, track)` and `LiveTake.end(lengthS, clocks, track, trackS?) -> number` - never throw and never wait. `end` gives the length of the take in seconds; give that to the document. `trackS` is how far the track had come when `lengthS` was read, all of it unless given. Called again it changes nothing.

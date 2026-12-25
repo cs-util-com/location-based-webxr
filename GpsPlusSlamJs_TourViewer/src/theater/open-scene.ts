@@ -15,6 +15,7 @@ import {
   type TheaterDocumentState,
   type TheaterScene,
 } from "../theater-document";
+import { COPY_FILE, lastCopyIn, type LastCopy } from "./last-copy";
 import type { PoseTrack } from "./pose-track";
 import type { SceneFiles } from "./scene-files";
 import { newestFile, type watchWrites } from "./scene-writes";
@@ -90,6 +91,11 @@ export interface OpenScene {
   readonly found: readonly NewTake[];
   /** Folders of takes that cannot be offered. They stay until a purge. */
   readonly unusable: readonly Unusable[];
+  /** The last copy that was saved of it, as far as anybody noted it. */
+  readonly copy: LastCopy | null;
+  /** Notes that a copy was saved. Never rejects: one that is not noted is
+   *  no recording that is lost. */
+  noteCopy(copy: LastCopy): Promise<void>;
   /** Resolves when the start is on the disk: only then may the recorder
    *  start. Rejects when it cannot be written. */
   begin(start: TakeStart): Promise<LiveTake>;
@@ -265,9 +271,9 @@ export async function openScene(
   let isOver = false;
   const underWay = new Set<Promise<void>>();
   /** Every write of the scene. */
-  async function put(name: string, data: Blob | string): Promise<void> {
+  async function during(write: () => Promise<void>): Promise<void> {
     if (isOver) throw new Error("the scene is closed or deleted");
-    const writing = writes.write(pathOf(name), data);
+    const writing = write();
     underWay.add(writing);
     try {
       await writing;
@@ -275,6 +281,8 @@ export async function openScene(
       underWay.delete(writing);
     }
   }
+  const put = (name: string, data: Blob | string): Promise<void> =>
+    during(() => writes.write(pathOf(name), data));
   const writers = new Map<string, TakeWriter>();
   const writeTo =
     (takeId: string) =>
@@ -344,6 +352,17 @@ export async function openScene(
     writers.set(takeId, writer);
     return writer;
   }
+
+  async function lastCopy(): Promise<LastCopy | null> {
+    try {
+      const file = await files.read(pathOf(COPY_FILE));
+      return file && lastCopyIn(await file.text());
+    } catch (e) {
+      log.add("error", errorFields("read the last copy", e));
+      return null;
+    }
+  }
+  const copy = await lastCopy();
 
   const named = scene.takes.map((take) => take.takeId);
   const { folders } = await files.list(sceneId);
@@ -425,6 +444,16 @@ export async function openScene(
     scene,
     found,
     unusable,
+    copy,
+    async noteCopy(next) {
+      try {
+        // Not through `writes`: this is nothing the person has to write again.
+        const text = JSON.stringify(next);
+        await during(() => files.write(pathOf(COPY_FILE), text));
+      } catch (e) {
+        log.add("error", errorFields("note the last copy", e));
+      }
+    },
     async begin(start) {
       const takeId = nameAfter(names);
       names.add(takeId);
