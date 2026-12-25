@@ -430,10 +430,12 @@ describe("a tap", () => {
       $(button).click();
       expect(sheet().open).toBe(false);
       $("#start").click();
-      $("#zip").click();
       await arrived();
       expect(phone.device.openMic).not.toHaveBeenCalled();
-      expect(phone.files).toEqual([]);
+      // The one beside it may follow a name at once.
+      $("#zip").click();
+      await vi.waitFor(() => expect(phone.files).toHaveLength(1));
+      await arrived();
       settle();
       $("#start").click();
       await until("placing");
