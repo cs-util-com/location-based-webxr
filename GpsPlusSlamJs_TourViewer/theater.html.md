@@ -11,7 +11,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
   - The card draws who plays and when, and says whether there is a copy of the scene and whether something changed since. "Save a copy" is beside that.
   - "New scene" and "Open a file" are above the tiles. A file becomes a new scene beside the others and is open at once.
   - Behind the three dots: the name, what a copy holds, the log, and what can be deleted.
-  - The first time there is nothing but what the page is for and the ways to begin.
+  - The first time there is nothing but what the page is for and the ways to begin. When the scenes on the phone cannot be read, it says so and offers another try.
 - In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.
 - Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is held in front of the phone and stands on whatever is below it, a table or the floor.
 - A take ends by resting a thumb on the screen, after 3 minutes, or when anything interrupts it.
@@ -27,7 +27,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
 - Needs Chrome on an Android phone with Google Play Services for AR. Without AR the page says so; saving still works.
 - The page opens with the scene used last. A scene without a name is called by day and time.
 - A second copy of a scene that is here already is marked as a copy; the first one is not.
-- Behind the three dots, outside of AR, things can be deleted for good: the takes in the bin, recordings that cannot be read, or the whole scene. Each asks first, names what goes, and offers the file where it holds any of it. A deletion that is interrupted is finished when the page opens the next time.
+- Behind the three dots, outside of AR, things can be deleted for good: the takes in the bin, recordings that cannot be read, or the whole scene. Each asks first, names what goes, and offers the file where it holds any of it. A file from which a recording could not be opened again is saved, says so, and does not count as a copy. A deletion that is interrupted is finished when the page opens the next time.
 - Two tabs cannot have the same scene open: the second one says so.
 
 ## Code
@@ -38,6 +38,6 @@ Act out a scene with a phone: one person plays a character with their voice and 
 ## Tests
 
 - `src/theater/theater-page.test.ts`: this file in jsdom, with the phone replaced.
-- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, a second one is recorded while the first plays, nothing of them is left after the scene is deleted, a saved scene is opened again and played, and fifteen scenes fit a phone held either way, in Chromium without AR.
+- `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, a second one is recorded while the first plays, nothing of them is left after the scene is deleted, a saved scene is opened again and played, and fifteen scenes fit a phone held either way and one that is unfolded, in Chromium without AR.
 - `playwright-tests/theater-layout.spec.js`: strip, dock and the main button as in the prototype, at three sizes, with a picture of both, and the page alone with the word that the browser may clear the recordings.
 - What only a phone can show: the stage on a real floor, a real microphone, where a voice seems to come from.

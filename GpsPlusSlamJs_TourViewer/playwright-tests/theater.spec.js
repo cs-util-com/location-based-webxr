@@ -173,6 +173,8 @@ test("a second character is recorded while the first one plays, both are kept, a
     await expect(question).toBeHidden({ timeout: 1000 });
   }).toPass({ timeout: 15_000 });
   await expect(status).toHaveText("The scene is deleted.");
+  // On something that can be seen: only a browser takes it from what cannot.
+  await expect(page.locator("#dots")).toBeFocused();
   await page.reload();
   await expect(status).toHaveText("Nothing is recorded yet.");
   const names = await page.evaluate(async () => {
@@ -270,6 +272,7 @@ test("a scene is saved as a file, opened again as a second scene, and played in 
 for (const { name, width, height } of [
   { name: "upright", width: 360, height: 740 },
   { name: "sideways", width: 915, height: 412 },
+  { name: "unfolded", width: 832, height: 750 },
 ]) {
   test(`fifteen scenes on a phone held ${name}: nothing is cut off or below the main button @pr`, async ({
     page,

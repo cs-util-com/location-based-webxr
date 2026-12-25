@@ -356,6 +356,7 @@ html:has(#start-page:not([hidden])) {
 
 /* The first time. */
 #start-page[data-card="welcome"] {
+  position: relative;
   grid-template-rows: 1fr auto auto;
 }
 [data-card="welcome"] #now {
