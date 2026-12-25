@@ -827,6 +827,30 @@ describe("the page before AR", () => {
     );
   });
 
+  it.each([
+    ["1 take", { a: 20, b: 12 }],
+    ["2 takes", { a: 20, b: 13 }],
+  ])("says that what was cut off is not in the file: %s", (cut, lengths) => {
+    // Why this test matters: the words behind a cut are on this phone alone.
+    // Whoever saves the file and deletes the scene would never miss them
+    // until it is too late.
+    const pageWith = (known: Readonly<Record<string, number>>) =>
+      startView(
+        pageOf(
+          [pageActions.lengthsRead(known), pageActions.asked("scene")],
+          [takeOf("a"), takeOf("b")],
+        ),
+      );
+    const said = `What was recorded behind the end of ${cut} is not in`;
+    const view = pageWith(lengths);
+    expect(view.zipNote).toContain(`${said} it either.`);
+    expect(view.question?.text).toContain(`${said} the file.`);
+    for (const whole of [{}, { a: 12, b: 12.04 }]) {
+      const { zipNote, question } = pageWith(whole);
+      expect(`${zipNote} ${question?.text}`).not.toContain("behind the end");
+    }
+  });
+
   it("keeps the question while the file is written and while it deletes", () => {
     // Why this test matters: the file is the last chance. A question that went
     // away with it would have to be looked for again.

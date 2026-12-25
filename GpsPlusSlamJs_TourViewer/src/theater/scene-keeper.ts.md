@@ -25,6 +25,7 @@ The scene of the page on its way to and from the disk: which one is open, the ta
   - The question stays open while something of it is still there, so it can be answered again.
   - A take that is gone and left files behind is told as gone, with the words that the rest goes when the page opens the next time.
 - After the scene is deleted the page goes on with a new one. **It is called deleted only when the disk said so.** Where that is not known the page opens what is there: the same scene means that it could not be deleted; anything else is told as not certain.
+- When a scene opens it reads how long the recording of each kept take is, so that the page can say before AR what is in no file.
 - It opens the scene made last and no other, and makes none beside it: no page lists the scenes yet, so an older one would be out of reach.
 - The log can be saved also when no scene opens.
 - After `open()` the scene can name a take whose files are gone. That is no reason not to open it: `scene().read()` gives `null`, and the take is shown as missing.

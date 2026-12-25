@@ -54,7 +54,7 @@ interface PageState {
   /** The browser may clear the recordings, and nobody has been told. */
   readonly mayBeCleared: boolean;
   readonly takes: Readonly<Record<string, TakeStatus>>;
-  /** How long the recordings of those that can be seen are, seconds. */
+  /** How long the recordings of those that were read are, seconds. */
   readonly lengths: Readonly<Record<string, number>>;
   /** Takes for a part of which the microphone gave silence. */
   readonly silent: readonly string[];
@@ -202,6 +202,12 @@ const pageSlice = createSlice({
         lengths: { ...s.lengths, [takeId]: lengthS },
       }),
     }),
+    /** How long the recordings of these takes are, whether they can be played
+     *  or not. */
+    lengthsRead: (
+      s,
+      { payload }: PayloadAction<Readonly<Record<string, number>>>,
+    ) => ({ ...s, lengths: { ...s.lengths, ...payload } }),
     surfaceSeen: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,
       hasSurface: payload,

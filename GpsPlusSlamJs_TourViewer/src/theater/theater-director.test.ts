@@ -933,6 +933,9 @@ describe("going on from a take", () => {
     await openPage();
     expect(spans()).toEqual(CUT);
     expect(kept()[1]).toEqual(second);
+    // Known before AR has read a take.
+    const behind = "What was recorded behind the end of 1 take is not in it";
+    await vi.waitFor(() => expect(start().zipNote).toContain(behind));
   });
 
   it("goes back in one step, or lets the rest come back, and that too", async () => {

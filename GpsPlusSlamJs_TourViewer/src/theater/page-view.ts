@@ -720,6 +720,23 @@ function partsInWords(s: PageRootState, parts: readonly Part[]): string {
   return inWords.format(there);
 }
 
+/** Of how many takes of the scene the recording goes on behind their end, as
+ *  far as they were read. */
+const cutTakes = ({ theater, page }: PageRootState): number =>
+  keptTakes(theater.document.scene).filter(
+    ({ takeId, lengthS }) =>
+      (page.lengths[takeId] ?? 0) > lengthS + SAME_MOMENT_S,
+  ).length;
+
+/** Says of the recordings behind a cut that they are not in `file`; empty
+ *  without one. */
+function restNote(s: PageRootState, file: string): string {
+  const n = cutTakes(s);
+  if (n === 0) return "";
+  const takes = count(n, "take", "takes");
+  return `What was recorded behind the end of ${takes} is not in ${file}.`;
+}
+
 /** What the zip holds. */
 const ZIPPED: readonly Part[] = ["kept", "waiting", "unusable"];
 
@@ -727,9 +744,13 @@ const ZIPPED: readonly Part[] = ["kept", "waiting", "unusable"];
  *  hands on a voice. */
 function zipNote(s: PageRootState): string {
   const held = partsInWords(s, ZIPPED);
-  return held === ""
-    ? ""
-    : `It holds ${held}, with voice and movement. Takes you dropped or replaced are not in it.`;
+  if (held === "") return "";
+  const parts = [
+    `It holds ${held}, with voice and movement.`,
+    "Takes you dropped or replaced are not in it.",
+    restNote(s, "it either"),
+  ];
+  return parts.filter(Boolean).join(" ");
 }
 
 /** What can be deleted: the button that asks, what of the scene goes, and
@@ -796,6 +817,7 @@ function questionOf(s: PageRootState, asking: Deletes): QuestionView {
     hasFile && counts.binned > 0
       ? "The file does not hold the takes that you dropped, replaced or deleted."
       : "",
+    hasFile && parts.includes("kept") ? restNote(s, "the file") : "",
     "This cannot be undone.",
   ];
   return {

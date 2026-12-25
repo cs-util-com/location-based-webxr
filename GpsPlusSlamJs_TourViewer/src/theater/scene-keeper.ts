@@ -13,6 +13,7 @@ import {
 } from "gps-plus-slam-app-framework/storage";
 import {
   binnedTakes,
+  keptTakes,
   theaterDocumentActions,
   type TheaterDocumentState,
 } from "../theater-document";
@@ -254,6 +255,18 @@ export function createSceneKeeper({
     },
   };
 
+  /** Reads how long the recordings of the scene are: what lies behind a cut is
+   *  in no file that leaves this phone, and that has to be said. */
+  async function measure(opened: HeldScene): Promise<void> {
+    const lengths: Record<string, number> = {};
+    for (const { takeId } of keptTakes(opened.scene)) {
+      // One that cannot be read is told where it is played.
+      const take = await opened.read(takeId).catch(() => null);
+      if (take !== null) lengths[takeId] = take.lengthS;
+    }
+    if (held === opened) dispatch(pageActions.lengthsRead(lengths));
+  }
+
   function adopt(opened: HeldScene): void {
     held = opened;
     dispatch(theaterDocumentActions.sceneOpened(opened.scene));
@@ -267,6 +280,7 @@ export function createSceneKeeper({
     );
     offerNext();
     void clearAway(opened);
+    void measure(opened);
   }
 
   const makeStore = async (): Promise<TheaterStore> =>
