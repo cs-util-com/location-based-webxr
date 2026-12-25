@@ -8,13 +8,15 @@ import {
 const TERRARIUM = "https://example.test/terrarium/{z}/{x}/{y}.png";
 const RELIEF = "https://relief.test/{z}/{x}/{y}.png";
 
-/** A promise with its resolve handed out. */
+/** A promise with its resolve and reject handed out. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 /** A load's final report, as the library's `finished` resolves it. */
@@ -54,6 +56,12 @@ function fakes() {
   const plans: { target: unknown; heights: unknown }[] = [];
   const built: unknown[] = [];
   const sourceOptions: unknown[] = [];
+  /** Each city tile asked of the source, answered by hand. */
+  const tiles: {
+    tile: string;
+    signal: AbortSignal | undefined;
+    answer: ReturnType<typeof deferred<unknown>>;
+  }[] = [];
   /** For each clean-up of old stored cells: the loads holding writes then. */
   const trims: number[] = [];
   /** How many loads keep the cache writes back right now. */
@@ -102,11 +110,20 @@ function fakes() {
       cityDataPlan: (target, options) => {
         plans.push({ target, heights: options.heights });
         const z = options.heights.zoom;
-        return { target, heightUrls: [`h/${z}/0`, `h/${z}/1`, `h/${z}/2`] };
+        return {
+          target,
+          overpassTiles: ["inner", "outer"],
+          heightUrls: [`h/${z}/0`, `h/${z}/1`, `h/${z}/2`],
+        };
       },
       createCityTileSource: (_store, options) => {
         sourceOptions.push(options);
         return {
+          fetchTile: (tile, options) => {
+            const answer = deferred<unknown>();
+            tiles.push({ tile, signal: options?.signal, answer });
+            return answer.promise;
+          },
           trimStoredCells: () => {
             trims.push(holds);
             return Promise.resolve();
@@ -152,6 +169,7 @@ function fakes() {
     plans,
     built,
     sourceOptions,
+    tiles,
     trims,
     store,
     asked,
@@ -491,6 +509,98 @@ describe("createCityWorkerCore", () => {
     expect(
       g.posted.map((p) => p.message["outcome"] ?? p.message["kind"]),
     ).toEqual(["city", "invalid-target"]);
+  });
+
+  /** A load at the deep zoom whose height tiles are not answered yet. */
+  async function probing() {
+    const f = fakes();
+    const heights = deferred<Response>();
+    f.net.answer = () => heights.promise;
+    const core = createCityWorkerCore(f.deps);
+    core.handle({
+      kind: "load",
+      id: 1,
+      target: MUNICH,
+      zoom: 12,
+      deepZoom: 14,
+    });
+    expect(f.tiles).toEqual([]);
+    f.store.resolve({});
+    await settle();
+    const heightsArrive = async () => {
+      heights.resolve(new Response(null, { status: 200 }));
+      await settle();
+    };
+    /** The load's own ask of a tile, as the library makes it. */
+    const loadAsks = (tile: string) => {
+      const source = f.loads[0]?.options["source"] as {
+        fetchTile(tile: string, options: object): Promise<unknown>;
+      };
+      return source.fetchTile(tile, { signal: new AbortController().signal });
+    };
+    return { f, core, heightsArrive, loadAsks };
+  }
+
+  // Why: the deep height tiles are megabytes, and the city's first file
+  // (megabytes too) used to wait for the last of them, so the camera landed
+  // on empty ground. The file depends on no height: it is asked for beside
+  // the first of them, and the load reads that same answer, because a second
+  // request would download it twice.
+  it("asks for the city's first tile beside the deep heights, once", async () => {
+    const { f, heightsArrive, loadAsks } = await probing();
+    expect(f.loads).toHaveLength(0);
+    expect(f.tiles.map((t) => t.tile)).toEqual(["inner"]);
+    await heightsArrive();
+    const asked = loadAsks("inner");
+    expect(f.tiles).toHaveLength(1);
+    f.tiles[0]?.answer.resolve({ tile: "inner" });
+    await expect(asked).resolves.toEqual({ tile: "inner" });
+    // Every later ask is the source's own: the other tiles and a retry.
+    void loadAsks("outer");
+    void loadAsks("inner");
+    expect(f.tiles.map((t) => t.tile)).toEqual(["inner", "outer", "inner"]);
+  });
+
+  // Why: a tile neither the host nor the map servers could give counts as
+  // the load's first try, which the library repeats after a pause. Asking
+  // again at once would send the public map servers a request more.
+  it("hands the load a first tile that failed as its first try", async () => {
+    const { f, heightsArrive, loadAsks } = await probing();
+    f.tiles[0]?.answer.reject(new Error("the race failed"));
+    await heightsArrive();
+    await expect(loadAsks("inner")).rejects.toThrow("the race failed");
+    expect(f.tiles).toHaveLength(1);
+  });
+
+  // Why: a city hidden or replaced by another tour's must leave no download
+  // of megabytes running, before the load has started and after it.
+  it("calls the first tile's request off with its load", async () => {
+    for (const started of [false, true]) {
+      const { f, core, heightsArrive } = await probing();
+      if (started) await heightsArrive();
+      expect(f.loads).toHaveLength(started ? 1 : 0);
+      expect(f.tiles[0]?.signal?.aborted).toBe(false);
+      core.handle({ kind: "abort", id: 1 });
+      expect(f.tiles[0]?.signal?.aborted).toBe(true);
+    }
+  });
+
+  // Why: a load stopped before the store opened never wanted a tile.
+  it("asks for no tile when stopped before the store opened", async () => {
+    const f = fakes();
+    const core = createCityWorkerCore(f.deps);
+    core.handle({
+      kind: "load",
+      id: 1,
+      target: MUNICH,
+      zoom: 12,
+      deepZoom: 14,
+    });
+    core.handle({ kind: "abort", id: 1 });
+    f.store.resolve({});
+    await settle();
+    expect(f.tiles).toEqual([]);
+    expect(f.asked).toEqual([]);
   });
 
   // Why: a tile is tens of MB of text once it is stored, and the worker has
