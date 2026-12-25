@@ -30,11 +30,17 @@ The scene of the page on its way to and from the disk: which one is open, going 
 - **What belongs to one scene stays with it.** The history, the take that waits, the lengths of the takes and what was said are forgotten in the moment in which the other scene is there, and not when it cannot be had. A take that waited is offered again when its scene is opened again.
   - Before the page turns, it waits for the last slice of the recorder, for a Keep that still runs, and for folders that are being cleared away. Each of them would write into a scene that the page does not have any more.
   - A file that is handed over from AR and ends later is not named in another scene.
+  - **A take that was brought back out of the bin lies there again**, as the last one that was dropped, before the page turns: where it was put and where it was cut is only in the scene, and a take that is found by its files alone has neither. One that was never in the bin waits, as before.
+    - This is for going to another scene. A page that ends while such a take waits offers it again when it opens, from its files alone.
+  - `open()` does nothing while the page is on its way to a scene: it would find the lock that this page has itself.
+- **A file is called saved with what is wrong with it.** When a kept take is not whole in it, `importScene` refuses the file. It is written all the same, for its other takes are worth having, and the page says whose take it is and that the file cannot be opened again: in the words after the name of the file, in AR in their place.
+  - A file that is asked for right after AR has ended waits for the last slice of the recorder.
+- A browser without Web Locks is told that it cannot do it, not to try again.
 - Folders in which nobody ever spoke are deleted when a scene opens. What cannot be read but holds something stays until the person says that it goes, and the page says how many there are.
 - **What is deleted for good was asked about.** `bin` takes every take that is not in the scene, `lost` the recordings that cannot be read, `scene` everything. Files go before their entries, and the scene is written after them.
   - The question stays open while something of it is still there, so it can be answered again.
   - A take that is gone and left files behind is told as gone, with the words that the rest goes when the page opens the next time.
-- After the scene is deleted the page goes on with a new one. **It is called deleted only when the disk said so.** Where that is not known the page opens what is there: the same scene means that it could not be deleted; anything else is told as not certain.
+- After the scene is deleted the page opens what a start would open: the scene that was used last or else the newest of those that are left, and a new one only where there is none. **It is called deleted only when the disk said so.** Where that is not known the page opens what is there: the same scene means that it could not be deleted; anything else is told as not certain.
 - When a scene opens it reads how long the recording of each kept take is, so that the page can say before AR what is in no file.
 - `open()` opens the scene that was used last (`scene-store.ts`).
 - The log can be saved also when no scene opens.
@@ -50,5 +56,5 @@ await keeper.saveFile("zip");
 
 ## Tests
 
-- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, what still runs, what is asked at the wrong time, a scene that cannot be had, a full disk, the list, the name, and a scene out of a file that has the same takes as the one that is open.
+- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, what came out of the bin, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, and a scene out of a file that has the same takes as the one that is open.
 - `theater-director.test.ts` - on the scene's real files over a disk in memory: opening, takes that were left behind, keeping and its failures, the zip's content, the log alone, and what is deleted for good, also when the disk refuses.

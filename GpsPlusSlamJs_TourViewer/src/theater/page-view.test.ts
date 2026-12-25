@@ -220,6 +220,15 @@ describe("a take that goes on from another", () => {
     }
   });
 
+  it("knows nothing of a take by a word that every object has", () => {
+    // Why this test matters: the id of a take can come from anybody's file.
+    // This one would be "recorded up to NaN:NaN".
+    const takeId = "constructor";
+    const picked = [...IN_AR, { type: "select", takeId } as const];
+    const s = pageOf(picked, [takeOf(takeId)]);
+    expect(dockView(s, 0).text).not.toContain("recorded up to");
+  });
+
   it("shows on the strip what it would leave", () => {
     const blocks = (steps: FlowEvent[]) =>
       stripModel(pageOf(steps, old)).blocks.map(({ take, look }) => [

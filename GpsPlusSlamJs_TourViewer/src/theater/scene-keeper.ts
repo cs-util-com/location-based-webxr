@@ -1,7 +1,7 @@
 /**
  * The scene of the page on its way to and from the disk: which one is open,
- * going over to another one, the takes a page left behind, keeping a take, what is handed over, and
- * what is deleted for good.
+ * going over to another one, the takes a page left behind, keeping a take,
+ * what is handed over, and what is deleted for good.
  *
  * Sidecar: `scene-keeper.ts.md`.
  */
@@ -15,7 +15,9 @@ import {
   binnedTakes,
   keptTakes,
   theaterDocumentActions,
+  theaterDocumentReducer,
   type TheaterDocumentState,
+  type TheaterScene,
 } from "../theater-document";
 import { pageActions, type Deletes, type PageRootState } from "./page-slice";
 import { VOICELESS } from "./page-view";
@@ -24,6 +26,7 @@ import type { ImportOutcome } from "./scene-import";
 import type { ListedScene } from "./scene-list";
 import {
   createTheaterStore,
+  NoLocks,
   type HeldScene,
   type TheaterStore,
 } from "./scene-store";
@@ -126,7 +129,28 @@ const GONE = "That scene is not on this phone any more.";
 const NOT_CHANGED = "The other scene could not be opened. Try again.";
 
 const words = (e: unknown, otherwise: string): string =>
-  e instanceof Said ? e.message : diskWords(e, otherwise);
+  e instanceof Said || e instanceof NoLocks
+    ? e.message
+    : diskWords(e, otherwise);
+
+const inWords = new Intl.ListFormat("en");
+
+/** A file that is on its way to where the person wants it. */
+interface Saved {
+  readonly words: string;
+  readonly name: string;
+  /** It cannot be opened again. */
+  readonly isBroken: boolean;
+}
+
+function savedAs(name: string, notWhole: readonly string[]): Saved {
+  const isBroken = notWhole.length > 0;
+  const whose = inWords.format(notWhole.map((one) => `the ${one}`));
+  const warning = isBroken
+    ? ` Not every take of ${whose} is whole, so this file cannot be opened again.`
+    : "";
+  return { words: `Saved as ${name}.${warning}`, name, isBroken };
+}
 
 export function createSceneKeeper({
   device,
@@ -144,6 +168,9 @@ export function createSceneKeeper({
   let writesRunning = 0;
   /** What still reads or writes the scene that is open. */
   const running = new Set<Promise<void>>();
+  /** Every take that the scene ever named. One of these that waits was
+   *  brought back out of the bin. */
+  const named = new Set<string>();
 
   const { sceneChanged, begun, ended, warned } = pageActions;
   const document = (): TheaterDocumentState => state().theater.document;
@@ -169,8 +196,11 @@ export function createSceneKeeper({
     void job.then(over, over);
     return job;
   }
+  const nameAll = ({ takes }: TheaterScene): void =>
+    takes.forEach((take) => named.add(take.takeId));
   // A write that fails is told by the store.
   function saveScene(): void {
+    nameAll(document().scene);
     if (held === null) return;
     const saving = held.saveScene(document().scene);
     void writing(saving).catch(() => undefined);
@@ -311,17 +341,20 @@ export function createSceneKeeper({
   /** Reads how long the recordings of the scene are: what lies behind a cut is
    *  in no file that leaves this phone, and that has to be said. */
   async function measure(opened: HeldScene): Promise<void> {
-    const lengths: Record<string, number> = {};
+    const lengths: [takeId: string, lengthS: number][] = [];
     for (const { takeId } of keptTakes(opened.scene)) {
       // One that cannot be read is told where it is played.
       const take = await opened.read(takeId).catch(() => null);
-      if (take !== null) lengths[takeId] = take.lengthS;
+      if (take !== null) lengths.push([takeId, take.lengthS]);
     }
-    if (held === opened) dispatch(pageActions.lengthsRead(lengths));
+    const read = Object.fromEntries(lengths);
+    if (held === opened) dispatch(pageActions.lengthsRead(read));
   }
 
   function adopt(opened: HeldScene): void {
     held = opened;
+    named.clear();
+    nameAll(opened.scene);
     dispatch(theaterDocumentActions.sceneOpened(opened.scene));
     const lost = opened.unusable.filter((one) => one.reason !== "empty");
     dispatch(
@@ -357,17 +390,19 @@ export function createSceneKeeper({
       throw e;
     }));
 
-  /** Hands over the scene or the log; gives the name of the file. */
-  async function handOver(kind: "zip" | "log"): Promise<string> {
+  /** Hands over the scene or the log. */
+  async function handOver(kind: "zip" | "log"): Promise<Saved> {
+    // AR may have ended with a take that is still on its way.
+    if (kind === "zip") await finished();
     const text = log.text();
     const now = new Date();
-    const file =
+    const { notWhole, ...file } =
       kind === "zip"
         ? await exportScene(scene(), document().scene, text, now)
-        : exportLog(held?.sceneId ?? "none", text, now);
+        : { ...exportLog(held?.sceneId ?? "none", text, now), notWhole: [] };
     const type = kind === "zip" ? ZIP_FILE_TYPE : JSON_FILE_TYPE;
     if (!(await device.handOver(file, type))) throw new Said(NOT_SAVED);
-    return file.name;
+    return savedAs(file.name, notWhole);
   }
 
   /** Does what a button outside of AR asked for, and says what came of it. */
@@ -388,6 +423,8 @@ export function createSceneKeeper({
   }
 
   async function open(): Promise<void> {
+    // The page is on its way to a scene, which it holds already.
+    if (state().page.busy === "scenes") return;
     dispatch(sceneChanged({ scene: { is: "opening" } }));
     try {
       const opened = await (await theStore()).openLast();
@@ -409,6 +446,17 @@ export function createSceneKeeper({
     state().page.busy === null &&
     state().page.scene.is !== "opening";
 
+  /** A take that was brought back out of the bin lies there again before the
+   *  page turns away. Where it was put and cut is only in the scene: one that
+   *  is found by its files alone has lost that. */
+  async function layBack(): Promise<void> {
+    const { draft } = document();
+    if (held === null || draft === null || !named.has(draft.takeId)) return;
+    const { takeDropped } = theaterDocumentActions;
+    const { scene: whole } = theaterDocumentReducer(document(), takeDropped());
+    await writing(held.saveScene(whole));
+  }
+
   /** Goes over to what `opening` gives. The history, the takes that wait and
    *  what is said belong to one scene: they are forgotten only when the other
    *  one is there. */
@@ -426,6 +474,7 @@ export function createSceneKeeper({
       await finished();
       while (running.size > 0) await Promise.allSettled(running);
       saveLog();
+      await layBack();
       const next = await opening(from, held);
       if (next === "busy") throw new Said(ELSEWHERE);
       if (next === "gone") throw new Said(GONE);
@@ -512,10 +561,11 @@ export function createSceneKeeper({
       if (!step({ type: "export" })) return;
       const from = held;
       try {
-        const name = await handOver("zip");
+        const saved = await handOver("zip");
         // The page may have left AR and turned to another scene.
-        if (held === from) dispatch(pageActions.fileWritten(name));
+        if (held === from) dispatch(pageActions.fileWritten(saved.name));
         step({ type: "done", takeId: null });
+        if (held === from && saved.isBroken) dispatch(warned(saved.words));
       } catch (e) {
         failed("export", e);
         step({ type: "failed", takeId: null });
@@ -526,7 +576,7 @@ export function createSceneKeeper({
       run(
         kind,
         "The file could not be written. Try again.",
-        async () => `Saved as ${await handOver(kind)}.`,
+        async () => (await handOver(kind)).words,
       ),
     writeAgain: () =>
       run("writes", "It still cannot be written.", async () => {

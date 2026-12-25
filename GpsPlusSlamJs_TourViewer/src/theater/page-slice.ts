@@ -82,6 +82,13 @@ interface PageState {
   readonly making: readonly string[];
 }
 
+/** What is known of a take. Its id comes from a file and can be the name of
+ *  something that every object has. */
+export const ownOf = <T>(
+  known: Readonly<Record<string, T>>,
+  takeId: string,
+): T | undefined => (Object.hasOwn(known, takeId) ? known[takeId] : undefined);
+
 export interface PageRootState {
   readonly theater: TheaterState;
   readonly page: PageState;

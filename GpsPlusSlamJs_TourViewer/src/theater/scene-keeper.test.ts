@@ -7,15 +7,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bytesOf,
-  logged,
   openLast,
   record,
   startOf,
   theaterBed,
 } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { FakeRecorder } from "../test-support/theater-recorder";
 import { keptTakes } from "../theater-document";
-import { startView } from "./page-view";
+import { dockView, startView } from "./page-view";
 import {
   createTheaterDirector,
   type TheaterDirector,
@@ -107,6 +107,23 @@ const takesOnDisk = async (sceneId: string): Promise<unknown[]> => {
   return (JSON.parse(await file!.text()) as { takes: unknown[] }).takes;
 };
 
+/** What went wrong as far as any log says, of every scene and of this page. */
+async function errors(): Promise<unknown[]> {
+  await settled();
+  await director.saveLog();
+  const { folders } = await bed.disk.list("");
+  const stored = folders.map((id) => bed.disk.read(`${id}/log.json`));
+  const logs = [...(await Promise.all(stored)), phone.files.at(-1)!.blob];
+  const texts = await Promise.all(
+    logs.map((log) => log?.text() ?? Promise.resolve("")),
+  );
+  type Log = { pages: { entries: { kind: string }[] }[] };
+  return texts
+    .flatMap((text) => (text ? (JSON.parse(text) as Log).pages : []))
+    .flatMap((page) => page.entries)
+    .filter((entry) => entry.kind === "error");
+}
+
 beforeEach(async () => {
   bed = theaterBed();
   await openPage();
@@ -187,28 +204,118 @@ describe("going to another scene", () => {
   });
 
   // Why this test matters: a slow disk may still have the last Keep when AR
-  // is over. That take belongs to the scene it was acted in.
-  it("waits until a take that was just kept is stored", async () => {
-    await enter();
-    await act(1, "hold");
-    const { takeId } = document().draft!;
-    phone.page.holdOf = /write .*take\.json/;
-    director.act("keep");
-    await vi.waitFor(() =>
-      expect(phone.page.steps.at(-1)).toMatch(/take\.json/),
-    );
-    phone.leaveAr();
+  // is over. That take belongs to the scene it was acted in, and what is asked
+  // of the next scene about it fails.
+  it.each(["read", "written"])(
+    "waits until a take that was just kept is stored: it is %s",
+    async (phase) => {
+      await enter();
+      await act(1, "hold");
+      await settled();
+      const { takeId } = document().draft!;
+      const first = await hereId();
+      let goOn = (): void => undefined;
+      const { read } = phone.page.files;
+      if (phase === "read") {
+        const waits = new Promise<void>((resolve) => (goOn = resolve));
+        phone.page.files.read = async (path) => {
+          if (path.includes(takeId)) await waits;
+          return read(path);
+        };
+      } else {
+        phone.page.holdOf = /write .*scene\.json/;
+      }
+      director.act("keep");
+      phone.leaveAr();
+      const going = director.scenes.create();
+      await settled();
+      expect((await bed.disk.list("")).folders).toEqual([first]);
+      expect(s().page.busy).toBe("scenes");
+      goOn();
+      phone.page.holdOf = null;
+      phone.page.release();
+      expect(await going).toBe(true);
+      expect(JSON.stringify(document())).not.toContain(takeId);
+      // The Keep ended in the scene that it belongs to.
+      await settled();
+      expect(s().page.reason).toBeNull();
+      expect(await errors()).toEqual([]);
+      await director.scenes.open(first);
+      expect([...keptIds(), document().draft?.takeId]).toContain(takeId);
+    },
+  );
+
+  // Why this test matters: a take that is looked at again keeps where it was
+  // put and where it was cut only in the scene. Its files know neither.
+  it("puts a take back into the bin that came from there", async () => {
+    await perform(2);
     const first = await hereId();
+    phone.page.die();
+    const path = `${first}/scene.json`;
+    const scene = document().scene;
+    const pin = { atS: 0.5, turn: 1, size: 2, nod: 0, roll: 0, lookAt: null };
+    const binned = {
+      ...scene.takes[0]!,
+      status: "deleted",
+      lengthS: 1,
+      pins: [{ ...pin, shift: [0, 1, 0] }],
+    };
+    const text = JSON.stringify({ ...scene, takes: [binned] });
+    await bed.disk.write(path, text);
+    await openPage();
+    await enter();
+    director.act("open bin");
+    phone.leaveAr();
+    const { status: _status, ...draft } = binned;
+    expect(document().draft).toEqual(draft);
+
+    // Nothing changes for whoever does not get the other scene.
+    const before = document();
+    expect(await director.scenes.open("0mjwai96t-gone")).toBe(false);
+    expect(document()).toBe(before);
+
+    expect(await director.scenes.create()).toBe(true);
+    expect(await listed()).toMatchObject([{ sceneId: first, waiting: 0 }]);
+    expect(await director.scenes.open(first)).toBe(true);
+    expect(document().draft).toBeNull();
+    expect(document().scene.takes).toEqual([{ ...binned, status: "dropped" }]);
+  });
+
+  // Why this test matters: a take that was dropped a moment ago is in the bin
+  // of this page only.
+  it("does so with one that was dropped in this page", async () => {
+    const takeId = await leaveUndecided();
+    const first = await hereId();
+    await enter();
+    director.act("watch");
+    director.act("retake");
+    expect(document().draft).toBeNull();
+    director.act("bring back");
+    expect(document().draft).toMatchObject({ takeId });
+    phone.leaveAr();
+    await director.scenes.create();
+    await director.scenes.open(first);
+    expect(document().scene.takes).toMatchObject([
+      { takeId, status: "dropped" },
+    ]);
+  });
+
+  // Why this test matters: a second way into a scene while the page is on its
+  // way to one would find its own lock and say that another tab has it.
+  it("is not disturbed when the page asks for its last scene again", async () => {
+    await perform(1);
+    phone.page.holdOf = /create .*scene\.json/;
     const going = director.scenes.create();
-    await settled();
-    expect(await hereId()).toBe(first);
-    expect(s().page.busy).toBe("scenes");
+    await vi.waitFor(() =>
+      expect(phone.page.steps.at(-1)).toMatch(/create .*scene\.json/),
+    );
+    await director.open();
+    expect(s().page).toMatchObject({ scene: { is: "open" }, busy: "scenes" });
     phone.page.holdOf = null;
     phone.page.release();
     expect(await going).toBe(true);
-    expect(JSON.stringify(document())).not.toContain(takeId);
-    await director.scenes.open(first);
-    expect([...keptIds(), document().draft?.takeId]).toContain(takeId);
+    expect(s().page).toMatchObject({ scene: { is: "open" }, busy: null });
+    expect(keptIds()).toEqual([]);
   });
 
   // Why this test matters: the page clears away folders in which nobody
@@ -233,7 +340,7 @@ describe("going to another scene", () => {
     phone.page.release();
     expect(await going).toBe(true);
     expect(s().theater.session.isPurging).toBe(false);
-    expect(logged(phone.page, "error")).toEqual([]);
+    expect(await errors()).toEqual([]);
     expect((await bed.disk.list(scene.sceneId)).folders).toHaveLength(1);
   });
 
@@ -357,6 +464,29 @@ describe("going to another scene", () => {
   });
 });
 
+// Why this test matters: a take is called what a file calls it. The page says
+// before AR what lies behind a cut, also of this one.
+it("measures a take whatever it is called", async () => {
+  await perform(2);
+  const first = await hereId();
+  phone.page.die();
+  const { scene } = document();
+  const from = `${first}/${scene.takes[0]!.takeId}`;
+  const takeId = "__proto__";
+  for (const name of (await bed.disk.list(from)).files) {
+    const file = await bed.disk.read(`${from}/${name}`);
+    await bed.disk.write(`${first}/${takeId}/${name}`, file!);
+  }
+  await bed.disk.remove(from);
+  const takes = [{ ...scene.takes[0]!, takeId }];
+  const text = JSON.stringify({ ...scene, takes });
+  await bed.disk.write(`${first}/scene.json`, text);
+  await openPage();
+  await vi.waitFor(() =>
+    expect(Object.keys(s().page.lengths)).toEqual([takeId]),
+  );
+});
+
 describe("the list of the scenes", () => {
   it("says when it cannot be read, and is there the next time", async () => {
     phone.page.die();
@@ -426,6 +556,26 @@ describe("a scene out of a file", () => {
     expect(voices[1]).toEqual(voices[0]);
   });
 
+  // Why this test matters: trying again helps nobody whose browser cannot do
+  // it at all.
+  it("is nothing for a browser without locks, which is told", async () => {
+    const file = await savedFile();
+    phone.page.die();
+    phone = theaterPhone(bed.page());
+    const device = { ...phone.device, locks: undefined };
+    director = createTheaterDirector(device, "");
+    await director.open();
+    expect(await director.scenes.openFile(file)).toBeNull();
+    expect(s().page.reason).toBe(
+      "This browser cannot take in a scene: it cannot tell whether one is open in another tab.",
+    );
+    expect(await director.scenes.create()).toBe(false);
+    expect(s().page.reason).toBe(
+      "This browser cannot tell whether the scene is open in another tab.",
+    );
+    expect((await bed.disk.list("")).folders).toHaveLength(1);
+  });
+
   it("tells the page why there is none", async () => {
     const outcome = await director.scenes.openFile(new Blob(["a letter"]));
     expect(outcome).toEqual({ is: "refused", because: "no scene" });
@@ -445,5 +595,52 @@ describe("a scene out of a file", () => {
     phone.page.unreadable = /take-start/;
     expect(await director.scenes.openFile(file)).toBeNull();
     expect(start().text).toBe("The file could not be opened. Try again.");
+  });
+});
+
+describe("the file of a scene", () => {
+  // Why this test matters: the page says that it is saved, and somebody
+  // deletes the scene then. This file is no copy of it.
+  it("is told to be none that can be opened again, whose take is not whole", async () => {
+    await perform(2);
+    const [takeId] = keptIds();
+    await bed.disk.remove(`${await hereId()}/${takeId}/voice-0.webm`);
+    const words =
+      /^Saved as .*theater-.*\.zip\. Not every take of the King is whole, so this file cannot be opened again\.$/;
+    await director.saveZip();
+    expect(start().text).toMatch(words);
+    expect(phone.files).toHaveLength(1);
+
+    await enter();
+    director.act("export");
+    await until("exported");
+    expect(phone.files).toHaveLength(2);
+    const dock = () => dockView(s(), 0);
+    expect(dock()).toMatchObject({ isBad: true });
+    expect(dock().text).toMatch(words);
+    director.act("done");
+    expect(dock().text).not.toMatch(words);
+  });
+
+  // Why this test matters: the recorder gives its last second after AR has
+  // ended, and the button is there at once.
+  it("has the end of a take that AR cut off", async () => {
+    await enter();
+    await act(1, "open");
+    const recorder = FakeRecorder.last;
+    recorder.isDead = true;
+    phone.leaveAr();
+    const saving = director.saveZip();
+    await settled();
+    recorder.slice([7, 7]);
+    recorder.dispatchEvent(new Event("stop"));
+    await saving;
+    const other = theaterBed().page();
+    const outcome = await other.store.importFile(phone.files[0]!.blob);
+    expect(outcome).toMatchObject({ is: "imported" });
+    const [folder] = (await other.files.list("")).folders;
+    const [take] = (await other.files.list(folder!)).folders;
+    const { files } = await other.files.list(`${folder}/${take}`);
+    expect(files).toContain("voice-1.webm");
   });
 });

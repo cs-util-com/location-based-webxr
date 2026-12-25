@@ -14,6 +14,7 @@ import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { soundSettingOf } from "./hearing";
 import {
+  ownOf,
   pageActions,
   pageReducer,
   type Deletes,
@@ -411,7 +412,8 @@ export function createTheaterDirector(
   }
 
   function bringRest(): boolean {
-    const lengthS = getState().page.lengths[theater().session.pickedId ?? ""];
+    const { lengths } = getState().page;
+    const lengthS = ownOf(lengths, theater().session.pickedId ?? "");
     return step({ type: "bring rest", lengthS: lengthS ?? 0 });
   }
 

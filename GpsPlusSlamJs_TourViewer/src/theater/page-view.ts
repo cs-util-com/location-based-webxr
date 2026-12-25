@@ -20,7 +20,12 @@ import { characterOf, isOffered } from "./characters";
 import { pinsOf } from "./pin-edit";
 import { hintOf, nameOf, OPEN, selectedOf, sheetOf } from "./pin-view";
 import { isCarried } from "./figure-place";
-import type { Deletes, PageRootState, TakeStatus } from "./page-slice";
+import {
+  ownOf,
+  type Deletes,
+  type PageRootState,
+  type TakeStatus,
+} from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
 import { goesOnFrom, type FlowState } from "./theater-session-slice";
 import { clock, endOf } from "./timeline";
@@ -84,7 +89,7 @@ const inWords = new Intl.ListFormat("en");
 const statusOf = (
   { page }: PageRootState,
   takeId: string | undefined,
-): TakeStatus | null => page.takes[takeId ?? ""] ?? null;
+): TakeStatus | null => ownOf(page.takes, takeId ?? "") ?? null;
 
 /** Statuses of a take of which nothing is seen or heard. */
 const NOT_THERE: readonly (TakeStatus | null)[] = ["missing", "voiceless"];
@@ -278,7 +283,7 @@ function recoveringView(s: PageRootState): View {
  *  is whole, or not read yet. */
 function restWords({ theater, page }: PageRootState, take: NewTake): string {
   const { takeId, actorId, startS } = take;
-  const lengthS = page.lengths[takeId] ?? 0;
+  const lengthS = ownOf(page.lengths, takeId) ?? 0;
   if (lengthS <= take.lengthS + SAME_MOMENT_S) return "";
   const whole = { actorId, startS, lengthS, againId: null };
   const n = takesReplacedBy(theater.document.scene, whole).length - 1;
@@ -762,7 +767,7 @@ function partsInWords(s: PageRootState, parts: readonly Part[]): string {
 const cutTakes = ({ theater, page }: PageRootState): number =>
   keptTakes(theater.document.scene).filter(
     ({ takeId, lengthS }) =>
-      (page.lengths[takeId] ?? 0) > lengthS + SAME_MOMENT_S,
+      (ownOf(page.lengths, takeId) ?? 0) > lengthS + SAME_MOMENT_S,
   ).length;
 
 /** Says of the recordings behind a cut that they are not in `file`; empty

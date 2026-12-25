@@ -7,6 +7,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 ## Public API
 
 - `pageReducer`, `pageActions`, `PageRootState` (`{ theater, page }`).
+- `ownOf(known, takeId) -> T | undefined` - what `takes` or `lengths` says of a take. A take from a file may be called `constructor`; read by a plain index that would find something every object has.
 - `Deletes` - what can be deleted for good: `bin` (takes that are not in the scene), `lost` (recordings that cannot be read), `scene`.
 - `TakeStatus` - what came of reading a take:
   - `reading` - not known yet;
