@@ -2,13 +2,9 @@
  * Rule-table loader tests.
  *
  * Why these tests matter:
- * The design chose a runtime fetch from a publicly-editable Google Sheet as
- * the shipped default, accepting the risk because the live-tuning loop is the
- * point. That decision makes the drift guard load-bearing rather than
- * nice-to-have: the three-tier fallback bounds only the BROKEN failure (a sheet
- * that will not parse degrades to the snapshot), and says nothing about a
- * plausible-but-wrong edit — which is the likelier accident and has no diff, no
- * review and no rollback behind it.
+ * The published sheet is the truth, and whoever edits a cell and reloads must
+ * see the effect. So every load asks the sheet, a valid table is used however
+ * much it changed, and what the parser had to leave out is named in a warning.
  *
  * The other thing pinned here is that loading NEVER throws. An app with a stale
  * table still works; an app with no table has no affordance data at all, and the
@@ -21,16 +17,11 @@ import { describe, it, expect, vi } from "vitest";
 import {
   loadRuleTable,
   snapshotRuleTable,
-  checkDrift,
   RULE_TABLE_CSV_URL,
-  DEFAULT_TTL_MS,
-  DEFAULT_MAX_RULE_DRIFT,
   DEFAULT_FETCH_TIMEOUT_MS,
 } from "./rule-table-loader.js";
-import { parseRuleTable, ruleValue } from "./rule-table.js";
+import { ruleValue } from "./rule-table.js";
 import { MemoryBlobStore } from "../source/memory-blob-store.js";
-
-const META = { source: "test", fetchedAt: 0 };
 
 /** A small but structurally real sheet. */
 function sheet(overrides: Record<string, [number, number]> = {}) {
@@ -51,6 +42,21 @@ function sheet(overrides: Record<string, [number, number]> = {}) {
 }
 
 const ok = (body: string) => Promise.resolve(new Response(body));
+
+/** One load that gets this answer, with everything it warned of. */
+async function load(
+  body: string | Error,
+  options: { store?: MemoryBlobStore; now?: number } = {},
+) {
+  const warnings: string[] = [];
+  const loaded = await loadRuleTable({
+    fetchImpl: () => (body instanceof Error ? Promise.reject(body) : ok(body)),
+    now: () => options.now ?? 0,
+    onWarn: (message) => warnings.push(message),
+    ...(options.store === undefined ? {} : { store: options.store }),
+  });
+  return { ...loaded, warnings };
+}
 
 describe("the checked-in snapshot is always usable", () => {
   const table = snapshotRuleTable();
@@ -127,60 +133,38 @@ describe("tier 1 — the live fetch", () => {
   });
 });
 
-describe("tier 2 — the cache short-circuits the network", () => {
-  it("does NOT fetch when a cached table is still fresh", async () => {
-    // The TTL matches the C# reference's 100 minutes. Without this the sheet
-    // would be fetched on every start-up of every app — a third-party service
-    // load we have no right to generate.
+describe("every load asks the sheet", () => {
+  // Changed on purpose: a stored table younger than 100 minutes used to be
+  // served without asking. An edit followed by a reload then showed the old
+  // map with nothing to say why. The stored table is now only the fallback.
+  it("shows an edit on the very next load", async () => {
     const store = new MemoryBlobStore();
-    const fetchImpl = vi.fn().mockImplementation(() => ok(sheet()));
-    const opts = {
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+    await load(sheet(), { store, now: 1_000_000 });
+    const second = await load(sheet({ surface_sand: [5, 6] }), {
       store,
-      onWarn: () => {},
-    };
-
-    await loadRuleTable({ ...opts, now: () => 1_000_000 });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-
-    const second = await loadRuleTable({ ...opts, now: () => 1_000_000 });
-    expect(fetchImpl).toHaveBeenCalledTimes(1); // still one
-    expect(second.tier).toBe("cache");
+      now: 1_000_000,
+    });
+    expect(second.tier).toBe("live");
+    expect(ruleValue(second.table, "surface_sand", "walkable")).toBe(6);
   });
 
-  it("DOES refetch once the cache is older than the TTL", async () => {
-    const store = new MemoryBlobStore();
+  it("does not let the browser answer from its own cache", async () => {
+    // The sheet is served with `max-age=300`, so a plain fetch would hide an
+    // edit for five minutes.
     const fetchImpl = vi.fn().mockImplementation(() => ok(sheet()));
-    const opts = {
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      store,
-      onWarn: () => {},
-    };
-
-    await loadRuleTable({ ...opts, now: () => 0 });
-    await loadRuleTable({ ...opts, now: () => DEFAULT_TTL_MS + 1 });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await loadRuleTable({ fetchImpl: fetchImpl as never, onWarn: () => {} });
+    expect(fetchImpl.mock.calls[0]![1]).toMatchObject({ cache: "no-cache" });
   });
 
-  it("falls back to a STALE cache when the fetch fails", async () => {
+  it("falls back to the last stored table, however old, when the fetch fails", async () => {
     // A table someone chose beats the shipped default, and OSM tuning moves on
     // a scale of months, so stale is genuinely fine here.
     const store = new MemoryBlobStore();
-    await loadRuleTable({
-      fetchImpl: vi.fn().mockImplementation(() => ok(sheet())) as never,
-      store,
-      now: () => 0,
-      onWarn: () => {},
-    });
-
-    const loaded = await loadRuleTable({
-      fetchImpl: vi.fn().mockRejectedValue(new Error("offline")) as never,
-      store,
-      now: () => DEFAULT_TTL_MS * 10,
-      onWarn: () => {},
-    });
+    await load(sheet({ surface_sand: [5, 6] }), { store, now: 0 });
+    const loaded = await load(new Error("offline"), { store, now: 1e12 });
 
     expect(loaded.tier).toBe("cache");
+    expect(ruleValue(loaded.table, "surface_sand", "walkable")).toBe(6);
     expect(loaded.degradedBecause).toMatch(/live fetch failed/);
   });
 });
@@ -246,9 +230,16 @@ describe("tier 3 — the snapshot, and loading NEVER throws", () => {
   });
 });
 
-describe("the drift guard — the only thing between a bad sheet edit and every app", () => {
-  const previous = parseRuleTable(sheet(), META);
-
+describe("a valid table is used, however much it changed", () => {
+  // Changed on purpose: a table that lost a category, or in which more than a
+  // third of the rules changed, used to be refused. It was then never stored,
+  // so every later load compared with the same old table and refused it again:
+  // a large edit could never arrive. It is now used and the change is named.
+  const rewritten = sheet({
+    surface_sand: [99, 99],
+    natural_beach: [98, 98],
+    building_house: [97, 97],
+  });
   const withoutWalkable = [
     "id,Key,Value,battleArea",
     "surface_sand,surface,sand,5",
@@ -256,151 +247,63 @@ describe("the drift guard — the only thing between a bad sheet edit and every 
     "building_house,building,house,0",
     "landuse_grass,landuse,grass,10",
   ].join("\n");
-
-  it("REJECTS a table that lost a category, when there is a cache to fall back to", async () => {
-    // Unambiguously wrong: some app is scoring on that category and would
-    // silently start getting the identity for everything, which reads as "this
-    // whole area is unmapped" rather than as a broken config.
+  const stored = async () => {
     const store = new MemoryBlobStore();
-    await loadRuleTable({
-      fetchImpl: vi.fn().mockImplementation(() => ok(sheet())) as never,
-      store,
-      now: () => 0,
-      onWarn: () => {},
-    });
+    await load(sheet(), { store });
+    return store;
+  };
 
-    const loaded = await loadRuleTable({
-      fetchImpl: vi.fn().mockImplementation(() => ok(withoutWalkable)) as never,
-      store,
-      now: () => DEFAULT_TTL_MS + 1,
-      onWarn: () => {},
-    });
-
-    expect(loaded.tier).toBe("cache");
-    expect(loaded.degradedBecause).toMatch(/categories disappeared/);
-  });
-
-  it("ACCEPTS it on a FIRST run, but says so — the snapshot is not a baseline", async () => {
-    // The pinning failure this avoids, and it is worse than the bad edit the
-    // guard is for. Drift is comparative: it needs a baseline of comparable age.
-    // Against the shipped snapshot it measures elapsed time, so months after a
-    // release a first run (which by definition has no cache) would reject the
-    // live table, never write a cache, and reject it again forever — pinned to a
-    // snapshot nobody maintains, silently.
-    //
-    // What protects a first run is the STRUCTURAL validation in parseRuleTable,
-    // which needs no baseline (see the "degrades to the snapshot on ..." cases:
-    // a login page, an empty body and a truncated field are all still refused).
-    const warn = vi.fn();
-    const loaded = await loadRuleTable({
-      fetchImpl: vi.fn().mockImplementation(() => ok(withoutWalkable)) as never,
-      onWarn: warn,
-    });
-
+  it("uses a table in which most rules changed, and warns once", async () => {
+    const store = await stored();
+    const loaded = await load(rewritten, { store });
     expect(loaded.tier).toBe("live");
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("no longer declares"),
-    );
+    expect(loaded.degradedBecause).toBeUndefined();
+    expect(ruleValue(loaded.table, "surface_sand", "walkable")).toBe(99);
+    expect(loaded.warnings).toEqual([
+      expect.stringContaining("3 of 4 rules changed"),
+    ]);
+    // Stored as well, so it is the fallback and the comparison from now on.
+    expect((await load(rewritten, { store })).warnings).toEqual([]);
+    const offline = await load(new Error("offline"), { store });
+    expect(ruleValue(offline.table, "surface_sand", "walkable")).toBe(99);
   });
 
-  it("REJECTS a table where too large a share of rules changed at once", () => {
-    // A proportion rather than a count, and deliberately loose: real tuning
-    // sessions change many rows, and a guard that fires on legitimate work gets
-    // switched off.
-    const rewritten = parseRuleTable(
-      sheet({
-        surface_sand: [99, 99],
-        natural_beach: [98, 98],
-        building_house: [97, 97],
-      }),
-      META,
-    );
-    const reason = checkDrift(
-      { table: rewritten },
-      previous,
-      DEFAULT_MAX_RULE_DRIFT,
-    );
-    expect(reason).toMatch(/rules changed/);
+  it("counts removed rules as changed", async () => {
+    const gutted = sheet().split("\n").slice(0, 2).join("\n");
+    const loaded = await load(gutted, { store: await stored() });
+    expect(Object.keys(loaded.table.rules)).toEqual(["surface_sand"]);
+    expect(loaded.warnings).toEqual([
+      expect.stringContaining("3 of 4 rules changed"),
+    ]);
   });
 
-  it("ACCEPTS an ordinary tuning edit", () => {
-    // One value out of four is 25%, under the one-third limit.
-    const tuned = parseRuleTable(sheet({ surface_sand: [5, 6] }), META);
-    expect(
-      checkDrift({ table: tuned }, previous, DEFAULT_MAX_RULE_DRIFT),
-    ).toBeUndefined();
-  });
-
-  it("ACCEPTS a table that only ADDS rules", () => {
-    // Growth is the normal direction and must never be treated as drift.
-    const grown = parseRuleTable(
-      sheet({ leisure_park: [7, 8], amenity_bench: [1, 2] }),
-      META,
-    );
-    expect(
-      checkDrift({ table: grown }, previous, DEFAULT_MAX_RULE_DRIFT),
-    ).toBeUndefined();
-  });
-
-  it("counts a REMOVED rule as changed", () => {
-    // Deleting rules is exactly the kind of accident the guard is for.
-    const gutted = parseRuleTable(
-      [
-        "id,Key,Value,battleArea,walkable",
-        "surface_sand,surface,sand,5,5",
-      ].join("\n"),
-      META,
-    );
-    expect(
-      checkDrift({ table: gutted }, previous, DEFAULT_MAX_RULE_DRIFT),
-    ).toMatch(/rules changed/);
-  });
-
-  it("compares against the CACHE when one exists, not only the snapshot", async () => {
-    // Otherwise a slow legitimate drift away from the shipped snapshot would
-    // eventually trip the guard permanently, and the app would be pinned to a
-    // table nobody is maintaining.
-    const store = new MemoryBlobStore();
-    await loadRuleTable({
-      fetchImpl: vi.fn().mockImplementation(() => ok(sheet())) as never,
-      store,
-      now: () => 0,
-      onWarn: () => {},
-    });
-
-    const loaded = await loadRuleTable({
-      fetchImpl: vi
-        .fn()
-        .mockImplementation(() => ok(sheet({ surface_sand: [5, 6] }))) as never,
-      store,
-      now: () => DEFAULT_TTL_MS + 1,
-      onWarn: () => {},
-    });
+  it("uses a table that lost a category, and names the category", async () => {
+    const loaded = await load(withoutWalkable, { store: await stored() });
     expect(loaded.tier).toBe("live");
+    expect(loaded.table.categories).toEqual(["battleArea"]);
+    expect(loaded.warnings.join()).toMatch(/no longer has.*walkable/);
   });
 
-  it("keeps the cached table rather than the snapshot when it rejects a fetch", async () => {
-    const store = new MemoryBlobStore();
-    await loadRuleTable({
-      fetchImpl: vi.fn().mockImplementation(() => ok(sheet())) as never,
-      store,
-      now: () => 0,
-      onWarn: () => {},
-    });
+  it("names a lost category on a first load too, against the shipped copy", async () => {
+    // An app that scores on it gets the identity from now on, which looks like
+    // unmapped ground.
+    const loaded = await load(withoutWalkable);
+    expect(loaded.tier).toBe("live");
+    expect(loaded.warnings.join()).toMatch(/no longer has.*walkable/);
+  });
 
-    const loaded = await loadRuleTable({
-      fetchImpl: vi
-        .fn()
-        .mockImplementation(() =>
-          ok("id,Key,Value,battleArea\nsurface_sand,surface,sand,5"),
-        ) as never,
-      store,
-      now: () => DEFAULT_TTL_MS + 1,
-      onWarn: () => {},
-    });
+  it("says nothing about how far the sheet moved on from the shipped copy", async () => {
+    // Months after a release that is ordinary, and it would be said each time.
+    const loaded = await load(rewritten);
+    expect(loaded.warnings.join()).not.toMatch(/rules changed/);
+  });
 
-    expect(loaded.tier).toBe("cache");
-    expect(loaded.degradedBecause).toMatch(/categories disappeared/);
+  it("says nothing about an ordinary edit or new rules", async () => {
+    const store = await stored();
+    const tuned = { surface_sand: [5, 6] as [number, number] };
+    expect((await load(sheet(tuned), { store })).warnings).toEqual([]);
+    const grown = sheet({ ...tuned, leisure_park: [7, 8] });
+    expect((await load(grown, { store })).warnings).toEqual([]);
   });
 });
 
@@ -409,8 +312,8 @@ describe("the live fetch is BOUNDED — it sits on the app's cold-start path", (
    * Why these tests matter, and why the bound is not a nicety.
    *
    * This fetch is awaited inside the demo worker's `init`, which the main
-   * thread awaits before it constructs anything - so until it settles, NO
-   * Overpass request has been dispatched and the user sees an empty map. Until
+   * thread awaits before it constructs anything - so until it settles the user
+   * sees an empty map. Until
    * 2026-09-21 it was spelled `await fetchImpl(url)` with no signal and no
    * deadline, so a `docs.google.com` that accepted the connection and then went
    * quiet stalled the whole application for however long the OS happened to
@@ -418,7 +321,7 @@ describe("the live fetch is BOUNDED — it sits on the app's cold-start path", (
    * on 2026-09-20, in a place nobody had looked.
    *
    * Degrading is close to free here and blocking is not, which is what makes
-   * the trade one-sided: the three tiers below this one are a cache and a
+   * the trade one-sided: the tiers below this one are a stored table and a
    * checked-in snapshot, the sheet is tuning data that moves on a scale of
    * months, and `degradedBecause` says so out loud.
    */
@@ -551,14 +454,10 @@ describe("cells the parser could not read reach the app", () => {
 
   it("warns for a table from the cache as well", async () => {
     const store = new MemoryBlobStore();
-    const options = { store, fetchImpl: () => ok(withTypos), now: () => 1 };
-    await loadRuleTable({ ...options, onWarn: vi.fn() });
-    const onWarn = vi.fn();
-    const { tier } = await loadRuleTable({ ...options, onWarn });
+    await load(withTypos, { store });
+    const { tier, warnings } = await load(new Error("offline"), { store });
     expect(tier).toBe("cache");
-    expect(onWarn).toHaveBeenCalledWith(
-      expect.stringContaining('surface_sand/walkable "50%"'),
-    );
+    expect(warnings.join()).toContain('surface_sand/walkable "50%"');
   });
 
   it("names the first five of many, and how many there are", async () => {
@@ -576,5 +475,28 @@ describe("cells the parser could not read reach the app", () => {
 
   it("finds no such cell in the checked-in table", () => {
     expect(snapshotRuleTable().refusedCells).toEqual([]);
+  });
+});
+
+describe("rows and columns the parser left out reach the console", () => {
+  // Why these tests matter: a dropped row looks like "no rule here". Only what
+  // someone may have meant as a rule is named, not the hundreds of rows that
+  // merely document a tag.
+  it("names a duplicate id and a row of the wrong width", async () => {
+    const { warnings } = await load(
+      [sheet(), "surface_sand,surface,sand,1,2", "k_short,k"].join("\n"),
+    );
+    const about = warnings.filter((one) => one.includes("left out"));
+    expect(about).toHaveLength(1);
+    expect(about[0]).toMatch(/surface_sand.*rows 2 and 6/);
+    expect(about[0]).toContain("line 7");
+  });
+
+  it("says nothing about rows that document a tag or separate blocks", async () => {
+    const { warnings, table } = await load(
+      [sheet(), "k_doc,k,doc,,", ",,,,"].join("\n"),
+    );
+    expect(table.skipped).toHaveLength(2);
+    expect(warnings.join()).not.toContain("left out");
   });
 });

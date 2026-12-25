@@ -514,17 +514,20 @@ export async function stubNetwork(page, options = {}) {
   // deterministic AND the tier the status bar reports, so the test can assert
   // which table it is judging.
   //
-  // `ruleSheetCsv` serves a real table instead, so the LIVE and CACHE tiers can
-  // be exercised at all — without it every test runs on the snapshot and the
+  // `ruleSheetCsv` (the text, or a function that gives it, late if it likes)
+  // serves a real table instead, so the LIVE tier can be exercised at all; without it every test runs on the snapshot and the
   // cache path has no coverage, which is how a loader whose cache was disabled in
   // its only consumer went unnoticed (#233).
-  await page.route(isRuleSheet, (route) => {
+  await page.route(isRuleSheet, async (route) => {
     counts.ruleSheet++;
     if (options.ruleSheetCsv === undefined) return route.abort();
     return route.fulfill({
       status: 200,
       contentType: "text/csv",
-      body: options.ruleSheetCsv,
+      body:
+        typeof options.ruleSheetCsv === "function"
+          ? await options.ruleSheetCsv()
+          : options.ruleSheetCsv,
     });
   });
 

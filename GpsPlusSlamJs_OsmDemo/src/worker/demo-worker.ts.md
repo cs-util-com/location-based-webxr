@@ -69,6 +69,13 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
     "Building the map…" for local work and name a download only for a real one.
     It is posted for any foreground OSM fetch through that source, a geo-event
     fetch included, not only `update`'s.
+- **Every start asks the rule sheet, and `init` waits for the answer** (at most
+  the loader's 8 s), because nothing can be scored without the table. The map
+  cell of `startAt` is fetched meanwhile
+  ([`early-cell.ts`](./early-cell.ts.md)) and handed to the first `update`. It
+  is not stored before that update holds the writes, and its
+  `downloadStarted` is posted when the update takes it: before, the page has
+  no refresh to announce.
 - **The DEM provider is composed in [`dem-provider.ts`](../dem-provider.ts.md)**
   (Mapterhorn primary, AWS Terrarium fallback, one shared caching fetch), not
   inline in `init` — `init` needs `navigator.storage` and `OffscreenCanvas`, so
