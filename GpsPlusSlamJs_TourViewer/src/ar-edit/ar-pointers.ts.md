@@ -13,6 +13,7 @@ Turns the browser's pointer events into the finger events of `ar-gesture.ts`.
 - Moves are told only by `flush()`, once per frame, all fingers in one event. A finger that lands or lifts flushes first, so nothing arrives out of order.
 - `root` covers the screen from its corner (client coordinates are the view's) and has `touch-action: none`; without it the browser takes the fingers for scrolling.
 - A press that starts on a button inside `root` is the button's.
+- The browser may take fingers without telling that they went. The next first finger (`isPrimary`) lifts them all before it lands.
 - A cancelled finger's last moves are dropped, as the gesture is taken back.
 
 ## Tests
