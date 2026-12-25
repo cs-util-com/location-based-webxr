@@ -719,6 +719,19 @@ describe("createWorldTrial", () => {
       expect(t.distanceM()).toBeCloseTo(WORLD_TRIAL.waitAtM, 3);
     });
 
+    // WHY: the heights can come after the globe failed. The ground then reaches
+    // as far as the outer one, and the camera had left a place it covers.
+    it("but not from where the ground will be once its heights are in", async () => {
+      const t = setup({ loadFails: true });
+      t.world.ground = false;
+      lookFrom(t, 4000, 2000);
+      t.trial.start();
+      t.frame(0);
+      await flush();
+      expect(t.container.dataset["world"]).toBe("failed");
+      expect(t.controls.target.toArray()).toEqual([4000, 40, 100]);
+    });
+
     it("but leaves one that looks at the city's ground where it is", async () => {
       const t = await outAtTheGlobe();
       t.world.field.extentM = 5568;

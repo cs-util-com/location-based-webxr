@@ -9,7 +9,6 @@
  *
  * @see world-trial.ts.md
  */
-import { TERRAIN_EXTENT_M } from "osm-h3";
 import { MOUSE, TOUCH, Vector3 } from "three";
 import type { PerfSection } from "gps-plus-slam-app-framework/utils/perf-recorder";
 
@@ -27,6 +26,7 @@ import {
 } from "./world-compile-ahead.js";
 import { createWorldFade } from "./world-fade.js";
 import { createWorldStart, type WorldStart } from "./world-start.js";
+import { OUTER_RING } from "./worker/outer-heights.js";
 import { readDownloads } from "./world-cost.js";
 import {
   firstLevel,
@@ -375,7 +375,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   const lookAtTheCity = () => {
     const { target } = controls;
     const { x, z } = parts.ground.position;
-    const reachM = parts.terrain()?.extentM ?? TERRAIN_EXTENT_M;
+    const reachM = parts.terrain()?.extentM ?? OUTER_RING.extentM;
     if (Math.max(Math.abs(target.x - x), Math.abs(target.z - z)) <= reachM) {
       return;
     }
