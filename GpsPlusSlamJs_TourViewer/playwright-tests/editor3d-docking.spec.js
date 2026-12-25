@@ -36,6 +36,10 @@ const BAR_PX = 24;
 const LINE_PX = 3;
 /** At most this far apart: two panels beside a splitter. */
 const SASH_PX = 2;
+/** A rail's thickness for a mouse and for a finger (`dock-rail.ts`'s
+ *  `RAIL_PX`). */
+const RAIL_PX = 34;
+const TOUCH_RAIL_PX = 44;
 /** A phone's one group's strip by its tabs' names, as `dockState` reads
  *  it (the inactive tabs' titles are hidden from sight, not from it). */
 const PHONE_STRIP = "ListDetailsFilesProblemsHistoryMap loadingPerformance";
@@ -64,6 +68,20 @@ function inside(inner, outer) {
 /** @param {import("@playwright/test").Page} page */
 function tabs(page) {
   return page.locator(".dock-host");
+}
+
+/**
+ * A station picked in the list: the details' column, a rail while nothing
+ * is selected, opens at its width.
+ * @param {import("@playwright/test").Page} page
+ */
+async function pickGate(page) {
+  await page
+    .locator("#tree-body .card", { hasText: "The old gate" })
+    .locator(".pick")
+    .click();
+  await expect(page.locator("#inspector-body")).toBeVisible();
+  await afterFrames(page, 3);
 }
 
 /**
@@ -138,7 +156,7 @@ for (const size of SIZES) {
       height: size.height - TOP_PX - BAR_PX - LINE_PX,
     });
 
-    // The tabs: Details shown with Files beside it; the bottom panel's
+    // The tabs: Details with Files beside it; the bottom panel's
     // hidden until asked for; the 3D view and the list alone have none
     // (each carries its own head, so nothing is named twice).
     const details = host.getByRole("tab", { name: "Details", exact: true });
@@ -153,13 +171,24 @@ for (const size of SIZES) {
     await expect(host.getByRole("tab", { name: "3D view" })).toHaveCount(0);
     await expect(host.getByRole("tab", { name: "Problems" })).toBeHidden();
 
-    // Nothing selected: the Details panel says how to fill it.
+    // Nothing selected: the details' column is a rail at the right edge,
+    // the 3D view up to it. Opened by its button it says how to fill it.
     await expect(page.locator("#shell-inspector")).toBeHidden();
-    await expect(
-      host.getByText(
-        "Select a station or an item, in the list or in the view.",
-      ),
-    ).toBeVisible();
+    const says = host.getByText(
+      "Select a station or an item, in the list or in the view.",
+    );
+    await expect(says).toBeHidden();
+    const rail = await box(groupOf(page, "details"));
+    expect(rail.width, at).toBeCloseTo(RAIL_PX, 0);
+    expect(rail.x + rail.width, at).toBeCloseTo(size.width, 0);
+    const wide = await box(page.locator(".dock-pane-view"));
+    expect(rail.x - (wide.x + wide.width), at).toBeLessThanOrEqual(SASH_PX);
+    await foldOf(page, "details").click();
+    await expect(says).toBeVisible();
+    await foldOf(page, "details").click();
+    await expect(says).toBeHidden();
+    await foldOf(page, "details").click();
+    await afterFrames(page, 3);
 
     // The side panels at their first widths, the list from the accent line,
     // the column under its tab strip; the
@@ -199,6 +228,16 @@ for (const size of SIZES) {
     await page.keyboard.press("f");
     expect(await middleIsCanvas(page), at).toBe(true);
     await capture(page, test.info().outputPath(`docked-${at}.png`));
+
+    // The selection let go: the column is a rail again, and the next
+    // selection opens it at the same width.
+    await page.locator('#inspector-head [data-act="close"]').click();
+    await expect
+      .poll(async () => (await box(groupOf(page, "details"))).width, at)
+      .toBe(RAIL_PX);
+    await pickGate(page);
+    const again = await box(page.locator(".dock-pane-details"));
+    expect(Math.abs(again.width - want.column), at).toBeLessThanOrEqual(1);
 
     // The bottom bar's Problems toggle shows the docked Problems tab below
     // the view at its first height; the canvas ends at its tab strip.
@@ -472,6 +511,7 @@ test("a splitter drag holds the canvas's size and fits it once on release", asyn
   await page.setViewportSize({ width: 1440, height: 900 });
   await answerHosts(page);
   await openSampleIn3d(page);
+  await pickGate(page);
   const column = await box(page.locator(".dock-pane-details"));
   const sashes = await page.locator(".dock-host .dv-sash").all();
   let sash = null;
@@ -1125,12 +1165,16 @@ for (const { width, height, kept } of [
     await capture(page, test.info().outputPath("panels-loading.png"));
     const canvas = page.locator("#view3d canvas.view3d-canvas");
     const controls = page.locator("#map-controls");
+    // The bar works: Files is asked for before there is a panel, and its
+    // column's place is kept free from then on.
+    if (!kept) {
+      await page.locator("#shelf-toggle").click();
+      await afterFrames(page, 3);
+    }
     const waiting = {
       canvas: await box(canvas),
       controls: await box(controls),
     };
-    // The bar works: Files is asked for before there is a panel.
-    if (!kept) await page.locator("#shelf-toggle").click();
     arrive();
     await dockSettled(page, width);
     await expectCanvas(page, waiting.canvas, at);
@@ -1211,11 +1255,6 @@ test("the docked list's head buttons stay inside the list at 210 and at 140 px",
   expect(await overflow()).toEqual(["width 140"]);
 });
 
-/** A rail's thickness for a mouse and for a finger (`dock-rail.ts`'s
- *  `RAIL_PX`). */
-const RAIL_PX = 34;
-const TOUCH_RAIL_PX = 44;
-
 /**
  * Each panel's group's box, by the panel's id: the groups as laid out
  * now, in ONE round trip.
@@ -1275,6 +1314,7 @@ for (const size of [
     await dockSettled(page, size.width);
     const host = tabs(page);
     const files = host.getByRole("tab", { name: "Files", exact: true });
+    await pickGate(page);
 
     expect((await dockState(page)).strips, `before ${at}`).toEqual([
       "DetailsFiles",
@@ -1337,10 +1377,6 @@ for (const size of [
     expect((await groupBoxes(page))["details"]?.[2], at).toBe(columnWidth);
 
     // The 3D view still the centre, the selection framed in its middle.
-    await page
-      .locator("#tree-body .card", { hasText: "The old gate" })
-      .locator(".pick")
-      .click();
     await page.locator("#view3d").focus();
     await page.keyboard.press("f");
     await afterFrames(page, 2);
@@ -1478,6 +1514,7 @@ test.describe("by touch", () => {
     expect(
       await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
     ).toBe(true);
+    await pickGate(page);
     const files = await box(
       tabs(page).getByRole("tab", { name: "Files", exact: true }),
     );
@@ -1521,10 +1558,12 @@ test.describe("by touch", () => {
 });
 
 /**
- * Files dragged below Details, in the right column, as a creator does.
+ * Files dragged below Details, in the right column, as a creator does
+ * with a station selected.
  * @param {import("@playwright/test").Page} page
  */
 async function dragFilesBelowDetails(page) {
+  await pickGate(page);
   const files = tabs(page).getByRole("tab", { name: "Files", exact: true });
   const column = await box(groupOf(page, "details"));
   await files.dragTo(groupOf(page, "details"), {
@@ -1766,6 +1805,7 @@ test("a change made just before the window turns is kept for the form factor it 
   await answerHosts(page);
   await openSampleIn3d(page);
   await dockSettled(page, 1440);
+  await pickGate(page);
   const files = tabs(page).getByRole("tab", { name: "Files", exact: true });
   const column = await box(groupOf(page, "details"));
   await files.dragTo(groupOf(page, "details"), {

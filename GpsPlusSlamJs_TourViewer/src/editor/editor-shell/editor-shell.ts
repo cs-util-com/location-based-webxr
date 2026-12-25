@@ -163,6 +163,7 @@ import {
 import { createBottomPanel } from "./bottom-panel.js";
 import type { DockBadge, DockHost, mountDockHost } from "./dock-host.js";
 import { BOTTOM_PANEL_IDS, docksAt, type DockPanelId } from "./dock-layout.js";
+import { dockFormFactor } from "./dock-save.js";
 import { createDockPlace } from "./dock-place.js";
 import { watchKeyboard } from "./phone-keyboard.js";
 import { cardsDrill, phoneWidth, steadyHeight } from "./phone-layout.js";
@@ -1057,6 +1058,20 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     ) {
       dockHost.reveal("details");
     }
+    if (!wasHidden && inspector.root.hidden) restDetails();
+  };
+  /** Details with nothing selected take no room: their column rests on its
+   *  rail until a selection shows them. */
+  const restDetails = () => {
+    dockHost?.rest("details", inspector.root.hidden !== false);
+  };
+  /** Runs `put`, which puts a panel away. Details that come to the front
+   *  by it rest when they are empty; a column already showing them, opened
+   *  by hand, is left alone. */
+  const uncovering = (put: () => void) => {
+    const before = dockHost?.activeIn("details");
+    put();
+    if (before !== "details") restDetails();
   };
 
   /** The tree is folded for the approach, not by the creator. */
@@ -3040,8 +3055,15 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   let placedFor: EditorViewState["foldedDocks"] | null = null;
   const keepPlace = () => {
     placedFor = state().editorView.foldedDocks;
-    const { tree: list, inspector: details } = placedFor;
-    dockWait.wait({ list, details });
+    const { tree: list, inspector } = placedFor;
+    // A desk's column of details rests while nothing is selected; a
+    // phone's one group holds the list, and stays.
+    const rests =
+      state().editorView.selected === null &&
+      askedFor !== "files" &&
+      askedFor !== "details" &&
+      dockFormFactor(window.innerWidth, window.innerHeight) === "desk";
+    dockWait.wait({ list, details: inspector || rests });
   };
   const dockEmpty = document.createElement("p");
   dockEmpty.className = "dock-empty";
@@ -3129,13 +3151,16 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         host.reveal(tab);
       },
       hide: (tab) => {
-        host.hidePane(tab);
+        uncovering(() => {
+          host.hidePane(tab);
+        });
       },
     });
     if (keyboardPx > 0) host.keyboard(keyboardPx);
     drawInspectorNow(inspectorModel(state().editorView));
     if (askedFor !== null) host.reveal(askedFor);
     askedFor = null;
+    restDetails();
   };
   /** Takes the docked layout down, whole or half set up: the panels are
    *  home again, nothing drives the docking any more. */
@@ -3195,12 +3220,17 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     clearSearch,
     filesShown,
     conceal(id, instead) {
-      dockHost?.conceal(id, instead);
+      uncovering(() => {
+        dockHost?.conceal(id, instead);
+      });
     },
     reveal(id) {
       // The store learns of an unfold from the docking (`syncFromDock`).
       if (dockHost !== null) dockHost.reveal(id);
-      else if (view !== null) askedFor = id;
+      else if (view !== null) {
+        askedFor = id;
+        if (dockLoading) keepPlace();
+      }
     },
     badge: setBadge,
     show(next, options) {
