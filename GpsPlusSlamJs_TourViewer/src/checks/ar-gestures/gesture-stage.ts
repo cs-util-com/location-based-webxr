@@ -15,26 +15,16 @@ import {
   type GestureStep,
 } from "../../ar-edit/ar-gesture";
 import {
-  createHeightHandle,
-  drawHandlePicture,
-} from "../../ar-edit/ar-height-handle";
-import {
-  arParts,
-  handleSpot,
-  touchTargetAt,
-  type ArParts,
-  type HeldRing,
-} from "../../ar-edit/ar-parts";
+  createArControls,
+  drawControlPictures,
+} from "../../ar-edit/ar-controls";
 import { listenToFingers } from "../../ar-edit/ar-pointers";
 import {
   groundDistanceM,
-  metresPerPxAt,
-  metresPerPxAtOneM,
   projectToScreen,
   type ArView,
 } from "../../ar-edit/ar-view";
-import { createGizmo, drawGizmoPictures } from "../../editor3d/editor3d-gizmo";
-import type { GizmoHandle, ScreenPoint } from "../../editor3d/gizmo-maths";
+import type { ScreenPoint } from "../../editor3d/gizmo-maths";
 import { pickObject } from "../../object-pick";
 import { gestureBody, type GestureBody } from "./gesture-bodies";
 import {
@@ -46,13 +36,6 @@ import {
 
 const RAD = Math.PI / 180;
 const SIZE_BOUNDS = { min: 0.1, max: 20 };
-/** Just over the floor: from eye height the 3D view's own heights draw the
- *  knob off its ring. */
-const LIFTS = { ringM: 0.005, discM: 0.01, dotM: 0.015, knobM: 0.015 };
-/** The value's words stand this far over the item, and as far inside the
- *  screen. */
-const LABEL_OVER_PX = 34;
-const LABEL_EDGE_PX = 56;
 
 export interface StageLabel {
   readonly text: string;
@@ -84,13 +67,6 @@ function valueText(
   }
 }
 
-const HOVERED: Readonly<Record<ArEditKind, GizmoHandle | null>> = {
-  move: "move",
-  turn: "turn",
-  size: "dot",
-  lift: null,
-};
-
 export interface GestureStage {
   readonly scene: THREE.Scene;
   /** Puts the scene on the floor at `at`, its north along `yaw` (radians
@@ -105,9 +81,6 @@ export interface GestureStage {
   spots(): Readonly<Record<string, ScreenPoint | null>>;
   dispose(): void;
 }
-
-/** The side of the item its height handle stands on. */
-const sideOf = (parts: ArParts | null) => parts?.handle?.side;
 
 export function createGestureStage(input: {
   readonly store: GestureItemsStore;
@@ -135,20 +108,11 @@ export function createGestureStage(input: {
     roots.set(id, made.body);
     world.add(made.body);
   }
-  const gizmo = createGizmo(world, drawGizmoPictures(), LIFTS);
-  const handle = createHeightHandle(world, drawHandlePicture());
+  const controls = createArControls(world, drawControlPictures());
 
   let camera: THREE.PerspectiveCamera | null = null;
   let view: ArView | null = null;
   let step: GestureStep = NO_STEP;
-  let parts: ArParts | null = null;
-  /** What the controls were when the value began to change. */
-  let held: {
-    readonly ring: HeldRing;
-    readonly from: ArItemPose;
-    readonly place: ArParts["handle"];
-  } | null = null;
-  let side: 1 | -1 = 1;
 
   const selectedPose = (): ArItemPose | null => {
     const { selected, poses } = store.getState();
@@ -178,49 +142,26 @@ export function createGestureStage(input: {
     if (step.tap !== null) {
       store.dispatch(itemSelected(step.tap.itemId as GestureItemId | null));
     }
-    holdControls();
     layOut();
-  }
-
-  /** The ring and the handle go with a value from where they were when it
-   *  began to change. */
-  function holdControls(): void {
-    const kind = step.changing;
-    const from = selectedPose();
-    if (kind === null || from === null || parts === null) {
-      held = null;
-    } else if (held?.ring.kind !== kind) {
-      held = {
-        ring: { kind, ringM: parts.ringM, sizeM: from.sizeM },
-        from,
-        place: parts.handle,
-      };
-    }
   }
 
   /** Where the controls are now; a finger that lands next meets these. */
   function layOut(): void {
+    if (view === null) return;
     const { selected } = store.getState();
-    const pose = step.pose ?? selectedPose();
-    if (selected === null || pose === null || view === null) {
-      parts = null;
+    const stored = selectedPose();
+    if (selected === null || stored === null) {
+      controls.layOut(view, null);
       return;
     }
     const { halfWidth, height } = bodies.get(selected)!;
-    parts = arParts({
-      view,
-      groundY: 0,
-      pose,
-      shape: {
-        halfWidthM: halfWidth * pose.sizeM,
-        heightM: height * pose.sizeM,
-      },
-      turns: true,
-      side,
-      ...(held && { held: held.ring }),
-      ...(held?.ring.kind === "lift" && { keepHandle: held.place }),
-    });
-    side = sideOf(parts) ?? side;
+    const shown = step.pose ?? stored;
+    const shape = {
+      halfWidthM: halfWidth * shown.sizeM,
+      heightM: height * shown.sizeM,
+    };
+    const { changing } = step;
+    controls.layOut(view, { stored, shown, changing, shape, groundY: 0 });
   }
 
   const fingers = listenToFingers({
@@ -229,7 +170,7 @@ export function createGestureStage(input: {
     targetAt: (at) =>
       view === null
         ? { part: null, itemId: null }
-        : touchTargetAt(view, parts, at, itemAt),
+        : controls.targetAt(view, at, itemAt),
   });
 
   function readView(from: THREE.PerspectiveCamera): ArView {
@@ -259,54 +200,12 @@ export function createGestureStage(input: {
     }
   }
 
-  function drawControls(now: ArView): void {
-    if (parts === null) {
-      gizmo.update(null);
-      handle.update(null);
-      return;
-    }
-    const spritePerPx = metresPerPxAtOneM(now);
-    const kind = step.changing;
-    const { layout, base } = parts;
-    gizmo.update({
-      layout,
-      spritePerPx,
-      groundY: () => 0,
-      hovered: kind && HOVERED[kind],
-    });
-    // The arrow goes while another value changes; the line to the ground stays,
-    // for it shows how high the item hangs and over which spot.
-    const at = kind === null || kind === "lift" ? handleSpot(now, parts) : null;
-    handle.update({
-      at,
-      ground: { x: layout.centre.x, y: 0, z: layout.centre.z },
-      baseY: base.y,
-      metresPerPx: metresPerPxAt(now, base) ?? 0,
-      spritePerPx,
-      held: kind === "lift",
-    });
-  }
-
-  /** Over the item: at its side a wide item near the screen's edge leaves no
-   *  room, and the hand comes from below. */
   function labelOf(now: ArView): StageLabel | null {
-    const { selected } = store.getState();
     const { pose, changing } = step;
-    if (selected === null || pose === null || changing === null) return null;
-    if (held === null || parts === null) return null;
-    const base = projectToScreen(now, parts.base);
-    const metresPerPx = metresPerPxAt(now, parts.base);
-    if (base === null || metresPerPx === null) return null;
-    const tall = (bodies.get(selected)!.height * pose.sizeM) / metresPerPx;
-    const within = (v: number, most: number) =>
-      Math.min(most - LABEL_EDGE_PX, Math.max(LABEL_EDGE_PX, v));
-    return {
-      text: valueText(changing, now, held.from, pose),
-      at: {
-        x: within(base.x, now.widthPx),
-        y: within(base.y - tall - LABEL_OVER_PX, now.heightPx),
-      },
-    };
+    const from = controls.from();
+    const at = controls.labelAt(now);
+    if (pose === null || changing === null || !from || !at) return null;
+    return { text: valueText(changing, now, from, pose), at };
   }
 
   function spots(): Readonly<Record<string, ScreenPoint | null>> {
@@ -319,13 +218,9 @@ export function createGestureStage(input: {
       const { liftM, sizeM } = poses[id];
       return [id, on(poses[id], liftM + (bodies.get(id)!.height * sizeM) / 2)];
     });
-    const { knob, dots } = parts?.layout ?? {};
-    const lift = parts && handleSpot(now, parts);
     return {
       ...(Object.fromEntries(items) as Record<string, ScreenPoint | null>),
-      knob: knob ? on(knob) : null,
-      dot: dots?.[0] ? on(dots[0]) : null,
-      handle: lift && on(lift, lift.y),
+      ...controls.spots(now),
     };
   }
 
@@ -344,7 +239,7 @@ export function createGestureStage(input: {
       fingers.flush();
       layOut();
       drawItems();
-      drawControls(view);
+      controls.draw(view);
       input.showLabel(labelOf(view));
     },
     letGo() {
@@ -354,8 +249,7 @@ export function createGestureStage(input: {
     },
     dispose() {
       fingers.dispose();
-      gizmo.dispose();
-      handle.dispose();
+      controls.dispose();
       world.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const { geometry, material } = o as THREE.Mesh<
