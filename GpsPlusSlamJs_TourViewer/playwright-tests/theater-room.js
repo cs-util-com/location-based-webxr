@@ -28,6 +28,22 @@ export async function openTheRoom(page) {
     const device = window["__theaterDevice"];
     delete device.openAr;
     delete device.isArThere;
+    /** The scenes that three.js tells of. */
+    const scenes = [];
+    window["__THREE_DEVTOOLS__"] = new EventTarget();
+    window["__THREE_DEVTOOLS__"].addEventListener("observe", (e) => {
+      if (e.detail.isScene) scenes.push(e.detail);
+    });
+    /** A place in the page's scene, whose x is north and whose z is east. */
+    window["__inRoom"] = ({ matrixWorld: { elements: m } }) => [
+      m[14],
+      m[13],
+      -m[12],
+    ];
+    window["__controls"] = () =>
+      scenes
+        .map((scene) => scene.getObjectByName("figure controls"))
+        .find((group) => group !== undefined);
     /** Along the longer side of the picture, as a phone's camera has it. */
     const FOV = (64 * Math.PI) / 180;
     const [NEAR, FAR] = [0.1, 1000];
@@ -248,3 +264,61 @@ export const seenOf = (page, foot, tallM) =>
     }
     return spots[Math.floor(spots.length / 2)] ?? null;
   }, /** @type {const} */ ([foot, tallM]));
+
+/** Where a part of the controls of the figure at hand is on the page, px;
+ *  `null` while it is not drawn.
+ * @param {Page} page
+ * @param {"ring" | "knob" | "dot" | "handle"} name
+ * @returns {Promise<Spot | null>} */
+export const partOn = (page, name) =>
+  page.evaluate((wanted) => {
+    const part = window["__controls"]()?.getObjectByName(wanted);
+    if (!part?.visible) return null;
+    return window["__onPage"](window["__inRoom"](part));
+  }, name);
+
+/** Where the figure at hand stands: the middle of its ring in the room, and
+ *  the ring's radius, metres; `null` for nobody.
+ * @param {Page} page
+ * @returns {Promise<{ x: number, y: number, z: number, ringM: number } | null>} */
+export const ringOf = (page) =>
+  page.evaluate(() => {
+    const ring = window["__controls"]()?.getObjectByName("ring");
+    if (!ring?.visible) return null;
+    const [x, y, z] = window["__inRoom"](ring);
+    return { x, y, z, ringM: ring.scale.x };
+  });
+
+/** Fingers on the glass, the browser's own. A path is where one finger is
+ *  from 0 to 1.
+ * @param {Page} page */
+export async function fingersOn(page) {
+  const glass = await page.context().newCDPSession(page);
+  const send = (
+    /** @type {"touchStart" | "touchMove" | "touchEnd"} */ type,
+    /** @type {Spot[]} */ at,
+  ) =>
+    glass.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: at.map((spot, id) => ({ ...spot, id })),
+    });
+  return {
+    /** They land, go along their paths and stay there.
+     * @param {((share: number) => Spot)[]} paths */
+    async go(paths, steps = 10) {
+      await send(
+        "touchStart",
+        paths.map((path) => path(0)),
+      );
+      for (let i = 1; i <= steps; i++) {
+        await send(
+          "touchMove",
+          paths.map((path) => path(i / steps)),
+        );
+        // The page hears of the fingers once in a frame.
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+    },
+    lift: () => send("touchEnd", []),
+  };
+}

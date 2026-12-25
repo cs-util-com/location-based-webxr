@@ -3,11 +3,20 @@
  * Why these tests matter: a person who has just acted stands where the figure
  * stands. What they see of it, a finger has to find, on every screen and
  * however the phone is held; the other specs replace the camera and the hit
- * tests, so only here do the page's own ones run in a browser.
+ * tests, so only here do the page's own ones run in a browser. And everybody who
+ * acts at the same spot stands in the others: each has to be in reach.
  */
 import { expect, test } from "@playwright/test";
 import { handOn } from "./theater-phone.js";
-import { hold, openTheRoom, seenOf } from "./theater-room.js";
+import {
+  fingersOn,
+  hold,
+  onPage,
+  openTheRoom,
+  partOn,
+  ringOf,
+  seenOf,
+} from "./theater-room.js";
 
 test.use({ hasTouch: true, viewport: { width: 412, height: 915 } });
 
@@ -89,3 +98,96 @@ test("whoever is seen is taken by a tap, however near and on every screen", asyn
   expect(seen).toBeGreaterThan(25);
   expect(errors).toEqual([]);
 });
+
+/** A finger from `at`, straight by so much, px.
+ * @param {{ x: number, y: number }} at
+ * @param {number} dx
+ * @param {number} dy */
+const straight = (at, dx, dy) => (/** @type {number} */ share) => ({
+  x: at.x + dx * share,
+  y: at.y + dy * share,
+});
+
+/** What has to be there.
+ * @template T
+ * @param {T | null} it
+ * @returns {T} */
+function sure(it) {
+  if (it === null) throw new Error("it is not in the picture");
+  return it;
+}
+
+/** Taps until `who` is at hand: a tap that comes at once after a change is
+ *  left out.
+ * @param {Page} page
+ * @param {() => Promise<void>} tap
+ * @param {string} who */
+const tapFor = (page, tap, who) =>
+  expect(async () => {
+    const name = page.locator(".badge");
+    if ((await name.textContent()) !== who) await tap();
+    await expect(name).toHaveText(who, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+
+for (const size of [SIZES[0], SIZES[2]]) {
+  test(`three who stand in one another are each taken and moved, ${size.width} px wide`, async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize(size);
+    await acted(page, ["King", "Jester", "Squirrel"]);
+    await hold(page, { eye: [0.3, 1.5, 2.6], yaw: 5, pitch: -22 });
+    const fingers = await fingersOn(page);
+    const name = page.locator(".badge");
+    const words = page.locator(".dock p");
+
+    await expect(words).toContainText("Tap a figure or its name to move it");
+    const chest = sure(await onPage(page, [0, 1, 0]));
+    const tapChest = () => page.touchscreen.tap(chest.x, chest.y);
+    await tapFor(page, tapChest, "King");
+    await expect(words).toContainText("Tap again for the next one");
+    await tapFor(page, tapChest, "Jester");
+    await tapFor(page, tapChest, "King");
+    for (const who of ["Squirrel", "King"]) {
+      const called = page.getByRole("button", { name: `Select the ${who}` });
+      await tapFor(page, () => called.tap({ timeout: 3000 }), who);
+      await expect(words).toContainText(`Drag anywhere to move the ${who}.`);
+    }
+
+    // One finger, beside everybody.
+    const open = { x: size.width * 0.2, y: size.height * 0.2 };
+    const before = sure(await ringOf(page));
+    await fingers.go([straight(open, 60, 20)]);
+    await expect(page.locator(".deck")).toHaveClass(/away/);
+    await fingers.lift();
+    await expect(words).toContainText("The whole path of the King moved along");
+    const after = sure(await ringOf(page));
+    expect(after.x).toBeGreaterThan(before.x + 0.08);
+    // It stands on the floor as before.
+    expect(after.y).toBeCloseTo(before.y, 2);
+
+    // Two fingers.
+    const right = { x: open.x + 80, y: open.y };
+    await fingers.go([straight(open, -20, 0), straight(right, 20, 0)]);
+    await expect(name).toHaveText(/^1[2-6]\d %$/);
+    await fingers.lift();
+    await expect(words).toHaveText("The size is held by the pin at 0:00.");
+
+    // The parts that are drawn.
+    /** @type {["knob" | "dot" | "handle", number, number, RegExp, string][]} */
+    const PARTS = [
+      ["knob", 50, -10, /^\d+°$/, "turn"],
+      ["dot", 30, 0, /^\d+ %$/, "size"],
+      ["handle", 0, -60, /^0\.\d\d m$/, "height"],
+    ];
+    for (const [part, dx, dy, value, what] of PARTS) {
+      const at = sure(await partOn(page, part));
+      await fingers.go([straight(at, dx, dy)]);
+      await expect(name).toHaveText(value);
+      await fingers.lift();
+      await expect(words).toHaveText(`The ${what} is held by the pin at 0:00.`);
+    }
+    // In the air it has its ring on the ground.
+    expect(sure(await ringOf(page)).y).toBeCloseTo(before.y, 2);
+  });
+}
