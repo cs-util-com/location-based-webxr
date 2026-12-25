@@ -1,0 +1,33 @@
+# start-page.ts
+
+## Purpose
+
+Draws `start-view.ts` into `#start-page` of `theater.html` and hands on what is tapped there.
+
+## Public API
+
+- `createStartPage(main, { director, pictureOf, start, onTap }) -> { render(view) }` - throws when an element is missing.
+  - `start` - goes into AR.
+  - `onTap(run)` - wraps a tap that must not hit what has only just come up in that place.
+
+## Invariants & assumptions
+
+- It decides nothing: what is up (`more`, `question`) is in the store, and the dialog follows it. Escape, the back gesture and a tap beside the dialog ask the store to put it away; it stays while something in it still runs.
+- The question takes the place of what is behind the dots in the same dialog. The focus goes to its heading part, not to a field, whose keyboard would cover it, and afterwards back to the dots.
+- What was said stands on the page and in the dialog, since the page behind that is out of reach. What only says how things are is there for a screen reader alone.
+- A tile that is tapped is seen going to the top (view transitions), not where less motion is asked for or the browser has none. A change that comes meanwhile is drawn with it.
+- A tile is made once for each scene and drawn again only when it changed. The focus goes to the card when the tile that had it is gone.
+- The same file can be chosen twice in a row.
+- The name is written into the store with each letter and into the scene when the dialog is put away; Escape in the field takes it back.
+
+## Example
+
+```ts
+const page = createStartPage(main, { director, pictureOf, start, onTap });
+page.render(startView(director.getState()));
+```
+
+## Tests
+
+- `theater-page.test.ts` - in jsdom: cards, tiles, name, file, copy, questions, focus.
+- `playwright-tests/theater.spec.js` - sizes, what is behind what, and a file from here to a new scene.

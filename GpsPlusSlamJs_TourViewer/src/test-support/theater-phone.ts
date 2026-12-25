@@ -157,6 +157,9 @@ export function theaterPhone(page: TheaterPage) {
       ),
       createContext: () => context as unknown as AudioContext,
       createFigure: vi.fn(figureOf),
+      pictureOf: vi.fn((libraryId: string) =>
+        Promise.resolve(`picture:${libraryId}`),
+      ),
       openWorkshop: vi.fn(() => createVoiceWorkshop(() => voices)),
       handOver: vi.fn((file: { name: string; blob: Blob }) => {
         files.push(file);

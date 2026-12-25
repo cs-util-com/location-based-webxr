@@ -12,18 +12,18 @@ import { onHold } from "./hold-area";
 import { createBubble } from "./pin-bubble";
 import { bubbleView, selectedOf } from "./pin-view";
 import { onRoom } from "./room-touch";
-import type { Deletes } from "./page-slice";
+import { elementIn, setButton, setText, whenChanged } from "./page-elements";
 import {
   dockView,
   heldBackView,
-  startView,
   stripModel,
   takingView,
   type Act,
-  type StartButton,
 } from "./page-view";
 import { sheetView } from "./sheet-view";
 import { stageColoursOf } from "./stage-colours";
+import { createStartPage } from "./start-page";
+import { startView } from "./start-view";
 import { theaterDevice, type TheaterDevice } from "./theater-device";
 import { createTheaterDirector } from "./theater-director";
 import type { FlowState } from "./theater-session-slice";
@@ -40,30 +40,6 @@ const SETTLE_MS = 350;
 /** What a page that goes would cut off. */
 const GOES_ON: readonly FlowState[] = ["recording", "saving"];
 
-function setText(element: Element, text: string): void {
-  if (element.textContent !== text) element.textContent = text;
-}
-
-function setButton(
-  button: HTMLButtonElement,
-  { label, isBusy, isDisabled }: StartButton,
-): void {
-  setText(button, label);
-  button.disabled = isDisabled;
-  button.setAttribute("aria-busy", String(isBusy));
-}
-
-/** Runs `draw` with a value only when it is another one than the last. */
-function whenChanged<T>(draw: (value: T) => void): (value: T) => void {
-  let last: string | undefined;
-  return (value) => {
-    const key = JSON.stringify(value);
-    if (key === last) return;
-    last = key;
-    draw(value);
-  };
-}
-
 /** Starts the page in `doc`. `signal` ends what it hears of the window; only
  *  a test needs that. */
 export function startTheaterPage(
@@ -72,11 +48,8 @@ export function startTheaterPage(
   search: string = location.search,
   signal: AbortSignal = new AbortController().signal,
 ): void {
-  const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => {
-    const element = doc.querySelector<T>(selector);
-    if (element === null) throw new Error(`the page has no ${selector}`);
-    return element;
-  };
+  const $ = <T extends HTMLElement = HTMLElement>(selector: string): T =>
+    elementIn<T>(doc, selector);
   // Read once: who changes them later changes the page and not the stage.
   const colours = stageColoursOf(getComputedStyle(doc.documentElement));
   const director = createTheaterDirector(device, search, colours);
@@ -94,91 +67,14 @@ export function startTheaterPage(
 
   // ---- before and after AR ----
 
-  const startPage = $("#start-page");
-  const start = $<HTMLButtonElement>("#start");
-  const status = $("#status");
-  const trouble = $("#trouble");
-  const writeAgain = $<HTMLButtonElement>("#trouble button");
-  const zip = $<HTMLButtonElement>("#zip");
-  const deletes: Readonly<Record<Deletes, HTMLButtonElement>> = {
-    bin: $("#delete-bin"),
-    lost: $("#delete-lost"),
-    scene: $("#delete-scene"),
-  };
-  const zipPart = $("#zip-part");
-  const files = $("#start-page summary");
-  const question = $("#question");
-  const answer = $("#question-answer");
-  const saveFirst = $<HTMLButtonElement>("#question-zip");
-  const yes = $<HTMLButtonElement>("#question-yes");
-  const no = $<HTMLButtonElement>("#question-no");
-  const log = $<HTMLButtonElement>("#log");
+  const main = $("#start-page");
   const overlay = $("#ar-overlay");
-
-  const drawStart = whenChanged((view: ReturnType<typeof startView>) => {
-    setText(status, view.text);
-    status.className = view.isBad ? "bad" : "";
-    setButton(start, view.start);
-    setButton(zip, view.zip);
-    setText($("#zip-note"), view.zipNote);
-    setButton(log, view.log);
-    trouble.hidden = view.trouble === null;
-    setText($("#trouble p"), view.trouble?.text ?? "");
-    if (view.trouble !== null) setButton(writeAgain, view.trouble.again);
-    drawDeletes(view);
+  const startPage = createStartPage(main, {
+    director,
+    pictureOf: device.pictureOf,
+    start: () => void director.start(overlay),
+    onTap,
   });
-
-  /** The buttons that ask, or the question in their place. */
-  function drawDeletes(view: ReturnType<typeof startView>): void {
-    for (const button of Object.values(deletes)) button.hidden = true;
-    for (const { asks, ...button } of view.deletes) {
-      deletes[asks].hidden = false;
-      setButton(deletes[asks], button);
-    }
-    const { question: asked } = view;
-    const wasOpen = !question.hidden;
-    question.hidden = asked === null;
-    // The question offers the same file itself.
-    zipPart.hidden = asked !== null;
-    if (asked === null) {
-      // Back to where it was asked.
-      if (wasOpen) files.focus();
-      return;
-    }
-    setText($("#question-text"), asked.text);
-    setText(answer, asked.answer);
-    answer.className = asked.isBad ? "bad" : "";
-    saveFirst.hidden = asked.zip === null;
-    if (asked.zip !== null) setButton(saveFirst, asked.zip);
-    setButton(yes, asked.yes);
-    setButton(no, asked.no);
-    if (!wasOpen) question.focus();
-  }
-
-  start.addEventListener("click", () => {
-    if (startView(director.getState()).does === "retry") void director.open();
-    else void director.start(overlay);
-  });
-  for (const button of [zip, saveFirst]) {
-    button.addEventListener("click", () => void director.saveZip());
-  }
-  log.addEventListener("click", () => void director.saveLog());
-  writeAgain.addEventListener("click", () => void director.writeAgain());
-
-  for (const asks of ["bin", "lost", "scene"] as const) {
-    deletes[asks].addEventListener(
-      "click",
-      onTap(() => director.ask(asks)),
-    );
-  }
-  yes.addEventListener(
-    "click",
-    onTap(() => void director.confirm()),
-  );
-  no.addEventListener(
-    "click",
-    onTap(() => director.ask(null)),
-  );
 
   // ---- in AR ----
 
@@ -286,7 +182,7 @@ export function startTheaterPage(
       changedAtMs = performance.now();
       hasLetGo = false;
       overlay.dataset["flow"] = state;
-      startPage.hidden = state !== "not-in-ar";
+      main.hidden = state !== "not-in-ar";
       overlay.hidden = state === "not-in-ar";
       stripBox.hidden = state === "placing";
     },
@@ -319,14 +215,14 @@ export function startTheaterPage(
     const s = director.getState();
     const { document, session } = s.theater;
     const selectedId = selectedOf(s);
-    const { asking, pinAsk, hasSheet } = s.page;
+    const { asking, pinAsk, hasSheet, hasMore, sceneId } = s.page;
     const about = [
       ...[document.draft?.takeId, session.pickedId, asking],
-      ...[selectedId, pinAsk, hasSheet],
+      ...[selectedId, pinAsk, hasSheet, hasMore, sceneId],
     ];
     overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });
-    drawStart(startView(s));
+    if (session.state === "not-in-ar") startPage.render(startView(s));
     drawHeldBack(heldBackView(s));
     drawStrip(stripModel(s));
     drawSheet(sheetView(s));

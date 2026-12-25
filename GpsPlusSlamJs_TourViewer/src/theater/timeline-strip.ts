@@ -16,6 +16,10 @@ const WORDS_FROM_S = 3;
 /** So many colours for lanes has the style sheet, `--theater-lane-1` and on. */
 export const LANE_COLOURS = 6;
 
+/** The colour of the lane in this place, 0-based, as a value for CSS. */
+export const laneColour = (place: number): string =>
+  `var(--theater-lane-${(place % LANE_COLOURS) + 1})`;
+
 interface StripLane {
   readonly actorId: string;
   readonly name: string;
@@ -251,8 +255,7 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
         lane.isUsed ? "" : "unused",
       ];
       const row = div(classes.filter(Boolean).join(" "), label, track);
-      const colour = `--theater-lane-${(n % LANE_COLOURS) + 1}`;
-      row.style.setProperty("--colour", `var(${colour})`);
+      row.style.setProperty("--colour", laneColour(n));
       return row;
     });
     const headText = document.createElement("b");

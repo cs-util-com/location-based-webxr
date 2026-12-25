@@ -13,58 +13,126 @@
   </head>
   <body>
     <main id="start-page">
-      <h1>AR theater</h1>
-      <p>
-        Act a character with your phone: your voice, your steps, your turns. A
-        figure then plays it back in your room.
-      </p>
-      <button id="start" class="btn btn--prose btn--accent main" type="button">
-        Start AR
-      </button>
-      <p id="status" role="status" aria-live="polite"></p>
-      <div id="trouble" role="alert" hidden>
-        <p></p>
-        <button class="btn btn--prose" type="button"></button>
-      </div>
-      <ul>
-        <li>
-          What you record stays in this browser on this phone. The file you save
-          is the copy that travels.
-        </li>
-        <li>
-          Use headphones from the second character on: without them the
-          microphone hears the others too.
-        </li>
-        <li>The phone's back gesture leaves AR.</li>
-      </ul>
-      <details>
-        <summary>Files</summary>
-        <p id="zip-part">
-          <button id="zip" class="btn btn--prose" type="button"></button>
-          <span id="zip-note"></span>
-        </p>
-        <div id="deletes">
-          <button id="delete-bin" class="btn btn--prose" type="button"></button>
-          <button
-            id="delete-lost"
-            class="btn btn--prose"
-            type="button"
-          ></button>
-          <button
-            id="delete-scene"
-            class="btn btn--prose"
-            type="button"
-          ></button>
+      <div id="now">
+        <h1>AR theater</h1>
+        <div id="trouble" role="alert" hidden>
+          <p></p>
+          <button class="btn btn--prose" type="button"></button>
         </div>
-        <div
-          id="question"
-          role="group"
-          aria-labelledby="question-text"
-          tabindex="-1"
-          hidden
+        <div id="said">
+          <p id="status" role="status" aria-live="polite"></p>
+          <button id="log-now" class="btn btn--prose" type="button"></button>
+        </div>
+        <section id="card" aria-label="The open scene" tabindex="-1">
+          <div id="card-top">
+            <div>
+              <h2 id="card-title"></h2>
+              <p id="card-facts"></p>
+            </div>
+            <button
+              id="dots"
+              type="button"
+              aria-haspopup="dialog"
+              aria-label="More about this scene"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
+            </button>
+          </div>
+          <p id="card-origin"></p>
+          <div id="card-play"></div>
+          <div id="welcome">
+            <p>
+              Act a character with your phone: your voice, your steps, your
+              turns. A figure plays it back in your room.
+            </p>
+            <p>
+              What you record stays in this browser on this phone. The file you
+              save is the copy that travels.
+            </p>
+          </div>
+          <div id="card-notes"></div>
+          <div id="copy">
+            <p id="copy-words"></p>
+            <button id="zip" class="btn btn--prose" type="button"></button>
+          </div>
+          <div id="taking">
+            <div id="bar"><i></i></div>
+            <button id="call-off" class="btn btn--prose" type="button"></button>
+          </div>
+        </section>
+        <div id="clearing" role="group" aria-labelledby="clearing-text" hidden>
+          <p id="clearing-text">
+            When your phone runs full, it may delete scenes. Save a copy of
+            those you want to keep.
+          </p>
+          <button class="btn btn--prose" type="button">OK</button>
+        </div>
+      </div>
+      <section id="others" aria-label="Your scenes">
+        <h2>Other scenes</h2>
+        <div id="ways">
+          <button id="begin" class="btn btn--prose" type="button"></button>
+          <button id="open-file" class="btn btn--prose" type="button"></button>
+          <input
+            id="file"
+            type="file"
+            accept=".zip,application/zip,application/x-zip-compressed"
+            hidden
+          />
+        </div>
+        <ul id="tiles"></ul>
+      </section>
+      <footer>
+        <button
+          id="start"
+          class="btn btn--prose btn--accent main"
+          type="button"
         >
+          Start AR
+        </button>
+        <p id="hint"></p>
+      </footer>
+      <dialog id="from-below" aria-labelledby="more-title">
+        <div id="more" tabindex="-1" hidden>
+          <h2 id="more-title"></h2>
+          <form id="naming">
+            <label for="name">Name</label>
+            <input
+              id="name"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              enterkeyhint="done"
+            />
+            <button class="btn btn--prose" type="submit">Done</button>
+          </form>
+          <div id="in-copy">
+            <h3>Copy</h3>
+            <p id="zip-note"></p>
+          </div>
+          <div id="deeds">
+            <button id="delete-bin" class="deed" type="button"></button>
+            <button id="delete-lost" class="deed" type="button"></button>
+            <button id="log" class="deed" type="button"></button>
+            <p>
+              Times, steps and errors of this scene, without your voice or your
+              movement.
+            </p>
+            <button id="delete-scene" class="deed" type="button"></button>
+          </div>
+          <p>The phone's back gesture leaves AR.</p>
+        </div>
+        <div id="question" tabindex="-1" hidden>
+          <h2 id="question-title"></h2>
           <p id="question-text"></p>
-          <p id="question-answer" role="status"></p>
+          <p id="question-copied"></p>
+        </div>
+        <p id="answer" role="status"></p>
+        <div id="answers">
           <button
             id="question-zip"
             class="btn btn--prose"
@@ -80,15 +148,11 @@
             class="btn btn--prose"
             type="button"
           ></button>
+          <button id="more-close" class="btn btn--prose" type="button">
+            Close
+          </button>
         </div>
-      </details>
-      <p>
-        <button id="log" class="btn btn--prose" type="button"></button>
-        <span>
-          Times, steps and errors of this scene, without your voice or your
-          movement.
-        </span>
-      </p>
+      </dialog>
     </main>
     <div id="ar-overlay" hidden>
       <div class="room"></div>

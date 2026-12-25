@@ -165,3 +165,7 @@ export function refusalWords(refused: Refused): string {
   const are = what === "voice and movement" ? "are" : "is";
   return `The ${what} of a take${whose} ${are} missing from this file. Save a new copy on the phone it came from.`;
 }
+
+/** `1 take`, `2 takes`. */
+export const count = (n: number, one: string, many: string): string =>
+  n === 1 ? `1 ${one}` : `${n} ${many}`;

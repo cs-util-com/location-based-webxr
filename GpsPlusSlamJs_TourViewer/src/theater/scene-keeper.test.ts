@@ -16,7 +16,8 @@ import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import { keptTakes } from "../theater-document";
 import { markNow } from "./last-copy";
-import { dockView, startView } from "./page-view";
+import { dockView } from "./page-view";
+import { startView } from "./start-view";
 import {
   createTheaterDirector,
   type TheaterDirector,

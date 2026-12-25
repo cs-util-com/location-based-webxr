@@ -2,18 +2,17 @@
 
 ## Purpose
 
-What the theater page says and offers in each state: one main thing to do, and beside it only what belongs to the moment. Words and buttons are values here, so each state can be tested without a page.
+What the theater page says and offers in each state of AR: one main thing to do, and beside it only what belongs to the moment. Words and buttons are values here, so each state can be tested without a page. The page before and after AR is `start-view.ts`.
 
 ## Public API
 
 - `dockView(state, headS, isPlaying = false) -> { text, isBad, acts }` - the dock in AR.
 - `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
-- `startView(state) -> StartView` - the page before and after AR.
-  - `deletes` - the buttons that ask whether to delete something, only for what there is.
-  - `question` - the open question, in place of these buttons: what goes, the answer to the last step, and the buttons to save the recordings first, to delete, and to keep.
 - `heldBackView(state) -> { text, again } | null` - what is not on the disk, told in AR; `again` is `null` while a take is made.
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. The one it goes on from is as short as keeping it would leave it, here and on the strip. While a take is made: the kept ones of all others.
+- `undecided(state)` - how many takes wait for a decision.
+- `inWords` - puts words into a list: `a, b and c`.
 - `VOICELESS` - the words for a take without a sound.
 - None throws.
 
@@ -37,10 +36,6 @@ What the theater page says and offers in each state: one main thing to do, and b
 - A take that was cut off says why and that it is safe up to there. Any other says that it waits for a decision: it was found later, or taken from the bin and left when AR ended. A reason that did not end it is said alone.
 - No take is called safe that has no sound or whose files cannot be read: it says that, and can only be discarded.
 - A take during which the microphone was silent, as in a call, says so before it is kept. It can be kept.
-- The zip is offered while there is a take in it: a kept one, one that waits, or one that cannot be read here. The words beside it say what it holds, and that takes that were dropped or replaced are not in it. Where a take of the scene is shorter than its recording, they and the question about the whole scene say that the rest of it is not in the file.
-- There is no way to a new scene beside the old one: the page opens only the scene made last, so the takes of the old one would be out of reach. Deleting the scene is the way to start over.
-- **A question names everything that goes**, counted, before it goes. The file is offered first where it holds any of it. The takes in the bin are in no file: the question says so when it offers one, and when the bin is what goes. It also says when a take that stays goes on from one in the bin that had pins: they hold its figure no longer afterwards. The question about what cannot be read says first to close the page and open it again, which may make it readable.
-- While a question is open, what the last step said stands in the question and not in the status of the page.
 - The last 5 s of the longest take are counted down. A phone that finds no place for 2 s after the count is told to move; until then it may be the others that take up to a second to be heard.
 
 - **A figure at hand has the dock to itself**: its words (`pin-view.ts`), "Done", "Voice", undo and redo. "Voice" is the only way to the sheet of the character. While the sheet is open the dock is empty, and the strip is thin and cannot be opened: the sheet stands in their place.
@@ -54,4 +49,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, a figure at hand and its pins, the page outside of AR and its questions.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, a figure at hand and its pins.

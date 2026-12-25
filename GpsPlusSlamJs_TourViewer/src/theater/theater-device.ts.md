@@ -7,6 +7,7 @@ The phone as the theater page sees it, in one object: AR, the microphone, the so
 ## Public API
 
 - `theaterDevice() -> TheaterDevice` - this phone. Its parts reject as the browser does; `files()` rejects with words to show.
+  - `pictureOf(libraryId)` - how a character looks, a data URL of 256 x 512 px, painted as for AR. It never holds up what is drawn first.
 - `outputKinds(devices)` - the kinds of what can play sound here, in words such as `bluetooth, phone`; `unknown` when the browser says nothing.
 - `storageFacts(storage)` - `null` for what the browser does not say. Never rejects.
 

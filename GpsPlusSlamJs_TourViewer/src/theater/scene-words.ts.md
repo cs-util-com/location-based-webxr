@@ -13,6 +13,7 @@ What a scene is called and what is said about it, in the words of the page.
 - `lastCopyWords(copy, isCurrent, nowMs)` - whether there is a copy, when it was saved, and whether something changed since.
 - `importedWords({ n, skipped, isAlone })` - said of a scene that was just taken out of a file.
 - `refusalWords(refused)` - why a file was not opened, and what helps.
+- `count(n, one, many)` - `1 take`, `2 takes`.
 - None throws.
 
 ## Invariants & assumptions

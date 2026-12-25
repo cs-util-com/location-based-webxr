@@ -20,6 +20,16 @@ import {
 import { readTake } from "./take-files";
 import { startTheaterPage } from "./theater-page";
 
+// jsdom has no modal dialogs: open and close as a browser does.
+HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+  if (!this.open) return;
+  this.open = false;
+  this.dispatchEvent(new Event("close"));
+};
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HTML = readFileSync(resolve(HERE, "../../theater.html"), "utf8");
 const [, BODY] = /<body>([\s\S]*)<script type="module">/.exec(HTML)!;
@@ -35,10 +45,13 @@ const overlay = () => $("#ar-overlay");
 const flow = () => overlay().dataset["flow"];
 const words = () => $(".dock p").textContent;
 const acts = () => [...document.querySelectorAll<HTMLButtonElement>(".acts *")];
-const named = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => (b.getAttribute("aria-label") ?? b.textContent) === label,
-  )!;
+/** The button of that name, the one that can be seen before any other. */
+const named = (label: string) => {
+  const all = [
+    ...document.querySelectorAll<HTMLButtonElement>("button"),
+  ].filter((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
+  return (all.find((b) => b.closest("[hidden]") === null) ?? all[0])!;
+};
 const until = (wanted: string) => vi.waitFor(() => expect(flow()).toBe(wanted));
 
 /** Time enough for a finger to leave the last question. */
@@ -72,6 +85,35 @@ async function enter(): Promise<void> {
   await until("placing");
   phone.run(0.1);
 }
+/** What else can be done with the open scene. */
+const dots = () => $("#dots");
+const sheet = () => $<HTMLDialogElement>("#from-below");
+function openMore(): void {
+  settle();
+  dots().click();
+  expect($("#more").hidden).toBe(false);
+}
+/** The king is kept, and AR left. */
+async function perform(): Promise<void> {
+  await reviewing();
+  finger("pointerup");
+  tap("Keep");
+  await until("kept");
+  phone.leaveAr();
+}
+/** Nothing is on its way any more. */
+const arrived = () =>
+  vi.waitFor(() =>
+    expect($<HTMLButtonElement>("#open-file").disabled).toBe(false),
+  );
+const title = () => $("#card-title").textContent;
+const tiles = () => [
+  ...document.querySelectorAll<HTMLButtonElement>("#tiles .tile"),
+];
+const isThere = (label: string): boolean => {
+  const button = named(label);
+  return button !== undefined && button.closest("[hidden]") === null;
+};
 /** The king is chosen. */
 async function ready(): Promise<void> {
   await enter();
@@ -123,10 +165,7 @@ describe("before AR", () => {
   it("tells where the recordings stay before anyone records", () => {
     expect($("#start-page").textContent).toMatch(/stays in this browser/);
     expect($("#start-page").textContent).toMatch(/copy that travels/);
-    // Without them the first voice is in the second one's take as well.
-    expect($("#start-page").textContent).toMatch(
-      /Use headphones from the second character on: without them the\s+microphone hears the others too\./,
-    );
+    expect($("#welcome").hidden).toBe(false);
     expect($("#status").textContent).toBe("Nothing is recorded yet.");
     expect(overlay().hidden).toBe(true);
   });
@@ -654,45 +693,54 @@ describe("files", () => {
   it("are saved by one tap, with what came of it in words", async () => {
     await reviewing();
     phone.leaveAr();
-    expect($("#zip-note").textContent).toMatch(/1 take you have not decided/);
-    named("Save the recordings").click();
-    expect(named("Writing the file")).toMatchObject({ disabled: true });
+    expect($("#copy-words").textContent).toBe("No copy saved yet");
+    $("#zip").click();
+    expect($("#zip")).toMatchObject({
+      textContent: "Saving the copy",
+      disabled: true,
+    });
     await vi.waitFor(() =>
       expect($("#status").textContent).toBe(
         `Saved as ${phone.files[0]!.name}.`,
       ),
     );
+    expect($("#status").hasAttribute("data-unseen")).toBe(false);
+    expect($("#copy-words").textContent).toMatch(/^Last copy: \D/);
+    openMore();
+    expect($("#zip-note").textContent).toMatch(/1 take you have not decided/);
     phone.device.handOver.mockResolvedValueOnce(false);
-    named("Save the log").click();
-    await vi.waitFor(() => expect($("#status").className).toBe("bad"));
-    expect(named("Save the log").disabled).toBe(false);
+    $("#log").click();
+    await vi.waitFor(() => expect($("#answer").className).toBe("bad"));
+    expect($<HTMLButtonElement>("#log").disabled).toBe(false);
   });
 
-  it("leave the log in sight, one tap away", () => {
+  it("have the log beside what failed, one tap away", async () => {
     // Why this test matters: it is asked for when something went wrong. A
-    // person in trouble does not open a closed section to look for it.
-    expect($("#log").closest("details")).toBe(null);
-    expect($("#zip").closest("details")).not.toBe(null);
+    // person in trouble does not look for it behind three dots.
+    expect($("#log-now").hidden).toBe(true);
+    phone.device.openAr.mockRejectedValueOnce(new Error("no session"));
+    $("#start").click();
+    await vi.waitFor(() => expect($("#log-now").hidden).toBe(false));
+    $("#log-now").click();
+    await vi.waitFor(() => expect(phone.files).toHaveLength(1));
+    await vi.waitFor(() => expect($("#log-now").hidden).toBe(true));
   });
 
-  it("are never hidden behind a new scene", async () => {
-    // Why this test matters: the page opens only the scene made last. Behind
-    // a new one every kept take would be out of reach.
-    await reviewing();
-    tap("Keep");
-    await until("kept");
-    phone.leaveAr();
-    expect(document.body.textContent).not.toMatch(/new scene/i);
-    const buttons = document.querySelectorAll<HTMLButtonElement>(
-      "#start-page button:not(#start)",
-    );
-    for (const button of buttons) {
-      button.click();
-      await vi.waitFor(() =>
-        expect($("#start").getAttribute("disabled")).toBe(null),
-      );
-    }
-    expect((await bed.disk.list("")).folders).toHaveLength(1);
+  it("are never out of reach behind a new scene", async () => {
+    // Why this test matters: a kept take that no tap leads to is lost.
+    await perform();
+    const before = title();
+    tap("New scene");
+    // The one that was left stands among the others at once.
+    expect(title()).toBe("New scene");
+    expect(tiles()).toHaveLength(1);
+    await arrived();
+    expect($("#copy").hidden).toBe(true);
+    settle();
+    tiles()[0]!.click();
+    await arrived();
+    expect(title()).toBe(before);
+    openMore();
     expect($("#zip-note").textContent).toMatch(/^It holds 1 take of the scene/);
   });
 
@@ -703,6 +751,7 @@ describe("files", () => {
     expect(question.hidden).toBe(true);
     await reviewing();
     phone.leaveAr();
+    openMore();
     settle();
     named("Delete the scene").click();
     expect(question.hidden).toBe(false);
@@ -710,10 +759,12 @@ describe("files", () => {
       "1 take you have not decided about, with voice and movement.",
     );
     expect(document.activeElement).toBe(question);
-    expect(named("Delete the scene").hidden).toBe(true);
-    const visible = [...question.querySelectorAll("button")];
+    expect(isThere("Delete the scene")).toBe(false);
+    const visible = [
+      ...sheet().querySelectorAll<HTMLButtonElement>("#answers button"),
+    ].filter((button) => !button.hidden);
     expect(visible.map((button) => button.textContent)).toEqual([
-      "Save the recordings",
+      "Save a copy first",
       "Delete for good",
       "Keep it",
     ]);
@@ -723,9 +774,11 @@ describe("files", () => {
     named("Keep it").click();
     expect(question.hidden).toBe(true);
     // Back to where it was asked, also after the answer yes.
-    expect(document.activeElement).toBe($("summary"));
-    expect($("#zip-note").textContent).toMatch(/1 take you have not decided/);
+    expect(sheet().open).toBe(false);
+    expect(document.activeElement).toBe(dots());
+    expect($("#card-notes").textContent).toMatch(/1 take is not kept yet/);
 
+    openMore();
     settle();
     named("Delete the scene").click();
     settle();
@@ -735,10 +788,181 @@ describe("files", () => {
       expect($("#status").textContent).toBe("The scene is deleted."),
     );
     expect(question.hidden).toBe(true);
-    expect(document.activeElement).toBe($("summary"));
-    expect($("#zip-note").textContent).toBe("");
+    expect(sheet().open).toBe(false);
+    expect(document.activeElement).toBe(dots());
+    expect($("#copy").hidden).toBe(true);
     const [sceneId] = (await bed.disk.list("")).folders;
     expect((await bed.disk.list(sceneId!)).folders).toEqual([]);
+  });
+});
+
+describe("the scenes on the page", () => {
+  const stages = () => document.querySelectorAll("#card .stage").length;
+
+  it("greet the first visit with who can be played, and no list", async () => {
+    expect($("#start-page").dataset["card"]).toBe("welcome");
+    expect(stages()).toBe(1);
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll<HTMLImageElement>("#card img")].map(
+          (image) => image.getAttribute("src"),
+        ),
+      ).toEqual([
+        "picture:builtin:king",
+        "picture:builtin:jester",
+        "picture:builtin:squirrel",
+      ]),
+    );
+    // One picture for all scenes that show the same character.
+    expect(phone.device.pictureOf).toHaveBeenCalledTimes(3);
+    expect(tiles()).toEqual([]);
+    expect($("#begin").hidden).toBe(true);
+    expect($("#others h2").hidden).toBe(true);
+    expect(isThere("Open a file")).toBe(true);
+  });
+
+  it("go to the top by a tap, and the focus goes along", async () => {
+    // Why this test matters: a tile that is tapped is gone the next moment.
+    // Whoever uses a keyboard or a screen reader would be nowhere then.
+    await perform();
+    tap("New scene");
+    await arrived();
+    settle();
+    const [tile] = tiles();
+    tile!.focus();
+    tile!.click();
+    expect($("#start-page").dataset["card"]).toBe("opening");
+    expect($("#card").getAttribute("aria-busy")).toBe("true");
+    expect(tiles()).toEqual([]);
+    expect(document.activeElement).toBe($("#card"));
+    expect($<HTMLButtonElement>("#start").disabled).toBe(true);
+    await vi.waitFor(() =>
+      expect($("#start-page").dataset["card"]).toBe("scene"),
+    );
+    expect($("#card").getAttribute("aria-busy")).toBe("false");
+    expect($<HTMLButtonElement>("#start").disabled).toBe(false);
+    // The empty one is no scene that anybody would look for.
+    expect(tiles()).toEqual([]);
+  });
+
+  const choose = (file: Blob): void => {
+    const input = $<HTMLInputElement>("#file");
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [file],
+    });
+    input.dispatchEvent(new Event("change"));
+  };
+
+  it("come out of a file by one tap, which can be called off", async () => {
+    await perform();
+    $("#zip").click();
+    await vi.waitFor(() => expect(phone.files).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toMatch(/^Saved as/),
+    );
+    const { blob } = phone.files[0]!;
+    const picks = vi.spyOn($<HTMLInputElement>("#file"), "click");
+    tap("Open a file");
+    expect(picks).toHaveBeenCalledTimes(1);
+
+    choose(blob);
+    expect($("#start-page").dataset["card"]).toBe("file");
+    expect($("#taking").hidden).toBe(false);
+    expect($("#others").inert).toBe(true);
+    $("#call-off").click();
+    expect($("#call-off")).toMatchObject({
+      textContent: "Stopping",
+      disabled: true,
+    });
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe("The file was not opened."),
+    );
+    expect(tiles()).toEqual([]);
+
+    choose(blob);
+    await vi.waitFor(() => expect(tiles()).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe(
+        "You had this scene already. This is a second copy.",
+      ),
+    );
+    expect(title()).toMatch(/ \(2\)$/);
+    expect($("#card-origin").textContent).toMatch(/^Second copy, opened/);
+    expect($("#others").inert).toBe(false);
+
+    choose(new Blob(["a letter"]));
+    await vi.waitFor(() => expect($("#status").className).toBe("bad"));
+    expect($("#status").textContent).toMatch(/^There is no scene in this file/);
+    expect($("#log-now").hidden).toBe(false);
+    expect(title()).toMatch(/ \(2\)$/);
+  });
+
+  it("get their name behind the dots", async () => {
+    await perform();
+    openMore();
+    // No keyboard comes up over what is to be read.
+    expect(document.activeElement).toBe($("#more"));
+    const name = $<HTMLInputElement>("#name");
+    const write = (text: string): void => {
+      name.value = text;
+      name.dispatchEvent(new Event("input"));
+    };
+    write("The nut");
+    $("#naming").dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(sheet().open).toBe(false);
+    expect(title()).toBe("The nut");
+    openMore();
+    write("Another");
+    const escape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      cancelable: true,
+    });
+    name.dispatchEvent(escape);
+    // The key would put the sheet away as well.
+    expect(escape.defaultPrevented).toBe(true);
+    expect(name.value).toBe("The nut");
+    settle();
+    $("#more-close").click();
+    expect(title()).toBe("The nut");
+  });
+
+  it("put away what is up for a back gesture and a tap beside it", async () => {
+    await perform();
+    openMore();
+    const cancel = new Event("cancel", { cancelable: true });
+    sheet().dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(sheet().open).toBe(false);
+    openMore();
+    settle();
+    sheet().click();
+    expect(sheet().open).toBe(false);
+    // A browser closes it without asking at a second one.
+    openMore();
+    sheet().close();
+    expect(sheet().open).toBe(false);
+    openMore();
+    expect(sheet().open).toBe(true);
+  });
+
+  it("are told of once when the browser may clear them", async () => {
+    stopped.abort();
+    phone.page.die();
+    bed = theaterBed();
+    document.body.innerHTML = BODY!;
+    phone = theaterPhone(bed.page());
+    phone.device.persist.mockResolvedValue(false);
+    phone.page.persist = () => Promise.resolve(false);
+    startTheaterPage(document, phone.device, "", new AbortController().signal);
+    await vi.waitFor(() =>
+      expect($("#status").textContent).toBe("Nothing is recorded yet."),
+    );
+    await reviewing();
+    phone.leaveAr();
+    await vi.waitFor(() => expect($("#clearing").hidden).toBe(false));
+    $("#clearing button").click();
+    expect($("#clearing").hidden).toBe(true);
   });
 });
 
@@ -825,6 +1049,7 @@ it("writes what nobody expected into the log", async () => {
       reason: new TypeError("late"),
     }),
   );
+  openMore();
   named("Save the log").click();
   await vi.waitFor(() => expect(phone.files).toHaveLength(1));
   const log = await phone.files[0]!.blob.text();

@@ -51,6 +51,8 @@ export interface TheaterDevice {
   readonly storageFacts: () => Promise<StorageFacts>;
   readonly createContext: () => AudioContext;
   readonly createFigure: (libraryId: string) => TheaterFigure;
+  /** How that character looks, as an address for a picture, 1:2. */
+  readonly pictureOf: (libraryId: string) => Promise<string>;
   /** Where voices are changed. */
   readonly openWorkshop: () => VoiceWorkshop;
   /** Shares or saves a file; `false` when it did not leave the page, which
@@ -107,6 +109,18 @@ async function facts(): ReturnType<TheaterDevice["facts"]> {
   };
 }
 
+/** Of a size that is sharp on a phone where the page shows it largest. */
+const PICTURE = { width: 256, height: 512 };
+
+async function pictureOf(libraryId: string): Promise<string> {
+  // Painting takes a moment: what the page says comes first.
+  await new Promise((next) => setTimeout(next));
+  const { idle } = characterOf(libraryId).paint().pictures;
+  const small = Object.assign(document.createElement("canvas"), PICTURE);
+  small.getContext("2d")!.drawImage(idle, 0, 0, PICTURE.width, PICTURE.height);
+  return small.toDataURL();
+}
+
 const thisDevice = (): TheaterDevice => ({
   isArThere: probeImmersiveArSupport,
   openAr: openArStage,
@@ -122,6 +136,7 @@ const thisDevice = (): TheaterDevice => ({
     const { paint, size } = characterOf(libraryId);
     return createTheaterFigure(paint(), size);
   },
+  pictureOf,
   openWorkshop: () => createVoiceWorkshop(),
   handOver: async ({ name, blob }, type) =>
     (await shareOrDownloadBlob(blob, name, type)).delivered,

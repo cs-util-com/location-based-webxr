@@ -1,0 +1,39 @@
+# start-view.ts
+
+## Purpose
+
+What the page says and offers before and after AR: the open scene as a card with one main thing to do, the others as tiles, and what can be done beside that. Words and buttons are values, so each state is tested without a page.
+
+## Public API
+
+- `startView(state, nowMs?) -> StartView` - never throws. `nowMs` is the time of day, for "Today".
+  - `card.is` - `welcome` (nothing yet and no other scene), `scene`, `opening`, `file` (what is in a file is on its way), `stuck` (no scene could be opened; the card says why).
+  - `card.copy` - whether a copy exists and is up to date, and the button that saves one; `null` when a copy would hold nothing.
+  - `start`, `does` - the main button: AR, or another try at opening.
+  - `hint` - what to think of before AR: headphones, once somebody plays along.
+  - `others`, `begin`, `openFile`, `callOff` - the tiles, a new scene, a file, and the end of taking one in.
+  - `more` - open behind the dots: the name; with it `zipNote`, `deletes` and `log`.
+  - `question` - the open question before something is deleted for good.
+  - `text`, `isBad`, `isSaid` - what is said, and whether the last step said it. If not, it only says how things are, which the card shows.
+  - `wantsLog` - the log is offered beside what is said: something failed, or a scene is being opened, which may never end.
+
+## Invariants & assumptions
+
+- **One place for each action.** A copy is saved on the card; the question offers one of its own only while there is none that is up to date.
+- The scene that was tapped is the card at once, as "Opening", and the one that is left stands among the others. When it could not be opened the page says why and goes back to the one before.
+- No second new scene is offered while the open one is new and empty.
+- **A question names everything that goes**, counted, before it goes. The file is offered first where it holds any of it. The takes in the bin are in no file: the question says so when it offers one, and when the bin is what goes. It also says when a take that stays goes on from one in the bin that had pins: they hold its figure no longer afterwards. The question about what cannot be read says first to close the page and open it again, which may make it readable.
+- A scene without a recording can be deleted when it has a name or was in the list like that: it would stay there for good.
+- A copy is offered while there is a take in it: a kept one, one that waits, or one that cannot be read here. The words behind the dots say what it holds, and that takes that were dropped or replaced are not in it. Where a take of the scene is shorter than its recording, they and the question about the whole scene say that the rest of it is not in the file.
+- That the browser may clear the scenes is said only when there is something to lose.
+- The order and the colours of the figures go by the character's place in the scene, as in AR.
+
+## Example
+
+```ts
+const { card, others, start } = startView(store.getState());
+```
+
+## Tests
+
+- `start-view.test.ts` - each card, names and copies, tiles, going to a scene and to a file, the questions, what is offered when, trouble with the disk.

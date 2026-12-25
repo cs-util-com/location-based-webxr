@@ -35,6 +35,16 @@ html {
   --theater-track-now: rgb(255 255 255 / 20%);
   --theater-frame: rgb(255 255 255 / 40%);
 
+  /* Before and after AR. */
+  --theater-card: rgb(255 255 255 / 6%);
+  --theater-card-open: rgb(255 255 255 / 9%);
+  --theater-wall: rgb(255 255 255 / 7%);
+  --theater-floor: rgb(0 0 0 / 18%);
+  --theater-below: #2c3246;
+  --theater-veil: rgb(10 12 18 / 60%);
+  --theater-line: rgb(255 255 255 / 22%);
+  --theater-dim: #b4b8c6;
+
   --theater-record: var(--danger);
   --theater-on-record: var(--ink-on-danger);
 }
@@ -71,80 +81,597 @@ body {
 
 /* ---- before and after AR ---- */
 
+/* What gets the focus does not stop behind the button at the lower edge. */
+html:has(#start-page:not([hidden])) {
+  scroll-padding-block: 12px 120px;
+}
 #start-page {
+  display: grid;
+  grid-template: auto auto 1fr / minmax(0, 1fr);
   max-width: 34rem;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: max(10dvh, env(safe-area-inset-top)) 20px 40px;
+  font-size: var(--size-read);
+  -webkit-tap-highlight-color: transparent;
+}
+#start-page[hidden] {
+  display: none;
+}
+#start-page h1,
+#start-page h2 {
+  font-weight: inherit;
+  line-height: 1.2;
+}
+#start-page h1,
+#card-facts,
+#card-origin,
+#copy-words,
+#hint,
+#zip-note,
+#more p,
+#question-copied,
+.tile .dim,
+.tile .mark {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+#start-page .btn {
   font-size: var(--size-read);
 }
-#start-page h1 {
-  margin-bottom: 8px;
-  font-size: 1.75rem;
-  line-height: 1.15;
-}
-#start-page > p {
-  margin-top: 14px;
-}
-#start-page .main {
-  display: block;
-  width: 100%;
-  min-height: 56px;
-  margin-top: 28px;
-  font-size: var(--size-read);
+[data-unseen] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .danger {
   background: var(--state-warn);
   color: var(--ink-on-danger);
 }
-#status {
-  min-height: 1.35em;
+
+/* The open scene, and what is said about it. */
+#now {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 0;
+}
+#said:has(#status[data-unseen]):has(#log-now[hidden]) {
+  display: contents;
+}
+#said {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+#status:not([data-unseen], .bad),
+#clearing {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-card-open);
+}
+#status:not([data-unseen]) {
+  width: 100%;
 }
 #status.bad,
 #trouble,
-#question p.bad {
+#answer.bad {
   padding: 10px 14px;
   border-radius: var(--radius-small);
 }
-#trouble {
-  margin-top: 14px;
-  border: var(--line-strong) solid var(--state-warn);
-}
-#trouble p {
-  margin-bottom: 10px;
-}
-#start-page ul {
-  margin: 20px 0;
-  padding-left: 1.2em;
-}
-#start-page li {
-  margin-bottom: 8px;
-}
-#start-page summary {
-  min-height: var(--tap);
-  line-height: var(--tap);
-  cursor: pointer;
-}
-#deletes {
+#trouble,
+#clearing {
   display: grid;
   justify-items: start;
   gap: 10px;
-  margin: 14px 0;
 }
-#question {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border: var(--line-strong) solid var(--state-warn);
-  border-radius: var(--radius);
+#clearing {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
-#question p:empty {
+#trouble[hidden],
+#clearing[hidden] {
   display: none;
 }
-#start-page button + span {
+#trouble {
+  border: var(--line-strong) solid var(--state-warn);
+}
+/* The card itself says what is wrong. */
+[data-card="stuck"] #said,
+[data-card="opening"] #said {
+  order: 1;
+}
+#card {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 16px 14px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-card-open);
+  box-shadow: inset 0 var(--strip) 0 -1px var(--accent-signature);
+}
+#card > :empty,
+#card > [hidden] {
+  display: none;
+}
+#card-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+#card-title {
+  font-size: 1.375rem;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#dots {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: -6px -8px 0 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+#dots[hidden] {
+  display: none;
+}
+#dots svg {
+  width: 24px;
+  fill: currentColor;
+}
+#card-origin,
+.tile .mark {
+  color: var(--accent-ink);
+}
+#card-play {
+  display: grid;
+  gap: 8px;
+}
+#card-notes {
+  display: grid;
+  gap: 6px;
+}
+#copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+#taking {
+  display: grid;
+  gap: 14px;
+}
+#bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--theater-track);
+  overflow: hidden;
+}
+#bar i {
   display: block;
-  margin-top: 6px;
-  color: var(--ink-dim);
+  width: 30%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  animation: along 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes along {
+  from {
+    translate: -60%;
+  }
+  to {
+    translate: 293%;
+  }
+}
+/* One that never opens is a reason for the log. Most open before that. */
+[data-card="opening"] #log-now {
+  animation: late 4s steps(1, jump-end);
+}
+
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* A scene as a picture: who is in it, and when. */
+.stage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: var(--stage);
+  padding-bottom: calc(var(--stage) * 0.08);
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    var(--theater-wall) 72%,
+    var(--theater-floor) 72%
+  );
+  overflow: hidden;
+}
+.figure {
+  position: relative;
+  aspect-ratio: 0.42;
+  height: calc(var(--stage) * 0.8);
+  margin: 0 calc(var(--stage) * 0.05);
+}
+.figure.small {
+  height: calc(var(--stage) * 0.5);
+}
+/* The spot below the feet has the colour of the lane. */
+.figure::before {
+  content: "";
+  position: absolute;
+  inset: auto -12% -5%;
+  height: calc(var(--stage) * 0.1);
+  border-radius: 50%;
+  background: var(--colour);
+  opacity: 0.85;
+}
+.figure img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  translate: -50%;
+}
+.figure img:not([src]) {
+  display: none;
+}
+.times {
+  display: grid;
+  gap: calc(var(--played) / 2);
+}
+.played {
+  position: relative;
+  height: var(--played);
+}
+.played i {
+  position: absolute;
+  inset-block: 0;
+  min-width: 4px;
+  border-radius: 4px;
+  background: var(--colour);
+}
+/* Nobody has decided about it: it is only an outline yet. */
+.played .undecided {
+  border: 2px dashed var(--colour);
+  background: none;
+}
+#card {
+  --stage: 128px;
+  --played: 8px;
+}
+
+/* The first time. */
+#start-page[data-card="welcome"] {
+  grid-template-rows: 1fr auto auto;
+}
+[data-card="welcome"] #now {
+  align-content: end;
+  gap: 14px;
+}
+[data-card="welcome"] #card {
+  display: contents;
+}
+[data-card="welcome"] #card-play {
+  --stage: 210px;
+
+  order: 1;
+  margin-bottom: 8px;
+}
+#start-page[data-card="welcome"] h1 {
+  order: 2;
+  color: inherit;
+  font-size: 1.875rem;
+}
+#welcome {
+  order: 3;
+  display: grid;
+  gap: 10px;
+}
+#welcome[hidden] {
+  display: none;
+}
+#welcome p + p {
+  color: var(--theater-dim);
   font-size: var(--size-body);
+}
+[data-card="welcome"] #card-notes {
+  order: 4;
+}
+[data-card="welcome"] #card-top {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: 14px;
+  display: block;
+}
+
+/* The other scenes, and the ways to more of them. */
+#others {
+  padding: 22px 14px 24px;
+}
+#others[inert] {
+  opacity: 0.4;
+}
+#others h2 {
+  margin-bottom: 10px;
+  font-size: 1.125rem;
+}
+#ways {
+  display: flex;
+  gap: 10px;
+}
+#ways .btn {
+  flex: 1;
+  padding: 0 8px;
+}
+[data-card="welcome"] #others {
+  padding-top: 14px;
+}
+#tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+}
+#tiles:empty {
+  display: none;
+}
+#tiles li {
+  display: grid;
+}
+.tile {
+  --stage: 92px;
+  --played: 4px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 8px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--theater-card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tile:active {
+  background: var(--theater-card-open);
+}
+.tile strong {
+  display: -webkit-box;
+  font-weight: inherit;
+  line-height: 1.25;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* In the corner of the picture. */
+.tile .length {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--theater-panel);
+  font-size: var(--size-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* In the thumb's reach, whatever is above it. */
+#start-page footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  align-self: end;
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  /* The second one: a screen of a broken height shows nothing below it. */
+  box-shadow:
+    0 -1px 0 var(--theater-line),
+    0 2px 0 var(--paper);
+  /* A card that moves goes below it. */
+  view-transition-name: start-foot;
+}
+#start-page .main {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+#hint {
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* What comes up from the lower edge. */
+#from-below {
+  width: 100%;
+  max-width: 34rem;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--theater-below);
+  color: inherit;
+  overscroll-behavior: contain;
+  animation: rise 0.2s ease-out;
+}
+#from-below::backdrop {
+  background: var(--theater-veil);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+}
+#from-below h2 {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+#more,
+#question,
+#answers {
+  display: grid;
+  gap: 12px;
+}
+#more[hidden],
+#question[hidden] {
+  display: none;
+}
+#more:focus,
+#question:focus,
+#card:focus {
+  outline: 0;
+}
+#answers,
+#answer {
+  margin-top: 12px;
+}
+#naming {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+}
+#naming label {
+  grid-column: 1 / -1;
+}
+#naming label,
+#more h3 {
+  font-size: var(--size-body);
+  font-weight: inherit;
+}
+#name {
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  background: var(--theater-floor);
+  color: inherit;
+  font: inherit;
+  font-size: 1.125rem;
+}
+#name::placeholder {
+  color: var(--theater-dim);
+}
+.deed {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--theater-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.deed:disabled {
+  opacity: 0.6;
+}
+#deeds p {
+  margin: -6px 0 12px;
+}
+#deeds {
+  border-bottom: 1px solid var(--theater-line);
+}
+
+/* Held sideways: the open scene on the left, the others go by on the right. */
+@media (height <= 480px) and (width >= 640px) {
+  #start-page {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 60rem;
+    height: 100dvh;
+  }
+  #now,
+  #others {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #now {
+    padding-bottom: 10px;
+  }
+  #start-page:not([data-card="welcome"]) h1 {
+    display: none;
+  }
+  #others {
+    grid-area: 1 / 2 / -1;
+    padding: 10px 14px;
+  }
+  #start-page footer {
+    grid-column: 1;
+    position: static;
+  }
+  #card {
+    --stage: 76px;
+
+    gap: 6px;
+    padding-bottom: 10px;
+  }
+  #start-page .main {
+    min-height: 48px;
+  }
+  /* The picture beside the words. */
+  #start-page[data-card="welcome"] {
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  [data-card="welcome"] #now {
+    grid-area: 1 / 1 / -1 / -1;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 28px;
+    padding-bottom: 10px;
+  }
+  [data-card="welcome"] #now > *,
+  [data-card="welcome"] #card > * {
+    grid-column: 2;
+  }
+  [data-card="welcome"] #card-play {
+    --stage: 250px;
+
+    grid-area: 1 / 1 / span 8;
+    align-self: center;
+    margin: 0;
+  }
+  [data-card="welcome"] #others {
+    grid-area: 2 / 2;
+    padding: 0 14px 8px;
+  }
+  #start-page[data-card="welcome"] footer {
+    grid-area: 3 / 2;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #from-below {
+    animation: none;
+  }
+  #bar i {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
 }
 
 /* ---- in AR ---- */

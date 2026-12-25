@@ -19,7 +19,8 @@ import {
 } from "../theater-document";
 import { characterOf } from "./characters";
 import { placeFigure } from "./figure-place";
-import { dockView, startView, stripModel } from "./page-view";
+import { dockView, stripModel } from "./page-view";
+import { startView } from "./start-view";
 import { interpolatePose } from "./pose-track";
 import { sheetView } from "./sheet-view";
 import { readTake } from "./take-files";
@@ -1985,13 +1986,12 @@ describe("what is deleted for good", () => {
     director.ask("bin");
     phone.page.failOf = /remove .*take-start/;
     await director.confirm();
+    // The question stays, and what was said stands in it.
     expect(start()).toMatchObject({
-      text: "The scene has 1 take.",
-      isBad: false,
-    });
-    expect(start().question).toMatchObject({
-      answer: "1 take could not be deleted. Try again.",
+      text: "1 take could not be deleted. Try again.",
       isBad: true,
+      isSaid: true,
+      question: { title: "Empty the bin?" },
     });
     expect(start().question?.yes.isDisabled).toBe(false);
     expect(await foldersOf()).toHaveLength(2);
@@ -2091,10 +2091,11 @@ describe("what is deleted for good", () => {
     director.ask("scene");
     phone.page.failOf = /create .*scene-deleted/;
     await director.confirm();
-    expect(start().question).toMatchObject({
-      answer:
-        "There is no room left on this phone. Free some space, then try again.",
+    expect(start()).toMatchObject({
+      text: "There is no room left on this phone. Free some space, then try again.",
       isBad: true,
+      isSaid: true,
+      question: { copied: "No copy saved yet" },
     });
     expect(kept()).toHaveLength(1);
 

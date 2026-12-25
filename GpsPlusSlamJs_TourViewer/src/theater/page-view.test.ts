@@ -4,76 +4,31 @@
  * not saved, not heard or not decided before it is lost.
  */
 import { describe, expect, it } from "vitest";
-import { NEW_SCENE, type NewTake, type Pin } from "../theater-document";
-import { withTake } from "../test-support/theater-bed";
-import { pageActions, pageReducer, type PageRootState } from "./page-slice";
 import {
-  dockView,
-  playedTakes,
-  startView,
-  stripModel,
-  takingView,
-} from "./page-view";
+  CHOSEN,
+  IN_AR,
+  pageOf,
+  PIN,
+  RECORDED,
+  takeOf,
+} from "../test-support/page-state";
+import { withTake } from "../test-support/theater-bed";
+import {
+  pageActions,
+  type pageReducer,
+  type PageRootState,
+} from "./page-slice";
+import { dockView, playedTakes, stripModel, takingView } from "./page-view";
 import { bubbleView, selectedOf } from "./pin-view";
 import {
   purgeBegun,
-  theaterReducer,
   theaterStepped,
   type FlowEvent,
 } from "./theater-session-slice";
-import { theaterDocumentActions } from "../theater-document";
+import { theaterDocumentActions, type NewTake } from "../theater-document";
 
-const takeOf = (takeId: string, over: Partial<NewTake> = {}): NewTake => ({
-  takeId,
-  actorId: "king",
-  startS: 0,
-  lengthS: 12,
-  againId: null,
-  ...over,
-});
-const PIN: Pin = {
-  ...{ atS: 1, shift: [1, 0, 0], turn: 0, size: 1 },
-  ...{ nod: 0, roll: 0, lookAt: null },
-};
 type PageAction = Parameters<typeof pageReducer>[1];
 
-/** The page after `steps`, its scene open with `kept` in it. */
-function pageOf(
-  steps: readonly (FlowEvent | PageAction)[],
-  kept: readonly NewTake[] = [],
-): PageRootState {
-  const scene = kept.reduce((s, take) => withTake(s, take), NEW_SCENE);
-  let theater = theaterReducer(
-    undefined,
-    theaterDocumentActions.sceneOpened(scene),
-  );
-  let page = pageReducer(
-    undefined,
-    pageActions.sceneChanged({ scene: { is: "open" } }),
-  );
-  page = pageReducer(page, pageActions.arProbed(true));
-  for (const step of steps) {
-    if (step.type.includes("/")) {
-      page = pageReducer(page, step);
-      theater = theaterReducer(theater, step);
-    } else {
-      theater = theaterReducer(theater, theaterStepped(step as FlowEvent));
-    }
-  }
-  return { theater, page };
-}
-const IN_AR: FlowEvent[] = [{ type: "enter ar" }, { type: "place" }];
-const CHOSEN: FlowEvent[] = [
-  ...IN_AR,
-  { type: "choose", actorId: "king", headS: 0 },
-];
-const RECORDED: FlowEvent[] = [
-  ...CHOSEN,
-  { type: "mic opened" },
-  { type: "record", headS: 0 },
-  { type: "countdown end", takeId: "new" },
-  { type: "stop", lengthS: 12.4 },
-];
 const labels = (s: PageRootState): string[] =>
   dockView(s, 0).acts.map((act) => act.label);
 
@@ -809,242 +764,6 @@ describe("the strip", () => {
   });
 });
 
-describe("the page before AR", () => {
-  it("counts what is there, what waits and what cannot be read", () => {
-    const s = pageOf(
-      [
-        pageActions.sceneChanged({
-          scene: { is: "open" },
-          waiting: [takeOf("a"), takeOf("b")],
-          unusable: ["lost"],
-        }),
-      ],
-      [takeOf("kept")],
-    );
-    expect(startView(s).text).toBe(
-      "The scene has 1 take. 2 takes wait for your decision. 1 recording cannot be read here. The saved file holds what is there.",
-    );
-    expect(startView(s).zipNote).toBe(
-      "It holds 1 take of the scene, 2 takes you have not decided about, and 1 recording that cannot be read here, with voice and movement. Takes you dropped or replaced are not in it.",
-    );
-  });
-
-  /** A scene with a kept take and two in the bin, one take that waits, and
-   *  two folders that cannot be read. */
-  const FULL = [
-    pageActions.sceneChanged({
-      scene: { is: "open" },
-      waiting: [takeOf("waits")],
-      unusable: ["lost-1", "lost-2"],
-    }),
-  ];
-  const fullOf = (...more: Parameters<typeof pageOf>[0]) => {
-    const s = pageOf(
-      [...FULL, ...more],
-      [takeOf("a"), takeOf("b"), takeOf("c")],
-    );
-    const { document } = s.theater;
-    const takes = document.scene.takes.map((take, i) =>
-      i === 0 ? take : { ...take, status: "deleted" as const },
-    );
-    const scene = { ...document.scene, takes };
-    return {
-      ...s,
-      theater: { ...s.theater, document: { ...document, scene } },
-    };
-  };
-
-  it("offers to delete only what there is", () => {
-    // Why this test matters: a button that has nothing to delete makes a
-    // person wonder what they are about to lose.
-    const labels = (s: PageRootState) =>
-      startView(s).deletes.map(({ asks }) => asks);
-    expect(labels(pageOf([]))).toEqual([]);
-    expect(labels(pageOf([], [takeOf("a")]))).toEqual(["scene"]);
-    expect(labels(fullOf())).toEqual(["bin", "lost", "scene"]);
-    const closed = pageActions.sceneChanged({ scene: { is: "busy" } });
-    expect(labels(pageOf([closed], [takeOf("a")]))).toEqual([]);
-  });
-
-  it.each([
-    [
-      "bin",
-      "This deletes 2 takes that you dropped, replaced or deleted, with voice and movement. The file you can save here does not hold them. This cannot be undone.",
-      false,
-    ],
-    [
-      "lost",
-      "This deletes 2 recordings that cannot be read here, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read them then. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
-      true,
-    ],
-    [
-      "scene",
-      "This deletes the whole scene: 1 take of the scene, 1 take you have not decided about, 2 takes that you dropped, replaced or deleted, and 2 recordings that cannot be read here, with voice and movement. The file does not hold the takes that you dropped, replaced or deleted. This cannot be undone.",
-      true,
-    ],
-  ] as const)(
-    "says what goes before it empties the %s, and offers the file first",
-    (asks, words, hasZip) => {
-      // Why this test matters: nothing brings a voice back. A person has to
-      // know what it is about, and to be able to take it along.
-      const view = startView(fullOf(pageActions.asked(asks)));
-      expect(view.question?.text).toBe(words);
-      expect(view.question?.yes).toMatchObject({
-        label: "Delete for good",
-        isDisabled: false,
-      });
-      const zip = view.question?.zip ?? null;
-      expect(zip?.label ?? null).toBe(hasZip ? "Save the recordings" : null);
-      // One thing at a time.
-      expect(view.deletes).toEqual([]);
-    },
-  );
-
-  it.each<[string, Partial<NewTake>[], boolean]>([
-    ["had a pin", [{ pins: [PIN] }, {}], true],
-    ["had none", [{}, {}], false],
-    ["held to a pin of one before it", [{ pins: [PIN] }, {}, {}], true],
-  ])(
-    "says that a figure may stand differently without a take that %s",
-    (_name, older, isSaid) => {
-      // Why this test matters: a take that goes on from a deleted one is held
-      // by its pins. Emptying the bin looks as if it changed nothing.
-      const chain = older.map((more, i) =>
-        takeOf(`t${i}`, {
-          startS: 5 * i,
-          ...more,
-          ...(i > 0 && { continuesId: `t${i - 1}` }),
-        }),
-      );
-      const s = pageOf([pageActions.asked("bin")], chain);
-      const { document } = s.theater;
-      const takes = chain.map((take, i) => ({
-        ...take,
-        status: i === chain.length - 1 ? ("kept" as const) : "deleted",
-      }));
-      const scene = { ...document.scene, takes } as typeof document.scene;
-      const text = startView({
-        ...s,
-        theater: { ...s.theater, document: { ...document, scene } },
-      }).question!.text;
-      const words =
-        "1 take goes on from there: its figure may stand differently afterwards.";
-      expect(text.includes(words)).toBe(isSaid);
-      expect(text.includes("differently")).toBe(isSaid);
-    },
-  );
-
-  it("speaks of the bin in a question only when something is in it", () => {
-    // Why this test matters: a sentence about takes that nobody dropped makes
-    // a person look for them.
-    const textOf = (s: PageRootState) => startView(s).question?.text;
-    const scene = pageOf([pageActions.asked("scene")], [takeOf("a")]);
-    expect(textOf(scene)).toBe(
-      "This deletes the whole scene: 1 take of the scene, with voice and movement. This cannot be undone.",
-    );
-    const lost = pageActions.sceneChanged({
-      scene: { is: "open" },
-      unusable: ["lost-1"],
-    });
-    expect(textOf(pageOf([lost, pageActions.asked("lost")]))).toBe(
-      "This deletes 1 recording that cannot be read here, with whatever voice and movement is in there. First try to close this page and open it again: it may be able to read it then. This cannot be undone.",
-    );
-  });
-
-  it.each([
-    ["1 take", { a: 20, b: 12 }],
-    ["2 takes", { a: 20, b: 13 }],
-  ])("says that what was cut off is not in the file: %s", (cut, lengths) => {
-    // Why this test matters: the words behind a cut are on this phone alone.
-    // Whoever saves the file and deletes the scene would never miss them
-    // until it is too late.
-    const pageWith = (known: Readonly<Record<string, number>>) =>
-      startView(
-        pageOf(
-          [pageActions.lengthsRead(known), pageActions.asked("scene")],
-          [takeOf("a"), takeOf("b")],
-        ),
-      );
-    const said = `What was recorded behind the end of ${cut} is not in`;
-    const view = pageWith(lengths);
-    expect(view.zipNote).toContain(`${said} it either.`);
-    expect(view.question?.text).toContain(`${said} the file.`);
-    for (const whole of [{}, { a: 12, b: 12.04 }]) {
-      const { zipNote, question } = pageWith(whole);
-      expect(`${zipNote} ${question?.text}`).not.toContain("behind the end");
-    }
-  });
-
-  it("keeps the question while the file is written and while it deletes", () => {
-    // Why this test matters: the file is the last chance. A question that went
-    // away with it would have to be looked for again.
-    const { asked, begun, ended } = pageActions;
-    const saved = fullOf(asked("scene"), begun("zip"), ended({ said: "Ok" }));
-    expect(startView(saved).question?.yes.isDisabled).toBe(false);
-    const saving = startView(fullOf(asked("scene"), begun("zip")));
-    expect(saving.question?.zip).toMatchObject({ isBusy: true });
-    expect(saving.question?.yes).toMatchObject({ isDisabled: true });
-    const deleting = startView(fullOf(asked("scene"), begun("scene")));
-    expect(deleting.question).toMatchObject({
-      yes: { label: "Deleting", isBusy: true, isDisabled: true },
-      no: { label: "Keep it", isDisabled: true },
-    });
-  });
-
-  it("starts AR only with an open scene and a phone that has it", () => {
-    expect(startView(pageOf([])).start.isDisabled).toBe(false);
-    const without = startView(pageOf([pageActions.arProbed(false)]));
-    expect(without.start.isDisabled).toBe(true);
-    expect(without.text).toContain("no AR here");
-    const opening = pageOf([
-      pageActions.sceneChanged({ scene: { is: "opening" } }),
-    ]);
-    expect(startView(opening).start.isDisabled).toBe(true);
-  });
-
-  it.each([
-    ["busy", { is: "busy" }, "another tab"],
-    ["failed", { is: "failed", why: "No storage here." }, "No storage here."],
-  ] as const)("offers another try when the scene is %s", (_, scene, words) => {
-    const view = startView(pageOf([pageActions.sceneChanged({ scene })]));
-    expect(view).toMatchObject({ does: "retry", isBad: true });
-    expect(view.start).toMatchObject({ label: "Try again", isDisabled: false });
-    expect(view.text).toContain(words);
-    // The log is part of the scene.
-    expect(view.zip.isDisabled).toBe(true);
-  });
-
-  it("does one thing at a time and says which", () => {
-    const view = startView(pageOf([pageActions.begun("log")]));
-    expect(view.log).toMatchObject({ label: "Writing the log", isBusy: true });
-    expect(view.start).toMatchObject({ isBusy: false, isDisabled: true });
-    expect(view.zip.isDisabled).toBe(true);
-  });
-
-  it("has nothing to save in a new scene", () => {
-    expect(startView(pageOf([]))).toMatchObject({
-      zip: { isDisabled: true },
-      zipNote: "",
-    });
-    expect(startView(pageOf([], [takeOf("a")]))).toMatchObject({
-      zip: { isDisabled: false },
-      zipNote:
-        "It holds 1 take of the scene, with voice and movement. Takes you dropped or replaced are not in it.",
-    });
-  });
-
-  it("offers no file when every take was dropped", () => {
-    // Why this test matters: a file without a recording in it, saved as "the
-    // recordings", is found out only when the phone is empty.
-    const dropped = pageOf([...RECORDED, { type: "retake" }]);
-    expect(dropped.theater.document.scene.takes).toHaveLength(1);
-    expect(startView(dropped)).toMatchObject({
-      zip: { isDisabled: true },
-      zipNote: "",
-    });
-  });
-});
-
 describe("while a take is made", () => {
   // Why these tests matter: the person walks and acts. They see the screen
   // for a moment, from an arm's length.
@@ -1114,22 +833,5 @@ describe("while a take is made", () => {
         thumb: null,
       });
     }
-  });
-});
-
-describe("what is not on the disk", () => {
-  it("is said with a way to write it, also while that runs", () => {
-    expect(startView(pageOf([])).trouble).toBe(null);
-    const full = pageActions.troubled("No room.");
-    expect(startView(pageOf([full])).trouble).toEqual({
-      text: "No room.",
-      again: { label: "Write it again", isBusy: false, isDisabled: false },
-    });
-    const writing = pageOf([full, pageActions.begun("writes")]);
-    expect(startView(writing).trouble?.again).toEqual({
-      label: "Writing",
-      isBusy: true,
-      isDisabled: true,
-    });
   });
 });
