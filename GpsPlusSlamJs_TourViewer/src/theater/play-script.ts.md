@@ -32,3 +32,4 @@ partsIn(
 ## Tests
 
 - `play-script.test.ts` - a script comes back as it was, and each broken line costs only itself.
+- `play-script.property.test.ts` - any JSON at all is read without an error, and what was read is read again with nothing left out; of good and broken lines in any order exactly the good ones stay, and each broken one is told once.
