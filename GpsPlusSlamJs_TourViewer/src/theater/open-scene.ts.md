@@ -23,6 +23,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - `LiveTake.cancel()` - for a take that nobody acts, as when AR ends while `begin` waits. Deletes its folder and logs it. Resolves also when the disk leaves the folder, which is `empty` then. Rejects once a slice of voice has come. A take that is neither ended nor cancelled keeps the scene from being closed.
 - `save(takeId)` - resolves when all of the take is on the disk. A second call joins the one that runs; one for a take that is there is done at once. Closes a take that was cut off. Rejects when a write fails, when the take still runs, when it is being deleted and when there is no such take.
 - `read(takeId) -> Promise<StoredTake | null>` - also while it is not on the disk yet. `null`: there is no such take on the disk. That can be true of a kept take too, when something else cleared its files; the caller has to show it as missing.
+- `readMovement(takeId)` - the same without its voice, which is not read (`take-files.ts`).
 - `saveScene(scene)`, `saveLog(text)` - see `scene-writes.ts`.
 - `takeFiles(without, lengths?) -> Promise<SceneFile[]>` - every file of every other take, from memory where it is not on the disk, also when the disk takes it meanwhile. Of a take that is only so many seconds long in `lengths`, no slice of voice behind that (`cutFiles` in `take-files.ts`). Only names this code writes: a browser keeps files of its own beside one it writes.
 - `refusedScenes() -> Promise<SceneFile[]>` - the scene files that held no scene and were put aside.

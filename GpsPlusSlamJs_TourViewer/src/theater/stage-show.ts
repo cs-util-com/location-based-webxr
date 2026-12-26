@@ -42,6 +42,8 @@ interface StageShow {
     viewer: Vector3,
     frontId?: string | null,
   ): void;
+  /** Whether the edge of the stage is seen. */
+  showEdge(isShown: boolean): void;
   /** Shows these pale ones and no others. */
   haunt(ghosts: readonly Ghost[], viewer: Vector3): void;
   /** The next frame is another moment of the scene. */
@@ -77,6 +79,7 @@ export function createStageShow(
 ): StageShow {
   const object = new Group();
   const stage = floorRing(STAGE);
+  stage.name = "stage edge";
   stage.material.color.set(colours.stage);
   const mark = floorRing(MARK);
   mark.material.color.set(colours.mark);
@@ -133,6 +136,7 @@ export function createStageShow(
         mark.position.set(x, y + LIFT_M, z);
       }
     },
+    showEdge: (isShown) => void (stage.visible = isShown),
     haunt(shown, viewer) {
       for (const { object: ghost } of [...ghosts.values()].flat()) {
         ghost.visible = false;

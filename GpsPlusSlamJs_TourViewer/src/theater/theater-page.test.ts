@@ -396,6 +396,7 @@ describe("a second character", () => {
     expect(lanes).toHaveLength(2);
     expect(acts().map((button) => button.textContent)).toEqual([
       "Export the scene",
+      "Move the stage",
       "Undo keep Jester",
     ]);
     phone.leaveAr();

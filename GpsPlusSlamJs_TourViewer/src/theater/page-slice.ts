@@ -102,6 +102,8 @@ interface PageState {
   readonly onFloor: string | null;
   /** AR sees the floor in the middle of the screen. */
   readonly hasSurface: boolean;
+  /** The figures of the scene are seen where the stage would lie. */
+  readonly hasGhosts: boolean;
   readonly fileName: string | null;
   /** The actor whose figure is put elsewhere by hand. */
   readonly selectedId: string | null;
@@ -165,6 +167,7 @@ const initialState: PageState = {
   silent: [],
   onFloor: null,
   hasSurface: false,
+  hasGhosts: false,
   fileName: null,
   selectedId: null,
   pinAsk: null,
@@ -363,6 +366,10 @@ const pageSlice = createSlice({
     surfaceSeen: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,
       hasSurface: payload,
+    }),
+    ghostsSeen: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      hasGhosts: payload,
     }),
     fileWritten: (s, { payload }: PayloadAction<string>) => ({
       ...s,

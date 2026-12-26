@@ -27,6 +27,7 @@ The theater page without its looks: every step of the flow and what follows from
 ## Invariants & assumptions
 
 - The flow is decided in `theater-session-slice.ts` alone. An event that leads nowhere is written into the log and changes nothing.
+- **The stage of a scene with takes is looked for with the middle of its play on the ring** (`scene-player.ts`, `ar-stage.ts`). It cannot be put down before that is known. A scene without a take, or whose files are all gone, is put down with its own middle at the ring.
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
 - **Sound runs in AR only.** The tap that starts AR wakes it, and it stops again when AR ends or does not start.
 - **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.

@@ -50,9 +50,10 @@ import type { StageColours } from "./stage-colours";
 import { selectedOf, sheetOf } from "./pin-view";
 import { createStageShow, type Ghost, type ShownFigure } from "./stage-show";
 import { actorOf, movementOf, voiceOf } from "./actor-settings";
-import type { StoredTake } from "./take-files";
-import { voicePlace } from "./take-media";
-import { createTakeShelf } from "./take-shelf";
+import type { FloorPoint } from "./stage-aim";
+import type { StoredMovement, StoredTake } from "./take-files";
+import { voicePlace, type RecordedTake } from "./take-media";
+import { createTakeShelf, type ShelvedTake } from "./take-shelf";
 import type { TheaterFigure } from "./theater-figure";
 import type { TheaterLog } from "./theater-log";
 import { endOf, sceneLengthS } from "./timeline";
@@ -67,6 +68,8 @@ interface PlayerOptions {
   readonly colours: StageColours;
   readonly state: () => PageRootState;
   readonly read: (takeId: string) => Promise<StoredTake | null>;
+  /** The same without the voice. */
+  readonly readMovement: (takeId: string) => Promise<StoredMovement | null>;
   readonly log: Pick<TheaterLog, "add">;
   /** `lengthS` is how long its recording is, once that is known. */
   readonly onStatus: (
@@ -93,8 +96,13 @@ export interface ScenePlayer {
   enter(): void;
   /** Silent, and holds no take: AR is over. */
   leave(): void;
-  /** Holds the takes the scene has now. */
+  /** Holds the takes the scene has now; while a place for the stage is looked
+   *  for only their movement. */
   sync(): void;
+  /** Between the places where the figures of the scene are first seen: what
+   *  lies on the ring while a place for the stage is looked for. `reading`:
+   *  not known yet. `nobody`: there is none to be seen. */
+  castMiddle(): FloorPoint | "reading" | "nobody";
   /** The second of the scene that is seen. */
   headS(): number;
   /** The one that is heard, below 0 while a scene is about to begin; `null`
@@ -189,6 +197,7 @@ export function createScenePlayer({
   colours,
   state,
   read,
+  readMovement,
   log,
   onStatus,
   openWorkshop,
@@ -204,11 +213,41 @@ export function createScenePlayer({
     decode: (bytes) => context.decodeAudioData(bytes),
     log,
     onStatus(takeId, status) {
+      if (status !== "reading") letGo(takeId);
       const media = shelf.get(takeId);
       if (media === null) onStatus(takeId, status);
       else onStatus(takeId, status, media.recordedS);
     },
   });
+  /** The movement of takes whose voice is not read yet: for the ghosts, and
+   *  for the figures until the shelf has them. */
+  const moves = createTakeShelf({
+    async read(takeId) {
+      const stored = await readMovement(takeId);
+      const none = { isWhole: true, voiceChunks: 1, poseChunks: 0 };
+      return stored && { ...none, ...stored, voice: new Blob() };
+    },
+    decode: () => Promise.reject(new Error("there is no voice to it")),
+    // What cannot be read is told when the whole take is read.
+    log: { add: () => undefined },
+    onStatus: (takeId, status) => {
+      if (status === "reading") beingRead.add(takeId);
+      else beingRead.delete(takeId);
+    },
+  });
+  const beingRead = new Set<string>();
+  let moving: readonly ShelvedTake[] = [];
+  function holdMoves(takes: readonly ShelvedTake[]): void {
+    moving = takes;
+    moves.hold(takes);
+    const ids = new Set(takes.map((take) => take.takeId));
+    for (const id of beingRead) if (!ids.has(id)) beingRead.delete(id);
+  }
+  const letGo = (takeId: string): void =>
+    holdMoves(moving.filter((take) => take.takeId !== takeId));
+  /** A take as far as it is seen. */
+  const mediaOf = (takeId: string): RecordedTake | null =>
+    shelf.get(takeId) ?? moves.get(takeId);
   const cast = createVoiceCast({
     open: openWorkshop,
     createBuffer: (length, rate) => context.createBuffer(1, length, rate),
@@ -323,9 +362,10 @@ export function createScenePlayer({
 
   /** The takes of the scene and the one that waits, with the ones they go on
    *  from, which may be in the bin. */
-  function neededTakes(): NewTake[] {
+  function neededTakes(isKept = false): NewTake[] {
     const { scene, draft } = seen().theater.document;
-    const needed = [...keptTakes(scene), ...(draft === null ? [] : [draft])];
+    const waits = draft === null || isKept ? [] : [draft];
+    const needed = [...keptTakes(scene), ...waits];
     // Grows as it is walked.
     for (const take of needed) {
       const older = actedAfter(scene, take);
@@ -388,9 +428,9 @@ export function createScenePlayer({
 
   /** Where an actor is at a second of the scene. */
   const othersAt =
-    (sceneS: number): OtherAt =>
+    (sceneS: number, of?: ReadonlyMap<string, ActorPath>): OtherAt =>
     (actorId, agoS) => {
-      const path = paths.get(actorId);
+      const path = (of ?? paths).get(actorId);
       const then = path?.at(sceneS - agoS);
       if (!path || !then) return null;
       return { feet: then.placed.feet, sinceS: sceneS - agoS - path.fromS };
@@ -411,7 +451,7 @@ export function createScenePlayer({
    *  can be seen; `null` when it cannot itself. The movement is corrected as
    *  its actor has it, unless `isRaw`. */
   function pathTakeOf(take: NewTake, isRaw = false): PathTake | null {
-    const recorded = shelf.get(take.takeId);
+    const recorded = mediaOf(take.takeId);
     if (recorded === null) return null;
     const { scene, draft } = seen().theater.document;
     const media = isRaw
@@ -447,7 +487,7 @@ export function createScenePlayer({
     const parts = [
       document,
       session,
-      ...neededTakes().map((take) => shelf.get(take.takeId)),
+      ...neededTakes().map((take) => mediaOf(take.takeId)),
     ];
     if (isSame(parts, madeOf)) return paths;
     const counted = session.state === "countdown" ? goneOnFrom() : undefined;
@@ -471,6 +511,43 @@ export function createScenePlayer({
     madeOf = parts;
     return paths;
   }
+
+  let firstSeen = {
+    of: [] as readonly unknown[],
+    all: [] as readonly Ghost[],
+    middle: "nobody" as FloorPoint | "nobody",
+  };
+  /** The figures of the kept takes, each as it is first seen in the scene. */
+  function ghostsNow(): typeof firstSeen {
+    const { scene } = seen().theater.document;
+    const needed = neededTakes(true).map((take) => mediaOf(take.takeId));
+    const of = [scene, ...needed];
+    if (isSame(of, firstSeen.of)) return firstSeen;
+    const ways = new Map<string, ActorPath>();
+    for (const { actorId, libraryId, base } of scene.actors) {
+      const own = keptTakes(scene)
+        .filter((take) => take.actorId === actorId)
+        .flatMap((take) => pathTakeOf(take) ?? []);
+      const { headM } = characterOf(libraryId).size;
+      ways.set(actorId, createActorPath(own, headM, base));
+    }
+    const all = scene.actors.flatMap(({ actorId, libraryId }): Ghost[] => {
+      const way = ways.get(actorId)!;
+      const first = Number.isFinite(way.fromS)
+        ? way.at(way.fromS, othersAt(way.fromS, ways), true)
+        : null;
+      return first === null
+        ? []
+        : [{ actorId, libraryId, placed: first.placed }];
+    });
+    const mean = (axis: 0 | 2): number =>
+      all.reduce((sum, { placed }) => sum + placed.feet[axis], 0) / all.length;
+    const middle =
+      all.length === 0 ? ("nobody" as const) : ([mean(0), mean(2)] as const);
+    firstSeen = { of, all, middle };
+    return firstSeen;
+  }
+  const isPlacing = (): boolean => state().theater.session.state === "placing";
 
   /** The person's own figure, where it would stand if the take began now. */
   function yours(actorId: string, pose: Pose, surfaceY: number): ShownFigure {
@@ -636,18 +713,30 @@ export function createScenePlayer({
     },
     leave() {
       pause();
+      holdMoves([]);
       shelf.hold([]);
       cast.clear();
       castFor = [];
       void context.suspend().catch(() => undefined);
     },
     sync() {
-      shelf.hold(
-        neededTakes().map(({ takeId, actorId }) => ({
-          takeId,
-          libraryId: libraryOf(actorId),
-        })),
+      const needed = neededTakes().map(({ takeId, actorId }) => ({
+        takeId,
+        libraryId: libraryOf(actorId),
+      }));
+      // A voice takes seconds to be read, and its frames: not while somebody
+      // aims.
+      if (isPlacing()) {
+        holdMoves(needed.filter(({ takeId }) => shelf.get(takeId) === null));
+      } else {
+        shelf.hold(needed);
+      }
+    },
+    castMiddle() {
+      const isRead = neededTakes(true).every(
+        ({ takeId }) => shelf.get(takeId) !== null || !beingRead.has(takeId),
       );
+      return isRead ? ghostsNow().middle : "reading";
     },
     editAt(actorId) {
       const nowS = headS();
@@ -688,7 +777,18 @@ export function createScenePlayer({
       const first = placeFigure(pose, size, stand)(pose);
       return jointOf({ startS, media: { placedAt: () => first }, older });
     },
-    frame({ dt, pose }, surfaceY) {
+    frame({ dt, pose, aimed }, surfaceY) {
+      const isAimed = isPlacing();
+      show.showEdge(!isAimed);
+      if (isAimed) {
+        // Nobody is on the stage, which is only looked for.
+        last = [];
+        const from = new Vector3(...(aimed ?? NOWHERE).position);
+        show.frame(last, dt, from);
+        guides.show(null);
+        show.haunt(aimed === null ? [] : ghostsNow().all, from);
+        return;
+      }
       ears = pose ?? ears;
       askForVoices();
       if (sound.hasEnded() && sheetOf(state()) !== null) void play(true);

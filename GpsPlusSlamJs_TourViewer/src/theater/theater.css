@@ -1448,6 +1448,13 @@ html:has(#start-page:not([hidden])) {
     padding-block: 4px;
     line-height: 1.3;
   }
+  /* Several buttons stand beside these: they keep to one row. Those of a
+     picked take need fewer, and its words more. */
+  :is([data-flow="takes"], [data-flow="choosing"]):not(:has(.block.picked))
+    .dock
+    p {
+    max-width: 17rem;
+  }
   /* A lane without a mute button needs no more. */
   .open .lane.unused {
     --lane: 40px;

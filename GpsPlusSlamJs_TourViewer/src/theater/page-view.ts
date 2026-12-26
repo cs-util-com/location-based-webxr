@@ -40,6 +40,7 @@ import type { StripModel } from "./timeline-strip";
 export type ActId =
   | "place"
   | "move stage"
+  | "leave stage"
   | "record"
   | "bring back"
   | "watch"
@@ -356,6 +357,7 @@ function takesView(s: PageRootState, headS: number): View {
         text: "Tap a figure or its name to move it, a take to change it.",
         acts: [
           main("export", "Export the scene"),
+          MOVE,
           ...undoButtons(s),
           ...fromBin(s),
         ],
@@ -371,33 +373,42 @@ const isSomebodyLeft = (scene: TheaterScene): boolean =>
   );
 
 const EMPTY: View = { text: "", acts: [] };
+const MOVE = act("move stage", "Move the stage");
+
+function placingView({ page, theater }: PageRootState): View {
+  const { hasSurface, hasGhosts } = page;
+  const seen = hasGhosts
+    ? "Your scene will stand like this. Walk around the ring to turn it."
+    : "The ring is your stage. All takes share it.";
+  const isMoved = theater.session.movesFrom !== null;
+  return {
+    text: hasSurface
+      ? seen
+      : "Point the phone at the floor and move it a little.",
+    acts: [
+      main("place", "Put the stage here", { isDisabled: !hasSurface }),
+      ...(isMoved ? [act("leave stage", "Leave it where it was")] : []),
+    ],
+  };
+}
 
 const VIEWS: Readonly<
   Record<FlowState, (s: PageRootState, headS: number) => View>
 > = {
   "not-in-ar": () => EMPTY,
-  placing: ({ page }) => ({
-    text: page.hasSurface
-      ? "The ring is your stage. All takes share it."
-      : "Point the phone at the floor and move it a little.",
-    acts: [
-      main("place", "Put the stage here", { isDisabled: !page.hasSurface }),
-    ],
-  }),
+  placing: placingView,
   choosing(s) {
     const { document, session } = s.theater;
     if (keptTakes(document.scene).length > 0) {
       return {
         text: "Who do you play next? Tap a name, or a figure to move it.",
-        acts: undoButtons(s),
+        acts: [MOVE, ...undoButtons(s)],
       };
     }
     return {
       text: "Who do you play first? Tap a name.",
       acts: [
-        ...(session.actorId === null
-          ? [act("move stage", "Move the stage")]
-          : []),
+        ...(session.actorId === null ? [MOVE] : []),
         ...undoButtons(s),
         ...fromBin(s),
       ],

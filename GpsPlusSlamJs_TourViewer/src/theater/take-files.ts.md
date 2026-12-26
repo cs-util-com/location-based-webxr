@@ -22,6 +22,8 @@ The files of one take: how they are written while it is recorded, and how they a
 - `END_FILE` - without it a take was cut off.
 - `isTakeFile(name)`, `isVoiceFile(name)` - whether a file of this name is one of those below.
 
+- `readMovement(read) -> Promise<{ start, track, lengthS } | null>` - the same take without its voice: of that only is looked whether there is any. `null` where `readTake` gives nothing that can be played.
+
 ## Invariants & assumptions
 
 ### Files

@@ -26,6 +26,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
   - "Bring back a take" beside the takes, only while something is in the bin that no undo or redo leads to, as after a reload. The take is looked at first and kept like any other; "Bring back an earlier take" leads to the next one.
   - None of them can be used while files are being deleted.
 - That a small figure stands on the floor, since no surface was seen below it, is said once.
+- While a place for the stage is looked for the words say what is seen at the ring: the scene, or only the ring. "Move the stage" stands beside the takes and beside the question who plays next, but not while a take is picked or a figure is at hand; it has a way back, "Leave it where it was".
 - **Where a figure may be touched the words say that it can be moved**: when a take was kept, while the next one waits, with the takes open and with a take picked, as soon as there is a figure.
 - What a finger in the room was told (`note`) stands in place of the words of the state until something else happens; an error comes before both.
 - There is at most one main button. The takes themselves are never listed as buttons: they are blocks on the strip.
@@ -51,4 +52,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, whose sound is known and who is muted.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, whose sound is known and who is muted, the stage that is looked for or moved.

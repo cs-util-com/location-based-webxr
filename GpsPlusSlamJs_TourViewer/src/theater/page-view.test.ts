@@ -223,6 +223,50 @@ describe("the dock", () => {
     expect(dockView(seen, 0).acts[0]!.isDisabled).toBe(false);
   });
 
+  it("says that the scene is seen as it will stand, with its figures", () => {
+    // Why this test matters: nobody knows that walking turns the scene, and
+    // that the ring is its middle, unless it is said.
+    const entering = [
+      { type: "enter ar" } as const,
+      pageActions.surfaceSeen(true),
+    ];
+    const text = (...more: PageAction[]) =>
+      dockView(pageOf([...entering, ...more], [takeOf("a")]), 0).text;
+    expect(text(pageActions.ghostsSeen(true))).toBe(
+      "Your scene will stand like this. Walk around the ring to turn it.",
+    );
+    // Its files are gone: there is nobody to be seen.
+    expect(text()).toBe("The ring is your stage. All takes share it.");
+    expect(
+      text(pageActions.ghostsSeen(false), pageActions.surfaceSeen(false)),
+    ).toBe("Point the phone at the floor and move it a little.");
+  });
+
+  it("offers to move the stage under a scene, with a way back", () => {
+    const takes = [takeOf("a")];
+    const move = "Move the stage";
+    expect(labels(pageOf(IN_AR, takes))).toEqual(["Export the scene", move]);
+    const moving = [...IN_AR, { type: "move stage" } as const];
+    expect(labels(pageOf(moving, takes))).toEqual([
+      "Put the stage here",
+      "Leave it where it was",
+    ]);
+    // The first time there is no place to leave it at.
+    expect(labels(pageOf([{ type: "enter ar" }], takes))).toEqual([
+      "Put the stage here",
+    ]);
+    // Not while a take is picked, a figure is at hand, or a take waits.
+    const picked = [...IN_AR, { type: "select", takeId: "a" } as const];
+    expect(labels(pageOf(picked, takes))).not.toContain(move);
+    const atHand = [...IN_AR, pageActions.figureSelected("king")];
+    expect(labels(pageOf(atHand, takes))).not.toContain(move);
+    expect(labels(pageOf(RECORDED, takes))).not.toContain(move);
+    const next = [...RECORDED, { type: "keep" }] as FlowEvent[];
+    const kept = [...next, { type: "done", takeId: "new" }] as FlowEvent[];
+    expect(labels(pageOf(kept, takes))).not.toContain(move);
+    expect(labels(pageOf([...kept, { type: "next" }], takes))).toContain(move);
+  });
+
   it("says while the microphone opens, and offers nothing else then", () => {
     const opening = pageOf([...CHOSEN, pageActions.begun("microphone")]);
     expect(dockView(opening, 0).acts).toEqual([
@@ -432,6 +476,7 @@ describe("the dock", () => {
     const undone = [...deleted, { type: "undo" } as const];
     expect(labels(pageOf(undone, [old]))).toEqual([
       "Export the scene",
+      "Move the stage",
       "Redo delete Jester",
     ]);
     const kept: FlowEvent[] = [
@@ -440,6 +485,7 @@ describe("the dock", () => {
       { type: "done", takeId: "new" },
     ];
     expect(labels(pageOf([...kept, { type: "next" }]))).toEqual([
+      "Move the stage",
       "Undo keep King",
     ]);
     // Meanwhile a tap would lead nowhere.
@@ -468,9 +514,12 @@ describe("the dock", () => {
     // replaced before it could then only be deleted for good.
     const old = takeOf("old");
     const now = takeOf("now");
-    expect(labels(reloaded([], [now]))).toEqual(["Export the scene"]);
+    expect(labels(reloaded([], [now]))).toEqual([
+      "Export the scene",
+      "Move the stage",
+    ]);
     const s = reloaded([old], [now]);
-    expect(labels(s)).toEqual(["Export the scene", BIN]);
+    expect(labels(s)).toEqual(["Export the scene", "Move the stage", BIN]);
     expect(labels(reloaded([old]))).toEqual(["Move the stage", BIN]);
     const select = { type: "select", takeId: "now" } as const;
     expect(labels(reloaded([old], [now], select))).toEqual([

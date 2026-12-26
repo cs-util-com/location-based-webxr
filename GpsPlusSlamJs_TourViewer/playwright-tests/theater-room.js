@@ -40,6 +40,17 @@ export async function openTheRoom(page) {
       m[13],
       -m[12],
     ];
+    window["__drawn"] = (isPale) => {
+      const feet = [];
+      for (const scene of scenes) {
+        scene.traverseVisible((one) => {
+          if (one.name !== "picture") return;
+          if (one.material.opacity < 1 !== isPale) return;
+          feet.push(window["__inRoom"](one.parent));
+        });
+      }
+      return feet;
+    };
     window["__controls"] = () =>
       scenes
         .map((scene) => scene.getObjectByName("figure controls"))
@@ -229,6 +240,13 @@ export const hold = (page, held) =>
       }),
     held,
   );
+
+/** Everybody who is drawn now, pale or not: the feet in the room, metres.
+ * @param {Page} page
+ * @param {"ghosts" | "figures"} which
+ * @returns {Promise<number[][]>} */
+export const drawn = (page, which) =>
+  page.evaluate((isPale) => window["__drawn"](isPale), which === "ghosts");
 
 /** Where a point of the room is on the page, px; `null` behind the phone.
  * @param {Page} page

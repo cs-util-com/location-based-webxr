@@ -161,11 +161,12 @@ const rowsOf = ({ mains, others }) =>
   ).size;
 
 /** Where the page is not as its prototype. In a take that is picked it also
- *  offers to go on from there. */
+ *  offers to go on from there, and as soon as somebody stands on the stage to
+ *  move that. */
 const DIFFERS = {
   /** Buttons beside the main one that the prototype does not have.
    * @type {Record<string, number>} */
-  moreButtons: { picked: 1 },
+  moreButtons: { picked: 1, takes: 1, "choosing-second": 1 },
   /** Its words are shorter there, and the buttons may need a row less: the
    *  main one is then lower.
    * @type {readonly string[]} */

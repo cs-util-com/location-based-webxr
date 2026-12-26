@@ -25,7 +25,7 @@ import type { ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";
 import { mutePress } from "./mutes";
-import { nameTapOf, OPEN, sheetOf } from "./pin-view";
+import { nameTapOf, OPEN, selectedOf, sheetOf } from "./pin-view";
 import { createSheetEditor, type SheetEditor } from "./sheet-editor";
 import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
@@ -323,10 +323,30 @@ export function createTheaterDirector(
     }
   }
 
+  /** While a place for the stage is looked for: lets it lie around the middle
+   *  of its play. Gives whether that is known. */
+  function aim(): boolean {
+    const { state, movesFrom } = theater().session;
+    if (state !== "placing" || player === null) return true;
+    const middle = player.castMiddle();
+    const isPoint = typeof middle !== "string";
+    // A scene without a figure lies around its own middle, as a new one does.
+    if (movesFrom !== null || middle !== "nobody") {
+      stage?.aim(isPoint ? middle : null);
+    }
+    return middle !== "reading";
+  }
+
   function onFrame(frame: StageFrame): void {
-    const hasSurface = stage?.hasSurface() ?? false;
-    if (hasSurface !== getState().page.hasSurface) {
+    // The stage would lie around another point than the figures show.
+    const hasSurface = aim() && (stage?.hasSurface() ?? false);
+    const { page } = getState();
+    if (hasSurface !== page.hasSurface) {
       dispatch(pageActions.surfaceSeen(hasSurface));
+    }
+    const hasGhosts = frame.aimed !== null;
+    if (hasGhosts !== page.hasGhosts) {
+      dispatch(pageActions.ghostsSeen(hasGhosts));
     }
     lookBelow(frame);
     maker.frame(frame);
@@ -398,6 +418,7 @@ export function createTheaterDirector(
         await maker.finished();
         return keeper.scene().read(takeId);
       },
+      readMovement: (takeId) => keeper.scene().readMovement(takeId),
       log,
       onStatus(takeId, status, lengthS) {
         const length = lengthS === undefined ? {} : { lengthS };
@@ -459,6 +480,18 @@ export function createTheaterDirector(
     return step({ type: "bring rest", lengthS: lengthS ?? 0 });
   }
 
+  /** Looks for another place; one on which nothing stands is just taken up. */
+  function moveStage(): void {
+    const { document } = theater();
+    if (keptTakes(document.scene).length === 0) {
+      if (step({ type: "back" })) stage?.unplace();
+      return;
+    }
+    // The figure at hand is moved, and not the stage below it.
+    if (selectedOf(getState()) !== null) return;
+    if (step({ type: "move stage" })) aim();
+  }
+
   /** Undoes or does again, and goes to a pin that this changed. */
   function history(type: "undo" | "redo"): void {
     const { past, future } = theater().document;
@@ -473,7 +506,8 @@ export function createTheaterDirector(
 
   const does: Readonly<Record<ActId, () => unknown>> = {
     place: () => stage?.place() && step({ type: "place" }),
-    "move stage": () => step({ type: "back" }) && stage?.unplace(),
+    "move stage": moveStage,
+    "leave stage": () => step({ type: "back" }) && stage?.stay(),
     record: () => maker.record(headS()),
     "bring back": () => step({ type: "undo" }),
     watch: () => step({ type: "recover" }),
