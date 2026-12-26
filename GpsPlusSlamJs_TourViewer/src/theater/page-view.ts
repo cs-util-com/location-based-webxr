@@ -16,6 +16,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
+import { clipSecond } from "./clip-time";
 import { isMuted } from "./mutes";
 import { pinsOf } from "./pin-edit";
 import { troubleOf, type StartButton } from "./page-button";
@@ -296,7 +297,7 @@ function recoveringView(s: PageRootState): View {
  *  is whole, or not read yet. */
 function restWords({ theater, page }: PageRootState, take: NewTake): string {
   const { takeId, actorId, startS } = take;
-  const lengthS = ownOf(page.lengths, takeId) ?? 0;
+  const lengthS = clipSecond(take, ownOf(page.lengths, takeId) ?? 0);
   if (lengthS <= take.lengthS + SAME_MOMENT_S) return "";
   const whole = { actorId, startS, lengthS, againId: null };
   const n = takesReplacedBy(theater.document.scene, whole).length - 1;

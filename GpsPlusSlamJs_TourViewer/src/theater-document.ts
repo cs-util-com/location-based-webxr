@@ -13,11 +13,23 @@ import {
   isFiniteNumber,
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
+import {
+  clipSecond,
+  leftSecond,
+  pausesIn,
+  type ClipTime,
+} from "./theater/clip-time";
+import {
+  partsIn,
+  spokenLinesIn,
+  type ScriptPart,
+  type SpokenLine,
+} from "./theater/play-script";
 
 /** Where a creator put a figure at one moment of a take, as the difference to
  *  what was recorded. */
 export interface Pin {
-  /** Seconds into the take; also before its start or after its end. */
+  /** Seconds of the recording; also before its start or after its end. */
   readonly atS: number;
   /** Metres. */
   readonly shift: readonly [x: number, y: number, z: number];
@@ -75,14 +87,17 @@ interface TheaterActor {
 const TAKE_STATUSES = ["kept", "dropped", "replaced", "deleted"] as const;
 type TakeStatus = (typeof TAKE_STATUSES)[number];
 
-/** A take before its creator has decided about it. */
-export interface NewTake {
+/** A take, which is a recording, with the one clip of it: which part of it
+ *  plays, and when. Nobody has decided about it yet. */
+export interface NewTake extends ClipTime {
   /** Also the name of the folder that holds its files. */
   readonly takeId: string;
   readonly actorId: string;
-  /** Seconds in the scene. */
-  readonly startS: number;
+  /** How long it is in the scene, seconds. How long its recording is, is
+   *  called `recordedS` wherever that is known: not here. */
   readonly lengthS: number;
+  /** The name of the clip; that of the take unless given. */
+  readonly clipId?: string;
   /** The take it was made again for: keeping this one replaces it. */
   readonly againId: string | null;
   /** Ascending, never empty; the actor's base is not one of them. */
@@ -90,11 +105,15 @@ export interface NewTake {
   /** The take of the same actor it goes on from: keeping this one ends that
    *  one where this one begins. */
   readonly continuesId?: string;
+  /** The second of that one's recording at which it was left. */
+  readonly leftAtS?: number;
   /** How it is joined to that one. Stays when that one is purged. */
   readonly joint?: Joint;
   /** It was acted where the actor's base had put the figure, so that the base
    *  does not move it. */
   readonly asActed?: true;
+  /** What of the script was spoken in it, and when; never empty. */
+  readonly lines?: readonly SpokenLine[];
 }
 
 interface TheaterTake extends NewTake {
@@ -106,7 +125,8 @@ interface TheaterTake extends NewTake {
   readonly status: TakeStatus;
 }
 
-/** What a scene file holds, as it is. */
+/** A play as the page works with it. Its file has another shape:
+ *  `theater/play-file.ts`. */
 export interface TheaterScene {
   readonly version: 1;
   /** What a person called it, as `cleanName` gives it. */
@@ -116,6 +136,8 @@ export interface TheaterScene {
   readonly importedFrom?: string;
   readonly actors: readonly TheaterActor[];
   readonly takes: readonly TheaterTake[];
+  /** The script; never empty. */
+  readonly parts?: readonly ScriptPart[];
 }
 
 /** The base of the step's actor, or the pins of one take. */
@@ -208,6 +230,12 @@ const endOf = (take: Span): number => take.startS + take.lengthS;
 const overlap = (a: Span, b: Span): boolean =>
   a.actorId === b.actorId && a.startS < endOf(b) && b.startS < endOf(a);
 
+/** The same for two that were read from a file, where an end may be off by
+ *  the last digit: no play is refused for that. */
+const doOverlap = (a: Span, b: Span): boolean =>
+  overlap(a, b) &&
+  Math.min(endOf(a), endOf(b)) - Math.max(a.startS, b.startS) > ROUNDING_S;
+
 /** The takes in the scene, the one kept last at the end. */
 export const keptTakes = ({ takes }: TheaterScene): TheaterTake[] =>
   takes.filter((take) => take.status === "kept");
@@ -244,6 +272,14 @@ export const actedAfter = (
       o.actorId === take.actorId &&
       o.startS < take.startS,
   );
+
+/** `take` with the second at which it left the one it goes on from. From then
+ *  on that stays, whatever is done to the time of either. */
+export function withLeft<T extends NewTake>(scene: TheaterScene, take: T): T {
+  const older = actedAfter(scene, take);
+  if (older === undefined || take.leftAtS !== undefined) return take;
+  return { ...take, leftAtS: leftSecond(older, take) };
+}
 
 /** The takes that keeping `take` replaces: the same actor's that it overlaps
  *  (nobody meets themselves), and the one it was made again for. One that goes
@@ -342,6 +378,10 @@ const isStart = (v: unknown): v is number =>
 const isLength = (v: unknown): v is number =>
   isAboveZero(v) && v <= LONGEST_SCENE_S;
 
+/** A second of a recording; also before it or behind it. */
+const isMoment = (v: unknown): v is number =>
+  isFiniteNumber(v) && Math.abs(v) <= LONGEST_SCENE_S;
+
 const isTriple = (v: unknown): v is [number, number, number] =>
   Array.isArray(v) && v.length === 3 && v.every(isFiniteNumber);
 const isPair = (v: unknown): v is [number, number] =>
@@ -352,8 +392,7 @@ function pinIn(value: unknown): Pin | null {
   if (!isJsonObject(value)) return null;
   const { atS, shift, turn, size, nod, roll, lookAt = null } = value;
   const areNumbers =
-    isFiniteNumber(atS) &&
-    Math.abs(atS) <= LONGEST_SCENE_S &&
+    isMoment(atS) &&
     isFiniteNumber(turn) &&
     isFiniteNumber(nod) &&
     isFiniteNumber(roll);
@@ -409,7 +448,8 @@ const isSameSettings = (a: Settings | null, b: Settings | null): boolean => {
 };
 
 /** What a take may say of another one it goes on from, and of its base. */
-type Links = Pick<NewTake, "continuesId" | "joint" | "asActed">;
+type Links = Pick<NewTake, "continuesId" | "leftAtS" | "joint" | "asActed">;
+const LINKS = ["continuesId", "leftAtS", "joint", "asActed"] as const;
 
 /** Those of `value` that are usable; `leftOut` hears of the others. */
 export function linksIn(
@@ -417,14 +457,18 @@ export function linksIn(
   takeId: string,
   leftOut: (name: keyof Links) => void = () => undefined,
 ): Links {
-  const { continuesId, asActed } = value;
+  const { continuesId, leftAtS, asActed } = value;
   const joint = jointIn(value.joint);
   const links: Links = {
-    ...(isId(continuesId) && continuesId !== takeId && { continuesId }),
+    ...(isId(continuesId) &&
+      continuesId !== takeId && {
+        continuesId,
+        ...(isMoment(leftAtS) && { leftAtS }),
+      }),
     ...(joint && { joint }),
     ...(asActed === true && { asActed }),
   };
-  for (const name of ["continuesId", "joint", "asActed"] as const) {
+  for (const name of LINKS) {
     if ((value[name] ?? null) !== null && !(name in links)) leftOut(name);
   }
   return links;
@@ -481,8 +525,8 @@ function headIn(
 type LeftOut = (where: string) => void;
 
 /**
- * The scene in a parsed scene file. Throws an `Error` that says where the
- * file is wrong. A `libraryId` nobody knows is not wrong: the host shows a
+ * The scene in a parsed value. Throws an `Error` that says where it is
+ * wrong. A `libraryId` nobody knows is not wrong: the host shows a
  * placeholder. Neither is a broken pin or base, or whatever else a take may
  * lack, which would hide every take: it is left out, and `leftOut` hears of
  * it.
@@ -500,6 +544,9 @@ export function parseTheaterScene(
   if (!Array.isArray(takes)) throw new Error("scene: takes is not a list");
   const known = actors.map((actor, i) => parseActor(actor, i, leftOut));
   const bases = known.flatMap(({ base }) => (base ? [base] : []));
+  const isActor = (actorId: string): boolean =>
+    known.some((actor) => actor.actorId === actorId);
+  const parts = partsIn(value["parts"], isActor, leftOut);
   const scene: TheaterScene = {
     version,
     ...headIn(value, leftOut),
@@ -507,6 +554,7 @@ export function parseTheaterScene(
     takes: takes.map((take, i) =>
       besideBases(parseTake(take, i, leftOut), bases, leftOut),
     ),
+    ...(parts && { parts }),
   };
   refuseTwins(
     "actorId",
@@ -523,7 +571,7 @@ export function parseTheaterScene(
   }
   const kept = keptTakes(scene);
   for (const take of kept) {
-    const other = kept.find((o) => o !== take && overlap(o, take));
+    const other = kept.find((o) => o !== take && doOverlap(o, take));
     if (other === undefined) continue;
     throw new Error(
       `scene: takes ${take.takeId} and ${other.takeId} of one actor overlap`,
@@ -573,9 +621,35 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
   const links = linksIn(value, takeId, (name) =>
     leftOut(`${name} of take ${takeId}`),
   );
-  const take = { takeId, actorId, startS, lengthS, againId, ...links, status };
   const pins = parsePins(value["pins"] ?? [], takeId, leftOut);
-  return pins.length === 0 ? take : { ...take, pins };
+  const lines = spokenLinesIn(value["lines"], takeId, leftOut);
+  return {
+    ...{ takeId, actorId, startS, lengthS, againId },
+    ...clipIn(value, at),
+    ...links,
+    ...(pins.length > 0 && { pins }),
+    ...(lines.length > 0 && { lines }),
+    status,
+  };
+}
+
+/** Which part of a take plays. Throws when that is broken: it would play
+ *  something else, and at another time. */
+function clipIn(
+  { fromS = 0, pauses = [], clipId }: Readonly<Record<string, unknown>>,
+  at: string,
+): Pick<NewTake, "fromS" | "pauses" | "clipId"> {
+  if (!isStart(fromS)) throw new Error(`${at} has no usable fromS`);
+  const rests = pausesIn(pauses);
+  if (rests === null) throw new Error(`${at} has no usable pauses`);
+  if (clipId !== undefined && !isId(clipId)) {
+    throw new Error(`${at} has no usable clipId`);
+  }
+  return {
+    ...(clipId !== undefined && { clipId }),
+    ...(fromS > 0 && { fromS }),
+    ...(rests.length > 0 && { pauses: rests }),
+  };
 }
 
 /** `take` without a pin at the moment of a base that was set in it: the base
@@ -726,20 +800,21 @@ const theaterDocumentSlice = createSlice({
      *  forgotten when the scene does not know it. */
     takeRecorded(s, { payload }: PayloadAction<NewTake>) {
       if (!isRecordable(s, payload)) return;
-      const { continuesId, joint, asActed, ...take } = payload;
+      const { continuesId, leftAtS, joint, asActed, ...take } = payload;
       const { againId, actorId } = take;
       const isKnown = s.scene.takes.some((t) => t.takeId === againId);
       const isOlder = s.scene.takes.some(
         (t) => t.takeId === continuesId && t.actorId === actorId,
       );
-      s.draft = {
+      const links = isOlder
+        ? { continuesId, leftAtS, joint, asActed }
+        : { joint, asActed };
+      const draft = {
         ...take,
         againId: isKnown ? againId : null,
-        ...linksIn(
-          { continuesId: isOlder ? continuesId : null, joint, asActed },
-          take.takeId,
-        ),
-      } as Draft<NewTake>;
+        ...linksIn(links, take.takeId),
+      };
+      s.draft = withLeft(s.scene, draft) as Draft<NewTake>;
     },
     /** Named by its id, so that a late answer keeps no other take. `asActed`
      *  as the take has it, but one that goes on from another is put where
@@ -776,18 +851,21 @@ const theaterDocumentSlice = createSlice({
         ...(cut && { cut }),
       });
     },
-    /** A take of the scene is as long as `lengthS` again, which its recording
-     *  has to be. It replaces what stands in its way. */
+    /** A take of the scene goes on again up to the end of its recording, which
+     *  is `recordedS` long. It replaces what stands in its way. */
     restBrought(
       s,
       {
-        payload: { takeId, lengthS },
-      }: PayloadAction<Pick<NewTake, "takeId" | "lengthS">>,
+        payload: { takeId, recordedS },
+      }: PayloadAction<
+        Pick<NewTake, "takeId"> & { readonly recordedS: number }
+      >,
     ) {
       const take = takeOf(s, takeId);
-      const isLonger = isLength(lengthS) && lengthS > (take?.lengthS ?? 0);
-      if (take?.status !== "kept" || !isLonger) return;
+      if (take?.status !== "kept") return;
       const { actorId, startS, lengthS: from } = take;
+      const lengthS = clipSecond(take, recordedS);
+      if (!isLength(lengthS) || lengthS <= from) return;
       const whole = { actorId, startS, lengthS };
       const inWay = keptTakes(s.scene).filter(
         (o) => o.takeId !== takeId && overlap(o, whole),
@@ -966,6 +1044,7 @@ const theaterDocumentSlice = createSlice({
         if (take?.againId && gone.has(take.againId)) take.againId = null;
         if (take?.continuesId && gone.has(take.continuesId)) {
           delete take.continuesId;
+          delete take.leftAtS;
         }
       }
       // An undo still brings back what the step did to the other takes.

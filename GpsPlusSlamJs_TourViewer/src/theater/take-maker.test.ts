@@ -48,7 +48,7 @@ const said = {
 /** The surface below a small figure, and who plays along. */
 const surfaceY = vi.fn<() => number | null>();
 const floored = vi.fn();
-const goesOnFrom = vi.fn<(headS: number) => string | null>();
+const goesOnFrom = vi.fn<Parameters<typeof createTakeMaker>[0]["goesOnFrom"]>();
 const jointAt = vi.fn<(...at: unknown[]) => Joint | null>();
 const ready = vi.fn();
 const runUp = vi.fn<(headS: number, leadS: number) => number | null>();
@@ -209,7 +209,9 @@ describe("before a take", () => {
     // Why this test matters: the page may be gone in the next moment. What it
     // leaves behind has to be offered as what it is.
     const joint: Joint = { shift: [1, 0, 2], turn: 0.5, around: [3, 4] };
-    goesOnFrom.mockImplementation((headS) => `from-${headS}`);
+    goesOnFrom.mockImplementation((headS) => ({
+      ...{ continuesId: `from-${headS}`, leftAtS: headS - 1 },
+    }));
     jointAt.mockReturnValue(joint);
     await maker.record(2);
     run(3);
@@ -220,7 +222,9 @@ describe("before a take", () => {
     run(1);
     FakeRecorder.last.slice([1]);
     const { start } = (await scene.read(theater().session.takeId!))!;
-    expect(start).toMatchObject({ continuesId: "from-2", joint, stand });
+    expect(start).toMatchObject({
+      ...{ continuesId: "from-2", leftAtS: 1, joint, stand },
+    });
   });
 
   it("does not record a take that cannot be joined, and lets go", async () => {
@@ -711,7 +715,7 @@ describe("a take", () => {
     nowMs = heldMs;
     maker.interrupt("The page was left.");
     const stored = await scene.read(draft()!.takeId);
-    expect(draft()!.lengthS).toBe(stored!.lengthS);
+    expect(draft()!.lengthS).toBe(stored!.recordedS);
     expect(draft()!.lengthS).toBeCloseTo(3);
   });
 

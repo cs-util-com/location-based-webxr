@@ -15,7 +15,7 @@ const RATE = 1000;
 const storedOf = (over: Partial<StoredTake> = {}): StoredTake => ({
   start: startOf({ stand: { surfaceY: 0, startPoint: [0, 0] } }),
   isWhole: true,
-  lengthS: 4,
+  recordedS: 4,
   voiceChunks: 4,
   poseChunks: 4,
   voice: new Blob([new Uint8Array(8)]),
@@ -66,7 +66,7 @@ describe("a take that is played", () => {
     // take, and must not nod to words that nobody says.
     const { times, poses } = trackOf(8);
     const track = { times, poses: poses.map(() => poses[0]!) };
-    const stored = storedOf({ track, lengthS: 8 });
+    const stored = storedOf({ track, recordedS: 8 });
     const [quiet] = (await loadTake(stored, KING, spoken)).quiet;
     expect(quiet!.fromS).toBeGreaterThanOrEqual(4);
     const unheard = await loadTake(stored, KING, () =>
@@ -90,7 +90,7 @@ describe("a take that is played", () => {
         rotation: tilted.toArray(),
       })),
     };
-    const stored = storedOf({ track, lengthS: 8 });
+    const stored = storedOf({ track, recordedS: 8 });
     const media = await loadTake(stored, KING, spoken);
     const upright = media.correctedBy({ upright: true, smooth: 0 });
     expect(media.correctedBy({ upright: true, smooth: 0 })).toBe(upright);

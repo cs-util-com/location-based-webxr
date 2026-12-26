@@ -249,7 +249,7 @@ export async function playedOf(take: StoredTake | null): Promise<unknown> {
   return (
     take && {
       isWhole: take.isWhole,
-      lengthS: take.lengthS,
+      lengthS: take.recordedS,
       voice: await bytesOf(take.voice),
       frames: take.track.times.length,
     }

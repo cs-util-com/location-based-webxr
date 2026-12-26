@@ -55,9 +55,9 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
     { type: "choose", actorId, headS },
     { type: "record", headS },
     { type: "countdown end", takeId: id },
-    { type: "stop", lengthS },
-    { type: "timeout", lengthS },
-    { type: "interrupt", lengthS },
+    { type: "stop", recordedS: lengthS },
+    { type: "timeout", recordedS: lengthS },
+    { type: "interrupt", recordedS: lengthS },
     { type: "recover" },
     { type: "discard" },
     { type: "keep" },
@@ -67,7 +67,7 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
     { type: "delete" },
     { type: "retake" },
     { type: "continue", headS },
-    { type: "bring rest", lengthS },
+    { type: "bring rest", recordedS: lengthS },
     { type: "undo" },
     { type: "redo" },
     { type: "open bin" },
@@ -79,8 +79,8 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
   ];
 }
 const SURPRISES = (h: Happening): FlowEvent[] => [
-  { type: "ar ended", lengthS: h.seconds },
-  { type: "mic closed", lengthS: h.seconds },
+  { type: "ar ended", recordedS: h.seconds },
+  { type: "mic closed", recordedS: h.seconds },
   { type: "mic opened" },
   { type: "done", takeId: "none" },
   { type: "failed", takeId: "none" },

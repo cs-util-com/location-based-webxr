@@ -44,13 +44,13 @@ export type FlowState =
   | "exported";
 
 /** What happens. `headS` is where the play head is, seconds in the scene;
- *  `lengthS` is how long the recording had run. */
+ *  `recordedS` is how long the recording had run. */
 export type FlowEvent =
   // The phone.
   | { readonly type: "enter ar" }
-  | { readonly type: "ar ended"; readonly lengthS: number }
+  | { readonly type: "ar ended"; readonly recordedS: number }
   | { readonly type: "mic opened" }
-  | { readonly type: "mic closed"; readonly lengthS: number }
+  | { readonly type: "mic closed"; readonly recordedS: number }
   | { readonly type: "place" }
   /** Another place is looked for, for a stage on which something stands. */
   | { readonly type: "move stage" }
@@ -67,9 +67,9 @@ export type FlowEvent =
       readonly takeId: string;
       readonly joint?: Joint;
     }
-  | { readonly type: "stop"; readonly lengthS: number }
-  | { readonly type: "timeout"; readonly lengthS: number }
-  | { readonly type: "interrupt"; readonly lengthS: number }
+  | { readonly type: "stop"; readonly recordedS: number }
+  | { readonly type: "timeout"; readonly recordedS: number }
+  | { readonly type: "interrupt"; readonly recordedS: number }
   | { readonly type: "recover" }
   | { readonly type: "discard" }
   | { readonly type: "keep" }
@@ -81,8 +81,9 @@ export type FlowEvent =
   | { readonly type: "retake" }
   /** Goes on from the picked take at `headS`. */
   | { readonly type: "continue"; readonly headS: number }
-  /** The picked take is `lengthS` long again, as it was recorded. */
-  | { readonly type: "bring rest"; readonly lengthS: number }
+  /** The recording of the picked take, which is `recordedS` long, is seen
+   *  up to its end again. */
+  | { readonly type: "bring rest"; readonly recordedS: number }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
   /** Looks at the takes in the bin again, the last one first. */
@@ -210,13 +211,14 @@ const look =
 /** The recording ends. Whatever length it had, a take comes of it. */
 const endTake =
   (then: (s: TheaterState) => TheaterState) =>
-  (s: TheaterState, { lengthS }: { readonly lengthS: number }): Outcome =>
+  (s: TheaterState, { recordedS }: { readonly recordedS: number }): Outcome =>
     edit(
       s,
       takeRecorded({
         ...liveTake(s.session),
-        lengthS: Number.isFinite(lengthS)
-          ? Math.max(SHORTEST_TAKE_S, lengthS)
+        // Nothing of it rests, and it plays from its first second on.
+        lengthS: Number.isFinite(recordedS)
+          ? Math.max(SHORTEST_TAKE_S, recordedS)
           : SHORTEST_TAKE_S,
       }),
       "the take was not taken",
@@ -357,12 +359,12 @@ const continuePicked: Steps["continue"] = (s, { headS }) => {
   return go(s, "ready", { actorId, againId: null, continuesId, headS });
 };
 
-const bringRest: Steps["bring rest"] = (s, { lengthS }) => {
+const bringRest: Steps["bring rest"] = (s, { recordedS }) => {
   const { restBrought } = theaterDocumentActions;
   const takeId = s.session.pickedId ?? "";
   return edit(
     s,
-    restBrought({ takeId, lengthS }),
+    restBrought({ takeId, recordedS }),
     "the picked take has no rest",
     (next) => go(next, "takes"),
   );

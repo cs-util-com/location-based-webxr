@@ -108,7 +108,7 @@ describe("the zip of a scene", () => {
     }
     // On the phone all of it is still there.
     const stored = await store.read(written.takeId);
-    expect(stored).toMatchObject({ lengthS: 4, voiceChunks: 4 });
+    expect(stored).toMatchObject({ recordedS: 4, voiceChunks: 4 });
   });
 
   // Why this test matters: whoever gets the zip can still change the voice.

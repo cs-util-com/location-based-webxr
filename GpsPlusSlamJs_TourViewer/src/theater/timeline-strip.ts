@@ -6,6 +6,7 @@
  */
 
 import { SAME_MOMENT_S, type NewTake } from "../theater-document";
+import { takeSecondAfter } from "./clip-time";
 import { HIGH, soundShape } from "./sound-shape";
 import { clock, endOf, sceneLengthS, snap, stripLengthS } from "./timeline";
 
@@ -45,7 +46,10 @@ interface StripLane {
 }
 
 interface StripBlock {
-  readonly take: Pick<NewTake, "takeId" | "actorId" | "startS" | "lengthS">;
+  readonly take: Pick<
+    NewTake,
+    "takeId" | "actorId" | "startS" | "lengthS" | "fromS" | "pauses"
+  >;
   /** `draft`: waits for its decision. `fades`: the new take would replace
    *  it. */
   readonly look: "" | "draft" | "fades" | "picked";
@@ -172,11 +176,11 @@ export function createStrip(
   loudnessOf: LoudnessOf = () => null,
 ): Strip {
   let drawn: Drawn | null = null;
-  /** What was worked out of each recording: its shape for the length that the
-   *  take had last. */
+  /** What was worked out of each recording: its shape for the part of it that
+   *  played last. */
   const shapes = new WeakMap<
     (t: number) => number,
-    { readonly lengthS: number } & ReturnType<typeof soundShape>
+    { readonly of: readonly unknown[] } & ReturnType<typeof soundShape>
   >();
   let shownS = stripLengthS(0);
   let drawnHeadS = 0;
@@ -208,15 +212,15 @@ export function createStrip(
   }
 
   /** The sound of `take`, worked out once. */
-  function soundOf({
-    takeId,
-    lengthS,
-  }: StripBlock["take"]): SVGSVGElement | null {
+  function soundOf(take: StripBlock["take"]): SVGSVGElement | null {
+    const { takeId, lengthS, fromS, pauses } = take;
     const loudnessAt = loudnessOf(takeId);
     if (loudnessAt === null) return null;
+    const of = [lengthS, fromS, pauses];
     let shape = shapes.get(loudnessAt);
-    if (shape?.lengthS !== lengthS) {
-      shape = { lengthS, ...soundShape(loudnessAt, lengthS) };
+    if (shape === undefined || of.some((v, i) => v !== shape!.of[i])) {
+      const heardAt = (s: number) => loudnessAt(takeSecondAfter(take, s));
+      shape = { of, ...soundShape(heardAt, lengthS) };
       shapes.set(loudnessAt, shape);
     }
     return drawing(shape.path, shape.width);

@@ -45,7 +45,7 @@ describe("a mute button", () => {
 
   it("is forgotten with its scene, and not with AR", () => {
     const s = pressed(pageOf(IN_AR, TAKES), "king");
-    const ended = theaterStepped({ type: "ar ended", lengthS: 0 });
+    const ended = theaterStepped({ type: "ar ended", recordedS: 0 });
     expect(muted(after(s, ended))).toEqual(["king"]);
     const other = pageActions.sceneChanged({ scene: { is: "open" } });
     expect(muted(after(s, other))).toEqual([]);

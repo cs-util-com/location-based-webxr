@@ -841,7 +841,34 @@ describe("a take that goes on from another", () => {
       [act.takeRecorded(goingOn("b", "a", 6, { joint: wrong }))],
       state,
     );
-    expect(draft).toEqual(goingOn("b", "a", 6));
+    expect(draft).toEqual({ ...goingOn("b", "a", 6), leftAtS: 6 });
+  });
+
+  // Why this test matters: the second of the older recording is what the new
+  // one was acted to go on from. Worked out anew from where the two lie, it
+  // would be another one as soon as either gets another time.
+  it("keeps the second at which it left the older one until that is purged", () => {
+    const paused = { fromS: 1, toS: 2, lengthS: 4 };
+    const older = take("a", { fromS: 0.5, pauses: [paused] });
+    const drafted = run([
+      ...kept(older),
+      act.takeRecorded(goingOn("b", "a", 6)),
+    ]);
+    expect(drafted.draft).toMatchObject({ leftAtS: 3.5 });
+    const said = act.takeRecorded(goingOn("b", "a", 6, { leftAtS: 4 }));
+    expect(run([...kept(older), said]).draft).toMatchObject({ leftAtS: 4 });
+
+    const gone = run(
+      [
+        act.takeKept({ takeId: "b" }),
+        act.takeDeleted({ takeId: "a" }),
+        act.takesPurged({ takeIds: ["a"] }),
+      ],
+      drafted,
+    );
+    expect(gone.scene.takes).toHaveLength(1);
+    expect(gone.scene.takes[0]).not.toHaveProperty("continuesId");
+    expect(gone.scene.takes[0]).not.toHaveProperty("leftAtS");
   });
 });
 
@@ -851,7 +878,7 @@ describe("the rest of a take", () => {
   // Why this test matters: the cut is only a shorter length in the scene; the
   // whole recording is still there, and this is the way back to it.
   it("comes back, and replaces what stands in its way", () => {
-    const state = run([act.restBrought({ takeId: "a", lengthS: 10 })], cut);
+    const state = run([act.restBrought({ takeId: "a", recordedS: 10 })], cut);
     expect(statuses(state)).toEqual({ a: "kept", b: "replaced" });
     expect(lengths(state)["a"]).toBe(10);
     expect(state.past.at(-1)).toMatchObject({ kind: "rest", actorId: "king" });
@@ -860,14 +887,25 @@ describe("the rest of a take", () => {
     expect(run([act.redone()], undone).scene).toEqual(state.scene);
   });
 
+  // Why this test matters: how long a recording is and how long it is in the
+  // scene are two things as soon as something in it rests or its beginning is
+  // cut off.
+  it("is as long in the scene as the recording with its rests", () => {
+    const pauses = [{ fromS: 1, toS: 2, lengthS: 4 }];
+    const short = take("a", { lengthS: 3, fromS: 0.5, pauses });
+    const state = run(kept(short));
+    const back = run([act.restBrought({ takeId: "a", recordedS: 10 })], state);
+    expect(lengths(back)["a"]).toBe(12.5);
+  });
+
   it("is only for a take of the scene, and never shortens it", () => {
-    for (const [takeId, lengthS] of [
+    for (const [takeId, recordedS] of [
       ["a", 6],
       ["a", 2],
       ["a", NaN],
       ["nobody", 20],
     ] as const) {
-      expect(reduce(cut, act.restBrought({ takeId, lengthS }))).toBe(cut);
+      expect(reduce(cut, act.restBrought({ takeId, recordedS }))).toBe(cut);
     }
   });
 });
@@ -1073,6 +1111,60 @@ describe("a scene file", () => {
     expect(leftOut).toEqual([]);
   });
 
+  // Why this test matters: what comes after a rest that is left out would play
+  // at another second, over the others. Such a file is not to be guessed at.
+  it("is refused when it does not say which part of a take plays", () => {
+    const pauses = [{ fromS: 1, toS: 2, lengthS: 5 }];
+    const good = withTake({ fromS: 0.5, pauses, clipId: "c" });
+    expect(parseTheaterScene(JSON.parse(JSON.stringify(good)))).toEqual(good);
+    for (const [wrong, what] of [
+      [{ fromS: -1 }, "fromS"],
+      [{ fromS: "0" }, "fromS"],
+      [{ pauses: "none" }, "pauses"],
+      [{ pauses: [...pauses, { fromS: 1.5, toS: 3, lengthS: 1 }] }, "pauses"],
+      [{ clipId: "../c" }, "clipId"],
+    ] as const) {
+      expect(() => parseTheaterScene(withTake(wrong))).toThrow(
+        `take 2 has no usable ${what}`,
+      );
+    }
+    // It plays from its first second on, without a rest: as if it said nothing.
+    expect(parseTheaterScene(withTake({ fromS: 0, pauses: [] }))).toEqual(
+      withTake({}),
+    );
+  });
+
+  // Why this test matters: where a clip ends is worked out from its rests, and
+  // the last digit may be off. The whole play must not be refused for that.
+  it("may have two takes that overlap by less than a rounding", () => {
+    const near = withTake({ startS: 10 - 1e-9 });
+    expect(parseTheaterScene(near).takes).toHaveLength(2);
+    expect(() => parseTheaterScene(withTake({ startS: 9.9 }))).toThrow(
+      "overlap",
+    );
+  });
+
+  // Why this test matters: the script is a person's work as much as a take,
+  // and one broken line of it must cost neither the others nor the takes.
+  it("is read back with its script and what was spoken", () => {
+    const line = { id: "l1", actorId: "king", text: "Who goes there?" };
+    const spoken = { lineId: "l1", fromS: 1, toS: 2, words: "Who?", by: "tap" };
+    const lines = [spoken];
+    const good = { ...withTake({ lines }), parts: [{ lines: [line] }] };
+    expect(parseTheaterScene(JSON.parse(JSON.stringify(good)))).toEqual(good);
+    const leftOut: string[] = [];
+    const broken = {
+      ...withTake({ lines: [spoken, { ...spoken, by: "guess" }] }),
+      parts: [{ lines: [line, { ...line, id: "l2", actorId: "nobody" }] }],
+    };
+    const read = parseTheaterScene(broken, (where) => leftOut.push(where));
+    expect(read).toEqual(good);
+    expect(leftOut).toEqual([
+      "line 2 of part 1 of the script",
+      "line 2 of take b",
+    ]);
+  });
+
   // Why this test matters: a refused file hides every take of the scene. That
   // one figure stands elsewhere is nothing beside it.
   // Why this test matters: such files were written once. The base is the pin
@@ -1153,7 +1245,7 @@ describe("a scene file", () => {
   // Why this test matters: without what joins two takes one is seen a little
   // beside its place. Without the file all of them are gone.
   it("loses only what is broken of a take that goes on from another", () => {
-    const goodOnes = { continuesId: "a", joint, asActed: true };
+    const goodOnes = { continuesId: "a", joint, asActed: true, leftAtS: 9 };
     const good = withTake(goodOnes);
     expect(parseTheaterScene(JSON.parse(JSON.stringify(good)))).toEqual(good);
     for (const [wrong, where] of [
@@ -1163,15 +1255,20 @@ describe("a scene file", () => {
       [{ joint: { ...joint, around: [1] } }, "joint"],
       [{ joint: "a" }, "joint"],
       [{ asActed: 1 }, "asActed"],
+      [{ leftAtS: "9" }, "leftAtS"],
     ] as const) {
       const leftOut: string[] = [];
       const read = parseTheaterScene(
         withTake({ ...goodOnes, ...wrong }),
         (what) => leftOut.push(what),
       );
-      const { [where]: _wrong, ...others } = goodOnes;
-      expect(read).toEqual(withTake(others));
-      expect(leftOut).toEqual([`${where} of take b`]);
+      // Without the take it left the second says nothing.
+      const gone = where === "continuesId" ? [where, "leftAtS"] : [where];
+      const others = Object.entries(goodOnes).filter(
+        ([name]) => !gone.includes(name),
+      );
+      expect(read).toEqual(withTake(Object.fromEntries(others)));
+      expect(leftOut).toEqual(gone.map((name) => `${name} of take b`));
     }
   });
 
@@ -1261,7 +1358,11 @@ it("reaches no module of a tour, of AR or of a page", () => {
     }
   };
   visit(start);
-  expect([...seen]).toEqual([start]);
+  // How a play is stored: neither knows anything but the JSON guards.
+  const beside = ["clip-time", "play-script"].map((name) =>
+    fileURLToPath(new URL(`theater/${name}.ts`, import.meta.url)),
+  );
+  expect([...seen].sort()).toEqual([start, ...beside].sort());
   expect([...packages].sort()).toEqual([
     "@reduxjs/toolkit",
     "gps-plus-slam-app-framework/utils/json-guards",

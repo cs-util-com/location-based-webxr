@@ -49,7 +49,7 @@ describe("a take that goes on from another", () => {
     { type: "record", headS: 4 },
     { type: "countdown end", takeId: "new" },
   ];
-  const WAITS: FlowEvent[] = [...TAKING_ON, { type: "stop", lengthS: 3 }];
+  const WAITS: FlowEvent[] = [...TAKING_ON, { type: "stop", recordedS: 3 }];
 
   it("plays with the scene it would be kept in", () => {
     // Why this test matters: the person decides by what they see. The old rest
@@ -142,7 +142,7 @@ describe("a take that goes on from another", () => {
       { type: "retake" } as const,
       { type: "record", headS: 4 } as const,
       { type: "countdown end", takeId: "newer" } as const,
-      { type: "stop", lengthS: 2 } as const,
+      { type: "stop", recordedS: 2 } as const,
     ];
     expect(dockView(pageOf(steps, old), 4).text).toContain(
       "It goes on from 0:04 and replaces the old one. Step back",
@@ -153,7 +153,11 @@ describe("a take that goes on from another", () => {
     // Why this test matters: the recording is still whole. Without this only
     // an undo leads back to it, and that is gone with the page.
     const read = (lengthS: number) =>
-      pageActions.takeRead({ takeId: "a", status: "ready", lengthS });
+      pageActions.takeRead({
+        takeId: "a",
+        status: "ready",
+        recordedS: lengthS,
+      });
     const picked = [...IN_AR, { type: "select", takeId: "a" } as const];
     const cut = [
       takeOf("a", { lengthS: 4 }),
@@ -297,7 +301,7 @@ describe("the dock", () => {
   it("says why a take was cut off, and what was found from before", () => {
     const cut = pageOf([
       ...RECORDED.slice(0, -1),
-      { type: "interrupt", lengthS: 7 },
+      { type: "interrupt", recordedS: 7 },
       pageActions.cutOff("The page was left."),
     ]);
     expect(dockView(cut, 0)).toMatchObject({
@@ -322,7 +326,7 @@ describe("the dock", () => {
     // where a take ended.
     const lost = pageOf([
       ...RECORDED.slice(0, -1),
-      { type: "interrupt", lengthS: 7 },
+      { type: "interrupt", recordedS: 7 },
       pageActions.cutOff("The page was left."),
       pageActions.warned("The phone lost its place."),
     ]);
@@ -344,7 +348,7 @@ describe("the dock", () => {
       const read = pageActions.takeRead({ takeId: "new", status });
       const from: (FlowEvent | PageAction)[] = [
         ...RECORDED.slice(0, -1),
-        { type: "interrupt", lengthS: 7 },
+        { type: "interrupt", recordedS: 7 },
         read,
       ];
       const before = pageOf(from);
@@ -553,7 +557,7 @@ describe("the dock", () => {
         ...IN_AR,
         { type: "select", takeId: "now" },
         { type: "delete" },
-        { type: "ar ended", lengthS: 0 },
+        { type: "ar ended", recordedS: 0 },
         ...IN_AR,
       ],
       [takeOf("now")],
@@ -765,8 +769,8 @@ describe("the strip", () => {
   it("knows whose sound can be drawn and who is muted, wherever it is", () => {
     const steps = [
       ...IN_AR,
-      pageActions.takeRead({ takeId: "k", status: "ready", lengthS: 12 }),
-      pageActions.takeRead({ takeId: "j", status: "mute", lengthS: 12 }),
+      pageActions.takeRead({ takeId: "k", status: "ready", recordedS: 12 }),
+      pageActions.takeRead({ takeId: "j", status: "mute", recordedS: 12 }),
       pageActions.muteToggled("jester"),
     ];
     const takes = [takeOf("k"), takeOf("j", { actorId: "jester" })];
@@ -815,7 +819,7 @@ describe("the strip", () => {
     expect(played(count)).toEqual(["k"]);
     const taking = [...count, { type: "countdown end", takeId: "n" } as const];
     expect(played(taking)).toEqual(["k"]);
-    const waits = [...taking, { type: "stop", lengthS: 3 } as const];
+    const waits = [...taking, { type: "stop", recordedS: 3 } as const];
     expect(played(waits)).toEqual(["k", "j", "n"]);
   });
 
@@ -840,7 +844,7 @@ describe("the strip", () => {
       live: { actorId: "king", startS: 3 },
       blocks: [{ look: "fades" }],
     });
-    const waits = pageOf([...taking, { type: "stop", lengthS: 5 }], [old]);
+    const waits = pageOf([...taking, { type: "stop", recordedS: 5 }], [old]);
     expect(looks(waits)).toEqual([
       ["old", "fades"],
       ["new", "draft"],
@@ -857,7 +861,7 @@ describe("the strip", () => {
       { type: "mic opened" },
       { type: "record", headS: 3 },
       { type: "countdown end", takeId: "new" },
-      { type: "stop", lengthS: 5 },
+      { type: "stop", recordedS: 5 },
     ];
     expect(stripModel(pageOf(over, [old])).blocks).toMatchObject([
       { take: { takeId: "old" }, look: "fades" },

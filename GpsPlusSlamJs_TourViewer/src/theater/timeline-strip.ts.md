@@ -26,7 +26,7 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
 ## Invariants & assumptions
 
 - **On the `desk` every tap moves the play head**, also one on a take: nothing there takes another character at hand. A tap near the end of a take stays within it, since behind it there is nothing to hear; a tap on a name does nothing. Where not all lanes fit, a finger that goes up or down moves them, and the one of the sheet is in view when it opens.
-- **The sound of a take is drawn in its block** where the lanes are open (`sound-shape.ts`), once for each length it has. A muted lane keeps it, paler.
+- **The sound of a take is drawn in its block** where the lanes are open (`sound-shape.ts`), once for each part of it that plays. A muted lane keeps it, paler.
 - A mute button has `aria-pressed` and the same name in both states. It is there for whoever has a take, and at least 44 px high and wide.
 - `render` makes all of it anew and keeps where the lanes were scrolled to and what had the focus.
 

@@ -302,8 +302,10 @@ describe("a take", () => {
     const stored = await readTake((name) =>
       bed.disk.read(`${sceneId}/${takeId}/${name}`),
     );
-    expect(stored!.lengthS).toBeGreaterThan(4);
-    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(stored!.lengthS);
+    expect(stored!.recordedS).toBeGreaterThan(4);
+    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(
+      stored!.recordedS,
+    );
   });
 
   it("is not left without a question while it runs or is saved", async () => {

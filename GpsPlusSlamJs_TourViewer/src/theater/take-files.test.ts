@@ -153,25 +153,25 @@ describe("the files of a take that is cut", () => {
   const files = [...cutOff(5).set("take.json", json(end))].map(
     ([name, data]) => ({ name, data }),
   );
-  const cutTo = async (lengthS: number, of = files) =>
-    new Map((await cutFiles(of, lengthS)).map((f) => [f.name, f.data]));
+  const cutTo = async (recordedS: number, of = files) =>
+    new Map((await cutFiles(of, recordedS)).map((f) => [f.name, f.data]));
 
   // Why this test matters: a person who cut words off does not expect to hand
   // them on. What is left has to be a whole take for whoever gets it.
   it("hold no slice of voice behind the cut, and are a whole take", async () => {
-    for (const [lengthS, slices] of [
+    for (const [recordedS, slices] of [
       [0.3, 1],
       [2, 2],
       [2.1, 3],
       [4, 4],
     ] as const) {
-      const folder = await cutTo(lengthS);
+      const folder = await cutTo(recordedS);
       const names = [...folder.keys()].filter((name) => isVoiceFile(name));
       expect(names).toEqual(
         Array.from({ length: slices }, (_, n) => `voice-${n}.webm`),
       );
       const take = await readFrom(folder);
-      expect(take).toMatchObject({ isWhole: true, lengthS });
+      expect(take).toMatchObject({ isWhole: true, recordedS });
       expect(await bytesOf(take!.voice)).toEqual(voiceOf(slices));
       // Where it goes over into the next take it is seen a little longer.
       expect(take!.track).toEqual(trackOf(5));
@@ -208,7 +208,7 @@ describe("a take without an end", () => {
   // movement written with them says how long they were.
   it("is as long as the movement that came with its voice", async () => {
     const folder = cutOff(3, { sliceS: 5 });
-    expect((await readFrom(folder))?.lengthS).toBe(3);
+    expect((await readFrom(folder))?.recordedS).toBe(3);
   });
 
   // Why this test matters: the phone can be lost for the whole take. The
@@ -219,7 +219,7 @@ describe("a take without an end", () => {
       if (name.startsWith("pose")) folder.delete(name);
     }
     const take = await readFrom(folder);
-    expect(take?.lengthS).toBe(15);
+    expect(take?.recordedS).toBe(15);
     expect(take?.track.times).toEqual([]);
   });
 
@@ -248,7 +248,7 @@ describe("a take without an end", () => {
             voiceChunks: heard,
             poseChunks: seen,
             track: seen === 0 ? { times: [], poses: [] } : trackOf(seen),
-            lengthS: Math.max(0.3, heard === 0 ? seen : heard),
+            recordedS: Math.max(0.3, heard === 0 ? seen : heard),
           });
           expect(await bytesOf(take!.voice)).toEqual(voiceOf(heard));
         },
@@ -275,7 +275,7 @@ describe("a take with an end", () => {
     const folder = cutOff(3).set("take.json", json(end));
     expect(await readFrom(folder)).toMatchObject({
       isWhole: true,
-      lengthS: 2.5,
+      recordedS: 2.5,
     });
   });
 
@@ -284,10 +284,10 @@ describe("a take with an end", () => {
   it.each([
     ["a slice is missing", "voice-1.webm", 1],
     ["a movement is missing", "pose-2.f32", 3],
-  ])("is not whole when %s", async (_name, missing, lengthS) => {
+  ])("is not whole when %s", async (_name, missing, recordedS) => {
     const folder = cutOff(3).set("take.json", json(end));
     folder.delete(missing);
-    expect(await readFrom(folder)).toMatchObject({ isWhole: false, lengthS });
+    expect(await readFrom(folder)).toMatchObject({ isWhole: false, recordedS });
   });
 
   it.each([
@@ -298,7 +298,7 @@ describe("a take with an end", () => {
     const folder = cutOff(3).set("take.json", file);
     expect(await readFrom(folder)).toMatchObject({
       isWhole: false,
-      lengthS: 3,
+      recordedS: 3,
     });
   });
 });

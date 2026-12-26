@@ -301,7 +301,7 @@ describe("a take that goes on from the king's", () => {
     });
     steps(
       { type: "countdown end", takeId: next.takeId, joint },
-      { type: "stop", lengthS: 2 },
+      { type: "stop", recordedS: 2 },
     );
     player.sync();
     player.seek(0);
@@ -525,7 +525,7 @@ describe("the figure at hand", () => {
     const { seen, pick, player, reduce, steps, held, take } = await atHand();
     const next = await record(held, 6, { startS: 4 });
     const scene = withTake(withTake(NEW_SCENE, take), next);
-    steps({ type: "ar ended", lengthS: 0 });
+    steps({ type: "ar ended", recordedS: 0 });
     reduce(theaterDocumentActions.sceneOpened(scene));
     steps({ type: "enter ar" }, { type: "place" });
     player.sync();
@@ -999,7 +999,7 @@ describe("the scene while a place for it is looked for", () => {
     const of = "movement" as const;
     bed.steps({ type: "enter ar" }, { type: "place" });
     bed.reduce(settingsSet({ actorId: "king", of, settings: movement }));
-    bed.steps({ type: "ar ended", lengthS: 0 });
+    bed.steps({ type: "ar ended", recordedS: 0 });
     const waits = await record(bed.held, 2, { startS: 9, actorId: "squirrel" });
     bed.reduce(theaterDocumentActions.takeRecorded(waits));
     await enter(bed);

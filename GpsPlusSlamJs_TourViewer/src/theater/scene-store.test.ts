@@ -53,7 +53,7 @@ describe("a take", () => {
     expect(again.scene.takes).toEqual([{ ...take, status: "kept" }]);
     expect(again.found).toEqual([]);
     const stored = await again.read(take.takeId);
-    expect(stored).toMatchObject({ isWhole: true, lengthS: 3 });
+    expect(stored).toMatchObject({ isWhole: true, recordedS: 3 });
     expect(stored?.start).toEqual(startOf());
     expect(stored?.track).toEqual(trackOf(3));
     expect(stored?.voice.type).toBe("audio/webm;codecs=opus");
@@ -173,7 +173,7 @@ describe("a take", () => {
       live.add(sliceOf(0), trackOf(1));
       expect(live.end(lengthS, NO_CLOCKS, trackOf(3))).toBe(3);
       await scene.save(live.takeId);
-      expect((await scene.read(live.takeId))?.lengthS).toBe(3);
+      expect((await scene.read(live.takeId))?.recordedS).toBe(3);
       expect(logged(page, "clock broken")).toEqual([
         {
           kind: "clock broken",
@@ -234,7 +234,7 @@ describe("a take", () => {
     expect(live.end(1, NO_CLOCKS, trackOf(1))).toBe(1);
     expect(live.end(7, NO_CLOCKS, trackOf(1))).toBe(1);
     await scene.save(live.takeId);
-    expect((await scene.read(live.takeId))?.lengthS).toBe(1);
+    expect((await scene.read(live.takeId))?.recordedS).toBe(1);
     expect(logged(page, "take stopped")).toHaveLength(1);
   });
 

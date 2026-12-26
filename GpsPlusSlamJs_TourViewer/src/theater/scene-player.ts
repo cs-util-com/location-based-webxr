@@ -71,11 +71,11 @@ interface PlayerOptions {
   /** The same without the voice. */
   readonly readMovement: (takeId: string) => Promise<StoredMovement | null>;
   readonly log: Pick<TheaterLog, "add">;
-  /** `lengthS` is how long its recording is, once that is known. */
+  /** `recordedS` is how long its recording is, once that is known. */
   readonly onStatus: (
     takeId: string,
     status: TakeStatus,
-    lengthS?: number,
+    recordedS?: number,
   ) => void;
   /** Called only when somebody's voice is changed. */
   readonly openWorkshop: () => VoiceWorkshop;

@@ -25,7 +25,10 @@ export interface Clocks {
 }
 
 /** What has to be known to place a take that was cut off. */
-export interface TakeStart extends Pick<NewTake, "continuesId" | "joint"> {
+export interface TakeStart extends Pick<
+  NewTake,
+  "continuesId" | "leftAtS" | "joint"
+> {
   readonly actorId: string;
   /** Seconds in the scene. */
   readonly startS: number;
@@ -44,7 +47,9 @@ export interface TakeStart extends Pick<NewTake, "continuesId" | "joint"> {
 
 /** What closes a take: with it, all of the take is there. */
 interface TakeEnd {
-  readonly lengthS: number;
+  /** How long the recording is, seconds; `lengthS` in the file. How long the
+   *  take is in the scene is not said here. */
+  readonly recordedS: number;
   readonly voiceChunks: number;
   readonly poseChunks: number;
 }
@@ -95,12 +100,12 @@ function parseStart(value: unknown): TakeStart | null {
   if (typeof actorId !== "string" || !isFiniteNumber(startS)) return null;
   if (typeof mimeType !== "string" || stand === null) return null;
   const { voiceS, poseMs } = isJsonObject(clocks) ? clocks : {};
-  const { continuesId, joint } = value;
+  const { continuesId, leftAtS, joint } = value;
   return {
     actorId,
     startS,
     againId: typeof againId === "string" ? againId : null,
-    ...linksIn({ continuesId, joint }, ""),
+    ...linksIn({ continuesId, leftAtS, joint }, ""),
     stand,
     mimeType,
     sliceS: isFiniteNumber(sliceS) && sliceS > 0 ? sliceS : 1,
@@ -116,7 +121,7 @@ function parseEnd(value: unknown): TakeEnd | null {
   return isFiniteNumber(lengthS) &&
     isFiniteNumber(voiceChunks) &&
     isFiniteNumber(poseChunks)
-    ? { lengthS, voiceChunks, poseChunks }
+    ? { recordedS: lengthS, voiceChunks, poseChunks }
     : null;
 }
 
@@ -194,7 +199,7 @@ async function readPoses(read: ReadFile) {
 }
 
 /** Where the figure of a take stands and how it moves. */
-export type StoredMovement = Pick<StoredTake, "start" | "lengthS" | "track">;
+export type StoredMovement = Pick<StoredTake, "start" | "recordedS" | "track">;
 
 /**
  * The same as `readTake` gives, without the voice, which is neither read nor
@@ -209,8 +214,8 @@ export async function readMovement(
   if (voice === null || voice.size === 0) return null;
   const end = parseEnd(await readJson(read, END_FILE));
   const { track } = await readPoses(read);
-  const lengthS = end?.lengthS ?? track.times.at(-1) ?? 0;
-  return { start, track, lengthS: Math.max(SHORTEST_TAKE_S, lengthS) };
+  const recordedS = end?.recordedS ?? track.times.at(-1) ?? 0;
+  return { start, track, recordedS: Math.max(SHORTEST_TAKE_S, recordedS) };
 }
 
 /**
@@ -237,8 +242,8 @@ export async function readTake(read: ReadFile): Promise<StoredTake | null> {
   return {
     start,
     isWhole,
-    lengthS: isWhole
-      ? Math.max(SHORTEST_TAKE_S, end.lengthS)
+    recordedS: isWhole
+      ? Math.max(SHORTEST_TAKE_S, end.recordedS)
       : lengthOf(voiceChunks, sliceS, poses.slice(0, poseChunks)),
     voiceChunks,
     poseChunks,
@@ -259,14 +264,18 @@ const jsonFile = (name: string, value: object): TakeFile => ({
   data: new Blob([JSON.stringify({ version: 1, ...value })]),
 });
 
+/** `take.json`. */
+const endFileOf = ({ recordedS, ...chunks }: TakeEnd): TakeFile =>
+  jsonFile(END_FILE, { lengthS: recordedS, ...chunks });
+
 /**
- * The files of a take that is only `lengthS` long in the scene, without the
- * slices of voice that begin behind that. What is left is a whole take. The
+ * The files of a take of whose recording only the first `recordedS` seconds
+ * are in the scene, without the slices of voice that begin behind that. What is left is a whole take. The
  * movement stays: the figure goes over into the next take with it.
  */
 export async function cutFiles(
   files: readonly TakeFile[],
-  lengthS: number,
+  recordedS: number,
 ): Promise<readonly TakeFile[]> {
   const read: ReadFile = (name) =>
     Promise.resolve(files.find((file) => file.name === name)?.data ?? null);
@@ -274,14 +283,14 @@ export async function cutFiles(
   // Nobody knows how long a slice is: it is no take that can be played.
   if (start === null) return files;
   const isBehind = ({ name }: TakeFile): boolean =>
-    Number(VOICE_FILE.exec(name)?.[1] ?? -1) * start.sliceS >= lengthS;
+    Number(VOICE_FILE.exec(name)?.[1] ?? -1) * start.sliceS >= recordedS;
   const left = files.filter((file) => !isBehind(file));
   if (left.length === files.length) return files;
   const end = parseEnd(await readJson(read, END_FILE));
   const voiceChunks = left.filter(({ name }) => isVoiceFile(name)).length;
   return left.map((file) =>
     file.name === END_FILE && end !== null
-      ? jsonFile(END_FILE, { ...end, lengthS, voiceChunks })
+      ? endFileOf({ ...end, recordedS, voiceChunks })
       : file,
   );
 }
@@ -297,7 +306,7 @@ export interface TakeWriter {
    *  it leaves the movement to the next one. */
   add(voice: Blob, track: PoseTrack): void;
   /** The recording is over; what is still missing of `track` is taken too. */
-  end(lengthS: number, track: PoseTrack): void;
+  end(recordedS: number, track: PoseTrack): void;
   /** Resolves when all there is so far has been written. Rejects with the
    *  first failure, and when it was stopped before that; the next call goes on
    *  from there. */
@@ -329,12 +338,12 @@ export function createTakeWriter(
   let voiceChunks = stored?.voiceChunks ?? 0;
   let poseChunks = stored?.poseChunks ?? 0;
   let posesTaken = 0;
-  let lengthS: number | null = stored?.lengthS ?? null;
+  let recordedS: number | null = stored?.recordedS ?? null;
   let isStopped = false;
   let running: Promise<void> | null = null;
 
   const endFile = (length: number): TakeFile =>
-    jsonFile(END_FILE, { lengthS: length, voiceChunks, poseChunks });
+    endFileOf({ recordedS: length, voiceChunks, poseChunks });
 
   async function writeAll(): Promise<void> {
     // Lets `flush` note that this runs before it can end.
@@ -346,7 +355,7 @@ export function createTakeWriter(
         await write(name, data);
         written += 1;
       }
-      if (lengthS === null) return;
+      if (recordedS === null) return;
       // All of it can be read from the disk now.
       files.length = 0;
       written = 0;
@@ -369,7 +378,7 @@ export function createTakeWriter(
   }
 
   files.push(
-    stored === null ? jsonFile(START_FILE, start) : endFile(stored.lengthS),
+    stored === null ? jsonFile(START_FILE, start) : endFile(stored.recordedS),
   );
 
   return {
@@ -381,7 +390,7 @@ export function createTakeWriter(
       files.push(jsonFile(START_FILE, start));
     },
     get hasEnded() {
-      return lengthS !== null;
+      return recordedS !== null;
     },
     get voiceChunks() {
       return voiceChunks;
@@ -394,11 +403,11 @@ export function createTakeWriter(
       files.push({ name, data: voice });
       voiceChunks += 1;
       // A slice that comes after the end belongs to the take all the same.
-      if (lengthS !== null) files.push(endFile(lengthS));
+      if (recordedS !== null) files.push(endFile(recordedS));
     },
     end(length, track) {
       if (track.times.length > posesTaken) takePoses(track);
-      lengthS = length;
+      recordedS = length;
       files.push(endFile(length));
     },
     flush,

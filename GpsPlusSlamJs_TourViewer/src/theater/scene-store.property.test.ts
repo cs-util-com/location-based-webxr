@@ -250,7 +250,7 @@ describe("a page that is gone at any moment", () => {
       expect(third.scene.takes.length + third.found.length).toBe(1);
       const stored = await third.read(take!.takeId);
       expect(await bytesOf(stored!.voice)).toEqual(voiceOf(2));
-      expect(stored?.lengthS).toBe(2);
+      expect(stored?.recordedS).toBe(2);
     }
   });
 });

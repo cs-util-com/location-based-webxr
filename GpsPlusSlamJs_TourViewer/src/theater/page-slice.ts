@@ -344,17 +344,17 @@ const pageSlice = createSlice({
     takeRead: (
       s,
       {
-        payload: { takeId, status, lengthS },
+        payload: { takeId, status, recordedS },
       }: PayloadAction<{
         takeId: string;
         status: TakeStatus;
-        lengthS?: number;
+        recordedS?: number;
       }>,
     ) => ({
       ...s,
       takes: { ...s.takes, [takeId]: status },
-      ...(lengthS !== undefined && {
-        lengths: { ...s.lengths, [takeId]: lengthS },
+      ...(recordedS !== undefined && {
+        lengths: { ...s.lengths, [takeId]: recordedS },
       }),
     }),
     /** How long the recordings of these takes are, whether they can be played

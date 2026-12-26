@@ -14,6 +14,7 @@ import {
   type NewTake,
 } from "../theater-document";
 import { characterOf } from "./characters";
+import { clipSecond } from "./clip-time";
 import { isCarried } from "./figure-place";
 import { markNow } from "./last-copy";
 import {
@@ -211,8 +212,9 @@ function peopleInWords(s: PageRootState, parts: readonly Part[]): string {
  *  far as they were read. */
 const cutTakes = ({ theater, page }: PageRootState): number =>
   keptTakes(theater.document.scene).filter(
-    ({ takeId, lengthS }) =>
-      (ownOf(page.lengths, takeId) ?? 0) > lengthS + SAME_MOMENT_S,
+    (take) =>
+      clipSecond(take, ownOf(page.lengths, take.takeId) ?? 0) >
+      take.lengthS + SAME_MOMENT_S,
   ).length;
 
 /** Says of the recordings behind a cut that they are not in `file`; empty

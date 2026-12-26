@@ -26,7 +26,7 @@ interface TakeOptions {
   readonly context: AudioContext;
   readonly start: Pick<
     TakeStart,
-    "actorId" | "startS" | "againId" | "continuesId"
+    "actorId" | "startS" | "againId" | "continuesId" | "leftAtS"
   >;
   /** The voice ends unasked: called once, with the reason in a few words. */
   readonly onLost: (reason: string) => void;
@@ -35,7 +35,7 @@ interface TakeOptions {
 /** How far a take had come at one moment, seconds after it began. */
 export interface Reached {
   /** By the clock. */
-  readonly lengthS: number;
+  readonly recordedS: number;
   /** By the movement: the last frame until then, `null` before the first. */
   readonly trackS: number | null;
 }
@@ -124,11 +124,11 @@ export async function prepareTake({
         (performance.now() - startedMs) / 1000,
       );
     const reached = (): Reached => ({
-      lengthS: elapsedS(),
+      recordedS: elapsedS(),
       trackS: movement().times.at(-1) ?? null,
     });
-    const end = ({ lengthS, trackS } = reached()): number => {
-      const length = live.end(lengthS, clocks(), movement(), trackS);
+    const end = ({ recordedS, trackS } = reached()): number => {
+      const length = live.end(recordedS, clocks(), movement(), trackS);
       void stop();
       return length;
     };

@@ -20,6 +20,7 @@ import {
   type ReadyTake,
   type TakeRecording,
 } from "./take-recording";
+import type { TakeStart } from "./take-files";
 import { errorFields, type TheaterLog } from "./theater-log";
 import type { FlowEvent, TheaterState } from "./theater-session-slice";
 
@@ -52,8 +53,11 @@ interface MakerOptions {
   readonly step: (event: FlowEvent) => boolean;
   readonly session: () => TheaterState["session"];
   readonly sizeOf: (actorId: string) => FigureSize;
-  /** The take that one at the scene's second `headS` goes on from. */
-  readonly goesOnFrom: (headS: number) => string | null;
+  /** The take that one at the scene's second `headS` goes on from, and the
+   *  second of its recording at which it leaves it. */
+  readonly goesOnFrom: (
+    headS: number,
+  ) => Required<Pick<TakeStart, "continuesId" | "leftAtS">> | null;
   /** How a take that begins now with the phone at `pose` is joined to that
    *  one; `null` when it goes on from nothing, or that cannot be seen. */
   readonly jointAt: (pose: Pose, stand: FigureStand) => Joint | null;
@@ -159,7 +163,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (mic === null) return;
     mic.close();
     mic = null;
-    step({ type: "mic closed", lengthS: 0 });
+    step({ type: "mic closed", recordedS: 0 });
   }
 
   /** Ends the count; gives whether there was one. The track of a take that
@@ -210,9 +214,9 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     ends += 1;
     live = track = press = null;
     clearInterval(timer);
-    const lengthS = take.end(at);
+    const recordedS = take.end(at);
     finished = take.finish().then(closeMic);
-    step({ type, lengthS });
+    step({ type, recordedS });
     tellMutes(take.takeId);
   }
 
@@ -223,7 +227,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (isPreparing) return void callOff(reason);
     if (live !== null) endTake(isMic ? "mic closed" : "interrupt");
     // Nothing runs: it was the microphone of the last take.
-    else if (!endCount({ type: "mic closed", lengthS: 0 })) return;
+    else if (!endCount({ type: "mic closed", recordedS: 0 })) return;
     o.cutOff(reason);
   }
 
@@ -259,7 +263,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   /** The files of a take that starts at `headS`. */
   function prepare(headS: number): Promise<ReadyTake> {
     const { actorId, againId } = o.session();
-    const continuesId = o.goesOnFrom(headS);
+    const from = o.goesOnFrom(headS);
     return prepareTake({
       scene: o.scene(),
       stream: mic!.stream,
@@ -268,7 +272,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
         actorId: actorId!,
         startS: Math.max(0, headS),
         againId,
-        ...(continuesId !== null && { continuesId }),
+        ...from,
       },
       onLost: (reason) => lost(reason === "microphone ended"),
     });
@@ -351,7 +355,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     const { trackS } = live.reached();
     // The frame that finds it may come late: both go back by as much.
     endTake("timeout", {
-      lengthS: LONGEST_TAKE_S,
+      recordedS: LONGEST_TAKE_S,
       trackS: trackS === null ? null : trackS - overS,
     });
   }
@@ -413,7 +417,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     release: () => void (press = null),
     interrupt(reason) {
       if (live !== null) endTake("interrupt");
-      else if (!endCount({ type: "interrupt", lengthS: 0 })) {
+      else if (!endCount({ type: "interrupt", recordedS: 0 })) {
         callOff(reason);
         return;
       }
@@ -424,7 +428,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       callOff();
       if (count !== null) letGo(count.take);
       count = track = null;
-      step({ type: "ar ended", lengthS: 0 });
+      step({ type: "ar ended", recordedS: 0 });
       closeMic();
     },
     leftS,
