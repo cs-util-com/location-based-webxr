@@ -223,6 +223,7 @@ import {
 } from "./ground-mode.js";
 import { attachLayerToggles, withLayerBusy } from "./layer-toggles.js";
 import { attachSitePicker } from "./site-picker.js";
+import { CITY_LIST_CREDIT, citySearch, visitorCity } from "./visitor-start.js";
 import {
   DEFAULT_LAYERS,
   isLayerEnabled,
@@ -371,6 +372,15 @@ function createWorkerClient(
 }
 
 async function main(): Promise<void> {
+  // BEFORE ANYTHING READS THE ADDRESS: a page opened without a place starts
+  // over the larger city nearest to the visitor.
+  const near = await visitorCity(window.location.search, {
+    fetch: (url, init) => fetch(url, init),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  if (near !== undefined) {
+    browserPlaceUrl(window).replace(citySearch(window.location.search, near));
+  }
   // Every slider on the page, including the ones the light dialog and the AR
   // compass control build at runtime: a vertical swipe that starts on one
   // scrolls instead of editing it (owner report 2026-09-30).
@@ -615,6 +625,7 @@ async function main(): Promise<void> {
     onRegionClick: (region) => store.dispatch(actions.regionSelected(region)),
     // The page's legal link joins the map's one footer line, after "Credits".
     legalLink: el<HTMLAnchorElement>("legal-link"),
+    credits: [CITY_LIST_CREDIT],
   });
   // ONE REGISTRY FOR THE WHOLE DEMO. Built here so look presets and the event
   // clock reuse it rather than each attaching their own listener - a
@@ -1231,8 +1242,9 @@ async function main(): Promise<void> {
   /** The demo's URL, written on every position change. See `url-state.ts`. */
   const placeUrl = browserPlaceUrl(window);
 
-  attachSitePicker({
+  const sitePicker = attachSitePicker({
     select: el<HTMLSelectElement>("site"),
+    near: near?.name,
     onChoose: (place) => {
       // A gesture, so the refresh it starts may announce itself. This one is
       // the longest wait in the demo: a declared jump to another city fetches
@@ -3865,6 +3877,7 @@ async function main(): Promise<void> {
     (view) => view.position,
     (position) => {
       mapView.setPosition(position);
+      sitePicker.leaveCity();
       // THE ANCHOR MOVES FIRST, AND EXACTLY ONCE. Everything below reads the
       // holder, so all three consumers of the frame — the camera, the terrain
       // load and the refresh — necessarily agree about which frame this position

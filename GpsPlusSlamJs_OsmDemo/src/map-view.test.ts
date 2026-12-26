@@ -124,6 +124,24 @@ describe("MapView attribution control", () => {
     expect(element.textContent).toContain("OpenStreetMap");
   });
 
+  // Why this test matters: the city list's licence asks for its credit as long
+  // as the page shows the city, whatever the other sources do.
+  it("keeps the page's own credits when the others change", () => {
+    calls.length = 0;
+    const own = { short: "Cities", full: "Cities by a test source" };
+    const view = new MapView({
+      container: document.createElement("div"),
+      centre: { lat: 1, lng: 2 },
+      credits: [own],
+    });
+    const extend = calls.find((c) => c.path === "L.Control.extend");
+    const spec = extend?.args[0] as { onAdd: () => HTMLElement };
+    const element = spec.onAdd();
+    expect(element.textContent).toContain(own.full);
+    view.setTerrainAttribution([]);
+    expect(element.textContent).toContain(own.full);
+  });
+
   // Why this test matters: a tap on "Credits" must not also read as a tap
   // on the map, which moves the user.
   it("keeps a click on the control from reaching the map", () => {

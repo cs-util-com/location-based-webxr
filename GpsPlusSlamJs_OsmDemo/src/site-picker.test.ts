@@ -117,6 +117,41 @@ describe("attachSitePicker", () => {
     expect(select.selectedIndex).toBe(0);
   });
 
+  // Why this test matters: the visitor should read where the page put them,
+  // and choosing is still open.
+  it("rests on the name of the city the page chose", () => {
+    const select = pickerElement();
+    attachSitePicker({ select, onChoose: () => {}, near: "Cologne" });
+    expect(select.options[0]?.textContent).toBe("Cologne");
+    expect(select.selectedIndex).toBe(0);
+    // Not an entry of the open list: picked later, it would move nothing and
+    // name a place the view is not at.
+    expect(select.options[0]?.hidden).toBe(true);
+    expect(select.options[0]?.disabled).toBe(true);
+  });
+
+  // Why this test matters: after a map click, a walk or the locate button the
+  // view is elsewhere, and the picker must not go on naming the first city.
+  it("drops the first city's name once the view has moved", () => {
+    const select = pickerElement();
+    const picker = attachSitePicker({
+      select,
+      onChoose: () => {},
+      near: "Cologne",
+    });
+    picker.leaveCity();
+    expect(select.options[0]?.textContent).toBe("Jump to City");
+    expect(select.selectedIndex).toBe(0);
+    expect(select.options[0]?.hidden).toBe(false);
+    expect(select.options[0]?.disabled).toBe(false);
+
+    const target = PICKER_PLACES[2];
+    if (target === undefined) throw new Error("the picker list is empty");
+    select.value = target.id;
+    picker.leaveCity();
+    expect(select.value).toBe(target.id);
+  });
+
   it("stops reporting after dispose", () => {
     const select = pickerElement();
     const onChoose = vi.fn();

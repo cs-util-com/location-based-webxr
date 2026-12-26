@@ -8,12 +8,16 @@ places without editing a URL.
 
 ## Public API
 
-- `attachSitePicker({ select, onChoose }): SitePicker`
+- `attachSitePicker({ select, onChoose, near? }): SitePicker`
   - `select` — the `<select>` to populate. Its children are **replaced**, so
     re-attaching is idempotent and the markup carries no place names.
   - `onChoose(position: LatLng)` — called once per user choice. Never called for
     an unrecognised value.
-  - Returns `{ dispose() }`, which removes the listener.
+  - `near` — the name of the city the page chose for its first view; the
+    placeholder shows it in place of "Jump to City" and is no entry of the
+    open list.
+  - Returns `{ leaveCity(), dispose() }`: `leaveCity` puts "Jump to City" back
+    (the caller reports every move with it), `dispose` removes the listener.
 
 ## Invariants & assumptions
 
@@ -33,7 +37,8 @@ places without editing a URL.
   The demo may have started from `?lat=&lng=`, from `?site=`, from the locate
   button or from a map click, and only some of those are places in the list. A
   picker naming a place the view is not at is the control contradicting the
-  picture. Option 0 is a `"Jump to City"` placeholder with an empty value.
+  picture. Option 0 is a placeholder with an empty value: `"Jump to City"`, or
+  the name of the city the page chose, until the first move.
 - **An unknown value is ignored** — not reported, not thrown. A browser restores
   a stale `<select>` value across a reload when the option list has changed;
   moving the demo to `undefined` would be worse than doing nothing, and throwing
@@ -72,5 +77,5 @@ const picker = attachSitePicker({
 
 - `site-picker.test.ts` (jsdom, per-file environment) — option identity with the
   table including titles, the choose callback and its argument, the unknown-value
-  branch, the no-preselection rule, and that `dispose()` really detaches.
+  branch, the no-preselection rule, the first city's name and its end, and that `dispose()` really detaches.
 - The e2e suite covers the picker actually moving both views.
