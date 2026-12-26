@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater: pull the pauses</title>
+    <link rel="icon" href="data:," />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <section id="stage" aria-label="The stage">
+        <p id="no-stage" hidden>The figures could not be drawn. The timeline and the sound work without them.</p>
+        <div id="bubbles" aria-hidden="true"></div>
+        <button type="button" id="mine" class="btn">Try it with my voice</button>
+      </section>
+      <section id="deck" aria-label="The timeline">
+        <div id="says" role="status">
+          <b id="number"></b>
+          <p id="words">Loading the voices…</p>
+        </div>
+        <div id="timeline"></div>
+        <div id="moves" role="group" aria-labelledby="moves-label">
+          <span id="moves-label">A pull moves</span>
+          <div class="choice">
+            <button type="button" id="all" aria-pressed="true">Everyone after it</button>
+            <button type="button" id="only" aria-pressed="false">Only this character</button>
+          </div>
+        </div>
+        <div id="bar">
+          <div class="side">
+            <button type="button" id="undo" class="btn icon" aria-label="Undo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" /></svg>
+            </button>
+            <button type="button" id="redo" class="btn icon" aria-label="Redo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" /></svg>
+            </button>
+            <button type="button" id="leave" class="btn" hidden>Leave it</button>
+          </div>
+          <button type="button" id="play" class="btn accent" aria-label="Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4v16l13-8z" /><path class="wait" d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
+          </button>
+          <div class="side">
+            <button type="button" id="tidy" class="btn">Tidy up</button>
+            <button type="button" id="keep" class="btn accent" hidden>Keep it</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog id="recorder" aria-labelledby="recorder-title">
+      <h2 id="recorder-title"></h2>
+      <p id="recorder-text"></p>
+      <div id="meter" hidden><i></i></div>
+      <p id="recorder-trouble" role="alert" hidden></p>
+      <div class="acts">
+        <button type="button" id="recorder-close" class="btn">Not now</button>
+        <button type="button" id="recorder-go" class="btn accent"></button>
+      </div>
+      <p class="small">Your voice stays in the memory of this page. It is not saved and not sent, and it is gone when you close or reload the page.</p>
+    </dialog>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

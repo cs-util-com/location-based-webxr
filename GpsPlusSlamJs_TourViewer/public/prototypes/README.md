@@ -554,6 +554,10 @@ wired into its logic: every interaction is faked.
   places for the text, all in one sheet. It really records, in memory only, and
   measures how loud the other figure's voice comes back. `NOTES.md` has the
   measured numbers; its pure parts have tests next to them.
+- `theater-pauses/` - a recorded play whose voices do not fit together: a grip
+  at the end of each gap pulls it longer or shorter, the movement in it goes
+  along, and the voices stay as they are. `NOTES.md` has the rule and where it
+  is wrong. `?order=keep` tries a stricter one.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

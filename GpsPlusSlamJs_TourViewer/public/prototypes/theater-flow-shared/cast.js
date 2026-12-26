@@ -79,7 +79,7 @@ function paintSheet(character) {
 /** One figure. The rig draws the idle picture only, so while the voice is
  *  loud its front picture is exchanged for the talking one after each update;
  *  both are cut to the same size, and the rig sets its own again every time. */
-function createFigure(character) {
+export function createFigure(character) {
   const sheet = paintSheet(character);
   const size = CHARACTERS[character].sizeM;
   const rig = createRig({ sheet, size });
