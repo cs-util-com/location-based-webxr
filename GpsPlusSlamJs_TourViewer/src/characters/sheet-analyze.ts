@@ -116,12 +116,15 @@ export function analyzeSheet(
       }
       return f;
     },
-    (f) => `gaps of ${f.gaps.join(", ")} px`,
+    (f) =>
+      f.owner === undefined
+        ? `gaps of ${f.gaps.join(", ")} px`
+        : "four separate shapes that share columns",
   );
   const aligned = phase(
     "align",
     listener,
-    () => alignFrames(cut, w, h, found.runs, s),
+    () => alignFrames(cut, w, h, found.runs, s, found.owner),
     () => `4 frames of ${s.cellW} x ${s.cellH}`,
   );
   const check = phase(

@@ -31,6 +31,16 @@ export interface CutSettings {
   /** A column group with less than this share of the biggest group's
    *  pixels is a speck, not a pose. */
   readonly specFrac: number;
+  /** A separate piece with less than this share of the largest piece's
+   *  pixels is loose (a spark, a detached flame): it belongs to the nearest
+   *  pose and is never counted as one. */
+  readonly looseFrac: number;
+  /** A shape with less than this share of the largest shape's pixels is not
+   *  accepted as one of four poses. */
+  readonly poseFrac: number;
+  /** How far from a pose a loose piece still belongs to it, as a share of
+   *  the tallest pose's height. */
+  readonly looseReach: number;
   /** One cell of the canonical sheet, in pixels. */
   readonly cellW: number;
   readonly cellH: number;
@@ -62,6 +72,9 @@ export const CUT_SETTINGS: CutSettings = {
   alphaThr: 32,
   minGapFrac: 0.004,
   specFrac: 0.02,
+  looseFrac: 0.15,
+  poseFrac: 0.4,
+  looseReach: 0.15,
   cellW: 512,
   cellH: 1024,
   headBand: 0.3,
@@ -93,6 +106,9 @@ const RANGES: Readonly<Record<NumberKey, readonly [number, number]>> = {
   alphaThr: [1, 255],
   minGapFrac: [0, 0.2],
   specFrac: [0, 1],
+  looseFrac: [0, 1],
+  poseFrac: [0, 1],
+  looseReach: [0, 1],
   cellW: [16, 4096],
   cellH: [16, 4096],
   headBand: [0.05, 0.9],
