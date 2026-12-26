@@ -12,6 +12,8 @@ WGS84 degrees to local East-North-Up metres, anchored at one origin.
   111,319.49): fixed lengths for grids and tile searches only (the tree grid, a
   map tile's pixel), up to 0.7 % off. They are not the frame's ruler, and they
   never change: another value would move every invented tree.
+- `nominalFrameAt(origin): EnuFrame` - a frame with those fixed lengths, for
+  laying out invented orchards and tree rows only (not in the barrel).
 - `ringToEnu(ring, frame): EnuPoint[]`
 - `signedArea2(ring): number` — **positive means counter-clockwise**
 - `isCounterClockwise(ring): boolean`

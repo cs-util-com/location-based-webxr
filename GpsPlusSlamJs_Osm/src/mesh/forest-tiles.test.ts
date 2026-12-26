@@ -2,7 +2,7 @@ import { cellToBoundary, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
-import { enuFrameAt, type EnuFrame } from "./enu.js";
+import { nominalFrameAt, enuFrameAt, type EnuFrame } from "./enu.js";
 import {
   DEFAULT_FOREST_TILE_OPTIONS,
   FOREST_EXCLUSION_REACH_M,
@@ -662,7 +662,11 @@ describe("tree rows", () => {
   const row = (positions: LatLng[]) => way({ natural: "tree_row" }, positions);
 
   it("plants every 8 m, starting half a step in, at nine tenths of a wood tree's size", () => {
-    const trees = treesOf(tileOf([row([at(0, 0), at(80, 0)])]));
+    // In the frame a row is laid out in, whose fixed metre is 0.2 % off here.
+    const trees = treesOf(
+      tileOf([row([at(0, 0), at(80, 0)])]),
+      nominalFrameAt(CENTRE),
+    );
     expect(
       trees.map((t) => Math.round(t.p.x * 100) / 100).sort((a, b) => a - b),
     ).toEqual([4, 12, 20, 28, 36, 44, 52, 60, 68, 76]);

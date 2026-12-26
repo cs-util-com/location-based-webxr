@@ -41,7 +41,8 @@ plants a wood's trees in the same places.
   metres), a cell in row j `step / (NOMINAL_METRES_PER_DEG_LNG_EQUATOR *
 cos(row centre))` degrees wide, the tree at 0.15 + 0.7 times a hash of the
   cell along each axis. No frame, window or tile moves a tree.
-- **Orchards and rows take their own frame** from their own first vertex (the
+- **Orchards and rows take their own frame** (`nominalFrameAt`: fixed metres per
+  degree, so a truer ruler moves no invented tree) from their own first vertex (the
   unclipped outer ring's for an orchard, rows along its longest edge, jitter
   plus or minus 8 % of the spacing), for the same reason.
 - **Road and mapped-tree distances are measured in a frame anchored at the

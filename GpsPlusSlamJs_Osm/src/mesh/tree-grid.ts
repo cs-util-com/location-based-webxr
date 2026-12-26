@@ -26,6 +26,7 @@ import {
   NOMINAL_METRES_PER_DEG_LAT,
   NOMINAL_METRES_PER_DEG_LNG_EQUATOR,
   enuFrameAt,
+  nominalFrameAt,
   type EnuFrame,
   type EnuPoint,
 } from "./enu.js";
@@ -175,7 +176,7 @@ export function* orchardGridSpots(
   const outer = rings[0];
   const first = outer?.[0];
   if (outer === undefined || first === undefined || outer.length < 3) return;
-  const local = enuFrameAt(first);
+  const local = nominalFrameAt(first);
   const { cos, sin } = longestEdgeDirection(outer.map((p) => local.toEnu(p)));
   // The clipped rings bound the loop: an orchard is rarely cut by the
   // window, but a box of a cut one would iterate cells nothing can use.
@@ -248,7 +249,7 @@ export function* treeRowSpots(
   for (const [l, line] of lines.entries()) {
     const first = line[0];
     if (first === undefined) continue;
-    const local = enuFrameAt(first);
+    const local = nominalFrameAt(first);
     const points = line.map((p) => local.toEnu(p));
     let next = spacingM / 2;
     let walked = 0;

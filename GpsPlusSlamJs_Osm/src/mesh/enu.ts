@@ -82,8 +82,26 @@ export interface EnuFrame {
  * start losing precision where it matters.
  */
 export function enuFrameAt(origin: LatLng): EnuFrame {
-  const { north, east } = metresPerDegreeAt(origin.lat);
+  return frameOf(origin, metresPerDegreeAt(origin.lat));
+}
 
+/**
+ * A local frame with the fixed lengths above, for laying out invented trees
+ * only (an orchard's grid, the spacing along a row), so that they stand where
+ * they always stood. Never for anything that is drawn or measured in a scene.
+ */
+export function nominalFrameAt(origin: LatLng): EnuFrame {
+  const cos = Math.cos((origin.lat * Math.PI) / 180);
+  return frameOf(origin, {
+    north: NOMINAL_METRES_PER_DEG_LAT,
+    east: NOMINAL_METRES_PER_DEG_LNG_EQUATOR * cos,
+  });
+}
+
+function frameOf(
+  origin: LatLng,
+  { north, east }: { north: number; east: number },
+): EnuFrame {
   return {
     origin,
     toEnu(position) {
