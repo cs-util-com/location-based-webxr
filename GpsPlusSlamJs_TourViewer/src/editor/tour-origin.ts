@@ -12,6 +12,7 @@
  *
  * @see tour-origin.ts.md
  */
+import { metresPerDegreeAt } from "osm-h3/spatial/metres-per-degree";
 
 /** A point of the tour as the centre reads it (degrees, ellipsoidal m). */
 interface GeoPoint {
@@ -98,19 +99,6 @@ export function eastNorthOf(
   };
 }
 
-/** Metres per degree of latitude and of longitude at `latDeg` on the
- *  ellipsoid (the meridian's and the parallel's radii of curvature). */
-function metresPerDegree(latDeg: number): { lat: number; lon: number } {
-  const s = Math.sin(latDeg * DEG);
-  const w = Math.sqrt(1 - WGS84_E2 * s * s);
-  const meridian = (WGS84_A * (1 - WGS84_E2)) / (w * w * w);
-  const normal = WGS84_A / w;
-  return {
-    lat: meridian * DEG,
-    lon: Math.max(1e-9, normal * Math.cos(latDeg * DEG) * DEG),
-  };
-}
-
 /**
  * The place (degrees) that stands `at.eastM` east and `at.northM` north of
  * `origin` as `eastNorthOf` measures it: its inverse, to well under a
@@ -136,10 +124,10 @@ export function placeAtEastNorth(
     const missE = at.eastM - now.eastM;
     const missN = at.northM - now.northM;
     if (Math.abs(missE) < 1e-6 && Math.abs(missN) < 1e-6) break;
-    const scale = metresPerDegree(place.lat);
+    const scale = metresPerDegreeAt(place.lat);
     place = {
-      lat: place.lat + missN / scale.lat,
-      lon: place.lon + missE / scale.lon,
+      lat: place.lat + missN / scale.north,
+      lon: place.lon + missE / Math.max(1e-9, scale.east),
     };
   }
   return isPlace(place.lat, place.lon) ? place : null;

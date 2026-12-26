@@ -25,6 +25,7 @@ import {
   bboxesIntersect,
 } from "./clip.js";
 import { coverCells } from "./cell-coverage.js";
+import { metresPerDegreeAt } from "./metres-per-degree.js";
 import type { OsmGeometry } from "../model/osm-geometry.js";
 import type { LatLng } from "../model/osm-feature.js";
 import type { Bbox } from "./clip.js";
@@ -482,22 +483,36 @@ describe("metresToDegrees (one definition, not two)", () => {
   /**
    * Why these tests matter: this arithmetic existed twice — once in
    * `cellPaddingDegrees` and once in the demo worker's plate-clip box, each with
-   * its own `111_320`. Both now call this, so it needs its own gate rather than
+   * its own number. Both now call this, so it needs its own gate rather than
    * being covered incidentally through two callers.
    */
-  it("converts latitude by the metres-per-degree constant", () => {
-    expect(metresToDegrees(0, 111_320).lat).toBeCloseTo(1, 9);
-    expect(metresToDegrees(50, 1_113.2).lat).toBeCloseTo(0.01, 9);
+  it("reaches at least the asked distance on both axes, and at most 1.1 % more", () => {
+    // WHY THIS TEST MATTERS. The result is a margin: too small and geometry at
+    // the edge is lost without a trace. A degree of latitude is shortest at the
+    // equator and a box reaches from its poleward edge towards it, so the margin
+    // is measured where a degree is worth least within the box.
+    for (const poleward of [0, 0.02, 10, 45, 60, 80, 89]) {
+      for (const metres of [10, 2_400, 50_000]) {
+        const margin = metresToDegrees(poleward, metres);
+        const inner = Math.max(0, poleward - 2 * margin.lat);
+        const north = margin.lat * metresPerDegreeAt(inner).north;
+        const east = margin.lng * metresPerDegreeAt(poleward).east;
+        expect(north).toBeGreaterThanOrEqual(metres * (1 - 1e-12));
+        expect(north).toBeLessThan(metres * 1.011);
+        expect(east).toBeGreaterThanOrEqual(metres * (1 - 1e-12));
+        expect(east).toBeLessThan(metres * 1.011);
+      }
+    }
   });
 
   it("makes longitude degrees GROW away from the equator, for the same distance", () => {
     // The whole reason the two axes cannot share one number: 1 km is more
-    // degrees of longitude at 60N than at the equator, by exactly 1/cos.
+    // degrees of longitude at 60N than at the equator, by about 1/cos.
     const atEquator = metresToDegrees(0, 1000);
     const atSixty = metresToDegrees(60, 1000);
 
-    expect(atEquator.lng).toBeCloseTo(atEquator.lat, 9);
-    expect(atSixty.lng).toBeCloseTo(atSixty.lat / Math.cos(Math.PI / 3), 9);
+    expect(atEquator.lng).toBeCloseTo(1000 / 111_319.4908, 9);
+    expect(atSixty.lng).toBeCloseTo(1000 / 55_799.98, 7);
     expect(atSixty.lng).toBeGreaterThan(atEquator.lng * 1.9);
   });
 

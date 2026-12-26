@@ -124,6 +124,19 @@ describe("buildVisitLogEntry", () => {
     expect(n).toBeGreaterThan(20);
   });
 
+  it("thins a walk over the 180 degree meridian like any other", () => {
+    // Why this test matters: subtracting longitudes there makes a step of
+    // 11 cm read as 40,000 km, so every fix of someone standing on the line
+    // would be kept as a step of the walk.
+    const gpsPositions = Array.from({ length: 20 }, (_, i) => ({
+      latitude: 0,
+      longitude: i % 2 === 0 ? 179.9999995 : -179.9999995,
+      latLongAccuracy: 5,
+    }));
+    const entry = buildVisitLogEntry(input({ gpsPositions }));
+    expect(entry.gps).toHaveLength(2);
+  });
+
   it("leaves synthetic code votes out of the walk: their odometry is the code, not the creator", () => {
     const walk = lineWalk();
     const gpsPositions = [

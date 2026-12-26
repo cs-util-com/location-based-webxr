@@ -51,6 +51,7 @@ const entryFiles = [
   "src/spatial/h3-feature-index.ts",
   "src/spatial/chunk-cells.ts",
   "src/spatial/clip.ts",
+  "src/spatial/metres-per-degree.ts",
 
   // rules/ — the policy layer: loads and validates the affordance rule table
   "src/rules/index.ts",
