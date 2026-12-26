@@ -70,11 +70,17 @@ const usable = (scene: TheaterScene, leftOut: LeftOut): TheaterScene =>
 
 /** The play in the text of a file called `name`, one of the two above. Throws
  *  an `Error` that says why it is none, and a `NewerPlay` where a later page
- *  made it; `leftOut` hears of what is not usable. */
-export function playOf(name: string, text: string, leftOut: LeftOut): Play {
+ *  made it; `leftOut` hears of what is not usable. `isStrict` as `playIn` has
+ *  it: a file from elsewhere has no take to offer again. */
+export function playOf(
+  name: string,
+  text: string,
+  leftOut: LeftOut,
+  isStrict = false,
+): Play {
   const value: unknown = JSON.parse(text);
   if (name === PLAY_FILE) {
-    const play = playIn(value, leftOut);
+    const play = playIn(value, leftOut, isStrict);
     return { ...play, scene: usable(play.scene, leftOut) };
   }
   const scene = usable(parseTheaterScene(value, leftOut), leftOut);

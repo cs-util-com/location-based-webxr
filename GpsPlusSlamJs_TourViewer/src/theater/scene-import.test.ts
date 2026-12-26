@@ -672,6 +672,25 @@ describe("a file that is refused", () => {
     expect(outcome).toEqual({ is: "refused", ...refusal });
   });
 
+  // Why this test matters: a file from elsewhere has no take to offer again in
+  // place of one that is broken. What was in the bin there nobody misses.
+  it("has a broken clip, unless that is one of the bin", async () => {
+    const other = { ...PLAY.clips[0]!, clipId: "b", takeId: "b", toS: null };
+    const playWith = (status: string) =>
+      rawZip(
+        filesWith({
+          "play.json": {
+            ...PLAY,
+            takes: [...PLAY.takes, { ...PLAY.takes[0]!, takeId: "b" }],
+            clips: [...PLAY.clips, { ...other, status }],
+          },
+        }),
+      );
+    expect(await refusalOf(playWith("kept"))).toEqual({ because: "damaged" });
+    const { outcome } = await outcomeOf(playWith("deleted"));
+    expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+  });
+
   it("is no zip, an empty file or half of one", async () => {
     const whole = rawZip(filesWith());
     for (const [file, because] of [

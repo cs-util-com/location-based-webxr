@@ -117,51 +117,90 @@ function timeOf(clip: Fields, at: string): Fields {
   return { startS, lengthS: clipSecond({ fromS, pauses }, toS), fromS, pauses };
 }
 
-/** The takes as the scene has them, in the order of the clips. */
-function takesOf(file: Fields, leftOut: (where: string) => void): Fields[] {
+/** What a clip in the bin is. */
+const BINNED: readonly unknown[] = ["dropped", "replaced", "deleted"];
+
+/** The takes as the scene has them, in the order of the clips. A clip that is
+ *  broken is left out, and its take with it; it is refused with all the others
+ *  where `isStrict`, unless it is in the bin. */
+function takesOf(
+  file: Fields,
+  leftOut: (where: string) => void,
+  isStrict: boolean,
+): Fields[] {
   const takes = new Map(listIn(file, "takes").map((o) => [o["takeId"], o]));
   if (takes.size !== listIn(file, "takes").length) {
     throw new Error("play: two takes have the same takeId");
   }
-  const clips = listIn(file, "clips");
-  const played = new Set(clips.map((clip) => clip["takeId"]));
-  if (new Set(clips.map((clip) => clip["clipId"])).size < clips.length) {
-    throw new Error("play: two clips have the same clipId");
-  }
-  if (played.size < clips.length) throw new NewerPlay();
+  const { clips } = file;
+  if (!Array.isArray(clips)) throw new Error("play: clips is not a list");
+  const all = clips.map((one: unknown): Fields =>
+    isJsonObject(one) ? one : {},
+  );
+  const ofTakes = all.map((o) => o["takeId"]).filter((id) => takes.has(id));
+  const played = new Set(ofTakes);
+  if (played.size < ofTakes.length) throw new NewerPlay();
   for (const takeId of takes.keys()) {
     if (!played.has(takeId)) leftOut(`take ${String(takeId)} without a clip`);
   }
-  return clips.map((clip, i) => {
+  // Broken actors are no fault of a clip.
+  const alone = { version: 1, actors: actorsOf(file) };
+  parseTheaterScene({ ...alone, takes: [] });
+  const takeOf = (clip: Fields, i: number): Fields => {
     const at = `play: clip ${i + 1}`;
     const { clipId, takeId, status } = clip;
-    const take = takes.get(takeId);
-    if (take === undefined) throw new Error(`${at} has no take`);
+    const known = takes.get(takeId);
+    if (known === undefined) throw new Error(`${at} has no take`);
     if (!isPlainId(clipId)) throw new Error(`${at} has no usable clipId`);
-    return {
-      ...take,
+    if (all.findIndex((o) => o["clipId"] === clipId) < i) {
+      throw new Error(`${at} has the clipId of another`);
+    }
+    const take = {
+      ...known,
       ...timeOf(clip, at),
       clipId: clipId === takeId ? undefined : clipId,
       status,
     };
+    parseTheaterScene({ ...alone, takes: [take] });
+    return take;
+  };
+  return all.flatMap((clip, i) => {
+    try {
+      return [takeOf(clip, i)];
+    } catch (e) {
+      if (isStrict && !BINNED.includes(clip["status"])) throw e;
+      const why = e instanceof Error ? e.message : String(e);
+      leftOut(`clip ${i + 1}: ${why}`);
+      return [];
+    }
   });
 }
 
+/** The figures as the scene has them. */
+const actorsOf = (file: Fields): Fields[] =>
+  listIn(file, "cast").map((one) => ({
+    ...one,
+    libraryId: one["libraryId"] ?? NO_FIGURE,
+  }));
+
 /** The play in the parsed value of its file. Throws an `Error` that says why
  *  it is none, and a `NewerPlay` for one that this page cannot hold; what
- *  only lacks something is taken without it, and `leftOut` hears of that. */
-export function playIn(value: unknown, leftOut: (where: string) => void): Play {
+ *  only lacks something is taken without it, and `leftOut` hears of that. So
+ *  is a broken clip, whose take can be offered again; where `isStrict` only
+ *  one in the bin is. */
+export function playIn(
+  value: unknown,
+  leftOut: (where: string) => void,
+  isStrict = false,
+): Play {
   if (!isJsonObject(value)) throw new Error("play: not an object");
   const { version, playId = null, name, importedFrom, parts } = value;
   if (isFiniteNumber(version) && version > PLAY_VERSION) throw new NewerPlay();
   if (version !== PLAY_VERSION) {
     throw new Error(`play: unknown version ${JSON.stringify(version)}`);
   }
-  const actors = listIn(value, "cast").map((one) => ({
-    ...one,
-    libraryId: one["libraryId"] ?? NO_FIGURE,
-  }));
-  const takes = takesOf(value, leftOut);
+  const actors = actorsOf(value);
+  const takes = takesOf(value, leftOut, isStrict);
   const scene = parseTheaterScene(
     { version: 1, name, importedFrom, actors, takes, parts },
     leftOut,

@@ -18,7 +18,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
     - `"nothing in it"` - a scene without a kept or an undecided take, without a name, a script and a scene file that was put aside, and with the cast of a new scene.
     - `"missing"` with `what` (`"voice"`, `"movement"`, `"voice and movement"`), `actorName` (as `cleanName` gives it, empty for one without a name) and `takeId` - a kept take is not all there. The first one that is found.
     - `"too large"` - more than the limits below.
-    - `"damaged"` - cut off, changed on its way, a name twice, or a scene or a take that contradicts itself.
+    - `"damaged"` - cut off, changed on its way, a name twice, or a scene, a take or a clip that contradicts itself. A broken clip of the bin is left out instead.
     - `"newer"` - a later version of the page wrote it, or its play is one that this page cannot hold (`NewerPlay` in `play-file.ts`).
     - `"disk full"` - there is no room.
     - `"not readable"` - the phone does not give the file.

@@ -314,7 +314,7 @@ export async function importScene(
     if (entry === null) throw refuse("no scene");
     const text = await (await unpack(entry, LARGEST_SCENE)).text();
     try {
-      return playOf(entry.filename, text, leftOut);
+      return playOf(entry.filename, text, leftOut, true);
     } catch (e) {
       if (e instanceof NewerPlay) throw refuse("newer");
       const value = valueIn(text);

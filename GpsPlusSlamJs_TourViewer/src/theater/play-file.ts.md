@@ -6,7 +6,7 @@ A play as it is stored: `play.json`, version 2. A **take** is a recording and wh
 
 ## Public API
 
-- `playIn(value, leftOut) -> { scene, playId, recorded }` - the play in a parsed file. Throws an `Error` that says why it is none, and a `NewerPlay` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
+- `playIn(value, leftOut, isStrict = false) -> { scene, playId, recorded }` - the play in a parsed file. `isStrict` is for a file from elsewhere (see below). Throws an `Error` that says why it is none, and a `NewerPlay` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
 - `playText(scene, { playId, recorded }) -> string` - the text of the file.
 - `NewerPlay` - an `Error` whose message can be shown. Its file must neither be put aside nor written over.
 - `NO_FIGURE` - what the scene has as the `libraryId` of a figure that is only a name. No library knows it, so the page draws a stand-in. In the file such a figure has no `libraryId`.
@@ -29,7 +29,9 @@ A play as it is stored: `play.json`, version 2. A **take** is a recording and wh
 ## Invariants & assumptions
 
 - The rules of a scene are those of `parseTheaterScene`: what it refuses is refused here, and what it leaves out is left out here.
-- **A clip is right or the file is refused.** One with a second or a rest that is broken would play something else, at another time. So is a clip without its take, and a name that is there twice.
+- **A clip is right or it is left out.** One with a second or a rest that is broken would play something else, at another time. The same goes for a clip without its take, with a take that is broken, or with the name of another. `leftOut` hears of it, all the others play, and the recording is offered again like any that no scene names.
+  - A file from elsewhere (`isStrict`) is refused for it: nobody there could offer the take again. One in the bin is left out there too, since nobody would miss it.
+  - Two takes with one name, two clips of one actor at a time, and a broken figure refuse the file: which of them is right cannot be told.
 - A take that no clip plays is left out, and `leftOut` hears of it. Its folder is offered then like any other that no scene names, so its recording is not lost.
 - **A take in two clips is a valid play that this version of the page cannot hold.** It throws a `NewerPlay`, as a higher `version` does: read as one clip it would lose the other when it is stored.
 - A clip without rests that begins with its recording comes back to the last bit. With rests or a later begin `toS` is worked out, and the length can be another one in its last digit, the same each time it is stored.
@@ -43,5 +45,5 @@ await write(playText(scene, { playId: playId ?? sceneId, recorded }));
 
 ## Tests
 
-- `play-file.test.ts` - a whole play there and back, any row of takes to the last bit, rests stored twenty times, what is refused, what is one of a newer page, and what is left out.
+- `play-file.test.ts` - a whole play there and back, any row of takes to the last bit, rests stored twenty times, what is refused, which clips are left out and when they refuse the file, what is one of a newer page, and what else is left out.
 - `scene-takeover.test.ts`, `scene-import.test.ts` - through the store.

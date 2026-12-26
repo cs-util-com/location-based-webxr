@@ -285,6 +285,30 @@ describe("a play whose file is spoilt", () => {
   });
 });
 
+// Why this test matters: one number that a disk spoilt must not take a whole
+// evening from the stage, and the take that it was about is still there.
+describe("a play with a clip that is broken", () => {
+  it.each(["kept", "deleted"])("offers its take again: %s", async (status) => {
+    const { bed } = await phoneWith(CHAIN);
+    const first = bed.page();
+    await openLast(first);
+    first.die();
+    const play = JSON.parse((await textAt(bed, PATH.play))!) as {
+      clips: object[];
+    };
+    play.clips[1] = { ...play.clips[1], toS: null, status };
+    await bed.disk.write(PATH.play, JSON.stringify(play));
+    const page = bed.page();
+    const { scene, found, unusable, refused } = await openLast(page);
+    expect(scene.takes.map((take) => take.takeId)).toEqual(["k1", "k2", "k3"]);
+    expect(found).toMatchObject([{ takeId: "j1", startS: 0.35, lengthS: 5 }]);
+    expect([unusable, refused]).toEqual([[], 0]);
+    expect(logged(page, "value left out")).toEqual([
+      { kind: "value left out", where: expect.stringContaining("clip 2") },
+    ]);
+  });
+});
+
 describe("a play of a newer page", () => {
   const TWICE = {
     version: 2,

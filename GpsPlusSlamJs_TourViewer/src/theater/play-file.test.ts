@@ -63,6 +63,7 @@ const PLAY = {
   ],
 };
 type Play = typeof PLAY;
+type Fields = Readonly<Record<string, unknown>>;
 const with_ = (over: Partial<Record<keyof Play, unknown>>) => ({
   ...PLAY,
   ...over,
@@ -151,34 +152,59 @@ describe("the file of a play", () => {
     ["no clips", with_({ clips: undefined })],
     ["a take that is none", with_({ takes: [...PLAY.takes, 7] })],
     ["a take twice", with_({ takes: [...PLAY.takes, PLAY.takes[0]] })],
-    ["a clip of no take", with_({ clips: [clip({ takeId: "zz" })] })],
+    ["an actor that is none", with_({ cast: [...PLAY.cast, { actorId: "" }] })],
     [
-      "a clip name twice",
-      with_({ clips: [PLAY.clips[2], { ...PLAY.clips[1], clipId: "k1" }] }),
-    ],
-    ["a clip without a name", with_({ clips: [clip({ clipId: "" })] })],
-    ["a clip that ends first", with_({ clips: [clip({ toS: 0.5 })] })],
-    ["a clip without an end", with_({ clips: [clip({ toS: null })] })],
-    ["a clip before its take", with_({ clips: [clip({ fromS: -1 })] })],
-    ["a clip without a start", with_({ clips: [clip({ startS: "0" })] })],
-    ["a clip in no state", with_({ clips: [clip({ status: "lost" })] })],
-    ["rests that are none", with_({ clips: [clip({ pauses: 3 })] })],
-    [
-      "rests that lie over each other",
-      with_({
-        clips: [
-          clip({
-            pauses: [
-              { fromS: 2, toS: 4, lengthS: 1 },
-              { fromS: 3, toS: 5, lengthS: 1 },
-            ],
-          }),
-        ],
-      }),
+      "two clips of one actor at a time",
+      with_({ clips: [PLAY.clips[0], { ...PLAY.clips[1]!, startS: 3 }] }),
     ],
   ])("is refused with %s", (_, value) => {
     expect(() => playIn(value, () => undefined)).toThrow();
     expect(() => playIn(value, () => undefined)).not.toThrow(NewerPlay);
+  });
+
+  // Why these tests matter: a clip that is only nearly right would play
+  // another part of the recording, at another time. Nor may one of them take
+  // all the others along: its recording is still there to be offered.
+  const [first, second, third] = PLAY.clips;
+  it.each<[string, object | number]>([
+    ["is none", 7],
+    ["is of no take", clip({ takeId: "zz" })],
+    ["has no name", clip({ clipId: "" })],
+    ["ends first", clip({ toS: 0.5 })],
+    ["has no end", clip({ toS: null })],
+    ["is before its take", clip({ fromS: -1 })],
+    ["has no start", clip({ startS: "0" })],
+    ["is in no state", clip({ status: "lost" })],
+    ["has rests that are none", clip({ pauses: 3 })],
+    [
+      "has rests that lie over each other",
+      clip({
+        pauses: [
+          { fromS: 2, toS: 4, lengthS: 1 },
+          { fromS: 3, toS: 5, lengthS: 1 },
+        ],
+      }),
+    ],
+  ])("is taken without a clip that %s, or refused from elsewhere", (_, one) => {
+    const value = with_({ clips: [one, second, third] });
+    const told: string[] = [];
+    const { scene } = playIn(value, (where) => told.push(where));
+    expect(scene.takes.map((take) => take.takeId)).toEqual(["a2", "k1"]);
+    expect(told.filter((where) => where.includes("clip 1"))).toHaveLength(1);
+    expect(() => playIn(value, () => undefined, true)).toThrow();
+    expect(() => playIn(value, () => undefined, true)).not.toThrow(NewerPlay);
+    if (typeof one === "number" || "lost" === (one as Fields)["status"]) return;
+    // One in the bin is none that anybody would miss.
+    const inBin = { ...one, status: "deleted" };
+    const bin = with_({ clips: [inBin, second, third] });
+    expect(playIn(bin, () => undefined, true).scene).toEqual(scene);
+  });
+
+  it("is taken without the second clip of one name", () => {
+    const value = with_({ clips: [first, third, { ...second, clipId: "k1" }] });
+    const { scene } = playIn(value, () => undefined);
+    expect(scene.takes.map((take) => take.takeId)).toEqual(["a1", "k1"]);
+    expect(() => playIn(value, () => undefined, true)).toThrow("clip 3");
   });
 
   // Why these tests matter: whoever takes such a file for a broken one puts
