@@ -233,7 +233,7 @@ export function createTheaterStore({
     return async () => {
       if (isDone) return;
       try {
-        await settleOldFile(files, sceneId);
+        await settleOldFile(files, sceneId, log);
         isDone = true;
       } catch (e) {
         if (!hasFailed) log.add("error", errorFields("keep the old file", e));
@@ -242,10 +242,11 @@ export function createTheaterStore({
     };
   }
 
-  /** The play in the folder, or a new one. Of a file that holds none there is
-   *  a copy before it may be written over. What another file than that of a
-   *  play said is written into one. `onStored` is called when the play is on
-   *  the disk. Rejects when the disk does not give the files. */
+  /** The play in the folder, or a new one. Of a file that holds none, or lacks
+   *  something of it, there is a copy before it may be written over. What is
+   *  then the play is written at once: what is wrong with a file is told once.
+   *  `onStored` is called when the play is on the disk. Rejects when the disk
+   *  does not give the files, or has no room for the copy. */
   async function readPlay(
     sceneId: string,
     onStored: () => Promise<void>,
@@ -258,7 +259,7 @@ export function createTheaterStore({
       log.add("scene put aside", { file: aside, reason });
     }
     if (play.from === null && play.refused.length === 0) return play;
-    if (play.from !== PLAY_FILE) {
+    if (play.from !== PLAY_FILE || play.refused.length > 0) {
       try {
         const text = playText(play.scene, play);
         const path = `${sceneId}/${PLAY_FILE}`;

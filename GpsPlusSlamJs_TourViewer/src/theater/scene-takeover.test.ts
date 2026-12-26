@@ -211,13 +211,30 @@ describe("what a page of before finds of a play", () => {
       take.takeId === "left" ? { ...take, status: "deleted" as const } : take,
     );
     await bed.disk.write(PATH.old, JSON.stringify({ ...mine, takes }));
-    const { scene } = await openLast(bed.page());
+    const next = bed.page();
+    const { scene } = await openLast(next);
+    expect(logged(first, "old page wrote")).toEqual([]);
+    expect(logged(next, "old page wrote")).toEqual([
+      { kind: "old page wrote", binned: 1 },
+    ]);
     expect(idsOf(await oldPageOf(bed))).toEqual(["on", "again"]);
     // It is what the first page took over, and not what is left by now.
     expect(await textAt(bed, PATH.before)).toBe(old);
     expect(scene.takes.find((take) => take.takeId === "left")).toMatchObject({
       status: "kept",
     });
+  });
+
+  it("is not said to have been written to when this page was cut off", async () => {
+    const { bed } = await phoneWith(BIN);
+    const first = bed.page();
+    first.failOf = /^write .*scene\.json/;
+    await openLast(first);
+    first.die();
+    const next = bed.page();
+    await openLast(next);
+    expect(next.steps).toEqual([`write ${PATH.old}`]);
+    expect(logged(next, "old page wrote")).toEqual([]);
   });
 
   it("stays as it is when its copy is not what was written", async () => {
@@ -684,6 +701,10 @@ describe("a play whose file is spoilt", () => {
     expect(idsOf((await openLast(page)).scene)).toEqual([
       ...["on", "left", "again"],
     ]);
+    // That one may stand elsewhere now.
+    expect(logged(page, "value left out")).toEqual([
+      { kind: "value left out", where: "movement of take old" },
+    ]);
   });
 
   it("has no bin of before also when no copy could be made of that", async () => {
@@ -725,7 +746,8 @@ describe("a play whose file is spoilt", () => {
 // Why this test matters: one number that a disk spoilt must not take a whole
 // evening from the stage, and the take that it was about is still there.
 describe("a play with a clip that is broken", () => {
-  it.each(["kept", "deleted"])("offers its take again: %s", async (status) => {
+  /** A play in which something was spoilt since, with its text. */
+  async function spoiltPlay(spoil: (play: { clips: object[] }) => object) {
     const { bed } = await phoneWith(CHAIN);
     const first = bed.page();
     await openLast(first);
@@ -733,16 +755,111 @@ describe("a play with a clip that is broken", () => {
     const play = JSON.parse((await textAt(bed, PATH.play))!) as {
       clips: object[];
     };
-    play.clips[1] = { ...play.clips[1], toS: null, status };
-    await bed.disk.write(PATH.play, JSON.stringify(play));
+    const text = JSON.stringify(spoil(play));
+    await bed.disk.write(PATH.play, text);
+    return { bed, text };
+  }
+  const spoiltClip = (over: object) =>
+    spoiltPlay((play) => ({
+      ...play,
+      clips: play.clips.map((clip, i) =>
+        i === 1 ? { ...clip, ...over } : clip,
+      ),
+    }));
+
+  it.each<[string, unknown, number]>([
+    ["kept", "kept", 1],
+    ["of a kind nobody knows", "loved", 1],
+    ["of no kind", undefined, 1],
+    ["in the bin", "deleted", 0],
+  ])("offers its take again: %s", async (_, status, copies) => {
+    const { bed } = await spoiltClip({ toS: null, status });
     const page = bed.page();
     const { scene, found, unusable, refused } = await openLast(page);
     expect(scene.takes.map((take) => take.takeId)).toEqual(["k1", "k2", "k3"]);
     expect(found).toMatchObject([{ takeId: "j1", startS: 0.35, lengthS: 5 }]);
-    expect([unusable, refused]).toEqual([[], 0]);
+    expect([unusable, refused]).toEqual([[], copies]);
+    expect(logged(page, "scene put aside")).toHaveLength(copies);
     expect(logged(page, "value left out")).toEqual([
       { kind: "value left out", where: expect.stringContaining("clip 2") },
     ]);
+  });
+
+  // Why these tests matter: the next change writes the play without what was
+  // left out. Where a take was cut and how it was put is said nowhere else.
+  describe.each([
+    ["one clip", () => spoiltClip({ toS: null }), ["k1", "k2", "k3"]],
+    [
+      "one of its figures",
+      () =>
+        spoiltPlay((play) => ({
+          ...play,
+          cast: [{ actorId: "king", name: "King" }],
+        })),
+      ["k1", "k2", "k3"],
+    ],
+    ["all of its figures", () => spoiltPlay((p) => ({ ...p, cast: [] })), []],
+  ])("lacks %s", (_, spoiltBed, left) => {
+    it("is written over only after a copy of it was made", async () => {
+      const { bed, text } = await spoiltBed();
+      expect(await bed.page().store.list()).toMatchObject([{ refused: 1 }]);
+      for (let time = 0; time < 3; time++) {
+        const page = bed.page();
+        const held = await openLast(page);
+        expect(idsOf(held.scene)).toEqual(left);
+        expect(held.refused).toBe(1);
+        expect(logged(page, "scene put aside")).toHaveLength(
+          time === 0 ? 1 : 0,
+        );
+        await held.saveScene({ ...held.scene, name: `Change ${time}` });
+        const copies = await asides(bed);
+        expect(copies).toHaveLength(1);
+        expect(await textAt(bed, `${ID}/${copies[0]}`)).toBe(text);
+        page.die();
+        expect(await bed.page().store.list()).toMatchObject([{ refused: 1 }]);
+      }
+    });
+
+    it("is never gone, whatever step the disk or the page ends at", async () => {
+      const whole = (await spoiltBed()).bed.page();
+      await openLast(whole);
+      expect(whole.steps.length).toBeGreaterThan(2);
+      for (const at of whole.steps.keys()) {
+        for (const end of [{ dieAt: at }, { failOf: refusing(at) }]) {
+          const { bed, text } = await spoiltBed();
+          const cut = bed.page();
+          Object.assign(cut, end);
+          const held = await openLast(cut).catch(() => null);
+          // Who got it can change it, and that is no reason to lose it.
+          await held?.saveScene(NEW_SCENE).catch(() => null);
+          cut.die();
+          const all = [
+            PATH.play,
+            ...(await asides(bed)).map((o) => `${ID}/${o}`),
+          ];
+          const texts = await Promise.all(all.map((path) => textAt(bed, path)));
+          expect(texts).toContain(text);
+          const next = await openLast(bed.page());
+          expect(next.refused).toBeGreaterThan(0);
+          const copies = await Promise.all(
+            (await asides(bed)).map((copy) => textAt(bed, `${ID}/${copy}`)),
+          );
+          // One that the page began and never wrote is empty.
+          expect(copies.filter((copy) => copy !== "")).toEqual([text]);
+        }
+      }
+    });
+
+    it("is not opened while there is no room for its copy", async () => {
+      const { bed, text } = await spoiltBed();
+      const page = bed.page();
+      page.failOf = /scene-refused/;
+      await expect(openLast(page)).rejects.toThrow("the disk is full");
+      expect(await textAt(bed, PATH.play)).toBe(text);
+      expect(await asides(bed)).toEqual([]);
+      page.failOf = null;
+      expect(idsOf((await openLast(page)).scene)).toEqual(left);
+    });
   });
 });
 

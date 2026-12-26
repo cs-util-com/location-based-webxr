@@ -72,6 +72,7 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "value left out": ["where"],
   "scene put aside": ["file", "reason"],
   "scene taken over": ["from"],
+  "old page wrote": ["binned"],
   "scene of a newer page": ["sceneId"],
   "file opened": ["outcome", "skipped"],
   visibility: ["state"],

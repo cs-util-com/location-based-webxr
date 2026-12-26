@@ -90,7 +90,7 @@ export function playOf(
     return { ...play, scene: usable(play.scene, leftOut) };
   }
   const scene = usable(parseTheaterScene(value, leftOut), leftOut);
-  return { scene, playId: null, recorded: new Map() };
+  return { scene, playId: null, recorded: new Map(), lost: [] };
 }
 
 /** A play without a name for others is called as the scene that it was made
@@ -114,7 +114,9 @@ interface FolderPlay extends PlayFacts {
   readonly scene: TheaterScene;
   /** The file it is from; `null`: none holds a play, and it is a new one. */
   readonly from: (typeof FILES)[number] | null;
-  /** The files that hold none, and why; empty for one that is gone. */
+  /** The files that hold none, or not all of it as they should, and why. Of
+   *  each there has to be a copy before it is written over. Empty for one that
+   *  is gone. */
   readonly refused: readonly {
     readonly name: string;
     readonly file: Blob;
@@ -133,7 +135,15 @@ export async function playInFolder(
 ): Promise<FolderPlay> {
   const refused: FolderPlay["refused"][number][] = [];
   const read = (name: string) => files.read(`${sceneId}/${name}`);
-  const movementIn = movementsIn(files, sceneId);
+  async function movementIn(takeId: string): Promise<StoredMovement | null> {
+    const movement = await movementsIn(
+      files,
+      sceneId,
+    )(takeId).catch(() => null);
+    // What goes on from it may stand elsewhere without it.
+    if (movement === null) leftOut(`movement of take ${takeId}`);
+    return movement;
+  }
   for (const name of FILES) {
     const file = await read(name);
     if (file === null || file.size === 0) {
@@ -151,8 +161,10 @@ export async function playInFolder(
       const playId = playIdOf(play, sceneId);
       const isLate = refused.length > 0;
       const scene = isLate
-        ? await keptAlone(play.scene, (id) => movementIn(id).catch(() => null))
+        ? await keptAlone(play.scene, movementIn)
         : play.scene;
+      const [reason] = play.lost;
+      if (reason !== undefined) refused.push({ name, file, reason });
       return { ...play, scene, playId, from: name, refused };
     } catch (e) {
       if (e instanceof NewerPlay) throw e;

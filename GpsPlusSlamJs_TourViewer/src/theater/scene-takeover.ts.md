@@ -6,7 +6,7 @@ What becomes of the `scene.json` of before once its play is in a `play.json`. A 
 
 ## Public API
 
-- `settleOldFile(files, sceneId) -> Promise<void>` - does what is not done yet, in this order, and nothing where all is done:
+- `settleOldFile(files, sceneId, log) -> Promise<void>` - does what is not done yet, in this order, and nothing where all is done:
   1. reads `play.json` back: without a play in it nothing else happens;
   2. copies `scene.json` byte for byte to `scene-before.json`, reads that and compares it;
   3. writes `scene.json` without its bin (`kept-alone.ts`), when it has one.
@@ -18,7 +18,7 @@ What becomes of the `scene.json` of before once its play is in a `play.json`. A 
 - **It can end at any step and be asked again.** Before the last step `scene.json` is what it was; the last step replaces it as a whole or not at all.
 - **A copy that holds a scene is never written over.** `scene.json` may be without its bin by then. The same goes for a copy that was spoilt later, unless `scene.json` has a bin: then that is not what this function wrote.
 - The copy is made of every `scene.json`, also of one without a bin: that it is there says that the play was written (`playInFolder` in `scene-folder.ts`).
-- A page of before can put a take into the bin of `scene.json` again. The next time the scene is opened that bin is taken out, too. In that page nothing keeps a person from deleting such a take, and then from emptying the bin.
+- A page of before can put a take into the bin of `scene.json` again. The next time the scene is opened that bin is taken out, too, and logged (`old page wrote`). A bin in a `scene.json` that is the same as its copy is none of that: this page was cut off after the copy. In that page nothing keeps a person from deleting such a take, and then from emptying the bin.
 - The takes that are no longer named are folders of their own for a page of before: it offers them one by one.
 - A `scene.json` that holds no scene is left alone.
 
@@ -26,7 +26,7 @@ What becomes of the `scene.json` of before once its play is in a `play.json`. A 
 
 ```ts
 await files.write(`${sceneId}/${PLAY_FILE}`, playText(scene, play));
-await settleOldFile(files, sceneId);
+await settleOldFile(files, sceneId, log);
 ```
 
 ## Tests

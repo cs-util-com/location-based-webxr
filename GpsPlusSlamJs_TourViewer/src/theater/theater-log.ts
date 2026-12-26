@@ -109,6 +109,7 @@ const ENTRIES = {
   "value left out": { where: "text" },
   "scene put aside": { file: "text", reason: "text" },
   "scene taken over": { from: "text" },
+  "old page wrote": { binned: "number" },
   "scene of a newer page": { sceneId: "text" },
   "file opened": { outcome: "text", skipped: "number" },
   visibility: { state: "text" },

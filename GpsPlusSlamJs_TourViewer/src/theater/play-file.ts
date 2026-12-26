@@ -78,6 +78,9 @@ export interface Play extends Omit<PlayFacts, "playId"> {
   readonly scene: TheaterScene;
   /** `null`: the file does not say it in a way that can be used. */
   readonly playId: string | null;
+  /** Why clips that nobody had put into the bin are not in the scene. Once the
+   *  scene is stored they are gone from the file. */
+  readonly lost: readonly string[];
 }
 
 /** There is a play, and this page is too old to hold all of it: its file must
@@ -127,7 +130,7 @@ function takesOf(
   file: Fields,
   leftOut: (where: string) => void,
   isStrict: boolean,
-): Fields[] {
+): { readonly takes: Fields[]; readonly lost: readonly string[] } {
   const takes = new Map(listIn(file, "takes").map((o) => [o["takeId"], o]));
   if (takes.size !== listIn(file, "takes").length) {
     throw new Error("play: two takes have the same takeId");
@@ -164,16 +167,20 @@ function takesOf(
     parseTheaterScene({ ...alone, takes: [take] });
     return take;
   };
-  return all.flatMap((clip, i) => {
+  const lost: string[] = [];
+  const whole = all.flatMap((clip, i) => {
     try {
       return [takeOf(clip, i)];
     } catch (e) {
-      if (isStrict && !BINNED.includes(clip["status"])) throw e;
+      const isMissed = !BINNED.includes(clip["status"]);
+      if (isStrict && isMissed) throw e;
       const why = e instanceof Error ? e.message : String(e);
+      if (isMissed) lost.push(why);
       leftOut(`clip ${i + 1}: ${why}`);
       return [];
     }
   });
+  return { takes: whole, lost };
 }
 
 /** The figures as the scene has them. */
@@ -200,7 +207,7 @@ export function playIn(
     throw new Error(`play: unknown version ${JSON.stringify(version)}`);
   }
   const actors = actorsOf(value);
-  const takes = takesOf(value, leftOut, isStrict);
+  const { takes, lost } = takesOf(value, leftOut, isStrict);
   const scene = parseTheaterScene(
     { version: 1, name, importedFrom, actors, takes, parts },
     leftOut,
@@ -215,7 +222,7 @@ export function playIn(
       leftOut(`recordedS of take ${takeId}`);
     }
   }
-  return { scene, playId: isPlainId(playId) ? playId : null, recorded };
+  return { scene, playId: isPlainId(playId) ? playId : null, recorded, lost };
 }
 
 /** The text of the file of `scene`. */
