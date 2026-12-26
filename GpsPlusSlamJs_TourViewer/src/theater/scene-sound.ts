@@ -17,24 +17,26 @@ import {
 
 /** What is heard of a take: its recording, or a changed voice made of it. */
 export interface HeardVoice {
-  /** Its second 0 at the take's start; `null` when it is not there: the others
+  /** All of it, from the recording's second 0 on; `null` when it is not there: the others
    *  still play. */
   readonly buffer: AudioBuffer | null;
   /** How loud it is played. */
   readonly gain: number;
 }
 
-/** One take as it is heard. */
+/** A take, or a stretch of one, that is heard as fast as it was recorded. */
 export interface VoicePart {
   /** Seconds in the scene. */
   readonly startS: number;
   readonly lengthS: number;
+  /** The second of its voice that is heard at `startS`; 0 unless given. */
+  readonly voiceS?: number;
   /** Asked for in every frame while it plays: another buffer takes over at
    *  the same moment of the scene. Each is as long as the first. */
   readonly voice: () => HeardVoice;
   /** Asked for in every frame: it runs on in silence meanwhile. */
   readonly isMuted: () => boolean;
-  /** Where the figure's mouth is, `t` seconds into the take. */
+  /** Where the figure's mouth is, `t` seconds after `startS`. */
   readonly placeAt: (t: number) => Place;
 }
 
@@ -96,13 +98,14 @@ export function createSceneSound(
   }
 
   function start(
-    { startS, lengthS, voice, isMuted, placeAt }: VoicePart,
+    { startS, lengthS, voiceS = 0, voice, isMuted, placeAt }: VoicePart,
     { fromS, toS, at }: NonNullable<typeof run>,
     ears: Pose,
   ): void {
     const offset = Math.max(0, fromS - startS);
     const first = voice();
-    const end = Math.min(lengthS, toS - startS, first.buffer?.duration ?? 0);
+    const heardS = (first.buffer?.duration ?? 0) - voiceS;
+    const end = Math.min(lengthS, toS - startS, heardS);
     if (first.buffer === null || end <= offset) return;
     const beginsAt = at + Math.max(0, startS - fromS);
     const placeIn = (t: number): Place =>
@@ -114,7 +117,7 @@ export function createSceneSound(
     gate.gain.value = isShut ? 0 : 1;
     gate.connect(spot.input);
     let sounding = sourceOf(first, gate);
-    sounding.start(beginsAt, offset, end - offset);
+    sounding.start(beginsAt, voiceS + offset, end - offset);
     voices.push({
       endS: startS + end,
       move: (t, by) => spot.move(placeIn(t), by),
@@ -130,7 +133,7 @@ export function createSceneSound(
         if (isBegun) sounding.stop(when);
         else sounding.drop();
         sounding = sourceOf(next, gate);
-        sounding.start(when, from, end - from, isBegun);
+        sounding.start(when, voiceS + from, end - from, isBegun);
       },
       mute() {
         if (isShut === isMuted()) return;

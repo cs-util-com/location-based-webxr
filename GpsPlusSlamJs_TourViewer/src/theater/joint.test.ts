@@ -46,6 +46,18 @@ describe("a take that goes on from another", () => {
     );
   });
 
+  // Why this test matters: a rest that was made longer in the older take moves
+  // everything behind it in the scene. The new one was still acted to go on
+  // from the same step.
+  it("walks on from the second at which it left that one", () => {
+    const pauses = [{ fromS: 1, toS: 2, lengthS: 5 }];
+    const older = takeOf(10, walk(1, 2), { pauses });
+    const on = recordingOf(takeOf(17, walk(4, 4, 1), { older }));
+    expect(apart(on(0), walk(1, 2)(3))).toBeLessThan(1e-6);
+    const said = takeOf(17, walk(4, 4, 1), { older, leftAtS: 2.5 });
+    expect(apart(recordingOf(said)(0), walk(1, 2)(2.5))).toBeLessThan(1e-6);
+  });
+
   it("does so from one that goes on itself", () => {
     const first = takeOf(0, walk(0, 0));
     const second = takeOf(2, walk(3, 3, 1), { older: first });

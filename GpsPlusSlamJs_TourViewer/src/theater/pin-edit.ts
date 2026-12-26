@@ -15,6 +15,7 @@ import {
   type SceneStep,
   type TheaterScene,
 } from "../theater-document";
+import { leftSecond, sceneSecond } from "./clip-time";
 import type { PlacedFigure } from "./figure-place";
 import type { Standing } from "./pins";
 
@@ -106,11 +107,11 @@ const takesOf = (scene: TheaterScene, actorId: string): NewTake[] =>
 /** Whether `take` stands at its start as `base` says, which was set in
  *  another one. */
 function isMovedBy(scene: TheaterScene, base: ActorBase, take: NewTake) {
-  const { pins = [], startS, asActed } = take;
+  const { pins = [], asActed } = take;
   const older = actedAfter(scene, take);
   if (older === undefined) return pins.length === 0 && asActed !== true;
   if (pins.some(({ atS }) => atS <= 0)) return false;
-  const cutS = startS - older.startS;
+  const cutS = leftSecond(older, take);
   const isBase = base.takeId === older.takeId;
   const own = [...(older.pins ?? []), ...(isBase ? [base] : [])].sort(
     (a, b) => a.atS - b.atS,
@@ -142,13 +143,14 @@ export function pinsOf(scene: TheaterScene, actorId: string): PinSpot[] {
   const takes = takesOf(scene, actorId);
   const stray = strayOn(scene, takes, base);
   return takes
-    .flatMap(({ takeId, startS, pins = [] }, i): Omit<PinSpot, "n">[] => {
+    .flatMap((take, i): Omit<PinSpot, "n">[] => {
+      const { takeId, startS, pins = [] } = take;
       const own = base?.takeId === takeId ? [...pins, base] : pins;
       const untilS = takes[i + 1]?.startS ?? Infinity;
       const spots = own
         .map((pin) => ({
           ...{ takeId, on: takeId, pin, atS: pin.atS },
-          sceneS: startS + pin.atS,
+          sceneS: sceneSecond(take, pin.atS),
         }))
         .filter(({ sceneS }) => sceneS < untilS);
       if (stray?.takeId !== takeId) return spots;
@@ -200,7 +202,7 @@ export function momentOf(
   }
   const take = keptTakes(scene).find((one) => one.takeId === takeId);
   if (changed === undefined || take === undefined) return null;
-  return take.startS + changed.atS;
+  return sceneSecond(take, changed.atS);
 }
 
 /** A tilt this near to upright is upright, part of the way to the furthest. */

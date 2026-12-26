@@ -9,6 +9,7 @@
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage/pack-files-as-zip";
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
 import { cleanName, keptTakes, type TheaterScene } from "../theater-document";
+import { endSecond } from "./clip-time";
 import { LOG_FILE, offerOf, SCENE_FILE, type OpenScene } from "./open-scene";
 import { readTake } from "./take-files";
 
@@ -81,7 +82,7 @@ export async function exportScene(
   const refused = scene.takes.filter((take) => take.status !== "kept");
   const files = await opened.takeFiles(
     new Set(refused.map((take) => take.takeId)),
-    new Map(keptTakes(scene).map((take) => [take.takeId, take.lengthS])),
+    new Map(keptTakes(scene).map((take) => [take.takeId, endSecond(take)])),
   );
   // A copy of a copy is one of the first scene.
   const { importedFrom = opened.sceneId } = scene;

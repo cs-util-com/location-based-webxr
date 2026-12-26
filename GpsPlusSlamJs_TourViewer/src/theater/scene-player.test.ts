@@ -145,6 +145,25 @@ async function playerOf(
     },
   };
 }
+
+// Why this test matters: a rest that was made longer is silence. The voice
+// that plays on through it says everything after it too early.
+it("is silent in a rest that is longer than it was recorded", async () => {
+  const { player, context, take, reduce } = await playerOf(false);
+  const pauses = [{ fromS: 0.5, toS: 1, lengthS: 3 }];
+  const paused = { ...take, lengthS: 4.5, pauses };
+  const scene = withTake(NEW_SCENE, paused);
+  reduce(theaterDocumentActions.sceneOpened(scene));
+  player.sync();
+  await player.ready();
+  player.play();
+  await vi.waitFor(() => expect(context.started).toHaveLength(2));
+  const [before, after] = context.started;
+  expect(before).toMatchObject({ offset: 0, duration: 0.5 });
+  expect(after).toMatchObject({ offset: 1, duration: 1 });
+  expect(after!.when - before!.when).toBeCloseTo(3.5, 6);
+});
+
 const moved: ActorBase = {
   atS: 0,
   shift: [3, 0.45, 0],

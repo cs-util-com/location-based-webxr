@@ -3,9 +3,11 @@
  * the others talking to nobody, and one that jumps to where its next take
  * begins breaks the scene.
  */
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createActorPath, type PathTake } from "./actor-path";
-import type { ActorBase } from "../theater-document";
+import type { ActorBase, Pin } from "../theater-document";
+import { clipSecond, takeSecond } from "./clip-time";
 import type { PlacedFigure } from "./figure-place";
 
 const HEAD_M = 1.36;
@@ -30,6 +32,10 @@ const takeOf = (
   },
   ...over,
 });
+const PIN: Pin = {
+  ...{ atS: 0, shift: [0, 0, 0], turn: 0, size: 1, nod: 0, roll: 0 },
+  lookAt: null,
+};
 const xOf = (one: { placed: PlacedFigure } | null): number =>
   one!.placed.feet[0];
 
@@ -351,5 +357,91 @@ describe("the figure of an actor", () => {
     const path = createActorPath([blind, takeOf(4, 0)], HEAD_M);
     expect(path.at(3)).toBeNull();
     expect(xOf(path.at(4))).toBe(0);
+  });
+});
+
+/** Half a second of the recording that lasts two and a half in the scene. */
+const REST = { fromS: 1, toS: 1.5, lengthS: 2.5 };
+
+// Why these tests matter: with a rest in a take each second of the scene is
+// another one of the recording. A figure that is looked up at the wrong one
+// moves while it is silent, and its pins slide off the words they belong to.
+describe("a take with a rest that is longer than it was recorded", () => {
+  const paused = takeOf(10, 0, { lengthS: 4, pauses: [REST] });
+
+  it("is seen at the second of its recording that plays", () => {
+    const path = createActorPath([paused], HEAD_M);
+    for (const [sceneS, x] of [
+      [10.5, 0.5],
+      [11, 1],
+      [12.25, 1.25],
+      [13.5, 1.5],
+      [14, 2],
+      [30, 2],
+    ] as const) {
+      expect(xOf(path.at(sceneS))).toBeCloseTo(x, 9);
+    }
+    expect(path.at(14)!.mouth).toBe("talk-a");
+    expect(path.at(14.01)!.mouth).toBe("idle");
+  });
+
+  it("keeps a pin at the second of the recording it was set at", () => {
+    const pins = [{ ...PIN, atS: 1.5, shift: [0, 0, 5] as const }];
+    const path = createActorPath([{ ...paused, pins }], HEAD_M);
+    const found = path.editAt(13.49)!;
+    expect(found).toMatchObject({ atS: 1.5, sceneS: 13.5 });
+    expect(path.at(13.5)!.placed.feet[2]).toBeCloseTo(5, 9);
+    // One that is asked for behind the end is put as far behind the recording.
+    expect(path.editAt(15)!.atS).toBeCloseTo(3, 9);
+  });
+
+  it("is left where it was left, also when it is cut there", () => {
+    // Cut in the middle of the rest: 1.25 s of the recording are left.
+    const older = { ...paused, lengthS: 2.25 };
+    const next = takeOf(12.25, 7, { older });
+    expect(xOf(createActorPath([older, next], HEAD_M).at(12.25))).toBeCloseTo(
+      1.25,
+      9,
+    );
+    expect(xOf(createActorPath([older, next], HEAD_M).at(13.25))).toBeCloseTo(
+      2.25,
+      9,
+    );
+    // It says itself where: that stays when the older one gets another time.
+    const moved = { ...next, leftAtS: 1.25, older: { ...older, pauses: [] } };
+    expect(xOf(createActorPath([moved], HEAD_M).at(12.25))).toBeCloseTo(
+      1.25,
+      9,
+    );
+  });
+
+  it("looks at any second as the whole recording does", () => {
+    const n = (min: number, max: number) =>
+      fc.double({ min, max, noNaN: true });
+    fc.assert(
+      fc.property(
+        ...[n(0, 0.9), n(1, 3), n(0.1, 9), n(0.2, 1), n(0.1, 2), n(-2, 2)],
+        fc.boolean(),
+        (fromS, restS, lengthS, share, atS, shiftM, isOn) => {
+          const recorded = takeOf(10, 0, {
+            pins: [{ ...PIN, atS, shift: [shiftM, 0, 1] }],
+            ...(isOn && { older: takeOf(0, 3), leftAtS: 1.5 }),
+          });
+          const pauses = [{ fromS: 1, toS: 1 + restS / 4, lengthS }];
+          const all = clipSecond({ fromS, pauses }, 2);
+          const clip = { ...recorded, fromS, pauses, lengthS: share * all };
+          const whole = createActorPath([recorded], HEAD_M);
+          const path = createActorPath([clip], HEAD_M);
+          for (const part of [0, 0.3, 0.7, 1]) {
+            const sceneS = 10 + part * clip.lengthS;
+            const t = takeSecond(clip, sceneS);
+            const [is, was] = [path.at(sceneS)!, whole.at(10 + t)!];
+            is.placed.feet.forEach((v, axis) =>
+              expect(v).toBeCloseTo(was.placed.feet[axis]!, 6),
+            );
+          }
+        },
+      ),
+    );
   });
 });

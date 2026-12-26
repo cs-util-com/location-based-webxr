@@ -100,6 +100,23 @@ describe("the pins of an actor", () => {
     expect(pinsOf(pinned.scene, "jester")).toEqual([]);
   });
 
+  // Why this test matters: a pin belongs to a word. When a rest before that is
+  // made longer the pin has to come later in the scene with it.
+  it("move in the scene with the recording they are set in", () => {
+    const pauses = [{ fromS: 1, toS: 1.5, lengthS: 2.5 }];
+    const takes = pinned.scene.takes.map((take) =>
+      take.takeId === "a" ? { ...take, lengthS: 5, pauses } : take,
+    );
+    const scene = { ...pinned.scene, takes };
+    expect(pinsOf(scene, "king").map(({ sceneS }) => sceneS)).toEqual([
+      ...[6, 9, 11],
+    ]);
+    expect(pinAt(scene, "king", 9)).toMatchObject({ takeId: "a", atS: 5 });
+    const step = { kind: "pin", actorId: "king", changes: [] } as const;
+    const set = { takeId: "a", from: [], to: [{ ...BEFORE, atS: 2 }] };
+    expect(momentOf(scene, { ...step, pinned: set })).toBe(6);
+  });
+
   it("are found near a moment, the nearest first", () => {
     expect(pinAt(pinned.scene, "king", 7.3)).toBeNull();
     expect(pinAt(pinned.scene, "king", 7.3, 0.5)?.n).toBe(2);
