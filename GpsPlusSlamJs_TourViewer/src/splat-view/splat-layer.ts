@@ -13,7 +13,7 @@ import type {
   SplatMeshOptions,
 } from "@sparkjsdev/spark";
 import type * as SparkModule from "@sparkjsdev/spark";
-import { Group, type WebGLRenderer } from "three";
+import { type Camera, Group, Vector3, type WebGLRenderer } from "three";
 
 import type { StretchSplat } from "./read-splat-package.js";
 import type { SplatBounds } from "./splat-bounds.js";
@@ -95,6 +95,10 @@ const EMPTY_WASM = Uint8Array.of(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0);
  *  full one, and nobody would see it. */
 const CLEAR = 0.01;
 
+/** A turn of this much since the last sort asks for a new one: half a
+ *  degree. Spark alone waits for 2.6. */
+const TURNED = Math.cos((0.5 * Math.PI) / 180);
+
 const around = (a: SplatBounds, b: SplatBounds): SplatBounds => ({
   min: [
     Math.min(a.min[0], b.min[0]),
@@ -118,6 +122,7 @@ export function createSplatLayer({
   let disposed = false;
   let spark: SparkRenderer | null = null;
   let library: Promise<Spark> | null = null;
+  const looking = new Vector3();
   /** Ends when the stretch loading now is loaded: one at a time, because
    *  each parallel load costs a worker that keeps its memory. The layer's
    *  own: a load of Spark's may never end, and must not hold up the next
@@ -142,6 +147,19 @@ export function createSplatLayer({
     }
   };
 
+  /** Depth along the view changes with every turn, and Spark sorts anew only
+   *  after a large one. No direction is near zero, so Spark's next frame
+   *  takes the view as changed. A sort still running asks for a frame when
+   *  it ends, and the turn is looked at again then. */
+  const noteTurn = (camera: Camera): void => {
+    if (spark === null || spark.sorting || spark.sortDirty) return;
+    if (camera.getWorldDirection(looking).dot(spark.sortedDir) >= TURNED) {
+      return;
+    }
+    spark.sortedDir.set(0, 0, 0);
+    onChange();
+  };
+
   /** Puts what the entry says on its mesh. */
   const show = ({ mesh, shown, opacity }: Entry): void => {
     if (mesh === null) return;
@@ -160,8 +178,13 @@ export function createSplatLayer({
         onDirty: onChange,
         // Its level of detail is not used, and would start a worker.
         enableLod: false,
+        // By depth along the view, as the trainer sorts; see the sidecar.
+        sortRadial: false,
       });
-      spark.onAfterRender = noteFrame;
+      spark.onAfterRender = (_renderer, _scene, camera) => {
+        noteFrame();
+        noteTurn(camera);
+      };
       group.add(spark);
     }
     return loaded;
