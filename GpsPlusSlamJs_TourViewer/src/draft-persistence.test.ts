@@ -32,7 +32,7 @@ import {
   readSettingsText,
   SETTINGS_KEY,
   SETTINGS_REJECTED,
-  writeMetaWithout,
+  storedMeta,
   isOlderVersionDraft,
   META_KEY,
   objectKey,
@@ -387,24 +387,21 @@ describe("the settings and codes records' rejections", () => {
     expect(await readSettingsText(store), "a meta rejects it").toBeUndefined();
   });
 
-  // Why: a write that runs once its tour is no longer the open one claims
-  // a rejected record by the store's own meta: the entry goes, the rest
-  // of the meta stays.
-  it("rewrites the meta without one entry, and leaves a meta that does not reject it alone", async () => {
+  // Why: a write that runs once its tour is no longer the open one rewrites
+  // the meta with the tour and the size it finds there. A file that is no
+  // meta must read as none, or its fields would be written on as real ones.
+  it("hands back the stored tour, size and rejections, and nothing for a file that is no meta", async () => {
     const store = memoryDraftStore();
-    await writeDraftMeta(store, {
-      ...META,
-      rejected: ["gone", SETTINGS_REJECTED],
+    expect(await storedMeta(store), "no file").toBeUndefined();
+    await writeDraftMeta(store, { ...META, rejected: ["gone"] });
+    expect(await storedMeta(store)).toMatchObject({
+      tourUrl: META.tourUrl,
+      sizeM: META.sizeM,
     });
-    expect(await writeMetaWithout(store, SETTINGS_REJECTED)).toBe(true);
     expect(await metaRejectedIds(store)).toEqual(["gone"]);
-    expect((await readDraft(store))?.draft.tourUrl).toBe(META.tourUrl);
-    const before = store.files.get(META_KEY);
-    expect(await writeMetaWithout(store, CODES_REJECTED)).toBe(true);
-    expect(store.files.get(META_KEY), "not written").toBe(before);
-    expect(await writeMetaWithout(memoryDraftStore(), CODES_REJECTED)).toBe(
-      true,
-    );
+    await store.put(META_KEY, JSON.stringify({ rejected: ["gone"] }));
+    expect(await storedMeta(store), "no meta").toBeUndefined();
+    expect(await metaRejectedIds(store)).toEqual([]);
   });
 });
 
@@ -587,8 +584,8 @@ describe("a deletion is its own file (a tombstone, authoring plan 2026-09-28-095
 
   // The meta's rejected list outranks every file of an id, tombstones
   // included, so WHICH of the two was written last decides - and that
-  // order is the writer's job (`creator-setup.ts` `writeForObject`, M4
-  // review #1). A test that wrote the rejection first and the tombstone
+  // order is the writer's job (`creator-draft.ts` `writeClaimed`). A test
+  // that wrote the rejection first and the tombstone
   // after, and expected the tombstone ignored, pinned the defect: a
   // deletion made after a rejection was lost at the next open. These two
   // pin the protocol instead, from both sides; the crash paths through the

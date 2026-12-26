@@ -1070,7 +1070,7 @@ describe("the spent-draft path", () => {
     // Why this test matters: the discard has had this commit point tested
     // since PR #456, and the spent path - which empties the same folder -
     // had nothing. A mutation sweep over every write path found it: the
-    // whole `draftRejected = stored.storedIds` line could be deleted and
+    // whole line that rejects the stored ids could be deleted and
     // the entire unit suite stayed green.
     //
     // `removeNeverSettles` is the interrupted sweep: the deletes are
@@ -1478,6 +1478,32 @@ describe("a placement reaches the draft", () => {
       ctx.placementNote,
       "and the creator is told the walk is not being saved",
     ).toContain("not saving a backup copy");
+  });
+
+  it("tells the creator when only the pin's own file is refused", async () => {
+    // Why this test matters: above, the tour's first meta write is refused
+    // too, and that one already gives the note. A disk that fills up later
+    // refuses the pin alone, and then only the placement can tell.
+    const { store } = memoryStore();
+    const { ctx, dom, setup } = wire(
+      {
+        ...store,
+        put: (key, data) =>
+          key.startsWith(objectKey(""))
+            ? Promise.resolve(false)
+            : store.put(key, data),
+      },
+      { placeable: true },
+    );
+    setup.presentDraftForTour(TOUR);
+    await settle();
+    expect(ctx.placementNote ?? "").not.toContain("backup copy");
+
+    dom.pinLabel.value = "Gate";
+    dom.pinSave.click();
+    await settle();
+
+    expect(ctx.placementNote).toContain("not saving a backup copy");
   });
 
   // Why this test matters (code book plan M5d-2): the code in hand belongs

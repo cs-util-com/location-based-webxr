@@ -308,7 +308,7 @@ export interface DraftCodes {
 const NO_CODES: DraftCodes = { level: null, levels: [] };
 
 /** What the meta file holds. */
-interface DraftMeta {
+export interface DraftMeta {
   tourUrl: string;
   sizeM: number;
   /**
@@ -333,14 +333,15 @@ interface DraftMeta {
  * has produced four times, while offering a discarded draft a second time
  * costs a prompt with a "Delete it" button on it.
  */
-function rejectedIdsOf(value: unknown): string[] {
+export function rejectedIdsOf(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((id): id is string => typeof id === "string");
 }
 
 /** The store's meta, or undefined when it is missing or does not read as
- *  one (`isMeta`, the rule `readDraft` reads it by). */
-async function storedMeta(
+ *  one (`isMeta`, the rule `readDraft` reads it by). Its `rejected` is the
+ *  raw value: read the list through `metaRejectedIds`. */
+export async function storedMeta(
   store: DraftFileStore,
 ): Promise<DraftMeta | undefined> {
   const text = await store.getText(META_KEY);
@@ -359,27 +360,6 @@ export async function metaRejectedIds(
   store: DraftFileStore,
 ): Promise<string[]> {
   return rejectedIdsOf((await storedMeta(store))?.rejected);
-}
-
-/**
- * Rewrite the store's meta without `id` in its `rejected` list: a claim
- * made by the store's own meta, for a write that runs once the tour it was
- * issued for is no longer the open one. True when nothing needed it (no
- * meta, or `id` not rejected) or the write landed.
- */
-export async function writeMetaWithout(
-  store: DraftFileStore,
-  id: string,
-): Promise<boolean> {
-  const meta = await storedMeta(store);
-  if (meta === undefined) return true;
-  const rejected = rejectedIdsOf(meta.rejected);
-  if (!rejected.includes(id)) return true;
-  return writeDraftMeta(store, {
-    tourUrl: meta.tourUrl,
-    sizeM: meta.sizeM,
-    rejected: rejected.filter((r) => r !== id),
-  });
 }
 
 /**
