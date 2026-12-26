@@ -13,6 +13,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { withUsableSettings } from "./actor-settings";
+import { keptAlone } from "./kept-alone";
 import { NewerPlay, playIn, type Play, type PlayFacts } from "./play-file";
 import type { SceneFiles } from "./scene-files";
 import { readMovement, type StoredMovement } from "./take-files";
@@ -105,12 +106,15 @@ export const movementsIn =
   (takeId: string): Promise<StoredMovement | null> =>
     readMovement((name) => files.read(`${sceneId}/${takeId}/${name}`));
 
+/** Where a play is looked for, one after the other. */
+const FILES = [PLAY_FILE, SCENE_FILE, BEFORE_FILE] as const;
+
 /** What the files of a folder say. */
 interface FolderPlay extends PlayFacts {
   readonly scene: TheaterScene;
   /** The file it is from; `null`: none holds a play, and it is a new one. */
-  readonly from: typeof PLAY_FILE | typeof SCENE_FILE | null;
-  /** The files that hold none, and why. */
+  readonly from: (typeof FILES)[number] | null;
+  /** The files that hold none, and why; empty for one that is gone. */
   readonly refused: readonly {
     readonly name: string;
     readonly file: Blob;
@@ -118,23 +122,38 @@ interface FolderPlay extends PlayFacts {
   }[];
 }
 
-/** The play of the folder `sceneId`, without a change to it. Rejects when the
- *  disk does not give it, and with a `NewerPlay`. */
+/** The play of the folder `sceneId`, without a change to it. One that is from
+ *  another file than it should be is older than what was seen last, and comes
+ *  without its bin: a take may have come back from there since, and is offered
+ *  again. Rejects when the disk does not give it, and with a `NewerPlay`. */
 export async function playInFolder(
   files: Pick<SceneFiles, "read">,
   sceneId: string,
   leftOut: LeftOut,
 ): Promise<FolderPlay> {
   const refused: FolderPlay["refused"][number][] = [];
-  for (const name of [PLAY_FILE, SCENE_FILE] as const) {
-    const file = await files.read(`${sceneId}/${name}`);
-    // An empty one was made and never written.
-    if (file === null || file.size === 0) continue;
+  const read = (name: string) => files.read(`${sceneId}/${name}`);
+  const movementIn = movementsIn(files, sceneId);
+  for (const name of FILES) {
+    const file = await read(name);
+    if (file === null || file.size === 0) {
+      // An empty one was made and never written, unless there is what is made
+      // after that.
+      if (name === PLAY_FILE && (await read(BEFORE_FILE)) !== null) {
+        const reason = "play: nothing is left of it";
+        refused.push({ name, file: file ?? new Blob([]), reason });
+      }
+      continue;
+    }
     const text = await file.text();
     try {
       const play = playOf(name, text, leftOut);
       const playId = playIdOf(play, sceneId);
-      return { ...play, playId, from: name, refused };
+      const isLate = refused.length > 0;
+      const scene = isLate
+        ? await keptAlone(play.scene, (id) => movementIn(id).catch(() => null))
+        : play.scene;
+      return { ...play, scene, playId, from: name, refused };
     } catch (e) {
       if (e instanceof NewerPlay) throw e;
       const reason = e instanceof Error ? e.message : String(e);

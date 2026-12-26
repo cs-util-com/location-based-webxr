@@ -47,7 +47,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
   - A second tab does nothing: it does not get the scene (see above).
   - The next page takes nothing from `scene.json` any more, however old it is by then: not a name that was changed since, nor a take that was purged.
 - A file that holds no play is never lost: before anything is written over it, it is copied to `scene-refused-<name>.json`, and logged (`scene put aside`). There is one copy, also when the page ended right after it. The zip of the scene holds it.
-  - Where `play.json` is spoilt and there is a `scene.json` of before, that one is the play again, as old as it is. The takes that it does not name are offered.
+  - Where `play.json` is spoilt, or was lost, and there is a `scene.json` of before, that one is the play again, as old as it is, but without its bin (`playInFolder` in `scene-folder.ts`). The takes that it does not name are offered, those of the bin among them. A `play.json` that was lost has an empty copy, so that the person is told of it as of any other.
   - Where there is none a new play begins in the same folder. Its takes, which nothing names now, are offered again; those that had been deleted but not purged are among them.
   - When the copy cannot be written, opening rejects, nothing of it stays and the file is as it was.
 - **A play of a newer page is not touched.** `open` rejects with a `NewerPlay`, `openLast` passes over it to the next scene or makes a new one, and `list` has it with `isReadable: false`. Nothing is written into its folder.

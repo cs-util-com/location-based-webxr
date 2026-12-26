@@ -535,6 +535,131 @@ describe("a play whose file is spoilt", () => {
     }
   });
 
+  // Why these tests matter: the file of before knows nothing of a take that
+  // came back from the bin since. As a play it would have it in the bin again,
+  // and the next time that is emptied it is gone.
+  describe.each([
+    ["spoilt", SPOILT],
+    ["empty", ""],
+  ])("after a take came back, and is %s", (_, spoilt) => {
+    const ALL = ["old", "bad", "on", "left", "no", "again"].sort();
+    async function check(bed: Bed): Promise<void> {
+      const listed = await bed.page().store.list();
+      expect(listed).toMatchObject([{ refused: 1, unusable: 1, waiting: 3 }]);
+      for (let time = 0; time < 2; time++) {
+        const page = bed.page();
+        const { scene, found, unusable, refused } = await openLast(page);
+        expect(binnedTakes(scene)).toEqual([]);
+        const offered = found.map((take) => take.takeId);
+        expect(offered).toContain("no");
+        expect([...idsOf(scene), ...offered].sort()).toEqual(ALL);
+        // The person is told, once and for each time it is opened.
+        expect([unusable, refused]).toEqual([[], 1]);
+        expect(logged(page, "scene put aside")).toHaveLength(1 - time);
+        const [aside] = await asides(bed);
+        expect(await textAt(bed, `${ID}/${aside}`)).toBe(spoilt);
+        page.die();
+      }
+    }
+
+    it("loses no recording", async () => {
+      const { bed, old } = await phoneWith(BIN);
+      const first = bed.page();
+      await broughtBack(await openLast(first));
+      first.die();
+      await bed.disk.write(PATH.play, spoilt);
+      await check(bed);
+      expect(await textAt(bed, PATH.before)).toBe(old);
+    });
+
+    it("loses none when the page ends at any step", async () => {
+      const spoiltBed = async () => {
+        const { bed } = await phoneWith(BIN);
+        const first = bed.page();
+        await broughtBack(await openLast(first));
+        first.die();
+        await bed.disk.write(PATH.play, spoilt);
+        return bed;
+      };
+      const whole = (await spoiltBed()).page();
+      await openLast(whole);
+      for (const at of whole.steps.keys()) {
+        for (const end of [{ dieAt: at }, { failOf: refusing(at) }]) {
+          const bed = await spoiltBed();
+          const cut = bed.page();
+          Object.assign(cut, end);
+          await openLast(cut).catch(() => null);
+          cut.die();
+          const next = await openLast(bed.page());
+          expect(binnedTakes(next.scene)).toEqual([]);
+          const offered = next.found.map((take) => take.takeId);
+          expect([...idsOf(next.scene), ...offered].sort()).toEqual(ALL);
+          expect(next.refused).toBeGreaterThan(0);
+        }
+      }
+    });
+  });
+
+  // Why this test matters: the copy was made after the play was written. A
+  // folder with the one and without the other lost something.
+  it("is missed as well when it is not there at all", async () => {
+    const { bed } = await phoneWith(BIN);
+    const first = bed.page();
+    await broughtBack(await openLast(first));
+    first.die();
+    await bed.disk.remove(PATH.play);
+    const page = bed.page();
+    const { scene, refused, found } = await openLast(page);
+    expect(idsOf(scene)).toEqual(["on", "left", "again"]);
+    expect([refused, found.length]).toEqual([1, 3]);
+    expect(logged(page, "scene put aside")).toHaveLength(1);
+  });
+
+  it("is the one of the copy when both files are spoilt", async () => {
+    const { bed, old } = await phoneWith(BIN);
+    const first = bed.page();
+    await openLast(first);
+    first.die();
+    await bed.disk.write(PATH.play, SPOILT);
+    await bed.disk.write(PATH.old, "{");
+    for (let time = 0; time < 2; time++) {
+      const page = bed.page();
+      const { scene, refused, found } = await openLast(page);
+      expect(idsOf(scene)).toEqual(["on", "left", "again"]);
+      expect([refused, found.length]).toEqual([2, 3]);
+      expect(logged(page, "scene put aside")).toHaveLength(2 - 2 * time);
+      page.die();
+    }
+    expect(await textAt(bed, PATH.before)).toBe(old);
+  });
+
+  it("has no bin of before also when nobody can see how a take moved", async () => {
+    const { bed } = await phoneWith(BIN);
+    await bed.disk.write(PATH.play, SPOILT);
+    const page = bed.page();
+    page.unreadable = /\/old\//;
+    expect(idsOf((await openLast(page)).scene)).toEqual([
+      ...["on", "left", "again"],
+    ]);
+  });
+
+  it("has no bin of before also when no copy could be made of that", async () => {
+    const { bed, old } = await phoneWith(BIN);
+    const first = bed.page();
+    first.failOf = /create .*before/;
+    await broughtBack(await openLast(first));
+    first.die();
+    expect(await textAt(bed, PATH.old)).toBe(old);
+    await bed.disk.write(PATH.play, SPOILT);
+    const next = bed.page();
+    next.failOf = /create .*before/;
+    const { scene, found } = await openLast(next);
+    expect(idsOf(scene)).toEqual(["on", "left", "again"]);
+    expect(found.map((take) => take.takeId).sort()).toEqual([
+      ...["bad", "no", "old"],
+    ]);
+  });
+
   // Why this test matters: a file that nobody can read any more is kept for
   // whoever can, and the voices are offered again.
   it("leaves the recordings when the file of before is spoilt itself", async () => {
