@@ -32,13 +32,15 @@ export interface VoicePart {
   /** Asked for in every frame while it plays: another buffer takes over at
    *  the same moment of the scene. Each is as long as the first. */
   readonly voice: () => HeardVoice;
+  /** Asked for in every frame: it runs on in silence meanwhile. */
+  readonly isMuted: () => boolean;
   /** Where the figure's mouth is, `t` seconds into the take. */
   readonly placeAt: (t: number) => Place;
 }
 
 /** Until the first sample: the browser starts nothing in the past. */
 const LEAD_S = 0.05;
-/** A voice that is stopped fades out, or it would click. */
+/** A voice that is stopped or muted fades out, or it would click. */
 const FADE_S = 0.01;
 /** Until another voice takes over: the browser starts nothing in the past. */
 const CHANGE_S = 0.02;
@@ -79,6 +81,8 @@ export function createSceneSound(
     readonly move: (t: number, ears: Pose) => void;
     /** Lets the voice take over that the take has by now. */
     readonly follow: () => void;
+    /** Silences it, or lets it be heard again. */
+    readonly mute: () => void;
     readonly stop: () => void;
   }[] = [];
   /** While it plays: the scene's second `fromS` leaves the graph at `at`. */
@@ -92,7 +96,7 @@ export function createSceneSound(
   }
 
   function start(
-    { startS, lengthS, voice, placeAt }: VoicePart,
+    { startS, lengthS, voice, isMuted, placeAt }: VoicePart,
     { fromS, toS, at }: NonNullable<typeof run>,
     ears: Pose,
   ): void {
@@ -105,7 +109,11 @@ export function createSceneSound(
       placeAt(Math.min(lengthS, Math.max(0, t - startS)));
     const spot = createVoiceSpot(context, setting, placeIn(fromS), ears);
     spot.output.connect(bus.input);
-    let sounding = sourceOf(first, spot.input);
+    const gate = context.createGain();
+    let isShut = isMuted();
+    gate.gain.value = isShut ? 0 : 1;
+    gate.connect(spot.input);
+    let sounding = sourceOf(first, gate);
     sounding.start(beginsAt, offset, end - offset);
     voices.push({
       endS: startS + end,
@@ -121,8 +129,14 @@ export function createSceneSound(
         const isBegun = when > beginsAt;
         if (isBegun) sounding.stop(when);
         else sounding.drop();
-        sounding = sourceOf(next, spot.input);
+        sounding = sourceOf(next, gate);
         sounding.start(when, from, end - from, isBegun);
+      },
+      mute() {
+        if (isShut === isMuted()) return;
+        isShut = !isShut;
+        const to = isShut ? 0 : 1;
+        gate.gain.setTargetAtTime(to, context.currentTime, FADE_S);
       },
       stop: () => sounding.stop(context.currentTime),
     });
@@ -185,6 +199,7 @@ export function createSceneSound(
         if (now > voice.endS) continue;
         voice.move(now, ears);
         voice.follow();
+        voice.mute();
       }
     },
   };

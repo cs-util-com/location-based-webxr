@@ -60,6 +60,12 @@ const BINNED: FlowEvent[] = [
   ...[...REVIEW, RETAKE, ...act("b"), ...keep("b")],
   { type: "open" },
 ];
+const MOVING: FlowEvent[] = [...TAKES, { type: "move stage" }];
+const MOVING_FROM_CHOOSING: FlowEvent[] = [
+  ...KEPT,
+  { type: "next" },
+  { type: "move stage" },
+];
 const PICKED: FlowEvent[] = [...TAKES, { type: "select", takeId: "a" }];
 /** The king goes on from second 2 of `a`, as `b`. */
 const CONTINUING: FlowEvent[] = [...PICKED, { type: "continue", headS: 2 }];
@@ -94,6 +100,7 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     "mic opened": { type: "mic opened" },
     "mic closed": MIC_CLOSED,
     place: { type: "place" },
+    "move stage": { type: "move stage" },
     choose: choose("jester"),
     record: { type: "record", headS: 0 },
     "countdown end": { type: "countdown end", takeId: "new" },
@@ -128,7 +135,7 @@ const ALL_EVENTS = [
   ...["timeout", "interrupt", "recover", "discard", "keep", "next", "open"],
   ...["select", "delete", "retake", "undo", "redo", "export", "back"],
   ...["let go", "done", "failed", "ar ended", "open bin"],
-  ...["continue", "bring rest"],
+  ...["continue", "bring rest", "move stage"],
 ];
 
 type Row = readonly [
@@ -201,6 +208,13 @@ const ADDED: readonly Row[] = [
   ["takes", "open bin", "reviewing", BINNED],
   ["takes", "continue", "ready", PICKED],
   ["takes", "bring rest", "takes", CUT],
+  // The stage is taken elsewhere with all that was acted on it, or not.
+  ["takes", "move stage", "placing", TAKES],
+  ["choosing", "move stage", "placing", [...KEPT, { type: "next" }]],
+  ["placing", "back", "takes", MOVING],
+  ["placing", "place", "takes", MOVING],
+  ["placing", "back", "choosing", MOVING_FROM_CHOOSING],
+  ["placing", "place", "choosing", MOVING_FROM_CHOOSING],
   // From every state in AR.
   ...PROTOTYPE.map(
     ([from, , , before]) => [from, "ar ended", "not-in-ar", before] as Row,
@@ -250,6 +264,44 @@ describe("the steps", () => {
     // Why this test matters: the reason is all that a log from a phone shows.
     const { refusal } = stepTheater(run(START, ...KING), { type: "keep" });
     expect(refusal).toBe('not possible in "ready"');
+  });
+});
+
+describe("moving the stage", () => {
+  // Why these tests matter: whoever looks for another place wants to see the
+  // scene somewhere else, and nothing of what they did before to be lost.
+  it.each(["back", "place"] as const)(
+    "changes nothing else, with %s at its end",
+    (type) => {
+      const before = run(START, ...PICKED, { type: "back", pick: true });
+      const after = run(before, { type: "move stage" }, { type });
+      expect(after).toEqual(before);
+    },
+  );
+
+  it("is of no use before anything stands on it", () => {
+    const { refusal } = stepTheater(run(START, ...PLACED), {
+      type: "move stage",
+    });
+    expect(refusal).toBe("nothing stands on the stage");
+    // And without a stage there is nothing to go back to.
+    const { state } = stepTheater(run(START, ...ENTER), { type: "back" });
+    expect(state.session.state).toBe("placing");
+  });
+
+  it("is over with AR: the next one begins without a stage", () => {
+    const s = run(START, ...MOVING, AR_ENDED, AGAIN[1]!);
+    expect(stepTheater(s, { type: "back" }).refusal).toMatch(/\w/);
+    expect(run(s, { type: "place" }).session.state).toBe("takes");
+  });
+
+  it("lets no other scene in, and offers a take that was found", () => {
+    const { sceneOpened, takeRecorded } = theaterDocumentActions;
+    const s = run(START, ...MOVING);
+    expect(theaterReducer(s, sceneOpened(NEW_SCENE))).toBe(s);
+    const take = { takeId: "found", actorId: "king", startS: 0, lengthS: 1 };
+    const found = theaterReducer(s, takeRecorded({ ...take, againId: null }));
+    expect(run(found, { type: "back" }).session.state).toBe("recovering");
   });
 });
 

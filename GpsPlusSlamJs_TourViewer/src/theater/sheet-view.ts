@@ -13,6 +13,7 @@ import {
   isUnchanged,
   readyVoiceOf,
   type VoiceSettings,
+  type VoiceWay,
 } from "./voice/voice-settings";
 
 export interface SheetView {
@@ -27,6 +28,8 @@ export interface SheetView {
   readonly voice: VoiceSettings;
   /** The ready voice that sounds like it. */
   readonly readyId: string | null;
+  /** In which way every changed voice is made. */
+  readonly way: VoiceWay;
   /** There is a changed voice to compare with. */
   readonly canCompare: boolean;
   readonly movement: MovementSettings;
@@ -82,7 +85,7 @@ export function sheetView(s: PageRootState): SheetView | null {
   const actorId = sheetOf(s);
   if (actorId === null) return null;
   const { scene, past, future } = s.theater.document;
-  const { reason, making } = s.page;
+  const { reason, making, voiceWay: way } = s.page;
   const isOwn = (step: (typeof past)[number] | undefined): boolean =>
     step?.tuned !== undefined && step.actorId === actorId;
   const actor = actorOf(scene, actorId);
@@ -95,6 +98,7 @@ export function sheetView(s: PageRootState): SheetView | null {
     canRedo: isOwn(future.at(-1)),
     voice,
     readyId: readyVoiceOf(voice),
+    way,
     canCompare: !isUnchanged(voice),
     movement: movementOf(actor),
   };

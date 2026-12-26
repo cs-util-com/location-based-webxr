@@ -16,6 +16,7 @@ import {
   createTakeWriter,
   cutFiles,
   isVoiceFile,
+  readMovement,
   readTake,
   START_FILE,
   type StoredTake,
@@ -43,6 +44,39 @@ function cutOff(slices: number, start: object = {}): Folder {
   }
   return folder;
 }
+
+describe("the movement alone", () => {
+  // Why these tests matter: a scene is shown before its place is chosen. It
+  // has to look as it will be played, and a phone that reads minutes of voice
+  // for that shows nothing meanwhile.
+  const read = vi.fn<(name: string) => Promise<Blob | null>>();
+  const movementOf = (folder: Folder) => {
+    read.mockImplementation((name) =>
+      Promise.resolve(folder.get(name) ?? null),
+    );
+    return readMovement(read);
+  };
+
+  it("is that of the whole take, and opens no voice", async () => {
+    const folder = cutOff(3);
+    const whole = (await readFrom(folder))!;
+    read.mockClear();
+    const { start, track } = (await movementOf(folder))!;
+    expect([start, track]).toEqual([whole.start, whole.track]);
+    const voices = read.mock.calls.filter(([name]) => isVoiceFile(name));
+    // Only whether there is one.
+    expect(voices).toHaveLength(1);
+  });
+
+  it("is of no use where the take cannot be played", async () => {
+    const mute = cutOff(2);
+    mute.delete("voice-0.webm");
+    expect(await movementOf(mute)).toBeNull();
+    const lost = cutOff(2);
+    lost.delete(START_FILE);
+    expect(await movementOf(lost)).toBeNull();
+  });
+});
 
 describe("the start of a take", () => {
   // Why this test matters: a take without its actor, its moment or its place

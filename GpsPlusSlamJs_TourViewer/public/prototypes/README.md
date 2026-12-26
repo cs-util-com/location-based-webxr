@@ -548,6 +548,21 @@ wired into its logic: every interaction is faked.
   room.
 - `theater-voices/` - a sentence spoken into the phone as a character's voice:
   sliders for pitch, size and roughness, and three methods to compare by ear.
+- `theater-prompter/` - a play with a text: one person acts one figure from
+  beginning to end, reading the words over the room. Three ways of moving on in
+  an own line (the page hears that it was said, a fixed pace, a tap) and two
+  places for the text, all in one sheet. It really records, in memory only, and
+  measures how loud the other figure's voice comes back. `NOTES.md` has the
+  measured numbers; its pure parts have tests next to them.
+- `theater-pauses/` - a recorded play whose voices do not fit together: a grip
+  at the end of each gap pulls it longer or shorter, the movement in it goes
+  along, and the voices stay as they are. `NOTES.md` has the rule and where it
+  is wrong. `?order=keep` tries a stricter one.
+- `theater-new-play/` - preparing a play before it is acted: who takes part, how
+  they look, what they say. Two directions with a switch between them, cast
+  first and text first, each from nothing and with a finished play handed over.
+  It finds the neck in the outline of one picture and lets that picture talk.
+  `?dir=cast|text` and `?start=nothing|handed|spoken` set where it begins.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

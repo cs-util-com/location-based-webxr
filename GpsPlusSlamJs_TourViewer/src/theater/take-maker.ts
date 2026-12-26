@@ -87,7 +87,7 @@ export interface TakeMaker {
    *  scene's second `headS`. Never rejects. */
   record(headS: number): Promise<void>;
   /** Every frame of AR. */
-  frame(frame: StageFrame): void;
+  frame(frame: Omit<StageFrame, "aimed">): void;
   /** A tap during the count. Does nothing to a take. */
   cancel(): void;
   /** A thumb rests ... */

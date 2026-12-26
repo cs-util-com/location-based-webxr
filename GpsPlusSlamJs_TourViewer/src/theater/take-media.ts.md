@@ -12,6 +12,7 @@ Makes of a stored take what is played: the decoded voice, the figure's place and
   - `mouthAt(t)` - the picture of the mouth.
   - `recordedS` - how long the recording is; the scene may hold less of it.
   - `quiet` - the moments in which the figure stands and says nothing (`quiet-stretches.ts`); none where the voice cannot be decoded.
+  - `loudnessAt(t)` - how loud the recorded voice is, 0 to 1 (`voice-loudness.ts`); `null` where it cannot be decoded.
   - `correctedBy(movement) -> TakeMedia` - the same with its movement corrected (`movement.ts`).
 - `voicePlace(figure | null) -> Place` - where the voice of a placed figure comes from, and where it faces; `null`: from the middle of the stage.
 

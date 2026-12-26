@@ -10,6 +10,7 @@ A room for the specs of the theater page: WebXR as a phone answers it. Everythin
 - `hold(page, { eye, yaw?, pitch? })` - how the phone is held from the next frame on: metres, and degrees to the left and upwards.
 - `onPage(page, point) -> Promise<{ x, y } | null>` - where a point of the room is on the page, px; `null` behind the phone.
 - `seenOf(page, foot, tallM) -> Promise<{ x, y } | null>` - the middle of what is seen of an upright line over `foot`, where the room can be touched; `null` when nothing is.
+- `drawn(page, "ghosts" | "figures") -> Promise<number[][]>` - the feet in the room of everybody who is drawn now, pale or not, as three.js has them.
 - `partOn(page, "ring" | "knob" | "dot" | "handle") -> Promise<{ x, y } | null>` - where that control of the figure at hand is on the page, px; `null` while it is not drawn. It is read from the scene that three.js draws.
 - `ringOf(page) -> Promise<{ x, y, z, ringM } | null>` - the middle of the ring in the room and its radius, metres; `null` for nobody at hand.
 - `fingersOn(page) -> Promise<{ go, lift }>` - fingers as the browser gets them from the glass. `go(paths, steps?)` lets one land for each path and go along it (`path(share)`, 0 to 1); they stay down until `lift()`.

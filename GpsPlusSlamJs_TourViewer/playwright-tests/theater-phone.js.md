@@ -16,6 +16,8 @@ What the specs of the theater page share: a phone without AR and without a micro
 - `handOn(page, root?)` - `button(name)`, `isIn(state, timeout?)`, `until(press, state)`, `tap(name, state)`, `act(name)`, which records until the take is a second long, and `hold()`, which ends it. `root` names the element whose `data-flow` holds the state: another for the prototype of the page.
 - Each step rejects as an `expect` does.
 
+- `putCompany(page, players, lengthS)` - before the page opens: a scene with a take for each of any number of players, with a voice made of a buzz where they speak and a movement that stands still. It can be played and heard.
+
 ## Invariants & assumptions
 
 - Only AR, the microphone, the loudspeaker and the save dialog are replaced. The recorder, the files, the locks, the decoder and the painted figures are the browser's own.

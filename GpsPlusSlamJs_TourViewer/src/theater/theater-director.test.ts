@@ -644,11 +644,16 @@ describe("changing the scene", () => {
     expect(labels()).toEqual(["Continue here", "Retake", "Delete"]);
     director.act("delete");
     expect(actors()).toEqual(["jester"]);
-    expect(labels()).toEqual(["Export the scene", "Undo delete King"]);
+    expect(labels()).toEqual([
+      "Export the scene",
+      "Move the stage",
+      "Undo delete King",
+    ]);
     director.act("undo");
     expect(actors().sort()).toEqual(["jester", "king"]);
     expect(labels()).toEqual([
       "Export the scene",
+      "Move the stage",
       "Undo keep Jester",
       "Redo delete King",
     ]);
@@ -661,7 +666,11 @@ describe("changing the scene", () => {
     expect(actors()).toEqual(["jester"]);
     await enter();
     director.act("place");
-    expect(labels()).toEqual(["Export the scene", "Bring back a take"]);
+    expect(labels()).toEqual([
+      "Export the scene",
+      "Move the stage",
+      "Bring back a take",
+    ]);
   });
 
   it("lets a deleted take be heard and seen no more", async () => {
@@ -1781,6 +1790,112 @@ it("moves the stage while nobody has acted on it", async () => {
   expect(phone.stage.unplace).toHaveBeenCalled();
 });
 
+describe("the stage of a scene that has takes", () => {
+  // Why these tests matter: the person sets the whole play down by its ghosts.
+  // A stage that is put elsewhere than they stood, or that is lost on the way
+  // back, moves every figure at once.
+  /** The next day: the king's take is there, and AR begins. */
+  async function again(): Promise<void> {
+    await ready();
+    await act(2);
+    await keep();
+    crash();
+    await openPage();
+    await enter();
+  }
+  const aimed = () => phone.stage.aim.mock.lastCall?.[0] ?? null;
+  const ghosts = async () => {
+    await vi.waitFor(() => {
+      phone.run(0.1);
+      expect(aimed()).not.toBeNull();
+    });
+    phone.run(0.1);
+  };
+
+  it("is looked for with the middle of its play on the ring", async () => {
+    await again();
+    const waits = () => dock().acts[0]!.isDisabled;
+    await ghosts();
+    const [x, y, z] = await mappedFeet("king", 0);
+    expect(aimed()).toEqual([expect.closeTo(x!, 6), expect.closeTo(z!, 6)]);
+    expect(y).toBeDefined();
+    expect(waits()).toBe(false);
+    expect(dock().text).toMatch(/Walk around the ring/);
+    expect(phone.context.started).toEqual([]);
+    director.act("place");
+    expect(state()).toBe("takes");
+  });
+
+  it("cannot be put down before its ghosts are known", async () => {
+    // Why: it would lie around another point than the one they show.
+    await ready();
+    await act(2);
+    await keep();
+    crash();
+    await openPage();
+    phone.page.holdOf = null;
+    const readable = phone.page.files.read;
+    let goOn: () => void = () => undefined;
+    const isFree = new Promise<void>((resolve) => (goOn = resolve));
+    vi.spyOn(phone.page.files, "read").mockImplementation(async (path) => {
+      if (path.includes("pose-")) await isFree;
+      return readable(path);
+    });
+    await enter();
+    phone.run(0.3);
+    expect(dock().acts[0]).toMatchObject({ isDisabled: true });
+    goOn();
+    await ghosts();
+    expect(dock().acts[0]).toMatchObject({ isDisabled: false });
+  });
+
+  it("is moved with its ghosts, or left where it was", async () => {
+    await again();
+    await ghosts();
+    director.act("place");
+    await settled();
+    const { stage } = phone;
+    stage.unplace.mockClear();
+    director.act("move stage");
+    expect(state()).toBe("placing");
+    // In the same moment: the old stage is not seen once more.
+    expect(aimed()).not.toBeNull();
+    director.act("leave stage");
+    expect(state()).toBe("takes");
+    expect(stage.stay).toHaveBeenCalledOnce();
+    director.act("move stage");
+    stage.place.mockReturnValueOnce(false);
+    director.act("place");
+    expect(state()).toBe("placing");
+    director.act("place");
+    expect(state()).toBe("takes");
+    expect(stage.unplace).not.toHaveBeenCalled();
+  });
+
+  it("stays while a figure is at hand", async () => {
+    await again();
+    await ghosts();
+    director.act("place");
+    await settled();
+    phone.run(0.1);
+    director.pick("king");
+    director.act("move stage");
+    expect(state()).toBe("takes");
+  });
+
+  it("is said to be off when the phone is lost while it is moved", async () => {
+    await again();
+    await ghosts();
+    director.act("place");
+    await settled();
+    director.act("move stage");
+    phone.loseSpace(false);
+    expect(dock().text).toMatch(/lost its place/);
+    director.act("place");
+    expect(dock().isBad).toBe(false);
+  });
+});
+
 it("waits for a floor", async () => {
   phone.stage.hasSurface.mockReturnValue(false);
   await enter();
@@ -1909,7 +2024,11 @@ describe("what is deleted for good", () => {
     expect(await foldersOf()).toHaveLength(2);
     await enter();
     director.act("place");
-    expect(labels()).toEqual(["Export the scene", "Bring back a take"]);
+    expect(labels()).toEqual([
+      "Export the scene",
+      "Move the stage",
+      "Bring back a take",
+    ]);
   });
 
   // Why this test matters: a page that ends between "Bring back" and "Keep"

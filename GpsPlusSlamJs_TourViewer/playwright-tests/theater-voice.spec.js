@@ -46,6 +46,7 @@ test("a voice that takes over leaves no gap and no click", async ({ page }) => {
         startS: 0,
         lengthS: 1,
         voice: () => voice,
+        isMuted: () => false,
         placeAt: () => mouth,
       };
       sound.play([part], 0, Infinity, ears);
@@ -83,8 +84,8 @@ test("a voice that takes over leaves no gap and no click", async ({ page }) => {
 
 /** @typedef {import("@playwright/test").Page} Page */
 
-/** Everything in the sheet can be seen and tapped, and the figure is seen
- *  beside it.
+/** Everything in the sheet can be seen and tapped, but for what is scrolled
+ *  out of its settings, and the figure is seen beside it.
  * @param {Page} page */
 async function expectRoomForAll(page) {
   const { parts, sheet } = await page.evaluate(() => {
@@ -97,10 +98,17 @@ async function expectRoomForAll(page) {
       ".sheet .btn:not(.chips *), .sheet .slider, .sheet .switch, .sheet .words, .chips, .strip",
     );
     const root = document.querySelector(".sheet");
-    if (root === null) throw new Error("there is no sheet");
-    return { parts: [...all].map(boxOf), sheet: boxOf(root) };
+    const settings = root?.querySelector(".settings");
+    if (!root || !settings) throw new Error("there is no sheet");
+    const { bottom } = settings.getBoundingClientRect();
+    const seen = [...all].filter(
+      (one) =>
+        !settings.contains(one) || one.getBoundingClientRect().bottom <= bottom,
+    );
+    return { parts: seen.map(boxOf), sheet: boxOf(root) };
   });
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  expect(parts.length).toBeGreaterThan(8);
   for (const [i, a] of parts.entries()) {
     const isInside = a.right <= sheet.right && a.bottom <= sheet.bottom;
     const isBeside = areApart(a, sheet);
@@ -207,6 +215,7 @@ for (const size of [
     );
 
     // Its own voice is heard as long as the finger is down.
+    await page.locator(".own").scrollIntoViewIfNeeded();
     const own = await page.locator(".own").boundingBox();
     if (own === null) throw new Error("there is no own voice");
     await expect(making).toBeHidden({ timeout: 30_000 });

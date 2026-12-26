@@ -366,6 +366,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   (`theater/joint.ts`). `theater/voice/` makes a character's voice from a
   recorded one, in a worker (`voice-workshop.ts` is its entry), as it is
   chosen in the sheet of that character (`theater/character-sheet.ts`).
+  Below it the strip shows who speaks when (`theater/sound-shape.ts`), to jump
+  there and to mute others (`theater/mutes.ts`). A scene with takes is put down
+  by its ghosts (`theater/stage-aim.ts`).
   `theater.html` (`/tour/theater.html`) is the page,
   `theater/theater-director.ts` runs it.
 - `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a

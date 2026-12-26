@@ -11,6 +11,8 @@ How loud a recorded voice is from moment to moment, and which picture of the mou
   - `at(t)` - 0 to 1 at `t` seconds; 0 outside of the recording.
 - `mouthOf(loudness) -> Mouth` - `idle`, `talk-a` (half open) or `talk-b` (wide open).
 
+- `STEP_S`, `HALF_OPEN` - for who draws the loudness (`sound-shape.ts`).
+
 ## Invariants & assumptions
 
 - Loudness is the mean power of steps of 40 ms, as a part of the voice's own loud steps (the 95th percentile). One shout does not close the mouth for the rest of the take.
