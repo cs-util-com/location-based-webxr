@@ -30,7 +30,7 @@ The only module that names Spark.
   set. A stretch below 0.01 is not drawn. A new value costs one new sort, as
   a camera move does, so a slow fade is as dear as a moving camera.
 - `settled(number)` - whether the last frame held the stretch and Spark has
-  nothing left to sort: after a leap to another place, `drawn` is true long
+  nothing left to sort, nor a turn to sort for: after a leap to another place, `drawn` is true long
   before the picture is right. False for a number that is not there.
 - `remove(number)` - frees it; a stretch still loading is dropped when it
   arrives.
@@ -60,6 +60,24 @@ The only module that names Spark.
   origin (surfaces shift and grow gaps, about 2 % mean colour difference);
   with full precision the two are the same. It costs 16 bytes more per
   splat, in the page and again on the graphics card.
+- **Sorted as the trainer sorts** (`sortRadial: false`): by depth along the
+  view. Spark's default sorts by the distance from the eye, and the two
+  disagree most for large splats near the edge of a wide picture: what
+  stands behind a wall then shines through it, differently from every place.
+  - Measured on 14 trained splats of 5 recordings, 191 views the training
+    had no photo of: in a small room the picture came 3.7 dB nearer to the
+    photos (17.8 to 21.5) and 8.5 dB nearer to the trainer's own, in a dense
+    walk 0.2 to 0.5 dB, outdoors nothing (0.03 or less). No photo lost more
+    than 0.1 dB.
+  - The price is that this order changes when the camera turns, which the
+    other one's does not, and not when it only moves a little. Spark sorts
+    anew after a turn of 2.6 degrees; the layer asks for it after half a
+    degree. A picture 2.5 degrees late had 1.9 % of its pixels visibly wrong
+    (more than 10 of 255 off), one a degree late 0.6 %.
+- **Tried and left at Spark's default,** because no picture and no mean
+  flicker moved by more than 0.1 dB or 2 %: full precision for the drawn
+  copy too (`accumExtSplats`, twice its graphics memory) and the trainer's
+  smallest splat width (`preBlurAmount` 0.1 and 0.3).
 - **One stretch loads at a time, per layer.** Each load running beside
   another would start a worker of its own, which Spark keeps with its
   memory. The queue is not shared by the page's layers: a load of Spark's
@@ -147,7 +165,8 @@ if (stretch.kind === "read") {
 ## Tests
 
 - `splat-layer.test.ts` with a stand-in for Spark: the fetch at the first
-  stretch and again after a failed one, one load at a time, hiding and
+  stretch and again after a failed one, the order and when a turn asks for a
+  new one, one load at a time, hiding and
   removing while loading, fading, stats, drawn and settled, a stretch that fails, a browser
   that refuses WebAssembly, a disposed layer's load that never ends, dispose.
 - `playwright-tests/splat-view-check.spec.js` with the real Spark: where the
