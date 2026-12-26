@@ -15,7 +15,12 @@ pnpm test               # typecheck + unit + e2e
 pnpm run test:e2e:headed  # watch the e2e suite drive it
 ```
 
-It opens on **Manhattan at the Central Park edge**, and the command bar's `location`
+Without a place in the address it opens over the larger city nearest to the
+visitor (`src/visitor-start.ts.md`): the site's Worker picks one of the cities
+in `GpsPlusSlamJs_SiteWorker/src/start-cities.ts` from the connection's rough
+location. `?near=<lat>,<lng>,<country>` tries another visitor's place,
+`?near=off` skips it. With no answer, as on the dev server, it opens on
+**Manhattan at the Central Park edge**. The command bar's `location`
 dropdown offers fourteen places worth looking at (`src/picker-places.ts`).
 
 **`?site=<id>` reaches more than the dropdown lists, and that is deliberate.** It

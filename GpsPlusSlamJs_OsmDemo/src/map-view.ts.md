@@ -99,6 +99,8 @@ raster basemap.
     scroll container: Leaflet zooms on `wheel`, which
     `disableClickPropagation` does not stop, so the control also takes
     `disableScrollPropagation`. `map-view.test.ts` pins both guards.
+  - **`options.credits` are owed for the page's whole life** (the city list's)
+    and stay whatever the other lists do.
   - **`setWeatherAttribution` adds the live weather's credit** (only while
     `weather=live` is on) the same way; the two lists are kept apart, so the
     elevation credits coming and going never drop the weather's, or the

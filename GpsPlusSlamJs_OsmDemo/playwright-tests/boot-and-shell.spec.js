@@ -1276,7 +1276,8 @@ test.describe("the phone layout", () => {
       await expect(full).toContainText(/Copernicus/i);
       await expect(full).toContainText(/SRTM/i);
       await expect(full).toContainText("OpenStreetMap contributors");
-      await expect(full.locator("a")).toHaveCount(3);
+      await expect(full).toContainText("GeoNames");
+      await expect(full.locator("a")).toHaveCount(4);
       // Each credit link is a row of its own, so it gets the same 24 px floor
       // as the line's items (no inline or spacing exception applies).
       for (const link of await full.locator("a").all()) {
@@ -1335,7 +1336,7 @@ test.describe("the phone layout", () => {
       // The view's own scroll, never `scrollIntoView`: that would also scroll
       // the map's clipped box and hide exactly the defect this step guards.
       const links = full.locator("a");
-      await expect(links).toHaveCount(3);
+      await expect(links).toHaveCount(4);
       for (const [edge, link] of [
         ["top", links.first()],
         ["bottom", links.last()],
