@@ -8,7 +8,9 @@
  * replays and minted levels without anyone noticing. The values below were
  * recorded from the square-only code BEFORE the aspect ratio existed, and
  * are compared exactly (no tolerance), for the default call and for an
- * explicit aspect of 1.
+ * explicit aspect of 1. The votes' latitudes and longitudes were recorded again
+ * when the core library took the ellipsoid's own metres per degree; with its
+ * earlier fixed ones the first record still held to the last bit.
  */
 // Activates the core library's licence before any module under test loads.
 import '../../test-setup';
@@ -226,8 +228,8 @@ const GOLDEN = {
       ],
       rawGpsPoint: {
         id: 'qr-1700000000000-0',
-        latitude: 9.999999424128022,
-        longitude: 19.99999956083235,
+        latitude: 9.999999422365683,
+        longitude: 19.999999560876677,
         altitude: 100.08,
         latLongAccuracy: 0.5,
         timestamp: 1700000000000,
@@ -244,8 +246,8 @@ const GOLDEN = {
       ],
       rawGpsPoint: {
         id: 'qr-1700000000000-1',
-        latitude: 10.000000575871978,
-        longitude: 20.00000043916765,
+        latitude: 10.000000577634317,
+        longitude: 20.000000439123323,
         altitude: 100.08,
         latLongAccuracy: 0.5,
         timestamp: 1700000000000,
@@ -262,8 +264,8 @@ const GOLDEN = {
       ],
       rawGpsPoint: {
         id: 'qr-1700000000000-2',
-        latitude: 10.000000575871978,
-        longitude: 20.00000043916765,
+        latitude: 10.000000577634317,
+        longitude: 20.000000439123323,
         altitude: 99.92,
         latLongAccuracy: 0.5,
         timestamp: 1700000000000,
@@ -280,8 +282,8 @@ const GOLDEN = {
       ],
       rawGpsPoint: {
         id: 'qr-1700000000000-3',
-        latitude: 9.999999424128022,
-        longitude: 19.99999956083235,
+        latitude: 9.999999422365683,
+        longitude: 19.999999560876677,
         altitude: 99.92,
         latLongAccuracy: 0.5,
         timestamp: 1700000000000,
