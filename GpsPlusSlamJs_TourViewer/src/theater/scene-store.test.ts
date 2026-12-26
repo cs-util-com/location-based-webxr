@@ -746,8 +746,8 @@ describe("the scene's file", () => {
     const take = await record(first, 2);
     await first.save(take.takeId);
     page.die();
-    const broken =
-      '{"version":2,"cast":[],"takes":[{"takeId":"../x"}],"clips":[{}]}';
+    const twice = '[{"takeId":"x"},{"takeId":"x"}]';
+    const broken = `{"version":2,"cast":[],"takes":${twice},"clips":[]}`;
     await bed.disk.write(`${first.sceneId}/play.json`, broken);
 
     const next = bed.page();
@@ -764,7 +764,7 @@ describe("the scene's file", () => {
       {
         kind: "scene put aside",
         file: aside,
-        reason: "play: clip 1 has no take",
+        reason: "play: two takes have the same takeId",
       },
     ]);
   });
