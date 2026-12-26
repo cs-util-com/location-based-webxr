@@ -19,6 +19,18 @@ Status: open. Nothing here loses a recording. Found by reading the code and by t
 
 - **A pause of the sound clock** in the middle of a take is only noted in the log. Smallest remedy: store when and how long in `take.json`, and offer to repeat the take once the gap grows by more than 0.15 s. Rests on one recording, in which voice and movement still agreed within about 0.07 s.
 
+## Setting the stage down
+
+- **One side only:** the scene turns along with whoever walks around the ring, so from every side the same side of it is seen. How it looks from elsewhere is seen only after it was put down.
+- **In a bright room** the ghosts, which are drawn at 35 %, may be hard to see. They were looked at over a dark page only.
+- **The delay of 0.15 s** with which they follow rests on a made-up tremble (`src/theater/stage-aim.ts.md`).
+
+## Voices below a sheet
+
+- **Six characters on a phone held upright:** the strip shows between four and five lanes and three to four rows of the settings; the rest is scrolled to. Nothing but the cut edge says so.
+- **A long name** is cut off in its lane.
+- **A mute that was forgotten** is seen in a thin strip only by its paler lane, which has no button there.
+
 ## Start page
 
 - A voice in several files whose first file is empty is judged differently by the list and by opening the scene.
@@ -27,4 +39,5 @@ Status: open. Nothing here loses a recording. Found by reading the code and by t
 ## Tests
 
 - `reuseExistingServer` can serve the pages of another checkout when two of them test on one machine.
+- `playwright-tests/theater-pins.spec.js`: the drag of the king with one finger moves nothing in most runs on a fast machine (4 of 6, with and without what the strip and the stage gained since). After a wait of 0.4 s before the drag it is all of them, so it is no tap that comes too soon. Likely, but not verified: by then a control is drawn where the finger lands, which turns or sizes the figure instead.
 - `playwright-tests/theater-voice.spec.js` has one assertion at 360x740 that depends on timing.
