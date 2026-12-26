@@ -40,8 +40,9 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - **Nothing is in a scene** when `contentOf` (`scene-list.ts`) finds no content in it and it has no folder of a take, whatever that holds. Only such a scene is deleted unasked, when the page leaves it, and only such a one is given back by `openNew`. A changed voice, a base, others who play than in a new scene, a script or a file of a later version is something.
 - **The log belongs to the scene that is open.** What was logged while another one was opened goes along to that one; the rest stays with the scene before, which has to be saved before the page leaves it.
 - A folder's name begins with the time it was made, so that later ones sort last. A new name is after all others also when the clock was set back.
-- **A play of before is taken over when it is opened** (`scene.json`, see `scene-folder.ts`): what it says is written into `play.json`, and from then on that file alone is read and written. `scene.json` stays as it was, byte for byte, until the whole scene is deleted.
-  - A page that ends in between leaves no `play.json` or an empty one, and the next page does it again, with the same outcome.
+- **A play of before is taken over when it is opened** (`scene.json`, see `scene-folder.ts`): what it says is written into `play.json`, and from then on that file alone is read and written.
+  - `scene.json` stays as it was, byte for byte, as `scene-before.json`, until the whole scene is deleted. `scene.json` itself goes on without its bin, for a page of before that is still open in another tab (`scene-takeover.ts`).
+  - A page that ends in between leaves no `play.json` or an empty one, and the next page does it again, with the same outcome. What becomes of `scene.json` is looked at each time the scene is opened, and once more after each change that is written until it is done.
   - When the disk does not take it, the page has the play all the same. That is logged and is no trouble for the person: the next change writes all of it, or is told as any other that cannot be written.
   - A second tab does nothing: it does not get the scene (see above).
   - The next page takes nothing from `scene.json` any more, however old it is by then: not a name that was changed since, nor a take that was purged.

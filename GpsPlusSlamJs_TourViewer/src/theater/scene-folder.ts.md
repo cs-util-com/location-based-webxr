@@ -10,7 +10,8 @@ What the store, the list and the import have to agree about: how the folder of a
 - `madeAt(sceneId) -> number` - when it was made, ms, by the clock of the phone that made it. Only for a name that `isSceneId`.
 - `nameAfter(names, now, random) -> string` - a new name that sorts after all of `names`, also when the clock was set back.
 - `markIn(files) -> string | undefined` - the file that says that the folder is no scene: `DELETED_FILE` (`scene-deleted`) or `IMPORTING_FILE` (`scene-importing`).
-- `PLAY_FILE` (`play.json`) holds the play. `SCENE_FILE` (`scene.json`) held it before there was a `PLAY_FILE`.
+- `PLAY_FILE` (`play.json`) holds the play. `SCENE_FILE` (`scene.json`) held it before there was a `PLAY_FILE`, and `BEFORE_FILE` (`scene-before.json`) is that one as it was when the play was taken over (`scene-takeover.ts`).
+- `movementsIn(files, sceneId) -> (takeId) -> Promise<StoredMovement | null>` - reads how the takes of a folder move.
 - `playInFolder(files, sceneId, leftOut) -> { scene, playId, recorded, from, refused }` - the play of a folder, without a change to it. `from` is the file it is from, `null` where none holds one and it is a new play; `refused` are the files that hold none, with the reason. Rejects when the disk does not give a file, and with a `NewerPlay`.
 - `playOf(name, text, leftOut, isStrict = false) -> { scene, playId, recorded }` - the text of one of the two files as this page can use it; `isStrict` as `playIn` in `play-file.ts` has it. Throws an `Error` that says why it is none, or a `NewerPlay`; `leftOut` hears where something was not usable.
 - `playIdOf(play, sceneId) -> string` - the name of the play: that of the file, else the scene that it was first made as.
@@ -18,7 +19,7 @@ What the store, the list and the import have to agree about: how the folder of a
 ## Invariants & assumptions
 
 - A name is nine digits of time and four of chance, in base 36. The second half keeps two scenes of one moment apart.
-- **`scene.json` is read only where no `play.json` holds a play**, and nothing in this package writes over it or deletes it but with the whole folder. An empty file was made and never written, and counts for none.
+- **`scene.json` is read only where no `play.json` holds a play.** Only `scene-takeover.ts` writes over it, and it is deleted with the whole folder alone. An empty file was made and never written, and counts for none.
 - What a take needs that `scene.json` did not have is worked out when it is read: `leftAtS` (`withLeft` in `theater-document.ts`). The same file gives the same play each time.
 - A marked folder is never opened, listed or written into. Its files are deleted before its mark.
 

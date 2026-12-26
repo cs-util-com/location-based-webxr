@@ -33,6 +33,7 @@ import {
   type ListedScene,
   type WhereOpen,
 } from "./scene-list";
+import { settleOldFile } from "./scene-takeover";
 import { watchWrites } from "./scene-writes";
 import { errorFields, type TheaterLog } from "./theater-log";
 
@@ -223,11 +224,32 @@ export function createTheaterStore({
     }
   }
 
+  /** Sees to the file of before (`settleOldFile`), to be called whenever the
+   *  play is on the disk, until it is done. No trouble for the person when
+   *  the disk does not take it: nothing of the play is missing. */
+  function settling(sceneId: string): () => Promise<void> {
+    let isDone = false;
+    let hasFailed = false;
+    return async () => {
+      if (isDone) return;
+      try {
+        await settleOldFile(files, sceneId);
+        isDone = true;
+      } catch (e) {
+        if (!hasFailed) log.add("error", errorFields("keep the old file", e));
+        hasFailed = true;
+      }
+    };
+  }
+
   /** The play in the folder, or a new one. Of a file that holds none there is
    *  a copy before it may be written over. What another file than that of a
-   *  play said is written into one; the other file stays as it is. Rejects
-   *  when the disk does not give the files. */
-  async function readPlay(sceneId: string): ReturnType<typeof playInFolder> {
+   *  play said is written into one. `onStored` is called when the play is on
+   *  the disk. Rejects when the disk does not give the files. */
+  async function readPlay(
+    sceneId: string,
+    onStored: () => Promise<void>,
+  ): ReturnType<typeof playInFolder> {
     const leftOut = (where: string): void =>
       log.add("value left out", { where });
     const play = await playInFolder(files, sceneId, leftOut);
@@ -235,24 +257,30 @@ export function createTheaterStore({
       const aside = await putAside(sceneId, file);
       log.add("scene put aside", { file: aside, reason });
     }
-    const isStored = play.from === PLAY_FILE;
-    if (isStored || (play.from === null && play.refused.length === 0)) {
-      return play;
+    if (play.from === null && play.refused.length === 0) return play;
+    if (play.from !== PLAY_FILE) {
+      try {
+        const text = playText(play.scene, play);
+        const path = `${sceneId}/${PLAY_FILE}`;
+        await files.write(path, text);
+        if ((await (await files.read(path))?.text()) !== text) {
+          throw new Error("the play is not what was written");
+        }
+        log.add("scene taken over", { from: play.from ?? "none" });
+      } catch (e) {
+        // Nothing is lost: the file it was read from is still there, and the
+        // next change of the scene writes all of it, or tells that it cannot.
+        log.add("error", errorFields("take over the scene", e));
+        return play;
+      }
     }
-    try {
-      const text = playText(play.scene, play);
-      await files.write(`${sceneId}/${PLAY_FILE}`, text);
-      log.add("scene taken over", { from: play.from ?? "none" });
-    } catch (e) {
-      // Nothing is lost: the file it was read from is still there, and the
-      // next change of the scene writes all of it, or tells that it cannot.
-      log.add("error", errorFields("take over the scene", e));
-    }
+    await onStored();
     return play;
   }
 
   async function read(sceneId: string): Promise<ReadScene> {
-    const play = await readPlay(sceneId);
+    const onStored = settling(sceneId);
+    const play = await readPlay(sceneId, onStored);
     const earlier = await files.read(`${sceneId}/${LOG_FILE}`);
     const earlierLog = (await earlier?.text()) ?? null;
     const opened = await openScene(sceneId, play, {
@@ -261,6 +289,7 @@ export function createTheaterStore({
       log,
       nameAfter: newName,
       onTake: askToPersist,
+      onStored,
     });
     return { opened, earlierLog };
   }

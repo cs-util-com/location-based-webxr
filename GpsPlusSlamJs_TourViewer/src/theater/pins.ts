@@ -128,7 +128,7 @@ function mixHeld(a: Held, b: Held, k: number): Held {
 }
 
 /** Puts a figure where it was recorded. */
-const NO_PIN: Held["pin"] = {
+export const NO_PIN: Held["pin"] = {
   shift: [0, 0, 0],
   turn: 0,
   size: 1,

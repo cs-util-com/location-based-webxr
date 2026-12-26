@@ -2,10 +2,12 @@
  * Why these tests matter: a play that somebody recorded with the page of
  * before lies in another file, and this page writes it anew. That happens
  * once, on their phone, with nobody there to help. Whatever ends it, the play
- * is there afterwards, and so is the file it came from.
+ * is there afterwards, and so is what the file said that it came from. A page
+ * of before may still be open in a tab: what that one finds must not let it
+ * delete what this one has.
  */
 import { describe, expect, it } from "vitest";
-import { OLD_PLAYS, writeOldPlay } from "../test-support/old-plays";
+import { OLD_PLAYS, watched, writeOldPlay } from "../test-support/old-plays";
 import {
   logged,
   openLast,
@@ -18,7 +20,10 @@ import {
   type TheaterPage,
 } from "../test-support/theater-bed";
 import {
+  binnedTakes,
   NEW_SCENE,
+  parseTheaterScene,
+  theaterDocumentActions as actions,
   theaterDocumentReducer as reduce,
   type TheaterScene,
 } from "../theater-document";
@@ -27,7 +32,11 @@ import { playOf } from "./scene-folder";
 import type { HeldScene } from "./scene-store";
 
 const ID = "0mjwe5ig0-abcd";
-const PATH = { old: `${ID}/scene.json`, play: `${ID}/play.json` };
+const PATH = {
+  old: `${ID}/scene.json`,
+  before: `${ID}/scene-before.json`,
+  play: `${ID}/play.json`,
+};
 
 type Bed = ReturnType<typeof theaterBed>;
 const textAt = async ({ disk }: Bed, path: string): Promise<string | null> =>
@@ -53,8 +62,26 @@ async function opened(page: TheaterPage, sceneId = ID): Promise<HeldScene> {
   return scene;
 }
 
+/** What a page of before finds of the play: every take of it is in the scene,
+ *  as nothing else can be deleted there without a look at it. */
+async function oldPageOf(bed: Bed): Promise<TheaterScene> {
+  const scene = parseTheaterScene(
+    JSON.parse((await textAt(bed, PATH.old))!),
+    (where) => {
+      throw new Error(where);
+    },
+  );
+  expect(binnedTakes(scene)).toEqual([]);
+  return scene;
+}
+const idsOf = ({ takes }: TheaterScene) => takes.map((take) => take.takeId);
+const keptIn = (text: string): string[] =>
+  (JSON.parse(text) as TheaterScene).takes
+    .filter((take) => take.status === "kept")
+    .map((take) => take.takeId);
+
 describe.each(Object.keys(OLD_PLAYS))("taking over %s", (name) => {
-  it("keeps all of it, and the old file byte for byte", async () => {
+  it("keeps all of it, and a copy of the old file byte for byte", async () => {
     const { bed, old } = await phoneWith(name);
     const page = bed.page();
     const first = await openLast(page);
@@ -65,9 +92,18 @@ describe.each(Object.keys(OLD_PLAYS))("taking over %s", (name) => {
     );
     const inFile = playOf("scene.json", old, () => undefined);
     expect(first.scene).toEqual(inFile.scene);
-    expect(page.steps).toEqual([`create ${PATH.play}`, `write ${PATH.play}`]);
+    const hasBin = keptIn(old).length < takes.length;
+    expect(page.steps).toEqual([
+      ...[`create ${PATH.play}`, `write ${PATH.play}`],
+      ...[`create ${PATH.before}`, `write ${PATH.before}`],
+      ...(hasBin ? [`write ${PATH.old}`] : []),
+    ]);
     expect(logged(page, "value left out")).toEqual([]);
-    expect(await textAt(bed, PATH.old)).toBe(old);
+    expect(logged(page, "error")).toEqual([]);
+    expect(await textAt(bed, PATH.before)).toBe(old);
+    const left = await textAt(bed, PATH.old);
+    expect(left === old).toBe(!hasBin);
+    expect(idsOf(await oldPageOf(bed))).toEqual(keptIn(old));
     const before = shown(first);
     page.die();
 
@@ -82,6 +118,7 @@ describe.each(Object.keys(OLD_PLAYS))("taking over %s", (name) => {
     const page = whole.bed.page();
     const wanted = shown(await openLast(page));
     const text = await textAt(whole.bed, PATH.play);
+    const left = await textAt(whole.bed, PATH.old);
     const steps = [...page.steps.keys(), page.steps.length];
     const ends = steps.flatMap((at) => [
       { dieAt: at, failOf: null },
@@ -97,19 +134,236 @@ describe.each(Object.keys(OLD_PLAYS))("taking over %s", (name) => {
       expect(isHere).toBe(end.dieAt === null);
       expect(cut.troubles).toEqual([]);
       cut.die();
-      expect(await textAt(bed, PATH.old)).toBe(old);
+      // Nothing of it goes from the old file before the copy is there.
+      const inOld = await textAt(bed, PATH.old);
+      expect([old, left]).toContain(inOld);
+      expect([inOld, await textAt(bed, PATH.before)]).toContain(old);
       // The list says the same before anybody opens it again.
       expect(await bed.page().store.list()).toHaveLength(1);
       const next = bed.page();
       expect(shown(await openLast(next))).toEqual(wanted);
       // Done again it gives the same file.
       expect(await textAt(bed, PATH.play)).toBe(text);
+      expect(await textAt(bed, PATH.before)).toBe(old);
+      expect(await textAt(bed, PATH.old)).toBe(left);
       expect(await asides(bed)).toEqual([]);
     }
   });
 });
 
 const CHAIN = "takes that were cut and gone on from";
+
+const BIN = "a bin that a take still hangs on";
+
+/** `held` with the take that was dropped last back in the scene, written. */
+async function broughtBack(held: HeldScene): Promise<TheaterScene> {
+  const { scene } = [
+    actions.sceneOpened(held.scene),
+    actions.takeBroughtBack(),
+    actions.takeKept({ takeId: "no" }),
+  ].reduce(reduce, reduce(undefined, { type: "" }));
+  expect(scene.takes.find((take) => take.takeId === "no")).toMatchObject({
+    status: "kept",
+  });
+  await held.saveScene(scene);
+  return scene;
+}
+
+// Why these tests matter: a tab with the page of before empties the bin that
+// its own file names. A take that came back since would be gone for good.
+describe("what a page of before finds of a play", () => {
+  it("has nothing in the bin, whatever came back from there since", async () => {
+    const { bed } = await phoneWith(BIN);
+    const page = bed.page();
+    await broughtBack(await openLast(page));
+    const { takes } = await oldPageOf(bed);
+    // The others are folders that nothing names: they are offered one by one.
+    expect(takes.map((take) => take.takeId)).toEqual(["on", "left", "again"]);
+    expect(takes.map((take) => [take.againId, take.continuesId])).toEqual(
+      Array.from({ length: 3 }, () => [null, undefined]),
+    );
+  });
+
+  it("has it neither once a disk that was full takes more", async () => {
+    for (const refused of [/./, /before/, /write .*before/, /scene/]) {
+      const { bed, old } = await phoneWith(BIN);
+      const page = bed.page();
+      page.failOf = refused;
+      const held = await openLast(page);
+      expect(await textAt(bed, PATH.old)).toBe(old);
+      expect(logged(page, "error").length).toBeGreaterThan(0);
+      page.failOf = null;
+      const scene = await broughtBack(held);
+      expect(idsOf(await oldPageOf(bed))).toEqual(["on", "left", "again"]);
+      expect(await textAt(bed, PATH.before)).toBe(old);
+      page.die();
+      expect((await openLast(bed.page())).scene).toEqual(scene);
+    }
+  });
+
+  it("has it neither when such a page put something there since", async () => {
+    const { bed, old } = await phoneWith(BIN);
+    const first = bed.page();
+    await openLast(first);
+    first.die();
+    const mine = await oldPageOf(bed);
+    const takes = mine.takes.map((take) =>
+      take.takeId === "left" ? { ...take, status: "deleted" as const } : take,
+    );
+    await bed.disk.write(PATH.old, JSON.stringify({ ...mine, takes }));
+    const { scene } = await openLast(bed.page());
+    expect(idsOf(await oldPageOf(bed))).toEqual(["on", "again"]);
+    // It is what the first page took over, and not what is left by now.
+    expect(await textAt(bed, PATH.before)).toBe(old);
+    expect(scene.takes.find((take) => take.takeId === "left")).toMatchObject({
+      status: "kept",
+    });
+  });
+
+  it("stays as it is when its copy is not what was written", async () => {
+    const { bed, old } = await phoneWith(BIN);
+    const page = bed.page();
+    const { write } = page.files;
+    page.files.write = (path, data) =>
+      write(path, path === PATH.before ? "{" : data);
+    expect((await openLast(page)).scene.takes).toHaveLength(6);
+    expect(logged(page, "error")).toHaveLength(1);
+    expect(await textAt(bed, PATH.old)).toBe(old);
+    page.die();
+    await openLast(bed.page());
+    expect(await textAt(bed, PATH.before)).toBe(old);
+    expect(idsOf(await oldPageOf(bed))).toEqual(["on", "left", "again"]);
+  });
+
+  it("stays as it is while nobody can see what a take hangs on", async () => {
+    const { bed, old } = await phoneWith(BIN);
+    const page = bed.page();
+    page.unreadable = /\/old\//;
+    await openLast(page);
+    expect(logged(page, "error")).toHaveLength(1);
+    expect(await textAt(bed, PATH.old)).toBe(old);
+    page.die();
+    await openLast(bed.page());
+    expect(idsOf(await oldPageOf(bed))).toEqual(["on", "left", "again"]);
+  });
+
+  // Why this test matters: what is there by then is not what it was.
+  it("is not put in the place of a copy that was spoilt since", async () => {
+    const { bed } = await phoneWith(BIN);
+    const page = bed.page();
+    await openLast(page);
+    page.die();
+    await bed.disk.write(PATH.before, "{");
+    const next = bed.page();
+    await openLast(next);
+    expect(next.steps).toEqual([]);
+    expect(await textAt(bed, PATH.before)).toBe("{");
+  });
+
+  it("stays as it is when the new file is not what was written", async () => {
+    const { bed, old } = await phoneWith(BIN);
+    const page = bed.page();
+    const { write } = page.files;
+    page.files.write = (path, data) =>
+      write(path, path === PATH.play ? "{" : data);
+    const held = await openLast(page);
+    expect(await textAt(bed, PATH.old)).toBe(old);
+    await held.saveScene(held.scene);
+    expect(await textAt(bed, PATH.old)).toBe(old);
+    expect(await textAt(bed, PATH.before)).toBeNull();
+  });
+
+  // Why these tests matter: a take that goes on from one of the bin was acted
+  // anywhere in the room. Without that one nothing would say where it stands.
+  const [, , on] = (OLD_PLAYS[BIN]!.scene as TheaterScene).takes;
+  const pin = {
+    ...{ atS: 1, shift: [0.6, 0.2, -1], turn: 0.8, size: 1.5, nod: 0.2 },
+    ...{ roll: 0.1, lookAt: null },
+  };
+  const joint = { shift: [0.4, 0.1, -0.7], turn: 0.9, around: [1.1, -1.9] };
+  it.each<[string, Record<string, object>, object]>([
+    ["as they were recorded", {}, {}],
+    ["with a joint", { on: { joint } }, {}],
+    ["with a pin", { old: { pins: [pin] } }, {}],
+    [
+      "on the way to a pin",
+      { old: { pins: [pin, { ...pin, atS: 3, turn: -1 }] } },
+      {},
+    ],
+    [
+      "with pins in both",
+      { old: { pins: [pin] }, on: { pins: [{ ...pin, atS: 0.9, turn: 2 }] } },
+      {},
+    ],
+    [
+      "with a pin in the later one",
+      { on: { pins: [{ ...pin, atS: 0.9 }] } },
+      {},
+    ],
+    ["with a pin at its start", { on: { pins: [{ ...pin, atS: 0.02 }] } }, {}],
+    [
+      "with a base in the older one",
+      { old: { pins: undefined } },
+      { base: { ...pin, takeId: "old", around: [1, 0.4, -2] } },
+    ],
+    [
+      "with the base of another take",
+      { old: { pins: undefined } },
+      { base: { ...pin, takeId: "gone", around: [1, 0.4, -2] } },
+    ],
+    [
+      "acted where a base had put it",
+      { old: { asActed: true, pins: undefined } },
+      { base: { ...pin, takeId: "gone", around: [1, 0.4, -2] } },
+    ],
+    [
+      "after a chain in the bin",
+      {
+        old: { startS: 1, lengthS: 1.5, continuesId: "bad", pins: undefined },
+        bad: { pins: [pin] },
+      },
+      {},
+    ],
+    [
+      "with another way to move",
+      {},
+      { movement: { smooth: 1, upright: false } },
+    ],
+  ])("stands where it stood, %s", async (_, changes, king) => {
+    const play = OLD_PLAYS[BIN]!;
+    const { actors, takes } = play.scene as TheaterScene;
+    const scene = {
+      ...play.scene,
+      actors: actors.map((one, i) => (i === 0 ? { ...one, ...king } : one)),
+      takes: takes.map((take) => ({ ...take, ...changes[take.takeId] })),
+    };
+    const bed = theaterBed();
+    await writeOldPlay(bed.disk, ID, { ...play, scene });
+    const page = bed.page();
+    const held = await openLast(page);
+    const seenOf = async (of: TheaterScene) => {
+      const { decided } = await watched(page, { ...held, scene: of }, 7);
+      // Every second one is who can be edited where.
+      const places = decided.seen.filter((_one, i) => i % 2 === 0);
+      return (places as [string, ...number[]][][]).map((all, i) => ({
+        atS: i * 0.37,
+        king: all.find(([actorId]) => actorId === "king")?.slice(1),
+      }));
+    };
+    const was = await seenOf(held.scene);
+    const is = await seenOf(await oldPageOf(bed));
+    expect(was.filter((one) => one.king)).not.toEqual([]);
+    for (const [i, { atS, king: now }] of is.entries()) {
+      const then = was[i]!.king;
+      expect(now?.length).toBe(then?.length);
+      // At first it still moved over from the take that is not there.
+      if (atS < on!.startS + 0.3) continue;
+      now!.forEach((v, axis) =>
+        expect(v).toBeCloseTo(then![axis] as number, 6),
+      );
+    }
+  });
+});
 
 describe("a play that was taken over", () => {
   it("is changed in its new file alone", async () => {
@@ -128,7 +382,7 @@ describe("a play that was taken over", () => {
   // Why this test matters: a full phone is where a play is most likely to be
   // looked at again. What is changed then has to get to the disk later.
   it("is written with the first change when there was no room before", async () => {
-    const { bed } = await phoneWith(CHAIN);
+    const { bed, old } = await phoneWith(CHAIN);
     const page = bed.page();
     page.failOf = /./;
     const scene = await openLast(page);
@@ -138,6 +392,7 @@ describe("a play that was taken over", () => {
     page.failOf = null;
     await scene.flush();
     expect(page.troubles).toEqual(["the disk is full", null]);
+    expect(await textAt(bed, PATH.before)).toBe(old);
     page.die();
     expect((await openLast(bed.page())).scene).toEqual(changed);
   });
@@ -162,6 +417,9 @@ describe("a play that was taken over", () => {
     const page = all.bed.page();
     const first = await openLast(page);
     page.steps.length = 0;
+    expect([...(await all.bed.disk.list(ID)).files].sort()).toEqual([
+      ...["play.json", "scene-before.json", "scene.json"],
+    ]);
     expect(await first.remove()).toBe("gone");
     expect((await all.bed.disk.list("")).folders).toEqual([]);
     const { length } = page.steps;
@@ -182,10 +440,21 @@ describe("a play that was taken over", () => {
     }
   });
 
+  it("is none when nothing is in it, for all the files of before", async () => {
+    const bed = theaterBed();
+    await writeOldScene(bed.disk, ID, NEW_SCENE);
+    const page = bed.page();
+    const first = await openLast(page);
+    expect(await textAt(bed, PATH.before)).not.toBeNull();
+    expect(await page.store.list()).toEqual([]);
+    await first.leave();
+    expect((await bed.disk.list("")).folders).toEqual([]);
+  });
+
   // Why this test matters: the old file still names what was deleted for
   // good since.
   it("does not get back what was purged", async () => {
-    const { bed, old } = await phoneWith("a bin that a take still hangs on");
+    const { bed, old } = await phoneWith(BIN);
     const page = bed.page();
     const scene = await openLast(page);
     const left: TheaterScene = {
@@ -200,7 +469,7 @@ describe("a play that was taken over", () => {
     const next = await openLast(bed.page());
     expect(next.scene).toEqual(left);
     expect([next.found, next.unusable]).toEqual([[], []]);
-    expect(await textAt(bed, PATH.old)).toBe(old);
+    expect(await textAt(bed, PATH.before)).toBe(old);
   });
 
   it("notes how long a recording is once it was read", async () => {

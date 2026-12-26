@@ -14,6 +14,7 @@ import {
 import { COPY_FILE } from "./last-copy";
 import { LOG_FILE, REFUSED_FILE, SWAP, takeIn } from "./open-scene";
 import {
+  BEFORE_FILE,
   isSceneId,
   madeAt,
   markIn,
@@ -112,7 +113,7 @@ export const isPrepared = (scene: TheaterScene): boolean =>
 /** Whether a file beside the takes is one that this page writes itself. A
  *  later version may have others. */
 const isOwn = (name: string): boolean =>
-  [PLAY_FILE, SCENE_FILE, LOG_FILE, COPY_FILE].includes(name) ||
+  [PLAY_FILE, SCENE_FILE, BEFORE_FILE, LOG_FILE, COPY_FILE].includes(name) ||
   name.endsWith(SWAP);
 
 type Found = NewTake | "nothing" | "unusable";

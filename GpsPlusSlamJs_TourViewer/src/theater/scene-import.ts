@@ -23,13 +23,8 @@ import {
   isFiniteNumber,
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
-import {
-  cleanName,
-  keptTakes,
-  theaterDocumentActions,
-  theaterDocumentReducer,
-  type TheaterScene,
-} from "../theater-document";
+import { cleanName, keptTakes, type TheaterScene } from "../theater-document";
+import { withoutBin } from "./kept-alone";
 import { LOG_FILE, offerOf, REFUSED_FILE } from "./open-scene";
 import { NewerPlay, playText, type Play } from "./play-file";
 import type { SceneFiles } from "./scene-files";
@@ -232,18 +227,6 @@ function missingOf(
   return hasMovement ? null : "movement";
 }
 
-/** The scene without the takes of its bin: the file has none of their voices,
- *  and a take that is brought back has to be there. */
-function withoutBin(scene: TheaterScene): TheaterScene {
-  const takeIds = scene.takes
-    .filter((take) => take.status !== "kept")
-    .map((take) => take.takeId);
-  return theaterDocumentReducer(
-    { scene, draft: null, past: [], future: [] },
-    theaterDocumentActions.takesPurged({ takeIds }),
-  ).scene;
-}
-
 interface Plan {
   readonly playId: Play["playId"];
   readonly scene: TheaterScene;
@@ -399,6 +382,8 @@ export async function importScene(
     const taken = wanted.reduce((sum, one) => sum + one.size, 0);
     return {
       playId,
+      // The file has none of the voices in the bin, and a take that is brought
+      // back has to be there.
       scene: withoutBin(whole),
       kept,
       undecided,

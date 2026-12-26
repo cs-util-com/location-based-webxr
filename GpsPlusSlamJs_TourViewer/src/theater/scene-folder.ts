@@ -15,6 +15,7 @@ import {
 import { withUsableSettings } from "./actor-settings";
 import { NewerPlay, playIn, type Play, type PlayFacts } from "./play-file";
 import type { SceneFiles } from "./scene-files";
+import { readMovement, type StoredMovement } from "./take-files";
 
 /** A folder that holds this file is a scene somebody deleted, whatever else
  *  is still in it. */
@@ -55,9 +56,13 @@ export function nameAfter(
 
 /** Holds the play. */
 export const PLAY_FILE = "play.json";
-/** Held it before there was a `PLAY_FILE`. It is read where there is no other,
- *  and never written over or deleted but with the whole folder. */
+/** Held it before there was a `PLAY_FILE`, and is read where there is no other.
+ *  A page of before reads nothing else: once the play is taken over there is
+ *  no take in it that such a page would delete with its bin. */
 export const SCENE_FILE = "scene.json";
+/** `SCENE_FILE` as it was when the play was taken over, byte for byte. That it
+ *  is there says that the `PLAY_FILE` was written. */
+export const BEFORE_FILE = "scene-before.json";
 
 type LeftOut = (where: string) => void;
 
@@ -93,6 +98,12 @@ export const playIdOf = (
   { playId, scene }: Pick<Play, "playId" | "scene">,
   sceneId: string,
 ): string => playId ?? scene.importedFrom ?? sceneId;
+
+/** Reads how the takes of the folder `sceneId` move. */
+export const movementsIn =
+  (files: Pick<SceneFiles, "read">, sceneId: string) =>
+  (takeId: string): Promise<StoredMovement | null> =>
+    readMovement((name) => files.read(`${sceneId}/${takeId}/${name}`));
 
 /** What the files of a folder say. */
 interface FolderPlay extends PlayFacts {

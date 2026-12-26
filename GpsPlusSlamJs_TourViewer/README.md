@@ -357,7 +357,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   scenes and their takes on the device: a scene is a `play.json`, in which
   takes are recordings and clips say what of them plays when
   (`theater/play-file.ts`), and a folder for each take. The `scene.json` of
-  before is taken over when it is opened, and kept. Every second goes from the
+  before is taken over when it is opened, and a copy of it is kept
+  (`theater/scene-takeover.ts`). Every second goes from the
   scene to a recording and back in one place (`theater/clip-time.ts`).
   `theater/scene-export.ts` makes a file
   of a scene and `theater/scene-import.ts` a new scene of such a file.
