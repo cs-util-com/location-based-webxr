@@ -20,7 +20,7 @@ export const now = () => context?.currentTime ?? 0;
 /** The voices of these lines, by line: an AudioBuffer each. */
 export async function loadVoices(lines) {
   const load = async ({ index }) => {
-    const answer = await fetch(`voices/line-${String(index).padStart(2, "0")}.mp3`);
+    const answer = await fetch(new URL(`voices/line-${String(index).padStart(2, "0")}.mp3`, import.meta.url));
     if (!answer.ok) throw new Error(`Voice of line ${index}: ${answer.status}`);
     return [index, await audio().decodeAudioData(await answer.arrayBuffer())];
   };
@@ -91,7 +91,7 @@ export async function openMicrophone({ echoCancellation, onFrame, onLost }) {
         ...(phone ? { deviceId: { exact: phone.deviceId } } : {}),
       },
     });
-    await audio().audioWorklet.addModule("ear-worklet.js");
+    await audio().audioWorklet.addModule(new URL("ear-worklet.js", import.meta.url));
   } catch (error) {
     for (const track of stream?.getTracks() ?? []) track.stop();
     throw new Error(whyNoMicrophone(error), { cause: error });

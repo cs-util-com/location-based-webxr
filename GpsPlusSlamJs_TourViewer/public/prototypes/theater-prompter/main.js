@@ -2,6 +2,7 @@
 // each tap does. The rules are in run.js, ear.js and pace.js, which are pure;
 // here they meet the microphone, the speaker, the room and the screen.
 import { createBackGuard } from "../theater-flow-shared/back-guard.js";
+import { createAwake } from "./awake.js";
 import { levelOf } from "./echo.js";
 import { LISTEN_RATE, createEar } from "./ear.js";
 import { FIGURES, LINES, PARTS, RECORDED, TITLE } from "./play.js";
@@ -29,7 +30,7 @@ let mic = null;
 let micProblem = null;
 let ear = createEar();
 let room = null;
-let wakeLock = null;
+const awake = createAwake();
 let levelDb = -90;
 let lineShown = "";
 /** Loudness of the partner's voice in the microphone and of the own voice. */
@@ -260,17 +261,8 @@ function beginRun() {
     drawPlacing(false);
     placingTimer = setTimeout(() => ($("#no-floor").hidden = !isPlacing), 12000);
   }
-  stayAwake();
+  awake.hold();
   draw();
-}
-
-/** The phone takes this back whenever the page is out of sight. */
-function stayAwake() {
-  if (wakeLock && !wakeLock.released) return;
-  navigator.wakeLock?.request("screen").then((lock) => {
-    wakeLock = lock;
-    if (!run) void lock.release();
-  }, () => {});
 }
 
 function drawPlacing(hasFloor) {
@@ -419,7 +411,7 @@ function closeSheet() {
   if (run) {
     // Another app or a call may have stopped both.
     audio();
-    stayAwake();
+    awake.hold();
   }
   if (run?.phase === "paused") act("resume");
   // The card names the settings.
@@ -458,8 +450,7 @@ function closeStage() {
   clearTimeout(placingTimer);
   lineShown = "";
   speaker.hush();
-  void wakeLock?.release();
-  wakeLock = null;
+  awake.release();
   room?.close();
   room = null;
 }
