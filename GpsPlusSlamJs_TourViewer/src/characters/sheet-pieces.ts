@@ -265,8 +265,8 @@ function spreadPass(
   }
 }
 
-/** Gives every pixel with any alpha to a shape, and returns the owner of
- *  each: 1-based from the left, 0 where there is no figure or only a piece
+/** Gives every pixel with any alpha to a shape, and returns each
+ *  pixel's shape: 1-based from the left, 0 where there is no figure or only a piece
  *  too far from every shape. A shape owns its own pieces, a loose piece goes
  *  whole to the shape nearest to it, and glow to the nearest owned piece. A
  *  piece within `reach` pixels of one already owned follows it, so a spark

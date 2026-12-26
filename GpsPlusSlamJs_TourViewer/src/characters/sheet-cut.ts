@@ -537,8 +537,8 @@ function boxesOf(
 
 /** The poses, left to right. Poses with empty columns between them are
  *  taken by their columns; where the columns overlap (a torch above the
- *  neighbour's axe) they are taken as separate shapes, with the owner of
- *  each pixel. When neither way gives four, the count nearer to four is
+ *  neighbour's axe) they are taken as separate shapes, with a map of
+ *  which pose each pixel is part of. When neither way gives four, the count nearer to four is
  *  returned, for the refusal to name. */
 export function findFigures(
   alpha: Uint8Array,

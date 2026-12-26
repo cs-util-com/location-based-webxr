@@ -8,7 +8,7 @@
 - `FigureRun`: a pose's columns, rows and mass. `FigureShape` adds `cx`, its mean column.
 - `findPieces(alpha, w, h)`: the 8-connected pieces of solid pixels, as row runs with a piece index and each piece's box and mass.
 - `figureShapes(pieces, s)`: every piece of at least `looseFrac` of the largest one's pixels, left to right by mean column. Two pieces that stand one above the other (over a quarter of the narrower one's columns shared, under half of the shorter one's rows) are one shape: the halves of a figure whose light belt was cut away. The same rule makes a sheet of two rows count as two shapes, so it is refused rather than put in a wrong order. Marks the pieces.
-- `ownPixels(alpha, w, found, reach)`: the owner of each pixel (1-based, 0 for none). A loose piece goes whole to the nearest shape within `reach` pixels, and may follow another loose piece (a spark above a detached flame); a glow pixel goes to the nearest owned piece. A piece left at `shape` 0 was too far.
+- `ownPixels(alpha, w, found, reach)`: the shape each pixel belongs to (1-based, 0 for none). A loose piece goes whole to the nearest shape within `reach` pixels, and may follow another loose piece (a spark above a detached flame); a glow pixel goes to the nearest owned piece. A piece left at `shape` 0 was too far.
 
 None of them throws; an empty picture gives no pieces and no shapes.
 
