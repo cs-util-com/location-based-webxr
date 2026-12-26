@@ -52,6 +52,8 @@ export type FlowEvent =
   | { readonly type: "mic opened" }
   | { readonly type: "mic closed"; readonly lengthS: number }
   | { readonly type: "place" }
+  /** Another place is looked for, for a stage on which something stands. */
+  | { readonly type: "move stage" }
   // One take.
   | {
       readonly type: "choose";
@@ -117,6 +119,9 @@ interface TheaterSession {
   /** The take that is being recorded. */
   readonly takeId: string | null;
   readonly stagePlaced: boolean;
+  /** Where the person was when they began to look for another place for the
+   *  stage; `null` while they do not. */
+  readonly movesFrom: FlowState | null;
   readonly micOpen: boolean;
   /** Files of takes are being deleted: none may come back meanwhile. */
   readonly isPurging: boolean;
@@ -293,7 +298,21 @@ const beginTake: Steps["countdown end"] = (s, { takeId, joint = null }) => {
     : "a take with this id cannot be recorded";
 };
 
+const moveStage: Step = (s) =>
+  keptTakes(s.document.scene).length > 0
+    ? go(s, "placing", { movesFrom: s.session.state })
+    : "nothing stands on the stage";
+
+/** There is a stage again, or still: the person is where they were. */
+const moved: Step = (s) => {
+  const { movesFrom } = s.session;
+  if (movesFrom === null) return "there is no stage to go back to";
+  const back = go(s, movesFrom, { movesFrom: null });
+  return s.document.draft === null ? back : look("recovering")(back);
+};
+
 const place: Step = (s) => {
+  if (s.session.movesFrom !== null) return moved(s);
   const placed = go(s, "choosing", {
     stagePlaced: true,
     actorId: null,
@@ -397,6 +416,7 @@ const keepSaved = (
 const leaveAr = (s: TheaterState): TheaterState =>
   go(s, "not-in-ar", {
     stagePlaced: false,
+    movesFrom: null,
     takeId: null,
     againId: null,
     continuesId: null,
@@ -422,6 +442,7 @@ const CHOOSING: Steps = {
   undo: history("undone"),
   redo: history("redone"),
   "open bin": openBin,
+  "move stage": moveStage,
 };
 const READY: Steps = {
   record,
@@ -434,7 +455,7 @@ const STEPS: Readonly<Record<FlowState, Steps>> = {
     "enter ar": (s) => go(s, "placing"),
     "ar ended": () => "AR is over",
   },
-  placing: { place },
+  placing: { place, back: moved },
   choosing: { ...CHOOSING, back: leaveChoosing },
   ready: READY,
   retake: READY,
@@ -531,6 +552,7 @@ const initialState: TheaterState = {
     headS: 0,
     takeId: null,
     stagePlaced: false,
+    movesFrom: null,
     micOpen: false,
     isPurging: false,
   },
@@ -555,13 +577,13 @@ const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
 
 /** Whether the document may take `action` from outside the flow now. */
 function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
-  const { state, isPurging } = session;
+  const { state, isPurging, stagePlaced } = session;
   const isStart = state === "not-in-ar" || state === "placing";
   const sets = [pinSet, pinRemoved, baseSet, settingsSet];
   if (sets.some((one) => one.match(action))) {
     return MAY_PIN.includes(state) && !isPurging;
   }
-  if (sceneOpened.match(action)) return isStart;
+  if (sceneOpened.match(action)) return isStart && !stagePlaced;
   if (sceneNamed.match(action)) return state === "not-in-ar";
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
   // What failed is known late: whatever is done by then, it is no use.

@@ -76,8 +76,46 @@ it("is the only one that says and offers anything while it is open", () => {
   const s = opened(setTo("king"));
   expect(dockView(s, 3)).toEqual({ text: "", acts: [], isBad: false });
   expect(bubbleView(s, 3, false)).toBeNull();
-  // Below it the scene can be played, and nothing else be opened.
-  expect(stripModel(s)).toMatchObject({ look: "thin", canOpen: false });
+});
+
+it("has the strip below it, to jump to a word and to hear others", () => {
+  // Why this test matters: a voice is tried at one word again and again. The
+  // person finds it by its sound on the strip.
+  const jester = { ...take, takeId: "two", actorId: "jester" };
+  const both = {
+    ...scene,
+    takes: [...scene.takes, { ...jester, status: "kept" as const }],
+  };
+  const s = opened();
+  const { document } = s.theater;
+  const with2 = { ...s.theater, document: { ...document, scene: both } };
+  const pin = {
+    ...{ atS: 1, shift: [1, 0, 0] as const, turn: 0, size: 1 },
+    ...{ nod: 0, roll: 0, lookAt: null },
+  };
+  const pinned = pinSet({ takeId: "one", pin, around: [0, 0, 0] });
+  const model = stripModel({ ...s, theater: theaterReducer(with2, pinned) });
+  expect(model).toMatchObject({ look: "desk", canOpen: false, dots: [] });
+  // Whoever has no take has no sound: only those who can be heard are there.
+  expect(
+    model.lanes.map(({ name, isNow, isMuted }) => [name, isNow, isMuted]),
+  ).toEqual([
+    ["King", true, false],
+    ["Jester", false, true],
+  ]);
+});
+
+it("says in which way voices are changed, for every character", () => {
+  expect(sheetView(opened())).toMatchObject({ way: "B" });
+  const s = opened(pageActions.wayChosen("A"));
+  expect(sheetView(s)).toMatchObject({ way: "A", canUndo: false });
+  const jester = pageReducer(
+    s.page,
+    pageActions.sceneChanged({
+      scene: { is: "open" },
+    }),
+  );
+  expect(jester.voiceWay).toBe("A");
 });
 
 it("offers to undo what was changed in it, and nothing else", () => {

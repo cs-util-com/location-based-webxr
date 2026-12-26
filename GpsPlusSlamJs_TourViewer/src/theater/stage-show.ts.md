@@ -10,6 +10,7 @@ What stands on the stage: the figures of a frame, the stage's edge, and the mark
   - `object` - to be put on the stage.
   - `prepare(actors)` - makes their figures ahead of time.
   - `frame(figures, dt, viewer, frontId?)` - shows these and no others; the figure of `frontId` is seen over the others.
+  - `showEdge(isShown)` - whether the edge of the stage is seen.
   - `haunt(ghosts, viewer)` - shows these pale figures and no others. The same actor may stand there several times.
   - `jump()` - the next frame is another moment of the scene.
 

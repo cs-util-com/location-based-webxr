@@ -24,9 +24,11 @@ import {
   cutFiles,
   isTakeFile,
   isVoiceFile,
+  readMovement,
   readTake,
   START_FILE,
   type Clocks,
+  type StoredMovement,
   type StoredTake,
   type TakeStart,
   type TakeWriter,
@@ -106,6 +108,8 @@ export interface OpenScene {
   /** The take as it can be played, also while it is not on the disk yet;
    *  `null` when there is none. */
   read(takeId: string): Promise<StoredTake | null>;
+  /** The same without its voice, which is not read. */
+  readMovement(takeId: string): Promise<StoredMovement | null>;
   saveScene(scene: TheaterScene): Promise<void>;
   saveLog(text: string): Promise<void>;
   /** Every file of every take but those `without`, also what is not written
@@ -333,12 +337,13 @@ export async function openScene(
     (takeId: string) =>
     (name: string, data: Blob): Promise<void> =>
       put(`${takeId}/${name}`, data);
+  const fileOf =
+    (takeId: string) =>
+    async (name: string): Promise<Blob | null> =>
+      writers.get(takeId)?.held(name) ??
+      files.read(`${pathOf(takeId)}/${name}`);
   const read = (takeId: string): Promise<StoredTake | null> =>
-    readTake(
-      async (name) =>
-        writers.get(takeId)?.held(name) ??
-        files.read(`${pathOf(takeId)}/${name}`),
-    );
+    readTake(fileOf(takeId));
 
   const found: NewTake[] = [];
   const unusable: Unusable[] = [];
@@ -511,6 +516,7 @@ export async function openScene(
       await writer?.flush();
     },
     read,
+    readMovement: (takeId) => readMovement(fileOf(takeId)),
     saveScene: (next) => sceneFile.save(JSON.stringify(next)),
     saveLog: (text) => logFile.save(text),
     async takeFiles(without, lengths = new Map()) {

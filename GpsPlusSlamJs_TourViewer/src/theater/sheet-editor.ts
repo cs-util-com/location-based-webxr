@@ -23,7 +23,11 @@ import { pageActions, type PageRootState } from "./page-slice";
 import { nameOf, selectedOf, sheetOf } from "./pin-view";
 import type { ScenePlayer } from "./scene-player";
 import { errorFields, type TheaterLog } from "./theater-log";
-import { soundsLike, type VoiceSettings } from "./voice/voice-settings";
+import {
+  soundsLike,
+  type VoiceSettings,
+  type VoiceWay,
+} from "./voice/voice-settings";
 
 interface EditorOptions {
   readonly state: () => PageRootState;
@@ -44,6 +48,8 @@ export interface SheetEditor {
   sound(voice: VoiceSettings): void;
   /** From here on it moves like this in all of its takes. */
   move(movement: MovementSettings): void;
+  /** From here on every changed voice is made in this way. */
+  way(way: VoiceWay): void;
   /** Its own voice is heard while `isHeld`, or until it gets another one: the
    *  button may be of no use then, and may not hear the finger go. */
   own(isHeld: boolean): void;
@@ -59,7 +65,8 @@ export function createSheetEditor({
   log,
 }: EditorOptions): SheetEditor {
   const { settingsSet, settingsWithdrawn } = theaterDocumentActions;
-  const { sheetOpened, ownVoiceHeard, begun, warnedLater } = pageActions;
+  const { sheetOpened, ownVoiceHeard, begun, warnedLater, wayChosen } =
+    pageActions;
 
   function listen(): void {
     if (player()?.isPlaying() === false) player()?.play();
@@ -135,6 +142,13 @@ export function createSheetEditor({
       tune("movement", storedMovement(movement), (actorId) =>
         log.add("movement changed", { actorId, upright, smooth }),
       );
+    },
+    way(way) {
+      if (sheetOf(state()) === null) return;
+      dispatch(begun(null));
+      dispatch(wayChosen(way));
+      own(false);
+      listen();
     },
     own,
     failed(actorId, voice, error) {

@@ -1,0 +1,581 @@
+/* The neutral look of the theater page. The tokens are those of the package's
+   design.css, with the same values; a deployed prototype cannot link it. */
+:root {
+  color-scheme: dark;
+
+  --ink: #fff;
+  --paper: #232838;
+  --dim: #b4b8c6;
+  --accent: #f2971f;
+  --ink-on-accent: #000;
+  --danger: #ef4444;
+  --surface: linear-gradient(160deg, rgb(52 58 80), rgb(36 42 58));
+  --raise: 2px 2px 2px rgb(0 0 0 / 46%), -1px -1px 2px rgb(255 255 255 / 20%);
+  --below: #2c3246;
+  --track: rgb(255 255 255 / 9%);
+  --track-now: rgb(255 255 255 / 22%);
+  --line: rgb(255 255 255 / 22%);
+  --lane-1: #8ab7f4;
+  --lane-2: #e5d49b;
+  --lane-3: #d59aa2;
+  --on-lane: #10131c;
+  --radius: 14px;
+  --radius-small: 10px;
+  --tap: 44px;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 14px/1.35 "Corbel", "Noto Sans", ui-rounded, "Segoe UI", Roboto, system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.btn {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 14px;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--raise);
+  font-size: 16px;
+}
+.btn:active {
+  box-shadow: inset 2px 2px 6px rgb(0 0 0 / 40%);
+}
+.btn:disabled {
+  opacity: 0.4;
+  box-shadow: none;
+  cursor: default;
+}
+.btn.accent {
+  background: var(--accent);
+  color: var(--ink-on-accent);
+}
+.btn.icon {
+  padding: 0;
+}
+.btn svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+main {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+
+/* ---- the stage ---- */
+#stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--below);
+}
+#stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#no-stage {
+  position: absolute;
+  inset: 40% 24px auto;
+  color: var(--dim);
+  text-align: center;
+}
+#mine,
+#mine-again {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right));
+  font-size: 14px;
+}
+#mine-again {
+  right: auto;
+  left: calc(8px + env(safe-area-inset-left));
+}
+.bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 160px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: var(--colour);
+  color: var(--on-lane);
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ---- the timeline ---- */
+#deck {
+  display: grid;
+  gap: 8px;
+  padding: 10px calc(8px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+}
+/* Two lines always, so that nothing moves under a finger. */
+#says {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 6px;
+  line-height: 1.25;
+}
+#number {
+  font-size: 26px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#number:empty {
+  display: none;
+}
+#number:empty + p {
+  grid-column: 1 / -1;
+}
+#words {
+  text-wrap: pretty;
+}
+#says .grip-sign {
+  display: inline-block;
+  width: 9px;
+  height: 17px;
+  margin: 0 3px -4px;
+  border-radius: 4px;
+  background: var(--ink);
+}
+#timeline {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 6px 0;
+}
+.time {
+  align-self: center;
+  padding-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.map {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  height: var(--tap);
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.map .row {
+  position: relative;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--track);
+}
+.map .row i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--colour);
+}
+.map .view {
+  position: absolute;
+  inset: 6px auto 6px 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.map .head {
+  position: absolute;
+  inset: 4px auto 4px 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.names,
+.sheet {
+  display: grid;
+  grid-auto-rows: 50px;
+  gap: 5px;
+}
+.names span {
+  align-self: center;
+  padding-left: 6px;
+  border-left: 4px solid var(--colour);
+  font-size: 12px;
+}
+.scroller {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: 6px;
+  touch-action: pan-x;
+}
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+.sheet {
+  position: relative;
+}
+.lane {
+  position: relative;
+}
+.lane > * {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+/* The part of a lane that lies behind the end is drawn too: it is no gap. */
+.gap {
+  top: 13px;
+  height: 24px;
+  background: var(--track);
+  overflow: hidden;
+}
+.gap.focus {
+  background: var(--track-now);
+}
+.long {
+  position: absolute;
+  right: 20px;
+  bottom: 3px;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gap.focus .long {
+  color: var(--ink);
+}
+.block {
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--colour);
+  color: var(--on-lane);
+}
+.block svg {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 46%;
+  fill: rgb(16 19 28 / 40%);
+}
+.words {
+  position: absolute;
+  inset: 2px 3px auto 6px;
+  display: -webkit-box;
+  font-size: 11px;
+  line-height: 1.15;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+/* While a grip is pulled: who comes along, and who does not. */
+.pulls .block {
+  opacity: 0.45;
+}
+.pulls .block.moves {
+  opacity: 1;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+/* A finger finds it in 44 px; what is seen is slim, so that it hides little. */
+.grip {
+  width: 44px;
+  margin-left: -29px;
+  padding: 0;
+  background: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.grip i {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 15px;
+  width: 14px;
+  border-radius: 7px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.grip i::before,
+.grip i::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 3px);
+  width: 5px;
+  height: 5px;
+  border: solid var(--paper);
+  border-width: 0 0 1.8px 1.8px;
+  rotate: 45deg;
+}
+.grip i::before {
+  left: 2px;
+}
+.grip i::after {
+  right: 2px;
+  rotate: 225deg;
+}
+.grip.focus {
+  z-index: 1;
+}
+.grip.focus i {
+  background: var(--accent);
+}
+/* It cannot go further: a wall stands before it. */
+.grip.stopped i {
+  background: var(--danger);
+  box-shadow: -5px 0 0 -1px var(--ink), 0 0 0 2px var(--paper);
+}
+.gap.stops {
+  background: rgb(239 68 68 / 35%);
+}
+.locked .grip {
+  display: none;
+}
+.change {
+  z-index: 3;
+  top: 12px;
+  height: auto;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--on-lane);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  translate: calc(-100% - 2px);
+}
+.slides .lane > *,
+.slides .map .row i {
+  transition: left 0.45s ease-in-out, width 0.45s ease-in-out;
+}
+.sheet > .head {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(16 19 28 / 60%);
+  pointer-events: none;
+}
+
+#moves {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding-left: 6px;
+}
+.choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: var(--radius-small);
+  background: var(--track);
+}
+.choice button {
+  min-height: var(--tap);
+  padding: 0 4px;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--dim);
+  line-height: 1.15;
+}
+.choice [aria-pressed="true"] {
+  background: var(--track-now);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+}
+#moves.off {
+  visibility: hidden;
+}
+
+#bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.side {
+  display: flex;
+  gap: 8px;
+}
+.side:last-child {
+  justify-content: end;
+}
+#play {
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border-radius: 50%;
+}
+#play svg {
+  width: 30px;
+  height: 30px;
+  fill: currentColor;
+  stroke: none;
+}
+#play .wait,
+#play.plays .go {
+  display: none;
+}
+#play.plays .wait {
+  display: inline;
+}
+/* One thing at a time is the next step. */
+#deck.asks #play {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ---- one's own voice ---- */
+dialog {
+  width: 100%;
+  max-width: 30rem;
+  margin: auto auto 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--below);
+  color: var(--ink);
+  font-size: 16px;
+}
+dialog[open] {
+  display: grid;
+  gap: 12px;
+}
+dialog::backdrop {
+  background: rgb(10 12 18 / 60%);
+}
+dialog h2 {
+  font-size: 20px;
+  font-weight: 500;
+}
+#recorder-trouble {
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  background: var(--danger);
+  color: #000;
+}
+.small {
+  color: var(--dim);
+  font-size: 14px;
+}
+#meter {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+#meter i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--danger);
+  transform: scaleX(var(--level, 0));
+  transform-origin: left;
+}
+.acts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+}
+.acts .accent {
+  min-height: 52px;
+}
+.acts .records {
+  background: var(--danger);
+}
+
+/* Held sideways: the stage on the left, everything else on the right. */
+@media (max-height: 480px) and (min-width: 600px) {
+  main {
+    grid-template: minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
+  }
+  #deck {
+    align-content: center;
+    gap: 5px;
+    padding-top: 4px;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+  }
+  #says {
+    height: 36px;
+  }
+  #number {
+    font-size: 22px;
+  }
+  .names,
+  .sheet {
+    grid-auto-rows: 44px;
+    gap: 3px;
+  }
+  .gap {
+    top: 10px;
+  }
+  #timeline {
+    gap: 2px 0;
+  }
+  #play {
+    width: 50px;
+    height: 50px;
+  }
+}
+@media (min-width: 700px) and (min-height: 481px) {
+  #deck {
+    padding-inline: 20px;
+  }
+  .names,
+  .sheet {
+    grid-auto-rows: 58px;
+  }
+  .gap {
+    top: 17px;
+  }
+  .words {
+    font-size: 13px;
+  }
+  .bubble {
+    max-width: 240px;
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slides .lane > *,
+  .slides .map .row i {
+    transition: none;
+  }
+}

@@ -396,6 +396,7 @@ describe("a second character", () => {
     expect(lanes).toHaveLength(2);
     expect(acts().map((button) => button.textContent)).toEqual([
       "Export the scene",
+      "Move the stage",
       "Undo keep Jester",
     ]);
     phone.leaveAr();
@@ -721,6 +722,64 @@ describe("the sheet of a character", () => {
     press("pointerup");
     phone.run(0.1);
     expect(buffer()).toBe(rough);
+  });
+
+  it("lets the person jump on the strip while it is open", async () => {
+    // Why this test matters: a voice is tried at one word, again and again.
+    // A tap that closes the sheet, or stops the scene, takes the ear away.
+    await open();
+    $(".over").getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
+    const jump = (clientX: number): void => {
+      settle();
+      const at = { clientX, bubbles: true };
+      $(".desk .block").dispatchEvent(new MouseEvent("click", at));
+      phone.run(0.1);
+    };
+    // The strip shows 20 s; his take lasts 3.
+    for (const [x, second] of [
+      [40, "0:02"],
+      [22, "0:01"],
+      [42, "0:02"],
+    ] as const) {
+      jump(x);
+      expect($(".head b").textContent).toBe(second);
+      expect(named("Pause")).toBeDefined();
+      expect(sheet().hidden).toBe(false);
+    }
+  });
+
+  it("silences its own character, and all is as before once it is closed", async () => {
+    await open();
+    const pressed = () => named("Mute King").getAttribute("aria-pressed");
+    expect(pressed()).toBe("false");
+    tap("Mute King");
+    phone.run(0.1);
+    expect(pressed()).toBe("true");
+    const playing = () =>
+      phone.context.started.filter((one) => one.stoppedAt === null).at(-1)!;
+    expect(playing().level()).toBe(0);
+    tap("Done");
+    expect(pressed()).toBe("false");
+  });
+
+  it("changes the voice in the other way, and says so while it is made", async () => {
+    await open();
+    named("Small and high").click();
+    phone.run(0.1);
+    await made();
+    named("Way A").click();
+    phone.run(0.1);
+    expect(named("Way A").getAttribute("aria-pressed")).toBe("true");
+    expect($(".making").hidden).toBe(false);
+    await made();
+    expect(phone.voices.jobs).toHaveLength(2);
+    // Going back needs nobody to make it, and it is no step of the scene.
+    named("Way B").click();
+    phone.run(0.1);
+    expect($(".making").hidden).toBe(true);
+    expect(phone.voices.jobs).toHaveLength(2);
+    tap("Undo");
+    expect(chosen()).toEqual(["Unchanged"]);
   });
 
   it("says in words what went wrong, and shows what is heard", async () => {

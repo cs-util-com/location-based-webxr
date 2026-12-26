@@ -51,6 +51,7 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
     ...(s.session.micOpen ? [] : [{ type: "mic opened" } as const]),
     { type: "enter ar" },
     { type: "place" },
+    { type: "move stage" },
     { type: "choose", actorId, headS },
     { type: "record", headS },
     { type: "countdown end", takeId: id },
@@ -175,6 +176,10 @@ function rules({ before, after, refusal, what, purged }: Moment) {
       idsOf(before).every((id) => ids.includes(id) || purged.includes(id)),
     "a recording that ends is a take": !ends || ids.includes(was.takeId!),
     "a recording has a stage": !begins || now.stagePlaced,
+    "a stage is there but while the first place for it is looked for":
+      now.stagePlaced ||
+      ["not-in-ar", "placing"].includes(now.state) ||
+      isOutside,
     "nothing is recorded or counted down to without a microphone":
       now.micOpen || !["countdown", "recording"].includes(now.state),
     "the take made again is in the scene":

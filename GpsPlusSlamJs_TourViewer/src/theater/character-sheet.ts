@@ -17,11 +17,13 @@ import {
   withRough,
   withSize,
   type VoiceSettings,
+  type VoiceWay,
 } from "./voice/voice-settings";
 
 interface SheetAsks {
   readonly sound: (voice: VoiceSettings) => void;
   readonly move: (movement: MovementSettings) => void;
+  readonly way: (way: VoiceWay) => void;
   /** The voice as it was spoken is heard while `isHeld`. */
   readonly own: (isHeld: boolean) => void;
   readonly undo: () => void;
@@ -34,6 +36,7 @@ interface CharacterSheet {
   render(view: SheetView | null): void;
 }
 
+const WAYS: readonly VoiceWay[] = ["A", "B"];
 type Key = "pitch" | "size" | "rough";
 const SLIDERS: readonly {
   readonly key: Key;
@@ -176,6 +179,20 @@ export function createCharacterSheet(
     return { key, isTurned, slider };
   });
 
+  const ways = WAYS.map((way) => ({
+    way,
+    chip: button(way, "", () => asks.way(way), `Way ${way}`),
+  }));
+  const wayRow = make(
+    "div",
+    "ways",
+    make("span", "", "Way to change the voice"),
+    ...ways.map(({ chip }) => chip),
+  );
+  wayRow.setAttribute("role", "group");
+  wayRow.setAttribute("aria-label", "Way to change the voice");
+  lines.append(wayRow);
+
   const drawSmooth = (): void => {
     const value = triedSmooth ?? view!.movement.smooth;
     smooth.show(value, wordsOf("smooth", value));
@@ -214,9 +231,9 @@ export function createCharacterSheet(
     () => asks.own(true),
     () => asks.own(false),
   );
-  root.replaceChildren(
-    ...[trouble, top, chips, lines, make("div", "last", held, own)],
-  );
+  const last = make("div", "last", held, own);
+  const settings = make("div", "settings", chips, lines, last);
+  root.replaceChildren(trouble, top, settings);
 
   function drawVoice(): void {
     const voice = tried ?? view!.voice;
@@ -242,7 +259,10 @@ export function createCharacterSheet(
       root.hidden = next === null;
       const isAnother = next?.name !== view?.name;
       view = next;
-      if (next === null || isAnother) tried = triedSmooth = null;
+      if (next === null || isAnother) {
+        tried = triedSmooth = null;
+        settings.scrollTop = 0;
+      }
       if (next === null) return;
       name.textContent = `The ${next.name}`;
       making.hidden = !next.isMaking;
@@ -255,6 +275,9 @@ export function createCharacterSheet(
       own.disabled = !next.canCompare;
       for (const { id, chip } of ready) {
         chip.setAttribute("aria-pressed", String(id === next.readyId));
+      }
+      for (const { way, chip } of ways) {
+        chip.setAttribute("aria-pressed", String(way === next.way));
       }
       upright.checked = next.movement.upright;
       drawVoice();

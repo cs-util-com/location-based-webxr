@@ -24,6 +24,7 @@ import { Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
 import type { ArView } from "../ar-edit/ar-view";
 import { knownPose } from "./pose-track";
 import { roomCameraOf } from "./room-camera";
+import { createStageAim, stageAt, yawTo, type FloorPoint } from "./stage-aim";
 import { createSurfaceBelow } from "./surface-below";
 
 export interface StageFrame {
@@ -33,8 +34,11 @@ export interface StageFrame {
   readonly dt: number;
   /** The phone, seen from the stage: its floor is at 0, and +z points to where
    *  the person stood as it was placed. `null` while the phone does not know
-   *  its place or there is no stage. */
+   *  its place or there is no stage, and while a place is looked for. */
   readonly pose: Pose | null;
+  /** The phone, seen from where the stage would lie; `null` while no place is
+   *  looked for or none is found. */
+  readonly aimed: Pose | null;
 }
 
 export interface ArStageHandlers {
@@ -61,15 +65,20 @@ export interface ArStage {
    *  was placed, its floor at 0. `null` before a first frame and without a
    *  stage. */
   view(): ArView | null;
-  /** Puts the stage where the ring is; `false` when that is nowhere. */
+  /** Looks for a place: what stands on the stage is seen at the ring, turned
+   *  to the person, with `middle` on it. Asked again it goes on from where it
+   *  is. `null`: nothing is seen, for the middle is not known. The stage that
+   *  there is stays where it is until `place`. */
+  aim(middle: FloorPoint | null): void;
+  /** Puts the stage where it is seen, or else where the ring is; `false` when
+   *  that is nowhere. */
   place(): boolean;
+  /** Looks for no other place: the stage is seen where it was. */
+  stay(): void;
   /** Takes it up again. */
   unplace(): void;
 }
 
-/** Nearer than this the person says nothing about which way the stage looks,
- *  metres. */
-const BESIDE_M = 0.05;
 const ONE = new Vector3(1, 1, 1);
 
 const matrixOf = ({ position, rotation }: Pose): Matrix4 =>
@@ -88,14 +97,6 @@ function poseOf(matrix: Matrix4): Pose {
   const q = new Quaternion();
   matrix.decompose(p, q, new Vector3());
   return { position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] };
-}
-
-/** On the floor at `spot`, turned so that +z points to `person`. */
-function stageAt(spot: Vector3, person: Vector3): Matrix4 {
-  const way = person.clone().sub(spot).setY(0);
-  const yaw = way.length() < BESIDE_M ? 0 : Math.atan2(way.x, way.z);
-  const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw);
-  return new Matrix4().compose(spot, turn, ONE);
 }
 
 /** What tells that the phone's coordinates moved. */
@@ -130,32 +131,77 @@ export async function openArStage(
   let phone: Pose | null = null;
   let stage: Matrix4 | null = null;
   let toStage = new Matrix4();
+  /** While a place is looked for, and where the stage would lie. */
+  let looking: { readonly middle: FloorPoint | null } | null = null;
+  let tried: Matrix4 | null = null;
+  const aim = createStageAim();
   const content = new Group();
   content.name = "theater stage";
   content.matrixAutoUpdate = false;
   content.visible = false;
 
+  /** What stands on the stage is seen there; `null`: nowhere. */
+  function show(at: Matrix4 | null): void {
+    content.visible = at !== null;
+    if (at === null) return;
+    content.matrix.multiplyMatrices(WEBXR_TO_NUE, at);
+    content.matrixWorldNeedsUpdate = true;
+  }
   function setStage(next: Matrix4 | null): void {
     stage = next;
-    content.visible = next !== null;
-    if (next === null) return;
-    toStage = next.clone().invert();
-    content.matrix.multiplyMatrices(WEBXR_TO_NUE, next);
-    content.matrixWorldNeedsUpdate = true;
+    if (next !== null) toStage = next.clone().invert();
+    looking = tried = null;
+    aim.drop();
+    show(next);
+  }
+  /** Shows where the stage would lie. */
+  function tryAt(next: Matrix4 | null): void {
+    tried = next;
+    if (next === null) aim.drop();
+    show(next);
+  }
+  const phoneFrom = (at: Matrix4 | null): Pose | null =>
+    phone && at ? poseOf(at.clone().invert().multiply(matrixOf(phone))) : null;
+
+  /** The ring, in the phone's own coordinates; `null` when it is nowhere. */
+  function ringSpot(): Vector3 | null {
+    if (!reticle.isVisible()) return null;
+    return world
+      .worldToLocal(reticle.getWorldPosition(new Vector3()))
+      .applyMatrix4(WEBXR_TO_NUE.clone().invert());
+  }
+
+  function lookFor({ middle }: NonNullable<typeof looking>, dt: number): void {
+    const ring = ringSpot();
+    if (middle === null || ring === null || phone === null) return tryAt(null);
+    const { spot, yaw } = aim.follow(ring, new Vector3(...phone.position), dt);
+    tryAt(stageAt(spot, yaw, middle));
+  }
+
+  /** The same place in the room, in the phone's new coordinates. */
+  function moveBack(back: Matrix4 | null): void {
+    if (stage !== null && back !== null) {
+      stage = back.clone().multiply(stage);
+      toStage = stage.clone().invert();
+    }
+    if (looking === null) return show(stage);
+    const aimedAt = back && aim.moveBy(back);
+    const { middle } = looking;
+    tryAt(aimedAt && middle && stageAt(aimedAt.spot, aimedAt.yaw, middle));
   }
 
   function moved(by: ResetTransformData | null | undefined): void {
-    if (stage === null) return;
+    let back: Matrix4 | null = null;
     if (by) {
       const { position, orientation: rotation } = by;
       // `by` is where the new coordinates begin, in the old ones.
-      const back = matrixOf({
+      back = matrixOf({
         position: [...position],
         rotation: [...rotation],
       }).invert();
-      setStage(back.multiply(stage));
     }
-    onReset(Boolean(by));
+    moveBack(back);
+    if (stage !== null) onReset(Boolean(by));
   }
 
   await initAR(
@@ -185,11 +231,12 @@ export async function openArStage(
     phone = knownPose(pose);
     below.frame(context);
     camera = roomCameraOf(pose) ?? camera;
-    const seen =
-      phone && stage
-        ? poseOf(new Matrix4().multiplyMatrices(toStage, matrixOf(phone)))
-        : null;
-    onFrame({ timeMs: elapsed * 1000, dt, pose: seen });
+    if (looking !== null) lookFor(looking, dt);
+    onFrame({
+      ...{ timeMs: elapsed * 1000, dt },
+      pose: looking === null ? phoneFrom(stage) : null,
+      aimed: phoneFrom(tried),
+    });
   });
 
   return {
@@ -202,7 +249,7 @@ export async function openArStage(
       return y === null ? null : y - floorOf(stage);
     },
     view() {
-      if (stage === null || camera === null) return null;
+      if (stage === null || camera === null || looking !== null) return null;
       const { x, y, z } = camera.eye.clone().applyMatrix4(toStage);
       return {
         viewProjection: camera.on.clone().multiply(stage).toArray(),
@@ -211,14 +258,25 @@ export async function openArStage(
         heightPx: overlay.clientHeight,
       };
     },
+    aim(middle) {
+      const isSame = looking?.middle?.every((v, i) => v === middle?.[i]);
+      if (isSame && middle !== null) return;
+      looking = { middle };
+      // Until the next frame nothing is seen in a place of before.
+      tryAt(null);
+    },
     place() {
-      if (phone === null || !reticle.isVisible()) return false;
-      const spot = world
-        .worldToLocal(reticle.getWorldPosition(new Vector3()))
-        .applyMatrix4(WEBXR_TO_NUE.clone().invert());
-      setStage(stageAt(spot, new Vector3(...phone.position)));
+      if (looking !== null && looking.middle !== null) {
+        if (tried === null) return false;
+        setStage(tried);
+        return true;
+      }
+      const spot = ringSpot();
+      if (phone === null || spot === null) return false;
+      setStage(stageAt(spot, yawTo(spot, new Vector3(...phone.position))));
       return true;
     },
+    stay: () => setStage(stage),
     unplace: () => setStage(null),
   };
 }

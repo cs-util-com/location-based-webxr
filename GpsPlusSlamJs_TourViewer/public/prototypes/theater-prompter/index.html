@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater prompter: act one figure from beginning to end</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-screen="choose">
+    <video id="camera" autoplay muted playsinline hidden></video>
+    <!-- In AR this element lies over the camera picture, with all in it. -->
+    <div id="page">
+      <main id="choose" class="screen">
+        <header>
+          <h1 id="play-title"></h1>
+          <button type="button" class="quiet to-settings">Settings</button>
+        </header>
+        <p>A short scene for three. You record it alone, one figure after the other. Who are you this time?</p>
+        <div id="figures" role="radiogroup" aria-label="Your figure"></div>
+        <p id="already"></p>
+        <footer>
+          <button type="button" id="to-room" class="btn main">Continue</button>
+          <p class="dim">Next, the page asks for the microphone. Nothing leaves this page: your recording is only in its memory, and gone when you close it.</p>
+        </footer>
+      </main>
+
+      <main id="where" class="screen" hidden>
+        <header>
+          <button type="button" class="quiet" id="to-choose">Back</button>
+          <button type="button" class="quiet to-settings">Settings</button>
+        </header>
+        <h1>Where do you act?</h1>
+        <div id="rooms" role="radiogroup" aria-label="The room"></div>
+        <section id="mic" aria-label="Microphone">
+          <p role="status"></p>
+          <div id="mic-level" aria-hidden="true"><i></i></div>
+          <button type="button" class="btn" id="mic-again" hidden>Try again</button>
+        </section>
+        <footer>
+          <p id="room-trouble" class="trouble" role="alert" hidden></p>
+          <button type="button" id="begin" class="btn main"></button>
+        </footer>
+      </main>
+
+      <div id="stage" hidden>
+        <p id="hint" role="status" hidden></p>
+        <button type="button" id="no-floor" class="btn" hidden>Go on without a figure</button>
+
+        <section id="prompter" aria-label="The text" hidden>
+          <button type="button" id="before" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6" /></svg>
+            <span></span>
+          </button>
+          <button type="button" id="now">
+            <span class="who"><img alt="" /><b></b> <span></span></span>
+            <span class="words"></span>
+          </button>
+          <div id="after">
+            <span class="who"><b></b></span>
+            <span class="text"></span>
+          </div>
+          <div id="turn" aria-hidden="true"><i></i></div>
+        </section>
+        <p id="count" role="status" hidden></p>
+
+        <section id="card" aria-labelledby="card-title" hidden>
+          <p class="dim" id="card-part"></p>
+          <h2 id="card-title"></h2>
+          <p id="card-about"></p>
+          <p id="card-first"></p>
+          <p class="dim"><span id="card-ways"></span> <button type="button" class="quiet to-settings">Change</button></p>
+          <button type="button" id="start-part" class="btn main"></button>
+        </section>
+
+        <button type="button" id="go">
+          <i>
+            <svg viewBox="0 0 24 24" aria-hidden="true" data-for="waits"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" data-for="tap"><path d="m5 13 5 5L19 7" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" data-for="skip"><path d="m6 6 6 6-6 6M13 6l6 6-6 6" /></svg>
+          </i>
+          <span></span>
+        </button>
+        <button type="button" id="stop" aria-label="Stop for a moment">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
+        </button>
+      </div>
+
+      <main id="result" class="screen" hidden>
+        <header>
+          <h1></h1>
+          <button type="button" class="quiet" id="again">Act again</button>
+        </header>
+        <p id="sum"></p>
+        <section id="film" aria-label="The scene">
+          <p class="who"><img alt="" /><b></b></p>
+          <p class="words"></p>
+          <div class="time" aria-hidden="true"><i></i></div>
+        </section>
+        <section id="cut" aria-label="Where this line begins and ends" hidden>
+          <p class="dim">Drag an edge if a word is cut off.</p>
+          <div class="wave">
+            <canvas></canvas>
+            <button type="button" role="slider" class="edge" data-edge="fromS" aria-label="Beginning of the line"></button>
+            <button type="button" role="slider" class="edge" data-edge="toS" aria-label="End of the line"></button>
+          </div>
+        </section>
+        <ol id="lines"></ol>
+        <section id="echo" aria-labelledby="echo-title">
+          <h2 id="echo-title"></h2>
+          <div id="echo-found"></div>
+          <button type="button" class="btn" id="measure"></button>
+        </section>
+        <section id="copying">
+          <button type="button" class="btn" id="copy">Copy result</button>
+          <p class="dim">Times, levels, settings and the browser. No sound.</p>
+          <textarea id="copied" readonly hidden aria-label="Result to copy"></textarea>
+        </section>
+        <footer>
+          <button type="button" id="play" class="btn main"></button>
+        </footer>
+      </main>
+
+      <div id="veil" hidden></div>
+      <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" hidden>
+        <h2 id="sheet-title"></h2>
+        <fieldset id="ways">
+          <legend>How your own lines go on</legend>
+        </fieldset>
+        <fieldset id="places">
+          <legend>The text is</legend>
+        </fieldset>
+        <label class="switch">
+          <input type="checkbox" id="cancel-echo" checked />
+          <span class="switch-track"></span>
+          <span><b>Echo cancellation</b><small></small></span>
+        </label>
+        <button type="button" class="btn main" id="sheet-done"></button>
+        <button type="button" class="quiet" id="end-here" hidden>End here and see the result</button>
+      </section>
+      <p id="toast" role="alert" hidden></p>
+    </div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

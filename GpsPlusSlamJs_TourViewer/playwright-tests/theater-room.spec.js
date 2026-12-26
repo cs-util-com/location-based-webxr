@@ -7,8 +7,9 @@
  * acts at the same spot stands in the others: each has to be in reach.
  */
 import { expect, test } from "@playwright/test";
-import { handOn } from "./theater-phone.js";
+import { handOn, putCompany } from "./theater-phone.js";
 import {
+  drawn,
   fingersOn,
   hold,
   onPage,
@@ -191,3 +192,86 @@ for (const size of [SIZES[0], SIZES[2]]) {
     expect(sure(await ringOf(page)).y).toBeGreaterThan(before.y + 0.05);
   });
 }
+
+test("a scene is seen where it will stand, put down there and moved", async ({
+  page,
+}, testInfo) => {
+  // Why this test matters: whoever confirms has only the ghosts to go by. A
+  // unit test pretends the ring and the room; here they are the framework's.
+  test.setTimeout(90_000);
+  /** @type {string[]} */
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openTheRoom(page);
+  // They acted far from where their stage was.
+  const cast = [
+    ["king", "King", 4],
+    ["jester", "Jester", 5],
+  ].map(([actorId, name, x], i) => ({
+    ...{ actorId: String(actorId), name: String(name) },
+    at: /** @type {[number, number]} */ ([Number(x), -3]),
+    speaks: /** @type {[number, number][]} */ ([[i, i + 1]]),
+  }));
+  await putCompany(page, cast, 4);
+  await page.goto("/theater.html");
+  const { button, isIn, tap } = handOn(page);
+  const EYE_M = 1.4;
+  /** The phone looks 45 degrees down, so the ring lies `EYE_M` ahead of it.
+   *  Gives the ghosts once they have come to rest around it.
+   * @param {[number, number]} from
+   * @param {number} [yaw] */
+  const walk = async ([x, z], yaw = 0) => {
+    await hold(page, { eye: [x, EYE_M, z], yaw, pitch: -45 });
+    const turn = (yaw * Math.PI) / 180;
+    const ring = [x - EYE_M * Math.sin(turn), 0, z - EYE_M * Math.cos(turn)];
+    await expect
+      .poll(async () => {
+        const [a, b] = await drawn(page, "ghosts");
+        if (a === undefined || b === undefined) return Infinity;
+        const off = ring.map((v, i) => ((a[i] ?? 0) + (b[i] ?? 0)) / 2 - v);
+        // Both beside the ring as it is seen from here.
+        const ahead = Math.sin(turn) * ((b[0] ?? 0) - (a[0] ?? 0));
+        const side = Math.cos(turn) * ((b[2] ?? 0) - (a[2] ?? 0));
+        return Math.hypot(...off, ahead + side);
+      })
+      .toBeLessThan(0.0005);
+    return drawn(page, "ghosts");
+  };
+  const farthest = (/** @type {number[][]} */ a, /** @type {number[][]} */ b) =>
+    Math.max(...a.flat().map((v, i) => Math.abs(v - (b.flat()[i] ?? 9))));
+  const figures = async () => {
+    await expect
+      .poll(async () => (await drawn(page, "figures")).length)
+      .toBe(2);
+    return drawn(page, "figures");
+  };
+
+  await button("Start AR").click();
+  await isIn("placing");
+  const ahead = await walk([0, 0]);
+  const aside = await walk([1.4, -1.4], 90);
+  // The scene has turned with the person, about the same spot.
+  expect(farthest(ahead, aside)).toBeGreaterThan(0.4);
+  await page.screenshot({ path: testInfo.outputPath("ghosts.png") });
+  await tap("Put the stage here", "takes");
+  const placed = await figures();
+  expect(farthest(placed, aside)).toBeLessThan(0.001);
+  expect(await drawn(page, "ghosts")).toEqual([]);
+
+  // Back again, and it stands where it was.
+  await tap("Move the stage", "placing");
+  await walk([-1, 1]);
+  await tap("Leave it where it was", "takes");
+  expect(farthest(await figures(), placed)).toBeLessThan(1e-6);
+
+  await tap("Move the stage", "placing");
+  await walk([-1, 1]);
+  // No floor: nobody is seen, and nothing can be confirmed.
+  await hold(page, { eye: [-1, EYE_M, 1], pitch: 20 });
+  await expect(button("Put the stage here")).toBeDisabled();
+  expect(await drawn(page, "ghosts")).toEqual([]);
+  const elsewhere = await walk([-1, 1]);
+  await tap("Put the stage here", "takes");
+  expect(farthest(await figures(), elsewhere)).toBeLessThan(0.001);
+  expect(errors).toEqual([]);
+});

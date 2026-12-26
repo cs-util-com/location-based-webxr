@@ -19,12 +19,13 @@ const KING: StripModel["lanes"][number] = {
   isUsed: true,
   isNow: true,
   tap: "play",
+  isMuted: false,
 };
 const TAKE = { takeId: "one", actorId: "king", startS: 5, lengthS: 6 };
 const MODEL: StripModel = {
   look: "open",
   lanes: [KING],
-  blocks: [{ take: TAKE, look: "", isMissing: false }],
+  blocks: [{ take: TAKE, look: "", isMissing: false, hasSound: true }],
   dots: [],
   live: null,
   canOpen: true,
@@ -36,6 +37,8 @@ let root: HTMLElement;
 let strip: Strip;
 type Asks = Parameters<typeof createStrip>[1];
 let on: { [K in keyof Asks]: Mock<Asks[K]> };
+/** The king says something in the first second of his take. */
+const loudnessAt = vi.fn((t: number) => (t < 1 ? 1 : 0));
 
 beforeEach(() => {
   document.body.innerHTML = "<section></section>";
@@ -52,8 +55,10 @@ beforeEach(() => {
     toggle: vi.fn(),
     playPause: vi.fn(),
     goTo: vi.fn(),
+    mute: vi.fn(),
   };
-  strip = createStrip(root, on);
+  loudnessAt.mockClear();
+  strip = createStrip(root, on, () => loudnessAt);
 });
 
 function draw(change: Partial<StripModel> = {}): void {
@@ -89,7 +94,7 @@ describe("a finger on the strip", () => {
     at("pointermove", 280, block());
     at("pointerup", 280);
     at("click", 280);
-    expect(on.seek.mock.calls).toEqual([[14]]);
+    expect(on.seek.mock.calls).toEqual([[14, true], [14]]);
     expect(on.select).not.toHaveBeenCalled();
   });
 
@@ -97,7 +102,7 @@ describe("a finger on the strip", () => {
     draw();
     at("pointerdown", 0);
     at("pointermove", 224);
-    expect(on.seek).toHaveBeenLastCalledWith(11);
+    expect(on.seek).toHaveBeenLastCalledWith(11, true);
   });
 
   it("opens the thin strip, and moves the head on the open one", () => {
@@ -149,7 +154,11 @@ describe("the strip", () => {
   });
 
   it("says that a take cannot be played", () => {
-    draw({ blocks: [{ take: TAKE, look: "picked", isMissing: true }] });
+    draw({
+      blocks: [
+        { take: TAKE, look: "picked", isMissing: true, hasSound: false },
+      ],
+    });
     expect(block().className).toBe("block picked missing");
     expect(block().getAttribute("aria-label")).toContain("cannot be played");
   });
@@ -175,6 +184,117 @@ describe("the strip", () => {
     // A scene without a take has nothing to play.
     draw({ blocks: [] });
     expect(named("Play the scene").style.visibility).toBe("hidden");
+  });
+});
+
+const muteButton = (name = "King") => named(`Mute ${name}`);
+const sounds = () => root.querySelectorAll(".block svg");
+
+describe("the sound of a take", () => {
+  // Why these tests matter: who speaks when is seen here and nowhere else,
+  // also of somebody who is muted. And it is worked out from thousands of
+  // values, which no frame has the time for.
+  it.each(["open", "desk"] as const)("is drawn in its block: %s", (look) => {
+    draw({ look, lanes: [{ ...KING, isMuted: true }] });
+    expect(sounds()).toHaveLength(1);
+    expect(root.querySelector(".lane")!.className).toContain("muted");
+  });
+
+  it("is not drawn in a thin strip, nor before it is known", () => {
+    draw({ look: "thin" });
+    expect(sounds()).toHaveLength(0);
+    const [block] = MODEL.blocks;
+    draw({ blocks: [{ ...block!, hasSound: false }] });
+    expect(sounds()).toHaveLength(0);
+  });
+
+  it("is worked out once, and again only when the take has another length", () => {
+    draw();
+    const { length } = loudnessAt.mock.calls;
+    expect(length).toBeGreaterThan(0);
+    draw({ look: "desk" });
+    for (let i = 0; i < 100; i++) strip.frame(i / 10, true);
+    expect(loudnessAt).toHaveBeenCalledTimes(length);
+    const [block] = MODEL.blocks;
+    draw({ blocks: [{ ...block!, take: { ...TAKE, lengthS: 3 } }] });
+    expect(loudnessAt.mock.calls.length).toBeGreaterThan(length);
+  });
+});
+
+describe("the mute button of a lane", () => {
+  it("asks for its character, and says whether it is silent", () => {
+    draw();
+    expect(muteButton().getAttribute("aria-pressed")).toBe("false");
+    muteButton().click();
+    expect(on.mute).toHaveBeenCalledExactlyOnceWith("king");
+    expect(on.pick).not.toHaveBeenCalled();
+    expect(on.seek).not.toHaveBeenCalled();
+    draw({ lanes: [{ ...KING, isMuted: true }] });
+    expect(muteButton().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("is there only for who has a voice, where the lanes are open", () => {
+    draw({ lanes: [{ ...KING, isUsed: false }] });
+    expect(muteButton()).toBeNull();
+    draw({ look: "thin" });
+    expect(muteButton()).toBeNull();
+  });
+
+  it("keeps the focus when it is tapped", () => {
+    // Why: every tap draws the strip anew. Whoever uses a keyboard would
+    // begin at the top of the page after each.
+    draw();
+    muteButton().focus();
+    draw({ lanes: [{ ...KING, isMuted: true }] });
+    expect(document.activeElement).toBe(muteButton());
+  });
+});
+
+describe("the strip under a sheet", () => {
+  // Why these tests matter: the person jumps to a word and tries a voice
+  // there. A tap that takes another character at hand instead closes the
+  // sheet they are working in.
+  beforeEach(() => draw({ look: "desk", canOpen: false }));
+
+  it("moves the play head with a tap, also on a take", () => {
+    at("click", 200, block());
+    at("click", 300);
+    expect(on.seek.mock.calls).toEqual([[10], [15]]);
+    expect(on.select).not.toHaveBeenCalled();
+    expect(on.toggle).not.toHaveBeenCalled();
+  });
+
+  it("does not go to the end of a take that was tapped", () => {
+    // From there on it is silent.
+    at("click", 217, block());
+    expect(on.seek.mock.lastCall![0]).toBeCloseTo(10.85, 6);
+    // The way of a keyboard, which is nowhere.
+    block().click();
+    expect(on.seek).toHaveBeenLastCalledWith(5);
+  });
+
+  it("moves it with a finger that slides, as often as wanted", () => {
+    for (const x of [280, 40]) {
+      at("pointerdown", 150, block());
+      at("pointermove", x, block());
+      at("pointerup", x);
+    }
+    expect(on.seek.mock.calls).toEqual([[14, true], [14], [2, true], [2]]);
+  });
+
+  it("does nothing for a tap on a name", () => {
+    const name = root.querySelector<HTMLElement>(".name")!;
+    expect(name.textContent).toBe("King");
+    at("click", 20, name);
+    expect(on.pick).not.toHaveBeenCalled();
+    expect(on.seek).not.toHaveBeenCalled();
+  });
+
+  it("stays where it was scrolled to when it is drawn anew", () => {
+    const rows = () => root.querySelector<HTMLElement>(".rows")!;
+    rows().scrollTop = 30;
+    draw({ look: "desk", lanes: [{ ...KING, isMuted: true }] });
+    expect(rows().scrollTop).toBe(30);
   });
 });
 
@@ -227,7 +347,7 @@ describe("the pins on the strip", () => {
     draw({ dots: [first] });
     at("pointerdown", 0);
     at("pointermove", 150);
-    expect(on.seek).toHaveBeenLastCalledWith(7.25);
+    expect(on.seek).toHaveBeenLastCalledWith(7.25, true);
   });
 });
 

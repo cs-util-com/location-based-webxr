@@ -11,6 +11,8 @@ interface StartedSource {
   readonly buffer: AudioBuffer | null;
   /** On the context's clock; `null` while nobody stopped it. */
   stoppedAt: number | null;
+  /** How loud it leaves the graph now: 0 where one gain on its way is. */
+  readonly level: () => number;
 }
 
 /** A parameter that is at once where it is told to go. */
@@ -23,11 +25,20 @@ const param = () => {
   };
   return self;
 };
-const node = (extra: object = {}) => ({
-  connect: (next: unknown) => next,
-  disconnect: () => undefined,
-  ...extra,
-});
+interface FakeNode {
+  next?: FakeNode;
+  readonly gain?: { readonly value: number };
+}
+const node = (extra: object = {}) => {
+  const self = {
+    connect: (next: unknown) => (Object.assign(self, { next }), next),
+    disconnect: () => undefined,
+    ...extra,
+  };
+  return self;
+};
+const levelFrom = (from: FakeNode): number =>
+  (from.gain?.value ?? 1) * (from.next ? levelFrom(from.next) : 1);
 
 export class FakeAudioContext {
   static last: FakeAudioContext | null = null;
@@ -85,7 +96,8 @@ export class FakeAudioContext {
       buffer: null as AudioBuffer | null,
       start(when: number, offset: number, duration: number) {
         const { buffer } = source as unknown as StartedSource;
-        own = { when, offset, duration, buffer, stoppedAt: null };
+        const level = (): number => levelFrom(source as FakeNode);
+        own = { when, offset, duration, buffer, stoppedAt: null, level };
         started.push(own);
       },
       stop: (at?: number) => {

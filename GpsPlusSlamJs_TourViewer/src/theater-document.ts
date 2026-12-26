@@ -183,9 +183,10 @@ export const NEW_SCENE: TheaterScene = {
   takes: [],
 };
 
-/** No scene is so long: a pin further from its take is no pin, seconds. The
- *  way up to a pin is walked in small steps. */
-const FARTHEST_PIN_S = 3600;
+/** No scene is so long, seconds. A take that says it begins later or is longer
+ *  is none, and a pin further from its take is no pin: a way is walked in small
+ *  steps. */
+const LONGEST_SCENE_S = 3600;
 
 /** Two pins of a take are further apart: nearer than this it is the same
  *  one, seconds. */
@@ -335,8 +336,11 @@ export const hasActor = ({ actors }: TheaterScene, actorId: string): boolean =>
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
 
-const isStart = (v: unknown): v is number => isFiniteNumber(v) && v >= 0;
-const isLength = (v: unknown): v is number => isFiniteNumber(v) && v > 0;
+const isAboveZero = (v: unknown): v is number => isFiniteNumber(v) && v > 0;
+const isStart = (v: unknown): v is number =>
+  isFiniteNumber(v) && v >= 0 && v <= LONGEST_SCENE_S;
+const isLength = (v: unknown): v is number =>
+  isAboveZero(v) && v <= LONGEST_SCENE_S;
 
 const isTriple = (v: unknown): v is [number, number, number] =>
   Array.isArray(v) && v.length === 3 && v.every(isFiniteNumber);
@@ -349,11 +353,11 @@ function pinIn(value: unknown): Pin | null {
   const { atS, shift, turn, size, nod, roll, lookAt = null } = value;
   const areNumbers =
     isFiniteNumber(atS) &&
-    Math.abs(atS) <= FARTHEST_PIN_S &&
+    Math.abs(atS) <= LONGEST_SCENE_S &&
     isFiniteNumber(turn) &&
     isFiniteNumber(nod) &&
     isFiniteNumber(roll);
-  const isWhole = areNumbers && isTriple(shift) && isLength(size);
+  const isWhole = areNumbers && isTriple(shift) && isAboveZero(size);
   if (!isWhole || (lookAt !== null && !isId(lookAt))) return null;
   return { atS, shift, turn, size, nod, roll, lookAt };
 }
