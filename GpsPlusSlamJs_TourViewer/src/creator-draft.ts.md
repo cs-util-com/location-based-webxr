@@ -101,7 +101,11 @@ Split out of `creator-setup.ts` unchanged.
     the same key while this one waited for its open (two quick Finishes of
     the same file; that follow's own copy reports its result); false when
     a listed file could not be read or a write did not land, or another
-    tour opened or the draft moved to another key meanwhile.
+    tour opened or the draft moved to another key meanwhile. A tour closed
+    while the copy ran is such a case: no meta is written then, since the
+    open store may be another tour's. A draft that a later move took on
+    while the copy ran is not: the copy's own result is reported, and the
+    later move states the meta at its key.
     `creator-setup.ts` calls it from the hand-off's `onDelivered` with
     `tourFileKeyOfFile` of the delivered file, for a file-opened tour only,
     and on a false or failed move (still the same tour) says no backup is
@@ -149,8 +153,9 @@ Split out of `creator-setup.ts` unchanged.
     plus such work read as older (`isOlderVersionDraft`) and refusing an
     older copy of the same tour cleared it, the deletion with it. That
     write re-states the pruned rejections and rejects nothing new.
-  - `reset()` - a tour closed: the offer, the namespace and the
-    rejections go.
+  - `reset()` - a tour closed: the offer and the namespace go. What the
+    page knows of the folder's rejections stays (`folders`), for the
+    writes that finish after the close.
   - `saveMeta()` - rewrite the open tour's meta (tour, printed size from
     the FIELD, the rejections), queued per namespace. Resolves true with
     no tour open (nothing to write, nothing failed), false where the tour
@@ -284,10 +289,12 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   before they went leaves them inert, because the next read refuses every
   rejected id (`draft-shared-behaviour.test.ts`, "discard: a tab closed
   right after the rejection landed ..."). If the write does not land, the
-  in-memory rejection is restored AND re-written behind any snapshot a mint
-  or finish already took - best-effort, since the store that refused may
-  refuse again - so a queued write cannot commit a discard the creator was
-  told had failed. It removes nothing in that case - and the
+  folder's list goes back to what the disk rejects, less what was claimed
+  since the tap, whether or not the tour is still open; a meta write a mint
+  or finish already queued leaves the dropped ids out when it runs, so it
+  cannot commit a discard the creator was told had failed. While the tour is
+  open the list is also re-written, best-effort, since the store that
+  refused may refuse again. It removes nothing in that case - and the
   creator is told, in its OWN words and every time, because a discard that
   silently did not happen is met again on the next open with no
   explanation. Deliberately NOT the shared "not saving a backup copy"
@@ -317,7 +324,7 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   id's queue (`gps-plus-slam-app-framework/utils/keyed-chain`, keys per tour namespace and id), so they
   land in call order.
 - **A change to an id the meta rejects CLAIMS the id first**
-  (`writeForObject`, `claimObject`). The meta's rejected list outranks an object's
+  (`writeClaimed`, `claim`). The meta's rejected list outranks an object's
   files, so an edit or delete of an object a spent draft or "Delete it" had
   rejected was hidden by the next read and swept by the next open - the
   edit lost, or the deleted object back. In the id's queue, each step
@@ -326,23 +333,52 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   nothing for the id, never the rejected version. A sweep (discard, spent,
   an unfinished earlier sweep) removes an id's files only if it is STILL
   rejected when its turn comes, so a claim made meanwhile survives it.
-  The claim follows the store the write goes to, as a record's does
-  below (`claimElsewhere`): a write that runs after the tour closed or
-  after a `follow` moved the draft claims by that store's own meta. A
-  quick reopen of the same tour gets a new store object, so a claim
-  queued before it runs by the old store's meta too, and can land after
-  the reopen's read: such a claim also drops the id from the open list
-  (`draftRejected`), or the reopen's sweep, queued behind the edit,
-  removed it and its next meta write rejected the id again; and, once its
-  rewrite landed, from the disk's list (`diskRejected`), or the reopened
-  page's next edit of the id claimed it again and removed the claimed
-  edit's files, its photo among them.
-  The claim is made against the meta ON DISK too (`rejectedOnDisk`, then
-  each landed meta write's list), not only the pruned in-memory list: after
-  "Delete it" and a reload the pruned list no longer names an id whose files
-  are gone while the meta still rejects it, and an edit of it was hidden at
-  the next read and swept - deleted for good; a deletion came back at the
-  next Finish (found building M6 E2c, its milestone review #3).
+  An entry of a record file (`SETTINGS_REJECTED`, `CODES_REJECTED`) is
+  claimed by the same function.
+- **The rejected lists belong to the draft FOLDER** (`folders`, a
+  `DraftFolder` per namespace key, kept for the page's life). Every open of
+  a folder shares its lists, so a write that finishes after its tour was
+  closed, reopened or moved finds the lists of the folder it writes to.
+  - `rejected`: what the folder's meta is to reject. `onDisk`: what the
+    meta on disk rejects (`rejectedOnDisk` of the read, then each landed
+    meta write's list). An id is claimed when either names it: after
+    "Delete it" and a reload the pruned `rejected` no longer names an id
+    whose files are gone while the meta still rejects it, and an edit of
+    it, not claimed, was hidden at the next read and swept.
+  - The page's first open of a folder loads both from the meta before the
+    first write can run (`metaRejectedIds`).
+  - `present` takes the read's lists after `readDraft`, unless a meta write
+    landed while the read ran (`onDisk` is a new set then): the landed list
+    is newer, and an id it no longer names stays claimed. Without that the
+    reopen would sweep the claimed edit.
+  - `follow`: from the switch until the copy starts, both keys share one
+    `DraftFolder`, so what the old key's last writes claim is out of the
+    new key's lists too, and the new meta does not reject the copied write;
+    an id whose rejection stands stays rejected. At the start of the copy
+    the new key gets lists of its own.
+- **Every write of a folder's meta runs in one queue per namespace key,
+  `metaWrites`.** Two claims for one folder run at once would each write the
+  other's entry back. It is not `draftWrites`: a `follow` holds every queue
+  of `draftWrites` until the claiming write ends, so a claim queued there
+  would wait for the move while the move waits for it. `recordMeta` runs in
+  it inside its `draftWrites` turn; a task of `metaWrites` waits for nothing
+  of `draftWrites`, so the nesting cannot close a cycle. (`forgetRefused`'s
+  clear of an older version's meta runs in `draftWrites` only: that meta is
+  never one a claim rewrites.)
+  - `recordMeta` writes the list captured at its call, minus what the folder
+    has stopped rejecting by the time it runs (a claim, a refused commit's
+    rollback). So a write issued before a claim and run after it does not
+    put the rejection back. It never gains an id: a rejection is committed
+    by its own write, never early by one queued before it.
+  - A claim writes the ids that both lists hold, minus its own: a "Delete
+    it" whose commit has not landed is not committed by a claim.
+  - A claim takes the size from the size field only while its tour is open
+    and `present` has stated its meta. Otherwise the field shows another
+    tour's size, so the claim keeps the stored url and size (`storedMeta`).
+    A folder that is not the open tour's and has no meta gets none: it
+    rejects nothing, so the claim succeeds without a write.
+  - A claim does not wait for a `recordMeta` still queued in `draftWrites`,
+    so its meta can land first; the later one leaves the claimed id out.
 - **A write of the codes before the offer is answered keeps the stored
   draft's codes** (M6 E2c review #3, a codes record since plan M3b): the
   open reads the codes record first, in the codes queue, into its holder;
@@ -444,56 +480,9 @@ phone offers and restores the WHOLE record, by the desktop's rule
   next read prunes the entry once no file is left): a
   tab closed before the removal leaves it inert, never offered again, and
   the next open sweeps it. The removal is queued before the waiting edits
-  land, whose own record claims the rejection first (`claimRecord`:
-  removed, the meta rewritten without the entry, then written). The claim
-  follows the store the write goes to: while it is the open tour's, by
-  that tour's lists; once the tour closed or a Finish moved the draft
-  (`follow`) since the write was queued, or while its removal ran, by
-  that store's own meta (`claimElsewhere`), in a claims queue per
-  namespace of its own, outside `draftWrites`: a `follow` holds every
-  queue of `draftWrites` until the write ends, so a claim through the
-  meta's queue would wait for the move while the move waits for it. The
-  claims queue orders the claims among themselves: run at once, two
-  claims for one namespace (two objects edited after "Delete it", both
-  writes running once the tour closed) each read the meta and rewrote it
-  without their own entry, the later rewrite put the other's back, and
-  that write, reported landed, was hidden by the next read and swept.
-  `claimElsewhere` notes each id and entry it claims per store, and
-  `follow` drops exactly those from the moved list, so the new meta does
-  not reject the copied write; an id whose rejection stands (a spent
-  draft whose sweep did not land) stays rejected. The note is dropped
-  when the store opens again: its read holds every claim that landed
-  before it, and a later one of that namespace drops its id from the open
-  lists itself.
-  **The page's meta writes (`recordMeta`) run in the namespace's claims
-  queue too**, inside their `draftWrites` turn, so a claim's read and
-  rewrite never overlap one. (`forgetRefused`'s clear of an older
-  version's meta runs in `draftWrites` only: that meta is never one a
-  claim rewrites.) Before, a meta write the reopened page issued while
-  its read still rejected the id (its open-time write, a spent draft's
-  commit) could land after the old store's claim and put the rejection
-  back on disk, and the next open hid the claimed edit; and a claim that
-  read the meta before a newer rejection landed could write it away. The
-  order alone is not enough: a write issued before the claim and run
-  after it still carried the id, so the list a meta write states is taken
-  when it runs, as the list captured at the call minus what was claimed
-  since. While its store is still the open tour's, that is what the open
-  page has stopped rejecting (a claim, a refused commit's rollback); once
-  it is not (the tour closed, reopened or moved), it is every id a claim
-  in that namespace took after the call, through this store object or an
-  older one of the same namespace: each claim is numbered
-  (`claimCount`), `claimedInNamespace` keeps each claimed id's latest
-  number per namespace key, and the write drops the ids numbered above
-  the count it took at its call. Per store object alone the closed
-  branch missed a claim made through an older store: a reopen closed
-  again while its held first meta write waited let its spent commit,
-  queued behind, put back the rejection the older store's claim had just
-  removed. Ids claimed before the call are already out of the captured
-  list (the claim drops them from the open lists), and a rejection
-  committed after a claim is called after it, so neither is touched.
-  It never gains an id there: a rejection is committed by its own write,
-  never early by one queued before it. The nesting cannot close a cycle:
-  a claims task waits for nothing of `draftWrites`.
+  land, whose own record claims the rejection first (`writeClaimed`:
+  removed, the meta rewritten without the entry, then written; the lists
+  and queue it uses are described at the claims above).
   A spent reopen rebuilds its rejections from the ids its read saw on
   disk after awaiting the hosted zip's codes; an id of the read's
   rejections that a claim dropped from the open lists during those awaits
@@ -504,17 +493,13 @@ phone offers and restores the WHOLE record, by the desktop's rule
   order (the spent commit has no later write to mend the disk); a test
   that the fixture's reopen is spent (two meta writes, nothing offered),
   which both cases rest on; "a meta write issued before the close and run
-  after the claim" pins the closed store's list; "a reopen closed while
-  its held meta write waits" pins the same list for a claim made through
-  an older store object of the namespace; "a claim that lands while
-  a spent reopen reads the hosted codes" pins the rebuild.
-  **Residual race:** a claim whose rewrite lands while the reopen's
-  `readDraft` runs (the read's lists, assigned after it, still reject the
-  id), and a Finish in the reopened page that starts before the old
-  store's claim runs (`claimedElsewhere` is keyed by the store object and
-  `follow` reads it from the new store, so the moved list still rejects
-  the id). Neither is covered by a test; closing them would mean running
-  the reopen's read in the namespace's claims queue as well. A
+  after the claim" pins the list of a write whose tour closed; "a reopen
+  closed while its held meta write waits" pins the same for a claim made
+  through an older store object of the folder; "a claim that lands while
+  a spent reopen reads the hosted codes" pins the rebuild; in `creator-draft-claims.test.ts`, "is kept when the
+  reopened page is still reading its draft" pins which list `present` takes
+  and "is kept when the reopened page began to move its draft"
+  pins the lists both keys of a `follow` share. A
   commit that lands after a close removes the record unless the tour was
   reopened. A reopen whose settings read ran before the commit landed
   refuses the record it read once its `readDraft` sees it rejected
@@ -626,7 +611,17 @@ across a `follow` that starts during its claim's removal, or after the
 same tour reopened in the page, is offered at the next open, and the
 move ends; the reopen's first or last meta write held past the claim
 does not reject the id again, and an edit of the id after the claim
-landed keeps the claimed edit's photo); composed, two Finishes and the reopen of the saved file:
+landed keeps the claimed edit's photo; a claim after a close keeps the
+stored url and size, does not commit a "Delete it" that was refused, and
+takes only its own id from one that landed, and writes no meta where
+there is none; a code saved during the first
+read claims the codes record; a reopen offers nothing until a pending
+"Delete it" settled; a move whose tour closed writes no meta into
+the tour open by then, and one whose draft moved on reports its own
+copy); every kind of edit made after "Delete it" against every close,
+reopen, other tour, second "Delete it", failed meta write and Finish
+between the edit and its write, read as the next open finds it, and a
+property over any order of them: `creator-draft-claims.test.ts`; composed, two Finishes and the reopen of the saved file:
 `tour-document-parity.test.ts`. The gate: `draft-edit-gate.test.ts`
 (rows and a property);
 the rule across both pages, with random view / "Not now" / edit /

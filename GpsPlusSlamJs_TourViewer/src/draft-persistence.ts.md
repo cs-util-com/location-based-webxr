@@ -151,11 +151,11 @@ are the framework's.
   while its record's file is there, so the next meta write prunes it.
 - `metaRejectedIds(store)` - every id the store's meta rejects (none for
   a missing meta or one that does not read as one).
-- `writeMetaWithout(store, id)` - rewrite the store's meta without `id`
-  in its list, keeping its tour and size: the claim of a record by the
-  store's own meta, for a write that runs once its tour is no longer the
-  open one (`creator-draft.ts`'s `claimRecord`). True when nothing
-  needed it or the write landed.
+- `storedMeta(store)` - the store's meta (tour, printed size, rejected ids
+  as stored), or undefined for a missing meta or one that does not read as
+  one; never rejects. The phone's claim of a rejected id takes the tour and
+  the size from it when its tour is not the open one (`creator-draft.ts`'s
+  `claim`).
 - `StoredDraft.rejectedOnDisk` (M6 E2c review #3) - EVERY id the meta on
   disk rejects, files or not. Until the next meta write lands, the pruned
   ids are still rejected on disk, so a change of one must be claimed
@@ -307,9 +307,11 @@ removed, a tombstone is a stored id and `removeDraftObject` takes it, a
 refused tombstone write keeps the record, and the claim protocol from
 both sides: a tombstone written after the meta stopped rejecting its id
 counts, one whose id a LATER meta write rejects does not. Which of the
-two was written last is the writer's job (`creator-setup.ts`
-`writeForObject`, M4 review #1); a test that expected a tombstone written
-after a rejection to be ignored pinned the defect it caused.
+two was written last is the writer's job (`creator-draft.ts`
+`writeClaimed`); a test that expected a tombstone written
+after a rejection to be ignored pinned the defect it caused. And
+`storedMeta`: the stored tour, size and rejections come back, and a file
+that is no meta gives nothing.
 And the visits (M3b): they come back on a new read (a reload), a corrupt
 visit file costs itself and stays a stored id, a rejected visit is hidden
 and `removeDraftObject` takes its file, and an object id never reads as a

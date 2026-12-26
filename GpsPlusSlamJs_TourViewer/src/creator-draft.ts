@@ -43,7 +43,7 @@ import {
   readSettingsText,
   removeDraftObject,
   SETTINGS_REJECTED,
-  writeMetaWithout,
+  storedMeta,
   addDraftBaseKey,
   writeDraftCodes,
   writeDraftLiveRecord,
@@ -252,6 +252,29 @@ function withStoredCodes(
   };
 }
 
+/** What the page knows of the rejections in one draft folder's meta. */
+interface DraftFolder {
+  /**
+   * The ids the folder's meta is to reject, carried so that EVERY meta
+   * write re-states them.
+   *
+   * A write that dropped the list would un-reject a draft whose files are
+   * still on disk, which is the resurrection this design exists to
+   * prevent. Set from an open's read (already pruned to ids that still
+   * have files). Holds ids `onDisk` does not only while the write that
+   * commits them is on its way.
+   */
+  rejected: readonly string[];
+  /**
+   * The ids the meta ON DISK rejects: the read's raw list, then each
+   * landed meta write's, a new set each time. `rejected` is pruned to ids
+   * with files, but until a meta write lands the disk still rejects the
+   * rest - and a change of one of those, not claimed, would be hidden by
+   * the next read and swept by the next open.
+   */
+  onDisk: ReadonlySet<string>;
+}
+
 /** Said when AR is asked for while the draft is undecided. */
 export const DRAFT_DECIDE_BEFORE_AR =
   "Choose Restore or Delete it for the unsaved work first - AR starts after that.";
@@ -288,28 +311,26 @@ export function wireCreatorDraft(deps: {
   /** This tour's draft store, once a tour is open. */
   let draftStore: DraftFileStore | undefined;
   /**
-   * The ids this tour's meta records as rejected, carried so that EVERY
-   * meta write re-states them.
-   *
-   * A write that dropped the list would un-reject a draft whose files are
-   * still on disk, which is the resurrection this design exists to
-   * prevent. Set from the read (already pruned to ids that still have
-   * files), reset when the tour closes, and never shared between tours.
+   * What this page knows of each draft folder, by namespace key: made at
+   * the folder's first open and kept for the page's life, so a write that
+   * finishes after its tour was closed, reopened or moved still finds the
+   * lists of the folder it writes to.
    */
-  let draftRejected: readonly string[] = [];
-  /**
-   * The ids the meta ON DISK rejects: the read's raw
-   * list, then each landed meta write's. `draftRejected` is pruned to ids
-   * with files, but until a meta write lands the disk still rejects the
-   * rest - and a change of one of those, not claimed, would be hidden by
-   * the next read and swept by the next open.
-   */
-  let diskRejected: ReadonlySet<string> = new Set();
+  const folders = new Map<string, DraftFolder>();
+  function folderOf(tourUrl: string): DraftFolder {
+    const key = draftKeyForTour(tourUrl);
+    const known = folders.get(key);
+    if (known !== undefined) return known;
+    const folder: DraftFolder = { rejected: [], onDisk: new Set() };
+    folders.set(key, folder);
+    return folder;
+  }
   /**
    * The draft's writes, queued so that each lands after the ones issued
    * before it: one queue per tour's META, one per OBJECT ID within a tour
-   * (an id's record, photo and tombstone move together). Keys from
-   * {@link metaChainKey} and {@link objectChainKey}.
+   * (an id's record, photo and tombstone move together), and one each for
+   * the settings and the codes record, a file written whole each time.
+   * Keys from {@link metaChainKey} and {@link entryChainKey}.
    *
    * The meta: every write for a tour targets one key in one directory, and
    * the mint and finish ones are unawaited - so an earlier write landing
@@ -320,7 +341,7 @@ export function wireCreatorDraft(deps: {
    * quick delete of it could land first and the placement come back on the
    * next open. Queued per id, an
    * operation that takes several steps - a claim of a rejected id, then
-   * the write (see `writeForObject`) - is also never interleaved with
+   * the write (see `writeClaimed`) - is also never interleaved with
    * another operation on the same id.
    *
    * KEYED BY THE NAMESPACE KEY, not by the raw url - `draftKeyForTour`
@@ -342,113 +363,32 @@ export function wireCreatorDraft(deps: {
    */
   const draftWrites = createKeyedChain();
   /**
-   * The ids (and reserved entries) a write claimed by a namespace's own
-   * meta once that namespace was no longer the open tour's
-   * (`claimElsewhere`), per namespace. A `follow` away from a namespace
-   * drops exactly these from the list it carries over: the copy holds
-   * their writes, so the new meta must not reject them again. Only these:
-   * an id whose rejection stands (a spent draft whose sweep did not land)
-   * stays rejected.
+   * Every write of a folder's meta, one queue per namespace key: claims are
+   * issued from every id's queue and from the records', so without this
+   * queue two for one folder ran at once and the later rewrite put the
+   * other's entry back. Not `draftWrites`: a `follow` holds all of its
+   * queues (`exclusive`) until the claiming write ends, so a claim queued
+   * there would wait for the move while the move waits for it. The open
+   * tour's own meta writes (`recordMeta`) run here inside their
+   * `draftWrites` turn: a task of this queue never waits for `draftWrites`,
+   * so that nesting cannot close a cycle.
    */
-  const claimedElsewhere = new WeakMap<DraftFileStore, Set<string>>();
-  /**
-   * Every claim by a namespace's own meta (`claimElsewhere`) gets the next
-   * number, and `claimedInNamespace` keeps, per namespace key, each claimed
-   * id's latest number. A meta write takes `claimCount` at its call and,
-   * once its store is no longer the open tour's, drops every id claimed in
-   * its namespace after that, through WHICHEVER store object: a claim made
-   * through an older store of the same namespace is a claim of the same
-   * files. Per store (`claimedElsewhere`) that claim was missed, and a
-   * write of a reopen that had closed again put the rejection back. A few
-   * ids per namespace for the page's life; never pruned.
-   */
-  let claimCount = 0;
-  const claimedInNamespace = new Map<string, Map<string, number>>();
-
-  /**
-   * The claims made by a namespace's own meta (`claimElsewhere`), one
-   * queue per namespace key. Each claim reads that meta and rewrites it,
-   * and they are issued from every id's queue and from the records', so
-   * without this queue two claims for one namespace ran at once and the
-   * later rewrite put the other's entry back. Not `draftWrites`: a
-   * `follow` holds all of its queues (`exclusive`) until the claiming
-   * write ends, so a claim queued there would wait for the move while the
-   * move waits for it. The open tour's own meta writes (`recordMeta`) run
-   * here as well, inside their `draftWrites` turn: a task of this queue
-   * never waits for `draftWrites`, so that nesting cannot close a cycle.
-   */
-  const claims = createKeyedChain();
-
-  /**
-   * Claim `id` by `store`'s own meta, which is no longer the open tour's:
-   * `remove` its rejected files, then rewrite the meta without it, in the
-   * namespace's claims queue (`claims`). True when the meta did not reject
-   * it or the rewrite landed.
-   */
-  function claimElsewhere(
-    store: DraftFileStore,
-    tourUrl: string,
-    id: string,
-    remove: () => Promise<void>,
-  ): Promise<boolean> {
-    return claims.run(draftKeyForTour(tourUrl), async () => {
-      if (!(await metaRejectedIds(store)).includes(id)) return true;
-      await remove();
-      let claimed = claimedElsewhere.get(store);
-      if (claimed === undefined) {
-        claimed = new Set();
-        claimedElsewhere.set(store, claimed);
-      }
-      claimed.add(id);
-      const wrote = await writeMetaWithout(store, id);
-      // Numbered with the drop from the open lists below, in one step: a
-      // meta write called before it captured the id and is numbered below
-      // the claim; one called after it never captured the id.
-      const namespace = draftKeyForTour(tourUrl);
-      let numbered = claimedInNamespace.get(namespace);
-      if (numbered === undefined) {
-        numbered = new Map();
-        claimedInNamespace.set(namespace, numbered);
-      }
-      claimCount += 1;
-      numbered.set(id, claimCount);
-      // The same tour reopened meanwhile, through a new store object: its
-      // read may predate this claim, so its lists still reject the id, and
-      // its sweep (queued behind this write) would remove the edit, its
-      // next meta write reject the id again, and its next edit of the id
-      // claim it again (removing this edit's files, its photo among them).
-      // Its meta writes run in this same queue (`recordMeta`), so one
-      // issued before this claim either landed before it or runs after
-      // this filter and leaves the id out.
-      if (
-        draftTourUrl !== null &&
-        draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl)
-      ) {
-        draftRejected = draftRejected.filter((rejected) => rejected !== id);
-        if (wrote) {
-          diskRejected = new Set(
-            [...diskRejected].filter((rejected) => rejected !== id),
-          );
-        }
-      }
-      return wrote;
-    });
-  }
+  const metaWrites = createKeyedChain();
 
   function metaChainKey(tourUrl: string): string {
     return JSON.stringify(["meta", draftKeyForTour(tourUrl)]);
   }
-  function objectChainKey(tourUrl: string, id: string): string {
-    return JSON.stringify(["object", draftKeyForTour(tourUrl), id]);
+  /** The queue of one entry a meta can reject: an object's or a visit's id,
+   *  or a record's (`SETTINGS_REJECTED`, `CODES_REJECTED`, which no id can
+   *  equal). */
+  function entryChainKey(tourUrl: string, id: string): string {
+    return JSON.stringify(["entry", draftKeyForTour(tourUrl), id]);
   }
-  /** The settings record's queue: one file, written whole each time, so a
-   *  later write must land after an earlier one. */
-  function settingsChainKey(tourUrl: string): string {
-    return JSON.stringify(["settings", draftKeyForTour(tourUrl)]);
-  }
-  /** The codes record's queue, for the same reason. */
-  function codesChainKey(tourUrl: string): string {
-    return JSON.stringify(["codes", draftKeyForTour(tourUrl)]);
+  /** Remove the files such an entry names. */
+  function removeEntry(store: DraftFileStore, id: string): Promise<void> {
+    if (id === SETTINGS_REJECTED) return store.remove(SETTINGS_KEY);
+    if (id === CODES_REJECTED) return store.remove(CODES_KEY);
+    return removeDraftObject(store, id);
   }
 
   /** The creator-facing url of the open tour, for later draft writes. */
@@ -650,95 +590,44 @@ export function wireCreatorDraft(deps: {
     writeVisit(store, tourUrl, entry);
   }
 
-  /**
-   * CLAIM a record the meta rejects (`SETTINGS_REJECTED`, `CODES_REJECTED`)
-   * before a write of it, as an object's id is claimed (`writeForObject`):
-   * the rejected file removed, the meta rewritten without the entry. Runs
-   * inside the record's queue, before its write.
-   *
-   * While `store` is the open tour's, by that tour's lists. Once it is not
-   * (the tour closed, or a Finish moved the draft to another key since the
-   * write was queued, or while its removal ran), by `store`'s own meta
-   * (`claimElsewhere`): the claim follows the store the write goes to.
-   * Skipped, the write landed under a meta that still rejected it, and the
-   * next open swept it without a word.
-   *
-   * True when nothing needed claiming or the meta write landed.
-   */
-  async function claimRecord(
-    store: DraftFileStore,
-    tourUrl: string,
-    fileKey: string,
-    entry: string,
-  ): Promise<boolean> {
-    const remove = () => store.remove(fileKey);
-    if (draftStore !== store) {
-      return claimElsewhere(store, tourUrl, entry, remove);
-    }
-    if (!draftRejected.includes(entry) && !diskRejected.has(entry)) {
-      return true;
-    }
-    await remove();
-    if (draftStore !== store) {
-      return claimElsewhere(store, tourUrl, entry, remove);
-    }
-    draftRejected = draftRejected.filter((r) => r !== entry);
-    return recordMeta(tourUrl);
-  }
-
-  /** The settings record's write in its queue: the whole record, or its
-   *  removal (`null`). Every edit of the document waits while a draft is
-   *  undecided, so a record written is always decided work, and it claims
-   *  a rejected record first (`claimRecord`). */
+  /** The settings record's write in its queue. Every edit of the document
+   *  waits while a draft is undecided, so a record written is always
+   *  decided work, and it claims a rejected record first
+   *  (`writeClaimed`). */
   function writeSettings(
     store: DraftFileStore,
     tourUrl: string,
-    record: TourSettingsRecord | null,
+    record: TourSettingsRecord,
   ): Promise<boolean> {
-    return draftWrites
-      .run(settingsChainKey(tourUrl), async () => {
-        if (record === null) {
-          await store.remove(SETTINGS_KEY);
-          return true;
-        }
-        const claimed = await claimRecord(
-          store,
-          tourUrl,
-          SETTINGS_KEY,
-          SETTINGS_REJECTED,
-        );
-        const wrote = await store.put(SETTINGS_KEY, settingsRecordText(record));
-        return claimed && wrote;
-      })
-      .catch(() => false);
+    return writeEntry(store, tourUrl, SETTINGS_REJECTED, (s) =>
+      s.put(SETTINGS_KEY, settingsRecordText(record)),
+    ).catch(() => false);
+  }
+
+  /** The settings record's removal in its queue. It claims nothing: a
+   *  rejection of the record stands. */
+  function removeSettings(store: DraftFileStore, tourUrl: string): void {
+    void draftWrites
+      .run(entryChainKey(tourUrl, SETTINGS_REJECTED), () =>
+        store.remove(SETTINGS_KEY),
+      )
+      .catch(() => undefined);
   }
 
   /** The codes record's write in its queue: `codes`, with the waiting
    *  draft's codes of `held` (the open the write is FOR, as for the
    *  settings) re-stated as they stand when the write RUNS - the open's
    *  read of the record sets them in this same queue. It claims a
-   *  rejected record first (`claimRecord`). */
+   *  rejected record first (`writeClaimed`). */
   function writeCodes(
     store: DraftFileStore,
     tourUrl: string,
     codes: DraftCodes,
     held: CodesHolder | null,
   ): Promise<boolean> {
-    return draftWrites
-      .run(codesChainKey(tourUrl), async () => {
-        const claimed = await claimRecord(
-          store,
-          tourUrl,
-          CODES_KEY,
-          CODES_REJECTED,
-        );
-        const wrote = await writeDraftCodes(
-          store,
-          withStoredCodes(codes, held?.codes ?? null),
-        );
-        return claimed && wrote;
-      })
-      .catch(() => false);
+    return writeEntry(store, tourUrl, CODES_REJECTED, (s) =>
+      writeDraftCodes(s, withStoredCodes(codes, held?.codes ?? null)),
+    ).catch(() => false);
   }
 
   /** This page's codes as they stand (`codesRecord`'s, read through the
@@ -758,7 +647,7 @@ export function wireCreatorDraft(deps: {
     tourUrl: string,
     entry: VisitLogEntry,
   ): void {
-    void writeForObject(store, tourUrl, entry.visitId, (s) =>
+    void writeEntry(store, tourUrl, entry.visitId, (s) =>
       writeDraftVisit(s, entry),
     ).then((ok) => {
       if (!ok) noteNoPersistence();
@@ -766,9 +655,9 @@ export function wireCreatorDraft(deps: {
   }
 
   /**
-   * Write something FOR object `id` - its record and bytes, or its
-   * tombstone - in that id's queue, and only once the meta no longer
-   * rejects the id.
+   * Write something FOR entry `id` - an object's record and bytes, or its
+   * tombstone, a visit, or a whole record - only once the meta no longer
+   * rejects it. Runs inside the entry's queue (`writeEntry`).
    *
    * THE META OUTRANKS AN OBJECT'S FILES (`readDraft`), so a change to an
    * id the meta rejects - a published tour reopened and its spent draft
@@ -786,68 +675,97 @@ export function wireCreatorDraft(deps: {
    * still lets the change be written - it is newer than anything on disk -
    * and reports false, so the creator hears it is not backed up.
    *
-   * While `store` is the open tour's, by that tour's lists; once it is
-   * not, by `store`'s own meta (`claimElsewhere`), as a record's claim.
+   * The claim follows the folder the write goes to, not the open tour: the
+   * tour may have closed, reopened or moved to another key since the write
+   * was queued. Skipped then, the write landed under a meta that still
+   * rejected it, and the next open swept it without a word.
    */
-  async function claimObject(
-    store: DraftFileStore,
-    tourUrl: string,
-    id: string,
-  ): Promise<boolean> {
-    const remove = () => removeDraftObject(store, id);
-    if (draftStore !== store) return claimElsewhere(store, tourUrl, id, remove);
-    if (!draftRejected.includes(id) && !diskRejected.has(id)) return true;
-    await remove();
-    if (draftStore !== store) return claimElsewhere(store, tourUrl, id, remove);
-    draftRejected = draftRejected.filter((rejected) => rejected !== id);
-    return recordMeta(tourUrl);
-  }
-
-  function writeForObject(
+  async function writeClaimed(
     store: DraftFileStore,
     tourUrl: string,
     id: string,
     write: (store: DraftFileStore) => Promise<boolean>,
   ): Promise<boolean> {
-    return draftWrites.run(objectChainKey(tourUrl, id), async () => {
-      // Nothing to claim, the common case: the write is issued in this
-      // same turn, as before claims followed the store.
-      const claimed =
-        draftStore === store &&
-        !draftRejected.includes(id) &&
-        !diskRejected.has(id)
-          ? true
-          : await claimObject(store, tourUrl, id);
-      const wrote = await write(store);
-      return claimed && wrote;
+    const folder = folderOf(tourUrl);
+    // Nothing to claim, the common case: the write is issued in this same
+    // turn.
+    const claimed =
+      folder.rejected.includes(id) || folder.onDisk.has(id)
+        ? await claim(store, tourUrl, id)
+        : true;
+    const wrote = await write(store);
+    return claimed && wrote;
+  }
+
+  /** Steps 1 and 2 of `writeClaimed`: whether the meta write landed. */
+  async function claim(
+    store: DraftFileStore,
+    tourUrl: string,
+    id: string,
+  ): Promise<boolean> {
+    const folder = folderOf(tourUrl);
+    await removeEntry(store, id);
+    return metaWrites.run(draftKeyForTour(tourUrl), async () => {
+      // The size field is this folder's only while its tour is open and has
+      // stated its meta: before that the field still shows another tour's
+      // size and the draft's own is about to be read, and after a close or
+      // a move it is the next tour's.
+      const stored =
+        draftStore === store && caughtUp ? undefined : await storedMeta(store);
+      if (stored === undefined && draftStore !== store) {
+        // No meta, so nothing to rewrite: it rejects nothing, and one
+        // stated now would hold the next tour's size.
+        folder.rejected = folder.rejected.filter((r) => r !== id);
+        folder.onDisk = new Set([...folder.onDisk].filter((r) => r !== id));
+        return true;
+      }
+      const wrote = await putMeta(store, folder, {
+        tourUrl: stored?.tourUrl ?? tourUrl,
+        sizeM: stored?.sizeM ?? printedSizeM(),
+        // Of the disk's list, never of `rejected` alone: that one may hold
+        // a rejection whose own write has not landed, and may never.
+        rejected: folder.rejected.filter(
+          (r) => r !== id && folder.onDisk.has(r),
+        ),
+      });
+      // Not before the write settled: a reopen's read that ran meanwhile
+      // set `rejected` from the meta as it was. A meta write issued before
+      // this claim and run after it leaves the id out (`recordMeta`).
+      folder.rejected = folder.rejected.filter((r) => r !== id);
+      return wrote;
     });
+  }
+
+  /** `writeClaimed` in the entry's queue. */
+  function writeEntry(
+    store: DraftFileStore,
+    tourUrl: string,
+    id: string,
+    write: (store: DraftFileStore) => Promise<boolean>,
+  ): Promise<boolean> {
+    return draftWrites.run(entryChainKey(tourUrl, id), () =>
+      writeClaimed(store, tourUrl, id, write),
+    );
   }
 
   /**
    * Remove a rejected id's files (a discard, a spent draft, an unfinished
    * earlier sweep) in that id's queue - and only if it is STILL rejected
    * when its turn comes: a change made since claimed it, and the file on
-   * disk is that change now (`writeForObject`). Skipped too once another
+   * disk is that change now (`writeClaimed`). Skipped too once another
    * tour is open: the next open of this one sweeps what the meta rejects.
-   * A record's entry (`SETTINGS_REJECTED`, `CODES_REJECTED`) removes that
-   * record, in the record's own queue.
    */
   function sweepRejected(
     store: DraftFileStore,
     tourUrl: string,
     id: string,
   ): void {
-    const record =
-      id === SETTINGS_REJECTED
-        ? { key: SETTINGS_KEY, chain: settingsChainKey(tourUrl) }
-        : id === CODES_REJECTED
-          ? { key: CODES_KEY, chain: codesChainKey(tourUrl) }
-          : null;
     void draftWrites
-      .run(record?.chain ?? objectChainKey(tourUrl, id), async () => {
-        if (draftStore !== store || !draftRejected.includes(id)) return;
-        if (record !== null) await store.remove(record.key);
-        else await removeDraftObject(store, id);
+      .run(entryChainKey(tourUrl, id), async () => {
+        if (draftStore !== store || !folderOf(tourUrl).rejected.includes(id)) {
+          return;
+        }
+        await removeEntry(store, id);
       })
       .catch(() => undefined);
   }
@@ -881,7 +799,27 @@ export function wireCreatorDraft(deps: {
       noteNoPersistence();
       return Promise.resolve(false);
     }
-    return writeForObject(store, tourUrl, id, write).catch(() => false);
+    return writeEntry(store, tourUrl, id, write).catch(() => false);
+  }
+
+  /** The printed size as the FIELD states it, not `ctx.activeSizeM`: that is
+   *  only assigned at AR entry, so before the first session it still holds
+   *  the previous tour's value. */
+  function printedSizeM(): number {
+    const sizeM = readSideM(dom.sizeInput);
+    return Number.isFinite(sizeM) && sizeM > 0 ? sizeM : AUTHOR_DEFAULT_SIZE_M;
+  }
+
+  /** Write `meta` to `folder`, inside the folder's turn of `metaWrites`, so
+   *  the last list landed is the disk's. */
+  async function putMeta(
+    store: DraftFileStore,
+    folder: DraftFolder,
+    meta: { tourUrl: string; sizeM: number; rejected: readonly string[] },
+  ): Promise<boolean> {
+    const wrote = await writeDraftMeta(store, meta);
+    if (wrote) folder.onDisk = new Set(meta.rejected);
+    return wrote;
   }
 
   /**
@@ -896,47 +834,26 @@ export function wireCreatorDraft(deps: {
   function recordMeta(tourUrl: string): Promise<boolean> {
     const store = draftStore;
     if (store === undefined) return Promise.resolve(false);
-    // The size comes from the FIELD, not from `ctx.activeSizeM`: that is
-    // only assigned at AR entry, so before the first session it still holds
-    // the previous tour's value.
-    const sizeM = readSideM(dom.sizeInput);
-    const meta = {
-      tourUrl,
-      sizeM:
-        Number.isFinite(sizeM) && sizeM > 0 ? sizeM : AUTHOR_DEFAULT_SIZE_M,
-      // Re-stated on every write, not only on the discard's: this file is
-      // rewritten on each mint, each finish and each tour open, and one
-      // that omitted the list would hand a rejected draft back on the next
-      // read. (NOT on each placement - a placement's write is the object
-      // file only and never reaches here.)
-      rejected: draftRejected,
-    };
+    const sizeM = printedSizeM();
+    // Re-stated on every write, not only on the discard's: this file is
+    // rewritten on each mint, each finish and each tour open, and one that
+    // omitted the list would hand a rejected draft back on the next read.
+    // (NOT on each placement - a placement's write is the object file only
+    // and never reaches here.)
+    const { rejected } = folderOf(tourUrl);
     // Values captured NOW, write ordered by call within this tour. The
     // chain keeps one refused write from breaking the queue behind it.
-    // The write itself runs in the namespace's claims queue too, so it
-    // never overlaps a claim's rewrite of the same meta (`claimElsewhere`:
-    // a claim by an earlier store object of this namespace, once the tour
-    // reopened). When it runs, the list drops what was claimed since the
-    // call: what this page has stopped rejecting while the store is still
-    // the open tour's, else what a claim in this namespace took after the
-    // call, through this store object or an older one of the same
-    // namespace (`claimedInNamespace`). It never gains an id, so no
-    // rejection is committed before its own write.
-    const namespace = draftKeyForTour(tourUrl);
-    const calledAt = claimCount;
+    // When it runs, the list drops what the folder has stopped rejecting
+    // since the call (a claim, a refused commit's rollback). It never gains
+    // an id, so no rejection is committed before its own write.
     return draftWrites.run(metaChainKey(tourUrl), () =>
-      claims.run(namespace, async () => {
-        const claimedSince = (id: string): boolean =>
-          (claimedInNamespace.get(namespace)?.get(id) ?? 0) > calledAt;
-        const rejected =
-          draftStore === store
-            ? meta.rejected.filter((id) => draftRejected.includes(id))
-            : meta.rejected.filter((id) => !claimedSince(id));
-        const wrote = await writeDraftMeta(store, { ...meta, rejected });
-        // In call order (one chain per meta), so the last landed is the
-        // disk's list.
-        if (wrote && draftStore === store) diskRejected = new Set(rejected);
-        return wrote;
+      metaWrites.run(draftKeyForTour(tourUrl), () => {
+        const folder = folderOf(tourUrl);
+        return putMeta(store, folder, {
+          tourUrl,
+          sizeM,
+          rejected: rejected.filter((id) => folder.rejected.includes(id)),
+        });
       }),
     );
   }
@@ -963,7 +880,10 @@ export function wireCreatorDraft(deps: {
         draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl)
       );
     }
-    // Synchronously: every write issued from here on lands in the new one.
+    // Synchronously: every write issued from here on lands in the new one,
+    // which shares the old one's lists until the copy starts.
+    const folder = folderOf(fromUrl);
+    folders.set(draftKeyForTour(tourUrl), folder);
     draftStore = opened;
     draftTourUrl = tourUrl;
     // Alone in the queue: the writes queued for the old namespace land
@@ -971,6 +891,10 @@ export function wireCreatorDraft(deps: {
     // waits for the copy - the old copy of a file never lands over it.
     const copied = await draftWrites
       .exclusive(async () => {
+        // The old namespace's writes have all landed, and what they claimed
+        // is out of the lists: the copy holds those writes, so the new meta
+        // must not reject them again. From here on each folder has its own.
+        folders.set(draftKeyForTour(tourUrl), { ...folder });
         let ok = true;
         for (const key of await from.keys()) {
           if (key === META_KEY) continue;
@@ -996,18 +920,13 @@ export function wireCreatorDraft(deps: {
           }
           ok = landed && ok;
         }
-        // A write that ran once the draft had moved claimed its rejection
-        // in the old namespace's meta (`claimElsewhere`), not in this
-        // list: the copy holds that write, so the new meta must not reject
-        // it again.
-        const away = claimedElsewhere.get(from);
-        claimedElsewhere.delete(from);
-        if (draftStore === opened && away !== undefined) {
-          draftRejected = draftRejected.filter((r) => !away.has(r));
-        }
         return ok;
       })
       .catch(() => false);
+    // `recordMeta` writes to the open tour's store, which is another one by
+    // now: the tour closed (no draft here any more), or a later move of the
+    // same open took the draft on and states the meta where it went.
+    if (draftStore !== opened) return copied && open === presentEpoch;
     return (await recordMeta(tourUrl)) && copied;
   }
 
@@ -1259,8 +1178,8 @@ export function wireCreatorDraft(deps: {
     );
     // Assigned BEFORE the call, not after: a mint or finish issued in the
     // same tick must carry the rejection too, or its write would drop it.
-    const wasRejected = draftRejected;
-    draftRejected = rejectedIds;
+    const folder = folderOf(tourUrl);
+    folder.rejected = rejectedIds;
     // ENQUEUED synchronously, with the values captured at the tap. The
     // chain guarantees ordering, not immediacy: the `put` itself is issued
     // from a `then`, so it is a microtask away at best.
@@ -1273,16 +1192,12 @@ export function wireCreatorDraft(deps: {
     // writes nothing: the draft is still there, its codes with it.
     const held = undecided;
     void draftWrites
-      .run(codesChainKey(tourUrl), async () => {
+      .run(entryChainKey(tourUrl, CODES_REJECTED), async () => {
         if (!(await committed)) return false;
         if (held !== null) held.codes = null;
-        const claimed = await claimRecord(
-          store,
-          tourUrl,
-          CODES_KEY,
-          CODES_REJECTED,
+        return writeClaimed(store, tourUrl, CODES_REJECTED, (s) =>
+          writeDraftCodes(s, codesAtTap),
         );
-        return (await writeDraftCodes(store, codesAtTap)) && claimed;
       })
       .catch(() => false);
     void (async () => {
@@ -1295,16 +1210,17 @@ export function wireCreatorDraft(deps: {
       if (!landed) {
         // The rejection is not on disk, so it must not stay in memory: a
         // later mint or finish would write it and commit a discard this
-        // branch reports as failed. Guarded on the tour still being open,
-        // since a tour change has already reset the list from its own read.
-        // The second write covers a payload ALREADY
-        // queued behind this one: queued last, it lands last and puts the
-        // old list back. Best-effort by nature, which is why the note below
-        // is not conditional on it.
-        if (stillOpen) {
-          draftRejected = wasRejected;
-          void recordMeta(tourUrl);
-        }
+        // branch reports as failed. Back to what the disk rejects, less
+        // what was claimed since the tap: true of the folder whether the
+        // tour is open, closed or open again. (An open that began meanwhile
+        // has not set its lists yet: its read waits for the codes task
+        // above, so for this commit.) A write queued meanwhile
+        // leaves the dropped ids out when it runs (`recordMeta`); the
+        // second write restates the list should the refused one have
+        // reached the disk after all. Best-effort by nature, which is why
+        // the note below is not conditional on it.
+        folder.rejected = folder.rejected.filter((id) => folder.onDisk.has(id));
+        if (stillOpen) void recordMeta(tourUrl);
         // ITS OWN NOTE, AND UNGATED: a tap the creator made deserves an
         // answer about that tap, every time it fails. The
         // question stays on screen and the waiting edits keep waiting: the
@@ -1328,7 +1244,7 @@ export function wireCreatorDraft(deps: {
         !stillOpen &&
         draftTourUrl !== null &&
         draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl);
-      if (!reopened) void writeSettings(store, tourUrl, null);
+      if (!reopened) removeSettings(store, tourUrl);
       if (stillOpen) decided();
     })();
   });
@@ -1368,13 +1284,20 @@ export function wireCreatorDraft(deps: {
       if (stale()) return false;
       // Before this page can write to it: no write of this open goes with
       // the draft.
-      if (store !== undefined) await discardOlderFormatDraft(store);
+      if (store !== undefined) {
+        await discardOlderFormatDraft(store);
+        // The page's first open of this folder: what its meta rejects is
+        // known before the first write, for one that runs during the read
+        // below (a code, a visit).
+        const key = draftKeyForTour(tourUrl);
+        if (!folders.has(key)) {
+          const rejected = await metaRejectedIds(store);
+          folders.set(key, { rejected, onDisk: new Set(rejected) });
+        }
+      }
       if (stale()) return false;
       draftStore = store;
       draftTourUrl = tourUrl;
-      // This open's lists start from its read: a claim made in this
-      // namespace while it was not open is in that read already.
-      if (store !== undefined) claimedElsewhere.delete(store);
       if (store === undefined) {
         // No persistence at all - a browser without OPFS, blocked site
         // data, a quota wall. The creator must hear it ONCE, here: this
@@ -1389,16 +1312,19 @@ export function wireCreatorDraft(deps: {
       // The stored codes FIRST, in their own queue and synchronously
       // queued: a write of the codes issued from here on runs after this
       // read, re-stating them (`writeCodes`).
-      const codesRead = draftWrites.run(codesChainKey(tourUrl), async () => {
-        const read = await readDraftCodes(store);
-        held.codes =
-          read.level === null && read.levels.length === 0 ? null : read;
-      });
+      const codesRead = draftWrites.run(
+        entryChainKey(tourUrl, CODES_REJECTED),
+        async () => {
+          const read = await readDraftCodes(store);
+          held.codes =
+            read.level === null && read.levels.length === 0 ? null : read;
+        },
+      );
       // The settings record, in its own queue.
       let frameLost = false;
       let lost = false;
       let storedSettings = await draftWrites.run(
-        settingsChainKey(tourUrl),
+        entryChainKey(tourUrl, SETTINGS_REJECTED),
         async () => {
           const read = parseSettingsRecord(
             await readSettingsText(store),
@@ -1414,6 +1340,8 @@ export function wireCreatorDraft(deps: {
       if (stale()) return false;
       await codesRead.catch(() => undefined);
       if (stale()) return false;
+      const folder = folderOf(tourUrl);
+      const onDiskBefore = folder.onDisk;
       const stored = await readDraft(store);
       if (stale()) return false;
       // A "Delete it" whose commit landed between the record's read and
@@ -1438,10 +1366,15 @@ export function wireCreatorDraft(deps: {
         ctx.placementNote = unreadNote;
         deps.render();
       }
-      // Per-tour state: never carry the previous tour's rejections into
-      // this one's meta.
-      draftRejected = stored?.rejectedIds ?? [];
-      diskRejected = new Set(stored?.rejectedOnDisk ?? []);
+      // The read's lists, unless a write of an earlier open landed on the
+      // meta while it ran: that one is newer than what the read saw, and an
+      // id it claimed must not be rejected (and swept) again.
+      if (folder.onDisk === onDiskBefore) {
+        folder.onDisk = new Set(stored?.rejectedOnDisk ?? []);
+      }
+      folder.rejected = (stored?.rejectedIds ?? []).filter((id) =>
+        folder.onDisk.has(id),
+      );
       // The meta, stamped by this version (`writeDraftMeta`), once per
       // open: from here on the draft is this version's work, whatever its
       // object records. A deletion writes a tombstone and no meta, and a
@@ -1456,7 +1389,7 @@ export function wireCreatorDraft(deps: {
       // the ids the meta rejects whose files are still on disk, so this
       // is the only thing that reclaims them - and it is safe to repeat,
       // because removing a key that is not there is not a failure.
-      for (const id of draftRejected) sweepRejected(store, tourUrl, id);
+      for (const id of folder.rejected) sweepRejected(store, tourUrl, id);
       // This page's visits (M3b), made before the draft opened: the
       // draft keeps them, and a visit is no edit of the document (the
       // edits made meanwhile waited, and land once the draft is decided).
@@ -1485,7 +1418,7 @@ export function wireCreatorDraft(deps: {
         deps.render();
         // Said once: the replaced records go.
         for (const id of notLive(superseded.map((o) => o.id))) {
-          void writeForObject(store, tourUrl, id, (s) =>
+          void writeEntry(store, tourUrl, id, (s) =>
             removeDraftObject(s, id).then(() => true),
           );
         }
@@ -1551,20 +1484,20 @@ export function wireCreatorDraft(deps: {
         // reclaims those since `clear` lost its last caller.
         // Minus this page's visits (`notLive`); the edits made during the
         // awaits above waited, so none of them is in this list.
-        // Minus what a claim by an earlier store of this namespace took
-        // during the awaits above: it dropped the id from the open lists,
-        // and the file on disk is that claim's write now.
+        // Minus what a write of an earlier open claimed during the awaits
+        // above: its claim dropped the id from the folder's list, and the
+        // file on disk is that write now.
         const claimedSince = new Set(
-          stored.rejectedIds.filter((id) => !draftRejected.includes(id)),
+          stored.rejectedIds.filter((id) => !folder.rejected.includes(id)),
         );
         const sweep = notLive(stored.storedIds).filter(
           (id) => !claimedSince.has(id),
         );
         // A record the meta already rejects stays rejected: its file may
         // still be on disk.
-        draftRejected = [
+        folder.rejected = [
           ...sweep,
-          ...draftRejected.filter(
+          ...folder.rejected.filter(
             (r) => r === SETTINGS_REJECTED || r === CODES_REJECTED,
           ),
         ];
@@ -1585,7 +1518,7 @@ export function wireCreatorDraft(deps: {
         // while a station in it did not read: it may read again against a
         // corrected file, and removing the record would take it for good.
         // Queued before the waiting edits land, whose record lands after.
-        if (!frameLost) void writeSettings(store, tourUrl, null);
+        if (!frameLost) removeSettings(store, tourUrl);
         return false;
       }
       // The draft stays: records the hosted zip already carries get their
@@ -1597,7 +1530,7 @@ export function wireCreatorDraft(deps: {
       for (const o of draftObjectsPublished(stored.draft, opened)) {
         const key = published.key(o.id);
         if (key === undefined) continue;
-        void writeForObject(store, tourUrl, o.id, (s) =>
+        void writeEntry(store, tourUrl, o.id, (s) =>
           addDraftBaseKey(s, o.id, "seen", key),
         );
       }
@@ -1756,8 +1689,6 @@ export function wireCreatorDraft(deps: {
       draftStore = undefined;
       draftTourUrl = null;
       settingsUnsaved = false;
-      draftRejected = [];
-      diskRejected = new Set();
     },
     saveMeta: () =>
       draftTourUrl === null ? Promise.resolve(true) : recordMeta(draftTourUrl),
@@ -1794,7 +1725,7 @@ export function wireCreatorDraft(deps: {
         const key = read.key(id);
         if (key === undefined) continue;
         rememberKey(id, "written", key);
-        void writeForObject(store, tourUrl, id, (s) =>
+        void writeEntry(store, tourUrl, id, (s) =>
           addDraftBaseKey(s, id, "written", key),
         );
       }
@@ -1824,7 +1755,7 @@ export function wireCreatorDraft(deps: {
       if (store === undefined || tourUrl === null) return Promise.resolve();
       // In the id's queue: a placement's write still in flight lands first,
       // and this removal after it.
-      return draftWrites.run(objectChainKey(tourUrl, id), async () => {
+      return draftWrites.run(entryChainKey(tourUrl, id), async () => {
         await removeDraftObject(store, id);
         forgottenIds.add(id);
       });

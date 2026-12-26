@@ -1058,6 +1058,259 @@ describe("an object edited after Delete it claims its id wherever its write runs
   });
 });
 
+describe("a draft folder's rejections outlive the open that made them", () => {
+  const onlyMeta = new RegExp(`^${META_KEY}$`);
+  const onlyA = new RegExp(`^${objectKey("a")}$`);
+
+  /** The meta on disk under `url`. */
+  function metaOf(ns: ReturnType<typeof namespaces>, url = OLD) {
+    return JSON.parse(ns.files(url).get(META_KEY) as string) as {
+      tourUrl: string;
+      sizeM: number;
+      rejected?: string[];
+    };
+  }
+
+  /** Runs `on` before each file read of `ns`'s stores (named by its key)
+   *  and after each listing ("keys"); set before a page is wired to it. */
+  function interceptReads(ns: ReturnType<typeof namespaces>) {
+    const reads: { on: ((what: string) => Promise<void>) | null } = {
+      on: null,
+    };
+    const open = ns.open;
+    Object.assign(ns, {
+      open: async (key: string) => {
+        const store = await open(key);
+        return {
+          ...store,
+          getText: async (k: string) => {
+            await reads.on?.(k);
+            return store.getText(k);
+          },
+          keys: async () => {
+            const keys = await store.keys();
+            await reads.on?.("keys");
+            return keys;
+          },
+        };
+      },
+    });
+    return reads;
+  }
+
+  /** OLD's draft of the pins "a" and "b" offered on a page. */
+  async function offered() {
+    const ns = namespaces();
+    const reads = interceptReads(ns);
+    const first = await wired(ns);
+    expect(await first.draft.writeObject(pin("a", "draft"))).toBe(true);
+    expect(await first.draft.writeObject(pin("b", "draft"))).toBe(true);
+    await flush();
+    const page = await wired(ns);
+    expect(page.dom.draftOffer.hidden, "the draft is offered").toBe(false);
+    return { ns, page, reads };
+  }
+
+  /** The same with "Delete it" landed, and an edit of "a" issued behind the
+   *  held sweep of it; then the tour closed. */
+  async function closedWithEditWaiting() {
+    const { ns, page, reads } = await offered();
+    ns.holdRemovesOf = onlyA;
+    page.dom.draftDiscard.click();
+    await flush();
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    return { ns, page, wrote, reads };
+  }
+
+  // Why: the size field and the open tour are the next tour's once this one
+  // closed. A claim that ran then and stated them would give this draft
+  // another poster's size, and its codes would be solved against it.
+  it("a claim that runs after the tour closed keeps the stored url and printed size", async () => {
+    const { ns, page, wrote } = await closedWithEditWaiting();
+    const before = metaOf(ns);
+    page.dom.sizeInput.value = "33";
+    page.draft.present(NEW);
+    await flush();
+    ns.releasePuts();
+    expect(await wrote).toBe(true);
+    await flush();
+    const after = metaOf(ns);
+    expect(after.rejected).not.toContain("a");
+    expect(after.rejected).toContain("b");
+    expect([after.tourUrl, after.sizeM]).toEqual([
+      before.tourUrl,
+      before.sizeM,
+    ]);
+  });
+
+  // Why: "Delete it" is committed by its own meta write. A claim that runs
+  // behind a refused one, once the tour closed, must not write the
+  // rejection the creator was told had failed.
+  it("a claim behind a refused Delete it does not commit it after the tour closed", async () => {
+    const { ns, page } = await offered();
+    ns.holdPutsOf = onlyMeta;
+    page.dom.draftDiscard.click();
+    await flush();
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    await flush();
+    ns.releasePuts(false);
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(metaOf(ns).rejected ?? []).toEqual([]);
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the draft is offered").toBe(false);
+  });
+
+  // Why: the other direction. The commit landed after the tour closed, so
+  // the draft is deleted: a claim of one id behind it must leave every
+  // other id rejected, or the deleted draft comes back.
+  it("a claim behind a Delete it that landed after the tour closed takes only its own id", async () => {
+    const { ns, page } = await offered();
+    ns.holdPutsOf = onlyMeta;
+    page.dom.draftDiscard.click();
+    await flush();
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    await flush();
+    ns.releasePuts(true);
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(metaOf(ns).rejected).not.toContain("a");
+    expect(metaOf(ns).rejected).toContain("b");
+  });
+
+  // Why: the opens of a folder share its lists, and a refused "Delete it"
+  // of a closed open takes its rejection out of them. That is safe only
+  // while the reopen offers nothing before the commit settled: a second
+  // "Delete it" tapped earlier would lose its rejection to the first one's
+  // rollback, and the deleted objects would be offered again.
+  it("a reopen offers the draft only once a pending Delete it settled, and can then delete it", async () => {
+    const { ns, page } = await offered();
+    ns.holdPutsOf = onlyMeta;
+    page.dom.draftDiscard.click();
+    await flush();
+    page.draft.reset();
+    page.draft.present(OLD);
+    await flush();
+    expect(page.dom.draftOffer.hidden, "not while it is pending").toBe(true);
+    ns.releasePuts(false);
+    await flush();
+    expect(page.dom.draftOffer.hidden, "offered again").toBe(false);
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(page.dom.draftOffer.hidden, "the second one landed").toBe(true);
+    expect(ns.files(OLD).has(objectKey("b"))).toBe(false);
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "nothing is offered").toBe(true);
+  });
+
+  // Why: a code is the one thing written while the draft is still read. Its
+  // write must claim a codes record the disk rejects even though no read of
+  // this page has ended yet, and must leave the other rejections and the
+  // stored size as they are.
+  it("a code saved while the first read runs, the tour closed before it lands, claims the codes record", async () => {
+    const ns = namespaces();
+    const space = await ns.open(draftKeyForTour(OLD));
+    await space.put(
+      META_KEY,
+      JSON.stringify({
+        format: TOUR_OBJECT_RECORD_FORMAT,
+        tourUrl: OLD,
+        sizeM: 0.31,
+        rejected: ["x", CODES_REJECTED],
+      }),
+    );
+    await space.put(CODES_KEY, JSON.stringify({ level: null, levels: [] }));
+    await space.put(objectKey("x"), "{}");
+    const reads = interceptReads(ns);
+    const { draft } = await wired(ns, tourOf([pin("a")]), NEW);
+    draft.reset();
+    const fresh = { id: "fresh", json: "{}" };
+    const saved: Promise<boolean>[] = [];
+    reads.on = (what) => {
+      if (what !== SETTINGS_KEY) return Promise.resolve();
+      reads.on = null;
+      saved.push(draft.saveCodes({ level: fresh, levels: [fresh] }));
+      draft.reset();
+      return Promise.resolve();
+    };
+    draft.present(OLD);
+    await flush();
+    expect(await Promise.all(saved)).toEqual([true]);
+    expect(metaOf(ns)).toMatchObject({ sizeM: 0.31, rejected: ["x"] });
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the code is offered").toBe(false);
+  });
+
+  // Why: a folder whose meta went (site data cleared meanwhile) rejects
+  // nothing, so there is nothing to claim. A meta stated for it after the
+  // close would hold the size field of the next tour.
+  it("a claim that runs after the tour closed writes no meta where there is none", async () => {
+    const { ns, page, wrote } = await closedWithEditWaiting();
+    ns.files(OLD).delete(META_KEY);
+    page.dom.sizeInput.value = "33";
+    page.draft.present(NEW);
+    await flush();
+    ns.releasePuts();
+    expect(await wrote).toBe(true);
+    await flush();
+    expect(ns.files(OLD).get(objectKey("a")) as string).toContain("edited");
+    expect(ns.files(OLD).has(META_KEY), "no meta is made up").toBe(false);
+  });
+
+  // Why: the first copy ran to its end and the second one carried it on, so
+  // the work is backed up. Reported as failed, the creator is told that
+  // there is no backup.
+  it("a move whose draft moved on during its copy reports what it copied", async () => {
+    const third = "local-file:tour:00000000000000000000000000000003";
+    const { ns, page } = await offered();
+    ns.holdPutsOf = onlyA;
+    const first = page.draft.follow(NEW);
+    await flush();
+    const second = page.draft.follow(third);
+    await flush();
+    ns.releasePuts();
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    await flush();
+    expect(metaOf(ns, third).tourUrl).toBe(third);
+    expect(ns.files(third).get(objectKey("a")) as string).toContain("draft");
+  });
+
+  // Why: the other result of the same order. A file the first copy lost is
+  // missing in the second one too, which cannot tell.
+  it("a move whose draft moved on reports a file its copy lost", async () => {
+    const third = "local-file:tour:00000000000000000000000000000003";
+    const { ns, page } = await offered();
+    ns.holdPutsOf = onlyA;
+    const first = page.draft.follow(NEW);
+    await flush();
+    const second = page.draft.follow(third);
+    await flush();
+    ns.releasePuts(false);
+    expect(await Promise.all([first, second])).toEqual([false, true]);
+  });
+
+  // Why: a move that ends after its tour closed has no open draft to state
+  // a meta for. Written then, it went into the folder of whichever tour was
+  // open, with the moved draft's url in it.
+  it("a move whose tour closed for another one writes nothing to that one", async () => {
+    const other = "local-file:00000000000000000000000000000002";
+    const { ns, page } = await offered();
+    ns.holdPutsOf = onlyA;
+    const moved = page.draft.follow(NEW);
+    await flush();
+    page.draft.reset();
+    page.draft.present(other);
+    await flush();
+    ns.releasePuts();
+    expect(await moved).toBe(false);
+    await flush();
+    expect(metaOf(ns, other).tourUrl).toBe(other);
+  });
+});
+
 describe("the phone draft's flag for a settings write that did not land", () => {
   const settingsOnly = new RegExp(`^${SETTINGS_KEY}$`);
 
