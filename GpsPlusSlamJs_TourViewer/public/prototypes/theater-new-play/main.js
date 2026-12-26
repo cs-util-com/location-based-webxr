@@ -38,14 +38,14 @@ let neckDrag = null;
 function motionOf(id, now) {
   const s = speaking.get(id) ?? speaking.get("*");
   const sway = isCalm.matches ? 0 : now + Number(id.slice(1) || 0) * 1.7;
-  if (!s) return { loud: 0, nod: 0, sway, isBusy: false };
+  if (!s) return { loud: 0, nod: 0, sway };
   const t = now - s.from;
   const nodding = s.nods * (NOD_S / 2);
   if (t > nodding + s.seconds) {
     speaking.delete(speaking.has(id) ? id : "*");
-    return { loud: 0, nod: 0, sway, isBusy: false };
+    return { loud: 0, nod: 0, sway };
   }
-  return { loud: loudAt(t - nodding, s.seconds), nod: t < nodding ? Math.sin((t / NOD_S) * 2 * Math.PI) ** 2 : 0, sway, isBusy: true };
+  return { loud: loudAt(t - nodding, s.seconds), nod: t < nodding ? Math.sin((t / NOD_S) * 2 * Math.PI) ** 2 : 0, sway };
 }
 
 /* ---- drawing ---- */
@@ -192,7 +192,6 @@ function render() {
   const frame = pageFrame(state);
   morph(proto, protoView(state));
   morph(page, pageView(state));
-  page.inert = false;
   const below = sheetView(state);
   if (below !== null) {
     morph(sheet, below);
