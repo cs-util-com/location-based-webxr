@@ -125,6 +125,8 @@ export function createOwnVoice(player, onTakes) {
     }
   });
   return {
+    /** The page is out of sight: what was said until now is kept. */
+    hide: () => void stop(),
     open() {
       takes = [];
       isBusy = false;

@@ -80,7 +80,14 @@ export async function openAr({ root, character, levelNow, onFloor, onPlaced, onE
   let hits = null;
   let floorY = null;
   let take = null;
+  let isSkipped = false;
   let last = 0;
+
+  function endSearch() {
+    ring.visible = false;
+    hits?.cancel();
+    hits = null;
+  }
 
   // Taps on buttons and text are no taps on the floor.
   const keepTap = (e) => e.target !== root && e.preventDefault();
@@ -105,14 +112,12 @@ export async function openAr({ root, character, levelNow, onFloor, onPlaced, onE
     return way.y < 0 && far > 0 && far < 6 ? from.addScaledVector(way, far) : spot;
   }
   session.addEventListener("select", (event) => {
-    if (take || floorY === null) return;
+    if (take || isSkipped || floorY === null) return;
     const spot = floorUnder(event);
     const eye = renderer.xr.getCamera().position;
     // It turns to where the person stands now.
     take = standing(character, { x: spot.x, y: spot.y, z: spot.z, yaw: Math.atan2(spot.x - eye.x, spot.z - eye.z) });
-    ring.visible = false;
-    hits?.cancel();
-    hits = null;
+    endSearch();
     onPlaced();
   });
 
@@ -144,5 +149,12 @@ export async function openAr({ root, character, levelNow, onFloor, onPlaced, onE
     if (take) show(cast, take, seconds, dt, renderer.xr.getCamera().position, levelNow());
     renderer.render(scene, camera);
   });
-  return { close: () => session.end().catch(() => {}) };
+  return {
+    close: () => session.end().catch(() => {}),
+    /** The person goes on without a figure: no floor is looked for any more. */
+    skip() {
+      isSkipped = true;
+      endSearch();
+    },
+  };
 }

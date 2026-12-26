@@ -1,11 +1,12 @@
 // The page: which screen is shown, the clock that drives the run, and what
 // each tap does. The rules are in run.js, ear.js and pace.js, which are pure;
 // here they meet the microphone, the speaker, the room and the screen.
+import { createBackGuard } from "../theater-flow-shared/back-guard.js";
 import { levelOf } from "./echo.js";
 import { LISTEN_RATE, createEar } from "./ear.js";
 import { FIGURES, LINES, PARTS, RECORDED, TITLE } from "./play.js";
 import { createPrompterView, needOf } from "./prompter-view.js";
-import { showResult } from "./result.js";
+import { showResult, stop as stopScene } from "./result.js";
 import { WAYS, createRun, knowsRate, nextOwn, reduce, roleOf, turnIn } from "./run.js";
 import { audio, createSpeaker, loadVoices, now, openMicrophone } from "./sound.js";
 import { $, PLACE_WORDS, WAY_WORDS, capital, cards, colourFor, counted, nameOf, radios } from "./words.js";
@@ -99,7 +100,10 @@ $("#to-room").addEventListener("click", () =>
 
 // ---- the microphone ----
 
-async function openMic() {
+/** One after the other: two at once would leave the first one open. */
+let micIsOpen = Promise.resolve();
+const openMic = () => (micIsOpen = micIsOpen.then(reopenMic));
+async function reopenMic() {
   mic?.close();
   mic = null;
   micProblem = null;
@@ -178,6 +182,8 @@ $("#to-choose").addEventListener("click", () => {
 $("#begin").addEventListener("click", () =>
   busily($("#begin"), "Starting ...", async () => {
     $("#room-trouble").hidden = true;
+    guardBack();
+    await micIsOpen;
     try {
       room = await openRoom(chosen.room);
     } catch (error) {
@@ -233,6 +239,7 @@ async function openRoom(kind) {
       isOver = true;
       void ar.close();
     },
+    skip: ar.skip,
   };
 }
 
@@ -253,8 +260,17 @@ function beginRun() {
     drawPlacing(false);
     placingTimer = setTimeout(() => ($("#no-floor").hidden = !isPlacing), 12000);
   }
-  navigator.wakeLock?.request("screen").then((lock) => (wakeLock = lock), () => {});
+  stayAwake();
   draw();
+}
+
+/** The phone takes this back whenever the page is out of sight. */
+function stayAwake() {
+  if (wakeLock && !wakeLock.released) return;
+  navigator.wakeLock?.request("screen").then((lock) => {
+    wakeLock = lock;
+    if (!run) void lock.release();
+  }, () => {});
 }
 
 function drawPlacing(hasFloor) {
@@ -272,7 +288,10 @@ function placed() {
   $("#hint").hidden = $("#no-floor").hidden = true;
   draw();
 }
-$("#no-floor").addEventListener("click", placed);
+$("#no-floor").addEventListener("click", () => {
+  room?.skip?.();
+  placed();
+});
 
 function drawCard() {
   const isShown = run.phase === "part" && !isPlacing;
@@ -397,6 +416,11 @@ function openSheet() {
 
 function closeSheet() {
   $("#sheet").hidden = $("#veil").hidden = true;
+  if (run) {
+    // Another app or a call may have stopped both.
+    audio();
+    stayAwake();
+  }
   if (run?.phase === "paused") act("resume");
   // The card names the settings.
   else if (document.body.dataset.screen === "stage") {
@@ -477,9 +501,30 @@ function finish() {
 }
 
 $("#again").addEventListener("click", () => {
+  stopScene();
   drawChoose();
   showScreen("choose");
 });
+
+// ---- the phone's back gesture ----
+
+const guardBack = createBackGuard(() => {
+  const { screen } = document.body.dataset;
+  if (screen === "stage") {
+    if (!$("#sheet").hidden) closeSheet();
+    else {
+      act("pause");
+      openSheet();
+    }
+    return true;
+  }
+  if (screen === "where") $("#to-choose").click();
+  else if (screen === "result") toast("Go back once more to leave. Your recording is gone then.");
+  else history.back();
+  return false;
+});
+$("#to-room").addEventListener("click", guardBack);
+$("#result").addEventListener("click", guardBack);
 
 document.body.dataset.place = chosen.place;
 drawChoose();

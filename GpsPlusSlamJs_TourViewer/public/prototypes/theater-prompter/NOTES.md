@@ -55,7 +55,7 @@ While the person acts, the page measures how loud the recorded voice arrives. Th
 ## What is real and what is made
 
 - **Real:** the microphone, the recording, the listening, the camera, AR.
-- **Made:** the voices of the King and the Squirrel, by the speech program eSpeak NG; `speech-levels.json` too, which holds loudness only. The play and the pictures are the project's own.
+- **Made:** the voices of the King and the Squirrel, by the speech program eSpeak NG; `speech-levels.json` too, which holds loudness only. The program is under the GPL and not part of this page, only what it said. The play and the pictures are the project's own.
 - **Kept nowhere:** the recording is in the page's memory, about 6 MB a minute, and gone with a reload.
 - **Not recorded:** the person's way through the room. This page is about the text.
 

@@ -185,6 +185,14 @@ function everyFrame(ms) {
 
 /* ---- the page follows the store ---- */
 
+/** What the page makes of the answer that is in the field. */
+function drawAnswer() {
+  const answer = $("#answer");
+  if (!answer) return;
+  $("#answer-note").textContent = answerNote(answer.value);
+  $("#take-answer").disabled = !answer.value.trim();
+}
+
 let last = {};
 let hushIn;
 function render() {
@@ -197,6 +205,7 @@ function render() {
     morph(sheet, below);
     if (!sheet.open) sheet.showModal();
     if (last.top?.view !== topOf(state).view) sheet.scrollTop = 0;
+    drawAnswer();
   } else if (sheet.open) sheet.close();
   morph(says, saysView(state));
   if (state.says !== last.says) {
@@ -414,6 +423,7 @@ const DO = {
   copyPrompt,
   takeAnswer() {
     const answer = $("#answer").value;
+    $("#answer").value = "";
     const before = P.textOf(getState().play);
     back();
     dispatch({ type: "writing", is: false });
@@ -430,7 +440,12 @@ const DO = {
 };
 
 document.addEventListener("click", (e) => {
-  if (e.target === sheet) return back();
+  // The sheet's own padding is the sheet too: only a tap outside closes it.
+  if (e.target === sheet) {
+    const { left, right, top, bottom } = sheet.getBoundingClientRect();
+    if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) back();
+    return;
+  }
   const it = e.target.closest?.("[data-do]");
   if (!it) return;
   const what = it.dataset.do;
@@ -458,10 +473,7 @@ document.addEventListener("input", ({ target }) => {
   else if (id === "line-note") change((play) => P.changeLine(play, line(), { note: value }));
   else if (id === "part") change((play) => P.setPart(play, line(), target.checked));
   else if (id === "about") dispatch({ type: "about", text: value });
-  else if (id === "answer") {
-    $("#answer-note").textContent = answerNote(value);
-    $("#take-answer").disabled = !value.trim();
-  }
+  else if (id === "answer") drawAnswer();
 });
 document.addEventListener("focusout", ({ target }) => {
   if (target.id === "all") dispatch({ type: "typing", line: null });

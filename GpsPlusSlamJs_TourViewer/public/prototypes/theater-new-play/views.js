@@ -134,7 +134,7 @@ function castWords(state) {
     <div class="lines" id="lines">${play.rows.length ? linesView(play) : `<p class="empty">${isNobody ? "Nobody is here yet. Write a name with the words, and that person comes on the stage." : "Tap who speaks, then write the words. Tap the next one, and so on."}</p>`}${otherWays}</div>
     <form class="say" data-form="say">
       <label for="say" class="unseen">${isNobody ? "Name and words" : `What ${esc(nameOf(who))} says`}</label>
-      <input id="say" type="text" autocomplete="off" enterkeyhint="send" placeholder="${isNobody ? "King: Who is there?" : `${esc(nameOf(who))} says ...`}" />
+      <input id="say" data-own type="text" autocomplete="off" enterkeyhint="send" placeholder="${isNobody ? "King: Who is there?" : `${esc(nameOf(who))} says ...`}" />
       <button class="round send" aria-label="Add this line">${ICON.send}</button>
     </form>
   </div>`;
@@ -343,7 +343,7 @@ function askSheet({ play, about }, { copied, failed }) {
     ${btn("copyPrompt", copied ? "Copied. Copy again" : "Copy the prompt", `wide ${copied ? "" : "btn--accent"}`)}
     ${failed ? '<p class="bad">This browser did not let the page copy. Hold a finger on the text below and copy it.</p>' : ""}
     <details ${failed ? "open" : ""}><summary>Read the prompt</summary><pre id="prompt">${esc(prompt)}</pre></details>
-    <label class="field" for="answer"><span>Then paste the answer here</span><textarea id="answer" rows="${copied ? 5 : 3}" placeholder="Name: words"></textarea></label>
+    <label class="field" for="answer"><span>Then paste the answer here</span><textarea id="answer" data-own rows="${copied ? 5 : 3}" placeholder="Name: words"></textarea></label>
     <p class="note" id="answer-note">One line each: the name, a colon, the words.</p>
     ${btn("takeAnswer", play.rows.length ? "Add it to the text" : "Use this text", `wide ${copied ? "btn--accent" : ""}`, "disabled id='take-answer'")}`;
 }

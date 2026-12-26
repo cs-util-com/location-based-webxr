@@ -90,7 +90,8 @@ function drawPlay() {
   $("#play").textContent = r.playing ? "Stop" : "Play the scene";
 }
 
-function stop() {
+/** Ends the sound of the scene. */
+export function stop() {
   if (!r?.playing) return;
   cancelAnimationFrame(r.playing.frame);
   r.playing.sound.stop();

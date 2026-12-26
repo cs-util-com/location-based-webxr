@@ -142,7 +142,7 @@ export function createTimeline(root, on) {
   const mapSeek = (e) => {
     const box = map.getBoundingClientRect();
     const t = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * model.totalS;
-    on.seek(t);
+    on.seek(t, true);
     lookAt(t);
   };
   map.addEventListener("pointerdown", (e) => {
@@ -151,7 +151,11 @@ export function createTimeline(root, on) {
     mapSeek(e);
   });
   map.addEventListener("pointermove", (e) => isOnMap && mapSeek(e));
-  for (const type of ["pointerup", "pointercancel"]) map.addEventListener(type, () => (isOnMap = false));
+  for (const type of ["pointerup", "pointercancel"]) map.addEventListener(type, () => {
+    if (!isOnMap) return;
+    isOnMap = false;
+    on.arrive();
+  });
   map.addEventListener("keydown", (e) => {
     const step = { ArrowLeft: -0.5, ArrowRight: 0.5, PageDown: -5, PageUp: 5 }[e.key];
     if (!step) return;

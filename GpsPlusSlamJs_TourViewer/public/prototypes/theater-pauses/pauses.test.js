@@ -242,6 +242,17 @@ describe("tidy up", () => {
     expect(starts(tidy(lanes, (l) => (l === 1 ? { aside: true } : {})).lanes)).toEqual([[1, 2.2], [2.2]]);
   });
 
+  // Why this test matters: a question that begins before what it asks about
+  // makes no sense, and the stricter rule is there to prevent just that.
+  it("passes an earlier speech with the plain rule only", () => {
+    const lanes = [lane([1, 1], [10, 1]), lane([9, 3])];
+    const isBeside = (l) => (l === 1 ? { aside: true } : {});
+    const byHand = (l) => l === 1;
+    expect(starts(tidy(lanes, isBeside, byHand).lanes)).toEqual([[1, 2.2], [9]]);
+    const [[, asks]] = starts(tidy(lanes, isBeside, byHand, { keepsOrder: true }).lanes);
+    expect(asks).toBeCloseTo(9.3, 2);
+  });
+
   // Pressing it again must not go on moving things.
   it("has nothing left to do after itself, unless a lane has no room", () => {
     fc.assert(

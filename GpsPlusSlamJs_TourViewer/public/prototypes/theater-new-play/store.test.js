@@ -39,6 +39,17 @@ describe("the page's state", () => {
     expect(run(again, { type: "undo" })).toBe(again);
   });
 
+  // Why this test matters: the offer to undo stays for seconds, and what is
+  // written in them would go with it, without a way back.
+  it("does not offer to undo a step once something else has changed", () => {
+    const handed = firstState("cast", "handed");
+    const [king, jester] = handed.play.figures;
+    const gone = run(handed, { type: "play", run: (p) => removeFigure(p, king.id), says: "King left" });
+    const later = run(gone, { type: "play", run: (p) => removeFigure(p, jester.id) });
+    expect(later.says).toBe(null);
+    expect(run(later, { type: "undo" })).toBe(later);
+  });
+
   // Why this test matters: the phone's back gesture ends here, and on the
   // first page it must not leave an empty stack.
   it("goes back step by step and stays on the first page", () => {

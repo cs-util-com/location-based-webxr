@@ -18,9 +18,11 @@ export function createPlayer() {
   }
   function stop() {
     if (!now) return;
-    const { out } = now;
+    const { out, sources } = now;
     now = null;
     out.gain.setTargetAtTime(0, context.currentTime, SOFT_S / 3);
+    // A source that is only cut off goes on and holds its sound.
+    for (const source of sources) source.stop(context.currentTime + 0.2);
     setTimeout(() => out.disconnect(), 200);
   }
   return {
@@ -38,14 +40,17 @@ export function createPlayer() {
       out.gain.linearRampToValueAtTime(1, at + SOFT_S);
       out.gain.setValueAtTime(1, Math.max(at + SOFT_S, at + to - from - SOFT_S));
       out.gain.linearRampToValueAtTime(0, at + to - from);
+      const sources = [];
       lanes.forEach(({ samples, rate }, i) => {
         const buffer = context.createBuffer(1, Math.max(1, samples.length), rate);
         buffer.copyToChannel(samples, 0);
         const source = new AudioBufferSourceNode(context, { buffer });
         source.connect(new StereoPannerNode(context, { pan: lanes.length > 1 ? SIDES[i % 3] : 0 })).connect(out);
-        if (from < buffer.duration) source.start(at, from, to - from);
+        if (from >= buffer.duration) return;
+        source.start(at, from, to - from);
+        sources.push(source);
       });
-      now = { out, at, from, to };
+      now = { out, sources, at, from, to };
       return at;
     },
     /** The second that is heard now, or null while nothing plays. */

@@ -73,7 +73,9 @@ export function reduce(state, action) {
     case "play": {
       const play = action.run(state.play);
       if (play === state.play) return state;
-      return { ...state, play, says: action.says ? { text: action.says, before: state.play } : state.says };
+      // An undo from before this change would take this one away as well.
+      const untold = state.says?.before ? null : state.says;
+      return { ...state, play, says: action.says ? { text: action.says, before: state.play } : untold };
     }
     case "undo":
       return state.says?.before ? { ...state, play: state.says.before, says: null } : state;

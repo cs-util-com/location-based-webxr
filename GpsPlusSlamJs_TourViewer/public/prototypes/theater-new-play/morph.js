@@ -12,15 +12,17 @@ function morphNode(old, next) {
     if (old.nodeValue !== next.nodeValue) old.nodeValue = next.nodeValue;
     return;
   }
+  // Marked `data-own`: what is typed there is in no play yet, only in the field.
+  const isOwn = next.hasAttribute("data-own") && old.id === next.id;
   // What the page measured itself stays.
   for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && name !== "style") old.removeAttribute(name);
   for (const { name, value } of [...next.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
   if (old.nodeName === "TEXTAREA") {
-    if (document.activeElement !== old && old.value !== next.value) old.value = next.value;
+    if (!isOwn && document.activeElement !== old && old.value !== next.value) old.value = next.value;
     return;
   }
   if (old.nodeName === "INPUT") {
-    if (document.activeElement !== old && old.value !== next.value) old.value = next.value;
+    if (!isOwn && document.activeElement !== old && old.value !== next.value) old.value = next.value;
     old.checked = next.hasAttribute("checked");
     return;
   }

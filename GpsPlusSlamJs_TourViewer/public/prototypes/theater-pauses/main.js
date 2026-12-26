@@ -1,4 +1,5 @@
 // The page: a play whose pauses are wrong, and a finger that pulls them.
+import { createBackGuard } from "../theater-flow-shared/back-guard.js";
 import { createHistory } from "../theater-pins-a-timeline/history.js";
 import { makeTakes, TRUTH } from "./made-take.js";
 import { movedAt } from "./movement.js";
@@ -64,6 +65,8 @@ function madeText(l, { from, to }) {
 const player = createPlayer();
 let doc = null;
 let madeDoc = null;
+/** The two own takes with their pulls; new ones take their place. */
+let ownDoc = null;
 let t = 0;
 let isOnly = false;
 /** `{ lane, index, base, result }` while a grip is held. */
@@ -75,6 +78,8 @@ let focus = null;
 let isPlaying = false;
 /** Where the play head goes back to after the sound around a gap. */
 let backTo = null;
+/** It played when a finger went onto the map, and goes on when it leaves. */
+let resumes = false;
 let stage = null;
 
 const lanesNow = () => held?.result.lanes ?? offer?.lanes ?? doc.history.now.lanes;
@@ -142,11 +147,16 @@ function hearGap({ lane, index }) {
 // ---- what a finger does ----
 
 const timeline = createTimeline($("timeline"), {
-  seek(to) {
-    const wasPlaying = isPlaying;
+  /** `isHeld`: the finger is still on its way, and `arrive` comes. */
+  seek(to, isHeld = false) {
+    resumes ||= isPlaying && backTo === null;
     if (isPlaying) pause();
     t = Math.min(sceneLength(lanesNow()), Math.max(0, to));
-    if (wasPlaying && backTo === null) play(t);
+    if (!isHeld) this.arrive();
+  },
+  arrive() {
+    if (resumes) play(t);
+    resumes = false;
   },
   grab(lane, index) {
     if (isPlaying) pause();
@@ -235,7 +245,7 @@ $("tidy").addEventListener("click", () => {
   if (isPlaying) pause();
   const { lanes, byHand } = doc.history.now;
   const hand = new Set(byHand);
-  const { lanes: after, changes } = tidy(lanes, doc.planned, (l, i) => hand.has(key(l, i)));
+  const { lanes: after, changes } = tidy(lanes, doc.planned, (l, i) => hand.has(key(l, i)), { keepsOrder: KEEPS_ORDER });
   if (!changes.length) return say("Nothing to tidy up: every pause fits already, or you pulled it yourself.");
   offer = { lanes: after, changes };
   focus = null;
@@ -263,25 +273,40 @@ $("leave").addEventListener("click", () => decide(false));
 // ---- one's own voice ----
 
 const ownVoice = createOwnVoice(player, (takes) => {
-  openDoc(
-    makeDoc({
-      whos: ["king", "jester"],
-      takes,
-      hears: (i) => (i === 1 ? [0] : []),
-      textOf: (l, speech, i) => ({ words: `${i + 1}` }),
-      plannedOf: () => ({}),
-      // Nobody walked: they stand and turn a little, as somebody who listens.
-      movedAt: (who, s) => ({ ...movedAt(who, 0), yaw: (who === "king" ? 0.35 : -0.35) + 0.12 * Math.sin(s * 0.9), pitch: 0.04 * Math.sin(s * 1.7) }),
-    }),
-  );
+  ownDoc = makeDoc({
+    whos: ["king", "jester"],
+    takes,
+    hears: (i) => (i === 1 ? [0] : []),
+    textOf: (l, speech, i) => ({ words: `${i + 1}` }),
+    plannedOf: () => ({}),
+    // Nobody walked: they stand and turn a little, as somebody who listens.
+    movedAt: (who, s) => ({ ...movedAt(who, 0), yaw: (who === "king" ? 0.35 : -0.35) + 0.12 * Math.sin(s * 0.9), pitch: 0.04 * Math.sin(s * 1.7) }),
+  });
+  openDoc(ownDoc);
   const grips = doc.lanes.reduce((sum, lane) => sum + lane.speeches.filter((_, i) => gapAt(lane, i).to - gapAt(lane, i).at > GRIP_S).length, 0);
-  say(grips ? "Your two voices, only in this page's memory. Pull the gaps until they talk to each other." : "No gap is long enough to pull. Go back, record again, and leave more quiet between sentences.");
+  say(grips ? "Your two voices, only in this page's memory. Pull the gaps until they talk to each other." : "No gap is long enough to pull. Record again, and leave more quiet between sentences.");
 });
 $("mine").addEventListener("click", () => {
   if (isPlaying) pause();
-  if (doc === madeDoc) return ownVoice.open();
-  openDoc(madeDoc);
-  hello();
+  if (!ownDoc) return ownVoice.open();
+  openDoc(doc === madeDoc ? ownDoc : madeDoc);
+  if (doc === madeDoc) hello();
+  else say("Your two voices again, as you left them.");
+});
+$("mine-again").addEventListener("click", () => {
+  if (isPlaying) pause();
+  ownVoice.open();
+});
+const guardBack = createBackGuard(() => {
+  if (ownDoc) say("Go back once more to leave. Your two voices are gone then.");
+  else history.back();
+  return false;
+});
+addEventListener("click", () => ownDoc && guardBack());
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  if (isPlaying) pause();
+  ownVoice.hide();
 });
 
 // ---- the picture ----
@@ -311,7 +336,8 @@ function render() {
   $("only").setAttribute("aria-pressed", String(isOnly));
   $("play").classList.toggle("plays", isPlaying);
   $("play").setAttribute("aria-label", isPlaying ? "Pause" : "Play");
-  $("mine").textContent = doc === madeDoc ? "Try it with my voice" : "Back to the play";
+  $("mine").textContent = doc !== madeDoc ? "Back to the play" : ownDoc ? "Back to my voices" : "Try it with my voice";
+  $("mine-again").hidden = doc === madeDoc;
 }
 function openDoc(next) {
   doc = next;

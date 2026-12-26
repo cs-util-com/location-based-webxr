@@ -148,9 +148,10 @@ export function pauseBefore(lanes, lane, index, isAside = () => false) {
  * @param {(lane: number, index: number) => { pauseS?: number, fallsIn?: boolean,
  *   aside?: boolean, goesOn?: boolean }} planned `goesOn`: the same sentence
  * @param {(lane: number, index: number) => boolean} byHand
+ * @param {{ keepsOrder?: boolean }} how as for `pull`
  * @returns {{ lanes: object[], changes: { lane, index, from, to }[] }}
  */
-export function tidy(lanes, planned, byHand = () => false) {
+export function tidy(lanes, planned, byHand = () => false, how = {}) {
   const inOrder = lanes
     .flatMap(({ speeches }, lane) => speeches.map(({ at }, index) => ({ lane, index, at })))
     .sort((a, b) => a.at - b.at);
@@ -162,7 +163,7 @@ export function tidy(lanes, planned, byHand = () => false) {
     if (fallsIn || goesOn || byHand(lane, index)) continue;
     const from = pauseBefore(now, lane, index, isAside)?.pauseS;
     if (from === undefined || Math.abs(from - want) <= OFF_S + NEAR) continue;
-    const { lanes: after, by } = pull(now, { lane, index, by: want - from });
+    const { lanes: after, by } = pull(now, { lane, index, by: want - from }, how);
     if (by === 0) continue;
     now = after;
     changes.push({ lane, index, from, to: from + by });

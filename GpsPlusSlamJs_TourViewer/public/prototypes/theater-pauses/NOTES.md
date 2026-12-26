@@ -7,7 +7,7 @@ One person recorded a small play alone, one figure after the other. The voices d
 - **While pulling:** the quiet in seconds, how long after the voice before it that is, a white line around everything that comes along, everything else pale. A grip that cannot go further turns red, and so does the gap that has nothing left to give.
 - **"Everyone after it" or "Only this character"** is one switch in words, under the lanes.
 - **"Tidy up"** first shows what it would do, with the old and the new pause at each place, and can be played before it is kept or left.
-- **"Try it with my voice"** records a King and then a Jester who hears him. Both stay in the page's memory.
+- **"Try it with my voice"** records a King and then a Jester who hears him. Both stay in the page's memory, with their pulls: the button at the top goes between them and the play, "Record again" makes new ones, and a first back gesture warns before the page is left.
 - **`?order=keep`** tries the better rule of the first weak case below.
 
 ## The rule (`pauses.js`)
