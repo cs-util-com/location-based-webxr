@@ -14,7 +14,8 @@ places without editing a URL.
   - `onChoose(position: LatLng)` — called once per user choice. Never called for
     an unrecognised value.
   - `near` — the name of the city the page chose for its first view; the
-    placeholder shows it in place of "Jump to City".
+    placeholder shows it in place of "Jump to City" and is no entry of the
+    open list.
   - Returns `{ dispose() }`, which removes the listener.
 
 ## Invariants & assumptions

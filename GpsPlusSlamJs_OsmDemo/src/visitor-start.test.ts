@@ -30,6 +30,9 @@ describe("visitorCity", () => {
       "?site=rome-colosseum",
       "?clat=1&clng=2&cdist=900",
       "?near=off",
+      "?site=mistyped",
+      "?lat=50.9&lng=",
+      "?clat=1&clng=2",
     ]) {
       expect(await visitorCity(search, options), search).toBeUndefined();
     }

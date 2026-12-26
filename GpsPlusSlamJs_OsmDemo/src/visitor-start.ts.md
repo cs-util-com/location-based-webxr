@@ -10,7 +10,7 @@ everything that reads a place from there needs to know nothing of it.
 
 - `visitorCity(search, { fetch, timeZone, waitMs? }): Promise<VisitorCity | undefined>`
   asks the site's `/api/visitor-city`. It asks nothing when the address names
-  a place or a usable camera, or holds `near=off`. `near=<lat>,<lng>,<country>`
+  a place or a camera target, usable or not, or holds `near=off`. `near=<lat>,<lng>,<country>`
   tries another visitor's place. It never rejects.
 - `readCity(body): VisitorCity | undefined` validates the answer.
 - `citySearch(search, city): string` is the query with the city's place, a

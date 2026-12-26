@@ -625,7 +625,7 @@ async function main(): Promise<void> {
     onRegionClick: (region) => store.dispatch(actions.regionSelected(region)),
     // The page's legal link joins the map's one footer line, after "Credits".
     legalLink: el<HTMLAnchorElement>("legal-link"),
-    credits: near === undefined ? [] : [CITY_LIST_CREDIT],
+    credits: [CITY_LIST_CREDIT],
   });
   // ONE REGISTRY FOR THE WHOLE DEMO. Built here so look presets and the event
   // clock reuse it rather than each attaching their own listener - a

@@ -76,6 +76,19 @@ describe("routeRequest", () => {
     expect(assetCalls.length).toBe(0);
   });
 
+  // Why this test matters: without the route every visitor silently gets the
+  // default city, and nothing reports it.
+  it("routes /api/visitor-city to the city near the visitor", async () => {
+    const { env, assetCalls } = envSpy(new Response("asset"));
+    const response = await routeRequest(
+      new Request("https://gps.csutil.com/api/visitor-city?at=51.5,-0.1,GB"),
+      env,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ city: { name: "London" } });
+    expect(assetCalls.length).toBe(0);
+  });
+
   it("answers unknown /api/* routes with a JSON 404, never the asset 404 page", async () => {
     // An unknown API route reaching the assets would return the site's
     // HTML 404 with a 200-ish asset pipeline — a JSON 404 keeps API

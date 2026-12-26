@@ -93,6 +93,14 @@ export function attachSitePicker(options: SitePickerOptions): SitePicker {
   // placeholder, so a longer resting label costs no width — and since round
   // three the element is capped anyway (DEC-W6).
   placeholder.textContent = options.near ?? "Jump to City";
+  // The city's name is where the page is, not a choice: as an entry it could
+  // be picked later and would then name a place the view is not at.
+  if (options.near !== undefined) {
+    placeholder.disabled = true;
+    placeholder.hidden = true;
+    // A browser rests on the first ENABLED entry unless told otherwise.
+    placeholder.selected = true;
+  }
   select.append(placeholder);
 
   for (const place of PICKER_PLACES) {

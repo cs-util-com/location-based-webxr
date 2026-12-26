@@ -123,7 +123,11 @@ describe("attachSitePicker", () => {
     const select = pickerElement();
     attachSitePicker({ select, onChoose: () => {}, near: "Cologne" });
     expect(select.options[0]?.textContent).toBe("Cologne");
-    expect(select.value).toBe("");
+    expect(select.selectedIndex).toBe(0);
+    // Not an entry of the open list: picked later, it would move nothing and
+    // name a place the view is not at.
+    expect(select.options[0]?.hidden).toBe(true);
+    expect(select.options[0]?.disabled).toBe(true);
   });
 
   it("stops reporting after dispose", () => {

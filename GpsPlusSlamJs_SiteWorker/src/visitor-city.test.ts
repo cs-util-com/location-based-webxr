@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { START_CITIES, type StartCity } from "./start-cities";
-import { cityFor, handleVisitorCity, type VisitorHints } from "./visitor-city";
+import {
+  cityFor,
+  currentZone,
+  handleVisitorCity,
+  type VisitorHints,
+} from "./visitor-city";
 
 const WINTER = new Date("2026-01-15T12:00:00Z");
 
@@ -56,6 +61,8 @@ describe("cityFor", () => {
     const found = (hints: VisitorHints) => cityFor(hints, WINTER, CITIES)?.[0];
     const deviceTimeZone = "Europe/Berlin";
     expect(found({ country: "DE", deviceTimeZone })).toBe("Berlin");
+    expect(found({ deviceTimeZone })).toBe("Berlin");
+    expect(found({ country: "CH", deviceTimeZone })).toBeUndefined();
     expect(found({ country: "DE" })).toBeUndefined();
     expect(found({ lat: NaN, lng: 7, country: "DE" })).toBeUndefined();
     expect(found({ deviceTimeZone: "Mars/Olympus" })).toBeUndefined();
@@ -73,6 +80,8 @@ describe("cityFor", () => {
     const name = (deviceTimeZone: string): string | undefined =>
       cityFor({ ...dutchExit, deviceTimeZone }, WINTER, CITIES)?.[0];
     expect(name("America/Chicago")).toBe("Chicago");
+    // A clock no listed city has: the exit's city would be wrong, so none.
+    expect(name("Asia/Kolkata")).toBeUndefined();
     expect(name("Europe/Berlin")).toBe("Amsterdam");
     expect(name("Europe/Amsterdam")).toBe("Amsterdam");
     expect(name("Mars/Olympus")).toBe("Amsterdam");
@@ -87,14 +96,20 @@ describe("START_CITIES", () => {
       expect(country, name).toMatch(/^[A-Z]{2}$/);
       expect(Math.abs(lat), name).toBeLessThan(70);
       expect(Math.abs(lng), name).toBeLessThanOrEqual(180);
-      expect(
-        () => new Intl.DateTimeFormat("en", { timeZone: zone }),
-        name,
-      ).not.toThrow();
+      // The name a browser reports for the zone must lead back to the list's.
+      const reported = new Intl.DateTimeFormat("en", { timeZone: zone });
+      expect(currentZone(reported.resolvedOptions().timeZone), name).toBe(zone);
       expect(cityFor({ lat, lng, country })?.[0], name).toBe(name);
     }
     expect(START_CITIES.length).toBeGreaterThan(0);
   });
+});
+
+// Why this test matters: browsers report some zones by an older name.
+it("knows a zone by its older name", () => {
+  expect(currentZone("Asia/Calcutta")).toBe("Asia/Kolkata");
+  expect(currentZone("Europe/Berlin")).toBe("Europe/Berlin");
+  expect(currentZone(undefined)).toBeUndefined();
 });
 
 describe("handleVisitorCity", () => {

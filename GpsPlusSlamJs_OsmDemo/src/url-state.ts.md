@@ -23,8 +23,8 @@
   module-internal `parsePlace` takes a finite, in-range coordinate pair or a
   recognised picker or corpus site, and calls `warn` once with the missing key
   when exactly one coordinate parses as a finite number.
-- `namesPlace(params): boolean` says whether the query itself names a place
-  or a usable camera, so the page asks for no city near the visitor.
+- `namesPlace(params): boolean` says whether the query holds a key of a
+  place or a camera target, usable or not; then the page asks for no city near the visitor.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
   incomplete or invalid camera, and a target too far from the place: the
   page's plane is flat and floats over the Earth there, by the square of the way

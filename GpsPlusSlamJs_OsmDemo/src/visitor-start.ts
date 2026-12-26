@@ -48,7 +48,7 @@ export function readCity(body: unknown): VisitorCity | undefined {
 }
 
 /**
- * The visitor's city, or undefined when the address names a place, when
+ * The visitor's city, or undefined when the address tries to name a place, when
  * `near=off` asks for the default, or when no usable answer comes in time.
  * Never rejects. `near=<lat>,<lng>,<country>` tries another visitor's place.
  */

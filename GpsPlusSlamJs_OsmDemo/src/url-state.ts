@@ -482,9 +482,12 @@ export function startPlace(
   );
 }
 
-/** Whether the query itself says where the page opens. */
+/**
+ * Whether the query tries to say where the page opens, usable or not: a
+ * mistyped link must open the same place for everyone and stay readable.
+ */
 export function namesPlace(params: URLSearchParams): boolean {
-  return (parsePlace(params) ?? readCamera(params)) !== undefined;
+  return ["lat", "lng", "site", "clat", "clng"].some((key) => params.has(key));
 }
 
 /** `clat` and `clng` as a finite, in-range point, or `undefined`. */

@@ -5,7 +5,9 @@
 Finds the larger city nearest to a visitor, so that a page opened without a
 place starts somewhere the visitor knows. The place comes from what the edge
 already derived from the connection (`request.cf`); no other service is asked,
-and nothing of the visitor is answered or stored.
+and this code answers and writes down nothing of the visitor. The platform's
+request log (`invocation_logs` in the root `wrangler.toml`) holds the request,
+the address and some of `request.cf`, so the privacy page says so.
 
 ## Public API
 
@@ -14,10 +16,14 @@ and nothing of the visitor is answered or stored.
   the address and the time zone of the device; each may be missing.
   - It gives the nearest city of the visitor's own country. A country without
     a city in the list gives none.
-  - Without usable coordinates, or when the clocks of the address and the
-    device differ (a VPN, roaming), it gives the first city of the device's
-    time zone. The list is sorted by population, so that is the largest.
+  - When the clocks of the address and the device differ (a VPN, roaming), it
+    gives the first city of the device's time zone, or none. The list is
+    sorted by population, so that is the largest.
+  - Without usable coordinates it gives that same city if it lies in the
+    address's country, or if no country is known.
   - Without anything usable: `undefined`.
+- `currentZone(zone)` turns a time zone's older name, which browsers still
+  report (`Asia/Calcutta`), into the one the list uses.
 - `handleVisitorCity(request): Response` answers
   `GET /api/visitor-city?tz=<IANA zone>[&at=<lat>,<lng>,<country>]` with
   `{ city: { name, country, lat, lng } | null }`. `at` stands in for the
@@ -35,14 +41,9 @@ and nothing of the visitor is answered or stored.
 - On mobile lines the address can be 200 km off, so the caller should not
   claim that the city is near.
 
-## The list (`start-cities.ts`)
+## The list
 
-- **A city is listed only when the tile store holds its cell and the six
-  around it, and its first view was looked at.** Without stored tiles most
-  cities show no houses for longer than a visitor waits.
-- Names, places and time zones come from GeoNames (CC BY 4.0), which asks for
-  a credit where the list is used. Cities with a viewpoint of the demo use it,
-  because a list point can lie a kilometre beside the landmark.
+Its rules: `start-cities.ts.md`.
 
 ## Examples
 
