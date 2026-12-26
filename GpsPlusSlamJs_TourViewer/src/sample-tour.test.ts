@@ -255,16 +255,18 @@ describe("the sample tour (public/samples/marienplatz-tour.zip)", () => {
     // zone (content only), and when every story became a folder with the
     // story role (four stories, one `role` line each: 112 bytes), and when
     // the stage view was retired (the knight speaks 1 m off each spot,
-    // facing the visitor's approach; the arch is placed at its own size).
+    // facing the visitor's approach; the arch is placed at its own size),
+    // and when the script took the exact length of a degree (two stations'
+    // coordinates, up to 5 cm).
     const files = await entries();
     const json = JSON.parse(
       new TextDecoder().decode(files.get("tour.json")),
     ) as unknown;
     const written = serializeTourManifest(parseTourManifest(json));
     expect(written).toBe(new TextDecoder().decode(files.get("tour.json")));
-    expect(written.length).toBe(10902);
+    expect(written.length).toBe(10901);
     expect(createHash("sha256").update(written).digest("hex")).toBe(
-      "17a40e9387b5379e20dd6a97d8a50d20436849b604cd3a1026eb4cada3999007",
+      "39eaa690548eaadb23eded9a2714959324fb3d44dbc55099da0926ec0c2639c9",
     );
   });
 });
