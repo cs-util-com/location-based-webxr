@@ -91,6 +91,7 @@ export async function replaceTheDevice(page) {
           timeMs: now,
           dt: (now - last) / 1000,
           pose: isPlaced ? pose : null,
+          aimed: null,
         });
         last = now;
         requestAnimationFrame(frame);
@@ -104,6 +105,8 @@ export async function replaceTheDevice(page) {
         view,
         place: () => (isPlaced = true),
         unplace: () => (isPlaced = false),
+        aim: () => {},
+        stay: () => {},
       });
     };
     /** A tone that swells three times a second, as syllables do. */

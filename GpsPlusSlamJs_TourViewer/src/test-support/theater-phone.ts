@@ -7,7 +7,7 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Group, PerspectiveCamera, Texture } from "three";
 import type { ArView } from "../ar-edit/ar-view";
 import { vi, type Mock } from "vitest";
-import type { ArStageHandlers } from "../theater/ar-stage";
+import type { ArStage, ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
 import type { TheaterDevice } from "../theater/theater-device";
 import type { TheaterFigure } from "../theater/theater-figure";
@@ -88,8 +88,17 @@ export function theaterPhone(page: TheaterPage) {
     ),
     view: vi.fn((): ArView | null => viewFromAbove()),
     place: vi.fn(() => true),
+    aim: vi.fn<ArStage["aim"]>(),
+    stay: vi.fn<() => void>(),
     unplace: vi.fn<() => void>(),
   };
+  /** A place is looked for since it was placed or left alone last. */
+  function isPlacing(): boolean {
+    const last = ({ mock }: { mock: { invocationCallOrder: number[] } }) =>
+      mock.invocationCallOrder.at(-1) ?? 0;
+    const { aim, place, stay, unplace } = stage;
+    return last(aim) > Math.max(last(place), last(stay), last(unplace));
+  }
   const files: { name: string; blob: Blob }[] = [];
 
   const self = {
@@ -124,7 +133,12 @@ export function theaterPhone(page: TheaterPage) {
       for (let i = 0; i < Math.round(seconds / FRAME_S); i++) {
         self.wait(FRAME_S);
         const pose = lost ? null : phoneAt(self.x);
-        handlers?.onFrame({ timeMs: nowMs, dt: FRAME_S, pose });
+        const frame = { timeMs: nowMs, dt: FRAME_S, aimed: null };
+        // While a place is looked for the phone is seen from there.
+        const isAimed = Boolean(stage.aim.mock.lastCall?.[0]) && isPlacing();
+        handlers?.onFrame(
+          isAimed ? { ...frame, pose: null, aimed: pose } : { ...frame, pose },
+        );
       }
     },
     /** One slice of voice. */
