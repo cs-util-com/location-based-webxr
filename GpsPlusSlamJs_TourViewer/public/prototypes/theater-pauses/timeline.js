@@ -24,7 +24,7 @@ export function el(tag, className, ...children) {
 
 const SVG = "http://www.w3.org/2000/svg";
 /** Loudness from 0 to 1 as a shape that stands on the block's lower edge. */
-function waveOf(levels) {
+export function waveOf(levels) {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", `0 0 ${levels.length - 1} 1`);
   svg.setAttribute("preserveAspectRatio", "none");

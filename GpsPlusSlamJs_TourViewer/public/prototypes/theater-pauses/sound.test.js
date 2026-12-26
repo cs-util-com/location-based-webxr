@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { decode, encode } from "./adpcm.js";
 import { LENGTH_S, makeTakes, TRUTH } from "./made-take.js";
-import { gapAt, pull } from "./pauses.js";
+import { cutsOf, gapAt, pull } from "./pauses.js";
 import { WHOS } from "./play-text.js";
 import { largestStep, renderLane } from "./sound.js";
 import { FINDING, findSpeech, judge } from "./speech.js";
@@ -127,5 +127,43 @@ describe("a lane is played with other gaps", () => {
     const { to } = said("king")[1];
     expect(rms(takes.jester.samples.slice(1 * 16000, to * 16000))).toBeGreaterThan(0.01);
     expect(rms(out.slice(1 * 16000, to * 16000))).toBeLessThan(0.006);
+  });
+});
+
+describe("a speech that was cropped", () => {
+  // The gap is played as it was recorded: without this the words that were cut
+  // off would be heard in it all the same.
+  it("is not heard in the gap beside it, and nothing clicks", () => {
+    const lane = laneOf(found.jester, LENGTH_S);
+    const cutS = 1;
+    const speeches = lane.speeches.map((s, i) => (i === 0 ? { ...s, at: s.at + cutS, from: s.from + cutS, len: s.len - cutS, cutA: cutS } : s));
+    const cropped = { ...lane, speeches };
+    const { samples, rate } = takes.jester;
+    const first = lane.speeches[0];
+    const part = (of) => rms(of.subarray(Math.round((first.at + 0.15) * rate), Math.round((first.at + cutS - 0.05) * rate)));
+    expect(part(samples)).toBeGreaterThan(0.03);
+    const heard = renderLane(takes.jester, cropped, [...found.jester.leaks, ...cutsOf(cropped)]);
+    expect(part(heard)).toBeLessThan(0.008);
+    const kept = Math.round((first.at + cutS) * rate);
+    expect(heard.subarray(kept, kept + rate)).toEqual(samples.subarray(kept, kept + rate));
+    expect(largestStep(heard, (first.at - 0.2) * rate, kept)).toBeLessThanOrEqual(largestStep(samples));
+  });
+});
+
+describe("the sound of a lane that was made before", () => {
+  // A change is heard at once only if the untouched gaps are not made again;
+  // they must be the same as if they were.
+  it("is the same with what was kept as made anew, whatever was pulled", () => {
+    const lanes = WHOS.map((who) => laneOf(found[who], LENGTH_S));
+    const kept = new Map();
+    let now = lanes;
+    for (const [l, index, by] of [[1, 0, -2.1], [0, 2, 1.3], [1, 0, 0.4], [2, 1, -0.7]]) {
+      now = pull(now, { lane: l, index, by }).lanes;
+      const fresh = renderLane(takes.jester, now[1], found.jester.leaks);
+      const again = renderLane(takes.jester, now[1], found.jester.leaks, undefined, kept);
+      expect(again.length).toBe(fresh.length);
+      expect(again.findIndex((v, n) => v !== fresh[n])).toBe(-1);
+    }
+    expect(kept.size).toBeLessThan(4 * (lanes[1].speeches.length + 1));
   });
 });
