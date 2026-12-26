@@ -37,7 +37,7 @@ import {
 } from "./barriers.js";
 import type { EnuFrame } from "./enu.js";
 import { extrudeBuilding, mergeMeshes } from "./extrude.js";
-import { groundFor, type GroundHeights } from "./ground-for.js";
+import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
 
 /** One drawn barrier, with the provenance to trace it back to OSM. */

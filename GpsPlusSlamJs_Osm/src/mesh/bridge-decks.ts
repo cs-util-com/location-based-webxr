@@ -33,6 +33,9 @@ import { waterBankLines } from "./water.js";
  */
 export const DECK_REACH_M = 15;
 
+/** Runs along a deck, not across it: the cosine of 30 degrees. */
+const ALONG = Math.cos(Math.PI / 6);
+
 /** Rail tracks: not drawn, but they carry the plate of a railway bridge. */
 const TRACKS: ReadonlySet<string> = new Set([
   "rail",
@@ -107,14 +110,53 @@ export function withBridgeDecks<T extends Ground>(
   const segments = [...lines.values()].flatMap(segmentsOf);
   const inWater = waterAmong(all);
 
+  /**
+   * Whether a barrier is the wall or railing of a bridge that nobody tagged as
+   * one: more than a kink of it runs along a deck over mapped water. A quay
+   * wall passes under the bridge crosswise, the wall of a ramp stays on land,
+   * a retaining wall holds earth.
+   */
+  const runsAlongOverWater = (feature: OsmFeature): boolean => {
+    const barrier = feature.tags["barrier"];
+    if (
+      feature.type !== "way" ||
+      barrier === undefined ||
+      barrier === "retaining_wall"
+    ) {
+      return false;
+    }
+    let along = 0;
+    for (const [i, b] of feature.geometry.slice(1).entries()) {
+      const a = feature.geometry[i] as LatLng;
+      const middle = { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+      const near = nearestOn(segments, frame.toEnu(middle), DECK_REACH_M);
+      if (near === undefined) continue;
+      const [from, to] = [frame.toEnu(a), frame.toEnu(b)];
+      const [c, d] = near.segment;
+      const [x, y] = [to.x - from.x, to.y - from.y];
+      const [u, v] = [d.p.x - c.p.x, d.p.y - c.p.y];
+      const length = Math.hypot(x, y);
+      const isAlong =
+        Math.abs(x * u + y * v) > ALONG * length * Math.hypot(u, v);
+      if (isAlong && inWater(middle)) along += length;
+    }
+    return along > DECK_REACH_M;
+  };
+
   const heightFor = (feature: OsmFeature): HeightAt | undefined => {
     const line = lines.get(featureKey(feature));
-    if (line === undefined && !mayLieOnBridge(feature)) return undefined;
+    if (
+      line === undefined &&
+      !mayLieOnBridge(feature) &&
+      !runsAlongOverWater(feature)
+    ) {
+      return undefined;
+    }
     const on = line === undefined ? segments : segmentsOf(line);
     const reach = line === undefined ? DECK_REACH_M : Infinity;
     return (position) => {
       const height = groundHeightM(position);
-      const deck = nearestHeight(on, frame.toEnu(position), reach);
+      const deck = nearestOn(on, frame.toEnu(position), reach)?.height;
       // NEVER UNDER THE GROUND: beside its middle a deck may meet a bank.
       if (deck === undefined || !(deck > height)) return height;
       return feature.type !== "node" ||
@@ -127,14 +169,8 @@ export function withBridgeDecks<T extends Ground>(
   return { ...ground, heightFor };
 }
 
-/** The settled line of every deck way, by feature key. */
-function deckLines(
-  features: Iterable<OsmFeature>,
-  frame: EnuFrame,
-  groundHeightM: HeightAt,
-): Map<OsmFeatureKey, readonly DeckNode[]> {
-  const ways = waysAtBridges(features);
-  const onBridge = bridgeNodes(ways);
+/** The nodes of decks by position, each made on first use, at the ground. */
+function deckNodes(frame: EnuFrame, groundHeightM: HeightAt) {
   const nodes = new Map<string, DeckNode>();
   const nodeAt = (position: LatLng): DeckNode => {
     const key = nodeKey(position);
@@ -148,6 +184,28 @@ function deckLines(
     }
     return node;
   };
+  return { nodes, nodeAt };
+}
+
+/** Joins the nodes of one deck way, each to the next. */
+function joinAlong(line: readonly DeckNode[]): void {
+  for (const [a, b] of segmentsOf(line)) {
+    const length = Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y);
+    if (length < 1e-6) continue;
+    a.next.push({ node: b, weight: 1 / length });
+    b.next.push({ node: a, weight: 1 / length });
+  }
+}
+
+/** The settled line of every deck way, by feature key. */
+function deckLines(
+  features: Iterable<OsmFeature>,
+  frame: EnuFrame,
+  groundHeightM: HeightAt,
+): Map<OsmFeatureKey, readonly DeckNode[]> {
+  const ways = waysAtBridges(features);
+  const onBridge = bridgeNodes(ways);
+  const { nodes, nodeAt } = deckNodes(frame, groundHeightM);
   const lines = new Map<OsmFeatureKey, readonly DeckNode[]>();
   const others: Way[] = [];
   for (const way of ways) {
@@ -159,12 +217,7 @@ function deckLines(
     }
     const line = way.geometry.map(nodeAt);
     lines.set(key, line);
-    for (const [a, b] of segmentsOf(line)) {
-      const length = Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y);
-      if (length < 1e-6) continue;
-      a.next.push({ node: b, weight: 1 / length });
-      b.next.push({ node: a, weight: 1 / length });
-    }
+    joinAlong(line);
   }
   for (const way of others) {
     // STAIRS CLIMB to a deck from the quay: they say nothing of its height.
@@ -330,15 +383,16 @@ function segmentsOf(line: readonly DeckNode[]): Segment[] {
   return line.slice(1).map((node, i): Segment => [line[i] as DeckNode, node]);
 }
 
-/** The deck's height at the point of `segments` nearest to `p`. */
-function nearestHeight(
+/** The deck's height at the point of `segments` nearest to `p`, and where. */
+function nearestOn(
   segments: readonly Segment[],
   p: EnuPoint,
   reach: number,
-): number | undefined {
+): { readonly height: number; readonly segment: Segment } | undefined {
   let nearest = reach;
-  let height: number | undefined;
-  for (const [a, b] of segments) {
+  let found: { height: number; segment: Segment } | undefined;
+  for (const segment of segments) {
+    const [a, b] = segment;
     if (
       Math.min(a.p.x, b.p.x) - p.x >= nearest ||
       p.x - Math.max(a.p.x, b.p.x) >= nearest
@@ -354,7 +408,7 @@ function nearestHeight(
     const away = Math.hypot(a.p.x + dx * t - p.x, a.p.y + dy * t - p.y);
     if (away >= nearest) continue;
     nearest = away;
-    height = a.height + (b.height - a.height) * t;
+    found = { height: a.height + (b.height - a.height) * t, segment };
   }
-  return height;
+  return found;
 }

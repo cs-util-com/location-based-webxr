@@ -12,7 +12,7 @@ it.
 - `PoiMarker` — `{ feature, position, groundHeightM, kind, label }`.
   `position` is ENU metres; `kind` is `key=value` of the primary tag; `label` is
   the `name` tag or the primary tag's value.
-- `BuildPoiOptions` — `{ frame, groundHeightM? }`, the same shape as
+- `BuildPoiOptions` — `{ frame, groundHeightM?, heightFor? }`, the same shape as
   `BuildTreesOptions`.
 - `buildPoiMarkers(features, options) → PoiMarker[]` — markers for every
   qualifying node, in input order. Never throws; unqualifying features are

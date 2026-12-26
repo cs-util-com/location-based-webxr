@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
+  plate and lamps lay on the river under it. A bridge now keeps the ground's
+  height where it leaves the land and runs straight in between, never under the
+  ground. `buildCity` does it itself; `withBridgeDecks`, `waysAtBridges` and
+  `bridgeWaysBeyond` serve callers that build cell by cell. No pier, arch or
+  clearance is invented, and roads that are no part of a bridge do not change.
 - **A tile asked for again right after its last caller left is fetched anew**
   (`source`): `InFlightRequests.join` handed out a request every caller had
   just cancelled, so the new caller ended at once with that abort, and a

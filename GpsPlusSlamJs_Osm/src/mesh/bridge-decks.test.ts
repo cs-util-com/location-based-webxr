@@ -277,8 +277,8 @@ describe("what lies on a bridge", () => {
       [100, 5],
     ]);
     const quay = way({ barrier: "fence" }, [
-      [-10, 5],
-      [10, 5],
+      [5, -10],
+      [5, 10],
     ]);
     const on = ground([plate, railing, quay]);
     const [drawn] = buildAreaPlates([plate], on);
@@ -290,6 +290,32 @@ describe("what lies on a bridge", () => {
     // at both ends.
     expect(Math.max(...bottoms)).toBeCloseTo(10 + 1.2, 0);
     expect(Math.min(...ys(below!.mesh.positions))).toBe(0);
+  });
+
+  it("carries a wall along the bridge that has no layer, no quay wall", () => {
+    // As mapped in the field: from ramp to ramp, no vertex over the river.
+    const parapet = way({ barrier: "wall" }, [
+      [-180, 8],
+      [180, 8],
+    ]);
+    // In the water's edge, crossing under the deck, with a kink along it.
+    const quay = way({ barrier: "wall" }, [
+      [95, -60],
+      [95, 0],
+      [85, 0],
+      [85, 60],
+    ]);
+    // Along the river bank road, nowhere over water.
+    const ramp = way({ barrier: "wall" }, [
+      [-180, -8],
+      [-101, -8],
+    ]);
+    const on = ground([parapet, quay, ramp]);
+    expect(on.heightFor?.(parapet)?.(at(0, 8))).toBeCloseTo(8, 1);
+    expect(on.heightFor?.(quay)).toBeUndefined();
+    expect(on.heightFor?.(ramp)).toBeUndefined();
+    const [drawn] = buildBarriers([parapet], on);
+    expect(Math.min(...ys(drawn!.mesh.positions))).toBeGreaterThan(5.5);
   });
 
   it("carries a lamp over water or with a layer, not one under the bridge", () => {
@@ -423,9 +449,8 @@ describe("any bridge on any ground", () => {
             const straight = (got[i - 1]! * b + got[i + 1]! * a) / (a + b);
             expect(h).toBeGreaterThan(straight - 0.01);
             // Over the straight line only where the ground pushes it there.
-            if (h > nodes[i]!.ground + 0.01) {
-              expect(h).toBeLessThan(straight + 0.01);
-            }
+            const isFree = h > nodes[i]!.ground + 0.01;
+            expect(h).toBeLessThan(isFree ? straight + 0.01 : Infinity);
           });
         },
       ),
