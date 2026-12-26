@@ -58,6 +58,9 @@ export interface SitePickerOptions {
 }
 
 export interface SitePicker {
+  /** The view is no longer where the page opened: option 0 is "Jump to City"
+   *  again. A place chosen from the list stays selected. */
+  leaveCity(): void;
   dispose(): void;
 }
 
@@ -70,6 +73,8 @@ export interface SitePicker {
  */
 const NO_SITE = "";
 
+const RESTING_LABEL = "Jump to City";
+
 /**
  * Populates the picker and reports choices.
  *
@@ -80,6 +85,9 @@ const NO_SITE = "";
  * view is in Porto is the control contradicting the picture, which is the
  * defect class round 1 was about. The placeholder stays selected until the user
  * chooses, even though entry 0 is now where the demo opens.
+ *
+ * With `near` the placeholder names a city, which is true for the first view
+ * only: the caller reports the first move with `leaveCity()`.
  */
 export function attachSitePicker(options: SitePickerOptions): SitePicker {
   const { select, onChoose } = options;
@@ -92,7 +100,7 @@ export function attachSitePicker(options: SitePickerOptions): SitePicker {
   // wording is free: the select is sized by its widest OPTION, not by the
   // placeholder, so a longer resting label costs no width — and since round
   // three the element is capped anyway (DEC-W6).
-  placeholder.textContent = options.near ?? "Jump to City";
+  placeholder.textContent = options.near ?? RESTING_LABEL;
   // The city's name is where the page is, not a choice: as an entry it could
   // be picked later and would then name a place the view is not at.
   if (options.near !== undefined) {
@@ -147,6 +155,11 @@ export function attachSitePicker(options: SitePickerOptions): SitePicker {
   select.addEventListener("change", onChange);
 
   return {
+    leaveCity() {
+      placeholder.textContent = RESTING_LABEL;
+      placeholder.disabled = false;
+      placeholder.hidden = false;
+    },
     dispose() {
       select.removeEventListener("change", onChange);
     },

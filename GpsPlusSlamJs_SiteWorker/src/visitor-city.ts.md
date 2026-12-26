@@ -56,4 +56,6 @@ cityFor({ lat: 48.37, lng: 10.9, country: "DE" })?.[0]; // "Munich"
 `visitor-city.test.ts`: the nearest city of the own country, across the 180th
 meridian too, no city across a border, the time zone fallback, a VPN, every
 entry of the list finding itself, the answer's fields and headers.
-`site-worker.test.ts` covers the dispatch.
+`visitor-city.property.test.ts`: for any place and any input, a listed city of
+the own country with none nearer, or null. `site-worker.test.ts` covers the
+dispatch.

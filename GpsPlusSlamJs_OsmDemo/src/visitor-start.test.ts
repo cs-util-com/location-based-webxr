@@ -39,6 +39,8 @@ describe("visitorCity", () => {
     expect(asked).toEqual([]);
   });
 
+  // Why this test matters: without the device's clock a visitor behind a VPN
+  // opens a far country, and `near` is the only way to check another place.
   it("asks with the device's time zone and takes a place to try", async () => {
     const { asked, options } = server(json({ city: MUNICH }));
     expect((await visitorCity("?debug=1", options))?.name).toBe("Munich");

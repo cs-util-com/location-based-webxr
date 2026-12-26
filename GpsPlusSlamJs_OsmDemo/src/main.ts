@@ -1242,7 +1242,7 @@ async function main(): Promise<void> {
   /** The demo's URL, written on every position change. See `url-state.ts`. */
   const placeUrl = browserPlaceUrl(window);
 
-  attachSitePicker({
+  const sitePicker = attachSitePicker({
     select: el<HTMLSelectElement>("site"),
     near: near?.name,
     onChoose: (place) => {
@@ -3877,6 +3877,7 @@ async function main(): Promise<void> {
     (view) => view.position,
     (position) => {
       mapView.setPosition(position);
+      sitePicker.leaveCity();
       // THE ANCHOR MOVES FIRST, AND EXACTLY ONCE. Everything below reads the
       // holder, so all three consumers of the frame — the camera, the terrain
       // load and the refresh — necessarily agree about which frame this position

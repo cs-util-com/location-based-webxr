@@ -138,6 +138,8 @@ describe("handleVisitorCity", () => {
     expect(body).not.toContain("Augsburg");
   });
 
+  // Why this test matters: the page takes null as "open the default place", so
+  // an unknown visitor must get that and no error.
   it("answers null when nothing is known, and takes a place to try", async () => {
     expect(await answered(asked(""))).toEqual({ city: null });
     expect(
@@ -146,6 +148,7 @@ describe("handleVisitorCity", () => {
     expect(await answered(asked("?at=,,"))).toEqual({ city: null });
   });
 
+  // Why this test matters: the route only reads; a POST is a caller's mistake.
   it("refuses other methods", () => {
     expect(handleVisitorCity(asked("", undefined, "POST")).status).toBe(405);
   });
