@@ -1,7 +1,6 @@
 /**
- * A play as it is stored, in the version after the one that kept takes and
- * the scene in one: a take is a recording and whatever belongs to its own
- * seconds; a clip says which part of a take plays, and when. What the page
+ * A play as it is stored: a take is a recording and whatever belongs to its
+ * own seconds; a clip says which part of a take plays, and when. What the page
  * works with is a `TheaterScene`, in which each take has its one clip.
  *
  * Sidecar: `play-file.ts.md`.
@@ -19,8 +18,9 @@ import {
 import { clipSecond, endSecond, pausesIn, type Pause } from "./clip-time";
 import type { ScriptPart } from "./play-script";
 
-/** The version of a play's file that this page writes. */
-export const PLAY_VERSION = 2;
+/** The version of a play's file that this page writes, and the only one that it
+ *  reads. */
+const PLAY_VERSION = 2;
 
 type SceneTake = TheaterScene["takes"][number];
 type SceneActor = TheaterScene["actors"][number];
@@ -84,13 +84,20 @@ export interface Play extends Omit<PlayFacts, "playId"> {
   readonly lost: readonly string[];
 }
 
-/** There is a play, and this page is too old to hold all of it: its file must
- *  neither be put aside nor written over. The message can be shown. */
-export class NewerPlay extends Error {
-  constructor() {
-    super(
-      "This scene was made by a newer version of this page. Load the page again.",
-    );
+const MADE_BY = {
+  newer:
+    "This scene was made by a newer version of this page. Load the page again.",
+  older:
+    "This scene was made by an older version of this page. It cannot be opened any more.",
+} as const;
+
+/** There is a play, and this page cannot hold it: its file must neither be put
+ *  aside nor written over. The message can be shown. */
+export class OtherVersion extends Error {
+  readonly is: keyof typeof MADE_BY;
+  constructor(is: keyof typeof MADE_BY) {
+    super(MADE_BY[is]);
+    this.is = is;
   }
 }
 
@@ -143,7 +150,7 @@ function takesOf(
   );
   const ofTakes = all.map((o) => o["takeId"]).filter((id) => takes.has(id));
   const played = new Set(ofTakes);
-  if (played.size < ofTakes.length) throw new NewerPlay();
+  if (played.size < ofTakes.length) throw new OtherVersion("newer");
   const lost: string[] = [];
   for (const takeId of takes.keys()) {
     if (played.has(takeId)) continue;
@@ -152,7 +159,7 @@ function takesOf(
     leftOut(why);
   }
   // Broken actors are no fault of a clip.
-  const alone = { version: 1, actors: actorsOf(file) };
+  const alone = { actors: actorsOf(file) };
   parseTheaterScene({ ...alone, takes: [] });
   const takeOf = (clip: Fields, i: number): Fields => {
     const at = `play: clip ${i + 1}`;
@@ -195,7 +202,7 @@ const actorsOf = (file: Fields): Fields[] =>
   }));
 
 /** The play in the parsed value of its file. Throws an `Error` that says why
- *  it is none, and a `NewerPlay` for one that this page cannot hold; what
+ *  it is none, and an `OtherVersion` for one that this page cannot hold; what
  *  only lacks something is taken without it, and `leftOut` hears of that. So
  *  is a broken clip, whose take can be offered again; where `isStrict` only
  *  one in the bin is. */
@@ -206,14 +213,16 @@ export function playIn(
 ): Play {
   if (!isJsonObject(value)) throw new Error("play: not an object");
   const { version, playId = null, name, importedFrom, parts } = value;
-  if (isFiniteNumber(version) && version > PLAY_VERSION) throw new NewerPlay();
   if (version !== PLAY_VERSION) {
+    if (isFiniteNumber(version)) {
+      throw new OtherVersion(version > PLAY_VERSION ? "newer" : "older");
+    }
     throw new Error(`play: unknown version ${JSON.stringify(version)}`);
   }
   const actors = actorsOf(value);
   const { takes, lost } = takesOf(value, leftOut, isStrict);
   const scene = parseTheaterScene(
-    { version: 1, name, importedFrom, actors, takes, parts },
+    { name, importedFrom, actors, takes, parts },
     leftOut,
   );
   if (playId !== null && !isPlainId(playId)) leftOut("playId");

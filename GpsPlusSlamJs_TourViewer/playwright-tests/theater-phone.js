@@ -257,19 +257,22 @@ export async function putScenes(page, scenes) {
     const id = `${inDigits(at.getTime(), 9)}-${inDigits(n, 4)}`;
     const takeId = (/** @type {number} */ i) =>
       `${inDigits(at.getTime() + i, 9)}-take`;
-    const actors = ["king", "jester", "squirrel"].map((actorId) => ({
+    const cast = ["king", "jester", "squirrel"].map((actorId) => ({
       actorId,
       libraryId: `builtin:${actorId}`,
       name: actorId.replace(/^./, (first) => first.toUpperCase()),
     }));
     const content = {
-      version: 1,
+      ...{ version: 2, playId: id },
       ...(name && { name }),
       ...(importedFrom && { importedFrom }),
-      actors,
-      takes: takes.map(([actorId, startS, lengthS, status = "kept"], i) => ({
-        ...{ takeId: takeId(i), actorId, startS, lengthS },
-        ...{ againId: null, status },
+      cast,
+      takes: takes.map(([actorId], i) => ({
+        ...{ takeId: takeId(i), actorId, againId: null },
+      })),
+      clips: takes.map(([, startS, toS, status = "kept"], i) => ({
+        ...{ clipId: takeId(i), takeId: takeId(i) },
+        ...{ fromS: 0, toS, startS, status },
       })),
     };
     const broken = Array.from({ length: lost }, (_, i) => takeId(100 + i));
@@ -291,7 +294,7 @@ export async function putScenes(page, scenes) {
     };
     for (const { id, text, broken } of all) {
       const folder = await root.getDirectoryHandle(id, { create: true });
-      await write(folder, "scene.json", text);
+      await write(folder, "play.json", text);
       for (const takeId of broken) {
         const take = await folder.getDirectoryHandle(takeId, { create: true });
         // As a later version of the page would write it.
@@ -370,6 +373,7 @@ export async function putCompany(page, players, lengthS) {
         return view.buffer;
       };
       const takes = [];
+      const clips = [];
       for (const [i, one] of players.entries()) {
         const { actorId, at, turn = 0, speaks } = one;
         const takeId = `company${i}-take`;
@@ -394,17 +398,19 @@ export async function putCompany(page, players, lengthS) {
         await write(take, "pose-0.f32", encodePoseTrack(track, 0));
         await write(take, "voice-0.webm", voiceOf(speaks, 110 + 40 * i));
         await write(take, "take.json", JSON.stringify(end));
-        takes.push({
-          ...{ takeId, actorId, startS: 0, lengthS },
-          ...{ againId: null, status: "kept" },
+        takes.push({ takeId, actorId, againId: null });
+        clips.push({
+          ...{ clipId: takeId, takeId, fromS: 0, toS: lengthS },
+          ...{ startS: 0, status: "kept" },
         });
       }
-      const actors = players.map(({ actorId, libraryId, name }) => ({
+      const cast = players.map(({ actorId, libraryId, name }) => ({
         ...{ actorId, name },
         libraryId: libraryId ?? `builtin:${actorId}`,
       }));
-      const scene = { version: 1, name: "Company", actors, takes };
-      await write(folder, "scene.json", JSON.stringify(scene));
+      const play = { version: 2, playId: id, name: "Company" };
+      const text = JSON.stringify({ ...play, cast, takes, clips });
+      await write(folder, "play.json", text);
     },
     { id, players, lengthS },
   );

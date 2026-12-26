@@ -11,8 +11,9 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { MockOPFSDirectoryHandle } from "gps-plus-slam-app-framework/test-utils/browser-mocks";
 import type { NewTake, TheaterScene } from "../theater-document";
 import type { PoseTrack } from "../theater/pose-track";
+import { playText } from "../theater/play-file";
 import { sceneFilesIn, type SceneFiles } from "../theater/scene-files";
-import { PLAY_FILE, playOf, SCENE_FILE } from "../theater/scene-folder";
+import { PLAY_FILE, playOf } from "../theater/scene-folder";
 import {
   createTheaterStore,
   type HeldScene,
@@ -197,23 +198,21 @@ export async function storedScene(
 ): Promise<TheaterScene> {
   const file = await disk.read(`${sceneId}/${PLAY_FILE}`);
   if (file === null) throw new Error("there is no play");
-  return playOf(PLAY_FILE, await file.text(), (where) => {
+  return playOf(await file.text(), (where) => {
     throw new Error(where);
   }).scene;
 }
 
-/** Puts `scene` into a folder as a page of before there was a `PLAY_FILE` left
- *  it; gives its text. */
-export async function writeOldScene(
-  disk: Pick<SceneFiles, "remove" | "write">,
+/** Puts `scene` into a folder as a page would leave it. */
+export const writeScene = (
+  disk: Pick<SceneFiles, "write">,
   sceneId: string,
-  scene: unknown,
-): Promise<string> {
-  const text = typeof scene === "string" ? scene : JSON.stringify(scene);
-  await disk.remove(`${sceneId}/${PLAY_FILE}`);
-  await disk.write(`${sceneId}/${SCENE_FILE}`, text);
-  return text;
-}
+  scene: TheaterScene,
+): Promise<void> =>
+  disk.write(
+    `${sceneId}/${PLAY_FILE}`,
+    playText(scene, { playId: sceneId, recorded: new Map() }),
+  );
 
 /** A disk that refuses the step with this number, counted from now on, and no
  *  other. */

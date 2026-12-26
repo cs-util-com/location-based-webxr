@@ -11,8 +11,8 @@ import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name
 import { cleanName, keptTakes, type TheaterScene } from "../theater-document";
 import { endSecond } from "./clip-time";
 import { LOG_FILE, offerOf, type OpenScene } from "./open-scene";
-import { PLAY_VERSION, playText, type PlayFacts } from "./play-file";
-import { PLAY_FILE, SCENE_FILE } from "./scene-folder";
+import { playText, type PlayFacts } from "./play-file";
+import { PLAY_FILE } from "./scene-folder";
 import { readTake } from "./take-files";
 
 interface HandedFile {
@@ -73,10 +73,6 @@ async function keptIn(
   return { recorded, notWhole: [...new Set(names)] };
 }
 
-/** For a page of before there was a `PLAY_FILE`: it says of the zip what it
- *  is, made by a newer one, and not that it is none of a scene. */
-const FOR_OLDER_PAGES = JSON.stringify({ version: PLAY_VERSION });
-
 /** `scene` as it is now, with the id it was first made as, `log`, every file
  *  of every take that is kept or not in `scene` yet, and the scene files that
  *  could not be read as one. `unusable` are the takes that this page cannot
@@ -101,7 +97,6 @@ export async function exportScene(
   const play = playText({ ...scene, importedFrom }, { playId, recorded });
   const blob = await packFilesAsZip([
     { path: PLAY_FILE, data: play },
-    { path: SCENE_FILE, data: FOR_OLDER_PAGES },
     { path: LOG_FILE, data: log },
     ...(await opened.refusedScenes()),
     ...files,

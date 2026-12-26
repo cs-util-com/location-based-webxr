@@ -574,7 +574,7 @@ describe("the scenes of the phone", () => {
     const away = listed(OLD, null, "elsewhere");
     expect(view(withOthers([away])).others[0]?.marks).toEqual([
       "Open in another tab",
-      "Cannot be read right now",
+      "Cannot be read",
     ]);
   });
 

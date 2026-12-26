@@ -50,11 +50,8 @@ export function contentMark(
 ): string {
   const waiting = [...undecided].sort();
   const { name = null, actors, parts } = scene;
-  // `leftAtS` says no more than where the two takes lie. A copy from before
-  // it was stored is one of the same scene.
-  const kept = keptTakes(scene).map(({ leftAtS: _, ...take }) => take);
-  const script = parts === undefined ? [] : [parts];
-  return markOf(inOrder([name, actors, kept, waiting, ...script]));
+  const kept = keptTakes(scene);
+  return markOf(inOrder([name, actors, kept, waiting, parts ?? null]));
 }
 
 /** The same of the scene that is open, as it is now. */

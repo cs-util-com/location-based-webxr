@@ -511,7 +511,7 @@ function tileOf(
     refused > 0 && lanes.length === 0
       ? `${count(refused, "scene file", "scene files")} cannot be read`
       : "",
-    isReadable ? "" : "Cannot be read right now",
+    isReadable ? "" : "Cannot be read",
   ];
   return {
     sceneId,

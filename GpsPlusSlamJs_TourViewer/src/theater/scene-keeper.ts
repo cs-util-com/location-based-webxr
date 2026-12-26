@@ -33,7 +33,7 @@ import {
   type TheaterStore,
 } from "./scene-store";
 import type { Purged } from "./open-scene";
-import { NewerPlay } from "./play-file";
+import { OtherVersion } from "./play-file";
 import { joinedFeet, NO_JOINT } from "./joint";
 import { isActedAtBase } from "./pins";
 import type { TakeStart } from "./take-files";
@@ -135,7 +135,7 @@ const GONE = "That scene is not on this phone any more.";
 const NOT_CHANGED = "The other scene could not be opened. Try again.";
 
 const words = (e: unknown, otherwise: string): string =>
-  e instanceof Said || e instanceof NoLocks || e instanceof NewerPlay
+  e instanceof Said || e instanceof NoLocks || e instanceof OtherVersion
     ? e.message
     : diskWords(e, otherwise);
 

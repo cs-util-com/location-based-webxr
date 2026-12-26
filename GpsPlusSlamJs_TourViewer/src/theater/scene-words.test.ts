@@ -144,6 +144,7 @@ describe("what came of a file", () => {
       "too large",
       "damaged",
       "newer",
+      "older",
       "disk full",
       "not readable",
     ] as const;

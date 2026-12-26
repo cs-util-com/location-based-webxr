@@ -6,7 +6,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 
 ## Public API
 
-- `TheaterScene` - `{ version: 1, name?, importedFrom?, actors, takes, parts? }`, a play as the page works with it: each take together with the one clip of it. The file has another shape, `theater/play-file.ts`; a file of version 1 is this one as it is.
+- `TheaterScene` - `{ name?, importedFrom?, actors, takes, parts? }`, a play as the page works with it: each take together with the one clip of it. The file has another shape, `theater/play-file.ts`.
   - `name` is what a person called it, as `cleanName` gives it. `importedFrom` is there when the scene came from a file: the id of the scene it was made as, also when it went through several files.
   - An actor is `{ actorId, libraryId, name, base?, voice?, movement? }`. `libraryId` is `builtin:<name>` for a figure the app draws itself, otherwise an id of the character library.
   - `voice` and `movement` are `Settings`, named numbers and switches for all takes of the actor. What they mean is up to the host (`theater/actor-settings.ts`).
@@ -24,7 +24,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `dropped` - not kept, or asked for from the bin; can be brought back until the next take is kept.
   - `replaced` - a newer take stands in its place.
   - `deleted` - taken out, or dropped before another take was kept, or its keep was undone.
-- `parseTheaterScene(value, leftOut?) -> TheaterScene` - a parsed file. Throws an `Error` that says where it is wrong. So it does for a `fromS`, `pauses` or `clipId` that is broken: what comes after a rest that is left out would play at another second. A broken pin or base, `continuesId`, `leftAtS`, `joint`, `asActed`, `name`, `importedFrom` or line of the script is left out instead, and `leftOut(where)` hears of each. So is a setting that is neither a number nor a switch. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
+- `parseTheaterScene(value, leftOut?) -> TheaterScene` - the scene in a value from outside. Throws an `Error` that says where it is wrong. So it does for a `fromS`, `pauses` or `clipId` that is broken: what comes after a rest that is left out would play at another second. A broken pin or base, `continuesId`, `leftAtS`, `joint`, `asActed`, `name`, `importedFrom` or line of the script is left out instead, and `leftOut(where)` hears of each. So is a setting that is neither a number nor a switch. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
 - `cleanName(text) -> string | null` - text from a person or a file as a name: NFC, one line, single spaces, no control or direction characters, at most 40 letters. `null` when nothing is left. Only the first 1000 characters are looked at.
 - `NEW_SCENE` - no takes; king, jester and squirrel.
 - `SAME_MOMENT_S` - 0.05: two pins of a take that are nearer in time are the same one.
@@ -32,7 +32,6 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - `reachesPast(take, s)` - whether enough of a take is before the scene's second `s` to be cut there: `SHORTEST_TAKE_S`.
 - `cutBy(scene, take) -> { takeId, from, to } | null` - how keeping `take` cuts the one it goes on from; `null` when it does not.
 - `linksIn(value, takeId, leftOut?)` - `continuesId`, `leftAtS`, `joint` and `asActed` in a value from outside. What is broken is left out, and `leftAtS` too where there is no `continuesId`.
-- `withLeft(scene, take)` - `take` with its `leftAtS`, worked out from where the two takes lie when it does not say it.
 - `keptTakes(scene)`, `binnedTakes(scene)` (all others), `takesReplacedBy(scene, take)`, `actedAfter(scene, take)` (the take it was acted to go on from, in the bin too), `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
 - `binToOffer(state)` - the binned takes that no step of `past` or `future` names, so that neither an undo nor a redo leads back to them. After a reload these are all of them.
 - `isRecordable(state, take) -> boolean` - whether `takeRecorded(take)` would be accepted. Ask before the recording, not after.

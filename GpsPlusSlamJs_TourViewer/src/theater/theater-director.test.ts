@@ -11,7 +11,7 @@ import {
   record,
   storedScene,
   theaterBed,
-  writeOldScene,
+  writeScene,
 } from "../test-support/theater-bed";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import { keptTakes, type ActorBase } from "../theater-document";
@@ -1087,36 +1087,6 @@ describe("going on from a take", () => {
     expect(spans()).toEqual(CUT);
   });
 
-  it("goes on in a scene that was stored before this was possible", async () => {
-    await ready();
-    await perform("king", 4);
-    await settled();
-    crash();
-    const [sceneId] = (await bed.disk.list("")).folders;
-    const { takeId } = kept()[0]!;
-    const { actors } = await storedScene(bed.disk, sceneId!);
-    const old = {
-      version: 1,
-      actors: actors.map(({ actorId, name, libraryId }) => ({
-        ...{ actorId, name, libraryId },
-      })),
-      takes: [
-        {
-          ...{ takeId, actorId: "king", startS: 0, lengthS: 4 },
-          ...{ againId: null, status: "kept" },
-        },
-      ],
-    };
-    await writeOldScene(bed.disk, sceneId!, old);
-    await openPage();
-    expect(spans()).toEqual(WHOLE);
-    await enter();
-    director.act("place");
-    await goOnFrom(2, 2);
-    await keep();
-    expect(spans()).toEqual(CUT);
-  });
-
   /** Every change of the disk from the tap on Continue to the kept take, and
    *  how many came before it. */
   async function cleanRun(): Promise<{ first: number; steps: string[] }> {
@@ -1353,7 +1323,7 @@ describe("keeping a take", () => {
     await until("kept");
     await settled();
     const asKept = scenes.map((text) => {
-      const { scene } = playOf("play.json", text, () => undefined);
+      const { scene } = playOf(text, () => undefined);
       return keptTakes(scene).some((take) => take.takeId === second);
     });
     expect(asKept).toContain(true);
@@ -1678,7 +1648,7 @@ describe("what is handed over", () => {
       return entry.getData(new BlobWriter());
     };
     const text = await (await read("play.json")).text();
-    const { scene } = playOf("play.json", text, () => undefined);
+    const { scene } = playOf(text, () => undefined);
     const { pitch } = READY_VOICES[2]!.settings;
     expect(scene.actors[0]!.voice).toMatchObject({ pitch });
     const { takeId } = kept()[0]!;
@@ -2035,13 +2005,13 @@ describe("what is deleted for good", () => {
     await twoTakes();
     const { scene } = s().theater.document;
     const pin = { atS: 0.5, turn: 1, size: 2, nod: 0, roll: 0, lookAt: null };
-    const look = { lengthS: 1, pins: [{ ...pin, shift: [0, 1, 0] }] };
+    const look = { lengthS: 1, pins: [{ ...pin, shift: [0, 1, 0] as const }] };
     const first = { ...scene.takes[0]!, ...look };
     const { takeId } = first;
     crash();
     const [sceneId] = (await bed.disk.list("")).folders;
-    const old = { ...scene, takes: [first, scene.takes[1]] };
-    await writeOldScene(bed.disk, sceneId!, old);
+    const old = { ...scene, takes: [first, scene.takes[1]!] };
+    await writeScene(bed.disk, sceneId!, old);
     await openPage();
     for (let time = 0; time < 2; time++) {
       await enter();

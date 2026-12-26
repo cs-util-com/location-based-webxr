@@ -156,8 +156,6 @@ interface SceneTools {
   readonly nameAfter: (names: Iterable<string>) => string;
   /** Called at each take. */
   readonly onTake: () => void;
-  /** Called each time the play is on the disk. Never rejects. */
-  readonly onStored: () => Promise<void>;
 }
 
 /** A take a page left behind, and what the log says of it. */
@@ -318,7 +316,7 @@ function liveTake(
 export async function openScene(
   sceneId: string,
   play: PlayFacts & { readonly scene: TheaterScene },
-  { files, writes, log, nameAfter, onTake, onStored }: SceneTools,
+  { files, writes, log, nameAfter, onTake }: SceneTools,
 ): Promise<OpenScene> {
   const { scene, playId } = play;
   const recorded = new Map(play.recorded);
@@ -414,12 +412,7 @@ export async function openScene(
   /** Every name a take of this scene ever had: none is given again. */
   const names = new Set([...folders, ...named]);
 
-  const playFile = newestFile((text) =>
-    during(async () => {
-      await writes.write(pathOf(PLAY_FILE), text);
-      if (!isOver) await onStored();
-    }),
-  );
+  const playFile = newestFile((text) => put(PLAY_FILE, text));
   const logFile = newestFile((text) => put(LOG_FILE, text));
 
   /** Nobody asks for this take any more. */

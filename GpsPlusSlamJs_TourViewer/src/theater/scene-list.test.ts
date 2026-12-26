@@ -13,7 +13,7 @@ import {
   theaterBed,
   trackOf,
   withTake,
-  writeOldScene,
+  writeScene,
 } from "../test-support/theater-bed";
 import { NEW_SCENE, type TheaterScene } from "../theater-document";
 
@@ -178,8 +178,7 @@ describe("a scene in the list", () => {
       return null;
     });
     const other = idAt(DAY + 5);
-    const named = JSON.stringify({ ...NEW_SCENE, name: "B" });
-    await bed.disk.write(`${other}/scene.json`, named);
+    await writeScene(bed.disk, other, { ...NEW_SCENE, name: "B" });
     await bed.disk.write(`${sceneId}/play.json`, "{");
     // As opening it would show it: the recording is there.
     expect(await bed.page().store.list()).toMatchObject([
@@ -274,7 +273,7 @@ describe("a scene in the list", () => {
       { sceneId, importedFrom: idAt(77), madeAtMs: 77, importedAtMs: DAY },
     ]);
     const strange = { ...NEW_SCENE, name: "A", importedFrom: "elsewhere" };
-    await writeOldScene(bed.disk, sceneId, strange);
+    await writeScene(bed.disk, sceneId, strange);
     expect(await bed.page().store.list()).toMatchObject([
       { importedFrom: "elsewhere", madeAtMs: DAY, importedAtMs: DAY },
     ]);
