@@ -12,7 +12,7 @@ import {
   startOf,
   storedScene,
   theaterBed,
-  writeOldScene,
+  writeScene,
 } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { FakeRecorder } from "../test-support/theater-recorder";
@@ -298,11 +298,11 @@ describe("going to another scene", () => {
     const pin = { atS: 0.5, turn: 1, size: 2, nod: 0, roll: 0, lookAt: null };
     const binned = {
       ...scene.takes[0]!,
-      status: "deleted",
+      status: "deleted" as const,
       lengthS: 1,
-      pins: [{ ...pin, shift: [0, 1, 0] }],
+      pins: [{ ...pin, shift: [0, 1, 0] as const }],
     };
-    await writeOldScene(bed.disk, first, { ...scene, takes: [binned] });
+    await writeScene(bed.disk, first, { ...scene, takes: [binned] });
     await openPage();
     await enter();
     director.act("open bin");
@@ -505,15 +505,18 @@ describe("going to another scene", () => {
   });
 });
 
-// Why this test matters: a tab that was never loaded again finds a play that
-// a later page wrote. It must say what helps, and not that it is broken.
-it("says of a scene of a newer page that this one is too old", async () => {
-  const newer = "0mjwe5ig0-abcd";
-  await bed.disk.write(`${newer}/play.json`, '{"version":3}');
+// Why these tests matter: a phone has scenes of other versions of the page. It
+// must say what helps, or that nothing does, and not that one is broken.
+it.each([
+  ["newer", "play.json", 3, "Load the page again."],
+  ["older", "scene.json", 1, "It cannot be opened any more."],
+])("says that a scene is of a version that is %s", async (is, name, n, end) => {
+  const other = "0mjwe5ig0-abcd";
+  await bed.disk.write(`${other}/${name}`, `{"version":${n}}`);
   const first = s().page.sceneId;
-  expect(await director.scenes.open(newer)).toBe(false);
+  expect(await director.scenes.open(other)).toBe(false);
   expect(start().text).toBe(
-    "This scene was made by a newer version of this page. Load the page again.",
+    `This scene was made by ${is === "older" ? "an" : "a"} ${is} version of this page. ${end}`,
   );
   expect(s().page.sceneId).toBe(first);
 });
@@ -533,7 +536,7 @@ it("measures a take whatever it is called", async () => {
   }
   await bed.disk.remove(from);
   const takes = [{ ...scene.takes[0]!, takeId }];
-  await writeOldScene(bed.disk, first, { ...scene, takes });
+  await writeScene(bed.disk, first, { ...scene, takes });
   await openPage();
   await vi.waitFor(() =>
     expect(Object.keys(s().page.lengths)).toEqual([takeId]),

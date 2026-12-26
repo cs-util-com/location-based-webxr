@@ -17,7 +17,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - `importFile(file, signal?) -> ImportOutcome` - makes a new scene out of a file that was exported, and opens none (`scene-import.ts` has the outcomes and the limits). Rejects with the disk's own error when that is not that it is full, and with a `NoLocks` when the browser has no Web Locks. Whatever is not `imported` leaves nothing behind.
 - The three that open give a `HeldScene`, or `"busy"` when another tab has it.
   - `from` is the scene that this page has. All of it is on the disk and it is let go of before the answer. When the answer is a word, or a rejection, the page still has `from`, as it was.
-- `open` rejects with a `NewerPlay` (`play-file.ts`) for a scene that a newer page made; its message can be shown.
+- `open` rejects with an `OtherVersion` (`play-file.ts`) for a scene that another version of this page made; its message can be shown.
 - They reject with an `Error` whose message can be shown when the browser has no Web Locks or does not answer, and with the disk's own when it does not give or take a file.
   - Without Web Locks the error is a `NoLocks`: trying again does not help.
 - `HeldScene` - an `OpenScene` (`open-scene.ts`) and
@@ -40,18 +40,11 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - **Nothing is in a scene** when `contentOf` (`scene-list.ts`) finds no content in it and it has no folder of a take, whatever that holds. Only such a scene is deleted unasked, when the page leaves it, and only such a one is given back by `openNew`. A changed voice, a base, others who play than in a new scene, a script or a file of a later version is something.
 - **The log belongs to the scene that is open.** What was logged while another one was opened goes along to that one; the rest stays with the scene before, which has to be saved before the page leaves it.
 - A folder's name begins with the time it was made, so that later ones sort last. A new name is after all others also when the clock was set back.
-- **A play of before is taken over when it is opened** (`scene.json`, see `scene-folder.ts`): what it says is written into `play.json`, and from then on that file alone is read and written.
-  - `scene.json` stays as it was, byte for byte, as `scene-before.json`, until the whole scene is deleted. `scene.json` itself goes on without its bin, for a page of before that is still open in another tab (`scene-takeover.ts`).
-  - A page that ends in between leaves no `play.json` or an empty one, and the next page does it again, with the same outcome. What becomes of `scene.json` is looked at each time the scene is opened, and once more after each change that is written until it is done.
-  - When the disk does not take it, the page has the play all the same. That is logged and is no trouble for the person: the next change writes all of it, or is told as any other that cannot be written.
-  - A second tab does nothing: it does not get the scene (see above).
-  - The next page takes nothing from `scene.json` any more, however old it is by then: not a name that was changed since, nor a take that was purged.
 - A file that holds no play is never lost: before anything is written over it, it is copied to `scene-refused-<name>.json`, and logged (`scene put aside`). There is one copy, also when the page ended right after it. The zip of the scene holds it.
-  - Where `play.json` is spoilt, or was lost, and there is a `scene.json` of before, that one is the play again, as old as it is, but without its bin (`playInFolder` in `scene-folder.ts`). The takes that it does not name are offered, those of the bin among them. A `play.json` that was lost has an empty copy, so that the person is told of it as of any other.
-  - Where there is none a new play begins in the same folder. Its takes, which nothing names now, are offered again; those that had been deleted but not purged are among them.
+  - A new play begins in the same folder. Its takes, which nothing names now, are offered again; those that had been deleted but not purged are among them.
   - **The same goes for a `play.json` of which a clip outside the bin could not be used** (`lost` in `play-file.ts`): one that is broken, or whose figure is not in the cast. A take without any clip is the same. The next change would write the play without it, and where a take was cut and how it was put is said nowhere else. The play that could be read is used all the same, and is written into `play.json` at once, so that the copy is made and told of once. A broken clip in the bin is only logged.
   - When the copy cannot be written, opening rejects with the disk's own error, nothing of it stays and the file is as it was: nobody has the scene, so nothing can write over it. It opens again once there is room for the copy.
-- **A play of a newer page is not touched.** `open` rejects with a `NewerPlay`, `openLast` passes over it to the next scene or makes a new one, and `list` has it with `isReadable: false`. Nothing is written into its folder.
+- **A play of another version of this page is not touched**, be it a newer one or an older one, of which there is only a `scene.json`. `open` rejects with an `OtherVersion`, `openLast` passes over it to the next scene or makes a new one, and `list` has it with `isReadable: false`. Nothing is written into its folder, and it is never deleted unasked.
 - A broken pin in a file does not refuse it: it is left out, and logged as `value left out`.
 - A file that the disk does not give is not that: opening rejects and changes nothing.
 - A scene without a file, or with empty ones, is a new one: the page ended while it was made.
@@ -83,7 +76,7 @@ if (opened !== "busy")
 
 ## Tests
 
-- `scene-takeover.test.ts` - plays of before: each kind of them taken over with the page ended and the disk refusing at every single step, a full phone, two tabs, later changes, a purge and a deletion after it, spoilt files, and plays of a newer page.
+- `scene-refused.test.ts` - a file that is spoilt or lacks something, with the page ended and the disk refusing at every single step; plays of other versions, and that a whole file is never refused.
 - `scene-store.several.test.ts` - going from one scene to another and to a new one, ended at every single step and refused at every single step; another tab that has it or deletes it; which scene opens at the start; what the log takes along.
 - `scene-list.test.ts` - the list.
 - `scene-import.test.ts`, `scene-import.property.test.ts` - a scene out of a file.

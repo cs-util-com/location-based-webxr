@@ -14,12 +14,13 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
   - `{ is: "imported", sceneId, skipped }` - `skipped` files of it were left out.
   - `{ is: "called off" }` - `signal` was aborted. Looked at before each file is unpacked and before each is written, and once more after the last one.
   - `{ is: "refused", because, ... }` with a `Refusal`:
-    - `"no scene"` - it is no zip, has neither a `play.json` nor a `scene.json`, or that is one of another program.
+    - `"no scene"` - it is no zip, has no `play.json`, or that is one of another program.
     - `"nothing in it"` - a scene without a kept or an undecided take, without a name, a script and a scene file that was put aside, and with the cast of a new scene.
     - `"missing"` with `what` (`"voice"`, `"movement"`, `"voice and movement"`), `actorName` (as `cleanName` gives it, empty for one without a name) and `takeId` - a kept take is not all there. The first one that is found.
     - `"too large"` - more than the limits below.
     - `"damaged"` - cut off, changed on its way, a name twice, or a scene, a take or a clip that contradicts itself. A broken clip of the bin is left out instead.
-    - `"newer"` - a later version of the page wrote it, or its play is one that this page cannot hold (`NewerPlay` in `play-file.ts`).
+    - `"newer"` - a later version of the page wrote it, or its play is one that this page cannot hold (`OtherVersion` in `play-file.ts`).
+    - `"older"` - a version before made it: it has a `scene.json` and no `play.json`, or a `play.json` of a lower version.
     - `"disk full"` - there is no room.
     - `"not readable"` - the phone does not give the file.
 - Rejects with what the disk says when that is not that it is full. After anything but `imported` the folder has to go.
@@ -27,8 +28,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
 ## Invariants & assumptions
 
 - **The order.** The list, the scene and what the file says of its sizes are looked at before anything is written. Then the log and the scene files that were put aside, the takes, and `play.json` last.
-- **Only names that the export writes** are taken: `play.json`, `scene.json`, `log.json`, `scene-refused-*.json`, and `<take>/<file of a take>`, none longer than a disk takes. All others are skipped and counted, never written. A name that leads out of the folder makes the zip reader refuse the whole file. The id of a take may be that of another scene; it is a folder within the new one all the same.
-- **A file of before has a `scene.json` alone**, and is taken as ever. Beside a `play.json` it says nothing (`scene-export.ts`). What is written here is a `play.json` in either case.
+- **Only names that the export writes** are taken: `play.json`, `log.json`, `scene-refused-*.json`, and `<take>/<file of a take>`, none longer than a disk takes. All others are skipped and counted, never written. A name that leads out of the folder makes the zip reader refuse the whole file. The id of a take may be that of another scene; it is a folder within the new one all the same.
 - **`playId` stays that of the file**, so that whoever handed a play over finds it again. Each import is a scene of its own all the same; two on one phone can have the same `playId`.
 - **The same readers as from the disk.** The play goes through `playOf`, and a take is read back from the disk with `readTake`. A kept take has to be whole.
 - **Takes that nobody has decided about come along and wait there too.** The export hands them over because no voice may get lost in silence, and the same holds here. One that could not be offered is left out and counted.

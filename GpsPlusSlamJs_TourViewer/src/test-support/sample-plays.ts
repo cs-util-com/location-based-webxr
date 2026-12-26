@@ -1,8 +1,6 @@
 /**
- * Test-only: plays as the page wrote them while a play was one `scene.json`
- * of version 1, made up in code, and what is seen and heard of one that a
- * page has opened. The texts are written here by hand and by nothing of the
- * page: a page that changes how it writes must still read these.
+ * Test-only: plays with one of each kind of thing that a play can hold, made
+ * up in code, and what is seen and heard of one that a page has opened.
  */
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { Group } from "three";
@@ -24,10 +22,10 @@ import {
   type FlowEvent,
 } from "../theater/theater-session-slice";
 import { FakeAudioContext } from "./theater-audio";
-import { sliceOf, startOf, type TheaterPage } from "./theater-bed";
+import { sliceOf, startOf, writeScene, type TheaterPage } from "./theater-bed";
 
 /** A recording of a play. */
-interface OldRecording {
+interface SampleRecording {
   readonly takeId: string;
   readonly start: Partial<TakeStart>;
   /** How long it was recorded, seconds. */
@@ -36,10 +34,10 @@ interface OldRecording {
   readonly isCutOff?: true;
 }
 
-export interface OldPlay {
-  /** What its `scene.json` holds. */
+export interface SamplePlay {
+  /** The scene, as a value that nobody has looked at. */
   readonly scene: object;
-  readonly recordings: readonly OldRecording[];
+  readonly recordings: readonly SampleRecording[];
   /** Up to here it is looked at, seconds. */
   readonly untilS: number;
 }
@@ -69,17 +67,16 @@ const recording = (
   startS: number,
   ranS: number,
   over: Partial<TakeStart> = {},
-): OldRecording => ({ takeId, start: { actorId, startS, ...over }, ranS });
+): SampleRecording => ({ takeId, start: { actorId, startS, ...over }, ranS });
 
 const JOINT = { shift: [0.4, 0.1, -0.7], turn: 0.9, around: [1.1, -1.9] };
 /** As the phone wrote it into the file of the take. */
 const RECORDED_JOINT = JOINT as unknown as NonNullable<TakeStart["joint"]>;
 
-/** One of each kind of thing that a play of version 1 could hold. */
-export const OLD_PLAYS: Readonly<Record<string, OldPlay>> = {
+/** One of each kind of thing that a play can hold. */
+export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
   "takes that were cut and gone on from": {
     scene: {
-      version: 1,
       name: "The chain",
       actors: ACTORS,
       takes: [
@@ -104,7 +101,6 @@ export const OLD_PLAYS: Readonly<Record<string, OldPlay>> = {
   },
   "pins and bases": {
     scene: {
-      version: 1,
       actors: [
         {
           ...ACTORS[0],
@@ -150,7 +146,6 @@ export const OLD_PLAYS: Readonly<Record<string, OldPlay>> = {
   },
   "a bin that a take still hangs on": {
     scene: {
-      version: 1,
       importedFrom: "0mjwe5ig0-aaaa",
       actors: ACTORS,
       takes: [
@@ -175,7 +170,6 @@ export const OLD_PLAYS: Readonly<Record<string, OldPlay>> = {
   },
   "a take that waits for its decision": {
     scene: {
-      version: 1,
       actors: ACTORS,
       takes: [take("k1", "king", 0.2, 4), take("s1", "squirrel", 1, 6)],
     },
@@ -217,11 +211,11 @@ function walkOf(takeId: string, untilS: number): PoseTrack {
 }
 
 /** Writes `play` as the folder `sceneId` of a disk. */
-export async function writeOldPlay(
+export async function writeSamplePlay(
   disk: Pick<SceneFiles, "write">,
   sceneId: string,
-  { scene, recordings }: OldPlay,
-): Promise<string> {
+  { scene, recordings }: SamplePlay,
+): Promise<void> {
   for (const { takeId, start, ranS, isCutOff } of recordings) {
     const writer = createTakeWriter(
       (name, data) => disk.write(`${sceneId}/${takeId}/${name}`, data),
@@ -233,9 +227,7 @@ export async function writeOldPlay(
     if (isCutOff !== true) writer.end(ranS, walkOf(takeId, ranS));
     await writer.flush();
   }
-  const text = JSON.stringify(scene);
-  await disk.write(`${sceneId}/scene.json`, text);
-  return text;
+  await writeScene(disk, sceneId, scene as TheaterScene);
 }
 
 /** As many samples as slices, a second each, now loud and now silent. */
@@ -366,7 +358,7 @@ export async function watched(
   return { undecided, decided: await look() };
 }
 
-/** Who is where in the scene, without what a later page adds to a take. */
+/** Who is where in the scene. */
 export const placesIn = ({ takes }: TheaterScene): unknown[] =>
   takes.map(({ takeId, startS, lengthS, status }) => [
     ...[takeId, startS, lengthS, status],

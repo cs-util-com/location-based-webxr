@@ -35,4 +35,4 @@ sceneSecond(clip, 5); // 109
 ## Tests
 
 - `clip-time.test.ts` - property tests: equal to the plain sum without pauses, there and back, never backwards, no jump while a pause is pulled, and everything outside a pulled pause heard once at its second; examples for cuts and for wrong files.
-- `old-plays.golden.test.ts` - plays recorded before clips existed look and sound as they did.
+- `sample-plays.golden.test.ts` - plays of each kind look and sound as they did.

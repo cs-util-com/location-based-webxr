@@ -23,18 +23,18 @@ import {
   isFiniteNumber,
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
-import { cleanName, keptTakes, type TheaterScene } from "../theater-document";
-import { withoutBin } from "./kept-alone";
-import { LOG_FILE, offerOf, REFUSED_FILE } from "./open-scene";
-import { NewerPlay, playText, type Play } from "./play-file";
-import type { SceneFiles } from "./scene-files";
 import {
-  markIn,
-  PLAY_FILE,
-  playIdOf,
-  playOf,
-  SCENE_FILE,
-} from "./scene-folder";
+  binnedTakes,
+  cleanName,
+  keptTakes,
+  theaterDocumentActions,
+  theaterDocumentReducer,
+  type TheaterScene,
+} from "../theater-document";
+import { LOG_FILE, offerOf, REFUSED_FILE } from "./open-scene";
+import { OtherVersion, playText, type Play } from "./play-file";
+import type { SceneFiles } from "./scene-files";
+import { markIn, OLD_FILE, PLAY_FILE, playOf } from "./scene-folder";
 import { hasCastOrScript } from "./scene-list";
 import {
   END_FILE,
@@ -52,7 +52,7 @@ import {
  *  - `missing`: a take of the scene is not all there.
  *  - `too large`: more than this page unpacks.
  *  - `damaged`: it is cut off or was changed.
- *  - `newer`: a later version of this page made it.
+ *  - `newer`, `older`: another version of this page made it.
  *  - `disk full`: there is no room for it.
  *  - `not readable`: the phone does not give the file. */
 type Refusal =
@@ -63,6 +63,7 @@ type Refusal =
         | "too large"
         | "damaged"
         | "newer"
+        | "older"
         | "disk full"
         | "not readable";
     }
@@ -149,7 +150,7 @@ type TakeEntries = ReadonlyMap<string, FileEntry>;
 /** What the list of the file holds that the export writes. */
 interface Contents {
   /** The file with the play. */
-  readonly scene: FileEntry | null;
+  readonly play: FileEntry;
   /** The log, and scene files that were put aside. */
   readonly others: readonly FileEntry[];
   readonly takes: ReadonlyMap<string, TakeEntries>;
@@ -161,7 +162,7 @@ interface Contents {
 function placeOf(
   filename: string,
 ): { readonly takeId: string; readonly name: string } | null | "none" {
-  if ([PLAY_FILE, SCENE_FILE, LOG_FILE].includes(filename)) return null;
+  if ([PLAY_FILE, LOG_FILE].includes(filename)) return null;
   if (REFUSED_FILE.test(filename)) return null;
   const [, takeId = "", name = ""] = TAKE_PATH.exec(filename) ?? [];
   // A take cannot have the name of a file that marks the folder.
@@ -169,7 +170,8 @@ function placeOf(
   return isOfTake ? { takeId, name } : "none";
 }
 
-/** Throws when a name is there twice: nobody can say which one is meant. */
+/** Throws when there is no play, and when a name is there twice: nobody can say
+ *  which one is meant. */
 function contentsOf(entries: readonly Entry[]): Contents {
   let skipped = 0;
   const own = new Map<string, FileEntry>();
@@ -190,10 +192,13 @@ function contentsOf(entries: readonly Entry[]): Contents {
     files.set(name, entry);
     if (takeId !== null) takes.set(takeId, files);
   }
-  const old = own.get(SCENE_FILE) ?? null;
-  const scene = own.get(PLAY_FILE) ?? old;
-  const others = [...own.values()].filter((o) => o !== scene && o !== old);
-  return { scene, others, takes, skipped };
+  const play = own.get(PLAY_FILE);
+  if (play === undefined) {
+    const isOld = entries.some((entry) => entry.filename === OLD_FILE);
+    throw refuse(isOld ? "older" : "no scene");
+  }
+  const others = [...own.values()].filter((entry) => entry !== play);
+  return { play, others, takes, skipped };
 }
 
 function largestOf(name: string): number {
@@ -240,6 +245,15 @@ interface Plan {
   readonly skipped: number;
 }
 const NO_FILES: TakeEntries = new Map();
+
+/** The scene as it is once its bin was emptied. */
+function withoutBin(scene: TheaterScene): TheaterScene {
+  const takeIds = binnedTakes(scene).map((take) => take.takeId);
+  return theaterDocumentReducer(
+    { scene, draft: null, past: [], future: [] },
+    theaterDocumentActions.takesPurged({ takeIds }),
+  ).scene;
+}
 
 /** A file that is cut off still begins like one; any other is none at all. */
 async function looksLikeZip(file: Blob): Promise<void> {
@@ -293,16 +307,13 @@ export async function importScene(
     }
   }
 
-  async function readPlayFile(entry: FileEntry | null): Promise<Play> {
-    if (entry === null) throw refuse("no scene");
+  async function readPlayFile(entry: FileEntry): Promise<Play> {
     const text = await (await unpack(entry, LARGEST_SCENE)).text();
     try {
-      return playOf(entry.filename, text, leftOut, true);
+      return playOf(text, leftOut, true);
     } catch (e) {
-      if (e instanceof NewerPlay) throw refuse("newer");
+      if (e instanceof OtherVersion) throw refuse(e.is);
       const value = valueIn(text);
-      const isOld = entry.filename === SCENE_FILE;
-      if (isOld && isNewer(value)) throw refuse("newer");
       // Another program may have a file of this name.
       const isOurs = isJsonObject(value) && "version" in value;
       throw refuse(value === null || isOurs ? "damaged" : "no scene");
@@ -352,8 +363,8 @@ export async function importScene(
 
   /** What is written, once the list and the scene look good. */
   async function planOf(entries: readonly Entry[]): Promise<Plan> {
-    const { scene: sceneEntry, others, takes, skipped } = contentsOf(entries);
-    const { scene: whole, playId } = await readPlayFile(sceneEntry);
+    const { play, others, takes, skipped } = contentsOf(entries);
+    const { scene: whole, playId } = await readPlayFile(play);
     const names = new Map(whole.actors.map((one) => [one.actorId, one.name]));
     const kept = keptTakes(whole).map(({ takeId, actorId }) => ({
       takeId,
@@ -439,7 +450,7 @@ export async function importScene(
     goOn();
     // One that went through several files keeps the first name.
     const { importedFrom = sceneId } = plan.scene;
-    const playId = playIdOf(plan, importedFrom);
+    const playId = plan.playId ?? importedFrom;
     const scene = { ...plan.scene, importedFrom };
     const text = playText(scene, { playId, recorded });
     await files.write(`${sceneId}/${PLAY_FILE}`, text);

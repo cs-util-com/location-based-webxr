@@ -47,17 +47,6 @@ describe("the mark of what a copy holds", () => {
       contentMark(SCENE, ["b", "c"]),
     );
   });
-
-  // Why this test matters: after a page that is new was loaded, every copy
-  // that was saved before would look as if it lacked something.
-  it("is the one that a page of before gave to the same scene", () => {
-    const next = { ...TAKE, takeId: "b", startS: 3, continuesId: "a" };
-    const old = withTake(SCENE, next);
-    const mark = contentMark(old, ["c"]);
-    expect(mark).toBe("b835b7c8e1397c98-404");
-    const takenOver = withTake(SCENE, { ...next, leftAtS: 3 });
-    expect(contentMark(takenOver, ["c"])).toBe(mark);
-  });
 });
 
 describe("a note about a copy", () => {

@@ -1076,7 +1076,7 @@ describe("a scene file", () => {
     againId: null,
     status: "kept",
   };
-  const file = { version: 1, actors: [king], takes: [first] };
+  const file = { actors: [king], takes: [first] };
   /** A second take, right after the first one. */
   const withTake = (more: object) => ({
     ...file,
@@ -1314,7 +1314,6 @@ describe("a scene file", () => {
   it.each([
     ["nothing", null, /not an object/],
     ["a list", [], /not an object/],
-    ["a later version", { ...file, version: 2 }, /version 2/],
     ["no actors", { ...file, actors: {} }, /actors/],
     ["no takes", { ...file, takes: undefined }, /takes/],
     ["an actor that is none", { ...file, actors: [3] }, /actor 1/],

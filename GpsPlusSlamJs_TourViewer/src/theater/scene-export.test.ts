@@ -38,7 +38,7 @@ const textOf = (bytes: number[] | undefined): string =>
   new TextDecoder().decode(new Uint8Array(bytes ?? []));
 
 const sceneOf = (files: ReadonlyMap<string, number[]>) =>
-  playOf("play.json", textOf(files.get("play.json")), () => undefined).scene;
+  playOf(textOf(files.get("play.json")), () => undefined).scene;
 
 describe("the zip of a scene", () => {
   it("holds every file of the kept and the undecided takes, byte for byte", async () => {
@@ -59,7 +59,7 @@ describe("the zip of a scene", () => {
 
     const { name, blob } = await exportScene(store, scene, "the log", NOW);
     const files = await filesIn(blob);
-    const expected = ["play.json", "scene.json", "log.json"];
+    const expected = ["play.json", "log.json"];
     for (const { takeId } of [kept, undecided]) {
       const { files: names } = await bed.disk.list(
         `${store.sceneId}/${takeId}`,
@@ -78,15 +78,6 @@ describe("the zip of a scene", () => {
     expect(textOf(files.get("log.json"))).toBe("the log");
     const tail = store.sceneId.slice(-4);
     expect(name).toBe(`2026-01-02-0304-theater-${tail}.zip`);
-  });
-
-  // Why this test matters: a page that was not loaded again knows no
-  // `play.json`. Without a word for it, it would say that the file is none.
-  it("tells a page of before that it is of a newer one", async () => {
-    const store = await openLast(theaterBed().page());
-    const { blob } = await exportScene(store, store.scene, "", NOW);
-    const old = textOf((await filesIn(blob)).get("scene.json"));
-    expect(JSON.parse(old)).toEqual({ version: 2 });
   });
 
   // Why this test matters: the end of a take that was cut off is a voice
@@ -206,7 +197,6 @@ describe("the zip of a scene", () => {
       [
         "log.json",
         "play.json",
-        "scene.json",
         `${takeId}/pose-0.f32`,
         `${takeId}/take-start.json`,
         `${takeId}/take.json`,

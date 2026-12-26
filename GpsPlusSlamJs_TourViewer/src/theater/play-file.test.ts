@@ -6,7 +6,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NEW_SCENE, type TheaterScene } from "../theater-document";
-import { NewerPlay, NO_FIGURE, playIn, playText } from "./play-file";
+import { NO_FIGURE, OtherVersion, playIn, playText } from "./play-file";
 
 const NOTHING = { playId: "play-1", recorded: new Map<string, number>() };
 const loud = (where: string): void => {
@@ -98,7 +98,7 @@ describe("the file of a play", () => {
       { version: 2, playId: "x", cast: [], takes: [], clips: [] },
       loud,
     );
-    expect(bare).toEqual({ version: 1, actors: [], takes: [] });
+    expect(bare).toEqual({ actors: [], takes: [] });
     expect(again(NEW_SCENE)).toEqual(NEW_SCENE);
   });
 
@@ -145,7 +145,6 @@ describe("the file of a play", () => {
   // another part of the recording, at another time.
   it.each<[string, unknown]>([
     ["no object", 7],
-    ["a scene of the version before", { ...NEW_SCENE }],
     ["no version", with_({ version: undefined })],
     ["no cast", with_({ cast: null })],
     ["no takes", with_({ takes: {} })],
@@ -159,7 +158,7 @@ describe("the file of a play", () => {
     ],
   ])("is refused with %s", (_, value) => {
     expect(() => playIn(value, () => undefined)).toThrow();
-    expect(() => playIn(value, () => undefined)).not.toThrow(NewerPlay);
+    expect(() => playIn(value, () => undefined)).not.toThrow(OtherVersion);
   });
 
   // Why these tests matter: a clip that is only nearly right would play
@@ -192,7 +191,9 @@ describe("the file of a play", () => {
     expect(scene.takes.map((take) => take.takeId)).toEqual(["a2", "k1"]);
     expect(told.filter((where) => where.includes("clip 1"))).toHaveLength(1);
     expect(() => playIn(value, () => undefined, true)).toThrow();
-    expect(() => playIn(value, () => undefined, true)).not.toThrow(NewerPlay);
+    expect(() => playIn(value, () => undefined, true)).not.toThrow(
+      OtherVersion,
+    );
     if (typeof one === "number" || "lost" === (one as Fields)["status"]) return;
     // One in the bin is none that anybody would miss.
     const inBin = { ...one, status: "deleted" };
@@ -222,7 +223,18 @@ describe("the file of a play", () => {
       }),
     ],
   ])("is one of a newer page %s", (_, value) => {
-    expect(() => playIn(value, () => undefined)).toThrow(NewerPlay);
+    expect(() => playIn(value, () => undefined)).toThrow(
+      new OtherVersion("newer"),
+    );
+  });
+
+  // Why this test matters: whoever has such a scene has to hear that it is no
+  // use to try again, and not to load the page anew.
+  it("is one of an older page with a version of before", () => {
+    const value = with_({ version: 1 });
+    expect(() => playIn(value, () => undefined)).toThrow(
+      new OtherVersion("older"),
+    );
   });
 
   // Why this test matters: what only lacks something plays all the same, and

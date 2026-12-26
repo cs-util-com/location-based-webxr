@@ -14,13 +14,11 @@ import {
 import { COPY_FILE } from "./last-copy";
 import { LOG_FILE, REFUSED_FILE, SWAP, takeIn } from "./open-scene";
 import {
-  BEFORE_FILE,
   isSceneId,
   madeAt,
   markIn,
   PLAY_FILE,
   playInFolder,
-  SCENE_FILE,
 } from "./scene-folder";
 import type { SceneFiles } from "./scene-files";
 import { isVoiceFile } from "./take-files";
@@ -75,8 +73,8 @@ export interface ListedScene extends SceneContent {
   /** When it was taken in from a file; `null` for one that was made here. */
   readonly importedAtMs: number | null;
   readonly open: WhereOpen;
-  /** `false`: the disk did not give it this time. Nothing is known of what is
-   *  in it. */
+  /** `false`: the disk did not give it this time, or another version of this
+   *  page made it. Nothing is known of what is in it. */
   readonly isReadable: boolean;
 }
 
@@ -113,8 +111,7 @@ export const isPrepared = (scene: TheaterScene): boolean =>
 /** Whether a file beside the takes is one that this page writes itself. A
  *  later version may have others. */
 const isOwn = (name: string): boolean =>
-  [PLAY_FILE, SCENE_FILE, BEFORE_FILE, LOG_FILE, COPY_FILE].includes(name) ||
-  name.endsWith(SWAP);
+  [PLAY_FILE, LOG_FILE, COPY_FILE].includes(name) || name.endsWith(SWAP);
 
 type Found = NewTake | "nothing" | "unusable";
 
@@ -177,7 +174,7 @@ export function lanesOf(
 
 /** What is in the scene; `null` when nothing is that anybody would miss, or
  *  when it is marked as none. Rejects when the disk does not give it, and with
- *  a `NewerPlay` for one of a newer page. */
+ *  an `OtherVersion`. */
 export async function contentOf(
   files: Pick<SceneFiles, "list" | "read">,
   sceneId: string,
@@ -194,7 +191,7 @@ export async function contentOf(
   const waiting = found.filter((one) => typeof one !== "string");
   const refused =
     names.filter((name) => REFUSED_FILE.test(name)).length +
-    play.refused.length;
+    (play.refused === null ? 0 : 1);
   const unusable = found.filter((one) => one === "unusable").length + refused;
   const { name = null, importedFrom = null } = scene;
   const isEmpty = named.size + waiting.length + unusable === 0;
@@ -212,8 +209,7 @@ export async function contentOf(
   };
 }
 
-/** The entry of the list; `content` is `null` for one that the disk did not
- *  give. */
+/** The entry of the list; `content` is `null` for one that cannot be read. */
 export function listed(
   sceneId: string,
   content: SceneContent | null,

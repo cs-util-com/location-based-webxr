@@ -1,25 +1,24 @@
 /**
- * Why these tests matter: a play that somebody recorded with an earlier
- * version of the page must be the same play in this one. Nobody would notice
- * a figure that stands a step aside, or a word that begins a moment late,
- * until the recording is long gone.
+ * Why these tests matter: a play must look and sound as it did when it was
+ * recorded. Nobody would notice a figure that stands a step aside, or a word
+ * that begins a moment late, until the recording is long gone.
  *
- * What was seen and heard of each play is frozen in
- * `src/__golden__/theater-old-plays.golden.json`, written by the page that
- * still kept a play in one `scene.json`. Regenerate it ONLY when how a play
- * is seen or heard is meant to change, say why in the commit, and never in
- * CI: `GOLDEN_UPDATE=1 pnpm run test:unit src/theater/old-plays.golden.test.ts`.
+ * What is seen and heard of each play is frozen in
+ * `src/__golden__/theater-sample-plays.golden.json`. Regenerate it ONLY when
+ * how a play is seen or heard is meant to change, say why in the commit, and
+ * never in CI: `GOLDEN_UPDATE=1 pnpm run test:unit
+ * src/theater/sample-plays.golden.test.ts`.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import {
-  OLD_PLAYS,
+  SAMPLE_PLAYS,
   placesIn,
   watched,
-  writeOldPlay,
-  type OldPlay,
-} from "../test-support/old-plays";
+  writeSamplePlay,
+  type SamplePlay,
+} from "../test-support/sample-plays";
 import {
   openLast,
   theaterBed,
@@ -27,7 +26,7 @@ import {
 } from "../test-support/theater-bed";
 
 const GOLDEN = fileURLToPath(
-  new URL("../__golden__/theater-old-plays.golden.json", import.meta.url),
+  new URL("../__golden__/theater-sample-plays.golden.json", import.meta.url),
 );
 const SCENE_ID = "0mjwe5ig0-abcd";
 
@@ -45,7 +44,7 @@ const frozen = (): Record<string, unknown> =>
 /** All that is seen and heard of a play of `page`. */
 async function everythingOf(
   page: TheaterPage,
-  { untilS }: OldPlay,
+  { untilS }: SamplePlay,
 ): Promise<unknown> {
   const held = await openLast(page);
   expect(held.sceneId).toBe(SCENE_ID);
@@ -58,11 +57,11 @@ async function everythingOf(
   });
 }
 
-it.each(Object.entries(OLD_PLAYS))(
-  "plays %s as the page did that recorded it",
+it.each(Object.entries(SAMPLE_PLAYS))(
+  "plays %s as ever",
   async (name, play) => {
     const bed = theaterBed();
-    await writeOldPlay(bed.disk, SCENE_ID, play);
+    await writeSamplePlay(bed.disk, SCENE_ID, play);
     const now = await everythingOf(bed.page(), play);
     if (process.env["GOLDEN_UPDATE"] === "1") {
       // A regeneration absorbs whatever changed: never unattended.
@@ -71,20 +70,5 @@ it.each(Object.entries(OLD_PLAYS))(
       writeFileSync(GOLDEN, `${JSON.stringify(all)}\n`);
     }
     expect(now).toEqual(frozen()[name]);
-  },
-);
-
-// Why this test matters: only the first page has it from the old file. All
-// others have it from the one that the first made of it.
-it.each(Object.entries(OLD_PLAYS))(
-  "plays %s so again on the next day",
-  async (name, play) => {
-    const bed = theaterBed();
-    await writeOldPlay(bed.disk, SCENE_ID, play);
-    const first = bed.page();
-    await openLast(first);
-    first.die();
-    expect((await bed.disk.list(SCENE_ID)).files).toContain("play.json");
-    expect(await everythingOf(bed.page(), play)).toEqual(frozen()[name]);
   },
 );

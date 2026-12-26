@@ -15,7 +15,7 @@ import {
   refusedFile,
   type OpenScene,
 } from "./open-scene";
-import { NewerPlay, playText } from "./play-file";
+import { OtherVersion, playText } from "./play-file";
 import type { SceneFiles } from "./scene-files";
 import {
   DELETED_FILE,
@@ -33,7 +33,6 @@ import {
   type ListedScene,
   type WhereOpen,
 } from "./scene-list";
-import { settleOldFile } from "./scene-takeover";
 import { watchWrites } from "./scene-writes";
 import { errorFields, type TheaterLog } from "./theater-log";
 
@@ -84,13 +83,13 @@ type Removal = "gone" | "left" | "unsure";
 export interface TheaterStore {
   /** The scene that was used last, or else the one made last, or a new one
    *  where there is none. `busy`: another tab has it. Finishes the deletion of
-   *  any that was deleted. One that a newer page made is passed over: this one
-   *  cannot open it, and must not change it. */
+   *  any that was deleted. One of another version of this page is passed over:
+   *  this one cannot open it, and must not change it. */
   openLast(): Promise<HeldScene | "busy">;
   /** An empty scene beside the others. `from` itself when nothing is in it. */
   openNew(from?: HeldScene | null): Promise<HeldScene | "busy">;
-  /** That scene. `gone`: there is none, or it was deleted. Rejects with a
-   *  `NewerPlay` for one that a newer page made. */
+  /** That scene. `gone`: there is none, or it was deleted. Rejects with
+   *  an `OtherVersion` for one that another version of this page made. */
   open(
     sceneId: string,
     from?: HeldScene | null,
@@ -224,64 +223,31 @@ export function createTheaterStore({
     }
   }
 
-  /** Sees to the file of before (`settleOldFile`), to be called whenever the
-   *  play is on the disk, until it is done. No trouble for the person when
-   *  the disk does not take it: nothing of the play is missing. */
-  function settling(sceneId: string): () => Promise<void> {
-    let isDone = false;
-    let hasFailed = false;
-    return async () => {
-      if (isDone) return;
-      try {
-        await settleOldFile(files, sceneId, log);
-        isDone = true;
-      } catch (e) {
-        if (!hasFailed) log.add("error", errorFields("keep the old file", e));
-        hasFailed = true;
-      }
-    };
-  }
-
   /** The play in the folder, or a new one. Of a file that holds none, or lacks
    *  something of it, there is a copy before it may be written over. What is
    *  then the play is written at once: what is wrong with a file is told once.
-   *  `onStored` is called when the play is on the disk. Rejects when the disk
-   *  does not give the files, or has no room for the copy. */
-  async function readPlay(
-    sceneId: string,
-    onStored: () => Promise<void>,
-  ): ReturnType<typeof playInFolder> {
+   *  Rejects when the disk does not give the file, or has no room for the
+   *  copy. */
+  async function readPlay(sceneId: string): ReturnType<typeof playInFolder> {
     const leftOut = (where: string): void =>
       log.add("value left out", { where });
     const play = await playInFolder(files, sceneId, leftOut);
-    for (const { file, reason } of play.refused) {
-      const aside = await putAside(sceneId, file);
-      log.add("scene put aside", { file: aside, reason });
+    if (play.refused === null) return play;
+    const { file, reason } = play.refused;
+    const aside = await putAside(sceneId, file);
+    log.add("scene put aside", { file: aside, reason });
+    try {
+      await files.write(`${sceneId}/${PLAY_FILE}`, playText(play.scene, play));
+    } catch (e) {
+      // Nothing is lost: there is the copy, and the next change of the scene
+      // writes all of it, or tells that it cannot.
+      log.add("error", errorFields("write what is left of the scene", e));
     }
-    if (play.from === null && play.refused.length === 0) return play;
-    if (play.from !== PLAY_FILE || play.refused.length > 0) {
-      try {
-        const text = playText(play.scene, play);
-        const path = `${sceneId}/${PLAY_FILE}`;
-        await files.write(path, text);
-        if ((await (await files.read(path))?.text()) !== text) {
-          throw new Error("the play is not what was written");
-        }
-        log.add("scene taken over", { from: play.from ?? "none" });
-      } catch (e) {
-        // Nothing is lost: the file it was read from is still there, and the
-        // next change of the scene writes all of it, or tells that it cannot.
-        log.add("error", errorFields("take over the scene", e));
-        return play;
-      }
-    }
-    await onStored();
     return play;
   }
 
   async function read(sceneId: string): Promise<ReadScene> {
-    const onStored = settling(sceneId);
-    const play = await readPlay(sceneId, onStored);
+    const play = await readPlay(sceneId);
     const earlier = await files.read(`${sceneId}/${LOG_FILE}`);
     const earlierLog = (await earlier?.text()) ?? null;
     const opened = await openScene(sceneId, play, {
@@ -290,7 +256,6 @@ export function createTheaterStore({
       log,
       nameAfter: newName,
       onTake: askToPersist,
-      onStored,
     });
     return { opened, earlierLog };
   }
@@ -485,13 +450,13 @@ export function createTheaterStore({
     return isThere ? read(sceneId) : "gone";
   };
 
-  /** `newer` are those that this page cannot open. */
+  /** `foreign` are those that this page cannot open. */
   async function openLast(
-    newer: ReadonlySet<string> = new Set(),
+    foreign: ReadonlySet<string> = new Set(),
   ): Promise<HeldScene | "busy"> {
     let last: string | undefined;
     for (const sceneId of await inTurn()) {
-      if (newer.has(sceneId)) continue;
+      if (foreign.has(sceneId)) continue;
       // One that cannot be looked at is not passed over for an older one.
       // Behind the last it only waits for another time.
       const isGone = isMarked(sceneId);
@@ -499,17 +464,17 @@ export function createTheaterStore({
         ? isGone
         : isGone.catch(() => false));
       if (!isPassed) last ??= sceneId;
-      else if (!(await finish(sceneId))) return openLast(newer);
+      else if (!(await finish(sceneId))) return openLast(foreign);
     }
     if (last === undefined) return openNew();
     const found = last;
     try {
       const opened = await held(found, null, () => readIfThere(found));
-      return opened === "gone" ? await openLast(newer) : opened;
+      return opened === "gone" ? await openLast(foreign) : opened;
     } catch (e) {
-      if (!(e instanceof NewerPlay)) throw e;
-      log.add("scene of a newer page", { sceneId: found });
-      return openLast(new Set([...newer, found]));
+      if (!(e instanceof OtherVersion)) throw e;
+      log.add("scene of another version", { sceneId: found, is: e.is });
+      return openLast(new Set([...foreign, found]));
     }
   }
 
@@ -543,7 +508,10 @@ export function createTheaterStore({
         const content = await contentOf(files, sceneId);
         return content && listed(sceneId, content, where(sceneId));
       } catch (e) {
-        log.add("error", errorFields("list the scene", e));
+        // One of another version stays so, and is no trouble of the disk.
+        if (!(e instanceof OtherVersion)) {
+          log.add("error", errorFields("list the scene", e));
+        }
         return listed(sceneId, null, where(sceneId));
       }
     });

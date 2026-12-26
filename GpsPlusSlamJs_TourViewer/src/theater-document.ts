@@ -128,7 +128,6 @@ interface TheaterTake extends NewTake {
 /** A play as the page works with it. Its file has another shape:
  *  `theater/play-file.ts`. */
 export interface TheaterScene {
-  readonly version: 1;
   /** What a person called it, as `cleanName` gives it. */
   readonly name?: string;
   /** It came from a file: the scene that it was made as at first, also when
@@ -196,7 +195,6 @@ export interface TheaterDocumentState {
 
 /** A scene without takes, its actors the figures the app draws itself. */
 export const NEW_SCENE: TheaterScene = {
-  version: 1,
   actors: [
     { actorId: "king", libraryId: "builtin:king", name: "King" },
     { actorId: "jester", libraryId: "builtin:jester", name: "Jester" },
@@ -275,7 +273,7 @@ export const actedAfter = (
 
 /** `take` with the second at which it left the one it goes on from. From then
  *  on that stays, whatever is done to the time of either. */
-export function withLeft<T extends NewTake>(scene: TheaterScene, take: T): T {
+function withLeft<T extends NewTake>(scene: TheaterScene, take: T): T {
   const older = actedAfter(scene, take);
   if (older === undefined || take.leftAtS !== undefined) return take;
   return { ...take, leftAtS: leftSecond(older, take) };
@@ -539,10 +537,7 @@ export function parseTheaterScene(
   leftOut: LeftOut = () => undefined,
 ): TheaterScene {
   if (!isJsonObject(value)) throw new Error("scene: not an object");
-  const { version, actors, takes } = value;
-  if (version !== 1) {
-    throw new Error(`scene: unknown version ${JSON.stringify(version)}`);
-  }
+  const { actors, takes } = value;
   if (!Array.isArray(actors)) throw new Error("scene: actors is not a list");
   if (!Array.isArray(takes)) throw new Error("scene: takes is not a list");
   const known = actors.map((actor, i) => parseActor(actor, i, leftOut));
@@ -551,7 +546,6 @@ export function parseTheaterScene(
     known.some((actor) => actor.actorId === actorId);
   const parts = partsIn(value["parts"], isActor, leftOut);
   const scene: TheaterScene = {
-    version,
     ...headIn(value, leftOut),
     actors: known,
     takes: takes.map((take, i) =>
