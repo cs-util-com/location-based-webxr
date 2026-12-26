@@ -289,6 +289,28 @@ describe("the figure of an actor", () => {
       }
     });
 
+    // Why this test matters: a start that is cut off must not turn the going
+    // over into a jump. What is behind it stays where it was.
+    it("moves over also when its own beginning is cut off", () => {
+      const late = { ...on, fromS: 1, lengthS: 1 };
+      const path = pathOf([cut, late]);
+      expect(at(path, 1.5)).toEqual(whole({}));
+      expect(at(path, 1.65).feet[0]).toBeCloseTo((1.65 + 2.65) / 2, 6);
+      expect(at(path, 1.65).head.position[1]).toBeCloseTo(HEAD_M - 0.05, 9);
+      for (const t of [1.8, 2.5])
+        expect(at(path, t).feet[0]).toBeCloseTo(t + 1, 6);
+      // A pin that holds by then is where it stands from the start on.
+      const pins = [{ ...pin, atS: 0.5, shift: [0, 0, -2] as const }];
+      const pinned = pathOf([cut, { ...late, pins }]);
+      expect(at(pinned, 1.5).feet[2]).toBeCloseTo(-2, 9);
+      // One that comes soon after leaves less time.
+      const soon = pathOf([
+        cut,
+        { ...late, pins: [{ ...pins[0]!, atS: 1.1 }] },
+      ]);
+      expect(at(soon, 1.6).feet[2]).toBeCloseTo(-2, 9);
+    });
+
     it("goes over to its own pin from there, and is there in time", () => {
       const own = { ...pin, atS: 1.2, shift: [0, 0, -2] as const };
       const path = pathOf([cut, { ...on, pins: [own] }]);
@@ -435,6 +457,8 @@ describe("a take with a rest that is longer than it was recorded", () => {
           for (const part of [0, 0.3, 0.7, 1]) {
             const sceneS = 10 + part * clip.lengthS;
             const t = takeSecond(clip, sceneS);
+            // There it still moves over from the take before.
+            if (isOn && sceneS - 10 < 0.3 + 1e-6) continue;
             const [is, was] = [path.at(sceneS)!, whole.at(10 + t)!];
             is.placed.feet.forEach((v, axis) =>
               expect(v).toBeCloseTo(was.placed.feet[axis]!, 6),

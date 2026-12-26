@@ -107,10 +107,10 @@ const takesOf = (scene: TheaterScene, actorId: string): NewTake[] =>
 /** Whether `take` stands at its start as `base` says, which was set in
  *  another one. */
 function isMovedBy(scene: TheaterScene, base: ActorBase, take: NewTake) {
-  const { pins = [], asActed } = take;
+  const { pins = [], asActed, fromS = 0 } = take;
   const older = actedAfter(scene, take);
   if (older === undefined) return pins.length === 0 && asActed !== true;
-  if (pins.some(({ atS }) => atS <= 0)) return false;
+  if (pins.some(({ atS }) => atS <= fromS)) return false;
   const cutS = leftSecond(older, take);
   const isBase = base.takeId === older.takeId;
   const own = [...(older.pins ?? []), ...(isBase ? [base] : [])].sort(

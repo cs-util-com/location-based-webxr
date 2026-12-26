@@ -21,7 +21,7 @@ Where one actor's figure is at any second of the scene: in its takes as it was a
 - A figure that stands about asks the recording for nothing: its first and last pose are kept.
 - Where one take ends and the next one begins, the later one counts.
 - **A take that goes on from another** begins exactly where that one was cut, as its pins, the base and its own older take put it. Its recording is laid on that one (`joint.ts`), and what the other ended with holds for it too (`pins.ts`).
-  - What is left of the difference (how the head was held, how fast the figure went) is made up once, within 0.3 s from its start. For that the older one plays on behind its cut. At a pin that comes sooner it is already there.
+  - What is left of the difference (how the head was held, how fast the figure went) is made up once, within 0.3 s from its start. For that the older one plays on behind its cut. At a pin that comes sooner it is already there. Its start is where its clip begins: with a `fromS` above 0 the difference is as large as the way that was cut off, and what comes behind the 0.3 s stands where it would without that cut.
   - Without the older recording it stands by its stored joint, and the base takes the place of the pins of the other one.
 - **What is cut off a take changes nothing before the cut.** Its pins behind the cut stay with it and were set to a recording that is not played there. After the cut the figure stands about, as high as it was last, and those pins find it standing.
 - A take that was `asActed` is not moved by a base that was set in another take.

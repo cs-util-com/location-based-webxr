@@ -208,7 +208,7 @@ export function createActorPath(
   }
 
   function playedOf(take: PathTake): Played {
-    const { takeId, lengthS, pins = [], older, asActed } = take;
+    const { takeId, lengthS, fromS = 0, pins = [], older, asActed } = take;
     const endS = endSecond(take);
     /** How long it is over by then in the scene. */
     const behind = (t: number): number => clipSecond(take, t) - lengthS;
@@ -258,15 +258,18 @@ export function createActorPath(
     const corrected = correctTake(recorded, { takeId, pins, base, start });
     const placedAt = corrected ?? recorded;
     // At a pin it is already there.
-    const withinS = Math.min(blendS, ...own.map((pin) => pin.atS));
+    const withinS = Math.min(
+      blendS,
+      ...own.map((pin) => clipSecond(take, pin.atS)),
+    );
     return {
       heldAt: (t) => corrected?.heldAt(t) ?? null,
       standAt: standing(corrected),
       placedAt(t, otherAt, isStill) {
         const here = placedAt(t, otherAt, isStill);
-        const awayS = Math.abs(t);
+        const awayS = Math.abs(clipSecond(take, t));
         if (awayS >= withinS) return here;
-        const on = before.placedAt(cutS + Math.max(0, t), otherAt);
+        const on = before.placedAt(cutS + Math.max(0, t - fromS), otherAt);
         return mixPlaced(on, here, smoothstep(0, withinS, awayS));
       },
     };
