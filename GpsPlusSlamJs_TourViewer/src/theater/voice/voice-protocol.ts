@@ -5,7 +5,7 @@
  */
 
 import type { VoicePitch } from "./pitch";
-import type { VoiceSettings } from "./voice-settings";
+import type { WishedVoice } from "./voice-settings";
 
 export interface VoiceJob {
   /** Never the same twice; above 0. */
@@ -16,7 +16,7 @@ export interface VoiceJob {
   /** `null`: not found yet. */
   readonly pitch: VoicePitch | null;
   /** `null`: only the pitch is asked for. */
-  readonly settings: VoiceSettings | null;
+  readonly settings: WishedVoice | null;
 }
 
 /** The page sends one job at a time, and may stop it. */

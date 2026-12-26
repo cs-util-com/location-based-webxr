@@ -3,6 +3,7 @@ import {
   isUnchanged,
   READY_VOICES,
   readyVoiceOf,
+  soundsLike,
   UNCHANGED,
   VOICE_RANGES,
   voiceSettingsIn,
@@ -10,6 +11,7 @@ import {
   withRough,
   withSize,
   type VoiceSettings,
+  type WishedVoice,
 } from "./voice-settings";
 
 const ready = (id: string): VoiceSettings =>
@@ -47,6 +49,18 @@ describe("the ready voices", () => {
     expect(readyVoiceOf(withRough(ready("big"), 0.3))).toBeNull();
     // A Size touched and put back sounds the same.
     expect(readyVoiceOf(withSize(ready("big"), -4))).toBe("big");
+  });
+});
+
+describe("the way in which a voice is changed", () => {
+  const high = ready("high");
+  // Why this test matters: a voice that is held for one way would be heard as
+  // the other one, and nobody would find a difference between the two.
+  it("makes another voice, but none where nothing is changed", () => {
+    const own: WishedVoice = { ...UNCHANGED, way: "A" };
+    expect(soundsLike({ ...high, way: "A" }, high)).toBe(false);
+    expect(soundsLike({ ...high, way: "B" }, high)).toBe(true);
+    expect(isUnchanged(own)).toBe(true);
   });
 });
 

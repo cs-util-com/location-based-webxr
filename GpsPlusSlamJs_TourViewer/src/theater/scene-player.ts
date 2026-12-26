@@ -43,15 +43,17 @@ import {
   type VoicePart,
 } from "./scene-sound";
 import { isActedAtBase, type OtherAt } from "./pins";
+import { isMuted } from "./mutes";
 import { pinAt, pinsOf } from "./pin-edit";
 import { createPinGuides, type Guides } from "./pin-guides";
 import type { StageColours } from "./stage-colours";
 import { selectedOf, sheetOf } from "./pin-view";
 import { createStageShow, type Ghost, type ShownFigure } from "./stage-show";
 import { actorOf, movementOf, voiceOf } from "./actor-settings";
-import type { StoredTake } from "./take-files";
-import { voicePlace } from "./take-media";
-import { createTakeShelf } from "./take-shelf";
+import type { FloorPoint } from "./stage-aim";
+import type { StoredMovement, StoredTake } from "./take-files";
+import { voicePlace, type RecordedTake } from "./take-media";
+import { createTakeShelf, type ShelvedTake } from "./take-shelf";
 import type { TheaterFigure } from "./theater-figure";
 import type { TheaterLog } from "./theater-log";
 import { endOf, sceneLengthS } from "./timeline";
@@ -66,6 +68,8 @@ interface PlayerOptions {
   readonly colours: StageColours;
   readonly state: () => PageRootState;
   readonly read: (takeId: string) => Promise<StoredTake | null>;
+  /** The same without the voice. */
+  readonly readMovement: (takeId: string) => Promise<StoredMovement | null>;
   readonly log: Pick<TheaterLog, "add">;
   /** `lengthS` is how long its recording is, once that is known. */
   readonly onStatus: (
@@ -92,8 +96,13 @@ export interface ScenePlayer {
   enter(): void;
   /** Silent, and holds no take: AR is over. */
   leave(): void;
-  /** Holds the takes the scene has now. */
+  /** Holds the takes the scene has now; while a place for the stage is looked
+   *  for only their movement. */
   sync(): void;
+  /** Between the places where the figures of the scene are first seen: what
+   *  lies on the ring while a place for the stage is looked for. `reading`:
+   *  not known yet. `nobody`: there is none to be seen. */
+  castMiddle(): FloorPoint | "reading" | "nobody";
   /** The second of the scene that is seen. */
   headS(): number;
   /** The one that is heard, below 0 while a scene is about to begin; `null`
@@ -101,11 +110,13 @@ export interface ScenePlayer {
   heardS(): number | null;
   isPlaying(): boolean;
   pause(): void;
-  /** Stops, and stands at `s`. */
+  /** Stands at `s` and stops; while a sheet is open and the scene plays it
+   *  plays on from there. */
   seek(s: number): void;
   /** Plays from the play head, or from the start when it is at the end, as
    *  soon as the takes are read; not if anything else was asked by then. While
-   *  the sheet of a character is open, only its takes, again and again. */
+   *  the sheet of a character is open, only where its takes are, again and
+   *  again. */
   play(): void;
   /** Wakes the sound, and resolves when every take of the scene is read.
    *  Never rejects. */
@@ -130,6 +141,9 @@ export interface ScenePlayer {
   /** How the figure of `actorId` stands at the play head, with what is tried
    *  on it; `null` while it is not on. `shown` may be a frame older. */
   standsAt(actorId: string): PlacedFigure | null;
+  /** How loud the recorded voice of a take is at each second of it, 0 to 1;
+   *  `null` before it is read, and for one that cannot be played. */
+  loudnessOf(takeId: string): ((t: number) => number) | null;
   /** Those who were seen in the last frame. */
   shown(): readonly ShownFigure[];
   /** The phone, as it was seen last. */
@@ -183,6 +197,7 @@ export function createScenePlayer({
   colours,
   state,
   read,
+  readMovement,
   log,
   onStatus,
   openWorkshop,
@@ -198,11 +213,41 @@ export function createScenePlayer({
     decode: (bytes) => context.decodeAudioData(bytes),
     log,
     onStatus(takeId, status) {
+      if (status !== "reading") letGo(takeId);
       const media = shelf.get(takeId);
       if (media === null) onStatus(takeId, status);
       else onStatus(takeId, status, media.recordedS);
     },
   });
+  /** The movement of takes whose voice is not read yet: for the ghosts, and
+   *  for the figures until the shelf has them. */
+  const moves = createTakeShelf({
+    async read(takeId) {
+      const stored = await readMovement(takeId);
+      const none = { isWhole: true, voiceChunks: 1, poseChunks: 0 };
+      return stored && { ...none, ...stored, voice: new Blob() };
+    },
+    decode: () => Promise.reject(new Error("there is no voice to it")),
+    // What cannot be read is told when the whole take is read.
+    log: { add: () => undefined },
+    onStatus: (takeId, status) => {
+      if (status === "reading") beingRead.add(takeId);
+      else beingRead.delete(takeId);
+    },
+  });
+  const beingRead = new Set<string>();
+  let moving: readonly ShelvedTake[] = [];
+  function holdMoves(takes: readonly ShelvedTake[]): void {
+    moving = takes;
+    moves.hold(takes);
+    const ids = new Set(takes.map((take) => take.takeId));
+    for (const id of beingRead) if (!ids.has(id)) beingRead.delete(id);
+  }
+  const letGo = (takeId: string): void =>
+    holdMoves(moving.filter((take) => take.takeId !== takeId));
+  /** A take as far as it is seen. */
+  const mediaOf = (takeId: string): RecordedTake | null =>
+    shelf.get(takeId) ?? moves.get(takeId);
   const cast = createVoiceCast({
     open: openWorkshop,
     createBuffer: (length, rate) => context.createBuffer(1, length, rate),
@@ -215,12 +260,13 @@ export function createScenePlayer({
    *  what is heard next. */
   function askForVoices(): void {
     const { scene, draft } = state().theater.document;
+    const { voiceWay: way } = state().page;
     const sheetId = sheetOf(state());
     const nowS = headS();
     const takes = [...keptTakes(scene), ...(draft === null ? [] : [draft])];
     const media = takes.map((take) => shelf.get(take.takeId));
     const step = Math.floor(nowS / CAST_STEP_S);
-    const asking = [scene, draft, sheetId, step, ...media];
+    const asking = [scene, draft, way, sheetId, step, ...media];
     if (isSame(asking, castFor)) return;
     castFor = asking;
     const isLater = (take: NewTake): number =>
@@ -229,7 +275,8 @@ export function createScenePlayer({
       .sort((a, b) => isLater(a) - isLater(b) || a.startS - b.startS)
       .flatMap(({ takeId, actorId }) => {
         const recording = shelf.get(takeId)?.buffer ?? null;
-        const voice = voiceOf(actorOf(scene, actorId));
+        const settings = voiceOf(actorOf(scene, actorId));
+        const voice = way === "B" ? settings : { ...settings, way };
         return recording === null
           ? []
           : [{ takeId, actorId, recording, voice }];
@@ -282,9 +329,16 @@ export function createScenePlayer({
   }
   function seek(s: number): void {
     asked += 1;
+    const isPlayedOn = sound.isPlaying() && sheetOf(seen()) !== null;
     sound.seek(s);
     show.jump();
+    if (isPlayedOn) playFrom(s);
   }
+  /** Whether nothing is heard of `take`. One that waits for its decision is
+   *  heard: nobody can decide about it else. */
+  const isSilent = ({ takeId, actorId }: NewTake): boolean =>
+    state().theater.document.draft?.takeId !== takeId &&
+    isMuted(state(), actorId);
 
   /** Those of `takes` that can be played. */
   const partsOf = (takes: readonly NewTake[]): VoicePart[] =>
@@ -300,14 +354,18 @@ export function createScenePlayer({
         const now = path?.at(startS + t, othersAt(startS + t));
         return voicePlace((isSeen && now?.placed) || null);
       };
-      return [{ startS, lengthS, voice: () => heardOf(take, media), placeAt }];
+      const voice = () => heardOf(take, media);
+      return [
+        { startS, lengthS, voice, isMuted: () => isSilent(take), placeAt },
+      ];
     });
 
   /** The takes of the scene and the one that waits, with the ones they go on
    *  from, which may be in the bin. */
-  function neededTakes(): NewTake[] {
+  function neededTakes(isKept = false): NewTake[] {
     const { scene, draft } = seen().theater.document;
-    const needed = [...keptTakes(scene), ...(draft === null ? [] : [draft])];
+    const waits = draft === null || isKept ? [] : [draft];
+    const needed = [...keptTakes(scene), ...waits];
     // Grows as it is walked.
     for (const take of needed) {
       const older = actedAfter(scene, take);
@@ -322,26 +380,35 @@ export function createScenePlayer({
     await Promise.all(needed.map((take) => shelf.statusOf(take.takeId)));
   };
 
-  async function play(): Promise<void> {
+  async function play(hasEnded = false): Promise<void> {
     asked += 1;
     const mine = asked;
     wake();
     await allRead();
-    if (mine !== asked) return;
+    if (mine === asked) playFrom(headS(), hasEnded);
+  }
+
+  /** Plays from `nowS`, or from the start when that is at the end. With an
+   *  open sheet up to the end of the next take of its character, after which
+   *  `frame` asks for the one that follows: `isSkipped` leaves out what lies
+   *  between them. */
+  function playFrom(nowS: number, isSkipped = false): void {
     const takes = playedTakes(seen());
     const { draft } = seen().theater.document;
-    const nowS = headS();
     const sheetId = sheetOf(seen());
+    const own = takes
+      .filter((take) => take.actorId === sheetId)
+      .sort((a, b) => a.startS - b.startS);
+    const isBefore = (s: number): boolean => nowS < s - AT_END_S;
+    const next = own.find((take) => isBefore(endOf(take)));
     let endS = draft === null ? sceneLengthS(takes) : endOf(draft);
-    let fromS = nowS < endS - AT_END_S ? nowS : (draft?.startS ?? 0);
-    if (sheetId !== null) {
-      const own = takes
-        .filter((take) => take.actorId === sheetId)
-        .sort((a, b) => a.startS - b.startS);
-      const part = own.find((take) => endOf(take) > nowS + AT_END_S) ?? own[0]!;
-      endS = endOf(part);
-      fromS =
-        nowS < endS - AT_END_S ? Math.max(nowS, part.startS) : part.startS;
+    let fromS = isBefore(endS) ? nowS : (draft?.startS ?? 0);
+    if (next !== undefined) {
+      endS = endOf(next);
+      if (isSkipped) fromS = Math.max(nowS, next.startS);
+    } else if (own[0] !== undefined && (isSkipped || !isBefore(endS))) {
+      endS = endOf(own[0]);
+      fromS = own[0].startS;
     }
     if (fromS !== nowS) show.jump();
     sound.play(partsOf(takes), fromS, endS, ears);
@@ -361,9 +428,9 @@ export function createScenePlayer({
 
   /** Where an actor is at a second of the scene. */
   const othersAt =
-    (sceneS: number): OtherAt =>
+    (sceneS: number, of?: ReadonlyMap<string, ActorPath>): OtherAt =>
     (actorId, agoS) => {
-      const path = paths.get(actorId);
+      const path = (of ?? paths).get(actorId);
       const then = path?.at(sceneS - agoS);
       if (!path || !then) return null;
       return { feet: then.placed.feet, sinceS: sceneS - agoS - path.fromS };
@@ -384,7 +451,7 @@ export function createScenePlayer({
    *  can be seen; `null` when it cannot itself. The movement is corrected as
    *  its actor has it, unless `isRaw`. */
   function pathTakeOf(take: NewTake, isRaw = false): PathTake | null {
-    const recorded = shelf.get(take.takeId);
+    const recorded = mediaOf(take.takeId);
     if (recorded === null) return null;
     const { scene, draft } = seen().theater.document;
     const media = isRaw
@@ -420,7 +487,7 @@ export function createScenePlayer({
     const parts = [
       document,
       session,
-      ...neededTakes().map((take) => shelf.get(take.takeId)),
+      ...neededTakes().map((take) => mediaOf(take.takeId)),
     ];
     if (isSame(parts, madeOf)) return paths;
     const counted = session.state === "countdown" ? goneOnFrom() : undefined;
@@ -444,6 +511,43 @@ export function createScenePlayer({
     madeOf = parts;
     return paths;
   }
+
+  let firstSeen = {
+    of: [] as readonly unknown[],
+    all: [] as readonly Ghost[],
+    middle: "nobody" as FloorPoint | "nobody",
+  };
+  /** The figures of the kept takes, each as it is first seen in the scene. */
+  function ghostsNow(): typeof firstSeen {
+    const { scene } = seen().theater.document;
+    const needed = neededTakes(true).map((take) => mediaOf(take.takeId));
+    const of = [scene, ...needed];
+    if (isSame(of, firstSeen.of)) return firstSeen;
+    const ways = new Map<string, ActorPath>();
+    for (const { actorId, libraryId, base } of scene.actors) {
+      const own = keptTakes(scene)
+        .filter((take) => take.actorId === actorId)
+        .flatMap((take) => pathTakeOf(take) ?? []);
+      const { headM } = characterOf(libraryId).size;
+      ways.set(actorId, createActorPath(own, headM, base));
+    }
+    const all = scene.actors.flatMap(({ actorId, libraryId }): Ghost[] => {
+      const way = ways.get(actorId)!;
+      const first = Number.isFinite(way.fromS)
+        ? way.at(way.fromS, othersAt(way.fromS, ways), true)
+        : null;
+      return first === null
+        ? []
+        : [{ actorId, libraryId, placed: first.placed }];
+    });
+    const mean = (axis: 0 | 2): number =>
+      all.reduce((sum, { placed }) => sum + placed.feet[axis], 0) / all.length;
+    const middle =
+      all.length === 0 ? ("nobody" as const) : ([mean(0), mean(2)] as const);
+    firstSeen = { of, all, middle };
+    return firstSeen;
+  }
+  const isPlacing = (): boolean => state().theater.session.state === "placing";
 
   /** The person's own figure, where it would stand if the take began now. */
   function yours(actorId: string, pose: Pose, surfaceY: number): ShownFigure {
@@ -609,18 +713,30 @@ export function createScenePlayer({
     },
     leave() {
       pause();
+      holdMoves([]);
       shelf.hold([]);
       cast.clear();
       castFor = [];
       void context.suspend().catch(() => undefined);
     },
     sync() {
-      shelf.hold(
-        neededTakes().map(({ takeId, actorId }) => ({
-          takeId,
-          libraryId: libraryOf(actorId),
-        })),
+      const needed = neededTakes().map(({ takeId, actorId }) => ({
+        takeId,
+        libraryId: libraryOf(actorId),
+      }));
+      // A voice takes seconds to be read, and its frames: not while somebody
+      // aims.
+      if (isPlacing()) {
+        holdMoves(needed.filter(({ takeId }) => shelf.get(takeId) === null));
+      } else {
+        shelf.hold(needed);
+      }
+    },
+    castMiddle() {
+      const isRead = neededTakes(true).every(
+        ({ takeId }) => shelf.get(takeId) !== null || !beingRead.has(takeId),
       );
+      return isRead ? ghostsNow().middle : "reading";
     },
     editAt(actorId) {
       const nowS = headS();
@@ -636,6 +752,7 @@ export function createScenePlayer({
       cast.tryAgain(actorId);
       castFor = [];
     },
+    loudnessOf: (takeId) => shelf.get(takeId)?.loudnessAt ?? null,
     shown: () => last,
     viewer: () => ears,
     headS,
@@ -660,10 +777,21 @@ export function createScenePlayer({
       const first = placeFigure(pose, size, stand)(pose);
       return jointOf({ startS, media: { placedAt: () => first }, older });
     },
-    frame({ dt, pose }, surfaceY) {
+    frame({ dt, pose, aimed }, surfaceY) {
+      const isAimed = isPlacing();
+      show.showEdge(!isAimed);
+      if (isAimed) {
+        // Nobody is on the stage, which is only looked for.
+        last = [];
+        const from = new Vector3(...(aimed ?? NOWHERE).position);
+        show.frame(last, dt, from);
+        guides.show(null);
+        show.haunt(aimed === null ? [] : ghostsNow().all, from);
+        return;
+      }
       ears = pose ?? ears;
       askForVoices();
-      if (sound.hasEnded() && sheetOf(state()) !== null) void play();
+      if (sound.hasEnded() && sheetOf(state()) !== null) void play(true);
       sound.hear(ears);
       const viewer = new Vector3(...ears.position);
       last = figures(pose, surfaceY);

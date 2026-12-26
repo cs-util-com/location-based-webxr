@@ -21,6 +21,7 @@ import {
   type ActorBase,
   type NewTake,
   type Pin,
+  type TheaterScene,
 } from "../theater-document";
 import { createActorPath } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
@@ -65,6 +66,14 @@ async function playerOf(
   /** Where each pale figure stands. */
   const stand = vi.fn<FigureGhost["stand"]>();
   const ghost = vi.fn(() => ({ object: new Group(), stand }));
+  const createFigure = vi.fn((_libraryId: string) => ({
+    object: new Group(),
+    update,
+    jump: vi.fn(),
+    showPicture: vi.fn(),
+    takeFront,
+    ghost,
+  }));
   const update = vi.fn<TheaterFigure["update"]>();
   const takeFront = vi.fn<TheaterFigure["takeFront"]>();
   const worker = new FakeWorker();
@@ -74,17 +83,11 @@ async function playerOf(
   const player = createScenePlayer({
     context: context as unknown as AudioContext,
     setting: SOUND_SETTINGS.b,
-    createFigure: () => ({
-      object: new Group(),
-      update,
-      jump: vi.fn(),
-      showPicture: vi.fn(),
-      takeFront,
-      ghost,
-    }),
+    createFigure,
     colours: PLAIN,
     state: () => state,
     read: held.read,
+    readMovement: held.readMovement,
     log: page.log,
     onStatus,
     openWorkshop: () => createVoiceWorkshop(() => worker),
@@ -118,6 +121,7 @@ async function playerOf(
     context,
     player,
     update,
+    createFigure,
     takeFront,
     pinned,
     steps,
@@ -599,7 +603,7 @@ describe("a changed voice", () => {
     steps({ type: "enter ar" }, { type: "place" });
     const frame = (seconds = 0): void => {
       context.currentTime += seconds;
-      player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+      player.frame({ timeMs: 0, dt: 0.1, pose: null, aimed: null }, 0);
     };
     const settle = async (): Promise<void> => {
       for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -755,6 +759,49 @@ describe("a changed voice", () => {
   });
 });
 
+describe("the way in which voices are changed", () => {
+  it("makes them anew, and going back takes no time", async () => {
+    // Why this test matters: two ways are compared by ear, in one sentence.
+    // One that has to be made again each time cannot be compared.
+    const { player, context, reduce, steps, page, worker } =
+      await playerOf(false);
+    steps({ type: "enter ar" }, { type: "place" });
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      player.frame({ timeMs: 0, dt: 0.1, pose: null, aimed: null }, 0);
+    };
+    const settings = { ...voice(5) };
+    const { settingsSet } = theaterDocumentActions;
+    reduce(settingsSet({ actorId: "king", of: "voice", settings }));
+    const buffer = () =>
+      context.started.filter((one) => one.stoppedAt === null).at(-1)!.buffer;
+    player.play();
+    await settle();
+    worker.answer();
+    await settle();
+    const b = buffer();
+    page(pageActions.wayChosen("A"));
+    await settle();
+    // Until it is made the one before is heard.
+    expect(buffer()).toBe(b);
+    expect(worker.jobs.map((job) => job.settings?.way ?? "B")).toEqual([
+      "B",
+      "A",
+    ]);
+    worker.answer();
+    await settle();
+    const a = buffer();
+    expect(a).not.toBe(b);
+    page(pageActions.wayChosen("B"));
+    await settle();
+    expect(buffer()).toBe(b);
+    page(pageActions.wayChosen("A"));
+    await settle();
+    expect(buffer()).toBe(a);
+    expect(worker.jobs).toHaveLength(2);
+  });
+});
+
 describe("a movement that is corrected", () => {
   // Why these tests matter: nobody asks for it, so what it does has to be
   // right, and has to be gone when it is switched off.
@@ -827,7 +874,323 @@ describe("a movement that is corrected", () => {
   });
 });
 
+describe("the scene while a place for it is looked for", () => {
+  // Why these tests matter: the person turns and places the whole play by
+  // these figures. One that stands elsewhere than it will play, or that is
+  // left out, is found on the sofa after the tap.
+  const { settingsSet, sceneOpened } = theaterDocumentActions;
+  const VIEWER: Pose = { position: [0, 1.5, 3], rotation: [0, 0, 0, 1] };
+  const PIN: Omit<Pin, "atS"> = {
+    ...{ shift: [0, 0, 0], turn: 0, size: 1 },
+    ...{ nod: 0, roll: 0, lookAt: null },
+  };
+
+  /** The king from 0 on, who was put 3 m to the side and made larger, the
+   *  jester from 4 on and somebody nobody knows from 6 on; all of them are
+   *  opened anew, and AR begins. */
+  async function placing() {
+    const bed = await playerOf(true);
+    const { held, player, reduce, steps } = bed;
+    const taken = [
+      await record(held, 2, { startS: 0 }),
+      await record(held, 2, {
+        ...{ startS: 4, actorId: "jester" },
+        stand: { surfaceY: 0.4, startPoint: [1, -4] },
+      }),
+      await record(held, 2, { startS: 6, actorId: "stranger" }),
+    ];
+    const strangers = [
+      { actorId: "stranger", libraryId: "another:page", name: "Stranger" },
+    ];
+    const pin = { ...PIN, atS: 0, turn: 0.5, size: 1.5 };
+    const actors = [...NEW_SCENE.actors, ...strangers].map((actor) =>
+      actor.actorId === "king" ? { ...actor, base: moved } : actor,
+    );
+    const pins = [[pin], [], []];
+    const scene = taken.reduce<TheaterScene>(
+      (all, take, i) => withTake(all, { ...take, pins: pins[i]! }),
+      { ...NEW_SCENE, actors },
+    );
+    reduce(sceneOpened(scene));
+    return { ...bed, scene, taken, steps, player };
+  }
+  type Bed = Awaited<ReturnType<typeof placing>>;
+  const enter = async ({ steps, player }: Bed): Promise<void> => {
+    steps({ type: "enter ar" });
+    player.sync();
+    await vi.waitFor(() => expect(player.castMiddle()).not.toBe("reading"));
+  };
+  const frame = ({ player }: Bed, aimed: Pose | null = VIEWER): void =>
+    player.frame({ timeMs: 0, dt: 0.1, pose: null, aimed }, 0);
+  /** Everybody who is seen pale in the next frame. */
+  const ghostsOf = (bed: Bed) => {
+    bed.stand.mockClear();
+    frame(bed);
+    return bed.stand.mock.calls.map(([placed]) => placed);
+  };
+
+  it("stands around the ring as each figure is first seen in it", async () => {
+    const bed = await placing();
+    await enter(bed);
+    const ghosts = ghostsOf(bed);
+    expect(ghosts).toHaveLength(3);
+    const [x, z] = bed.player.castMiddle() as readonly [number, number];
+    const mean = (axis: 0 | 2) =>
+      ghosts.reduce((sum, { feet }) => sum + feet[axis], 0) / 3;
+    expect([x, z]).toEqual([
+      expect.closeTo(mean(0), 9),
+      expect.closeTo(mean(2), 9),
+    ]);
+    // Placed and played, each is there in the same place, to the last bit.
+    const { player, steps, update } = bed;
+    steps({ type: "place" });
+    player.sync();
+    await player.ready();
+    for (const [i, second] of [0, 4, 6].entries()) {
+      player.seek(second);
+      update.mockClear();
+      player.frame({ timeMs: 0, dt: 0.1, pose: VIEWER, aimed: null }, 0);
+      const placed = update.mock.calls[i]![0];
+      expect(placed).toEqual(ghosts[i]);
+    }
+  });
+
+  it("reads and decodes no voice for it, and plays none", async () => {
+    const bed = await placing();
+    const decode = vi.spyOn(bed.context, "decodeAudioData");
+    await enter(bed);
+    frame(bed);
+    expect(decode).not.toHaveBeenCalled();
+    expect(bed.context.started).toEqual([]);
+    expect(bed.worker.jobs).toEqual([]);
+  });
+
+  it("is seen only where it would lie, and only as ghosts", async () => {
+    const bed = await placing();
+    await enter(bed);
+    const { player, update, stand } = bed;
+    update.mockClear();
+    frame(bed, null);
+    expect(stand).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    const edge = () => player.object.getObjectByName("stage edge")!.visible;
+    expect(ghostsOf(bed)).toHaveLength(3);
+    // The old edge is not where the ring is.
+    expect(edge()).toBe(false);
+    bed.steps({ type: "place" });
+    player.frame({ timeMs: 0, dt: 0.1, pose: VIEWER, aimed: null }, 0);
+    expect(edge()).toBe(true);
+    expect(stand).toHaveBeenCalledTimes(3);
+  });
+
+  it("draws somebody unknown in the look that plays it later", async () => {
+    const bed = await placing();
+    await enter(bed);
+    ghostsOf(bed);
+    expect(bed.createFigure).toHaveBeenCalledWith("another:page");
+  });
+
+  it("leaves out a take that waits, and one that is corrected stands so", async () => {
+    // Why: nobody has decided about the first. The second would turn its
+    // head as soon as it is placed.
+    const bed = await placing();
+    const movement = { upright: false, smooth: 0 };
+    const of = "movement" as const;
+    bed.steps({ type: "enter ar" }, { type: "place" });
+    bed.reduce(settingsSet({ actorId: "king", of, settings: movement }));
+    bed.steps({ type: "ar ended", lengthS: 0 });
+    const waits = await record(bed.held, 2, { startS: 9, actorId: "squirrel" });
+    bed.reduce(theaterDocumentActions.takeRecorded(waits));
+    await enter(bed);
+    expect(ghostsOf(bed)).toHaveLength(3);
+  });
+
+  it("has no middle without a take, nor where all files are gone", async () => {
+    const empty = await playerOf(true);
+    empty.steps({ type: "enter ar" });
+    empty.player.sync();
+    expect(empty.player.castMiddle()).toBe("nobody");
+    const bed = await placing();
+    const { reduce, taken } = bed;
+    const names = taken.map((take, i) => ({ ...take, takeId: `gone-${i}` }));
+    const scene = names.reduce<TheaterScene>(
+      (all, t) => withTake(all, t),
+      NEW_SCENE,
+    );
+    reduce(sceneOpened(scene));
+    await enter(bed);
+    expect(bed.player.castMiddle()).toBe("nobody");
+    expect(ghostsOf(bed)).toEqual([]);
+  });
+
+  it("leaves out only the one whose files are gone", async () => {
+    const bed = await placing();
+    const gone = { ...bed.taken[1]!, takeId: "gone", startS: 30 };
+    bed.reduce(
+      sceneOpened(withTake(bed.scene, { ...gone, actorId: "squirrel" })),
+    );
+    await enter(bed);
+    expect(ghostsOf(bed)).toHaveLength(3);
+  });
+
+  it("shows the figures at once when the place is found, before their voices", async () => {
+    // Why: a phone may need seconds for the voices. The stage would be empty
+    // right after the tap, as if it had gone wrong.
+    const bed = await placing();
+    await enter(bed);
+    bed.steps({ type: "place" });
+    bed.player.sync();
+    bed.update.mockClear();
+    bed.player.frame({ timeMs: 0, dt: 0.1, pose: VIEWER, aimed: null }, 0);
+    expect(bed.update).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The king from 0 to 2 and from 10 to 12, the jester from 1 to 3 and from 5
+ *  to 13, while frames come as the test lets them. */
+async function company() {
+  const bed = await playerOf(false);
+  const { held, keep, player, page, steps, context } = bed;
+  steps({ type: "enter ar" }, { type: "place" });
+  keep(await record(held, 2, { startS: 10 }));
+  keep(await record(held, 2, { startS: 1, actorId: "jester" }));
+  keep(await record(held, 8, { startS: 5, actorId: "jester" }));
+  player.sync();
+  await player.ready();
+  const frame = async (seconds = 0): Promise<void> => {
+    for (let j = 0; j < 10; j++) await Promise.resolve();
+    context.currentTime += seconds;
+    player.frame({ timeMs: 0, dt: 0.1, pose: null, aimed: null }, 0);
+  };
+  const sources = () => context.started.filter((s) => s.stoppedAt === null);
+  return {
+    ...bed,
+    frame,
+    openSheet: () =>
+      page(pageActions.figureSelected("king"), pageActions.sheetOpened(true)),
+    async play(): Promise<void> {
+      player.play();
+      await frame();
+    },
+    /** What plays now: from which second of its take, and whether it is
+     *  heard. */
+    playing: () => sources().map((s) => [s.offset, s.level() > 0]),
+  };
+}
+
+describe("a muted character", () => {
+  it("is seen moving and not heard, and is let in where it is by then", async () => {
+    const { play, page, playing, frame, update } = await company();
+    page(pageActions.muteToggled("king"));
+    await play();
+    await frame(1.5);
+    // The king twice, then the jester.
+    expect(playing()).toEqual([
+      [0, false],
+      [0, false],
+      [0, true],
+      [0, true],
+    ]);
+    expect(update).toHaveBeenCalled();
+    page(pageActions.muteToggled("king"));
+    await frame();
+    expect(playing().map(([, isHeard]) => isHeard)).toEqual(
+      Array(4).fill(true),
+    );
+  });
+
+  it("is silent also while another take is recorded", async () => {
+    const { page, player, playing } = await company();
+    page(pageActions.muteToggled("jester"));
+    player.runUp(1, 0);
+    expect(playing()).toEqual([
+      [1, true],
+      [0, true],
+      [0, false],
+      [0, false],
+    ]);
+  });
+
+  it("is heard in a take that waits for its decision", async () => {
+    // Why: whoever forgot the mute would take it for a microphone that failed.
+    const { page, player, held, reduce, play, playing } = await company();
+    page(pageActions.muteToggled("squirrel"));
+    const take = await record(held, 2, { startS: 20, actorId: "squirrel" });
+    reduce(theaterDocumentActions.takeRecorded(take));
+    player.sync();
+    await player.ready();
+    player.seek(20);
+    await play();
+    expect(playing()).toEqual([[0, true]]);
+  });
+});
+
 describe("the open sheet of a character", () => {
+  it("lets only that one be heard, and whoever is let in", async () => {
+    const { openSheet, play, playing, page, frame } = await company();
+    openSheet();
+    await play();
+    expect(playing()).toEqual([
+      [0, true],
+      [0, false],
+    ]);
+    page(pageActions.letInToggled("jester"));
+    await frame();
+    expect(playing()).toEqual([
+      [0, true],
+      [0, true],
+    ]);
+  });
+
+  // Why these tests matter: the person jumps to a word again and again and
+  // changes the voice there. A sound that has to be started each time takes
+  // the finger away from the slider.
+  it("plays on from wherever the play head is put", async () => {
+    const { openSheet, play, playing, player, frame } = await company();
+    openSheet();
+    await play();
+    for (const [toS, offset] of [
+      [11, 1],
+      [0.5, 0.5],
+      [10.25, 0.25],
+    ] as const) {
+      player.seek(toS);
+      expect(player.isPlaying()).toBe(true);
+      expect(player.headS()).toBe(toS);
+      expect(playing().find(([, isHeard]) => isHeard)).toEqual([offset, true]);
+      await frame(0.3);
+      expect(player.headS()).toBeCloseTo(toS + 0.25, 6);
+    }
+  });
+
+  it("plays from a place where it is silent, too, up to its next word", async () => {
+    const { openSheet, play, player, frame } = await company();
+    openSheet();
+    await play();
+    player.seek(8);
+    await frame(1.05);
+    expect(player.headS()).toBeCloseTo(9, 6);
+    // Behind its last word the scene plays to its end, and then it begins
+    // again with the first.
+    player.seek(12.5);
+    await frame(0.3);
+    expect(player.headS()).toBeCloseTo(12.75, 6);
+    await frame(1);
+    await frame();
+    expect(player.headS()).toBe(0);
+    expect(player.isPlaying()).toBe(true);
+  });
+
+  it("stands where the play head is put when it was paused", async () => {
+    const { openSheet, play, player } = await company();
+    openSheet();
+    await play();
+    player.pause();
+    player.seek(11);
+    expect(player.isPlaying()).toBe(false);
+    expect(player.headS()).toBe(11);
+  });
+
   it("plays only its takes, one after the other and again", async () => {
     const { held, keep, player, page, steps, context } = await playerOf(false);
     steps({ type: "enter ar" }, { type: "place" });
@@ -843,7 +1206,7 @@ describe("the open sheet of a character", () => {
     for (let i = 0; i < 70; i++) {
       for (let j = 0; j < 10; j++) await Promise.resolve();
       context.currentTime += 0.1;
-      player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+      player.frame({ timeMs: 0, dt: 0.1, pose: null, aimed: null }, 0);
       const second = Math.floor(player.headS());
       if (second !== seen.at(-1)) seen.push(second);
     }
@@ -856,7 +1219,7 @@ describe("the open sheet of a character", () => {
     player.play();
     await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
     context.currentTime += 30;
-    player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+    player.frame({ timeMs: 0, dt: 0.1, pose: null, aimed: null }, 0);
     expect(player.headS()).toBe(22);
     expect(player.isPlaying()).toBe(false);
   });

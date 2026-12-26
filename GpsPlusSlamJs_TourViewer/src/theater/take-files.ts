@@ -186,6 +186,33 @@ function lengthOf(
   return Math.max(SHORTEST_TAKE_S, heard);
 }
 
+/** The movement of a take, up to the first hole in it. */
+async function readPoses(read: ReadFile) {
+  const files = await readRun(read, poseFile, () => true);
+  const poses = await Promise.all(files.map((file) => file.arrayBuffer()));
+  return { poses, ...longestTrack(poses) };
+}
+
+/** Where the figure of a take stands and how it moves. */
+export type StoredMovement = Pick<StoredTake, "start" | "lengthS" | "track">;
+
+/**
+ * The same as `readTake` gives, without the voice, which is neither read nor
+ * looked through. `null` also for a take that has none: it cannot be played.
+ */
+export async function readMovement(
+  read: ReadFile,
+): Promise<StoredMovement | null> {
+  const start = parseStart(await readJson(read, START_FILE));
+  if (start === null) return null;
+  const voice = await read(voiceFile(0, start.mimeType));
+  if (voice === null || voice.size === 0) return null;
+  const end = parseEnd(await readJson(read, END_FILE));
+  const { track } = await readPoses(read);
+  const lengthS = end?.lengthS ?? track.times.at(-1) ?? 0;
+  return { start, track, lengthS: Math.max(SHORTEST_TAKE_S, lengthS) };
+}
+
 /**
  * The take in a folder, or `null` when nothing says whose it is. Without an
  * end it is what the first files hold up to the first hole. Rejects when a
@@ -201,9 +228,7 @@ export async function readTake(read: ReadFile): Promise<StoredTake | null> {
     (n) => voiceFile(n, mimeType),
     (file) => file.size > 0,
   );
-  const files = await readRun(read, poseFile, () => true);
-  const poses = await Promise.all(files.map((file) => file.arrayBuffer()));
-  const { track, poseChunks } = longestTrack(poses);
+  const { poses, track, poseChunks } = await readPoses(read);
   const voiceChunks = voices.length;
   const isWhole =
     end !== null &&

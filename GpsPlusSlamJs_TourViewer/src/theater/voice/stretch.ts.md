@@ -6,12 +6,13 @@ Changes the pitch and the resonances of a whole recording with [Signalsmith Stre
 
 ## Public API
 
-- `stretchVoice(x, rate, { pitch, size }, voiceHz, goOn?) -> Promise<Float32Array | null>` - as long as `x`, nothing earlier or later. `voiceHz` of 0 lets the library guess. `goOn` is asked every 2.7 s of sound at 48 kHz; `null` when it said no. Rejects when the library cannot be loaded; the next call tries again.
+- `stretchVoice(x, rate, { pitch, size, way? }, voiceHz, goOn?) -> Promise<Float32Array | null>` - as long as `x`, nothing earlier or later. `voiceHz` of 0 lets the library guess. `goOn` is asked every 2.7 s of sound at 48 kHz; `null` when it said no. Rejects when the library cannot be loaded; the next call tries again.
 
 ## Invariants & assumptions
 
 - **The library hands its engine only to an audio worklet.** So it is loaded with stand-ins for `AudioWorkletProcessor`, `registerProcessor` and `sampleRate`, which are gone afterwards. This and the names of the engine's functions are not documented by the library: look at both when it is updated.
-- **`FORMANT_BASE` = 0.5: the library is told half of the voice's pitch.** To find the resonances it smooths the spectrum over about twice the pitch it is told; with the whole pitch it smooths the resonances themselves away. How far the first two resonances were from where they should be, in semitones, mean (largest), on made vowels a and e of 90, 120, 160, 200 and 250 Hz, over 8 pitches from -8 to 12 and 6 sizes from -6 to 7:
+- **`FORMANT_BASE` has two values, to be compared by ear**: way A = 1, the voice's whole pitch, and way B = 0.5, half of it, which is what is heard unless A is chosen. One of the two is to be removed. The places to clean up then: `FORMANT_BASE` and `Shift.way` here; `VoiceWay` and `WishedVoice` in `voice-settings.ts` (with `voice-protocol.ts`, which names it); `voiceWay` and `wayChosen` in `../page-slice.ts`; `askForVoices` in `../scene-player.ts`; `way` in `../sheet-editor.ts`, `../sheet-view.ts` and `../character-sheet.ts`; `.ways` in `../theater.css`. What lies between them hands it on without knowing it.
+- **Why half of the pitch**, by measurement: to find the resonances it smooths the spectrum over about twice the pitch it is told; with the whole pitch it smooths the resonances themselves away. How far the first two resonances were from where they should be, in semitones, mean (largest), on made vowels a and e of 90, 120, 160, 200 and 250 Hz, over 8 pitches from -8 to 12 and 6 sizes from -6 to 7:
   - 0, the library guesses: 2.0 (20)
   - 0.25 of the pitch: 0.45
   - 0.5: 0.36 (4.9)
@@ -30,4 +31,4 @@ const out = await stretchVoice(samples, 48000, { pitch: 6, size: 3 }, 120);
 
 ## Tests
 
-- `stretch.test.ts` - the stand-ins. The sound is measured in `render-voice.test.ts`.
+- `stretch.test.ts` - the stand-ins, the two ways. The sound is measured in `render-voice.test.ts`.

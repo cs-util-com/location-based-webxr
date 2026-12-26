@@ -11,7 +11,7 @@ The theater page without its looks: every step of the flow and what follows from
   - `open()` - the last scene; also to try again.
   - `scenes` - the scenes of this phone: `list`, `open`, `create`, `openFile`, `rename` (`scene-keeper.ts`). Outside of AR, but for the list. `cards` - the same as the start page has them (`scene-cards.ts`). The play head of the next AR is at the start of the scene that is open then.
   - `start(overlay)` - from a tap: microphone, then AR.
-  - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
+  - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause`, `mute` - the strip. While a sheet is open `select` and `pick` do nothing: it stays that of its character. `loudnessOf(takeId)` - what the strip draws.
   - `take` - the count and the thumb.
   - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`). `room` - the fingers that do it in the room (`figure-hand.ts`).
   - `pick(actorId)` takes the figure of that name at hand where the takes are open (`nameTapOf`), else it chooses who plays next.
@@ -27,6 +27,7 @@ The theater page without its looks: every step of the flow and what follows from
 ## Invariants & assumptions
 
 - The flow is decided in `theater-session-slice.ts` alone. An event that leads nowhere is written into the log and changes nothing.
+- **The stage of a scene with takes is looked for with the middle of its play on the ring** (`scene-player.ts`, `ar-stage.ts`). It cannot be put down before that is known. A scene without a take, or whose files are all gone, is put down with its own middle at the ring.
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
 - **Sound runs in AR only.** The tap that starts AR wakes it, and it stops again when AR ends or does not start.
 - **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.

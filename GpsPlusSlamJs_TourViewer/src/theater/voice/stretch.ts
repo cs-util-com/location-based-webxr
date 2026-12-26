@@ -5,6 +5,8 @@
  * Sidecar: `stretch.ts.md`.
  */
 
+import type { VoiceWay } from "./voice-settings";
+
 /** The functions of the library's WebAssembly that are used. Frequencies are
  *  parts of the sampling rate. */
 interface Engine {
@@ -25,9 +27,9 @@ interface Engine {
  *  factor, Hz: it keeps hiss and s from turning into a whistle. */
 const TONALITY_HZ = 8000;
 /** The pitch the library is told for finding the resonances, as a part of the
- *  voice's own. It smooths over about twice that, so with the voice's own
- *  pitch it smooths away the resonances themselves. */
-const FORMANT_BASE = 0.5;
+ *  voice's own, in each of the two ways. It smooths over about twice that, so
+ *  with the voice's own pitch it smooths away the resonances themselves. */
+const FORMANT_BASE: Readonly<Record<VoiceWay, number>> = { A: 1, B: 0.5 };
 /** Samples handed over at a time. */
 const BLOCK = 2048;
 /** Blocks between two questions whether to go on: 2.7 s of sound at 48 kHz. */
@@ -84,6 +86,8 @@ export interface Shift {
   /** Semitones on the resonances, apart from the pitch; above 0 is a smaller
    *  body. */
   readonly size: number;
+  /** `B` unless given. */
+  readonly way?: VoiceWay;
 }
 
 /** Asked now and then; `false` ends the work. */
@@ -93,7 +97,7 @@ async function run(
   engine: Engine,
   x: Float32Array,
   rate: number,
-  { pitch, size }: Shift,
+  { pitch, size, way = "B" }: Shift,
   voiceHz: number,
   goOn: GoOn,
 ): Promise<Float32Array | null> {
@@ -101,7 +105,7 @@ async function run(
   engine._reset();
   engine._setTransposeSemitones(pitch, TONALITY_HZ / rate);
   engine._setFormantSemitones(size, 1);
-  engine._setFormantBase((FORMANT_BASE * voiceHz) / rate);
+  engine._setFormantBase((FORMANT_BASE[way] * voiceHz) / rate);
   const input = engine._setBuffers(1, BLOCK);
   const output = input + BLOCK * BYTES;
   const late = engine._inputLatency() + engine._outputLatency();

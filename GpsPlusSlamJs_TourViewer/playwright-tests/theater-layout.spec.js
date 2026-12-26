@@ -161,22 +161,32 @@ const rowsOf = ({ mains, others }) =>
   ).size;
 
 /** Where the page is not as its prototype. In a take that is picked it also
- *  offers to go on from there. */
+ *  offers to go on from there, and as soon as somebody stands on the stage to
+ *  move that. */
 const DIFFERS = {
   /** Buttons beside the main one that the prototype does not have.
    * @type {Record<string, number>} */
-  moreButtons: { picked: 1 },
+  moreButtons: { picked: 1, takes: 1, "choosing-second": 1 },
   /** Its words are shorter there, and the buttons may need a row less: the
    *  main one is then lower.
    * @type {readonly string[]} */
   mayNeedFewerRows: ["takes", "picked"],
+  /** The lane of whoever has a take has a mute button, which is as high as a
+   *  finger needs it. On a phone held sideways the prototype's lanes are lower,
+   *  40 px; everything above that one lane moves up by the difference.
+   * @type {readonly string[]} */
+  higherSideways: ["choosing-second", "takes", "picked"],
+  higherPx: 4,
 };
 
 /** The words of the two may differ, and with them the width of a button.
  * @param {string} state
  * @param {Look} page
- * @param {Look} prototype */
-function expectAsInPrototype(state, page, prototype) {
+ * @param {Look} prototype
+ * @param {boolean} isSideways */
+function expectAsInPrototype(state, page, prototype, isSideways) {
+  const isHigher = isSideways && DIFFERS.higherSideways.includes(state);
+  const upPx = isHigher ? DIFFERS.higherPx : 0;
   const edges = (/** @type {Box | null | undefined} */ box) =>
     box && { top: Math.round(box.top), bottom: Math.round(box.bottom) };
   const { strip, mains } = page;
@@ -196,8 +206,11 @@ function expectAsInPrototype(state, page, prototype) {
     const [a, b] = [edges(mine), edges(theirs)];
     check(a === null, state).toBe(b === null);
     if (!a || !b) continue;
-    check(near(a.top, b.top), `${state}: ${a.top} and ${b.top}`).toBe(true);
-    check(near(a.bottom, b.bottom), state).toBe(true);
+    const isStrip = mine === strip;
+    check(near(a.top, b.top - upPx), `${state}: ${a.top} and ${b.top}`).toBe(
+      true,
+    );
+    check(near(a.bottom, b.bottom - (isStrip ? 0 : upPx)), state).toBe(true);
   }
   check(near(strip?.left ?? 0, prototype.strip?.left ?? 0), state).toBe(true);
   check(near(strip?.right ?? 0, prototype.strip?.right ?? 0), state).toBe(true);
@@ -258,6 +271,7 @@ for (const size of SIZES) {
           state,
           look,
           /** @type {Look} */ (theirs.get(state)),
+          size.height <= 480,
         );
       });
     }

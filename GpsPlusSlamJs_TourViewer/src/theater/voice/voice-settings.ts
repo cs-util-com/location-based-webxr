@@ -23,6 +23,12 @@ export interface VoiceSettings {
   readonly sizeTouched: boolean;
 }
 
+/** Two ways to change a voice, to be compared by ear (`stretch.ts`). */
+export type VoiceWay = "A" | "B";
+/** A voice as the workshop is asked for it. The way is none of the settings:
+ *  no scene holds it. `B` unless given. */
+export type WishedVoice = VoiceSettings & { readonly way?: VoiceWay };
+
 type Amount = Exclude<keyof VoiceSettings, "sizeTouched">;
 
 export const VOICE_RANGES: Readonly<
@@ -64,11 +70,15 @@ export const READY_VOICES: readonly ReadyVoice[] = [
   { id: "old", name: "Old", settings: voice(1, 0, 0.2, 0.7) },
 ];
 
-export const soundsLike = (a: VoiceSettings, b: VoiceSettings): boolean =>
+const hasAmountsOf = (a: VoiceSettings, b: VoiceSettings): boolean =>
   AMOUNTS.every((key) => a[key] === b[key]);
 
+export const soundsLike = (a: WishedVoice, b: WishedVoice): boolean =>
+  hasAmountsOf(a, b) && (a.way ?? "B") === (b.way ?? "B");
+
+/** In whatever way nothing would be changed. */
 export const isUnchanged = (settings: VoiceSettings): boolean =>
-  soundsLike(settings, UNCHANGED);
+  hasAmountsOf(settings, UNCHANGED);
 
 /** The id of the ready voice that sounds like this, or `null`. */
 export const readyVoiceOf = (settings: VoiceSettings): string | null =>

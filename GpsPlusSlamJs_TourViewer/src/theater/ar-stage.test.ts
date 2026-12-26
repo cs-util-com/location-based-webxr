@@ -80,8 +80,9 @@ const near = (got: readonly number[], want: readonly number[]): void =>
   got.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 6));
 
 /** Where the ring is, in the phone's own coordinates. */
-const HIT = new Vector3(2, -0.1, -3);
+const HIT = new Vector3();
 beforeEach(() => {
+  HIT.set(2, -0.1, -3);
   vi.clearAllMocks();
   ar.world = new Group();
   ar.initAR.mockResolvedValue(undefined);
@@ -151,6 +152,164 @@ describe("the stage in AR", () => {
     expect(seen().pose).toBeNull();
     frame(new Vector3(2, 1.5, 0), 0, { emulatedPosition: true });
     expect(seen().pose).toBeNull();
+  });
+});
+
+describe("a stage that is looked for", () => {
+  // Why these tests matter: the person confirms what they see. A stage that
+  // lies anywhere else than its ghosts did is found out only after the tap,
+  // and every figure is off by it.
+  const MIDDLE = [3, -1] as const;
+  /** Where a point of the stage is drawn, in the phone's own coordinates. */
+  const drawnAt = (content: Object3D, [x, z]: readonly [number, number]) =>
+    new Vector3(x, 0, z)
+      .applyMatrix4(content.matrix)
+      .applyMatrix4(WEBXR_TO_NUE.clone().invert());
+  const aimed = () =>
+    (onFrame.mock.lastCall![0] as { aimed: ReturnType<typeof seen>["pose"] })
+      .aimed;
+
+  it("is seen with its middle on the ring, turned to the person", async () => {
+    const stage = await open();
+    stage.aim(MIDDLE);
+    expect(stage.content.visible).toBe(false);
+    frame(new Vector3(4, 1.5, -3));
+    expect(stage.content.visible).toBe(true);
+    near(drawnAt(stage.content, MIDDLE).toArray(), HIT.toArray());
+    const { position } = aimed()!;
+    near(position, [3, 1.6, 1]);
+    // It is no stage yet: nothing is acted or touched on it.
+    expect(seen().pose).toBeNull();
+    expect(stage.view()).toBeNull();
+  });
+
+  it("lies exactly where it was seen once it is confirmed", async () => {
+    const stage = await open();
+    stage.aim(MIDDLE);
+    // The person walks and the ring wanders: it follows with a delay.
+    for (let i = 0; i < 20; i++) {
+      HIT.x += 0.03;
+      frame(new Vector3(4 - 0.1 * i, 1.5, -1), 0.2);
+    }
+    const before = stage.content.matrix.clone();
+    const from = aimed()!;
+    expect(drawnAt(stage.content, MIDDLE).distanceTo(HIT)).toBeGreaterThan(
+      0.02,
+    );
+    // The ring has moved on by the time of the tap.
+    HIT.x += 0.05;
+    expect(stage.place()).toBe(true);
+    expect(stage.content.matrix.elements).toEqual(before.elements);
+    frame(new Vector3(2.1, 1.5, -1), 0.2);
+    near(seen().pose!.position, from.position);
+    near(seen().pose!.rotation, from.rotation);
+    expect(aimed()).toBeNull();
+    expect(stage.content.matrix.elements).toEqual(before.elements);
+  });
+
+  it("is gone while no surface is found, and cannot be confirmed", async () => {
+    const stage = await open();
+    stage.aim(MIDDLE);
+    frame(new Vector3(4, 1.5, -3));
+    ar.reticle.isVisible.mockReturnValue(false);
+    frame(new Vector3(4, 1.5, -3));
+    expect(stage.content.visible).toBe(false);
+    expect(aimed()).toBeNull();
+    expect(stage.place()).toBe(false);
+    // It comes back at the new place, not from the old one.
+    ar.reticle.isVisible.mockReturnValue(true);
+    HIT.x += 0.1;
+    frame(new Vector3(4, 1.5, -3));
+    near(drawnAt(stage.content, MIDDLE).toArray(), HIT.toArray());
+    frame(null);
+    expect(stage.content.visible).toBe(false);
+  });
+
+  it("leaves the stage exactly where it was when the person goes back", async () => {
+    const stage = await open();
+    frame(new Vector3(4, 1.5, -3));
+    stage.place();
+    const before = stage.content.matrix.clone();
+    frame(new Vector3(4, 1.5, -3));
+    const { pose } = seen();
+    stage.aim(MIDDLE);
+    HIT.x += 5;
+    frame(new Vector3(4, 1.5, 9));
+    expect(stage.content.matrix.elements).not.toEqual(before.elements);
+    stage.stay();
+    expect(stage.content.matrix.elements).toEqual(before.elements);
+    expect(stage.content.visible).toBe(true);
+    frame(new Vector3(4, 1.5, -3));
+    expect(seen().pose).toEqual(pose);
+  });
+
+  it("is not seen while nobody knows where its middle is", async () => {
+    // Why: the takes are being read. Seen around the wrong point first, all
+    // of it would jump.
+    const stage = await open();
+    frame(new Vector3(4, 1.5, -3));
+    stage.place();
+    stage.aim(null);
+    expect(stage.content.visible).toBe(false);
+    frame(new Vector3(4, 1.5, -3));
+    expect(stage.content.visible).toBe(false);
+    expect(aimed()).toBeNull();
+  });
+
+  /** The phone's coordinates turn, and their origin goes elsewhere. */
+  function reset() {
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.7);
+    const [x, y, z, w] = turn.toArray();
+    const position = new Vector3(5, 0.2, -1);
+    callbacks().tracking.store.dispatch(
+      originReset({ position: [5, 0.2, -1], orientation: [x, y, z, w] }),
+    );
+    const one = new Vector3(1, 1, 1);
+    return new Matrix4().compose(position, turn, one).invert();
+  }
+
+  it("stays where it is seen when the phone's coordinates move", async () => {
+    const stage = await open();
+    stage.aim(MIDDLE);
+    const phone = new Vector3(4, 1.5, -2);
+    frame(phone);
+    const before = aimed()!;
+    const want = drawnAt(stage.content, MIDDLE);
+    const back = reset();
+    // There is no stage yet that could be off.
+    expect(onReset).not.toHaveBeenCalled();
+    want.applyMatrix4(back);
+    near(drawnAt(stage.content, MIDDLE).toArray(), want.toArray());
+    HIT.applyMatrix4(back);
+    frame(phone.clone().applyMatrix4(back), -0.7);
+    near(aimed()!.position, before.position);
+  });
+
+  it("is not seen in a wrong place when nobody says how far they moved", async () => {
+    const stage = await open();
+    stage.aim(MIDDLE);
+    frame(new Vector3(4, 1.5, -3));
+    callbacks().tracking.store.dispatch(originReset(null));
+    expect(stage.content.visible).toBe(false);
+    expect(stage.place()).toBe(false);
+    frame(new Vector3(4, 1.5, -3));
+    expect(stage.content.visible).toBe(true);
+  });
+
+  it("has a way back to where the stage is after a reset", async () => {
+    const stage = await open();
+    const phone = new Vector3(4, 1.5, -3);
+    frame(phone);
+    stage.place();
+    frame(phone);
+    const { pose } = seen();
+    stage.aim(MIDDLE);
+    frame(phone);
+    const back = reset();
+    expect(onReset).toHaveBeenCalledExactlyOnceWith(true);
+    stage.stay();
+    frame(phone.clone().applyMatrix4(back), -0.7);
+    near(seen().pose!.position, pose!.position);
   });
 });
 

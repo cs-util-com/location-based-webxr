@@ -9,8 +9,10 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - `createScenePlayer(options) -> ScenePlayer`
   - `object` - to be put on the stage.
   - `enter()`, `leave()` - AR begins and ends. `leave()` is silent and holds no take.
-  - `sync()` - holds the takes the scene has now.
+  - `sync()` - holds the takes the scene has now; while a place for the stage is looked for only their movement.
+  - `castMiddle() -> [x, z] | "reading" | "nobody"` - the mean of the places on the floor where the figures are first seen: what lies on the ring meanwhile.
   - `play()` - from the play head, or from the start when it is at the end, as soon as the takes are read.
+  - `loudnessOf(takeId)` - how loud the recorded voice of a take is at each second (`take-media.ts`); `null` before it was read.
   - `pause()`, `seek(s)`, `headS()`, `isPlaying()`.
   - `heardS()` - the second that is heard now, below 0 while a scene is about to begin; `null` while nothing plays. `headS()` is never below 0.
   - `ready()` - wakes the sound, and resolves when the kept takes are read, as far as they can be.
@@ -28,12 +30,20 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 
 ## Invariants & assumptions
 
+- **While a place for the stage is looked for the scene is shown by ghosts**: each figure of the kept takes, however many, as it is first seen in the scene, with its base, pins and correction. They are pale, stand still and say nothing. The edge of the stage is not seen, since the ring is another point.
+  - Only the movement is read for that (`readMovement`), no voice is read or decoded. `castMiddle` says `reading` until all of it is known, or the ghosts would jump as one more came.
+  - One whose files are gone is left out, and one of an unknown look is drawn as it will play. A take that waits for its decision is not among them.
+  - The movement is held until the whole take is read, so that the figures are there at once after the stage is placed and their voices follow.
+
 - **A take is heard in the voice of its actor**: every take of it, cut and continued ones too, and one that is recorded later. The recording stays what it is, and the mouth follows the recording.
   - Until a changed voice is made the one before is heard, or the recording. Playing does not wait for it: a phone may need seconds for a long take, and the mouth and the way can be judged meanwhile.
   - Asked for every 0.25 s, in this order: the actor whose sheet is open; then what is heard from the play head on; then what lies before it.
   - While the person holds to compare, the takes of that actor are heard as recorded.
 - **The movement of a take is corrected as its actor has it** (`movement.ts`), before joints and pins are laid over it: a pin is a difference to that. When a correction is switched, a pinned figure therefore turns upright with the rest of its take, and its place moves by no more than the shake that is smoothed away. A joint is made from the recordings as they are, since it is written once and the correction may be another one tomorrow.
-- **With an open sheet only the takes of its character play**, from the play head on, one after the other and again from the first. Closed, the scene plays to its end as before.
+- **With an open sheet the takes of its character play one after the other** and again from the first; what lies between them is left out. Closed, the scene plays to its end as before.
+  - A play head that is moved meanwhile plays on from exactly there, also where that character is silent: up to the end of its next take, or behind the last one to the end of the scene.
+- **Who is muted** (`mutes.ts`) runs along in silence: its figure and its mouth move, and it is let in again in the middle of a sentence. It is so also for those who play along with a take that is recorded. A take that waits for its decision is always heard, or a forgotten mute would look like a microphone that failed.
+- The way in which voices are changed (`voiceWay`) goes along with what the cast is asked for: another way is another voice.
 - The sound's clock leads and the figures follow it (`scene-sound.ts`).
 - A play that was asked for before something else does not begin afterwards.
 - A call or a locked screen stops the phone's sound. It is asked to go on when AR begins, when something is played and before a count. Nothing waits for its answer, which may never come.
@@ -66,5 +76,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet, and a corrected movement.
+- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet and jumps in it, who is muted, the two ways, the ghosts of a scene whose stage is not placed, and a corrected movement.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.

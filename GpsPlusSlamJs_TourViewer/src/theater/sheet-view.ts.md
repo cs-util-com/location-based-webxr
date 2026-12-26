@@ -9,6 +9,7 @@ What the sheet of a character shows, as values, so that it can be tested without
 - `sheetView(state) -> SheetView | null` - `null` while no sheet is open.
   - `name`, `trouble` (what went wrong, else empty), `isMaking`, `canUndo`, `canRedo`, `canCompare`.
   - `movement` - how it is corrected.
+  - `way` - in which way all changed voices are made.
   - `voice` - the settings; `readyId` - the ready voice that sounds like them, or `null`.
 - `wordsOf(key, value) -> string` - what the place of a slider means.
 - None throws.
@@ -26,4 +27,4 @@ sheet.render(sheetView(store.getState()));
 
 ## Tests
 
-- `sheet-view.test.ts` - the words over each range, whose steps can be undone, the ready voice, and what is said while a voice is made or cannot be.
+- `sheet-view.test.ts` - the words over each range, whose steps can be undone, the ready voice, the way, the strip below it, and what is said while a voice is made or cannot be.

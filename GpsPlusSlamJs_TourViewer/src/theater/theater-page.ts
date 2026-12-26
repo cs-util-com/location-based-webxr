@@ -89,14 +89,16 @@ export function startTheaterPage(
   /** The thumb was lifted too early. */
   let hasLetGo = false;
 
-  const strip = createStrip(stripBox, {
+  const asks: Parameters<typeof createStrip>[1] = {
     seek: (s) => director.seek(s),
     select: onTap((takeId: string) => director.select(takeId)),
     pick: onTap((actorId: string) => director.pick(actorId)),
     toggle: onTap(() => director.toggle()),
     playPause: () => director.playPause(),
     goTo: onTap(hand.goTo),
-  });
+    mute: onTap((actorId: string) => director.mute(actorId)),
+  };
+  const strip = createStrip(stripBox, asks, director.loudnessOf);
   const roomBox = $(".room");
   signal.addEventListener("abort", room.listen(roomBox));
   // A finger that rests there asks the browser for its menu, and one that taps

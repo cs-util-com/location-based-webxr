@@ -6,12 +6,21 @@
  */
 
 import { SAME_MOMENT_S, type NewTake } from "../theater-document";
+import { HIGH, soundShape } from "./sound-shape";
 import { clock, endOf, sceneLengthS, snap, stripLengthS } from "./timeline";
 
 /** A finger that moved less than this is a tap, px. */
 const TAP_PX = 8;
+/** Where lanes are high enough for a sound and a finger. */
+const hasRoom = (look: StripModel["look"]): boolean =>
+  look === "open" || look === "desk";
+const NEAREST: ScrollIntoViewOptions = { block: "nearest" };
 /** A shorter block has no room for words. */
 const WORDS_FROM_S = 3;
+
+/** A speaker; its waves are seen while it is on, the cross while it is not. */
+const SPEAKER =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"/><path class="on" d="M15 9a4.2 4.2 0 0 1 0 6M17.6 6.4a8 8 0 0 1 0 11.2"/><path class="off" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>';
 
 /** So many colours for lanes has the style sheet, `--theater-lane-1` and on. */
 export const LANE_COLOURS = 6;
@@ -31,6 +40,8 @@ interface StripLane {
   readonly tap: "add" | "play" | "select";
   /** It is the one who is played, or whose figure is at hand. */
   readonly isNow: boolean;
+  /** Its voice is silent. */
+  readonly isMuted: boolean;
 }
 
 interface StripBlock {
@@ -40,6 +51,8 @@ interface StripBlock {
   readonly look: "" | "draft" | "fades" | "picked";
   /** Its files are gone: it cannot be played. */
   readonly isMissing: boolean;
+  /** Its recording was read: how loud it is can be asked for. */
+  readonly hasSound: boolean;
 }
 
 /** A pin on its take. */
@@ -55,8 +68,10 @@ export interface StripDot {
 }
 
 export interface StripModel {
-  /** `still`: thin and not to be touched. `line`: during a take. */
-  readonly look: "thin" | "still" | "open" | "line";
+  /** `still`: thin and not to be touched. `line`: during a take. `desk`:
+   *  below an open sheet, where every tap but on a mute button moves the play
+   *  head. */
+  readonly look: "thin" | "still" | "open" | "line" | "desk";
   readonly lanes: readonly StripLane[];
   readonly blocks: readonly StripBlock[];
   /** Seen while the takes are open. */
@@ -75,7 +90,12 @@ interface StripAsks {
   readonly toggle: () => void;
   readonly playPause: () => void;
   readonly goTo: (dot: StripDot) => void;
+  readonly mute: (actorId: string) => void;
 }
+
+/** How loud a take is at each second of it, 0 to 1. The same function each
+ *  time it is asked for; `null` while nobody knows. */
+type LoudnessOf = (takeId: string) => ((t: number) => number) | null;
 
 export interface Strip {
   render(model: StripModel): void;
@@ -106,6 +126,19 @@ function div(className: string, ...children: HTMLElement[]): HTMLElement {
   return d;
 }
 
+/** `path` stretched over the block it is put into. */
+function drawing(path: string, width: number): SVGSVGElement {
+  const of = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(of, "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${HIGH}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const line = document.createElementNS(of, "path");
+  line.setAttribute("d", path);
+  svg.append(line);
+  return svg;
+}
+
 /** One button plays and pauses, and says which. */
 function sign(play: HTMLButtonElement, isPlaying: boolean): void {
   const shown = isPlaying ? "❚❚" : "▶";
@@ -132,24 +165,60 @@ interface Drawn {
   readonly play: HTMLButtonElement;
 }
 
-export function createStrip(root: HTMLElement, on: StripAsks): Strip {
+export function createStrip(
+  root: HTMLElement,
+  on: StripAsks,
+  loudnessOf: LoudnessOf = () => null,
+): Strip {
   let drawn: Drawn | null = null;
+  /** What was worked out of each recording: its shape for the length that the
+   *  take had last. */
+  const shapes = new WeakMap<
+    (t: number) => number,
+    { readonly lengthS: number } & ReturnType<typeof soundShape>
+  >();
   let shownS = stripLengthS(0);
   let drawnHeadS = 0;
   let down: { readonly x: number } | null = null;
   /** The finger has moved so far that it is no tap. */
   let isDragged = false;
 
-  function timeAt(clientX: number): number {
+  function timeAt(clientX: number, isExact = false): number {
     const { over, model } = drawn!;
     const { left, width } = over.getBoundingClientRect();
     const part = Math.min(1, Math.max(0, (clientX - left) / width));
+    if (isExact) return part * shownS;
     return snap(
       model.blocks.map((b) => b.take),
       part * shownS,
       (TAP_PX / width) * shownS,
       model.dots.map((dot) => dot.sceneS),
     );
+  }
+
+  /** Puts the play head where `take` was tapped, but not at its end, from
+   *  where on it says nothing. */
+  function tapInto(take: StripBlock["take"], e: MouseEvent): void {
+    // A keyboard points nowhere.
+    if (e.clientX === 0 && e.clientY === 0) return on.seek(take.startS);
+    const s = timeAt(e.clientX);
+    const isAtEnd = s >= endOf(take) - SAME_MOMENT_S;
+    on.seek(isAtEnd ? timeAt(e.clientX, true) : s);
+  }
+
+  /** The sound of `take`, worked out once. */
+  function soundOf({
+    takeId,
+    lengthS,
+  }: StripBlock["take"]): SVGSVGElement | null {
+    const loudnessAt = loudnessOf(takeId);
+    if (loudnessAt === null) return null;
+    let shape = shapes.get(loudnessAt);
+    if (shape?.lengthS !== lengthS) {
+      shape = { lengthS, ...soundShape(loudnessAt, lengthS) };
+      shapes.set(loudnessAt, shape);
+    }
+    return drawing(shape.path, shape.width);
   }
 
   const isAt = (dot: StripDot): boolean =>
@@ -195,7 +264,7 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
       on.seek(timeAt(e.clientX));
     });
     area.addEventListener("click", (e) => {
-      if (isDragged || (e.target as Element).closest("button")) return;
+      if (isDragged || (e.target as Element).closest("button, .name")) return;
       if (look === "thin" && canOpen) on.toggle();
       else on.seek(timeAt(e.clientX));
     });
@@ -205,35 +274,70 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
   }
 
   function blockOf(
-    { take, look, isMissing }: StripBlock,
+    { take, look, isMissing, hasSound }: StripBlock,
     name: string,
-    isOpen: boolean,
+    of: StripModel["look"],
   ): HTMLElement {
+    const isOpen = of === "open";
     const span = `${clock(take.startS)} to ${clock(endOf(take))}`;
     const words = isOpen && take.lengthS >= WORDS_FROM_S;
     const block = button(
       words ? clock(take.lengthS) : "",
       `${name}, ${span}${isMissing ? ", cannot be played" : ""}`,
-      () => on.select(take.takeId),
+      (e) => (of === "desk" ? tapInto(take, e) : on.select(take.takeId)),
     );
+    const sound = hasSound && hasRoom(of) ? soundOf(take) : null;
+    if (sound !== null) block.prepend(sound);
     block.className = ["block", look, isMissing ? "missing" : ""]
       .filter(Boolean)
       .join(" ");
-    if (!isOpen) block.tabIndex = -1;
+    if (!hasRoom(of)) block.tabIndex = -1;
     return block;
+  }
+
+  /** Who it is: a button where a tap does something. */
+  function nameOf(
+    { actorId, name, tap }: StripLane,
+    look: StripModel["look"],
+  ): HTMLElement {
+    if (look === "desk") {
+      const plain = document.createElement("span");
+      plain.textContent = name;
+      return plain;
+    }
+    const verb = { add: "Add", play: "Play", select: "Select" }[tap];
+    const label = button(name, `${verb} the ${name}`, () => on.pick(actorId));
+    if (look !== "open") label.tabIndex = -1;
+    return label;
+  }
+
+  function muteOf({ actorId, name, isMuted }: StripLane): HTMLElement {
+    const mute = button("", `Mute ${name}`, () => on.mute(actorId));
+    mute.className = "mute";
+    mute.setAttribute("aria-pressed", String(isMuted));
+    mute.insertAdjacentHTML("afterbegin", SPEAKER);
+    return mute;
   }
 
   function render(model: StripModel): void {
     const isOpen = model.look === "open";
+    // All of it is made anew: what the person had scrolled to and what had
+    // the focus is not to be lost.
+    const scrolled = root.querySelector(".rows")?.scrollTop ?? 0;
+    const focused = root.contains(document.activeElement)
+      ? document.activeElement?.getAttribute("aria-label")
+      : null;
+    const isAnother = drawn?.model.look !== model.look;
     root.className = `strip ${model.look}`;
     const placed: { block: HTMLElement; take: StripBlock["take"] | null }[] =
       [];
     const dots: { dot: StripDot; shown: HTMLElement }[] = [];
-    const lanes = model.lanes.map(({ actorId, name, n, ...lane }) => {
+    const lanes = model.lanes.map((lane) => {
+      const { actorId, name } = lane;
       const track = div("track");
       for (const block of model.blocks) {
         if (block.take.actorId !== actorId) continue;
-        const shown = blockOf(block, name, isOpen);
+        const shown = blockOf(block, name, model.look);
         placed.push({ block: shown, take: block.take });
         track.append(shown);
       }
@@ -248,22 +352,27 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
         dots.push({ dot, shown });
         track.append(shown);
       }
-      const verb = { add: "Add", play: "Play", select: "Select" }[lane.tap];
-      const label = button(name, `${verb} the ${name}`, () => on.pick(actorId));
-      if (!isOpen) label.tabIndex = -1;
+      const label = nameOf(lane, model.look);
+      label.classList.add("name");
       const classes = [
         "lane",
         lane.isNow ? "now" : "",
         lane.isUsed ? "" : "unused",
+        lane.isMuted ? "muted" : "",
       ];
-      const row = div(classes.filter(Boolean).join(" "), label, track);
-      row.style.setProperty("--colour", laneColour(n));
+      const mute = lane.isUsed && hasRoom(model.look) ? [muteOf(lane)] : [];
+      const row = div(
+        classes.filter(Boolean).join(" "),
+        ...[...mute, label, track],
+      );
+      row.style.setProperty("--colour", laneColour(lane.n));
       return row;
     });
     const headText = document.createElement("b");
     const head = div("head", headText);
     const over = div("over", head);
-    const area = div("lanes", ...lanes, over);
+    const rows = div("rows", ...lanes);
+    const area = div("lanes", rows, over);
     touch(area, model);
     const play = button("▶", "Play the scene", on.playPause);
     const toggle = button(
@@ -271,11 +380,21 @@ export function createStrip(root: HTMLElement, on: StripAsks): Strip {
       isOpen ? "Close the takes" : "Open the takes",
       on.toggle,
     );
+    toggle.className = "toggle";
     play.disabled = toggle.disabled = model.look === "still";
     play.style.visibility = model.blocks.length > 0 ? "" : "hidden";
     toggle.style.visibility = model.canOpen ? "" : "hidden";
     root.replaceChildren(play, area, toggle);
     drawn = { model, placed, dots, over, head, headText, play };
+    // Whose sheet was just opened is seen, however many there are.
+    if (isAnother) rows.querySelector(".now")?.scrollIntoView?.(NEAREST);
+    else rows.scrollTop = scrolled;
+    if (focused) {
+      const again = [...root.querySelectorAll("button")].find(
+        (one) => one.getAttribute("aria-label") === focused,
+      );
+      again?.focus({ preventScroll: true });
+    }
   }
 
   function frame(headS: number, isPlaying: boolean): void {
