@@ -1,0 +1,221 @@
+/* The recording screen of the theater page: from its first token to the strip
+   the values are those of the app's `design.css` and `theater.css`. New here
+   are only the text, the place for the thumb and the panel to crop a line. */
+:root {
+  --ink: #fff;
+  --paper: #232838;
+  --accent: #f2971f;
+  --ink-on-accent: #000;
+  --danger: #ef4444;
+  --ink-on-danger: #000;
+  --surface-gradient: linear-gradient(160deg, rgb(52 58 80 / 0.35), rgb(20 24 36 / 0.35));
+  --raise: 2px 2px 2px rgb(0 0 0 / 0.46), -2px -2px 2px rgb(255 255 255 / 0.3);
+  --halo-text: 0 0 2px rgb(0 0 0 / 0.95), 0 0 5px rgb(0 0 0 / 0.85), 0 1px 14px rgb(0 0 0 / 0.65);
+  --font-ui: "Corbel", "Noto Sans", ui-rounded, "Segoe UI", "Roboto", system-ui, sans-serif;
+  --radius: 14px;
+  --radius-small: 10px;
+  --tap: 44px;
+  --lane-king: #8ab7f4;
+  --lane-jester: #e5d49b;
+  --lane-squirrel: #a57b81;
+  --on-lane: #10131c;
+  --panel: rgb(28 32 46 / 82%);
+  --track: rgb(255 255 255 / 9%);
+  --track-now: rgb(255 255 255 / 20%);
+  /* Behind somebody else's line, and behind one's own: dark against light, so
+     that they differ without any colour. */
+  --others: rgb(16 19 28 / 90%);
+  --mine: #fff;
+  --on-mine: #000;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { color-scheme: dark; }
+html, body { height: 100%; }
+body {
+  overflow: hidden; background: var(--paper); color: var(--ink); font: 500 14px/1.35 var(--font-ui);
+  overscroll-behavior: none; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+canvas.room { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.in-ar canvas.room { display: none; }
+#ar-overlay { position: fixed; inset: 0; pointer-events: none; }
+#ar-overlay :is(button, .strip, .crop, #question) { pointer-events: auto; }
+.btn {
+  min-width: var(--tap); min-height: var(--tap); padding: 0 12px; border-radius: var(--radius-small);
+  background: var(--surface-gradient), var(--panel); box-shadow: var(--raise);
+}
+.btn.main { background: var(--accent); color: var(--ink-on-accent); }
+.btn.danger { background: var(--danger); color: var(--ink-on-danger); }
+.btn:disabled { cursor: progress; opacity: 0.85; }
+
+/* ---- which variant; not while a take is made ---- */
+.places {
+  position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; translate: -50%; display: flex; align-items: center;
+  padding: 0 4px 0 14px; border-radius: 999px; background: var(--panel); white-space: nowrap;
+}
+.places span { padding-right: 6px; opacity: 0.8; }
+.places button { min-height: var(--tap); padding: 0 6px; }
+.places button::before { content: ""; }
+.places button[aria-pressed="true"] { text-decoration: underline 3px var(--accent); text-underline-offset: 6px; }
+:is([data-flow="recording"], [data-flow="paused"], [data-flow="placing"]) .places { display: none; }
+
+/* ---- while a take is made ---- */
+[data-flow="recording"]::after { content: ""; position: fixed; inset: 0; z-index: 6; border: 4px solid var(--danger); pointer-events: none; }
+.rec {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; translate: -50%; z-index: 2; padding: 6px 14px;
+  border-radius: 999px; background: var(--danger); color: var(--ink-on-danger); white-space: nowrap;
+}
+.rec::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: currentColor;
+}
+
+/* A line of the play. */
+.plate { position: relative; border-radius: var(--radius); }
+.plate header { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 14px; }
+.plate header span { margin-left: auto; text-align: right; }
+.plate .words { text-wrap: pretty; overflow-wrap: break-word; }
+.plate.other { padding: 8px 12px 12px; background: var(--others); box-shadow: inset 6px 0 var(--colour); padding-left: 18px; }
+.plate.other img { width: 26px; height: 26px; border-radius: 50%; background: var(--colour); object-fit: cover; object-position: top; }
+.plate.other .words { font-size: 1.25rem; line-height: 1.45; }
+/* What is said already is filled, as in karaoke. */
+.plate.other i { font-style: normal; border-radius: 4px; padding: 0 3px; margin: 0 -3px; }
+.plate.other i.lit { background: var(--colour); color: var(--on-lane); }
+.plate.other.next { padding-block: 5px 7px; }
+.plate.other.next .words { font-size: 1rem; line-height: 1.3; }
+.plate.own { padding: 10px 14px 14px; background: var(--mine); color: var(--on-mine); outline: 4px solid var(--accent); outline-offset: -1px; }
+.plate.own header b { padding: 2px 10px 2px 8px; border-radius: 999px; background: var(--on-mine); color: var(--mine); }
+.plate.own .words { margin-top: 6px; font-size: 1.75rem; font-weight: 600; line-height: 1.25; }
+/* Not the turn yet: only an outline, to read ahead. */
+.plate.own.next { padding: 6px 12px 9px; background: var(--others); color: var(--ink); outline: 2px dashed var(--mine); }
+.plate.own.next header b { padding: 0; background: none; color: inherit; }
+.plate.own.next .words { margin: 0; font-size: 1.0625rem; font-weight: 500; }
+.plate.own.next .mic { display: none; }
+.plate.own.soon { outline: 4px solid var(--accent); transition: outline-color 0.6s; }
+/* A voice is heard: a calm ring, no measure of anything. */
+.mic { flex: none; border-radius: 50%; padding: 1px; transition: box-shadow 0.25s, background 0.25s; }
+.mic.hears { background: #bfe3c8; box-shadow: 0 0 0 5px #bfe3c8; }
+
+/* a: one band, always in the same place; the line at hand comes first. */
+[data-v="a"] #text {
+  position: fixed; inset: calc(50px + env(safe-area-inset-top)) 12px auto; display: flex; flex-direction: column; gap: 10px;
+}
+[data-v="a"] .plate.next { order: 1; }
+
+/* b: each line where it is said: at its figure, or at one's own thumb. */
+[data-v="b"] .plate { position: fixed; }
+[data-v="b"] .plate.other { left: var(--left, 12px); top: var(--top, 60px); width: max-content; max-width: min(300px, 100vw - 24px); box-shadow: none; border: 3px solid var(--colour); padding-left: 12px; }
+[data-v="b"] .plate.other::after {
+  content: ""; position: absolute; top: 100%; left: var(--tail); translate: -50%; border: 11px solid transparent; border-bottom: 0; border-top: 14px solid var(--colour);
+}
+[data-v="b"] .plate.other.lost::after { display: none; }
+[data-v="b"] .plate.own { inset: auto 14px calc(var(--thumb) + 74px); }
+[data-v="b"] .plate.own::after {
+  content: ""; position: absolute; top: calc(100% + 2px); left: 50%; translate: -50%; border: 15px solid transparent; border-bottom: 0; border-top: 20px solid var(--accent);
+}
+[data-v="b"] .plate.own.next::after { border-width: 10px 10px 0; border-top-color: var(--mine); }
+[data-v="b"] .plate.own .words { font-size: 1.625rem; }
+[data-v="b"] .plate.own.next .words { font-size: 1.0625rem; }
+
+/* The thumb's place: filled when it is one's turn, only an edge when not. */
+#ar-overlay { --zone: 32dvh; --thumb: calc(var(--zone) + 32px + env(safe-area-inset-bottom)); }
+/* The own line stands right above it here: lower, so that faces stay free. */
+[data-v="b"] #ar-overlay { --zone: 24dvh; }
+.zone {
+  position: fixed; inset: auto 12px calc(32px + env(safe-area-inset-bottom)); height: var(--zone); display: grid; place-content: center;
+  justify-items: center; gap: 4px; border-radius: 24px; border: 2px solid rgb(255 255 255 / 45%); font-size: 1rem; text-align: center;
+  text-shadow: var(--halo-text); touch-action: none; cursor: default;
+}
+.zone b { font-size: 1.125rem; }
+.zone svg { display: none; width: 72px; height: 72px; stroke-width: 2.6; }
+.zone.mine { border: 0; background: var(--accent); color: var(--ink-on-accent); text-shadow: none; cursor: pointer; box-shadow: var(--raise); }
+.zone.mine b { font-size: 1.625rem; }
+.zone.mine svg { display: block; }
+.zone.mine:active { filter: brightness(0.85); }
+/* At the sides: a thumb that misses its place upwards finds nothing. */
+.aside { position: fixed; inset: auto 12px var(--thumb); display: flex; justify-content: space-between; padding-bottom: 10px; }
+.aside .btn { display: inline-flex; align-items: center; gap: 8px; background: var(--others); }
+.square { width: 13px; height: 13px; border-radius: 3px; background: var(--danger); }
+
+/* ---- the deck: words, buttons, the strip ---- */
+.deck { position: fixed; inset: auto 0 0; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+.dock { display: grid; justify-items: center; gap: 10px; padding: 0 4px 12px; }
+.dock p { width: 100%; padding: 6px 14px; border-radius: var(--radius); background: var(--panel); text-align: center; text-wrap: balance; }
+.dock p.bad { background: var(--danger); color: var(--ink-on-danger); }
+.dock p:empty, .acts:empty { display: none; }
+.acts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.acts .main { min-height: 56px; padding: 0 20px; border-radius: var(--radius); font-size: 1rem; }
+.acts .record { background: var(--danger); color: var(--ink-on-danger); }
+.acts .record::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 10px; border-radius: 50%; background: currentColor; }
+
+.strip {
+  --lane: 15px; --names: 58px;
+  display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; border-radius: var(--radius); background: var(--panel); touch-action: none;
+}
+.strip > button { height: var(--tap); font-size: 1.05rem; }
+.lanes { position: relative; min-height: 44px; padding: 14px 0 5px; display: grid; align-content: center; }
+.lane { display: grid; grid-template-columns: var(--names) 1fr; height: var(--lane); }
+.lane .name { font-size: 12px; line-height: var(--lane); opacity: 0.75; }
+.lane.now .name { opacity: 1; font-weight: 700; }
+.track { position: relative; margin: 1.5px 0; border-radius: 4px; background: var(--track); }
+.lane.now .track { background: var(--track-now); }
+.block, .wait { position: absolute; inset: 0 auto 0 0; min-width: 3px; border-radius: 4px; }
+.block { background: var(--colour); }
+.block.silent { background: none; border: 1px dashed var(--colour); opacity: 0.8; }
+.block.draft { outline: 1px dashed var(--ink); outline-offset: -1px; }
+.block.picked { outline: 3px solid var(--ink); z-index: 1; }
+.block canvas { position: absolute; inset: 0; top: auto; width: 100%; height: 62%; opacity: 0.62; }
+/* How much longer the recorded figure waits than it did before. */
+.wait {
+  border-radius: 0; background: repeating-linear-gradient(135deg, var(--accent) 0 3px, transparent 3px 7px); font-size: 11px; font-weight: 700;
+  display: grid; place-items: center; white-space: nowrap; text-shadow: var(--halo-text);
+}
+.over { position: absolute; inset: 0 0 0 var(--names); pointer-events: none; }
+.head { position: absolute; top: 0; bottom: 3px; width: 2px; margin-left: -1px; background: var(--ink); }
+.head b { position: absolute; top: 0; left: 50%; translate: -50%; padding: 0 4px; border-radius: 4px; background: var(--ink); color: var(--on-lane); font-size: 0.68rem; line-height: 13px; }
+.open { --lane: 44px; --names: 64px; grid-template-columns: 40px 1fr 36px; }
+.open .name { font-size: 14px; opacity: 1; }
+.open .track { margin: 4px 0; border-radius: 8px; }
+.open .block { border-radius: 5px; overflow: hidden; }
+.open .block::after { content: ""; position: absolute; inset: 0; }
+/* While a take is made: a few coloured lines at the very edge. */
+.line { --lane: 5px; --names: 0px; grid-template-columns: 1fr; background: none; pointer-events: none !important; }
+.line > button, .line .name, .line .head b { display: none; }
+.line .lanes { min-height: 0; padding: 0; }
+.line .lane { grid-template-columns: 1fr; }
+.line .track { margin: 1px 0; }
+.line .head { bottom: 0; }
+.line .block.draft { outline: 0; }
+
+/* ---- one line, cropped at its ends ---- */
+.crop { margin-bottom: 8px; padding: 8px; border-radius: var(--radius); background: var(--others); }
+.crop header { display: flex; align-items: center; gap: 6px; }
+.crop header b { flex: 1; text-align: center; }
+.crop header .btn:not(.main) { background: none; box-shadow: none; font-size: 1.25rem; }
+.crop p { padding: 4px 6px 8px; font-size: 1rem; }
+.wave { position: relative; height: 84px; margin: 0 22px; touch-action: none; }
+.wave canvas { width: 100%; height: 100%; border-radius: 6px; background: var(--track); }
+.cut { position: absolute; inset-block: 0; background: rgb(16 19 28 / 72%); }
+.cut.from { left: 0; width: var(--from); }
+.cut.to { right: 0; left: var(--to); }
+.grip { position: absolute; inset-block: 0; width: 44px; translate: -50%; touch-action: none; cursor: ew-resize; }
+.grip::before { content: ""; position: absolute; inset: 0 20px; background: var(--ink); }
+.grip::after { content: ""; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; width: 18px; height: 40px; border-radius: 9px; background: var(--ink); box-shadow: inset 0 0 0 5px var(--ink), inset 0 0 0 20px var(--on-lane); }
+.grip[data-edge="fromS"] { left: var(--from); }
+.grip[data-edge="toS"] { left: var(--to); }
+/* Two grips of a short line: each is held on its own side. */
+.grip[data-edge="fromS"] { translate: -72%; }
+.grip[data-edge="toS"] { translate: -28%; }
+.grip[data-edge="fromS"]::before { inset-inline: 30.7px 11.3px; }
+.grip[data-edge="toS"]::before { inset-inline: 11.3px 30.7px; }
+.grip[data-edge="fromS"]::after { left: 55%; }
+.grip[data-edge="toS"]::after { left: 45%; }
+
+#question { position: fixed; inset: 0; z-index: 7; display: grid; align-items: end; background: rgb(10 12 18 / 60%); }
+#question > div { display: grid; gap: 12px; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: #2c3246; font-size: 1rem; }
+#question h2 { font-size: 1.25rem; font-weight: inherit; }
+#question div div { display: grid; gap: 10px; }
+#question .btn { min-height: 52px; }
