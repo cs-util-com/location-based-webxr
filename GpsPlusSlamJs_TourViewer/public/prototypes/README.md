@@ -548,6 +548,10 @@ wired into its logic: every interaction is faked.
   room.
 - `theater-voices/` - a sentence spoken into the phone as a character's voice:
   sliders for pitch, size and roughness, and three methods to compare by ear.
+- `theater-pauses/` - a recorded play whose voices do not fit together: a grip
+  at the end of each gap pulls it longer or shorter, the movement in it goes
+  along, and the voices stay as they are. `NOTES.md` has the rule and where it
+  is wrong. `?order=keep` tries a stricter one.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.
