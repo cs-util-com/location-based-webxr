@@ -8,11 +8,13 @@ places without editing a URL.
 
 ## Public API
 
-- `attachSitePicker({ select, onChoose }): SitePicker`
+- `attachSitePicker({ select, onChoose, near? }): SitePicker`
   - `select` — the `<select>` to populate. Its children are **replaced**, so
     re-attaching is idempotent and the markup carries no place names.
   - `onChoose(position: LatLng)` — called once per user choice. Never called for
     an unrecognised value.
+  - `near` — the name of the city the page chose for its first view; the
+    placeholder shows it in place of "Jump to City".
   - Returns `{ dispose() }`, which removes the listener.
 
 ## Invariants & assumptions

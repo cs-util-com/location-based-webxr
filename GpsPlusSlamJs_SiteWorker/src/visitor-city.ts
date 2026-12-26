@@ -67,8 +67,8 @@ function clocksDiffer(hints: VisitorHints, at: Date): boolean {
 /**
  * The city to open for a visitor, or undefined when nothing usable is known.
  *
- * - The nearest city of the visitor's own country; across the border only
- *   for a country without one, so nobody lands in a neighbouring country.
+ * - The nearest city of the visitor's own country, never one across a border:
+ *   a country without a city in the list gives none.
  * - Without coordinates, or when the device's clock contradicts the address,
  *   the most populous city of the device's time zone.
  */
@@ -85,10 +85,10 @@ export function cityFor(
     Math.abs(lat) <= 90 &&
     Math.abs(lng) <= 180;
   if (!placed || (byClock && clocksDiffer(hints, at))) return byClock;
-  const own = cities.filter((city) => city[1] === hints.country);
   let best: StartCity | undefined;
   let least = Infinity;
-  for (const city of own.length > 0 ? own : cities) {
+  for (const city of cities) {
+    if (city[1] !== hints.country) continue;
     const apart = apartness(lat, lng, city[2], city[3]);
     if (apart < least) {
       least = apart;

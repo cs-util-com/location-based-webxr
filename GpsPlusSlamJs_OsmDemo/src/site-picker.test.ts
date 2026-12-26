@@ -117,6 +117,15 @@ describe("attachSitePicker", () => {
     expect(select.selectedIndex).toBe(0);
   });
 
+  // Why this test matters: the visitor should read where the page put them,
+  // and choosing is still open.
+  it("rests on the name of the city the page chose", () => {
+    const select = pickerElement();
+    attachSitePicker({ select, onChoose: () => {}, near: "Cologne" });
+    expect(select.options[0]?.textContent).toBe("Cologne");
+    expect(select.value).toBe("");
+  });
+
   it("stops reporting after dispose", () => {
     const select = pickerElement();
     const onChoose = vi.fn();

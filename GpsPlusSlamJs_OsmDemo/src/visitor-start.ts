@@ -11,6 +11,7 @@
 
 import type { LatLng } from "osm-h3";
 
+import type { AttributionEntry } from "./attribution-view.js";
 import { cameraQuery, namesPlace, placeQuery } from "./url-state.js";
 
 const ROUTE = "/api/visitor-city";
@@ -21,6 +22,13 @@ export const VISITOR_CITY_WAIT_MS = 1500;
 
 /** High enough to see over the roofs, near enough to tell the houses. */
 export const CITY_VIEW_DISTANCE_M = 1500;
+
+/** The credit the licence of the city list asks for (CC BY 4.0). */
+export const CITY_LIST_CREDIT: AttributionEntry = Object.freeze({
+  short: "GeoNames",
+  full: "First city from GeoNames (CC BY 4.0)",
+  href: "https://www.geonames.org/",
+});
 
 export interface VisitorCity {
   readonly name: string;

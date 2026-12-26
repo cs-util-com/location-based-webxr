@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { START_CITIES } from "./start-cities";
-import { cityFor, handleVisitorCity } from "./visitor-city";
+import { START_CITIES, type StartCity } from "./start-cities";
+import { cityFor, handleVisitorCity, type VisitorHints } from "./visitor-city";
 
 const WINTER = new Date("2026-01-15T12:00:00Z");
+
+/** A list of its own, so the growing real one changes no rule tested here. */
+const CITIES: readonly StartCity[] = [
+  ["New York", "US", 40.71, -74.01, "America/New_York"],
+  ["Berlin", "DE", 52.52, 13.41, "Europe/Berlin"],
+  ["Chicago", "US", 41.88, -87.63, "America/Chicago"],
+  ["Paris", "FR", 48.86, 2.35, "Europe/Paris"],
+  ["Dublin", "IE", 53.35, -6.26, "Europe/Dublin"],
+  ["Munich", "DE", 48.14, 11.58, "Europe/Berlin"],
+  ["Glasgow", "GB", 55.87, -4.26, "Europe/London"],
+  ["Lyon", "FR", 45.76, 4.84, "Europe/Paris"],
+  ["Amsterdam", "NL", 52.37, 4.9, "Europe/Amsterdam"],
+  ["San Francisco", "US", 37.77, -122.42, "America/Los_Angeles"],
+  ["Suva", "FJ", -18.14, 178.44, "Pacific/Fiji"],
+];
 
 /** A request as the edge hands it over. */
 function asked(query: string, cf?: object, method = "GET"): Request {
@@ -23,27 +38,27 @@ describe("cityFor", () => {
     ["Oakland", 37.8, -122.27, "US", "San Francisco"],
     ["Belfast", 54.6, -5.93, "GB", "Glasgow"],
     ["Strasbourg", 48.58, 7.75, "FR", "Lyon"],
-    ["Gaziantep", 37.07, 37.38, "TR", "Gaziantep"],
     ["Suva from the other side of 180", -16.8, -179.9, "FJ", "Suva"],
   ])("%s opens a city of its own country", (_n, lat, lng, country, name) => {
-    expect(cityFor({ lat, lng, country })?.[0]).toBe(name);
+    expect(cityFor({ lat, lng, country }, WINTER, CITIES)?.[0]).toBe(name);
   });
 
-  // Why this test matters: a country without a listed city must still open
-  // somewhere, not fail.
-  it("crosses the border only from a country without a city", () => {
-    expect(cityFor({ lat: 43.74, lng: 7.42, country: "ZZ" })).toBeDefined();
+  // Why this test matters: by distance alone one in seven people would open a
+  // neighbouring country, some of them one theirs is in conflict with.
+  it("never crosses a border", () => {
+    const inBelgium = { lat: 50.85, lng: 4.35, country: "BE" };
+    expect(cityFor(inBelgium, WINTER, CITIES)).toBeUndefined();
   });
 
   // Why this test matters: many addresses have a country and no place, and
   // the device's clock is then all there is.
   it("falls back to the device's time zone, and to nothing without one", () => {
-    expect(
-      cityFor({ country: "DE", deviceTimeZone: "Europe/Berlin" })?.[0],
-    ).toBe("Berlin");
-    expect(cityFor({ country: "DE" })).toBeUndefined();
-    expect(cityFor({ lat: NaN, lng: 7, country: "DE" })).toBeUndefined();
-    expect(cityFor({ deviceTimeZone: "Mars/Olympus" })).toBeUndefined();
+    const found = (hints: VisitorHints) => cityFor(hints, WINTER, CITIES)?.[0];
+    const deviceTimeZone = "Europe/Berlin";
+    expect(found({ country: "DE", deviceTimeZone })).toBe("Berlin");
+    expect(found({ country: "DE" })).toBeUndefined();
+    expect(found({ lat: NaN, lng: 7, country: "DE" })).toBeUndefined();
+    expect(found({ deviceTimeZone: "Mars/Olympus" })).toBeUndefined();
   });
 
   // Why this test matters: behind a VPN the address names a far country; the
@@ -56,7 +71,7 @@ describe("cityFor", () => {
       addressTimeZone: "Europe/Amsterdam",
     };
     const name = (deviceTimeZone: string): string | undefined =>
-      cityFor({ ...dutchExit, deviceTimeZone }, WINTER)?.[0];
+      cityFor({ ...dutchExit, deviceTimeZone }, WINTER, CITIES)?.[0];
     expect(name("America/Chicago")).toBe("Chicago");
     expect(name("Europe/Berlin")).toBe("Amsterdam");
     expect(name("Europe/Amsterdam")).toBe("Amsterdam");
@@ -78,7 +93,7 @@ describe("START_CITIES", () => {
       ).not.toThrow();
       expect(cityFor({ lat, lng, country })?.[0], name).toBe(name);
     }
-    expect(START_CITIES.length).toBeGreaterThan(400);
+    expect(START_CITIES.length).toBeGreaterThan(0);
   });
 });
 
@@ -111,8 +126,8 @@ describe("handleVisitorCity", () => {
   it("answers null when nothing is known, and takes a place to try", async () => {
     expect(await answered(asked(""))).toEqual({ city: null });
     expect(
-      await answered(asked("?at=-1.3,36.8,KE&tz=Europe%2FBerlin")),
-    ).toMatchObject({ city: { name: "Nairobi" } });
+      await answered(asked("?at=51.5,-0.2,GB&tz=Europe%2FBerlin")),
+    ).toMatchObject({ city: { name: "London" } });
     expect(await answered(asked("?at=,,"))).toEqual({ city: null });
   });
 

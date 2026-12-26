@@ -216,10 +216,11 @@
             Requests handled by the site's worker are also written to a log: the
             file service (addresses starting with <code>/api/</code>, which the
             Tour Viewer and the Recorder use to fetch files stored on Google
-            Drive), and addresses that match no page. The log holds the request
-            (for the file service, with the file's identifier), the time and
-            your IP address. The log is deleted after 3 days. It is used only to
-            find faults. The file service passes on to Google only the file
+            Drive), the map demo's question for a city near you (below), and
+            addresses that match no page. The log holds the request (for the
+            file service, with the file's identifier), the time and your IP
+            address. The log is deleted after 3 days. It is used only to find
+            faults. The file service passes on to Google only the file
             identifier, which part of the file is needed and whether your
             browser's copy is still current (the cache validators).
           </li>
@@ -450,6 +451,15 @@
             your IP address and the area or file requested.
           </li>
           <li>
+            Without a place in its address it opens over a larger city near you.
+            This website's own service picks the city from the rough location
+            that Cloudflare works out from your IP address, and from your
+            device's time zone, which the page sends. It answers with the city
+            alone and asks no other service. The request, with the time zone, is
+            written to the log named under "This website"; the rough location is
+            not. With <code>near=off</code> in the address it is not asked.
+          </li>
+          <li>
             Only with <code>weather=live</code> in the demo's address, it asks
             the Open-Meteo weather forecast (api.open-meteo.com) for the scene's
             position, for a fixed window from two days back to the end of
@@ -473,12 +483,12 @@
             demo's address the store is not asked.
           </li>
           <li>
-            With <code>clouds=live</code> in the demo's address, its globe
-            loads today's satellite cloud picture of the whole Earth from
-            NOAA's nowCOAST service (nowcoast.noaa.gov, reached through Amazon
+            With <code>clouds=live</code> in the demo's address, its globe loads
+            today's satellite cloud picture of the whole Earth from NOAA's
+            nowCOAST service (nowcoast.noaa.gov, reached through Amazon
             CloudFront). It receives your IP address and the browser details
-            every web request carries, but not your position: the picture is
-            the same for everyone. Without that key it is not asked.
+            every web request carries, but not your position: the picture is the
+            same for everyone. Without that key it is not asked.
           </li>
           <li>
             It keeps downloaded map data and terrain heights in your browser so
