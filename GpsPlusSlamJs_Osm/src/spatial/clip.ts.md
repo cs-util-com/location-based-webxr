@@ -21,8 +21,8 @@ interest rather than by the feature.
   equator that the result must cover. `lat` uses the shortest degree of latitude
   there is (the equator's), which keeps up to 1 % too much near a pole and never
   too little. `cellPaddingDegrees` (`resolutions.ts`) and the demo worker's
-  plate-clip box both once derived this independently, each with its own number. At the poles it returns a very large longitude figure
-  rather than dividing by zero, which keeps everything — the safe direction.
+  plate-clip box both use it. At the poles it returns a very large longitude
+  figure rather than dividing by zero, which keeps everything — the safe direction.
   - **The latitude is clamped to ±90 before the cosine**. Callers compute the
     poleward edge as `|centre| + halfWidth`, which crosses 90° near the pole;
     past 90° `cos` goes negative and the margin inverts, producing a box whose

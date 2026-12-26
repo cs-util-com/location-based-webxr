@@ -108,11 +108,9 @@ const SHORTEST_DEGREE_LAT_M = metresPerDegreeAt(0).north;
  * A ground distance in metres, as degrees of latitude and of longitude: a
  * margin that is never too small.
  *
- * ONE DEFINITION, because there were two. `cellPaddingDegrees` in
- * `resolutions.ts` and the demo worker's plate-clip box both derived this
- * independently, each with its own number — the "two computations that agree
- * today with nothing asserting they always will" shape that `TERRAIN_EXTENT_M`
- * avoids too.
+ * ONE DEFINITION for `cellPaddingDegrees` in `resolutions.ts` and the demo
+ * worker's plate-clip box: two computations could drift apart with nothing
+ * asserting that they agree.
  *
  * Longitude degrees shorten with latitude, so the same distance is MORE degrees
  * the further from the equator; pass the latitude furthest from the equator that

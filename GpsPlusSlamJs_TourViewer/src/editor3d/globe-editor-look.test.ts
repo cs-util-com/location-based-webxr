@@ -347,6 +347,14 @@ describe("steppedView", () => {
     );
   });
 
+  it("keeps the longitude at a pole, where a degree of it has no length", () => {
+    // Why: dividing the step by almost nothing gives billions of degrees, so
+    // the camera would turn up at an arbitrary place.
+    for (const lat of [90, -90]) {
+      expect(steppedView({ ...at, lat }, "ArrowUp", 100).lng).toBe(at.lng);
+    }
+  });
+
   it("refuses a height that is not finite or below zero", () => {
     expect(() => steppedView(at, "ArrowUp", Number.NaN)).toThrow(RangeError);
     expect(() => steppedView(at, "ArrowUp", -1)).toThrow(RangeError);

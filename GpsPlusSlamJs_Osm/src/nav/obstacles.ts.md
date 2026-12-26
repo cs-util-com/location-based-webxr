@@ -206,8 +206,8 @@ floor. While they read the same, no geometry change could have been visible.
     (`min_height` and `building=roof` volumes are drawn exactly as before and
     simply do not obstruct).
 - **The opening test is the only place in this module that is not
-  affine-invariant.** It is a RADIUS in metres, so longitude is scaled by
-  cos(latitude) before the distance is taken. Everything else compares crossings,
+  affine-invariant.** It is a RADIUS in metres, so both axes are scaled
+  to metres (`metresPerDegreeAt`) before the distance is taken. Everything else compares crossings,
   which are affine-invariant and need no correction.
 - **Every segment is indexed**, not just the first — an L-shaped wall that
   blocked along one leg and not the other is exactly the kind of defect a

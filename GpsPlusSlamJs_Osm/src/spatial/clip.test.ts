@@ -481,9 +481,8 @@ describe("a way that leaves the box and comes back", () => {
 
 describe("metresToDegrees (one definition, not two)", () => {
   /**
-   * Why these tests matter: this arithmetic existed twice — once in
-   * `cellPaddingDegrees` and once in the demo worker's plate-clip box, each with
-   * its own number. Both now call this, so it needs its own gate rather than
+   * Why these tests matter: `cellPaddingDegrees` and the demo worker's
+   * plate-clip box both rest on this, so it needs its own gate rather than
    * being covered incidentally through two callers.
    */
   it("reaches at least the asked distance on both axes, and at most 1.1 % more", () => {
