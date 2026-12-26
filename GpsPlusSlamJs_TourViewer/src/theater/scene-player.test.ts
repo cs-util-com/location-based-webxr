@@ -802,24 +802,25 @@ describe("the way in which voices are changed", () => {
   });
 });
 
+/** Held 20 degrees down, by a hand that shakes. */
+const shaken = (seconds: number) => {
+  const times = Array.from({ length: 60 * seconds + 1 }, (_, i) => i / 60);
+  const tilt = new Quaternion()
+    .setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 9)
+    .toArray();
+  return {
+    times,
+    poses: times.map((t): Pose => {
+      const z = 0.02 * Math.sin(2 * Math.PI * 9 * t);
+      return { position: [t, 1.5, z], rotation: tilt };
+    }),
+  };
+};
+
 describe("a movement that is corrected", () => {
   // Why these tests matter: nobody asks for it, so what it does has to be
   // right, and has to be gone when it is switched off.
   const frame = { dt: 0.1, pose: null } as StageFrame;
-  /** Held 20 degrees down, by a hand that shakes. */
-  const shaken = (seconds: number) => {
-    const times = Array.from({ length: 60 * seconds + 1 }, (_, i) => i / 60);
-    const tilt = new Quaternion()
-      .setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 9)
-      .toArray();
-    return {
-      times,
-      poses: times.map((t): Pose => {
-        const z = 0.02 * Math.sin(2 * Math.PI * 9 * t);
-        return { position: [t, 1.5, z], rotation: tilt };
-      }),
-    };
-  };
   const moving = (upright: boolean, smooth: number) =>
     theaterDocumentActions.settingsSet({
       ...{ actorId: "king", of: "movement", settings: { upright, smooth } },
@@ -888,11 +889,11 @@ describe("the scene while a place for it is looked for", () => {
   /** The king from 0 on, who was put 3 m to the side and made larger, the
    *  jester from 4 on and somebody nobody knows from 6 on; all of them are
    *  opened anew, and AR begins. */
-  async function placing() {
+  async function placing(kingMoves?: typeof shaken) {
     const bed = await playerOf(true);
     const { held, player, reduce, steps } = bed;
     const taken = [
-      await record(held, 2, { startS: 0 }),
+      await record(held, 2, { startS: 0 }, kingMoves),
       await record(held, 2, {
         ...{ startS: 4, actorId: "jester" },
         stand: { surfaceY: 0.4, startPoint: [1, -4] },
@@ -993,7 +994,7 @@ describe("the scene while a place for it is looked for", () => {
   it("leaves out a take that waits, and one that is corrected stands so", async () => {
     // Why: nobody has decided about the first. The second would turn its
     // head as soon as it is placed.
-    const bed = await placing();
+    const bed = await placing(shaken);
     const movement = { upright: false, smooth: 0 };
     const of = "movement" as const;
     bed.steps({ type: "enter ar" }, { type: "place" });
@@ -1002,7 +1003,13 @@ describe("the scene while a place for it is looked for", () => {
     const waits = await record(bed.held, 2, { startS: 9, actorId: "squirrel" });
     bed.reduce(theaterDocumentActions.takeRecorded(waits));
     await enter(bed);
-    expect(ghostsOf(bed)).toHaveLength(3);
+    const ghosts = ghostsOf(bed);
+    expect(ghosts).toHaveLength(3);
+    const upright = await placing(shaken);
+    await enter(upright);
+    const nodOf = ([king]: typeof ghosts) => Math.abs(king!.head.rotation[0]);
+    expect(nodOf(ghostsOf(upright))).toBeCloseTo(0, 6);
+    expect(nodOf(ghosts)).toBeGreaterThan(0.1);
   });
 
   it("has no middle without a take, nor where all files are gone", async () => {
@@ -1083,7 +1090,14 @@ describe("a muted character", () => {
     const { play, page, playing, frame, update } = await company();
     page(pageActions.muteToggled("king"));
     await play();
-    await frame(1.5);
+    // The king is drawn first in every frame.
+    const kingAfter = async (seconds: number) => {
+      update.mockClear();
+      await frame(seconds);
+      return update.mock.calls[0]![0];
+    };
+    const before = await kingAfter(0);
+    expect(await kingAfter(1.5)).not.toEqual(before);
     // The king twice, then the jester.
     expect(playing()).toEqual([
       [0, false],
@@ -1091,7 +1105,6 @@ describe("a muted character", () => {
       [0, true],
       [0, true],
     ]);
-    expect(update).toHaveBeenCalled();
     page(pageActions.muteToggled("king"));
     await frame();
     expect(playing().map(([, isHeard]) => isHeard)).toEqual(
@@ -1179,6 +1192,47 @@ describe("the open sheet of a character", () => {
     await frame();
     expect(player.headS()).toBe(0);
     expect(player.isPlaying()).toBe(true);
+  });
+
+  it("begins with its next word, wherever the head stands", async () => {
+    // Why: a slider that is moved wants to be heard. Everybody else is silent
+    // now, and the next word may be far away.
+    const { openSheet, play, player } = await company();
+    openSheet();
+    player.seek(5);
+    await play();
+    expect(player.headS()).toBe(10);
+    player.pause();
+    player.seek(12.5);
+    await play();
+    expect(player.headS()).toBe(0);
+  });
+
+  it("starts no sound while a finger drags the head, and goes on when it lifts", async () => {
+    const { openSheet, play, player, context } = await company();
+    openSheet();
+    await play();
+    const started = context.started.length;
+    for (const s of [3, 5, 8, 11]) player.seek(s, true);
+    expect(context.started).toHaveLength(started);
+    expect(player.headS()).toBe(11);
+    player.seek(11);
+    expect(player.isPlaying()).toBe(true);
+    expect(player.headS()).toBe(11);
+    player.pause();
+    player.seek(3, true);
+    player.seek(3);
+    expect(player.isPlaying()).toBe(false);
+  });
+
+  it("still begins when the head is moved before the takes are read", async () => {
+    const { openSheet, player, frame } = await company();
+    openSheet();
+    player.play();
+    player.seek(11);
+    await frame();
+    expect(player.isPlaying()).toBe(true);
+    expect(player.headS()).toBe(11);
   });
 
   it("stands where the play head is put when it was paused", async () => {

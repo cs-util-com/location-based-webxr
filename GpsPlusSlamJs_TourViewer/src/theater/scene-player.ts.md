@@ -13,7 +13,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `castMiddle() -> [x, z] | "reading" | "nobody"` - the mean of the places on the floor where the figures are first seen: what lies on the ring meanwhile.
   - `play()` - from the play head, or from the start when it is at the end, as soon as the takes are read.
   - `loudnessOf(takeId)` - how loud the recorded voice of a take is at each second (`take-media.ts`); `null` before it was read.
-  - `pause()`, `seek(s)`, `headS()`, `isPlaying()`.
+  - `pause()`, `seek(s, isHeld?)`, `headS()`, `isPlaying()`.
   - `heardS()` - the second that is heard now, below 0 while a scene is about to begin; `null` while nothing plays. `headS()` is never below 0.
   - `ready()` - wakes the sound, and resolves when the kept takes are read, as far as they can be.
   - `runUp(headS, leadS) -> seconds | null` - lets those who play along with a take that begins at `headS` play from `leadS` before it, until something else is asked. Gives the seconds until they are heard at `headS`, of which the sound's own delay is at most 1; `null` when nobody plays along.

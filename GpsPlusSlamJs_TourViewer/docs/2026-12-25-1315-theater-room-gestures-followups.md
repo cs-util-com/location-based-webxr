@@ -39,5 +39,5 @@ Status: open. Nothing here loses a recording. Found by reading the code and by t
 ## Tests
 
 - `reuseExistingServer` can serve the pages of another checkout when two of them test on one machine.
-- `playwright-tests/theater-pins.spec.js`: the drag of the king with one finger moves nothing in most runs on a fast machine (4 of 6, with and without what the strip and the stage gained since). After a wait of 0.4 s before the drag it is all of them, so it is no tap that comes too soon. Likely, but not verified: by then a control is drawn where the finger lands, which turns or sizes the figure instead.
+- `playwright-tests/theater-pins.spec.js`: the drag of the king with one finger moves nothing in most runs on a fast machine (4 of 6). After a wait of 0.4 s before the drag it is all of them, so it is no tap that comes too soon. Likely, but not verified: by then a control is drawn where the finger lands, which turns or sizes the figure instead.
 - `playwright-tests/theater-voice.spec.js` has one assertion at 360x740 that depends on timing.

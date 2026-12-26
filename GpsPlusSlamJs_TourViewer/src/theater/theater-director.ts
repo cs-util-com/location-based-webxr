@@ -61,7 +61,7 @@ export interface TheaterDirector {
   /** A button of the dock. */
   act(id: ActId): void;
   // The strip.
-  seek(s: number): void;
+  seek(s: number, isHeld?: boolean): void;
   select(takeId: string): void;
   pick(actorId: string): void;
   toggle(): void;
@@ -371,6 +371,7 @@ export function createTheaterDirector(
     player?.leave();
     dispatch(ended({}));
     dispatch(pageActions.surfaceSeen(false));
+    dispatch(pageActions.ghostsSeen(false));
     keeper.saveLog();
     void listAfterAr();
   }
@@ -568,10 +569,10 @@ export function createTheaterDirector(
     open,
     start,
     act: (id) => tapped(does[id]),
-    seek(s) {
+    seek(s, isHeld) {
       room.cancel();
       hand.moved();
-      player?.seek(s);
+      player?.seek(s, isHeld);
     },
     select: (takeId) =>
       unlessSheet(() =>

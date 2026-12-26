@@ -84,7 +84,8 @@ export interface StripModel {
 
 /** What a finger can ask for. */
 interface StripAsks {
-  readonly seek: (s: number) => void;
+  /** `isHeld`: the finger is still on its way, and lifts later. */
+  readonly seek: (s: number, isHeld?: boolean) => void;
   readonly select: (takeId: string) => void;
   readonly pick: (actorId: string) => void;
   readonly toggle: () => void;
@@ -249,6 +250,8 @@ export function createStrip(
     return shown;
   }
 
+  /** Where a finger that drags has put the play head. */
+  let heldS: number | null = null;
   function touch(area: HTMLElement, { look, canOpen }: StripModel): void {
     area.addEventListener("pointerdown", (e) => {
       down = { x: e.clientX };
@@ -261,7 +264,8 @@ export function createStrip(
       // From here on the finger moves the play head, whatever it is over,
       // and its end is no click on a block.
       area.setPointerCapture(e.pointerId);
-      on.seek(timeAt(e.clientX));
+      heldS = timeAt(e.clientX);
+      on.seek(heldS, true);
     });
     area.addEventListener("click", (e) => {
       if (isDragged || (e.target as Element).closest("button, .name")) return;
@@ -269,7 +273,11 @@ export function createStrip(
       else on.seek(timeAt(e.clientX));
     });
     for (const end of ["pointerup", "pointercancel"]) {
-      area.addEventListener(end, () => (down = null));
+      area.addEventListener(end, () => {
+        down = null;
+        if (heldS !== null) on.seek(heldS);
+        heldS = null;
+      });
     }
   }
 

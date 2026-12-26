@@ -7,7 +7,7 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
 ## Public API
 
 - `createStrip(root, asks, loudnessOf?) -> { render, frame, headX }`
-  - `asks` - `seek(s)`, `select(takeId)`, `pick(actorId)`, `toggle()`, `playPause()`, `goTo(dot)`, `mute(actorId)`.
+  - `asks` - `seek(s, isHeld?)` (a drag tells each step as held and its end once more), `select(takeId)`, `pick(actorId)`, `toggle()`, `playPause()`, `goTo(dot)`, `mute(actorId)`.
   - `loudnessOf(takeId)` - how loud a take is at each second of it, the same function each time; `null` while nobody knows. Asked for only where `hasSound` says so.
   - `render(model)` - draws a `StripModel` (`page-view.ts` makes it).
   - `frame(headS, isPlaying)` - every frame: the play head, the clock and the take that grows.

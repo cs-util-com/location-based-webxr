@@ -110,9 +110,10 @@ export interface ScenePlayer {
   heardS(): number | null;
   isPlaying(): boolean;
   pause(): void;
-  /** Stands at `s` and stops; while a sheet is open and the scene plays it
-   *  plays on from there. */
-  seek(s: number): void;
+  /** Stands at `s` and stops; while a sheet is open and the scene plays, or
+   *  is about to, it plays on from there. `isHeld`: a finger is still on its
+   *  way, and it plays on only from where that is lifted. */
+  seek(s: number, isHeld?: boolean): void;
   /** Plays from the play head, or from the start when it is at the end, as
    *  soon as the takes are read; not if anything else was asked by then. While
    *  the sheet of a character is open, only where its takes are, again and
@@ -313,6 +314,10 @@ export function createScenePlayer({
   let ears = NOWHERE;
   /** Counts what was asked, so that a late play does not begin. */
   let asked = 0;
+  /** Asked to play, and the takes are not read yet. */
+  let isWaiting = false;
+  /** It played when the finger that moves the head came down. */
+  let playsOn = false;
 
   const libraryOf = (actorId: string): string =>
     seen().theater.document.scene.actors.find(
@@ -323,16 +328,30 @@ export function createScenePlayer({
    *  the browser may never answer. */
   const wake = (): void => void context.resume().catch(() => undefined);
 
-  function pause(): void {
+  /** What was asked before does not begin any more. */
+  function ask(): number {
+    isWaiting = playsOn = false;
     asked += 1;
+    return asked;
+  }
+  function pause(): void {
+    ask();
     sound.pause();
   }
-  function seek(s: number): void {
-    asked += 1;
-    const isPlayedOn = sound.isPlaying() && sheetOf(seen()) !== null;
+  function seek(s: number, isHeld = false): void {
+    const isOn = sound.isPlaying() || isWaiting || playsOn;
+    const isPlayedOn = isOn && sheetOf(seen()) !== null;
+    const wasWaiting = isWaiting;
+    ask();
     sound.seek(s);
     show.jump();
-    if (isPlayedOn) playFrom(s);
+    // Each start takes a moment to be heard: one for every step of a finger
+    // would be silent, and work for nothing.
+    if (isHeld) playsOn = isPlayedOn;
+    else if (isPlayedOn && !wasWaiting) {
+      wake();
+      playFrom(s);
+    } else if (isPlayedOn) void play(false);
   }
   /** Whether nothing is heard of `take`. One that waits for its decision is
    *  heard: nobody can decide about it else. */
@@ -380,12 +399,14 @@ export function createScenePlayer({
     await Promise.all(needed.map((take) => shelf.statusOf(take.takeId)));
   };
 
-  async function play(hasEnded = false): Promise<void> {
-    asked += 1;
-    const mine = asked;
+  async function play(isSkipped = true): Promise<void> {
+    const mine = ask();
+    isWaiting = true;
     wake();
     await allRead();
-    if (mine === asked) playFrom(headS(), hasEnded);
+    if (mine !== asked) return;
+    isWaiting = false;
+    playFrom(headS(), isSkipped);
   }
 
   /** Plays from `nowS`, or from the start when that is at the end. With an
@@ -418,7 +439,7 @@ export function createScenePlayer({
     wake();
     const parts = partsOf(playedTakes(seen()));
     if (parts.length === 0) return null;
-    asked += 1;
+    ask();
     show.jump();
     const waitS = sound.play(parts, headS - leadS, Infinity, ears);
     return leadS + waitS;
@@ -791,7 +812,7 @@ export function createScenePlayer({
       }
       ears = pose ?? ears;
       askForVoices();
-      if (sound.hasEnded() && sheetOf(state()) !== null) void play(true);
+      if (sound.hasEnded() && sheetOf(state()) !== null) void play();
       sound.hear(ears);
       const viewer = new Vector3(...ears.position);
       last = figures(pose, surfaceY);

@@ -90,7 +90,7 @@ export function startTheaterPage(
   let hasLetGo = false;
 
   const asks: Parameters<typeof createStrip>[1] = {
-    seek: (s) => director.seek(s),
+    seek: (s, isHeld) => director.seek(s, isHeld),
     select: onTap((takeId: string) => director.select(takeId)),
     pick: onTap((actorId: string) => director.pick(actorId)),
     toggle: onTap(() => director.toggle()),

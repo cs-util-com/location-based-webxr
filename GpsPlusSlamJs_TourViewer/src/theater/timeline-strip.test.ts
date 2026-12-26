@@ -94,7 +94,7 @@ describe("a finger on the strip", () => {
     at("pointermove", 280, block());
     at("pointerup", 280);
     at("click", 280);
-    expect(on.seek.mock.calls).toEqual([[14]]);
+    expect(on.seek.mock.calls).toEqual([[14, true], [14]]);
     expect(on.select).not.toHaveBeenCalled();
   });
 
@@ -102,7 +102,7 @@ describe("a finger on the strip", () => {
     draw();
     at("pointerdown", 0);
     at("pointermove", 224);
-    expect(on.seek).toHaveBeenLastCalledWith(11);
+    expect(on.seek).toHaveBeenLastCalledWith(11, true);
   });
 
   it("opens the thin strip, and moves the head on the open one", () => {
@@ -279,7 +279,7 @@ describe("the strip under a sheet", () => {
       at("pointermove", x, block());
       at("pointerup", x);
     }
-    expect(on.seek.mock.calls).toEqual([[14], [2]]);
+    expect(on.seek.mock.calls).toEqual([[14, true], [14], [2, true], [2]]);
   });
 
   it("does nothing for a tap on a name", () => {
@@ -347,7 +347,7 @@ describe("the pins on the strip", () => {
     draw({ dots: [first] });
     at("pointerdown", 0);
     at("pointermove", 150);
-    expect(on.seek).toHaveBeenLastCalledWith(7.25);
+    expect(on.seek).toHaveBeenLastCalledWith(7.25, true);
   });
 });
 
