@@ -551,6 +551,85 @@ describe("what a cell leaves to an earlier one", () => {
   });
 });
 
+describe("a bridge between two cells", () => {
+  const edge = FRAME.toEnu({
+    lat: HOME.lat,
+    lng: tileBounds(own).east,
+  }).x;
+  const BRIDGE = { highway: "residential", bridge: "yes" };
+
+  /** A bridge in three pieces; only the neighbour knows the far two. */
+  const bridgeCity = () => {
+    const make = featureMaker();
+    const near = make.way(BRIDGE, [
+      [edge - 120, 0],
+      [edge - 60, 0],
+      [edge - 10, 0],
+    ]);
+    const all = [
+      make.way({ highway: "residential" }, [
+        [edge - 200, 0],
+        [edge - 120, 0],
+      ]),
+      near,
+      make.way(BRIDGE, [
+        [edge - 10, 0],
+        [edge + 80, 0],
+      ]),
+      make.way({ highway: "residential" }, [
+        [edge + 80, 0],
+        [edge + 200, 0],
+      ]),
+    ];
+    const known = fileOf(own, all);
+    return {
+      all,
+      // The first cell's download lacks what lies beyond the bridge's joint.
+      known: { ...known, features: all.slice(0, 2) },
+    };
+  };
+
+  /** The road corners one cell draws. */
+  const roadsOf = (world: CityWorld, cell: string): number[] =>
+    world
+      .held()
+      .parts.filter((part) => part.cell === cell)
+      .flatMap((part) => part.roads)
+      .flatMap((chunk) => [...chunk.mesh.positions]);
+
+  it("settles when its far bank arrives, and builds no other cell again", () => {
+    // WHY: the first cell draws the bridge before it knows where it ends. Left
+    // like that, its half hangs level and meets the other half in a step.
+    const { all, known } = bridgeCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(known);
+    const alone = roadsOf(world, own);
+    expect(alone.length).toBeGreaterThan(0);
+    const [far, ...rest] = nearestFirst(world.wanted(), at(edge + 100, 0));
+    world.arrive(fileOf(far!, all));
+    expect(new Set(world.settle())).toEqual(new Set([own, far]));
+    const settled = roadsOf(world, own);
+    expect(settled).not.toEqual(alone);
+
+    // AS ONE BUILD over everything has it.
+    const whole = buildCity(all, world.sources.ground(HOME), {
+      window: world.extent().window,
+      roads: true,
+    }).roads.flatMap((chunk) => [...chunk.mesh.positions]);
+    const heightsAt = (corners: readonly number[], x: number) =>
+      corners.filter(
+        (_, i) => i % 3 === 1 && Math.abs(corners[i - 1]! - x) < 0.1,
+      );
+    const joint = heightsAt(whole, edge - 60);
+    expect(joint.length).toBeGreaterThan(0);
+    expect(heightsAt(settled, edge - 60)).toEqual(joint);
+
+    for (const cell of rest) world.arrive(fileOf(cell, []));
+    expect(world.settle()).not.toContain(own);
+  });
+});
+
 describe("the squares at a cell's edge", () => {
   const SQUARE = { highway: "pedestrian", area: "yes" };
   // The own cell's box ends here.

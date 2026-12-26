@@ -13,9 +13,11 @@
  */
 
 import {
+  bridgeWaysBeyond,
   buildCityGroundTint,
   featureKey,
   mergeTiles,
+  waysAtBridges,
   type CityGround,
   type GroundTint,
   type LatLng,
@@ -108,6 +110,8 @@ interface Features {
   readonly byKey: ReadonlyMap<string, OsmFeature>;
   /** The squares that the cell's own data cannot place (`open-squares.ts`). */
   readonly open: ReadonlyMap<string, OsmFeature>;
+  /** Its bridges and the ways that meet them. */
+  readonly atBridges: ReturnType<typeof waysAtBridges>;
 }
 
 /** The key of the border squares where there are none to draw. */
@@ -186,10 +190,23 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     const open = new Map(
       openSquares(cell, byKey.values()).map((one) => [featureKey(one), one]),
     );
-    const read = { version, byKey, open };
+    const atBridges = waysAtBridges(byKey.values());
+    const read = { version, byKey, open, atBridges };
     features.set(cell, read);
     return read;
   };
+
+  /**
+   * What the other cells of `cells` know of the bridges in `cell`: the far
+   * bank decides how a deck lies on this side.
+   */
+  const bridgeWaysOf = (cell: string, cells: readonly string[]) =>
+    bridgeWaysBeyond(
+      featuresOf(cell).atBridges,
+      cells.flatMap((other) =>
+        other === cell ? [] : featuresOf(other).atBridges,
+      ),
+    );
 
   const plan = (request: CityRequest): Plan => {
     const { position, frameOrigin, scheme, inventedRoofs, markings } = request;
@@ -238,7 +255,13 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       keys: new Map(
         order.map((cell, i) => [
           cell,
-          JSON.stringify([versions[i], versions.slice(0, i), ...inputs]),
+          JSON.stringify([
+            versions[i],
+            versions.slice(0, i),
+            // A BRIDGE SETTLES when its far bank arrives, whoever drew first.
+            bridgeWaysOf(cell, order).map(featureKey).sort(),
+            ...inputs,
+          ]),
         ]),
       ),
     };
@@ -254,7 +277,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     planned: Plan,
     cell: string,
     buildKey: string,
-    job: Pick<CityPartJob, "features" | "skip" | "skipSquares">,
+    job: Pick<CityPartJob, "features" | "skip" | "skipSquares" | "bridgeWays">,
   ): CityPart => {
     const { request, window, area } = planned;
     const { geometry } = build({
@@ -284,6 +307,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       features: byKey.values(),
       skip: (key) => earlier.some((of) => of.byKey.has(key)),
       skipSquares: (key) => open.has(key),
+      bridgeWays: bridgeWaysOf(cell, planned.order),
     });
   };
 
@@ -324,6 +348,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       const part = buildPart(planned, "squares", key, {
         features: [...squares.values(), ...roads],
         skip: (feature) => !squares.has(feature),
+        bridgeWays: planned.order.flatMap((c) => featuresOf(c).atBridges),
       });
       failedSquares = undefined;
       return { squares: part };

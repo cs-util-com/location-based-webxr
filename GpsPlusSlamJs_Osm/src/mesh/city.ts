@@ -59,6 +59,8 @@ import {
   type BuildRoadsOptions,
   type RoadRibbon,
 } from "./roads.js";
+import { isBridgeWay, withBridgeDecks } from "./bridge-decks.js";
+import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
 import { shellRandFor } from "./shell-rand.js";
 import {
@@ -70,11 +72,13 @@ import { buildTrees, type TreePlacement } from "./trees.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
-/** Where the city is built: its frame and the ground under it. */
-export interface CityGround {
+/**
+ * Where the city is built: its frame and the ground under it. `heightFor`
+ * absent: `buildCity` settles the bridges over its own features
+ * (`withBridgeDecks`).
+ */
+export interface CityGround extends GroundHeights {
   readonly frame: EnuFrame;
-  /** Ground elevation at a position, metres. Absent: flat at 0. */
-  readonly groundHeightM?: (position: LatLng) => number;
 }
 
 /**
@@ -290,7 +294,7 @@ function requireCityOptions(options: CityOptions): void {
  */
 export function buildCity(
   features: Iterable<OsmFeature>,
-  ground: CityGround,
+  plainGround: CityGround,
   options: CityOptions,
 ): City {
   const { withinM, palette = "seeded" } = options;
@@ -302,6 +306,7 @@ export function buildCity(
     (Math.abs(p.x) <= withinM && Math.abs(p.y) <= withinM);
   const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
+  const ground = withBridgeDecks(plainGround, all);
   let fallbackBuildings = 0;
   // ASKED ONLY BY A SCHEME with roof tones for a flat town.
   let flatTown = false;
@@ -711,15 +716,16 @@ function cityRoads(
   // Skipped roads included: what lies on a road takes its height from it,
   // whoever draws the road.
   const allRibbons = buildRoads(all, ground);
+  const bridges = new Set(all.filter(isBridgeWay).map(featureKey));
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
   const onRoads = context.markings
-    ? roadsGround(allRibbons, ground)
+    ? roadsGround(allRibbons, ground, bridges)
     : undefined;
   const areas = context.markings
     ? kept(
         buildPedestrianAreas(all, {
-          frame: ground.frame,
+          ...ground,
           ...(onRoads === undefined ? {} : { groundHeightM: onRoads.under }),
           window: context.window,
           liftM: pedestrianAreaLiftM(rankStepM),
@@ -773,11 +779,13 @@ function cityRoads(
  * (`under`, the squares): the road's own chord where a ribbon covers the
  * point, the ground elsewhere. Undefined on flat ground, where the two agree.
  * A square takes the lower of the road and the ground, so it neither buries
- * a road nor floats over the ground beside it.
+ * a road nor floats over the ground beside it. The paint takes a road before
+ * a bridge over it: a zebra under a bridge stays on its road.
  */
 function roadsGround(
   ribbons: readonly RoadRibbon[],
   ground: BuildRoadsOptions,
+  bridges: ReadonlySet<OsmFeatureKey>,
 ):
   | {
       readonly over: (position: LatLng) => number;
@@ -787,9 +795,14 @@ function roadsGround(
   const sample = ground.groundHeightM;
   if (sample === undefined) return undefined;
   const index = roadGroundIndex(ribbons);
+  const onLand = roadGroundIndex(
+    ribbons.filter((r) => !bridges.has(r.feature)),
+  );
   return {
-    over: (position) =>
-      index.highestAt(ground.frame.toEnu(position)) ?? sample(position),
+    over: (position) => {
+      const p = ground.frame.toEnu(position);
+      return onLand.highestAt(p) ?? index.highestAt(p) ?? sample(position);
+    },
     under: (position) => {
       const here = sample(position);
       const road = index.lowestAt(ground.frame.toEnu(position));

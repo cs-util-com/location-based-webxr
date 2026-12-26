@@ -1,0 +1,475 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import { parseOverpassJson } from "../model/overpass-parser.js";
+import { containsPoint } from "../spatial/point-in-ring.js";
+import { loadSite } from "../test-utils/load-fixtures.js";
+import { buildBarriers } from "./barrier-volumes.js";
+import {
+  bridgeWaysBeyond,
+  isBridgeWay,
+  waysAtBridges,
+  withBridgeDecks,
+} from "./bridge-decks.js";
+import { buildCity } from "./city.js";
+import { enuFrameAt } from "./enu.js";
+import { buildAreaPlates } from "./plates.js";
+import { buildPoiMarkers } from "./poi.js";
+import { buildRoads } from "./roads.js";
+import { buildStreetFurniture } from "./street-furniture.js";
+import { waterBankLines } from "./water.js";
+
+/**
+ * WHY THESE TESTS MATTER. A road is draped on the ground, so a bridge used to
+ * run down the bank and lie on the river. The deck rule lifts it, and it can
+ * go wrong in ways that look worse than the fault: a step where the bridge
+ * meets its road, a deck cut by a hill, a road beside the bridge that moves,
+ * a bridge that hangs from a bank the data does not hold yet.
+ */
+
+const frame = enuFrameAt({ lat: 47, lng: 8 });
+const at = (x: number, y: number): LatLng => frame.toLatLng({ x, y });
+let id = 0;
+type Points = readonly (readonly [number, number])[];
+const way = (
+  tags: Record<string, string>,
+  points: Points,
+): Extract<OsmFeature, { type: "way" }> => ({
+  type: "way",
+  id: ++id,
+  tags,
+  geometry: points.map(([x, y]) => at(x, y)),
+});
+const node = (
+  tags: Record<string, string>,
+  x: number,
+  y: number,
+): OsmFeature => ({ type: "node", id: ++id, tags, position: at(x, y) });
+
+/** A river from x = -100 to 100: west bank 10 m, east bank 6 m, water 0. */
+const river = (position: LatLng): number => {
+  const { x } = frame.toEnu(position);
+  // 0.1 m of play: positions go through degrees and back.
+  return x <= -99.9 ? 10 : x >= 99.9 ? 6 : 0;
+};
+const ROAD = { highway: "residential" };
+const BRIDGE = { ...ROAD, bridge: "yes" };
+const west = way(ROAD, [
+  [-200, 0],
+  [-100, 0],
+]);
+const east = way(ROAD, [
+  [100, 0],
+  [200, 0],
+]);
+const span = way(BRIDGE, [
+  [-100, 0],
+  [-50, 0],
+  [50, 0],
+  [100, 0],
+]);
+
+/** The deck heights of `feature` at points on its middle line. */
+function heights(
+  feature: OsmFeature,
+  all: readonly OsmFeature[],
+  points: Points,
+  ground = river,
+): number[] {
+  const { heightFor } = withBridgeDecks({ frame, groundHeightM: ground }, all);
+  const height = heightFor?.(feature) ?? ground;
+  return points.map(([x, y]) => height(at(x, y)));
+}
+
+const expectNear = (got: readonly number[], want: readonly number[]) => {
+  expect(got).toHaveLength(want.length);
+  got.forEach((value, i) => expect(value).toBeCloseTo(want[i]!, 1));
+};
+
+describe("a bridge over a river", () => {
+  it("runs straight from bank to bank, and its roads stay as they were", () => {
+    const all = [west, span, east];
+    const plain = buildRoads(all, { frame, groundHeightM: river });
+    const decked = buildRoads(
+      all,
+      withBridgeDecks({ frame, groundHeightM: river }, all),
+    );
+    // THE FAULT: a middle vertex on the water.
+    expect(Math.min(...ys(plain[1]!.mesh.positions))).toBeLessThan(0.1);
+    expect(Math.min(...ys(decked[1]!.mesh.positions))).toBeGreaterThan(5.9);
+    expectNear(
+      heights(span, all, [
+        [-100, 0],
+        [-50, 0],
+        [0, 0],
+        [50, 0],
+        [100, 0],
+      ]),
+      [10, 9, 8, 7, 6],
+    );
+    expect(decked[0]!.mesh).toEqual(plain[0]!.mesh);
+    expect(decked[2]!.mesh).toEqual(plain[2]!.mesh);
+  });
+
+  it("is one deck however it is split and branched", () => {
+    const first = way(BRIDGE, [
+      [-100, 0],
+      [0, 0],
+    ]);
+    const second = way(BRIDGE, [
+      [0, 0],
+      [100, 0],
+    ]);
+    // Branches off in the middle and ends in the air (its road is not known).
+    const branch = way(BRIDGE, [
+      [0, 0],
+      [0, 40],
+      [0, 80],
+    ]);
+    const all = [west, first, second, branch, east];
+    expectNear(heights(first, all, [[0, 0]]), [8]);
+    expectNear(
+      heights(branch, all, [
+        [0, 0],
+        [0, 80],
+      ]),
+      [8, 8],
+    );
+  });
+
+  it("goes on level while its far bank is not loaded, then settles", () => {
+    const middle: Points = [
+      [50, 0],
+      [100, 0],
+    ];
+    expectNear(heights(span, [west, span], middle), [10, 10]);
+    expectNear(heights(span, [west, span, east], middle), [7, 6]);
+  });
+
+  it("hangs from its own ends when nothing leads to it", () => {
+    expectNear(heights(span, [span], [[0, 0]]), [8]);
+  });
+
+  it("is never under the ground, and stays tight over a hill", () => {
+    const hill = (p: LatLng): number =>
+      Math.abs(frame.toEnu(p).x) < 1 ? 20 : river(p);
+    const over = way(BRIDGE, [
+      [-100, 0],
+      [-50, 0],
+      [0, 0],
+      [50, 0],
+      [100, 0],
+    ]);
+    expectNear(
+      heights(
+        over,
+        [west, over, east],
+        [
+          [-50, 0],
+          [0, 0],
+          [50, 0],
+        ],
+        hill,
+      ),
+      [15, 20, 13],
+    );
+  });
+
+  it("is not pulled down by stairs from the quay, but by a road that joins", () => {
+    const half: Points = [
+      [-100, 0],
+      [0, 0],
+      [100, 0],
+    ];
+    const deck = way(BRIDGE, half);
+    const down: Points = [
+      [0, 0],
+      [0, 20],
+    ];
+    const stairs = way({ highway: "steps" }, down);
+    const ramp = way({ highway: "footway" }, down);
+    expectNear(heights(deck, [west, deck, east, stairs], [[0, 0]]), [8]);
+    // Their shared node has one height, and the ramp must not move.
+    expectNear(heights(deck, [west, deck, east, ramp], [[0, 0]]), [0]);
+  });
+
+  it("carries a raised piece between two spans, not one at ground level", () => {
+    const spans = [
+      way(BRIDGE, [
+        [-100, 0],
+        [-20, 0],
+      ]),
+      way(BRIDGE, [
+        [20, 0],
+        [100, 0],
+      ]),
+    ];
+    const gap: Points = [
+      [-20, 0],
+      [0, 0],
+      [20, 0],
+    ];
+    const raised = way({ ...ROAD, layer: "1" }, gap);
+    const low = way(ROAD, gap);
+    expectNear(heights(raised, [west, ...spans, east, raised], [[0, 0]]), [8]);
+    expectNear(heights(low, [west, ...spans, east, low], [[0, 0]]), [0]);
+  });
+
+  it("leaves tunnels, culverts and bridge=no alone", () => {
+    const kinds: Record<string, string>[] = [
+      { ...BRIDGE, bridge: "no" },
+      { ...BRIDGE, layer: "-1" },
+      { ...BRIDGE, tunnel: "yes" },
+      { waterway: "canal", bridge: "aqueduct" },
+    ];
+    for (const tags of kinds) {
+      expect(isBridgeWay(way(tags, [[0, 0]]))).toBe(false);
+      const ground = { frame, groundHeightM: river };
+      const one = way(tags, [
+        [-100, 0],
+        [0, 0],
+        [100, 0],
+      ]);
+      expect(withBridgeDecks(ground, [west, one, east])).toBe(ground);
+    }
+  });
+
+  it("does nothing on flat ground and settles once", () => {
+    const flat = { frame };
+    expect(withBridgeDecks(flat, [span])).toBe(flat);
+    const settled = withBridgeDecks({ frame, groundHeightM: river }, [span]);
+    expect(withBridgeDecks(settled, [west, span, east])).toBe(settled);
+  });
+});
+
+const ys = (positions: ArrayLike<number>): number[] =>
+  Array.from(positions).filter((_, i) => i % 3 === 1);
+
+describe("what lies on a bridge", () => {
+  const water = way({ natural: "water" }, [
+    [-100, -90],
+    [100, -90],
+    [100, 90],
+    [-100, 90],
+    [-100, -90],
+  ]);
+  const ground = (extra: readonly OsmFeature[]) =>
+    withBridgeDecks({ frame, groundHeightM: river }, [
+      west,
+      span,
+      east,
+      water,
+      ...extra,
+    ]);
+
+  it("carries the mapped plate and the railing", () => {
+    const plate = way({ man_made: "bridge" }, [
+      [-100, -5],
+      [0, -5],
+      [100, -5],
+      [100, 5],
+      [-100, 5],
+      [-100, -5],
+    ]);
+    const railing = way({ barrier: "fence", layer: "1" }, [
+      [-100, 5],
+      [100, 5],
+    ]);
+    const quay = way({ barrier: "fence" }, [
+      [-10, 5],
+      [10, 5],
+    ]);
+    const on = ground([plate, railing, quay]);
+    const [drawn] = buildAreaPlates([plate], on);
+    expect(Math.min(...ys(drawn!.mesh.positions))).toBeCloseTo(6, 1);
+    const [fence, below] = buildBarriers([railing, quay], on);
+    const bottoms = ys(fence!.mesh.positions).filter((_, i) => i >= 0);
+    expect(Math.min(...bottoms)).toBeGreaterThan(5.9);
+    // A LEVEL BLOCK PER PIECE: one over the whole river would stand 2 m off
+    // at both ends.
+    expect(Math.max(...bottoms)).toBeCloseTo(10 + 1.2, 0);
+    expect(Math.min(...ys(below!.mesh.positions))).toBe(0);
+  });
+
+  it("carries a lamp over water or with a layer, not one under the bridge", () => {
+    const bank = (p: LatLng) => (frame.toEnu(p).y > 100 ? 0 : river(p));
+    const over = node({ highway: "street_lamp" }, 0, 3);
+    const far = node({ highway: "street_lamp" }, 0, 60);
+    const options = {
+      ...ground([over, far]),
+      window: { south: 46, north: 48, west: 7, east: 9 },
+    };
+    const [a, b] = buildStreetFurniture([over, far], options);
+    expect(a!.groundHeightM).toBeCloseTo(8, 1);
+    expect(b!.groundHeightM).toBe(0);
+    const bench = node({ amenity: "bench" }, 0, 3);
+    expect(buildPoiMarkers([bench], options)[0]!.groundHeightM).toBeCloseTo(8);
+    // The same place without mapped water: it may stand under the bridge.
+    const dry = withBridgeDecks({ frame, groundHeightM: bank }, [
+      west,
+      span,
+      east,
+    ]);
+    const tagged = node({ highway: "street_lamp", layer: "1" }, 0, 3);
+    const both = buildStreetFurniture([over, tagged], { ...options, ...dry });
+    expect(both[0]!.groundHeightM).toBe(0);
+    expect(both[1]!.groundHeightM).toBeCloseTo(8, 1);
+  });
+
+  it("leaves a zebra under the bridge on its road", () => {
+    const under = way({ highway: "residential" }, [
+      [0, -30],
+      [0, 0.001],
+      [0, 30],
+    ]);
+    const zebra: OsmFeature = {
+      type: "node",
+      id: ++id,
+      tags: { highway: "crossing", crossing: "zebra" },
+      position: under.geometry[1]!,
+    };
+    const { roads, zebraStripeCount } = buildCity(
+      [west, span, east, under, zebra],
+      { frame, groundHeightM: river },
+      {
+        window: { south: 46, north: 48, west: 7, east: 9 },
+        roads: true,
+      },
+    );
+    expect(zebraStripeCount).toBeGreaterThan(0);
+    // Between the street at 0 and the deck at 8 there is nothing.
+    const between = roads
+      .flatMap((chunk) => ys(chunk.mesh.positions))
+      .filter((y) => y > 0.1 && y < 5.9);
+    expect(between).toEqual([]);
+  });
+});
+
+describe("a bridge between two downloads", () => {
+  it("finds the far bank through any number of bridge ways", () => {
+    const a = way(BRIDGE, [
+      [-100, 0],
+      [0, 0],
+    ]);
+    const b = way(BRIDGE, [
+      [0, 0],
+      [50, 0],
+    ]);
+    const c = way(BRIDGE, [
+      [50, 0],
+      [100, 0],
+    ]);
+    const other = way(BRIDGE, [
+      [0, 500],
+      [50, 500],
+    ]);
+    const own = waysAtBridges([west, a]);
+    const others = waysAtBridges([a, east, c, other, b, water()]);
+    expect(own).toEqual([west, a]);
+    const beyond = bridgeWaysBeyond(own, others);
+    expect(new Set(beyond)).toEqual(new Set([b, c, east]));
+    expect(bridgeWaysBeyond(waysAtBridges([west]), others)).toEqual([]);
+  });
+  const water = () =>
+    way({ natural: "water" }, [
+      [0, 0],
+      [1, 0],
+    ]);
+});
+
+describe("any bridge on any ground", () => {
+  it("holds its joints, is never under the ground and never sags freely", () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            step: fc.double({ min: 1, max: 80, noNaN: true }),
+            ground: fc.double({ min: -30, max: 30, noNaN: true }),
+          }),
+          { minLength: 3, maxLength: 25 },
+        ),
+        (nodes) => {
+          let x = 0;
+          const points = nodes.map(({ step }): [number, number] => [
+            (x += step),
+            0,
+          ]);
+          const ground = (p: LatLng): number => {
+            const e = frame.toEnu(p).x;
+            let best = 0;
+            points.forEach(([px], i) => {
+              if (Math.abs(px - e) < Math.abs(points[best]![0] - e)) best = i;
+            });
+            return nodes[best]!.ground;
+          };
+          const deck = way(BRIDGE, points);
+          const last = points.at(-1)!;
+          const all = [
+            way(ROAD, [[-50, 0], points[0]!]),
+            deck,
+            way(ROAD, [last, [last[0] + 50, 0]]),
+          ];
+          const got = heights(deck, all, points, ground);
+          expect(got[0]).toBeCloseTo(nodes[0]!.ground, 6);
+          expect(got.at(-1)).toBeCloseTo(nodes.at(-1)!.ground, 6);
+          got.forEach((h, i) => {
+            expect(h).toBeGreaterThanOrEqual(nodes[i]!.ground - 1e-9);
+            if (i === 0 || i === got.length - 1) return;
+            const [a, b] = [
+              points[i]![0] - points[i - 1]![0],
+              nodes[i + 1]!.step,
+            ];
+            const straight = (got[i - 1]! * b + got[i + 1]! * a) / (a + b);
+            expect(h).toBeGreaterThan(straight - 0.01);
+            // Over the straight line only where the ground pushes it there.
+            if (h > nodes[i]!.ground + 0.01) {
+              expect(h).toBeLessThan(straight + 0.01);
+            }
+          });
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("a real bascule bridge", () => {
+  // The roadway through the towers carries `layer=1` and no `bridge`: held on
+  // the water there, all three spans would hang down to the river.
+  it("carries its roadway over the river in one line", () => {
+    const site = loadSite("london-tower-bridge");
+    const features = parseOverpassJson(site.payload).features;
+    const siteFrame = enuFrameAt(site.centre);
+    const rings = features
+      .map((f) => waterBankLines(f))
+      .filter((r) => r.length);
+    const groundHeightM = ({ lat, lng }: LatLng): number =>
+      rings.some(
+        (r) =>
+          r.filter((ring) => containsPoint(ring, { x: lng, y: lat })).length %
+            2 ===
+          1,
+      )
+        ? -8
+        : 0;
+    const ground = withBridgeDecks(
+      { frame: siteFrame, groundHeightM },
+      features,
+    );
+    const roadway = features.filter(
+      (f) =>
+        f.type === "way" && /^(trunk|primary)$/.test(f.tags["highway"] ?? ""),
+    );
+    const decks = roadway.filter((f) => ground.heightFor?.(f) !== undefined);
+    expect(decks.length).toBeGreaterThan(4);
+    const lowest = (sample: (f: OsmFeature) => (p: LatLng) => number) =>
+      Math.min(
+        ...decks.flatMap((f) =>
+          f.type === "way" ? f.geometry.map((p) => sample(f)(p)) : [],
+        ),
+      );
+    expect(lowest(() => groundHeightM)).toBe(-8);
+    expect(lowest((f) => ground.heightFor!(f)!)).toBeGreaterThan(-0.1);
+  });
+});

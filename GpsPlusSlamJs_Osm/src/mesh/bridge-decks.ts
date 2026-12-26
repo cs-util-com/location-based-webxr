@@ -1,0 +1,360 @@
+/**
+ * The height of every bridge deck: straight from bank to bank.
+ *
+ * A road is draped on the ground. Under a bridge that ground is the valley or
+ * the river, so a draped bridge runs down the bank, lies on the water and
+ * climbs up again. This is the ONE place that decides otherwise: the ways of
+ * a bridge keep the ground's height where they leave the land, and run
+ * straight between those points, level or evenly rising.
+ *
+ * NOTHING IS INVENTED: no pier, no arch, no clearance per `layer`. Only
+ * heights the ground has at a bridge's own ends are used.
+ *
+ * @see bridge-decks.ts.md
+ */
+
+import { isBelowSurface } from "../model/below-surface.js";
+import {
+  featureKey,
+  type LatLng,
+  type OsmFeature,
+  type OsmFeatureKey,
+} from "../model/osm-feature.js";
+import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
+import type { EnuFrame, EnuPoint } from "./enu.js";
+import type { GroundHeights, HeightAt } from "./ground-for.js";
+import { isRoad } from "./roads.js";
+import { waterBankLines } from "./water.js";
+
+/**
+ * How far from the middle of a bridge's nearest way something on that bridge
+ * may lie, metres. Measured over nine cities: what it covers is flat from 10
+ * to 40 m (`bridge-decks.ts.md`).
+ */
+export const DECK_REACH_M = 15;
+
+/** Rail tracks: not drawn, but they carry the plate of a railway bridge. */
+const TRACKS: ReadonlySet<string> = new Set([
+  "rail",
+  "light_rail",
+  "subway",
+  "tram",
+  "narrow_gauge",
+]);
+
+/** The solver stops once no node moves more than this in a round, metres. */
+const SETTLED_M = 1e-4;
+const MAX_ROUNDS = 5000;
+/** Over-relaxation of the solver, between 1 and 2; 1.9 to 1.98 cost the same. */
+const RELAXATION = 1.95;
+
+type Way = Extract<OsmFeature, { type: "way" }>;
+
+const isBridgeTag = (value: string | undefined): boolean =>
+  value !== undefined && value !== "no";
+
+const isRaised = (tags: OsmFeature["tags"]): boolean =>
+  Number.parseInt(tags["layer"] ?? "", 10) > 0;
+
+/** A road or track at or above the surface: what a deck consists of or meets. */
+function isTravelled(feature: OsmFeature): feature is Way {
+  return (
+    feature.type === "way" &&
+    feature.geometry.length >= 2 &&
+    (isRoad(feature) || TRACKS.has(feature.tags["railway"] ?? "")) &&
+    !isBelowSurface(feature)
+  );
+}
+
+/** Whether the way itself is tagged as (part of) a bridge. */
+export function isBridgeWay(feature: OsmFeature): feature is Way {
+  return isTravelled(feature) && isBridgeTag(feature.tags["bridge"]);
+}
+
+const nodeKey = (p: LatLng): string => `${p.lat},${p.lng}`;
+
+interface DeckNode {
+  readonly p: EnuPoint;
+  readonly ground: number;
+  readonly next: { readonly node: DeckNode; readonly weight: number }[];
+  /** Held at the ground: here the bridge meets the land. */
+  held: boolean;
+  height: number;
+}
+
+/** A ground to settle bridges on. */
+type Ground = GroundHeights & { readonly frame: EnuFrame };
+
+/**
+ * `ground` with the decks of the bridges among `features`, for every builder
+ * that asks `groundFor`. The same ground where its bridges are settled
+ * already, or where it is flat.
+ *
+ * The far bank of a bridge can be among the features of another download:
+ * hand in `waysAtBridges` of the others too.
+ */
+export function withBridgeDecks<T extends Ground>(
+  ground: T,
+  features: Iterable<OsmFeature>,
+): T & Pick<GroundHeights, "heightFor"> {
+  const { frame, groundHeightM } = ground;
+  if (groundHeightM === undefined || ground.heightFor !== undefined) {
+    return ground;
+  }
+  const all = [...features];
+  const lines = deckLines(all, frame, groundHeightM);
+  if (lines.size === 0) return ground;
+  const segments = [...lines.values()].flatMap(segmentsOf);
+  const inWater = waterAmong(all);
+
+  const heightFor = (feature: OsmFeature): HeightAt | undefined => {
+    const line = lines.get(featureKey(feature));
+    if (line === undefined && !mayLieOnBridge(feature)) return undefined;
+    const on = line === undefined ? segments : segmentsOf(line);
+    const reach = line === undefined ? DECK_REACH_M : Infinity;
+    return (position) => {
+      const height = groundHeightM(position);
+      const deck = nearestHeight(on, frame.toEnu(position), reach);
+      // NEVER UNDER THE GROUND: beside its middle a deck may meet a bank.
+      if (deck === undefined || !(deck > height)) return height;
+      return feature.type !== "node" ||
+        isRaised(feature.tags) ||
+        inWater(position)
+        ? deck
+        : height;
+    };
+  };
+  return { ...ground, heightFor };
+}
+
+/** The settled line of every deck way, by feature key. */
+function deckLines(
+  features: Iterable<OsmFeature>,
+  frame: EnuFrame,
+  groundHeightM: HeightAt,
+): Map<OsmFeatureKey, readonly DeckNode[]> {
+  const ways = waysAtBridges(features);
+  const onBridge = bridgeNodes(ways);
+  const nodes = new Map<string, DeckNode>();
+  const nodeAt = (position: LatLng): DeckNode => {
+    const key = nodeKey(position);
+    let node = nodes.get(key);
+    if (node === undefined) {
+      const sampled = groundHeightM(position);
+      const ground = Number.isFinite(sampled) ? sampled : 0;
+      const p = frame.toEnu(position);
+      node = { p, ground, next: [], held: false, height: ground };
+      nodes.set(key, node);
+    }
+    return node;
+  };
+  const lines = new Map<OsmFeatureKey, readonly DeckNode[]>();
+  const others: Way[] = [];
+  for (const way of ways) {
+    const key = featureKey(way);
+    if (lines.has(key)) continue;
+    if (!isBridgeWay(way) && !joinsDecks(way, onBridge)) {
+      others.push(way);
+      continue;
+    }
+    const line = way.geometry.map(nodeAt);
+    lines.set(key, line);
+    for (const [a, b] of segmentsOf(line)) {
+      const length = Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y);
+      if (length < 1e-6) continue;
+      a.next.push({ node: b, weight: 1 / length });
+      b.next.push({ node: a, weight: 1 / length });
+    }
+  }
+  for (const way of others) {
+    // STAIRS CLIMB to a deck from the quay: they say nothing of its height.
+    if (way.tags["highway"] === "steps") continue;
+    for (const position of way.geometry) {
+      const node = nodes.get(nodeKey(position));
+      if (node !== undefined) node.held = true;
+    }
+  }
+  for (const deck of connected(nodes.values())) settle(deck);
+  return lines;
+}
+
+/** The keys of the nodes of the bridge ways among `ways`. */
+function bridgeNodes(ways: readonly Way[]): Set<string> {
+  return new Set(
+    ways.filter(isBridgeWay).flatMap((way) => way.geometry.map(nodeKey)),
+  );
+}
+
+/**
+ * The bridge ways among `features` and every way that shares a node with one:
+ * all that decides how their decks lie.
+ */
+export function waysAtBridges(features: Iterable<OsmFeature>): Way[] {
+  const ways = [...features].filter(isTravelled);
+  const onBridge = bridgeNodes(ways);
+  return ways.filter((way) =>
+    way.geometry.some((position) => onBridge.has(nodeKey(position))),
+  );
+}
+
+/**
+ * Those of `others` that belong to a bridge of `own`, also through one
+ * another, and that `own` lacks. Both as `waysAtBridges` gives them.
+ */
+export function bridgeWaysBeyond(
+  own: readonly Way[],
+  others: readonly Way[],
+): Way[] {
+  const known = new Set(own.map(featureKey));
+  const reached = bridgeNodes(own);
+  const beyond: Way[] = [];
+  let left = others.filter((way) => !known.has(featureKey(way)));
+  for (let grown = true; grown;) {
+    grown = false;
+    left = left.filter((way) => {
+      if (known.has(featureKey(way))) return false;
+      if (!way.geometry.some((p) => reached.has(nodeKey(p)))) return true;
+      known.add(featureKey(way));
+      beyond.push(way);
+      if (isBridgeWay(way)) {
+        for (const position of way.geometry) reached.add(nodeKey(position));
+        grown = true;
+      }
+      return false;
+    });
+  }
+  return beyond;
+}
+
+/**
+ * A raised way that continues one bridge into another without the tag of its
+ * own: the roadway through the towers of a bascule bridge.
+ */
+function joinsDecks(way: Way, onBridge: ReadonlySet<string>): boolean {
+  return (
+    isRaised(way.tags) &&
+    [way.geometry[0], way.geometry.at(-1)].every(
+      (end) => end !== undefined && onBridge.has(nodeKey(end)),
+    )
+  );
+}
+
+/**
+ * What a map says lies on a bridge without being one of its ways. A NODE is
+ * only asked for: most say nothing, and one may stand under the bridge.
+ */
+function mayLieOnBridge({ type, tags }: OsmFeature): boolean {
+  return (
+    type === "node" ||
+    tags["man_made"] === "bridge" ||
+    tags["location"] === "bridge" ||
+    isBridgeTag(tags["bridge"]) ||
+    (tags["barrier"] !== undefined && isRaised(tags))
+  );
+}
+
+/** Whether a position is in mapped water, where only a bridge carries. */
+function waterAmong(
+  features: readonly OsmFeature[],
+): (position: LatLng) => boolean {
+  let waters: PlanarPoint[][][] | undefined;
+  return ({ lat, lng }) => {
+    waters ??= features
+      .map((feature) => waterBankLines(feature))
+      .filter((rings) => rings.length > 0);
+    const at = { x: lng, y: lat };
+    // BY PARITY: a point in the hole of an island is in two rings.
+    return waters.some(
+      (rings) =>
+        rings.filter((ring) => containsPoint(ring, at)).length % 2 === 1,
+    );
+  };
+}
+
+/** The groups of nodes joined by deck ways. */
+function connected(nodes: Iterable<DeckNode>): DeckNode[][] {
+  const seen = new Set<DeckNode>();
+  const groups: DeckNode[][] = [];
+  for (const start of nodes) {
+    if (seen.has(start)) continue;
+    seen.add(start);
+    const group = [start];
+    for (const node of group) {
+      for (const { node: other } of node.next) {
+        if (seen.has(other)) continue;
+        seen.add(other);
+        group.push(other);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+/**
+ * Pulls one deck tight between its held nodes: every other node takes the
+ * height a straight line between its neighbours has there, or the ground's
+ * where that is higher. A free end stays level.
+ */
+function settle(deck: readonly DeckNode[]): void {
+  if (!deck.some((node) => node.held)) {
+    // NOTHING LEADS TO IT (yet): its own ends are all that is known.
+    for (const node of deck) node.held = node.next.length < 2;
+  }
+  const held = deck.filter((node) => node.held);
+  if (held.length === 0) return;
+  const free = deck.filter((node) => !node.held && node.next.length > 0);
+  const start = Math.max(...held.map((node) => node.height));
+  for (const node of free) node.height = Math.max(start, node.ground);
+  for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    let moved = 0;
+    for (const node of free) {
+      let sum = 0;
+      let weights = 0;
+      for (const { node: other, weight } of node.next) {
+        sum += other.height * weight;
+        weights += weight;
+      }
+      const aim = node.height + RELAXATION * (sum / weights - node.height);
+      const height = Math.max(node.ground, aim);
+      moved = Math.max(moved, Math.abs(height - node.height));
+      node.height = height;
+    }
+    if (moved < SETTLED_M) return;
+  }
+}
+
+type Segment = readonly [DeckNode, DeckNode];
+
+function segmentsOf(line: readonly DeckNode[]): Segment[] {
+  return line.slice(1).map((node, i): Segment => [line[i] as DeckNode, node]);
+}
+
+/** The deck's height at the point of `segments` nearest to `p`. */
+function nearestHeight(
+  segments: readonly Segment[],
+  p: EnuPoint,
+  reach: number,
+): number | undefined {
+  let nearest = reach;
+  let height: number | undefined;
+  for (const [a, b] of segments) {
+    if (
+      Math.min(a.p.x, b.p.x) - p.x >= nearest ||
+      p.x - Math.max(a.p.x, b.p.x) >= nearest
+    ) {
+      continue;
+    }
+    const dx = b.p.x - a.p.x;
+    const dy = b.p.y - a.p.y;
+    const square = dx * dx + dy * dy;
+    const along =
+      square === 0 ? 0 : ((p.x - a.p.x) * dx + (p.y - a.p.y) * dy) / square;
+    const t = Math.min(1, Math.max(0, along));
+    const away = Math.hypot(a.p.x + dx * t - p.x, a.p.y + dy * t - p.y);
+    if (away >= nearest) continue;
+    nearest = away;
+    height = a.height + (b.height - a.height) * t;
+  }
+  return height;
+}
