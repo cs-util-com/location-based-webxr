@@ -16,14 +16,11 @@
     RangeError for a latitude outside [-90, 90] or a non-finite longitude.
   - `ecefFromCityAt(ellipsoid, { lat, lng }, out)`: maps a city built in
     the Osm library's local frame at the target (x east, y up, z south, in
-    its metres a degree, the AR core's ruler) to ECEF: the frame's inverse
-    times a per-axis scale from the ruler to the true ellipsoid's metres
-    there. Uncorrected, a building 2.4 km out stood 3-4 m off; what remains
-    is the flat frame's own error, about 1.05 m at the window's corners on
-    the equator, growing with tan(lat) (the parallel's curve and the
-    frame's shear, inherent and shared with AR's frame) to 1.57 m at 45 and
-    3.13 m at 70. The ruler is `GLOBE_DETAIL`'s, held equal to the Osm
-    frame's by a design-system test.
+    true metres of the ellipsoid there) to ECEF: the frame's inverse, a
+    rigid transform. What remains is the flat frame's own error, about
+    1.05 m at the window's corners on the equator, growing with tan(lat)
+    (the parallel's curve and the frame's shear, inherent and shared with
+    AR's frame) to 1.57 m at 45 and 3.13 m at 70.
   - `applyEcefPose(camera, { position, quaternion }, worldFromEcef)`:
     places the camera at an ECEF pose through the frame and updates its
     world matrix. It is the one way the page writes a camera pose.

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { buildBuildings, type BuildingVolume } from "./buildings.js";
 import { buildCity } from "./city.js";
-import { ENU_METRES_PER_DEG_LAT, enuFrameAt } from "./enu.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
+import { enuFrameAt } from "./enu.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { srgbToLinear } from "./srgb.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
@@ -26,7 +27,10 @@ import { CORPUS_SITES } from "../places/sites.js";
  */
 
 const FRAME = enuFrameAt({ lat: 0, lng: 0 });
-const DEG_PER_METRE = 1 / ENU_METRES_PER_DEG_LAT;
+/** Degrees a metre is at the frame's origin, by the frame's own ruler. */
+const PER_DEGREE = metresPerDegreeAt(0);
+const DEG_PER_METRE_NORTH = 1 / PER_DEGREE.north;
+const DEG_PER_METRE_EAST = 1 / PER_DEGREE.east;
 /** The fetched window a city build is given: the box around FRAME's origin. */
 const WINDOW = { south: -0.05, west: -0.05, north: 0.05, east: 0.05 };
 
@@ -41,8 +45,8 @@ function way(
     id,
     tags,
     geometry: closed.map(([east, north]) => ({
-      lat: north * DEG_PER_METRE,
-      lng: east * DEG_PER_METRE,
+      lat: north * DEG_PER_METRE_NORTH,
+      lng: east * DEG_PER_METRE_EAST,
     })),
   };
 }
@@ -88,11 +92,8 @@ function site(id: string): {
 /** Shoelace area of a way's ring, in square metres near its own latitude. */
 function areaM2(feature: OsmFeature): number {
   if (feature.type !== "way") throw new Error("ways only");
-  const lat0 = (feature.geometry[0]?.lat ?? 0) * (Math.PI / 180);
-  const pts = feature.geometry.map((p) => [
-    p.lng * ENU_METRES_PER_DEG_LAT * Math.cos(lat0),
-    p.lat * ENU_METRES_PER_DEG_LAT,
-  ]);
+  const { north, east } = metresPerDegreeAt(feature.geometry[0]?.lat ?? 0);
+  const pts = feature.geometry.map((p) => [p.lng * east, p.lat * north]);
   let twice = 0;
   for (let i = 0; i + 1 < pts.length; i++) {
     const [a, b] = pts[i] as [number, number];
@@ -364,11 +365,11 @@ describe("a building:part drawn as a multipolygon with several outers", () => {
     // BUG, low visibility: `ringsOf` returns `polygons[0]` only. No sampled
     // site has such a building, so it is a correctness note, not a sight.
     const ring = (w: number, e: number) => [
-      { lat: -5 * DEG_PER_METRE, lng: w * DEG_PER_METRE },
-      { lat: -5 * DEG_PER_METRE, lng: e * DEG_PER_METRE },
-      { lat: 5 * DEG_PER_METRE, lng: e * DEG_PER_METRE },
-      { lat: 5 * DEG_PER_METRE, lng: w * DEG_PER_METRE },
-      { lat: -5 * DEG_PER_METRE, lng: w * DEG_PER_METRE },
+      { lat: -5 * DEG_PER_METRE_NORTH, lng: w * DEG_PER_METRE_EAST },
+      { lat: -5 * DEG_PER_METRE_NORTH, lng: e * DEG_PER_METRE_EAST },
+      { lat: 5 * DEG_PER_METRE_NORTH, lng: e * DEG_PER_METRE_EAST },
+      { lat: 5 * DEG_PER_METRE_NORTH, lng: w * DEG_PER_METRE_EAST },
+      { lat: -5 * DEG_PER_METRE_NORTH, lng: w * DEG_PER_METRE_EAST },
     ];
     const twoWings: OsmFeature = {
       type: "relation",
@@ -606,11 +607,11 @@ describe("colour of a building:part", () => {
       // wing's roof grey; one polygon per volume (every test above) cannot
       // show it.
       const ring = (w: number, e: number) => [
-        { lat: -5 * DEG_PER_METRE, lng: w * DEG_PER_METRE },
-        { lat: -5 * DEG_PER_METRE, lng: e * DEG_PER_METRE },
-        { lat: 5 * DEG_PER_METRE, lng: e * DEG_PER_METRE },
-        { lat: 5 * DEG_PER_METRE, lng: w * DEG_PER_METRE },
-        { lat: -5 * DEG_PER_METRE, lng: w * DEG_PER_METRE },
+        { lat: -5 * DEG_PER_METRE_NORTH, lng: w * DEG_PER_METRE_EAST },
+        { lat: -5 * DEG_PER_METRE_NORTH, lng: e * DEG_PER_METRE_EAST },
+        { lat: 5 * DEG_PER_METRE_NORTH, lng: e * DEG_PER_METRE_EAST },
+        { lat: 5 * DEG_PER_METRE_NORTH, lng: w * DEG_PER_METRE_EAST },
+        { lat: -5 * DEG_PER_METRE_NORTH, lng: w * DEG_PER_METRE_EAST },
       ];
       const city = buildCity(
         [

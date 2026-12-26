@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { containsPoint } from "../spatial/point-in-ring.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
 import {
@@ -25,9 +26,11 @@ import {
 
 const centre = { lat: 47.0, lng: 8.0 };
 const frame = enuFrameAt(centre);
-const M_LAT = 1 / 111_320;
-const M_LNG = 1 / (111_320 * Math.cos((47 * Math.PI) / 180));
-const HALF = 40;
+const PER_DEGREE = metresPerDegreeAt(47);
+const M_LAT = 1 / PER_DEGREE.north;
+const M_LNG = 1 / PER_DEGREE.east;
+/** No multiple of a texel: there, rounding decides whether a row is added. */
+const HALF = 39.9;
 const window = {
   south: centre.lat - HALF * M_LAT,
   west: centre.lng - HALF * M_LNG,

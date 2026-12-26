@@ -293,7 +293,7 @@ describe("forestTileTransform", () => {
     for (const tree of treesOf(tile, frame)) {
       const scaledX = tree.x * t.xScale + t.offsetX;
       const unscaledX = tree.x + t.offsetX;
-      const y = tree.y + t.offsetY;
+      const y = tree.y * t.yScale + t.offsetY;
       worstScaled = Math.max(
         worstScaled,
         Math.hypot(scaledX - tree.p.x, y - tree.p.y),

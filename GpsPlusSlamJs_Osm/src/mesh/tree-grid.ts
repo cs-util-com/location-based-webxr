@@ -23,8 +23,8 @@ import { toGeometry, type OsmGeometry } from "../model/osm-geometry.js";
 import type { Bbox } from "../spatial/clip.js";
 import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
 import {
-  ENU_METRES_PER_DEG_LAT,
-  ENU_METRES_PER_DEG_LNG_EQUATOR,
+  NOMINAL_METRES_PER_DEG_LAT,
+  NOMINAL_METRES_PER_DEG_LNG_EQUATOR,
   enuFrameAt,
   type EnuFrame,
   type EnuPoint,
@@ -139,12 +139,12 @@ export function* woodGridSpots(
   const box = boxOf(rings);
   if (box === undefined) return;
   const stepM = 1 / Math.sqrt(densityPerM2);
-  const dLat = stepM / ENU_METRES_PER_DEG_LAT;
+  const dLat = stepM / NOMINAL_METRES_PER_DEG_LAT;
   for (let j = Math.floor(box.south / dLat); j * dLat <= box.north; j++) {
     const rowLat = (j + 0.5) * dLat;
     const cosLat = Math.cos((rowLat * Math.PI) / 180);
     if (!(cosLat > 1e-9)) continue;
-    const dLng = stepM / (ENU_METRES_PER_DEG_LNG_EQUATOR * cosLat);
+    const dLng = stepM / (NOMINAL_METRES_PER_DEG_LNG_EQUATOR * cosLat);
     for (let i = Math.floor(box.west / dLng); i * dLng <= box.east; i++) {
       const cell = `${i}:${j}`;
       if (taken.has(cell)) continue;

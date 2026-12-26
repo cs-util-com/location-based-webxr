@@ -182,9 +182,9 @@ describe("each place's tile set", () => {
   const expected = {
     appalachians: { x: [70, 72], y: [97, 99] },
     alps: { x: [133, 135], y: [89, 91] },
-    // A fourth row since the ENU frame took the AR core's metres a degree
-    // (2026-10-06): the region's north edge crossed into y 80.
-    germany: { x: [133, 135], y: [80, 83] },
+    // The region's north edge lies less than a kilometre short of row 80, so a frame with
+    // another length of a degree asks for a fourth row.
+    germany: { x: [133, 135], y: [81, 83] },
   };
   for (const [id, range] of Object.entries(expected)) {
     it(`${id} needs exactly its ${range.x[1] - range.x[0] + 1} x ${range.y[1] - range.y[0] + 1} z8 tiles`, () => {

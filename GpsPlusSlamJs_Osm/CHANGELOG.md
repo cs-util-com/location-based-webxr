@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`enuFrameAt` measures in the ellipsoid's own metres** (`mesh`): both scales
+  are the WGS84 metres per degree at the origin, as in `gps-plus-slam-js` 1.32.0
+  and later. Use the two together: with an earlier version of that library a
+  building and the phone's position differ by up to 0.7 %. **Breaking:** the
+  fixed `ENU_METRES_PER_DEG_LAT` and `ENU_METRES_PER_DEG_LNG_EQUATOR` are now
+  `NOMINAL_METRES_PER_DEG_LAT` and `NOMINAL_METRES_PER_DEG_LNG_EQUATOR`, for
+  grids and tile searches only. Invented trees in woods keep their places.
+- **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
+  scale of a frame depends on its latitude too.
+
 ### Added
 
 - **`metresPerDegreeAt(latDeg)`** (`spatial`, also as

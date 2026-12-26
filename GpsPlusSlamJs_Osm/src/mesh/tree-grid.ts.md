@@ -37,8 +37,8 @@ plants a wood's trees in the same places.
 ## Invariants & assumptions
 
 - **The wood grid is global**, in latitude and longitude: a row is
-  `step / ENU_METRES_PER_DEG_LAT` degrees tall (`step = 1 / sqrt(density)`
-  metres), a cell in row j `step / (ENU_METRES_PER_DEG_LNG_EQUATOR *
+  `step / NOMINAL_METRES_PER_DEG_LAT` degrees tall (`step = 1 / sqrt(density)`
+  metres), a cell in row j `step / (NOMINAL_METRES_PER_DEG_LNG_EQUATOR *
 cos(row centre))` degrees wide, the tree at 0.15 + 0.7 times a hash of the
   cell along each axis. No frame, window or tile moves a tree.
 - **Orchards and rows take their own frame** from their own first vertex (the

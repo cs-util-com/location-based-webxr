@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { loadSite } from "../test-utils/load-fixtures.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { buildCity } from "./city.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
@@ -170,8 +171,9 @@ describe("groundTintPlan", () => {
 /** A closed way around an ENU-metre box near the frame's origin. */
 const centre = { lat: 47.0, lng: 8.0 };
 const frame = enuFrameAt(centre);
-const M_LAT = 1 / 111_320;
-const M_LNG = 1 / (111_320 * Math.cos((47 * Math.PI) / 180));
+const PER_DEGREE = metresPerDegreeAt(47);
+const M_LAT = 1 / PER_DEGREE.north;
+const M_LNG = 1 / PER_DEGREE.east;
 function wayBox(
   id: number,
   tags: Record<string, string>,

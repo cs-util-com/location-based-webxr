@@ -27,27 +27,19 @@
  */
 
 import type { LatLng } from "../model/osm-feature.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 
 /**
- * Metres per degree of latitude: the polar circumference over 360.
+ * A fixed metres per degree of latitude and, at the equator, of longitude, for
+ * GRIDS AND TILE SEARCHES ONLY: the tree grid's cells and a map tile's pixel.
  *
- * ONE RULER WITH THE AR CORE. AR places the phone with `gps-plus-slam-js`'s
- * `calcRelativeCoordsInMeters`, which uses exactly these two numbers, and
- * the city with this frame; they must agree or every building stands off
- * the phone's position by the difference. This was 111,320 for both axes
- * until 2026-10-06: 0.34 % longer north-south than the core's, 3.4 m at
- * 1 km. Neither is the true ellipsoid (about 111,170 m at 47 N), which is
- * well inside this file's tolerance; agreement with the core is what
- * matters. OsmDemo's `one-ruler.test.ts` compares the two conversions.
+ * NOT THE FRAME'S RULER. That one is `metresPerDegreeAt` at the origin (see
+ * {@link enuFrameAt}). These two are up to 0.7 % off it, which a grid does not
+ * mind; but every invented tree stands in a cell counted from them, so another
+ * value would move every wood.
  */
-export const ENU_METRES_PER_DEG_LAT = 39_940_652.7422 / 360;
-
-/**
- * Metres per degree of longitude at the equator: the equatorial
- * circumference over 360, times `cos(originLat)` in a frame (the AR core's
- * numbers, as above).
- */
-export const ENU_METRES_PER_DEG_LNG_EQUATOR = 40_075_016.6856 / 360;
+export const NOMINAL_METRES_PER_DEG_LAT = 39_940_652.7422 / 360;
+export const NOMINAL_METRES_PER_DEG_LNG_EQUATOR = 40_075_016.6856 / 360;
 
 /** A point in the local East–North–Up frame, metres from the origin. */
 export interface EnuPoint {
@@ -74,35 +66,38 @@ export interface EnuFrame {
 /**
  * Builds a local ENU frame at `origin`.
  *
- * Longitude scale is `cos(originLat)`, fixed for the whole frame. Over a 3 km
- * scene at 50.8° N the resulting error is under 0.05 %, which is far below the
- * ~1 m absolute accuracy of an OSM footprint.
+ * ONE RULER WITH THE AR CORE. AR places the phone with `gps-plus-slam-js`'s
+ * `calcRelativeCoordsInMeters` and the city with this frame; they must agree or
+ * every building stands off the phone's position by the difference. Both use
+ * the ellipsoid's own metres per degree at the origin: the plane that touches
+ * the earth there. This package does not depend on that library, so each has
+ * the formula; OsmDemo's `one-ruler.test.ts` compares the two conversions.
+ *
+ * Both scales are fixed for the whole frame. Over a 3 km scene at 50.8° N the
+ * resulting error is under 0.05 %, which is far below the ~1 m absolute
+ * accuracy of an OSM footprint.
  *
  * The origin should be near the content — a frame anchored 100 km away is still
  * *correct*, but the coordinates get large enough that float32 vertex buffers
  * start losing precision where it matters.
  */
 export function enuFrameAt(origin: LatLng): EnuFrame {
-  const metresPerDegLng =
-    ENU_METRES_PER_DEG_LNG_EQUATOR * Math.cos((origin.lat * Math.PI) / 180);
+  const { north, east } = metresPerDegreeAt(origin.lat);
 
   return {
     origin,
     toEnu(position) {
       return {
-        x: (position.lng - origin.lng) * metresPerDegLng,
-        y: (position.lat - origin.lat) * ENU_METRES_PER_DEG_LAT,
+        x: (position.lng - origin.lng) * east,
+        y: (position.lat - origin.lat) * north,
       };
     },
     toLatLng(point) {
       return {
         // Guard the pole: cos(lat) → 0 makes the inverse undefined. Returning
         // the origin's longitude is wrong by less than the frame is usable at.
-        lng:
-          metresPerDegLng === 0
-            ? origin.lng
-            : origin.lng + point.x / metresPerDegLng,
-        lat: origin.lat + point.y / ENU_METRES_PER_DEG_LAT,
+        lng: east === 0 ? origin.lng : origin.lng + point.x / east,
+        lat: origin.lat + point.y / north,
       };
     },
   };

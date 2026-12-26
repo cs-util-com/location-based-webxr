@@ -7,13 +7,16 @@
 
 import { buildBuildings, type BuildingVolume } from "../mesh/buildings.js";
 import { buildCity } from "../mesh/city.js";
-import { ENU_METRES_PER_DEG_LAT, enuFrameAt } from "../mesh/enu.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
+import { enuFrameAt } from "../mesh/enu.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { buildingObjects } from "../three/city-objects.js";
 
-/** On the equator a degree is as long both ways, so metres convert by one factor. */
+/** At the equator; degrees per metre by the frame's own ruler. */
 const FRAME = enuFrameAt({ lat: 0, lng: 0 });
-export const DEG_PER_METRE = 1 / ENU_METRES_PER_DEG_LAT;
+const PER_DEGREE = metresPerDegreeAt(0);
+export const DEG_PER_METRE_NORTH = 1 / PER_DEGREE.north;
+export const DEG_PER_METRE_EAST = 1 / PER_DEGREE.east;
 
 export type Box = readonly [
   west: number,
@@ -36,8 +39,8 @@ export function box(id: number, tags: Tags, [w, s, e, n]: Box): OsmFeature {
     id,
     tags,
     geometry: ring.map(([east, north]) => ({
-      lat: north * DEG_PER_METRE,
-      lng: east * DEG_PER_METRE,
+      lat: north * DEG_PER_METRE_NORTH,
+      lng: east * DEG_PER_METRE_EAST,
     })),
   };
 }

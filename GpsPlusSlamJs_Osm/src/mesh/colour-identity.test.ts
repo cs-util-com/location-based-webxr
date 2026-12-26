@@ -6,7 +6,12 @@ import { parseOverpassJson } from "../model/overpass-parser.js";
 import { buildCity, type City, type CityOptions } from "./city.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import type { MeshChunk } from "./chunk-meshes.js";
-import { enuFrameAt } from "./enu.js";
+import type { LatLng } from "../model/osm-feature.js";
+import {
+  NOMINAL_METRES_PER_DEG_LAT,
+  NOMINAL_METRES_PER_DEG_LNG_EQUATOR,
+  type EnuFrame,
+} from "./enu.js";
 
 /**
  * WHY THIS TEST MATTERS. It is the guard that every consumer which builds a
@@ -29,6 +34,29 @@ import { enuFrameAt } from "./enu.js";
  * palettes. The trees digest holds the mapped trees only: the invented ones
  * moved to the forest tiles, whose colours `forest-tiles.test.ts` holds.
  */
+
+/**
+ * The local frame the digests were recorded in, with its fixed metres per
+ * degree. A digest reads the colours chunk by chunk, and a few buildings at a
+ * chunk's edge change chunks with the length of a metre; in this frame every
+ * digest still holds, so a red here is a colour and never the ruler.
+ */
+function recordedFrameAt(origin: LatLng): EnuFrame {
+  const north = NOMINAL_METRES_PER_DEG_LAT;
+  const east =
+    NOMINAL_METRES_PER_DEG_LNG_EQUATOR * Math.cos((origin.lat * Math.PI) / 180);
+  return {
+    origin,
+    toEnu: (p) => ({
+      x: (p.lng - origin.lng) * east,
+      y: (p.lat - origin.lat) * north,
+    }),
+    toLatLng: (p) => ({
+      lng: origin.lng + p.x / east,
+      lat: origin.lat + p.y / north,
+    }),
+  };
+}
 
 /** sha256 of the parts of a city that carry colour, hex, first 16 chars. */
 function digestChunks(chunks: readonly MeshChunk[]): string {
@@ -241,7 +269,7 @@ describe("city colours without a scheme are byte-identical to before schemes", (
   for (const id of SITES) {
     const site = loadSite(id);
     const features = parseOverpassJson(site.payload).features;
-    const ground = { frame: enuFrameAt(site.centre) };
+    const ground = { frame: recordedFrameAt(site.centre) };
     for (const palette of ["seeded", "class"] as const) {
       it(`${id}, ${palette} palette`, () => {
         const city = buildCity(features, ground, {
@@ -278,7 +306,7 @@ describe("city colours without a scheme are byte-identical to before schemes", (
     const site = loadSite(id);
     const city = buildCity(
       parseOverpassJson(site.payload).features,
-      { frame: enuFrameAt(site.centre) },
+      { frame: recordedFrameAt(site.centre) },
       {
         window: site.bbox,
         roads: { markings: false },

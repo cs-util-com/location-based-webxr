@@ -27,12 +27,13 @@ both axes) that differed from each other and were up to 0.7 % off.
 - The factors hold at one latitude. For a distance between two places use
   `distanceMetres`; for a margin around a box use `metresToDegrees` (`clip.ts`),
   which picks the latitudes that never make it too small.
-- **It is NOT the ruler of the city's frame.** `ENU_METRES_PER_DEG_LAT` and
-  `ENU_METRES_PER_DEG_LNG_EQUATOR` in `mesh/enu.ts`, what imports them, the
-  footprint area in `mesh/buildings.ts` and the globe's shader and frame keep
-  the numbers of the installed `gps-plus-slam-js`: that library places the
-  phone, and with another ruler here every building would stand off the phone's
-  position by the difference.
+- **It is the ruler of the city's frame** (`enuFrameAt` in `mesh/enu.ts`), so it
+  must equal the one of `gps-plus-slam-js` (`metersPerDegreeAt` there), which
+  places the phone. This package does not depend on that library, so the formula
+  stands in both on purpose; OsmDemo's `one-ruler.test.ts` holds them together.
+- `NOMINAL_METRES_PER_DEG_LAT` and `NOMINAL_METRES_PER_DEG_LNG_EQUATOR`
+  (`mesh/enu.ts`) are fixed lengths for grids and tile searches, not a second
+  ruler.
 
 ## Examples
 

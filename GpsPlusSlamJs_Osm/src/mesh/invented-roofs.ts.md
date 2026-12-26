@@ -23,8 +23,8 @@ a plan and a mesh.
     library volume stays), and every `keepReason` of the rules.
 - `InventedPlan = InventedLid | InventedRoof`
   - A roof's `rings`, `roofRings` and `roof` are in the building's own
-    coordinates; `place: PlanPlace` (`x`, `y`, `xScale`) maps a point `p` to
-    `(p.x * xScale + x, p.y + y)` in the frame. `inventedRoofMesh` returns
+    coordinates; `place: PlanPlace` (`x`, `y`, `xScale`, `yScale`) maps a point `p` to
+    `(p.x * xScale + x, p.y * yScale + y)` in the frame. `inventedRoofMesh` returns
     the mesh already placed.
   - `InventedLid { kind: "lid", why, heightM }`: refused by class, by size or
     by flat neighbours, or no sound roof fits ("no sound roof", at the
@@ -62,10 +62,10 @@ a plan and a mesh.
   bottom edge: the two edges are collinear, so there is no gap, only a vertex
   of one surface lying on the edge of the other.
 - **Frame independence**: each building is planned in its own coordinates:
-  metres from its first corner, east-west scaled by `cos(lat) / cos(lat0)`
-  (its latitude rounded to 1e-6 degrees), rounded to 0.1 mm; neighbour walls
-  are brought into them, and the prior measures east-west distances the same
-  way (`xScale` on the entries). So any frame gives the same decisions and
+  metres from its first corner, each axis scaled by the metres per degree at
+  its latitude over those at the frame's origin (its latitude rounded to 1e-6 degrees), rounded to 0.1 mm; neighbour walls
+  are brought into them, and the prior measures distances the same way
+  (`xScale`, `yScale` on the entries). So any frame gives the same decisions and
   heights, and the mesh differs only by where it is placed.
   - **Why it was needed**: planned in frame metres, a skeleton event or an
     eave's soundness sat on rounding: moving the origin by 1e-7 degrees
