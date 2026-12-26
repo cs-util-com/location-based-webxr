@@ -319,8 +319,9 @@ export function createScenePlayer({
   let asked = 0;
   /** Asked to play, and the takes are not read yet. */
   let isWaiting = false;
-  /** It played when the finger that moves the head came down. */
-  let playsOn = false;
+  /** What it did when the finger that moves the head came down; `null` when
+   *  it stood. */
+  let heldFrom: "playing" | "waiting" | null = null;
 
   const libraryOf = (actorId: string): string =>
     seen().theater.document.scene.actors.find(
@@ -333,7 +334,8 @@ export function createScenePlayer({
 
   /** What was asked before does not begin any more. */
   function ask(): number {
-    isWaiting = playsOn = false;
+    isWaiting = false;
+    heldFrom = null;
     asked += 1;
     return asked;
   }
@@ -342,19 +344,19 @@ export function createScenePlayer({
     sound.pause();
   }
   function seek(s: number, isHeld = false): void {
-    const isOn = sound.isPlaying() || isWaiting || playsOn;
-    const isPlayedOn = isOn && sheetOf(seen()) !== null;
-    const wasWaiting = isWaiting;
+    const isOn = sound.isPlaying() ? "playing" : heldFrom;
+    const was = isWaiting ? "waiting" : isOn;
+    const playsOn = sheetOf(seen()) === null ? null : was;
     ask();
     sound.seek(s);
     show.jump();
     // Each start takes a moment to be heard: one for every step of a finger
     // would be silent, and work for nothing.
-    if (isHeld) playsOn = isPlayedOn;
-    else if (isPlayedOn && !wasWaiting) {
+    if (isHeld) heldFrom = playsOn;
+    else if (playsOn === "playing") {
       wake();
       playFrom(s);
-    } else if (isPlayedOn) void play(false);
+    } else if (playsOn === "waiting") void play(false);
   }
   /** Whether nothing is heard of `take`. One that waits for its decision is
    *  heard: nobody can decide about it else. */

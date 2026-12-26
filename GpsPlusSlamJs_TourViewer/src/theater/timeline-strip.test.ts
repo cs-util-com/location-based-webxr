@@ -98,6 +98,53 @@ describe("a finger on the strip", () => {
     expect(on.select).not.toHaveBeenCalled();
   });
 
+  // Why these tests matter: a take is read while a finger is on its way, and
+  // the strip is drawn anew for its sound. The play head has to stay with the
+  // finger then, and where that is lifted, also beside the strip.
+  describe("while the strip is drawn anew under it", () => {
+    /** What the browser sends the finger's events to: the one that holds it,
+     *  as long as that is on the page all the time. */
+    const heldBy = (): HTMLElement => {
+      const holds = vi.mocked(HTMLElement.prototype.setPointerCapture).mock
+        .contexts[0] as HTMLElement;
+      const wasTaken = isTaken.has(holds);
+      return holds.isConnected && !wasTaken ? holds : document.body;
+    };
+    let isTaken: Set<Node>;
+    const silent = { ...MODEL.blocks[0]!, hasSound: false };
+    const slide = async (): Promise<void> => {
+      draw({ blocks: [silent] });
+      isTaken = new Set();
+      const watcher = new MutationObserver((changes) => {
+        for (const { removedNodes } of changes)
+          for (const node of removedNodes) isTaken.add(node);
+      });
+      watcher.observe(document.body, { childList: true, subtree: true });
+      at("pointerdown", 150);
+      at("pointermove", 280);
+      draw();
+      await Promise.resolve();
+      watcher.disconnect();
+    };
+
+    it("goes on, and tells where it was lifted", async () => {
+      await slide();
+      at("pointermove", 300, heldBy());
+      at("pointerup", 300, heldBy());
+      expect(on.seek.mock.calls).toEqual([[14, true], [15, true], [15]]);
+    });
+
+    it("leaves nothing for the next tap", async () => {
+      await slide();
+      // Its end was never told, as when the browser takes the finger away.
+      at("pointerdown", 150, block());
+      at("pointerup", 150, block());
+      block().click();
+      expect(on.seek.mock.calls).toEqual([[14, true]]);
+      expect(on.select).toHaveBeenCalledExactlyOnceWith("one");
+    });
+  });
+
   it("stays at the end of a take that it passes closely", () => {
     draw();
     at("pointerdown", 0);

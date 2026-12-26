@@ -1227,6 +1227,26 @@ describe("the open sheet of a character", () => {
     expect(player.headS()).toBe(0);
   });
 
+  // Why this test matters: somebody who taps play and at once looks for a word
+  // is there before the takes are read. Started then, those that are not there
+  // yet stay silent, and it looks as if nothing had been recorded.
+  it("waits for the takes also when a finger moved the head meanwhile", async () => {
+    const { openSheet, player, context } = await company();
+    openSheet();
+    // None of them is held any more: they are read anew.
+    player.leave();
+    player.sync();
+    const started = context.started.length;
+    player.play();
+    player.seek(8, true);
+    player.seek(11, true);
+    player.seek(11);
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    await player.ready();
+    const offsets = context.started.slice(started).map((one) => one.offset);
+    expect(offsets).toContain(1);
+  });
+
   it("starts no sound while a finger drags the head, and goes on when it lifts", async () => {
     const { openSheet, play, player, context } = await company();
     openSheet();

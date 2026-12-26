@@ -168,6 +168,7 @@ interface Drawn {
   readonly head: HTMLElement;
   readonly headText: HTMLElement;
   readonly play: HTMLButtonElement;
+  readonly toggle: HTMLButtonElement;
 }
 
 export function createStrip(
@@ -256,10 +257,14 @@ export function createStrip(
 
   /** Where a finger that drags has put the play head. */
   let heldS: number | null = null;
-  function touch(area: HTMLElement, { look, canOpen }: StripModel): void {
+  /** Holds the finger, so it stays on the page all the time: taken out of it,
+   *  even to be put back at once, it would never hear where that is lifted. */
+  const area = div("lanes");
+  function touch(): void {
     area.addEventListener("pointerdown", (e) => {
       down = { x: e.clientX };
       isDragged = false;
+      heldS = null;
     });
     area.addEventListener("pointermove", (e) => {
       if (down === null) return;
@@ -273,6 +278,7 @@ export function createStrip(
     });
     area.addEventListener("click", (e) => {
       if (isDragged || (e.target as Element).closest("button, .name")) return;
+      const { look, canOpen } = drawn!.model;
       if (look === "thin" && canOpen) on.toggle();
       else on.seek(timeAt(e.clientX));
     });
@@ -284,6 +290,7 @@ export function createStrip(
       });
     }
   }
+  touch();
 
   function blockOf(
     { take, look, isMissing, hasSound }: StripBlock,
@@ -333,7 +340,7 @@ export function createStrip(
 
   function render(model: StripModel): void {
     const isOpen = model.look === "open";
-    // All of it is made anew: what the person had scrolled to and what had
+    // All in it is made anew: what the person had scrolled to and what had
     // the focus is not to be lost.
     const scrolled = root.querySelector(".rows")?.scrollTop ?? 0;
     const focused = root.contains(document.activeElement)
@@ -384,8 +391,7 @@ export function createStrip(
     const head = div("head", headText);
     const over = div("over", head);
     const rows = div("rows", ...lanes);
-    const area = div("lanes", rows, over);
-    touch(area, model);
+    area.replaceChildren(rows, over);
     const play = button("▶", "Play the scene", on.playPause);
     const toggle = button(
       isOpen ? "✕" : "▲",
@@ -396,8 +402,11 @@ export function createStrip(
     play.disabled = toggle.disabled = model.look === "still";
     play.style.visibility = model.blocks.length > 0 ? "" : "hidden";
     toggle.style.visibility = model.canOpen ? "" : "hidden";
-    root.replaceChildren(play, area, toggle);
-    drawn = { model, placed, dots, over, head, headText, play };
+    if (area.parentNode === root) {
+      drawn!.play.replaceWith(play);
+      drawn!.toggle.replaceWith(toggle);
+    } else root.replaceChildren(play, area, toggle);
+    drawn = { model, placed, dots, over, head, headText, play, toggle };
     // Whose sheet was just opened is seen, however many there are.
     if (isAnother) rows.querySelector(".now")?.scrollIntoView?.(NEAREST);
     else rows.scrollTop = scrolled;

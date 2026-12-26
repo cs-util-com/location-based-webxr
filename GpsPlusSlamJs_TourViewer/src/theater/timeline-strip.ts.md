@@ -28,7 +28,8 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
 - **On the `desk` every tap moves the play head**, also one on a take: nothing there takes another character at hand. A tap near the end of a take stays within it, since behind it there is nothing to hear; a tap on a name does nothing. Where not all lanes fit, a finger that goes up or down moves them, and the one of the sheet is in view when it opens.
 - **The sound of a take is drawn in its block** where the lanes are open (`sound-shape.ts`), once for each part of it that plays. A muted lane keeps it, paler.
 - A mute button has `aria-pressed` and the same name in both states. It is there for whoever has a take, and at least 44 px high and wide.
-- `render` makes all of it anew and keeps where the lanes were scrolled to and what had the focus.
+- `render` makes all of it anew, but for the box that holds the lanes, and keeps where the lanes were scrolled to and what had the focus.
+- **A finger that drags is not lost when the strip is drawn anew**, as it is when a take has been read: the box that holds it never leaves the page. A drag whose end was never told moves nothing at the next touch.
 
 - A touch that moves less than 8 px is a tap, any other moves the play head.
 - The scale stays the same while a finger drags, so the time under the finger does not run away.
@@ -49,5 +50,5 @@ strip.frame(12.5, true); // every frame
 
 ## Tests
 
-- `timeline-strip.test.ts` - tap against slide, the edges of takes, the thin and the open strip, its length under a finger, blocks in their places, a take that grows, a missing one, names, play and pause, dots and which of them is meant, the sound and when it is worked out, mute buttons, taps under a sheet.
+- `timeline-strip.test.ts` - tap against slide, a slide under which it is drawn anew, the edges of takes, the thin and the open strip, its length under a finger, blocks in their places, a take that grows, a missing one, names, play and pause, dots and which of them is meant, the sound and when it is worked out, mute buttons, taps under a sheet.
 - `playwright-tests/theater-desk.spec.js` - in Chromium, at four sizes with one, three and six lanes: that they, the sheet and the room fit, and that the browser leaves a finger to the strip.
