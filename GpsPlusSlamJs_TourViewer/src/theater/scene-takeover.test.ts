@@ -451,6 +451,23 @@ describe("a play that was taken over", () => {
     expect((await bed.disk.list("")).folders).toEqual([]);
   });
 
+  // Why this test matters: a take that was left at another second goes on from
+  // another place. It is worked out once, from where the two lie, and holds
+  // from then on.
+  it("says at which second each take left the one before it", async () => {
+    const { bed } = await phoneWith(CHAIN);
+    await openLast(bed.page());
+    const { takes } = JSON.parse((await textAt(bed, PATH.play))!) as {
+      takes: { takeId: string; leftAtS?: number }[];
+    };
+    expect(takes.map((take) => [take.takeId, take.leftAtS])).toEqual([
+      ["k1", undefined],
+      ["j1", undefined],
+      ["k2", 4.300000000000001 - 1],
+      ["k3", 7.1000000000000005 - 4.300000000000001],
+    ]);
+  });
+
   // Why this test matters: the old file still names what was deleted for
   // good since.
   it("does not get back what was purged", async () => {
@@ -532,6 +549,32 @@ describe("a play whose file is spoilt", () => {
       expect(all.filter((text) => text === SPOILT)).toHaveLength(1);
       expect(all.filter((text) => text !== SPOILT && text !== "")).toEqual([]);
       expect(await textAt(bed, PATH.old)).toBe(old);
+    }
+  });
+
+  // Why this test matters: a full disk is no reason to write over what
+  // somebody else may still read.
+  it("is not written over before there is a copy of it", async () => {
+    const all = await phoneWith(CHAIN);
+    await all.bed.disk.write(PATH.play, SPOILT);
+    const whole = all.bed.page();
+    const wanted = shown(await openLast(whole));
+    for (const at of whole.steps.keys()) {
+      const { bed } = await phoneWith(CHAIN);
+      await bed.disk.write(PATH.play, SPOILT);
+      const page = bed.page();
+      page.failOf = refusing(at);
+      const opened = await openLast(page).catch(() => null);
+      page.die();
+      const copies = await asides(bed);
+      const texts = await Promise.all(
+        [PATH.play, ...copies.map((name) => `${ID}/${name}`)].map((path) =>
+          textAt(bed, path),
+        ),
+      );
+      expect(texts).toContain(SPOILT);
+      expect(opened?.scene ?? wanted.scene).toEqual(wanted.scene);
+      expect(shown(await openLast(bed.page()))).toEqual(wanted);
     }
   });
 
