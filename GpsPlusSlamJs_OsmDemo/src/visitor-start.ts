@@ -18,10 +18,10 @@ const ROUTE = "/api/visitor-city";
 
 /** How long the start may wait. The answer comes from the nearest data
  *  centre, so later means a bad line, and the default city is better. */
-export const VISITOR_CITY_WAIT_MS = 1500;
+const VISITOR_CITY_WAIT_MS = 1500;
 
 /** High enough to see over the roofs, near enough to tell the houses. */
-export const CITY_VIEW_DISTANCE_M = 1500;
+const CITY_VIEW_DISTANCE_M = 1500;
 
 /** The credit the licence of the city list asks for (CC BY 4.0). */
 export const CITY_LIST_CREDIT: AttributionEntry = Object.freeze({
