@@ -78,8 +78,9 @@ export interface Play extends Omit<PlayFacts, "playId"> {
   readonly scene: TheaterScene;
   /** `null`: the file does not say it in a way that can be used. */
   readonly playId: string | null;
-  /** Why clips that nobody had put into the bin are not in the scene. Once the
-   *  scene is stored they are gone from the file. */
+  /** Why takes that nobody had put into the bin are not in the scene: their
+   *  clip is broken, or there is none. Once the scene is stored they are gone
+   *  from the file, with all that it says of them. */
   readonly lost: readonly string[];
 }
 
@@ -143,8 +144,12 @@ function takesOf(
   const ofTakes = all.map((o) => o["takeId"]).filter((id) => takes.has(id));
   const played = new Set(ofTakes);
   if (played.size < ofTakes.length) throw new NewerPlay();
+  const lost: string[] = [];
   for (const takeId of takes.keys()) {
-    if (!played.has(takeId)) leftOut(`take ${String(takeId)} without a clip`);
+    if (played.has(takeId)) continue;
+    const why = `take ${String(takeId)} without a clip`;
+    lost.push(why);
+    leftOut(why);
   }
   // Broken actors are no fault of a clip.
   const alone = { version: 1, actors: actorsOf(file) };
@@ -167,7 +172,6 @@ function takesOf(
     parseTheaterScene({ ...alone, takes: [take] });
     return take;
   };
-  const lost: string[] = [];
   const whole = all.flatMap((clip, i) => {
     try {
       return [takeOf(clip, i)];

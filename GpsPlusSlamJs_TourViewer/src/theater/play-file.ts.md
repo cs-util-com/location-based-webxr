@@ -6,7 +6,7 @@ A play as it is stored: `play.json`, version 2. A **take** is a recording and wh
 
 ## Public API
 
-- `playIn(value, leftOut, isStrict = false) -> { scene, playId, recorded, lost }` - the play in a parsed file. `lost` says why clips that are not in the bin were left out: once the scene is stored they are gone from the file, so whoever does that keeps a copy first. `isStrict` is for a file from elsewhere (see below). Throws an `Error` that says why it is none, and a `NewerPlay` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
+- `playIn(value, leftOut, isStrict = false) -> { scene, playId, recorded, lost }` - the play in a parsed file. `lost` says why takes that are not in the bin were left out, for a clip that is broken or that is not there: once the scene is stored they are gone from the file, so whoever does that keeps a copy first. It is empty for every file that `playText` wrote. `isStrict` is for a file from elsewhere (see below). Throws an `Error` that says why it is none, and a `NewerPlay` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
 - `playText(scene, { playId, recorded }) -> string` - the text of the file.
 - `NewerPlay` - an `Error` whose message can be shown. Its file must neither be put aside nor written over.
 - `NO_FIGURE` - what the scene has as the `libraryId` of a figure that is only a name. No library knows it, so the page draws a stand-in. In the file such a figure has no `libraryId`.
@@ -34,7 +34,7 @@ A play as it is stored: `play.json`, version 2. A **take** is a recording and wh
   - A clip of a figure that the cast does not have is broken, too: with an empty cast all of them are.
   - A file from elsewhere (`isStrict`) is refused for it: nobody there could offer the take again. One in the bin is left out there too, since nobody would miss it.
   - Two takes with one name, two clips of one actor at a time, and a broken figure refuse the file: which of them is right cannot be told.
-- A take that no clip plays is left out, and `leftOut` hears of it. Its folder is offered then like any other that no scene names, so its recording is not lost.
+- A take that no clip plays is left out, and `leftOut` hears of it. Its folder is offered then like any other that no scene names, so its recording is not lost. Its pins and its spoken lines are said nowhere else, so it is among the `lost`. This page writes no such file: a take and its clip come and go together, also when the take is purged.
 - **A take in two clips is a valid play that this version of the page cannot hold.** It throws a `NewerPlay`, as a higher `version` does: read as one clip it would lose the other when it is stored.
 - A clip without rests that begins with its recording comes back to the last bit. With rests or a later begin `toS` is worked out, and the length can be another one in its last digit, the same each time it is stored.
 

@@ -169,6 +169,8 @@ async function expectNothingLost(
     ),
   );
   for (const text of told.spoilt) expect(texts).toContain(text);
+  // Of what the page wrote itself nothing is put aside, whatever was purged.
+  expect(["", ...told.spoilt]).toEqual(expect.arrayContaining(texts));
   for (const [takeId, status] of named) {
     if (status !== "kept") continue;
     const { slices } = told.acts.get(takeId)!;

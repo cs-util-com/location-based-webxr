@@ -229,7 +229,7 @@ describe("the file of a play", () => {
   // the log says what it is without.
   it("is taken without what is not usable, which is told", () => {
     const told: string[] = [];
-    const { scene, playId, recorded } = playIn(
+    const { scene, playId, recorded, lost } = playIn(
       with_({
         playId: "../x",
         takes: [
@@ -242,6 +242,8 @@ describe("the file of a play", () => {
       (where) => told.push(where),
     );
     expect(playId).toBeNull();
+    // What is said of that take is said nowhere else.
+    expect(lost).toEqual(["take lone without a clip"]);
     expect(recorded.size).toBe(0);
     expect(scene.takes.map((take) => take.takeId)).toEqual(["a1"]);
     expect(scene.takes[0]).not.toHaveProperty("lines");

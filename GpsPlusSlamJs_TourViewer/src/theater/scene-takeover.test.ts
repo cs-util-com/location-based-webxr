@@ -503,6 +503,8 @@ describe("a play that was taken over", () => {
     const next = await openLast(bed.page());
     expect(next.scene).toEqual(left);
     expect([next.found, next.unusable]).toEqual([[], []]);
+    // A file without the purged ones lacks nothing.
+    expect([next.refused, await asides(bed)]).toEqual([0, []]);
     expect(await textAt(bed, PATH.before)).toBe(old);
   });
 
@@ -789,6 +791,15 @@ describe("a play with a clip that is broken", () => {
   // left out. Where a take was cut and how it was put is said nowhere else.
   describe.each([
     ["one clip", () => spoiltClip({ toS: null }), ["k1", "k2", "k3"]],
+    [
+      "a clip altogether",
+      () =>
+        spoiltPlay((play) => ({
+          ...play,
+          clips: play.clips.filter((_clip, i) => i !== 1),
+        })),
+      ["k1", "k2", "k3"],
+    ],
     [
       "one of its figures",
       () =>
