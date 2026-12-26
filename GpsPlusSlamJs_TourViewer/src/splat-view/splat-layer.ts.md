@@ -30,7 +30,7 @@ The only module that names Spark.
   set. A stretch below 0.01 is not drawn. A new value costs one new sort, as
   a camera move does, so a slow fade is as dear as a moving camera.
 - `settled(number)` - whether the last frame held the stretch and Spark has
-  nothing left to sort: after a leap to another place, `drawn` is true long
+  nothing left to sort, nor a turn to sort for: after a leap to another place, `drawn` is true long
   before the picture is right. False for a number that is not there.
 - `remove(number)` - frees it; a stretch still loading is dropped when it
   arrives.

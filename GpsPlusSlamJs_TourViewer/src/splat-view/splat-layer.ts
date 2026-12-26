@@ -295,6 +295,8 @@ export function createSplatLayer({
         mesh !== null &&
         !spark.sorting &&
         !spark.sortDirty &&
+        // Cleared by a turn that asked for a sort (`noteTurn`).
+        spark.sortedDir.lengthSq() > 0 &&
         spark.display.mapping.some(({ node }) => node === mesh)
       );
     },

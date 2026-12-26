@@ -154,6 +154,21 @@ describe("the splat layer", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  // Why: the viewer lifts its cover on `settled`. A frame that has just been
+  // found turned away from its order is not in order.
+  it("is not settled between a turn and the sort it asks for", async () => {
+    const { layer } = layerWith();
+    const mesh = await loaded(layer, 1);
+    const spark = renderers[0]!;
+    spark.frame(mesh);
+    expect(layer.settled(1)).toBe(true);
+    spark.seenFrom(0.7);
+    expect(layer.settled(1)).toBe(false);
+    // Spark notes the direction it sorts for.
+    spark.sortedDir.set(0, 0, -1);
+    expect(layer.settled(1)).toBe(true);
+  });
+
   // Why: each load running beside another takes a worker of its own, which
   // keeps the memory of the largest file it ever read.
   it("loads one stretch at a time, in order", async () => {
