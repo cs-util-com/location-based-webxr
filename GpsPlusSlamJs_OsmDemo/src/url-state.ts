@@ -482,6 +482,11 @@ export function startPlace(
   );
 }
 
+/** Whether the query itself says where the page opens. */
+export function namesPlace(params: URLSearchParams): boolean {
+  return (parsePlace(params) ?? readCamera(params)) !== undefined;
+}
+
 /** `clat` and `clng` as a finite, in-range point, or `undefined`. */
 function readTarget(params: URLSearchParams): LatLng | undefined {
   const lat = numberIn(params, "clat");

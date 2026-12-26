@@ -223,6 +223,7 @@ import {
 } from "./ground-mode.js";
 import { attachLayerToggles, withLayerBusy } from "./layer-toggles.js";
 import { attachSitePicker } from "./site-picker.js";
+import { citySearch, visitorCity } from "./visitor-start.js";
 import {
   DEFAULT_LAYERS,
   isLayerEnabled,
@@ -371,6 +372,15 @@ function createWorkerClient(
 }
 
 async function main(): Promise<void> {
+  // BEFORE ANYTHING READS THE ADDRESS: a page opened without a place starts
+  // over the larger city nearest to the visitor.
+  const near = await visitorCity(window.location.search, {
+    fetch: (url, init) => fetch(url, init),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  if (near !== undefined) {
+    browserPlaceUrl(window).replace(citySearch(window.location.search, near));
+  }
   // Every slider on the page, including the ones the light dialog and the AR
   // compass control build at runtime: a vertical swipe that starts on one
   // scrolls instead of editing it (owner report 2026-09-30).
@@ -1233,6 +1243,7 @@ async function main(): Promise<void> {
 
   attachSitePicker({
     select: el<HTMLSelectElement>("site"),
+    near: near?.name,
     onChoose: (place) => {
       // A gesture, so the refresh it starts may announce itself. This one is
       // the longest wait in the demo: a declared jump to another city fetches

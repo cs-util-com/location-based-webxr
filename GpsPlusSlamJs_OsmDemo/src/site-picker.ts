@@ -52,6 +52,8 @@ export interface SitePickerOptions {
    * table would be a second representation of the same fact.
    */
   readonly onChoose: (place: PickerPlace) => void;
+  /** The city the page opened at because it is near the visitor. */
+  readonly near?: string | undefined;
 }
 
 export interface SitePicker {
@@ -89,7 +91,8 @@ export function attachSitePicker(options: SitePickerOptions): SitePicker {
   // wording is free: the select is sized by its widest OPTION, not by the
   // placeholder, so a longer resting label costs no width — and since round
   // three the element is capped anyway (DEC-W6).
-  placeholder.textContent = "Jump to City";
+  placeholder.textContent =
+    options.near === undefined ? "Jump to City" : `Near you: ${options.near}`;
   select.append(placeholder);
 
   for (const place of PICKER_PLACES) {
