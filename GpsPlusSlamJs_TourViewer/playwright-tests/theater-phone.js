@@ -299,3 +299,110 @@ export async function putScenes(page, scenes) {
   }, files);
   return files.map(({ id }) => id);
 }
+
+/** Who acts in a company, where, and when they speak: `[from, to]`, seconds
+ *  in the scene. Each take is as long as the scene.
+ * @typedef {{ actorId: string, libraryId?: string, name: string, at: [x: number, z: number], turn?: number, speaks: [from: number, to: number][] }} Player */
+
+/** Puts one scene of `lengthS` on the disk before the page opens, with a take
+ *  for each of `players` that can be seen and heard: a buzz where they speak,
+ *  and silence in between. `turn` is to the left, radians.
+ * @param {Page} page
+ * @param {Player[]} players
+ * @param {number} lengthS */
+export async function putCompany(page, players, lengthS) {
+  const [id] = await putScenes(page, [
+    { daysAgo: 0, time: [0, 0], name: "Company", takes: [] },
+  ]);
+  await page.evaluate(
+    async ({ id, players, lengthS }) => {
+      const url = "/src/theater/pose-track.ts";
+      const { encodePoseTrack } = await import(url);
+      const disk = await navigator.storage.getDirectory();
+      const root = await disk.getDirectoryHandle("theater");
+      const folder = await root.getDirectoryHandle(id ?? "");
+      /** @param {FileSystemDirectoryHandle} into
+       *  @param {string} name
+       *  @param {string | BlobPart} data */
+      const write = async (into, name, data) => {
+        const file = await into.getFileHandle(name, { create: true });
+        const stream = await file.createWritable();
+        await stream.write(new Blob([data]));
+        await stream.close();
+      };
+      const RATE = 8000;
+      /** The browser decodes it by what is in it, not by its name.
+       * @param {[number, number][]} speaks
+       * @param {number} hz */
+      const voiceOf = (speaks, hz) => {
+        const n = RATE * lengthS;
+        const view = new DataView(new ArrayBuffer(44 + 2 * n));
+        const words = (/** @type {number} */ at, /** @type {string} */ text) =>
+          [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+        words(0, "RIFF");
+        view.setUint32(4, 36 + 2 * n, true);
+        words(8, "WAVEfmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, RATE, true);
+        view.setUint32(28, 2 * RATE, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        words(36, "data");
+        view.setUint32(40, 2 * n, true);
+        for (const [from, to] of speaks) {
+          for (let i = RATE * from; i < Math.min(n, RATE * to); i++) {
+            const t = i / RATE;
+            // Syllables, some of them louder.
+            const swell = Math.abs(Math.sin(Math.PI * 3.5 * t));
+            const stress = 0.6 + 0.4 * Math.sin(2 * Math.PI * 0.45 * t);
+            const buzz = [1, 2, 3, 5].reduce(
+              (sum, k) => sum + Math.sin(2 * Math.PI * hz * k * t) / 4,
+              0,
+            );
+            view.setInt16(44 + 2 * i, 20000 * swell * stress * buzz, true);
+          }
+        }
+        return view.buffer;
+      };
+      const takes = [];
+      for (const [i, one] of players.entries()) {
+        const { actorId, at, turn = 0, speaks } = one;
+        const takeId = `company${i}-take`;
+        const [x, z] = at;
+        const times = Array.from(
+          { length: lengthS * 10 + 1 },
+          (_, n) => n / 10,
+        );
+        const pose = {
+          position: [x, 1.5, z],
+          rotation: [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)],
+        };
+        const track = { times, poses: times.map(() => pose) };
+        const take = await folder.getDirectoryHandle(takeId, { create: true });
+        const start = {
+          ...{ version: 1, actorId, startS: 0, againId: null },
+          stand: { surfaceY: 0, startPoint: at },
+          ...{ mimeType: "audio/webm", sliceS: 1, clocks: {} },
+        };
+        const end = { version: 1, lengthS, voiceChunks: 1, poseChunks: 1 };
+        await write(take, "take-start.json", JSON.stringify(start));
+        await write(take, "pose-0.f32", encodePoseTrack(track, 0));
+        await write(take, "voice-0.webm", voiceOf(speaks, 110 + 40 * i));
+        await write(take, "take.json", JSON.stringify(end));
+        takes.push({
+          ...{ takeId, actorId, startS: 0, lengthS },
+          ...{ againId: null, status: "kept" },
+        });
+      }
+      const actors = players.map(({ actorId, libraryId, name }) => ({
+        ...{ actorId, name },
+        libraryId: libraryId ?? `builtin:${actorId}`,
+      }));
+      const scene = { version: 1, name: "Company", actors, takes };
+      await write(folder, "scene.json", JSON.stringify(scene));
+    },
+    { id, players, lengthS },
+  );
+}

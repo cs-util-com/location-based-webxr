@@ -931,6 +931,34 @@ html:has(#start-page:not([hidden])) {
 .sheet[hidden] {
   display: none;
 }
+/* The room keeps the upper third of the page. The strip has what its lanes
+   need, up to a part of the rest, and the settings scroll in what is left. */
+[data-sheet] .deck {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh * 2 / 3);
+}
+[data-sheet] .dock {
+  display: none;
+}
+[data-sheet] .sheet {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  /* On a short phone the figure is seen above it. */
+  max-height: 48dvh;
+}
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* A row that is pushed sideways would give way to nothing. */
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 6px;
+  margin: 0 -8px -8px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 /* Over the room: nothing moves under the finger when it comes. */
 .sheet > .bad {
   position: absolute;
@@ -987,6 +1015,21 @@ html:has(#start-page:not([hidden])) {
   flex: none;
   background: var(--theater-track);
 }
+.ways {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.ways span {
+  flex: 1;
+}
+.sheet .ways .btn {
+  flex: none;
+  min-width: 52px;
+  background: var(--theater-track);
+}
+.sheet .ways .btn[aria-pressed="true"],
 .sheet .chips .btn[aria-pressed="true"] {
   box-shadow: inset 0 0 0 var(--line-strong) var(--state-engaged);
 }
@@ -1062,7 +1105,7 @@ html:has(#start-page:not([hidden])) {
   grid-template-columns: var(--names) 1fr;
   height: var(--lane);
 }
-.lane > button {
+.lane > .name {
   min-width: 0;
   padding: 0;
   font-size: var(--size-hint);
@@ -1070,7 +1113,7 @@ html:has(#start-page:not([hidden])) {
   text-align: left;
   opacity: 0.75;
 }
-.lane.now > button {
+.lane.now > .name {
   opacity: 1;
   font-weight: 700;
 }
@@ -1141,39 +1184,116 @@ html:has(#start-page:not([hidden])) {
 .still {
   pointer-events: none;
 }
-.open {
+.open,
+.desk {
   --lane: 44px;
-  --names: 96px;
+  --names: 104px;
 }
-.open .lane > button {
+/* A finger that goes up or down moves the lanes, any other the play head. The
+   browser asks what scrolls, and nothing around it. */
+.desk .rows {
+  touch-action: pan-y;
+  max-height: 28dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+/* Nothing to open: its place goes to the time. */
+.desk {
+  grid-template-columns: 44px 1fr;
+  padding-right: 10px;
+}
+.desk > .toggle {
+  display: none;
+}
+.open .lane,
+.desk .lane {
+  grid-template-columns: 44px calc(var(--names) - 44px) 1fr;
+}
+.open .lane > .name,
+.desk .lane > .name {
+  grid-column: 2;
   font-size: var(--size-body);
+  line-height: var(--lane);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   opacity: 1;
 }
-.open .lane > button::before {
-  content: "";
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: var(--colour);
-}
-.open .lane.unused > button::before {
-  content: "+";
-  width: auto;
-  height: auto;
-  background: none;
-  font-weight: 700;
+/* The speaker has the colour of the lane, and a plus where nobody speaks
+   yet. */
+.lane > .mute {
+  padding: 0;
   color: var(--colour);
 }
-.open .track {
+.mute svg {
+  display: block;
+  width: 24px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.mute .body {
+  fill: currentColor;
+}
+.mute[aria-pressed="false"] .off,
+.mute[aria-pressed="true"] .on {
+  display: none;
+}
+.mute[aria-pressed="true"] {
+  color: var(--ink);
+}
+.open .lane.unused > .name {
+  grid-column: 1 / 3;
+}
+.open .lane.unused > .name::before {
+  content: "+";
+  display: inline-block;
+  width: 44px;
+  font-weight: 700;
+  color: var(--colour);
+  text-align: center;
+}
+.open .track,
+.desk .track {
   margin: 4px 0;
   border-radius: 8px;
 }
-.open .block {
+.open .block,
+.desk .block {
   border-radius: 8px;
 }
-.open .block::after {
+/* How loud it is, from the lower edge up, and how long above it. */
+.block svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  fill: var(--theater-on-lane);
+  opacity: 0.62;
+  overflow: hidden;
+  pointer-events: none;
+}
+.open .block {
+  display: grid;
+  align-content: start;
+  padding: 2px 5px 0;
+  line-height: 1.1;
+  text-align: left;
+}
+.open .block svg {
+  top: 38%;
+  height: 62%;
+}
+/* It is silent, and its words are still found. */
+.muted .block {
+  opacity: 0.45;
+}
+.open .block::after,
+.desk .block::after {
   content: "";
   position: absolute;
   inset: -4px 50%;
@@ -1219,7 +1339,7 @@ html:has(#start-page:not([hidden])) {
   pointer-events: none;
 }
 .line > button,
-.line .lane > button,
+.line .lane > .name,
 .line .head b {
   display: none;
 }
@@ -1328,7 +1448,8 @@ html:has(#start-page:not([hidden])) {
     padding-block: 4px;
     line-height: 1.3;
   }
-  .open {
+  /* A lane without a mute button needs no more. */
+  .open .lane.unused {
     --lane: 40px;
   }
   .acts .main {
@@ -1360,15 +1481,20 @@ html:has(#start-page:not([hidden])) {
     position: fixed;
     inset: auto 8px calc(8px + env(safe-area-inset-bottom)) auto;
     width: 21.5rem;
-    max-height: calc(100dvh - 16px);
     margin: 0;
   }
   .sheet > .bad {
     inset: auto calc(100% + 8px) auto auto;
     width: 15rem;
   }
+  [data-sheet] .sheet {
+    max-height: calc(100dvh - 16px);
+  }
   [data-sheet] .strip {
     margin-right: calc(21.5rem + 8px);
+  }
+  .desk .rows {
+    max-height: calc(100dvh * 2 / 3 - 28px);
   }
   .pad {
     width: 92px;

@@ -43,6 +43,7 @@ import {
   type VoicePart,
 } from "./scene-sound";
 import { isActedAtBase, type OtherAt } from "./pins";
+import { isMuted } from "./mutes";
 import { pinAt, pinsOf } from "./pin-edit";
 import { createPinGuides, type Guides } from "./pin-guides";
 import type { StageColours } from "./stage-colours";
@@ -101,11 +102,13 @@ export interface ScenePlayer {
   heardS(): number | null;
   isPlaying(): boolean;
   pause(): void;
-  /** Stops, and stands at `s`. */
+  /** Stands at `s` and stops; while a sheet is open and the scene plays it
+   *  plays on from there. */
   seek(s: number): void;
   /** Plays from the play head, or from the start when it is at the end, as
    *  soon as the takes are read; not if anything else was asked by then. While
-   *  the sheet of a character is open, only its takes, again and again. */
+   *  the sheet of a character is open, only where its takes are, again and
+   *  again. */
   play(): void;
   /** Wakes the sound, and resolves when every take of the scene is read.
    *  Never rejects. */
@@ -130,6 +133,9 @@ export interface ScenePlayer {
   /** How the figure of `actorId` stands at the play head, with what is tried
    *  on it; `null` while it is not on. `shown` may be a frame older. */
   standsAt(actorId: string): PlacedFigure | null;
+  /** How loud the recorded voice of a take is at each second of it, 0 to 1;
+   *  `null` before it is read, and for one that cannot be played. */
+  loudnessOf(takeId: string): ((t: number) => number) | null;
   /** Those who were seen in the last frame. */
   shown(): readonly ShownFigure[];
   /** The phone, as it was seen last. */
@@ -215,12 +221,13 @@ export function createScenePlayer({
    *  what is heard next. */
   function askForVoices(): void {
     const { scene, draft } = state().theater.document;
+    const { voiceWay: way } = state().page;
     const sheetId = sheetOf(state());
     const nowS = headS();
     const takes = [...keptTakes(scene), ...(draft === null ? [] : [draft])];
     const media = takes.map((take) => shelf.get(take.takeId));
     const step = Math.floor(nowS / CAST_STEP_S);
-    const asking = [scene, draft, sheetId, step, ...media];
+    const asking = [scene, draft, way, sheetId, step, ...media];
     if (isSame(asking, castFor)) return;
     castFor = asking;
     const isLater = (take: NewTake): number =>
@@ -229,7 +236,8 @@ export function createScenePlayer({
       .sort((a, b) => isLater(a) - isLater(b) || a.startS - b.startS)
       .flatMap(({ takeId, actorId }) => {
         const recording = shelf.get(takeId)?.buffer ?? null;
-        const voice = voiceOf(actorOf(scene, actorId));
+        const settings = voiceOf(actorOf(scene, actorId));
+        const voice = way === "B" ? settings : { ...settings, way };
         return recording === null
           ? []
           : [{ takeId, actorId, recording, voice }];
@@ -282,9 +290,16 @@ export function createScenePlayer({
   }
   function seek(s: number): void {
     asked += 1;
+    const isPlayedOn = sound.isPlaying() && sheetOf(seen()) !== null;
     sound.seek(s);
     show.jump();
+    if (isPlayedOn) playFrom(s);
   }
+  /** Whether nothing is heard of `take`. One that waits for its decision is
+   *  heard: nobody can decide about it else. */
+  const isSilent = ({ takeId, actorId }: NewTake): boolean =>
+    state().theater.document.draft?.takeId !== takeId &&
+    isMuted(state(), actorId);
 
   /** Those of `takes` that can be played. */
   const partsOf = (takes: readonly NewTake[]): VoicePart[] =>
@@ -300,7 +315,10 @@ export function createScenePlayer({
         const now = path?.at(startS + t, othersAt(startS + t));
         return voicePlace((isSeen && now?.placed) || null);
       };
-      return [{ startS, lengthS, voice: () => heardOf(take, media), placeAt }];
+      const voice = () => heardOf(take, media);
+      return [
+        { startS, lengthS, voice, isMuted: () => isSilent(take), placeAt },
+      ];
     });
 
   /** The takes of the scene and the one that waits, with the ones they go on
@@ -322,26 +340,35 @@ export function createScenePlayer({
     await Promise.all(needed.map((take) => shelf.statusOf(take.takeId)));
   };
 
-  async function play(): Promise<void> {
+  async function play(hasEnded = false): Promise<void> {
     asked += 1;
     const mine = asked;
     wake();
     await allRead();
-    if (mine !== asked) return;
+    if (mine === asked) playFrom(headS(), hasEnded);
+  }
+
+  /** Plays from `nowS`, or from the start when that is at the end. With an
+   *  open sheet up to the end of the next take of its character, after which
+   *  `frame` asks for the one that follows: `isSkipped` leaves out what lies
+   *  between them. */
+  function playFrom(nowS: number, isSkipped = false): void {
     const takes = playedTakes(seen());
     const { draft } = seen().theater.document;
-    const nowS = headS();
     const sheetId = sheetOf(seen());
+    const own = takes
+      .filter((take) => take.actorId === sheetId)
+      .sort((a, b) => a.startS - b.startS);
+    const isBefore = (s: number): boolean => nowS < s - AT_END_S;
+    const next = own.find((take) => isBefore(endOf(take)));
     let endS = draft === null ? sceneLengthS(takes) : endOf(draft);
-    let fromS = nowS < endS - AT_END_S ? nowS : (draft?.startS ?? 0);
-    if (sheetId !== null) {
-      const own = takes
-        .filter((take) => take.actorId === sheetId)
-        .sort((a, b) => a.startS - b.startS);
-      const part = own.find((take) => endOf(take) > nowS + AT_END_S) ?? own[0]!;
-      endS = endOf(part);
-      fromS =
-        nowS < endS - AT_END_S ? Math.max(nowS, part.startS) : part.startS;
+    let fromS = isBefore(endS) ? nowS : (draft?.startS ?? 0);
+    if (next !== undefined) {
+      endS = endOf(next);
+      if (isSkipped) fromS = Math.max(nowS, next.startS);
+    } else if (own[0] !== undefined && (isSkipped || !isBefore(endS))) {
+      endS = endOf(own[0]);
+      fromS = own[0].startS;
     }
     if (fromS !== nowS) show.jump();
     sound.play(partsOf(takes), fromS, endS, ears);
@@ -636,6 +663,7 @@ export function createScenePlayer({
       cast.tryAgain(actorId);
       castFor = [];
     },
+    loudnessOf: (takeId) => shelf.get(takeId)?.loudnessAt ?? null,
     shown: () => last,
     viewer: () => ears,
     headS,
@@ -663,7 +691,7 @@ export function createScenePlayer({
     frame({ dt, pose }, surfaceY) {
       ears = pose ?? ears;
       askForVoices();
-      if (sound.hasEnded() && sheetOf(state()) !== null) void play();
+      if (sound.hasEnded() && sheetOf(state()) !== null) void play(true);
       sound.hear(ears);
       const viewer = new Vector3(...ears.position);
       last = figures(pose, surfaceY);

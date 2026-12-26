@@ -11,6 +11,7 @@ import type { NewTake } from "../theater-document";
 import type { LastCopy } from "./last-copy";
 import type { ListedScene } from "./scene-list";
 import type { TheaterState } from "./theater-session-slice";
+import type { VoiceWay } from "./voice/voice-settings";
 
 type SceneStatus =
   | { readonly is: "opening" }
@@ -114,7 +115,17 @@ interface PageState {
   readonly isOwnVoice: boolean;
   /** The actors whose changed voices are being made. */
   readonly making: readonly string[];
+  /** The way in which all changed voices are made. */
+  readonly voiceWay: VoiceWay;
+  /** The actors whose voices are silent, but for an open sheet. */
+  readonly mutedIds: readonly string[];
+  /** Those who are heard while the sheet is open. */
+  readonly inSheetIds: readonly string[];
 }
+
+/** `ids` with `id`, or without it where it is one of them. */
+const toggled = (ids: readonly string[], id: string): readonly string[] =>
+  ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id];
 
 /** What is known of a take. Its id comes from a file and can be the name of
  *  something that every object has. */
@@ -161,6 +172,9 @@ const initialState: PageState = {
   hasSheet: false,
   isOwnVoice: false,
   making: [],
+  voiceWay: "B",
+  mutedIds: [],
+  inSheetIds: [],
 };
 
 const pageSlice = createSlice({
@@ -197,6 +211,7 @@ const pageSlice = createSlice({
       busy: s.busy,
       trouble: s.trouble,
       mayBeCleared: s.mayBeCleared,
+      voiceWay: s.voiceWay,
       scene,
       sceneId,
       waiting,
@@ -362,10 +377,12 @@ const pageSlice = createSlice({
       note: null,
       hasSheet: s.hasSheet && payload !== null,
       isOwnVoice: false,
+      inSheetIds: s.hasSheet && payload !== null ? [payload] : [],
     }),
     sheetOpened: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,
       hasSheet: payload,
+      inSheetIds: payload && s.selectedId !== null ? [s.selectedId] : [],
       isOwnVoice: false,
       pinAsk: null,
       note: null,
@@ -377,6 +394,19 @@ const pageSlice = createSlice({
     makingVoices: (s, { payload }: PayloadAction<readonly string[]>) => ({
       ...s,
       making: payload,
+    }),
+    wayChosen: (s, { payload }: PayloadAction<VoiceWay>) => ({
+      ...s,
+      voiceWay: payload,
+    }),
+    muteToggled: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      mutedIds: toggled(s.mutedIds, payload),
+    }),
+    /** The same for as long as the sheet is open. */
+    letInToggled: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      inSheetIds: toggled(s.inSheetIds, payload),
     }),
     pinAsked: (s, { payload }: PayloadAction<PinAsk | null>) => ({
       ...s,

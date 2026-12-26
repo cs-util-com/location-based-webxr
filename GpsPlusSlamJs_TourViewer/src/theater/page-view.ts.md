@@ -40,7 +40,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - A take during which the microphone was silent, as in a call, says so before it is kept. It can be kept.
 - The last 5 s of the longest take are counted down. A phone that finds no place for 2 s after the count is told to move; until then it may be the others that take up to a second to be heard.
 
-- **A figure at hand has the dock to itself**: its words (`pin-view.ts`), "Done", "Voice", undo and redo. "Voice" is the only way to the sheet of the character. While the sheet is open the dock is empty, and the strip is thin and cannot be opened: the sheet stands in their place.
+- **A figure at hand has the dock to itself**: its words (`pin-view.ts`), "Done", "Voice", undo and redo. "Voice" is the only way to the sheet of the character. While the sheet is open the dock is empty. The strip below it is a `desk` (`timeline-strip.ts`) with only those who have a take, and without pins.
   While the bubble asks something the dock is empty. The strip then marks its pins, which are numbered in the order of the scene.
 
 ## Example
@@ -51,4 +51,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, whose sound is known and who is muted.

@@ -35,6 +35,7 @@ const part = (
   startS,
   lengthS,
   voice: always(recorded(recordedS)),
+  isMuted: () => false,
   placeAt: (t) => ({
     position: new Vector3(t, 1.5, 0),
     facing: new Vector3(0, 0, 1),
@@ -211,6 +212,44 @@ it("lets every voice come from where its figure is by now", () => {
   context.currentTime = begins() + 2;
   sound.hear(EARS);
   expect(panner!.positionX.value).toBeCloseTo(2, 6);
+});
+
+describe("a voice that is muted", () => {
+  // Why these tests matter: whoever lets a character in again while the scene
+  // plays has to hear it in the middle of its sentence, at the second at
+  // which its figure is.
+  it("runs on in silence, and is heard again at the same moment", () => {
+    const { context, sound, begins } = bed();
+    let isMuted = true;
+    const one = { ...part(0, 4), isMuted: () => isMuted };
+    sound.play([one, part(0, 4)], 0, 4, EARS);
+    const levels = () => context.started.map((s) => s.level() > 0);
+    expect(levels()).toEqual([false, true]);
+    context.currentTime = begins() + 1;
+    sound.hear(EARS);
+    expect(levels()).toEqual([false, true]);
+    isMuted = false;
+    sound.hear(EARS);
+    expect(levels()).toEqual([true, true]);
+    isMuted = true;
+    sound.hear(EARS);
+    expect(levels()).toEqual([false, true]);
+    // Nothing was stopped or begun for it.
+    expect(context.started).toHaveLength(2);
+    expect(context.started.every((s) => s.stoppedAt === null)).toBe(true);
+  });
+
+  it("stays silent when it is changed meanwhile", () => {
+    const { context, sound, begins } = bed();
+    let voice = recorded(4);
+    const one = { ...part(0, 4), voice: () => voice, isMuted: () => true };
+    sound.play([one], 0, 4, EARS);
+    context.currentTime = begins() + 1;
+    voice = recorded(4);
+    sound.hear(EARS);
+    expect(context.started).toHaveLength(2);
+    expect(context.started[1]!.level()).toBe(0);
+  });
 });
 
 describe("a voice that changes while the scene plays", () => {

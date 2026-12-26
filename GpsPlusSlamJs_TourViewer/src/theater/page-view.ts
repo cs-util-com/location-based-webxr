@@ -16,6 +16,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
+import { isMuted } from "./mutes";
 import { pinsOf } from "./pin-edit";
 import { troubleOf, type StartButton } from "./page-button";
 import {
@@ -531,8 +532,10 @@ function fading(s: PageRootState): readonly { takeId: string }[] {
 export function stripModel(s: PageRootState): StripModel {
   const { scene, draft } = s.theater.document;
   const { state, actorId, pickedId, headS } = s.theater.session;
-  const isMissing = (take: NewTake): boolean =>
-    statusOf(s, take.takeId) === "missing";
+  const knownOf = ({ takeId }: NewTake) => ({
+    isMissing: statusOf(s, takeId) === "missing",
+    hasSound: statusOf(s, takeId) === "ready",
+  });
   const fades = new Set(fading(s).map((take) => take.takeId));
   const blocks: StripModel["blocks"][number][] = cutForNew(s).map((take) => ({
     take,
@@ -542,10 +545,10 @@ export function stripModel(s: PageRootState): StripModel {
         : fades.has(take.takeId)
           ? "fades"
           : "",
-    isMissing: isMissing(take),
+    ...knownOf(take),
   }));
   if (draft !== null) {
-    blocks.push({ take: draft, look: "draft", isMissing: isMissing(draft) });
+    blocks.push({ take: draft, look: "draft", ...knownOf(draft) });
   }
   const isOpen = OPEN.includes(state);
   const isBusy = s.page.busy !== null;
@@ -554,19 +557,23 @@ export function stripModel(s: PageRootState): StripModel {
   const lanes = scene.actors.flatMap((actor, n) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
     const isNow = actor.actorId === (selectedId ?? actorId);
-    const isShown = isUsed || isNow || (isOpen && isOffered(actor.libraryId));
+    const isFree = isOpen && !isBehind && isOffered(actor.libraryId);
+    const isShown = isUsed || isNow || isFree;
     const { name, actorId: of } = actor;
     const tap = nameTapOf(s, of);
-    return isShown ? [{ actorId: of, name, n, isUsed, isNow, tap }] : [];
+    const lane = { actorId: of, name, n, isUsed, isNow, tap };
+    return isShown ? [{ ...lane, isMuted: isMuted(s, of) }] : [];
   });
-  const dots = scene.actors.flatMap(({ actorId: of }) =>
+  // Behind a sheet no pin is gone to.
+  const pinned = isBehind ? [] : scene.actors;
+  const dots = pinned.flatMap(({ actorId: of }) =>
     pinsOf(scene, of).map(({ on, n, sceneS }) => ({
       ...{ actorId: of, takeId: on, n, sceneS },
       isPicked: of === selectedId,
     })),
   );
   return {
-    look: isBusy ? "still" : isBehind ? "thin" : lookOf(state),
+    look: isBusy ? "still" : isBehind ? "desk" : lookOf(state),
     lanes,
     blocks,
     dots,

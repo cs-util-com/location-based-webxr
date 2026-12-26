@@ -33,6 +33,9 @@ export interface TakeMedia {
 
 /** A take as it was recorded. */
 export interface RecordedTake extends TakeMedia {
+  /** How loud its voice is at `t` seconds, 0 to 1 against its own loud
+   *  moments; `null` when it cannot be decoded. */
+  readonly loudnessAt: ((t: number) => number) | null;
   /** The same with its movement corrected; itself where nothing is. What was
    *  asked for last is kept: the same object for the same settings. */
   readonly correctedBy: (movement: MovementSettings) => TakeMedia;
@@ -73,6 +76,8 @@ export async function loadTake(
       rate: buffer.sampleRate,
     });
 
+  const loudnessAt = (t: number): number => measured?.at(t) ?? 0;
+
   const poseAt = (of: PoseTrack, t: number): Pose | null =>
     interpolatePose(of, t, { hold: true });
   // Of the recording, whatever is corrected: the figure stays where it stood.
@@ -83,23 +88,20 @@ export async function loadTake(
       const pose = poseAt(of, t);
       return pose && place ? place(pose) : null;
     },
-    quiet: quietStretches(
-      of,
-      buffer === null ? null : (t) => measured?.at(t) ?? 0,
-      lengthS,
-    ),
+    quiet: quietStretches(of, buffer === null ? null : loudnessAt, lengthS),
   });
   const media: TakeMedia = {
     buffer,
     gain: measured?.gain ?? 1,
     recordedS: lengthS,
-    mouthAt: (t) => mouthOf(measured?.at(t) ?? 0),
+    mouthAt: (t) => mouthOf(loudnessAt(t)),
     ...moving(track),
   };
   let last: { readonly by: MovementSettings; readonly is: TakeMedia } | null =
     null;
   return {
     ...media,
+    loudnessAt: buffer === null ? null : loudnessAt,
     correctedBy(by) {
       if (last === null || !movesAlike(last.by, by)) {
         const corrected = correctedTrack(track, by);

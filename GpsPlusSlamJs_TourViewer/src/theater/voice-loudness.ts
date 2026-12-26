@@ -11,7 +11,7 @@ import type { Sound } from "./mic-recorder";
 import { PEAK, SILENCE } from "./voice-sound";
 
 /** Short enough for a syllable, long enough for a low voice, seconds. */
-const STEP_S = 0.04;
+export const STEP_S = 0.04;
 /** The part of the steps that are quieter than the voice's loud ones. */
 const LOUD_PART = 0.95;
 const QUIET_PART = 0.1;
@@ -22,7 +22,7 @@ const STEADY_VOICE = 0.02;
 const STANDS_OUT = 3;
 /** From here on the mouth is half open, and wide open: parts of the voice's
  *  own loud steps. */
-const HALF_OPEN = 0.15;
+export const HALF_OPEN = 0.15;
 const WIDE_OPEN = 0.6;
 
 interface MeasuredVoice {

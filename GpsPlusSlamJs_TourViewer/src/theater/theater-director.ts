@@ -24,7 +24,8 @@ import {
 import type { ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";
-import { nameTapOf, OPEN } from "./pin-view";
+import { mutePress } from "./mutes";
+import { nameTapOf, OPEN, sheetOf } from "./pin-view";
 import { createSheetEditor, type SheetEditor } from "./sheet-editor";
 import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
@@ -64,6 +65,10 @@ export interface TheaterDirector {
   select(takeId: string): void;
   pick(actorId: string): void;
   toggle(): void;
+  /** The mute button of a lane. */
+  mute(actorId: string): void;
+  /** How loud the recorded voice of a take is, once it was read. */
+  loudnessOf: ScenePlayer["loudnessOf"];
   playPause(): void;
   headS(): number;
   isPlaying(): boolean;
@@ -75,7 +80,7 @@ export interface TheaterDirector {
   /** The fingers that do that in the room. */
   readonly room: Pick<FigureHand, "listen" | "tag">;
   /** How the character sounds and moves whose sheet is open. */
-  readonly sheet: Pick<SheetEditor, "close" | "sound" | "move" | "own">;
+  readonly sheet: Pick<SheetEditor, "close" | "sound" | "move" | "way" | "own">;
   /** The count and the thumb. */
   readonly take: Pick<
     TakeMaker,
@@ -500,6 +505,12 @@ export function createTheaterDirector(
     run();
   }
 
+  /** The same for a tap on a take or a name: an open sheet stays that of its
+   *  character. */
+  function unlessSheet(run: () => unknown): void {
+    if (sheetOf(getState()) === null) tapped(run);
+  }
+
   async function open(): Promise<void> {
     void device.isArThere().then(
       (isThere) => dispatch(pageActions.arProbed(isThere)),
@@ -529,7 +540,7 @@ export function createTheaterDirector(
       player?.seek(s);
     },
     select: (takeId) =>
-      tapped(() =>
+      unlessSheet(() =>
         step(
           theater().session.pickedId === takeId
             ? { type: "back", pick: true }
@@ -537,7 +548,7 @@ export function createTheaterDirector(
         ),
       ),
     pick: (actorId) =>
-      tapped(() => {
+      unlessSheet(() => {
         room.cancel();
         if (nameTapOf(getState(), actorId) === "select") hand.callUp(actorId);
         else step({ type: "choose", actorId, headS: headS() });
@@ -548,6 +559,8 @@ export function createTheaterDirector(
           type: OPEN.includes(theater().session.state) ? "back" : "open",
         }),
       ),
+    mute: (actorId) => void dispatch(mutePress(getState(), actorId)),
+    loudnessOf: (takeId) => player?.loudnessOf(takeId) ?? null,
     playPause() {
       if (player === null) return;
       if (player.isPlaying()) {

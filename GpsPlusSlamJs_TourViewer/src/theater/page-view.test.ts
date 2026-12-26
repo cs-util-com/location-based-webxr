@@ -552,7 +552,12 @@ describe("the dock", () => {
     );
     expect(labels(s)).toEqual(["Retake", "Delete"]);
     expect(stripModel(s).blocks).toEqual([
-      { take: expect.objectContaining(gone), look: "picked", isMissing: true },
+      {
+        take: expect.objectContaining(gone),
+        look: "picked",
+        isMissing: true,
+        hasSound: false,
+      },
     ]);
   });
 
@@ -706,6 +711,19 @@ describe("the strip", () => {
       "Dragon",
       "Squirrel",
     ]);
+  });
+
+  it("knows whose sound can be drawn and who is muted, wherever it is", () => {
+    const steps = [
+      ...IN_AR,
+      pageActions.takeRead({ takeId: "k", status: "ready", lengthS: 12 }),
+      pageActions.takeRead({ takeId: "j", status: "mute", lengthS: 12 }),
+      pageActions.muteToggled("jester"),
+    ];
+    const takes = [takeOf("k"), takeOf("j", { actorId: "jester" })];
+    const { blocks, lanes } = stripModel(pageOf(steps, takes));
+    expect(blocks.map((b) => b.hasSound)).toEqual([true, false]);
+    expect(lanes.map((lane) => lane.isMuted)).toEqual([false, true, false]);
   });
 
   it("has a thin lane for everybody who has a take, and for who is next", () => {

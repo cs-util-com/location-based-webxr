@@ -755,6 +755,49 @@ describe("a changed voice", () => {
   });
 });
 
+describe("the way in which voices are changed", () => {
+  it("makes them anew, and going back takes no time", async () => {
+    // Why this test matters: two ways are compared by ear, in one sentence.
+    // One that has to be made again each time cannot be compared.
+    const { player, context, reduce, steps, page, worker } =
+      await playerOf(false);
+    steps({ type: "enter ar" }, { type: "place" });
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+    };
+    const settings = { ...voice(5) };
+    const { settingsSet } = theaterDocumentActions;
+    reduce(settingsSet({ actorId: "king", of: "voice", settings }));
+    const buffer = () =>
+      context.started.filter((one) => one.stoppedAt === null).at(-1)!.buffer;
+    player.play();
+    await settle();
+    worker.answer();
+    await settle();
+    const b = buffer();
+    page(pageActions.wayChosen("A"));
+    await settle();
+    // Until it is made the one before is heard.
+    expect(buffer()).toBe(b);
+    expect(worker.jobs.map((job) => job.settings?.way ?? "B")).toEqual([
+      "B",
+      "A",
+    ]);
+    worker.answer();
+    await settle();
+    const a = buffer();
+    expect(a).not.toBe(b);
+    page(pageActions.wayChosen("B"));
+    await settle();
+    expect(buffer()).toBe(b);
+    page(pageActions.wayChosen("A"));
+    await settle();
+    expect(buffer()).toBe(a);
+    expect(worker.jobs).toHaveLength(2);
+  });
+});
+
 describe("a movement that is corrected", () => {
   // Why these tests matter: nobody asks for it, so what it does has to be
   // right, and has to be gone when it is switched off.
@@ -827,7 +870,151 @@ describe("a movement that is corrected", () => {
   });
 });
 
+/** The king from 0 to 2 and from 10 to 12, the jester from 1 to 3 and from 5
+ *  to 13, while frames come as the test lets them. */
+async function company() {
+  const bed = await playerOf(false);
+  const { held, keep, player, page, steps, context } = bed;
+  steps({ type: "enter ar" }, { type: "place" });
+  keep(await record(held, 2, { startS: 10 }));
+  keep(await record(held, 2, { startS: 1, actorId: "jester" }));
+  keep(await record(held, 8, { startS: 5, actorId: "jester" }));
+  player.sync();
+  await player.ready();
+  const frame = async (seconds = 0): Promise<void> => {
+    for (let j = 0; j < 10; j++) await Promise.resolve();
+    context.currentTime += seconds;
+    player.frame({ timeMs: 0, dt: 0.1, pose: null }, 0);
+  };
+  const sources = () => context.started.filter((s) => s.stoppedAt === null);
+  return {
+    ...bed,
+    frame,
+    openSheet: () =>
+      page(pageActions.figureSelected("king"), pageActions.sheetOpened(true)),
+    async play(): Promise<void> {
+      player.play();
+      await frame();
+    },
+    /** What plays now: from which second of its take, and whether it is
+     *  heard. */
+    playing: () => sources().map((s) => [s.offset, s.level() > 0]),
+  };
+}
+
+describe("a muted character", () => {
+  it("is seen moving and not heard, and is let in where it is by then", async () => {
+    const { play, page, playing, frame, update } = await company();
+    page(pageActions.muteToggled("king"));
+    await play();
+    await frame(1.5);
+    // The king twice, then the jester.
+    expect(playing()).toEqual([
+      [0, false],
+      [0, false],
+      [0, true],
+      [0, true],
+    ]);
+    expect(update).toHaveBeenCalled();
+    page(pageActions.muteToggled("king"));
+    await frame();
+    expect(playing().map(([, isHeard]) => isHeard)).toEqual(
+      Array(4).fill(true),
+    );
+  });
+
+  it("is silent also while another take is recorded", async () => {
+    const { page, player, playing } = await company();
+    page(pageActions.muteToggled("jester"));
+    player.runUp(1, 0);
+    expect(playing()).toEqual([
+      [1, true],
+      [0, true],
+      [0, false],
+      [0, false],
+    ]);
+  });
+
+  it("is heard in a take that waits for its decision", async () => {
+    // Why: whoever forgot the mute would take it for a microphone that failed.
+    const { page, player, held, reduce, play, playing } = await company();
+    page(pageActions.muteToggled("squirrel"));
+    const take = await record(held, 2, { startS: 20, actorId: "squirrel" });
+    reduce(theaterDocumentActions.takeRecorded(take));
+    player.sync();
+    await player.ready();
+    player.seek(20);
+    await play();
+    expect(playing()).toEqual([[0, true]]);
+  });
+});
+
 describe("the open sheet of a character", () => {
+  it("lets only that one be heard, and whoever is let in", async () => {
+    const { openSheet, play, playing, page, frame } = await company();
+    openSheet();
+    await play();
+    expect(playing()).toEqual([
+      [0, true],
+      [0, false],
+    ]);
+    page(pageActions.letInToggled("jester"));
+    await frame();
+    expect(playing()).toEqual([
+      [0, true],
+      [0, true],
+    ]);
+  });
+
+  // Why these tests matter: the person jumps to a word again and again and
+  // changes the voice there. A sound that has to be started each time takes
+  // the finger away from the slider.
+  it("plays on from wherever the play head is put", async () => {
+    const { openSheet, play, playing, player, frame } = await company();
+    openSheet();
+    await play();
+    for (const [toS, offset] of [
+      [11, 1],
+      [0.5, 0.5],
+      [10.25, 0.25],
+    ] as const) {
+      player.seek(toS);
+      expect(player.isPlaying()).toBe(true);
+      expect(player.headS()).toBe(toS);
+      expect(playing().find(([, isHeard]) => isHeard)).toEqual([offset, true]);
+      await frame(0.3);
+      expect(player.headS()).toBeCloseTo(toS + 0.25, 6);
+    }
+  });
+
+  it("plays from a place where it is silent, too, up to its next word", async () => {
+    const { openSheet, play, player, frame } = await company();
+    openSheet();
+    await play();
+    player.seek(8);
+    await frame(1.05);
+    expect(player.headS()).toBeCloseTo(9, 6);
+    // Behind its last word the scene plays to its end, and then it begins
+    // again with the first.
+    player.seek(12.5);
+    await frame(0.3);
+    expect(player.headS()).toBeCloseTo(12.75, 6);
+    await frame(1);
+    await frame();
+    expect(player.headS()).toBe(0);
+    expect(player.isPlaying()).toBe(true);
+  });
+
+  it("stands where the play head is put when it was paused", async () => {
+    const { openSheet, play, player } = await company();
+    openSheet();
+    await play();
+    player.pause();
+    player.seek(11);
+    expect(player.isPlaying()).toBe(false);
+    expect(player.headS()).toBe(11);
+  });
+
   it("plays only its takes, one after the other and again", async () => {
     const { held, keep, player, page, steps, context } = await playerOf(false);
     steps({ type: "enter ar" }, { type: "place" });
