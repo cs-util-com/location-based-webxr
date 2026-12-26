@@ -16,8 +16,8 @@ Test-only: production code does not import it.
   to a centimetre, by feature key.
 - `PLOT`, `OUTLINE` - a 40 m square and an office outline of 200 m on it.
 - `splitTowerObjects()` - the three.js objects of a tower on a chunk border.
-- `DEG_PER_METRE_NORTH`, `DEG_PER_METRE_EAST` - degrees per metre on the
-  equator, where the boxes stand, by the frame's own ruler.
+- `DEG_PER_METRE_EAST` - degrees of longitude per metre on the equator, where
+  the boxes stand, by the frame's own ruler.
 
 ## Invariants & assumptions
 

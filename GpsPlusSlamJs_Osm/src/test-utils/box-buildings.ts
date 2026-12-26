@@ -15,7 +15,7 @@ import { buildingObjects } from "../three/city-objects.js";
 /** At the equator; degrees per metre by the frame's own ruler. */
 const FRAME = enuFrameAt({ lat: 0, lng: 0 });
 const PER_DEGREE = metresPerDegreeAt(0);
-export const DEG_PER_METRE_NORTH = 1 / PER_DEGREE.north;
+const DEG_PER_METRE_NORTH = 1 / PER_DEGREE.north;
 export const DEG_PER_METRE_EAST = 1 / PER_DEGREE.east;
 
 export type Box = readonly [

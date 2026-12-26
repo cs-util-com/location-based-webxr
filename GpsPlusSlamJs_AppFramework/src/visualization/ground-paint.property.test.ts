@@ -156,12 +156,17 @@ describe('the noise plane', () => {
     const [e2, n2] = offsetFor(second);
     const dx = wrapHalf(s2.x + e2 - (s1.x + e1));
     const dy = wrapHalf(s2.y + n2 - (s1.y + n1));
-    // The residual: the current frame's longitude scale against the first's.
-    const bound = Math.abs(s2.x) * Math.abs(1 - f1.mLng / f2.mLng) + 1e-6;
-    if (Math.abs(dx) > bound || Math.abs(dy) > 1e-6) return false;
+    // The residual: the current frame's scales against the first's. North it is
+    // about 1 mm at 100 m, as a degree of latitude grows towards the poles.
+    const east = Math.abs(s2.x) * Math.abs(1 - f1.mLng / f2.mLng) + 1e-6;
+    const north = Math.abs(s2.y) * Math.abs(1 - f1.mLat / f2.mLat) + 1e-6;
+    if (Math.abs(dx) > east || Math.abs(dy) > north) return false;
     const a = groundPaintFactor(s1.x, -s1.y, 0, UP, UP, { offset: [e1, n1] });
     const b = groundPaintFactor(s2.x, -s2.y, 0, UP, UP, { offset: [e2, n2] });
-    return Math.abs(a - b) <= gradientBound(GROUND_PAINT.amplitude) * bound;
+    return (
+      Math.abs(a - b) <=
+      gradientBound(GROUND_PAINT.amplitude) * Math.hypot(east, north)
+    );
   }
 
   /** The property over origins up to 5 km apart and points within 100 m. */
