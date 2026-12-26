@@ -354,7 +354,12 @@ Every module has a sidecar `.md` next to it. In `src/`:
   of three.
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
-  scenes and their takes on the device. `theater/scene-export.ts` makes a file
+  scenes and their takes on the device: a scene is a `play.json`, in which
+  takes are recordings and clips say what of them plays when
+  (`theater/play-file.ts`), and a folder for each take. The `scene.json` of
+  before is taken over when it is opened, and kept. Every second goes from the
+  scene to a recording and back in one place (`theater/clip-time.ts`).
+  `theater/scene-export.ts` makes a file
   of a scene and `theater/scene-import.ts` a new scene of such a file.
   `theater/start-page.ts` shows the scenes and goes from one to another
   (`theater/scene-cards.ts`). A figure stays on the stage from its first take to the

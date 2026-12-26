@@ -17,6 +17,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - `importFile(file, signal?) -> ImportOutcome` - makes a new scene out of a file that was exported, and opens none (`scene-import.ts` has the outcomes and the limits). Rejects with the disk's own error when that is not that it is full, and with a `NoLocks` when the browser has no Web Locks. Whatever is not `imported` leaves nothing behind.
 - The three that open give a `HeldScene`, or `"busy"` when another tab has it.
   - `from` is the scene that this page has. All of it is on the disk and it is let go of before the answer. When the answer is a word, or a rejection, the page still has `from`, as it was.
+- `open` rejects with a `NewerPlay` (`play-file.ts`) for a scene that a newer page made; its message can be shown.
 - They reject with an `Error` whose message can be shown when the browser has no Web Locks or does not answer, and with the disk's own when it does not give or take a file.
   - Without Web Locks the error is a `NoLocks`: trying again does not help.
 - `HeldScene` - an `OpenScene` (`open-scene.ts`) and
@@ -36,14 +37,22 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
   - A note that cannot be written is logged and nothing else: the next start may open another scene.
 - **A scene out of a file is offered as a whole or not at all.** Its folder is held and marked before anything is in it, and the mark is what goes last. A page that ends before leaves a marked folder, which the next `openLast` deletes.
   - It does not become the scene used last: when the next start would open it only because it is the newest, the one that it would have opened is noted first.
-- **Nothing is in a scene** when `contentOf` (`scene-list.ts`) finds no content in it and it has no folder of a take, whatever that holds. Only such a scene is deleted unasked, when the page leaves it, and only such a one is given back by `openNew`. A changed voice, a base or a file of a later version is something.
+- **Nothing is in a scene** when `contentOf` (`scene-list.ts`) finds no content in it and it has no folder of a take, whatever that holds. Only such a scene is deleted unasked, when the page leaves it, and only such a one is given back by `openNew`. A changed voice, a base, others who play than in a new scene, a script or a file of a later version is something.
 - **The log belongs to the scene that is open.** What was logged while another one was opened goes along to that one; the rest stays with the scene before, which has to be saved before the page leaves it.
 - A folder's name begins with the time it was made, so that later ones sort last. A new name is after all others also when the clock was set back.
-- `scene.json` that is no scene is never written over: it is copied to `scene-refused-<name>.json`, then removed, and logged (`scene put aside`). A new scene begins in the same folder, and its takes, which no scene names now, are offered again; those that had been deleted but not purged are among them. The zip of the scene holds the copy.
-- A broken pin in a scene file does not refuse the file: it is left out, and logged as `value left out`.
-  - When the copy cannot be written, opening rejects, nothing of it stays and `scene.json` is as it was.
-- `scene.json` that the disk does not give is not that: opening rejects and changes nothing.
-- A missing or empty `scene.json` is a new scene: the page ended while it was made.
+- **A play of before is taken over when it is opened** (`scene.json`, see `scene-folder.ts`): what it says is written into `play.json`, and from then on that file alone is read and written. `scene.json` stays as it was, byte for byte, until the whole scene is deleted.
+  - A page that ends in between leaves no `play.json` or an empty one, and the next page does it again, with the same outcome.
+  - When the disk does not take it, the page has the play all the same. That is logged and is no trouble for the person: the next change writes all of it, or is told as any other that cannot be written.
+  - A second tab does nothing: it does not get the scene (see above).
+  - The next page takes nothing from `scene.json` any more, however old it is by then: not a name that was changed since, nor a take that was purged.
+- A file that holds no play is never lost: before anything is written over it, it is copied to `scene-refused-<name>.json`, and logged (`scene put aside`). There is one copy, also when the page ended right after it. The zip of the scene holds it.
+  - Where `play.json` is spoilt and there is a `scene.json` of before, that one is the play again, as old as it is. The takes that it does not name are offered.
+  - Where there is none a new play begins in the same folder. Its takes, which nothing names now, are offered again; those that had been deleted but not purged are among them.
+  - When the copy cannot be written, opening rejects, nothing of it stays and the file is as it was.
+- **A play of a newer page is not touched.** `open` rejects with a `NewerPlay`, `openLast` passes over it to the next scene or makes a new one, and `list` has it with `isReadable: false`. Nothing is written into its folder.
+- A broken pin in a file does not refuse it: it is left out, and logged as `value left out`.
+- A file that the disk does not give is not that: opening rejects and changes nothing.
+- A scene without a file, or with empty ones, is a new one: the page ended while it was made.
 - A new scene's file is written at once, for without a note it is the one the next page opens. When that fails the folder goes again.
 - **A scene is deleted as a whole or not at all.** First a file marks its folder (`scene-deleted`), then the last write is waited for, then the files go, and the mark with the folder at the end. A page that ends in between leaves a marked folder: `openLast` offers nothing of it and deletes the rest.
   - A folder that is still being written from a file has another mark (`scene-importing`) and is treated the same.
@@ -72,6 +81,7 @@ if (opened !== "busy")
 
 ## Tests
 
+- `scene-takeover.test.ts` - plays of before: each kind of them taken over with the page ended and the disk refusing at every single step, a full phone, two tabs, later changes, a purge and a deletion after it, spoilt files, and plays of a newer page.
 - `scene-store.several.test.ts` - going from one scene to another and to a new one, ended at every single step and refused at every single step; another tab that has it or deletes it; which scene opens at the start; what the log takes along.
 - `scene-list.test.ts` - the list.
 - `scene-import.test.ts`, `scene-import.property.test.ts` - a scene out of a file.

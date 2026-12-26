@@ -1,0 +1,230 @@
+/**
+ * Why these tests matter: this file is all that says which part of a
+ * recording plays when. A play that is read back a little different, or a
+ * file that is taken for less than it holds, changes what somebody acted.
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { NEW_SCENE, type TheaterScene } from "../theater-document";
+import { NewerPlay, NO_FIGURE, playIn, playText } from "./play-file";
+
+const NOTHING = { playId: "play-1", recorded: new Map<string, number>() };
+const loud = (where: string): void => {
+  throw new Error(`left out: ${where}`);
+};
+const again = (scene: TheaterScene) =>
+  playIn(JSON.parse(playText(scene, NOTHING)), loud).scene;
+
+const LINES = [
+  { lineId: "l1", fromS: 1, toS: 2.5, words: "Hello", by: "voice" },
+];
+const PLAY = {
+  version: 2,
+  playId: "talk-7",
+  name: "Ada at the loom",
+  importedFrom: "0mjwe5ig0-abcd",
+  cast: [
+    { actorId: "ada", name: "Ada" },
+    { actorId: "king", libraryId: "builtin:king", name: "King" },
+  ],
+  takes: [
+    {
+      ...{ takeId: "a1", actorId: "ada", recordedS: 9.5, againId: null },
+      lines: LINES,
+    },
+    {
+      ...{ takeId: "a2", actorId: "ada", againId: null },
+      ...{ continuesId: "a1", leftAtS: 6 },
+    },
+    { takeId: "k1", actorId: "king", recordedS: 3, againId: null },
+  ],
+  clips: [
+    {
+      ...{ clipId: "c1", takeId: "a1", fromS: 1, toS: 6, startS: 0.5 },
+      status: "kept",
+      pauses: [{ fromS: 3, toS: 4, lengthS: 2.5 }],
+    },
+    {
+      ...{ clipId: "a2", takeId: "a2", fromS: 0, toS: 2, startS: 7 },
+      status: "kept",
+    },
+    {
+      ...{ clipId: "k1", takeId: "k1", fromS: 0, toS: 3, startS: 2 },
+      status: "deleted",
+    },
+  ],
+  parts: [
+    {
+      lines: [
+        { id: "l1", actorId: "ada", text: "Hello", to: "king", pauseS: 0.4 },
+        { id: "l2", actorId: "king", text: "Yes?", note: "bored" },
+      ],
+    },
+  ],
+};
+type Play = typeof PLAY;
+const with_ = (over: Partial<Record<keyof Play, unknown>>) => ({
+  ...PLAY,
+  ...over,
+});
+const clip = (over: object) => ({ ...PLAY.clips[0]!, ...over });
+
+describe("the file of a play", () => {
+  it("is read as the takes with their clips, and written as it was", () => {
+    const { scene, playId, recorded } = playIn(PLAY, loud);
+    expect(playId).toBe("talk-7");
+    expect([...recorded]).toEqual([
+      ["a1", 9.5],
+      ["k1", 3],
+    ]);
+    expect(scene.takes[0]).toEqual({
+      ...{ takeId: "a1", actorId: "ada", againId: null, clipId: "c1" },
+      // Five seconds of the recording, and a rest a second and a half longer.
+      ...{ startS: 0.5, fromS: 1, lengthS: 6.5, status: "kept" },
+      pauses: [{ fromS: 3, toS: 4, lengthS: 2.5 }],
+      lines: LINES,
+    });
+    expect(scene.takes[2]).toMatchObject({ lengthS: 3, status: "deleted" });
+    expect(scene.actors[0]).toMatchObject({ libraryId: NO_FIGURE });
+    const text = playText(scene, { playId: "talk-7", recorded });
+    expect(JSON.parse(text)).toEqual(PLAY);
+  });
+
+  it("may have no take at all", () => {
+    const { scene } = playIn(with_({ takes: [], clips: [] }), loud);
+    expect(scene).toMatchObject({ takes: [], parts: PLAY.parts });
+    const { scene: bare } = playIn(
+      { version: 2, playId: "x", cast: [], takes: [], clips: [] },
+      loud,
+    );
+    expect(bare).toEqual({ version: 1, actors: [], takes: [] });
+    expect(again(NEW_SCENE)).toEqual(NEW_SCENE);
+  });
+
+  // Why this test matters: every stored play goes through this once. A
+  // second that comes back with another last digit is another play.
+  it("gives a play without rests back to the last bit", () => {
+    const second = fc.double({ min: 0, max: 3000, noNaN: true });
+    const length = fc.double({ min: 0.001, max: 600, noNaN: true });
+    fc.assert(
+      fc.property(fc.array(fc.tuple(second, length)), (times) => {
+        const takes = times.map(([startS, lengthS], i) => ({
+          ...{ takeId: `t${i}`, actorId: "king", startS, lengthS },
+          ...{ againId: null, status: "deleted" as const },
+        }));
+        const scene = { ...NEW_SCENE, takes };
+        expect(again(scene)).toEqual(scene);
+      }),
+    );
+  });
+
+  // Why this test matters: a play is stored again with each change. One that
+  // moved a little each time would drift apart.
+  it("does not move a clip with rests, however often it is stored", () => {
+    const some = fc.double({ min: 0.1, max: 20, noNaN: true });
+    fc.assert(
+      fc.property(some, some, some, some, some, (a, b, c, d, e) => {
+        const pauses = [{ fromS: a + b, toS: a + b + c, lengthS: d }];
+        const take = {
+          ...{ takeId: "t", actorId: "king", startS: e, againId: null },
+          ...{ fromS: a, lengthS: b + d + e, status: "kept" as const, pauses },
+        };
+        let scene: TheaterScene = { ...NEW_SCENE, takes: [take] };
+        for (let n = 0; n < 20; n++) scene = again(scene);
+        const [last] = scene.takes;
+        expect(last).toEqual({
+          ...take,
+          lengthS: expect.closeTo(take.lengthS, 9) as number,
+        });
+      }),
+    );
+  });
+
+  // Why these tests matter: a clip that is only nearly right would play
+  // another part of the recording, at another time.
+  it.each<[string, unknown]>([
+    ["no object", 7],
+    ["a scene of the version before", { ...NEW_SCENE }],
+    ["no version", with_({ version: undefined })],
+    ["no cast", with_({ cast: null })],
+    ["no takes", with_({ takes: {} })],
+    ["no clips", with_({ clips: undefined })],
+    ["a take that is none", with_({ takes: [...PLAY.takes, 7] })],
+    ["a take twice", with_({ takes: [...PLAY.takes, PLAY.takes[0]] })],
+    ["a clip of no take", with_({ clips: [clip({ takeId: "zz" })] })],
+    [
+      "a clip name twice",
+      with_({ clips: [PLAY.clips[2], { ...PLAY.clips[1], clipId: "k1" }] }),
+    ],
+    ["a clip without a name", with_({ clips: [clip({ clipId: "" })] })],
+    ["a clip that ends first", with_({ clips: [clip({ toS: 0.5 })] })],
+    ["a clip without an end", with_({ clips: [clip({ toS: null })] })],
+    ["a clip before its take", with_({ clips: [clip({ fromS: -1 })] })],
+    ["a clip without a start", with_({ clips: [clip({ startS: "0" })] })],
+    ["a clip in no state", with_({ clips: [clip({ status: "lost" })] })],
+    ["rests that are none", with_({ clips: [clip({ pauses: 3 })] })],
+    [
+      "rests that lie over each other",
+      with_({
+        clips: [
+          clip({
+            pauses: [
+              { fromS: 2, toS: 4, lengthS: 1 },
+              { fromS: 3, toS: 5, lengthS: 1 },
+            ],
+          }),
+        ],
+      }),
+    ],
+  ])("is refused with %s", (_, value) => {
+    expect(() => playIn(value, () => undefined)).toThrow();
+    expect(() => playIn(value, () => undefined)).not.toThrow(NewerPlay);
+  });
+
+  // Why these tests matter: whoever takes such a file for a broken one puts
+  // it aside, and whoever takes it for a whole one writes over what a later
+  // page knows and this one does not.
+  it.each<[string, unknown]>([
+    ["of a later version", { version: 3 }],
+    [
+      "in which one take plays twice",
+      with_({
+        clips: [
+          clip({ toS: 3, pauses: [] }),
+          clip({ clipId: "c2", fromS: 5, startS: 20, pauses: [] }),
+        ],
+      }),
+    ],
+  ])("is one of a newer page %s", (_, value) => {
+    expect(() => playIn(value, () => undefined)).toThrow(NewerPlay);
+  });
+
+  // Why this test matters: what only lacks something plays all the same, and
+  // the log says what it is without.
+  it("is taken without what is not usable, which is told", () => {
+    const told: string[] = [];
+    const { scene, playId, recorded } = playIn(
+      with_({
+        playId: "../x",
+        takes: [
+          { ...PLAY.takes[0]!, recordedS: "long", lines: [{ lineId: 1 }] },
+          { takeId: "lone", actorId: "ada", againId: null },
+        ],
+        clips: [PLAY.clips[0]],
+        parts: [{ lines: [{ id: "l1", actorId: "nobody", text: "Hm" }] }],
+      }),
+      (where) => told.push(where),
+    );
+    expect(playId).toBeNull();
+    expect(recorded.size).toBe(0);
+    expect(scene.takes.map((take) => take.takeId)).toEqual(["a1"]);
+    expect(scene.takes[0]).not.toHaveProperty("lines");
+    expect(told.sort()).toEqual([
+      "line 1 of part 1 of the script",
+      "line 1 of take a1",
+      "playId",
+      "recordedS of take a1",
+      "take lone without a clip",
+    ]);
+  });
+});

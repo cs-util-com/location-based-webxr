@@ -370,7 +370,10 @@ export const hasActor = ({ actors }: TheaterScene, actorId: string): boolean =>
 
 /** A take's id names a folder. */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
+/** Whether `v` can name a take, a clip, an actor or a play. */
+export const isPlainId = (v: unknown): v is string =>
+  typeof v === "string" && ID.test(v);
+const isId = isPlainId;
 
 const isAboveZero = (v: unknown): v is number => isFiniteNumber(v) && v > 0;
 const isStart = (v: unknown): v is number =>

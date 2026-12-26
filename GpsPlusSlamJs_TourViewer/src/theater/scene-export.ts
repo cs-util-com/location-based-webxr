@@ -10,7 +10,9 @@ import { packFilesAsZip } from "gps-plus-slam-app-framework/storage/pack-files-a
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
 import { cleanName, keptTakes, type TheaterScene } from "../theater-document";
 import { endSecond } from "./clip-time";
-import { LOG_FILE, offerOf, SCENE_FILE, type OpenScene } from "./open-scene";
+import { LOG_FILE, offerOf, type OpenScene } from "./open-scene";
+import { PLAY_VERSION, playText, type PlayFacts } from "./play-file";
+import { PLAY_FILE, SCENE_FILE } from "./scene-folder";
 import { readTake } from "./take-files";
 
 interface HandedFile {
@@ -49,31 +51,38 @@ async function unreadableIn(
   return n;
 }
 
-/** The names of those of whom a kept take is not whole in `files`. */
-async function lackingIn(
+/** The names of those of whom a kept take is not whole in `files`, and how
+ *  long the recordings of the others are there. */
+async function keptIn(
   files: ReadonlyMap<string, Blob>,
   scene: TheaterScene,
-): Promise<string[]> {
+): Promise<Pick<PlayFacts, "recorded"> & { readonly notWhole: string[] }> {
   const lacking = new Set<string>();
+  const recorded = new Map<string, number>();
   // One at a time: a take can be large.
   for (const { takeId, actorId } of keptTakes(scene)) {
     const take = await takeFrom(files, takeId);
     const hasBoth =
       take !== null && take.voiceChunks > 0 && take.poseChunks > 0;
     if (!hasBoth || !take.isWhole) lacking.add(actorId);
+    else recorded.set(takeId, take.recordedS);
   }
   const names = scene.actors
     .filter((actor) => lacking.has(actor.actorId))
     .map((actor) => cleanName(actor.name) ?? actor.actorId);
-  return [...new Set(names)];
+  return { recorded, notWhole: [...new Set(names)] };
 }
+
+/** For a page of before there was a `PLAY_FILE`: it says of the zip what it
+ *  is, made by a newer one, and not that it is none of a scene. */
+const FOR_OLDER_PAGES = JSON.stringify({ version: PLAY_VERSION });
 
 /** `scene` as it is now, with the id it was first made as, `log`, every file
  *  of every take that is kept or not in `scene` yet, and the scene files that
  *  could not be read as one. `unusable` are the takes that this page cannot
  *  read. Rejects when a file cannot be read. */
 export async function exportScene(
-  opened: Pick<OpenScene, "sceneId" | "takeFiles" | "refusedScenes">,
+  opened: Pick<OpenScene, "sceneId" | "playId" | "takeFiles" | "refusedScenes">,
   scene: TheaterScene,
   log: string,
   now: Date,
@@ -86,17 +95,21 @@ export async function exportScene(
   );
   // A copy of a copy is one of the first scene.
   const { importedFrom = opened.sceneId } = scene;
+  const data = new Map(files.map((file) => [file.path, file.data]));
+  const { recorded, notWhole } = await keptIn(data, scene);
+  const { playId } = opened;
+  const play = playText({ ...scene, importedFrom }, { playId, recorded });
   const blob = await packFilesAsZip([
-    { path: SCENE_FILE, data: JSON.stringify({ ...scene, importedFrom }) },
+    { path: PLAY_FILE, data: play },
+    { path: SCENE_FILE, data: FOR_OLDER_PAGES },
     { path: LOG_FILE, data: log },
     ...(await opened.refusedScenes()),
     ...files,
   ]);
-  const data = new Map(files.map((file) => [file.path, file.data]));
   return {
     name: nameOf("theater-*.zip", opened.sceneId, now),
     blob,
-    notWhole: await lackingIn(data, scene),
+    notWhole,
     unreadable: await unreadableIn(data, scene, unusable),
   };
 }

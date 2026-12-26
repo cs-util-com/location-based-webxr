@@ -9,7 +9,9 @@ import {
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
   type TheaterDocumentState,
+  type TheaterScene,
 } from "../theater-document";
+import { playText } from "./play-file";
 import {
   bytesOf,
   logged,
@@ -18,6 +20,7 @@ import {
   record,
   sliceOf,
   startOf,
+  storedScene,
   theaterBed,
   trackOf,
   voiceOf,
@@ -428,9 +431,9 @@ describe("a disk that is full during a take", () => {
     page.failOf = new RegExp(`write .*${live.takeId}/`);
     await expect(scene.flush()).rejects.toThrow("the disk is full");
     const [first] = page.steps.filter((step) => step.startsWith("write"));
-    expect(first).toBe(`write ${scene.sceneId}/scene.json`);
+    expect(first).toBe(`write ${scene.sceneId}/play.json`);
     const at = (name: string) => bed.disk.read(`${scene.sceneId}/${name}`);
-    expect(await (await at("scene.json"))?.text()).toBe(JSON.stringify(wanted));
+    expect(await storedScene(bed.disk, scene.sceneId)).toEqual(wanted);
     expect(await (await at("log.json"))?.text()).toBe("the log");
     expect(await at(`${other.takeId}/take.json`)).not.toBeNull();
   });
@@ -743,8 +746,9 @@ describe("the scene's file", () => {
     const take = await record(first, 2);
     await first.save(take.takeId);
     page.die();
-    const broken = '{"version":1,"actors":[],"takes":[{"takeId":"../x"}]}';
-    await bed.disk.write(`${first.sceneId}/scene.json`, broken);
+    const broken =
+      '{"version":2,"cast":[],"takes":[{"takeId":"../x"}],"clips":[{}]}';
+    await bed.disk.write(`${first.sceneId}/play.json`, broken);
 
     const next = bed.page();
     const scene = await openLast(next);
@@ -753,14 +757,14 @@ describe("the scene's file", () => {
     expect(scene.found.map(({ takeId }) => takeId)).toEqual([take.takeId]);
     const { files } = await bed.disk.list(first.sceneId);
     const aside = files.find((name) => name.startsWith("scene-refused-"));
-    expect(files).not.toContain("scene.json");
+    expect(await storedScene(bed.disk, first.sceneId)).toEqual(NEW_SCENE);
     const kept = await bed.disk.read(`${first.sceneId}/${aside}`);
     expect(await kept?.text()).toBe(broken);
     expect(logged(next, "scene put aside")).toEqual([
       {
         kind: "scene put aside",
         file: aside,
-        reason: "scene: take 1 has no usable takeId",
+        reason: "play: clip 1 has no take",
       },
     ]);
   });
@@ -775,8 +779,9 @@ describe("the scene's file", () => {
     const [king, ...others] = NEW_SCENE.actors;
     const broken = { base: { atS: "now" }, voice: { pitch: "high", size: 90 } };
     const actors = [{ ...king, ...broken }, ...others];
-    const file = JSON.stringify({ ...NEW_SCENE, actors });
-    await bed.disk.write(`${sceneId}/scene.json`, file);
+    const facts = { playId: sceneId, recorded: new Map<string, number>() };
+    const text = playText({ ...NEW_SCENE, actors } as TheaterScene, facts);
+    await bed.disk.write(`${sceneId}/play.json`, text);
 
     const next = bed.page();
     expect((await openLast(next)).scene).toEqual(NEW_SCENE);
@@ -796,17 +801,15 @@ describe("the scene's file", () => {
     const first = await openLast(page);
     await first.saveScene(withTake(first.scene, await record(first, 1)));
     page.die();
-    const before = await (
-      await bed.disk.read(`${first.sceneId}/scene.json`)
-    )?.text();
+    const before = await storedScene(bed.disk, first.sceneId);
 
     const next = bed.page();
-    next.unreadable = /scene\.json/;
+    next.unreadable = /play\.json/;
     await expect(next.store.openLast()).rejects.toThrow("bad sector");
     expect(next.steps).toEqual([]);
     // The scene is not held for ever by the page that could not open it.
     const third = await openLast(bed.page());
-    expect(JSON.stringify(third.scene)).toBe(before);
+    expect(third.scene).toEqual(before);
   });
 
   // Why this test matters: a full disk must not turn the refusal of a file
@@ -816,13 +819,13 @@ describe("the scene's file", () => {
     const page = bed.page();
     const { sceneId } = await openLast(page);
     page.die();
-    await bed.disk.write(`${sceneId}/scene.json`, "no scene");
+    await bed.disk.write(`${sceneId}/play.json`, "no scene");
     const next = bed.page();
     next.failOf = /write .*scene-refused/;
     await expect(next.store.openLast()).rejects.toThrow("the disk is full");
-    const file = await bed.disk.read(`${sceneId}/scene.json`);
+    const file = await bed.disk.read(`${sceneId}/play.json`);
     expect(await file?.text()).toBe("no scene");
-    expect((await bed.disk.list(sceneId)).files).toEqual(["scene.json"]);
+    expect((await bed.disk.list(sceneId)).files).toEqual(["play.json"]);
     // The copy is given up, so the page is told of the next full disk again.
     expect(next.troubles).toEqual(["the disk is full", null]);
     next.failOf = /write/;
@@ -889,7 +892,7 @@ describe("which scene is opened", () => {
     const bed = theaterBed();
     const page = bed.page();
     const old = await openLast(page);
-    page.failOf = /write .*scene\.json/;
+    page.failOf = /write .*play\.json/;
     await expect(page.store.openNew()).rejects.toThrow("the disk is full");
     page.die();
     expect((await openLast(bed.page())).sceneId).toBe(old.sceneId);

@@ -24,7 +24,7 @@ Files in folders on this device, for recorded scenes. The seam between what a sc
 
 ```ts
 const files = await deviceSceneFiles(navigator.storage);
-await files.write("scene/scene.json", text);
+await files.write("scene/play.json", text);
 ```
 
 ## Tests

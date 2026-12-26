@@ -6,9 +6,10 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 
 ## Public API
 
-`openScene(sceneId, scene, tools) -> Promise<OpenScene>` is called by `scene-store.ts`, which also holds the scene against other tabs. An `OpenScene` has:
+`openScene(sceneId, { scene, playId, recorded }, tools) -> Promise<OpenScene>` is called by `scene-store.ts`, which also holds the scene against other tabs. An `OpenScene` has:
 
 - `sceneId`, `scene` - as it was read. The page's store has the current one.
+- `playId` - the name of the play, the same through every file. Nothing here changes it.
 - `found` - takes the scene does not name, the oldest first, to be offered one after the other: a take that goes on from another has to find that one in the scene.
 - `unusable` - `{ takeId, reason }` for each folder that cannot be offered.
   - `empty` - no voice in it, or its deletion had begun. **Only these may be deleted without asking the person.**
@@ -24,7 +25,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - `save(takeId)` - resolves when all of the take is on the disk. A second call joins the one that runs; one for a take that is there is done at once. Closes a take that was cut off. Rejects when a write fails, when the take still runs, when it is being deleted and when there is no such take.
 - `read(takeId) -> Promise<StoredTake | null>` - also while it is not on the disk yet. `null`: there is no such take on the disk. That can be true of a kept take too, when something else cleared its files; the caller has to show it as missing.
 - `readMovement(takeId)` - the same without its voice, which is not read (`take-files.ts`).
-- `saveScene(scene)`, `saveLog(text)` - see `scene-writes.ts`.
+- `saveScene(scene)`, `saveLog(text)` - see `scene-writes.ts`. The scene goes into `play.json` (`play-file.ts`), with the length of each recording that was read here so far or that the file had.
 - `takeFiles(without, lengths?) -> Promise<SceneFile[]>` - every file of every other take, from memory where it is not on the disk, also when the disk takes it meanwhile. Of a take that is only so many seconds long in `lengths`, no slice of voice behind that (`cutFiles` in `take-files.ts`). Only names this code writes: a browser keeps files of its own beside one it writes.
 - `refusedScenes() -> Promise<SceneFile[]>` - the scene files that held no scene and were put aside.
 - `purge(documentNow, takeIds) -> Promise<{ gone, failed }>` - deletes the files. Never rejects for a file that cannot be deleted; that is logged.
@@ -34,7 +35,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - `over()` - the scene is deleted or closed: every later write rejects, and one that failed before is not told as trouble any more. Resolves when the last write has ended. Never rejects.
 - `offerOf(scene, takeId, stored) -> { offer, facts } | string` - the take of a folder that the scene does not name, as it is offered, or why it is none. The import asks the same.
 - `takeIn(scene, takeId, { names, read }) -> { offer, facts } | { reason, detail }` - the same of a whole folder, with `empty` or `foreign` for one that holds no take. **The list and the page that opens a scene both ask here**, so that a tile says what opening the scene makes of it. Rejects when the disk does not give the folder.
-- `SCENE_FILE`, `LOG_FILE`, `REFUSED_FILE`, `SWAP` - the names of the files of a scene, and the end of the name under which a browser writes one.
+- `LOG_FILE`, `REFUSED_FILE`, `SWAP` - the names of the files of a scene, and the end of the name under which a browser writes one.
 
 ## Invariants & assumptions
 

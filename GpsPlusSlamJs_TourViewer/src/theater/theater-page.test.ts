@@ -1172,7 +1172,7 @@ describe("a phone that has room again while AR runs", () => {
     // Why this test matters: leaving AR to press a button puts the stage away.
     await reviewing();
     finger("pointerup");
-    phone.page.failOf = /scene\.json/;
+    phone.page.failOf = /play\.json/;
     tap("Keep");
     await vi.waitFor(() => expect($(".held-back").hidden).toBe(false));
     await until("reviewing");
@@ -1207,7 +1207,7 @@ it("warns of leaving while a change is on its way to the disk", async () => {
   await until("kept");
   tap("Open the takes");
   expect(warns()).toBe(false);
-  phone.page.holdOf = /write .*scene\.json/;
+  phone.page.holdOf = /write .*play\.json/;
   tap("Undo keep King");
   expect(warns()).toBe(true);
   phone.page.release();

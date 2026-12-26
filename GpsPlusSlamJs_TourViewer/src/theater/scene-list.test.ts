@@ -13,6 +13,7 @@ import {
   theaterBed,
   trackOf,
   withTake,
+  writeOldScene,
 } from "../test-support/theater-bed";
 import { NEW_SCENE, type TheaterScene } from "../theater-document";
 
@@ -148,7 +149,7 @@ describe("a scene in the list", () => {
       return null;
     });
     expect(await voiceless.bed.page().store.list()).toEqual([]);
-    await empty.bed.disk.write(`${idAt(DAY + 1)}/scene.json`, "");
+    await empty.bed.disk.write(`${idAt(DAY + 1)}/play.json`, "");
     expect(await empty.bed.page().store.list()).toEqual([]);
   });
 
@@ -179,14 +180,14 @@ describe("a scene in the list", () => {
     const other = idAt(DAY + 5);
     const named = JSON.stringify({ ...NEW_SCENE, name: "B" });
     await bed.disk.write(`${other}/scene.json`, named);
-    await bed.disk.write(`${sceneId}/scene.json`, "{");
+    await bed.disk.write(`${sceneId}/play.json`, "{");
     // As opening it would show it: the recording is there.
     expect(await bed.page().store.list()).toMatchObject([
       { sceneId: other, name: "B" },
       { sceneId, waiting: 1, unusable: 1, isReadable: true },
     ]);
     const page = bed.page();
-    page.unreadable = new RegExp(`^${sceneId}/scene.json`);
+    page.unreadable = new RegExp(`^${sceneId}/play.json`);
     expect(await page.store.list()).toMatchObject([
       { sceneId: other, name: "B" },
       { sceneId, madeAtMs: DAY, lanes: [], isReadable: false },
@@ -273,7 +274,7 @@ describe("a scene in the list", () => {
       { sceneId, importedFrom: idAt(77), madeAtMs: 77, importedAtMs: DAY },
     ]);
     const strange = { ...NEW_SCENE, name: "A", importedFrom: "elsewhere" };
-    await bed.disk.write(`${sceneId}/scene.json`, JSON.stringify(strange));
+    await writeOldScene(bed.disk, sceneId, strange);
     expect(await bed.page().store.list()).toMatchObject([
       { importedFrom: "elsewhere", madeAtMs: DAY, importedAtMs: DAY },
     ]);

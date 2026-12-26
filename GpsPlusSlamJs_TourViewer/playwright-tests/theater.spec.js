@@ -82,7 +82,7 @@ test("a take is still there after the page was gone in the middle of it, and is 
   // The names in a zip are plain text.
   const zip = (await readFile(await file.path())).toString("latin1");
   for (const name of [
-    "scene.json",
+    "play.json",
     "log.json",
     "take-start.json",
     "voice-0.webm",
@@ -192,7 +192,7 @@ test("a second character is recorded while the first one plays, both are kept, a
     await look(await navigator.storage.getDirectory());
     return found;
   });
-  expect(names).toContain("scene.json");
+  expect(names).toContain("play.json");
   expect(names.filter((name) => /voice|pose|take|deleted/.test(name))).toEqual(
     [],
   );

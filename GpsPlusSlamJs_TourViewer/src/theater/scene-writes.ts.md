@@ -24,7 +24,7 @@ How a scene writes: a file that is written again and again keeps the newest text
 
 ```ts
 const { write } = watchWrites(files, log, showTrouble);
-const scene = newestFile((text) => write("scene/scene.json", text));
+const scene = newestFile((text) => write("scene/play.json", text));
 await scene.save(JSON.stringify(document.scene));
 ```
 

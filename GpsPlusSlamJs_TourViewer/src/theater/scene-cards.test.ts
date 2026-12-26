@@ -5,7 +5,7 @@
  * right scene on the page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theaterBed } from "../test-support/theater-bed";
+import { storedScene, theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { startView } from "./start-view";
 import {
@@ -223,8 +223,9 @@ describe("a name that is being written", () => {
     await tap();
     phone.leaveAr();
     await settled();
-    const stored = await bed.disk.read(`${first}/scene.json`);
-    expect(await stored!.text()).toContain("The nut");
+    expect(await storedScene(bed.disk, first)).toMatchObject({
+      name: "The nut",
+    });
     expect(page().nameDraft).toBeNull();
   });
 
@@ -234,8 +235,7 @@ describe("a name that is being written", () => {
     await perform();
     const stored = async () => {
       await settled();
-      const file = await bed.disk.read(`${page().sceneId}/scene.json`);
-      return (JSON.parse(await file!.text()) as { name?: string }).name;
+      return (await storedScene(bed.disk, page().sceneId!)).name;
     };
     director.cards.write("The ");
     director.left();
@@ -421,7 +421,7 @@ describe("a file that was sent", () => {
     const { files } = phone.page;
     const read = files.read.bind(files);
     vi.spyOn(files, "read").mockImplementation((path) => {
-      const isOfNew = !path.startsWith(first!) && path.endsWith("/scene.json");
+      const isOfNew = !path.startsWith(first!) && path.endsWith("/play.json");
       if (isOfNew && page().goingTo !== null && page().busy === "scenes") {
         return Promise.reject(new Error("bad sector"));
       }

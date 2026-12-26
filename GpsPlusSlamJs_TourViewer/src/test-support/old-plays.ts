@@ -36,7 +36,7 @@ interface OldRecording {
   readonly isCutOff?: true;
 }
 
-interface OldPlay {
+export interface OldPlay {
   /** What its `scene.json` holds. */
   readonly scene: object;
   readonly recordings: readonly OldRecording[];

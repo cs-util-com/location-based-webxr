@@ -6,7 +6,7 @@ What a person takes away of a scene: the takes they kept or have not decided abo
 
 ## Public API
 
-- `exportScene(opened, scene, log, now, unusable?) -> Promise<{ name, blob, notWhole, unreadable }>` - `scene.json`, `log.json`, a folder for each take that is in it, and the `scene-refused-*.json` that were put aside. `scene` and `log` are given as they are now, so an unsaved change is in it. Rejects when a file cannot be read.
+- `exportScene(opened, scene, log, now, unusable?) -> Promise<{ name, blob, notWhole, unreadable }>` - `play.json`, `scene.json`, `log.json`, a folder for each take that is in it, and the `scene-refused-*.json` that were put aside. `scene` and `log` are given as they are now, so an unsaved change is in it. Rejects when a file cannot be read.
   - `notWhole` - whose kept takes are not whole in the zip, each name once and as `cleanName` gives it. `importScene` refuses such a file; it is made all the same, for the other takes are worth having. The caller has to say so.
   - `unreadable` - how many of `unusable`, the takes that this page cannot read, `importScene` would not take out of the zip either (`offerOf`). One that the disk only did not give when the scene was opened can be fine in it.
 - `exportLog(sceneId, log, now) -> { name, blob }` - the log's text as a file.
@@ -14,11 +14,12 @@ What a person takes away of a scene: the takes they kept or have not decided abo
 
 ## Invariants & assumptions
 
-- **Takes that somebody decided against, `dropped`, `replaced` or `deleted`, have no files in the zip**: nobody expects their voice in a file that they hand on. Their entries in `scene.json` stay; they hold times, no sound and no movement.
+- **Takes that somebody decided against, `dropped`, `replaced` or `deleted`, have no files in the zip**: nobody expects their voice in a file that they hand on. Their entries in `play.json` stay; they hold times, no sound and no movement.
 - Kept takes are in it and those the scene does not name: takes nobody has decided about, and folders that cannot be read as a take. So are takes the disk did not take.
 - **Of a kept take that was cut, the slices of voice behind the cut are not in it**, and its `take.json` says so: whoever opens the zip has a whole, shorter take and no rest to bring back. Up to one second behind the cut stays, the slice in which it lies. The movement stays whole.
 - A kept take may go on from one that is not in the scene any more. That one is not in the zip, so there the figure begins where the actor's base puts it.
-- `scene.json` names the scene that it was first made as (`importedFrom`): this one, or the one that this one names. So the copies of a scene can be told to be copies, also a copy of a copy.
+- `scene.json` holds nothing but a version: a page of before knows no `play.json`, and says of this file that a later version made it, and not that it is none. The import does not look at it.
+- `play.json` has the `playId` of the scene, and names the scene that it was first made as (`importedFrom`): this one, or the one that this one names. So the copies of a scene can be told to be copies, also a copy of a copy.
 - Whether a take is whole is read from what goes into the zip, by the reader that the import has too, and not from the disk: a slice that is missing behind a cut is not missed. The limits of the import are not looked at.
 - A take that is on its way to the disk is in it as a whole: what is not written is asked for before the disk's list of files.
 - All other files are those on the disk, byte for byte, and only those this code writes: no swap file of a browser.

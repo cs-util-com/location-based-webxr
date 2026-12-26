@@ -42,15 +42,19 @@ function markOf(text: string): string {
 }
 
 /** A mark of what a copy of `scene` holds: how it is called, who plays and
- *  how, the takes that play, and those nobody has decided about. What lies in
- *  the bin is not in a copy and does not count. */
+ *  how, the takes that play, those nobody has decided about, and the script.
+ *  What lies in the bin is not in a copy and does not count. */
 export function contentMark(
   scene: TheaterScene,
   undecided: readonly string[],
 ): string {
   const waiting = [...undecided].sort();
-  const { name = null, actors } = scene;
-  return markOf(inOrder([name, actors, keptTakes(scene), waiting]));
+  const { name = null, actors, parts } = scene;
+  // `leftAtS` says no more than where the two takes lie. A copy from before
+  // it was stored is one of the same scene.
+  const kept = keptTakes(scene).map(({ leftAtS: _, ...take }) => take);
+  const script = parts === undefined ? [] : [parts];
+  return markOf(inOrder([name, actors, kept, waiting, ...script]));
 }
 
 /** The same of the scene that is open, as it is now. */

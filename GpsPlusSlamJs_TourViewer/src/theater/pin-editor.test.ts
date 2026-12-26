@@ -7,10 +7,10 @@
  */
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theaterBed } from "../test-support/theater-bed";
+import { storedScene, theaterBed } from "../test-support/theater-bed";
 import { fingersOn, type Fingers } from "../test-support/theater-fingers";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
-import { keptTakes, parseTheaterScene } from "../theater-document";
+import { keptTakes } from "../theater-document";
 import { dockView, stripModel } from "./page-view";
 import { TILT_MOST } from "./pin-edit";
 import { bubbleView } from "./pin-view";
@@ -48,8 +48,7 @@ const settled = () =>
 /** The scene as the next page would find it. */
 async function onDisk() {
   const [sceneId] = (await bed.disk.list("")).folders;
-  const file = await bed.disk.read(`${sceneId}/scene.json`);
-  return parseTheaterScene(JSON.parse(await new Response(file).text()));
+  return storedScene(bed.disk, sceneId!);
 }
 
 /** The feet of the king as he is seen now. */
@@ -139,7 +138,7 @@ describe("a figure that is dragged", () => {
 
   it("moves with its whole way, as one step that is saved once, at the end", async () => {
     const writes = () =>
-      phone.page.steps.filter((step) => /write .*scene\.json/.test(step));
+      phone.page.steps.filter((step) => /write .*play\.json/.test(step));
     const n = writes().length;
     const before = grab();
     for (let i = 1; i <= 6; i++) {
@@ -325,7 +324,7 @@ describe("a figure that is dragged", () => {
   );
 
   it("is told when the change cannot be written, and is written later", async () => {
-    phone.page.failOf = /scene\.json/;
+    phone.page.failOf = /play\.json/;
     dragBy(3);
     await settled();
     expect(s().page.trouble).toMatch(/not|room/);

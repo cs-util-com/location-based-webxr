@@ -26,7 +26,8 @@ import {
 import { ownOf, type Deletes, type PageRootState } from "./page-slice";
 import { inWords, undecided } from "./page-view";
 import {
-  hasSettings,
+  hasCastOrScript,
+  isPrepared,
   lanesOf,
   listed,
   type Lane,
@@ -316,7 +317,7 @@ const DELETES: Readonly<
 const isListed = ({ theater, page }: PageRootState): boolean =>
   page.scene.is === "open" &&
   ((theater.document.scene.name ?? null) !== null ||
-    hasSettings(theater.document.scene) ||
+    isPrepared(theater.document.scene) ||
     page.scenes?.some(
       ({ sceneId, lanes, waiting, unusable }) =>
         sceneId === page.sceneId && lanes.length + waiting + unusable === 0,
@@ -392,7 +393,7 @@ function isBare({ theater, page }: PageRootState): boolean {
   const { scene, draft } = theater.document;
   const { waiting, unusable, refused } = page;
   const n = scene.takes.length + waiting.length + unusable.length + refused;
-  const isUntouched = (scene.name ?? null) === null && !hasSettings(scene);
+  const isUntouched = (scene.name ?? null) === null && !isPrepared(scene);
   return page.scene.is === "open" && n === 0 && !draft && isUntouched;
 }
 
@@ -481,7 +482,9 @@ function openOne(s: PageRootState): ListedScene & NamedScene {
   };
   return {
     ...listed(sceneId ?? NO_ID, content, "here"),
-    isNew: scene.takes.length + undecidedTakes.length + content.unusable === 0,
+    isNew:
+      scene.takes.length + undecidedTakes.length + content.unusable === 0 &&
+      !hasCastOrScript(scene),
   };
 }
 

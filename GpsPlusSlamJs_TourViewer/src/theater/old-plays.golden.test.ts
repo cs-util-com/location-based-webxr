@@ -18,8 +18,13 @@ import {
   placesIn,
   watched,
   writeOldPlay,
+  type OldPlay,
 } from "../test-support/old-plays";
-import { openLast, theaterBed } from "../test-support/theater-bed";
+import {
+  openLast,
+  theaterBed,
+  type TheaterPage,
+} from "../test-support/theater-bed";
 
 const GOLDEN = fileURLToPath(
   new URL("../__golden__/theater-old-plays.golden.json", import.meta.url),
@@ -37,21 +42,28 @@ const inFrozenShape = (value: unknown): unknown =>
 const frozen = (): Record<string, unknown> =>
   JSON.parse(readFileSync(GOLDEN, "utf8")) as Record<string, unknown>;
 
+/** All that is seen and heard of a play of `page`. */
+async function everythingOf(
+  page: TheaterPage,
+  { untilS }: OldPlay,
+): Promise<unknown> {
+  const held = await openLast(page);
+  expect(held.sceneId).toBe(SCENE_ID);
+  const [entry] = await page.store.list();
+  const { lanes, lengthS, waiting, unusable } = entry!;
+  return inFrozenShape({
+    places: placesIn(held.scene),
+    listed: { lanes, lengthS, waiting, unusable },
+    ...(await watched(page, held, untilS)),
+  });
+}
+
 it.each(Object.entries(OLD_PLAYS))(
   "plays %s as the page did that recorded it",
   async (name, play) => {
     const bed = theaterBed();
     await writeOldPlay(bed.disk, SCENE_ID, play);
-    const page = bed.page();
-    const held = await openLast(page);
-    expect(held.sceneId).toBe(SCENE_ID);
-    const [entry] = await page.store.list();
-    const { lanes, lengthS, waiting, unusable } = entry!;
-    const now = inFrozenShape({
-      places: placesIn(held.scene),
-      listed: { lanes, lengthS, waiting, unusable },
-      ...(await watched(page, held, play.untilS)),
-    });
+    const now = await everythingOf(bed.page(), play);
     if (process.env["GOLDEN_UPDATE"] === "1") {
       // A regeneration absorbs whatever changed: never unattended.
       if (process.env["CI"]) throw new Error("GOLDEN_UPDATE is refused in CI.");
@@ -59,5 +71,20 @@ it.each(Object.entries(OLD_PLAYS))(
       writeFileSync(GOLDEN, `${JSON.stringify(all)}\n`);
     }
     expect(now).toEqual(frozen()[name]);
+  },
+);
+
+// Why this test matters: only the first page has it from the old file. All
+// others have it from the one that the first made of it.
+it.each(Object.entries(OLD_PLAYS))(
+  "plays %s so again on the next day",
+  async (name, play) => {
+    const bed = theaterBed();
+    await writeOldPlay(bed.disk, SCENE_ID, play);
+    const first = bed.page();
+    await openLast(first);
+    first.die();
+    expect((await bed.disk.list(SCENE_ID)).files).toContain("play.json");
+    expect(await everythingOf(bed.page(), play)).toEqual(frozen()[name]);
   },
 );

@@ -6,14 +6,17 @@
 import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
-import { openLast, record, theaterBed } from "../test-support/theater-bed";
-import { FakeRecorder } from "../test-support/theater-recorder";
 import {
-  keptTakes,
-  parseTheaterScene,
-  type ActorBase,
-} from "../theater-document";
+  openLast,
+  record,
+  storedScene,
+  theaterBed,
+  writeOldScene,
+} from "../test-support/theater-bed";
+import { FakeRecorder } from "../test-support/theater-recorder";
+import { keptTakes, type ActorBase } from "../theater-document";
 import { characterOf } from "./characters";
+import { playOf } from "./scene-folder";
 import { placeFigure } from "./figure-place";
 import { dockView, stripModel } from "./page-view";
 import { startView } from "./start-view";
@@ -928,7 +931,7 @@ describe("a take acted after its figure was moved", () => {
     await settled();
     crash();
     const [sceneId] = (await bed.disk.list("")).folders;
-    await bed.disk.remove(`${sceneId}/scene.json`);
+    await bed.disk.remove(`${sceneId}/play.json`);
     await bed.disk.remove(`${sceneId}/${older}`);
     const moved = { shift: [2 * midwayM, 0, 0], around: [0, 0, 0] } as const;
     await openMoved("king", moved);
@@ -974,8 +977,7 @@ describe("going on from a take", () => {
   /** How long the takes of the scene on the disk are. */
   async function stored(): Promise<unknown[]> {
     const [sceneId] = (await bed.disk.list("")).folders;
-    const text = await (await bed.disk.read(`${sceneId}/scene.json`))!.text();
-    const scene = parseTheaterScene(JSON.parse(text), () => undefined);
+    const scene = await storedScene(bed.disk, sceneId!);
     return keptTakes(scene).map((take) => [take.startS, take.lengthS]);
   }
 
@@ -1009,7 +1011,7 @@ describe("going on from a take", () => {
     await settled();
     crash();
     const [sceneId] = (await bed.disk.list("")).folders;
-    await bed.disk.remove(`${sceneId}/scene.json`);
+    await bed.disk.remove(`${sceneId}/play.json`);
     await openPage();
     expect(kept()).toEqual([]);
     await enter();
@@ -1092,11 +1094,7 @@ describe("going on from a take", () => {
     crash();
     const [sceneId] = (await bed.disk.list("")).folders;
     const { takeId } = kept()[0]!;
-    const path = `${sceneId}/scene.json`;
-    const { version, actors } = JSON.parse(
-      await (await bed.disk.read(path))!.text(),
-    ) as { version: number; actors: Record<string, unknown>[] };
-    expect(version).toBe(1);
+    const { actors } = await storedScene(bed.disk, sceneId!);
     const old = {
       version: 1,
       actors: actors.map(({ actorId, name, libraryId }) => ({
@@ -1109,7 +1107,7 @@ describe("going on from a take", () => {
         },
       ],
     };
-    await bed.disk.write(path, JSON.stringify(old));
+    await writeOldScene(bed.disk, sceneId!, old);
     await openPage();
     expect(spans()).toEqual(WHOLE);
     await enter();
@@ -1182,7 +1180,7 @@ describe("going on from a take", () => {
     const writes = new Set(
       steps.map((text) => text.replaceAll(".", "\\.").replace(/ .*\//, " .*/")),
     );
-    expect(writes).toContain("write .*/scene\\.json");
+    expect(writes).toContain("write .*/play\\.json");
     let unrecorded = 0;
     let refused = 0;
     for (const write of writes) {
@@ -1299,7 +1297,7 @@ describe("keeping a take", () => {
     director.pick("king");
     await act(1);
     await settled();
-    phone.page.failOf = /write [^/]+\/scene\.json/;
+    phone.page.failOf = /write [^/]+\/play\.json/;
     director.act("keep");
     await vi.waitFor(() => expect(dock()).toMatchObject({ isBad: true }));
     expect(state()).toBe("reviewing");
@@ -1327,7 +1325,7 @@ describe("keeping a take", () => {
     const { write } = page.files;
     page.files.write = async (path, data) => {
       await write(path, data);
-      if (path.endsWith("/scene.json")) scenes.push(data as string);
+      if (path.endsWith("/play.json")) scenes.push(data as string);
     };
     page.holdOf = /write .*take\.json/;
     await act(1);
@@ -1343,7 +1341,7 @@ describe("keeping a take", () => {
     await act(1);
     await settled();
     const second = draft()!.takeId;
-    page.holdOf = /write .*scene\.json/;
+    page.holdOf = /write .*play\.json/;
     director.act("keep");
     await settled();
     expect(state()).toBe("saving");
@@ -1355,7 +1353,7 @@ describe("keeping a take", () => {
     await until("kept");
     await settled();
     const asKept = scenes.map((text) => {
-      const scene = parseTheaterScene(JSON.parse(text));
+      const { scene } = playOf("play.json", text, () => undefined);
       return keptTakes(scene).some((take) => take.takeId === second);
     });
     expect(asKept).toContain(true);
@@ -1417,8 +1415,7 @@ describe("the sheet of a character", () => {
   const stored = async () => {
     await settled();
     const [sceneId] = (await bed.disk.list("")).folders;
-    const file = (await bed.disk.read(`${sceneId}/scene.json`))!;
-    const { actors } = parseTheaterScene(JSON.parse(await file.text()));
+    const { actors } = await storedScene(bed.disk, sceneId!);
     return actors.find((actor) => actor.actorId === "king")!.voice;
   };
   /** What sounds now and was not told to stop. */
@@ -1539,7 +1536,7 @@ describe("the sheet of a character", () => {
     director.pick("jester");
     await act(1);
     await settled();
-    phone.page.holdOf = /write [^/]+\/scene\.json/;
+    phone.page.holdOf = /write [^/]+\/play\.json/;
     director.act("keep");
     await settled();
     expect(state()).toBe("saving");
@@ -1651,7 +1648,7 @@ describe("what is handed over", () => {
     expect(file!.name).toMatch(/^\d{4}-\d\d-\d\d-\d{4}-theater-/);
     expect(dock().text).toContain(file!.name);
     const names = await entries(0);
-    expect(names).toEqual(expect.arrayContaining(["scene.json", "log.json"]));
+    expect(names).toEqual(expect.arrayContaining(["play.json", "log.json"]));
     expect(names.some((n) => n.startsWith(kept()[0]!.takeId))).toBe(true);
     director.act("done");
     expect(state()).toBe("takes");
@@ -1680,9 +1677,8 @@ describe("what is handed over", () => {
       if (entry.directory) throw new Error(`${name} is a folder`);
       return entry.getData(new BlobWriter());
     };
-    const scene = parseTheaterScene(
-      JSON.parse(await (await read("scene.json")).text()),
-    );
+    const text = await (await read("play.json")).text();
+    const { scene } = playOf("play.json", text, () => undefined);
     const { pitch } = READY_VOICES[2]!.settings;
     expect(scene.actors[0]!.voice).toMatchObject({ pitch });
     const { takeId } = kept()[0]!;
@@ -2044,8 +2040,8 @@ describe("what is deleted for good", () => {
     const { takeId } = first;
     crash();
     const [sceneId] = (await bed.disk.list("")).folders;
-    const text = JSON.stringify({ ...scene, takes: [first, scene.takes[1]] });
-    await bed.disk.write(`${sceneId}/scene.json`, text);
+    const old = { ...scene, takes: [first, scene.takes[1]] };
+    await writeOldScene(bed.disk, sceneId!, old);
     await openPage();
     for (let time = 0; time < 2; time++) {
       await enter();

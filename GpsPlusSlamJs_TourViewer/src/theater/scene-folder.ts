@@ -1,13 +1,20 @@
 /**
  * What the store, the list and the import have to agree about: how the folder
- * of a scene is called, when it is none that may be opened, and how its file
- * is read.
+ * of a scene is called, when it is none that may be opened, and how its files
+ * are read.
  *
  * Sidecar: `scene-folder.ts.md`.
  */
 
-import { parseTheaterScene, type TheaterScene } from "../theater-document";
+import {
+  NEW_SCENE,
+  parseTheaterScene,
+  withLeft,
+  type TheaterScene,
+} from "../theater-document";
 import { withUsableSettings } from "./actor-settings";
+import { NewerPlay, playIn, type Play, type PlayFacts } from "./play-file";
+import type { SceneFiles } from "./scene-files";
 
 /** A folder that holds this file is a scene somebody deleted, whatever else
  *  is still in it. */
@@ -46,10 +53,77 @@ export function nameAfter(
   return `${inDigits(time, TIME_DIGITS)}-${inDigits(tail, TAIL_DIGITS)}`;
 }
 
-/** The scene in the text of its file, as this page can use it. Throws an
- *  `Error` that says why it is none; `leftOut` hears of what is not usable. */
-export const sceneIn = (
-  text: string,
-  leftOut: (where: string) => void,
-): TheaterScene =>
-  withUsableSettings(parseTheaterScene(JSON.parse(text), leftOut), leftOut);
+/** Holds the play. */
+export const PLAY_FILE = "play.json";
+/** Held it before there was a `PLAY_FILE`. It is read where there is no other,
+ *  and never written over or deleted but with the whole folder. */
+export const SCENE_FILE = "scene.json";
+
+type LeftOut = (where: string) => void;
+
+/** `scene` as this page can use it. */
+const usable = (scene: TheaterScene, leftOut: LeftOut): TheaterScene =>
+  withUsableSettings(
+    { ...scene, takes: scene.takes.map((take) => withLeft(scene, take)) },
+    leftOut,
+  );
+
+/** The play in the text of a file called `name`, one of the two above. Throws
+ *  an `Error` that says why it is none, and a `NewerPlay` where a later page
+ *  made it; `leftOut` hears of what is not usable. */
+export function playOf(name: string, text: string, leftOut: LeftOut): Play {
+  const value: unknown = JSON.parse(text);
+  if (name === PLAY_FILE) {
+    const play = playIn(value, leftOut);
+    return { ...play, scene: usable(play.scene, leftOut) };
+  }
+  const scene = usable(parseTheaterScene(value, leftOut), leftOut);
+  return { scene, playId: null, recorded: new Map() };
+}
+
+/** A play without a name for others is called as the scene that it was made
+ *  as: the same one in each of its files. */
+export const playIdOf = (
+  { playId, scene }: Pick<Play, "playId" | "scene">,
+  sceneId: string,
+): string => playId ?? scene.importedFrom ?? sceneId;
+
+/** What the files of a folder say. */
+interface FolderPlay extends PlayFacts {
+  readonly scene: TheaterScene;
+  /** The file it is from; `null`: none holds a play, and it is a new one. */
+  readonly from: typeof PLAY_FILE | typeof SCENE_FILE | null;
+  /** The files that hold none, and why. */
+  readonly refused: readonly {
+    readonly name: string;
+    readonly file: Blob;
+    readonly reason: string;
+  }[];
+}
+
+/** The play of the folder `sceneId`, without a change to it. Rejects when the
+ *  disk does not give it, and with a `NewerPlay`. */
+export async function playInFolder(
+  files: Pick<SceneFiles, "read">,
+  sceneId: string,
+  leftOut: LeftOut,
+): Promise<FolderPlay> {
+  const refused: FolderPlay["refused"][number][] = [];
+  for (const name of [PLAY_FILE, SCENE_FILE] as const) {
+    const file = await files.read(`${sceneId}/${name}`);
+    // An empty one was made and never written.
+    if (file === null || file.size === 0) continue;
+    const text = await file.text();
+    try {
+      const play = playOf(name, text, leftOut);
+      const playId = playIdOf(play, sceneId);
+      return { ...play, playId, from: name, refused };
+    } catch (e) {
+      if (e instanceof NewerPlay) throw e;
+      const reason = e instanceof Error ? e.message : String(e);
+      refused.push({ name, file, reason });
+    }
+  }
+  const nobody = { scene: NEW_SCENE, playId: sceneId, recorded: new Map() };
+  return { ...nobody, from: null, refused };
+}

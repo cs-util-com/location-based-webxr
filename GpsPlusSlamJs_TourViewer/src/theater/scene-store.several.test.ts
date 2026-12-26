@@ -50,7 +50,7 @@ async function between() {
 
   const page = bed.page();
   const from = await opened(page.store.open(older.sceneId));
-  page.failOf = /write .*(pose|voice|take\.json|scene\.json)/;
+  page.failOf = /write .*(pose|voice|take\.json|play\.json)/;
   const late = await record(from, 2, { startS: 30 });
   const scene = withTake(from.scene, late);
   await from.save(late.takeId).catch(() => null);
@@ -177,7 +177,7 @@ describe("opening another scene", () => {
   // must not stand there without any.
   it("stays with the last one when the other cannot be read", async () => {
     const { bed, page, from, to } = await between();
-    page.unreadable = new RegExp(`^${to}/scene.json`);
+    page.unreadable = new RegExp(`^${to}/play.json`);
     await expect(page.store.open(to, from)).rejects.toThrow("bad sector");
     await opened(bed.page().store.open(to));
     await from.saveScene(from.scene);
@@ -237,6 +237,34 @@ describe("a new scene", () => {
     }
   });
 
+  // Why this test matters: a play can come with its figures and its text and
+  // nothing recorded yet. The page that is only opened to look at it would
+  // delete it on leaving.
+  it("is made beside one that has only a cast or a script", async () => {
+    const [king] = NEW_SCENE.actors;
+    const lines = [{ id: "l", actorId: "king", text: "Hello" }];
+    for (const edit of [
+      { actors: [king!] },
+      { actors: NEW_SCENE.actors.map((one) => ({ ...one, name: "Ada" })) },
+      { parts: [{ lines }] },
+    ]) {
+      const bed = theaterBed();
+      const { store } = bed.page();
+      const scene = await opened(store.openLast());
+      const play = { ...NEW_SCENE, ...edit };
+      await scene.saveScene(play);
+      const fresh = await opened(store.openNew(scene));
+      expect(fresh.sceneId).not.toBe(scene.sceneId);
+      expect(await store.list()).toMatchObject([
+        { sceneId: scene.sceneId, lanes: [] },
+      ]);
+      const back = await opened(store.open(scene.sceneId, fresh));
+      expect(back.scene).toEqual(play);
+      await back.leave();
+      expect(await foldersOf({ bed })).toEqual([scene.sceneId]);
+    }
+  });
+
   // Why this test matters: whoever empties the bin still has the voice they
   // made for the king. A scene that went with it would never come back.
   it("is made beside one of which only the settings are left", async () => {
@@ -275,7 +303,7 @@ describe("a new scene", () => {
     const { store } = bed.page();
     const scene = await opened(store.openLast());
     await scene.saveLog("a log");
-    await bed.disk.write(`${scene.sceneId}/scene.json.crswap`, "half");
+    await bed.disk.write(`${scene.sceneId}/play.json.crswap`, "half");
     expect(await store.openNew(scene)).toBe(scene);
     await bed.disk.write(`${scene.sceneId}/backdrop.json`, "{}");
     const fresh = await opened(store.openNew(scene));
@@ -393,7 +421,7 @@ describe("the scene that opens at the start", () => {
     const tab = bed.page();
     expect(await tab.store.openLast()).toBe("busy");
     page.die();
-    tab.unreadable = new RegExp(`^${ids[0]}/scene.json`);
+    tab.unreadable = new RegExp(`^${ids[0]}/play.json`);
     await expect(tab.store.openLast()).rejects.toThrow("bad sector");
     tab.unreadable = null;
     expect((await openLast(tab)).sceneId).toBe(ids[0]);
