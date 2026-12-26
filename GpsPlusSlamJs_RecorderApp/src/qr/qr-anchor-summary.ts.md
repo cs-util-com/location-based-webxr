@@ -34,9 +34,10 @@ anything.
   before saving for a reliable direction." after its line. Absent (an older
   mint, or one that could not tell) and `false` add nothing, and a refused
   code never gets it: no file was written, so there is no heading to doubt.
-- The metres-per-degree constant is only ever used to decide whether a
-  difference is worth a sentence; it is not a geodesy result and must not be
-  reused as one.
+- How far the weighting moved the answer is the framework's
+  `approxDistanceMetres` (`geo/approx-distance`), so it is right across the 180
+  degree meridian too. It only decides whether a difference is worth a
+  sentence.
 
 ## Tests
 
