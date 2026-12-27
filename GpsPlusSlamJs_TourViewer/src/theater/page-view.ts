@@ -161,9 +161,11 @@ function undoButtons({ theater }: PageRootState): Act[] {
     const name = nameOf(scene, step.actorId);
     const what = isCastStep(step)
       ? undoWords(scene, step)
-      : step.kind === "rest"
-        ? `the longer take of ${called(name)}`
-        : `${step.kind} ${name}`;
+      : step.kind === "lines"
+        ? `the lines of ${called(name)}`
+        : step.kind === "rest"
+          ? `the longer take of ${called(name)}`
+          : `${step.kind} ${name}`;
     return [act(id, `${word} ${what}`, { isDisabled })];
   });
 }

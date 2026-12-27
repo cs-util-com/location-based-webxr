@@ -116,3 +116,50 @@ describe("a take that was acted with the text", () => {
     expect(timesOf(s)).toContainEqual(timesOf(HEARD)[0]);
   });
 });
+
+describe("the lines of an improvised take", () => {
+  const { lines, ...improvised } = jesters;
+  const before = after([
+    doc.textSet({ parts: TEXT }),
+    doc.takeRecorded(improvised),
+    doc.takeKept({ takeId: "j" }),
+  ]);
+  const matched = after(
+    [doc.linesMatched({ takeId: "j", lines: lines! })],
+    before,
+  );
+
+  // Why this test matters: somebody says yes to pairs that are a guess. It has
+  // to go back in one step, and the take must play as it was acted.
+  it("are given in one step that changes nothing else of it", () => {
+    expect(matched.scene.takes).toEqual([
+      { ...before.scene.takes[0], lines: jesters.lines },
+    ]);
+    expect(matched.past.at(-1)?.kind).toBe("lines");
+    const undone = after([doc.undone()], matched);
+    expect(undone.scene).toEqual(before.scene);
+    expect(after([doc.redone()], undone).scene).toEqual(matched.scene);
+  });
+
+  // Why this test matters: lines that were said by the text are the truth, and
+  // a guess must not replace them.
+  it("are not given to a take that has some, or that is not there", () => {
+    for (const takeId of ["j", "nobody"]) {
+      const again = doc.linesMatched({ takeId, lines: [said("3", 0, 1)] });
+      expect(after([again], matched)).toBe(matched);
+    }
+  });
+
+  // Why this test matters: an undo of a step whose take is gone for good would
+  // fail, and with it every undo before it.
+  it("leave no step behind when the files of the take are deleted", () => {
+    const gone = after(
+      [doc.takeDeleted({ takeId: "j" }), doc.takesPurged({ takeIds: ["j"] })],
+      matched,
+    );
+    expect(gone.scene.takes).toEqual([]);
+    let s = gone;
+    while (s.past.length > 0) s = after([doc.undone()], s);
+    expect(s.scene.takes).toEqual([]);
+  });
+});

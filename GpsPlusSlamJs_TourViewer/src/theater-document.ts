@@ -244,7 +244,15 @@ interface Rewording {
 /** One change of the scene, to be undone and done again. */
 export interface SceneStep {
   readonly kind:
-    "keep" | "delete" | "pin" | "rest" | "text" | Retiming | Tuned | Casting;
+    | "keep"
+    | "delete"
+    | "pin"
+    | "rest"
+    | "text"
+    | "lines"
+    | Retiming
+    | Tuned
+    | Casting;
   /** Empty for a step that is about nobody. */
   readonly actorId: string;
   /** Of `text`. */
@@ -270,7 +278,12 @@ export interface SceneStep {
   readonly pinned?: PinChange;
   /** Of `voice` and `movement`. */
   readonly tuned?: Tuning;
-  /** Of `move`, `crop` and `tidy`: when takes play, in the scene or waiting. */
+  /** Of `lines`: which lines of the text an improvised take says. */
+  readonly matched?: {
+    readonly takeId: string;
+    readonly lines: readonly SpokenLine[];
+  };
+  /** Of `move`, `crop` and `tidy`, and of the others beside a `keep`: when takes play, in the scene or waiting. */
   readonly times?: readonly Retimed[];
   /** Of the first of them while a take waits: what that one replaces. */
   readonly over?: {
@@ -538,7 +551,8 @@ export const lastDropped = (
     .at(-1);
 
 /** The takes that `step` changed. */
-const takesIn = ({ changes, pinned, cut }: SceneStep): string[] => [
+const takesIn = ({ changes, pinned, cut, matched }: SceneStep): string[] => [
+  ...(matched ? [matched.takeId] : []),
   ...changes.map((change) => change.takeId),
   ...(pinned?.takeId ? [pinned.takeId] : []),
   ...(cut ? [cut.takeId] : []),
@@ -1204,13 +1218,19 @@ function setWords(
 }
 
 function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
-  const { actorId, changes, pinned, tuned, cut, times = [], over } = step;
+  const { actorId, changes, pinned, tuned, cut, matched, over } = step;
+  const { times = [] } = step;
   const typed = typedAs(s, step, side);
   setCast(s, step, side);
   if (typed !== undefined) s.scene.typed = typed;
   if (step.words) setWords(s, step.words, side);
   if (step.figure) setFigure(s, step.figure[side]);
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
+  if (matched) {
+    const take = takeOf(s, matched.takeId)!;
+    if (side === "to") take.lines = [...matched.lines];
+    else delete take.lines;
+  }
   for (const one of times) {
     // It may wait, or have been decided about since.
     const isDraft = s.draft?.takeId === one.takeId;
@@ -1880,6 +1900,20 @@ const theaterDocumentSlice = createSlice({
       const step: SceneStep = { kind: "text", actorId: "", changes: [], words };
       doStep(s, step as Draft<SceneStep>);
     },
+    /** Somebody has looked at it: this improvised take says these lines of
+     *  the text. When it plays stays as it is. */
+    linesMatched(
+      s,
+      {
+        payload: { takeId, lines },
+      }: PayloadAction<NonNullable<SceneStep["matched"]>>,
+    ) {
+      const take = keptTakes(s.scene).find((one) => one.takeId === takeId);
+      if (!take || take.lines || lines.length === 0) return;
+      const { actorId } = take;
+      const matched = { takeId, lines: [...lines] };
+      doStep(s, { kind: "lines", actorId, changes: [], matched });
+    },
     /** What is typed and is no text of the play yet, `null` for nothing. No
      *  step: it is what a person is still at. */
     textTyped(s, { payload }: PayloadAction<string | null>) {
@@ -1924,6 +1958,7 @@ const theaterDocumentSlice = createSlice({
       for (const step of s.past) {
         step.changes = step.changes.filter((c) => !gone.has(c.takeId));
         if (step.cut && gone.has(step.cut.takeId)) delete step.cut;
+        if (step.matched && gone.has(step.matched.takeId)) delete step.matched;
       }
       for (const step of [...s.past, ...s.future]) {
         if (!step.times) continue;
@@ -1937,6 +1972,7 @@ const theaterDocumentSlice = createSlice({
           step.part ||
           step.figure ||
           step.words ||
+          step.matched ||
           cut ||
           tuned ||
           (pinned && !gone.has(pinned.takeId ?? "")),

@@ -25,7 +25,11 @@ import {
   type TheaterDocumentState,
   type TheaterScene,
 } from "../theater-document";
+import { runFor } from "./script-acting";
+import { spokenOf } from "./script-take";
+import { reduce, type ScriptAction, type ScriptRun } from "./script-turns";
 import { endOf } from "./timeline";
+import type { VoiceSpan } from "./voice-span";
 
 export type FlowState =
   | "not-in-ar"
@@ -45,12 +49,21 @@ export type FlowState =
 
 /** What happens. `headS` is where the play head is, seconds in the scene;
  *  `recordedS` is how long the recording had run. */
+/** What the person or the clock does to the text; a take begins and ends it. */
+export type RunAction = Exclude<
+  ScriptAction,
+  { readonly type: "start" | "end" | "pause" | "resume" }
+>;
+
 export type FlowEvent =
   // The phone.
   | { readonly type: "enter ar" }
-  | { readonly type: "ar ended"; readonly recordedS: number }
+  | {
+      readonly type: "ar ended" | "mic closed";
+      readonly recordedS: number;
+      readonly voice?: VoiceSpan | null;
+    }
   | { readonly type: "mic opened" }
-  | { readonly type: "mic closed"; readonly recordedS: number }
   | { readonly type: "place" }
   /** Another place is looked for, for a stage on which something stands. */
   | { readonly type: "move stage" }
@@ -67,9 +80,14 @@ export type FlowEvent =
       readonly takeId: string;
       readonly joint?: Joint;
     }
-  | { readonly type: "stop"; readonly recordedS: number }
+  /** `voice`: where the voice of the own line at hand lies, for a take that is
+   *  acted with the text. */
+  | {
+      readonly type: "stop" | "interrupt";
+      readonly recordedS: number;
+      readonly voice?: VoiceSpan | null;
+    }
   | { readonly type: "timeout"; readonly recordedS: number }
-  | { readonly type: "interrupt"; readonly recordedS: number }
   | { readonly type: "recover" }
   | { readonly type: "discard" }
   | { readonly type: "keep" }
@@ -126,6 +144,9 @@ interface TheaterSession {
   readonly micOpen: boolean;
   /** Files of takes are being deleted: none may come back meanwhile. */
   readonly isPurging: boolean;
+  /** How far the text is, from the count on; not there for a take that is
+   *  improvised. */
+  readonly script?: ScriptRun;
 }
 
 export interface TheaterState {
@@ -166,7 +187,8 @@ function go(
   state: FlowState,
   change: Partial<TheaterSession> = {},
 ): TheaterState {
-  const session = { ...s.session, pickedId: null, ...change, state };
+  const { script: _over, ...was } = s.session;
+  const session = { ...was, pickedId: null, ...change, state };
   const ifThere = (takeId: string | null): string | null =>
     keptTakes(s.document.scene).some((take) => take.takeId === takeId)
       ? takeId
@@ -218,11 +240,34 @@ const look =
     return go(s, state, { ...was, takeId: null, joint: null });
   };
 
+/** How a take ends. */
+interface Ending {
+  readonly recordedS: number;
+  readonly voice?: VoiceSpan | null;
+}
+
+/** What of a take that was acted with the text plays, and which lines are in
+ *  it; nothing when no own line was said. */
+function spokenIn(
+  run: ScriptRun | undefined,
+  end: ScriptAction,
+): Partial<NewTake> {
+  if (run === undefined) return {};
+  const { lines, fromS, rests, lengthS } = spokenOf(reduce(run, end));
+  if (lines.length === 0) return {};
+  return {
+    ...{ lines, lengthS: Math.max(SHORTEST_TAKE_S, lengthS) },
+    ...(fromS > 0 && { fromS }),
+    ...(rests.length > 0 && { pauses: rests }),
+  };
+}
+
 /** The recording ends. Whatever length it had, a take comes of it. */
 const endTake =
-  (then: (s: TheaterState) => TheaterState) =>
-  (s: TheaterState, { recordedS }: { readonly recordedS: number }): Outcome =>
-    edit(
+  (then: (s: TheaterState) => TheaterState, ofLine: "half" | "none" = "half") =>
+  (s: TheaterState, { recordedS, voice = null }: Ending): Outcome => {
+    const isKnown = ofLine === "half" && Number.isFinite(recordedS);
+    return edit(
       s,
       takeRecorded({
         ...liveTake(s.session),
@@ -230,10 +275,15 @@ const endTake =
         lengthS: Number.isFinite(recordedS)
           ? Math.max(SHORTEST_TAKE_S, recordedS)
           : SHORTEST_TAKE_S,
+        ...spokenIn(s.session.script, {
+          type: "end",
+          ...(isKnown && { now: recordedS, voice }),
+        }),
       }),
       "the take was not taken",
       then,
     );
+  };
 
 /** The take that runs, as if it ended now. */
 const liveTake = ({
@@ -297,8 +347,13 @@ const choose: Steps["choose"] = (s, { actorId, headS }) => {
 const record: Steps["record"] = (s, { headS }) => {
   if (!s.session.micOpen) return DEAF;
   if (!Number.isFinite(headS)) return "the play head is nowhere";
+  const { continuesId, actorId } = s.session;
+  const script = runFor(s.document.scene, actorId);
+  // A text is acted from its first line on.
+  if (script !== null) {
+    return go(s, "countdown", { headS: 0, continuesId: null, script });
+  }
   // The play head may have been moved since.
-  const { continuesId } = s.session;
   return go(s, "countdown", {
     headS: Math.max(0, headS),
     continuesId: goesOnFrom(s.document.scene, continuesId, headS),
@@ -308,7 +363,11 @@ const record: Steps["record"] = (s, { headS }) => {
 const beginTake: Steps["countdown end"] = (s, { takeId, joint = null }) => {
   if (!s.session.stagePlaced) return "the stage is not placed";
   if (!s.session.micOpen) return DEAF;
-  const recording = go(s, "recording", { takeId, joint });
+  const { script } = s.session;
+  const recording = go(s, "recording", {
+    ...{ takeId, joint },
+    ...(script && { script: reduce(script, { type: "start", now: 0 }) }),
+  });
   // Asked now, for after the take it would be too late.
   return isRecordable(s.document, liveTake(recording.session))
     ? recording
@@ -487,7 +546,8 @@ const STEPS: Readonly<Record<FlowState, Steps>> = {
   },
   recording: {
     stop: endTake(look("reviewing")),
-    timeout: endTake(look("reviewing")),
+    // The last line that was over is the last one that counts.
+    timeout: endTake(look("reviewing"), "none"),
     interrupt: endTake(look("recovering")),
     "ar ended": endTake(leaveAr),
     "mic closed": endTake((s) => look("recovering")(closeMic(s))),
@@ -556,6 +616,11 @@ export function stepTheater(
 /** One event of the flow. A refused one changes nothing. */
 export const theaterStepped = createAction<FlowEvent>("theater/stepped");
 
+/** What happens in the text while it is acted; `now` is the second of the
+ *  recording. It leads to no other state of the flow, and changes nothing
+ *  where no text is acted. */
+export const scriptStepped = createAction<RunAction>("theater/scriptStepped");
+
 /** The files of takes are about to be deleted. Until `takesPurged`, which has
  *  to follow whatever came of it, no take comes back by an undo or a redo. */
 export const purgeBegun = createAction("theater/purgeBegun");
@@ -598,6 +663,10 @@ export const MAY_EDIT: readonly FlowState[] = [
   "reviewing",
 ];
 
+/** Where somebody is chosen and nothing is recorded yet. */
+const MAY_MATCH: readonly FlowState[] = ["ready", "retake"];
+
+const { linesMatched } = theaterDocumentActions;
 const { sceneOpened, sceneDeleted, sceneLeft, sceneNamed, takesPurged } =
   theaterDocumentActions;
 const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
@@ -636,6 +705,7 @@ function isTimely(s: TheaterState, action: UnknownAction): boolean {
     return MAY_PIN.includes(state) && !isPurging;
   }
   if (isCasting(action)) return mayCast(s);
+  if (linesMatched.match(action)) return MAY_MATCH.includes(state);
   if (isSpeechEdit(action)) return MAY_EDIT.includes(state) && !isPurging;
   if (sceneOpened.match(action)) return isStart && !stagePlaced;
   if ([sceneNamed, castEmptied, castLeft].some((one) => one.match(action))) {
@@ -644,6 +714,15 @@ function isTimely(s: TheaterState, action: UnknownAction): boolean {
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
   // What failed is known late: whatever is done by then, it is no use.
   return settingsWithdrawn.match(action) || takesPurged.match(action);
+}
+
+function act(s: TheaterState, action: RunAction): TheaterState {
+  const { state, script } = s.session;
+  if (state !== "recording" || script === undefined) return s;
+  const next = reduce(script, action);
+  return next === script
+    ? s
+    : { ...s, session: { ...s.session, script: next } };
 }
 
 /**
@@ -660,6 +739,7 @@ export function theaterReducer(
   action: UnknownAction,
 ): TheaterState {
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
+  if (scriptStepped.match(action)) return act(s, action.payload);
   if (purgeBegun.match(action)) return purging(s, true);
   const { state } = s.session;
   if (sceneDeleted.match(action) || sceneLeft.match(action))
