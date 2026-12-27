@@ -581,6 +581,8 @@ wired into its logic: every interaction is faked.
   the picture with a stick figure whose points can be pulled.
 - `theater-skeleton-b-guide/` - the same marks asked for one after the other, in
   plain words, with the guess already shown. Each answer makes that part move.
+- `theater-skeleton-c-grab/` - the figure as a paper puppet with pins on a table:
+  its parts are pulled by hand, a wrong pin is dragged, an arm is taped down.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.
