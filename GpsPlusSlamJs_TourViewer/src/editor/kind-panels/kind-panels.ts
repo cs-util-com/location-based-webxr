@@ -48,15 +48,14 @@ export interface PanelContext {
   readonly treeRoot: HTMLElement | null;
   readonly edits: Pick<
     ShellEditCommands,
-    | "block"
-    | "view"
-    | "model"
-    | "voiceMaxBytes"
-    | "pictureTag"
-    | "pictureViewpoint"
-    | "poster"
+    "block" | "view" | "model" | "voiceMaxBytes" | "pictureTag" | "poster"
   > &
-    Partial<Pick<ShellEditCommands, "narration" | "editNarration">>;
+    Partial<
+      Pick<
+        ShellEditCommands,
+        "pictureViewpoint" | "narration" | "editNarration"
+      >
+    >;
   /** A tour file by its path. */
   readonly loadPicture: (path: string) => Promise<Blob>;
   readonly say: (text: string) => void;

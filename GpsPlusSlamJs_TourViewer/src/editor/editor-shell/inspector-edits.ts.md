@@ -3,7 +3,7 @@
 ## Purpose
 
 A value typed or a ground command pressed in the 3D view's inspector, as
-the one edit of the tour it writes, pure. The shell (`editor-shell.ts`)
+the one edit of the tour it writes, pure. The inspector's host (`inspector-host.ts`)
 hands the edit to the page (`edit-main.ts`), which writes it through the
 editor session as one undo step.
 
@@ -55,7 +55,7 @@ id, title }`. A story's block selected: its texts and a character's facing
     the inspector shows it) with that one axis changed; the document
     re-expresses it in its folder.
   - An item's `height`: `{ kind: "height", id, alt }`, the altitude the
-    typed up-offset gives in its station's frame; the shell writes it as
+    typed up-offset gives in its station's frame; the host writes it as
     the item's altitude alone (`groundItems`), its latitude, longitude
     and turn untouched. A pose through the station's frame and back moves
     an item sideways by up to about a micrometre (float32).

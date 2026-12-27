@@ -104,7 +104,7 @@ body)` (a part gone to: the preview flashes it), `createUrl?`,
   list, the help, popovers opened or cancelled, the narration spot and
   the preview never do (invariant test).
 - Its controls carry `data-lw`, never `data-act` or `data-field`: the
-  shell's own handlers leave them alone (`editor-shell.ts` commits only
+  shell's own handlers leave them alone (`inspector-host.ts` commits only
   fields drawn under a name).
 - Text in the DOM is set with `textContent` only.
 

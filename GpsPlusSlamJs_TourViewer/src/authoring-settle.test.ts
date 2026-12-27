@@ -1926,6 +1926,31 @@ describe(
       expect(late.objects.map((o) => o.id)).toEqual([photo.id]);
     });
 
+    // Why this test matters: a late photo is settled by its mint. Taken as
+    // unsettled, it would be settled again as it lands, a rounding error
+    // away: a second step in the history that changes nothing a creator
+    // sees, so the first undo seems to do nothing and the photo stays.
+    // Swept over the way the camera faced: at some, both come out equal to
+    // the last digit, and a second settle would leave no step.
+    it("takes a late photo back with one undo, whichever way it was taken", async () => {
+      for (const deg of [0, 40, 80, 120, 160, 200, 240, 300]) {
+        const a = authoring();
+        await a.mint();
+        a.encodes.hold = true;
+        a.tapPhoto({ ...CAMERA, rotation: yawQ(deg) });
+        a.setAlignment(yawAlignment(47, [15, 401.3, -8]));
+        a.setZero(ZERO);
+        a.endVisit();
+        for (const land of a.encodes.waiting.splice(0)) land();
+        await flush();
+        const { tourDocument } = a.ctx;
+        expect(tourDocument.entries()).toHaveLength(1);
+        expect(a.settledLogs().at(-1)!.payload.trigger).toBe("late-arrival");
+        expect(tourDocument.undo().kind).toBe("undone");
+        expect(tourDocument.entries(), `${String(deg)} degrees`).toEqual([]);
+      }
+    });
+
     it("settles a late photo of a visit that settled nothing else, through the code correction", async () => {
       // A visit that placed nothing and measured nothing has nothing to
       // settle at its end - but the alignment it WOULD settle through still
