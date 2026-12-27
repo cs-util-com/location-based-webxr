@@ -47,14 +47,14 @@ export type FlowState =
   | "exporting"
   | "exported";
 
-/** What happens. `headS` is where the play head is, seconds in the scene;
- *  `recordedS` is how long the recording had run. */
 /** What the person or the clock does to the text; a take begins and ends it. */
 export type RunAction = Exclude<
   ScriptAction,
   { readonly type: "start" | "end" | "pause" | "resume" }
 >;
 
+/** What happens. `headS` is where the play head is, seconds in the scene;
+ *  `recordedS` is how long the recording had run. */
 export type FlowEvent =
   // The phone.
   | { readonly type: "enter ar" }
