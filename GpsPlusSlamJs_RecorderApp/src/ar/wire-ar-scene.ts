@@ -23,6 +23,7 @@ import { DepthOccluder } from 'gps-plus-slam-app-framework/ar/depth-occluder';
 import { registerXrFrameUpdate } from 'gps-plus-slam-app-framework/ar/xr-frame-loop';
 import {
   getArWorldGroup,
+  getCurrentArPose,
   getDepthInfoFromFrame,
   getScene,
   type CameraFrameCaptureConfig,
@@ -48,7 +49,13 @@ import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { FrameBlobCache } from '../visualization/frame-blob-cache';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireOccupancyStack } from '../visualization/occupancy-stack';
-import { setOccupancyGrid } from '../state/occupancy-grid-provider';
+import {
+  getOccupancyGrid,
+  setOccupancyGrid,
+} from '../state/occupancy-grid-provider';
+import type { SurveyPointSource } from '../survey-points/survey-point-source';
+import { wireSurveyPointDisplay } from '../survey-points/wire-survey-point-display';
+import { wireSurveyPointLoading } from '../survey-points/wire-survey-point-loading';
 import { wireQrRecording } from '../qr/wire-qr-recording';
 import { wireArSpaceCorrection } from './wire-ar-space-correction';
 import { wireRevisitCorrection } from './wire-revisit-correction';
@@ -103,6 +110,9 @@ export interface WireArSceneDeps {
   readonly onQrCaptureTiming?: NonNullable<
     CameraFrameCaptureConfig['onCaptureTiming']
   >;
+  /** Whom to ask for official survey points; absent or empty is off
+   *  (`?surveyPoints=1` alone turns it on). */
+  readonly surveyPointSources?: readonly SurveyPointSource[];
 }
 
 export function wireArScene({
@@ -116,6 +126,7 @@ export function wireArScene({
   onQrLevelState,
   onQrStateChanged,
   onQrCaptureTiming,
+  surveyPointSources = [],
 }: WireArSceneDeps): void {
   // Issue 4: Create alignment lerper for smooth alignment transitions
   resources.alignmentLerper = createAlignmentLerper(arWorldGroup);
@@ -289,6 +300,32 @@ export function wireArScene({
     return () => {
       stack.dispose();
       setOccupancyGrid(null);
+    };
+  });
+
+  // Official survey points around the user (`?surveyPoints=1` only). They are
+  // placed by GPS, so they go into the scene root like the reference points.
+  // The occupancy grid above gives the floor under the user.
+  scope.wire('Survey points', surveyPointSources.length > 0, () => {
+    const stopDisplay = wireSurveyPointDisplay({
+      store,
+      scene: arScene,
+      getGrid: getOccupancyGrid,
+      getCameraPosition: () => {
+        const position = getCurrentArPose()?.position;
+        return position ? [position.x, position.y, position.z] : null;
+      },
+    });
+    resources.stopSurveyPointLoading = wireSurveyPointLoading({
+      store,
+      sources: surveyPointSources,
+      fetchImpl: (...args) => fetch(...args),
+      now: Date.now,
+    });
+    return () => {
+      resources.stopSurveyPointLoading?.();
+      resources.stopSurveyPointLoading = null;
+      stopDisplay();
     };
   });
 

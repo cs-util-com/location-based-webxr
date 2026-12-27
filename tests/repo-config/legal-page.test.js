@@ -59,7 +59,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '984abf973d196db5cdbef937cabbd7fb36487a7b744a99d6d3c9c00e97a4de7d';
+const PINNED_SHA256 = 'e5b3983718b08a9de07c35359d57baaed7351496960f774d55e662788bfd0450';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -83,6 +83,21 @@ describe('the legal page text', () => {
     // transparency; the page promises the order of events instead.
     expect(visibleText(PAGE)).not.toMatch(/responsible for checking|check this page (regularly|for changes)/i);
     expect(visibleText(PAGE)).toMatch(/We change this page before we change/);
+  });
+
+  it('names the survey point service the Recorder asks, and what it learns', () => {
+    // Why: with ?surveyPoints=1 the Recorder tells a state's server roughly
+    // where the user is. The page must name each such service, so the host is
+    // read from the source: a second one fails here until the page has it.
+    const source = read('GpsPlusSlamJs_RecorderApp/src/survey-points/alkis-wfs-source.ts');
+    const hosts = [...source.matchAll(/https:\/\/([\w.-]+)\//g)].map((m) => m[1]);
+    expect(hosts).toEqual(['www.wfs.nrw.de']);
+    const text = visibleText(PAGE);
+    expect(text).toContain('your location leaves your device in four ways only');
+    expect(text).toContain('only when its link turns survey points on');
+    const recorder = text.slice(text.indexOf('Recorder (/recorder/)'), text.indexOf('Anchor starter (/starter/)'));
+    for (const host of hosts) expect(recorder).toContain(host);
+    expect(recorder).toMatch(/your IP address, the address of this website and the box/);
   });
 
   it('keeps a ready usage-statistics paragraph in a comment, marked not in effect, and out of the visible text', () => {

@@ -19,7 +19,7 @@ A recording holds AR poses, GPS readings, compass readings, camera images, depth
 - **Desktop replay:** debug a session and tune parameters without going outside for every test. The replay is deterministic, because it dispatches the recorded actions again.
 - **Documenting a site:** geo-anchored photos, point clouds and reference markers.
 
-Everything stays in files on the device: the app has no account, no login and no network sync. Heavy analysis such as parameter optimization runs on a desktop, not on the phone.
+Everything stays in files on the device: the app has no account, no login and no network sync. With `?surveyPoints=1` the app asks a state's land register for boundary points around you and so tells that server, to about 300 m, where you are (see [Survey points](#survey-points)). Heavy analysis such as parameter optimization runs on a desktop, not on the phone.
 
 ## Requirements
 
@@ -102,6 +102,7 @@ SETUP ----------------+                                         |
 
 - The status line also shows GPS accuracy (green below 10 m, yellow below 30 m, red above), AR tracking, sync, compass heading, QR status, frame count and tracking quality. Tapping it opens the log panel.
 - `?debug=1` adds the developer panels to the HUD menu.
+- `?surveyPoints=1` adds a note below the status while recording: the number of official boundary marks around you, their source, a warning and the state of the loading (see [Survey points](#survey-points)).
 
 | UI element                    | REPLAY_SETUP                  | REPLAYING                           |
 | ----------------------------- | ----------------------------- | ----------------------------------- |
@@ -261,6 +262,20 @@ A live mark has the raw AR pose it was made at and the time that pose was read. 
 - **Always at the recorded place:** an imported point, a mark without a pose, a mark from before an odometry frame move (a tracking restart, a loop closure, a relocalization or an origin reset), and every point while there is no alignment.
 
 A replay shows a point where the live session did, with one exception. An origin reset is not recorded, so a mark made before an origin reset that no recorded frame move follows shows at its pose in the replay instead of its snapshot.
+
+### Survey points
+
+A trial, only with `?surveyPoints=1` in the address: while a recording runs, the AR view shows official boundary points of the land register near you, to see outdoors how many of these marks can be found. Without the parameter there is no request, no symbol and no note.
+
+- **On screen:** a magenta cone stands on its tip at each point, at the height of the ground under you. The nearest one within 20 m carries a label with the kind of mark and the accuracy it was surveyed to. At most 200 are drawn, the nearest ones.
+- **Do not dig, do not move a mark, do not enter private land.** The note says so whenever symbols are shown. Marks are often buried or overgrown, and the register does not say which.
+- **Source:** the land register of North Rhine-Westphalia (Geobasis NRW, licence dl-de/zero-2.0). There is no source for other areas yet; the note says so there.
+- **When it asks:** at the first GPS fix of a recording that is good to 100 m, and again each time you have walked out of the 200 m cell you were in. It asks for the cell plus 50 m on each side, never for your position. A failed load is tried at most three times, a minute apart; the recording never waits for it.
+- **Left out:** points where the register says that there is no mark, and points where it does not know. The note says when the service held back a part of the area.
+- **How exact a symbol is:** as exact as the alignment with GPS, so expect a few meters. The points themselves are surveyed to centimeters, and the motion of the European plate since 1989 (0.94 m by 2027) is added. The installed core library also uses one length per degree for the whole earth, which can show a mark 300 m from the start up to 0.8 m off; its version 1.32.0 ends that. "Not found" therefore means "not found within a few meters".
+- **Not in the recording:** the zip holds none of these points, only that the parameter was set. The points are no reference points and never enter the alignment. A replay does not show them.
+
+The code is in [`src/survey-points/`](src/survey-points/); start with [`survey-point-source.ts`](src/survey-points/survey-point-source.ts.md) to add another state.
 
 ### Map and markers
 
@@ -476,6 +491,7 @@ GpsPlusSlamJs_RecorderApp/
     ref-points/        marking and re-observing reference points
     replay/            replay mode
     state/             the store, the app's own slices, recording options
+    survey-points/     official boundary points around the user (`?surveyPoints=1`)
     storage/           OPFS, zip and folder access, finding, loading and migrating recordings,
                        reference point files
     ui/                HUD, setup, settings, map browser, summary, dialogs

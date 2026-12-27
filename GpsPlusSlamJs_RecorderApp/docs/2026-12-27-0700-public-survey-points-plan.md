@@ -1,6 +1,6 @@
 # Official survey points in the AR view - plan
 
-Status: planned, not built. Written 2026-12-27.
+Status: built 2026-12-27; the outdoor check on a phone is open (last section). The text below says what was built.
 
 With `?surveyPoints=1` in the address, the Recorder shows official boundary points of the land register near the user in the AR view while a recording runs. The purpose is to see outdoors how many of these points can be found. Without the parameter nothing changes: no request, no symbol, no setting, no hint.
 
@@ -31,7 +31,7 @@ Paths are relative to `GpsPlusSlamJs_RecorderApp/`, or to the package named.
 - **Vertical frame:** GPS altitude enters the solve unchanged, so scene height is absolute altitude, not height above ground. A symbol at height 0 would be far below the user wherever the land is high.
 - **Ground height exists already:** `estimateFloor` (`GpsPlusSlamJs_AppFramework/src/ar/floor-estimator.ts:153`) gives the camera's height above the floor from the occupancy grid. Its sidecar asks callers to use it from a confidence of 0.5. The recorder always builds that grid (`src/ar/wire-ar-scene.ts:276`) and exposes it through `getOccupancyGrid`.
 - **Text in the scene:** `GpsPlusSlamJs_AppFramework/src/visualization/text-sprite.ts` draws labels and skips unchanged text.
-- **A capped download exists:** `readResponseBodyCapped` (`GpsPlusSlamJs_AppFramework/src/storage/capped-response-body.ts:46`).
+- **A capped download exists:** `readResponseBodyCapped` (`GpsPlusSlamJs_AppFramework/src/storage/capped-response-body.ts:46`). It was no built entry of the framework, so an app could not import it in the browser; it is one now (`config/tsdown.config.ts`).
 - **Error reports:** for links to other sites the scrubber keeps only the host (`GpsPlusSlamJs_AppFramework/src/utils/sentry-options.ts:52`), so the requested box does not leave in a report through the address. Log lines are different: they go into the recording's `diagnostics/logs.txt`.
 - **No coordinate conversion exists.** A search for `utm`, `proj4`, `etrs` and `25832` over the sources and `package.json` files found no UTM code in any package and no such dependency.
 - **The privacy page counts the ways the location leaves the device** ("in three ways", `GpsPlusSlamJs_Landing/legal/index.html:190`) and promises to change before the apps do. `tests/repo-config/legal-page.test.js` pins a hash of its text.
@@ -100,7 +100,7 @@ interface SurveyPoint {
 
 `load` gets the box and never the user's position, so a request cannot depend on it.
 
-A pure `sourceFor(position)` picks the first source whose bounds hold the position. For the first source they are 50.24 to 52.56 degrees north and 5.61 to 9.59 degrees east. Outside all bounds no request is made, and the note says "No survey points available for this area." The bounds are a rectangle, so a user just across a state border causes a request that comes back empty. That is accepted: a state outline would be more code for the same screen.
+A pure `sourceFor(position, sources)` picks the first source whose bounds hold the position. For the first source they are 50.24 to 52.56 degrees north and 5.61 to 9.59 degrees east. Outside all bounds no request is made, and the note says "No survey points available for this area." The bounds are a rectangle, so a user just across a state border causes a request that comes back empty. That is accepted: a state outline would be more code for the same screen.
 
 ## 4. The data
 
@@ -130,6 +130,7 @@ GET (same address)
 - Requests stay GET with no own headers. A POST with an XML body makes the browser send a preflight request.
 - **Request 2 asks for every id of the box, sorted, in batches of 400,** one after the other. Picking the ids near the user would tell the server where in the box the user stands. 400 ids make an address of about 7,000 characters.
 - With no positions in the box, request 2 is not sent.
+- After an abort no further batch is sent.
 - `PROPERTYNAME` cuts the answers to about a third.
 
 ### The answers
@@ -219,7 +220,7 @@ The codes are those of the official code list `AX_Marke` (GDI-DE Registry).
 - Each body is read through `readResponseBodyCapped` with a cap of 5 MB. The largest answer measured was 1.3 MB, before the property selection.
 - The XML is read with `DOMParser`. A `parsererror` is broken. A document type declaration is refused before parsing.
 - Ids must match `^[A-Za-z0-9]{16}$`, codes must be integers from 0 to 99999, and coordinates finite numbers in the expected system. A single bad feature is dropped.
-- A position must lie in the requested box, with 5 m to spare. If positions came back and none does, the whole answer is broken. This catches swapped axes and a wrong zone.
+- A position must lie in the requested box, with 5 m to spare. If positions came back and none does, the whole answer is broken. This catches swapped axes and a wrong zone. The same holds when features came back and none of them can be read.
 - Text from the service is never put on screen. Labels come from the app's own tables.
 
 ## 5. Position
@@ -316,9 +317,9 @@ The installed library (1.31.1) uses one length per degree for the whole earth. I
 - **Old points stay** until the new answer is there, and stay when it fails. They go when the user leaves the covered area.
 - **Time limit:** 30 s for all requests of a cell together, through one `AbortSignal` that also covers reading the body. The slowest box took 2 s over a fixed line, so this leaves room for a slow mobile network. The value is provisional until the outdoor trial.
 - **Retry:** at most three attempts per cell, at least 60 s apart, each started by a fix. A dead zone of the mobile network then heals without a loop.
-- **One failure message:** the note says "Survey points could not be loaded. The recording is not affected." until a load succeeds. No toast.
+- **One failure message:** the note says "Survey points could not be loaded. The recording is not affected." until a load succeeds, also while a further attempt for the same cell runs. A new cell shows "Loading survey points..." first. No toast.
 - **Never a disturbed recording:** no part of the recording waits for the request. Every error ends in the slice.
-- **Logs** name the result and the counts (positions, without mark, unknown, dropped), never the box, the cell, the address or a position. The log becomes part of the recording.
+- **Logs** name the result and the counts (positions, without mark, unknown, dropped), never the box, the cell, the address or a position. Of a foreign error only the name is logged, because its message can hold the address. The log becomes part of the recording.
 
 ### Texts elsewhere
 
@@ -335,7 +336,7 @@ The installed library (1.31.1) uses one length per degree for the whole earth. I
 interface SurveyPointsState {
   readonly phase: 'idle' | 'loading' | 'ready' | 'failed' | 'uncovered';
   readonly sourceId: string | null;
-  /** The cell the last attempt was for; null after an abort. */
+  /** The cell the last attempt was for, as source/east/north of its corner; null after an abort. */
   readonly cell: string | null;
   readonly attempts: number;
   readonly lastAttemptAt: number | null;
@@ -348,7 +349,7 @@ interface SurveyPointsState {
 - **Rules in the reducer:** an answer for another cell than the current one is dropped, a failure keeps the points, `uncovered` clears them, and an abort clears `cell` and `attempts` so that the next fix loads again.
 - **Loading** runs in a store listener, `src/survey-points/wire-survey-point-loading.ts`. It follows the pattern of `wireRefPointSubscribers`: subscribe, compare the last fix, dispatch, fetch, dispatch. The clock and `fetch` are passed in.
 - **Each recording starts empty,** like every slice outside `RECORDER_KEEP_ON_RESET`. The loader is attached through `followRecordings` (`src/state/recording-counter.ts:67`), so the reset aborts a running request. A second recording at the same place costs one more load and cannot inherit used-up attempts.
-- **The request ends with the recording and with AR:** the loader aborts when `isRecording` becomes false, and `onSessionEnd` in `src/main.ts` (line 1541) disposes it. The session scope alone is not enough: it is disposed only at the next Enter AR.
+- **The request ends with the recording and with AR:** the loader aborts when `isRecording` becomes false, and `onSessionEnd` in `src/main.ts` (line 1541) disposes it through a slot in the AR session's resources. The session scope alone is not enough: it is disposed only at the next Enter AR.
 - **Not persisted:** the prefix stays out of `persistedExtraPrefixes`.
 - **Not reference points:** no code here imports `ref-points-slice`, and nothing is dispatched into `refPoints` or `gpsData`.
 
@@ -356,8 +357,8 @@ interface SurveyPointsState {
 
 - **Shared path:** `syncGpsAnchoredMeshes` gets an optional `shape: 'sphere' | 'cone'`, default `'sphere'`, which also becomes part of the resource key. The reference points call it unchanged.
 - **Symbol:** a cone 0.5 m high and 0.12 m in radius, standing on its tip, with the tip at the point. It is magenta (`0xff00ff`, a constant of the visualizer). All other markers here are spheres or cubes in red, green, yellow, cyan or blue. The sun marker is also magenta, but it hangs in the sky and needs `?debug=1`.
-- **`SurveyPointVisualizer`** (`src/visualization/survey-point-visualizer.ts`) has `sync(points, zero, groundY)` and `clear()`. It keeps only its meshes and the label, and draws the 200 points nearest to the last fix.
-- **`wireSurveyPointDisplay`** (`src/survey-points/wire-survey-point-display.ts`) subscribes to the store and calls `sync` when the points, the zero or the last fix change. The meshes sit in `scene`, so a new zero moves them through the same conversion as the reference points. Without a zero it clears them.
+- **`SurveyPointVisualizer`** (`src/visualization/survey-point-visualizer.ts`) has `sync({ points, zero, groundY, camera })` and `clear()`. It keeps only its meshes and the label; the camera's place decides which symbol is labelled. The wiring hands it the 200 points nearest to the last fix (`src/survey-points/nearest-survey-points.ts`).
+- **`wireSurveyPointDisplay`** (`src/survey-points/wire-survey-point-display.ts`) subscribes to the store and calls `sync` when the points, the zero or the last fix change. The meshes sit in `scene`, so a new zero moves them through the same conversion as the reference points. Without a zero it clears them. The library keeps its zero for a whole recording, so in the app it changes only between recordings.
 - **Label:** one text sprite above the nearest symbol within 20 m of the camera, chosen anew at each fix. One label is no list, and 200 labels could not be read.
 
 ### The height
@@ -372,6 +373,7 @@ groundY = floor with confidence >= 0.5
             : cameraY - 1.5
 ```
 
+- Without an alignment the AR frame is taken as it is, as the scene draws it then. Without a pose (tracking lost) the last height and camera place stay.
 - `cameraY` comes from the alignment in the store and not from the drawn camera. The drawn world moves to a new alignment over several frames, so a height read from it would lag behind.
 - The 0.3 m, 1.5 m and the confidence of 0.5 are single values, provisional until the outdoor trial.
 - All symbols stand at that one height. It changes only when the new value differs by more than 0.3 m, so symbols do not tremble.
@@ -384,8 +386,8 @@ groundY = floor with confidence >= 0.5
 - One element, `#survey-points-note`, created inside `#hud` below the pill, only with the parameter and shown only while a recording runs. `#hud` also lies over the summary, so the rule is needed.
 - It lets taps pass through. `#hud > *` turns pointer events on with the weight of an id, so the rule that turns them off names the note by its id.
 - It has two parts that do not depend on each other.
-  - **When points are held:** "{n} official boundary marks nearby. {credit}" and, on the next line, "Do not dig, do not move a mark, do not enter private land." `n` is the number drawn; when more are held, the line starts with "The nearest {n}".
-  - **One status line by phase:** "Loading survey points...", "No boundary marks in this area." (ready without points), "Not all marks of this area could be loaded." (`incomplete`), "No survey points available for this area.", or the failure message of section 6. `idle` has none.
+  - **When points are held:** "{n} official boundary marks nearby. {credit}" and, on the next line, "Do not dig, do not move a mark, do not enter private land." `n` is the number drawn; when more are held, the line reads "The nearest {n} official boundary marks. {credit}".
+  - **One status line by phase:** "Loading survey points...", "No boundary marks in this area." (ready without points), "Not all marks of this area could be loaded." (`incomplete`, also without points: a cut answer does not prove the area empty), "No survey points available for this area.", or the failure message of section 6. `idle` has none.
 - **Credit for the first source:** "Source: Geobasis NRW, dl-de/zero-2.0".
 - No button, no list, nothing in the settings.
 
@@ -453,6 +455,7 @@ Every production file gets its `.md` sidecar in the same commit. Each test says 
 - `src/visualization/sync-gps-anchored-meshes.ts`: the `shape` option
 - `src/visualization/survey-point-visualizer.ts`
 - `src/survey-points/ground-height.ts`: the height rule, pure
+- `src/survey-points/nearest-survey-points.ts`: which points are drawn, pure
 - `src/survey-points/wire-survey-point-display.ts`
 - `src/ui/survey-points-note.ts`
 - `src/ar/wire-ar-scene.ts`: one `scope.wire('Survey points', enabled, ...)` block that starts loading and display
@@ -463,7 +466,7 @@ Every production file gets its `.md` sidecar in the same commit. Each test says 
 
 - `main.survey-points-wiring.test.ts`, one harness and one sequence of fixes for both cases, with a pose and a scene that work:
   - **without the parameter,** Enter AR, a recording and three fixes in the source's bounds cause no `fetch`, no note element and no mesh, and the slice keeps its initial state
-  - with it, the first good fix causes the first request, and the end of the AR session aborts it
+  - with it, the same steps load, show the note and draw symbols; the first good fix causes the first request, and the end of the AR session aborts it
 - `sync-gps-anchored-meshes.test.ts`: the cone's tip is at the item's position; a sphere and a cone of the same colour and radius share no geometry; the default is unchanged.
 - `wire-survey-point-display.test.ts`: a new zero moves every symbol and the label to the place `calcRelativeCoordsInMeters` gives; no zero clears them; a walk across a cell with more than 200 marks always shows the nearest 200; a detach leaves nothing in the scene; `gpsData` and `refPoints` are the same objects before and after.
 - `ground-height.test.ts`: the floor at confidence 0.5; the fallback below it and without a grid; changes under 0.3 m are ignored; an alignment that lifts the scene by several metres gives the new height at once.

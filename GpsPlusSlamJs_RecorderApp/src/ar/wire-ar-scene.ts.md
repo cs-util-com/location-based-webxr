@@ -15,8 +15,8 @@ session negotiation and the user-facing status/error paths.
 - `WireArSceneDeps`:
   - `arWorldGroup: THREE.Group` — alignment-following group; all raw-WebXR
     content (frame tiles, occupancy cubes, occluders, QR) parents here.
-  - `arScene: THREE.Scene` — scene root; only the GPS-aligned, non-rotating
-    camera follower parents here.
+  - `arScene: THREE.Scene`: scene root, for GPS-aligned content: the
+    non-rotating camera follower and the survey points.
   - `appContainer: HTMLElement` — the `#app` dom-overlay root the stats
     overlay composites into.
   - `options: RecordingOptions` — read once, at call time (see below).
@@ -25,6 +25,9 @@ session negotiation and the user-facing status/error paths.
   - `store: RecorderStore`: the live store, reset at each new recording.
   - `onQrCaptureTiming?`: each QR camera capture's cost, passed to
     `wireQrRecording` as `onCaptureTiming`, for the perf samples.
+  - `surveyPointSources?`: whom to ask for official survey points. Absent or
+    empty turns the block off; `main.ts` fills it only with
+    `?surveyPoints=1`.
   - `wireQrRecording` gets `pageLocation: location`; its `hostname` picks
     the Drive proxy its QR level fetches use.
 
@@ -69,7 +72,11 @@ camera follower) construct directly and will propagate a throw to
   back to the alignment at save.
 - **Parenting rule:** anything whose coordinates are raw-WebXR must hang off
   `arWorldGroup`, not the scene root, so it rides the alignment matrix like
-  the camera does. Only the camera follower is deliberately at scene root.
+  the camera does. The camera follower and the survey points are
+  deliberately at scene root: both are placed in the GPS world.
+- **Survey points** (`survey-points/`): one block starts the display and the
+  loading, after the occupancy grid, which gives the floor under the user.
+  The loading's disposer is also in `resources.stopSurveyPointLoading`.
 - **Captured frames are kept only while the frame tiles are wired.** The
   frame-tile block builds the live `FrameBlobCache` (64 MiB cap), publishes it
   in `resources.liveFrameBlobs` for `main.ts`'s capture handler to fill, and
