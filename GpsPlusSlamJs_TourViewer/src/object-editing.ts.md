@@ -141,7 +141,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   said to have no backup copy; when the picture arrives the document saves
   the record again with it, and the note says that the Move is kept, unless
   a newer note stands. When another change followed the Move, the note that
-  it "could not be backed up" goes instead. A picture that cannot be read leaves it
+  it "could not be backed up" goes instead, and a delete's Undo beside it
+  stays until its hold ends. A picture that cannot be read leaves it
   without one, though the Finish still writes it.
 - **One flow writes every pose edit in AR** (`editPoseOf`, `writeEdit`,
   `undoEdit`): the list's "Move to the ring" is one caller, whose target
@@ -193,8 +194,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   change followed is not offered at all, since an undo would take back the
   other. Dropped, the note says "The text of <name> was not changed." or
   "<Name> was not deleted.".
-- **An error in what follows a change that landed** (the log, the scene, the
-  readout) is logged and not thrown on (`follow`): the tour has the change, so
+- **An error in what follows a change** (the log, the scene, the readout), at
+  the tap or as it lands, is logged and not thrown on (`follow`): the tour has the change, so
   its row is freed, its outcome said, and a Move still settled.
 - **A move that waits for the draft question** (`held`,
   `creator-document.ts`) is logged, given its settle moment and offered to
@@ -361,7 +362,7 @@ editing.render(); // from the panel's render
   under way; the page's Undo of a delete beside the newer note;
   "Deleting …" gone when another change followed. "a change that waited with
   a Move of a visit that is over": its outcome said, a delete's without an
-  Undo; an error as a change lands
+  Undo; an error at the tap or as a change lands
   logged, the row free and the item settled, a placement's too, and by a
   scene that throws at every draw. "the undo of a settle, being
   written": a report waits, a newer note stays, a failed backup is said.

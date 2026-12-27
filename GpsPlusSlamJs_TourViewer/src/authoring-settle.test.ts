@@ -4000,6 +4000,35 @@ describe(
         },
       );
 
+      // Why: on the page the note's Undo is the only way back from a delete.
+      // The picture's arrival ends an older Move's note, not the delete.
+      it("the picture's arrival leaves the Undo of a delete made since, until its hold ends", async () => {
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          [hostedPhoto("item"), hostedPin("h2", "Mill")],
+          slow.store,
+        );
+        const reads = slowReads(a);
+        await a.mint();
+        await slow.release();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        const list = a.dom.objectList;
+        list.listHandlers!.move("item");
+        a.endVisit();
+        list.listHandlers!.remove("h2");
+        await slow.release();
+        expect(list.lastModel).toMatchObject({ note: FAILED_MOVE, undo: true });
+        reads.arrive();
+        await flush();
+        await slow.release();
+        expect(list.lastModel).toMatchObject({ note: "", undo: true });
+        a.fireTimers();
+        expect(list.lastModel?.undo).toBe(false);
+      });
+
       it("says a moved photo is not backed up when its picture could not be read", async () => {
         const a = await withHostedTour(
           [hostedPhoto("item")],
@@ -5127,6 +5156,67 @@ describe(
               thrown: broken.thrown,
             });
             expect(broken.uncorrected).toBe(false);
+          },
+        );
+
+        // Why: the scene can fail at the tap already. The change is made or
+        // waits all the same, and somebody has to follow it to its end.
+        it.each([
+          ["move", true, /^Moved "Gate" to the ring/],
+          ["move", false, /^Moved "Gate", but this device could not/],
+          ["editText", false, /^Changed to "Later", but this device could not/],
+        ] as const)(
+          "an error at the tap of a %s (waits: %s) leaves its outcome and its settle",
+          async (action, waits, said) => {
+            const ended = async (broken: boolean) => {
+              const slow = slowDraftStore();
+              const a = await withHostedTour(
+                [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+                slow.store,
+              );
+              await slow.release();
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              // A change that waits draws nothing of its own at the tap, so
+              // there another item is due.
+              const drawn = waits ? "h2" : "h1";
+              if (waits) {
+                a.ctx.tourDocument.edit(
+                  hostedPin("h2", "Mill 2", 40, 30),
+                  "it",
+                );
+                draftGate.hold(() => undefined);
+              }
+              a.setReticle([9, 0, 4]);
+              const preview = a.ctx.placedPreviews.get(drawn)!;
+              let thrown = 0;
+              a.ctx.placedPreviews.set(drawn, {
+                ...preview,
+                dispose: () => {
+                  thrown += 1;
+                  if (broken) throw new Error("the scene is gone");
+                },
+              });
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => undefined);
+              a.dom.objectList.listHandlers![action]("h1", "Later");
+              spy.mockRestore();
+              expect(thrown, "drawn again at the tap").toBe(1);
+              if (waits) {
+                a.ctx.placedPreviews.set(drawn, preview);
+                a.setAlignment(yawAlignment(20, [15, 401, -8]));
+                a.endVisit();
+                draftGate.release();
+              } else slow.mode.refuse = true;
+              await flush();
+              await slow.release();
+              const { geo } = byId(a, "h1").object;
+              return { note: a.dom.objectList.lastModel?.note, geo };
+            };
+            const broken = await ended(true);
+            expect(broken.note).toMatch(said);
+            expect(broken).toEqual(await ended(false));
           },
         );
 

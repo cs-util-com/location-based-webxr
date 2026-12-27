@@ -568,7 +568,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       deps.syncPreviews();
       deps.renderAuthorReadout();
     };
-    if (changed.landed === undefined) took();
+    if (changed.landed === undefined) follow(took);
     let dropped = false;
     void withBusy(
       id,
@@ -933,10 +933,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       pictured = true;
       // The outcome was said without it, and is still the last word.
       if (note === unsaved && isLast()) say(doneNote());
-      else if (note === unsavedBefore) say("");
+      else if (note === unsavedBefore) {
+        // Not `say`: a delete's Undo beside it stands until its hold ends.
+        noteIs("");
+        render();
+      }
     });
-    if (taken.held === true) deps.syncPreviews();
-    else took();
+    follow(taken.held === true ? deps.syncPreviews : took);
     void withBusy(
       id,
       words.busy,
