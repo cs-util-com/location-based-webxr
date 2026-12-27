@@ -676,6 +676,26 @@ describe("changing the scene", () => {
     ]);
   });
 
+  // Why this test matters: a page that is not seen gets no frames, and each
+  // frame gives the browser what is heard next. Playing on without them would
+  // go silent in the middle.
+  it("does not play on, nor begin, while the page is hidden", async () => {
+    await both();
+    director.seek(0);
+    director.playPause();
+    await vi.waitFor(() => expect(director.isPlaying()).toBe(true));
+    director.left();
+    expect(director.isPlaying()).toBe(false);
+    director.returned();
+    expect(director.isPlaying()).toBe(false);
+    phone.context.started.length = 0;
+    director.playPause();
+    director.left();
+    await settled();
+    expect(director.isPlaying()).toBe(false);
+    expect(phone.context.started).toEqual([]);
+  });
+
   it("lets a deleted take be heard and seen no more", async () => {
     await both();
     director.select(kept()[0]!.takeId);
