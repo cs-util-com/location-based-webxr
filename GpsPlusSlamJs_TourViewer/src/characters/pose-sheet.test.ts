@@ -6,7 +6,9 @@ import type { RgbaImage } from "./rgba-image.js";
 import { analyzeSheet } from "./sheet-analyze.js";
 import {
   FAMILY,
+  HAIR_TEAM,
   peopleSheet,
+  SKIN_TEAM,
   TEAM,
   type Someone,
 } from "./test-support/people-sheet.js";
@@ -54,6 +56,52 @@ describe("one character in several poses", () => {
     expect(isOneCharacter(cut)).toBe(true);
   });
 
+  // Why this test matters: the head is compared more strictly than the body. A
+  // mouth that opens wide, or a head that nods, is still the same one.
+  it.each<[string, Someone, Someone]>([
+    ["wide open mouths", { mouth: 0.15 }, { mouth: 0.3 }],
+    [
+      "wide open mouths in a small head",
+      { mouth: 0.15, head: [0.13, 0.1] },
+      { mouth: 0.3, head: [0.13, 0.1] },
+    ],
+    [
+      "wide open mouths in a large head",
+      { mouth: 0.15, head: [0.45, 0.45] },
+      { mouth: 0.3, head: [0.45, 0.45] },
+    ],
+    ["a nod", { tall: 0.98 }, { tall: 0.97, mouth: 0.2 }],
+  ])("is in a sheet with %s", (_, a, b) => {
+    const shut = { ...a, tall: 1, mouth: 0 };
+    const row = [shut, a, b, shut];
+    for (const rows of [[row], [row, four(shut)]]) {
+      const cut = analyzed(peopleSheet(rows, [250, 250, 250]));
+      expect(cut.bottom !== undefined).toBe(rows.length === 2);
+      expect(isOneCharacter(cut)).toBe(true);
+    }
+  });
+
+  // Why these tests matter: in one uniform only the head says who is who, and
+  // three of the four would be gone from the picture.
+  it.each<[string, readonly Someone[]]>([
+    ["with other skin", SKIN_TEAM],
+    ["with other hair", HAIR_TEAM],
+    ["with one other skin", [{}, {}, SKIN_TEAM[2]!, {}]],
+    ["with one other hair", [{}, HAIR_TEAM[1]!, {}, {}]],
+    [
+      "with other hair on small heads",
+      HAIR_TEAM.map((one) => ({ ...one, head: [0.13, 0.1] })),
+    ],
+  ])("are not four in one uniform %s", (_, team) => {
+    for (const rows of [[team], [team, team]]) {
+      for (const background of [undefined, [250, 250, 250]] as const) {
+        const cut = analyzed(peopleSheet(rows, background));
+        expect(cut.bottom !== undefined).toBe(rows.length === 2);
+        expect(isOneCharacter(cut)).toBe(false);
+      }
+    }
+  });
+
   it.each<[string, readonly Someone[]]>([
     ["a family", FAMILY],
     ["a team in the same clothes", TEAM],
@@ -69,6 +117,10 @@ describe("one character in several poses", () => {
     // Alike in the head and in the pose that points.
     ["one with other trousers", [{}, { trousers: [230, 220, 60] }, {}, {}]],
     ["three of one and another", [{}, {}, {}, FAMILY[3]!]],
+    [
+      "three and one with other trousers",
+      [{}, {}, {}, { trousers: [230, 220, 60] }],
+    ],
   ])("are not %s", (_, people) => {
     for (const background of [undefined, [250, 250, 250]] as const) {
       const cut = analyzed(peopleSheet([people], background));

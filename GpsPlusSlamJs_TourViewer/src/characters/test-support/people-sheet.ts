@@ -19,6 +19,9 @@ export interface Someone {
   readonly cape?: number;
   readonly skin?: Rgb;
   readonly hair?: Rgb;
+  /** How far the mouth is open, as a share of the head's height (0). */
+  readonly mouth?: number;
+
   readonly shirt?: Rgb;
   readonly trousers?: Rgb;
 }
@@ -31,6 +34,11 @@ function colourAt(one: Someone, u: number, v: number): Rgb | null {
   const [tall, wide] = one.head ?? [0.2, 0.15];
   const shoulder = 0.14 * (one.broad ?? 1);
   const across = Math.abs(u);
+  const { mouth = 0 } = one;
+  const lips = [wide * 0.22, (tall * mouth) / 2] as const;
+  if ((u / lips[0]) ** 2 + ((v - tall * 0.75) / lips[1]) ** 2 <= 1) {
+    return [90, 20, 30];
+  }
   if ((u / (wide / 2)) ** 2 + ((v - tall / 2) / (tall / 2)) ** 2 <= 1) {
     return v < tall * 0.4
       ? (one.hair ?? [60, 40, 20])
@@ -88,4 +96,18 @@ export const TEAM: readonly Someone[] = [
   { head: [0.24, 0.24], hair: [220, 190, 90], skin: [130, 90, 70] },
   { head: [0.17, 0.2], hair: [180, 60, 30] },
   { head: [0.22, 0.12], hair: [230, 230, 230], skin: [170, 120, 90] },
+];
+/** Four who wear the same and are built the same: only the skin is another. */
+export const SKIN_TEAM: readonly Someone[] = [
+  { skin: [230, 180, 150] },
+  { skin: [190, 140, 105] },
+  { skin: [140, 95, 70] },
+  { skin: [90, 60, 45] },
+];
+/** Or only the hair. */
+export const HAIR_TEAM: readonly Someone[] = [
+  { hair: [60, 40, 20] },
+  { hair: [220, 190, 90] },
+  { hair: [150, 70, 30] },
+  { hair: [25, 22, 20] },
 ];
