@@ -35,8 +35,8 @@ export interface CutSettings {
    *  pixels is loose (a spark, a detached flame): it belongs to the nearest
    *  pose and is never counted as one. */
   readonly looseFrac: number;
-  /** A shape with less than this share of the largest shape's pixels is not
-   *  accepted as one of four poses. */
+  /** A shape or a column group with less than this share of one figure's
+   *  pixels is no pose, but a part of one or a drawing beside them. */
   readonly poseFrac: number;
   /** How far from a pose a loose piece still belongs to it, as a share of
    *  the tallest pose's height. */
@@ -73,7 +73,7 @@ export const CUT_SETTINGS: CutSettings = {
   minGapFrac: 0.004,
   specFrac: 0.02,
   looseFrac: 0.15,
-  poseFrac: 0.4,
+  poseFrac: 0.7,
   looseReach: 0.15,
   cellW: 512,
   cellH: 1024,
