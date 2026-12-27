@@ -2534,6 +2534,56 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
     expect(rejects(b, K1)).toBe(true);
     expect(draft.said).toEqual(["storage"]);
   });
+
+  // Why: the next open removes a setting an earlier "Delete it" rejected, in
+  // the setting's own queue. A "Delete it" pressed at once names the setting
+  // before its own rejection landed; refused, it must leave the setting
+  // there to be offered again.
+  it("a refused Delete it pressed as the tour opens leaves the offered setting", async () => {
+    const b = memoryDraftStores();
+    const earlier = await offered(b);
+    earlier.close();
+    await earlier.letGo();
+    const draft = draftIn(b);
+    // The open's own meta write, then the rejection.
+    b.failMetaPuts = 2;
+    // Nothing between the open and the press, or the removal has run.
+    await draft.open(K1, ORIGINAL);
+    expect(await draft.discard()).toBe(false);
+    await draft.idle();
+    draft.close();
+    await draft.letGo();
+    const { offer } = await draftIn(b).open(K1, ORIGINAL);
+    expect(offer?.settings).toEqual({ needsNoGps: true });
+  });
+
+  // Why: everything carried can land while the old place's rejection is
+  // still being written. With the lock let go then, another tab opens the
+  // old file and reads the draft the creator is deleting.
+  it("the old place stays locked until its rejection is written", async () => {
+    const b = memoryDraftStores();
+    const hold = locks();
+    const draft = await offered(b, hold);
+    await draft.idle();
+    b.holdPutsOf = /^/;
+    const discarded = draft.discard();
+    await settled();
+    b.holdPutsOf = null;
+    draft.writes().moved(K2);
+    await settled();
+    expect(
+      b.spaces.get(editorDraftKey(K2))?.has(objectKey("a")),
+      "carried",
+    ).toBe(true);
+    const other = draftIn(b, hold);
+    expect((await other.open(K1, ORIGINAL)).backedUp).toBe(false);
+    b.releasePuts();
+    expect(await discarded).toBe(true);
+    await draft.idle();
+    const { backedUp, offer } = await other.open(K1, ORIGINAL);
+    expect(backedUp).toBe(true);
+    expect(offer).toBeNull();
+  });
 });
 
 describe("a draft whose files cannot be read", () => {
