@@ -51,8 +51,12 @@ follow yet.
   last, and the surface waves for its last 25 m.
 - **A corner of the surface can lie over a footway** where that bends away from
   the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
+- **An outline can be missing where cells meet.** The first cell that holds it
+  draws it, also one that holds none of the ways in it, which then finds no
+  height for it. The surfaces of the ways themselves are drawn all the same.
+- **An outline shorter than half a piece (6 m)** can miss the way that crosses it.
 - **Surfaces cost most where bridges are widest**: a map cell in New York takes
-  1.6 s of processor time more than without them, a small town 0.06 s. Half is
+  1.6 to 1.9 s of processor time more than without them, a small town 0.06 s. Half is
   the outlines, a third the look for streets under them.
 - **A surface can cover a street that only another map cell holds**: the street is
   not known where the bridge is drawn.

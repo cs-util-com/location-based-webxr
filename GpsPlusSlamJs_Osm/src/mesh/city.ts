@@ -58,6 +58,8 @@ import {
   roadMarkingLiftM,
   type BuildRoadsOptions,
   type RoadRibbon,
+  isRoad,
+  roadWidthM,
 } from "./roads.js";
 import {
   isBridgeOutline,
@@ -739,6 +741,11 @@ function cityRoads(
         }),
       )
     : [];
+  const isLanding = landingsOf(all, bridges, ground.frame);
+  const streetAt = (p: EnuPoint): number | undefined => {
+    const street = onRoads?.onLand(p);
+    return street === undefined || isLanding(p) ? undefined : street;
+  };
   const surfaces =
     onRoads === undefined
       ? []
@@ -753,7 +760,7 @@ function cityRoads(
               isBridgeOutline(feature) &&
               ground.heightFor?.(feature) !== undefined,
           }),
-        ]).map(({ mesh }) => bridgePlate(mesh, onRoads.onLand));
+        ]).map(({ mesh }) => bridgePlate(mesh, streetAt));
   const zebras = context.markings
     ? kept(
         buildRoadMarkings(all, {
@@ -808,6 +815,38 @@ const HEADROOM_M = 2;
 const LOOK_STEP_M = 2;
 
 /**
+ * Whether a point is where a road leads onto a bridge: within half its width,
+ * and one look more, of the node it shares with that. There it is no street
+ * under the bridge, though the land beside its middle can be lower than that.
+ */
+function landingsOf(
+  all: readonly OsmFeature[],
+  bridges: ReadonlySet<OsmFeatureKey>,
+  frame: EnuFrame,
+): (p: EnuPoint) => boolean {
+  const nodesOf = (feature: OsmFeature) =>
+    feature.type === "way" ? feature.geometry : [];
+  const keyOf = ({ lat, lng }: LatLng) => `${lat},${lng}`;
+  const carried = new Set(
+    all
+      .filter((f) => bridges.has(featureKey(f)))
+      .flatMap(nodesOf)
+      .map(keyOf),
+  );
+  const roads = all.filter((f) => isRoad(f) && !bridges.has(featureKey(f)));
+  const landings = roads.flatMap((road) =>
+    nodesOf(road)
+      .filter((node) => carried.has(keyOf(node)))
+      .map((node) => ({
+        ...frame.toEnu(node),
+        reach: roadWidthM(road.tags) / 2 + LOOK_STEP_M,
+      })),
+  );
+  return (p) =>
+    landings.some(({ x, y, reach }) => Math.hypot(x - p.x, y - p.y) < reach);
+}
+
+/**
  * A bridge's surface with an underside, open over every street it has no
  * headroom for: there the ground's heights say nothing of the bridge, and it
  * would lie on the street.
@@ -834,9 +873,9 @@ function bridgePlate(
         const at = (axis: "x" | "y" | "height") =>
           p[axis] + v * (q[axis] - p[axis]) + w * (r[axis] - p[axis]);
         const street = streetAt({ x: at("x"), y: at("y") });
-        // NOT A ROAD OVER IT: that one leads onto the bridge.
-        const room = street === undefined ? Infinity : at("height") - street;
-        if (room > 0 && room < HEADROOM_M) return false;
+        if (street !== undefined && at("height") - street < HEADROOM_M) {
+          return false;
+        }
       }
     }
     return true;

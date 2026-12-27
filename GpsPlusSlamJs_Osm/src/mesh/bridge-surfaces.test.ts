@@ -305,7 +305,10 @@ describe("the ways side by side on a bridge", () => {
         ]),
       ),
     );
-    for (const ground of [river, uneven]) {
+    /** Land that tilts across the roads, so an edge of each lies low. */
+    const tilted = (p: LatLng): number =>
+      river(p) + (river(p) > 0 ? 0.05 * frame.toEnu(p).y : 0);
+    for (const ground of [river, uneven, tilted]) {
       const meshes = drawn([...pair, ...roads], ground);
       for (const x of [-99, -97, -92, 92, 97, 99]) {
         expect(heightsOver(meshes, x, 4.5), `at ${x}`).not.toEqual([]);
