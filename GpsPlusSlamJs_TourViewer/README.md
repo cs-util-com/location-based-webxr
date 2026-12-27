@@ -396,7 +396,10 @@ Every module has a sidecar `.md` next to it. In `src/`:
   a person sees how a character of this device looks and moves in the theater,
   with a finger, with the phone or in a small play. Its `NOTES.md` compares the
   three.
-  `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
+- `checks/theater-puppet/`: `theater-puppet.html`
+  (`/tour/theater-puppet.html`, linked from nothing), a page to feel how it is
+  to lead a small figure through the room like a puppet.
+- `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
   `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
   judged by eye.
 - `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a

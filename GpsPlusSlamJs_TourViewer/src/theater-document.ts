@@ -542,6 +542,10 @@ const isStart = (v: unknown): v is number =>
 const isLength = (v: unknown): v is number =>
   isAboveZero(v) && v <= LONGEST_SCENE_S;
 
+/** So many pauses of one take can be known as made by hand: more than anybody
+ *  pulls, and few enough to be looked through at once. */
+const MOST_PULLED = 1000;
+
 /** A second of a recording; also before it or behind it. */
 const isMoment = (v: unknown): v is number =>
   isFiniteNumber(v) && Math.abs(v) <= LONGEST_SCENE_S;
@@ -827,7 +831,12 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
   const pins = parsePins(value["pins"] ?? [], takeId, leftOut);
   const lines = spokenLinesIn(value["lines"], takeId, leftOut);
   const { pulledAtS = [] } = value;
-  const isMarks = Array.isArray(pulledAtS) && pulledAtS.every(isMoment);
+  const isMarks =
+    Array.isArray(pulledAtS) &&
+    pulledAtS.length <= MOST_PULLED &&
+    pulledAtS.every(
+      (s, k) => isMoment(s) && (k === 0 || s >= pulledAtS[k - 1]),
+    );
   if (!isMarks) leftOut(`pulledAtS of take ${takeId}`);
   return {
     ...{ takeId, actorId, startS, lengthS, againId },

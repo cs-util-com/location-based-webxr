@@ -96,6 +96,24 @@ describe("tidying up the pauses", () => {
     expect(found(reduce(pulled, act.undone()))).toHaveLength(3);
   });
 
+  // Why this test matters: whoever acts on from the middle of a speech cuts
+  // its take there, and what they had pulled before it would be taken back.
+  it("still knows it when its speech is cut short by a take that goes on", () => {
+    const pulled = reduce(PLAY, move("j", 1, 2));
+    // The jester's second speech plays from 8.5 to 10.
+    const more = { takeId: "m", actorId: "jester", startS: 8.8, lengthS: 9 };
+    const waits = reduce(
+      pulled,
+      act.takeRecorded({ ...more, againId: null, continuesId: "j" }),
+    );
+    const kept = reduce(waits, act.takeKept({ takeId: "m" }));
+    const blocks = { ...BLOCKS, m: [said(3, 4)] };
+    expect(found(kept, blocks).filter((one) => one.startsWith("j1"))).toEqual(
+      [],
+    );
+    expect(kept.scene.takes[1]).toMatchObject({ lengthS: 8.8 });
+  });
+
   it("knows a pause that was made by moving where a take begins", () => {
     const play = opened([
       ["k", "king", 0, 4],
@@ -132,6 +150,18 @@ describe("tidying up the pauses", () => {
     // Nobody comes on before a figure that came on earlier.
     expect(found(play, blocks)).toEqual(["k1 5.00 2.10"]);
     expect(found(tidied(play, blocks), blocks)).toEqual([]);
+  });
+
+  // Why this test matters: nobody hears here that somebody speaks in it, and
+  // where the sound can be read the others would talk into it.
+  it("leaves a pause in which a take plays whose sound cannot be read", () => {
+    const play = opened([
+      ["k", "king", 0, 24],
+      ["s", "squirrel", 3, 4],
+    ]);
+    const k = [said(1, 2), said(8, 9), said(14, 15)];
+    expect(found(play, { k, s: null })).toEqual(["k2 5.00 0.40"]);
+    expect(found(play, { k })).toEqual(["k2 5.00 0.40"]);
   });
 
   it("does nothing while a take waits for its decision", () => {

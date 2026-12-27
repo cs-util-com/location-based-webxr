@@ -91,6 +91,13 @@ describe("names and wordings", () => {
     expect(cleanName("x".repeat(90))).toHaveLength(LONGEST_NAME);
   });
 
+  // Why this test matters: some signs are another one in the form in which
+  // text is stored. The Greek varia becomes a backtick, which a name cannot
+  // have, so the line came back from the text with another name.
+  it("leaves no sign in a name that only its stored form has", () => {
+    expect(cleanName("A\u1FEF")).toBe("A");
+  });
+
   // Why this test matters: a comma that was added later is not heard, so the
   // voice still fits and nobody should be asked to speak again.
   it("tells a change that is heard from one that is not", () => {

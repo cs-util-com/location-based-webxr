@@ -1319,7 +1319,8 @@ describe("a scene file", () => {
   it("keeps which pauses were made by hand, and loses only a broken note", () => {
     const good = withTake({ pulledAtS: [1.5, 7] });
     expect(parseTheaterScene(JSON.parse(JSON.stringify(good)))).toEqual(good);
-    for (const pulledAtS of [3, ["1"], [null]]) {
+    const tooMany = Array.from({ length: 1001 }, (_, i) => i);
+    for (const pulledAtS of [3, ["1"], [null], [7, 1.5], tooMany]) {
       const leftOut: string[] = [];
       const read = parseTheaterScene(withTake({ pulledAtS }), (what) =>
         leftOut.push(what),

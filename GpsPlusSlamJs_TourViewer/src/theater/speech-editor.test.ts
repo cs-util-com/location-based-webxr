@@ -66,6 +66,7 @@ beforeEach(() => {
     speeches: () => blocks,
     preview: (action: UnknownAction | null) => void (shown = action),
     pause: () => void calls.push("pause"),
+    headS: () => 4.5,
     seek: (at: number) => void calls.push(`seek ${at.toFixed(2)}`),
     playAt: (at: number) => void calls.push(`play ${at.toFixed(2)}`),
   };
@@ -245,7 +246,8 @@ describe("tidying up", () => {
     editor.leaveTidy();
     expect(document()).toBe(stored);
     expect(shown).toBeNull();
-    expect(calls.at(-1)).toBe("pause");
+    // Where the person was, and not where the shorter play had come to.
+    expect(calls.slice(-2)).toEqual(["pause", "seek 4.50"]);
     editor.keepTidy();
     expect(document()).toBe(stored);
     expect(changed).not.toHaveBeenCalled();

@@ -142,6 +142,8 @@ export function createSpeechEditor({
     }
     return tidies.action;
   }
+  /** The second at which the person was before that. */
+  let wasAtS = 0;
   /** What the player was given of that. */
   let followed: UnknownAction | null = null;
   function follow(): void {
@@ -275,6 +277,7 @@ export function createSpeechEditor({
       if (first === undefined) return;
       letBe();
       player()?.pause();
+      wasAtS = player()?.headS() ?? 0;
       dispatch(pageActions.tidyShown(true));
       follow();
       listen(first.speech);
@@ -293,6 +296,7 @@ export function createSpeechEditor({
       player()?.pause();
       dispatch(pageActions.tidyShown(false));
       follow();
+      player()?.seek(wasAtS);
     },
     follow,
     went({ kind, actorId }, before) {

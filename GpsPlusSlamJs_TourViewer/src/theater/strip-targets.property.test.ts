@@ -69,7 +69,7 @@ describe("whatever a finger is on", () => {
         expect(isPulled(target, view)).toBe(true);
       }),
     );
-    expect(grips).toBeGreaterThan(0);
+    expect(grips).toBeGreaterThan(3);
   });
 
   it("is the speech in whose middle it is, unless that is narrow", () => {

@@ -1095,6 +1095,9 @@ describe("tidying up the pauses", () => {
       old,
     );
     expect(s.page.isTidying).toBe(false);
+    // Else "Keep" would be back under a finger when the disk is done.
+    const writes = pageOf([...IN_AR, isRead, tidyShown(true), begun("writes")]);
+    expect(writes.page.isTidying).toBe(false);
     const blocks = { a: said };
     const { pausesTidied } = theaterDocumentActions;
     const kept = pageOf([...IN_AR, isRead, pausesTidied({ blocks })], old);

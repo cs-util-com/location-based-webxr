@@ -8,10 +8,12 @@
 import {
   lanesOf,
   pauseOf,
+  ROOM_S,
   ROUNDING_S,
   type EditedTake,
   type Lane,
   type LaneSpeech,
+  type Rest,
   type SpeechBlocks,
   type SpeechId,
 } from "./speech-lanes";
@@ -41,9 +43,9 @@ export interface Tidied {
   readonly times: readonly Retimed[];
 }
 
-/** The second of its recording by which a speech is known: its middle, which
- *  stays in it when an end is cropped. */
-const middleOf = ({ from, len }: LaneSpeech): number => from + len / 2;
+/** The second of its recording by which a speech is known: near its start,
+ *  since the pause before it is meant. Its end may be cut off. */
+const startOf = ({ from }: LaneSpeech): number => from + ROOM_S;
 
 const isMarked = (
   takes: readonly EditedTake[],
@@ -68,7 +70,7 @@ export function withMark(
   return times.map((one) => {
     if (one.takeId !== takeId) return one;
     const { pulledAtS = [] } = one.to;
-    const marks = [...pulledAtS, middleOf(speech)].sort((a, b) => a - b);
+    const marks = [...pulledAtS, startOf(speech)].sort((a, b) => a - b);
     return { ...one, to: { ...one.to, pulledAtS: marks } };
   });
 }
@@ -86,6 +88,13 @@ function isByHand(
     .some((one) => isMarked(takes, one));
 }
 
+/** Whether somebody may speak in a rest without that it is known: the sound of
+ *  a take that plays then cannot be read. */
+const isUnheard = (lanes: readonly Lane[], { from, to }: Rest): boolean =>
+  lanes
+    .flatMap((lane) => lane.takes)
+    .some(({ isRead, at, len }) => !isRead && at < to && at + len > from);
+
 /** The play with every pause that is longer than `LONG_S` as short as an answer
  *  has it, or as far as that goes. `takes` are all kept: none waits. */
 export function tidyOf(
@@ -101,9 +110,10 @@ export function tidyOf(
   const pauses: ShortPause[] = [];
   let now = takes;
   for (const one of inTurn) {
-    const { pauseS, after } = pauseOf(lanes, one)!;
+    const rest = pauseOf(lanes, one)!;
+    const { pauseS, after } = rest;
     if (after === null || pauseS <= LONG_S + ROUNDING_S) continue;
-    if (isByHand(takes, lanes, one)) continue;
+    if (isUnheard(lanes, rest) || isByHand(takes, lanes, one)) continue;
     const speech = { takeId: one.takeId, index: one.index };
     const move = { speech, byS: NATURAL_S - pauseS };
     const { byS, times } = moveOf(now, blocks, move);
@@ -111,8 +121,8 @@ export function tidyOf(
     now = now.map((take) => {
       const to = times.find(({ takeId }) => takeId === take.takeId)?.to;
       if (to === undefined) return take;
-      const { pauses: _pauses, ...rest } = take;
-      return { ...rest, ...to, shownS: to.lengthS };
+      const { pauses: _pauses, ...others } = take;
+      return { ...others, ...to, shownS: to.lengthS };
     });
     pauses.push({ speech, fromS: pauseS, toS: pauseS + byS });
   }
