@@ -6,17 +6,10 @@
  * Sidecar: `take-shelf.ts.md`.
  */
 
-import { characterOf } from "./characters";
 import type { TakeStatus } from "./page-slice";
 import type { StoredTake } from "./take-files";
-import { loadTake, type RecordedTake } from "./take-media";
+import { loadTake, type Recording } from "./take-media";
 import { errorFields, type TheaterLog } from "./theater-log";
-
-export interface ShelvedTake {
-  readonly takeId: string;
-  /** Who plays it: how large the figure is. */
-  readonly libraryId: string;
-}
 
 interface ShelfOptions {
   readonly read: (takeId: string) => Promise<StoredTake | null>;
@@ -26,16 +19,16 @@ interface ShelfOptions {
 }
 
 interface TakeShelf {
-  /** Holds `takes` and lets go of all others. A take is read only once. */
-  hold(takes: readonly ShelvedTake[]): void;
+  /** Holds these takes and lets go of all others. Each is read only once. */
+  hold(takeIds: readonly string[]): void;
   /** `null` while it is read, and for one that cannot be played. */
-  get(takeId: string): RecordedTake | null;
+  get(takeId: string): Recording | null;
   /** What came of reading it; `null` when it is not held. Never rejects. */
   statusOf(takeId: string): Promise<TakeStatus | null>;
 }
 
 interface Slot {
-  media: RecordedTake | null;
+  media: Recording | null;
   readonly status: Promise<TakeStatus>;
 }
 
@@ -47,16 +40,12 @@ export function createTakeShelf({
 }: ShelfOptions): TakeShelf {
   const slots = new Map<string, Slot>();
 
-  async function load({
-    takeId,
-    libraryId,
-  }: ShelvedTake): Promise<[TakeStatus, RecordedTake | null]> {
+  async function load(takeId: string): Promise<[TakeStatus, Recording | null]> {
     try {
       const stored = await read(takeId);
       if (stored === null) return ["missing", null];
       if (stored.voiceChunks === 0) return ["voiceless", null];
-      const { size } = characterOf(libraryId);
-      const media = await loadTake(stored, size, decode);
+      const media = await loadTake(stored, decode);
       const { times } = stored.track;
       const poseSpanS = (times.at(-1) ?? 0) - (times[0] ?? 0);
       const voiceLengthS = media.buffer?.duration ?? null;
@@ -73,11 +62,10 @@ export function createTakeShelf({
     }
   }
 
-  function take(wanted: ShelvedTake): void {
-    const { takeId } = wanted;
+  function take(takeId: string): void {
     const slot: Slot = {
       media: null,
-      status: load(wanted).then(([status, media]) => {
+      status: load(takeId).then(([status, media]) => {
         // Nobody may want it any more, or it was wanted anew.
         if (slots.get(takeId) !== slot) return status;
         slot.media = media;
@@ -90,12 +78,12 @@ export function createTakeShelf({
   }
 
   return {
-    hold(takes) {
-      const wanted = new Set(takes.map((one) => one.takeId));
+    hold(takeIds) {
+      const wanted = new Set(takeIds);
       for (const takeId of slots.keys()) {
         if (!wanted.has(takeId)) slots.delete(takeId);
       }
-      for (const one of takes) if (!slots.has(one.takeId)) take(one);
+      for (const takeId of wanted) if (!slots.has(takeId)) take(takeId);
     },
     get: (takeId) => slots.get(takeId)?.media ?? null,
     statusOf: async (takeId) => (await slots.get(takeId)?.status) ?? null,

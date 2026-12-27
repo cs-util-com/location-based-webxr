@@ -285,8 +285,17 @@ export async function watched(
       jump: () => undefined,
       showPicture: () => undefined,
       takeFront: () => undefined,
-      ghost: () => ({ object: new Group(), stand: () => undefined }),
+      ghost: () => ({
+        object: new Group(),
+        stand: () => undefined,
+        dispose: () => undefined,
+      }),
+      dispose: () => undefined,
     }),
+    pictures: {
+      read: () => Promise.resolve(null),
+      decode: () => Promise.reject(new Error("no picture is there")),
+    },
     colours: PLAIN,
     state: () => state,
     read: (takeId) => held.read(takeId),

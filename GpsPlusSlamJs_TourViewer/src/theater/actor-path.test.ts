@@ -50,6 +50,29 @@ describe("the figure of an actor", () => {
     expect(xOf(path.at(500))).toBeCloseTo(2, 9);
   });
 
+  // Why this test matters: a figure without mouths speaks by this alone. What
+  // was cropped is not heard, so nothing of it may be seen.
+  it("moves with its voice only while that is heard", () => {
+    const loud = takeOf(4, 0, {
+      ...{ fromS: 1, lengthS: 6 },
+      pauses: [{ fromS: 3, toS: 4, lengthS: 3 }],
+    });
+    const isCropped = (t: number) => t < 1 || (t >= 3 && t <= 4);
+    const loudnessAt = (t: number) => (isCropped(t) ? 1 : 0.25);
+    const media = { ...loud.media, recordedS: 20, loudnessAt };
+    const path = createActorPath([{ ...loud, media }], HEAD_M);
+    const stretchAt = (s: number) => path.at(s)?.talk?.stretch;
+    // Neither the first moment nor the one after the rest is taller by what
+    // was loud before it.
+    expect(stretchAt(4)).toBeCloseTo(0.05, 9);
+    expect(stretchAt(7.5)).toBe(0);
+    expect(stretchAt(9.02)).toBeCloseTo(0.05, 9);
+    expect(stretchAt(11)).toBeUndefined();
+    const mute = { ...loud.media, loudnessAt: null };
+    const silent = createActorPath([{ ...loud, media: mute }], HEAD_M);
+    expect(silent.at(4.5)).not.toHaveProperty("talk");
+  });
+
   it("goes over to its next take shortly before it", () => {
     const path = createActorPath([takeOf(20, 5), takeOf(0, 0)], HEAD_M);
     expect(xOf(path.at(19.39))).toBeCloseTo(2, 9);

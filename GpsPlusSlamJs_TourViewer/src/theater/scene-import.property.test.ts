@@ -13,10 +13,14 @@ import {
   theaterBed,
   trackOf,
 } from "../test-support/theater-bed";
+import { pngBlob } from "../test-support/png-blob";
 import {
+  castInUse,
   keptTakes,
+  NEW_SCENE,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
+  withoutBin,
   type NewTake,
   type TheaterDocumentState,
 } from "../theater-document";
@@ -39,6 +43,12 @@ type Edit =
   | { readonly do: "tune"; readonly actorId: string; readonly to: number }
   | { readonly do: "delete"; readonly pick: number }
   | { readonly do: "name"; readonly text: string }
+  /** Somebody new, drawn, who may act and may go again. */
+  | {
+      readonly do: "draw";
+      readonly acts: "never" | "kept" | "deleted";
+      readonly isRemoved: boolean;
+    }
   | { readonly do: "undo" };
 
 const actorId = fc.constantFrom("king", "jester", "squirrel");
@@ -69,6 +79,11 @@ const edits = fc.array(
       do: fc.constant("name" as const),
       text: fc.string({ unit: "grapheme", maxLength: 50 }),
     }),
+    fc.record({
+      do: fc.constant("draw" as const),
+      acts: fc.constantFrom("never", "kept", "deleted"),
+      isRemoved: fc.boolean(),
+    }),
     fc.constant({ do: "undo" as const }),
   ),
   { minLength: 1, maxLength: 12, size: "max" },
@@ -87,6 +102,9 @@ const EVERYTHING: Edit[] = [
   { ...king, actorId: "jester", fate: "cut off", after: null },
   { ...king, actorId: "squirrel", fate: "dropped", after: null },
   { do: "delete", pick: 2 },
+  { do: "draw", acts: "kept", isRemoved: false },
+  { do: "draw", acts: "deleted", isRemoved: true },
+  { do: "draw", acts: "never", isRemoved: true },
   { do: "name", text: "A play" },
 ];
 
@@ -136,9 +154,31 @@ async function recorded(
     : reduce(offered, act.takeDropped());
 }
 
+let drawings = 0;
+/** Puts somebody drawn into the play. */
+async function drawn(
+  store: HeldScene,
+  s: TheaterDocumentState,
+  { acts, isRemoved }: Extract<Edit, { do: "draw" }>,
+): Promise<TheaterDocumentState> {
+  const actorId = `drawn${drawings++}`;
+  await store.savePicture(actorId, pngBlob(drawings, 9));
+  const figure = {
+    ...{ figureId: actorId, heightM: 1.1, crownTop: 0.1, neck: 0.4 },
+  };
+  let now = reduce(s, act.actorAdded({ actorId, name: "Ada", figure }));
+  if (acts !== "never") {
+    const edit = { ...king, actorId, fate: "kept", after: null } as const;
+    now = await recorded(store, now, edit);
+    const { takeId } = keptTakes(now.scene).at(-1)!;
+    if (acts === "deleted") now = reduce(now, act.takeDeleted({ takeId }));
+  }
+  return isRemoved ? reduce(now, act.actorRemoved({ actorId })) : now;
+}
+
 function done(
   s: TheaterDocumentState,
-  edit: Exclude<Edit, { do: "record" }>,
+  edit: Exclude<Edit, { do: "record" | "draw" }>,
 ): TheaterDocumentState {
   const picked = (pick: number): string =>
     keptTakes(s.scene)[pick]?.takeId ?? "none";
@@ -176,13 +216,20 @@ function done(
 }
 
 /** All that a scene is for whoever plays it, but for its own id. */
-async function heardAndSeen({ scene, found, read, unusable }: HeldScene) {
+async function heardAndSeen(held: HeldScene) {
+  const { scene, found, read, readPicture, unusable } = held;
   const ids = [...keptTakes(scene), ...found].map((take) => take.takeId);
   const takes = ids.map(async (takeId) => {
     const { voice, ...take } = (await read(takeId))!;
     return { ...take, voice: await bytesOf(voice) };
   });
-  return { scene, found, unusable, takes: await Promise.all(takes) };
+  const pictures = (scene.figures ?? []).map(async ({ figureId }) =>
+    bytesOf((await readPicture(figureId))!),
+  );
+  return {
+    ...{ scene, found, unusable, takes: await Promise.all(takes) },
+    pictures: await Promise.all(pictures),
+  };
 }
 
 /** The scene of `file` on another phone, and the file that this one makes. */
@@ -198,7 +245,7 @@ async function passedOn(file: Blob) {
 }
 
 it("is the same scene after any number of files", async () => {
-  const seen = { imported: 0, cut: 0, waiting: 0, pinned: 0 };
+  const seen = { imported: 0, cut: 0, waiting: 0, pinned: 0, drawn: 0 };
   await fc.assert(
     fc.asyncProperty(edits, async (all) => {
       const bed = theaterBed();
@@ -206,8 +253,9 @@ it("is the same scene after any number of files", async () => {
       const store = await openLast(page);
       let s = reduce(undefined, act.sceneOpened(store.scene));
       for (const edit of all) {
-        s =
-          edit.do === "record" ? await recorded(store, s, edit) : done(s, edit);
+        if (edit.do === "record") s = await recorded(store, s, edit);
+        else if (edit.do === "draw") s = await drawn(store, s, edit);
+        else s = done(s, edit);
       }
       await store.saveScene(s.scene);
       page.die();
@@ -221,19 +269,18 @@ it("is the same scene after any number of files", async () => {
       );
       const kept = keptTakes(from.scene);
       const isEmpty =
-        kept.length + from.found.length === 0 && from.scene.name === undefined;
+        kept.length + from.found.length === 0 &&
+        from.scene.name === undefined &&
+        from.scene.actors.length === NEW_SCENE.actors.length;
       expect(first.is).toBe(isEmpty ? "refused" : "imported");
       if (!("heard" in first)) return;
       const { heard } = first;
       // The bin stays at home, with what only it is needed for.
-      const purged = reduce(
-        reduce(undefined, act.sceneOpened(from.scene)),
-        act.takesPurged({
-          takeIds: from.scene.takes
-            .filter((take) => take.status !== "kept")
-            .map((take) => take.takeId),
-        }),
-      ).scene;
+      const purged = castInUse(withoutBin(from.scene), from.found);
+      const isLeft = new Set(purged.figures);
+      const pictures = before.pictures.filter((_, i) =>
+        isLeft.has(from.scene.figures![i]!),
+      );
       const takes = before.takes.map((take, i) => {
         const isCut = (kept[i]?.lengthS ?? take.recordedS) < take.recordedS;
         if (!isCut) return take;
@@ -248,11 +295,14 @@ it("is the same scene after any number of files", async () => {
         found: before.found,
         unusable: [],
         takes,
+        pictures,
       });
+      expect(pictures).toHaveLength(isLeft.size);
       const second = await passedOn(first.blob);
       expect(second).toMatchObject({ is: "imported", heard });
       seen.imported += 1;
       seen.waiting += from.found.length;
+      seen.drawn += pictures.length;
       seen.pinned += JSON.stringify(heard.scene).includes('"pins"') ? 1 : 0;
     }),
     { numRuns: 60, examples: [[EVERYTHING]] },

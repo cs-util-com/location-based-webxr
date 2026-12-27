@@ -6,7 +6,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { findHead } from "./head-finder";
-import { drawn, oval, person, rect, torchBearer } from "./test-pictures";
+import {
+  drawn,
+  oval,
+  person,
+  rect,
+  torchBearer,
+} from "../test-support/figure-pixels";
 
 describe("the head of a picture", () => {
   it("ends at the narrow place under it", () => {

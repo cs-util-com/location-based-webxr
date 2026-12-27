@@ -125,7 +125,7 @@ export function startSoftCutPage(root: Document): void {
   function figureOf(name: Choice["figure"]): TheaterFigure {
     let figure = figures.get(name);
     if (figure === undefined) {
-      const { size, paint } = characterOf(`builtin:${name}`);
+      const { size, paint } = characterOf(`builtin:${name}`)!;
       figure = createTheaterFigure(paint(), size);
       figures.set(name, figure);
       scene.add(figure.object);
@@ -150,7 +150,7 @@ export function startSoftCutPage(root: Document): void {
   /** Takes over what was chosen, and plays it. */
   function takeOver(): void {
     const { figure: name, way, amount } = store.getState();
-    const { size } = characterOf(`builtin:${name}`);
+    const { size } = characterOf(`builtin:${name}`)!;
     take = way === "none" ? oneTake(size) : takeWithRepeats(size, amount);
     const soft = softCuts(take.placedAt, take.cuts, size.headM);
     // What is made of a take that is known everywhere is known everywhere.

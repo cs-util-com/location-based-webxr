@@ -12,7 +12,7 @@ What the page takes from the browser, in one object that a test replaces.
 
 - It reads the library (`list`, `files`) and never saves, renames or removes. Opening the store creates its empty folder where there is none yet.
 - The built-in characters are painted once.
-- A face is painted from the box that `library-sheet.ts` finds.
+- A face is painted from the box that `src/theater/library-sheet.ts` finds.
 
 ## Tests
 

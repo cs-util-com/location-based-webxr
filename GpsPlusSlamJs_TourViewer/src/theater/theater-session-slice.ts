@@ -159,7 +159,8 @@ const { takeRecorded, takeKept, takeDropped, takeBroughtBack, takeDeleted } =
 
 /** `s` in the state `state`. Only `takes` has a picked take. A take that an
  *  undo or a delete took out of the scene is not made again: a purge could
- *  remove it, and the next take would name one that no longer exists. */
+ *  remove it, and the next take would name one that no longer exists. Nor is
+ *  somebody played who was taken out of the scene. */
 function go(
   s: TheaterState,
   state: FlowState,
@@ -170,9 +171,18 @@ function go(
     keptTakes(s.document.scene).some((take) => take.takeId === takeId)
       ? takeId
       : null;
-  const againId = ifThere(session.againId);
-  const continuesId = ifThere(session.continuesId);
-  return { ...s, session: { ...session, againId, continuesId } };
+  const { scene } = s.document;
+  const isThere = hasActor(scene, session.actorId ?? "");
+  return {
+    ...s,
+    session: {
+      ...session,
+      actorId: isThere ? session.actorId : null,
+      againId: ifThere(session.againId),
+      continuesId: ifThere(session.continuesId),
+      pickedId: ifThere(session.pickedId),
+    },
+  };
 }
 
 /** `continuesId`, unless that take is not in the scene or `headS` is neither
@@ -252,8 +262,13 @@ const rest: Step = (s) => {
   return go(s, again ? "retake" : "ready");
 };
 
+/** To another try, or to where somebody is chosen when whose take it was had
+ *  been taken out of the scene. */
 const drop: Step = (s) =>
-  edit(s, takeDropped(), "no take waits", (next) => go(next, "retake"));
+  edit(s, takeDropped(), "no take waits", (next) => {
+    const isThere = hasActor(next.document.scene, s.session.actorId ?? "");
+    return go(next, isThere ? "retake" : "choosing");
+  });
 
 const bringBack: Step = (s) =>
   edit(s, takeBroughtBack(), "no take was dropped", (next) =>
@@ -327,10 +342,11 @@ const place: Step = (s) => {
   return hasTakes ? go(placed, "takes") : placed;
 };
 
-/** Closes the takes. Nobody is chosen only while the scene has none: the
- *  stage may still move. */
+/** Closes the takes. While nobody is chosen and the scene has none the stage
+ *  may still move. */
 const leaveChoosing: Step = (s) => {
   if (s.session.actorId !== null) return rest(s);
+  if (keptTakes(s.document.scene).length > 0) return go(s, "takes");
   return go(s, "placing", { stagePlaced: false });
 };
 
@@ -378,10 +394,10 @@ const deletePicked: Step = (s) => {
 };
 
 const history =
-  (kind: "undone" | "redone"): Step =>
+  (kind: "undone" | "redone", to: FlowState = "takes"): Step =>
   (s) =>
     edit(s, theaterDocumentActions[kind](), "there is no such step", (next) =>
-      go(next, "takes"),
+      go(next, to),
     );
 
 interface Answer {
@@ -456,6 +472,8 @@ const STEPS: Readonly<Record<FlowState, Steps>> = {
   "not-in-ar": {
     "enter ar": (s) => go(s, "placing"),
     "ar ended": () => "AR is over",
+    undo: history("undone", "not-in-ar"),
+    redo: history("redone", "not-in-ar"),
   },
   placing: { place, back: moved },
   choosing: { ...CHOOSING, back: leaveChoosing },
@@ -585,17 +603,35 @@ const { sceneOpened, sceneDeleted, sceneLeft, sceneNamed, takesPurged } =
 const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
   theaterDocumentActions;
 const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
+const { actorAdded, actorRemoved, actorRenamed, actorRecast, figureChanged } =
+  theaterDocumentActions;
 
 const isSpeechEdit = isAnyOf(speechMoved, speechCropped, pausesTidied);
 
+const isCasting = isAnyOf(
+  actorAdded,
+  actorRemoved,
+  actorRenamed,
+  actorRecast,
+  figureChanged,
+);
+
+/** Whether who plays can be changed now. */
+export const mayCast = ({
+  session: { state, isPurging },
+}: Pick<TheaterState, "session">): boolean =>
+  (state === "not-in-ar" || MAY_PIN.includes(state)) && !isPurging;
+
 /** Whether the document may take `action` from outside the flow now. */
-function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
+function isTimely(s: TheaterState, action: UnknownAction): boolean {
+  const { session } = s;
   const { state, isPurging, stagePlaced } = session;
   const isStart = state === "not-in-ar" || state === "placing";
   const sets = [pinSet, pinRemoved, baseSet, settingsSet];
   if (sets.some((one) => one.match(action))) {
     return MAY_PIN.includes(state) && !isPurging;
   }
+  if (isCasting(action)) return mayCast(s);
   if (isSpeechEdit(action)) return MAY_EDIT.includes(state) && !isPurging;
   if (sceneOpened.match(action)) return isStart && !stagePlaced;
   if (sceneNamed.match(action)) return state === "not-in-ar";
@@ -609,8 +645,9 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
  * scene, before the stage is placed, an interrupted take, there or where
  * nobody is busy with another, pins and settings where nobody is, moved and
  * cropped speeches there and where a take waits, at any time
- * that a setting could not be carried out or files are gone, and outside of AR
- * a name, and that its scene was deleted or left.
+ * that a setting could not be carried out or files are gone, outside of AR
+ * a name, and that its scene was deleted or left, and who plays both there and
+ * where nobody is busy.
  */
 export function theaterReducer(
   s: TheaterState = initialState,
@@ -626,6 +663,9 @@ export function theaterReducer(
     : s.document;
   const next = document === s.document ? s : { ...s, document };
   if (takesPurged.match(action)) return purging(next, false);
+  if (isCasting(action) && next !== s) {
+    return go(next, state, { pickedId: s.session.pickedId });
+  }
   if (isSpeechEdit(action) && next !== s && next.document.draft) {
     // Another one for this take begins where it is now.
     const headS = next.document.draft.startS;

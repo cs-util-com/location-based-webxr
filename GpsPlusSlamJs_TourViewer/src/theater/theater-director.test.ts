@@ -15,7 +15,7 @@ import {
 } from "../test-support/theater-bed";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import { keptTakes, type ActorBase } from "../theater-document";
-import { characterOf } from "./characters";
+import { sizeIn } from "./characters";
 import { playOf } from "./scene-folder";
 import { placeFigure } from "./figure-place";
 import { dockView, stripModel } from "./page-view";
@@ -92,7 +92,7 @@ async function mappedFeet(
   ))!;
   const poseAt = (at: number) =>
     interpolatePose(stored.track, at, { hold: true })!;
-  const { size } = characterOf(`builtin:${actorId}`);
+  const size = sizeIn(undefined, `builtin:${actorId}`);
   return placeFigure(poseAt(0), size, stored.start.stand)(poseAt(t)).feet;
 }
 /** Acts a take of `seconds`, up to its end. From its begin on the writes

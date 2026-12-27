@@ -2,11 +2,11 @@
 
 ## Purpose
 
-A play as it is stored: `play.json`, version 2. A **take** is a recording and what belongs to its own seconds; a **clip** says which part of a take plays, and when. The page works with a `TheaterScene` (`theater-document.ts`), in which each take has its one clip.
+A play as it is stored: `play.json`. A **take** is a recording and what belongs to its own seconds; a **clip** says which part of a take plays, and when. The page works with a `TheaterScene` (`theater-document.ts`), in which each take has its one clip.
 
 ## Public API
 
-- `playIn(value, leftOut, isStrict = false) -> { scene, playId, recorded, waiting, lost }` - the play in a parsed file. `lost` says why takes that are not in the bin were left out, for a clip that is broken or that is not there, and which words of the script or of a take were: once the scene is stored they are gone from the file, so whoever does that keeps a copy first. It is empty for every file that `playText` wrote. `isStrict` is for a file from elsewhere (see below). Throws an `Error` that says why it is none, and an `OtherVersion` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
+- `playIn(value, leftOut, isStrict = false) -> { scene, playId, recorded, waiting, lost }` - the play in a parsed file. `lost` says why takes that are not in the bin were left out, for a clip that is broken or that is not there, and which words of the script or of a take and which own figures were: once the scene is stored they are gone from the file, so whoever does that keeps a copy first. It is empty for every file that `playText` wrote. `isStrict` is for a file from elsewhere (see below). Throws an `Error` that says why it is none, and an `OtherVersion` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
   - `waiting` - the takes that wait for a decision, in the order in which they are offered. None of them is in `scene`.
 - `playText(scene, { playId, recorded, waiting? }) -> string` - the text of the file. **A take that waits and is not given is not in it**, and its place and its crop are gone.
 - `OtherVersion` - an `Error` whose message can be shown, for a play of another version of this page; `is` says which, `newer` or `older`. Its file must neither be put aside nor written over.
@@ -14,8 +14,10 @@ A play as it is stored: `play.json`, version 2. A **take** is a recording and wh
 
 ## The file
 
-- `version: 2`, `playId`, `name?`, `importedFrom?`
+- `version: 2 | 3`, `playId`, `name?`, `importedFrom?`
 - `cast: [{ actorId, libraryId?, name, base?, voice?, movement? }]`
+- `removed?: [{ ..., place }]` - actors that were taken out, as in `cast`, and where they come back.
+- `figures?: [{ figureId, heightM, crownTop, neck, neckX?, hasMouths? }]` - the play's own (`own-figure.ts`). The picture of each is the file `figure-<figureId>.png` beside `play.json`.
 - `takes: [{ takeId, actorId, recordedS?, againId, continuesId?, leftAtS?, joint?, asActed?, pins?, lines? }]`, all seconds are of the recording.
   - `recordedS` - how long the recording is; missing while nobody has read it. It is never worked out from a clip, which can be shorter.
   - `leftAtS` - the second of the take `continuesId` at which that one was left.
@@ -38,8 +40,8 @@ A play as it is stored: `play.json`, version 2. A **take** is a recording and wh
   - A file from elsewhere (`isStrict`) is refused for it: nobody there could offer the take again. One in the bin is left out there too, since nobody would miss it.
   - Two takes with one name, two clips of one actor at a time, and a broken figure refuse the file: which of them is right cannot be told.
 - A take that no clip plays is left out, and `leftOut` hears of it. Its folder is offered then like any other that no scene names, so its recording is not lost. Its pins and its spoken lines are said nowhere else, so it is among the `lost`. This page writes no such file: a take and its clip come and go together, also when the take is purged.
-- **This page reads version 2 and no other.** The format may change with each version of the page, and nothing here turns one into another.
-  - A clip that waits needed no higher version. This page reads every file of version 2 that has none. A page that does not know the status leaves such a clip out as a broken one, keeps a copy of the file and offers the take again as it was recorded; from a file from elsewhere it refuses the play. None of them takes the clip for one that plays or that lies in the bin.
+- **This page reads version 2 and 3**, which are the same but for `figures` and `removed`, and writes 3 only for a play that has one of them. The format may change with each version of the page, and nothing here turns one into another.
+  - A page that knows only version 2 refuses a play of version 3 as a newer one and leaves it as it is: it would store it without the figures, and then without the takes of a removed actor. Every other play it opens: a tab of before, or a site that goes back to the version of before, loses none of them.
 - **A take in two clips is a valid play that this version of the page cannot hold.** It throws an `OtherVersion` that is `newer`, as a higher `version` does: read as one clip it would lose the other when it is stored.
 - A clip without rests that begins with its recording comes back to the last bit. With rests or a later begin `toS` is worked out, and the length can be another one in its last digit, the same each time it is stored.
 
@@ -52,6 +54,6 @@ await write(playText(scene, { playId: playId ?? sceneId, ...facts }));
 
 ## Tests
 
-- `play-file.test.ts` - a whole play there and back, takes that wait, any row of takes to the last bit, rests stored twenty times, what is refused, which clips are left out and when they refuse the file, what is one of another version, and what else is left out.
+- `play-file.test.ts` - a whole play there and back, takes that wait, any row of takes to the last bit, rests stored twenty times, what is refused, which clips are left out and when they refuse the file, what is one of another version, what else is left out, own figures and removed actors there and back, and a play of version 2.
 - `edited-plays.test.ts` - plays with moved and cropped speeches, stored and read again and again; the same through the disk, a page that dies, a full disk, another phone, the bin and a take that goes on from another, with every recording the same byte for byte.
 - `scene-refused.test.ts`, `scene-import.test.ts` - through the store.

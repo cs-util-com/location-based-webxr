@@ -147,6 +147,8 @@ const REFUSED: Readonly<
     "There is no scene in this file. Choose one that was saved with Save a copy.",
   "nothing in it": "Nothing was recorded in the scene in this file.",
   "too large": "This file is too large for this page. Nothing was opened.",
+  "too many actors":
+    "More characters play in this file than this page can hold. Nothing was opened.",
   damaged:
     "This file is damaged. Get it once more from where it came from, or save a new copy there.",
   newer:

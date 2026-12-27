@@ -15,7 +15,7 @@ import {
   whenChanged,
 } from "./page-elements";
 import type { Deletes } from "./page-slice";
-import { createPictures, drawScene } from "./scene-picture";
+import { createPictures, drawScene, type PictureOf } from "./scene-picture";
 import type { CardView, startView, TileView } from "./start-view";
 import type { TheaterDirector } from "./theater-director";
 
@@ -33,7 +33,7 @@ interface StartPageOptions {
     | "toldClearing"
     | "cards"
   >;
-  readonly pictureOf: (libraryId: string) => Promise<string>;
+  readonly pictureOf: PictureOf;
   /** Goes into AR. */
   readonly start: () => void;
   /** What a tap does, unless it was meant for what stood there before. */

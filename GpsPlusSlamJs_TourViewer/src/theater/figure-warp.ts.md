@@ -9,13 +9,14 @@ Shows where a flat figure looks. The picture always stands square to the viewer,
 - `createFigureWarp({ sizeM, layout, points, shares?, outlineAt, headOutlineAt? }) -> FigureWarp`
   - `shares` - how much of the head's movement each point takes; all of it unless given.
   - `headOutlineAt` - the outline of the head alone, inside of which the face slides; the whole one unless given.
-- `FigureWarp(channels, toViewer, set) -> { isAway }` - calls `set(i, x, y)` for every point of the grid. `isAway`: the figure shows its back.
+- `FigureWarp(channels, toViewer, set, talk?) -> { isAway }` - calls `set(i, x, y)` for every point of the grid. `isAway`: the figure shows its back. `talk` is what a voice does to a figure without mouths (`talk-motion.ts`).
 - `FigureLayout` - where in the picture the crown and the neck are, from the top, and how far aside of its middle the neck is.
 - Nothing throws.
 
 ## Invariants & assumptions
 
 - `channels` are those of `head-body-map.ts`; this module only draws them.
+- A voice stretches the head upwards from the neck and leans it about the neck, like a nod and a lean of the person's own; the body gets a little taller about the feet.
 - The outline holds: features slide only inside of it, by at most a part of the half width. From half of it on the picture would fold over itself; the largest used is 0.34.
 - It shows its back when the head is turned by more than 110 degrees from the viewer and its face again below 95, so a glance along the border does not flicker.
 - The head bends off the body in a soft band below the neck. The feet stay where they are.
@@ -35,5 +36,5 @@ const { isAway } = warp(channels, yawToViewer, (i, x, y) =>
 
 ## Tests
 
-- `figure-warp.test.ts` - straight ahead nothing is bent; the back and its border; nod, looking up, tilt and rise; for every pose no fold, and the feet stay.
+- `figure-warp.test.ts` - straight ahead nothing is bent; the back and its border; nod, looking up, tilt and rise; for every pose no fold, and the feet stay; a head that a voice stretches.
 - `figure-grid.property.test.ts` - with a raised arm.

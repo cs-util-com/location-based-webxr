@@ -7,7 +7,7 @@
 
 import { createCharacterLibrary } from "../../characters/character-library";
 import { opfsLibraryStore } from "../../characters/opfs-library-store";
-import { characterOf, isOffered } from "../../theater/characters";
+import { characterOf, isPainted } from "../../theater/characters";
 import {
   faceBoxIn,
   faceBoxOf,
@@ -17,7 +17,7 @@ import {
   pixelsOf,
   type Box,
   type Performer,
-} from "./library-sheet";
+} from "../../theater/library-sheet";
 import { createPhoneSensor } from "./phone-sensor";
 import type { Candidate } from "./try-out-slice";
 import { createTryOutStage } from "./try-out-stage";
@@ -58,7 +58,7 @@ export function tryOutDevice(): TryOutDevice {
   function painted(id: string): Performer {
     const known = builtIn.get(id);
     if (known !== undefined) return known;
-    const { size, paint } = characterOf(id);
+    const { size, paint } = characterOf(id)!;
     const scale = PERSON_M / size.sizeM;
     const performer: Performer = {
       ...{ size, scale, sheet: paint(), sure: "neck" },
@@ -73,9 +73,9 @@ export function tryOutDevice(): TryOutDevice {
       return entries.map(({ libraryId, name }) => ({ id: libraryId, name }));
     },
     performer: async (id) =>
-      isOffered(id) ? painted(id) : performerOf(await framesOf(id)),
+      isPainted(id) ? painted(id) : performerOf(await framesOf(id)),
     async paintFace(id, face) {
-      if (isOffered(id)) {
+      if (isPainted(id)) {
         const { pictures, layout } = painted(id).sheet;
         paintBox(
           face,

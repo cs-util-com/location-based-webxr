@@ -13,28 +13,42 @@ import {
   type Vector3,
 } from "three";
 import type { StageColours } from "./stage-colours";
+import type { Character } from "./characters";
+import type { Talk } from "./talk-motion";
 import type { FigureGhost, TheaterFigure } from "./theater-figure";
 import type { Mouth } from "./voice-loudness";
 
-/** One actor as it is seen in a frame. */
-export interface ShownFigure {
-  readonly actorId: string;
+/** What an actor is drawn as. */
+export interface DrawnAs {
   readonly libraryId: string;
+  /** How it looks when this page does not paint it itself (`own-looks.ts`). */
+  readonly own?: Character | "reading";
+}
+
+/** One actor as it is seen in a frame. */
+export interface ShownFigure extends DrawnAs {
+  readonly actorId: string;
   readonly placed: Parameters<TheaterFigure["update"]>[0];
   readonly mouth: Mouth;
+  /** What the voice does to a figure without mouths. */
+  readonly talk?: Talk | undefined;
   /** The person stands in it and is about to play it. */
   readonly isYou: boolean;
 }
 
 /** A figure as it is at another moment. */
-export type Ghost = Pick<ShownFigure, "actorId" | "libraryId" | "placed">;
+export type Ghost = Omit<ShownFigure, "mouth" | "talk" | "isYou">;
+
+type Drawn = Pick<ShownFigure, "actorId" | keyof DrawnAs>;
 
 interface StageShow {
   /** Everything it draws, to be put on the stage. */
   readonly object: Group;
-  /** Makes the figures of `actors` ahead of time: each takes a moment. */
-  prepare(actors: readonly Pick<ShownFigure, "actorId" | "libraryId">[]): void;
-  /** Shows `figures` and no others, for a phone at `viewer`; that of
+  /** Makes the figures of `actors` ahead of time, for each takes a moment,
+   *  and lets go of those of all others. */
+  prepare(actors: readonly Drawn[]): void;
+  /** Shows `figures` and no others, without those whose picture is not read
+   *  yet, for a phone at `viewer`; that of
    *  `frontId` over the others. */
   frame(
     figures: readonly ShownFigure[],
@@ -74,7 +88,7 @@ function floorRing({
 }
 
 export function createStageShow(
-  makeFigure: (libraryId: string) => TheaterFigure,
+  makeFigure: (libraryId: string, own?: Character) => TheaterFigure,
   colours: Pick<StageColours, "stage" | "mark">,
 ): StageShow {
   const object = new Group();
@@ -87,71 +101,90 @@ export function createStageShow(
   mark.visible = false;
   object.add(stage, mark);
 
-  const figures = new Map<string, TheaterFigure>();
-  function figureOf({
-    actorId,
-    libraryId,
-  }: Pick<ShownFigure, "actorId" | "libraryId">): TheaterFigure {
-    const known = figures.get(actorId);
-    if (known !== undefined) return known;
-    const figure = makeFigure(libraryId);
-    figure.object.visible = false;
-    figures.set(actorId, figure);
-    object.add(figure.object);
-    return figure;
+  interface Made {
+    readonly as: DrawnAs;
+    readonly figure: TheaterFigure;
+    /** They are few, and stay: making one takes longer than showing it. */
+    readonly ghosts: FigureGhost[];
   }
-
-  /** They are few, and stay: making one takes longer than showing it. */
-  const ghosts = new Map<string, FigureGhost[]>();
-  function ghostOf(actor: Ghost, i: number): FigureGhost {
-    const own = ghosts.get(actor.actorId) ?? [];
-    ghosts.set(actor.actorId, own);
-    const known = own[i];
+  const made = new Map<string, Made>();
+  function drop(actorId: string): void {
+    const old = made.get(actorId);
+    if (old === undefined) return;
+    made.delete(actorId);
+    for (const one of [...old.ghosts, old.figure]) {
+      object.remove(one.object);
+      one.dispose();
+    }
+  }
+  /** `null` while its picture is read. */
+  function madeOf({ actorId, libraryId, own }: Drawn): Made | null {
+    const known = made.get(actorId);
+    if (known?.as.libraryId === libraryId && known.as.own === own) return known;
+    drop(actorId);
+    if (own === "reading") return null;
+    const figure = makeFigure(libraryId, own);
+    figure.object.visible = false;
+    const as = { libraryId, ...(own && { own }) };
+    const one = { as, figure, ghosts: [] };
+    made.set(actorId, one);
+    object.add(figure.object);
+    return one;
+  }
+  function ghostOf(actor: Ghost, i: number): FigureGhost | null {
+    const one = madeOf(actor);
+    if (one === null) return null;
+    const known = one.ghosts[i];
     if (known !== undefined) return known;
-    const ghost = figureOf(actor).ghost();
-    own.push(ghost);
+    const ghost = one.figure.ghost();
+    one.ghosts.push(ghost);
     object.add(ghost.object);
     return ghost;
   }
 
   return {
     object,
-    prepare: (actors) => actors.forEach(figureOf),
+    prepare(actors) {
+      const wanted = new Set(actors.map(({ actorId }) => actorId));
+      for (const id of made.keys()) if (!wanted.has(id)) drop(id);
+      actors.forEach(madeOf);
+    },
     frame(shown, dt, viewer, frontId = null) {
       const on = new Set(shown.map((one) => one.actorId));
-      for (const [actorId, figure] of figures) {
+      for (const [actorId, { figure }] of made) {
         if (!on.has(actorId)) figure.object.visible = false;
       }
       mark.visible = shown.some((one) => one.isYou);
-      for (const { placed, mouth, isYou, ...actor } of shown) {
-        const figure = figureOf(actor);
+      for (const { placed, mouth, talk, isYou, ...actor } of shown) {
+        const [x, y, z] = placed.feet;
+        if (isYou) mark.position.set(x, y + LIFT_M, z);
+        const figure = madeOf(actor)?.figure;
+        if (figure === undefined) continue;
         if (!figure.object.visible) figure.jump();
         figure.object.visible = true;
-        const [x, y, z] = placed.feet;
         const isInIt = Math.hypot(viewer.x - x, viewer.z - z) < IN_IT_M;
         figure.showPicture(!(isYou && isInIt));
         figure.takeFront(actor.actorId === frontId);
-        figure.update(placed, dt, mouth, viewer);
-        if (!isYou) continue;
-        mark.position.set(x, y + LIFT_M, z);
+        figure.update(placed, dt, mouth, viewer, talk);
       }
     },
     showEdge: (isShown) => void (stage.visible = isShown),
     haunt(shown, viewer) {
-      for (const { object: ghost } of [...ghosts.values()].flat()) {
-        ghost.visible = false;
+      for (const { ghosts } of made.values()) {
+        for (const ghost of ghosts) ghost.object.visible = false;
       }
       const used = new Map<string, number>();
       for (const one of shown) {
         const i = used.get(one.actorId) ?? 0;
         used.set(one.actorId, i + 1);
         const ghost = ghostOf(one, i);
+        if (ghost === null) continue;
         ghost.object.visible = true;
         ghost.stand(one.placed, viewer);
       }
     },
     jump() {
-      for (const figure of figures.values()) figure.jump();
+      for (const { figure } of made.values()) figure.jump();
     },
   };
 }

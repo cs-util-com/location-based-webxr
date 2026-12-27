@@ -7,6 +7,7 @@
  */
 
 import {
+  castInUse,
   isRecordable,
   keptTakes,
   linksIn,
@@ -18,6 +19,7 @@ import {
 } from "../theater-document";
 import { clipSecond, endSecond } from "./clip-time";
 import { COPY_FILE, lastCopyIn, type LastCopy } from "./last-copy";
+import { FIGURE_FILE, figureFile, type OwnFigure } from "./own-figure";
 import type { PoseTrack } from "./pose-track";
 import { playText, type PlayFacts } from "./play-file";
 import type { SceneFiles } from "./scene-files";
@@ -90,7 +92,8 @@ interface SceneFile {
 
 export interface OpenScene extends Pick<PlayFacts, "playId"> {
   readonly sceneId: string;
-  /** As it was read. */
+  /** As it was read, without the removed actors and the figures that nothing
+   *  leads back to. */
   readonly scene: TheaterScene;
   /** The takes nobody has decided about, to be offered one after the other:
    *  those that the play's file has, as they were left, and then those that it
@@ -125,6 +128,20 @@ export interface OpenScene extends Pick<PlayFacts, "playId"> {
     scene: TheaterScene,
     waiting?: readonly WaitingTake[],
   ): Promise<void>;
+  /** Resolves when the picture of a figure is on the disk: only then may the
+   *  play name it. It never changes: rejects for a figure that has one, and
+   *  leaves nothing when the disk does not take it. One that the play never
+   *  names is deleted when the scene is opened again. */
+  savePicture(figureId: string, picture: Blob): Promise<void>;
+  /** `null` when there is none. Rejects when the disk does not give it. */
+  readPicture(figureId: string): Promise<Blob | null>;
+  /** The pictures of `figures`; where `isAll` every other one that is in the
+   *  folder too. `lacking`: how many of them are missing or the disk does not
+   *  give. Rejects only when the disk does not list the folder. */
+  pictureFiles(
+    figures: readonly OwnFigure[],
+    isAll?: boolean,
+  ): Promise<{ readonly files: SceneFile[]; readonly lacking: number }>;
   saveLog(text: string): Promise<void>;
   /** Every file of every take but those `without`, also what is not written
    *  yet or could not be. Of a take that is in `lengths` no voice behind that many
@@ -280,6 +297,20 @@ export async function takeIn(
   return { reason: isGone ? "empty" : "foreign", detail: take };
 }
 
+/** Those of `names` that hold the picture of no figure of `scene`, with what
+ *  was left of a picture that was being written. */
+function sparePictures(
+  { figures = [] }: TheaterScene,
+  names: readonly string[],
+): readonly string[] {
+  const used = new Set(figures.map((one) => figureFile(one.figureId)));
+  return names.filter((name) => {
+    const isPart = name.endsWith(SWAP);
+    const whole = isPart ? name.slice(0, -SWAP.length) : name;
+    return FIGURE_FILE.test(whole) && (isPart || !used.has(name));
+  });
+}
+
 /** Whether `document` still needs the files of a take. */
 const isWanted = (
   { scene, draft }: TheaterDocumentState,
@@ -362,7 +393,7 @@ export async function openScene(
   play: PlayFacts & Known,
   { files, writes, log, nameAfter, onTake }: SceneTools,
 ): Promise<OpenScene> {
-  const { scene, playId, waiting = [] } = play;
+  const { playId, waiting = [] } = play;
   const recorded = new Map(play.recorded);
   const pathOf = (name: string): string => `${sceneId}/${name}`;
   let isOver = false;
@@ -456,7 +487,27 @@ export async function openScene(
   let stillUnread = unread;
   /** Every name a take of this scene ever had: none is given again. */
   const names = new Set(folders);
-  for (const { takeId } of [...scene.takes, ...waiting]) names.add(takeId);
+  for (const { takeId } of [...play.scene.takes, ...waiting]) names.add(takeId);
+
+  const refused = beside.filter((name) => REFUSED_FILE.test(name)).length;
+  /** Whether all that may name a figure was read. What was not, or was put
+   *  aside, may need a picture that nothing else asks for. */
+  const isAllKnown =
+    refused === 0 && unusable.every((one) => one.reason === "empty");
+  const scene = isAllKnown
+    ? castInUse(play.scene, [...waiting, ...found])
+    : play.scene;
+  /** The figures that ever had a picture here. */
+  const pictured = new Set(beside);
+  for (const name of isAllKnown ? sparePictures(scene, beside) : []) {
+    try {
+      await files.remove(pathOf(name));
+      log.add("picture deleted", { file: name });
+    } catch (e) {
+      // It is in nobody's way, and the next one who opens the scene tries.
+      log.add("error", errorFields("delete a picture", e));
+    }
+  }
 
   const playFile = newestFile((text) => put(PLAY_FILE, text));
   const logFile = newestFile((text) => put(LOG_FILE, text));
@@ -531,7 +582,7 @@ export async function openScene(
     found,
     unusable,
     unread,
-    refused: beside.filter((name) => REFUSED_FILE.test(name)).length,
+    refused,
     copy,
     async noteCopy(next) {
       try {
@@ -577,6 +628,36 @@ export async function openScene(
       const all = [...undecided, ...stillUnread];
       return playFile.save(playText(next, { playId, recorded, waiting: all }));
     },
+    async savePicture(figureId, picture) {
+      const name = figureFile(figureId);
+      if (!FIGURE_FILE.test(name)) throw new Error("no name of a figure");
+      if (pictured.has(name)) throw new Error("the figure has a picture");
+      pictured.add(name);
+      try {
+        await put(name, picture);
+      } catch (e) {
+        writes.forget(pathOf(name));
+        await files.remove(pathOf(name)).catch(() => undefined);
+        throw e;
+      }
+    },
+    readPicture: (figureId) => files.read(pathOf(figureFile(figureId))),
+    async pictureFiles(figures, isAll = false) {
+      const named = figures.map((figure) => figureFile(figure.figureId));
+      const there = isAll ? (await files.list(sceneId)).files : [];
+      const wanted = [
+        ...new Set([...named, ...there.filter((o) => FIGURE_FILE.test(o))]),
+      ];
+      const all = wanted.map(async (path): Promise<SceneFile[]> => {
+        const data = await files.read(pathOf(path)).catch((e: unknown) => {
+          log.add("error", errorFields("read a picture", e));
+          return null;
+        });
+        return data === null ? [] : [{ path, data }];
+      });
+      const pictures = (await Promise.all(all)).flat();
+      return { files: pictures, lacking: wanted.length - pictures.length };
+    },
     saveLog: (text) => logFile.save(text),
     async takeFiles(without, lengths = new Map()) {
       const { folders: now } = await files.list(sceneId);
@@ -588,13 +669,13 @@ export async function openScene(
       return (await Promise.all(ofTakes)).flat();
     },
     async refusedScenes() {
-      const refused: SceneFile[] = [];
+      const aside: SceneFile[] = [];
       for (const path of (await files.list(sceneId)).files) {
         if (!REFUSED_FILE.test(path)) continue;
         const data = await files.read(pathOf(path));
-        if (data !== null) refused.push({ path, data });
+        if (data !== null) aside.push({ path, data });
       }
-      return refused;
+      return aside;
     },
     async purge(documentNow, takeIds) {
       const gone: string[] = [];
