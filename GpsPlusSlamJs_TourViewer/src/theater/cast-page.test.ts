@@ -343,6 +343,20 @@ it("shows the picture itself where no 3D can be drawn", async () => {
   expect($(".large .stands span").textContent).toBe("Ada");
 });
 
+it("draws an outline again when its name changes", async () => {
+  // Why this test matters: the outline of a picture that is lost has the name
+  // on it, large, right above the field in which it was just changed.
+  phone.device.readFigure.mockRejectedValue(new Error("the disk is busy"));
+  click($(".main"));
+  await addAda();
+  const { show } = phone.large;
+  await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+  const name = $<HTMLInputElement>("#figure-name");
+  name.value = "Bea";
+  name.dispatchEvent(new Event("change"));
+  await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+});
+
 it("offers no way out while a change is written", async () => {
   // Why this test matters: a "Cancel" that can be tapped and does nothing
   // looks like a page that hangs.

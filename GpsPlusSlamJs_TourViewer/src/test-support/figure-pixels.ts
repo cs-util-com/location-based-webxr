@@ -121,3 +121,60 @@ export function torchBearer({
     arm,
   };
 }
+
+/** Someone broad without a neck: the shoulders begin at the chin, and the waist
+ *  is the narrowest place. Lengths are parts of the figure's height, `waist`
+ *  and `shoulders` times the head's width. */
+export function broadFigure({
+  headPart,
+  waist,
+  shoulders,
+  hasTorch,
+}: {
+  readonly headPart: number;
+  readonly waist: number;
+  readonly shoulders: number;
+  readonly hasTorch: boolean;
+}): {
+  readonly picture: Pixels;
+  readonly crownTop: number;
+  readonly chin: number;
+  readonly waistAt: number;
+} {
+  const [w, h] = [360, 500];
+  const tall = 0.8 * h;
+  const crown = 0.16 * h;
+  const chin = crown + headPart * tall;
+  const waistY = crown + 0.42 * tall;
+  const half = 0.5 * headPart * tall;
+  /** Half as wide at each height, straight between them. */
+  const sides: readonly (readonly [y: number, half: number])[] = [
+    [chin - 0.03 * tall, 0.9 * half],
+    [chin + 0.02 * tall, shoulders * half],
+    [chin + 0.17 * tall, shoulders * half],
+    [waistY, waist * half],
+    [waistY + 0.12 * tall, 1.25 * waist * half],
+    [crown + tall, 1.4 * waist * half],
+  ];
+  const body: Shape = (x, y) => {
+    const i = sides.findIndex(([at]) => at > y);
+    if (i <= 0) return false;
+    const [[y0, a], [y1, b]] = [sides[i - 1]!, sides[i]!];
+    return Math.abs(x - w / 2) <= a + ((b - a) * (y - y0)) / (y1 - y0);
+  };
+  const armX = w / 2 + (shoulders + 0.1) * half;
+  const torch = [
+    rect(armX - 10, crown - 20, 20, chin + 0.1 * tall - crown + 20),
+    oval(armX, crown - 25, 20, 30),
+  ];
+  return {
+    picture: drawn(w, h, [
+      oval(w / 2, (crown + chin) / 2, half, (chin - crown) / 2),
+      body,
+      ...(hasTorch ? torch : []),
+    ]),
+    crownTop: crown / h,
+    chin: chin / h,
+    waistAt: waistY / h,
+  };
+}

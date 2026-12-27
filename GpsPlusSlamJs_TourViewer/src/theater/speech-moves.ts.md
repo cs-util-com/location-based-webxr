@@ -28,7 +28,7 @@ What happens to the times of all takes when one speech is moved or cropped. It i
   - Two that were recorded nearer than that are not moved nearer, and do not come so near again.
 - **The quiet at the end of a take and at the start of the next one give way alike** when their speeches come so near that not both fit. They come back to their recorded length when there is room again.
 - A take of which nobody knows what is said in it, or in which nobody speaks, moves as a whole, when it begins later. Nothing passes its beginning.
-- What the waiting take hides moves too, so that all fits when that one is dropped. It stops nobody where nothing that is seen follows it, and then moves as far as it can.
+- What the waiting take hides moves too, so that all fits when that one is dropped. It stops nobody where nothing that is seen follows it, and then moves as far as it can. Where a take that is seen follows, it stops a move only by what is before it in its own row: it may lie under the waiting take, wherever that one ends.
 - **A crop is a rest that reaches into the speech**, as long as it was recorded, and rests are silent. So nothing else moves, what is left is heard when it was heard before, and the format of a play needs no field for it. The rest goes again when nothing is cropped any more and it lasts as long as it was recorded.
   - Of a crop whose rest was moved a millisecond stays: the rest has to be somewhere in the recording.
 - Moving there and back gives the takes as they were recorded, up to a millionth of a second. In a play that was worked on already the speeches come back to their places, and a quiet that had been pulled may be shared out otherwise.
@@ -44,5 +44,5 @@ const { byS, times } = moveOf(takesToEdit(document), blocks, {
 
 ## Tests
 
-- `speech-moves.test.ts` - an answer that is pulled into the end of another speech, there and back, each limit, the natural rest, one actor alone, two takes of one actor that touch, a take that cannot be read, and crops at each end.
+- `speech-moves.test.ts` - an answer that is pulled into the end of another speech, there and back, each limit, the natural rest, one actor alone, two takes of one actor that touch, a take that cannot be read, takes that the waiting one hides, and crops at each end.
 - `speech-moves.property.test.ts` - over any play and any row of edits, half of them with a take that waits: the same as `pauses.js` and `edit.js` of the prototype pages, which are run in the test; there and back; all later ones alike and no earlier one; nobody else where one actor moves alone; nobody over itself; no speech lost; read back equal; undone and done again to the last bit; and what is seen stays when the waiting take is kept.

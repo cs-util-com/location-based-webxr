@@ -103,6 +103,15 @@ const arrived = () =>
   vi.waitFor(() =>
     expect($<HTMLButtonElement>("#open-file").disabled).toBe(false),
   );
+/** A new play begins with who plays in it, and the person goes back: only then
+ *  the tiles can be seen. */
+async function backFromCast(): Promise<void> {
+  await vi.waitFor(() => expect($("#cast-page").hidden).toBe(false));
+  expect($("#start-page").hidden).toBe(true);
+  tap("Back");
+  await vi.waitFor(() => expect($("#start-page").hidden).toBe(false));
+  await arrived();
+}
 const title = () => $("#card-title").textContent;
 const tiles = () => [
   ...document.querySelectorAll<HTMLButtonElement>("#tiles .tile"),
@@ -847,7 +856,7 @@ describe("files", () => {
     // The one that was left stands among the others at once.
     expect(title()).toBe("New play");
     expect(tiles()).toHaveLength(1);
-    await arrived();
+    await backFromCast();
     expect($("#copy").hidden).toBe(true);
     const { folders } = await bed.disk.list("");
     const ofTakes = async () =>
@@ -921,8 +930,7 @@ describe("files", () => {
     // has the focus then is where a keyboard and a screen reader go on.
     await perform();
     tap("New play");
-    await vi.waitFor(() => expect($("#cast-page").hidden).toBe(false));
-    tap("Back");
+    await backFromCast();
     await perform();
     await arrived();
     openMore();
@@ -1022,7 +1030,7 @@ describe("the scenes on the page", () => {
     // Whoever uses a keyboard or a screen reader would be nowhere then.
     await perform();
     tap("New play");
-    await arrived();
+    await backFromCast();
     settle();
     const [tile] = tiles();
     tile!.focus();

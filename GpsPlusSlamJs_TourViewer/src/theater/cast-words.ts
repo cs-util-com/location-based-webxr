@@ -1,6 +1,5 @@
 /**
- * What the steps of putting a cast together are called, and when two names are
- * the same.
+ * What the steps of putting a cast together are called.
  *
  * Sidecar: `cast-words.ts.md`.
  */
@@ -29,9 +28,3 @@ export const isCastStep = ({ kind }: SceneStep): boolean =>
 /** `step` within a sentence: "adding Ada". */
 export const undoWords = (scene: TheaterScene, step: SceneStep): string =>
   WORDS[step.kind]?.(called(nameOf(scene, step.actorId)), step) ?? "";
-
-const keyOf = (name: string): string =>
-  name.normalize("NFKC").toLocaleLowerCase("en");
-/** Whether two names are one to whoever reads them. */
-export const namedLike = (a: string, b: string): boolean =>
-  keyOf(a) === keyOf(b);

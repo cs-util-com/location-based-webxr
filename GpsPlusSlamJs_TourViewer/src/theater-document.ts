@@ -19,6 +19,7 @@ import {
   isFiniteNumber,
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
+import { freeName } from "./theater/actor-names";
 import {
   clipSecond,
   leftSecond,
@@ -236,7 +237,8 @@ export interface SceneStep {
     /** Of `keep`: the place the actor had while removed, for the undo. */
     readonly place?: number;
   };
-  /** Of `rename` and `figure`. */
+  /** Of `rename` and `figure`, and of the `keep` that brings an actor back
+   *  whose name somebody else has by now. */
   readonly part?: { readonly from: Part; readonly to: Part };
   /** Of `height` and `neck`. */
   readonly figure?: { readonly from: OwnFigure; readonly to: OwnFigure };
@@ -268,6 +270,9 @@ export interface TheaterDocumentState {
   /** The actor of `draft` had been removed, and is back only as long as nobody
    *  has decided: with this place it is removed again. */
   readonly guestPlace?: number;
+  /** What it was called then, where somebody else has that name by now. It has
+   *  another one for as long as it is back. */
+  readonly guestName?: string;
   /** The last step at the end. */
   readonly past: readonly SceneStep[];
   /** The step to do again next at the end. */
@@ -954,31 +959,45 @@ function removeActor({ scene }: Doc, actorId: string, was?: number): void {
   );
 }
 
-/** Has the actor of the take that waits in the play, for as long as it does. */
+/** Has the actor of the take that waits in the play, for as long as it does,
+ *  under a name that nobody else has. */
 function bringGuest(s: Doc): void {
   const { removed = [] } = s.scene;
   const guest = removed.find((one) => one.actorId === s.draft?.actorId);
   if (guest === undefined) return;
   s.guestPlace = guest.place;
   bringActor(s, guest.actorId);
+  const others = s.scene.actors.filter((o) => o.actorId !== guest.actorId);
+  const name = freeName(
+    guest.name,
+    others.map((one) => one.name),
+  );
+  if (name === guest.name) return;
+  s.guestName = guest.name;
+  actorOf(s, guest.actorId)!.name = name;
 }
 
 /** The play as it is without the take that waits. */
 function removeGuest(s: Doc): void {
   if (s.draft && s.guestPlace !== undefined) {
-    removeActor(s, s.draft.actorId, s.guestPlace);
+    const { actorId } = s.draft;
+    if (s.guestName !== undefined) actorOf(s, actorId)!.name = s.guestName;
+    removeActor(s, actorId, s.guestPlace);
   }
   delete s.guestPlace;
+  delete s.guestName;
 }
 
-/** The actor of a step comes or goes, among those who play for good: a place
- *  that counted a guest would be another one once that is gone. */
-function setPlaying(s: Doc, step: SceneStep, side: "from" | "to"): void {
-  const { actorId, plays } = step;
-  if (plays === undefined) return;
+/** The actor of a step comes or goes, or is called or drawn otherwise, among
+ *  those who play for good: a place that counted a guest, or a name that gave
+ *  way to one, would be another one once that is gone. */
+function setCast(s: Doc, step: SceneStep, side: "from" | "to"): void {
+  const { actorId, plays, part } = step;
+  if (plays === undefined && part === undefined) return;
   removeGuest(s);
-  if (plays[side]) bringActor(s, actorId);
-  else removeActor(s, actorId, plays.place);
+  if (plays?.[side] === true) bringActor(s, actorId);
+  else if (plays) removeActor(s, actorId, plays.place);
+  if (part) Object.assign(actorOf(s, actorId)!, part[side]);
   bringGuest(s);
 }
 
@@ -1058,8 +1077,7 @@ function setTimes(
 
 function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
   const { actorId, changes, pinned, tuned, cut, times = [], over } = step;
-  setPlaying(s, step, side);
-  if (step.part) Object.assign(actorOf(s, actorId)!, step.part[side]);
+  setCast(s, step, side);
   if (step.figure) setFigure(s, step.figure[side]);
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
   for (const one of times) {
@@ -1146,9 +1164,15 @@ function recast(
   const actor = s.scene.actors.find((one) => one.actorId === actorId);
   if (actor === undefined || Object.values(change).includes(null)) return;
   const { name, libraryId } = actor;
-  const from: Part = { name, libraryId };
+  if (
+    (change.name ?? name) === name &&
+    (change.libraryId ?? libraryId) === libraryId
+  )
+    return;
+  const isGuest = s.draft?.actorId === actorId;
+  const own = isGuest ? (s.guestName ?? name) : name;
+  const from: Part = { name: own, libraryId };
   const to = { ...from, ...change } as Part;
-  if (to.name === name && to.libraryId === libraryId) return;
   doStep(s, { kind, actorId, changes: [], part: { from, to } });
 }
 
@@ -1294,13 +1318,17 @@ const theaterDocumentSlice = createSlice({
         ...(isAsActed && { asActed: true }),
         status: "deleted",
       });
-      const { guestPlace: place } = s;
+      const { guestPlace: place, guestName: was } = s;
+      const { name, libraryId } = actorOf(s, actorId)!;
       takeDraft(s);
       doStep(s, {
         kind: "keep",
         actorId,
         ...(place !== undefined && {
           plays: { from: false, to: true, place },
+        }),
+        ...(was !== undefined && {
+          part: { from: { name: was, libraryId }, to: { name, libraryId } },
         }),
         changes: [
           { takeId, from: "deleted", to: "kept" },

@@ -2,13 +2,12 @@
 
 ## Purpose
 
-What the steps of putting a cast together are called, and when two names are the same.
+What the steps of putting a cast together are called.
 
 ## Public API
 
 - `isCastStep(step)` - whether it is about who plays.
 - `undoWords(scene, step)` - it within a sentence: "adding Ada"; empty for any other step.
-- `namedLike(a, b)` - whether two names are one to whoever reads them.
 
 ## Invariants & assumptions
 

@@ -165,7 +165,9 @@ const beside = (): CastFigure[] =>
     .filter(({ libraryId }) => COMPARED.includes(libraryId))
     .map(({ actorId, libraryId, name }) => {
       const tallM = sizeIn(undefined, libraryId).sizeM;
-      return { actorId, libraryId, name, tallM, note: metres(tallM) };
+      // Those of the play may have the same id.
+      const id = `beside:${actorId}`;
+      return { actorId: id, libraryId, name, tallM, note: metres(tallM) };
     });
 
 const TABS: Readonly<Record<CastTab, string>> = {
@@ -222,7 +224,8 @@ function figureView(
   return {
     ...{ actorId: one.actorId, tab, figure },
     name: s.cast.nameDraft ?? one.name,
-    look: JSON.stringify([one.libraryId, figure]),
+    // The outline of a picture that is lost has the name on it.
+    look: JSON.stringify([one.libraryId, figure, one.own && one.name]),
     proofs: s.cast.proofs,
     tabs: tabs.map((is) => ({ is, label: TABS[is] })),
     notice: noticeOf(s, figure),
