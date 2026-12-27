@@ -489,8 +489,9 @@ for (const viewport of [
 
 /**
  * What of `root` a finger cannot use: a control under 44 px, and whatever
- * crosses a side of the screen. A row that scrolls sideways is one thing at
- * the edges.
+ * crosses an edge of the screen. A row that scrolls sideways is one thing at
+ * the sides; what the sheet's body scrolls may lie above or below it. All of
+ * it is fixed to the screen, so the page's own scroll does not count.
  * @param {import("@playwright/test").Page} page
  * @param {string} root
  * @returns {Promise<string[]>}
@@ -509,6 +510,14 @@ function unfitFor(page, root) {
       if (edges.left < -0.5 || edges.right > innerWidth + 0.5) {
         bad.push(
           `${name} from ${String(Math.round(edges.left))} to ${String(Math.round(edges.right))}`,
+        );
+      }
+      if (
+        el.closest(".dbody") === null &&
+        (edges.top < -0.5 || edges.bottom > innerHeight + 0.5)
+      ) {
+        bad.push(
+          `${name} down from ${String(Math.round(edges.top))} to ${String(Math.round(edges.bottom))}`,
         );
       }
       if (!el.matches("button, input, textarea, select")) continue;
@@ -609,7 +618,7 @@ for (const { item, archive, id, change } of [
       await card.getByTestId("object-more").click();
       await expect(card.getByTestId("object-delete")).toBeVisible();
       expect(await unfitFor(page, "#object-list")).toEqual([]);
-      expect(await controlsBelowTheFold(page)).toEqual([]);
+      expect(await unfitFor(page, "#setup-controls")).toEqual([]);
 
       await card.getByTestId("object-edit").click();
       await expect(sheet).toBeVisible({ timeout: 20_000 });
@@ -632,10 +641,10 @@ for (const { item, archive, id, change } of [
       expect(await top()).toBeGreaterThanOrEqual(height * 0.3 - 1);
       expect(await top()).toBeLessThan(height * 0.3 + 2);
       expect(await unfitFor(page, '[data-testid="ar-sheet"]')).toEqual([]);
-      const foot = await sheet.locator(".ar-sheet-foot").boundingBox();
-      expect((foot?.y ?? 0) + (foot?.height ?? 0)).toBeLessThanOrEqual(
-        height + 0.5,
-      );
+      // The outcome is read beside its Undo, however long that one's name.
+      expect(
+        (await page.getByTestId("object-list-note").boundingBox())?.width ?? 0,
+      ).toBeGreaterThan(((await sheet.boundingBox())?.width ?? 0) * 0.44);
 
       // Low, as somebody leaves it who looks at the scene; typing in it
       // over a keyboard shows the whole field all the same.

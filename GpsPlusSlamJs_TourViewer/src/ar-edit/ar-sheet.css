@@ -118,7 +118,7 @@ section.ar-sheet:not([data-dragging]):has(
 }
 
 .ar-sheet > .ar-sheet-foot > p {
-  flex: 1 1 10rem;
+  flex: 1 0 50%;
   min-width: 0;
   max-height: 5.8em;
   overflow: auto;
@@ -128,7 +128,6 @@ section.ar-sheet:not([data-dragging]):has(
 .ar-sheet > .ar-sheet-foot > button {
   flex: 0 1 auto;
   min-width: 44px;
-  max-width: 50%;
 }
 
 /* A keyboard on a small screen: the field in use keeps the room. */

@@ -14,6 +14,7 @@ A phone's on-screen keyboard for the browser tests. A browser on a desk has none
 ## Invariants & assumptions
 
 - The keyboard is gone again when the call ends; the last field keeps the focus.
+- The field before is left first, so one that is folded while another is typed in is there again.
 - It waits three frames after each focus. The page brings a field into sight two frames after it was focused.
 
 ## Example

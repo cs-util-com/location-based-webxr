@@ -42,6 +42,11 @@ export function fieldsOutOfSight(
             lost.push(`${where} not in the page`);
             continue;
           }
+          // As a finger does it: the field before is left first, which may
+          // bring back what was folded for it.
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
           field.focus();
           // Docked, the panels' contents are placed a frame after their
           // groups are laid out, and the field is brought into sight again
