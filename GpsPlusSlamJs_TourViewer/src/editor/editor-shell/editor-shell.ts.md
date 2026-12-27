@@ -282,7 +282,8 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   holds the 3D view's.
 - `ShellEditCommands.model(itemId, edit)` - a model's own edit, as typed
   (`inspector-edits.ts`) or pressed (its panel, `../kind-panels/model-panel.ts`).
-  `ShellEditCommands` is exported for the kinds' panels (`PanelContext.edits`).
+  `ShellEditCommands` and `TypedEditOutcome` stand in
+  `shell-edit-commands.ts` and are passed on from here.
 - `ShellEditCommands.poster(itemId, image)` (optional) - makes a frame the
   video preview took the free video's poster (the page's `setVideoPoster`,
   one step, with a refusal shown as a toast); without it "Use current frame" is refused.
