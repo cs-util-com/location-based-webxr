@@ -10,7 +10,9 @@
   building and the phone's position differ by up to 0.7 %. **Breaking:** the
   fixed `ENU_METRES_PER_DEG_LAT` and `ENU_METRES_PER_DEG_LNG_EQUATOR` are now
   `NOMINAL_METRES_PER_DEG_LAT` and `NOMINAL_METRES_PER_DEG_LNG_EQUATOR`, for
-  grids and tile searches only. Invented trees in woods keep their places.
+  grids and tile searches only. Invented trees in woods keep their places. A few
+  houses without a mapped height are drawn up to about 4 m higher or lower than
+  before.
 - **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
   scale of a frame depends on its latitude too.
 

@@ -20,7 +20,7 @@ WGS84 degrees to local East-North-Up metres, anchored at one origin.
 
 ## Invariants & assumptions
 
-- **All mesh geometry is built in metres, never in degrees. ** A degree of
+- **All mesh geometry is built in metres, never in degrees.** A degree of
   longitude is ~111 km at the equator and ~71 km at 50.8° N — a ~36 % anisotropy
   that shears buildings. Web Mercator does not fix it: its scale factor there is
   ~1.58, so unprojected Mercator metres are 58 % too long. Both errors are
@@ -56,4 +56,5 @@ const ring = ringToEnu(feature.geometry, frame);
 
 `buildings.test.ts` — the metre conversion and its latitude scaling, the round
 trip, and a square footprint staying square in metres where it differs by ~36 %
-in degrees.
+in degrees. `one-ruler.test.ts` (OsmDemo) — the frame and the library's
+conversion give the same metres.
