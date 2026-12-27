@@ -276,7 +276,7 @@ export function matchOf({ theater, page }: PageRootState): TextMatch | null {
 }
 
 const matchView = ({ name, lines }: TextMatch): View => ({
-  text: `${name} was recorded without the text: ${count(lines.length, "speech", "speeches")} for ${count(lines.length, "line")}. Do they belong together? Tap a line to hear it.`,
+  text: `${name} was recorded without the text: ${count(lines.length, "speech", "speeches")} for ${count(lines.length, "line", "lines")}. Do they belong together? Tap a line to hear it.`,
   acts: [main("lines match", "Yes, they do"), act("leave lines", "No")],
 });
 

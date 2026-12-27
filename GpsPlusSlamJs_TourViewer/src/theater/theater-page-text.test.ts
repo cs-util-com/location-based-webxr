@@ -261,6 +261,7 @@ describe("somebody who was recorded before the text came", () => {
     expect(words()).toContain("stays silent in this take");
     tap("Match the King's lines");
     expect(isSeen(".pairs")).toBe(true);
+    expect(words()).toContain("2 speeches for 2 lines.");
     const rows = [...overlay().querySelectorAll(".pairs button")];
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringMatching(/^0:0\d Line 0\.$/),
