@@ -13,7 +13,9 @@ import {
   checkSheetPixels,
   ImportRefusal,
   inspectExchange,
+  type InspectedExchange,
 } from "./character-exchange.js";
+import type { CharacterBottom } from "./character-library.js";
 import { CUT_SETTINGS } from "./cut-settings.js";
 import { decodePicture } from "./decode-picture.js";
 import { canvasOf, pngOf } from "./maker-preview.js";
@@ -28,16 +30,17 @@ export interface AcceptedCharacter {
   readonly framesBlob: Blob;
   /** The first pose as a picture of its own. */
   readonly imageBlob: Blob;
+  /** The lower row, when the file has one. */
+  readonly bottom?: CharacterBottom;
+  /** What did not come with it, for a person; else empty. */
+  readonly note: string;
 }
-
-/** What `readCharacterFile` found: the character, and a note on what did
- *  not come with it (shown when a name is asked for). */
-export type ReadCharacter = AcceptedCharacter & { readonly note: string };
 
 /** The largest file taken as a character file, checked before it is read:
  *  an exchange file is a 2048 x 1024 PNG, at most about 8.4 MB even with
- *  no compression at all, so twice that leaves room for any real one. */
-export const IMPORT_MAX_BYTES = 16 * 1024 * 1024;
+ *  no compression at all, and one more of that size in it for the lower row;
+ *  twice that leaves room for any real one. */
+export const IMPORT_MAX_BYTES = 32 * 1024 * 1024;
 
 const megabytes = (bytes: number): string =>
   `${String(Math.round((bytes / (1024 * 1024)) * 10) / 10)} MB`;
@@ -62,21 +65,12 @@ function firstCell(img: RgbaImage): Promise<Blob> {
   return pngOf(c);
 }
 
-/** Reads `file` as a character; throws an `ImportRefusal` in words. */
-export async function readCharacterFile(file: Blob): Promise<ReadCharacter> {
-  if (file.size > IMPORT_MAX_BYTES) {
-    throw new ImportRefusal(
-      "This file is too large to be a character",
-      `A character file is at most ${megabytes(IMPORT_MAX_BYTES)}; this one is ${megabytes(file.size)}. Choose another file.`,
-    );
-  }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const info = inspectExchange(bytes, file.type);
-  let img: RgbaImage;
+/** The pixels of a PNG whose bytes were checked. */
+async function decoded(bytes: Uint8Array<ArrayBuffer>): Promise<RgbaImage> {
   try {
-    // The bytes are a checked PNG by now; a file the system gave no type
-    // (or the wrong one) is still decoded as what it is.
-    img = await decodePicture(
+    // A file the system gave no type (or the wrong one) is still decoded as
+    // what it is.
+    return await decodePicture(
       new Blob([bytes], { type: "image/png" }),
       CUT_SETTINGS,
     );
@@ -86,7 +80,32 @@ export async function readCharacterFile(file: Blob): Promise<ReadCharacter> {
       "The file may be damaged. Ask for it again.",
     );
   }
+}
+
+async function bottomOf({
+  sizes,
+  png,
+}: NonNullable<InspectedExchange["bottom"]>): Promise<CharacterBottom> {
+  const own = new Uint8Array(png);
+  checkSheetPixels(await decoded(own), (cell) => sizes[cell] !== null);
+  return { sizes, picture: new Blob([own], { type: "image/png" }) };
+}
+
+/** Reads `file` as a character; throws an `ImportRefusal` in words. */
+export async function readCharacterFile(
+  file: Blob,
+): Promise<AcceptedCharacter> {
+  if (file.size > IMPORT_MAX_BYTES) {
+    throw new ImportRefusal(
+      "This file is too large to be a character",
+      `A character file is at most ${megabytes(IMPORT_MAX_BYTES)}; this one is ${megabytes(file.size)}. Choose another file.`,
+    );
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const info = inspectExchange(bytes, file.type);
+  const img = await decoded(bytes);
   checkSheetPixels(img);
+  const bottom = info.bottom && (await bottomOf(info.bottom));
   return {
     name: info.name,
     steady: info.steady,
@@ -94,6 +113,7 @@ export async function readCharacterFile(file: Blob): Promise<ReadCharacter> {
     note: info.note,
     framesBlob: new Blob([bytes], { type: "image/png" }),
     imageBlob: await firstCell(img),
+    ...(bottom && { bottom }),
   };
 }
 
@@ -106,7 +126,7 @@ export interface ImportFlowDeps {
   readonly chooseAgain: () => void;
   readonly toast: (message: string, error?: boolean) => void;
   /** Reads the file (`readCharacterFile`; a stand-in in tests). */
-  readonly read?: (file: Blob) => Promise<ReadCharacter>;
+  readonly read?: (file: Blob) => Promise<AcceptedCharacter>;
   /** Runs each phase - reading the file, then (for a file without a name)
    *  asking for one - so the page can show which one is under way. */
   readonly during?: <T>(
@@ -146,7 +166,7 @@ export function createImportFlow(deps: ImportFlowDeps): ImportFlow {
     pendingAsk?.(null);
     errBox.hidden = true;
     askBox.hidden = true;
-    let r: ReadCharacter;
+    let r: AcceptedCharacter;
     try {
       r = await during("reading", () => read(file));
     } catch (e) {
@@ -182,7 +202,7 @@ export function createImportFlow(deps: ImportFlowDeps): ImportFlow {
   /** The open name question, settled by Import it, Cancel, a second file
    *  or `cancel()`. */
   function asked(
-    r: ReadCharacter,
+    r: AcceptedCharacter,
     input: HTMLInputElement,
     url: string,
   ): Promise<AcceptedCharacter | null> {

@@ -380,10 +380,11 @@ async function giveFile(
   lib: CharacterLibrary,
   id: string,
 ): Promise<"shared" | "saved" | "cancelled"> {
-  const { record, frames } = await lib.files(id);
+  const { record, frames, bottom } = await lib.files(id);
   const bytes = exchangeBytes(
     new Uint8Array(await frames.arrayBuffer()),
     record,
+    bottom && new Uint8Array(await bottom.picture.arrayBuffer()),
   );
   const file = new File([bytes as BlobPart], exchangeFileName(record.name), {
     type: "image/png",
@@ -449,9 +450,10 @@ async function importIntoLibrary(file: File): Promise<void> {
         describedAs: r.describedAs,
         frames: r.framesBlob,
         image: r.imageBlob,
+        ...(r.bottom && { bottom: r.bottom }),
       });
       justMade.add(rec.libraryId);
-      toast(`Imported ${rec.name} onto this device`);
+      toast(`Imported ${rec.name} onto this device${r.note && `. ${r.note}`}`);
     } catch (e) {
       toast(`Saving did not work: ${reason(e)}`, true);
     }

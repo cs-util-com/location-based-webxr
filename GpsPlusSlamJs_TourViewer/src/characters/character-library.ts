@@ -1,6 +1,7 @@
 /**
  * The character library on this device: each character is a folder with
- * `frames.png` (the cut sheet), `image.png` (the author's picture) and
+ * `frames.png` (the four poses), `bottom.png` (the lower row, where the sheet
+ * had one), `image.png` (the author's picture) and
  * `character.json` (the record). The record is written last, so a folder
  * without one is a save under way or an interrupted one. Only one older
  * than `UNFINISHED_AGE_MS` (by the time in its id) counts as interrupted:
@@ -14,6 +15,7 @@
  */
 
 import {
+  type BottomSizes,
   type CharacterRecord,
   CHARACTER_FORMAT,
   cappedName,
@@ -32,7 +34,15 @@ import {
  *  with room, and costs only that a real leftover waits that long. */
 export const UNFINISHED_AGE_MS = 10 * 60_000;
 
-export type LibraryFile = "frames.png" | "image.png" | "character.json";
+export type LibraryFile =
+  "frames.png" | "bottom.png" | "image.png" | "character.json";
+
+/** Back, step, raised and hurt: four cells side by side as in `frames.png`,
+ *  that of a drawing that was left out empty. */
+export interface CharacterBottom {
+  readonly sizes: BottomSizes;
+  readonly picture: Blob;
+}
 
 export interface LibraryStore {
   /** The ids of every folder, complete or not. */
@@ -49,6 +59,7 @@ interface SaveRequest {
   readonly describedAs: string;
   readonly frames: Blob;
   readonly image: Blob;
+  readonly bottom?: CharacterBottom;
   readonly tool?: string;
 }
 
@@ -63,6 +74,7 @@ interface CharacterFiles {
   readonly record: CharacterRecord;
   readonly frames: Blob;
   readonly image: Blob;
+  readonly bottom?: CharacterBottom;
 }
 
 export interface CharacterLibrary {
@@ -147,8 +159,12 @@ export function createCharacterLibrary(
         steady: req.steady,
         describedAs: req.describedAs,
         tool: req.tool ?? DEFAULT_TOOL,
+        ...(req.bottom && { bottomRow: req.bottom.sizes }),
       };
       await store.write(rec.libraryId, "frames.png", req.frames);
+      if (req.bottom) {
+        await store.write(rec.libraryId, "bottom.png", req.bottom.picture);
+      }
       await store.write(rec.libraryId, "image.png", req.image);
       await store.write(rec.libraryId, "character.json", jsonBlob(rec));
       return rec;
@@ -188,7 +204,10 @@ export function createCharacterLibrary(
       const frames = await store.read(id, "frames.png");
       const image = await store.read(id, "image.png");
       if (!frames || !image) throw new Error(GONE);
-      return { record, frames, image };
+      const { bottomRow: sizes } = record;
+      const picture = sizes && (await store.read(id, "bottom.png"));
+      const bottom = sizes && picture ? { sizes, picture } : undefined;
+      return { record, frames, image, ...(bottom && { bottom }) };
     },
   };
 }

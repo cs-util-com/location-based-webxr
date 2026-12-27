@@ -14,7 +14,7 @@ import {
   createImportFlow,
   IMPORT_MAX_BYTES,
   readCharacterFile,
-  type ReadCharacter,
+  type AcceptedCharacter,
 } from "./character-import.js";
 import { ImportRefusal as Refusal } from "./character-exchange.js";
 
@@ -23,7 +23,7 @@ URL.createObjectURL = () => "blob:x";
 URL.revokeObjectURL = () => {};
 
 const png = () => new Blob([new Uint8Array(8)], { type: "image/png" });
-const character = (name: string): ReadCharacter => ({
+const character = (name: string): AcceptedCharacter => ({
   name,
   steady: true,
   describedAs: "",
@@ -32,7 +32,7 @@ const character = (name: string): ReadCharacter => ({
   imageBlob: png(),
 });
 
-function setup(read: (file: Blob) => Promise<ReadCharacter>) {
+function setup(read: (file: Blob) => Promise<AcceptedCharacter>) {
   document.body.innerHTML =
     '<div id="e" hidden></div><div id="a" hidden></div>';
   const errBox = document.getElementById("e") as HTMLElement;

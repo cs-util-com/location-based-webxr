@@ -10,6 +10,12 @@ export const CHARACTER_FORMAT = 1;
 const NAME_MAX = 40;
 export const DEFAULT_TOOL = "character maker";
 
+/** The drawings of the lower row, in the order of its picture: back, step,
+ *  raised, hurt. For each how large its figure is there against the first
+ *  pose (`BottomRow` of `sheet-align.ts`), or `null` for one that was left
+ *  out. */
+export type BottomSizes = readonly (number | null)[];
+
 export interface CharacterRecord {
   readonly format: number;
   readonly libraryId: string;
@@ -21,6 +27,8 @@ export interface CharacterRecord {
   readonly steady: boolean;
   readonly describedAs: string;
   readonly tool: string;
+  /** There is a lower row, in a picture of its own. */
+  readonly bottomRow?: BottomSizes;
 }
 
 export type ImportedRecord =
@@ -29,12 +37,24 @@ export type ImportedRecord =
       readonly name: string;
       readonly steady: boolean;
       readonly describedAs: string;
+      readonly bottomRow?: BottomSizes;
     }
   | { readonly kind: "newer" }
   | { readonly kind: "unreadable" };
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const LIBRARY_ID = /^c[0-9a-z]+$/;
+
+/** The lower row that `v` describes, or `undefined`: one that does not read,
+ *  or in which nobody is, is none. The upper row is a character without it. */
+export function bottomSizesOf(v: unknown): BottomSizes | undefined {
+  if (!Array.isArray(v) || v.length !== 4) return undefined;
+  const sizes = v.map((n) =>
+    typeof n === "number" && n > 0 && n <= 1 ? n : null,
+  );
+  const isWhole = sizes.every((n, i) => n === v[i]);
+  return isWhole && sizes.some((n) => n !== null) ? sizes : undefined;
+}
 
 /** A full library record, or null when any field is missing or wrong. */
 export function recordOf(v: unknown): CharacterRecord | null {
@@ -49,6 +69,7 @@ export function recordOf(v: unknown): CharacterRecord | null {
   if (Number.isNaN(Date.parse(createdAtIso))) return null;
   if (typeof autoName !== "boolean" || typeof steady !== "boolean") return null;
   if (typeof describedAs !== "string" || typeof tool !== "string") return null;
+  const bottomRow = bottomSizesOf(v.bottomRow);
   return {
     format: CHARACTER_FORMAT,
     libraryId,
@@ -58,6 +79,7 @@ export function recordOf(v: unknown): CharacterRecord | null {
     steady,
     describedAs,
     tool,
+    ...(bottomRow && { bottomRow }),
   };
 }
 
@@ -111,8 +133,10 @@ export function importedRecordOf(v: unknown): ImportedRecord {
   }
   if (v.format > CHARACTER_FORMAT) return { kind: "newer" };
   if (v.format !== CHARACTER_FORMAT) return { kind: "unreadable" };
+  const bottomRow = bottomSizesOf(v.bottomRow);
   return {
     kind: "ok",
+    ...(bottomRow && { bottomRow }),
     name: typeof v.name === "string" ? cappedName(v.name) : "",
     steady: v.steady === true,
     describedAs: typeof v.describedAs === "string" ? v.describedAs : "",

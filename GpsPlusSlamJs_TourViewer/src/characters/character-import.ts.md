@@ -10,13 +10,13 @@ with it. Both places therefore refuse the same files with the same words.
 
 ## Public API
 
-- `readCharacterFile(file: Blob): Promise<ReadCharacter>` - checks the bytes
+- `readCharacterFile(file: Blob): Promise<AcceptedCharacter>` - checks the bytes
   (`inspectExchange`), decodes them as a PNG (`decodePicture`), checks the
   pixels (`checkSheetPixels`) and cuts the first pose out as its own picture.
   Throws an `ImportRefusal` (title and words) for a file that is no
   character; a picture that does not decode is "This picture could not be
   opened".
-- `IMPORT_MAX_BYTES` (16 MiB): `readCharacterFile` refuses a larger file by its size before reading it ("This file is too large to be a character"). An exchange file is a 2048 x 1024 PNG, at most about 8.4 MB uncompressed.
+- `IMPORT_MAX_BYTES` (32 MiB): `readCharacterFile` refuses a larger file by its size before reading it ("This file is too large to be a character"). An exchange file is a 2048 x 1024 PNG, at most about 8.4 MB uncompressed, and a lower row in it as much again.
 - `createImportFlow(deps): ImportFlow` - `(file: Blob) => Promise<AcceptedCharacter | null>` with `cancel()`, which settles an open name question with `null`, quietly (the page closed or moved on, so Import is never left disabled).
   - `deps.errBox` - where a refusal card is drawn (title, words, "Nothing was
     added.", "Choose another file", "Close"); the refusal is also toasted as
@@ -33,9 +33,9 @@ with it. Both places therefore refuse the same files with the same words.
   - Resolves to the accepted character (with the name given), or `null` when
     refused or cancelled. A second file while a name is being asked for
     cancels that question (it resolves `null`).
-- Types `AcceptedCharacter` (`name`, `steady`, `describedAs`, `framesBlob`,
-  `imageBlob`) and `ReadCharacter` (plus `note`, what did not come with the
-  file).
+- Type `AcceptedCharacter` (`name`, `steady`, `describedAs`, `framesBlob`,
+  `imageBlob`, `bottom?` as the library takes it, and `note`: what did not
+  come with the file, for the place to say; empty for nothing).
 
 ## Invariants and assumptions
 
@@ -55,6 +55,7 @@ if (accepted)
     ...accepted,
     frames: accepted.framesBlob,
     image: accepted.imageBlob,
+    ...(accepted.bottom && { bottom: accepted.bottom }),
   });
 ```
 

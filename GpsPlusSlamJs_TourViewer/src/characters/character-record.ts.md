@@ -5,7 +5,8 @@
 ## Public API
 
 - `CHARACTER_FORMAT` (1), `DEFAULT_TOOL`. A name is cut to 40 characters (module-private `NAME_MAX`).
-- `CharacterRecord { format, libraryId, name, autoName, createdAtIso, steady, describedAs, tool }`.
+- `CharacterRecord { format, libraryId, name, autoName, createdAtIso, steady, describedAs, tool, bottomRow? }`.
+- `BottomSizes`, `bottomSizesOf(v)`: the lower row, one entry for back, step, raised and hurt: how large the figure is in its cell against the first pose (above 0, up to 1; `sheet-align.ts`), or `null` for a drawing that was left out. `undefined` for anything else and for four `null`s: then `recordOf` gives the record without it, for the four poses are a character by themselves.
 - `recordOf(input: unknown): CharacterRecord | null`: the record when every field is well formed (`libraryId` matches `/^c[0-9a-z]+$/`, `createdAtIso` is an ISO date, the name is 1 to 40 characters after trimming), else `null`.
 - `ImportedRecord` and `importedRecordOf(input)`: what an exchange file's record says: `ok` with its fields, `newer` when its `format` is above ours, or `unreadable`.
 - `nameProblem(name)`: the words to show when a name cannot be used, or `null`.
@@ -15,6 +16,8 @@
 - `libraryIdTime(id)`: the time a library id was made at, or null for an id that holds none (the library's tidy-up judges a folder's age by it).
 
 ## Invariants
+
+- A lower row does not raise `CHARACTER_FORMAT`: a page that does not know it reads the character with its four poses. When such a page renames it the record forgets the lower row.
 
 - A stored record must be a JSON object that is no array: the guard is the
   framework's shared `isJsonObject` (`utils/json-guards`, deep-imported),
