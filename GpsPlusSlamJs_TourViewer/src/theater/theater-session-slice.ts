@@ -262,8 +262,13 @@ const rest: Step = (s) => {
   return go(s, again ? "retake" : "ready");
 };
 
+/** To another try, or to where somebody is chosen when whose take it was had
+ *  been taken out of the scene. */
 const drop: Step = (s) =>
-  edit(s, takeDropped(), "no take waits", (next) => go(next, "retake"));
+  edit(s, takeDropped(), "no take waits", (next) => {
+    const isThere = hasActor(next.document.scene, s.session.actorId ?? "");
+    return go(next, isThere ? "retake" : "choosing");
+  });
 
 const bringBack: Step = (s) =>
   edit(s, takeBroughtBack(), "no take was dropped", (next) =>

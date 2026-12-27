@@ -977,6 +977,34 @@ describe("steps with nothing to do", () => {
   });
 });
 
+// Why this test matters: with nobody to play, a count that begins is one that
+// ends in no take, and no button leads out of it.
+describe("the take of somebody who was taken out, thrown away in AR", () => {
+  const { actorRemoved, sceneOpened, takeRecorded } = theaterDocumentActions;
+  const JESTER = [...PLACED, choose("jester"), ...act("a"), ...keep("a")];
+  const removed = theaterReducer(
+    run(START, ...JESTER, AR_ENDED),
+    actorRemoved({ actorId: "jester" }),
+  ).document.scene;
+  const opened = theaterReducer(START, sceneOpened(removed));
+  const waits = takeRecorded({
+    ...{ takeId: "b", actorId: "jester", againId: null },
+    ...{ startS: 0, lengthS: 4 },
+  });
+  it.each<[string, TheaterState, readonly FlowEvent[]]>([
+    ["from the bin", opened, [{ type: "open bin" }, RETAKE]],
+    ["cut off", theaterReducer(opened, waits), [{ type: "discard" }]],
+  ])("leads to where somebody is chosen: one %s", (_, from, throws) => {
+    const s = run(from, ...PLACED, ...throws);
+    expect(s.session).toMatchObject({ state: "choosing", actorId: null });
+    expect(s.document.scene.removed).toHaveLength(1);
+    const { refusal } = stepTheater(s, { type: "record", headS: 0 });
+    expect(refusal).toMatch("choosing");
+    const next = run(s, choose("king"), ...act("c"), ...keep("c"));
+    expect(statusesOf(next)).toMatchObject({ c: "kept" });
+  });
+});
+
 describe("theaterReducer", () => {
   const { sceneOpened, takeRecorded, takesPurged, takeKept, undone } =
     theaterDocumentActions;

@@ -212,6 +212,12 @@ function rules({ before, after, refusal, what, purged }: Moment) {
       keptTakes(after.document.scene).some((t) => t.takeId === now.againId),
     "who is played is there":
       now.actorId === null || hasActor(after.document.scene, now.actorId),
+    "somebody is played where a take begins or is decided about":
+      now.actorId !== null ||
+      ["not-in-ar", "placing", "choosing", "kept", "takes"].includes(
+        now.state,
+      ) ||
+      now.state.startsWith("export"),
     "the take it goes on from is in the scene":
       now.continuesId === null ||
       keptTakes(after.document.scene).some((t) => t.takeId === now.continuesId),

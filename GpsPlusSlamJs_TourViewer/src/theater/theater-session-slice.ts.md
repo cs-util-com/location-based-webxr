@@ -55,8 +55,8 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `ready` and `retake` (a dropped or an old take of the character is there): `record` to `countdown`; `open` to `takes`; `undo` to `reviewing`.
 - `countdown`: `countdown end` to `recording`; `back`, `interrupt`, `mic closed` to `ready` or `retake`.
 - `recording`: `stop`, `timeout` to `reviewing`; `interrupt`, `mic closed` to `recovering`; `ar ended` to `not-in-ar`, the take waits.
-- `recovering`: `recover`, `undo` to `reviewing`; `discard` to `retake`.
-- `reviewing`: `keep` to `saving`; `retake` to `retake`; `undo` to `reviewing`, with the other take.
+- `recovering`: `recover`, `undo` to `reviewing`; `discard` to `retake`, or to `choosing` when whose take it was had been taken out of the scene.
+- `reviewing`: `keep` to `saving`; `retake` to where `discard` leads; `undo` to `reviewing`, with the other take.
 - `saving`: `done` to `kept`; `failed` to `reviewing`.
 - `kept`: `next` to `choosing`; `open` to `takes`.
 - `takes`: `select`, `delete`, `bring rest`, `undo`, `redo`, `back { pick: true }` to `takes`; `retake` to `retake`; `continue` to `ready`; `choose` to `ready`; `back` to `ready` or `retake`; `export` to `exporting`; `open bin` to `reviewing`.
@@ -89,5 +89,5 @@ if (refusal !== null) log(`record refused: ${refusal}`);
 - `theater-session-slice.test.ts`
   - Each step from a state that a person can reach; every other event in every state is refused.
   - The steps equal those of the prototype page, which runs in the test.
-  - A stage that is moved, a retake that is cut off, what a new take replaces, when a recording may begin, a microphone that closes, AR that ends, interrupted takes one after the other, late answers, the picked take, a take that goes on from another and the rest it cut off, no way back while files are deleted, what the reducer lets in from outside.
-- `theater-session-slice.property.test.ts` - whatever happens in whatever order: no take is lost, a take waits only where the person is asked, only a decision changes the scene, and the scene can always be read back.
+  - A stage that is moved, a retake that is cut off, what a new take replaces, when a recording may begin, a microphone that closes, AR that ends, interrupted takes one after the other, late answers, the picked take, the take of somebody who was taken out, a take that goes on from another and the rest it cut off, no way back while files are deleted, what the reducer lets in from outside.
+- `theater-session-slice.property.test.ts` - whatever happens in whatever order: no take is lost, a take waits only where the person is asked, somebody is played wherever a take begins or is decided about, only a decision changes the scene, and the scene can always be read back.
