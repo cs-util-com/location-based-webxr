@@ -1259,13 +1259,13 @@ function setSide(s: Doc, step: Draft<SceneStep>, side: "from" | "to"): void {
     const actor = actorOf(s, actorId)!;
     const base = pinned[side];
     if (base === null) delete actor.base;
-    else actor.base = base as Draft<ActorBase>;
+    else actor.base = base;
     return;
   }
   const take = takeOf(s, pinned.takeId)!;
   const pins = pinned[side];
   if (pins.length === 0) delete take.pins;
-  else take.pins = pins as Draft<Pin[]>;
+  else take.pins = pins;
 }
 
 const pinStep = (actorId: string, pinned: PinChange): Draft<SceneStep> =>
