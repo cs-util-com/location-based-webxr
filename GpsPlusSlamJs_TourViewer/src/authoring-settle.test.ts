@@ -4121,6 +4121,20 @@ describe(
         expect(noteOf(a)).toMatch(/^Saved "Second"/);
       });
 
+      // Why: "Deleting …" says that something runs. After a change that says
+      // nothing in the list (a placement has its own line) no outcome comes
+      // for it, and it would stand there for good.
+      it("lets Deleting… go when another change followed the delete", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.remove("h1");
+        await flush();
+        await a.placePin("Oak", [6, 0, 2]);
+        expect(noteOf(a)).toBe('Deleting "Gate 2"…');
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toBe("");
+      });
+
       // Why: on the page the note's Undo is the only way back from a delete.
       // It comes with the outcome, so an outcome that is not said must not
       // take it along.
@@ -4805,6 +4819,96 @@ describe(
         ]);
         expect(a.dom.undoLabel.textContent).toBe("Undo");
         expect(a.dom.objectList.lastModel?.undo).toBe(false);
+      });
+
+      // Why: what waited together lands together, and a Move that lands after
+      // its visit is settled then, which is one more step of the tour. The
+      // creator made no change after the last one that waited: its outcome is
+      // theirs to read, and on the page its Undo the only way back. That Undo
+      // must take back the delete, not the settle, or the moved item loses its
+      // correction for good.
+      describe("a change that waited with a Move of a visit that is over", () => {
+        async function landed(second: "remove" | "move", first = "a Move") {
+          const store = memoryDraftStore();
+          const a = await withHostedTour(
+            [
+              hostedPin("h1", "Gate"),
+              hostedPin("h2", "Mill", 40, 30),
+              hostedPin("h3", "Oak", 8, 3),
+            ],
+            store,
+          );
+          a.setAlignment(yawAlignment(7, [2, 400, -1]));
+          const { draftGate } = a.ctx.store;
+          const list = a.dom.objectList;
+          draftGate.hold(() => undefined);
+          a.setReticle([9, 0, 4]);
+          if (first === "a placement") await a.placePin("New", [5, 0, 1]);
+          else list.listHandlers!.move("h1");
+          if (first === "two Moves") {
+            a.setReticle([7, 0, 1]);
+            list.listHandlers!.move("h3");
+          }
+          a.setReticle([38, 0, 28]);
+          list.listHandlers![second]("h2");
+          await flush();
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          a.endVisit();
+          const revision = a.ctx.tourDocument.revision();
+          draftGate.release();
+          await flush();
+          await flush();
+          const steps = a.ctx.tourDocument.revision() - revision;
+          return { a, list, store, steps };
+        }
+
+        it("a second Move: its outcome is said", async () => {
+          const { list, steps } = await landed("move");
+          expect(steps, "each Move and its settle").toBe(4);
+          expect(list.lastModel?.note).toMatch(/^Moved "Mill" to the ring/);
+        });
+
+        it.each([
+          ["a Move", 3],
+          ["two Moves", 5],
+          ["a placement", 3],
+        ])(
+          "a delete after %s: said, and its Undo brings back the item and leaves the rest settled",
+          async (first, count) => {
+            const { a, list, store, steps } = await landed("remove", first);
+            // The premise: the settle came after the delete.
+            expect(steps).toBe(count);
+            expect(list.lastModel?.note).toMatch(/^Deleted "Mill" - /);
+            expect(list.lastModel?.undo).toBe(true);
+            const others = () =>
+              a.ctx.tourDocument
+                .objects()
+                .filter((o) => o.object.id !== "h2")
+                .map((o) => o.object);
+            const settled = others();
+            const records = () =>
+              settled.map((o) => store.files.get(objectKey(o.id)));
+            const kept = records();
+            list.listHandlers!.undo();
+            await flush();
+            await flush();
+            expect(list.lastModel?.note).toBe('Restored "Mill".');
+            expect(others()).toEqual(settled);
+            expect(records()).toEqual(kept);
+            expect(byId(a, "h2").object.geo).toEqual(
+              hostedPin("h2", "Mill", 40, 30).geo,
+            );
+          },
+        );
+
+        it("a change made after them withdraws the Undo", async () => {
+          const { a, list } = await landed("remove");
+          expect(list.lastModel?.undo).toBe(true);
+          a.ctx.tourDocument.edit(hostedPin("h3", "Later", 8, 3), "a text");
+          list.listHandlers!.undo();
+          await flush();
+          expect(a.ctx.tourDocument.deleted()).toEqual(["h2"]);
+        });
       });
 
       it("says a Move that waited and was dropped was not made, and logs and offers one that lands only then", async () => {
@@ -6671,6 +6775,62 @@ describe(
       expect(a.dom.objectList.lastModel?.note).toMatch(
         /^Undone: the code's improvement, but this device could not save a backup copy/,
       );
+    });
+
+    // Why: a settle's undo has an outcome to come like any action. A report
+    // said while it is written stands for a moment only, and nobody reads it;
+    // and the outcome must not take a newer hint away, unless it says that
+    // this device holds no backup.
+    describe("the undo of a settle, being written", () => {
+      const UNDONE = /^Undone: the code's improvement/;
+      const HINT = /^Point the phone at a surface/;
+      async function undoing() {
+        const slow = slowDraftStore();
+        const { a } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+          store: slow.store,
+        });
+        a.endVisit();
+        await slow.release();
+        a.beginVisit();
+        await slow.release();
+        a.setup.renderAuthorReadout();
+        a.dom.undoButton.click();
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe("Undoing…");
+        const note = () => a.dom.objectList.lastModel?.note;
+        return { a, slow, note };
+      }
+
+      it("a report waits for its outcome", async () => {
+        const { a, slow, note } = await undoing();
+        const before = note();
+        // An item that cannot be drawn is reported.
+        await a.placePin("Broken", [3, 0, 1]);
+        expect(note()).toBe(before);
+        await slow.release();
+        await slow.release();
+        expect(note()).toMatch(UNDONE);
+        a.fireTimers();
+        expect(note()).toMatch(/^"Broken" is not shown in AR/);
+      });
+
+      it.each([
+        ["a newer note stays", false, HINT],
+        ["a failed backup is said over a newer note", true, UNDONE],
+      ])("%s", async (_what, refuse, stands) => {
+        const { a, slow, note } = await undoing();
+        const { id } = a.ctx.tourDocument.entries()[0]!.object;
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move(id);
+        expect(note()).toMatch(HINT);
+        slow.mode.refuse = refuse;
+        await slow.release();
+        await slow.release();
+        expect(note()).toMatch(stands);
+      });
     });
 
     // Why this test matters (plan M3b): what the undo puts back must reach
@@ -9126,6 +9286,11 @@ describe(
         log: () => undefined,
         changed: () => undefined,
         say: (text) => said.push(text),
+        sayWritten: async (writes, outcome) => {
+          const ok = await writes;
+          said.push(outcome(ok).text);
+          return ok;
+        },
       });
       expect(said).toEqual([
         "Undone: the code's move - the stations and objects it moved are back, but the code changed since and keeps its newer position.",

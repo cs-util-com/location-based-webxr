@@ -1071,6 +1071,80 @@ const moved = (object: TourObject, n: number): TourObject => ({
   geo: { ...object.geo, lat: 48.52 + n / 100_000 },
 });
 
+describe("a late settle after a change", () => {
+  /** A photo deleted, then "a" settled late, twice. */
+  function deletedThenSettled(picture: boolean) {
+    const doc = fresh();
+    const tour = tourOf([pin("a"), photo("f")]);
+    doc.open(tour);
+    if (picture) void doc.keepPicture("f", new Blob(["f"]));
+    const gone = doc.remove("f", "the delete")!;
+    let runs = 0;
+    const settleTo = (n: number) => () => {
+      runs += 1;
+      const batch = doc.settleBatch();
+      batch.move(moved(pin("a"), n));
+      batch.commit({ levels: [], hand: null }, "the settle");
+    };
+    doc.settleLate(settleTo(1));
+    doc.settleLate(settleTo(2));
+    const lat = () =>
+      doc.objects().find((o) => o.object.id === "a")!.object.geo.lat;
+    return { doc, tour, gone, lat, runs: () => runs };
+  }
+
+  // Why: the document's undo takes back its last step. After a late settle
+  // that is the settle, so an Undo named after the delete would leave the
+  // delete and cost the settled item its correction.
+  it("is no change of the creator's, and stands again once theirs is undone", async () => {
+    const { doc, gone, lat, runs } = deletedThenSettled(true);
+    const settled = lat();
+    expect(doc.isLastStep(gone)).toBe(false);
+    expect(doc.isLastChange(gone)).toBe(true);
+    const undone = doc.undoChange(gone);
+    expect(undone).toMatchObject({ kind: "undone", what: "the delete" });
+    expect(undone.kind === "undone" && (await undone.backedUp)).toBe(true);
+    expect(doc.objects().map((o) => o.object.id)).toEqual(["a", "f"]);
+    expect(lat()).toBe(settled);
+    expect(runs()).toBe(4);
+    expect(doc.isLastChange(gone)).toBe(false);
+    expect(doc.undoChange(gone)).toEqual({ kind: "nothing" });
+  });
+
+  it("is not passed over once the creator changed something, or another tour opened", () => {
+    const { doc, tour, gone } = deletedThenSettled(true);
+    doc.edit({ ...pin("a"), caption: "Later" }, "the text");
+    expect(doc.isLastChange(gone)).toBe(false);
+    expect(doc.undoChange(gone)).toEqual({ kind: "nothing" });
+    const next = deletedThenSettled(true);
+    next.doc.open(tour);
+    expect(next.doc.isLastChange(next.gone)).toBe(false);
+  });
+
+  // Why: refused half way, the undo would have taken the settle back and
+  // left the delete: the opposite of what was asked.
+  it.each(["picture-gone", "saving"])(
+    "a refused undo takes nothing back (%s)",
+    (reason) => {
+      const { doc, gone, lat, runs } = deletedThenSettled(false);
+      const store = storeOfDoc.get(doc)!;
+      if (reason === "saving") {
+        const { generation } = doc.state();
+        store.dispatch(tourDocumentActions.saveStarted({ generation }));
+      } else {
+        landWrite(store, doc, {
+          written: manifestToWrite(doc.state())!,
+          appliedDeletions: ["f"],
+          stationsAtStart: doc.state().stations,
+        });
+      }
+      const before = [doc.revision(), lat(), runs()];
+      expect(doc.undoChange(gone)).toEqual({ kind: "refused", reason });
+      expect([doc.revision(), lat(), runs()]).toEqual(before);
+    },
+  );
+});
+
 describe("the undo of a move in AR", () => {
   // Why: the document's history holds the object's pose, and the settle
   // re-poses the object from its AR placement beside it. An undo that puts
