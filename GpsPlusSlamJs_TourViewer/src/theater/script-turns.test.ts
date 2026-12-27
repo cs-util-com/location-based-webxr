@@ -117,14 +117,20 @@ describe("any way through a play", () => {
           const plain = (run: unknown) => {
             const { phase, at, beganS, said, spare, cutS, over } =
               run as ScriptRun;
-            return { phase, at, beganS, said, spare, cutS, over };
+            // Only here a half try is marked.
+            const [all, kept] = [said, spare].map((list) =>
+              list.map((one) => ({ ...one, isHalf: undefined })),
+            );
+            return { phase, at, beganS, said: all, spare: kept, cutS, over };
           };
           expect(plain(here)).toEqual(plain(was));
           expect(canCut(here)).toBe(turns["canCut"]!(was));
           expect(soundingAt(here, now)?.index).toBe(
             (turns["soundingAt"]!(was, now) as { index: number } | null)?.index,
           );
-          expect(ownKept(here)).toEqual(turns["ownKept"]!(was));
+          expect(
+            ownKept(here).map((one) => ({ ...one, isHalf: undefined })),
+          ).toEqual(turns["ownKept"]!(was));
           const until = turns["untilOwn"]!(was, now) as number | null;
           const ownS = untilOwn(here, now);
           expect(ownS === null).toBe(until === null);
@@ -253,6 +259,34 @@ describe("cutting in and saying it again", () => {
     expect(reduce(stopped, { type: "resume", now: 30 })).toMatchObject({
       ...{ phase: "line", at: 2, beganS: 30 },
     });
+  });
+});
+
+describe("a stop in the middle of an own line", () => {
+  // Why this test matters: whoever presses stop has often said most of the last
+  // line. Without its span nobody would ever know that it is on the tape.
+  it("keeps what was said of it, marked as half", () => {
+    const run = reduce(afterFirst(), { type: "tick", now: 19 });
+    const voice = heard(19.5, 20.5);
+    const ended = reduce(run, { type: "end", now: 21, voice });
+    expect(ended).toMatchObject({ phase: "done", spare: [] });
+    expect(ended.said.at(-1)).toMatchObject({
+      ...{ index: 2, beganS: 18.35, endS: 21, isHalf: true },
+      ...voice,
+    });
+    expect(ended.tries).toContain(ended.said.at(-1));
+    // Where nothing was heard there is nothing to keep, as in a pause.
+    for (const nothing of [{}, { now: 21 }, { now: 21, voice: null }]) {
+      const quiet = reduce(run, { type: "end", ...nothing });
+      expect(quiet.said.filter((one) => one.role === "own")).toHaveLength(1);
+    }
+  });
+
+  it("never replaces a whole line by a half one", () => {
+    let run = reduce(afterFirst(), { type: "back", index: 0, now: 15 });
+    run = reduce(run, { type: "end", now: 17, voice: heard(15.5, 16.5) });
+    expect(ownKept(run)).toMatchObject([{ index: 0, fromS: 11 }]);
+    expect(ownKept(run)[0]).not.toHaveProperty("isHalf");
   });
 });
 

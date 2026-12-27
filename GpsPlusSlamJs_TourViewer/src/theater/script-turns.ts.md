@@ -13,7 +13,7 @@ Whose turn it is while somebody acts one figure of a play with its text, and wha
   - `cut` - an own line begins while the recorded voice before it sounds.
   - `again` - the line at hand anew when `hasSpoken`, else the last own one.
   - `back` - to the said own line `index`; from there everything is said again.
-  - `pause` - `voice` is what was half said. `end` - keeps everything, also old tries.
+  - `pause` - `voice` is what was half said. `end` - keeps everything, also old tries; with `now` and `voice` also what was said so far of an own line.
 - `canCut`, `soundingAt`, `ownKept`, `untilOwn`, `roleOf`, `lengthOf`, `breathBefore` - what a page asks. An `index` counts the lines of all parts.
 - `BREATH_S` 0.35 - between a tap and the next voice, and between two lines of others.
 - None throws.
@@ -22,6 +22,7 @@ Whose turn it is while somebody acts one figure of a play with its text, and wha
 
 - `now` never goes back. For `script-take.ts` it has to be the second of the tape, which runs on while the play is paused.
 - Taps within 0.3 s after an own line or a voice began do nothing.
+- A try that nobody ended by a tap has `isHalf: true`. A page that stops in the middle of an own line asks `voice-span.ts` for the turn so far and passes it on; otherwise that line is lost.
 - An own line that was said once stays in `said` or `spare` until a new try replaces it. A half one never replaces a whole one.
 - A line that cut in is begun again together with the voice it cut into. Whoever comes next waits until both are over.
 - `tries` holds every try that was ever kept, also replaced ones, in the order of the clock. `script-take.ts` picks from it. Nothing else of the run differs from the prototype.

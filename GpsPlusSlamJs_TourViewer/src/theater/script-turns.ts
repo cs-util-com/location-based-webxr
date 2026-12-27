@@ -35,6 +35,8 @@ export interface OwnSaid extends Over {
   readonly isHeard: boolean;
   /** It cut in so long after the voice before it began. */
   readonly cutS?: number;
+  /** Nobody said that it was over: the run was stopped or went back in it. */
+  readonly isHalf?: true;
 }
 interface OtherSaid extends Over {
   readonly role: "voiced" | "silent";
@@ -85,7 +87,13 @@ export type ScriptAction =
       readonly now: number;
       readonly hasSpoken: boolean;
     }
-  | { readonly type: "end" };
+  /** `voice`: what was said so far of the own line at hand; it is kept only
+   *  together with `now`. */
+  | {
+      readonly type: "end";
+      readonly now?: number;
+      readonly voice?: VoiceSpan | null;
+    };
 
 export const createRun = ({
   parts,
@@ -196,7 +204,7 @@ function withHalf(
   voice: VoiceSpan | null,
 ): ScriptRun {
   if (!isOwnTurn(run) || voice === null || has(run.spare, run.at)) return run;
-  const half = ownSaid(run, now, voice);
+  const half: OwnSaid = { ...ownSaid(run, now, voice), isHalf: true };
   return {
     ...run,
     spare: [...run.spare, half],
@@ -288,8 +296,10 @@ export function reduce(run: ScriptRun, action: ScriptAction): ScriptRun {
       return pause(run, action.now, action.voice ?? null);
     case "resume":
       return run.phase === "paused" ? enter(run, run.at, action.now) : run;
-    case "end":
-      return end(run);
+    case "end": {
+      const { now, voice = null } = action;
+      return end(now === undefined ? run : withHalf(run, now, voice));
+    }
   }
 }
 
