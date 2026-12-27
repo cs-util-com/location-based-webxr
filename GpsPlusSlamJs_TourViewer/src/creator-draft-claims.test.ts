@@ -32,9 +32,12 @@ import {
   META_KEY,
   metaRejectedIds,
   objectKey,
+  readDraft,
   SETTINGS_KEY,
+  SETTINGS_REJECTED,
   writeDraftDeletion,
   writeDraftObject,
+  writeDraftVisit,
   removeDraftObject,
 } from "./draft-persistence.js";
 import {
@@ -1387,6 +1390,15 @@ function failing(disk: Pick<MemoryDraftStores, "open">) {
   const none: Fault = { of: /./, times: 0 };
   const faults = { reads: { ...none }, writes: { ...none } };
   const opened: { used: boolean }[] = [];
+  /** The entries of each folder that a read failed for, and the whole records
+   *  that landed there, in order. */
+  const log: {
+    what: "unread" | "landed";
+    folder: string;
+    entry: string;
+    /** The place in `opened` of the folder it went through. */
+    through: number;
+  }[] = [];
   const fails = (op: keyof typeof faults, key: string): boolean => {
     const fault = faults[op];
     if (fault.times === 0 || !fault.of.test(key)) return false;
@@ -1397,10 +1409,17 @@ function failing(disk: Pick<MemoryDraftStores, "open">) {
     fault.times -= 1;
     return true;
   };
-  const read = <T>(key: string, get: () => Promise<T>): Promise<T> =>
-    fails("reads", key)
-      ? Promise.reject(new DOMException("the read failed", "NotReadableError"))
-      : get();
+  const read = <T>(
+    key: string,
+    get: () => Promise<T>,
+    failed: () => void,
+  ): Promise<T> => {
+    if (!fails("reads", key)) return get();
+    failed();
+    return Promise.reject(
+      new DOMException("the read failed", "NotReadableError"),
+    );
+  };
   return {
     faults,
     mend: () => {
@@ -1409,25 +1428,56 @@ function failing(disk: Pick<MemoryDraftStores, "open">) {
     },
     /** Every folder opened, in order, and whether it was read or written. */
     opened,
+    log,
     open: async (key: string) => {
       const store = await disk.open(key);
       const one = { used: false };
-      opened.push(one);
+      const through = opened.push(one) - 1;
+      /** The whole record read last: a read of the meta after it asks whether
+       *  the record is rejected, and costs it when it fails. */
+      let whole: string | undefined;
+      const readFile = <T>(k: string, get: () => Promise<T>): Promise<T> => {
+        const costs =
+          k === META_KEY
+            ? whole
+            : k.startsWith("base:")
+              ? undefined
+              : draftEntryOf(k);
+        whole = k === SETTINGS_KEY || k === CODES_KEY ? costs : undefined;
+        return read(k, get, () => {
+          if (costs !== undefined)
+            log.push({ what: "unread", folder: key, entry: costs, through });
+        });
+      };
       const used = <T>(run: () => Promise<T>): Promise<T> => {
         one.used = true;
         return run();
       };
       return {
         ...store,
-        getText: (k: string) => used(() => read(k, () => store.getText(k))),
-        getBlob: (k: string) => used(() => read(k, () => store.getBlob(k))),
-        keys: () => used(() => read("the listing", () => store.keys())),
-        put: (k: string, data: unknown) =>
+        getText: (k: string) => used(() => readFile(k, () => store.getText(k))),
+        getBlob: (k: string) => used(() => readFile(k, () => store.getBlob(k))),
+        keys: () =>
           used(() =>
-            fails("writes", k)
-              ? Promise.resolve(false)
-              : store.put(k, data as string),
+            read(
+              "the listing",
+              () => store.keys(),
+              () => undefined,
+            ),
           ),
+        put: (k: string, data: unknown) =>
+          used(async () => {
+            if (fails("writes", k)) return false;
+            const landed = await store.put(k, data as string);
+            if (landed && (k === SETTINGS_KEY || k === CODES_KEY))
+              log.push({
+                what: "landed",
+                folder: key,
+                entry: draftEntryOf(k)!,
+                through,
+              });
+            return landed;
+          }),
       };
     },
   };
@@ -1442,9 +1492,9 @@ function failing(disk: Pick<MemoryDraftStores, "open">) {
  * adds to; and what stands there too is not gone (a move that broke off leaves
  * such copies).
  *
- * In a folder a move leads to, only the two whole records are watched. They
- * must not be marked as deleted unseen either: "Delete it" is no word about a
- * record that nobody was offered.
+ * In a folder a move leads to, only the two whole records are watched. What is
+ * watched must not be marked as deleted unseen either: "Delete it" is no word
+ * about a record that nobody was offered.
  *
  * An object that landed while its folder had no meta is no version of a draft:
  * no open offers it, and the page told its edit as failed.
@@ -1522,15 +1572,16 @@ function watching(disk: MemoryDraftStores) {
           const before = await rejects();
           const landed = await store.put(key, data);
           const after = await rejects();
-          for (const whole of WHOLE) {
-            const id = draftEntryOf(whole)!;
+          for (const file of disk.spaces.get(folder)?.keys() ?? []) {
+            const id = draftEntryOf(file);
             if (
+              id !== undefined &&
               after.includes(id) &&
               !before.includes(id) &&
-              isUnseen(whole) &&
-              !isElsewhere(whole, textOf)
+              isUnseen(file) &&
+              !isElsewhere(file, textOf)
             ) {
-              unseen.push(`${folder}: ${whole} was deleted unseen`);
+              unseen.push(`${folder}: ${file} was deleted unseen`);
             }
           }
           if (landed) known.set(name(key), data);
@@ -1558,10 +1609,12 @@ function watching(disk: MemoryDraftStores) {
  *  (nothing said: still running, or the tour closed before the answer). */
 type Told = { said: boolean | null };
 type Event =
-  /** `unread`: the page said that a part of the draft could not be read. */
-  | { kind: "opened"; url: string; unread: boolean }
+  /** `unread`: the entries of the draft whose read failed. */
+  | { kind: "opened"; url: string; unread: Set<string> }
   | ({ kind: "edit"; url: string; thing: Thing; text: string } & Told)
-  | ({ kind: "deleted"; url: string } & Told)
+  /** `foreign`: the whole records of the folder that no move of this visit
+   *  had replaced by then, where one broke off: the other draft's own. */
+  | ({ kind: "deleted"; url: string; foreign: ReadonlySet<string> } & Told)
   | ({ kind: "moved"; from: string; to: string } & Told);
 
 /** What the next open may show of a thing. Undefined: nothing but the file's
@@ -1578,6 +1631,10 @@ interface Folder {
   things: Record<Single, May>;
   codes: Codes;
 }
+
+/** The entry of the draft that holds `thing`. */
+const entryOf = (thing: Single): string =>
+  thing === "title" ? SETTINGS_REJECTED : thing;
 
 const ABSENT: May = new Set([undefined]);
 const NO_CODE: ReadonlySet<string> = new Set();
@@ -1636,22 +1693,22 @@ function codesWritten(
 
 /** `before` once the draft was deleted by a page that holds `pages`: its
  *  own stay, and so do the ones that are not among the `offered`. While they
- *  are written the draft's codes may be offered again, beside them. Codes
- *  that may not have been read (`unread`), at the open or by a move that
- *  broke off, may all stay. */
+ *  are written the draft's codes may be offered again, beside them. In a
+ *  record that is still the other draft's own (`foreign`) a version of an
+ *  offered code may stay as well. */
 function codesDeleted(
   before: Codes,
   pages: ReadonlySet<string>,
   offered: ReadonlySet<string>,
-  unread: boolean,
+  foreign: boolean,
   said: boolean | null,
 ): Codes {
   const stays = (id: string): boolean => pages.has(id) || !offered.has(id);
   const left = before.must.map((all) => new Set([...all].filter(stays)));
-  if (said !== true || unread) {
+  if (said !== true) {
     return { may: before.may, must: unlike([...before.must, ...left]) };
   }
-  const beside = pages.size > 0 || [...before.may].some(stays);
+  const beside = foreign || pages.size > 0 || [...before.may].some(stays);
   return { may: beside ? before.may : NO_CODE, must: unlike(left) };
 }
 
@@ -1679,18 +1736,14 @@ function mayHold(
   /** What the open tour's offer was made from, once its draft moved. */
   let offered: Folder | null = null;
   let read = EMPTY;
-  /** Whether a part of it did not read, so that the offer may lack it. */
-  let unread = false;
-  /** Whether a move of the open tour may have broken off: each whole record
-   *  there may still be the other draft's own. */
-  let brokeOff = false;
+  /** The entries of it that did not read, so that the offer lacks them. */
+  let unread: ReadonlySet<string> = new Set();
   /** The codes measured since the tour was opened: each write has them all. */
   let pages = new Set<string>();
   for (const e of events) {
     if (e.kind === "opened") {
       read = at(e.url);
       ({ unread } = e);
-      brokeOff = false;
       offered = null;
       pages = new Set();
     } else if (e.kind === "edit") {
@@ -1716,9 +1769,10 @@ function mayHold(
         const had = before.things[t];
         const maybe: May = new Set([...had, undefined]);
         if (e.said === null) return maybe;
-        // The settings the page could not read, or did not bring along, are
-        // not what was offered.
-        if (t === "title" && (unread || brokeOff)) return maybe;
+        // What the page could not read, or did not bring along, is not what
+        // was offered.
+        if (unread.has(entryOf(t))) return had;
+        if (t === "title" && e.foreign.has(SETTINGS_REJECTED)) return had;
         // A move brought the draft beside one nobody was offered: only what
         // was offered is deleted.
         if (from === null || !from.things[t].has(undefined)) return ABSENT;
@@ -1729,8 +1783,8 @@ function mayHold(
         codes: codesDeleted(
           before.codes,
           pages,
-          (from ?? before).codes.may,
-          unread || brokeOff,
+          unread.has(CODES_REJECTED) ? NO_CODE : (from ?? before).codes.may,
+          e.foreign.has(CODES_REJECTED),
           e.said,
         ),
       });
@@ -1738,7 +1792,6 @@ function mayHold(
       const from = at(e.from);
       const to = at(e.to);
       offered ??= read;
-      brokeOff ||= e.said !== true;
       // One that broke off leaves each thing as the one or the other had it.
       const landed = eachSingle((t) => laidOver(from.things[t], to.things[t]));
       folders.set(e.to, {
@@ -1801,6 +1854,12 @@ async function newRun(two: boolean) {
     result: boolean | null;
     ended: Promise<unknown>;
   } | null = null;
+  /** The entries of the open tour's draft that did not read, while it is
+   *  still read, and how many folders had been opened before it. */
+  let reading: { unread: Set<string>; from: number; folder: string } | null =
+    null;
+  /** Where the disk's log stood when the open tour's draft moved. */
+  let movedAt: number | null = null;
   /** Whether it is unknown which folder the page writes to. */
   let unclear = false;
 
@@ -1810,12 +1869,19 @@ async function newRun(two: boolean) {
   async function goOn(): Promise<void> {
     await flush();
     if (open === null) return;
-    if (page.ctx.placementNote?.includes(DRAFT_PART_UNREAD) === true) {
-      const opened = [...events].reverse().find((e) => e.kind === "opened");
-      if (opened !== undefined) opened.unread = true;
+    if (reading !== null) {
+      const { unread, from, folder } = reading;
+      for (const e of broken.log) {
+        if (e.what === "unread" && e.folder === folder && e.through >= from)
+          unread.add(e.entry);
+      }
+      if (page.ctx.store.getState().tourDraft.status !== "reading")
+        reading = null;
     }
     if (deletion !== null && !page.dom.draftDiscard.disabled) {
       deletion.said = !page.offers();
+      // One tapped before the move is about the draft where it was.
+      if (deletion.url === SAVED) deletion.foreign = foreignRecords();
       deletion = null;
     }
     // An edit of the document that waited lands once the draft is decided.
@@ -1848,6 +1914,19 @@ async function newRun(two: boolean) {
       }),
     );
     open = SAVED;
+  }
+
+  /** The whole records of the saved file's folder that the move did not
+   *  replace, so far. */
+  function foreignRecords(): Set<string> {
+    if (movedAt === null) return new Set();
+    const landed = broken.log
+      .slice(movedAt)
+      .filter((e) => e.what === "landed" && e.folder === draftKeyForTour(SAVED))
+      .map((e) => e.entry);
+    return new Set(
+      [SETTINGS_REJECTED, CODES_REJECTED].filter((id) => !landed.includes(id)),
+    );
   }
 
   function log(
@@ -1897,7 +1976,12 @@ async function newRun(two: boolean) {
   function answer(how: "delete" | "dismiss" | "restore"): void {
     if (!page.offers() || page.dom.draftDiscard.disabled) return;
     if (how === "delete") {
-      deletion = { kind: "deleted", url: open!, said: null };
+      deletion = {
+        kind: "deleted",
+        url: open!,
+        said: null,
+        foreign: new Set(),
+      };
       events.push(deletion);
       page.dom.draftDiscard.click();
       return;
@@ -1911,6 +1995,8 @@ async function newRun(two: boolean) {
     deletion = null;
     typed = [];
     move = null;
+    movedAt = null;
+    reading = null;
   }
 
   async function take(step: Step): Promise<void> {
@@ -1918,7 +2004,14 @@ async function newRun(two: boolean) {
       leave();
       open = step.url;
       watched.opens(step.url);
-      events.push({ kind: "opened", url: step.url, unread: false });
+      const unread = new Set<string>();
+      events.push({ kind: "opened", url: step.url, unread });
+      reading = {
+        unread,
+        // The page that closed may still read there, through its own.
+        from: broken.opened.length,
+        folder: draftKeyForTour(step.url),
+      };
       page.open(step.url);
       await goOn();
     } else if (step.do === "close") {
@@ -1933,6 +2026,7 @@ async function newRun(two: boolean) {
       if (open !== null) edit(step.thing, step.removes);
     } else if (step.do === "move") {
       if (open === null || open === SAVED || move !== null) return;
+      movedAt = broken.log.length;
       const now = {
         opened: broken.opened.length,
         result: null as boolean | null,
@@ -3053,18 +3147,67 @@ describe("an object whose draft version did not read", () => {
     });
   });
 
-  // Why this matters: the way out. Once the creator has thrown the draft
-  // away, or its file is gone, nothing is left to protect.
-  it("can be written again after Delete it", async () => {
-    const { disk, page } = await openedUnread(/^object:hosted$/);
+  // Why this matters: the question named the rest of the draft, and the page
+  // said that a part could not be read. "Delete it" is no word about that
+  // part: it stays, is not written over, and the next open offers it.
+  it.each([
+    ["an object", /^object:hosted$/, { hosted: "hosted old" }],
+    ["a photo", /^photo:ph$/, { ph: "ph old" }],
+  ])("is left by Delete it: %s", async (_what, of, objects) => {
+    const { disk, page } = await openedUnread(of);
     page.dom.draftDiscard.click();
     await flush();
-    expect(await CHANGES["an edit"]!(page)).toBe(true);
+    expect(page.offers()).toBe(false);
+    for (const id of Object.keys(objects)) {
+      expect(await page.draft.writeObject(pin(id, "new"))).toBe(false);
+    }
     page.close();
     await flush();
-    expect(await nextOpen(disk)).toEqual({
-      ...NOTHING,
-      objects: { hosted: "hosted new" },
+    const left = await nextOpen(disk);
+    expect(left).toMatchObject({
+      deleted: [],
+      title: NOTHING.title,
+      codes: [],
+    });
+    expect(left.objects).toEqual({ ...NOTHING.objects, ...objects });
+    // It read this time, so it was offered, and can be deleted.
+    await openAndDelete(newPage(disk));
+    expect(await nextOpen(disk)).toEqual(NOTHING);
+  });
+
+  it("is left by Delete it: a visit", async () => {
+    const disk = await diskWithDraft();
+    const store = await disk.open(draftKeyForTour(TOUR));
+    const visit = {
+      visitId: "page-1",
+      atMs: 1,
+      gpsAccuracyM: 3,
+      baselineM: 10,
+      gps: [],
+      fused: [],
+      codes: [],
+    };
+    await writeDraftVisit(store, visit);
+    const { page } = await openedUnread(/^visit:/, disk);
+    page.dom.draftDiscard.click();
+    await flush();
+    page.close();
+    await flush();
+    expect((await readDraft(store))?.visits).toMatchObject([
+      { visitId: "page-1" },
+    ]);
+  });
+
+  it("is left by a Delete it tapped after its draft moved", async () => {
+    const { disk, page } = await openedUnread(/^object:hosted$/);
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    page.dom.draftDiscard.click();
+    await flush();
+    page.close();
+    await flush();
+    expect((await firstOpen(disk, SAVED)).objects).toEqual({
+      ...NOTHING.objects,
+      hosted: "hosted old",
     });
   });
 });

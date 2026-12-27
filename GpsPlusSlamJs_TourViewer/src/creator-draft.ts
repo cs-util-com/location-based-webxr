@@ -874,11 +874,11 @@ export function wireCreatorDraft(deps: {
    * lands, so a reload during it sees the draft as it was, and one that
    * does not land leaves the draft as it was.
    *
-   * ONLY WHAT WAS OFFERED. The two whole records can hold work nobody was
-   * asked about: one that did not read, and what a move found in the saved
-   * file's folder. A record in `open.unread` is not rejected and stays
-   * unread; codes that `offeredCodes` lacks stay in `open.codes`. Both are
-   * asked for when the commit RUNS, behind a move still under way.
+   * ONLY WHAT WAS OFFERED. An entry in `open.unread` - an object, a visit or
+   * a whole record that did not read, or a whole record a move may have found
+   * in the saved file's folder - is not rejected and stays unread; codes that
+   * `offeredCodes` lacks stay in `open.codes`. Both are asked for when the
+   * commit RUNS, behind a move still under way.
    *
    * The codes record is rejected while no other code is in it. This page's
    * codes, or ones that were not offered, are beside the draft's in the one
@@ -907,7 +907,7 @@ export function wireCreatorDraft(deps: {
       keepsCodes =
         holdsCodes(codes) || holdsCodes(withoutCodes(open.codes, named));
       return [...ids, ...(keepsCodes ? [] : [CODES_REJECTED])].filter(
-        (id) => !(WHOLE_RECORDS.includes(id) && open.unread.has(id)),
+        (id) => !open.unread.has(id),
       );
     };
     const committed = recordMeta(
@@ -923,9 +923,6 @@ export function wireCreatorDraft(deps: {
         open.carried = open.carried.filter(
           (l) => !named.some((n) => n.id === l.id && n.json === l.json),
         );
-        for (const id of open.unread) {
-          if (!WHOLE_RECORDS.includes(id)) open.unread.delete(id);
-        }
       },
     );
     void said(
@@ -1290,12 +1287,12 @@ export function wireCreatorDraft(deps: {
     //
     // DELETE WHAT WAS REJECTED, and nothing else: the ids come from the
     // offer, which is what `readDraft` returned (minus this page's visits,
-    // `notLive`), so nothing this session wrote is ever a candidate for
-    // deletion and nothing has to be put back. The settings record goes
-    // with the draft: every edit waited, so nothing of this page's is in
-    // it. Named whether or not a record is on disk; the next open prunes an
-    // entry once no file is left. One nobody was offered stays
-    // (`rejectDraft`).
+    // `notLive`, and what did not read, `rejectDraft`), so nothing this
+    // session wrote is ever a candidate for deletion and nothing has to be
+    // put back. The settings record goes with the draft: every edit waited,
+    // so nothing of this page's is in it. Named whether or not a record is
+    // on disk; the next open prunes an entry once no file is left. One nobody
+    // was offered stays (`rejectDraft`).
     void rejectDraft(
       store,
       tourUrl,

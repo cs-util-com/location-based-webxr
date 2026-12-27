@@ -366,11 +366,11 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     the draft just tapped.
   - What is made after the tap lands after the commit and claims what it
     needs, so the sweep leaves it alone.
-  - Of the two whole records (settings, codes) it takes only what was
-    offered. After a move they can hold the work of the draft that the saved
-    file's folder had already, and a record that did not read was only said to
-    be unreadable. So a record in `DraftOpen.unread` is not named, and codes
-    that the offer did not name stay. Both are asked for when the commit runs:
+  - It takes only what was offered. An object, a visit or a whole record
+    (settings, codes) that did not read was only said to be unreadable, and
+    after a move the whole records can hold the work of the draft that the
+    saved file's folder had already. So an entry in `DraftOpen.unread` is not
+    named, and codes that the offer did not name stay. Both are asked for when the commit runs:
     a move tapped before it is through by then.
   - After a move that did not bring the codes, the folder's own version of a
     deleted code stays too: only the offered version leaves
@@ -420,10 +420,15 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   - An object whose files are gone, by another tab or a rejection, is
     written again. The base notes of a Finish and an upload are no change of
     the record and are always taken.
-  - "Delete it" clears the marks of the objects, since what they name is
-    rejected then. A whole record that did not read is not rejected, so it
-    keeps its mark: a later settings write still reads as not saved, and a
-    later write of the codes reads them first.
+  - "Delete it" leaves the marks and what they name: a later edit of such an
+    object and a later settings write still read as not saved, a later write
+    of the codes reads them first, and the next open that reads the entry
+    offers it.
+  - Known limit: the mark is about this open's own draft. After a move that
+    broke off, the saved file's folder can still hold its own version of an
+    object that the offer named. "Delete it" names the object by its id, so
+    that version, which nobody was offered, is deleted with it. After a move
+    that landed it is gone already: the moved version took its place.
 - **A write of the codes before the offer is answered keeps the stored
   draft's codes** (`DraftOpen.codes`): the open reads them, and every later
   write re-states them as they stand when it runs - `level` falls back to
@@ -617,7 +622,7 @@ notice), plus the draft e2e specs.
   holding the settings and codes records, the claim wherever its write runs
   (after a close, a move, a reopen), and the settings flag.
 - `creator-draft-claims.test.ts`: "Delete it" after a move beside another
-  draft, and where a whole record did not read, leaving what was not offered;
+  draft, and where a record did not read, leaving what was not offered;
   every kind of edit made after "Delete it"
   against every close, reopen, other tour, second "Delete it", failed meta
   write and Finish between the edit and its write, read as the next open
