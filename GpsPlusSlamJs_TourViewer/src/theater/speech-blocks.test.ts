@@ -7,12 +7,8 @@
 import { mulberry32 } from "gps-plus-slam-app-framework/utils/mulberry32";
 import { describe, expect, it } from "vitest";
 import { makeTalk, type MadeTalk } from "../test-support/made-talk";
-import {
-  ROOM_S,
-  speechBlocks,
-  type SpeechBlock,
-  type SpeechLimits,
-} from "./speech-blocks";
+import { speechBlocks, type SpeechLimits } from "./speech-blocks";
+import { ROOM_S, type SpeechBlock } from "./speech-lanes";
 import { measureVoice, STEP_S } from "./voice-loudness";
 
 const blocksOf = (talk: MadeTalk, limits?: SpeechLimits) =>

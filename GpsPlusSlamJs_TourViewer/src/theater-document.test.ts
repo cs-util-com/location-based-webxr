@@ -1338,6 +1338,148 @@ describe("a scene file", () => {
   });
 });
 
+describe("moving and cropping a speech", () => {
+  const blocks = {
+    a: [
+      { fromS: 1, toS: 3 },
+      { fromS: 6, toS: 9 },
+    ],
+    j: [{ fromS: 1, toS: 3 }],
+    c: [{ fromS: 1, toS: 3 }],
+  };
+  const played = [
+    ...kept(take("a")),
+    ...kept(take("j", { actorId: "jester", startS: 3 })),
+  ];
+  const j0 = { takeId: "j", index: 0 };
+  const pull = (byS: number) => act.speechMoved({ speech: j0, byS, blocks });
+  const takeIn = (s: TheaterDocumentState, id: string) =>
+    [...s.scene.takes, s.draft].find((t) => t?.takeId === id)!;
+
+  // Why this test matters: a pull changes many takes, and one touch of the
+  // undo button has to take all of it back.
+  it("is one step over all lanes, undone and done again", () => {
+    const before = run(played);
+    const after = run([pull(-1.5)], before);
+    expect(after.past.at(-1)).toMatchObject({
+      kind: "move",
+      actorId: "jester",
+    });
+    expect(takeIn(after, "j").startS).toBe(1.5);
+    expect(takeIn(after, "a").pauses).toEqual([
+      { fromS: 3, toS: 6, lengthS: 1.5 },
+    ]);
+    const undone = run([act.undone()], after);
+    expect(undone.scene).toEqual(before.scene);
+    expect(run([act.redone()], undone).scene).toEqual(after.scene);
+    const crop = { speech: j0, end: "end" as const, byS: -1, blocks };
+    const cropped = run([act.speechCropped(crop)], after);
+    expect(cropped.past.at(-1)!.kind).toBe("crop");
+    expect(run([act.undone()], cropped).scene).toEqual(after.scene);
+  });
+
+  it("is no step where nothing can move", () => {
+    const state = run(played);
+    const none = { takeId: "nobody", index: 0 };
+    expect(reduce(state, pull(0))).toBe(state);
+    expect(
+      reduce(state, act.speechMoved({ speech: none, byS: 1, blocks })),
+    ).toBe(state);
+    const more = { speech: j0, end: "end" as const, byS: 1, blocks };
+    expect(reduce(state, act.speechCropped(more))).toBe(state);
+  });
+
+  it("moves the take that waits, and none in the bin", () => {
+    const state = run([
+      ...played,
+      ...dropped(take("b", { actorId: "squirrel", startS: 8 })),
+      act.takeRecorded(take("c", { actorId: "squirrel", startS: 8 })),
+      pull(2),
+    ]);
+    expect(state.draft!.startS).toBe(10);
+    expect(takeIn(state, "b").startS).toBe(8);
+    // It is kept, and the move still taken back.
+    const keep = act.takeKept({ takeId: "c" });
+    const undone = run([keep, act.undone(), act.undone()], state);
+    expect(takeIn(undone, "c")).toMatchObject({ startS: 8, status: "deleted" });
+  });
+
+  // Why this test matters: the older take would come out from under the one
+  // that waits, and the actor be in the scene twice.
+  it("moves nothing out from under the take that waits", () => {
+    const state = run([
+      ...kept(take("a", { startS: 1, lengthS: 5 })),
+      act.takeRecorded(take("c", { startS: 1 })),
+      act.speechMoved({ speech: { takeId: "c", index: 0 }, byS: 8, blocks }),
+    ]);
+    expect(state.draft!.startS).toBe(9);
+    expect(takesReplacedBy(state.scene, state.draft!)).toHaveLength(1);
+    const after = run([act.takeKept({ takeId: "c" })], state);
+    expect(statuses(after)).toEqual({ a: "replaced", c: "kept" });
+    // What only the waiting take has to know is in no file.
+    expect(Object.keys(takeIn(after, "c"))).not.toContain("over");
+    const binned = run([act.takeDropped()], state);
+    expect(Object.keys(takeIn(binned, "c"))).not.toContain("over");
+    const undone = run([act.undone()], state);
+    expect(undone.draft).toEqual(take("c", { startS: 1 }));
+  });
+
+  // Why this test matters: a rest of the older take that is shorter now would
+  // let it say the words again with which the new one begins.
+  it("cuts the older take where it was left, though a rest in it is shorter", () => {
+    const older = {
+      ...take("a", { lengthS: 6 }),
+      pauses: [{ fromS: 3, toS: 6, lengthS: 1 }],
+      status: "kept" as const,
+    };
+    const scene = parseTheaterScene({ ...NEW_SCENE, takes: [older] });
+    const next = take("c", { startS: 6, continuesId: "a", leftAtS: 6 });
+    expect(cutBy(scene, next)).toEqual({ takeId: "a", from: 6, to: 4 });
+    // Otherwise it goes on up to the new one, to the last bit.
+    expect(cutBy(scene, { ...next, leftAtS: 9 })).toBeNull();
+  });
+
+  it("brings back the rest behind a crop with the crop", () => {
+    const crop = {
+      ...{ speech: { takeId: "a", index: 1 }, end: "end" as const, byS: -1 },
+      blocks,
+    };
+    const state = run([
+      act.sceneOpened({
+        ...NEW_SCENE,
+        takes: [{ ...take("a", { lengthS: 8 }), status: "kept" }],
+      }),
+      act.speechCropped(crop),
+      act.restBrought({ takeId: "a", recordedS: 12 }),
+    ]);
+    expect(takeIn(state, "a")).toMatchObject({
+      ...{ startS: 0, lengthS: 12 },
+      pauses: [{ fromS: 7, toS: 8, lengthS: 1 }],
+    });
+  });
+
+  it("is forgotten for a take that is purged, and undone for the others", () => {
+    const state = run([
+      ...played,
+      pull(1),
+      act.takeDeleted({ takeId: "j" }),
+      act.takesPurged({ takeIds: ["j"] }),
+    ]);
+    const [step] = state.past.slice(-1);
+    expect(step!.times!.map((one) => one.takeId)).toEqual(["a"]);
+    const undone = run([act.undone()], state);
+    expect(takeIn(undone, "a")).toEqual({ ...take("a"), status: "kept" });
+    const alone = run([
+      ...kept(take("j")),
+      pull(1),
+      act.undone(),
+      act.undone(),
+      act.takesPurged({ takeIds: ["j"] }),
+    ]);
+    expect(alone.future).toEqual([]);
+  });
+});
+
 // Why this test matters: other hosts load a scene without the tour, AR and
 // the page. One import would bring all of it along, and nothing else would
 // notice.
@@ -1357,8 +1499,11 @@ it("reaches no module of a tour, of AR or of a page", () => {
     }
   };
   visit(start);
-  // How a play is stored: neither knows anything but the JSON guards.
-  const beside = ["clip-time", "play-script"].map((name) =>
+  // How a play is stored and its speeches are moved: none of them knows
+  // anything but the JSON guards.
+  const beside = [
+    ...["clip-time", "play-script", "speech-lanes", "speech-moves"],
+  ].map((name) =>
     fileURLToPath(new URL(`theater/${name}.ts`, import.meta.url)),
   );
   expect([...seen].sort()).toEqual([start, ...beside].sort());

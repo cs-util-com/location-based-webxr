@@ -13,7 +13,8 @@ import { movesAlike, type MovementSettings } from "./movement-settings";
 import { interpolatePose, type PoseTrack } from "./pose-track";
 import { quietStretches, type QuietStretch } from "./quiet-stretches";
 import type { StoredTake } from "./take-files";
-import { speechBlocks, type SpeechBlock } from "./speech-blocks";
+import { speechBlocks } from "./speech-blocks";
+import type { SpeechBlock } from "./speech-lanes";
 import { measureVoice, mouthOf, type Mouth } from "./voice-loudness";
 import { placeOf, type Place } from "./voice-sound";
 

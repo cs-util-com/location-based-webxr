@@ -53,7 +53,7 @@ import { createStageShow, type Ghost, type ShownFigure } from "./stage-show";
 import { actorOf, movementOf, voiceOf } from "./actor-settings";
 import type { FloorPoint } from "./stage-aim";
 import type { StoredMovement, StoredTake } from "./take-files";
-import type { SpeechBlocks } from "./speech-blocks";
+import type { SpeechBlocks } from "./speech-lanes";
 import { voicePlace, type RecordedTake } from "./take-media";
 import { createTakeShelf, type ShelvedTake } from "./take-shelf";
 import type { TheaterFigure } from "./theater-figure";

@@ -6,23 +6,8 @@
  */
 
 import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
+import { ROOM_S, type SpeechBlock } from "./speech-lanes";
 import { isVoiceFrom, STEP_S, type MeasuredVoice } from "./voice-loudness";
-
-/** Something that is said without a rest in it, with a little room at each
- *  end. Seconds of the recording. */
-export interface SpeechBlock {
-  readonly fromS: number;
-  readonly toS: number;
-}
-
-/** What is known of the speeches of some takes; `null` where the sound of one
- *  cannot be read. */
-export type SpeechBlocks = Readonly<
-  Record<string, readonly SpeechBlock[] | null>
->;
-
-/** The room that a speech keeps at each end: quiet that is heard as a rest. */
-export const ROOM_S = 0.1;
 
 export interface SpeechLimits {
   /** So much quiet ends a speech, seconds. */

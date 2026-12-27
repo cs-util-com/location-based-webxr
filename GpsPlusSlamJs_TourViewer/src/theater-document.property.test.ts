@@ -6,10 +6,13 @@ import {
   NEW_SCENE,
   parseTheaterScene,
   SAME_MOMENT_S,
+  takesToEdit,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
+  type NewTake,
   type TheaterDocumentState,
 } from "./theater-document";
+import { lanesOf } from "./theater/speech-lanes";
 
 interface OldTake {
   id: string;
@@ -77,6 +80,11 @@ type Edit =
       readonly of: "voice" | "movement";
       readonly to: number;
     }
+  | {
+      readonly do: "move" | "crop the start" | "crop the end";
+      readonly pick: number;
+      readonly byS: number;
+    }
   | { readonly do: Simple };
 
 const seconds = (max: number) =>
@@ -121,6 +129,11 @@ const tuning: fc.Arbitrary<Edit> = fc.record({
   of: fc.constantFrom("voice", "movement"),
   to: fc.nat({ max: 3 }),
 });
+const speaking: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("move", "crop the start", "crop the end"),
+  pick: fc.nat({ max: 12 }),
+  byS: fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
+});
 const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   fc.array(
     fc.oneof(
@@ -141,6 +154,8 @@ const ALL_EDITS = editsOf(
   going,
   going,
   rest,
+  speaking,
+  speaking,
   tuning,
   tuning,
   simple("offer the bin", "open", "open", "delete the scene", "name it"),
@@ -165,6 +180,20 @@ const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
     ]),
     ...edits,
   ]);
+
+/** What is said in every take: each says the same, as long as it is. */
+const SAID = [
+  { fromS: 0.5, toS: 2 },
+  { fromS: 3, toS: 6.5 },
+  { fromS: 6.7, toS: 14 },
+];
+const speechOf = (s: TheaterDocumentState, pick: number) => {
+  const takes = takesToEdit(s);
+  const blocks = Object.fromEntries(takes.map((t) => [t.takeId, SAID]));
+  const all = lanesOf(takes, blocks).flatMap((lane) => lane.speeches);
+  const { takeId, index } = all[pick] ?? { takeId: "none", index: 0 };
+  return { speech: { takeId, index }, blocks };
+};
 
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
@@ -232,6 +261,15 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       const settings = to === 0 ? null : { amount: to };
       return act.settingsSet({ actorId, of, settings });
     }
+    case "move":
+      return act.speechMoved({ ...speechOf(s, edit.pick), byS: edit.byS });
+    case "crop the start":
+    case "crop the end": {
+      const end = edit.do === "crop the start" ? "start" : "end";
+      return act.speechCropped({
+        ...{ ...speechOf(s, edit.pick), end, byS: edit.byS },
+      });
+    }
     case "withdraw":
       return act.settingsWithdrawn(edit);
     case "purge":
@@ -259,10 +297,17 @@ function through(edits: readonly Edit[]): TheaterDocumentState[] {
   return states;
 }
 
+const timesOf = ({ startS, lengthS, pauses }: NewTake) => ({
+  ...{ startS, lengthS, pauses },
+});
+
 const undoAll = (s: TheaterDocumentState): TheaterDocumentState =>
   s.past.length > 0 ? undoAll(reduce(s, act.undone())) : s;
 const redoAll = (s: TheaterDocumentState): TheaterDocumentState =>
   s.future.length > 0 ? redoAll(reduce(s, act.redone())) : s;
+
+/** The end of a take that was moved may be off by the last digit. */
+const ROUNDING_S = 1e-6;
 
 describe("the scene, whatever is done to it", () => {
   // Why this test matters: one figure in two places at once cannot be played,
@@ -277,8 +322,8 @@ describe("the scene, whatever is done to it", () => {
               const apart =
                 a === b ||
                 a.actorId !== b.actorId ||
-                a.startS + a.lengthS <= b.startS ||
-                b.startS + b.lengthS <= a.startS;
+                a.startS + a.lengthS <= b.startS + ROUNDING_S ||
+                b.startS + b.lengthS <= a.startS + ROUNDING_S;
               expect(apart, `${a.takeId} and ${b.takeId}`).toBe(true);
             }
           }
@@ -382,21 +427,22 @@ describe("the scene, whatever is done to it", () => {
     );
   });
 
-  // Why this test matters: a cut is a shorter length and nothing else. Were
-  // one lost between undos and redos, a rest would be gone that nobody cut.
-  it("undoes to the lengths the takes were recorded with", () => {
+  // Why this test matters: a cut is a shorter length and nothing else, and a
+  // move another time. Were one lost between undos and redos, a rest would be
+  // gone that nobody cut.
+  it("undoes to the times the takes were recorded with", () => {
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
-        const recorded = new Map<string, number>();
+        const recorded = new Map<string, unknown>();
         for (const { draft } of through(edits)) {
           if (draft && !recorded.has(draft.takeId)) {
-            recorded.set(draft.takeId, draft.lengthS);
+            recorded.set(draft.takeId, timesOf(draft));
           }
         }
         const { scene, past } = undoAll(through(edits).at(-1)!);
         expect(past).toEqual([]);
-        for (const { takeId, lengthS } of scene.takes) {
-          expect(lengthS).toBe(recorded.get(takeId));
+        for (const take of scene.takes) {
+          expect(timesOf(take)).toEqual(recorded.get(take.takeId));
         }
       }),
     );

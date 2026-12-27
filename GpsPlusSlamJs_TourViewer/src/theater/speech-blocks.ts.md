@@ -7,9 +7,8 @@ Where somebody speaks in a take, from its own loudness alone: the pieces of it t
 ## Public API
 
 - `speechBlocks(voice | null, recordedS, limits?) -> SpeechBlock[]` - `{ fromS, toS }` in seconds of the recording, in their order. Empty where nobody speaks, and for a `null` voice (`measureVoice` gives it for silence). Never throws.
-- `SpeechBlocks` - the speeches of some takes by their `takeId`. `null` for a take whose sound cannot be read: `take-media.ts` says so, and it is another thing than a take in which nobody speaks. Neither can be moved piece by piece.
+- `null` instead of a list is what a host says of a take whose sound cannot be read (`take-media.ts`): another thing than a take in which nobody speaks. Neither can be moved piece by piece.
 - `SpeechLimits` - what `limits` may say, to try others.
-- `ROOM_S` - 0.1 s, the room that a speech keeps at each end.
 
 ## Invariants & assumptions
 
