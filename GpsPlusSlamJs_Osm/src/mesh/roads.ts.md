@@ -11,7 +11,8 @@ footway crossing it.
 
 - `roadWidthM(tags) → number` — drawn width in metres. **Never `NaN`, never 0.**
 - `isRoad(feature) → boolean` — whether this builder owns the feature.
-- `BuildRoadsOptions` - `{ frame, groundHeightM?, mitreLimit?, rankStepM? }`.
+- `BuildRoadsOptions` - `{ frame, groundHeightM?, heightFor?, mitreLimit?,
+rankStepM? }`. `heightFor?` lifts what a bridge carries ([`ground-for.ts`](ground-for.ts.md)).
   - `mitreLimit` (default `ROAD_MITRE_LIMIT` = 2): the longest mitre, as a
     multiple of the half-width, before a join is bevelled. 2 bevels turns over
     120 degrees. Must be finite and at least 1, else `RangeError`.
@@ -38,7 +39,10 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
 
 ## Invariants & assumptions
 
-- **Decomposable over a delta: each ribbon depends on its own way alone.**
+- **Decomposable over a delta: each ribbon depends on its own way alone**, as
+  long as no `heightFor` is given. With one, the height of a bridge depends on
+  the ways that meet it, so a caller settles all decks first and hands in the
+  same ground for every half.
   Building two halves and concatenating gives exactly the whole call's
   ribbons. Breaking the strip at every node another way shares would make it
   depend on the whole call. Pinned by `roads.test.ts` ("builds every way from
@@ -137,7 +141,8 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
   cm rung `layer-order.ts` gives roads above the plates. Whether these
   millimetres separate on screen was measured: see the depth spike below.
   - **The rank reads `highway` only; `bridge` and `layer` are ignored**, so a
-    footbridge over a primary is drawn under it where they overlap. Filed, not
+    footbridge whose deck is no higher than the primary under it is drawn
+    under that where they overlap. Filed, not
     fixed :
     [`2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md`](../../docs/2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md).
 - **Terrain is sampled PER VERTEX**, like the plates and unlike a building. A

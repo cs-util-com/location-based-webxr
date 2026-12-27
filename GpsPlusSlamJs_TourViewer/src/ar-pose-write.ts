@@ -29,6 +29,7 @@ import {
   turnedGeo,
 } from "./placement/geo-pose-rules.js";
 import { blockPlacement, turnsWithPose } from "./placement/placement-rows.js";
+import { hasStationPoints } from "./station-points.js";
 import {
   intoOdometry,
   throughAlignment,
@@ -130,6 +131,11 @@ export function writeArPose(
   const placement =
     input.placement?.visit === visit ? input.placement : undefined;
 
+  // Asked once, when the visit first places the item: what it gets later
+  // is made from where it stands in this visit.
+  const pointsStay =
+    placement === undefined ? hasStationPoints(object) : placement.pointsStay;
+
   const written = (
     local: NuePose,
     facing: FacingSource,
@@ -137,7 +143,16 @@ export function writeArPose(
     const planned = planMove({ ...input, object, local, facing });
     if (planned === null) return null;
     const { object: after, ...choice } = planned;
-    return { object: after, placement: { visit, local, facing }, choice };
+    return {
+      object: after,
+      placement: {
+        visit,
+        local,
+        facing,
+        ...(pointsStay === true ? { pointsStay } : {}),
+      },
+      choice,
+    };
   };
 
   if ("to" in change) {
@@ -148,12 +163,12 @@ export function writeArPose(
     }
     const choice = settleAlignment(input);
     if (choice === null) return null;
-    // A view that always faces the visitor is written with no turn of its
-    // own; drawn with another, its station's frame would be hung askew.
+    // Drawn as the geo faces, in every view: the station's frame is hung
+    // from this rotation and the geo's, and would hang askew if they
+    // differed.
     const { geo } = object;
-    const facing: NuePose["rotation"] = turnsWithPose(object)
-      ? (geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo)))
-      : [0, 0, 0, 1];
+    const facing =
+      geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
     const rotation = drawnFacing(facing, position, choice.alignment);
     return written({ position, rotation }, "geo");
   }

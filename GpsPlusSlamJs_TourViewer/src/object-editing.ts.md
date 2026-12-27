@@ -51,9 +51,17 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
     (`creator-undo.ts`).
   - `report(text)` - the same, for a report the creator did not cause
     (`creator-previews.ts`'s items not shown in AR); `text` is a function
-    that words the note. While an outcome with an Undo is held it waits,
-    and is said when that hold ends (the newest report wins; `reset`
-    drops it), so it never takes a held Undo away. It is worded when it
+    that words the note. It waits:
+    - while an outcome with an Undo is held, so it never takes a held Undo
+      away;
+    - while an action's draft writes run (a text, a Move, a delete, the
+      undo of either), whose outcome would replace it before anybody read
+      it. It then follows the hold of that outcome, or is said at once when
+      the action ends without one. The wait of a change for the draft
+      question is not one of these: that answer can take minutes.
+  - A waiting report is said when the hold ends, also when an action
+    without words ends it (a text saved unchanged). The newest report wins,
+    said or waiting, and `reset` drops it. It is worded when it
     is said, not when it arrived: an outcome within the hold (an Undo
     that took the item away) is in it, and an empty note says nothing.
 - `NOT_BACKED_UP`, `SAVED_SUFFIX` - the shared tails of an outcome ("this
@@ -63,7 +71,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   session object, the store, the view, the world group, `sessionLive`,
   `placementAllowed`, the optional `noteMoved` (a move is a new placement
   for the settle's per-moment alignment; the pick it had comes back as a
-  `ParkedPick`, for an undo), `settleInputs` (the level in hand, this visit's
+  `ParkedPick`, for an undo), the optional `settleLate` (a Move that
+  waited landed: its visit may have settled without it), `settleInputs` (the level in hand, this visit's
   measurement and sighting, the GPS accuracy), the stored codes, the
   optional `loadPicture` (a hosted photo's picture from the open file,
   kept when the photo is selected, for a Move, and at its delete, for an
@@ -113,7 +122,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   picture into the document's side table. A Move made before it was read is
   said to have no backup copy; when the picture arrives the document saves
   the record again with it, and the note says that the Move is kept, unless
-  a newer note stands or the Move is no longer the last step. A picture that cannot be read leaves it
+  a newer note stands. When another change followed the Move, the note that
+  it "could not be backed up" goes instead. A picture that cannot be read leaves it
   without one, though the Finish still writes it.
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a
@@ -145,6 +155,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not
   moved." and none of the three happen. The row shows "Moving…" meanwhile.
+  In AR it lands after its visit, whose settle did not see an item of the
+  opened file that no change had touched: it is settled as it lands
+  (`settleLate`), or it would stay where the tap put it. That settle is
+  the document's last step then, and the Move's outcome is said all the
+  same.
 - **A move's outcome is said only while the move is the document's last
   step**: an Undo or a later change may come before its backup landed, and
   the note is theirs. A backup that failed is still said after a later
@@ -163,7 +178,12 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   says "Saved ..." or that this device could not save a backup copy. A
   delete removes the row at once and the note goes "Deleting ..." then the
   outcome. A write that refuses or throws is said, never swallowed.
-- **Delete has an Undo, not a confirm** (M4 review #5). A confirm would
+- **The undo of a delete ends with the visit for an item placed or moved in
+  it** (`creator-undo.ts`, `ofVisit`; the page's note then offers none
+  either, for a delete that lands or is written after the visit). The
+  visit's end settles only what stands then, so the item would come back
+  uncorrected for good.
+- **Delete has an Undo, not a confirm**. A confirm would
   cost every delete a second tap over the camera; an Undo costs nothing
   unless used. It is offered beside the delete's outcome for
   `OUTCOME_HOLD_MS`, on the page and in AR, and withdrawn when the hold
@@ -230,8 +250,11 @@ editing.render(); // from the panel's render
   shared list functions the document builds on).
   An undone delete does not select its object again.
   "wireObjectEditing report": a report keeps a held Undo and is said
-  when the hold ends; one that waited through an Undo is worded then, and
-  says nothing once nothing is missing.
+  when the hold ends, an action without words included; one that waited
+  through an Undo is worded then, and says nothing once nothing is missing;
+  it waits for the outcome of a delete, an edit and an Undo being written,
+  and is said after a write without one; an older one is never said after a
+  newer one; a reset drops it.
   "wireObjectEditing pictureKept": one read, waited for; at
   once for a picture already read; false when the read or the record's
   second save fails; true for an item whose record needs no picture.

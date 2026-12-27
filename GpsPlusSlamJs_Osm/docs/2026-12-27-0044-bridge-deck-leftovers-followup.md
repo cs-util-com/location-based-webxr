@@ -1,0 +1,52 @@
+# What bridge decks leave open (follow-up)
+
+**Status: filed, NOT fixed.** Decks run straight from bank to bank
+([`bridge-decks.ts.md`](../src/mesh/bridge-decks.ts.md)). These things do not
+follow yet.
+
+- **Walking people use the terrain.** The router lets them cross
+  (`bridgeDeckLines` in [`nav/obstacles.ts`](../src/nav/obstacles.ts)), but
+  their height is the ground's, so they cross on the water under the deck.
+  - A fix gives the column model of `obstacleLevelsAt` a level at the deck's
+    height, and the agents' ground the same `heightFor`.
+- **Stairs end below a raised deck.** They stay draped, so the top step can be
+  more than 1 m under the deck they climb to: 3 of 20 to 22 of 55 joints per
+  city that has any. The landing between two flights stays on the ground too.
+  - A fix lets the last node of a stair take the deck's height and spreads the
+    rise over the stair.
+- **A footbridge reached only by stairs lies at its own ends.** Where those are
+  on the ground, so is the bridge. A footbridge over a street in Prague, 5 m
+  up, is the clearest case in ten cities where stairs tagged as a bridge led to
+  another deck and could have told its height.
+- **A road that joins in the middle pulls the deck down** to the ground there,
+  up to 3.8 m, at 22 joints in ten cities. Mostly ramps mapped without a
+  `bridge` tag. Letting such a joint float would lift roads that are really on
+  land; it needs a sign in the data that tells the two apart.
+  - A short ramp that has the `bridge` tag pulls the same way: it is part of
+    the deck, and its foot is held where it meets the quay.
+- **Three or more raised pieces in a row between two bridges** stay on the
+  ground, with the spans held there. One and two are carried.
+- **A wall or railing beside a bridge can be lifted wrongly.** None was found
+  in the measured cities.
+  - A quay wall right beside a viaduct that runs along the river over its water
+    looks like the wall of the viaduct.
+  - A barrier taken for a bridge's wall is lifted at every deck within 15 m of
+    it, also at one it only passes under.
+- **A thing in the water within 15 m of a deck is lifted**, also one on a moored
+  ship, a pontoon or the foot of a pier: a node in mapped water counts as lying
+  on the bridge.
+- **A cell whose data lacks the water** (a large water area that was left out
+  of its download) leaves the untagged walls and lamps of its bridges down.
+- **Lamps on land beside a deck stay on the ground** when they carry no
+  `layer`: the data does not say whether they stand on the ramp or under it.
+- **Railways are not drawn**, so a railway bridge shows its footways, walls and
+  plate only.
+- **A lamp or wall whose own map cell lacks the bridge beside it** stays on the
+  ground: a cell gets the ways of its own bridges only. It takes a bridge that
+  runs within 15 m of a cell's edge without touching the cell.
+- **A square mapped as a relation does not hold a bridge** that ends on it,
+  only one mapped as a way does. How often that occurs is not measured.
+- **A zebra on a bridge exactly above a road on land** is painted on the road
+  below. The paint asks for a height by position (`roadsGround` in
+  [`city.ts`](../src/mesh/city.ts)), and the road on land goes first so a zebra
+  under a bridge stays down. A fix hands the crossing's own road to the paint.

@@ -74,3 +74,24 @@ export function viewpointPart(options: ViewpointPartOptions): HTMLElement {
   box.append(fresh);
   return box;
 }
+
+/**
+ * The view chips a panel offers: all of `views` on a page that can set a
+ * viewpoint (`canSet`), and elsewhere those that need no new one. A switch
+ * to a view seen from a viewpoint gives an item without one its first
+ * (`inspector-write-rules.ts` `blockViewWrite`), which nobody could see or
+ * put right on a page that types none. The view it stands in is always
+ * among them.
+ */
+export function viewsOffered<V extends { readonly value: string }>(
+  views: readonly V[],
+  at: {
+    readonly current: string;
+    readonly hasViewpoint: boolean;
+    readonly canSet: boolean;
+    readonly seenFrom: (view: string) => boolean;
+  },
+): readonly V[] {
+  if (at.canSet || at.hasViewpoint) return views;
+  return views.filter((v) => v.value === at.current || !at.seenFrom(v.value));
+}

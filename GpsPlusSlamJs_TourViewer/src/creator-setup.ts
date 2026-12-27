@@ -210,8 +210,8 @@ export interface CreatorSetupDom {
   pinSave: HTMLButtonElement;
   pinCancel: HTMLButtonElement;
   photoButton: HTMLButtonElement;
-  /** "New station here" beside the placement chips (owner decision D8;
-   *  `creator-placement.ts`). Absent in the node tests that do not need
+  /** "New station here" beside the placement chips
+   *  (`creator-placement.ts`). Absent in the node tests that do not need
    *  it. */
   newStationButton?: NonNullable<CreatorPlacementDom["newStationButton"]>;
   /** The strip's persistent Undo and its label
@@ -491,6 +491,9 @@ export function wireCreatorSetup(deps: {
     sessionLive,
     placementAllowed: () => placement.allowed(),
     noteMoved: (id) => alignmentPicks.noteMoved(id),
+    settleLate: (visit, id) => {
+      settleLate(visit, id);
+    },
     settleInputs,
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
@@ -770,7 +773,13 @@ export function wireCreatorSetup(deps: {
       return;
     }
     if (finishError !== null) {
-      dom.status.textContent = finishError;
+      // The newer one first: the AR line shows only its start.
+      const note = ctx.placementNote;
+      const parts =
+        note === finish.noteAtEnd() ? [finishError, note] : [note, finishError];
+      dom.status.textContent = parts
+        .filter((part) => part !== null && part !== "")
+        .join(" · ");
       dom.finishButton.disabled = false;
       return;
     }
@@ -949,6 +958,7 @@ export function wireCreatorSetup(deps: {
     lateArrival: (visit, photo) => {
       settle.lateArrival(visit, photo);
     },
+    settleLate,
     stationOf: (id) => stations.placedIn(id),
     stationNameOf: (id) => stations.nameOf(id),
     settleInputs,
@@ -995,7 +1005,7 @@ export function wireCreatorSetup(deps: {
     ...(deps.summary === undefined ? {} : { summary: deps.summary }),
     alignmentInfo: () => authorAlignmentInfo(),
     sizeOf: (text) => measuring.sizeOf(text),
-    offerUndo: (target, settledVisit) => {
+    offerUndo: (target, settledVisit, settledItems) => {
       // The Finishes so far: one more by the tap means the zip has it.
       const finishesAtOffer = settle.finishesWritten();
       const offer: UndoOffer = {
@@ -1006,6 +1016,7 @@ export function wireCreatorSetup(deps: {
             target,
             visit: ctx.arSessionGeneration,
             settledVisit,
+            settledItems,
             written: () => settle.finishesWritten() > finishesAtOffer,
             log: (payload) => arStore.dispatch(settleUndone(payload)),
             changed: () => {
@@ -1032,6 +1043,12 @@ export function wireCreatorSetup(deps: {
       settleOffer = null;
     },
   });
+
+  /** An item landed: settled when its visit is over, a failure shown. */
+  function settleLate(visit: number, id: string): void {
+    settle.settleLate(visit, id);
+    renderAuthorReadout();
+  }
 
   /** What the save guard reads (`finish-guard.ts`). */
   function guardInput(): FinishGuardInput {
@@ -1184,25 +1201,30 @@ export function wireCreatorSetup(deps: {
       if (!creator) return;
       // First: the settle's own changes render the readout already.
       measuring.endVisit();
-      settle.settleVisit("visit-end");
-      alignmentPicks.reset();
-      codes.endVisit();
-      settle.endVisit();
-      statusExpanded = false;
-      ctx.tourDocument.finishWaits(false);
-      scanCardDismissed = false;
-      // What the previews were made from, and the earlier visits' frame.
-      previews.endVisit();
-      // The open station's line and ring belong to the session, and so
-      // does "New station here": an arm left for the next visit would
-      // start a station the creator no longer expects (D8).
-      stations.endVisit();
-      ctx.tourDocument.armNewStation(false);
-      // A Move is taken back in its own visit only: after the settle above
-      // nothing settles what its undo would put back.
-      undo.endVisit();
-      // An AR selection means nothing on the page.
-      editing.reset();
+      try {
+        settle.settleVisit("visit-end");
+      } finally {
+        // The rest of the visit ends also when its settle throws: an Undo
+        // or an arm left on would reach into the next visit.
+        alignmentPicks.reset();
+        codes.endVisit();
+        settle.endVisit();
+        statusExpanded = false;
+        ctx.tourDocument.finishWaits(false);
+        scanCardDismissed = false;
+        // What the previews were made from, and the earlier visits' frame.
+        previews.endVisit();
+        // The open station's line and ring belong to the session, and so
+        // does "New station here": an arm left for the next visit would
+        // start a station the creator no longer expects.
+        stations.endVisit();
+        ctx.tourDocument.armNewStation(false);
+        // A Move is taken back in its own visit only: after the settle above
+        // nothing settles what its undo would put back.
+        undo.endVisit();
+        // An AR selection means nothing on the page.
+        editing.reset();
+      }
     },
     resetFinishStep: () => {
       // A Done waiting for a measurement was for the closing tour.

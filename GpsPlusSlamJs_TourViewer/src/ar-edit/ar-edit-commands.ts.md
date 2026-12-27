@@ -56,8 +56,9 @@ No page wires it yet.
   `storyPose` and a story character's `facingDeg`, which the desktop
   writes.
 - A picture or a video switched to a view seen from a viewpoint gets its
-  first viewpoint from where the item stands then. Its viewpoint does not
-  follow a later settle of the item.
+  first viewpoint from where the item stands then. The settle of the visit
+  the item was placed in corrects that viewpoint with the item
+  (`../station-points.ts.md`).
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one
   undo step.
 - **Refused while a Finish rebuilds the zip** (`refusedByFinish`,
@@ -103,5 +104,7 @@ commands.block("wall", "title", "The tower"); // "written"
   edits refused; the log; two edits
   whose backups end in the other order; an edit undone, or its item gone,
   before its backup ended.
+- `ar-inspector-model.property.test.ts` - each button and field the AR
+  inspector draws is taken by its command here.
 - `../tour-document-parity.test.ts` - against the desktop editor's
   session: the same tour and the same refusals.

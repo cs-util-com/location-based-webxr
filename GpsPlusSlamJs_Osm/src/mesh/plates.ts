@@ -37,6 +37,7 @@ import type { OsmTags } from "../model/osm-feature.js";
 import { clipToBbox, type Bbox } from "../spatial/clip.js";
 import { ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
+import { groundFor, type GroundHeights, type HeightAt } from "./ground-for.js";
 import { triangulate } from "./triangulate.js";
 
 /**
@@ -85,6 +86,8 @@ export interface BuildPlatesOptions {
    * building does not.
    */
   readonly groundHeightM?: (position: LatLng) => number;
+  /** The height of what a bridge carries (`ground-for.ts`). */
+  readonly heightFor?: GroundHeights["heightFor"];
   /**
    * Clip areas to this box before triangulating them. Strongly recommended.
    *
@@ -141,7 +144,7 @@ export function buildAreaPlates(
     if (!isPlateArea(feature.tags)) continue;
     const polygons = polygonsOf(feature, options.frame, options.clipTo);
     for (const rings of polygons) {
-      const mesh = plateMesh(rings, options);
+      const mesh = plateMesh(rings, options.frame, groundFor(feature, options));
       // A degenerate ring triangulates to nothing. Skipped rather than emitted:
       // real OSM contains collapsed ways, and an empty mesh in the list would be a
       // draw call for no pixels plus a feature id that appears to have geometry.
@@ -189,16 +192,15 @@ function polygonsOf(
 /** Triangulates one polygon into an upward-facing surface at ground height. */
 function plateMesh(
   rings: readonly EnuPoint[][],
-  options: BuildPlatesOptions,
+  frame: EnuFrame,
+  sample: HeightAt | undefined,
 ): MeshData | undefined {
   const triangulated = triangulate(rings);
   if (triangulated.indices.length === 0) return undefined;
 
   const builder = new MeshBuilder();
-  const sample = options.groundHeightM;
   const indices = triangulated.vertices.map((point) => {
-    const height =
-      sample === undefined ? 0 : sample(options.frame.toLatLng(point));
+    const height = sample === undefined ? 0 : sample(frame.toLatLng(point));
     // NORMAL STRAIGHT UP. A plate is horizontal by construction, so there is
     // nothing to compute — and a per-face normal would only differ by the noise in
     // the terrain samples, which would make a flat car park look faceted.

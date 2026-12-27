@@ -22,7 +22,7 @@ import {
   plainTextOf,
 } from "gps-plus-slam-app-framework/ar/tour-markdown";
 import { AUTOSAVE_MAX_BYTES } from "gps-plus-slam-app-framework/storage/autosave";
-import { shellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon } from "../../shell-icons.js";
 
 import { clockText } from "../../read-along.js";
 import {

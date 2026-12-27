@@ -17,7 +17,7 @@
  *
  * @see add-palette-model.ts.md
  */
-import type { ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import type { ShellIcon } from "../../shell-icons.js";
 
 import {
   ADD_CHOICES,

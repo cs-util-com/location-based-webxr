@@ -602,13 +602,23 @@ export async function dockSettled(page, width) {
  * place: a test that goes on to a row in the list shows the list again,
  * by the List button where the top bar is a phone's and by the group's
  * List tab where it is the desk's.
+ *
+ * The docking loads after the 3D view shows. Until it stands the list is
+ * hidden, a phone's List button is there but shows no list, and a desk
+ * never shows a List tab to press. It is laid out in one go, so its List
+ * tab in the page, shown or not, says that it stands. From then on the
+ * list is in the page exactly while it is its group's front panel: it is
+ * then shown within frames, with nothing to press.
  * @param {import("@playwright/test").Page} page
  */
 export async function showList(page) {
-  const list = page.locator("#tree-body");
-  if (await list.isVisible()) return;
-  const button = page.locator("#studio-list");
-  if (await button.isVisible()) await button.click();
-  else await page.locator('.dock-host .dock-tab[data-panel="list"]').click();
-  await expect(list).toBeVisible();
+  const dock = page.locator(".dock-host");
+  const tab = dock.locator('.dock-tab[data-panel="list"]');
+  await tab.waitFor({ state: "attached" });
+  const list = dock.locator("#tree-body");
+  if ((await list.count()) === 0) {
+    const button = page.locator("#studio-list");
+    await ((await button.isVisible()) ? button : tab).click();
+  }
+  await list.waitFor();
 }

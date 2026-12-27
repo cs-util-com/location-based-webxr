@@ -61,6 +61,22 @@ describe("viewPickerModel", () => {
     expect(silent.description).toMatch(/Screen only/);
   });
 
+  it("names no Narration section, and offers none, on a page without it", () => {
+    // Why: "the Narration section below has that choice" sent a creator
+    // looking for a section that page does not draw.
+    for (const hasNarration of [true, false]) {
+      const m = viewPickerModel({
+        view: "reading",
+        hasNarration,
+        asked: "captions",
+        narrationHere: false,
+      });
+      expect(m.offerNarration).toBe(false);
+      expect(m.description).toMatch(/in the box at the bottom/);
+      expect(m.description).not.toMatch(/Narration section|below/);
+    }
+  });
+
   it("presses nothing for a stored lectern or card, and says so", () => {
     for (const view of ["lectern", "card"]) {
       const m = viewPickerModel({ view, hasNarration: false });

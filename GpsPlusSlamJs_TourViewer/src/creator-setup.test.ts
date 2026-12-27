@@ -1476,29 +1476,28 @@ describe("a placement reaches the draft", () => {
     ).toContain("not saving a backup copy");
   });
 
-  it("tells the creator when only the pin's own file is refused", async () => {
-    // Why this test matters: above, the tour's first meta write is refused
-    // too, and that one already gives the note. A disk that fills up later
-    // refuses the pin alone, and then only the placement can tell.
-    const { store } = memoryStore();
-    const { ctx, dom, setup } = wire(
-      {
-        ...store,
-        put: (key, data) =>
-          key.startsWith(objectKey(""))
-            ? Promise.resolve(false)
-            : store.put(key, data),
-      },
-      { placeable: true },
+  it("tells the creator when only the placement's own write is refused", async () => {
+    // The test above also passes on the warning of the open's own refused
+    // write. A phone that runs full mid-walk opened the tour well, and the
+    // first word that the walk is not saved is the placement's.
+    const { store, files } = memoryStore(
+      {},
+      { failKeys: (key) => key.startsWith(objectKey("")) },
     );
+    const { ctx, dom, setup } = wire(store, { placeable: true });
     setup.presentDraftForTour(TOUR);
     await settle();
-    expect(ctx.placementNote ?? "").not.toContain("backup copy");
+    expect(String(ctx.placementNote ?? "")).not.toContain("backup");
 
     dom.pinLabel.value = "Gate";
     dom.pinSave.click();
     await settle();
 
+    expect(ctx.tourDocument.entries()).toHaveLength(1);
+    expect([...files.keys()].some((k) => k.startsWith(objectKey("")))).toBe(
+      false,
+    );
+    expect(ctx.placementNote).toContain('Pin "Gate" placed');
     expect(ctx.placementNote).toContain("not saving a backup copy");
   });
 
