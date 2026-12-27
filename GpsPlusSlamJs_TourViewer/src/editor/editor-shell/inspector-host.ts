@@ -39,7 +39,7 @@ import {
   type EntryAdvance,
   type InspectorEdit,
 } from "./inspector-edits.js";
-import { markNotSaved } from "./inspector-fields.js";
+import { markNotSaved, oneLine } from "./inspector-fields.js";
 import { inspectorFileOf } from "./inspector-file.js";
 import {
   buildInspector,
@@ -91,6 +91,14 @@ function isTyped(target: EventTarget | null): target is TypedField {
   return (
     target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
   );
+}
+
+/** What the tour holds for the field `field` of an item, as it is drawn;
+ *  null for a field whose value only its draw tells. */
+function textNow(model: InspectorModel, field: string): string | null {
+  if (model.kind !== "item") return null;
+  if (field === "title" && model.text !== null) return model.text;
+  return model.fields.find(({ name }) => name === field)?.value ?? null;
 }
 
 /** Said for a typed text whose field the tour does not have (any more). */
@@ -575,18 +583,27 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     }
   };
   /** Whether a text of this tour stands in a field, shown or not, that the
-   *  tour does not hold. Not one of an item that is gone. */
+   *  tour does not hold. Not one of an item that is gone, nor one that the
+   *  next draw gives up because the tour's value is another one by now. */
   const holdsUnsaved = (): boolean => {
     const { generation } = state().tourDocument;
-    const items = new Set(panels.unsaved(generation));
-    for (const key of kept.keys()) {
-      const [tour, selected] = JSON.parse(key) as [number, string];
-      if (tour === generation) items.add(selected);
+    const modelOf = (selected: string) =>
+      inspectorModel({ ...state().editorView, selected });
+    for (const [key, { base }] of kept) {
+      const [tour, selected, field] = JSON.parse(key) as [
+        number,
+        string,
+        string,
+      ];
+      if (tour !== generation) continue;
+      const model = modelOf(selected);
+      if (model === null) continue;
+      const now = textNow(model, field);
+      if (base === null || now === null || oneLine(now) === oneLine(base)) {
+        return true;
+      }
     }
-    return [...items].some(
-      (selected) =>
-        inspectorModel({ ...state().editorView, selected }) !== null,
-    );
+    return panels.unsaved(generation).some((id) => modelOf(id) !== null);
   };
 
   /** Whether a field is being typed in now, and whether a text stands in

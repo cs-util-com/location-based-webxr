@@ -106,6 +106,9 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   text's writer, until the text is entered, typed back or given up.
   `holdsText()` is true while such a text exists, shown or kept for an item
   that is not selected, the writer's included, or while a field is typed in;
+  not for one whose item is gone, nor for a text whose value in the tour is
+  another one by now (put right in the AR page's list, taken back by an Undo):
+  the next draw gives that up;
   the page asks before leaving then. `isTyping()` stays "typed in now": it
   holds the autosave, which must not wait for a text no save can take.
 - **A refused pick goes back:** nothing is drawn again after a refusal, so

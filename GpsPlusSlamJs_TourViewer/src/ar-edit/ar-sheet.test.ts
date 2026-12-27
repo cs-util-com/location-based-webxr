@@ -7,6 +7,7 @@
  * being edited. So they run the real sheet over a real tour document, the
  * way a finger does it.
  */
+import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ArSheetHost } from "../ar-gesture-host.js";
@@ -388,6 +389,34 @@ describe("the text typed in the AR sheet", () => {
     expect(page.field("title").value).toBe("The tower");
     expect(page.marks()).toEqual([NOT_SAVED]);
   });
+
+  it.each([
+    ["free-shortText", "caption"],
+    ["free-model", "title"],
+  ])(
+    "does not count once the tour's own value is another one (%s)",
+    (id, key) => {
+      // Why this test matters: a pin refused in AR is put right in the
+      // page's list. Asked about it still, the creator would look for a text
+      // that Edit does not show any more.
+      const page = setUp();
+      page.open(id);
+      type(page.field("title"), TOO_LONG);
+      page.field("title").blur();
+      page.close();
+      const change = (to: Record<string, unknown>) => {
+        const now = page.object(id) as unknown as TourObject;
+        page.ctx.tourDocument.edit({ ...now, ...to }, "it");
+      };
+      change({ view: id === "free-model" ? "toy" : "sign" });
+      expect(page.sheet.holdsText(), "another change of it").toBe(true);
+      change({ [key]: "Put right" });
+      expect(page.sheet.holdsText()).toBe(false);
+      page.open(id);
+      expect(page.field("title").value).toBe("Put right");
+      expect(page.marks()).toEqual([]);
+    },
+  );
 
   // Why: the same tour opened again, or a copy of it, has the same item ids.
   // A text refused in the first must not stand in the second as if it had
