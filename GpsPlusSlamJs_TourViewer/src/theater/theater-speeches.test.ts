@@ -152,6 +152,59 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("tidying up", () => {
+  const places = () =>
+    speeches().map((one) => Math.round(at(speeches().indexOf(one))));
+
+  // Why this test matters: it changes the whole play at once. Whoever listens
+  // to it must be able to leave it, and to take it back after that.
+  it("is shown, left, kept, stored and undone", async () => {
+    const before = places();
+    const scene = JSON.stringify(await storedScene(bed.disk, sceneId));
+    tap("Tidy up 3 pauses");
+    await plays();
+    expect(sounding()).toBeGreaterThan(0);
+    const numbers = [...document.querySelectorAll(".short-numbers span")];
+    expect(numbers.map((one) => one.textContent)).toEqual([
+      "2.0\u00a0s0.4\u00a0s",
+      "1.0\u00a0s0.4\u00a0s",
+      "2.0\u00a0s0.4\u00a0s",
+    ]);
+    const short = places();
+    expect(short[0]).toBe(before[0]);
+    expect(short[3]).toBeLessThan(before[3]! - 100);
+    expect($(".dock p").textContent).toContain("3 pauses get shorter");
+    // A finger that slides on a speech moves the lanes, and not the play.
+    pull(2, short[2]! + 20, -40);
+    finger("pointerup", 0);
+    tap("Leave it as it was");
+    frame();
+    expect(button("Pause")).toBeUndefined();
+    expect(places()).toEqual(before);
+    expect(JSON.stringify(await storedScene(bed.disk, sceneId))).toBe(scene);
+
+    tap("Tidy up 3 pauses");
+    await plays();
+    tap("Keep");
+    frame();
+    expect(places()).toEqual(short);
+    expect(button("Pause")).toBeDefined();
+    expect(button("Tidy up 3 pauses")).toBeUndefined();
+    await vi.waitFor(async () => {
+      const [king, jester] = (await storedScene(bed.disk, sceneId)).takes;
+      expect(king!.pauses).toHaveLength(1);
+      // 1.6 s and 0.6 s of quiet are gone before his first word.
+      expect(jester!.startS).toBeCloseTo(3.8, 1);
+    });
+    tap("Undo tidying up");
+    await plays();
+    expect(places()).toEqual(before);
+    await vi.waitFor(async () =>
+      expect(JSON.stringify(await storedScene(bed.disk, sceneId))).toBe(scene),
+    );
+  });
+});
+
 describe("a finger on a speech", () => {
   it("moves it with all behind it, stores that and plays the place", async () => {
     // 40 px a second: the jester's first word is at 6.9.
@@ -191,6 +244,35 @@ describe("a finger on a speech", () => {
     await plays();
     expect(at(2)).toBeCloseTo(moved, 0);
     expect((await starts())[1]).toBeCloseTo(5, 1);
+  });
+
+  // Why this test matters: one voice that came too early is put right without
+  // the talk behind it, and what is stored must say the same as the strip.
+  it("moves only its character, stores that, and takes it back", async () => {
+    const before = [0, 1, 2, 3].map(at);
+    const lane = speeches()[1]!.closest(".lane")!;
+    finger("pointerdown", at(1) + 30, lane);
+    finger("pointerup", at(1) + 30);
+    finger("click", at(1) + 30);
+    await plays();
+    button("Only this character")!.click();
+    pull(1, at(1) + 30, 140);
+    finger("pointerup", 0);
+    await plays();
+    const after = [0, 1, 2, 3].map(at);
+    // He begins after the jester now, who stays with all he says.
+    expect(after[1]! - before[1]!).toBeCloseTo(140, 0);
+    const others = (all: readonly number[]) => [all[0], all[2], all[3]];
+    expect(others(after)).toEqual(others(before));
+    await vi.waitFor(async () => {
+      const { takes } = await storedScene(bed.disk, sceneId);
+      expect(takes[0]!.pauses![0]!.lengthS).toBeCloseTo(1.8 + 3.5, 1);
+      expect(takes[1]!.startS).toBe(6);
+      expect(takes[1]).not.toHaveProperty("pauses");
+    });
+    tap("Undo move King");
+    await plays();
+    expect([0, 1, 2, 3].map(at)).toEqual(before);
   });
 
   // Why this test matters: what the finger still held was made of the undone

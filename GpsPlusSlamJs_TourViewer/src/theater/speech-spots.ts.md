@@ -11,6 +11,7 @@ The places of a play that a finger changes: which speech, and which end of it; w
 - `replayOf(lanes, spot) -> { from, to } | null` - the playing starts at `from`, `LEAD_S` (2 s) before the gap that was changed, and `to` is where that gap is over. After the end of a speech was cropped, the gap is the one behind it.
 - `changedSpot(before, after, actorId) -> SpeechSpot | null` - which speech of that actor a step of the history changed.
 - `spotWords(lanes, spot, nameOf, stop?) -> { number, words, isAtOnce } | null` - the seconds of the place, whose voices are around it, and with `stop` who allowed no more. Seconds have a space that does not break.
+- `secondsText(s)` - seconds as they stand beside a gap, `0.4 s`.
 - `null` for a speech that is in none of the lanes. None throws.
 
 ## Invariants & assumptions

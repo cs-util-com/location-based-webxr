@@ -6,7 +6,7 @@ Whose figure is at hand, what the dock says about it, and the few things to do a
 
 ## Public API
 
-- `canTouch(state) -> boolean` - whether a figure may be touched: nothing is recorded, counted, written or waits for a decision.
+- `canTouch(state) -> boolean` - whether a figure may be touched: nothing is recorded, counted or written, no tidied pauses are only shown, and nothing waits for a decision.
 - `refusalOf(state) -> string | null` - why not, for the log.
 - `waitWords(state, actorId) -> string | null` - what a person is told who touches that figure then: what comes first. `null` where there is nothing to do about it, as while a take runs.
 - `nameTapOf(state, actorId) -> "add" | "play" | "select"` - what a tap on that name does.

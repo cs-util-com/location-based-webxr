@@ -221,10 +221,10 @@ export function startTheaterPage(
     const s = director.getState();
     const { document, session } = s.theater;
     const selectedId = selectedOf(s);
-    const { asking, pinAsk, hasSheet, hasMore, sceneId } = s.page;
+    const { asking, pinAsk, hasSheet, hasMore, sceneId, isTidying } = s.page;
     const about = [
       ...[document.draft?.takeId, session.pickedId, asking],
-      ...[selectedId, pinAsk, hasSheet, hasMore, sceneId],
+      ...[selectedId, pinAsk, hasSheet, hasMore, sceneId, isTidying],
     ];
     overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });

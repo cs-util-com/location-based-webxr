@@ -584,9 +584,9 @@ const { sceneOpened, sceneDeleted, sceneLeft, sceneNamed, takesPurged } =
   theaterDocumentActions;
 const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
   theaterDocumentActions;
-const { speechMoved, speechCropped } = theaterDocumentActions;
+const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
 
-const isSpeechEdit = isAnyOf(speechMoved, speechCropped);
+const isSpeechEdit = isAnyOf(speechMoved, speechCropped, pausesTidied);
 
 /** Whether the document may take `action` from outside the flow now. */
 function isTimely({ session }: TheaterState, action: UnknownAction): boolean {

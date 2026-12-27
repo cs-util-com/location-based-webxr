@@ -36,6 +36,8 @@ export interface EditedTake extends ClipTime {
   readonly takeId: string;
   readonly actorId: string;
   readonly lengthS: number;
+  /** Seconds of the recording in speeches that were moved by hand. */
+  readonly pulledAtS?: readonly number[];
   /** So much of it is seen and heard while another take waits; none of it when
    *  that one would replace it. */
   readonly shownS: number;

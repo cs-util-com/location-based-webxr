@@ -15,7 +15,7 @@ import {
   type TheaterDocumentState,
 } from "../theater-document";
 import { pageActions, type PageRootState } from "./page-slice";
-import { canEditSpeeches } from "./page-view";
+import { canEditSpeeches, tidyingOf, tidyOffer } from "./page-view";
 import type { ScenePlayer } from "./scene-player";
 import {
   lanesOf,
@@ -76,8 +76,9 @@ export interface SpeechEditor {
   /** The same object until something of it changes. */
   play(): SeenPlay;
   /** A finger takes hold. Gives the speeches that would move along with it,
-   *  none for a crop; `null` where nothing may be changed now. */
-  grab(spot: SpeechSpot): readonly SpeechId[] | null;
+   *  none for a crop; `null` where nothing may be changed now. `only`: nobody
+   *  but the same actor comes along. */
+  grab(spot: SpeechSpot, only?: boolean): readonly SpeechId[] | null;
   /** It is `byS` seconds from where it took hold; within `nearS` of the
    *  natural gap that is meant. `null`: it holds nothing any more. */
   pull(byS: number, nearS: number): Pulled | null;
@@ -87,6 +88,15 @@ export interface SpeechEditor {
   letBe(): void;
   /** Plays this place again. */
   listen(spot: SpeechSpot): void;
+  /** Shows the play with its long pauses short, and plays the first of them.
+   *  Nothing is changed by that. */
+  tidy(): void;
+  /** What is shown is made and stored; what plays goes on. */
+  keepTidy(): void;
+  /** It never was. */
+  leaveTidy(): void;
+  /** The state may be another one: shows what is tidied, or no more. */
+  readonly follow: () => void;
   /** A speech is meant from here on, and no take. */
   meant(): void;
   /** `step` was undone or done again; `before` is the play before that. */
@@ -107,10 +117,11 @@ export function createSpeechEditor({
   begins,
   log,
 }: EditorOptions): SpeechEditor {
-  const { speechMoved, speechCropped } = theaterDocumentActions;
+  const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
   const heard: ((replay: Replay) => void)[] = [];
   let held: {
     readonly spot: SpeechSpot;
+    readonly only: { readonly only?: true };
     /** What would be made of the finger's last step. */
     action: UnknownAction | null;
     byS: number;
@@ -119,11 +130,32 @@ export function createSpeechEditor({
   const document = (): TheaterDocumentState => state().theater.document;
   const blocks = (): SpeechBlocks => player()?.speeches() ?? {};
 
+  /** What tidying up would be, while it is shown: the same object as long as it
+   *  is the same. */
+  let tidies: { readonly of: unknown; readonly action: UnknownAction } | null =
+    null;
+  function tidying(): UnknownAction | null {
+    const of = tidyingOf(state());
+    if (of === null) return null;
+    if (tidies?.of !== of) {
+      tidies = { of, action: pausesTidied({ blocks: state().page.speeches }) };
+    }
+    return tidies.action;
+  }
+  /** What the player was given of that. */
+  let followed: UnknownAction | null = null;
+  function follow(): void {
+    const action = tidying();
+    if (action === followed) return;
+    followed = action;
+    player()?.preview(action);
+  }
+
   let madeOf: readonly unknown[] = [];
   let made: SeenPlay = { takes: [], lanes: [] };
   function play(): SeenPlay {
     const said = blocks();
-    const action = held?.action ?? null;
+    const action = held?.action ?? tidying();
     const of = [document(), action, ...Object.entries(said).flat()];
     const isSame =
       of.length === madeOf.length && of.every((v, i) => v === madeOf[i]);
@@ -136,8 +168,12 @@ export function createSpeechEditor({
   }
 
   /** What a second towards the end would move: that is always possible. */
-  function movingWith({ takeId, index }: SpeechSpot): readonly SpeechId[] {
-    const by = { speech: { takeId, index }, byS: 1, blocks: blocks() };
+  function movingWith(
+    { takeId, index }: SpeechSpot,
+    only: { readonly only?: true },
+  ): readonly SpeechId[] {
+    const speech = { takeId, index };
+    const by = { speech, byS: 1, blocks: blocks(), ...only };
     const after = theaterDocumentReducer(document(), speechMoved(by));
     const { lanes } = play();
     return lanesOf(takesToEdit(after), by.blocks)
@@ -170,14 +206,14 @@ export function createSpeechEditor({
       letBe();
       return null;
     }
-    const { spot } = held;
+    const { spot, only } = held;
     const { takeId, index, end } = spot;
     const by = { speech: { takeId, index }, byS };
     const said = blocks();
     const takes = takesToEdit(document());
     held.action =
       end === undefined
-        ? speechMoved({ ...by, nearS, blocks: said })
+        ? speechMoved({ ...by, ...only, nearS, blocks: said })
         : speechCropped({ ...by, end, blocks: said });
     player()?.preview(held.action);
     // The figures and the play head go along.
@@ -192,7 +228,7 @@ export function createSpeechEditor({
       const isStopped = Math.abs(done.byS - byS) > STOPPED_S;
       return { isNatural: false, isStopped, stop: null };
     }
-    const done = moveOf(takes, said, { ...by, nearS });
+    const done = moveOf(takes, said, { ...by, ...only, nearS });
     held.byS = done.byS;
     const { isNatural, stoppedBy, passes } = done;
     const stop = stoppedBy === null ? null : { by: stoppedBy, passes };
@@ -217,24 +253,50 @@ export function createSpeechEditor({
 
   return {
     play,
-    grab(spot) {
+    grab(spot, isAlone = false) {
       letBe();
-      if (!canEditSpeeches(state())) return null;
+      if (!canEditSpeeches(state()) || tidying() !== null) return null;
       if (speechIn(play().lanes, spot) === null) return null;
       begins();
       dispatch(pageActions.begun(null));
       meant();
       player()?.pause();
-      held = { spot, action: null, byS: 0 };
-      return spot.end === undefined ? movingWith(spot) : [];
+      const only = isAlone ? { only: true as const } : {};
+      held = { spot, only, action: null, byS: 0 };
+      return spot.end === undefined ? movingWith(spot, only) : [];
     },
     pull,
     drop,
     letBe,
     listen,
     meant,
+    tidy() {
+      const [first] = tidyOffer(state())?.pauses ?? [];
+      if (first === undefined) return;
+      letBe();
+      player()?.pause();
+      dispatch(pageActions.tidyShown(true));
+      follow();
+      listen(first.speech);
+    },
+    keepTidy() {
+      const action = tidying();
+      if (action === null) return;
+      const pauses = tidyingOf(state())!.pauses.length;
+      dispatch(action);
+      dispatch(pageActions.tidyShown(false));
+      follow();
+      log.add("pauses tidied", { pauses });
+      changed();
+    },
+    leaveTidy() {
+      player()?.pause();
+      dispatch(pageActions.tidyShown(false));
+      follow();
+    },
+    follow,
     went({ kind, actorId }, before) {
-      if (kind !== "move" && kind !== "crop") return;
+      if (kind !== "move" && kind !== "crop" && kind !== "tidy") return;
       const spot = changedSpot(before.lanes, play().lanes, actorId);
       if (spot !== null) listen(spot);
     },
