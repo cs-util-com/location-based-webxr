@@ -1954,6 +1954,13 @@ html:has(#start-page:not([hidden])) {
   :is([data-flow="takes"], [data-flow="choosing"]):not(:has(.block.picked))
     .dock
     p {
+    max-width: 17rem;
+  }
+  /* A fourth button takes the room of the words: three lines, and not one more
+     row of buttons over the figure. */
+  [data-flow="takes"]:not(:has(.block.picked))
+    .dock:has(.acts > :nth-child(4))
+    p {
     max-width: 14rem;
   }
   /* A lane without a mute button needs no more. */
