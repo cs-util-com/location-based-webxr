@@ -366,6 +366,21 @@ describe("the schemes", () => {
     }
   });
 
+  it("keep the rails apart from their bed and from every street", () => {
+    // Why this test matters: two thin rails as light as what they lie on are
+    // no track at all, and a tram's rails lie in the street without a bed.
+    for (const name of COLOUR_SCHEME_NAMES) {
+      const scheme = COLOUR_SCHEMES[name];
+      const rail = lightness(scheme.city.trackRail);
+      for (const rgb of [scheme.city.trackBed, ...streetColours(scheme)]) {
+        expect(
+          Math.abs(lightness(rgb) - rail),
+          `${name}: rail L* ${rail.toFixed(1)} on 0x${rgb.toString(16)}`,
+        ).toBeGreaterThanOrEqual(MIN_MARKINGS_DISTANCE);
+      }
+    }
+  });
+
   it("keep the plates lighter than the ground", () => {
     // Why this test matters: the plates mark land use on the ground and read
     // only as lighter patches (surface-colours.ts); a darker plate looks like

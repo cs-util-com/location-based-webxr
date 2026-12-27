@@ -403,6 +403,9 @@ export interface RoadColours {
    * scheme, because no one fixed white reads on every scheme's streets.
    */
   readonly markings: Rgb;
+  /** A railway track's ballast, and the rails on it or in a street. */
+  readonly trackBed: Rgb;
+  readonly trackRail: Rgb;
 }
 
 /**
@@ -421,6 +424,10 @@ const SIDEWALK_RGB: Rgb = 0xc6b49c;
  */
 const MARKINGS_RGB: Rgb = 0xf4f2ec;
 
+/** Weathered ballast, and rails dark enough for it and for a grey street. */
+const TRACK_BED_RGB: Rgb = 0x756b5f;
+const TRACK_RAIL_RGB: Rgb = 0x2b2826;
+
 /** Today's road colours, the default scheme's (built from the tables above). */
 export const DEFAULT_ROAD_COLOURS: RoadColours = {
   roadsBySurface: true,
@@ -429,6 +436,8 @@ export const DEFAULT_ROAD_COLOURS: RoadColours = {
   sidewalk: SIDEWALK_RGB,
   defaultRoad: DEFAULT_ROAD_RGB,
   markings: MARKINGS_RGB,
+  trackBed: TRACK_BED_RGB,
+  trackRail: TRACK_RAIL_RGB,
 };
 
 /** Every colour a road can take, for the contrast check. */

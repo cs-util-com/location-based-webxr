@@ -35,7 +35,7 @@ import {
   isSolidBarrier,
   resolveBarrier,
 } from "./barriers.js";
-import type { EnuFrame } from "./enu.js";
+import { inShortPieces, type EnuFrame } from "./enu.js";
 import { extrudeBuilding, mergeMeshes } from "./extrude.js";
 import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
@@ -65,33 +65,6 @@ export interface BuildBarriersOptions {
 /** Midpoint of two lat/lng positions, good enough at segment scale. */
 function midpoint(a: LatLng, b: LatLng): LatLng {
   return { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
-}
-
-/** The longest piece of a railing on a bridge, metres. */
-const CARRIED_PIECE_M = 12;
-
-/**
- * The line with its long segments divided. A piece is level, and a railing
- * can cross a whole river between two points while its bridge climbs.
- */
-export function inShortPieces(
-  line: readonly LatLng[],
-  frame: EnuFrame,
-): LatLng[] {
-  return line.flatMap((b, i) => {
-    const a = line[i - 1];
-    if (a === undefined) return [b];
-    const from = frame.toEnu(a);
-    const to = frame.toEnu(b);
-    const pieces = Math.max(
-      1,
-      Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / CARRIED_PIECE_M),
-    );
-    return Array.from({ length: pieces }, (_, k) => ({
-      lat: a.lat + ((b.lat - a.lat) * (k + 1)) / pieces,
-      lng: a.lng + ((b.lng - a.lng) * (k + 1)) / pieces,
-    }));
-  });
 }
 
 /**

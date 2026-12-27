@@ -4,9 +4,25 @@
 
 ### Added
 
+- **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
+  tracks in use above the ground, a ballast bed with two rails, a tram's rails
+  in the street, in the chunks of the roads. `roads: { tracks: false }` leaves
+  them out, `City.trackCount` counts them. A colour scheme must name two more
+  colours, `trackBed` and `trackRail`. A `funicular`, `monorail` or `preserved`
+  railway on a bridge now has a straight deck too, like the other kinds.
 - **`metresPerDegreeAt(latDeg)`** (`spatial`, also as
   `osm-h3/spatial/metres-per-degree`): metres per degree of latitude and of
   longitude on the WGS84 ellipsoid.
+
+- **A bridge has one closed surface under all its ways** (`mesh`): between its
+  lanes, tracks and footways one looked down on the river. Ways side by side
+  now share a height, and the ground between them is filled where the gap is at
+  most 6 m; a mapped outline (`man_made=bridge`) is drawn at the height of its
+  ways and is no plate (`isPlateArea`) any more. Two outlines with a gap between
+  them stay two bridges. `buildCity` draws both with
+  the roads, over a sampled ground; `withBridgeDecks` also gives `surfaceFor`.
+  `streetsOf`, `streetsBeyond` and `CityOptions.streets` keep a low bridge open
+  over a street of another cell.
 
 ### Fixed
 
