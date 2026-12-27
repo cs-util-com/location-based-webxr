@@ -1833,7 +1833,7 @@ function drawDock(
           ),
         ]
       : []),
-    iconButton("close", "Deselect (Esc)", "close"),
+    iconButton("close", docked ? "Deselect (Esc)" : "Close", "close"),
   );
   const sub = el("div", "sub");
   sub.append(el("span", "", model.sub), ...storyPill(model));

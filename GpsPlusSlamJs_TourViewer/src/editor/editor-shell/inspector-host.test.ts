@@ -537,7 +537,8 @@ describe("the way up and the buttons in AR", () => {
     for (const id of [stationId, "free-picture"]) {
       select(id);
       expect(button("fold"), id).toBeNull();
-      expect(button("close"), id).not.toBeNull();
+      // No "Deselect (Esc)" either: a phone has no Esc.
+      expect(button("close")?.getAttribute("aria-label"), id).toBe("Close");
     }
     select(stationId);
     expect(button("back")).toBeNull();

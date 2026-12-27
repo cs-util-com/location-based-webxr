@@ -46,8 +46,9 @@ tabbed)` puts the focus on the control drawn under `name` (none, a
   one-line field's text, as Tab does in a field no draw replaced. The host uses the two for the control the
   focus was moving to when a commit drew the dock again: Chromium drops
   a focus whose target a draw removed during `focusout` to the page.
-  - `state.dockless` (a page without docks, AR's): no fold is drawn, and the
-    Back button only where it goes up to a level.
+  - `state.dockless` (a page without docks, AR's): no fold is drawn, the
+    Back button only where it goes up to a level, and X is named "Close"
+    instead of "Deselect (Esc)".
   - Every other head starts with the Back button (`data-act="back"`): it goes
     one level up, and its name says where to - "Back to <level>" by the
     crumb's last-but-one part, "Back to the list" when that is the whole

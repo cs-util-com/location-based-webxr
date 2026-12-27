@@ -4474,22 +4474,19 @@
         [data-folded="true"] {
         padding: 0;
       }
-      body[data-mode="creator"][data-ar-active="true"]
-        [data-folded="true"]
-        .chip-label {
-        display: none;
-      }
       /* A chip's label wraps inside it when the row is short of room. */
-      body[data-mode="creator"][data-ar-active="true"]
-        #setup-controls
-        .chip-label {
+      body[data-mode="creator"][data-ar-active="true"] .chip-label {
         min-width: 0;
         line-height: 1.15;
         text-align: center;
       }
       body[data-mode="creator"][data-ar-active="true"]
-        #setup-controls
-        #setup-undo-label {
+        [data-folded="true"]
+        .chip-label {
+        display: none;
+      }
+      /* The Undo stands at the foot of the editing sheet too. */
+      body[data-mode="creator"][data-ar-active="true"] #setup-undo-label {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;

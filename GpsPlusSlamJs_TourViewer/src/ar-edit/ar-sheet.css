@@ -1,0 +1,323 @@
+/*
+ * The AR editing sheet: where it stands over the scene, and what a phone
+ * held up outdoors has differently from the desktop's inspector - larger
+ * text, lighter greys and 44 px for a finger. The inspector's own rules
+ * stand before these, scoped to the sheet (ar-sheet-style.ts). A scoped
+ * rule wins over an equally specific one here, so a rule that changes one
+ * of its properties names `.ar-sheet` as well; the finger sizes are minimums,
+ * which the shared rules do not set.
+ */
+section.ar-sheet {
+  --s-dim: #9aa0ab;
+  --s-muted: #b3b8c2;
+  /* What a keyboard leaves in sight; `--s-keyboard-h` is phone-keyboard.ts's. */
+  --ar-seen: calc(100dvh - var(--s-keyboard-h, 0px));
+
+  position: fixed;
+  right: 0;
+  bottom: var(--s-keyboard-h, 0px);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  height: calc(var(--ar-seen) * var(--ar-sheet-share, 0.66));
+  margin-inline: auto;
+  border-radius: 16px 16px 0 0;
+  background: var(--s-bg1);
+  color: var(--s-text);
+  font: 15px/1.45 var(--s-sans);
+  text-shadow: none;
+  container: ar-sheet / size;
+}
+
+section.ar-sheet[hidden] {
+  display: none;
+}
+
+/* The open sheet stands in place of the page's own panel, whose card is
+   about the same item. */
+#ar-root:has(> .ar-sheet:not([hidden])) #setup-panel {
+  display: none;
+}
+
+/* Typing in a low sheet raises it to a few lines over the keyboard, never
+   past what leaves the scene its part. */
+section.ar-sheet:not([data-dragging]):has(
+    :is(
+      textarea,
+      input:not(
+        [type="range"],
+        [type="checkbox"],
+        [type="radio"],
+        [type="color"]
+      )
+    ):focus
+  ) {
+  height: max(
+    var(--ar-seen) * var(--ar-sheet-share, 0.66),
+    min(240px, var(--ar-seen) * 0.7)
+  );
+}
+
+/* --- the grip, the head, the body and the foot --- */
+
+/* The finger takes it from a little above the sheet's edge on. */
+.ar-sheet .ar-sheet-grip {
+  position: relative;
+  flex: none;
+  height: 44px;
+  margin: -20px 0 -4px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.ar-sheet .ar-sheet-grip::before {
+  position: absolute;
+  top: 29px;
+  left: 50%;
+  width: 44px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--s-dim);
+  content: "";
+  transform: translateX(-50%);
+}
+
+.ar-sheet > .dhead {
+  height: 48px;
+  padding: 0 4px 0 12px;
+}
+
+.ar-sheet > .dbody {
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+  container-type: size;
+}
+
+.ar-sheet.lw > .dbody {
+  display: flex;
+  flex-direction: column;
+}
+
+.ar-sheet > .ar-sheet-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px env(safe-area-inset-bottom);
+}
+
+/* A line only while it has something to say or to take back. */
+.ar-sheet > .ar-sheet-foot:has(> :not([hidden], :empty)) {
+  padding-top: 6px;
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--s-line);
+}
+
+.ar-sheet > .ar-sheet-foot > p {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-height: 5.8em;
+  overflow: auto;
+  font-size: 14px;
+}
+
+.ar-sheet > .ar-sheet-foot > button {
+  flex: 0 1 auto;
+  min-width: 44px;
+  max-width: 50%;
+}
+
+/* A keyboard on a small screen: the field in use keeps the room. */
+@container ar-sheet (height < 270px) {
+  .ar-sheet:has(> .dbody :is(textarea, input):focus) > .dhead {
+    display: none;
+  }
+
+  .ar-sheet:has(> .dbody :is(textarea, input):focus) > .ar-sheet-foot > p {
+    max-height: 2.9em;
+  }
+}
+
+/* --- what the inspector's rules count on --- */
+:where(.ar-sheet) :where(button, input, textarea, select) {
+  color: inherit;
+  font: inherit;
+}
+
+:where(.ar-sheet) :where(button) {
+  cursor: pointer;
+}
+
+:where(.ar-sheet) :focus-visible {
+  outline: 2px solid var(--s-focus);
+  outline-offset: 1px;
+}
+
+.ar-sheet :is(.ib, .chip):disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ar-sheet .ib[aria-pressed="true"] {
+  background: var(--s-accent-bg);
+  color: var(--s-accent-text);
+}
+
+/* The page's design system has classes of these names too. */
+.ar-sheet :is(.num, .badge, .anno) {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.ar-sheet .badge {
+  padding: 0;
+  box-shadow: none;
+}
+
+.ar-sheet .anno {
+  pointer-events: auto;
+}
+
+/* No keys on a phone. */
+.ar-sheet .act kbd {
+  display: none;
+}
+
+/* --- larger text --- */
+.ar-sheet :is(.ttlin, .tfield) {
+  font-size: 16px;
+}
+
+.ar-sheet .num .val,
+.ar-sheet .stext .xyz input {
+  font-size: 16px;
+}
+
+.ar-sheet .num .unit,
+.ar-sheet :is(.sub, .note, .warn, .not-saved),
+.ar-sheet .act .note,
+.ar-sheet .disc .sum,
+.ar-sheet .anno .tools .pos {
+  font-size: 13px;
+}
+
+.ar-sheet :is(.isec-h, .chip, .mini),
+.ar-sheet .f > :is(label, .flabel),
+.ar-sheet .disc .lab,
+.ar-sheet .stext :is(.chkrow, .colwell) {
+  font-size: 14px;
+}
+
+.ar-sheet .f {
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+
+.ar-sheet .f + .not-saved {
+  margin-left: 98px;
+}
+
+/* --- a finger's size --- */
+.ar-sheet
+  :is(
+    .ib,
+    .chip,
+    .mini,
+    .act,
+    .ttlin,
+    .tfield,
+    .num,
+    .disc,
+    .badge,
+    .chkrow,
+    .lw-wb,
+    .lw-btn,
+    .lw-chip,
+    .lw-lnk,
+    .lw-iss
+  ),
+.ar-sheet :is(.lw-seg3, .lw-vdesc) button,
+.ar-sheet .stext .colwell input,
+.ar-sheet .stext .xyz label,
+.ar-sheet input[type="range"],
+.ar-sheet .range .pair {
+  min-height: 44px;
+}
+
+.ar-sheet :is(.ib, .mini, .badge, .lw-wb, .lw-lnk),
+.ar-sheet .stext .colwell input {
+  min-width: 44px;
+}
+
+.ar-sheet button.thumb {
+  min-width: 64px;
+  min-height: 44px;
+}
+
+.ar-sheet .stext .xyz input {
+  min-height: 42px;
+}
+
+.ar-sheet .stext .chkrow input {
+  width: 20px;
+  height: 20px;
+}
+
+.ar-sheet .range .num {
+  width: 92px;
+}
+
+.ar-sheet .range .pair input[type="range"]::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
+}
+
+/* Prose grows with its text, and stays whole over a keyboard. */
+.ar-sheet textarea.tfield {
+  max-height: min(178px, 100cqh - 12px);
+  padding-top: 10px;
+  padding-bottom: 10px;
+  line-height: 21px;
+}
+
+/* --- the long text's writer --- */
+.ar-sheet .lw-slab {
+  height: auto;
+  min-height: 24px;
+}
+
+.ar-sheet :is(.lw-slab, .lw-save, .lw-vdesc, .lw-muted, .lw-help),
+.ar-sheet :is(.lw-ct, .lw-cw, .lw-cn, .lw-nav, .lw-stat, .lw-chip),
+.ar-sheet :is(.lw-btn, .lw-lnk, .lw-iss, .lw-isshd, .lw-picb),
+.ar-sheet .lw-seg3 button {
+  font-size: 13px;
+}
+
+/* One row that scrolls sideways. */
+.ar-sheet .lw-tools {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ar-sheet .lw-chip {
+  border-radius: 22px;
+}
+
+.ar-sheet .lw-wsec {
+  min-height: 0;
+}
+
+/* It scrolls its own text, so all of it has to fit in what is in sight. */
+.ar-sheet .lw-wsec .lw-writer {
+  min-height: min(180px, 100cqh - 12px);
+  max-height: calc(100cqh - 12px);
+}
+
+/* The words are drawn under the text area: both in one size. */
+.ar-sheet .lw-writer :is(.lw-mirror, textarea) {
+  font-size: 16px;
+}
