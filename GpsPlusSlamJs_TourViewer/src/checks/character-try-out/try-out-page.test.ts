@@ -154,6 +154,7 @@ it("forgets a finger that is down while another way is chosen", async () => {
   await start("?v=a");
   finger("pointerdown", 100, 100);
   finger("pointermove", 180, 100, document.body);
+  run(1);
   $('[data-variant="c"]').click();
   finger("pointerup", 180, 100, document.body);
   $('[data-variant="a"]').click();
