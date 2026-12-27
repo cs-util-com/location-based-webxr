@@ -922,6 +922,82 @@ describe("createEditorDraft", () => {
     expect(offer?.objects.map(captionOf)).toEqual(["slow"]);
   });
 
+  /** A lock per key that the browser lets go only when `letGoOf` says so. */
+  function slowLocks(order: string[]) {
+    const free = new Map<string, () => void>();
+    return {
+      letGoOf: (fileKey: string) => free.get(editorDraftKey(fileKey))?.(),
+      hold: (key: string): Promise<EditorLock> =>
+        Promise.resolve({
+          granted: true,
+          release: () => {
+            order.push(`asked ${key}`);
+          },
+          released: new Promise<void>((resolve) => {
+            free.set(key, resolve);
+          }),
+        }),
+    };
+  }
+
+  // Why: a save into another file moves the draft, and the old file's lock
+  // goes only after the copy. A reload right after the save must find
+  // neither file held, or its draft reads as open in another tab.
+  it("letGo() after a move to another file waits for the writes and the locks of both", async () => {
+    const b = memoryDraftStores();
+    const order: string[] = [];
+    const { hold, letGoOf } = slowLocks(order);
+    const draft = draftIn(b, hold);
+    await draft.open(K1, tour(pin("a")));
+    b.holdPuts = true;
+    void draft.saveObject(pin("a", "slow"));
+    draft.writes().moved(K2);
+    draft.close();
+    void draft.letGo().then(() => {
+      order.push("closed");
+    });
+    await settled();
+    expect(order, "writes are still queued").toEqual([]);
+    b.releasePuts();
+    await settled();
+    expect(order).toEqual([`asked ${editorDraftKey(K1)}`]);
+    letGoOf(K1);
+    await settled();
+    expect(order.slice(1), "the new file's lock is still held").toEqual([
+      `asked ${editorDraftKey(K2)}`,
+    ]);
+    letGoOf(K2);
+    await settled();
+    expect(order.at(-1)).toBe("closed");
+    const { offer } = await draftIn(b).open(K2, tour(pin("a")));
+    expect(offer?.objects.map(captionOf)).toEqual(["slow"]);
+  });
+
+  // Why: a draft that could not be read is left alone, but its lock was
+  // taken. The reload that tries again must find it free.
+  it("letGo() waits for the lock of a draft that could not be read", async () => {
+    const b = memoryDraftStores();
+    const earlier = draftIn(b);
+    await earlier.open(K1, tour(pin("a")));
+    await earlier.saveObject(pin("a", "edited"));
+    await earlier.idle();
+    earlier.close();
+    const order: string[] = [];
+    const { hold, letGoOf } = slowLocks(order);
+    b.failReadsOf = /^object:a$/;
+    const draft = draftIn(b, hold);
+    expect((await draft.open(K1, tour(pin("a")))).backedUp).toBe(false);
+    draft.close();
+    void draft.letGo().then(() => {
+      order.push("closed");
+    });
+    await settled();
+    expect(order).toEqual([`asked ${editorDraftKey(K1)}`]);
+    letGoOf(K1);
+    await settled();
+    expect(order.at(-1)).toBe("closed");
+  });
+
   // Why: the reload after a Restore that broke off closes the draft while
   // its question is still undecided. The close must not count as an answer.
   it("close() leaves an undecided offer's stored files as they are, whole at the next open", async () => {
