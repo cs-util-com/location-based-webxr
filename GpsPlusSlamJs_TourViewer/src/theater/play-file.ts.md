@@ -29,6 +29,7 @@ A play as it is stored: `play.json`. A **take** is a recording and what belongs 
   - `over` - of a clip that waits, once something was moved: the takes it replaces when it is kept. An empty list says that there are none; without a list that follows from where the takes lie.
   - `pauses: [{ fromS, toS, lengthS }]` - rests of the recording that last `lengthS` in the scene, in their order, none over another (`clip-time.ts`).
 - `parts?: [{ lines: [{ id, actorId, text, to?, note?, pauseS? }] }]` - the script (`play-script.ts`).
+- `typed?` - what somebody typed as the script and that cannot be used yet.
 
 ## Invariants & assumptions
 
@@ -40,9 +41,9 @@ A play as it is stored: `play.json`. A **take** is a recording and what belongs 
   - A file from elsewhere (`isStrict`) is refused for it: nobody there could offer the take again. One in the bin is left out there too, since nobody would miss it.
   - Two takes with one name, two clips of one actor at a time, and a broken figure refuse the file: which of them is right cannot be told.
 - A take that no clip plays is left out, and `leftOut` hears of it. Its folder is offered then like any other that no scene names, so its recording is not lost. Its pins and its spoken lines are said nowhere else, so it is among the `lost`. This page writes no such file: a take and its clip come and go together, also when the take is purged.
-- **This page reads version 2 to 5** and writes the lowest that has all of a play: 5 where a figure has `hasBack`, 3 for one with other `figures` or with `removed`, 2 for every other one. Else they are the same. The format may change with each version of the page, and nothing here turns one into another.
-  - A page that knows only version 2 refuses a play of version 3 as a newer one and leaves it as it is: it would store it without the figures, and then without the takes of a removed actor. Every other play it opens: a tab of before, or a site that goes back to the version of before, loses none of them.
-  - In the same way a page that knows none above 4 refuses a play of version 5. It would store it without `hasBack`, and then the picture file has one picture more than the play says and is taken for none.
+- **This page reads version 2 to 5.** They differ only in what may be in them, and it writes the lowest one that says all: 5 where a figure has `hasBack`, also while a text waits, else 4 while `typed` is there, else 3 with `figures` or `removed`, else 2. The format may change with each version of the page, and nothing here turns one into another.
+  - A page that knows only lower versions refuses a play of a higher one as newer and leaves it as it is. It would store it without the figures, and then without the takes of a removed actor, or without the text that waits, which is nowhere else. Without `hasBack` the picture file has one picture more than the play says, and is taken for none. Every other play it opens: a tab of before, or a site that goes back to the version of before, loses none of them.
+  - A play goes back to a lower version once the text is used or taken out, or nobody in it has a back.
 - **A take in two clips is a valid play that this version of the page cannot hold.** It throws an `OtherVersion` that is `newer`, as a higher `version` does: read as one clip it would lose the other when it is stored.
 - A clip without rests that begins with its recording comes back to the last bit. With rests or a later begin `toS` is worked out, and the length can be another one in its last digit, the same each time it is stored.
 
@@ -55,6 +56,6 @@ await write(playText(scene, { playId: playId ?? sceneId, ...facts }));
 
 ## Tests
 
-- `play-file.test.ts` - a whole play there and back, takes that wait, any row of takes to the last bit, rests stored twenty times, what is refused, which clips are left out and when they refuse the file, what is one of another version, what else is left out, own figures and removed actors there and back, and with which version each play is written and read.
+- `play-file.test.ts` - a whole play there and back, takes that wait, any row of takes to the last bit, rests stored twenty times, what is refused, which clips are left out and when they refuse the file, what is one of another version, what else is left out, own figures, their backs, removed actors and a text that waits there and back, each with its version, and a play without them read with any version.
 - `edited-plays.test.ts` - plays with moved and cropped speeches, stored and read again and again; the same through the disk, a page that dies, a full disk, another phone, the bin and a take that goes on from another, with every recording the same byte for byte.
 - `scene-refused.test.ts`, `scene-import.test.ts` - through the store.

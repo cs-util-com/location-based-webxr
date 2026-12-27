@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What the page of who plays says and offers: the stage, one figure, and what comes up from below. Words and buttons are values.
+What the page of who plays says and offers: the stage, one figure, the text (`text-view.ts`), and what comes up from below. Words and buttons are values.
 
 ## Public API
 
@@ -12,6 +12,8 @@ What the page of who plays says and offers: the stage, one figure, and what come
 ## Invariants & assumptions
 
 - **One main button**: "Add somebody" while the stage is empty, "Act it" from then on.
+- **Nothing on the stage speaks of a text** but its one entry: whoever wants none must not notice it.
+- While a text is typed the undo is for that, and cannot be used until the text can.
 - What was said stands where the person is: in the sheet, at the figure, or on the stage. A failure on the way into AR is said on the stage, from where it led there.
 - What no longer fits cannot be tapped, and it says why where it stands: somebody more on the stage, a picture in the sheet, a cut figure at its notice.
 - A figure that the page paints has neither head nor height to change. One with something behind it has no head: a rectangle has no neck.

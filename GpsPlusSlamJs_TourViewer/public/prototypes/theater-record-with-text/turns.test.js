@@ -164,6 +164,18 @@ describe("cutting in", () => {
     expect(soundingAt(run, 18.4)).toBeNull();
   });
 
+  // Why this test matters: the mouth of the figure goes by it. Whoever only
+  // comes next must not move it, neither in the breath before the line nor
+  // instead of the voice that still sounds.
+  it("tells the voice that sounds, not the one that comes next", () => {
+    expect(soundingAt(afterFirst(), 14.1)).toBeNull();
+    expect(soundingAt(afterFirst(), 14.35).index).toBe(1);
+    const run = reduce(cutIn(), { type: "said", now: 17, voice: heard(16.4, 16.9) });
+    expect(run.at).toBe(3);
+    expect(soundingAt(run, 17.1).index).toBe(1);
+    expect(soundingAt(run, 18.4)).toBeNull();
+  });
+
   // Why this test matters: a figure without a recording cannot be heard, so
   // there is nothing to cut into; the same with a voice that somebody else
   // follows, and with one's own line.

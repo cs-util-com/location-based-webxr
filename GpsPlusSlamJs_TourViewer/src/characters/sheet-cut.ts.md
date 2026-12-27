@@ -12,7 +12,7 @@
     - With `shadowOn` the fill also passes light, colourless pixels (every channel at least `shadowFloor`, channels within `shadowSpread`): a soft ground shadow under a pose.
     - Then every separate figure piece under `islandMin` pixels (8-connected) becomes background and is counted in `specks`.
     - Edge pixels get an alpha ramp of width `edgeSoft` and the background colour is taken out of them.
-  - With `known`, the background's colour that the caller has found, it is always flat mode with that colour, and neither the border nor the alpha is judged. The caller then sees to the alpha of the picture itself.
+  - With `known`, the background's colour that the caller has found, it is always flat mode with that colour, and neither the border nor the alpha is judged. The caller then sees to the alpha of the picture itself. What is see-through in it (under `alphaThr`) does not count as figure where a picture that is almost all figure is refused.
   - Refuses a painted checkerboard (two alternating border colours), a busy border, a picture with no figure, and one that is almost all figure.
 - `findFigures(alpha, w, h, s): Figures`: the poses left to right, those of an upper row first, `{ runs, gaps, minGap, owner?, rows?, rowsTouch? }`, each run with its columns, its top and bottom row and its mass.
   - **Two rows** (`sheet-rows.ts`) are asked for before anything else: with the columns apart they are four groups of columns, too. `rows` is how many drawings each has. In each row a shape too light for a pose, by the measure below, belongs to the pose nearest to it; one that is too far from all counts as a drawing.

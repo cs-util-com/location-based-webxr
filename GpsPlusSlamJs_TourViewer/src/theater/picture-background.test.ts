@@ -141,6 +141,28 @@ describe("a plain wall in a picture that is partly see-through", () => {
     expect(cut.data[at(CUT, cx, cy + 20) + 3]).toBe(255);
   });
 
+  it("goes when most of the figure is a hole", () => {
+    // A ring, or a drawing that is only an outline.
+    const [width, height] = [100, 100];
+    const ring = drawn(width, height, [rect(2, 2, 96, 96)]);
+    const isHole = rect(3, 3, 94, 94);
+    const data = new Uint8ClampedArray(ring.data);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const o = at(ring, x, y);
+        if (isHole(x, y)) data[o + 3] = 0;
+        else if (data[o + 3]! < 128) data.set([...WHITE, 255], o);
+      }
+    }
+    const picture = { width, height, data };
+    expect(behindOf(picture)).toBe("plain");
+    const cut = withoutBehind(picture);
+    expect(behindOf(cut)).toBe("none");
+    const alphaAt = (x: number, y: number) => cut.data[at(cut, x, y) + 3];
+    expect([alphaAt(0, 0), alphaAt(50, 50)]).toEqual([0, 0]);
+    expect(alphaAt(50, 2)).toBeGreaterThan(127);
+  });
+
   it("goes when the figure stands on all of the lower edge", () => {
     const [width, height] = [256, 64];
     const hill = drawn(width, height, [

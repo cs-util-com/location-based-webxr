@@ -235,6 +235,10 @@ export function theaterPhone(page: TheaterPage) {
       /** The figure that is shown large before AR. Its picture is 100 px high
        *  for a metre. */
       showFigure: vi.fn<TheaterDevice["showFigure"]>(() => large),
+      clipboard: {
+        read: vi.fn(() => Promise.resolve("")),
+        write: vi.fn((_text: string) => Promise.resolve()),
+      },
       controlPictures: vi.fn(() => {
         const [dot, knob, move, bend, point, handle] = Array.from(
           { length: 6 },

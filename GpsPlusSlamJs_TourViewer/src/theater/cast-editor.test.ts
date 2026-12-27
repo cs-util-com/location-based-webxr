@@ -548,6 +548,67 @@ describe("a sheet of poses that is chosen as a picture", () => {
     expect(make()).not.toHaveBeenCalled();
   });
 
+  // Why this test matters: a text that opens over a running cut would lose
+  // its page to the name of the figure, and a figure that is picked while a
+  // text comes in would end the wait for that text.
+  it("and the text of the play wait for one another", async () => {
+    const { text } = director.cast;
+    let signal: AbortSignal | undefined;
+    ofSheet()
+      .mockReset()
+      .mockImplementationOnce((_, of) => {
+        ({ signal } = of);
+        of.onFound();
+        return new Promise(() => undefined);
+      });
+    director.cast.ask("new");
+    void director.cast.pick({ is: "file", file: sheet });
+    text.open();
+    await text.paste();
+    expect(cast()).toMatchObject({ isText: false, busy: "posing" });
+    expect(phone.device.clipboard.read).not.toHaveBeenCalled();
+    director.cast.close();
+    expect(signal?.aborted).toBe(true);
+
+    ofSheet().mockClear();
+    director.cast.open();
+    text.open();
+    let give = (_text: string): void => undefined;
+    phone.device.clipboard.read.mockReturnValueOnce(
+      new Promise((resolve) => (give = resolve)),
+    );
+    const pasting = text.paste();
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: sheet });
+    expect(cast()).toMatchObject({ sheet: null, busy: "pasting" });
+    expect(ofSheet()).not.toHaveBeenCalled();
+    give("King: Who?");
+    await pasting;
+    expect(view().text?.text).toBe("King: Who?");
+  });
+
+  // Why this test matters: the way back to the whole picture is a step of the
+  // play like the text. Each has to be undone alone, from the page of either.
+  it("keeps its way back beside a text that is typed", async () => {
+    await addAda();
+    const { actorId, libraryId: cut } = scene().actors[0]!;
+    const drawnBy = () => scene().actors[0]!.libraryId;
+    await director.cast.useWhole();
+    const whole = drawnBy();
+    expect(whole).not.toBe(cut);
+    director.cast.text.open();
+    director.cast.text.type("Ada: Me.");
+    director.cast.undo();
+    expect(drawnBy()).toBe(whole);
+    expect(view().text?.text).toBe("");
+    director.cast.undo();
+    expect(drawnBy()).toBe(cut);
+    director.cast.show(actorId);
+    expect(cutLine()?.text).toBe("Cut from a sheet of 8 poses.");
+    await director.cast.useWhole();
+    expect(drawnBy()).not.toBe(cut);
+  });
+
   it("does not speak of a cut that the person has left", () => {
     let found: () => void = () => undefined;
     ofSheet()
@@ -958,7 +1019,6 @@ describe("a play with as much as it can have", () => {
 
   it("offers nobody else once all places are taken, and says why", async () => {
     await director.cast.begin();
-    const free = "Works without a text: say what comes to your mind.";
     for (let i = 0; i < MOST_ACTORS; i++) {
       expect(view().more.isDisabled).toBe(false);
       await addKing();
@@ -978,7 +1038,7 @@ describe("a play with as much as it can have", () => {
     director.cast.back();
     director.cast.show(scene().actors[1]!.actorId);
     director.cast.remove();
-    expect(view()).toMatchObject({ more: { isDisabled: false }, hint: free });
+    expect(view()).toMatchObject({ more: { isDisabled: false }, hint: "" });
   });
 
   it("does not offer to cut a figure that somebody else has, too", async () => {

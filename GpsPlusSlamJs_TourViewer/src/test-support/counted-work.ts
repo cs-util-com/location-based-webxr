@@ -6,18 +6,21 @@
 type Method = (this: never, ...args: never[]) => unknown;
 
 /** Runs `run` while each call of `of[name]` is told to `note` with what it was
- *  called on, its arguments and what it gave. */
+ *  called on, its arguments and what it gave, and with what `before` said of
+ *  the first right before the call. */
 function watched<T extends object>(
   of: T,
   name: keyof T & string,
-  note: (self: never, args: readonly never[], gave: never) => void,
+  note: (self: never, args: readonly never[], gave: never, was: number) => void,
   run: () => void,
+  before: (self: never) => number = () => 0,
 ): void {
   const was = Object.getOwnPropertyDescriptor(of, name)!;
   const real = was.value as Method;
   const value = function (this: never, ...args: never[]): unknown {
+    const from = before(this);
     const gave = real.apply(this, args);
-    note(this, args, gave as never);
+    note(this, args, gave as never, from);
     return gave;
   };
   Object.defineProperty(of, name, { ...was, value });
@@ -45,12 +48,18 @@ export function charactersRead(run: () => void): number {
       watched(
         RegExp.prototype,
         "exec",
-        (self: RegExp, [text]: readonly string[], gave: unknown) => {
+        (
+          self: RegExp,
+          [text]: readonly string[],
+          gave: unknown,
+          from: number,
+        ) => {
           const found = gave as RegExpExecArray | null;
-          if (found) add(found[0].length);
-          else add(self.sticky ? 0 : text!.length);
+          if (found) add(found.index + found[0].length - from);
+          else add(self.sticky ? 0 : Math.max(0, text!.length - from));
         },
         next,
+        (self: RegExp) => (self.global || self.sticky ? self.lastIndex : 0),
       ),
     ...(["slice", "substring"] as const).map(
       (name) => (next: () => void) =>

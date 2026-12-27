@@ -14,7 +14,7 @@ import {
 import { called } from "./actor-words";
 import { FULL } from "./add-actor";
 import {
-  canCallOff,
+  mayCallOff,
   type CastRootState,
   type CastState,
   type CastTab,
@@ -26,6 +26,15 @@ import { startButton, troubleOf, type StartButton } from "./page-button";
 import { inWords } from "./page-view";
 import { count } from "./scene-words";
 import { headphones, NO_AR, openTitle, type OwnPart } from "./start-view";
+import {
+  isTyping,
+  isAllKnown,
+  speakersView,
+  textEntry,
+  textView,
+  typedOf,
+  type SpeakersView,
+} from "./text-view";
 
 /** One who stands on a stage. */
 export interface CastFigure {
@@ -106,7 +115,8 @@ type SheetView =
       readonly title: string;
       readonly text: string;
       readonly yes: StartButton;
-    };
+    }
+  | SpeakersView;
 
 interface CastView {
   readonly title: string;
@@ -123,7 +133,11 @@ interface CastView {
   readonly does: "add" | "act";
   readonly main: StartButton;
   readonly hint: string;
-  /** `null`: only the stage is seen. */
+  /** The one way to the text. */
+  readonly entry: ReturnType<typeof textEntry>;
+  /** `null`: the text is not open. */
+  readonly text: ReturnType<typeof textView>;
+  /** `null`: only the stage or the text is seen. */
   readonly figure: FigureView | null;
   readonly sheet: SheetView | null;
 }
@@ -276,6 +290,9 @@ function sheetView(s: CastRootState): SheetView | null {
   const { sheet, library } = s.cast;
   const { scene } = s.theater.document;
   if (sheet === null) return null;
+  if (sheet.is === "speakers") {
+    return speakersView(s, (...of) => button(s, ...of));
+  }
   if (sheet.is === "name") {
     return {
       ...{ is: "name", title: "What is the name?", name: sheet.name },
@@ -321,6 +338,21 @@ function sheetView(s: CastRootState): SheetView | null {
   };
 }
 
+/** What is typed is undone like a step, once it can be one. */
+function stepButtons(s: CastRootState): Pick<CastView, "undo" | "redo"> {
+  const { past, future } = s.theater.document;
+  if (!isTyping(s)) {
+    return {
+      undo: stepButton(s, "Undo", past.at(-1)),
+      redo: stepButton(s, "Redo", future.at(-1)),
+    };
+  }
+  return {
+    undo: button(s, "Undo what is typed", null, isAllKnown(typedOf(s))),
+    redo: button(s, "Redo", null, false),
+  };
+}
+
 function stepButton(
   s: CastRootState,
   word: "Undo" | "Redo",
@@ -336,7 +368,8 @@ function stepButton(
 /** What the last step said; on the stage, from where it leads into AR, also
  *  why that did not work. */
 function saidOf({ page, cast }: CastRootState): CastView["said"] {
-  const isOnStage = cast.actorId === null && cast.sheet === null;
+  const isOnStage =
+    cast.actorId === null && !cast.isText && cast.sheet === null;
   if (cast.said !== null || !isOnStage) return cast.said;
   if (page.reason !== null) return { text: page.reason, isBad: true };
   return page.said === null ? null : { text: page.said, isBad: false };
@@ -347,7 +380,7 @@ function hintOf(s: CastRootState, isEmpty: boolean): string {
   const full = fullOf(s.theater.document) === "actors" ? FULL.actors : "";
   if (s.page.hasAr === false) return `${NO_AR} ${full}`.trim();
   if (full !== "") return full;
-  return headphones(s) || "Works without a text: say what comes to your mind.";
+  return headphones(s);
 }
 
 /** `null` while the page is not open. */
@@ -356,7 +389,6 @@ export function castView(
   nowMs: number = Date.now(),
 ): CastView | null {
   if (!s.cast.isOpen) return null;
-  const { past, future } = s.theater.document;
   const stage = figuresOf(s);
   const isEmpty = stage.length === 0;
   const act = startButton(
@@ -367,10 +399,8 @@ export function castView(
   );
   return {
     title: openTitle(s, nowMs),
-    mayClose:
-      s.page.busy === null && (s.cast.busy === null || canCallOff(s.cast.busy)),
-    undo: stepButton(s, "Undo", past.at(-1)),
-    redo: stepButton(s, "Redo", future.at(-1)),
+    mayClose: s.page.busy === null && mayCallOff(s.cast.busy),
+    ...stepButtons(s),
     said: saidOf(s),
     trouble: troubleOf(s),
     stage,
@@ -385,6 +415,8 @@ export function castView(
       ? button(s, "Add somebody")
       : { ...act, isDisabled: act.isDisabled || s.cast.busy !== null },
     hint: hintOf(s, isEmpty),
+    entry: textEntry(s),
+    text: textView(s, (...of) => button(s, ...of)),
     figure: figureView(s, stage),
     sheet: sheetView(s),
   };
