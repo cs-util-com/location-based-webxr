@@ -316,10 +316,10 @@ function deckNodes(frame: EnuFrame, groundHeightM: HeightAt) {
   return { nodes, nodeAt };
 }
 
-const pointOf = ({ p, height, held, next }: DeckNode): DeckPoint => ({
+const pointOf = ({ p, height, held }: DeckNode): DeckPoint => ({
   p,
   height,
-  isJoint: held || next.length !== 2,
+  isJoint: held,
 });
 
 /** Joins the nodes of one deck way, each to the next. */

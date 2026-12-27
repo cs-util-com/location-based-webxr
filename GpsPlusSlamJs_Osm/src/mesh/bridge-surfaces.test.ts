@@ -132,6 +132,36 @@ describe("the ways side by side on a bridge", () => {
     expect(height(0, -85)).toBeCloseTo(10.5, 1);
   });
 
+  it("take it at a switch too, far from the banks", () => {
+    // WHY: a railway bridge full of switches lay in waves metres high, for each
+    // switch kept the height its own tracks had settled to.
+    const road = across(ROAD, 0);
+    const [track, on, branch] = [
+      [
+        [-100, 9],
+        [0, 9],
+      ],
+      [
+        [0, 9],
+        [100, 9],
+      ],
+      [
+        [0, 9],
+        [100, 13],
+      ],
+    ].map((points) => way(TRAM, points as unknown as Points));
+    const { heightFor } = withBridgeDecks({ frame, groundHeightM: uneven }, [
+      road,
+      track!,
+      on!,
+      branch!,
+    ]);
+    const switchHeight = heightFor!(track!)!(at(0, 9));
+    expect(switchHeight).toBeGreaterThan(10.3);
+    expect(switchHeight).toBeLessThan(11.7);
+    expect(heightFor!(road)!(at(0, 0))).toBeCloseTo(switchHeight, 0);
+  });
+
   it("stay two bridges with a real gap, on two layers, or when they cross", () => {
     const own = across(ROAD, 0);
     const others = [

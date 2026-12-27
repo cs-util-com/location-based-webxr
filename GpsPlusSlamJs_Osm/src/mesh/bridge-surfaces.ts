@@ -47,7 +47,7 @@ export interface DeckPoint {
   readonly p: EnuPoint;
   /** Not finite where the ground is not known. `levelDecks` changes it. */
   height: number;
-  /** The deck meets the land, ends or forks here, so it keeps its height. */
+  /** The deck meets the land here, so it keeps its height. */
   readonly isJoint: boolean;
 }
 

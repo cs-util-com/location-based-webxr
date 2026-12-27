@@ -46,7 +46,9 @@ follow yet.
 - **A way that crosses a bridge inside its outline** keeps its own height and can
   lie under the surface: one footway in Hamburg, 2 m under it.
 - **The surface has creases near the banks**, where ways side by side end at
-  different heights. Seen most on wide railway bridges.
+  different heights. Most on wide railway bridges: at the west bank of the
+  Hohenzollern Bridge the terrain differs by 4 m from the first track to the
+  last, and the surface waves for its last 25 m.
 - **A corner of the surface can lie over a footway** where that bends away from
   the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
 - **A surface can cover a street that only another map cell holds**: the street is

@@ -32,7 +32,7 @@ Inside `mesh/` only.
    A promenade mapped over the roadway but settled under it is one with it, or
    the surface would hide it. A bridge without the tag counts as layer 1.
 3. **One height**: the mean of the ways beside each other, the wider counting
-   more. Within 30 m of a joint each way goes back to its own height, or it
+   more. Within 30 m of the land each way goes back to its own height, or it
    would leave a step to its road. Where two ways meet, both take the mean.
 4. **The surface** of a way runs from its middle to its edge, and on to the near
    edge of the next way. Each way brings its own part, so a map built cell by
