@@ -87,6 +87,7 @@ import {
   addDraftBaseKey,
   META_KEY,
   readDraft,
+  removeDraftBase,
   removeDraftDeletion,
   removeDraftObject,
   writeDraftBase,
@@ -1113,6 +1114,12 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         if (s.rejected.includes(id)) return true;
         const store = await s.store;
         if (store === undefined) return false;
+        // A record whose base is lost: an older session's in the new key's
+        // namespace would call it replaced. One that stays leaves that
+        // namespace as it is, and the old one keeps the record.
+        if (change !== null && base === undefined) {
+          if (!(await removeDraftBase(store, id))) return false;
+        }
         // A live record, as `saveObject` writes it: the new key's namespace
         // may hold an older session's tombstone for this id.
         const wrote =

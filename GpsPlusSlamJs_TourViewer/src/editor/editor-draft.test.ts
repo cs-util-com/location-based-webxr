@@ -70,7 +70,7 @@ function locks(): (key: string) => Promise<EditorLock> {
 }
 
 function draftIn(
-  b: MemoryDraftStores,
+  b: Pick<MemoryDraftStores, "open">,
   holdLock = locks(),
 ): EditorDraft & { said: NoBackupReason[]; unread: () => number } {
   const said: NoBackupReason[] = [];
@@ -86,6 +86,23 @@ function draftIn(
     },
   });
   return Object.assign(draft, { said, unread: () => unread });
+}
+
+/** `b` on a disk that never removes a note of the versions. A store does not
+ *  say that a removal failed. */
+function notesStay(b: MemoryDraftStores): Pick<MemoryDraftStores, "open"> {
+  return {
+    open: async (key) => {
+      const store = await b.open(key);
+      return (
+        store && {
+          ...store,
+          remove: (name) =>
+            name.startsWith("base:") ? Promise.resolve() : store.remove(name),
+        }
+      );
+    },
+  };
 }
 
 function pin(id: string, label = id): TourPin {
@@ -398,6 +415,61 @@ describe("createEditorDraft", () => {
     const opened = await draftIn(b).open(K2, written);
     expect(opened.superseded).toBeNull();
     expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
+  });
+
+  // Why: an offered edit whose own note of the versions is gone (its write
+  // failed at an earlier visit) moves without one. An older session's note in
+  // the new key's folder would then speak for it, and the next open would take
+  // the edit for replaced and remove it: the only copy, since the old folder
+  // was emptied.
+  describe("an offered edit without a note of the versions, moved beside an older one", () => {
+    /** The edit offered at K1 and not answered, then a save that moves the
+     *  draft to K2. */
+    async function moveOffered(
+      b: MemoryDraftStores,
+      disk: Pick<MemoryDraftStores, "open"> = b,
+    ) {
+      const before = draftIn(b);
+      await before.open(K1, tour(pin("a")));
+      b.failPutsOf = /^base:/;
+      expect(await before.saveObject(pin("a", "mine"))).toBe(true);
+      b.failPutsOf = null;
+      await before.idle();
+      before.close();
+      const k1 = b.spaces.get(editorDraftKey(K1));
+      expect(k1?.has("base:a")).toBe(false);
+      b.spaces.set(
+        editorDraftKey(K2),
+        new Map([["base:a", JSON.stringify({ seen: ["older"], written: [] })]]),
+      );
+      const draft = draftIn(disk);
+      const opened = await draft.open(K1, tour(pin("a")));
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["mine"]);
+      const written = tour(pin("a"), pin("b"));
+      draft.writes().built(written);
+      draft.writes().landed(written, K2);
+      await draft.idle();
+      draft.close();
+      return { said: draft.said, written, k1 };
+    }
+
+    it("is offered on the saved file", async () => {
+      const b = memoryDraftStores();
+      const { said, written } = await moveOffered(b);
+      expect(said).toEqual([]);
+      const opened = await draftIn(b).open(K2, written);
+      expect(opened.superseded).toBeNull();
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["mine"]);
+    });
+
+    it("stays in the old folder, and is said, when the older note cannot be removed", async () => {
+      const b = memoryDraftStores();
+      const { said, k1 } = await moveOffered(b, notesStay(b));
+      expect(said).toEqual(["storage"]);
+      expect(k1?.has(objectKey("a"))).toBe(true);
+      const opened = await draftIn(b).open(K1, tour(pin("a")));
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["mine"]);
+    });
   });
 
   it("an object changed elsewhere since is not offered back, is said once, and its record goes", async () => {

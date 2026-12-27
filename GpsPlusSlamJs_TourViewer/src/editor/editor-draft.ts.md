@@ -32,6 +32,10 @@ editor's own namespace, one tab at a time.
     after that save lands would not offer the record. A key move's records
     carry them the same way, so an older session's base in the new key's
     namespace is added to, or goes, and never stays alone beside the record.
+    A record whose base is lost (its write failed at an earlier visit) has
+    none to carry: the new key's base for its id goes first
+    (`removeDraftBase`), and when it stays the record is not written there,
+    counts as not landed, and the old namespace keeps it.
   - `settingsUnsaved()` - true while the latest settings write issued
     for the open tour did not land (reset by a close; a write of an
     earlier open sets nothing; a count of the writes keeps an older write
@@ -287,6 +291,12 @@ editor's own namespace, one tab at a time.
     changes it. The unread draft does not go along (this visit holds nothing
     of it), and the saved file offers nothing. A copy of the file as it was
     before the save still offers it.
+- **Known limit: a move that breaks off can offer an older note again.** The
+  saved file's namespace may hold its own older version of a carried note. A
+  move that stops while it writes that note can leave the older one there with
+  nothing that calls it replaced (its base gone, or with the moved versions
+  added), so the next open offers it. Restoring it puts the old text over the
+  newer one. The phone's move has the same limit.
 - **The settings record.** One file,
   `settings`, in the editor's namespace (`SETTINGS_KEY` and its reader
   `parseSettingsRecord` are `tour-document-draft.ts`'s, shared with the

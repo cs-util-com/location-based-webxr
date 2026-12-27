@@ -277,6 +277,16 @@ export async function copyDraftEntry(
   return alone;
 }
 
+/** Remove `id`'s base alone; whether it is gone. For a record nobody has a
+ *  base for: an older one beside it could call it replaced, and a record
+ *  without one is never superseded. */
+export function removeDraftBase(
+  store: DraftFileStore,
+  id: string,
+): Promise<boolean> {
+  return removeAndCheck(store, [baseKey(id)]);
+}
+
 /**
  * Record a placement or an edit, and - when `seen` is given - that this
  * device saw that version of the object hosted: the tour as the
@@ -305,7 +315,7 @@ export async function writeDraftEdit(
       ? Promise.resolve(true)
       : addDraftBaseKeys(store, object.id, versions),
   ]);
-  return wrote && (based || removeAndCheck(store, [baseKey(object.id)]));
+  return wrote && (based || removeDraftBase(store, object.id));
 }
 
 /**

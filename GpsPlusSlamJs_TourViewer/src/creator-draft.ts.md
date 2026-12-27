@@ -435,6 +435,12 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     object that the offer named. "Delete it" names the object by its id, so
     that version, which nobody was offered, is deleted with it. After a move
     that landed it is gone already: the moved version took its place.
+  - Known limit: a move that breaks off can offer an older note again.
+    Stopped while it writes a note, it can leave the saved file's folder its
+    older version of that note without the base it was made from, and the next
+    open offers that one. Restoring it puts the old text over the newer one.
+  - Known limit: while an unread entry survives, a visit's new work is stored
+    under the print size the draft already had, unless the creator types one.
 - **A write of the codes before the offer is answered keeps the stored
   draft's codes** (`DraftOpen.codes`): the open reads them, and every later
   write re-states them as they stand when it runs - `level` falls back to

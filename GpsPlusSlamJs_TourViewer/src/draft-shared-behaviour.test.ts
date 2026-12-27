@@ -2853,9 +2853,10 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
   // leaves the note as the file has it takes away the tombstone alone. The
   // next open shows the station back at its old place and the note at the
   // place the creator undid. Nothing but the place is wrong. A known gap of
-  // the desktop editor (the phone does not undo a station's move, so there it
-  // holds), pinned so it is not forgotten: this turns red (an unexpected
-  // pass) once such an undo takes the record away too.
+  // the desktop editor (the phone undoes a station's move only directly after
+  // it settled; here another step came after it, so there it holds), pinned so
+  // it is not forgotten: this turns red (an unexpected pass) once such an undo
+  // takes the record away too.
   heldOnThePhone(
     "known gap: a note whose refused deletion was undone follows the undo of its station's move",
     async () => {
