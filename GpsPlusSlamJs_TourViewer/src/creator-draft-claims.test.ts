@@ -3645,6 +3645,41 @@ describe("a move between two folders that both hold codes", () => {
     ]);
   });
 
+  // Why this matters: "Delete it" is about the version that was offered. The
+  // move never brought the codes, so the saved file's own measurement of the
+  // same poster is still there, and nobody was asked about it.
+  it.each(["before", "after"])(
+    "leaves the other version of a code to Delete it, with one measured %s it",
+    async (when) => {
+      const { disk, page, broken } = await besideAStaleOne();
+      broken.faults.reads = { of: /^the listing$/, times: 1 };
+      expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+      if (when === "before") page.codes.kept.set("new", code("new"));
+      page.dom.draftDiscard.click();
+      await flush();
+      expect(page.offers()).toBe(false);
+      expect(await page.saveCode("new")).toBe(true);
+      expect(savedCodes(disk)).toEqual([code("new"), stale, code("saved")]);
+    },
+  );
+
+  // Why this matters: the page's own newer measurement of that poster went
+  // along with the move. The deletion is no word about it, so the older one
+  // in the folder stays the older one.
+  it("keeps the page's version of a code over the other one after Delete it", async () => {
+    const { disk, page, broken } = await besideAStaleOne();
+    const again = { id: "old", json: '{"code":"again"}' };
+    page.codes.kept.set("old", again);
+    broken.faults.reads = { of: /^the listing$/, times: 1 };
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(savedCodes(disk)).toEqual([again, code("saved")]);
+    page.codes.kept.clear();
+    expect(await page.saveCode("new")).toBe(true);
+    expect(savedCodes(disk)).toEqual([code("new"), code("saved")]);
+  });
+
   // Why this matters: codes the creator deleted there, not swept yet, must
   // not come back because another draft moved in.
   it("does not bring back codes that were deleted there", async () => {

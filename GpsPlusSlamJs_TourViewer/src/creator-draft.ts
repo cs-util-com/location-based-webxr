@@ -917,6 +917,12 @@ export function wireCreatorDraft(deps: {
       (rejected) => [...new Set([...rejected, ...rejects()])],
       () => {
         open.codes = withoutCodes(open.codes, named);
+        // The deleted versions did not go along with a move any more: the
+        // one a folder holds of such a code was not offered. Compared by
+        // version, since the page can have measured the code again before.
+        open.carried = open.carried.filter(
+          (l) => !named.some((n) => n.id === l.id && n.json === l.json),
+        );
         for (const id of open.unread) {
           if (!WHOLE_RECORDS.includes(id)) open.unread.delete(id);
         }

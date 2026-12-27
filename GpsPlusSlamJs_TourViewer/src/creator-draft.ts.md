@@ -372,6 +372,10 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     be unreadable. So a record in `DraftOpen.unread` is not named, and codes
     that the offer did not name stay. Both are asked for when the commit runs:
     a move tapped before it is through by then.
+  - After a move that did not bring the codes, the folder's own version of a
+    deleted code stays too: only the offered version leaves
+    `DraftOpen.carried`. A version the page measured again went along with the
+    move and still outranks the folder's.
   - Cost: where such codes stay, the record is rewritten after the commit and
     not rejected in it, so a tab closed in between offers the deleted codes
     once more. After a move that broke off, settings or codes of that folder
