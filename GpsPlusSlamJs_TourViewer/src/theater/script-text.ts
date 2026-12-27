@@ -159,13 +159,22 @@ function wordsBehind(rest: string, head: string): string {
 
 type Named = (name: string) => string | undefined;
 
-/** `line` when it begins with a name that somebody has. */
-function knownIn(line: string, actorOf: Named): ReadLine | null {
+/** `line` when it begins with a name that somebody has; `isBare`: also with
+ *  marks around the name. */
+function knownIn(
+  line: string,
+  actorOf: Named,
+  isBare: boolean,
+): ReadLine | null {
   for (const at of colonsOf(line)) {
     const head = line.slice(0, at);
     for (const { name, note } of headsOf(head)) {
       const asIs = actorOf(name);
-      const actorId = asIs ?? actorOf(trimmedOf(name, AROUND));
+      const actorId =
+        asIs ??
+        (isBare
+          ? (actorOf(trimmedOf(name, AROUND)) ?? actorOf(bareName(name)))
+          : undefined);
       if (actorId === undefined) continue;
       const rest = line.slice(at + 1);
       const text = asIs === undefined ? wordsBehind(rest, head) : oneLine(rest);
@@ -189,7 +198,11 @@ function unknownIn(line: string): ReadLine | null {
 
 function lineIn(line: string, actorOf: Named): ReadLine | null {
   const plain = line.replace(BULLETS, "");
-  return knownIn(line, actorOf) ?? knownIn(plain, actorOf) ?? unknownIn(plain);
+  return (
+    knownIn(line, actorOf, false) ??
+    knownIn(plain, actorOf, true) ??
+    unknownIn(plain)
+  );
 }
 
 /** The parts that `text` stands for, or why it is not read. */

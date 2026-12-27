@@ -10,7 +10,7 @@ import { roleOf, untilOwn, type ScriptRun } from "./script-turns";
 /** So long after the finger the page goes back to the line at hand. */
 export const REST_S = 2;
 /** How long the page takes to a new line. */
-export const GLIDE_S = 0.5;
+const GLIDE_S = 0.5;
 /** It sets off so long before the own turn: a slow phone is late by a picture
  *  or two, and the page has to rest by then. */
 export const LEAD_S = GLIDE_S + 0.1;

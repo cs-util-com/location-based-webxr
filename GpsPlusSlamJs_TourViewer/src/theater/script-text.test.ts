@@ -94,6 +94,7 @@ describe("a script that is read", () => {
     '"Ada: Who?"',
     "“Ada: Who?”",
     '"Ada": Who?',
+    '"1. Ada: Who?"',
     "**Ada: Who?**",
     "\tAda:\tWho?\r\n",
     "\uFEFFAda: Who?",
