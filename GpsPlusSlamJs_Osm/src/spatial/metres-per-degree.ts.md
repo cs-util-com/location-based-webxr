@@ -4,8 +4,8 @@
 
 The one place in this package, and in the apps that use it, that knows how long
 a degree is: metres per degree of latitude and of longitude at a latitude, on
-the WGS84 ellipsoid. It replaces rounded constants (111,000 or 111,320 m for
-both axes) that differed from each other and were up to 0.7 % off.
+the WGS84 ellipsoid. One rounded constant for both axes would be up to 0.7 %
+off.
 
 ## Public API
 

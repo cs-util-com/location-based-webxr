@@ -292,9 +292,12 @@ export function steppedView(
   return {
     ...pose,
     lat: pose.lat + (stepM * Math.cos(h)) / perDegree.north,
-    // At a pole every way leads along a meridian: a degree of longitude has
-    // no length there, so the step keeps a floor instead of dividing by it.
-    lng: pose.lng + (stepM * Math.sin(h)) / Math.max(1e-9, perDegree.east),
+    // Within metres of a pole a degree of longitude has no useful length, and
+    // dividing by it would give an arbitrary direction: the longitude stays.
+    lng:
+      perDegree.east < 1
+        ? pose.lng
+        : pose.lng + (stepM * Math.sin(h)) / perDegree.east,
   };
 }
 
