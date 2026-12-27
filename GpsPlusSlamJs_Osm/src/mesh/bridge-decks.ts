@@ -35,6 +35,13 @@ import { waterBankLines } from "./water.js";
  */
 const DECK_REACH_M = 15;
 
+/**
+ * Two decks whose distances differ by less than this are equally near, metres.
+ * Far above the rounding of a frame (about 1e-9) and below one step of the
+ * map's own coordinates (about 0.01).
+ */
+const EQUALLY_NEAR_M = 1e-3;
+
 /** Runs along a deck, not across it: the cosine of 30 degrees. */
 const ALONG = Math.cos(Math.PI / 6);
 
@@ -453,19 +460,25 @@ function segmentsOf(line: readonly DeckNode[]): Segment[] {
   return line.slice(1).map((node, i): Segment => [line[i] as DeckNode, node]);
 }
 
-/** The deck's height at the point of `segments` nearest to `p`, and where. */
+/**
+ * The deck's height at the point of `segments` nearest to `p`, and where. THE
+ * HIGHER of those equally near, so neither their order nor the rounding of the
+ * frame decides.
+ */
 function nearestOn(
   segments: readonly Segment[],
   p: EnuPoint,
   reach: number,
 ): { readonly height: number; readonly segment: Segment } | undefined {
-  let nearest = reach;
-  let found: { height: number; segment: Segment } | undefined;
+  let nearest = Infinity;
+  // Every segment that was equally near or nearer when its turn came.
+  const close: { away: number; height: number; segment: Segment }[] = [];
   for (const segment of segments) {
     const [a, b] = segment;
+    const limit = Math.min(reach, nearest + EQUALLY_NEAR_M);
     if (
-      Math.min(a.p.x, b.p.x) - p.x > nearest ||
-      p.x - Math.max(a.p.x, b.p.x) > nearest
+      Math.min(a.p.x, b.p.x) - p.x > limit ||
+      p.x - Math.max(a.p.x, b.p.x) > limit
     ) {
       continue;
     }
@@ -476,14 +489,14 @@ function nearestOn(
       square === 0 ? 0 : ((p.x - a.p.x) * dx + (p.y - a.p.y) * dy) / square;
     const t = Math.min(1, Math.max(0, along));
     const away = Math.hypot(a.p.x + dx * t - p.x, a.p.y + dy * t - p.y);
-    if (away > nearest) continue;
-    const height = a.height + (b.height - a.height) * t;
-    // THE HIGHER of two equally near, so their order does not decide.
-    if (away === nearest && found !== undefined && found.height >= height) {
-      continue;
-    }
-    nearest = away;
-    found = { height, segment };
+    if (away > limit) continue;
+    nearest = Math.min(nearest, away);
+    close.push({ away, height: a.height + (b.height - a.height) * t, segment });
+  }
+  let found: (typeof close)[number] | undefined;
+  for (const one of close) {
+    if (one.away > nearest + EQUALLY_NEAR_M) continue;
+    if (found === undefined || one.height > found.height) found = one;
   }
   return found;
 }
