@@ -45,13 +45,19 @@ export type ImportedRecord =
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const LIBRARY_ID = /^c[0-9a-z]+$/;
 
+/** No drawing is smaller than this in its cell: a weapon that reaches three
+ *  times the figure's height to one side gives 0.1, one above the head never
+ *  so little. */
+export const SMALLEST_SIZE = 0.1;
+
+export const isBottomSize = (v: unknown): v is number =>
+  typeof v === "number" && v >= SMALLEST_SIZE && v <= 1;
+
 /** The lower row that `v` describes, or `undefined`: one that does not read,
  *  or in which nobody is, is none. The upper row is a character without it. */
 export function bottomSizesOf(v: unknown): BottomSizes | undefined {
   if (!Array.isArray(v) || v.length !== 4) return undefined;
-  const sizes = v.map((n) =>
-    typeof n === "number" && n > 0 && n <= 1 ? n : null,
-  );
+  const sizes = v.map((n) => (isBottomSize(n) ? n : null));
   const isWhole = sizes.every((n, i) => n === v[i]);
   return isWhole && sizes.some((n) => n !== null) ? sizes : undefined;
 }

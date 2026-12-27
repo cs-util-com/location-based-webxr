@@ -8,6 +8,7 @@
  * @see cut-protocol.ts.md
  */
 
+import { isBottomSize } from "./character-record.js";
 import type { RgbaImage } from "./rgba-image.js";
 import type { SheetAnalysis, PhaseState } from "./sheet-analyze.js";
 import type { CutErrorCode, CutPhase } from "./sheet-cut.js";
@@ -124,7 +125,7 @@ function isBottom(v: unknown): boolean {
     isFrames(frames) &&
     Array.isArray(sizes) &&
     sizes.length === 4 &&
-    sizes.every((n) => typeof n === "number" && n > 0 && n <= 1) &&
+    sizes.every(isBottomSize) &&
     typeof isBackTheWrongWay === "boolean"
   );
 }

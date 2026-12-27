@@ -8,6 +8,7 @@
  * @see sheet-align.ts.md
  */
 
+import { SMALLEST_SIZE } from "./character-record.js";
 import type { CutSettings } from "./cut-settings.js";
 import { findHead, type FoundHead } from "../theater/head-finder.js";
 import {
@@ -98,7 +99,8 @@ export interface BottomRow {
   readonly frames: readonly RgbaImage[];
   /** How large each figure is in its cell, against the first pose: 1, or less
    *  where what sticks out would not have fitted into the cell. Drawn larger
-   *  by 1 / size it is as tall as the first pose. */
+   *  by 1 / size it is as tall as the first pose. Never below
+   *  `SMALLEST_SIZE`: what would be is drawn smaller than the first pose. */
   readonly sizes: readonly number[];
 }
 
@@ -237,7 +239,10 @@ export function alignFrames(
       (s.cellH * HIGHEST) / (r.y1 - r.y0 + 1),
       (s.cellW * FILL.half) / halves[i]!,
     );
-    return { frame: place(r, i, by), size: by / wanted };
+    return {
+      frame: place(r, i, by),
+      size: Math.max(SMALLEST_SIZE, by / wanted),
+    };
   });
   return {
     frames,

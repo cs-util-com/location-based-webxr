@@ -93,6 +93,7 @@ describe("answerOf", () => {
       { ...bottom, frames: frames.slice(1) },
       { ...bottom, sizes: [1, 1, 1] },
       { ...bottom, sizes: [1, 1, 0, 1] },
+      { ...bottom, sizes: [1, 1, 0.09, 1] },
       { frames, sizes },
     ]) {
       expect(type(bad)).toBe("failed");
