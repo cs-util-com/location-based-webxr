@@ -133,7 +133,13 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   - an undo of the deletion of a moved station's last pin (both pages): the
     station comes back at the file's place, and its move is lost;
   - an undo of a Restore (the desktop editor): an object can come back with
-    the text from after the undo at the place from before it.
+    the text from after the undo at the place from before it;
+  - later work on a note whose station's move was half undone that way (both
+    pages): when the note's text goes back to the file's, its record equals
+    the file's entry, and the draft takes such a record for no change. The
+    next open then puts the note at its moved station, not where the creator
+    last saw it. For a note without an edit the same rule is what brings the
+    state before the undo back whole.
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.

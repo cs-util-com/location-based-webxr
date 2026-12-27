@@ -2541,6 +2541,27 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
     ]);
   }, 60_000);
 
+  // Why: the row above lets a note follow its station where that station's
+  // own move was cut. A crash at any other step must not open that door: here
+  // the move was saved whole, and the note has to come back where it stood.
+  it("a note edited back to the file's text stays where it stood when its station's move was saved whole, whatever else was cut", async () => {
+    expect.hasAssertions();
+    await runSteps(open, [
+      [
+        { kind: "edit", id: "a", text: "The gate" },
+        { kind: "none" },
+        "restore",
+      ],
+      [{ kind: "moveStation", id: "st-a" }, { kind: "none" }, "restore"],
+      [
+        { kind: "edit", id: "b", text: "The well" },
+        { kind: "crash", after: 1 },
+        "restore",
+      ],
+      [{ kind: "edit", id: "a", text: "pin a" }, { kind: "none" }, "restore"],
+    ]);
+  }, 60_000);
+
   it("for random steps with faults and crashes, every reopen brings back what the draft must hold", async () => {
     // Why this test matters: the rows pin each behaviour alone; the
     // composed sequences (an edit after a refused write of the same
