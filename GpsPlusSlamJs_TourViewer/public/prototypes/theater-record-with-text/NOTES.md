@@ -62,5 +62,6 @@ In a browser (Chromium, a made microphone with hiss, spoken lines and a knock be
 ## Files
 
 - `play.js` the text, `turns.js` whose turn it is, `voice-span.js` where the voice lies in a turn, `scene.js` who sounds when and how much longer others wait. All pure, with tests.
-- `text-view.js` the text, `strip.js` the strip, `crop-view.js` the panel for one line, `stage.js` the drawn room, `levels.js` loudness, `main.js` the page. `sweep.js` is never loaded by it.
+- `text-view.js` the text, `strip.js` the strip, `crop-view.js` the panel for one line, `stage.js` the drawn room, `levels.js` loudness, `recorder.js` the recording screen for any page that brings a play and a place for its text, `main.js` this page. `sweep.js` is never loaded by it.
+- `theater-script-page/` uses all of these except `text-view.js` and `play.js`'s own lines. For it `turns.js` and `scene.js` also know a line that cuts in and a way back to an earlier line; this page offers neither.
 - From other prototypes: microphone, speaker, wake lock, AR and voices (`theater-prompter/`), room, figures and back gesture (`theater-flow-shared/`). The looks are copied from `src/theater/theater.css`.

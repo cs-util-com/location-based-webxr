@@ -22,7 +22,7 @@
  * @see route-order.ts.md
  */
 
-import type { LatLng } from "osm-h3";
+import { metresPerDegreeAt, type LatLng } from "osm-h3";
 
 /**
  * The furthest a single order may reach, in metres.
@@ -40,9 +40,6 @@ import type { LatLng } from "osm-h3";
  * make it impossible, and nothing here pretends otherwise.
  */
 export const MAX_ORDER_M = 300;
-
-/** Metres per degree of latitude — the spherical approximation used throughout. */
-const M_PER_DEG_LAT = 111_320;
 
 export interface ClampedOrder {
   /** Where the agent is actually being sent. */
@@ -71,9 +68,9 @@ export function clampOrder(
   to: LatLng,
   maxMetres: number = MAX_ORDER_M,
 ): ClampedOrder {
-  const cosLat = Math.cos((from.lat * Math.PI) / 180);
-  const dx = (to.lng - from.lng) * M_PER_DEG_LAT * cosLat;
-  const dy = (to.lat - from.lat) * M_PER_DEG_LAT;
+  const perDegree = metresPerDegreeAt(from.lat);
+  const dx = (to.lng - from.lng) * perDegree.east;
+  const dy = (to.lat - from.lat) * perDegree.north;
   const distance = Math.hypot(dx, dy);
 
   // NOT FINITE, OR NOT FURTHER: pass it through untouched. A NaN destination is
@@ -87,10 +84,7 @@ export function clampOrder(
   return {
     to: {
       lat: from.lat + (to.lat - from.lat) * scale,
-      // Guard the pole: `cosLat` reaching zero would divide the longitude step
-      // by nothing. There is no OSM ground there, so preserving the latitude
-      // move and dropping the longitude one is the honest degenerate answer.
-      lng: cosLat === 0 ? from.lng : from.lng + (to.lng - from.lng) * scale,
+      lng: from.lng + (to.lng - from.lng) * scale,
     },
     clamped: true,
   };

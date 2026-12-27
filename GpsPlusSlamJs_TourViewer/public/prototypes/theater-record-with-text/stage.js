@@ -39,9 +39,10 @@ export function headOnScreen(camera, { x, y, z }, character) {
 }
 
 /**
+ * `aim`: how far the phone looks down, as a variant of this page or in radians.
  * @param {{ mouthOf(who: string): number, isThere(who: string): boolean, isPale(who: string): boolean }} o
  *   asked before each picture
- * @returns {{ aim(v: "a" | "b"): void, headOf(who: string): { x: number, y: number } | null }}
+ * @returns {{ aim(v: "a" | "b" | number): void, headOf(who: string): { x: number, y: number } | null }}
  */
 export function openStage({ mouthOf, isThere, isPale }) {
   const room = mountRoom();
@@ -67,7 +68,7 @@ export function openStage({ mouthOf, isThere, isPale }) {
     });
   });
   return {
-    aim: (v) => room.standAt({ ...EYE, yaw: 0 }, PITCH[v]),
+    aim: (v) => room.standAt({ ...EYE, yaw: 0 }, PITCH[v] ?? v),
     headOf: (who) => (isThere(who) ? headOnScreen(room.camera, PLACES[who], who) : null),
   };
 }

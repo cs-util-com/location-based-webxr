@@ -53,7 +53,8 @@ construction.
 - The longitude scale is taken at the **start** latitude, not the midpoint: the
   difference is far below the clamp's own margin at any latitude a user stands,
   and a midpoint would have to be derived from the answer being computed.
-- The pole is guarded — a zero cosine would divide the longitude step by nothing.
+- Metres come from `metresPerDegreeAt` (`osm-h3`), so the limit is in true
+  metres. Nothing is divided by the length of a degree, so a pole needs no guard.
 
 ## Examples
 

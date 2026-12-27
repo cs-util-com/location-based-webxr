@@ -210,6 +210,8 @@ const entryFiles = [
 
   'src/geo/index.ts',
   'src/geo/h3-proximity.ts',
+  // The distance alone, for a page that must not load h3-js.
+  'src/geo/approx-distance.ts',
   // The real sun, deep-imported by OsmDemo's sun clock via `./geo/*`; kept out
   // of the geo barrel (it feeds the root export).
   'src/geo/solar-position.ts',

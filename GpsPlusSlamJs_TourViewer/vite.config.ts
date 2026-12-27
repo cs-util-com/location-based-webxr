@@ -66,6 +66,11 @@ export default defineConfig({
         // The character maker and the on-device library of characters
         // (`characters.html.md`); the editor opens it in a dialog.
         characters: fileURLToPath(new URL("characters.html", import.meta.url)),
+        // How a character looks and moves in the theater, before it plays
+        // (`character-try-out.html.md`), linked from nothing.
+        characterTryOut: fileURLToPath(
+          new URL("character-try-out.html", import.meta.url),
+        ),
         // The splat trainer page (`splat/index.html.md`), linked from nothing
         // yet: an entry so that it is built and reachable on a branch preview.
         splat: fileURLToPath(new URL("splat/index.html", import.meta.url)),
@@ -99,6 +104,9 @@ export default defineConfig({
         // A small play that one person acts in AR, character by character
         // (`theater.html.md`), linked from nothing yet.
         theater: fileURLToPath(new URL("theater.html", import.meta.url)),
+        // A figure whose movement goes over three cuts, to be judged by eye
+        // (`soft-cut.html.md`), linked from nothing.
+        softCut: fileURLToPath(new URL("soft-cut.html", import.meta.url)),
         // Whether two phones connect without internet
         // (`two-phones-check.html.md`), linked from nothing.
         twoPhonesCheck: fileURLToPath(

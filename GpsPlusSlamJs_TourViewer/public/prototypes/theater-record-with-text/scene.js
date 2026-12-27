@@ -18,12 +18,17 @@ function layOut(run, entryOf) {
   /** When each line's turn begins. */
   const turnsS = [];
   let atS = 0;
+  /** The last recorded voice: an own line may lie over it. */
+  let voice = { atS: 0, endS: 0 };
   for (const line of run.lines) {
     const role = roleOf(run, line);
     const { index, who } = line;
+    const entry = role === "own" ? entryOf(index) : null;
+    const cutS = entry ? (entry.cutS ?? null) : index === run.at ? run.cutS : null;
+    if (cutS !== null) atS = voice.atS + cutS;
+    else if (role !== "own") atS = Math.max(atS, voice.endS);
     atS += breathBefore(run, index);
     turnsS.push(atS);
-    const entry = role === "own" ? entryOf(index) : null;
     if (entry) {
       // From where the voice was found, so that a crop moves nobody.
       const skipS = index === 0 ? Math.max(0, entry.foundS - entry.beganS - LEAD_S) : 0;
@@ -34,14 +39,15 @@ function layOut(run, entryOf) {
     }
     const lengthS = lengthOf(run, line);
     if (role !== "own") blocks.push({ index, who, role, atS, lengthS });
+    if (role === "voiced") voice = { atS, endS: atS + lengthS };
     atS += lengthS;
   }
-  return { blocks, turnsS, lengthS: atS };
+  return { blocks, turnsS, lengthS: Math.max(atS, voice.endS) };
 }
 
 /** The scene before anybody acted here: the others as they were recorded, with
  *  room for the own lines by estimate. */
-export const planOf = (run) => layOut(run, () => null);
+export const planOf = (run) => layOut({ ...run, cutS: null }, () => null);
 
 /** The quiet in the recorded figure's lane before each of its lines. */
 function gapsOf(blocks) {

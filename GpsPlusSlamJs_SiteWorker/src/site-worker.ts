@@ -7,12 +7,14 @@
  * assets-only deployment it replaced.
  *
  * The `/api/` prefix is reserved for worker routes (`wrangler.toml`
- * `run_worker_first`): the Drive proxy and the model mirror; the long-blocked `/S/`
+ * `run_worker_first`): the Drive proxy, the model mirror and the
+ * city near a visitor; the long-blocked `/S/`
  * QR short-link rewrite joins this dispatcher when it is built.
  */
 
 import { corsHeaders, handleDriveProxy, type FetchLike } from "./drive-proxy";
 import { handleModelMirror, MODEL_MIRROR_PREFIX } from "./model-mirror";
+import { handleVisitorCity, VISITOR_CITY_PATH } from "./visitor-city";
 
 export interface SiteWorkerEnv {
   /** The `[assets] binding = "ASSETS"` from wrangler.toml. Declared
@@ -32,6 +34,9 @@ export function routeRequest(
   }
   if (pathname.startsWith(MODEL_MIRROR_PREFIX)) {
     return handleModelMirror(request, fetchImpl);
+  }
+  if (pathname === VISITOR_CITY_PATH) {
+    return Promise.resolve(handleVisitorCity(request));
   }
   if (pathname.startsWith("/api/")) {
     // Carries the dev-origin CORS headers: without them, a typo'd route

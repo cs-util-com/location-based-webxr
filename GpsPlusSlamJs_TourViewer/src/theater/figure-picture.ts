@@ -28,7 +28,7 @@ const COLOUR_REACH = 0.055;
  *  shape to the warp. */
 const OUTLINE_REACH = 0.045;
 
-interface Run {
+export interface Run {
   readonly y: number;
   readonly from: number;
   /** Excluded. */
@@ -36,7 +36,7 @@ interface Run {
 }
 
 /** Every stretch of opaque pixels of every row. */
-function runsOf({ data, width, height }: Pixels): Run[] {
+export function runsOf({ data, width, height }: Pixels): Run[] {
   const runs: Run[] = [];
   for (let y = 0; y < height; y++) {
     let from = -1;
@@ -51,19 +51,25 @@ function runsOf({ data, width, height }: Pixels): Run[] {
   return runs;
 }
 
-/** Of `list`, places in `data`, the one near `at` whose brightness is the
- *  middle one. */
-function middlePixel(
-  data: Pixels["data"],
-  list: readonly number[],
-  at: number,
-  reach: number,
-): number {
+/** Of `list`, places in `data`, the one whose brightness is the middle one. */
+function middlePixel(data: Pixels["data"], list: readonly number[]): number {
   const light = (o: number): number =>
     data[o]! * 0.3 + data[o + 1]! * 0.6 + data[o + 2]! * 0.1;
-  const near = list.slice(Math.max(0, at - reach), at + reach + 1);
-  near.sort((a, b) => light(a) - light(b));
-  return near[near.length >> 1]!;
+  const sorted = [...list].sort((a, b) => light(a) - light(b));
+  return sorted[sorted.length >> 1]!;
+}
+
+/** Which of `runs`, up to `reach` of them before and after the one at `i`,
+ *  lie over or under it: a torch beside a head has no say in the colour of
+ *  the hair. */
+function nearRuns(runs: readonly Run[], i: number, reach: number): number[] {
+  const { from, to } = runs[i]!;
+  const near: number[] = [];
+  const end = Math.min(runs.length - 1, i + reach);
+  for (let k = Math.max(0, i - reach); k <= end; k++) {
+    if (runs[k]!.from < to && from < runs[k]!.to) near.push(k);
+  }
+  return near;
 }
 
 /**
@@ -81,8 +87,15 @@ export function paintBackOver(picture: Pixels): void {
   const lefts = runs.map(({ y, from }) => (y * width + from + deep) * 4);
   const rights = runs.map(({ y, to }) => (y * width + to - 1 - deep) * 4);
   runs.forEach(({ y, from, to }, i) => {
-    const left = middlePixel(front, lefts, i, reach);
-    const right = middlePixel(front, rights, i, reach);
+    const near = nearRuns(runs, i, reach);
+    const left = middlePixel(
+      front,
+      near.map((k) => lefts[k]!),
+    );
+    const right = middlePixel(
+      front,
+      near.map((k) => rights[k]!),
+    );
     for (let x = from + ink; x < to - ink; x++) {
       const part = (x - from) / (to - from);
       for (let c = 0; c < 3; c++) {
@@ -96,14 +109,20 @@ export function paintBackOver(picture: Pixels): void {
   });
 }
 
-/** The outline at `y` pixels from the top; `half` is 0 where nothing is. */
-export function outlineOf(picture: Pixels): (y: number) => OutlineRow {
+/** The outline at `y` pixels from the top; `half` is 0 where nothing is.
+ *  `within` says which stretch of a row counts: all of it unless given. */
+export function outlineOf(
+  picture: Pixels,
+  within?: (y: number) => readonly [from: number, to: number],
+): (y: number) => OutlineRow {
   const { width, height } = picture;
   const rows = Array.from({ length: height }, () => ({ from: width, to: 0 }));
   for (const { y, from, to } of runsOf(picture)) {
+    const [left, right] = within?.(y) ?? [0, width];
+    if (to <= left || from >= right) continue;
     const row = rows[y]!;
-    row.from = Math.min(row.from, from);
-    row.to = Math.max(row.to, to);
+    row.from = Math.min(row.from, Math.max(from, left));
+    row.to = Math.max(row.to, Math.min(to, right));
   }
   const reach = height * OUTLINE_REACH;
   return (y) => {
