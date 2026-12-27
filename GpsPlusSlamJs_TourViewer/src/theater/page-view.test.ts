@@ -895,6 +895,10 @@ describe("the strip", () => {
     expect(canEdit({ ...ready, page: all.page })).toBe(false);
     const waits = page(pageOf(RECORDED), isRead("new", "ready"));
     expect(canEdit(waits)).toBe(true);
+    // Why this matters: those behind the one being asked about do not move
+    // with the play, and would be offered in the wrong place.
+    const more = { ...waits.page, waiting: [waits.theater.document.draft!] };
+    expect(canEdit({ ...waits, page: more })).toBe(false);
   });
 });
 

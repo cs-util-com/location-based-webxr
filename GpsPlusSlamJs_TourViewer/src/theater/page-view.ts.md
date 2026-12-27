@@ -9,7 +9,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - `dockView(state, headS, isPlaying = false) -> { text, isBad, acts }` - the dock in AR.
 - `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
-- `canEditSpeeches(state)` - whether speeches may be moved and cropped now: in the states of `MAY_EDIT`, while nothing is written or deleted, and once every take was read.
+- `canEditSpeeches(state)` - whether speeches may be moved and cropped now: in the states of `MAY_EDIT`, while nothing is written or deleted, once every take was read, and while no takes wait behind the one being asked about.
 - `heldBackView(state) -> { text, again } | null` - what is not on the disk, told in AR; `again` is `null` while a take is made.
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. The one it goes on from is as short as keeping it would leave it, here and on the strip. While a take is made: the kept ones of all others.
 - `undecided(state)` - how many takes wait for a decision.

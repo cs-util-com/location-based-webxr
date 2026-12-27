@@ -493,7 +493,8 @@ const CAN_OPEN: readonly FlowState[] = ["ready", "retake", "kept"];
 
 /** Whether speeches may be moved and cropped now: nothing is recorded, written
  *  or deleted, and every take was read. Before that nobody knows who speaks in
- *  it, and it would be moved as a whole. */
+ *  it, and it would be moved as a whole. Nor while takes wait behind the one
+ *  being asked about: they would not move with the play. */
 export function canEditSpeeches(s: PageRootState): boolean {
   const { document, session } = s.theater;
   const { draft } = document;
@@ -502,7 +503,8 @@ export function canEditSpeeches(s: PageRootState): boolean {
     const status = statusOf(s, take.takeId);
     return status !== null && status !== "reading";
   });
-  const isFree = !session.isPurging && s.page.busy === null;
+  const isFree =
+    !session.isPurging && s.page.busy === null && s.page.waiting.length === 0;
   return MAY_EDIT.includes(session.state) && isFree && isRead;
 }
 
