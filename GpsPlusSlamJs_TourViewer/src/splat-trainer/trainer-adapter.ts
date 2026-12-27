@@ -150,8 +150,10 @@ export interface WindowJudgement {
 
 /** How the card, its driver and the browser say that memory ran out:
  *  "out of memory", `GPUOutOfMemoryError`, `VK_ERROR_OUT_OF_DEVICE_MEMORY`,
- *  `E_OUTOFMEMORY`, "Array buffer allocation failed". */
-const OUT_OF_MEMORY = /out[ _-]?of[ _-]?(?:\w+[ _-])?memory|allocation failed/i;
+ *  `E_OUTOFMEMORY`, "Array buffer allocation failed",
+ *  "The ImageBitmap could not be allocated". */
+const OUT_OF_MEMORY =
+  /out[ _-]?of[ _-]?(?:\w+[ _-])?memory|allocation failed|could not be allocated/i;
 
 /** True when `text` says that memory ran out, the card's or the page's. */
 export const saysMemoryRanOut = (text: string): boolean =>

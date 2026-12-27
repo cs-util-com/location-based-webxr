@@ -26,9 +26,10 @@
  *     osm/              ← OsmDemo, base=/osm/
  *     tour/             ← TourViewer, base=/tour/
  *     splat/            ← two pages of the TourViewer build, make a splat and
- *                         look at one; their scripts are in tour/assets/
+ *                         look at one; their scripts are in tour/assets/ and
+ *                         their licences in tour/third-party-licenses/
  *     third-party-licenses/ ← the licences of the Landing's libraries; every
- *                         app folder above has its own (third-party-licences.mjs)
+ *                         app built above has its own (third-party-licences.mjs)
  *     blog/             ← rendered from the project WIKI repo (not a Vite app)
  *     lookdev/          ← the design system's 3D look-dev page (not a Vite app)
  *     globe-assets/     ← the Globe's imagery, ONE copy for every page that
