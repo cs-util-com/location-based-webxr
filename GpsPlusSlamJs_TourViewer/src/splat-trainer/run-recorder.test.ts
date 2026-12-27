@@ -167,7 +167,7 @@ describe("a sharper version's lines", () => {
       ...request(),
       version: "sharper",
       stepGain: 8000 / 3000,
-    } as TrainRequest);
+    });
     expect(t.log.text()).toContain("stretch 1 sharper, try 1:");
     expect(t.log.text()).toContain("time limit 3200 s");
     expect(t.log.text()).toContain("stretch 1 sharper finished:");

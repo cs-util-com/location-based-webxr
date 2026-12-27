@@ -243,11 +243,11 @@ describe("the run's invariants under any order of actions (property)", () => {
             const allowed =
               c.k === "again" ? reopened.filter((id) => id === `w${c.w}`) : [];
             expect(reopened).toEqual(allowed);
-            if (OF_SHARPER.includes(c.k)) {
-              expect(firsts(after)).toEqual(firsts(before));
-              if (c.k !== "choose")
-                expect(inFile(after)).toEqual(inFile(before));
-            }
+            const ofSharper = OF_SHARPER.includes(c.k);
+            const same = ofSharper ? before : after;
+            expect(firsts(after)).toEqual(firsts(same));
+            const sameFile = ofSharper && c.k !== "choose" ? before : after;
+            expect(inFile(after)).toEqual(inFile(sameFile));
             checkInvariants(after);
           }
         },
