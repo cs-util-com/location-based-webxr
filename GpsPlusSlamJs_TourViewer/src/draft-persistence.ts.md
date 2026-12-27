@@ -30,12 +30,18 @@ are the framework's.
   With no codes file there are no codes: the code fields a meta written
   before M3b carried are not read (plan M3b, D5: no old drafts to carry
   over), so the codes have one source.
-- `writeDraftEdit(store, object, blob, seen)` (M6 E2p) - a placement or
-  an edit, and, when `seen` is given, that version added to the object's
-  base as seen hosted (`creator-draft.ts` passes the tour as opened). Both
-  writes run at once; the result is the record's write only (E2p review
-  #6). The page's object writes go through it.
-- `writeDraftLiveRecord(store, object, blob, seen) -> Promise<boolean>` -
+- `writeDraftEdit(store, object, blob, seen, known?)` - a placement
+  or an edit, and, when `seen` is given, that version added to the object's
+  base as seen hosted (`creator-draft.ts` passes the tour as opened).
+  `known`: every other version the page knows of, added with it in one write.
+  Both pages pass it with every edit: a note of a Finish or a build that did
+  not land took the base away, and one built from `seen` alone would call the
+  edit replaced by the very file this device wrote. Both
+  writes run at once; the result is the record's write: a
+  base that did not land is removed and costs nothing. One that does not go
+  either makes it false, since an older base beside the new record calls it
+  replaced. The page's object writes go through it.
+- `writeDraftLiveRecord(store, object, blob, seen, known?) -> Promise<boolean>` -
   a live record (`writeDraftEdit`), THEN, only once it landed, the id's
   tombstone removed (`removeDraftDeletion`): an older draft's tombstone
   outranks a record in `readDraft`, so an edit made over an offered
@@ -50,15 +56,23 @@ are the framework's.
   The one implementation for the phone's draft (`creator-draft.ts`) and
   the desktop editor's (`editor/editor-draft.ts`: `saveObject` and a key
   move's carried records).
-- `writeDraftBase(store, id, base)` (M6 E2c) - a whole `base:<id>`
-  written at once: the desktop editor's draft moving a record to a new
+- `writeDraftBase(store, id, base)` - a whole `base:<id>`
+  written at once: the desktop editor's draft moving a deletion to a new
   namespace with the versions it knows (`editor/editor-draft.ts`).
 - `addDraftBaseKey(store, id, list, key)` - one key added to `base:<id>`
   (JSON `{ seen, written }`), read and written in place, nothing written
-  for a key already there; an update that does not land removes the base
-  (an older base beside a newer record could call it replaced; no base is
-  never superseded). Callers run it in the id's write queue, so the
-  read and the write are not raced.
+  for a key already there; a base that cannot be read, or whose update does
+  not land, is removed (an older base beside a newer record could call it
+  replaced; no base is never superseded) and reads false. Callers run it in
+  the folder's queue, so the read and the write are not raced.
+- `removeDraftBase(store, id) -> Promise<boolean>` - the base alone removed;
+  whether it is gone, asked for afterwards (`removeAndCheck`). For a record
+  nobody has a base for: an older one beside it could call it replaced.
+- `noteDraftBuilt(store, id, key) -> Promise<boolean>` - `key` added to the
+  base's `written` list; true also when it did not land but no base is left.
+  False only when an older one stays, which would call the record replaced
+  once the built file is the hosted one: both drafts then say that no backup
+  is kept.
 - `parseDraftBase(text)` - a stored base, or `undefined` for anything
   that does not read as two string lists with at least one key: such a
   base behaves as none (never superseded - a damaged file can only offer
@@ -75,6 +89,30 @@ are the framework's.
   record, its photo AND a tombstone (and, for a visit id, the visit's log), because a caller rejecting a list of
   ids should not have to know which of them ever reached disk. None
   missing is a failure: a pin has no photo, a placement no tombstone.
+- `draftEntryOf(key)` - the entry of a meta's `rejected` list that covers a
+  file: the id after the prefix that matched (`ENTRY_PREFIXES`: `object:`,
+  `photo:`, `deleted:`, `visit:`, `base:`), `SETTINGS_REJECTED` or
+  `CODES_REJECTED` for the two whole records, undefined for the meta.
+  `removeDraftEntry(store, entry)` deletes the files of one entry: the
+  record's one, or `removeDraftObject`'s. The two are each other's inverse
+  (tested), so what a rejection covers and what its sweep deletes cannot
+  drift apart.
+- `draftRecordOf(key)` - `draftEntryOf` for a file that is a version of its
+  entry by itself; undefined for a photo's bytes and a base, which say
+  nothing without a record. A move takes its entries from it.
+- `copyDraftEntry(from, to, id, listed) -> Promise<boolean>` - make entry
+  `id` of the folder `to` the one `from` holds in its files `listed` (a
+  draft that moves into a folder with a draft of its own); whether it landed.
+  Everything is read before `to` changes, and `to`'s other files of the
+  entry go only once the copied ones are there, so an unreadable file, a full
+  disk or a tab closed in between leaves one of the two versions. `to`'s base
+  goes first and the copied one comes last: no base is never superseded, a
+  wrong one could be. A store's `remove` does not say that it failed, so every
+  file that should be gone is asked for afterwards (`removeAndCheck`): a base
+  that is still there leaves `to` as it was, and any other such file, or one
+  that cannot be asked for, makes the copy read as not landed - a deletion left
+  beside the copied record would hide it at the next open. The codes come this way only into a folder that has
+  none (`moveCodes` in `creator-draft.ts`).
 - `writeDraftDeletion(store, id) -> Promise<boolean>` (authoring plan
   2026-09-28-0953 §3.4, M4) - records that `id` was deleted (a tombstone,
   `deleted:<id>`), THEN removes its record and bytes. The tombstone is the
@@ -109,11 +147,11 @@ are the framework's.
     session's work.
   - **Cleanup is now PREFIX-SCOPED, where `clear` was not.** `clear` removed
     every file in the namespace whatever its name; this list covers only
-    `object:`, `photo:`, `deleted:` and `visit:`. Any other key that ever lands in a draft
+    the prefixes of `draftEntryOf`. Any other key that ever lands in a draft
     namespace - a future file kind, a stray write - therefore has no
     collector at all. There is no such key today, which is why this is a
     note rather than a fix (PR #455 review); a new kind of draft file must
-    either use one of these prefixes or extend this list.
+    get an entry in `draftEntryOf` and `removeDraftEntry`.
   - The id is sliced by the prefix that MATCHED, not by the first colon.
     The colon version was coupled to "every prefix contains exactly one
     colon" rather than to the constants, so renaming `PHOTO_PREFIX` to
@@ -136,26 +174,34 @@ are the framework's.
   id: `rejectedIds` keeps it while the record's file is on disk.
 - `readSettingsText(store)` - the record's text, or undefined when there
   is none or the meta rejects it; both pages read the record through it.
+  The record is read first and the meta after it (as in `readDraftCodes`),
+  so a rejection that lands meanwhile counts. Rejects when a read fails.
   A meta that does not read, or does not read as one (`isMeta`,
   `readDraft`'s rule), rejects nothing.
 - `CODES_REJECTED` (`":codes"`) - the codes record's entry, by the same
-  rule: the phone's "Delete it" names it in its commit while the page
-  holds no code of its own, `readDraftCodes` (and so
+  rule: the phone's "Delete it" names it in its commit while the record
+  holds no code but the ones it offered, `readDraftCodes` (and so
   `readDraft`'s `level` and `levels`) reads no codes the meta rejects,
   and `rejectedIds` keeps it while `CODES_KEY` is on disk.
-- The phone's discard (`creator-draft.ts`) names `SETTINGS_REJECTED`
-  always and `CODES_REJECTED` while the page holds no code, whether or not
-  a record is on disk; the desktop's (`editor/editor-draft.ts`) names
+- The phone's discard (`creator-draft.ts`) names `SETTINGS_REJECTED`, and
+  `CODES_REJECTED` while the record holds no code but the ones it offered,
+  whether or not a record is on disk, but neither for a record that its open
+  did not read; the desktop's (`editor/editor-draft.ts`) names
   `SETTINGS_REJECTED` only when a settings record was offered, and never
   `CODES_REJECTED`. `readDraft` keeps an entry in `rejectedIds` only
   while its record's file is there, so the next meta write prunes it.
 - `metaRejectedIds(store)` - every id the store's meta rejects (none for
-  a missing meta or one that does not read as one).
-- `writeMetaWithout(store, id)` - rewrite the store's meta without `id`
-  in its list, keeping its tour and size: the claim of a record by the
-  store's own meta, for a write that runs once its tour is no longer the
-  open one (`creator-draft.ts`'s `claimRecord`). True when nothing
-  needed it or the write landed.
+  a missing meta or one that does not read as one). Rejects when the read
+  itself fails, like `storedMeta`.
+- `rejectedIdsOf(value)` - the same list out of a meta already read
+  (`storedMeta(store)`'s `rejected`).
+- `storedMeta(store)` - the store's meta (tour, printed size, rejected ids
+  as stored), or undefined for a missing meta or one that does not read as
+  one. REJECTS when the read itself fails (the store's `getText` can: the
+  file is there and its bytes do not read), which is not the same as "no
+  meta": a caller must not take it for an empty list. The phone's claim of a
+  rejected id keeps the tour and the size it holds (`creator-draft.ts`'s
+  `claim`).
 - `StoredDraft.rejectedOnDisk` (M6 E2c review #3) - EVERY id the meta on
   disk rejects, files or not. Until the next meta write lands, the pruned
   ids are still rejected on disk, so a change of one must be claimed
@@ -165,16 +211,24 @@ are the framework's.
   photo record without its bytes - they are in the file it opened; the
   phone's default drops one) -
   `{ draft, photos, rejectedIds, rejectedOnDisk, visits, storedIds,
-photosUnread }` (`photosUnread`: the photo records the phone rule dropped
-  for bytes that did not read, so the caller tells the creator), or
+photosUnread, unread }` (`photosUnread`: the photo records the phone rule
+  dropped for bytes that did not read, so the caller tells the creator;
+  `unread`: the entries (`draftEntryOf`) with a file the store FAILED to
+  read, each costing only itself. A missing file or one that does not parse
+  is not named. Such a file may hold work, so the caller must not take the
+  draft for spent, nor write over the entry as if it had been offered; an
+  unreadable base is not named, it reads as no base), or
   `undefined` when there
   is no meta file. Objects the meta rejects are absent from `draft.objects`
   and `photos` whether or not their files are still on disk.
   `photos` are copies in memory, never the store's blobs: the OPFS store
   hands out a snapshot of the entry (`handle.getFile()`), whose reads fail
   once the entry is written again or removed - and a restore writes a
-  copied photo's entry again. A photo whose entry does not read is a
-  missing one (its record dropped, as for absent bytes).
+  copied photo's entry again. A photo whose file does not read costs its
+  record where bytes are required, as absent ones do, but is not a missing
+  one: its entry is named in `unread`. The editor then leaves the whole draft alone for that visit, also
+  where its records need no bytes (`photoBytesRequired: false`): the bytes may
+  be the only copy of a picture that was duplicated there.
 - `readDraft` also returns `draft.deleted` - the tombstoned ids (sorted),
   minus rejected ones; a tombstoned id's record and bytes are skipped.
   `storedIds` includes tombstone ids, so a discard or a spent draft sweeps
@@ -255,10 +309,10 @@ photosUnread }` (`photosUnread`: the photo records the phone rule dropped
     stands.
   - **Every meta write re-states the list.** One that omitted it would
     un-reject a draft whose files are still there, which is the same
-    failure one step later. `creator-setup` holds the current list per
-    tour for exactly this reason, and rewrites this file on each mint,
-    each finish and each tour open - not on each placement, which writes
-    only the object file.
+    failure one step later. So `creator-draft.ts` reads the stored list in
+    the same queued task that writes the meta. It writes this file on each
+    mint, each finish and each tour open, not on each placement, which
+    writes only the object file (unless it claims a rejected id).
 - **A photo record without its bytes is dropped with them.** It would name
   a `content/<id>.jpg` the rebuilt zip does not contain - the shape of the
   PR #435 bug, and worse here because the safety net would be introducing
@@ -307,9 +361,19 @@ removed, a tombstone is a stored id and `removeDraftObject` takes it, a
 refused tombstone write keeps the record, and the claim protocol from
 both sides: a tombstone written after the meta stopped rejecting its id
 counts, one whose id a LATER meta write rejects does not. Which of the
-two was written last is the writer's job (`creator-setup.ts`
-`writeForObject`, M4 review #1); a test that expected a tombstone written
-after a rejection to be ignored pinned the defect it caused.
+two was written last is the writer's job (`creator-draft.ts`
+`writeEntry`); a test that expected a tombstone written
+after a rejection to be ignored pinned the defect it caused. And
+`storedMeta`: the stored tour, size and rejections come back, and a file
+that is no meta gives nothing. And a file that cannot be read: a record, a
+photo or the codes cost only themselves and are named in `unread`, an
+unreadable base is removed at its next update, and a missing or damaged file
+names nothing. And `copyDraftEntry`: each kind of entry copied over each
+other kind, ended after every possible number of changes, leaves one of the two
+versions and never a mixture; an unreadable file leaves the target alone; a
+file of the target that cannot be removed is never beside a copy that says it
+landed; and a photo record without bytes keeps the target's. And the entries: for every entry, `removeDraftEntry` takes
+exactly the files `draftEntryOf` gives it.
 And the visits (M3b): they come back on a new read (a reload), a corrupt
 visit file costs itself and stays a stored id, a rejected visit is hidden
 and `removeDraftObject` takes its file, and an object id never reads as a

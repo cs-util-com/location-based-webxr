@@ -33,4 +33,4 @@ if (reading.kind === "read" && reading.unknown.length === 0)
 
 ## Tests
 
-- `script-ids.test.ts` - lines put in, taken out, moved and with other words, equal words, equal names, ids that are taken; for any two scripts no id twice, the words of the new text, as many ids kept as there are equal lines, never unlike words when the same ones are free, the time for 2000 lines, and the same object when nothing changed.
+- `script-ids.test.ts` - lines put in, taken out, moved and with other words, equal words, equal names, ids that are taken; for any two scripts no id twice, the words of the new text, as many ids kept as there are equal lines, never unlike words when the same ones are free, how few lines are compared in a script of 2000, and the same object when nothing changed.

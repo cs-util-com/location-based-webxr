@@ -34,7 +34,7 @@ Drawn by `viewpoint-part.ts` (shared with the video panel's stand-here
 view) for a viewpoint view when the page gives `setViewpoint`: the
 viewpoint's place (north, eye height, east, m), facing, pitch and lens
 (degrees) and depth (m) as number fields (`data-field` `vp-*`, from
-`../picture-viewpoint.ts`'s `VIEWPOINT_FIELDS`), which the shell commits
+`../picture-viewpoint.ts`'s `VIEWPOINT_FIELDS`), which `../editor-shell/inspector-host.ts` commits
 through `inspector-edits.ts`; and a button that stands a fresh viewpoint
 in front of the picture ("Stand in front of it", or "... again" over an
 existing one). A viewpoint view without a viewpoint shows the button

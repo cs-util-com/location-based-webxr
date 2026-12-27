@@ -22,7 +22,7 @@ The types of a kind's own part of the item inspector: what no field spec (`kinds
 
 ## Invariants & assumptions
 
-- The dock places the pieces without knowing the kind. The shell hands a press (`data-act`) to the selected item's kind's panel before its own commands.
+- The dock places the pieces without knowing the kind. The inspector's host (`../editor-shell/inspector-host.ts`) hands a press (`data-act`) to the selected item's kind's panel before its own commands.
 - `parts()` are made fresh on each draw, while `kept` is reused.
 
 ## Examples

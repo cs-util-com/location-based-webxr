@@ -5,6 +5,7 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { charactersRead } from "../test-support/counted-work";
 import { piecesOf, secondsOf, SYLLABLES_PER_S } from "./script-pace";
 
 const prototype = async <T>(path: string): Promise<T> => {
@@ -57,11 +58,15 @@ describe("the time of a line", () => {
 
   // Why this test matters: every word of a page is timed, and a text may hold
   // anything.
-  it("is quick with brackets that never end", () => {
-    const beganMs = performance.now();
-    expect(piecesOf("(".repeat(100_000))).toHaveLength(100_000);
-    expect(piecesOf(`${"(".repeat(50_000)})`)).toHaveLength(1);
-    expect(performance.now() - beganMs).toBeLessThan(500);
+  it("looks only once for the end of brackets that never end", () => {
+    const open = "(".repeat(100_000);
+    expect(piecesOf(open)).toHaveLength(100_000);
+    expect(piecesOf(`${open})`)).toHaveLength(1);
+    // At most 7 for each character; one search for each bracket makes 50 000.
+    for (const text of [open, `${open})`, `)${open}`]) {
+      const each = charactersRead(() => piecesOf(text)) / text.length;
+      expect(each).toBeLessThan(20);
+    }
     expect(piecesOf("a(b)c)d (e").map((one) => one.text)).toEqual([
       ...["a", "(b)", "c)d", "(", "e"],
     ]);

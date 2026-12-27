@@ -56,5 +56,5 @@ scriptIn("**Ada** (a pause): Which part of it?\n> King: All.", cast);
 
 ## Tests
 
-- `script-text.test.ts` - parts, notes, continued lines, names in every spelling, what chats put around them, times of messages, unseen marks, what nobody says, unknown and doubtful names and sentences with colons, limits; for any text the same again and no word lost.
+- `script-text.test.ts` - parts, notes, continued lines, names in every spelling, what chats put around them, times of messages, unseen marks, what nobody says, unknown and doubtful names and sentences with colons, limits, how often a text at the limits is gone through; for any text the same again and no word lost.
 - `text-speakers.test.ts` - another name in any text, said by the same people as before.

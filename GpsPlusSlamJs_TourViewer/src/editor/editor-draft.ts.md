@@ -25,11 +25,17 @@ editor's own namespace, one tab at a time.
     deletion (whose tombstone stays until "Delete it") is offered as the
     edit at the next open, never as deleted again. A key move's carried
     records go through it too: the new key's namespace may hold an older
-    session's tombstone for an id it carries. When the remembered base of
-    its id carries `written` versions, it writes that base again: a
-    forget (an undo back to what a running save writes) took the stored
-    base with it, and without the built versions a reload after that save
-    lands would not offer the record written again.
+    session's tombstone for an id it carries. It writes every version
+    the remembered base of its id carries, in one write: a forget (an undo back
+    to what a running save writes) took the stored base with it, and so did a
+    note of a build that did not land. Without the built versions a reload
+    after that save lands would not offer the record. A key move's records
+    carry them the same way, so an older session's base in the new key's
+    namespace is added to, or goes, and never stays alone beside the record.
+    A record whose base is lost (its write failed at an earlier visit) has
+    none to carry: the new key's base for its id goes first
+    (`removeDraftBase`), and when it stays the record is not written there,
+    counts as not landed, and the old namespace keeps it.
   - `settingsUnsaved()` - true while the latest settings write issued
     for the open tour did not land (reset by a close; a write of an
     earlier open sets nothing; a count of the writes keeps an older write
@@ -127,7 +133,9 @@ editor's own namespace, one tab at a time.
   - `writes().built(written)` - a save was built: each pending record's version in
     the written manifest (as a reader parses it, `manifestAsRead`) joins its
     base's `written` list; the setting's keep is decided again against the
-    build's value.
+    build's value. When neither the version nor the removal of an older base
+    lands (`noteDraftBuilt`), the backup notice is given: the built file
+    would call an edit made during the build replaced.
   - `writes().landed(written, fileKey)` - an in-place write landed: pending changes
     the file now carries clear, the file's versions become the `seen`
     source, the setting's keep is decided again; when `fileKey` is another
@@ -272,6 +280,25 @@ editor's own namespace, one tab at a time.
   against the meta ON DISK (`rejectedOnDisk`, every id it rejects, as the
   phone does): a pruning write that did not land - said, like any write
   that did not land - no longer hides the next edit of such an id.
+- **A file that is there and cannot be read leaves the draft alone.** Every
+  file an open reads and does not offer is removed, so an unread one must not
+  pass for a missing one. `open` reads everything before it writes or
+  removes anything (`readSpace`); when a read fails, nothing is offered, the
+  creator is told (`unreadDraft`, and `noBackup("storage")`), and this visit
+  writes no backup, which would land over what was not read. The next open
+  of this file that reads offers the draft whole. The price: while one file
+  stays unreadable, that tour has no backup in this browser.
+  - Known limit: the draft stays under the key of the file as it was opened.
+    A tour without an id has a key made from its bytes, so a save in place
+    changes it. The unread draft does not go along (this visit holds nothing
+    of it), and the saved file offers nothing. A copy of the file as it was
+    before the save still offers it.
+- **Known limit: a move that breaks off can offer an older note again.** The
+  saved file's namespace may hold its own older version of a carried note. A
+  move that stops while it writes that note can leave the older one there with
+  nothing that calls it replaced (its base gone, or with the moved versions
+  added), so the next open offers it. Restoring it puts the old text over the
+  newer one. The phone's move has the same limit.
 - **The settings record.** One file,
   `settings`, in the editor's namespace (`SETTINGS_KEY` and its reader
   `parseSettingsRecord` are `tour-document-draft.ts`'s, shared with the
@@ -355,7 +382,7 @@ editor's own namespace, one tab at a time.
 
 - A file brought in is kept as `asset:<id>` (its bytes) beside `assets` (the list of their `TourAsset`s), in that order, before the record naming it (`saveAsset(asset, blob)`, whether both landed; a write that did not land is said as any other: `noBackup("storage")`).
 - `open` reads the list and the bytes, skipping a file the opened manifest lists (its own now). A list that does not read, or a file it names that is missing, is told (`unreadDraft`, once), and an offered record naming a file held nowhere is left out (`objectAssetsHeld`), except a long text whose voice is gone: it is offered with the opened file's narration (`withFiledNarration`), its words kept. `holdsFile(id)` is false for a file whose last write did not land in this open: a key move that carries the file counts as its write, and a close forgets it (the same bytes kept by another tour's draft are held there). The offer carries `files`; with nothing offered they go, and every `asset:` entry the list does not name is removed.
-- `open` copies each file's bytes into memory. The store hands out a snapshot of the entry (`handle.getFile()`), whose reads fail once the entry is removed; a landed save or a key move removes it while the session may still need the bytes (a preview, a save after an undo brings the file back). An entry that does not read is told as a missing one. The restored photos' pictures are copied the same way (`readDraft`, `draft-persistence.ts`): a restore writes a copied photo's record and picture into the very entry its snapshot read from.
+- `open` copies each file's bytes into memory. The store hands out a snapshot of the entry (`handle.getFile()`), whose reads fail once the entry is removed; a landed save or a key move removes it while the session may still need the bytes (a preview, a save after an undo brings the file back). An entry that is there and does not read ends the draft for this visit (see the invariant on files that cannot be read). The restored photos' pictures are copied the same way (`readDraft`, `draft-persistence.ts`): a restore writes a copied photo's record and picture into the very entry its snapshot read from.
 - A landed save drops the files its manifest lists; a discard drops the offered files this visit did not bring in again; a key move carries them, and its carried records that name a carried file, and its settings (a station's story may name one), wait for the carried files (each still queued at the move, in its own chain): a tab closed mid-move never leaves the new key a record naming a file it lacks. A record naming none, and a deletion, are written at once, so a tab closed while a large file is still being written does not keep them only in the old key.
 - Tests: `editor-draft.test.ts` ("the files a draft keeps").
 
@@ -411,7 +438,7 @@ waits for its meta write, in place and into another file, when the write
 then fails (the draft is offered whole at the next open) and when it lands
 (nothing is offered, in the old file or the new one); a closed
 tour's late write dropped; the hold kept until the queued writes landed; `letGo()` ending only once they
-landed and the lock was let go, and a close leaving an undecided offer whole;
+landed and the lock was let go, after a key move those of both files, and also for a draft that could not be read; a file of the tour opened before never offered with the next one's draft; a close leaving an undecided offer whole;
 the stations through the real draft (`editor-session-stations.test.ts`:
 renamed, added, copied, deleted and reordered stations, and a copied
 photo's picture, back after a reload as the save had them; an added
@@ -422,6 +449,8 @@ here, at the file's pose - seen red, "the details of 2 stations"; a copy
 made here, saved in place, deleted, saved in place and undone, offered
 after a reload; a copied photo whose picture does not read told as
 unread, not as replaced - seen red, the superseded line);
+a draft with one unreadable file (settings, file list, a file brought in,
+meta, a note, a picture) left as it is and offered by the next open that reads;
 an edit claimed against the meta on disk when the pruning write was refused;
 a close right after "Delete it" holding until its meta write
 landed; a refused first meta write said, and the backup no

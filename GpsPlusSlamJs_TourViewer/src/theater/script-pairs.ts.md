@@ -47,4 +47,4 @@ pairsOf(
 ## Tests
 
 - `script-pairs.test.ts` - words before places, scripts without spaces, no place twice and one speaker for any two lists.
-- `script-ids.test.ts` - through `withIds`: each rule, any order and any signs, unlike words, the time.
+- `script-ids.test.ts` - through `withIds`: each rule, any order and any signs, unlike words, how few lines are compared.
