@@ -4,9 +4,9 @@
  * typed must neither be lost nor get into the play before it can be used.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theaterBed } from "../test-support/theater-bed";
+import { openLast, startOf, theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
-import { MOST_ACTORS } from "../theater-document";
+import { MOST_ACTORS, MOST_TYPED } from "../theater-document";
 import { castView } from "./cast-view";
 import {
   createTheaterDirector,
@@ -192,6 +192,80 @@ describe("what is typed", () => {
     director.cast.undo();
     text().open();
     expect(view().text?.text).toBe("King: Who?");
+  });
+
+  it("comes back as it waited when all of it was deleted", () => {
+    // Why this test matters: a text that waits is nowhere else. A page left
+    // with an empty paper would be the end of it, without a way back.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    type("Ada: Me.");
+    director.cast.back();
+    type("Ada: M");
+    vi.advanceTimersByTime(800);
+    text().type("");
+    vi.advanceTimersByTime(800);
+    expect(scene().typed).toBe("Ada: Me.");
+    director.cast.back();
+    expect(view().entry.hasText).toBe(false);
+    director.cast.undo();
+    expect(scene().typed).toBe("Ada: Me.");
+  });
+
+  it("stays on the page while the play cannot be changed", async () => {
+    // Why this test matters: recordings are deleted in the background once the
+    // page is opened. A text that somebody has typed by then would be gone.
+    type("King: One.");
+    director.cast.back();
+    await settled();
+    phone.page.die();
+    // It ended before anybody spoke.
+    const other = bed.page();
+    await (await openLast(other)).begin(startOf());
+    other.die();
+    phone = theaterPhone(bed.page());
+    phone.page.holdOf = /remove/;
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    const isPurging = () => state().theater.session.isPurging;
+    await vi.waitFor(() => expect(isPurging()).toBe(true));
+    director.cast.open();
+    type("King: One.\nAda: Me.");
+    const said = {
+      ...{ text: "The text cannot be changed right now. Try again." },
+      isBad: true,
+    };
+    for (const typed of ["King: One.\nAda: Me.", "King: Two.", ""]) {
+      text().type(typed);
+      director.cast.back();
+      expect(view().text).toMatchObject({ text: typed, said });
+    }
+    // One that nobody has changed holds nobody up.
+    text().type("King: One.");
+    director.cast.back();
+    expect(view()).toMatchObject({ text: null, said: null });
+    type("King: Two.");
+    phone.page.release();
+    await vi.waitFor(() => expect(isPurging()).toBe(false));
+    director.cast.back();
+    expect(view()).toMatchObject({ text: null, said: null });
+    expect(words()).toEqual(["Two."]);
+  });
+
+  it("stays on the page when it is too long to be kept", () => {
+    // Why this test matters: it is stored nowhere, so leaving would end it.
+    const long = "King: Oh.\n".repeat(MOST_TYPED / 10 + 1);
+    type(long);
+    const why = `This text has ${long.length.toLocaleString("en")} characters. A play can have 200,000.`;
+    for (const leave of [director.cast.back, director.cast.undo]) {
+      leave();
+      expect(view()).toMatchObject({
+        text: { text: long, said: { text: why, isBad: true } },
+      });
+    }
+    text().takeOut();
+    expect(view().text).toMatchObject({ isEmpty: true, said: null });
+    director.cast.back();
+    expect(view()).toMatchObject({ text: null, said: null });
   });
 
   it("of which there is too much is kept, and it says so", () => {
@@ -418,6 +492,16 @@ describe("somebody with lines who is taken out", () => {
     director.cast.undo();
     expect(names()).toEqual(["King", "Jester", "Squirrel"]);
     expect(view().entry.note).toBe("3 lines");
+  });
+
+  it("can stay with nobody when that is all there was to choose", () => {
+    text().open();
+    text().ask();
+    text().use();
+    expect(view()).toMatchObject({
+      ...{ text: null, sheet: null },
+      said: { text: "The text is in the play.", isBad: false },
+    });
   });
 
   it("is still named after a reload, and no word is lost", async () => {

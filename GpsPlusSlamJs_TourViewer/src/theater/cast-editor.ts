@@ -458,9 +458,9 @@ export function createCastEditor({
   function go(type: "undo" | "redo"): void {
     endName();
     // What is typed is a step as well; what cannot be one is not undone.
-    if (cast().busy !== null || (cast().isText && text.settle() !== null)) {
-      return;
-    }
+    if (cast().busy !== null) return;
+    const waits = cast().isText ? text.settle() : null;
+    if (waits !== null) return void say(waits.text, waits.isBad);
     const { past, future } = document();
     const step = (type === "undo" ? past : future).at(-1);
     if (step === undefined || !isCastStep(step)) return;
@@ -533,6 +533,7 @@ export function createCastEditor({
       // The name would be gone with the figure.
       if (why === NOT_NOW && cast().sheet === null) return void say(why, true);
       const waits = isLeft ? text.settle() : null;
+      if (waits?.stays) return void say(waits.text, waits.isBad);
       dispatch(castActions.layerClosed());
       if (why !== null) say(why, true);
       if (waits !== null) say(waits.text, waits.isBad);

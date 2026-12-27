@@ -11,7 +11,6 @@ import { newLibraryId } from "../characters/character-record";
 import { actorsLeft, theaterDocumentActions } from "../theater-document";
 import { namedLike } from "./actor-names";
 import { allCalledFirst } from "./actor-words";
-import { FULL } from "./add-actor";
 import { castActions, type CastRootState } from "./cast-slice";
 import { textInFile } from "./text-file";
 import { promptFor } from "./text-prompt";
@@ -30,6 +29,7 @@ import {
   waitsWords,
 } from "./text-view";
 import type { TheaterDevice } from "./theater-device";
+import { mayCast } from "./theater-session-slice";
 
 interface TextOptions {
   readonly state: () => CastRootState;
@@ -40,6 +40,13 @@ interface TextOptions {
   readonly say: (text: string, isBad?: boolean) => unknown;
   /** Logs `e` and says it, or `otherwise` when it has no words of its own. */
   readonly failed: (where: string, e: unknown, otherwise: string) => void;
+}
+
+interface Unsettled {
+  readonly text: string;
+  readonly isBad: boolean;
+  /** It is stored nowhere: the page has to stay open. */
+  readonly stays: boolean;
 }
 
 /** Nothing here rejects: what went wrong is said on the page. */
@@ -60,7 +67,7 @@ export interface TextEditor {
   use(): void;
   /** What is typed becomes the text of the play. Gives why not, in words;
    *  then it waits beside the play. `null`: nothing is left to do. */
-  settle(): { readonly text: string; readonly isBad: boolean } | null;
+  settle(): Unsettled | null;
   /** The page may be gone in a moment: as `settle`, but an empty paper takes
    *  nothing out of the play. Nobody has left it so yet. */
   store(): void;
@@ -111,37 +118,40 @@ export function createTextEditor({
     });
   }
 
-  /** Stores what is typed beside the play. */
-  function keepTyped(): void {
+  /** Stores what is typed beside the play; gives whether it is there. What
+   *  waited there before is no less worth because the paper is empty now. */
+  function keepTyped(): boolean {
     clearTimeout(later);
-    const { textDraft } = cast();
-    if (textDraft === null) return;
-    const isPlays =
-      textDraft.trim() === "" || textDraft === textOfScene(scene());
-    change(textTyped(isPlays ? null : textDraft));
+    const { textDraft, textBefore } = cast();
+    if (textDraft === null) return true;
+    const isPlays = textDraft === textOfScene(scene());
+    const isEmpty = textDraft.trim() === "";
+    const wanted = isEmpty ? textBefore.typed : isPlays ? undefined : textDraft;
+    change(textTyped(wanted ?? null));
+    return scene().typed === wanted;
   }
+  const isRefused = (): boolean => !mayCast(state().theater);
 
-  function settle(): ReturnType<TextEditor["settle"]> {
+  function settle(): Unsettled | null {
     clearTimeout(later);
     if (cast().textDraft === null && scene().typed === undefined) {
       if (!isLeftTo(scene())) return null;
     }
+    const stays = !keepTyped();
     const typed = read();
     if (typed.kind === "refused") {
-      keepTyped();
-      return { text: tooLongWords(typed), isBad: true };
+      return { text: tooLongWords(typed), isBad: true, stays };
     }
+    const notNow = { text: NOT_NOW, isBad: true, stays: true };
     const made = madeOf(typed, {});
     if (made === null) {
-      keepTyped();
       // Whoever goes back did nothing wrong.
-      return { text: waitsWords(typed), isBad: false };
+      return stays ? notNow : { text: waitsWords(typed), isBad: false, stays };
     }
-    const isEmpty = made.parts.length === 0;
-    // What was stored on the way to an empty page is no text to come back to.
-    if (isEmpty) change(textTyped(null));
-    if (!isEmpty || scene().parts !== undefined) change(textSet(made));
-    return null;
+    if (change(textSet(made)) || !isRefused()) return null;
+    const { textDraft } = cast();
+    const isNew = textDraft !== null && textDraft !== textOfScene(scene());
+    return isNew ? notNow : null;
   }
 
   /** Puts in what `get` gives, unless it is called off. */
@@ -200,10 +210,13 @@ export function createTextEditor({
     },
     takeOut() {
       if (cast().busy !== null) return;
-      keepTyped();
-      if (!change(textSet({ parts: [] }))) return void say(NOT_NOW, true);
+      const isKept = keepTyped();
+      const isOut = change(textSet({ parts: [] }));
+      if (!isOut && isRefused()) return void say(NOT_NOW, true);
       dispatch(textWritten(null));
-      say("The text is out of the play. Undo brings it back.");
+      if (isOut && isKept) {
+        say("The text is out of the play. Undo brings it back.");
+      }
     },
     ask() {
       const typed = read();
@@ -230,10 +243,8 @@ export function createTextEditor({
       const made = madeOf(typed, answers);
       if (made === null) return;
       keepTyped();
-      if (!change(textSet(made))) {
-        const isFull = made.cast.length > actorsLeft(state().theater.document);
-        return void say(isFull ? FULL.actors : NOT_NOW, true);
-      }
+      const isIn = change(textSet(made)) || scene().typed === undefined;
+      if (!isIn || isRefused()) return void say(NOT_NOW, true);
       clearTimeout(later);
       dispatch(castActions.figureOpened({ actorId: null }));
       const came = scene().actors.filter(
