@@ -1,0 +1,45 @@
+# script-take.ts
+
+## Purpose
+
+What a take stores of a run through a script. One tape runs the whole time, so failed tries and long waits are on it too. They are left out by rests that last another time than they were recorded (`clip-time.ts`); the tape is never cut.
+
+## Public API
+
+- `spokenOf(run) -> SpokenTake`
+  - `lines` - `SpokenLine[]`, the own lines that play, in seconds of the tape.
+  - `rests` - `{ fromS, toS, lengthS }[]`, the `pauses` of a clip that plays the tape from its second 0. Empty when nothing was waited for or repeated.
+  - `lengthS` - how long that clip lasts, to the end of the last own line. The caller has to end it there: behind it the tape may hold a try that counts for nothing.
+  - `newer` - later tries of lines that play with an older one, see below.
+- `heardOf(run) -> HeardLine[]` - for each recorded line of the others that was heard to its end: `lineId`, `actorId`, `atS` (seconds after the start of the clip), `lengthS`.
+- Neither throws, and both answer at any moment of a run.
+
+## Method
+
+- **Which try plays.** Of the last line that is kept the newest one, of every other the last one before the next line began. So they are in the order of the script on the tape too. In a run that was gone through to its end these are the newest of all.
+- **Failed tries** are left out from the end of what was heard before them to the start of the try that counts.
+- **Waiting** is quiet: while somebody speaks nothing is left out. Quiet of more than 0.45 s lasts 0.4 s (`NATURAL_S`); shorter quiet stays as it was, since nobody hears the difference. A line that nobody has recorded counts as spoken, so there is room for it.
+- **What was heard keeps its pace.** A rest reaches from one voice to the next, also to those of others, so the movement while listening fits what was heard.
+- **A line that cut in** lies over the voice as it did on the tape. When it came only after that voice had ended, the quiet between them is a wait like any other.
+
+## Invariants & assumptions
+
+- `now` of every action was the second of the tape, and the tape ran on in every pause of the run.
+- What plays by `clip-time.ts` is each own line of `ownKept` once, whole and in order.
+- A rest lasts at least 1 ms: one of no length cannot be played.
+- **One clip cannot play the tape in another order.** Who goes back, says a line again and stops before the lines behind it are said again too, has a new early line behind old later ones. Then all lines play with older tries, so none is missing, and the new ones are in `newer`. The other way, the new line without the later ones, would lose more. A page should tell the person.
+- The rests are measured between the spans that `voice-span.ts` gives. These hold up to 0.15 s before and 0.2 s after a voice, so from voice to voice a shortened rest is heard as 0.4 to 0.75 s..
+- `by` is always `tap`: a stop is one too.
+- `words` are the text of the line as it was acted, notes included, to compare with the script.
+
+## Example
+
+```ts
+const { lines, rests, lengthS } = spokenOf(run);
+const clip = { startS, lengthS, pauses: rests };
+for (const { lineId, atS } of heardOf(run)) place(lineId, startS + atS);
+```
+
+## Tests
+
+- `script-take.test.ts` - examples for waits, repeats, cut-ins, tries that are out of order and a late start; for any run each kept own line once, whole and in order, no long quiet, no two voices of others over each other, and each overlap as it was; no rests without a wait and a repeat.
