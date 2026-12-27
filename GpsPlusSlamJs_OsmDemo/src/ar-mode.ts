@@ -265,6 +265,12 @@ export interface ArModeDeps {
     toLatLng: (p: EnuPoint) => LatLng;
   };
   readonly onError: (message: string) => void;
+  /**
+   * Fired once per session when a frame could not be drawn. The session goes
+   * on and the framework tries again, so this is a message, not an end: until
+   * a frame succeeds the user sees the camera without the city.
+   */
+  readonly onRenderError?: () => void;
   /** Fired when the session ends for ANY reason, including the back gesture. */
   readonly onEnded?: () => void;
   /**
@@ -679,6 +685,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
         ...(depthPipeline === undefined
           ? {}
           : { depth: { onCaptured: depthPipeline.fold } }),
+        onRenderError: () => deps.onRenderError?.(),
         onSessionEnd: () => {
           if (!bootCompleted) {
             // THE DOM VEIL STILL COMES DOWN, and this branch used to leak it

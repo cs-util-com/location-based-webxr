@@ -125,8 +125,16 @@ The lattice is still write-once for MEASURED posts — standing still costs
 nothing, which is the whole point of the cache — but it now tracks two things it
 did not before.
 
-- **`meanFilledCount`** — posts holding the mean of whatever answered in their
-  batch rather than a measured height.
+- **`meanFilledCount`**: posts of the current window holding the mean of
+  whatever answered in their batch rather than a measured height.
+  - Of the WINDOW, so it says whether the ground in use has a gap; a gap at a
+    place that was left does not count. The window is the square
+    `ensureAround` fetched, which is larger than the one `sampleGrid` draws.
+  - A window can lack heights in two ways, and each has its own count. When no
+    source answered in time the posts hold nothing, and `sampleGrid` counts
+    them in `HeightfieldData.missing`. When a source answered in part, the
+    rest holds the mean and counts here, with `missing` at 0. Both are 0 after
+    a complete load.
   - When some positions come back `undefined`, the rest are filled with that
     mean. Before this change they were written with the same `posts.set` as a
     real height and then skipped by the write-once guard forever, so a tile that
@@ -136,6 +144,9 @@ did not before.
   - `ensureAround` now treats a mean-filled post as MISSING, so a later pass
     re-requests it. A post that becomes measured leaves the set; if it is
     invented again it stays.
+  - The mean never replaces a measured height. A late answer can fill a post
+    while a newer batch that asked for it too is on its way, and that batch
+    can have a gap there.
   - The all-`undefined` case is unchanged and was always safe: nothing is
     written and the next load retries.
 - **`replacePosts(positions, heights)`** — the DEM race's upgrade path, and the
@@ -147,6 +158,12 @@ did not before.
     step in the ground, produced by the rule written to prevent one. A batch
     applies only when every post in the current window would then come from the
     upgraded source: in this batch, or upgraded earlier.
+  - **A post of the window without a measured height is filled at once**: one
+    that holds nothing, because no source answered in time, or only its
+    batch's mean, because the answer had a gap. The late answer replaces no
+    measurement. It is stored as the first answer it would have been, also beside
+    posts of the other source, as an answer in time is. Positions outside the
+    current window are not stored.
   - Returns whether anything was written. `false` means refused — no usable
     heights, or the window would have been mixed. The caller must not treat a
     refusal as a change; see `worker/terrain-upgrade-sink.ts.md`.

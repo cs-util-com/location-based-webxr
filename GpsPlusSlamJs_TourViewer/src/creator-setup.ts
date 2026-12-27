@@ -105,6 +105,7 @@ import {
 
 import { createPrintSizeCheck } from "./print-size-check.js";
 import {
+  CONTENT_NOT_DRAWN,
   MOVED_CODE_SENTENCE,
   type CodeVoteDeps,
   type CodeVoteOptions,
@@ -831,7 +832,11 @@ export function wireCreatorSetup(deps: {
         ? ""
         : `${MOVED_CODE_SENTENCE} Placing goes by GPS. · `) +
       settle.refusalLead() +
-      (ctx.placementNote === null ? "" : `${ctx.placementNote} · `);
+      (ctx.placementNote === null ? "" : `${ctx.placementNote} · `) +
+      // After the note, which may be the one warning that nothing is backed
+      // up: this sentence stands for the rest of the session and would push
+      // it past the two-line clamp.
+      (ctx.contentNotDrawn ? `${CONTENT_NOT_DRAWN} · ` : "");
     // evaluate, not last: a cache hit unless the detections changed - and
     // after a tracking restart the old frame's result must not stand
     // (milestone review of b4b #1).

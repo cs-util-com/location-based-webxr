@@ -1,0 +1,142 @@
+/* The strip is the main tool: it sits at the bottom edge, in the thumb's
+   reach, and what belongs to a pin grows out of the pin's dot. */
+[hidden] { display: none !important; }
+:root {
+  --night: #25222b; --paper: #f5f0e6; --gold: #ffc13d; --red: #c62f3c;
+}
+body { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.icon { display: inline-grid; }
+.icon svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+header {
+  position: fixed; inset: calc(10px + env(safe-area-inset-top)) 10px auto; display: flex;
+  justify-content: space-between; pointer-events: none;
+}
+header button {
+  min-height: 44px; padding: 0 16px; border-radius: 22px; background: rgb(37 34 43 / 62%); pointer-events: auto;
+}
+header .lit { background: var(--paper); color: var(--night); font-weight: 650; }
+
+#says {
+  position: fixed; max-width: 200px; width: max-content; padding: 7px 13px; border-radius: 16px; background: #fffaf0;
+  color: var(--night); font-weight: 600; text-align: center; text-wrap: balance; translate: -50% -100%; pointer-events:
+  none; box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+#says::after, #bubble::after {
+  content: ""; position: absolute; top: 100%; left: calc(50% + var(--tail, 0px)); border: 8px solid transparent;
+  border-top-color: #fffaf0; border-bottom-width: 0; translate: -50% -1px;
+}
+#says.beside::after { display: none; }
+#badge {
+  position: fixed; padding: 4px 12px; border-radius: 14px; background: var(--gold); color: var(--night); font-weight:
+  700; white-space: nowrap; translate: -50%; pointer-events: none; font-variant-numeric: tabular-nums;
+}
+
+main {
+  position: fixed; inset: auto 0 0; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); display: grid;
+  justify-items: center; pointer-events: none;
+}
+#hint {
+  margin: 0 0 10px; max-width: 34rem; padding: 7px 15px; border-radius: 16px; background: rgb(37 34 43 / 82%);
+  text-align: center; text-wrap: balance;
+}
+#bubble {
+  position: relative; justify-self: start; display: flex; align-items: center; gap: 4px; margin-bottom: 10px;
+  padding: 4px; border-radius: 20px; background: var(--paper); color: var(--night); translate: -50%; pointer-events:
+  auto; box-shadow: 0 3px 14px rgb(0 0 0 / 40%); white-space: nowrap;
+}
+#bubble::after { border-top-color: var(--paper); }
+#bubble button {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 16px;
+  background: none; font-weight: 600;
+}
+#bubble button:active { background: rgb(37 34 43 / 12%); }
+#bubble .on { background: #ffe3a3; }
+#bubble .lit { background: var(--night); color: var(--paper); }
+#bubble p { margin: 0; padding: 0 4px 0 10px; max-width: 9.5rem; white-space: normal; line-height: 1.25; }
+/* Not a pin yet: it only offers to become one. */
+#bubble.free { background: rgb(37 34 43 / 82%); color: var(--paper); }
+#bubble.free::after { border-top-color: rgb(37 34 43 / 82%); }
+.pad {
+  position: relative; width: 112px; height: 112px; margin: 2px; border-radius: 50%; touch-action: none; cursor: grab;
+  background: radial-gradient(circle, #cbbfa6 0 3px, transparent 3.5px), #e6dcc6; box-shadow: inset 0 1px 5px rgb(0 0 0 /
+  25%);
+}
+.pad i {
+  position: absolute; width: 42px; height: 42px; border-radius: 50%; background: var(--night); border: 3px solid
+  var(--gold); translate: -50% -50%;
+}
+
+.deck {
+  width: 100%; border-radius: 20px; background: rgb(37 34 43 / 90%); pointer-events: auto; padding: 8px 10px 8px 0;
+}
+.lanes {
+  --names: 82px; position: relative; padding-top: 22px; display: grid; gap: 4px; touch-action: none; cursor:
+  ew-resize;
+}
+.lane { display: grid; grid-template-columns: var(--names) 1fr; height: 34px; opacity: 0.75; }
+.lane.now { height: 50px; opacity: 1; }
+.name { padding: 0 0 0 12px; white-space: nowrap; background: none; text-align: left; font-size: 0.86rem; }
+.now .name { font-weight: 700; }
+.name::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background:
+  var(--colour);
+}
+.track { position: relative; min-width: 0; }
+.block { position: absolute; inset: 0; border-radius: 9px; background: var(--colour); overflow: hidden; }
+.now .block { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 28%); }
+.block svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.block path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.voice { stroke: rgb(37 20 12 / 42%); stroke-width: 2.5; }
+.jump { stroke: #fff6dd; stroke-width: 2.5; }
+/* Here the figure hangs in the air. */
+.air {
+  position: absolute; inset: auto 0 0; height: 9px; border-radius: 0 0 9px 9px; background: repeating-linear-gradient(
+  135deg, #fff6dd 0 4px, #7c1f2a 4px 8px ); pointer-events: none;
+}
+.dot {
+  position: absolute; top: 50%; width: 24px; height: 24px; padding: 0; border: 2px solid #3a2410; border-radius: 50%;
+  background: var(--gold); color: #3a2410; font-size: 0.78rem; font-weight: 800; line-height: 1; translate: -50% -50%;
+}
+.lane:not(.now) .dot { width: 18px; height: 18px; font-size: 0.66rem; }
+.dot.active { box-shadow: 0 0 0 3px #fff; z-index: 1; }
+.over { position: absolute; inset: 0 0 0 var(--names); pointer-events: none; }
+.head { position: absolute; top: 0; bottom: 0; width: 0; outline-offset: 6px; }
+.head i { position: absolute; top: 16px; bottom: 0; left: -1px; width: 2px; background: #fff; }
+.head b {
+  position: absolute; top: 0; translate: -50%; padding: 0 7px; border-radius: 9px; background: #fff; color:
+  var(--night); font-size: 0.76rem; line-height: 18px; font-variant-numeric: tabular-nums;
+}
+
+.bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 8px 0 0 10px; }
+.bar .side { justify-self: end; }
+.bar div button {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px; border-radius: 22px;
+  background: none;
+}
+#play {
+  display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--paper); color:
+  var(--night);
+}
+#play svg { width: 28px; height: 28px; }
+
+/* Held sideways there is little height: the buttons go beside the lanes. */
+@media (max-height: 480px) {
+  .deck { display: grid; grid-template-columns: auto 1fr; padding: 6px 12px 6px 6px; }
+  .bar { grid-row: 1; padding: 0; grid-template-columns: auto auto auto; }
+  .bar div button { flex-direction: column; gap: 0; font-size: 0.75rem; }
+  .bar .side { min-width: 52px; }
+  .bar .back { min-width: 48px; }
+  #play { width: 54px; height: 54px; }
+  .lanes { padding-top: 20px; gap: 3px; }
+  .lane { height: 24px; }
+  .lane.now { height: 36px; }
+  #hint { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: 10px; margin: 0; max-width: 11.5rem; }
+  #bubble { margin-bottom: 8px; }
+  .pad { width: 92px; height: 92px; }
+}

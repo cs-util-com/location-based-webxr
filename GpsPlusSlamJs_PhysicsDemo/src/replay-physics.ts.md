@@ -22,12 +22,17 @@ statsEl, onFrame, shadows?, shadowToggle?, shadowProbe? }`. The two
   - `scheduler: FrameScheduler` — injectable `{ request, cancel }` around rAF
     (defaults to `requestAnimationFrame`/`cancelAnimationFrame`).
   - `factories: ReplayPhysicsFactories` — injectable `{ createOccupancyView,
-createPhysicsRuntime }` (defaults to the real ones); the seam that keeps the
+createPhysicsRuntime, startDemoShadows }` (defaults to the real ones); the seam that keeps the
     test headless (no WebGL/Rapier).
   - **Returns** an **idempotent disposer**: stops the rAF loop, removes the
     pointer + dropdown listeners, releases the Shadows switch, removes the
     shadow probe, and disposes the shadows, the runtime and the occupancy
-    view.
+    view, in reverse order of creation. Every release runs even when one
+    throws; the first error is then rethrown (the framework's
+    `runAllThenThrow`).
+  - **Throws** the original error when a step fails (an occupancy view, a
+    physics world or shadows that cannot be created), after releasing
+    everything created before it. The caller gets no disposer and needs none.
   - **The viewer** is the recorded phone pose (`scene.arpose`), or the
     probe's standing view once it has one: the shadow square follows it and
     the status line measures "fell through" from it. Never the orbit camera,
@@ -53,9 +58,9 @@ createPhysicsRuntime }` (defaults to the real ones); the seam that keeps the
 
 ## Invariants & assumptions
 
-- The disposer is safe to call with no active replay and safe to call twice — a
-  `disposed` guard makes the second call a no-op, so `main.ts` can call it
-  unconditionally before starting the next replay.
+- One release list serves the disposer and a failed start: each resource adds
+  its release as soon as it exists. The list is emptied before it runs, so a
+  second dispose call is a no-op.
 - The step loop reads an `active` flag **before** stepping, so a straggler frame
   already queued when the disposer runs is a no-op — the runtime's Rapier world is
   never stepped after `runtime.dispose()` freed it (the crash on reload).
@@ -92,6 +97,8 @@ dispose();
   removes every listener, idempotently; click-to-shoot fires a ball on pointerup
   (never on bare pointerdown); an orbit drag (displaced pointerup) does not
   shoot; a stationary right-/middle-button click does not shoot (primary
-  button only); the dropdowns drive the occupancy view; the shadow probe's
+  button only); a step that throws (the runtime, the shadows, the canvas
+  wiring) leaves nothing behind and its error is the one reported, also when a
+  release fails; the dropdowns drive the occupancy view; the shadow probe's
   `remesh` reaches the occupancy view and the probe leaves the window on dispose. Factories + scheduler
   injected → no WebGL/Rapier.

@@ -349,9 +349,9 @@ test("Ctrl+click and Ctrl+G group items into a named folder, a drag takes one ou
   await page.reload();
   await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
   await openZip(page, zip, "folders.zip");
-  const offer = page.locator(".toast.draft-offer");
+  const offer = page.locator("#draft-modal");
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expect(page.locator("body")).toHaveAttribute("data-view", "3d", {
     timeout: 60_000,
   });

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater flow A: one button</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="stylesheet" href="../theater-flow-shared/flow.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="rec" hidden><i></i><b></b><time></time></div>
+    <div id="count" aria-hidden="true" hidden></div>
+    <button id="stop" type="button" hidden><span id="ring" hidden></span></button>
+
+    <main class="hud">
+      <section id="sheet" hidden></section>
+      <div class="dock">
+        <div id="say" aria-live="polite"><b></b><span></span><button type="button" hidden>Undo</button></div>
+        <div class="controls">
+          <button id="left" type="button" class="side"></button>
+          <button id="main" type="button"><i></i><span></span></button>
+          <button id="right" type="button" class="side"></button>
+        </div>
+      </div>
+    </main>
+
+    <details id="settings">
+      <summary>Settings</summary>
+      <div>
+        <label>Countdown <output></output><input type="range" name="countdownS" min="0" max="10" step="1" value="3" /></label>
+        <label>Hold to stop <output></output><input type="range" name="holdS" min="0" max="1.5" step="0.1" value="0.5" /></label>
+        <label>Longest take <output></output><input type="range" name="longestS" min="5" max="180" step="5" value="60" /></label>
+        <p id="tilt">The phone's tilt turns the view once the stage is placed.</p>
+      </div>
+    </details>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

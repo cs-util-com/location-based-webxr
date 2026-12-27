@@ -9,6 +9,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  checkedVeilRiseDeg,
   HORIZON_VEIL_GLSL,
   horizonVeilRise,
   horizonVeilWeight,
@@ -66,6 +67,31 @@ describe('horizonVeilWeight', () => {
 
   it('refuses a direction that is not finite', () => {
     expect(() => horizonVeilWeight(Number.NaN, 0.1)).toThrow(RangeError);
+  });
+});
+
+describe('checkedVeilRiseDeg', () => {
+  // Why this test matters: the haze, the sky and an app's own light all take
+  // a rise and must take the very same ones: one that the app lets through
+  // and the sky refuses leaves the light half changed. A rise that ends
+  // exactly at the horizon (0, no veil up the sky) and one at the zenith
+  // (90) are both valid; the next number outside is not.
+  it('takes a rise exactly at the horizon and at the zenith, and nothing outside', () => {
+    for (const deg of [0, Number.MIN_VALUE, 4, 90]) {
+      expect(checkedVeilRiseDeg(deg)).toBe(deg);
+    }
+    for (const deg of [
+      -Number.MIN_VALUE,
+      90 + 2 ** -46,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      expect(() => checkedVeilRiseDeg(deg), `${deg}`).toThrow(RangeError);
+      expect(() => horizonVeilRise(deg), `${deg}`).toThrow(RangeError);
+    }
+    expect(horizonVeilRise(0)).toBe(0);
+    expect(horizonVeilRise(90)).toBe(1);
   });
 });
 

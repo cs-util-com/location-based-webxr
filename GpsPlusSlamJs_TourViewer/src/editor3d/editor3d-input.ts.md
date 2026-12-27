@@ -25,7 +25,10 @@ move the camera only, and a second finger during a drag cancels it.
     `hover(handle)`, `lockCamera(on)`, `frame(selection)` (two
     fingers are the camera controls' own; see below);
   - `page: InputPage` - `gestureStarted(id, handle)`, `gestureEnded()`,
-    `selected()`, `select(id)`, `commit(edit)` (a `GestureEdit`),
+    `selected()`, `select(id)`, `mayEdit()` (asked before a drag of a handle
+    or a hold of the keys starts; false: nothing starts, and the camera does
+    not take the press either), `commit(edit)` (a `GestureEdit`; false: the
+    page refused it),
     `remove(selection)`, `duplicate(selection)`,
     `editedWhole(selection)` (removed and duplicated though it has no
     target), `say(text)`, `sayLocked()` (a pose key was refused),

@@ -535,6 +535,46 @@ wired into its logic: every interaction is faked.
   turn alone up to 40 degrees (the first slider under Adjust). They share
   `theater-rig-shared/`, whose `README.md` has the contract a figure follows.
   Its `index.html` and `stand-in-rig.js` are for checking the stage only.
+- `theater-flow-a-one-button/`, `theater-flow-b-timeline/`,
+  `theater-flow-c-slate/` - how one person records a small play in AR, acting
+  every character in turn: one large button, a timeline strip, and a
+  director's slate with sections. The room, the takes and the voices are made
+  in code. `?interrupt=1` starts with a take that was cut off. They share
+  `theater-flow-shared/`, whose `README.md` has the parts and the common names
+  of states; its `index.html` is for checking those parts only.
+- `theater-pins-a-timeline/`, `theater-pins-b-path/` - how a recorded figure is
+  put right afterwards: a pin holds where it belongs at one moment, and its way
+  bends in between. One leads with the timeline, one with the way drawn in the
+  room.
+- `theater-voices/` - a sentence spoken into the phone as a character's voice:
+  sliders for pitch, size and roughness, and three methods to compare by ear.
+- `theater-prompter/` - a play with a text: one person acts one figure from
+  beginning to end, reading the words over the room. Three ways of moving on in
+  an own line (the page hears that it was said, a fixed pace, a tap) and two
+  places for the text, all in one sheet. It really records, in memory only, and
+  measures how loud the other figure's voice comes back. `NOTES.md` has the
+  measured numbers; its pure parts have tests next to them.
+- `theater-pauses/` - a recorded play whose voices do not fit together: a grip
+  at the end of each gap pulls it longer or shorter, the movement in it goes
+  along, and the voices stay as they are. `NOTES.md` has the rule and where it
+  is wrong. `?order=keep` tries a stricter one.
+- `theater-new-play/` - preparing a play before it is acted: who takes part, how
+  they look, what they say. Two directions with a switch between them, cast
+  first and text first, each from nothing and with a finished play handed over.
+  It finds the neck in the outline of one picture and lets that picture talk.
+  `?dir=cast|text` and `?start=nothing|handed|spoken` set where it begins.
+- `theater-timeline-2/` - the play of `theater-pauses/` again: move and crop a
+  speech, zoom with two fingers, and every change is heard at once from 2 s
+  before it. `?v=a|b|c`: the head stands still, the head runs below an
+  overview, or a gap opens large. `NOTES.md` compares them.
+- `theater-record-with-text/` - the recording screen of the theater with the
+  text of a play in it: everybody waits until the own line was said and tapped,
+  then the voice lies on the strip, a block for each line, to be cropped.
+  `?v=a|b` puts the text into a band at the top or into speech bubbles.
+- `theater-script-page/` - the same recording screen with the text as a page of
+  a theater script that scrolls by itself, one's own lines marked all through
+  it. A tap on an own line goes back to it, and one's own line can cut into a
+  recorded voice. `?v=a|b` prints it on paper or on glass.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

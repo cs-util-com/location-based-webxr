@@ -188,6 +188,10 @@ function extrasOf(store: ReturnType<typeof editorStore>): string {
 
 /** One page over one browser's draft, driven through its own code path. */
 interface DraftPage {
+  /** What becomes of an edit made while the draft is undecided: it waits
+   *  for the answer (the phone), or it is refused and has to be made again
+   *  after it (the desktop). Neither changes the document before. */
+  readonly undecidedEdits: "wait" | "refused";
   edit(id: string, text: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** The document's last step taken back, as this page's creator takes
@@ -210,11 +214,12 @@ interface DraftPage {
    *  the same. */
   act(action: UnknownAction): Promise<void>;
   /** The offer's words; "" while nothing is offered. While a draft is
-   *  undecided, an edit waits and the offer is shown again as the
-   *  question the edit waits for. */
+   *  undecided, an edit brings the offer back as the question that comes
+   *  first. */
   offer(): string;
-  /** The offer's three answers. "Delete it" then lets a waiting edit
-   *  through; Restore and "Not now" drop it, and say so. */
+  /** The offer's three answers (the third is "Not now" on the phone, "Just
+   *  look" on the desktop). "Delete it" then lets a waiting edit through;
+   *  Restore and "Not now" drop it, and say so. */
   restore(): Promise<void>;
   decline(): Promise<void>;
   discard(): Promise<void>;
@@ -226,7 +231,7 @@ interface DraftPage {
   /** The document's details, station order and titles, and characters. */
   extras(): string;
   /** Whether the draft is undecided (offered, or put off with "Not
-   *  now"): an edit then waits for the answer. */
+   *  now"): an edit is then not made before the answer. */
   undecided(): boolean;
   /** The draft question in the page's store (`tour-draft-slice.ts`). */
   question(): TourDraftState;
@@ -240,6 +245,14 @@ interface DraftPage {
   pictureKey(id: string): string;
   /** The tab closes: the page lets go of its draft. */
   close(): void;
+}
+
+/** A Restore said that it dropped the edit that waited; on a page where none
+ *  waits there is nothing to say. */
+function saysDropped(page: DraftPage): void {
+  expect(page.said().includes(DRAFT_EDIT_MAKE_AGAIN)).toBe(
+    page.undecidedEdits === "wait",
+  );
 }
 
 /** The ids of the objects a document holds. */
@@ -303,7 +316,7 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
   let said = "";
   let view: DraftOfferView | null = null;
   // As `edit-main.ts` wires it: the page's own answers, rendered into
-  // `view` instead of a toast.
+  // `view` instead of its dialog.
   const answers =
     offer === null
       ? null
@@ -313,10 +326,11 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
           text: offer.text,
           render: (next) => {
             view = next;
+            // A "Delete it" that did not land is said in the question.
+            if (next !== null && next.failed !== null) warned = true;
           },
-          say: (text, error = false) => {
+          say: (text) => {
             said = text;
-            if (error) warned = true;
           },
           current: () => true,
           restore: () => {
@@ -329,6 +343,8 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
           },
           discard: () => draft.discard(),
           discardFailed: "Could not delete the saved draft.",
+          restoreFailed: "",
+          reload: () => Promise.resolve(),
           changed: () => undefined,
         });
   const answering = () => {
@@ -347,6 +363,7 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
   // land before the creator acts, as on the phone.
   await idle();
   return {
+    undecidedEdits: "refused",
     edit: (id, text) => {
       editor.editText(id, text);
       return idle();
@@ -373,6 +390,8 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
       const read = await editor.addFile(pngBlob(4, 3), `${id}.png`, undefined, {
         asMade: true,
       });
+      // The question about the draft is open: nothing is read or placed.
+      if (store.draftGate.holding()) return idle();
       if (read.kind === "refused") throw new Error(read.reason);
       pictures.set(id, read.asset.id);
       editor.place(photo(id, read.asset));
@@ -392,7 +411,7 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
       await idle();
     },
     decline: async () => {
-      answering().notNow();
+      answering().justLook();
       await idle();
     },
     discard: async () => {
@@ -605,6 +624,7 @@ const openPhone: OpenPage = async (browser) => {
     await idle();
   };
   return {
+    undecidedEdits: "wait",
     edit: async (id, text) => {
       last = "other";
       list().editText(id, text);
@@ -1196,7 +1216,7 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     await offered.placePhoto("q");
     await offered.restore();
     expect(holds(offered, "q")).toBe(false);
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
     const next = await reopen(open, browser, offered);
     expect(next.offer()).toBe(asked);
     await next.restore();
@@ -1310,7 +1330,7 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
       // The edit that waited was built before the draft came back: it is
       // dropped, and the page says so.
       expect(caption(offered, "a")).toBe(captionIn(left.shape, "a"));
-      expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+      saysDropped(offered);
       // No question comes again in this session.
       await offered.edit("a", "The well");
       expect(offered.offer()).toBe("");
@@ -1329,6 +1349,10 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
       expect(offered.offer()).toBe("");
       expect(offered.extras()).toBe(openedExtras);
       expect(holds(offered, "b")).toBe(true);
+      // The phone's edit waited and lands; the desktop's was refused.
+      const refused = offered.undecidedEdits === "refused";
+      expect(caption(offered, "a")).toBe(refused ? "pin a" : "The gate");
+      if (refused) await offered.edit("a", "The gate");
       expect(caption(offered, "a")).toBe("The gate");
       // The next open offers the edit alone.
       const next = await reopen(open, browser, offered);
@@ -1359,7 +1383,7 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     await offered.edit("a", "The gate");
     expect(offered.question()).toMatchObject({
       status: "offered",
-      editsWaiting: 1,
+      editsWaiting: offered.undecidedEdits === "wait" ? 1 : 0,
     });
     await offered.restore();
     expect(offered.question()).toMatchObject({
@@ -1422,7 +1446,7 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     await offered.restore();
     expect(offered.extras()).toBe(renamed);
     expect(offered.shape()).toEqual(opened);
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
     await offered.moveStation("st-a", MOVED);
     expect(offered.shape().stations).toContain(
       JSON.stringify({ id: "st-a", geo: MOVED }),
@@ -1452,7 +1476,7 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     await offered.restore();
     expect(offered.shape()).toEqual(drafted);
     expect(captionIn(offered.shape(), "a")).not.toBe("The gate");
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
   }, 60_000);
 
   it("the draft renamed the tour, a details change waits: Restore keeps the draft's name and drops the change", async () => {
@@ -1477,7 +1501,7 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     expect(offered.extras()).not.toContain("Held name");
     expect(offered.extras()).toContain("The castle walk");
     expect(captionIn(offered.shape(), "b")).toBe("The well");
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
   }, 60_000);
 
   it("the draft changed a pin's text, a drag of its station waits: Restore keeps the text and drops the drag", async () => {
@@ -1489,13 +1513,13 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     await offered.restore();
     expect(captionIn(offered.shape(), "a")).toBe("The gate");
     expect(offered.shape().stations).toEqual(opened.stations);
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
   }, 60_000);
 
   // Why: "Delete it" throws the draft away, so an edit that waited was
   // built from the state that stays: it is let through, and nothing says
   // it was dropped.
-  it("Delete it lets the waiting edit through", async () => {
+  it("Delete it lets the waiting edit through, or leaves the refused one to be made again", async () => {
     const { browser, page } = await freshPage(open);
     await page.edit("b", "The well");
     const offered = await reopen(open, browser, page);
@@ -1503,7 +1527,9 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     expect(offered.offer()).not.toBe("");
     await offered.discard();
     expect(offered.offer()).toBe("");
-    expect(captionIn(offered.shape(), "a")).toBe("The gate");
+    expect(captionIn(offered.shape(), "a")).toBe(
+      offered.undecidedEdits === "wait" ? "The gate" : "pin a",
+    );
     expect(captionIn(offered.shape(), "b")).toBe("pin b");
     expect(offered.said()).not.toContain(DRAFT_EDIT_MAKE_AGAIN);
   }, 60_000);
@@ -2165,15 +2191,22 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
       await take(op, null, fault);
       continue;
     }
-    // An edit while the draft is undecided waits for the answer: nothing
+    // An edit while the draft is undecided is not made before the answer: nothing
     // of it is applied before, and the page asks (shows the offer).
     const before = page.shape();
     await apply(page, op);
     expect(page.shape(), "an edit applied before the answer").toEqual(before);
     // Nothing waits: the op took no step (an undo with nothing to undo).
     // The gate's count says so, not the offer: one put off with "later"
-    // shows already.
-    if (page.question().editsWaiting === 0) continue;
+    // shows already. A page that refuses the edit has only its offer to
+    // show for it.
+    if (
+      page.undecidedEdits === "wait"
+        ? page.question().editsWaiting === 0
+        : page.offer() === ""
+    ) {
+      continue;
+    }
     // The question's answer. "Not now" and Restore drop the waiting edit
     // (Restore saying so, and the creator then makes it again); "Delete
     // it" lets it through after its own change (the order is the gate's,
@@ -2188,6 +2221,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
     expect(
       fault.kind === "crash" ||
         asked !== "restore" ||
+        asking.undecidedEdits === "refused" ||
         asking.said().includes(DRAFT_EDIT_MAKE_AGAIN),
       "a Restore that dropped a waiting edit says so",
     ).toBe(true);
@@ -2197,8 +2231,13 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
       await page.decline();
       continue;
     }
-    // Made again after the Restore that dropped it.
-    if (asked === "restore" && !page.undecided()) {
+    // Made again after the Restore that dropped it, or after any answer
+    // where it was refused.
+    if (
+      (asked === "restore" || page.undecidedEdits === "refused") &&
+      fault.kind !== "crash" &&
+      !page.undecided()
+    ) {
       await take(op, null, { kind: "none" });
     }
   }
@@ -2250,6 +2289,7 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
     expect(asked.offer()).not.toBe("");
     browser.failPutsOf = /^deleted:/;
     await asked.discard();
+    if (asked.undecidedEdits === "refused") await asked.remove("b");
     browser.failPutsOf = null;
     expect(asked.undecided()).toBe(false);
     expect(asked.saidNotKept()).toBe(true);
@@ -2368,7 +2408,7 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
     expect(offered.offer()).not.toBe("");
     await offered.restore();
     expect(offered.shape(), "the waiting move dropped").toEqual(moved);
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
     await offered.moveStation("st-a", { ...MOVED, lat: NORTH + 0.003 });
     const both = offered.shape();
     expect(objectsById(both).get("b")).toBe(objectsById(moved).get("b"));
@@ -2433,7 +2473,7 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
     await offered.moveStation("st-a", { ...MOVED, lat: NORTH + 0.003 });
     expect(offered.offer()).not.toBe("");
     await offered.restore();
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
     const next = await reopen(open, browser, offered);
     await next.restore();
     const added = [...objectsById(placed).keys()].filter(
@@ -2460,7 +2500,7 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
     expect(offered.shape()).toEqual(opened);
     await offered.restore();
     expect(offered.shape(), "the waiting move dropped").toEqual(moved);
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
     await offered.moveStation("st-a", { ...MOVED, lat: NORTH + 0.003 });
     const shape = offered.shape();
     expect(stationsByKey(shape).get("station:st-b")).toBe(
@@ -2487,7 +2527,7 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
     expect(offered.offer()).not.toBe("");
     await offered.restore();
     expect(captionIn(offered.shape(), "a")).not.toBe("The gate");
-    expect(offered.said()).toContain(DRAFT_EDIT_MAKE_AGAIN);
+    saysDropped(offered);
     await offered.edit("a", "The gate");
     const next = await reopen(open, browser, offered);
     await next.restore();

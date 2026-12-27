@@ -513,6 +513,35 @@ describe('AtmosphereHaze.setVeil (a haze colour of its own)', () => {
     expect(shader.uniforms.atmHazeVeil).toBe(h.uniforms.atmHazeVeil);
   });
 
+  // Why this test matters: the text is put together from parts, and with the
+  // mean along the view the balance and the veil move below its switch. A
+  // comment left behind would explain another line in the shader a reader sees
+  // in the browser's tools; a part that no longer matches is left where it was
+  // with no error.
+  it('keeps the comment on balance and veil right above their line, with and without alongView', () => {
+    for (const alongView of [false, true]) {
+      const material = new THREE.MeshStandardMaterial();
+      new AtmosphereHaze({ visibilityKm: 60, alongView }).apply(material);
+      const lines = compile(material, 'standard').fragmentShader.split('\n');
+      const veil = lines.findIndex((line) =>
+        line.includes('atmHazeSky * atmHazeSkyBalance')
+      );
+      const comment = lines.findIndex((line) =>
+        line.includes("The app's own veil colour in place of the sky's")
+      );
+      const between = lines.slice(comment, veil);
+      expect(comment).toBeGreaterThan(0);
+      expect(veil).toBeGreaterThan(comment);
+      expect(
+        lines.filter((line) => line.includes('own veil colour'))
+      ).toHaveLength(1);
+      // The rise's comment and weight stand between them only without the
+      // option, whose text must not change.
+      const code = between.filter((line) => !line.trim().startsWith('//'));
+      expect(code).toHaveLength(alongView ? 0 : 1);
+    }
+  });
+
   // WHY: the veil replaces the sky's in-scatter colour, so it must enter
   // AFTER the sky-view lookup and before the blend that uses it; in the
   // stock-fog branch (AR) it has no part at all.
@@ -1269,7 +1298,8 @@ describe('the mean density along the view (the option)', () => {
 
   /**
    * What the shader's own text keeps of the ground's colour and the colour it
-   * adds, per channel: the lines from the way to the keep, run as JavaScript.
+   * adds, per channel, and how often it read the sky view: the lines of the
+   * sky's colour and those from the way to the keep, run as JavaScript.
    * The text is scalar or works per channel, so it runs once per channel with
    * the types taken off; text that no longer does so fails to run, and so
    * fails the test.
@@ -1278,6 +1308,11 @@ describe('the mean density along the view (the option)', () => {
     const material = new THREE.MeshStandardMaterial();
     h.apply(material);
     const text = hazeGlsl(material).fragmentShader;
+    // The sky's colour starts with its direction, or with a bare declaration.
+    const skyFrom = text.search(/vec3 (?:atmDir =|atmHazeSky;)/);
+    const skyEnd = text.indexOf('#ifdef FOG_EXP2');
+    expect(skyFrom).toBeGreaterThan(-1);
+    expect(skyEnd).toBeGreaterThan(skyFrom);
     const wayFrom = text.indexOf('float atmHazeWay =');
     const keepEnd = text.indexOf(';', text.indexOf('vec3 atmHazeKeep =')) + 1;
     expect(wayFrom).toBeGreaterThan(-1);
@@ -1294,13 +1329,18 @@ describe('the mean density along the view (the option)', () => {
             `function ${name}(${args.replace(/float /g, '')})`
         )
       ),
+      text.slice(skyFrom, skyEnd),
       text.slice(wayFrom, keepEnd),
       'return [atmHazeKeep, atmHazeSky];',
     ]
       .join('\n')
       .replace(/const (?:float|vec3) /g, 'const ')
-      .replace(/^(\s*(?:if \([^\n]*\) )?)(?:float|vec3) (?=\w+ =)/gm, '$1let ')
+      .replace(
+        /^(\s*(?:if \([^\n]*\) )?)(?:float|vec3) (?=\w+(?: =|;))/gm,
+        '$1let '
+      )
       .replace(/for \(float /g, 'for (let ');
+    let skyReads = 0;
     const perPixel = [0, 1, 2].map((channel) => {
       const perChannel = (value: unknown) =>
         value instanceof THREE.Vector3 ? value.getComponent(channel) : value;
@@ -1321,8 +1361,14 @@ describe('the mean density along the view (the option)', () => {
         atmViewDir: viewDir,
         vAtmViewPosition: viewDir.clone().multiplyScalar(wayM),
         atmBoundary: 0.25,
-        atmHazeSky: SKY_AT_CAMERA,
-        atmVeilWeight: 0.5,
+        atmHorizonClampedDir: (dir: THREE.Vector3) => dir,
+        atmSkyViewUv: () => undefined,
+        atmHorizonVeilWeight: () => 0.5,
+        texture2D: (map: unknown) => {
+          expect(map).toBe(h.uniforms.atmHazeSkyView.value);
+          skyReads += 1;
+          return { rgb: SKY_AT_CAMERA };
+        },
         atmRayleighPhase: rayleighPhase,
         atmMiePhase: (cos: number) => miePhase(cos, EARTH_ATMOSPHERE.miePhaseG),
         atmSampleTransmittance: (_: unknown, r: number, mu: number) =>
@@ -1348,6 +1394,7 @@ describe('the mean density along the view (the option)', () => {
     return {
       keep: perPixel.map(([keep]) => keep),
       colour: perPixel.map(([, colour]) => colour),
+      skyReads: skyReads / perPixel.length,
     };
   }
   const SKY_AT_CAMERA = 0.123;
@@ -1372,7 +1419,7 @@ describe('the mean density along the view (the option)', () => {
       });
       h.sync({ sharedUniforms: source, visibilityKm: 20 });
       h.setSkyBalance([1.1, 0.9, 0.8]);
-      h.setVeil([0.3, 0.2, 0.1], 0.6);
+      h.setVeil([0.3, 0.2, 0.1], 0.6, 30);
       return h;
     };
     const along = make(true);
@@ -1426,11 +1473,14 @@ describe('the mean density along the view (the option)', () => {
               ...TABLES,
             }
           );
-          const colour = light.map(
-            (v, c) =>
-              1000 * v * 0.002 * [1.1, 0.9, 0.8][c]! * (1 - 0.6 * 0.5) +
-              [0.3, 0.2, 0.1][c]! * 0.5
-          );
+          // The sky balance and the veil lie over either colour.
+          const covered = (radiance: readonly number[]) =>
+            radiance.map(
+              (v, c) =>
+                v * 0.002 * [1.1, 0.9, 0.8][c]! * (1 - 0.6 * 0.5) +
+                [0.3, 0.2, 0.1][c]! * 0.5
+            );
+          const colour = covered(light.map((v) => 1000 * v));
           const shown = shaderHaze(along, dir, lengthM);
           expect(shown.keep, at).toEqual(near(keep(mean.map((v) => v / 1000))));
           expect(shown.colour, at).toEqual(
@@ -1439,13 +1489,29 @@ describe('the mean density along the view (the option)', () => {
           for (const h of [off, plain]) {
             const before = shaderHaze(h, dir, lengthM);
             expect(before.keep, at).toEqual(near(keep(atCamera)));
-            // The sky at the camera's height, untouched.
-            expect(before.colour, at).toEqual(Array(3).fill(SKY_AT_CAMERA));
+            expect(before.colour, at).toEqual(
+              near(covered(Array<number>(3).fill(SKY_AT_CAMERA)))
+            );
           }
         }
       }
     }
     expect(cut).toBeGreaterThan(5);
+  });
+
+  // Why this test matters: with the light along the view the sky at the
+  // camera's height is not drawn, and a read of its table is a cost in every
+  // pixel of the ground on a phone. Switched off, it is the colour.
+  it('reads the sky view only where its colour is drawn', () => {
+    const readsOf = (alongView: boolean, on: boolean) => {
+      const h = new AtmosphereHaze({ visibilityKm: 20, alongView });
+      h.sync({ sharedUniforms: sharedUniforms(), visibilityKm: 20 });
+      if (alongView) h.setAlongView(on);
+      return shaderHaze(h, new THREE.Vector3(0.8, -0.6, 0), 15_000).skyReads;
+    };
+    expect(readsOf(true, true)).toBe(0);
+    expect(readsOf(true, false)).toBe(1);
+    expect(readsOf(false, false)).toBe(1);
   });
 
   // Why this test matters: the shader's fade goes to this colour whatever the

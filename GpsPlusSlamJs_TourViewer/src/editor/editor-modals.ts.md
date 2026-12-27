@@ -8,17 +8,19 @@ the focus inside a backdrop dialog by making the rest of the page inert.
 
 The page has two modal mechanisms today: the characters panel and its
 maker are native `<dialog>` elements (they close on their own Escape),
-while Tour details and Share and publish are backdrops shown by toggling
+while Tour details, Share and publish and the draft question are backdrops shown by toggling
 `hidden`, held with `holdOutside`. A later change is meant to make them
 one; the tests here pin what the page does until then.
 
 ## Public API
 
-- `EscapeState` - what shows when Escape is pressed: `charactersOpen`,
+- `EscapeState` - what shows when Escape is pressed: `draftOpen` (the
+  question about an earlier unsaved draft), `charactersOpen`,
   `detailsOpen`, `doneOpen`, `pointPick` (Pick in 3D armed), `startShown`
   (the open dialog), `tourOpen` (a tour behind it), `busy`, `cutPending`
   (the clipboard holds a cut).
-- `escapeAction(state): EscapeAction` - first match wins:
+- `escapeAction(state): EscapeAction` - first match wins; before all of
+  them `draft`, the draft question's "Just look":
   1. `native` - the characters' dialog shows; the page leaves Escape to it;
   2. `details` - Tour details closes;
   3. `done` - Share and publish closes;
@@ -44,6 +46,7 @@ one; the tests here pin what the page does until then.
 ```ts
 switch (
   escapeAction({
+    draftOpen,
     charactersOpen,
     detailsOpen,
     doneOpen,

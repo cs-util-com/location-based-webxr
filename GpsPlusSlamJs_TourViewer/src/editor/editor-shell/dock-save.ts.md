@@ -10,7 +10,7 @@ The docked layout a creator arranged, kept in the browser per form factor and re
 - `DockFormFactor` - `"desk" | "sideways" | "upright"`.
 - `dockFormFactor(widthPx, heightPx)` - a phone's window is at most 700 px wide or 500 px tall: `"sideways"` when wider than tall, else `"upright"`; anything else (and a window of no size) is `"desk"`. The same split as the docking prototype's.
 - `dockSaveKey(formFactor)` - `"editor-dock-layout:<form factor>"`: each form factor keeps its own layout, so a phone held sideways never gets the desk's three columns back.
-- `SavedFold` - `{ panel, prevPx }`: a group folded to its rail, named by a panel it holds (group ids are the docking's own), and the size along its fold axis it unfolds to. The axis is not kept: the host folds the group again and the axis follows from the restored layout's sizes.
+- `SavedFold` - `{ panel, prevPx, resting? }`: a group folded to its rail, named by a panel it holds (group ids are the docking's own), and the size along its fold axis it unfolds to. The axis is not kept: the host folds the group again and the axis follows from the restored layout's sizes. `resting: true`: folded only while the panel has nothing to show (`dock-host.ts`'s `rest`), not by the creator; any other value reads as none.
 - `SavedDock` - `{ layout, folds }`, `layout` the docking library's `toJSON()`.
 - `writeSavedDock(layout, folds)` - the kept text, `{ v: 1, layout, folds }`.
 - `readSavedDock(raw)` - the kept layout, or `null` when there is none or it is refused.
@@ -38,6 +38,6 @@ const saved = readSavedDock(storage.getItem(key)); // null: lay the default out
 
 ## Tests
 
-- `dock-save.test.ts` - the form factors and keys, a round trip with folds and with a floated panel, every refusal case, folds filtered; `keptAtSize` at and beyond its pixel; the keeper's settle wait, flush, key change and cancel (fake timers).
+- `dock-save.test.ts` - the form factors and keys, a round trip with folds and with a floated panel, every refusal case, folds filtered, a resting fold read back only when marked `true`; `keptAtSize` at and beyond its pixel; the keeper's settle wait, flush, key change and cancel (fake timers).
 - `dock-save.property.test.ts` - any arrangement of today's panels into groups (the 3D view alone) reads back; the same with one panel dropped or doubled is refused.
 - `playwright-tests/editor3d-docking.spec.js` - a rearranged layout comes back after a reload, a broken kept layout loads the default, the desk's and the sideways phone's layouts are kept apart, a change made just before the window turns is kept for its form factor, and a kept layout opened in a wider window takes that window's side widths.

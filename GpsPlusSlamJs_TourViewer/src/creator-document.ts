@@ -35,6 +35,7 @@ import {
   objectFits,
   picturesNeeded,
   selectTourDocument,
+  stationEditChange,
   detailsChange,
   effectiveDetails,
   tourDocumentActions,
@@ -43,6 +44,7 @@ import {
   TOUR_HISTORY_LIMIT,
   type LevelText,
   type SettleChange,
+  type StationEdit,
   type TourDocumentState,
   type TourRestore,
   type TourSaveProgress,
@@ -106,6 +108,12 @@ type PlacedChange = DocumentChange & {
   readonly object: TourObject;
   readonly ownStation: boolean;
 };
+
+/** The AR placement a move took the place of (none: the item had none). */
+interface ReplacedPlacement {
+  readonly id: string;
+  readonly replaced: VisitPlacement | undefined;
+}
 
 /** What an undo did, or why it did not. */
 type DocumentUndo =
@@ -232,6 +240,16 @@ export interface CreatorDocument {
   armNewStation(armed: boolean): void;
   /** A pin's text changed (`objectFits`); its placement is kept. */
   edit(object: TourObject, what: string): DocumentChange | null;
+  /** A station's own fields changed (its name, radius, texts, picture, or a
+   *  text of its story), checked by the format's rules
+   *  (`stationEditChange`): one step. Null, nothing changed, for a station
+   *  the document lacks, an edit the format refuses and one that changes
+   *  nothing; `stationEditChange` says which. */
+  editStation(
+    stationId: string,
+    edit: StationEdit,
+    what: string,
+  ): DocumentChange | null;
   /** An object moved: it keeps its station, in or out of the circle, or
    *  changes to `joinStation`, the creator's answer (`moved`). `placement`
    *  replaces its AR placement when given (a move in AR), else it is kept
@@ -273,10 +291,14 @@ export interface CreatorDocument {
    *  back has no picture here (`picturesNeeded`). The step of a move in AR
    *  puts back the AR placement the move replaced, or none. */
   undo(): DocumentUndo;
-  /** Whether `change` (a move in AR) is the step an {@link undo} takes back
-   *  now: it landed as a step of the open tour, and nothing changed the
-   *  tour since. */
+  /** Whether `change` (a move in AR, a delete, or an edit of an item or a
+   *  station) is the step an {@link undo} takes back now: it landed as a step of the
+   *  open tour, and nothing changed the tour since. */
   isLastStep(change: DocumentChange): boolean;
+  /** Whether `change` (as for {@link isLastStep}) is a step of the open
+   *  tour that no {@link undo} took back: whoever says how its backup ended
+   *  asks first. Never for an edit that waited for the draft question. */
+  stands(change: DocumentChange): boolean;
   /** Counts every edit, undo and redo (`TourDocumentState.revision`). */
   revision(): number;
   /** A save of the open tour landed `written` in the document
@@ -325,12 +347,15 @@ export function createCreatorDocument(
     DocumentChange,
     Promise<{ readonly before: unknown } | null>
   >();
-  /** What each move in AR still in the history replaced, by the history
-   *  position its step ended at: `undo` puts it back. */
-  const replacedAt = new Map<
+  /** The steps {@link noteStep} noted that are still in the history, by
+   *  the position each ended at, with what a move in AR replaced: `undo`
+   *  puts that back. */
+  const stepAt = new Map<
     number,
-    { readonly id: string; readonly replaced: VisitPlacement | undefined }
+    { readonly taken: DocumentChange; readonly move?: ReplacedPlacement }
   >();
+  /** The changes an undo took back. */
+  const takenBack = new WeakSet<DocumentChange>();
   /** Per object with moves in AR that wait for the draft question: the
    *  placement the document's own pose has, and how many wait. */
   const waitingMoves = new Map<
@@ -466,15 +491,14 @@ export function createCreatorDocument(
     taken: DocumentChange,
     before: TourDocumentState,
     after: TourDocumentState,
-    move?: { id: string; replaced: VisitPlacement | undefined },
+    move?: ReplacedPlacement,
   ): void {
     if (after.revision === before.revision) return;
     const { generation, revision, position } = after;
     steps.set(taken, { generation, revision });
-    if (move === undefined) return;
-    replacedAt.set(position, move);
-    for (const at of replacedAt.keys()) {
-      if (at <= position - TOUR_HISTORY_LIMIT) replacedAt.delete(at);
+    stepAt.set(position, { taken, ...(move === undefined ? {} : { move }) });
+    for (const at of stepAt.keys()) {
+      if (at <= position - TOUR_HISTORY_LIMIT) stepAt.delete(at);
     }
   }
 
@@ -584,7 +608,7 @@ export function createCreatorDocument(
     pictures.clear();
     placements.clear();
     stationAnchors.clear();
-    replacedAt.clear();
+    stepAt.clear();
     waitingMoves.clear();
     sideVersion += 1;
     // A tour without an id of its own is given one, once (Q-I); "no
@@ -672,8 +696,26 @@ export function createCreatorDocument(
       store.dispatch(tourDocumentActions.newStationArmed({ armed }));
     },
     edit(object, what) {
-      if (!objectFits(state(), object)) return null;
-      return change(tourDocumentActions.edited({ object, what }));
+      const before = state();
+      if (!objectFits(before, object)) return null;
+      const taken = change(tourDocumentActions.edited({ object, what }));
+      noteStep(taken, before, state());
+      return taken;
+    },
+    editStation(stationId, edit, what) {
+      const before = state();
+      if (stationEditChange(before, stationId, edit).kind !== "edited") {
+        return null;
+      }
+      const taken = change(
+        tourDocumentActions.stationEdited({ stationId, edit, what }),
+      );
+      noteStep(taken, before, state());
+      // The document drops an edit that leaves a station with nothing of
+      // its own (one a delete emptied): no step was taken.
+      return taken.held !== true && state().revision === before.revision
+        ? null
+        : taken;
     },
     move(object, what, placement, joinStation) {
       const before = state();
@@ -704,7 +746,19 @@ export function createCreatorDocument(
       if (!documentObjects(state()).some((o) => o.object.id === id)) {
         return null;
       }
-      return change(tourDocumentActions.deleted({ id, what }));
+      const before = state();
+      const action = tourDocumentActions.deleted({ id, what });
+      const taken = change(action);
+      if (taken.held !== true) noteStep(taken, before, state());
+      // Noted before whoever waits for `landed` hears of it.
+      void heldLanding(taken, (landedBefore) => {
+        noteStep(
+          taken,
+          landedBefore,
+          tourDocumentReducer(landedBefore, action),
+        );
+      });
+      return taken;
     },
     moveStation(stationId, geo, what) {
       if (!state().stations.some((s) => s.id === stationId)) return null;
@@ -794,10 +848,12 @@ export function createCreatorDocument(
       if (picturesNeeded(s, step.view).some((id) => !pictures.has(id))) {
         return { kind: "refused", reason: "picture-gone" };
       }
-      const move = replacedAt.get(s.position);
-      if (move !== undefined) {
-        replacedAt.delete(s.position);
-        putPlacement(move.id, move.replaced);
+      const noted = stepAt.get(s.position);
+      if (noted !== undefined) {
+        const { taken, move } = noted;
+        stepAt.delete(s.position);
+        takenBack.add(taken);
+        if (move !== undefined) putPlacement(move.id, move.replaced);
       }
       return {
         kind: "undone",
@@ -810,6 +866,9 @@ export function createCreatorDocument(
       const at = steps.get(taken);
       return at?.generation === generation && at.revision === revision;
     },
+    stands: (taken) =>
+      steps.get(taken)?.generation === state().generation &&
+      !takenBack.has(taken),
     revision: () => state().revision,
     saveLanded(written) {
       const kept = new Set(state().placed.map((p) => p.object.id));

@@ -9,7 +9,9 @@ with a scripted practice trainer that draws pictures instead. `?trainer=phone`
 opens it to a phone, with smaller settings (`trainer-choice.ts`).
 
 It is a Vite build entry (`vite.config.ts`), so it is built and reachable
-on a deployed branch preview at `/tour/splat/`; nothing links to it yet.
+on a deployed branch preview at `/tour/splat/`; nothing links to it yet. It links to the viewer page
+(`splat/view/index.html.md`), which has a policy of its own: this one does not
+allow the splat renderer.
 The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
 `trainer-page.ts`).
 

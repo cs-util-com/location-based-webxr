@@ -18,8 +18,9 @@ wrapper so the phone's creator draft (`creator-draft.ts`, wired in
   written; asking at the open would ask for a page that never writes).
 - `askToKeepStorage(storage)` - the one ask (the framework's
   `requestPersistentStorage(storage)`), once per page, not awaited;
-  the editor calls it at a tour's first open, the draft store at its first
-  write, so a page asks the browser once.
+  the editor calls it at a tour's first open (at the first change where a
+  link opened the example) and opens its draft store without `persist`;
+  the other pages' draft store calls it at its first write.
 - `DraftStoreNavigator` - the part of `navigator` it reads
   (`storage.getDirectory`, `storage.persist`).
 

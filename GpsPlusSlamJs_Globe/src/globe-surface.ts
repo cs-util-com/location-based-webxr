@@ -114,6 +114,8 @@ export interface GlobeSurfaceOptions {
 
 /** The clouds' options: `live` turns on today's satellite clouds. */
 export interface GlobeSurfaceCloudOptions {
+  /** While true, the full cloud map's pieces wait (`globe-cloud-map.ts`). */
+  readonly holdFull?: (() => boolean) | undefined;
   readonly live?: LiveCloudsOptions;
 }
 
@@ -371,6 +373,7 @@ export function createGlobeSurface(
   const cloudMap = createGlobeCloudMap({
     source: globeSource("clouds"),
     loader,
+    holdFull: cloudOptions.holdFull,
   });
   const liveClouds = cloudOptions.live
     ? createLiveClouds(cloudOptions.live)

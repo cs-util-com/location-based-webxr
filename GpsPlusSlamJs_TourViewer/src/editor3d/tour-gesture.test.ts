@@ -9,8 +9,14 @@ import { describe, expect, it } from "vitest";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import { TOUR_GROUND_MAX_BEND_DEG } from "gps-plus-slam-app-framework/ar/tour-short-text";
 
+import type { PlaceEdit } from "../placement/place-edits.js";
 import type { Placeable } from "../placement/placeables.js";
-import { geoPoseSpace, gestureTargetOf } from "./tour-gesture.js";
+import {
+  geoPoseSpace,
+  gestureTargetOf,
+  inputPageOf,
+  type TourInputPage,
+} from "./tour-gesture.js";
 
 const GEO = { lat: 0, lon: 0, alt: 102, headingDeg: 10 };
 
@@ -77,5 +83,32 @@ describe("the tour's poses for a gesture", () => {
     });
     const { bendDeg: _bend, ...straight } = arrow;
     expect(gestureTargetOf(straight, centre).bend).toBeUndefined();
+  });
+});
+
+describe("the tour's page for the input", () => {
+  it("hands a gesture's edit on as the placement edit, and says whether the page took it", () => {
+    // Why this test matters: the input and the typed heading read the
+    // answer. A refused edit reported as made leaves the field showing a
+    // heading the item does not have.
+    const commits: PlaceEdit[] = [];
+    let takes = true;
+    const page = inputPageOf(
+      {
+        commit: (edit) => {
+          commits.push(edit);
+          return takes;
+        },
+      } as TourInputPage,
+      { placeOf: () => ({ lat: 0, lon: 0 }), groundAt: () => null },
+    );
+    const ref = { kind: "block", id: "a" } as const;
+    expect(page.commit({ kind: "pose", ref, pose: GEO })).toBe(true);
+    takes = false;
+    expect(page.commit({ kind: "pose", ref, pose: GEO })).toBe(false);
+    expect(commits).toEqual([
+      { kind: "pose", ref, geo: GEO },
+      { kind: "pose", ref, geo: GEO },
+    ]);
   });
 });

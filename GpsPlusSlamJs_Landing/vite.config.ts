@@ -1,11 +1,15 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
+import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
+
 // Landing-page Vite config. The page is dependency-light (three.js +
 // anime.js only, no framework/core packages), so no aliases are needed.
 // A distinct port keeps it runnable alongside the minimal example (5180)
 // and the anchor starter (5181).
 export default defineConfig({
+  // The licences of the bundled libraries, served with the page.
+  plugins: [thirdPartyLicences()],
   server: {
     port: 5182,
     // Listen on all interfaces so 127.0.0.1 responds, not just the

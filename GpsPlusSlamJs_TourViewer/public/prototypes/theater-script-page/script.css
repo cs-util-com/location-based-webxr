@@ -1,0 +1,73 @@
+/* What this page has of its own; all else is the sheet of the page before. */
+:root {
+  --tap: 48px;
+  --serif: "Noto Serif", "Source Serif 4", Georgia, "Times New Roman", serif;
+  /* The page of the script, and the reading height in it. */
+  --page: 44dvh;
+  --above: 3.1rem;
+}
+:is([data-v="a"], [data-v="b"]) #ar-overlay { --zone: clamp(96px, 16dvh, 150px); }
+
+#script {
+  position: fixed; inset: calc(8px + env(safe-area-inset-top)) 8px auto; height: var(--page); padding: 0 9px;
+  overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; scrollbar-width: none;
+  scroll-padding-top: var(--above); border-radius: 6px; font: 500 1.25rem/1.28 var(--serif);
+}
+#script::after { content: ""; display: block; height: var(--page); }
+#script h2 { color: var(--script-ink); height: var(--above); display: grid; place-content: center; font-size: 1rem; font-variant-caps: small-caps; letter-spacing: 0.08em; }
+
+.speech { position: relative; padding: 2px 4px 2px 0.95em; color: var(--script-ink); text-wrap: pretty; overflow-wrap: break-word; }
+.speech b { font-variant-caps: small-caps; letter-spacing: 0.02em; }
+.speech i { font-style: normal; border-radius: 4px; padding: 1px 2px; margin: 0 -2px; }
+.speech .note { font-style: italic; font-weight: 400; }
+.speech i.lit { background: var(--colour); color: var(--on-lane); }
+.speech.said { color: var(--script-said); }
+
+/* One's own lines: larger, heavier, on their colour (a little stronger than on
+   the strip, as a marker is) and with a bar, so that they
+   are found without the colour too. */
+.speech.mine {
+  margin: 4px 0; padding: 4px 8px 5px 18px; border-radius: 3px; background: var(--marker); color: var(--on-lane);
+  font-size: 1.4375rem; line-height: 1.22; font-weight: 700;
+}
+.speech.mine::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 7px; border-radius: 3px 0 0 3px; background: var(--bar); }
+.speech.mine.said { background: none; color: var(--script-said); font-weight: 600; cursor: pointer; box-shadow: inset 0 0 0 2px var(--marker); }
+.speech.mine.said .words::after { content: "\21BA"; font-family: var(--font-ui); }
+/* A short line is hit by a finger too. */
+.speech.mine.said::after { content: ""; position: absolute; inset: 50% 0 auto; height: max(100%, 48px); translate: 0 -50%; }
+.speech.mine.said:active { filter: brightness(0.8); }
+
+/* Whoever speaks now: a pointer at the edge. */
+.speech.now:not(.mine)::before {
+  content: ""; position: absolute; top: 0.5em; left: 3px; border: 0.36em solid transparent; border-left: 0.58em solid var(--script-ink); border-right: 0;
+}
+.speech.now.mine { outline: 3px solid var(--bar); outline-offset: 0; box-shadow: 0 0 0 6px var(--accent); }
+
+/* a: printed. */
+[data-v="a"] {
+  --script-ink: #1b1712; --script-said: #665d50; --marker: #ecd06f; --bar: #1b1712;
+}
+[data-v="a"] #script { background: #fbf7ec; box-shadow: 0 6px 18px rgb(0 0 0 / 45%); }
+
+/* b: see-through, and gone at its lower edge. */
+[data-v="b"] { --script-ink: #fff; --script-said: #e3e6ec; --marker: #ecd06f; --bar: #fff; }
+[data-v="b"] #script {
+  --melt: 52px;
+  background: rgb(12 15 24 / 70%); mask-image: linear-gradient(#000 calc(100% - var(--melt)), transparent);
+}
+
+/* The signs of the take stand between the two buttons: the page has the top. */
+.aside { align-items: center; gap: 6px; }
+.rec { position: static; translate: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px; }
+.rec::before { margin: 0; }
+.rec b { display: none; }
+
+/* A tap is possible, and nothing waits for it: neither filled nor empty. */
+.zone { background: rgb(16 19 28 / 45%); }
+.zone.cuts { border: 4px solid var(--accent); background: rgb(16 19 28 / 88%); cursor: pointer; }
+.zone.cuts b { font-size: 1.5rem; }
+.zone.mine { background: var(--accent); }
+/* The sign beside the word: the place is lower here, and the text may be large. */
+.zone.mine { grid-template-columns: 1fr auto auto 1fr; column-gap: 10px; align-items: center; }
+.zone.mine svg { grid-column: 2; width: 40px; height: 40px; }
+.zone.mine span { grid-column: 1 / -1; }

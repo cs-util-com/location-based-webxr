@@ -28,7 +28,7 @@ hazeScale)`. RangeError for a camera that is not finite.
       when it changed.
     - `render(camera, params, { drawn, worldFromEcef, sunEcef, sceneDepth
 })`: the space pass, its sky share `1 - weight`, its ground share 1
-      (or `1 - weight` with `atmoGround` 0), its scene depth weighted by
+      (or `(1 - weight) * hazeScale` with `atmoGround` 0), its scene depth weighted by
       the weight; nothing when `drawn` is false.
     - `setLook(params)`, whenever a page setting changes: the space
       pass's live `steps` and `strength` (`atmoSteps`, `atmoStrength`),

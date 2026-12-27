@@ -14,12 +14,15 @@ interest rather than by the feature.
   quantities.
 - `padBboxByAxis(bbox, { lat, lng })` — per-axis, for margins derived from a
   real-world size, which are necessarily asymmetric away from the equator.
-- `metresToDegrees(latitudeDeg, metres)` → `{ lat, lng }`. The one definition of
-  metres-per-degree in the package. `cellPaddingDegrees` (`resolutions.ts`) and
-  the demo worker's plate-clip box both once derived this independently, each
-  with its own `111_320`; pass the latitude furthest from the equator that the
-  result must cover. At the poles it returns a very large longitude figure
-  rather than dividing by zero, which keeps everything — the safe direction.
+- `metresToDegrees(latitudeDeg, metres)` → `{ lat, lng }`: a margin that covers
+  at least `metres` on both axes. Lengths of a degree come from
+  `metresPerDegreeAt` (`metres-per-degree.ts`). `lng` uses the degree of
+  longitude at the given latitude, so pass the latitude furthest from the
+  equator that the result must cover. `lat` uses the shortest degree of latitude
+  there is (the equator's), which keeps up to 1 % too much near a pole and never
+  too little. `cellPaddingDegrees` (`resolutions.ts`) and the demo worker's
+  plate-clip box both use it. At the poles it returns a very large longitude
+  figure rather than dividing by zero, which keeps everything — the safe direction.
   - **The latitude is clamped to ±90 before the cosine**. Callers compute the
     poleward edge as `|centre| + halfWidth`, which crosses 90° near the pole;
     past 90° `cos` goes negative and the margin inverts, producing a box whose

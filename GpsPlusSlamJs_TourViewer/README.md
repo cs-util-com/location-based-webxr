@@ -33,6 +33,16 @@ nothing of it goes into the tour file. Opening that tour again offers
 "Show the scan again", which asks the browser to let the page read the
 file once more; a file moved or deleted since is said, and forgotten.
 
+**A link that opens the example:** `/tour/edit?start=example` opens the
+example tour by itself, with no click and no question: a loading line from
+the first paint, then the flight and the landing, as the start card's "The
+example tour" opens it. If the example cannot be fetched, the start card
+shows with the reason and the example chosen, so one press tries again. A
+visitor whose earlier changes to the example were not saved is offered them
+back first. The address stays, so a reload opens the example again; any
+other value of `start` shows the start card
+(`src/editor/start-link.ts`).
+
 A picture file brought into the tour (JPEG, PNG, WebP, GIF, AVIF) loses
 its metadata as it comes in, before anything stores it: where and when it
 was taken, the camera's other notes, comments and text. Its image data
@@ -215,8 +225,8 @@ saves: a walk as Gaussian splats, cut into stretches.
 `src/splat-view/read-splat-package.ts` is the one module that reads it;
 `src/splat-view/splat-package-format.ts` holds the names and types it shares
 with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
-Spark (`@sparkjsdev/spark`), loaded only when the first one is added. No page
-for people opens a package yet; `splat-view-check.html` is a test page.
+Spark (`@sparkjsdev/spark`), loaded only when the first one is added. The
+viewer page below opens packages; `splat-view-check.html` is a test page.
 
 ## The splat trainer page (`/tour/splat/`)
 
@@ -249,6 +259,36 @@ a desktop computer and refuses phones, tablets, headsets and narrow windows.
   scripted practice trainer that draws pictures instead.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
   are in `src/splat-trainer/trainer-defaults.ts.md`.
+
+## The splat viewer page (`/tour/splat/view/`)
+
+It opens a saved splat package (chosen or dropped, never uploaded) and lets a
+person walk through it: along the recorded line, at the recorded height,
+looking where the camera looked. It runs on phones and computers.
+
+- **Moving:** the main button walks by itself; a swipe up or the wheel walks, a
+  drag sideways looks round, a tap on the line at the bottom goes there. Every
+  way to move is in `src/splat-viewer/viewer-hands.ts.md`.
+- **Moving freely:** "Move freely" at the top leaves the line, in one of three
+  ways: two thumbs (a stick and a look), one finger, or turning the place in the
+  hand. A double tap goes to what was tapped; "Back to the walk" returns to the
+  nearest place on it. See `src/splat-viewer/free-hands.ts.md`.
+- **Gaps** where the tracking jumped or a stretch is missing are crossed by a
+  blink, never by a guessed way. A file without a line, or with a damaged one,
+  shows each stretch from outside instead.
+- **The splat trainer page links to it** ("Look at it") for each finished
+  stretch and for the saved walk. The walk is handed over between the two tabs
+  without a file and without a copy, for as long as the trainer page is open.
+- **`/tour/splat/view/?stretches=N`** holds at most N stretches at once instead
+  of 2 on a phone and 5 on a computer. How many a phone can hold was not
+  measured yet. A walk handed over by the trainer page, which may still be
+  training, is held with 2 at most.
+- **When something is wrong on a device:** "Copy log" at the top right copies
+  what was opened, the times, the frames per second for each half minute and
+  every error, without the file's name, and the same of the last visits and
+  other tabs. After a crash, open the page again and
+  copy it before opening a file.
+- The code is in `src/splat-viewer/`.
 
 ## What the transport does
 
@@ -312,31 +352,56 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
-- `splat-trainer/` and `splat-view/`: making a splat from a recording, and
-  reading and drawing a saved one
+- `theater-document.ts` and `theater/`: a scene that a person acts out with
+  the phone, take by take, and `theater/scene-store.ts`, which keeps the
+  scenes and their takes on the device: a scene is a `play.json`, in which
+  takes are recordings and clips say what of them plays when
+  (`theater/play-file.ts`), and a folder for each take. Every second goes
+  from the scene to a recording and back in one place (`theater/clip-time.ts`).
+  `theater/scene-export.ts` makes a file
+  of a scene and `theater/scene-import.ts` a new scene of such a file.
+  Who speaks when is found in the loudness of a take
+  (`theater/speech-blocks.ts`). A speech can be moved with all that comes
+  after it, or cropped (`theater/speech-moves.ts`, on the lanes of
+  `theater/speech-lanes.ts`): only the clips change, never a recording. A rest
+  that lasts another time is filled with the quiet of its own take
+  (`theater/rest-sound.ts`), and its figure stands still in it
+  (`theater/rest-motion.ts`). A finger does that on the open strip
+  (`theater/timeline-strip.ts`, `theater/speech-editor.ts`), which has a zoomed
+  view of its own (`theater/strip-view.ts`), and hears each change at once.
+  `theater/start-page.ts` shows the scenes and goes from one to another
+  (`theater/scene-cards.ts`). A figure stays on the stage from its first take to the
+  end of the scene (`theater/actor-path.ts`). A person can put it elsewhere
+  by hand at any moment of the scene (`theater/pins.ts` plays that,
+  `theater/pin-editor.ts` sets it), with the gestures of `ar-edit/`
+  (`theater/figure-hand.ts`). A picked take can be gone on from at the play head: what came
+  after is acted anew, and the old take is only shortened, never written over
+  (`theater/joint.ts`). `theater/voice/` makes a character's voice from a
+  recorded one, in a worker (`voice-workshop.ts` is its entry), as it is
+  chosen in the sheet of that character (`theater/character-sheet.ts`).
+  Below it the strip shows who speaks when (`theater/sound-shape.ts`), to jump
+  there and to mute others (`theater/mutes.ts`). A scene with takes is put down
+  by its ghosts (`theater/stage-aim.ts`).
+  `theater.html` (`/tour/theater.html`) is the page,
+  `theater/theater-director.ts` runs it.
+- `checks/character-try-out/`: `character-try-out.html`
+  (`/tour/character-try-out.html`, linked from nothing), a prototype page on which
+  a person sees how a character of this device looks and moves in the theater,
+  with a finger, with the phone or in a small play. Its `NOTES.md` compares the
+  three.
+  `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
+  `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
+  judged by eye.
+- `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a
+  recording, reading and drawing a saved one, and the page that walks through it
 
 ### Third-party licences
 
-The app ships the licence of every third-party package it bundles, verbatim,
-in `public/third-party-licenses/` (copied into the site as
-`third-party-licenses/`): `<name>-LICENSE.txt`, and `<name>-NOTICE.txt` for a
-package that has a NOTICE. The name is the npm name with `@` dropped and `/`
-written as `-`. The app's own `NOTICE` ships too, as
-`third-party-licenses/NOTICE.txt`.
-
-`src/app-bundle.test.ts` holds this. It derives the list from the module ids
-of two builds (the app's own, and an entry importing the globe's editor
-blocks; `src/test-support/bundled-packages.ts`), never from `package.json`,
-and fails when
-
-- a bundled package has no licence file of its own;
-- a licence or NOTICE file is not shipped verbatim, or the shipped copy of the
-  app's `NOTICE` differs from it;
-- a shipped file belongs to no bundled package;
-- `NOTICE` does not name a bundled package, or does not say that a patched
-  package (`patchedDependencies` in `pnpm-workspace.yaml`) is modified and by
-  which patch (Apache License 2.0, sections 4(a), 4(b) and 4(d));
-- a build holds an unknown virtual module (the build tools' runtime glue,
-  which belongs to no package). The known ones are listed in
-  `bundled-packages.ts` with the reason no licence ships for them; someone
-  must decide on a new one.
+The build serves the licence of every third-party package it bundles, workers
+included, from `third-party-licenses/`: `<name>-LICENSE.txt`,
+`<name>-NOTICE.txt` where the package has a NOTICE, and `NOTICE.txt`, this
+package's `NOTICE` followed by the list of libraries. All of it is generated
+from the bundle by the plugin every app shares (`scripts/third-party-licences.mjs`
+at the repository root), which fails the build for a package without a licence
+file. `src/app-bundle.test.ts` compares the served files with the packages in
+the app's chunks.

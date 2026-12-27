@@ -326,13 +326,9 @@ describe("the publish deadline — the bound the composition needs", () => {
    * WHY THIS EXISTS. The per-source deadlines do not bound the composition.
    * `firstUsable` waits for a usable answer from EITHER arm and gives up only
    * when BOTH are spent, so a fast source that answers "no coverage" at its own
-   * deadline leaves the caller waiting on the preferred arm until ITS deadline —
-   * which the race raised from 3 s to 30 s. The consumer's terrain gate is 15 s.
-   *
-   * That combination re-creates the exact bug this whole round removes: the gate
-   * fires, the mesh is built flat, and the user sees no elevation. The first
-   * version of this file shipped without the bound and asserted the opposite in
-   * four places, including a lessons-learned entry.
+   * deadline leaves the caller waiting on the preferred arm until ITS deadline:
+   * 45 s in the OSM demo, whose terrain gate is 15 s. The gate would fire, the
+   * mesh be built flat, and the user see no elevation.
    */
 
   it("publishes an absence rather than waiting past the deadline", async () => {

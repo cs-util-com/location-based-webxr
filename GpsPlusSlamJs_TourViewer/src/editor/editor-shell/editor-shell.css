@@ -4096,6 +4096,24 @@ body[data-view="3d"] #edit-menu-wrap {
   display: block;
 }
 
+/* A text that stands in its field and is not in the tour (`markNotSaved`):
+   under its row, or beside the title in the head. */
+.not-saved {
+  flex: none;
+  margin: 1px 0 4px;
+  color: var(--s-warn);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.f + .not-saved {
+  margin-left: 80px;
+}
+
+:is(input, textarea)[data-not-saved] {
+  border-color: var(--s-warn);
+}
+
 .anno {
   margin: 6px 0;
   padding: 7px 8px;

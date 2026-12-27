@@ -145,6 +145,8 @@
   - Tiles never cross the antimeridian (XYZ tiles are aligned to it).
   - Levels: the library's tile `depth` counts its root, so a tile's level
     is `depth - 1`.
+  - Around an app's city the lit tiles draw their water's shore from the bump
+    map's heights ([`globe-relief-water.ts`](./globe-relief-water.ts.md)).
   - A guard test reads the library's plugin source: if a bump makes it
     convert the overlay range itself, the adapter would convert twice.
 - Example:

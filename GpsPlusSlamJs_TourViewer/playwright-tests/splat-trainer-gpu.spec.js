@@ -109,14 +109,46 @@ async function buildRenderedWalk(page, opts) {
   }, opts);
 }
 
+const EMPTY_PLY = Buffer.from(
+  "ply\nformat binary_little_endian 1.0\nelement vertex 0\n" +
+    "property float x\nproperty float y\nproperty float z\n" +
+    "property float opacity\nend_header\n",
+).toString("base64");
+
+/** The browser says it has a graphics card the trainer can use.
+ *  @param {import("@playwright/test").Page} page */
+const pretendGpu = (page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(navigator, "gpu", {
+      configurable: true,
+      value: { requestAdapter: async () => ({ info: { vendor: "nvidia" } }) },
+    });
+  });
+
+/** Chooses the walk `buildRenderedWalk` made, and starts the training.
+ *  @param {import("@playwright/test").Page} page */
+async function trainWalk(page) {
+  await page.evaluate(() => {
+    const input = /** @type {HTMLInputElement} */ (
+      document.querySelector('[data-ref="fileInput"]')
+    );
+    const dt = new DataTransfer();
+    dt.items.add(/** @type {any} */ (window).__walk);
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change"));
+  });
+  await page.getByRole("button", { name: "Make the splat" }).click();
+}
+
 /**
  * A stand-in for Splat.js: every stretch finishes at once, sharp enough
  * to be good, with an empty splat file. It runs in the trainer worker, so
  * it also reports every policy refusal there through the worker's
  * console: the browser's own "Refused to ..." message in a worker reaches
- * no Playwright listener, but a console call does.
+ * no Playwright listener, but a console call does. `ply` is the splat file
+ * each stretch gets, in base64; one without a splat if absent.
  */
-const SPLAT_JS_STUB = `
+const splatJsStub = (ply = EMPTY_PLY) => `
 self.addEventListener("securitypolicyviolation", (e) =>
   console.error(
     "Content Security Policy refused " + e.effectiveDirective + " " + e.blockedURI,
@@ -145,9 +177,7 @@ export function createSession(opts) {
     async evalTestPsnr() { return { psnr: 22 }; },
     async exportPlyBlob() {
       return new Blob([
-        "ply\\nformat binary_little_endian 1.0\\nelement vertex 0\\n" +
-          "property float x\\nproperty float y\\nproperty float z\\n" +
-          "property float opacity\\nend_header\\n",
+        Uint8Array.from(atob("${ply}"), (c) => c.charCodeAt(0)),
       ]);
     },
     dispose() {},
@@ -169,7 +199,7 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
       status: 200,
       contentType: "text/javascript",
       headers: { "access-control-allow-origin": "*" },
-      body: SPLAT_JS_STUB,
+      body: splatJsStub(),
     });
   });
   // A refusal in the page reaches the document's event below; one in the
@@ -195,24 +225,12 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
         `${e.effectiveDirective} ${e.blockedURI}`,
       ),
     );
-    Object.defineProperty(navigator, "gpu", {
-      configurable: true,
-      value: { requestAdapter: async () => ({ info: { vendor: "nvidia" } }) },
-    });
   });
+  await pretendGpu(page);
   await page.goto("/splat/");
   await expect(page.getByText("Practice run")).toBeHidden();
   await buildRenderedWalk(page, { frames: 40, width: 320, height: 240 });
-  await page.evaluate(() => {
-    const input = /** @type {HTMLInputElement} */ (
-      document.querySelector('[data-ref="fileInput"]')
-    );
-    const dt = new DataTransfer();
-    dt.items.add(/** @type {any} */ (window).__walk);
-    input.files = dt.files;
-    input.dispatchEvent(new Event("change"));
-  });
-  await page.getByRole("button", { name: "Make the splat" }).click();
+  await trainWalk(page);
   // While the library is on its way the print says so, from the start.
   await expect(page.locator(".print").first().locator(".live-pct")).toHaveText(
     "Loading the trainer",
@@ -248,6 +266,58 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
     await page.evaluate(() => /** @type {any} */ (window).__cspViolations),
   ).toEqual([]);
   expect(cspConsole).toEqual([]);
+});
+
+// Why: only the page's entry joins the finished stretches, the page's name and
+// the link. Were one of them off, the viewer would wait and then say that
+// nobody answers, and every unit test would still pass.
+test("Look at it opens a finished stretch in the viewer", async ({ page }) => {
+  test.skip(process.env.SPLAT_GPU === "1", "needs the stand-in's splats");
+  test.setTimeout(120_000);
+  let ply = "";
+  const seen = await routeHosts(page, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/javascript",
+      headers: { "access-control-allow-origin": "*" },
+      body: splatJsStub(ply),
+    }),
+  );
+  await pretendGpu(page);
+  await page.goto("/splat/");
+  await buildRenderedWalk(page, { frames: 40, width: 320, height: 240 });
+  ply = await page.evaluate(async () => {
+    const tiny = "/src/checks/splat-view/tiny-package.ts";
+    const { plyOf } = await import(/* @vite-ignore */ tiny);
+    // Round the walk's own places, so that the crop keeps them.
+    const places = [-2, -1, 0, 1, 2].map((x) => [x, 1, -1]);
+    const bytes = new Uint8Array(
+      plyOf(
+        places.map((position) => ({
+          position,
+          colour: [1, 0, 0],
+          radiusM: 0.2,
+        })),
+      ),
+    );
+    return btoa(String.fromCharCode(...bytes));
+  });
+  await trainWalk(page);
+  const link = page.locator(".print").first().getByText("Look at it");
+  await expect(link).toBeVisible();
+  const [viewer] = await Promise.all([
+    page.context().waitForEvent("page"),
+    link.click(),
+  ]);
+  await expect(viewer.locator("#viewer-root")).toHaveAttribute(
+    "data-phase",
+    "view",
+    { timeout: 60_000 },
+  );
+  await expect(viewer.locator("#here")).toHaveText(/^Stretch 1 of \d+: sharp$/);
+  // On the line the trainer page recorded, not looked at from outside.
+  await expect(viewer.locator("#dot")).toBeVisible();
+  expect(seen.refused).toEqual([]);
 });
 
 // Why: the trainer runs code from another host in a worker. The page's

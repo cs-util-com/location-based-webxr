@@ -26,7 +26,8 @@ setCloudShellShare(share, flat?), dispose() }`.
       after a context loss. `update` steps it and puts its `texture` into
       `surfaceUniforms.uClouds` every frame, which every cloud reader (the
       surface, its shadow, the shell, the volume's coverage) shares, so the
-      swap reaches all of them at once. `updateClouds(renderer)` is that
+      swap reaches all of them at once. The third argument's `holdFull`
+      makes its large pieces wait while it says true. `updateClouds(renderer)` is that
       step alone, for a page that draws the relief's tiles without the
       globe's.
     - `liveClouds` (`globe-live-clouds.ts`): with the third argument's

@@ -34,7 +34,8 @@ only observes the framework's `qrDetected` slice.
 - Debug flag `?qrperf=1` (plus `&baseline=1`, or `?qrperf=zxing`) shows
   per-stage capture/decode timings and a same-frame comparison with zxing-wasm;
   see `src/qrperf/*.md`. The zxing binary it loads is attributed in
-  `THIRD_PARTY_NOTICES.md`.
+  `THIRD_PARTY_NOTICES.md`, and its licences are served with the app's other
+  libraries' in `third-party-licenses/`.
 
 ## Architecture
 

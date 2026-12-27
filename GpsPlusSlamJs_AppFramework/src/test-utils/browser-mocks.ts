@@ -817,7 +817,18 @@ export class MockOPFSDirectoryHandle implements FileSystemDirectoryHandle {
     );
   }
 
-  removeEntry(name: string): Promise<void> {
+  removeEntry(name: string, options?: { recursive?: boolean }): Promise<void> {
+    // Spec fidelity: a folder with something in it goes only with `recursive`.
+    const entry = this.contents.get(name);
+    if (
+      entry instanceof MockOPFSDirectoryHandle &&
+      entry.contents.size > 0 &&
+      options?.recursive !== true
+    ) {
+      return Promise.reject(
+        new DOMException(`${name} is not empty`, 'InvalidModificationError')
+      );
+    }
     this.contents.delete(name);
     this.fileContents.delete(name);
     this.fileModifiedAt.delete(name);

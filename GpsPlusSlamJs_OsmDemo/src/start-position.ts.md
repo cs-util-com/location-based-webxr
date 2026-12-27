@@ -8,22 +8,18 @@ Chooses where to load city data for a link.
 
 - `parseStartPosition(search: string): LatLng` takes the first usable position
   from the coordinate pair, named site, camera target and `DEFAULT_START`.
-  The camera target serves when the query names a place (`lat`, `lng` or
-  `site` is present) that is not usable, and with the globe (`world`) also when
-  it names none. Without the globe a bare address keeps `DEFAULT_START`: the
-  app writes camera keys into it, and a reload must not move the city.
+  The camera target serves whenever the query names no usable place: the view
+  shows its land, so the city belongs there.
   If exactly one of `lat` and `lng` has a finite numeric value, it warns once
   and names the other key. Two blanks produce no warning.
 - `DEFAULT_START`: Manhattan at the Central Park edge, taken from
   `PICKER_PLACES[0]`. Defined in `picker-places.ts` and re-exported here, so
-  `url-state.ts` can measure a camera target against it without importing
-  this module.
+  `url-state.ts` can fall back to it without importing this module.
 
 ## Invariants & assumptions
 
-- The start position and the camera's ground limit share `startPlace` in
-  `url-state.ts` (which reads the place through module-internal helpers), so they agree
-  on the city the link loads; this function only adds `console.warn`.
+- The choice is `startPlace` in `url-state.ts`; this function only adds
+  `console.warn`.
 - The place parsing in `url-state.ts` rejects empty and whitespace-only values
   before conversion because `Number('')` and `Number(' ')` both yield zero.
   Both coordinates must be finite and in range to override a site.
@@ -43,10 +39,8 @@ parseStartPosition("?lat=1&clat=2&clng=3&cdist=900"); // warns about lng, return
 `start-position.test.ts` — the valid cases, both Null Island forms, the
 half-empty pair, and the absent / non-numeric / out-of-range branches, with
 their warnings caught by a spy (the one for `?lat=NaN&lng=7` names `lat`);
-an unusable place (blank pair, half pair, unknown site) whose camera is
-refused opens at `DEFAULT_START` without its angles, on both sides of
-`MAX_DISTANCE_M`; and the outer ground limit, with its two places asserted on
-either side of `OUTER_RING.extentM`.
+an unusable place (blank pair, half pair, unknown site) opens at the camera's
+target, and at `DEFAULT_START` when the camera is refused.
 
 **Why this module exists at all:** it began as a helper inside `main.ts`, which
 is DOM wiring and has no unit tests, while the e2e suite only ever passes a

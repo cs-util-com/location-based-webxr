@@ -13,9 +13,6 @@ assumptions" below.
   `fetchImpl`, `maxConcurrent`, `maxRetries`, `timeoutSeconds`, `backoff`,
   `random`, `now`, `monotonicNow`, `sleepImpl`, `selectKeys`, `budget`,
   `maxAttemptLog`.
-- `DEFAULT_REQUEST_TIMEOUT_MS` (45 s) - the per-attempt deadline; also the
-  static tile host's per-request limit (`static-tile-source.ts`), so the host
-  never gives up on a download the race would still wait for.
 - `DEFAULT_OVERPASS_ENDPOINTS`.
 - `PermanentOverpassError`.
 - `partialOverpassRemark(payload)` - the top-level `remark` of a partial
@@ -48,7 +45,7 @@ assumptions" below.
     knee is between 30 s and 35 s: below it the deadline kills `maps.mail.ru`'s
     genuine ~31-35 s successes and costs more than it saves. 45 s over the point
     optimum of 35 s because 35 s is tuned to the maximum of a three-sample
-    distribution. See `DEFAULT_REQUEST_TIMEOUT_MS` for what would move it.
+    distribution. See `DEFAULT_REQUEST_TIMEOUT_MS` (45 s) for what would move it.
   - A caller's own `signal` still aborts hard and is never retried; the two
     reasons stay distinguishable through `composeSignals`.
 

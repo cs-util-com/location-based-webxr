@@ -210,6 +210,9 @@
         transform var(--t-fast),
         background-color var(--t-state) var(--ease-out);
     }
+    a.btn {
+      text-decoration: none;
+    }
     .btn:hover {
       box-shadow: var(--raise-big);
       transform: translate(-1px, -1px);
@@ -809,6 +812,10 @@
     }
     .print-actions:empty {
       display: none;
+    }
+    .print-look {
+      justify-self: start;
+      align-self: start;
     }
     .print-actions .btn--quiet {
       min-height: 30px;

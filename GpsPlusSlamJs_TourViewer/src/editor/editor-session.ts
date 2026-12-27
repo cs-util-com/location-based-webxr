@@ -50,8 +50,6 @@ import {
 import { TOUR_ITEM_MAX_OFFSET_M } from "gps-plus-slam-app-framework/ar/tour-items";
 import {
   TOUR_NARRATION_MAX_DURATION_MS,
-  TOUR_FREE_BLOCK_VIEWS,
-  tourSeenFromViewpoint,
   type TourPictureViewpoint,
 } from "gps-plus-slam-app-framework/ar/tour-blocks";
 import {
@@ -62,11 +60,7 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import { posedEntryOf } from "../placement/placeables.js";
 import { mintViewpoint, viewpointAt } from "./picture-viewpoint.js";
-import {
-  TOUR_DESCRIPTION_MAX_CHARS,
-  TOUR_TITLE_MAX_CHARS,
-  tourCoverEntry,
-} from "gps-plus-slam-app-framework/ar/tour-details";
+import { tourCoverEntry } from "gps-plus-slam-app-framework/ar/tour-details";
 import {
   buildDebugBundle,
   type DebugBundleBuilt,
@@ -76,7 +70,8 @@ import { scanEntryNames } from "../tour-read-set.js";
 import type { DraftObjectWrites } from "../draft-actions.js";
 import type { TourSession } from "../tour-session.js";
 import { DETAIL_FIELDS, type DetailsForm } from "../tour-details-form.js";
-import { type HeldEdit, isHeldEdit } from "../draft-edit-gate.js";
+import { DRAFT_ANSWER_FIRST } from "../draft-edit-gate.js";
+import { askFirst, PASSES, type HeldAnswers } from "./edit-lock.js";
 import {
   canStep,
   changeCount,
@@ -99,7 +94,6 @@ import {
   nextStep,
   picturesNeeded,
   folderChains,
-  pinTextChange,
   selectTourDocument,
   stationDeleteRefusal,
   stationEditChange,
@@ -127,10 +121,6 @@ import {
   characterDeclareRefusal,
   characterImageIds,
 } from "../declared-characters.js";
-import {
-  STATION_RADIUS_MAX_M,
-  STATION_RADIUS_MIN_M,
-} from "../station-geometry.js";
 import { followDocument } from "../tour-document-draft.js";
 import { restoreWithSettings } from "../settings-record-offer.js";
 import { blockFileKind, withBlockFile } from "../block-file.js";
@@ -145,19 +135,31 @@ import {
 import { createTourViewerStore } from "../tour-viewer-session.js";
 import type { DetailsOutcome } from "./details-dialog.js";
 import type { EditorTourSettings } from "./editor-draft.js";
-import {
-  blockFieldEdit,
-  blockFields,
-  storyBlockFields,
-} from "./block-fields.js";
 import { kindWithArticle, type TextAddKind } from "../kinds/edit-kinds.js";
-import { objectOwnText, objectTitle } from "../object-describe.js";
-import { applyModelEdit, type ModelEdit } from "./model-edits.js";
+import { objectTitle } from "../object-describe.js";
+import type { ModelEdit } from "./model-edits.js";
+import {
+  blockFieldWrite,
+  blockViewWrite,
+  createDefaultViews,
+  extentWrite,
+  modelWrite,
+  NO_SUCH_STATION,
+  NOT_APPLIED,
+  NOT_IN_TOUR,
+  objectName,
+  pictureTagWrite,
+  pinTextWrite,
+  STATION_REFUSALS,
+  stationName,
+  stationPoseOf,
+  stationWrite,
+  type InspectorWrite,
+} from "./inspector-write-rules.js";
 import { buildEditorModel, type EditorModel } from "./editor-model.js";
 import { STATION_LOCKED } from "./editor-view.js";
 import { checkNoGps, type NoGpsCheck } from "./no-gps-check.js";
 import { readZipBlobEntry, zipBlobEntryNames } from "../zip-blob.js";
-import { truncated } from "../truncated.js";
 import {
   readTourFile,
   TOUR_FILE_LIMITS,
@@ -189,14 +191,11 @@ import {
 } from "./model-convert/model-import-runner.js";
 import { newStory, withoutStoryChild } from "../tour-story-edit.js";
 import { folderRefusalLine } from "../tour-folder-edit.js";
-import {
-  blockPlacement,
-  writesBlockNumber,
-  type ExtentSpec,
-} from "../placement/placement-rows.js";
 import { freeStorySpot, newCharacterEntry, newStoryEntry } from "./new-pin.js";
 import { newStoryStep, type StepKind } from "./story-step-edits.js";
 import { normalVoiceCredit } from "../voice-credit.js";
+
+export { NOT_IN_TOUR };
 
 /** One of the tour's objects as it stands, with this page's entry. */
 type AuthoringObject = ReturnType<typeof documentObjects>[number];
@@ -274,16 +273,6 @@ function characterDeleteWords(character: TourCharacter): string {
     : `Deletes the character and its ${String(n)} pictures.`;
 }
 
-/** An object as the undo's words name it: its text, shortened, or what
- *  it is. */
-function objectName(object: TourObject): string {
-  const label = (objectOwnText(object) ?? "").trim();
-  if (label === "") {
-    return kindWithArticle(object.kind);
-  }
-  return `"${truncated(label, 40)}"`;
-}
-
 /** The outcome of an undo or a redo: the step taken (in words), nothing
  *  to take, or a refusal in words. */
 type UndoOutcome =
@@ -356,15 +345,8 @@ interface WalkMove {
   commit(inPlace?: boolean): void;
 }
 
-/** Said for an id the tour no longer carries (a restore or a save took
- *  it away while its card was open). */
-export const NOT_IN_TOUR = "That note is no longer in this tour.";
-
 /** Said for a placement of an id the tour already carries. */
 const ALREADY_IN_TOUR = "That note is already in this tour.";
-
-/** Said for a move of a station the tour does not carry. */
-const NO_SUCH_STATION = "That station is no longer in this tour.";
 
 /** Whether `object` at its new spot fits the station it would stand in:
  *  `joinStation`, the creator's answer, or its own. */
@@ -390,14 +372,6 @@ export const TOO_FAR_FROM_STATION = `It cannot go that far: a note must stay wit
 interface EditorRefusal {
   readonly kind: "refused";
   readonly reason: string;
-}
-
-/** An edit that waits for the draft question (`draft-edit-gate.ts`):
- *  `landed` gives what it made once it is in the tour, or null when it
- *  never got there (dropped, or refused by the tour as it was by then). */
-export interface EditorHeld<T> {
-  readonly kind: "held";
-  readonly landed: Promise<T | null>;
 }
 
 /** What a move of station items made (`moveChildren`). */
@@ -511,40 +485,6 @@ interface EditorFileAdded {
   readonly poster?: TourAsset;
   readonly backedUp: boolean;
 }
-
-/** Said for a station's edit the format refuses, by the field. */
-const STATION_REFUSALS: Readonly<
-  Record<
-    | "title"
-    | "radius"
-    | "description"
-    | "image"
-    | "character"
-    | "storyText"
-    | "storyAdvance"
-    | "storyFile"
-    | "storyStep"
-    | "storyPose",
-    string
-  >
-> = {
-  storyPose: `It cannot go that far: a story's entry must stay within ${String(TOUR_ITEM_MAX_OFFSET_M / 1000)} km of its station.`,
-  storyFile:
-    "That file cannot stand in for that block's own: it is no file of its kind in this tour.",
-  title: `A station's name can be at most ${String(TOUR_TITLE_MAX_CHARS)} characters long.`,
-  radius: `A station's radius must be from ${String(STATION_RADIUS_MIN_M)} m to ${String(STATION_RADIUS_MAX_M)} m.`,
-  description: `A station's description can be at most ${String(TOUR_DESCRIPTION_MAX_CHARS)} characters long.`,
-  image:
-    "A station's picture must be a photo of that station or an image of this tour.",
-  character:
-    "A character of the station's story takes one of a character's views, moves on by a tap or when his line ends, and faces a heading in degrees.",
-  storyText:
-    "That text of a block of the station's story is not one the tour can carry.",
-  storyAdvance:
-    "A block of a story moves on by a tap, or by itself after a number of seconds above 0.",
-  storyStep:
-    "A choice needs a question and at least two answers with words, each leading to a step of its story or to its end; a quiz needs a question, points of 0 or more and a right answer of its own.",
-};
 
 /** Said for a story's title the format refuses. */
 const STORY_TITLE = "A story needs a name of at most 80 characters.";
@@ -696,9 +636,6 @@ export type NarrationChange =
    *  (null) in the box at the bottom, the field's absence. */
   | { readonly kind: "words"; readonly value: "sign" | null };
 
-/** Said for a size given to a block whose row has none. */
-const NO_EXTENT = "This item has no size to set.";
-
 /** Said for a plain folder the tour no longer carries. */
 const NO_SUCH_FOLDER = "That folder is no longer in this tour.";
 
@@ -708,7 +645,6 @@ const FOLDER_SCALE_RANGE = `Its scale must be from ${String(TOUR_FOLDER_MIN_SCAL
 /** Said for a folder's move or scale that would take one of its items
  *  beyond its station's reach. */
 const FOLDER_TOO_FAR = `It cannot go that far: everything in a folder must stay within ${String(TOUR_ITEM_MAX_OFFSET_M / 1000)} km of its station.`;
-const NOT_A_MODEL_EDIT = "Only a 3D model has notes, sections and views.";
 
 /** Said for a file given to an item made of words. */
 const NOT_MADE_OF_A_FILE = "That item is not made from a file.";
@@ -718,13 +654,6 @@ const NOT_A_FREE_VIDEO = "Only a video standing at a station takes a poster.";
 
 /** Said for a file of another kind than the item is made from. */
 const NOT_ITS_KIND = "That file is not of the kind this item is made from.";
-
-/** Said for a view a block's kind does not have. */
-const NOT_ITS_VIEW = "This block cannot be shown that way.";
-/** Said when a model's view is asked of the block path. */
-const MODEL_VIEW_ELSEWHERE = "A 3D model's view is set in its own fields.";
-/** Said when a tag is asked of a block that is no picture. */
-const ONLY_A_PICTURE_TAG = "Only a picture has a tag.";
 
 const ONLY_A_PICTURE_VIEWPOINT = "Only a picture or a video has a viewpoint.";
 const NO_VIEWPOINT = "This picture has no viewpoint to move yet.";
@@ -749,11 +678,6 @@ function keptViewpoint(vp: TourPictureViewpoint): boolean {
   );
 }
 
-/** Said for a size out of its row's bounds. */
-function extentRange(spec: ExtentSpec): string {
-  return `Its ${spec.label.toLowerCase()} must be from ${String(spec.min)} m to ${String(spec.max)} m.`;
-}
-
 /** Said when a photo's picture cannot be read for its copy. */
 const PICTURE_UNREAD =
   "This photo's picture could not be read, so it cannot be copied.";
@@ -762,22 +686,10 @@ const PICTURE_UNREAD =
  *  item's station can carry. */
 const HEIGHT_REFUSED = `That height cannot be set: an item must stay within ${String(TOUR_ITEM_MAX_OFFSET_M / 1000)} km of its station.`;
 
-/** Said when an edit could not be applied (the tour changed under it). */
-const NOT_APPLIED = "That change could not be made to the tour as it is now.";
-
 /** Said when a smaller file cannot replace an asset's: the tour does not
  *  hold the asset, or the new file is not one the format takes for it. */
 const SWAP_REFUSED =
   "That smaller file could not replace the one in the tour: the tour no longer holds that file, or the new file is not of its kind.";
-
-/** A swap whose record waited for the draft question and was dropped. */
-const SWAP_DROPPED =
-  "The smaller file was not applied: it was made before the answer about the unsaved changes.";
-
-/** A station as the undo's words name it. */
-function stationName(frame: { readonly title?: string }): string {
-  return frame.title === undefined ? "a station" : `"${frame.title}"`;
-}
 
 /** Where the session backs its edits up: the objects' writes the phone
  *  shares (`draft-actions.ts`), and the tour's settings
@@ -1008,14 +920,10 @@ export interface EditorSession {
   ):
     { kind: "deleted"; children: number; stationGone: boolean } | EditorRefusal;
   /** Copy a story right after itself, "... copy", with everything it
-   *  holds under new ids: one step; `held` while it waits for the draft
-   *  question. */
+   *  holds under new ids: one step. */
   duplicateStory(
     storyId: string,
-  ):
-    | { kind: "duplicated"; id: string }
-    | EditorHeld<{ kind: "duplicated"; id: string }>
-    | EditorRefusal;
+  ): { kind: "duplicated"; id: string } | EditorRefusal;
   /** A new entry at the end of a story, or before its child at `at`
    *  (0-based): one step. */
   addToStory(
@@ -1070,42 +978,23 @@ export interface EditorSession {
   /** Station items moved onto other places at once (a Paste of a cut):
    *  ONE step for the lot, `answers` summed and `floored` for any, as
    *  `moveChild` says them; one move refused refuses the lot, in its
-   *  words. `held` while the edit waits for the draft question, as for
-   *  `duplicateFolder`. */
+   *  words. */
   moveChildren(
     moves: readonly { readonly id: string; readonly to: ChildMoveTo }[],
-  ):
-    | EditorMoved
-    | EditorHeld<EditorMoved>
-    | { kind: "unchanged" }
-    | EditorRefusal;
-  /** Put the stations in `order` (every station once): one step.
-   *  `held` while it waits for the draft question. */
+  ): EditorMoved | { kind: "unchanged" } | EditorRefusal;
+  /** Put the stations in `order` (every station once): one step. */
   reorderStations(
     order: readonly string[],
-  ):
-    | { kind: "reordered" | "unchanged" }
-    | EditorHeld<{ kind: "reordered" }>
-    | EditorRefusal;
+  ): { kind: "reordered" | "unchanged" } | EditorRefusal;
   /** Copy a station beside itself with its items (a photo's picture read
-   *  first, and held under the copy's id): one step. Held when it waits
-   *  for the draft question, as for `duplicateFolder`. */
+   *  first, and held under the copy's id): one step. */
   duplicateStation(
     stationId: string,
-  ): Promise<
-    | { kind: "duplicated"; stationId: string }
-    | EditorHeld<{ kind: "duplicated"; stationId: string }>
-    | EditorRefusal
-  >;
-  /** Copy an item 1.5 m beside itself in its station: one step. Held
-   *  when it waits for the draft question, as for `duplicateFolder`. */
+  ): Promise<{ kind: "duplicated"; stationId: string } | EditorRefusal>;
+  /** Copy an item 1.5 m beside itself in its station: one step. */
   duplicateObject(
     id: string,
-  ): Promise<
-    | { kind: "duplicated"; id: string }
-    | EditorHeld<{ kind: "duplicated"; id: string }>
-    | EditorRefusal
-  >;
+  ): Promise<{ kind: "duplicated"; id: string } | EditorRefusal>;
   /** Set items' altitudes (the ground the page measured under them): ONE
    *  step for all; refused whole for an unknown id or a height that cannot
    *  be set. */
@@ -1173,16 +1062,10 @@ export interface EditorSession {
    *  picture read first, and held under its copy's id): ONE step.
    *  Refused for a folder the tour lacks, a photo whose picture cannot be
    *  read, and a copy that would take an item beyond its station's
-   *  reach. `held` while the edit waits for the draft question
-   *  (`draft-edit-gate.ts`): `landed` gives the copy once it is in the
-   *  tour, or null when it never got there (its pictures dropped). */
+   *  reach. */
   duplicateFolder(
     folderId: string,
-  ): Promise<
-    | { kind: "duplicated"; folderId: string }
-    | EditorHeld<{ kind: "duplicated"; folderId: string }>
-    | EditorRefusal
-  >;
+  ): Promise<{ kind: "duplicated"; folderId: string } | EditorRefusal>;
   /** Paste copies of notes and plain folders into the station
    *  `toStationId` (`clipboard.ts`'s `pasteOf` says which): each with
    *  everything it holds and every id new, a photo's picture read first
@@ -1192,8 +1075,7 @@ export interface EditorSession {
    *  the lot. `objects` and `folders`: the copies' ids, in the plan's
    *  order. Refused for anything the tour lacks (the target station too),
    *  a picture that cannot be read, a tour that changed during that read,
-   *  and a copy beyond its station's reach. `held` while the edit waits
-   *  for the draft question, as for `duplicateFolder`. */
+   *  and a copy beyond its station's reach. */
   paste(plan: {
     readonly toStationId: string;
     readonly shiftM?: number;
@@ -1202,30 +1084,26 @@ export interface EditorSession {
       readonly stationId: string;
       readonly folderId: string;
     }[];
-  }): Promise<EditorPasted | EditorHeld<EditorPasted> | EditorRefusal>;
+  }): Promise<EditorPasted | EditorRefusal>;
   /** Copies of the stations `plan.stations` with their items (each
    *  photo's picture read first, as for `duplicateStation`), after the
    *  station `plan.afterStationId` in the tour's order and beside it, in
    *  the order given: ONE step. `stations`: the copies' ids. Refused for
-   *  a station the tour lacks and a picture that cannot be read; `held`
-   *  while the edit waits for the draft question. */
+   *  a station the tour lacks and a picture that cannot be read. */
   pasteStations(plan: {
     readonly afterStationId: string;
     readonly stations: readonly string[];
-  }): Promise<
-    EditorPastedStations | EditorHeld<EditorPastedStations> | EditorRefusal
-  >;
+  }): Promise<EditorPastedStations | EditorRefusal>;
   /** Copies of the stories `plan.stories` (everything in them under new
    *  ids, titled "... copy") into the station `plan.toStationId`, after
    *  the story `plan.afterStory` (null: after its last story), in the
    *  order given: ONE step. `stories`: the copies' ids. Refused for a
-   *  story the tour lacks; `held` while it waits for the draft
-   *  question. */
+   *  story the tour lacks. */
   pasteStories(plan: {
     readonly toStationId: string;
     readonly afterStory: string | null;
     readonly stories: readonly string[];
-  }): EditorPastedStories | EditorHeld<EditorPastedStories> | EditorRefusal;
+  }): EditorPastedStories | EditorRefusal;
   /** Set a plain folder's scale (0.1 to 10 times): its whole group grows
    *  about its origin, sizes and distances alike. One step. Refused for a
    *  folder the tour lacks, a scale out of the bounds, and one that takes
@@ -1410,7 +1288,9 @@ export interface EditorSession {
    *  tombstone; live work on an id wins, and an id the tour no longer
    *  carries is skipped. The settings likewise: a change made here since
    *  the open wins, and an applied one counts among `changed`. What was
-   *  applied is written to the draft again; it is one step to undo. */
+   *  applied is written to the draft again once all of it came through; it
+   *  is one step to undo. After a throw this session writes nothing more,
+   *  neither the tour (`RESTORE_BROKE_OFF`) nor the draft. */
   restore(work: EditorRestore): { changed: number; deleted: number };
   /** Build the saved zip from the newest bytes; edits made while it runs
    *  wait for the next save. Saves run one after another: one called
@@ -1446,6 +1326,140 @@ export interface EditorSession {
    *  name. */
   debugTour(): DebugBundleTour;
 }
+
+/** What an edit answers while the draft question is open. */
+const answerFirst: EditorRefusal = {
+  kind: "refused",
+  reason: DRAFT_ANSWER_FIRST,
+};
+const refuse = (): EditorRefusal => answerFirst;
+const refuseLater = (): Promise<EditorRefusal> => Promise.resolve(answerFirst);
+
+/** Why no save starts after a Restore that threw: the tour may hold a part
+ *  of the earlier work. */
+const RESTORE_BROKE_OFF =
+  "The earlier work could not be restored completely, so this tour is not saved. Reload the page and open it again.";
+
+/** Every member of the session: what it answers while the draft question is
+ *  open, or that it passes, since it changes nothing in the tour. */
+const HELD_SESSION: HeldAnswers<EditorSession> = {
+  // Reads.
+  model: PASSES,
+  changeCount: PASSES,
+  pendingIds: PASSES,
+  savedName: PASSES,
+  needsNoGps: PASSES,
+  details: PASSES,
+  coverChoices: PASSES,
+  characters: PASSES,
+  characterImage: PASSES,
+  noGpsCheck: PASSES,
+  narration: PASSES,
+  revision: PASSES,
+  pictureOf: PASSES,
+  assetOf: PASSES,
+  posterOf: PASSES,
+  addedFileOf: PASSES,
+  deletePlan: PASSES,
+  replaceCount: PASSES,
+  addedBytes: PASSES,
+  tourBytes: PASSES,
+  nextSaveBytes: PASSES,
+  contentOf: PASSES,
+  walkEntries: PASSES,
+  debugData: PASSES,
+  debugTour: PASSES,
+  // The saves, which write the tour as it stands.
+  save: PASSES,
+  saveCopy: PASSES,
+  moveWalkOut: PASSES,
+  // The answer itself.
+  restore: PASSES,
+  // Guarded member by member.
+  shelf: PASSES,
+  imports: PASSES,
+  // The edits. An undo is one: a Restore that broke off leaves its step in
+  // the history, and undone it would be taken out of the draft too.
+  undo: refuse,
+  redo: refuse,
+  setNeedsNoGps: () => ({ kind: "unchanged" }),
+  setDetails: refuse,
+  declareCharacter: refuseLater,
+  removeCharacter: refuse,
+  restoreCharacter: refuse,
+  addCharacterToStory: refuse,
+  editText: refuse,
+  editBlockField: refuse,
+  editBlockView: refuse,
+  editPictureViewpoint: refuse,
+  moveViewpoint: refuse,
+  moveStoryEntry: refuse,
+  editPictureTag: refuse,
+  remove: refuse,
+  place: refuse,
+  moveStation: refuse,
+  editStation: refuse,
+  addStation: refuse,
+  deleteStation: refuse,
+  addStory: refuse,
+  renameStory: refuse,
+  deleteStory: refuse,
+  duplicateStory: refuse,
+  addToStory: refuse,
+  addEntryToStory: refuse,
+  addStepToStory: refuse,
+  deleteStoryChild: refuse,
+  setStoryAdvance: refuse,
+  setStoryStep: refuse,
+  moveChild: refuse,
+  moveChildren: refuse,
+  reorderStations: refuse,
+  duplicateStation: refuseLater,
+  duplicateObject: refuseLater,
+  groundItems: refuse,
+  editModel: refuse,
+  editNarration: refuseLater,
+  setExtent: refuse,
+  moveFolder: refuse,
+  deleteFolder: refuse,
+  duplicateFolder: refuseLater,
+  paste: refuseLater,
+  pasteStations: refuseLater,
+  pasteStories: refuse,
+  scaleFolder: refuse,
+  pose: refuse,
+  moveToNewStation: refuse,
+  addFile: refuseLater,
+  setItemFile: refuseLater,
+  setVideoPoster: refuseLater,
+  setItemAsset: refuse,
+  deleteFileAndUses: refuse,
+  replaceFile: refuseLater,
+  swapAsset: refuseLater,
+};
+
+/** The same for the shelf as the page has it: its jobs end in an edit. */
+const HELD_SHELF: HeldAnswers<AssetShelf> = {
+  add: PASSES,
+  restored: PASSES,
+  originalKept: PASSES,
+  addAsMade: PASSES,
+  holdsOriginal: PASSES,
+  close: PASSES,
+  retry: () => false,
+  useOriginal: () => Promise.resolve(false),
+  remove: () => null,
+  setDetail: refuseLater,
+  optimizeTour: () => 0,
+};
+
+/** The same for the model imports. */
+const HELD_IMPORTS: HeldAnswers<ModelImportRunner> = {
+  start: () => [],
+  retry: () => undefined,
+  remove: () => false,
+  close: PASSES,
+};
 
 export function createEditorSession(input: {
   readonly session: TourSession;
@@ -1521,6 +1535,10 @@ export function createEditorSession(input: {
    *  refused for one still too large says. */
   const fileNames = new Map<string, string>();
   const limits = input.fileReaders?.limits ?? TOUR_FILE_LIMITS;
+  /** The document from before a Restore, from its start until all of it
+   *  came through; null otherwise. A Restore that threw leaves it set, so
+   *  what came back of the draft reaches neither a file nor the draft. */
+  let restoringFrom: TourDocumentState | null = null;
   const saves = createTourSaves({
     tour: session,
     generation,
@@ -1532,6 +1550,7 @@ export function createEditorSession(input: {
       const phase = store.getState().assetShelf.entries[id]?.phase;
       return phase === "queued" || phase === "running";
     },
+    refuses: () => (restoringFrom === null ? null : RESTORE_BROKE_OFF),
   });
   /** What the opened file weighs: its entries' sizes. */
   const openedBytes = session.entries.reduce((sum, e) => sum + e.size, 0);
@@ -1552,6 +1571,7 @@ export function createEditorSession(input: {
           api.unsubscribe();
           return;
         }
+        if (restoringFrom !== null) return;
         followDocument(
           draft,
           selectTourDocument(api.getOriginalState()),
@@ -1566,8 +1586,8 @@ export function createEditorSession(input: {
     return selectTourDocument(store.getState());
   }
 
-  /** The document as this session opened it; null once another open
-   *  replaced it. */
+  /** The document this session's next edit lands on; null once another
+   *  open replaced this one. What the page shows is `own`. */
   function mine(): TourDocumentState | null {
     const state = doc();
     return state.generation === generation ? state : null;
@@ -1592,8 +1612,8 @@ export function createEditorSession(input: {
     },
   });
   function own(): TourDocumentState {
-    const state = mine();
-    if (state !== null) last = state;
+    const state = doc();
+    if (state.generation === generation) last = state;
     return last;
   }
 
@@ -1608,26 +1628,8 @@ export function createEditorSession(input: {
   }
 
   const notInTour: EditorRefusal = { kind: "refused", reason: NOT_IN_TOUR };
-  /** The models the default view rule may still switch (`editModel`):
-   *  those placed in this session whose view the creator has not touched.
-   *  Every model read from the file, restored from a draft or copied counts
-   *  as the creator's choice, so a reopen never hands a saved view back to
-   *  the rule. A view chosen - the chip already pressed too - takes a model
-   *  out for good; an undo does not put it back. */
-  const defaultViews = new Set<string>();
-
-  /** Where the item `id` stands in its station's frame (its folders
-   *  composed in); the station's anchor for one the stations lack. */
-  function stationPoseOf(id: string): {
-    readonly position: readonly number[];
-    readonly rotation: readonly number[];
-  } {
-    for (const station of now().stations) {
-      const place = posedEntryOf(station, id)?.place.inStation;
-      if (place !== undefined && place !== null) return place;
-    }
-    return { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
-  }
+  /** The models whose view the default rule may still switch. */
+  const defaultViews = createDefaultViews();
 
   /** Write the viewpoint `next` makes of the picture or video `id`'s
    *  (none: it has none to change) as one step, refused in words for an
@@ -1708,7 +1710,8 @@ export function createEditorSession(input: {
     const read = readPicture(object)
       .then(
         (blob) => {
-          files.set(id, blob);
+          // Not over a smaller file that took its place meanwhile.
+          if (!files.has(id)) files.set(id, blob);
         },
         () => undefined,
       )
@@ -1721,8 +1724,8 @@ export function createEditorSession(input: {
   /** One step of the history (undo or redo); refused while a save runs,
    *  and when a photo it brings back has no picture. */
   function step(which: "undo" | "redo"): UndoOutcome {
-    const state = mine();
-    if (state === null) return notInTour;
+    if (mine() === null) return notInTour;
+    const state = own();
     if (!canStep(state)) return { kind: "refused", reason: SAVE_RUNNING };
     const next = nextStep(state, which);
     if (next === undefined) return { kind: "nothing" };
@@ -1737,65 +1740,35 @@ export function createEditorSession(input: {
     return { kind: which === "undo" ? "undone" : "redone", what: next.what };
   }
 
-  /** A free pin's text typed (`editText`, and `editBlockField`'s caption
-   *  of a free pin): by the pin text's rule (`pinTextChange`), one step. */
-  function editPinText(
+  /** Write what the inspector's rules made of one edit
+   *  (`inspector-write-rules.ts`) of the item or station `id`, as one
+   *  step. */
+  function writeInspector(
     id: string,
-    text: string,
+    write: InspectorWrite,
   ): { kind: "edited" | "unchanged" } | EditorRefusal {
-    const state = mine();
-    if (state === null) return notInTour;
-    const edit = pinTextChange(state, id, text);
-    if (edit.kind === "missing") return notInTour;
-    if (edit.kind !== "edited") return edit;
-    store.dispatch(
-      tourDocumentActions.edited({
-        object: edit.after,
-        what: `the text of ${objectName(edit.after)}`,
-      }),
-    );
-    return { kind: "edited" };
-  }
-
-  /** A text of the story block `id` typed (`editBlockField`): checked by
-   *  the same rule as a free block's, for its words, then written as an
-   *  edit of the station whose story shows it. */
-  function editStoryText(
-    id: string,
-    field: string,
-    value: string,
-  ): { kind: "edited" | "unchanged" } | EditorRefusal {
-    const state = mine();
-    const station = (state === null ? null : manifestNow(state))?.stations.find(
-      (s) => tourStationStoryBlocks(s).some((b) => b.id === id),
-    );
-    const block =
-      station === undefined
-        ? undefined
-        : tourStationStoryBlocks(station).find((b) => b.id === id);
-    if (state === null || station === undefined || block === undefined) {
-      return notInTour;
+    if (write.kind === "refused") return write;
+    if (write.kind === "unchanged") return write;
+    const { what } = write;
+    if (write.kind === "item") {
+      return took(() =>
+        store.dispatch(
+          tourDocumentActions.edited({ object: write.after, what }),
+        ),
+      )
+        ? { kind: "edited" }
+        : notApplied;
     }
-    const spec = storyBlockFields(block).find((f) => f.name === field);
-    if (spec === undefined) return { kind: "unchanged" };
-    const check = blockFieldEdit(block, field, value);
-    if (check.kind !== "edited") return check;
-    const edit: StationEdit = { storyText: { block: id, field, value } };
-    const change = stationEditChange(state, station.id, edit);
-    if (change.kind === "refused") {
-      return { kind: "refused", reason: STATION_REFUSALS[change.reason] };
-    }
-    if (change.kind !== "edited") return { kind: "unchanged" };
-    const applied = took(() =>
+    const { stationId, edit } = write;
+    // The document may drop the edit (a station a delete emptied, left
+    // with nothing of its own): no step was taken, so none is said.
+    return took(() =>
       store.dispatch(
-        tourDocumentActions.stationEdited({
-          stationId: station.id,
-          edit,
-          what: `the ${spec.label.toLowerCase()} of "${objectTitle(block)}"`,
-        }),
+        tourDocumentActions.stationEdited({ stationId, edit, what }),
       ),
-    );
-    return applied ? { kind: "edited" } : { kind: "unchanged" };
+    )
+      ? { kind: "edited" }
+      : { kind: "unchanged" };
   }
 
   /** The story `id` of the tour as it stands. */
@@ -1809,31 +1782,11 @@ export function createEditorSession(input: {
   }
 
   /** `edit` dispatched, and whether the document took it (a reducer that
-   *  refuses returns the state it had) or it waits for the draft question
-   *  (`draft-edit-gate.ts`): it lands once the question is answered. */
+   *  refuses returns the state it had). */
   function took(edit: () => unknown): boolean {
-    const was = doc().revision;
-    const out = edit();
-    return isHeldEdit(out) || doc().revision !== was;
-  }
-
-  /** A held edit's outcome (`EditorHeld`): once it lands, `made()` - what
-   *  it made, or null when the document refused it then; null too when it
-   *  was dropped. Either null drops the pictures held for its copies
-   *  (`pictured`), which nothing in the tour names then. */
-  function heldUntilLanded<T>(
-    out: HeldEdit,
-    pictured: readonly string[],
-    made: () => T | null,
-  ): EditorHeld<T> {
-    return {
-      kind: "held",
-      landed: out.landed.then((landed) => {
-        const result = landed === null || mine() === null ? null : made();
-        if (result === null) for (const id of pictured) files.delete(id);
-        return result;
-      }),
-    };
+    const was = own().revision;
+    edit();
+    return own().revision !== was;
   }
 
   const notApplied: EditorRefusal = { kind: "refused", reason: NOT_APPLIED };
@@ -1846,9 +1799,7 @@ export function createEditorSession(input: {
     stationIds: readonly string[],
     after: string,
     what: string,
-  ): Promise<
-    EditorPastedStations | EditorHeld<EditorPastedStations> | EditorRefusal
-  > {
+  ): Promise<EditorPastedStations | EditorRefusal> {
     const state = mine();
     if (state === null) return notInTour;
     // Any station the next write carries, as the reducer reads it.
@@ -1921,21 +1872,11 @@ export function createEditorSession(input: {
       }
     }
     const was = doc().revision;
-    const out = store.dispatch(
-      tourDocumentActions.stationsPasted({ copies, what }),
-    );
+    store.dispatch(tourDocumentActions.stationsPasted({ copies, what }));
     const made: EditorPastedStations = {
       kind: "pasted",
       stations: copies.map((c) => c.newStationId),
     };
-    const [first] = made.stations;
-    if (isHeldEdit(out)) {
-      return heldUntilLanded(out, pictured, () =>
-        manifestNow(own())?.stations.some((s) => s.id === first) === true
-          ? made
-          : null,
-      );
-    }
     if (doc().revision !== was) return made;
     for (const copyId of pictured) files.delete(copyId);
     return mine() === null ? notInTour : notApplied;
@@ -2171,7 +2112,6 @@ export function createEditorSession(input: {
   }
 
   const swapRefused: EditorRefusal = { kind: "refused", reason: SWAP_REFUSED };
-  const swapDropped: EditorRefusal = { kind: "refused", reason: SWAP_DROPPED };
 
   /** `swapAsset`: judged first, so a refused file never reaches the draft
    *  or the table. */
@@ -2179,6 +2119,8 @@ export function createEditorSession(input: {
     id: string,
     file: AssetSwap,
   ): Promise<EditorSwapped | EditorRefusal> {
+    // A job of the shelf that ended while the draft question is open.
+    if (store.draftGate.holding()) return answerFirst;
     const judged = judgedSwap(id, file);
     if (judged === null) return swapRefused;
     // Without a draft the swap is taken before the first await: a save
@@ -2199,11 +2141,13 @@ export function createEditorSession(input: {
       file.originalChosen === true,
       file.detail,
     );
-    const final = judgedSwap(id, file);
+    const held = store.draftGate.holding();
+    const final = held ? null : judgedSwap(id, file);
     if (final === null) {
       // The draft took what the document now refuses (this open was
-      // replaced, or the asset left the tour): it gets the record that
-      // stood before back, so no later open offers the refused file -
+      // replaced, the asset left the tour, or the draft question opened):
+      // it gets the record that stood before back, so no later open offers
+      // the refused file -
       // with the bytes held here, or none for an asset of the opened file
       // never replaced (the file on disk's stand).
       // Not when the same swap landed meanwhile: the draft agrees then.
@@ -2212,31 +2156,11 @@ export function createEditorSession(input: {
       if (was !== undefined && !same) {
         await draft.swapAsset(was, wasBlob);
       }
-      return swapRefused;
-    }
-    const before = files.get(id);
-    files.set(id, file.blob);
-    const out = store.dispatch(final.action);
-    if (!isHeldEdit(out)) return { kind: "swapped", backedUp };
-    // The record waits for the draft question (`draft-edit-gate.ts`): the
-    // table keeps the bytes the standing record names meanwhile, and takes
-    // the smaller file only once the record lands.
-    putBack(id, before);
-    if ((await out.landed) === null) {
-      // Dropped (Restore, "Not now"): the draft gets the record that
-      // stands back, so no later open offers the swap again, and the shelf
-      // is told it was not applied.
-      if (was !== undefined) await draft.swapAsset(was, before);
-      return swapDropped;
+      return held ? answerFirst : swapRefused;
     }
     files.set(id, file.blob);
+    store.dispatch(final.action);
     return { kind: "swapped", backedUp };
-  }
-
-  /** The bytes of `id` in the table back to `blob`, or none. */
-  function putBack(id: string, blob: Blob | undefined): void {
-    if (blob === undefined) files.delete(id);
-    else files.set(id, blob);
   }
 
   /** The shelf's file `assetId` with its uses as they stand, or why it
@@ -2576,9 +2500,12 @@ export function createEditorSession(input: {
     }
   }
 
-  return {
-    shelf,
-    imports,
+  const mayEdit = (): boolean => store.draftGate.mayEdit();
+  const open: EditorSession = {
+    // The page's shelf and imports ask first; the session's own code uses
+    // the plain ones: a Restore puts its files back on the shelf.
+    shelf: askFirst(mayEdit, shelf, HELD_SHELF),
+    imports: askFirst(mayEdit, imports, HELD_IMPORTS),
     addFile,
     setItemFile,
     setVideoPoster,
@@ -2878,67 +2805,22 @@ export function createEditorSession(input: {
     noGpsCheck() {
       return checkNoGps({ stations: now().stations, levels });
     },
-    editText: editPinText,
-    editBlockField(id, field, value) {
-      const found = find(id);
-      if (found === undefined) return editStoryText(id, field, value);
-      // A free pin's caption is its text: one rule and one undo wording,
-      // whichever field asks for it.
-      if (found.object.kind === "shortText" && field === "caption") {
-        return editPinText(id, value);
-      }
-      const edit = blockFieldEdit(found.object, field, value);
-      if (edit.kind !== "edited") return edit;
-      const label =
-        blockFields(found.object).find((f) => f.name === field)?.label ?? field;
-      store.dispatch(
-        tourDocumentActions.edited({
-          object: edit.after,
-          what: `the ${label.toLowerCase()} of ${objectName(edit.after)}`,
-        }),
-      );
-      return { kind: "edited" };
-    },
-    editBlockView(id, view) {
-      const found = find(id);
-      if (found === undefined) return notInTour;
-      const object = found.object;
-      if (object.kind === "model") {
-        return { kind: "refused", reason: MODEL_VIEW_ELSEWHERE };
-      }
-      const views: readonly string[] = TOUR_FREE_BLOCK_VIEWS[object.kind];
-      if (!views.includes(view)) {
-        return { kind: "refused", reason: NOT_ITS_VIEW };
-      }
-      if (object.view === view) return { kind: "unchanged" };
-      // A picture or a video switched to a view seen from a viewpoint
-      // gets its first one, standing in front of it, so the view shows at
-      // once.
-      const minted =
-        (object.kind === "picture" || object.kind === "video") &&
-        tourSeenFromViewpoint(object.kind, view) &&
-        object.viewpoint === undefined
-          ? { viewpoint: mintViewpoint(stationPoseOf(id)) }
-          : {};
-      const after = { ...object, view, ...minted } as typeof object;
-      const applied = took(() =>
-        store.dispatch(
-          tourDocumentActions.edited({
-            object: after,
-            what: `the view of ${objectName(object)}`,
-          }),
-        ),
-      );
-      return applied ? { kind: "edited" } : notApplied;
-    },
+    editText: (id, text) => writeInspector(id, pinTextWrite(mine(), id, text)),
+    editBlockField: (id, field, value) =>
+      writeInspector(id, blockFieldWrite(mine(), id, field, value)),
+    editBlockView: (id, view) =>
+      writeInspector(id, blockViewWrite(mine(), id, view)),
     editPictureViewpoint(id, viewpoint) {
       return writeViewpoint(
         id,
-        () => viewpoint ?? mintViewpoint(stationPoseOf(id)),
+        () =>
+          viewpoint ?? mintViewpoint(stationPoseOf(manifestToWrite(own()), id)),
       );
     },
     moveViewpoint(id, geo) {
-      const station = now().stations.find((s) => posedEntryOf(s, id) !== null);
+      const station = manifestToWrite(own())?.stations.find(
+        (s) => posedEntryOf(s, id) !== null,
+      );
       return writeViewpoint(id, (vp) =>
         vp === undefined || station === undefined
           ? null
@@ -2982,26 +2864,8 @@ export function createEditorSession(input: {
         ? { kind: "edited" }
         : notApplied;
     },
-    editPictureTag(id, shown) {
-      const found = find(id);
-      if (found === undefined) return notInTour;
-      const object = found.object;
-      if (object.kind !== "picture") {
-        return { kind: "refused", reason: ONLY_A_PICTURE_TAG };
-      }
-      if ((object.showTag !== false) === shown) return { kind: "unchanged" };
-      const { showTag: _was, ...rest } = object;
-      const after: typeof object = shown ? rest : { ...rest, showTag: false };
-      const applied = took(() =>
-        store.dispatch(
-          tourDocumentActions.edited({
-            object: after,
-            what: `the tag of ${objectName(object)}`,
-          }),
-        ),
-      );
-      return applied ? { kind: "edited" } : notApplied;
-    },
+    editPictureTag: (id, shown) =>
+      writeInspector(id, pictureTagWrite(mine(), id, shown)),
     place(object) {
       const state = mine();
       if (state === null) return notInTour;
@@ -3017,7 +2881,7 @@ export function createEditorSession(input: {
           what: `the placement of ${objectName(object)}`,
         }),
       );
-      if (object.kind === "model") defaultViews.add(object.id);
+      defaultViews.placed(object);
       return { kind: "placed" };
     },
     moveStation(stationId, geo) {
@@ -3041,31 +2905,8 @@ export function createEditorSession(input: {
       );
       return { kind: "moved" };
     },
-    editStation(stationId, edit) {
-      const state = mine();
-      if (state === null) return notInTour;
-      const change = stationEditChange(state, stationId, edit);
-      if (change.kind === "missing") return noSuchStation;
-      if (change.kind === "refused") {
-        return { kind: "refused", reason: STATION_REFUSALS[change.reason] };
-      }
-      if (change.kind === "unchanged") return change;
-      const frame = manifestNow(state)?.stations.find(
-        (s) => s.id === stationId,
-      );
-      // The document may drop the edit (a station a delete emptied, left
-      // with nothing of its own): no step was taken, so none is said.
-      const applied = took(() =>
-        store.dispatch(
-          tourDocumentActions.stationEdited({
-            stationId,
-            edit,
-            what: `the change of ${stationName(frame ?? {})}`,
-          }),
-        ),
-      );
-      return applied ? { kind: "edited" } : { kind: "unchanged" };
-    },
+    editStation: (stationId, edit) =>
+      writeInspector(stationId, stationWrite(mine(), stationId, edit)),
     addStation(at) {
       if (mine() === null) return notInTour;
       const stationId = newObjectId();
@@ -3165,7 +3006,7 @@ export function createEditorSession(input: {
       );
       const id = newIds[story.id] as string;
       const was = doc().revision;
-      const out = store.dispatch(
+      store.dispatch(
         tourDocumentActions.storyDuplicated({
           story: storyId,
           newIds,
@@ -3173,11 +3014,6 @@ export function createEditorSession(input: {
         }),
       );
       const made = { kind: "duplicated", id } as const;
-      if (isHeldEdit(out)) {
-        return heldUntilLanded(out, [], () =>
-          storyNow(own(), id) === undefined ? null : made,
-        );
-      }
       return doc().revision !== was ? made : notApplied;
     },
     deleteStory(storyId) {
@@ -3371,30 +3207,16 @@ export function createEditorSession(input: {
           ? `the move of "${childCalled(items, only.id)}"`
           : `the move of ${String(moves.length)} items`;
       const was = doc().revision;
-      const out = store.dispatch(
-        tourDocumentActions.childrenMoved({ moves, what }),
-      );
+      store.dispatch(tourDocumentActions.childrenMoved({ moves, what }));
       const made: EditorMoved = { kind: "moved", answers, floored };
-      if (isHeldEdit(out)) {
-        // Landed where asked: each item onto its station.
-        return heldUntilLanded(out, [], () => {
-          const landed = manifestToWrite(own());
-          return moves.every(
-            ({ id, to }) =>
-              to.place !== "station" ||
-              (landed !== null &&
-                tourChildPlace(landed, id)?.station.id === to.station),
-          )
-            ? made
-            : null;
-        });
-      }
       return doc().revision !== was ? made : notApplied;
     },
     reorderStations(order) {
       const state = mine();
       if (state === null) return notInTour;
-      const ids = (manifestNow(state)?.stations ?? []).map((s) => s.id);
+      const stationIds = (of: TourDocumentState): string[] =>
+        (manifestNow(of)?.stations ?? []).map((s) => s.id);
+      const ids = stationIds(state);
       if (
         order.length === ids.length &&
         order.every((id, i) => id === ids[i])
@@ -3402,30 +3224,19 @@ export function createEditorSession(input: {
         return { kind: "unchanged" };
       }
       const was = doc().revision;
-      const out = store.dispatch(
+      store.dispatch(
         tourDocumentActions.stationsReordered({
           order,
           what: "the order of the stations",
         }),
       );
       const made = { kind: "reordered" as const };
-      if (isHeldEdit(out)) {
-        return heldUntilLanded(out, [], () => {
-          const stationOrder = (manifestNow(own())?.stations ?? []).map(
-            (s) => s.id,
-          );
-          return stationOrder.length === order.length &&
-            stationOrder.every((id, i) => id === order[i])
-            ? made
-            : null;
-        });
-      }
       return doc().revision !== was
         ? made
         : { kind: "refused", reason: NOT_AN_ORDER };
     },
     async duplicateStation(stationId) {
-      const frame = manifestNow(doc())?.stations.find(
+      const frame = manifestNow(mine() ?? doc())?.stations.find(
         (s) => s.id === stationId,
       );
       if (frame === undefined)
@@ -3440,19 +3251,11 @@ export function createEditorSession(input: {
         stationId: made.stations[0] ?? "",
       });
       if (outcome.kind === "pasted") return duplicated(outcome);
-      if (outcome.kind === "held") {
-        return {
-          kind: "held",
-          landed: outcome.landed.then((made) =>
-            made === null ? null : duplicated(made),
-          ),
-        };
-      }
       return outcome;
     },
     pasteStations(plan) {
       const frames = plan.stations.map((id) =>
-        manifestNow(doc())?.stations.find((s) => s.id === id),
+        manifestNow(mine() ?? doc())?.stations.find((s) => s.id === id),
       );
       const [only] = frames;
       return copyStations(
@@ -3500,7 +3303,7 @@ export function createEditorSession(input: {
       const stories = copies.map((c) => c.newIds[c.story] ?? "");
       const [title] = titles;
       const was = doc().revision;
-      const out = store.dispatch(
+      store.dispatch(
         tourDocumentActions.storiesPasted({
           copies,
           what:
@@ -3510,13 +3313,6 @@ export function createEditorSession(input: {
         }),
       );
       const made: EditorPastedStories = { kind: "pasted", stories };
-      if (isHeldEdit(out)) {
-        return heldUntilLanded(out, [], () =>
-          stories.every((id) => storyNow(own(), id) !== undefined)
-            ? made
-            : null,
-        );
-      }
       return doc().revision !== was ? made : notApplied;
     },
     async duplicateObject(id) {
@@ -3531,7 +3327,7 @@ export function createEditorSession(input: {
       const blob = read.get(id);
       if (blob !== undefined) files.set(newId, blob);
       const was = doc().revision;
-      const out = store.dispatch(
+      store.dispatch(
         tourDocumentActions.objectDuplicated({
           id,
           newId,
@@ -3539,11 +3335,6 @@ export function createEditorSession(input: {
         }),
       );
       const made = { kind: "duplicated" as const, id: newId };
-      if (isHeldEdit(out)) {
-        return heldUntilLanded(out, blob === undefined ? [] : [newId], () =>
-          find(newId) === undefined ? null : made,
-        );
-      }
       if (doc().revision !== was) return made;
       files.delete(newId);
       return find(id) === undefined
@@ -3572,28 +3363,9 @@ export function createEditorSession(input: {
         : { kind: "refused", reason: HEIGHT_REFUSED };
     },
     editModel(id, edit) {
-      const found = find(id);
-      if (found === undefined) return notInTour;
-      const object = found.object;
-      if (object.kind !== "model") {
-        return { kind: "refused", reason: NOT_A_MODEL_EDIT };
-      }
-      const outcome = applyModelEdit(object, edit, !defaultViews.has(id));
-      // A view clicked is the creator's choice even when it is the one the
-      // model has ("unchanged"); a refused one is no choice.
-      if (edit.kind === "view" && outcome.kind !== "refused") {
-        defaultViews.delete(id);
-      }
-      if (outcome.kind !== "edited") return outcome;
-      const applied = took(() =>
-        store.dispatch(
-          tourDocumentActions.edited({
-            object: outcome.after,
-            what: `${outcome.what} of ${objectName(object)}`,
-          }),
-        ),
-      );
-      return applied ? { kind: "edited" } : notApplied;
+      const write = modelWrite(mine(), id, edit, defaultViews.explicitView(id));
+      defaultViews.edited(id, edit, write);
+      return writeInspector(id, write);
     },
     async narration(id) {
       const found = find(id);
@@ -3753,28 +3525,13 @@ export function createEditorSession(input: {
       return change.kind === "timing" ? { kind: "unchanged" } : notApplied;
     },
     setExtent(id, value) {
-      const found = find(id);
-      if (found === undefined) return notInTour;
-      const object = found.object;
-      const spec = blockPlacement(object.kind, object.view)?.extent;
-      if (spec === undefined || !writesBlockNumber(spec)) {
-        return { kind: "refused", reason: NO_EXTENT };
-      }
-      if (!(value >= spec.min && value <= spec.max)) {
-        return { kind: "refused", reason: extentRange(spec) };
-      }
-      const held: unknown = (object as unknown as Record<string, unknown>)[
-        spec.field
-      ];
-      if (held === value) return { kind: "unchanged" };
+      const write = extentWrite(mine(), id, value);
+      if (write.kind === "refused") return write;
+      if (write.kind === "unchanged") return write;
+      const { field, what } = write;
       return took(() =>
         store.dispatch(
-          tourDocumentActions.blockNumberSet({
-            id,
-            field: spec.field,
-            value,
-            what: `the ${spec.label.toLowerCase()} of ${objectName(object)}`,
-          }),
+          tourDocumentActions.blockNumberSet({ id, field, value, what }),
         ),
       )
         ? { kind: "resized" }
@@ -3873,7 +3630,7 @@ export function createEditorSession(input: {
       const pictured = items.flatMap((o) => newIds[o.id] ?? []);
       if (copyId !== undefined) {
         const was = doc().revision;
-        const out = store.dispatch(
+        store.dispatch(
           tourDocumentActions.folderDuplicated({
             stationId: fresh.station.id,
             folderId,
@@ -3882,11 +3639,6 @@ export function createEditorSession(input: {
           }),
         );
         const made = { kind: "duplicated" as const, folderId: copyId };
-        if (isHeldEdit(out)) {
-          return heldUntilLanded(out, pictured, () =>
-            folderOf(own(), copyId) === null ? null : made,
-          );
-        }
         if (doc().revision !== was) return made;
       }
       for (const id of pictured) files.delete(id);
@@ -3983,7 +3735,7 @@ export function createEditorSession(input: {
           ? `the copy of ${names[0] ?? ""}`
           : `the paste of ${String(names.length)} copies`;
       const was = doc().revision;
-      const out = store.dispatch(
+      store.dispatch(
         tourDocumentActions.clipboardPasted({
           toStationId: plan.toStationId,
           shiftM: plan.shiftM ?? 0,
@@ -3997,14 +3749,6 @@ export function createEditorSession(input: {
         objects: objects.map((o) => o.newId),
         folders: folders.map((f) => f.newIds[f.folderId] ?? f.folderId),
       };
-      if (isHeldEdit(out)) {
-        return heldUntilLanded(out, pictured, () =>
-          made.objects.every((id) => find(id) !== undefined) &&
-          made.folders.every((id) => folderOf(own(), id) !== null)
-            ? made
-            : null,
-        );
-      }
       if (doc().revision !== was) return made;
       for (const id of pictured) files.delete(id);
       const asNow = mine();
@@ -4120,9 +3864,10 @@ export function createEditorSession(input: {
     restore(work) {
       const state = mine();
       if (state === null) return { changed: 0, deleted: 0 };
-      // Every edit waited for this answer (`draft-edit-gate.ts`): the
+      restoringFrom = state;
+      // No edit was taken before this answer (`draft-edit-gate.ts`): the
       // document holds no work of this open's, so the whole draft comes
-      // back, and the edits that waited land on it afterwards.
+      // back.
       const settings = work.settings;
       // An object its station cannot carry (the station is gone, or an
       // older draft) is seated by the rule as the restore puts it back
@@ -4193,6 +3938,12 @@ export function createEditorSession(input: {
         }
         // The files before the records naming them, likewise.
         for (const { asset, blob } of offeredFiles) files.set(asset.id, blob);
+        // A deleted photo's picture, as for a delete made here: an undo
+        // after a save needs it.
+        for (const id of deleted) {
+          const gone = find(id);
+          if (gone !== undefined) keepPicture(gone);
+        }
         store.dispatch(
           tourDocumentActions.restored({
             ...restore,
@@ -4219,6 +3970,17 @@ export function createEditorSession(input: {
       const listedNow = new Set(own().addedAssets.map((a) => a.id));
       for (const file of [...offeredFiles, ...onShelf]) {
         if (listedNow.has(file.asset.id)) shelveRestored(file);
+      }
+      // All of it came through: the draft follows in one go. A write that
+      // cannot start takes nothing back, as after any edit (the listener's
+      // errors are logged too).
+      restoringFrom = null;
+      if (draft !== undefined) {
+        try {
+          followDocument(draft, state, own(), (id) => files.get(id));
+        } catch (error) {
+          console.error("The restored work was not written again:", error);
+        }
       }
       return { changed: changed + swapped, deleted: deleted.length };
     },
@@ -4275,6 +4037,7 @@ export function createEditorSession(input: {
       );
     },
   };
+  return askFirst(mayEdit, open, HELD_SESSION);
 
   /** The newest bytes' entry names: the last save's, else the opened
    *  file's. */

@@ -35,7 +35,8 @@ read (`GeoGround`), and joins the two through `tour-gesture.ts`
   - `turn(selection, deg)` - the selection turned `deg` clockwise about
     up where it stands, written as one placement edit
     (`../placement/place-edits.ts`) through the page (a locked station's
-    is refused there); false for one with no pose here (a code). It is the
+    is refused there); false when the page refused it, and for one with no
+    pose here (a code). It is the
     inspector's typed heading, so it turns also what shows no turn; only
     the knob and the keys read `turns`.
   - `groundAt(place)` - the ground's ellipsoidal height at a place

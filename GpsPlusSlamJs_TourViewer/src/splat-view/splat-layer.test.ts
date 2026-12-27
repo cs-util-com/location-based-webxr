@@ -6,7 +6,12 @@
  * stand-in with the few members the layer uses takes its place here; what
  * a real browser draws is `playwright-tests/splat-view-check.spec.js`'s.
  */
-import { Object3D, type WebGLRenderer } from "three";
+import {
+  Object3D,
+  PerspectiveCamera,
+  Vector3,
+  type WebGLRenderer,
+} from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StretchSplat } from "./read-splat-package.js";
@@ -14,15 +19,33 @@ import { createSplatLayer, type Spark } from "./splat-layer.js";
 
 class FakeRenderer extends Object3D {
   display = { mapping: [] as { node: Object3D }[] };
+  sorting = false;
+  sortDirty = false;
+  sortedDir = new Vector3(0, 0, -1);
   dispose = vi.fn();
-  constructor(readonly options: { onDirty?: () => void; enableLod?: boolean }) {
+  constructor(
+    readonly options: {
+      onDirty?: () => void;
+      enableLod?: boolean;
+      sortRadial?: boolean;
+    },
+  ) {
     super();
     renderers.push(this);
   }
   /** One rendered frame that holds the visible `nodes`. */
   frame(...nodes: Object3D[]): void {
     this.display.mapping = nodes.map((node) => ({ node }));
-    (this.onAfterRender as () => void)();
+    this.seenFrom(0);
+  }
+  /** One rendered frame of a camera turned by `degrees` from the look down
+   *  the z axis, the way the first order was made for. */
+  seenFrom(degrees: number): void {
+    const camera = new PerspectiveCamera();
+    camera.rotation.y = (degrees * Math.PI) / 180;
+    camera.updateMatrixWorld();
+    type After = (renderer: null, scene: null, camera: Object3D) => void;
+    (this.onAfterRender as unknown as After)(null, null, camera);
   }
 }
 class FakeMesh extends Object3D {
@@ -30,6 +53,7 @@ class FakeMesh extends Object3D {
   private settle = { resolve: (): void => {}, reject: (_: Error): void => {} };
   dispose = vi.fn();
   numSplats = 0;
+  opacity = 1;
   readonly bytes: number;
   constructor(readonly options: { fileBytes?: ArrayBuffer }) {
     super();
@@ -67,6 +91,7 @@ const stretch = (splats: number, x = 0): StretchSplat => ({
   bytes: new ArrayBuffer(splats),
   splats,
   bounds: { min: [x, 0, 0], max: [x + 1, 2, 3] },
+  solid: [],
 });
 
 function layerWith(loadSpark = vi.fn(() => Promise.resolve(FAKE))) {
@@ -100,6 +125,48 @@ describe("the splat layer", () => {
     await loaded(layer, 2);
     expect(loadSpark).toHaveBeenCalledTimes(1);
     expect(renderers).toHaveLength(1);
+  });
+
+  // Why: the splats were trained with one order, by depth along the view.
+  // Spark's own default is another, by distance from the eye: in a small room
+  // it puts what stands behind a wall in front of it.
+  it("draws the splats in the order they were trained in", async () => {
+    const { layer } = layerWith();
+    await loaded(layer, 1);
+    expect(renderers[0]!.options.sortRadial).toBe(false);
+  });
+
+  // Why: depth along the view changes with every turn, and Spark sorts anew
+  // only after 2.6 degrees: a slow turn would jump from order to order, and
+  // one that ends sooner keep a wrong one.
+  it("has the splats sorted anew after a small turn, and only then", async () => {
+    const { layer, onChange } = layerWith();
+    await loaded(layer, 1);
+    const spark = renderers[0]!;
+    onChange.mockClear();
+    spark.seenFrom(0);
+    spark.seenFrom(0.3);
+    expect(spark.sortedDir.z).toBe(-1);
+    expect(onChange).not.toHaveBeenCalled();
+    spark.seenFrom(0.7);
+    // No direction is near this one, so Spark takes the view as changed.
+    expect(spark.sortedDir.length()).toBe(0);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the viewer lifts its cover on `settled`. A frame that has just been
+  // found turned away from its order is not in order.
+  it("is not settled between a turn and the sort it asks for", async () => {
+    const { layer } = layerWith();
+    const mesh = await loaded(layer, 1);
+    const spark = renderers[0]!;
+    spark.frame(mesh);
+    expect(layer.settled(1)).toBe(true);
+    spark.seenFrom(0.7);
+    expect(layer.settled(1)).toBe(false);
+    // Spark notes the direction it sorts for.
+    spark.sortedDir.set(0, 0, -1);
+    expect(layer.settled(1)).toBe(true);
   });
 
   // Why: each load running beside another takes a worker of its own, which
@@ -171,6 +238,46 @@ describe("the splat layer", () => {
     expect(settled).not.toHaveBeenCalled();
     renderers[0]!.frame(first, second);
     expect(await layer.drawn(2)).toBe(true);
+  });
+
+  // Why: one stretch turns into the next while a person walks over the seam.
+  // One that is faded out costs nothing only when it is not drawn at all.
+  it("fades a stretch, also before it is loaded, and leaves out a clear one", async () => {
+    const { layer, onChange } = layerWith();
+    const adding = layer.add(1, stretch(5));
+    layer.setOpacity(1, 0);
+    const mesh = await meshAt(1);
+    mesh.finish();
+    await adding;
+    expect(mesh.visible).toBe(false);
+    onChange.mockClear();
+    layer.setOpacity(1, 0.4);
+    expect([mesh.visible, mesh.opacity]).toEqual([true, 0.4]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    // Said again it is no news: every frame says it.
+    layer.setOpacity(1, 0.4);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    layer.setShown(1, false);
+    layer.setOpacity(1, 1);
+    expect(mesh.visible).toBe(false);
+  });
+
+  // Why: after a leap to another place the picture still shows the old
+  // order, or nothing of the new stretch; a page lifts its cover only once
+  // the stretch is in the picture and nothing is left to sort.
+  it("says when a stretch is in the picture and sorted for this view", async () => {
+    const { layer } = layerWith();
+    const mesh = await loaded(layer, 1);
+    const spark = renderers[0]!;
+    expect(layer.settled(1)).toBe(false);
+    spark.frame(mesh);
+    expect(layer.settled(1)).toBe(true);
+    spark.sorting = true;
+    expect(layer.settled(1)).toBe(false);
+    spark.sorting = false;
+    spark.sortDirty = true;
+    expect(layer.settled(1)).toBe(false);
+    expect(layer.settled(7)).toBe(false);
   });
 
   it("asks for a new picture on every change, Spark's own included", async () => {

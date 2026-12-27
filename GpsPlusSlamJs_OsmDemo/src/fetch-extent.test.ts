@@ -15,6 +15,7 @@
 
 import { describe, expect, it } from "vitest";
 import { latLngToCell } from "h3-js";
+import { metresPerDegreeAt } from "osm-h3";
 
 import {
   describeExtent,
@@ -52,6 +53,18 @@ describe("measuring one fetch", () => {
     expect(summary.widthKm).toBeLessThan(6);
     expect(summary.heightKm).toBeGreaterThan(2);
     expect(summary.heightKm).toBeLessThan(6);
+  });
+
+  it("measures the box by the ellipsoid's own length of a degree", () => {
+    // Why: a rounded 111,320 m for both axes makes the box 0.06 % too high at
+    // this latitude and 0.2 % too narrow, and nobody sees it in the label.
+    const { south, north, west, east } = tileBounds(TILE);
+    const perDeg = metresPerDegreeAt((south + north) / 2);
+    expect(summary.heightKm * 1000).toBeCloseTo(
+      (north - south) * perDeg.north,
+      6,
+    );
+    expect(summary.widthKm * 1000).toBeCloseTo((east - west) * perDeg.east, 6);
   });
 
   it("fetches MORE ground than it indexes, which is the whole point", () => {

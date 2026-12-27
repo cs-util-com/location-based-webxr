@@ -18,6 +18,7 @@ import {
   type Mesh,
   type MeshBasicMaterial,
   Quaternion,
+  ShaderLib,
   Texture,
   Vector3,
   type Object3D,
@@ -355,15 +356,19 @@ describe("cutoutFacingFade", () => {
 
 describe("a framed print's arrival and its shadow", () => {
   /** The print's develop as its shader is handed it: the material's own
-   *  hook run on a stand-in of three's basic shader. */
-  function developOf(root: Object3D) {
+   *  hook run on three's basic shader, with `without` taken out of it. */
+  function developOf(root: Object3D, without?: string) {
     const material = (named(root, "picture-print") as Mesh)
       .material as MeshBasicMaterial;
+    const { vertexShader, fragmentShader } = ShaderLib.basic;
+    if (without !== undefined) expect(fragmentShader).toContain(without);
     const shader = {
       uniforms: {} as Record<string, { value: number }>,
-      vertexShader: "",
+      vertexShader,
       fragmentShader:
-        "#include <common>\nvoid main() {\n#include <map_fragment>\n}",
+        without === undefined
+          ? fragmentShader
+          : fragmentShader.replaceAll(without, ""),
     };
     material.onBeforeCompile(shader as never, undefined as never);
     return { shader, value: () => shader.uniforms["uDevelop"]?.value };
@@ -494,6 +499,19 @@ describe("a framed print's arrival and its shadow", () => {
     expect(box.min.y).toBeCloseTo(FRAMED_SHADOW_LIFT_M, 6);
   });
 
+  it.each(["#include <common>", "#include <map_fragment>"])(
+    "fails naming the chunk when three's basic shader has no %s",
+    async (anchor) => {
+      // Why: a three.js update that renames a chunk would otherwise show
+      // the whole picture from the start, never out of the paper, with no
+      // error anywhere.
+      const { root } = await framed("play", {});
+      expect(() => developOf(root, anchor)).toThrow(
+        `has no "${anchor}" to patch after`,
+      );
+    },
+  );
+
   it("rises 12 cm and develops once, as the visitor arrives", async () => {
     // Why: the chosen page's print comes up out of the ground and its
     // picture comes out of the paper; it is the station's arrival, so it
@@ -506,7 +524,7 @@ describe("a framed print's arrival and its shadow", () => {
       /#include <common>\s*uniform float uDevelop;/,
     );
     expect(develop.shader.fragmentShader).toMatch(
-      /#include <map_fragment>[\s\S]*uDevelop[\s\S]*\}$/,
+      /#include <map_fragment>\s*\{[^#]*uDevelop[^#]*\}\s*#include/,
     );
     const view = { viewer: [0, 1.6, 5] as [number, number, number] };
     part.update?.({ seconds: 20, ...view });

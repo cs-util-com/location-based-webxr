@@ -3,6 +3,7 @@ import { describe, test } from "vitest";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import type { Bbox } from "../spatial/clip.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
 import { groundTintTexture } from "../three/ground-tint.js";
 import { buildCity } from "./city.js";
@@ -39,13 +40,11 @@ const BUDGET = { iterations: 10, warmupIterations: 3 } as const;
 
 const SITES = ["heidelberg-altstadt", "lucerne-meggen"] as const;
 const DEMO_REACH_M = 2400;
-const METRES_PER_DEG_LAT = 111_320;
 
 function demoWindow(centre: { lat: number; lng: number }): Bbox {
-  const dLat = DEMO_REACH_M / METRES_PER_DEG_LAT;
-  const dLng =
-    DEMO_REACH_M /
-    (METRES_PER_DEG_LAT * Math.cos((centre.lat * Math.PI) / 180));
+  const perDegree = metresPerDegreeAt(centre.lat);
+  const dLat = DEMO_REACH_M / perDegree.north;
+  const dLng = DEMO_REACH_M / perDegree.east;
   return {
     south: centre.lat - dLat,
     north: centre.lat + dLat,
@@ -76,7 +75,7 @@ const LOOK = {
  * turned a little, every fourth a meadow, so the whole window is parcels.
  */
 function fieldSite(centre: { lat: number; lng: number }): OsmFeature[] {
-  const mLng = METRES_PER_DEG_LAT * Math.cos((centre.lat * Math.PI) / 180);
+  const perDegree = metresPerDegreeAt(centre.lat);
   const out: OsmFeature[] = [];
   let id = 1;
   for (let y = -DEMO_REACH_M; y < DEMO_REACH_M; y += 400) {
@@ -91,8 +90,8 @@ function fieldSite(centre: { lat: number; lng: number }): OsmFeature[] {
         [0, 400],
         [0, 0],
       ].map(([u = 0, v = 0]) => ({
-        lat: centre.lat + (y + u * s + v * c) / METRES_PER_DEG_LAT,
-        lng: centre.lng + (x + u * c - v * s) / mLng,
+        lat: centre.lat + (y + u * s + v * c) / perDegree.north,
+        lng: centre.lng + (x + u * c - v * s) / perDegree.east,
       }));
       out.push({
         type: "way",

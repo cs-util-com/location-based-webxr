@@ -6,7 +6,7 @@ describe("holdsForestTiles", () => {
   // WHY THIS TEST MATTERS. A mesh build or a terrain load awaits tile loads
   // and the terrain gate; a forest tile run in those gaps would stretch the
   // build the user waits for, so those two kinds hold the forest queue. The
-  // terrain upgrade must not: it idles up to the DEM race's 30 s deadline
+  // terrain upgrade must not: it idles up to the DEM race's 45 s deadline
   // (and keeps waiting after an abort), and holding the queue that long
   // would leave the forests loading and time the DEM race as the forests'.
   it("holds the tiles for a mesh build and a terrain load only", () => {

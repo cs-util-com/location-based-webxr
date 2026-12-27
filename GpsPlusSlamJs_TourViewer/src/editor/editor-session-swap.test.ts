@@ -16,13 +16,15 @@ import {
   type TourManifest,
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { openTourFile, type TourSession } from "../tour-session.js";
 import { selectTourDocument, tourDocumentActions } from "../tour-document.js";
+import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import { editorStore } from "../test-support/editor-store.js";
 import { tourOf } from "../test-support/tour-of.js";
 import { zipBlobEntryNames } from "../zip-blob.js";
+import { createDraftOffer } from "./draft-offer.js";
 import {
   createEditorSession,
   type EditorSession,
@@ -393,14 +395,8 @@ describe("swapAsset with a draft, and a restore of a swap", () => {
     };
   }
 
-  // Why: a smaller file can finish while a draft offer stands, and its
-  // record then waits for the answer like any edit. Restore drops it, so
-  // the document keeps the original record - and the bytes table and the
-  // draft must agree with it: the smaller file under the original path
-  // and size, or a draft offering the swap again, would each say a
-  // different thing about the same asset. The shelf is told it was not
-  // applied, so the job can run again.
-  it("a swap that waited for the draft question and was dropped is taken back out of the table and the draft", async () => {
+  /** A session over a recorded draft, with a voice of its own. */
+  async function withDraft() {
     const session = await openedTour();
     const store = editorStore();
     const swaps: string[] = [];
@@ -411,53 +407,82 @@ describe("swapAsset with a draft, and a restore of a swap", () => {
       store,
       draft: recordingDraft(swaps),
     });
-    const { id, wav, opus } = await narrated(editor);
-    store.draftGate.hold(() => undefined);
-    const swapping = editor.swapAsset(id, {
-      blob: new Blob(["OggS-small"]),
-      path: opus,
+    const voice = await narrated(editor);
+    return { session, store, swaps, editor, ...voice };
+  }
+  const small = (path: string) => ({ blob: new Blob(["OggS-small"]), path });
+
+  // Why: a swap writes to the draft before the document hears of it. While
+  // the draft question is open it must stop before that write: a draft that
+  // is still to be answered must not change under the question.
+  it("a swap or a file asked for while the draft question is open never reaches the draft", async () => {
+    const { session, store, swaps, editor, id, opus } = await withDraft();
+    const kept = vi.spyOn(store, "dispatch");
+    store.draftGate.hold(() => undefined, "refuse");
+    expect(await editor.swapAsset(id, small(opus))).toMatchObject({
+      kind: "refused",
     });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(store.draftGate.waiting(), "the record waits").toBe(true);
-    expect(store.draftGate.drop()).toBe(1);
+    expect(
+      await editor.addFile(new Blob(["RIFF-other"]), "other.wav"),
+    ).toMatchObject({ kind: "refused" });
+    expect(swaps).toEqual([]);
+    expect(kept).not.toHaveBeenCalled();
+    await session.close();
+  });
+
+  // Why: the question can open while the swap waits for the draft's write.
+  // The document then keeps the original record, and the bytes table and
+  // the draft must agree with it, or the next open offers a file that the
+  // tour never took.
+  it("a swap that the draft question catches midway is taken back out of the draft", async () => {
+    const { session, store, swaps, editor, id, wav, opus } = await withDraft();
+    const swapping = editor.swapAsset(id, small(opus));
+    store.draftGate.hold(() => undefined, "refuse");
     expect(await swapping).toMatchObject({ kind: "refused" });
     expect(await editor.contentOf(wav)?.text()).toBe("RIFF-original-voice");
     expect(
       selectTourDocument(store.getState()).addedAssets.find((a) => a.id === id)
         ?.path,
-      "the document keeps the original record",
     ).toBe(wav);
-    expect(swaps, "the draft got the original record back").toEqual([
-      opus,
-      wav,
-    ]);
+    expect(swaps).toEqual([opus, wav]);
     await session.close();
   });
 
-  // Why: the same swap let through by a landed "Delete it" is applied: the
-  // table takes the smaller file with the record.
-  it("a swap that waited for the draft question and was let through lands in the table", async () => {
-    const session = await openedTour();
-    const store = editorStore();
-    const swaps: string[] = [];
-    const editor = createEditorSession({
-      session,
-      manifest: MANIFEST,
-      levels: new Map(),
+  // Why: Restore puts a smaller file back with an edit that the open
+  // question refuses. Put back before the question ends, the file is lost
+  // although the page counts it as restored.
+  it("the draft question's Restore brings a smaller file back into the tour", async () => {
+    const { session, store, editor, id, opus } = await withDraft();
+    await editor.save({ keepScan: false });
+    store.dispatch(tourDraftActions.readStarted());
+    const said: string[] = [];
+    const offer = createDraftOffer({
       store,
-      draft: recordingDraft(swaps),
+      question: selectTourDraft(store.getState()).generation,
+      text: "Found",
+      render: () => undefined,
+      say: (text) => said.push(text),
+      current: () => true,
+      restore: () => {
+        const put = editor.restore({
+          objects: [],
+          deleted: [],
+          files: [
+            { asset: { id, path: opus, kind: "audio" }, blob: small("").blob },
+          ],
+        });
+        return { count: put.changed, line: `${String(put.changed)} back` };
+      },
+      discard: () => Promise.resolve(true),
+      discardFailed: "",
+      restoreFailed: "",
+      reload: () => Promise.resolve(),
+      changed: () => undefined,
     });
-    const { id, opus } = await narrated(editor);
-    store.draftGate.hold(() => undefined);
-    const swapping = editor.swapAsset(id, {
-      blob: new Blob(["OggS-small"]),
-      path: opus,
-    });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(store.draftGate.release()).toBe(1);
-    expect(await swapping).toEqual({ kind: "swapped", backedUp: true });
-    expect(await editor.contentOf(opus)?.text()).toBe("OggS-small");
-    expect(swaps).toEqual([opus]);
+    offer.restore();
+    expect(said).toEqual(["1 back"]);
+    const next = await saved((await editor.save({ keepScan: false })).blob);
+    expect(entryText(next.bytes, opus)).toBe("OggS-small");
     await session.close();
   });
 

@@ -16,6 +16,7 @@ The editor half of a kind's row. `KIND_PANELS` lists, per kind of the format, it
   - `sync(model)`: every panel follows the selection, and it returns the selected item's kind's draw, or null - never another panel's, even one that draws.
   - `act(name, model, selected)`: runs a press in the selected item's kind's panel. It is false when that panel does not take it, or nothing is selected.
   - `flush()`: every panel's pending typing.
+  - `unsaved(tour)`: the items with a text in any panel that the tour does not hold.
 
 ## Invariants & assumptions
 

@@ -79,8 +79,8 @@ const tagsArb = fc.uniqueArray(fc.constantFrom(...VALUES), { maxLength: 4 });
  * score lands within 1 ULP of the threshold, which is an exact tie — and exact
  * ties come from binary-exact factors like 0.5 × 2, which have no ordering
  * problem in the first place. Paying a sort per (feature, category) in the hot
- * path, which was just made ~14× cheaper by hoisting it, to buy bit-identity no
- * consumer reads, is the wrong trade.
+ * path, to buy bit-identity for every consumer, is the wrong trade. The one that
+ * needs it, `AffordanceIndex.settledRatings`, sorts what it hands over.
  *
  * **What consumers must therefore not do:** compare two scores for exact
  * equality across differently-ordered inputs. Documented in the sidecar.

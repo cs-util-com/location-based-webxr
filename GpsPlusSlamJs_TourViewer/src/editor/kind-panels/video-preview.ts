@@ -11,6 +11,7 @@
  */
 import { clockText } from "../../read-along.js";
 import { formatBytes } from "../asset-shelf/shelf-panel-model.js";
+import { LOOK_ONLY_ATTR } from "../edit-lock.js";
 import { FAR_PAST_THE_END_S } from "../video-poster.js";
 
 export interface VideoPreviewDeps {
@@ -19,6 +20,9 @@ export interface VideoPreviewDeps {
   /** Makes `image` the video's poster: true once written; false when the
    *  page refused it (and said why). */
   readonly usePoster: (image: Blob) => Promise<boolean>;
+  /** Whether a change may start now, asked before a frame is taken
+   *  (default: yes); the page has shown why not. */
+  readonly mayEdit?: () => boolean;
   /** The frame `video` shows now, as a JPEG; null when none can be taken.
    *  Default: drawn through a canvas. */
   readonly grab?: (video: HTMLVideoElement) => Promise<Blob | null>;
@@ -100,6 +104,7 @@ export function videoPreview(
   play.textContent = "Play";
   const scrub = make("input", "vprev-scrub", row);
   scrub.type = "range";
+  scrub.setAttribute(LOOK_ONLY_ATTR, "");
   scrub.min = "0";
   scrub.max = "0";
   scrub.step = "0.05";
@@ -213,6 +218,7 @@ export function videoPreview(
     if (Number.isFinite(at)) video.currentTime = at;
   });
   frame.addEventListener("click", () => {
+    if (!(deps.mayEdit?.() ?? true)) return;
     frame.disabled = true;
     frame.textContent = FRAME_BUSY;
     note.textContent = "";

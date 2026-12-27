@@ -13,6 +13,17 @@
 
 ### Added
 
+- **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a
+  page that must not load `h3-js`. `geo/h3-proximity` still exports it.
+- **`checkedVeilRiseDeg`** (`visualization/atmosphere/horizon-veil`, a deep
+  import): the range check of a veil's rise (0 to 90 degrees) that
+  `horizonVeilRise` makes, for an app that must refuse a bad rise before it
+  changes anything.
+- **`ArSessionCallbacks.onRenderError`** (`ar/webxr-session`): called once per
+  session for the first render that throws. Such a throw no longer ends the AR
+  frame loop: tracking, captures and per-frame callbacks go on, and the render
+  is tried again with a growing pause of at most 15 s, during which the
+  camera keeps following the phone.
 - **`hasOwnProgramCheck`** (`visualization/program-compile-check`): whether a
   material belongs to a `compileAndCheckPrograms` called with the new
   `ownsFailure` option, so that a second watcher of the renderer leaves its
@@ -27,6 +38,16 @@
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.
   Off by default.
+- **`SkyAtmosphereOptions.environment`** (`visualization/atmosphere`): `false`
+  bakes no environment map and leaves `scene.environment` alone, for a sky in a
+  scene where no material would read it. On by default.
+- **`PerfRecorder.frame(atMs, chained, judged)`** (`utils/perf-recorder`): with
+  `judged` false the frame time is recorded, and counted in the timeline's new
+  `unjudgedIntervals`, as one the governor did not get. With the governor on
+  such a report says `replayable: false` and gives their number;
+  `summarizeFrames` takes `governorOn` as a second argument (default true).
+- **`utils/undo-all`** (deep import): `undoAll(undo, what)` runs a list of
+  clean-up steps last first, warns about one that throws and runs the rest.
 - **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
   `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
   feed as one unit. It carves and meshes at the same confidence floor,
@@ -62,8 +83,9 @@
 - **A haze with `alongView` takes its colour from the light along the line of
   sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
   at the camera's height, whose thin blue air turned land seen from 10 km up
-  as blue as water. It samples two more textures. A haze without the option
-  is unchanged.
+  as blue as water. It samples two more textures, and the sky's own only
+  while `setAlongView(false)` switches it off. A haze without the option is
+  unchanged.
 - **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
   (`visualization/occluder-sink`): a hand-written handle (a test double) must
   add it.

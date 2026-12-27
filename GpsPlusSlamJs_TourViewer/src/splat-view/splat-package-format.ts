@@ -83,7 +83,8 @@ export const stretchPath = (number: number): string =>
 /**
  * The listed stretch that a point of the line at `atM` belongs to, or
  * undefined where the file has none. At the metre where one ends and the
- * next one starts it is the next one.
+ * next one starts it is the next one, and where several start, as when
+ * somebody stood still, the one that goes on the furthest.
  */
 export function stretchAt<T extends Pick<PackageStretch, "fromM" | "toM">>(
   atM: number,
@@ -92,7 +93,12 @@ export function stretchAt<T extends Pick<PackageStretch, "fromM" | "toM">>(
   return stretches
     .filter(({ fromM, toM }) => fromM <= atM && atM <= toM)
     .reduce<T | undefined>(
-      (best, s) => (best === undefined || s.fromM > best.fromM ? s : best),
+      (best, s) =>
+        best === undefined ||
+        s.fromM > best.fromM ||
+        (s.fromM === best.fromM && s.toM > best.toM)
+          ? s
+          : best,
       undefined,
     );
 }

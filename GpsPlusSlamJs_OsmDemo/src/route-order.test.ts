@@ -9,23 +9,25 @@
 
 import { describe, expect, it } from "vitest";
 
+import { metresPerDegreeAt } from "osm-h3";
+
 import { clampOrder, MAX_ORDER_M } from "./route-order.js";
 
 const HOME = { lat: 50.9413, lng: 6.9583 };
-const M_PER_DEG_LAT = 111_320;
+/** The ellipsoid's own factors: the limit is a promise in true metres. */
+const PER_DEG = metresPerDegreeAt(HOME.lat);
 
-/** Metres between two points, in the same approximation the module uses. */
+/** Metres between two points near HOME. */
 function metresBetween(a: typeof HOME, b: typeof HOME): number {
-  const cosLat = Math.cos((a.lat * Math.PI) / 180);
   return Math.hypot(
-    (b.lng - a.lng) * M_PER_DEG_LAT * cosLat,
-    (b.lat - a.lat) * M_PER_DEG_LAT,
+    (b.lng - a.lng) * PER_DEG.east,
+    (b.lat - a.lat) * PER_DEG.north,
   );
 }
 
 /** A destination `metres` due north of HOME. */
 const north = (metres: number) => ({
-  lat: HOME.lat + metres / M_PER_DEG_LAT,
+  lat: HOME.lat + metres / PER_DEG.north,
   lng: HOME.lng,
 });
 
@@ -42,7 +44,7 @@ describe("clampOrder", () => {
   it("shortens a far order to the limit", () => {
     const order = clampOrder(HOME, north(2_000));
     expect(order.clamped).toBe(true);
-    expect(metresBetween(HOME, order.to)).toBeCloseTo(MAX_ORDER_M, 0);
+    expect(metresBetween(HOME, order.to)).toBeCloseTo(MAX_ORDER_M, 6);
   });
 
   it("preserves the direction it was pointed in", () => {
@@ -55,7 +57,7 @@ describe("clampOrder", () => {
     const bearing = (p: typeof HOME) =>
       Math.atan2(p.lng - HOME.lng, p.lat - HOME.lat);
     expect(bearing(order.to)).toBeCloseTo(bearing(far), 10);
-    expect(metresBetween(HOME, order.to)).toBeCloseTo(MAX_ORDER_M, 0);
+    expect(metresBetween(HOME, order.to)).toBeCloseTo(MAX_ORDER_M, 6);
   });
 
   it("never lengthens an order", () => {
@@ -83,7 +85,7 @@ describe("clampOrder", () => {
   it("takes an explicit limit, so the reach can be tested independently", () => {
     const order = clampOrder(HOME, north(500), 50);
     expect(order.clamped).toBe(true);
-    expect(metresBetween(HOME, order.to)).toBeCloseTo(50, 0);
+    expect(metresBetween(HOME, order.to)).toBeCloseTo(50, 6);
   });
 
   it("keeps the limit inside the search's pessimistic reach", () => {

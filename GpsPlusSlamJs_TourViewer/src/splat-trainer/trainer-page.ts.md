@@ -13,13 +13,17 @@ thing it keeps itself is which dialog is open.
 
 - `mountSplatTrainerPage(root, controller, env) -> { dispose }`
   - `controller`: `PageController` - the store (`getState`, `dispatch`,
-    `subscribe`), `sides.previews` and `sides.sharpLooks`,
+    `subscribe`), `sides.previews`, `sides.sharpLooks` and `sides.splats`,
     `chooseRecording`, `save`; `createTrainerPageStore` provides it.
-  - `env`: `{ win, isPhone, decode?, log? }`; `isPhone` is true for any device
+  - `env`: `{ win, isPhone, decode?, viewer?, log? }`; `isPhone` is true for any device
     the page turns away (a phone, a tablet, a headset, a narrow window;
     decided by `trainer-device.ts`), and the page then refuses at
     once. `decode(blob)` turns a sharp copy back into a picture for the
-    loupe; without it the loupe shows the tile's small picture. `log` is
+    loupe; without it the loupe shows the tile's small picture. `viewer(stretch)` is the address of
+    the viewer page (`src/splat-viewer/`): "Look at it" is a link there, on
+    the print of each finished stretch that has a splat and is not left out,
+    and in the bar once the walk is saved. This page shows no splat itself.
+    Without it (a practice run) there is no such link. `log` is
     the run's log (`run-log.ts`): "Copy log" in the head copies its text as
     it is at the tap, from the read of a recording on (also after "Choose
     another recording") and where there is no WebGPU, and "Copy the last

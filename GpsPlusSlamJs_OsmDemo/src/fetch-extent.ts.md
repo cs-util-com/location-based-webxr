@@ -53,7 +53,7 @@ the demo can draw it and put a number on it.
       `resolutions.ts` FETCH_RES for why latency here is never a single figure.
 - **The hexagon area is exact, the box area is not.** `hexAreaKm2` comes from
   H3's own `cellArea`; the box uses an equirectangular approximation with
-  longitude scaled by the mid-latitude cosine. Mixing two approximations would
+  the ellipsoid's metres per degree at the mid-latitude (`metresPerDegreeAt`). Mixing two approximations would
   make `overFetch` a claim about this module rather than about the geometry.
   At ~2.8 km the box error is far below what the display is used for, and a
   geodesic area would imply precision the picture does not have.

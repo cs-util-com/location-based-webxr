@@ -305,6 +305,56 @@ describe("draft edit gate", () => {
     }
   });
 
+  // Why: on the desktop the question comes first. An edit that slipped past
+  // every entrance must still change nothing, wait for nothing and bring
+  // the question back, for every kind of edit the document has: one that
+  // waited there would be a second version of the tour nobody shows.
+  it("refuse mode: every held kind of edit changes nothing, waits for nothing and asks", () => {
+    const store = openStore();
+    let asked = 0;
+    store.draftGate.hold(() => {
+      asked += 1;
+    }, "refuse");
+    const before = selectTourDocument(store.getState());
+    const held = Object.values(tourDocumentActions)
+      .map((a) => a.type)
+      .filter((type) => waitsForTheDraft({ type }));
+    expect(held.length).toBeGreaterThan(40);
+    for (const type of held) {
+      expect(isHeldEdit(store.dispatch({ type, payload: {} })), type).toBe(
+        false,
+      );
+    }
+    expect(asked).toBe(held.length);
+    expect(selectTourDocument(store.getState())).toBe(before);
+    expect(store.draftGate.waiting()).toBe(false);
+    expect(store.draftGate.release()).toBe(0);
+    expect(captionOf(store, "a")).toBe("pin a");
+  });
+
+  // Why: `mayEdit` is asked before a key, a file or a drag is taken. It has
+  // to show the question when the answer is no, and must never turn the
+  // phone's waiting edits into refused ones.
+  it("mayEdit: no, and the question shown, only while edits are refused", () => {
+    const store = openStore();
+    let asked = 0;
+    const ask = () => {
+      asked += 1;
+    };
+    expect(store.draftGate.mayEdit()).toBe(true);
+    store.draftGate.hold(ask);
+    expect(store.draftGate.mayEdit()).toBe(true);
+    expect(asked).toBe(0);
+    store.draftGate.hold(ask, "refuse");
+    expect(store.draftGate.mayEdit()).toBe(false);
+    expect(asked).toBe(1);
+    store.draftGate.release();
+    expect(store.draftGate.mayEdit()).toBe(true);
+    // A later question of the phone's kind waits again.
+    store.draftGate.hold(ask);
+    expect(isHeldEdit(store.dispatch(editA("The gate")))).toBe(true);
+  });
+
   // Why: the edits an allowlist let through must wait too: dispatched on
   // a holding store, each is held, and the first asks.
   it("holds a file use deleted, a file replaced and an asset optimized", () => {

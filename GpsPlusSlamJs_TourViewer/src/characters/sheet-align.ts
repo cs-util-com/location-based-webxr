@@ -9,7 +9,8 @@
 
 import type { CutSettings } from "./cut-settings.js";
 import { blankImage, drawScaled, type RgbaImage } from "./rgba-image.js";
-import type { Cut, FigureRun } from "./sheet-cut.js";
+import type { Cut } from "./sheet-cut.js";
+import { SOLID, type FigureRun } from "./sheet-pieces.js";
 
 /** The cut as one RGBA picture (the cut colours, the cut alpha). */
 function cutImage(cut: Cut, w: number, h: number): RgbaImage {
@@ -25,16 +26,42 @@ function cutImage(cut: Cut, w: number, h: number): RgbaImage {
   return out;
 }
 
+/** Which pixels are pose `k`'s (0-3); without an owner map every pixel in
+ *  the pose's columns is. */
+type Owns = (i: number, k: number) => boolean;
+
+/** Leaves only pose `k`'s pixels visible inside its box of `src`. */
+function showOnly(
+  src: RgbaImage,
+  cut: Cut,
+  r: FigureRun,
+  k: number,
+  owns: Owns,
+): void {
+  for (let y = r.y0; y <= r.y1; y++) {
+    for (let x = r.x0; x <= r.x1; x++) {
+      const i = y * src.width + x;
+      src.data[i * 4 + 3] = owns(i, k) ? cut.alpha[i]! : 0;
+    }
+  }
+}
+
 /** The horizontal anchor: the median figure column in the bottom quarter
  *  (the legs), so an outstretched arm does not push the body off centre. */
-function legAnchor(alpha: Uint8Array, w: number, r: FigureRun): number {
+function legAnchor(
+  alpha: Uint8Array,
+  w: number,
+  r: FigureRun,
+  k: number,
+  owns: Owns,
+): number {
   const yFrom = Math.round(r.y1 - 0.25 * (r.y1 - r.y0));
   const hist = new Uint32Array(r.x1 - r.x0 + 1);
   let total = 0;
   for (let y = yFrom; y <= r.y1; y++) {
     const row = y * w;
     for (let x = r.x0; x <= r.x1; x++) {
-      if (alpha[row + x]! >= 128) {
+      if (alpha[row + x]! >= SOLID && owns(row + x, k)) {
         hist[x - r.x0] = hist[x - r.x0]! + 1;
         total++;
       }
@@ -59,16 +86,20 @@ export interface Aligned {
 
 /** Crops, scales (one factor for all) and places the four poses: the
  *  tallest fills 92 % of the cell's height, the widest half 47 % of its
- *  width, feet on a baseline at 96 % of the height. */
+ *  width, feet on a baseline at 96 % of the height. With `owner` (poses
+ *  whose columns overlap) a frame holds only its own pose's pixels. */
 export function alignFrames(
   cut: Cut,
   w: number,
   h: number,
   runs: readonly FigureRun[],
   s: CutSettings,
+  owner?: Uint8Array,
 ): Aligned {
+  const owns: Owns =
+    owner === undefined ? () => true : (i, k) => owner[i] === k + 1;
   const src = cutImage(cut, w, h);
-  const anchors = runs.map((r) => legAnchor(cut.alpha, w, r));
+  const anchors = runs.map((r, k) => legAnchor(cut.alpha, w, r, k, owns));
   const figH = Math.max(...runs.map((r) => r.y1 - r.y0 + 1));
   const halfExt = Math.max(
     ...runs.map((r, i) => Math.max(anchors[i]! - r.x0, r.x1 - anchors[i]!) + 1),
@@ -79,6 +110,9 @@ export function alignFrames(
     const cell = blankImage(s.cellW, s.cellH);
     const bw = r.x1 - r.x0 + 1;
     const bh = r.y1 - r.y0 + 1;
+    if (owner !== undefined) {
+      showOnly(src, cut, r, i, owns);
+    }
     drawScaled(
       src,
       r.x0,

@@ -180,6 +180,7 @@ pnpm run build:site   # framework + every app + landing, into one dist-site/
 - The landing page ([`GpsPlusSlamJs_Landing`](GpsPlusSlamJs_Landing/)) is served at `/`, and each app at the path of its live link above, built with that path as its Vite `base`. The build adds `/legal/`, `/blog/` (rendered from the project wiki) and `/lookdev/` (a preview page of the design system).
 - The Cloudflare Git integration runs this command and serves `./dist-site` as static assets, with [`GpsPlusSlamJs_SiteWorker`](GpsPlusSlamJs_SiteWorker/) answering `/api/*` (see [`wrangler.toml`](wrangler.toml)).
 - [`scripts/build-site.mjs`](scripts/build-site.mjs) asserts that every built URL resolves under its app's base, so a misrouted asset fails the deploy instead of 404-ing in production. Its steps are described in [`scripts/build-site.mjs.md`](scripts/build-site.mjs.md).
+- Every app's build serves the licences of the libraries it bundles from its own `third-party-licenses/` folder ([`scripts/third-party-licences.mjs.md`](scripts/third-party-licences.mjs.md)).
 
 ## License
 

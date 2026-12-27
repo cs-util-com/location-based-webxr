@@ -8,6 +8,7 @@ import {
   type RouteDeps,
 } from "./routes";
 import { OVERPASS_SCHEMA_VERSION } from "osm-h3/source/overpass-query";
+import { twinObjectKey } from "./brotli-twin";
 import { tileObjectKey } from "./tile-cell";
 import {
   clearPending,
@@ -338,9 +339,13 @@ describe("GET of a missing tile queues its fill", () => {
     expect(limiter.keys).toEqual([]);
   });
 
-  it("accepts the production site, any branch preview and localhost", async () => {
+  it("accepts any app under csutil.com, any branch preview and localhost", async () => {
+    // Why this test matters: an app whose address is refused can read stored
+    // tiles, but an area nobody stored yet is then never stored for it, and
+    // each of its visitors waits for the public Overpass servers.
     for (const origin of [
       PROD,
+      "https://another-app2.csutil.com",
       "https://r1188-gps-plus-slam.csutil.workers.dev",
       "http://localhost:5173",
       "http://127.0.0.1:4173",
@@ -391,6 +396,10 @@ describe("GET of a missing tile queues its fill", () => {
   });
 
   it("queues nothing over the per-IP limit, in backoff, or once the day's cap is spent", async () => {
+    // Why every address is tried: an Origin is free to forge, so these bounds
+    // and not the allowlist protect the donated servers. None may be looser
+    // for one allowed address than for another.
+    const origins = [PROD, "https://another-app2.csutil.com"];
     for (const block of [
       ({ limiter }: ReturnType<typeof setup>) => {
         limiter.allow = false;
@@ -403,10 +412,12 @@ describe("GET of a missing tile queues its fill", () => {
       ({ bucket }: ReturnType<typeof setup>) =>
         writeDaily(bucket, NOW, spentDay(10)),
     ]) {
-      const ctx = setup();
-      await block(ctx);
-      expect((await ctx.ask(CELL)).status).toBe(404);
-      expect(ctx.queue.sent).toEqual([]);
+      for (const origin of origins) {
+        const ctx = setup();
+        await block(ctx);
+        expect((await ctx.ask(CELL, origin)).status).toBe(404);
+        expect(ctx.queue.sent, origin).toEqual([]);
+      }
     }
   });
 
@@ -525,13 +536,25 @@ describe("rateLimitKey", () => {
 });
 
 describe("isAllowedFillOrigin", () => {
+  // Why this test matters: a pattern that is too wide opens the queue to
+  // foreign sites. Random URLs hardly ever come near an allowed host, so the
+  // third input is put together from the parts of allowed and refused ones.
+  const nearMiss = fc
+    .tuple(
+      fc.constantFrom("https://", "http://", ""),
+      fc.constantFrom("", "app.", "my-app2.", "a.b.", ".", "a_b.", "evil"),
+      fc.constantFrom("csutil.com", "csutilxcom", "csutil.workers.dev"),
+      fc.constantFrom("", ":443", ":8443", "/", ".", ".evil.example", "\n"),
+    )
+    .map((parts) => parts.join(""));
+
   it("property: an origin is allowed only in one of the three listed shapes", () => {
     fc.assert(
-      fc.property(fc.webUrl(), fc.string(), (url, junk) => {
-        for (const origin of [new URL(url).origin, junk]) {
+      fc.property(fc.webUrl(), fc.string(), nearMiss, (url, junk, near) => {
+        for (const origin of [new URL(url).origin, junk, near]) {
           if (isAllowedFillOrigin(origin)) {
             expect(origin).toMatch(
-              /^(https:\/\/gps\.csutil\.com|https:\/\/[a-z0-9-]+\.csutil\.workers\.dev|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/,
+              /^(https:\/\/[a-z0-9-]+\.csutil\.(com|workers\.dev)|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/,
             );
           }
         }
@@ -540,7 +563,16 @@ describe("isAllowedFillOrigin", () => {
   });
 
   it("refuses look-alike hosts", () => {
+    // Why this test matters: each entry is one way to loosen the pattern by
+    // accident (an anchor, a dot, the scheme, a port, the number of labels).
     for (const origin of [
+      "https://csutil.com",
+      "https://.csutil.com",
+      "https://a.b.csutil.com",
+      "https://app.csutil.com:8443",
+      "https://csutil.com.evil.example",
+      "https://evilcsutil.com",
+      "https://app.csutilxcom",
       "https://gps.csutil.com.evil.example",
       "https://evil.example/https://gps.csutil.com",
       "https://a.b.csutil.workers.dev",
@@ -549,6 +581,202 @@ describe("isAllowedFillOrigin", () => {
     ]) {
       expect(isAllowedFillOrigin(origin), origin).toBe(false);
     }
+  });
+});
+
+describe("GET a tile that has a brotli twin", () => {
+  // Why these tests matter: the twin is only a smaller copy of the stored
+  // file. It may go to nobody who cannot read it, never outlive the file it
+  // was made from, and never stand between a report and the stored file.
+  const TWIN_BYTES = new Uint8Array([9, 8, 7]);
+  const BR = "gzip, deflate, br";
+
+  async function setupTwin(sourceEtag?: string) {
+    const made = setup();
+    const { bucket, deps } = made;
+    await storeTile(bucket, "2026-11-11T09:00:00Z");
+    const etag = (await bucket.head(KEY))!.httpEtag;
+    await bucket.put(twinObjectKey(CELL), TWIN_BYTES, {
+      httpMetadata: { contentEncoding: "br" },
+      customMetadata: { sourceEtag: sourceEtag ?? etag },
+    });
+    return {
+      ...made,
+      etag,
+      deps: { ...deps, env: { ...deps.env, BROTLI_TWINS: "on" } },
+    };
+  }
+
+  /** A GET as the edge hands it over: the client's own header is in `cf`. */
+  function edgeGet(clientAcceptEncoding?: string): Request {
+    const request = get(`/${KEY}`, {
+      headers: { "accept-encoding": "gzip, br" },
+    });
+    return Object.assign(request, { cf: { clientAcceptEncoding } });
+  }
+
+  async function expectGzipFile(response: Response, etag: string) {
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBe("gzip");
+    expect(response.headers.get("etag")).toBe(etag);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+      new Uint8Array([31, 139, 8, 0, 1, 2, 3]),
+    );
+  }
+
+  it("serves the twin as it is, with the stored file's data age", async () => {
+    const { deps } = await setupTwin();
+    const inits: (ResponseInit | undefined)[] = [];
+    const Real = Response;
+    vi.stubGlobal(
+      "Response",
+      class extends Real {
+        constructor(body?: BodyInit | null, init?: ResponseInit) {
+          super(body, init);
+          inits.push(init);
+        }
+      },
+    );
+    const response = await handleRequest(edgeGet(BR), deps);
+    vi.unstubAllGlobals();
+    expect(response.headers.get("content-encoding")).toBe("br");
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.get("x-osm-base")).toBe("2026-11-11T09:00:00Z");
+    expect(response.headers.get("x-data-license")).not.toBeNull();
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(TWIN_BYTES);
+    // Without it the runtime would pack the packed bytes once more.
+    expect((inits[0] as { encodeBody?: string }).encodeBody).toBe("manual");
+  });
+
+  it("gives a client without brotli the stored gzip file", async () => {
+    const { deps, etag } = await setupTwin();
+    for (const accept of ["gzip", "gzip, br;q=0", undefined]) {
+      await expectGzipFile(await handleRequest(edgeGet(accept), deps), etag);
+    }
+    // No `cf` at all: the header is the edge's own and proves nothing.
+    const bare = get(`/${KEY}`, { headers: { "accept-encoding": "br" } });
+    await expectGzipFile(await handleRequest(bare, deps), etag);
+  });
+
+  it("tells caches that the answer depends on Accept-Encoding", async () => {
+    // Why: a shared cache without it would hand the twin to a client that
+    // cannot read it.
+    const { deps } = await setupTwin();
+    for (const accept of [BR, "gzip"]) {
+      const response = await handleRequest(edgeGet(accept), deps);
+      expect(response.headers.get("vary")).toBe("Accept-Encoding");
+    }
+  });
+
+  it("leaves twins alone unless the switch says on", async () => {
+    // Why: this one var is the way back, so off must mean no read at all.
+    const { bucket, deps, etag } = await setupTwin();
+    const read = bucket.get.bind(bucket);
+    const keys: string[] = [];
+    bucket.get = (key) => {
+      keys.push(key);
+      return read(key);
+    };
+    for (const value of ["off", "", undefined]) {
+      const { BROTLI_TWINS: _on, ...env } = deps.env;
+      const off = value === undefined ? env : { ...env, BROTLI_TWINS: value };
+      await expectGzipFile(
+        await handleRequest(edgeGet(BR), { ...deps, env: off }),
+        etag,
+      );
+    }
+    expect(new Set(keys)).toEqual(new Set([KEY]));
+  });
+
+  it("serves the stored file when the twin was made from another one", async () => {
+    const { deps, etag } = await setupTwin('"an-older-file"');
+    await expectGzipFile(await handleRequest(edgeGet(BR), deps), etag);
+  });
+
+  it("serves the stored file when there is no twin, or reading it fails", async () => {
+    const { bucket, deps, etag } = await setupTwin();
+    const read = bucket.get.bind(bucket);
+    bucket.get = (key) =>
+      key === KEY ? read(key) : Promise.reject(new Error("storage"));
+    await expectGzipFile(await handleRequest(edgeGet(BR), deps), etag);
+    bucket.get = read;
+    await bucket.delete(twinObjectKey(CELL));
+    await expectGzipFile(await handleRequest(edgeGet(BR), deps), etag);
+  });
+
+  it("answers 404 and queues the fill when only the twin is left", async () => {
+    // Why: a tile deleted as bad must not live on through its copy.
+    const { bucket, deps, queue, settle } = await setupTwin();
+    await bucket.delete(KEY);
+    const request = Object.assign(appGet(CELL), {
+      cf: { clientAcceptEncoding: BR },
+    });
+    expect((await handleRequest(request, deps)).status).toBe(404);
+    await settle();
+    expect(queue.sent).toMatchObject([{ cell: CELL, kind: "fill" }]);
+  });
+
+  it("cancels the body it does not send", async () => {
+    // Why: both files are read at once, and one left unread keeps megabytes
+    // in the Worker's memory until the request ends.
+    const twinKey = twinObjectKey(CELL);
+    for (const [source, unused] of [
+      [undefined, KEY],
+      ['"an-older-file"', twinKey],
+    ] as const) {
+      const { bucket, deps } = await setupTwin(source);
+      const cancelled: string[] = [];
+      const read = bucket.get.bind(bucket);
+      bucket.get = async (key) => {
+        const object = await read(key);
+        const cancel = object?.body.cancel.bind(object.body);
+        if (object && cancel) {
+          object.body.cancel = (reason) => {
+            cancelled.push(key);
+            return cancel(reason);
+          };
+        }
+        return object;
+      };
+      await (await handleRequest(edgeGet(BR), deps)).arrayBuffer();
+      expect(cancelled).toEqual([unused]);
+    }
+  });
+
+  it("still asks for the refresh of an old tile", async () => {
+    const { bucket, deps, queue, settle } = await setupTwin();
+    await storeTile(bucket, "2026-09-01T00:00:00Z");
+    const request = Object.assign(appGet(CELL), {
+      cf: { clientAcceptEncoding: BR },
+    });
+    const response = await handleRequest(request, deps);
+    expect(response.headers.get("content-encoding")).toBe("br");
+    await settle();
+    expect(queue.sent).toMatchObject([{ cell: CELL, kind: "refresh" }]);
+  });
+
+  it("names the stored file in its ETag, so a report verifies that file", async () => {
+    // Weak, as the two bodies are the same data in different bytes.
+    const { bucket, deps, queue, etag } = await setupTwin();
+    const served = await handleRequest(edgeGet(BR), deps);
+    const named = served.headers.get("etag");
+    expect(named).toBe(`W/${etag}`);
+    const path = `/report/v${OVERPASS_SCHEMA_VERSION}/${CELL}?etag=${encodeURIComponent(named ?? "")}`;
+    const answer = await handleRequest(
+      get(path, { method: "POST", headers: { Origin: PROD } }),
+      deps,
+    );
+    expect(await answer.json()).toEqual({ status: "checking" });
+    expect(queue.sent).toMatchObject([{ cell: CELL, kind: "verify", etag }]);
+    // The stored bytes are no real gzip: the verify judges and deletes that
+    // file, and the twin goes out of use with it.
+    const outcome = await verifyTile(queue.sent[0]!, {
+      bucket,
+      now: () => NOW,
+      dailyVerifyCap: 50,
+    });
+    expect(outcome.outcome).toBe("bad");
+    expect((await handleRequest(edgeGet(BR), deps)).status).toBe(404);
   });
 });
 
@@ -919,6 +1147,23 @@ describe("POST a bad-tile report", () => {
     // Reports draw on their own per-IP budget, never on the fill one.
     expect(new Set(limiter.keys)).toEqual(new Set(["report:203.0.113.7"]));
     expect(queue.sent).toEqual([]);
+  });
+
+  it("answers the preflight and the report of another app with that app's own origin", async () => {
+    // Why this test matters: a browser drops an answer that names another
+    // origin, so an app that may report must also be the one CORS names.
+    const app = "https://another-app2.csutil.com";
+    const { bucket, deps } = setup();
+    await storeTile(bucket, "2026-11-11T09:00:00Z");
+    const etag = await etagOf(bucket);
+    for (const [method, status] of [
+      ["OPTIONS", 204],
+      ["POST", 202],
+    ] as const) {
+      const answer = await handleRequest(report(CELL, etag, app, method), deps);
+      expect(answer.status, method).toBe(status);
+      expect(answer.headers.get("access-control-allow-origin")).toBe(app);
+    }
   });
 
   it("answers the preflight, refuses other methods", async () => {

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater pins A: the timeline leads</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="../theater-flow-shared/flow.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <button type="button" id="show">Show me</button>
+      <button type="button" id="over">Start over</button>
+    </header>
+    <div id="says" aria-hidden="true" hidden></div>
+    <div id="badge" hidden></div>
+    <main>
+      <p id="hint" role="status"></p>
+      <div id="bubble" hidden></div>
+      <section class="deck" aria-label="The scene's time">
+        <div class="lanes"></div>
+        <div class="bar">
+          <div class="back"></div>
+          <button type="button" id="play"></button>
+          <div class="side"></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

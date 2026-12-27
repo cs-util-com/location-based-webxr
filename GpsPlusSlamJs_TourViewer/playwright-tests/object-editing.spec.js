@@ -209,7 +209,7 @@ test("a deleted photo leaves the zip with its jpg, and a deleted hosted pin leav
   expect(second.names).not.toContain(jpg);
 });
 
-test("a tap in AR selects the object under the ring, a tap on the panel does not, and Move takes the pin to the reticle", async ({
+test("a tap in AR selects the object under the ring, a tap on the panel does not, and Move takes the pin to the ring", async ({
   page,
 }) => {
   await openTour(page);
@@ -257,7 +257,7 @@ test("a tap in AR selects the object under the ring, a tap on the panel does not
   );
   await expect(selected).toHaveCount(0);
 
-  // Select again and move it to the reticle.
+  // Select again and move it to the ring, by the name a screen reader says.
   await page.evaluate(
     ([key, id]) => {
       /** @type {any} */ (window)[key].pickId = id;
@@ -265,7 +265,9 @@ test("a tap in AR selects the object under the ring, a tap on the panel does not
     },
     [TEST_KEY, FIXTURE_PIN],
   );
-  await selected.getByTestId("object-move").click();
+  await selected
+    .getByRole("button", { name: "Move to the ring", exact: true })
+    .click();
   await expect(page.getByTestId("object-list-note")).toHaveText(
     /Moved "Fixture pin" to the ring/,
   );

@@ -251,6 +251,49 @@ describe('perf-recorder', () => {
     );
   });
 
+  // Why: a log keeps every frame as it was, also one the governor was told not
+  // to judge (another layer's slowness). A replay cannot tell it apart and
+  // would judge it, so the log must not promise the governor's rung changes.
+  it('is not replayable once the governor was kept from judging a frame', () => {
+    const recorder = createPerfRecorder();
+    const report = (governorOn: boolean): string => {
+      const input = sampleInput({ timeline: recorder.snapshot() });
+      return buildPerfReport({
+        ...input,
+        settings: { ...input.settings, governorOn },
+      });
+    };
+    recorder.frame(0, false, false); // starts a burst: no frame time to judge
+    recorder.frame(16, true);
+    recorder.frame(16, true, false); // not after the last: ignored whole
+    expect(recorder.snapshot().unjudgedIntervals).toBe(0);
+    expect(report(true)).toContain('replayable yes');
+
+    recorder.frame(116, true, false);
+    // The line names the count last, so it reads right for one frame time too.
+    expect(report(true)).toContain(
+      'replayable no (frame times kept from the governor: 1; a replay would judge them)'
+    );
+    recorder.frame(216, true, false);
+    const timeline = recorder.snapshot();
+    expect(timeline.intervalCount).toBe(3);
+    expect(timeline.unjudgedIntervals).toBe(2);
+    expect(summarizeFrames(timeline).replayable).toBe(false);
+    expect(report(true)).toContain(
+      'replayable no (frame times kept from the governor: 2; a replay would judge them)'
+    );
+    expect(reportJson(report(true))).toMatchObject({
+      summary: { replayable: false },
+      timeline: { unjudgedIntervals: 2 },
+    });
+    // A governor that is off judges nothing, in the replay either.
+    expect(summarizeFrames(timeline, false).replayable).toBe(true);
+    expect(report(false)).toContain('replayable yes');
+    expect(reportJson(report(false))).toMatchObject({
+      summary: { replayable: true },
+    });
+  });
+
   // Why: an app reports its own subsystem (OsmDemo's forests) beside the
   // frame times; its lines must sit in their own section of the human part,
   // its numbers in the JSON under the section's name, and a line break in a

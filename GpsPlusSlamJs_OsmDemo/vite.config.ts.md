@@ -27,6 +27,10 @@ up error reporting's source maps.
   `utils/sentry-options.ts.md`). No build telemetry. Without the token
   (local, CI, a contributor) nothing runs and the build does not fail; a
   failed upload only warns.
+- `thirdPartyLicences` (`scripts/third-party-licences.mjs` at the repository
+  root), also in `plugins`: serves the licences of the libraries the pages and
+  the worker bundle from `third-party-licenses/`, and fails the build for a
+  package without one.
 - `worker.plugins`: the same plugin for the worker bundle
   (`src/worker/demo-worker.ts`), which Vite bundles on its own; it gives the
   worker its debug id. The worker's map is emitted into the page build's

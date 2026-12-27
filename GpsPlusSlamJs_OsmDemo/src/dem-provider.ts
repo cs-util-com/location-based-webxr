@@ -104,72 +104,48 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
 ];
 
 /**
- * Bound on ONE Mapterhorn tile request, ms — an anti-hang guard, nothing more.
+ * Bound on ONE Mapterhorn tile request, ms: an anti-hang guard, nothing more.
  *
- * RAISED FROM 3 s TO 30 s WHEN THE RACE LANDED, because the deadline's JOB
- * changed rather than because the old number was wrong.
+ * NOBODY WAITS FOR IT, so it may be long. AWS publishes in ~1 s and Mapterhorn
+ * is applied whenever it arrives; what is left to prevent is a request that
+ * never settles holding an upgrade slot open for the life of the page.
  *
- * Under `fallbackProvider` this was the only thing that made the fallback
- * reachable at all: the fallback is consulted only for positions the primary
- * returned `undefined` for, so a merely SLOW primary left no gap and the
- * composition waited for it however long it took. 3 s cut that short and
- * fixed the reported 15 s stall.
+ * AND IT MUST BE LONG: an answer cut off here is lost. Mapterhorn tiles were
+ * measured at 3.0-21.7 s on one connection, so a limit of a few seconds would
+ * mean that the LiDAR-derived heights are never served there.
  *
- * It also made the primary unwinnable. Measured 2026-08-19 from one machine,
- * every Mapterhorn tile took 3.0-21.7 s — so a 3 s cut-off meant the
- * LiDAR-derived heights were never served, and the stall was traded for a
- * permanent loss of the better data.
+ * About twice the measured worst tile (21.7 s), so a slow tile still lands;
+ * a request slower than this limit is cut off.
  *
- * Under the race nothing waits for this. AWS publishes in ~1 s and Mapterhorn
- * is applied whenever it arrives, so the only thing left to prevent is a
- * request that never settles holding an upgrade slot open for the life of the
- * page. 30 s clears the measured worst case with room.
- *
- * **It is NOT what keeps the terrain gate from firing** — see
- * {@link PUBLISH_DEADLINE_MS}, which is. An earlier version of this file said
- * the fast source's deadline alone did that, which was false: a fast source
- * answering "no coverage" leaves the batch waiting on THIS deadline.
+ * **It is NOT what keeps the terrain gate from firing**: that is
+ * {@link PUBLISH_DEADLINE_MS}. Nor is it the fast source's limit: when that
+ * source answers "no coverage", the batch waits on THIS deadline.
  */
-export const PRIMARY_DEM_TIMEOUT_MS = 30_000;
+export const PRIMARY_DEM_TIMEOUT_MS = 45_000;
 
 /**
- * The same bound for the fast source, ms — NOT optional.
+ * The same bound for the fast source, ms. NOT optional.
  *
- * "Larger" until 2026-08-19, and it is not any more: the preferred source's
- * bound went from 3 s to 30 s with the race, so this 8 s is now the SMALLER of
- * the two. The asymmetry survived, inverted — see {@link PRIMARY_DEM_TIMEOUT_MS}
- * — because the roles inverted with it: this one bounds a request the user is
- * waiting on, that one bounds a request nobody is.
+ * A source that is fast today can hang tomorrow: AWS has no documented rate
+ * limit, and a deadline that keeps one source from stalling the composition
+ * has to cover every source in it.
  *
- * The plan said "primary-only", and shipping it that way would have left the
- * identical hang open one provider to the right: AWS has no documented rate
- * limit and measured fast, but "measured fast today" is what was said about the
- * primary too, and a fallback that never answers hangs the batch exactly as a
- * primary that never answers did. A deadline whose whole point is that no
- * single source can stall the composition has to cover every source in it.
- *
- * SHORTER than the primary's, and the reason is the roles, not the numbers: a
+ * SHORTER than {@link PRIMARY_DEM_TIMEOUT_MS}, and the reason is the roles: a
  * user is waiting on this request, so its deadline is a promise about how long
  * the screen can stay empty; nobody is waiting on the primary's, so that one is
  * only a last resort against a hang. It is comfortably inside the 15 s gate.
- *
- * (This paragraph said "Longer than the primary's" until 2026-08-20 — a
- * pre-race sentence that survived the edit which inverted the two bounds, and
- * so contradicted the correction eighteen lines above it. Found in review of
- * PR #330.)
  */
 export const FALLBACK_DEM_TIMEOUT_MS = 8_000;
 
 /**
  * Hard bound on how long the composed provider may take to PUBLISH, ms.
  *
- * THE ONE THAT KEEPS THE TERRAIN GATE FROM FIRING, and it did not exist in
- * the first version of the race. The per-source deadlines do not bound the
- * composition: `racingProvider` waits for a usable answer from EITHER arm and
- * gives up only when BOTH are spent, so a fast source that answers "no
- * coverage" at 8 s leaves the batch waiting on the preferred arm until ITS
- * 30 s deadline. Against a 15 s gate that re-creates the reported bug — the
- * gate fires, the mesh is built flat, and there is no elevation.
+ * THE ONE THAT KEEPS THE TERRAIN GATE FROM FIRING. The per-source deadlines
+ * do not bound the composition: `racingProvider` waits for a usable answer
+ * from EITHER arm and gives up only when BOTH are spent, so a fast source that
+ * answers "no coverage" at 8 s leaves the batch waiting on the preferred arm
+ * until ITS 45 s deadline. The 15 s gate would fire before that, the mesh be
+ * built flat, and there would be no elevation.
  *
  * 12 s: above the fallback's own 8 s so a slow-but-answering AWS is not cut
  * off, and below `TERRAIN_WAIT_TIMEOUT_MS` with enough margin for the OPFS
@@ -191,17 +167,11 @@ export const PUBLISH_DEADLINE_MS = 12_000;
 export const OUTER_DEM_ZOOM = 11;
 
 /**
- * The same ground's zoom where the globe's terrain stands beside it: its
- * edge then stays nearer to that terrain in steep country.
+ * The same ground's zoom beside the globe's terrain, so on every page but the
+ * browser suite's globe-free one: its edge stays nearer to that terrain in
+ * steep country.
  */
 export const OUTER_DEM_ZOOM_BESIDE_GLOBE = 12;
-
-/**
- * The zoom of the land out to the horizon (`worker/far-land.ts`): pixels of
- * about 100 m in the middle latitudes for a height every 192 m, and the
- * whole ring in a few tiles.
- */
-export const FAR_LAND_DEM_ZOOM = 9;
 
 /**
  * The zoom of the globe's heights at the ground's rim (`worker/rim-blend.ts`):
@@ -213,20 +183,18 @@ export const RIM_DEM_ZOOM = 14;
 type OuterDemZoom =
   | typeof OUTER_DEM_ZOOM
   | typeof OUTER_DEM_ZOOM_BESIDE_GLOBE
-  | typeof FAR_LAND_DEM_ZOOM
   | typeof RIM_DEM_ZOOM;
 
 /**
  * Decoded outer tiles kept, about 1 MB each. The square touches at most three
- * by three of them up to 70 degrees of latitude, five by five a zoom finer;
- * the far land, three by three of its own. Its rim, at the globe's zoom,
+ * by three of them up to 70 degrees of latitude, five by five a zoom finer.
+ * Its rim, at the globe's zoom,
  * touches at most 32 up to 50 degrees, so a move up to there decodes none
  * again.
  */
 const OUTER_TILES_KEPT: Readonly<Record<OuterDemZoom, number>> = {
   [OUTER_DEM_ZOOM]: 9,
   [OUTER_DEM_ZOOM_BESIDE_GLOBE]: 25,
-  [FAR_LAND_DEM_ZOOM]: 9,
   [RIM_DEM_ZOOM]: 32,
 };
 
@@ -363,14 +331,20 @@ export function createOuterDemProvider(
 /**
  * The globe's heights for the ground's rim (`worker/rim-blend.ts`), at
  * `RIM_DEM_ZOOM`: beside the globe only. Without it there is no rim to meet,
- * so there is no provider and nothing is read.
+ * so there is no provider and nothing is read. Its up to 32 tiles are asked for
+ * with low priority: the rim meets the globe's land, and that comes from the
+ * same server and waited for them.
  */
 export function createRimDemProvider(
   options: Pick<DemProviderOptions, "store" | "decodePng" | "fetchImpl"> & {
     readonly besideGlobe: boolean;
   },
 ): ElevationProvider | undefined {
-  const { besideGlobe, ...rest } = options;
+  const { besideGlobe, fetchImpl = fetch, ...rest } = options;
   if (!besideGlobe) return undefined;
-  return createOuterDemProvider({ ...rest, zoom: RIM_DEM_ZOOM });
+  return createOuterDemProvider({
+    ...rest,
+    zoom: RIM_DEM_ZOOM,
+    fetchImpl: (input, init) => fetchImpl(input, { ...init, priority: "low" }),
+  });
 }

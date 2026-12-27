@@ -1,0 +1,120 @@
+/**
+ * A stored take made ready to be played: its voice decoded and measured, its
+ * figure placed for every second.
+ *
+ * Sidecar: `take-media.ts.md`.
+ */
+
+import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import { placeFigure, type PlacedFigure } from "./figure-place";
+import type { FigureSize } from "./head-body-map";
+import { correctedTrack } from "./movement";
+import { movesAlike, type MovementSettings } from "./movement-settings";
+import { interpolatePose, type PoseTrack } from "./pose-track";
+import { quietStretches, type QuietStretch } from "./quiet-stretches";
+import type { StoredTake } from "./take-files";
+import { speechBlocks } from "./speech-blocks";
+import type { SpeechBlock } from "./speech-lanes";
+import { measureVoice, mouthOf, type Mouth } from "./voice-loudness";
+import { placeOf, type Place } from "./voice-sound";
+
+export interface TakeMedia {
+  /** Its second 0 is the take's; `null` when it cannot be decoded. */
+  readonly buffer: AudioBuffer | null;
+  /** How loud it is played, so that all voices are equally loud. */
+  readonly gain: number;
+  /** The figure `t` seconds into the take; `null` for a take in which the
+   *  phone never knew its place. */
+  readonly placedAt: (t: number) => PlacedFigure | null;
+  readonly mouthAt: (t: number) => Mouth;
+  /** How long the recording is, seconds; the scene may hold less of it. */
+  readonly recordedS: number;
+  /** In which it stands and says nothing, the longest first. */
+  readonly quiet: readonly QuietStretch[];
+}
+
+/** A take as it was recorded. */
+export interface RecordedTake extends TakeMedia {
+  /** How loud its voice is at `t` seconds, 0 to 1 against its own loud
+   *  moments; `null` when it cannot be decoded. */
+  readonly loudnessAt: ((t: number) => number) | null;
+  /** What is said in it, in its order; `null` when it cannot be decoded. */
+  readonly speeches: readonly SpeechBlock[] | null;
+  /** The same with its movement corrected; itself where nothing is. What was
+   *  asked for last is kept: the same object for the same settings. */
+  readonly correctedBy: (movement: MovementSettings) => TakeMedia;
+}
+
+/** A take nobody can see speaks from the middle of the stage. */
+const NOWHERE: Pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] };
+
+/** Where the voice of `figure` comes from: from its head. */
+export function voicePlace(figure: PlacedFigure | null): Place {
+  if (figure === null) return placeOf(NOWHERE);
+  const { feet, head, size = 1 } = figure;
+  const [x, y, z] = head.position.map((v) => v * size) as [
+    number,
+    number,
+    number,
+  ];
+  return placeOf({
+    position: [feet[0] + x, feet[1] + y, feet[2] + z],
+    rotation: head.rotation,
+  });
+}
+
+/** Never rejects: a voice that cannot be decoded leaves the figure. */
+export async function loadTake(
+  { voice, track, start, recordedS }: StoredTake,
+  size: FigureSize,
+  decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>,
+): Promise<RecordedTake> {
+  const buffer = await voice
+    .arrayBuffer()
+    .then(decode)
+    .catch(() => null);
+  const measured =
+    buffer &&
+    measureVoice({
+      samples: buffer.getChannelData(0),
+      rate: buffer.sampleRate,
+    });
+
+  const loudnessAt = (t: number): number => measured?.at(t) ?? 0;
+
+  const poseAt = (of: PoseTrack, t: number): Pose | null =>
+    interpolatePose(of, t, { hold: true });
+  // Of the recording, whatever is corrected: the figure stays where it stood.
+  const first = poseAt(track, track.times[0] ?? 0);
+  const place = first && placeFigure(first, size, start.stand);
+  const moving = (of: PoseTrack): Pick<TakeMedia, "placedAt" | "quiet"> => ({
+    placedAt(t) {
+      const pose = poseAt(of, t);
+      return pose && place ? place(pose) : null;
+    },
+    quiet: quietStretches(of, buffer === null ? null : loudnessAt, recordedS),
+  });
+  const media: TakeMedia = {
+    buffer,
+    gain: measured?.gain ?? 1,
+    recordedS,
+    mouthAt: (t) => mouthOf(loudnessAt(t)),
+    ...moving(track),
+  };
+  let last: { readonly by: MovementSettings; readonly is: TakeMedia } | null =
+    null;
+  return {
+    ...media,
+    loudnessAt: buffer === null ? null : loudnessAt,
+    speeches: buffer === null ? null : speechBlocks(measured, recordedS),
+    correctedBy(by) {
+      if (last === null || !movesAlike(last.by, by)) {
+        const corrected = correctedTrack(track, by);
+        const is =
+          corrected === track ? media : { ...media, ...moving(corrected) };
+        last = { by, is };
+      }
+      return last.is;
+    },
+  };
+}

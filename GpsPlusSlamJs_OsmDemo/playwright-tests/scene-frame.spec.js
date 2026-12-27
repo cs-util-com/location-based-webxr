@@ -9,9 +9,12 @@
  * reasoning for why the whole suite is offline.
  */
 
+import { readFile } from "node:fs/promises";
+
 import { test, expect } from "./e2e-test.js";
 
 import {
+  APP_LOOK_TOKEN,
   AT_FIXTURE,
   stubNetwork,
   waitForRefresh,
@@ -38,8 +41,7 @@ test.describe("the ground's reach", () => {
 });
 
 /**
- * The trial's own requests: the globe's code and images, and the modules
- * that load them. By path, so the dev server's and a build's names both match.
+ * The globe's own requests: its code and images. By path, so the dev server's and a build's names both match.
  *
  * @param {import('@playwright/test').Page} page
  */
@@ -48,108 +50,153 @@ function watchGlobeRequests(page) {
   const seen = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (/world-(trial|globe)|GpsPlusSlamJs_Globe|globe-assets/.test(pathname)) {
+    if (/world-globe|GpsPlusSlamJs_Globe|globe-assets/.test(pathname)) {
       seen.push(pathname);
     }
   });
   return seen;
 }
 
-test.describe("one world to the whole Earth (a trial)", () => {
+/**
+ * The log a `perf=1` page downloads, its JSON part. The page must have come
+ * without the save picker, whose dialog would take the download's place.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function readPerfLog(page) {
+  const downloaded = page.waitForEvent("download");
+  await page.getByTestId("perf-log-export").click();
+  const path = await (await downloaded).path();
+  const [, json = ""] = (await readFile(path, "utf8")).split(
+    /\r?\n== JSON ==\r?\n/,
+  );
+  return JSON.parse(json.split("\n")[0] ?? "");
+}
+
+/**
+ * The switches that only the city's own frames obey.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+const cityOnlyControls = (page) => [
+  page.locator("#render-distance-label"),
+  page.locator("label:has(#light-ao)"),
+];
+
+test.describe("one world to the whole Earth", () => {
   // Small: the software renderer pays for every pixel of air and clouds.
   test.use({ viewport: { width: 480, height: 360 } });
 
-  // WHY THIS TEST MATTERS. The globe costs megabytes. A link without the
-  // switch must not fetch a byte of it, and one with it only once the user
-  // zooms out.
-  test("asks for the globe only at the zoom-out @pr", async ({ page }) => {
+  // WHY THIS TEST MATTERS. The whole suite but for a few tests opens the page
+  // with `world=off`, and counts on a page without a byte of the globe. The
+  // page of a visitor has to ask for it, at once.
+  test("asks for the globe, but not with the suite's `world=off` @pr", async ({
+    page,
+  }) => {
     await stubNetwork(page);
     const asked = watchGlobeRequests(page);
     const scene = page.locator("#scene");
 
-    await page.goto(AT_FIXTURE);
+    await page.goto(`${AT_FIXTURE}&world=off`);
     await waitForRefresh(page);
     expect(asked).toEqual([]);
     expect(await scene.getAttribute("data-world")).toBeNull();
 
-    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
-    await expect(scene).toHaveAttribute("data-world", "city", REPAINT);
-    await waitForRefresh(page);
-    expect(asked.filter((path) => !path.includes("world-trial"))).toEqual([]);
-
     const globe = page.waitForRequest(/world-globe/);
-    const box = await scene.boundingBox();
-    if (box === null) throw new Error("the scene has no box");
-    await page.mouse.move(box.x + box.width / 2, box.y + 0.8 * box.height);
-    await expect(async () => {
-      await page.mouse.wheel(0, 1000);
-      await expect(scene).not.toHaveAttribute("data-world", "city", {
-        timeout: 500,
-      });
-    }).toPass(REPAINT);
+    await page.goto(`${AT_FIXTURE}&ring=off&${APP_LOOK_TOKEN}`);
     await globe;
+    await expect(scene).toHaveAttribute(
+      "data-world",
+      /^(loading|globe)$/,
+      REPAINT,
+    );
   });
 
-  // WHY THIS TEST MATTERS. The trial's code is a file of its own, which a
-  // dropped connection or a new deploy can take away. The city must not need
-  // it.
-  test("loads the city when the trial's code does not arrive", async ({
+  // WHY THIS TEST MATTERS. This is the page every visitor opens. The city
+  // alone ends a few kilometres out, and a page that showed it first, or for
+  // one moment, would be the limited view the globe replaces.
+  test("opens in the globe without a key, and never shows the city alone", async ({
     page,
   }) => {
+    test.setTimeout(240_000);
     await stubNetwork(page);
-    await page.route(/world-trial/, (route) => route.abort());
-    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
+    // From the first element on, so that no stage before the first look is
+    // missed.
+    await page.addInitScript(() => {
+      /** @type {(string | null)[]} */
+      const stages = [];
+      Object.assign(window, { worldStages: stages });
+      new MutationObserver((changes) => {
+        for (const { target } of changes) {
+          if (target instanceof Element) {
+            stages.push(target.getAttribute("data-world"));
+          }
+        }
+      }).observe(document, { subtree: true, attributeFilter: ["data-world"] });
+    });
+    await page.goto(`${AT_FIXTURE}&ring=off&${APP_LOOK_TOKEN}`);
     await waitForRefresh(page);
-    await expect(page.locator("#status")).not.toContainText("Failed");
-    expect(await page.locator("#scene").getAttribute("data-world")).toBeNull();
+    await expect(page.locator("#scene")).toHaveAttribute(
+      "data-world",
+      "globe",
+      { timeout: 180_000 },
+    );
+    const stages = await page.evaluate(() =>
+      Reflect.get(window, "worldStages"),
+    );
+    expect(new Set(stages)).toEqual(new Set(["loading", "globe"]));
+    // Neither does anything in the globe's frames.
+    for (const control of cityOnlyControls(page)) {
+      await expect(control).toHaveCSS("display", "none");
+    }
   });
 
-  // WHY THIS TEST MATTERS. A request that hangs never fails, so a start that
-  // waits for it would never show the city.
-  test("loads the city when the trial's code hangs", async ({ page }) => {
+  // WHY THIS TEST MATTERS. The globe's code is loaded on demand, and a line
+  // can break before it is there. Then the page has to say so and show the
+  // city by itself, houses and all, with the controls only that view obeys.
+  test("shows the city and says so when the globe does not load", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
     await stubNetwork(page);
-    // Never answered.
-    await page.route(/world-trial/, () => undefined);
-    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
+    await page.addInitScript(() => delete window.showSaveFilePicker);
+    await page.route(/world-globe[^/]*\.(js|ts)/, (route) => route.abort());
+    await page.goto(`${AT_FIXTURE}&ring=off&perf=1&${APP_LOOK_TOKEN}`);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-world", "failed", {
+      timeout: 60_000,
+    });
+    await expect(scene).toContainText("The globe did not load");
     await waitForRefresh(page);
-    await expect(page.locator("#status")).not.toContainText("Failed");
-    expect(await page.locator("#scene").getAttribute("data-world")).toBeNull();
+    for (const control of cityOnlyControls(page)) {
+      await expect(control).not.toHaveCSS("display", "none");
+    }
+    // The time of the first frame with a house in it: null until then.
+    await expect(async () => {
+      const { world, ground } = (await readPerfLog(page)).sections;
+      expect(world.stage).toBe("failed");
+      expect(world.firstBuildingAtMs).toEqual(expect.any(Number));
+      expect(ground.ao).toBe("on");
+    }).toPass({ timeout: 60_000 });
   });
 
   // WHY THIS TEST MATTERS. The whole way through the real renderer: a broken
   // shader or a globe that never settles shows nowhere else.
-  test("goes out to the whole Earth and returns to the city", async ({
+  test("goes out to the whole Earth and returns to the place", async ({
     page,
   }) => {
     test.setTimeout(240_000);
     await stubNetwork(page);
     const scene = page.locator("#scene");
-    await page.goto(`${AT_FIXTURE}&world=zoom&zoomrun=20&ring=off`);
+    await page.goto(`${AT_FIXTURE}&zoomrun=20&ring=off&${APP_LOOK_TOKEN}`);
     await expect(scene).toHaveAttribute("data-world", "globe", {
       timeout: 120_000,
     });
     await expect(scene).toHaveAttribute("data-zoomrun", "done", {
       timeout: 90_000,
     });
-    await expect(scene).toHaveAttribute("data-world", "city", REPAINT);
-  });
-});
-
-test.describe("the land around the city (`farland=on`)", () => {
-  test("comes with the first houses, while the neighbours still load", async ({
-    page,
-  }) => {
-    // WHY THIS TEST MATTERS. The neighbour cells take up to a minute more
-    // than the first houses, which stand on a plate until the land comes. The
-    // neighbours' answers are held, so land that waited for them never comes.
-    const counts = await stubNetwork(page, { holdOtherTiles: true });
-    await page.goto(`${AT_FIXTURE}&farland=on`);
-    const scene = page.locator("#scene");
-    await expect(scene).toHaveAttribute("data-far-land", /^\d+$/, {
-      timeout: 60_000,
-    });
-    await expect(scene).toHaveAttribute("data-ring", "loading");
-    counts.releaseOverpass();
+    // Still the one world: no other way to draw the city takes over.
+    await expect(scene).toHaveAttribute("data-world", "globe");
   });
 });
 

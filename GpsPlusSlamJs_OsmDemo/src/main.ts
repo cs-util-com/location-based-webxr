@@ -52,7 +52,7 @@ import {
   browserPlaceUrl,
   cameraDampingEnabled,
   orbitSecondsAtBoot,
-  worldAtBoot,
+  worldShownAtBoot,
   liveCloudsAtBoot,
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
@@ -70,8 +70,6 @@ import {
   writePlace,
   forestsAtBoot,
   cloudShadowAtBoot,
-  farHazeAtBoot,
-  farLandAtBoot,
   hazeRimAtBoot,
   liveWeatherAtBoot,
   ringAtBoot,
@@ -146,7 +144,6 @@ import { followCityShadows, parseCityShadows } from "./city-shadows.js";
 import { effectiveShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
 import { createArToast } from "./ar-toast.js";
-import { arrivesWithin } from "./arrives-within.js";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { createLoadingAnnouncer } from "./loading-announcer.js";
@@ -191,9 +188,10 @@ import { attachSheetDrag } from "./sheet-drag.js";
 import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
 import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
-import { createFarLandCycle, savesData } from "./far-land-cycle.js";
+import { savesData } from "./data-saver.js";
 import { createCityArrival } from "./city-arrival.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
+import { HEIGHTS_MISSING_NOTICE } from "./terrain-note.js";
 import { questBeaconPlacements } from "./quest-beacon-placement.js";
 import { fixedScale, heatColour } from "./heat-colours.js";
 import {
@@ -212,8 +210,8 @@ import { createAgentCycle } from "./agent-cycle.js";
 import { createExplainCycle } from "./explain-cycle.js";
 import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
-import type { WorldMode } from "./world-hand-over.js";
-import type { WorldTrial, WorldTrialOptions } from "./world-trial.js";
+import { fetchLandAhead } from "./world-land-ahead.js";
+import { createWorldTrial, type WorldTrial } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
@@ -225,6 +223,7 @@ import {
 } from "./ground-mode.js";
 import { attachLayerToggles, withLayerBusy } from "./layer-toggles.js";
 import { attachSitePicker } from "./site-picker.js";
+import { CITY_LIST_CREDIT, citySearch, visitorCity } from "./visitor-start.js";
 import {
   DEFAULT_LAYERS,
   isLayerEnabled,
@@ -317,7 +316,7 @@ import {
   ringPaneState,
   type RingFollowUp,
 } from "./ring-follow-up.js";
-import { cellUnder, ringFlower } from "./worker/cell-order.js";
+import { ringFlower } from "./worker/cell-order.js";
 import type { RingStatus } from "./worker/ring-cells.js";
 import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
@@ -373,6 +372,15 @@ function createWorkerClient(
 }
 
 async function main(): Promise<void> {
+  // BEFORE ANYTHING READS THE ADDRESS: a page opened without a place starts
+  // over the larger city nearest to the visitor.
+  const near = await visitorCity(window.location.search, {
+    fetch: (url, init) => fetch(url, init),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  if (near !== undefined) {
+    browserPlaceUrl(window).replace(citySearch(window.location.search, near));
+  }
   // Every slider on the page, including the ones the light dialog and the AR
   // compass control build at runtime: a vertical swipe that starts on one
   // scrolls instead of editing it (owner report 2026-09-30).
@@ -425,10 +433,13 @@ async function main(): Promise<void> {
   // is asked for once no refresh runs (`ring-follow-up.ts`), and the city
   // loop then brings the owed cells one by one (`city-loop.ts`). Both are
   // made once the refresh exists, further down, and only it calls this.
-  const ringOn = ringAtBoot(window.location.search);
-  // ONE WORLD TO THE WHOLE EARTH, A TRIAL (`?world=zoom|on`): without the key
-  // none of its code is loaded.
-  const worldMode = worldAtBoot(window.location.search);
+  // With the data saver on there is none, and no neighbour cell is fetched
+  // except one the scoring near the border needs.
+  const dataSaver = savesData(navigator);
+  const ringOn = ringAtBoot(window.location.search, dataSaver);
+  const skipNeighbours = dataSaver && !ringOn;
+  // ONE WORLD TO THE WHOLE EARTH. Only the browser suite leaves it out.
+  const worldShown = worldShownAtBoot(window.location.search);
   let ringFollowUp: RingFollowUp | undefined;
   const setRefreshBusy = busyThen(
     (busy) => {
@@ -468,6 +479,14 @@ async function main(): Promise<void> {
         ringFollowUp?.changed(notice.ring);
         return;
       }
+      if (notice.notice === "ownCellArrived") {
+        // A running refresh still has a pass to come, which asks for the
+        // missing cells itself: the worker posts this after a pass's reply,
+        // and the last reply ends the refresh before the next message is read
+        // (`refresh-cycle.ts.md`).
+        if (!refresh.busy) void refresh();
+        return;
+      }
       // A tile someone is waiting on is now being downloaded: the overlay may
       // name a download from here on (until then a cached refresh says it is
       // building the map). See `loading-announcer.ts`.
@@ -483,18 +502,16 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
-  // Fetched beside the worker's start and waited for here, before the site
-  // picker exists: a wait at the boot below would let a site picked meanwhile
-  // part the first terrain from the first refresh.
-  const worldCode =
-    worldMode === undefined ? undefined : loadWorldCode(worldMode);
+  if (worldShown) fetchGlobeAhead();
+  const start = parseStartPosition(window.location.search);
   const loaded = await worker.call("init", {
+    startAt: start,
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     ...(ringOn ? { ring: true } : {}),
-    ...(worldMode === undefined ? {} : { besideGlobe: true }),
+    ...(skipNeighbours ? { skipNeighbours } : {}),
+    ...(worldShown ? { besideGlobe: true } : {}),
   });
-  const createWorldTrial = await worldCode;
   // Which TIER the table came from is worth showing: a demo silently running on
   // the checked-in snapshot looks identical to one running on the live sheet,
   // and they are different claims about what is being judged.
@@ -507,8 +524,6 @@ async function main(): Promise<void> {
     categorySelect.append(option);
   }
   categorySelect.value = pickDefaultCategory(loaded.categories);
-
-  const start = parseStartPosition(window.location.search);
 
   // THE REAL SUN. The sun is where it really is for the map's place and a
   // date: the viewer's today by default, booting at the afternoon sun at 20°.
@@ -610,6 +625,7 @@ async function main(): Promise<void> {
     onRegionClick: (region) => store.dispatch(actions.regionSelected(region)),
     // The page's legal link joins the map's one footer line, after "Credits".
     legalLink: el<HTMLAnchorElement>("legal-link"),
+    credits: [CITY_LIST_CREDIT],
   });
   // ONE REGISTRY FOR THE WHOLE DEMO. Built here so look presets and the event
   // clock reuse it rather than each attaching their own listener - a
@@ -674,7 +690,6 @@ async function main(): Promise<void> {
     forestCrowns: woodsKnobs.forestCrowns,
     forestDetailM: woodsKnobs.forestDetailM,
     hazeRimM: hazeRimAtBoot(window.location.search),
-    farHazeM: farHazeAtBoot(window.location.search),
     cloudShadow: cloudShadowAtBoot(window.location.search),
     cameraDamping: cameraDampingEnabled(window.location.search),
     // The painted ground's noise and the pixel ratio cap, read-only knobs
@@ -685,9 +700,9 @@ async function main(): Promise<void> {
       window.location.search,
       coarsePointer ? "coarse" : "fine",
     ),
-    stencil: worldMode !== undefined,
+    stencil: worldShown,
     // The world view's haze takes the mean air along the line of sight.
-    hazeAlongView: worldMode !== undefined,
+    hazeAlongView: worldShown,
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);
@@ -1227,8 +1242,9 @@ async function main(): Promise<void> {
   /** The demo's URL, written on every position change. See `url-state.ts`. */
   const placeUrl = browserPlaceUrl(window);
 
-  attachSitePicker({
+  const sitePicker = attachSitePicker({
     select: el<HTMLSelectElement>("site"),
+    near: near?.name,
     onChoose: (place) => {
       // A gesture, so the refresh it starts may announce itself. This one is
       // the longest wait in the demo: a declared jump to another city fetches
@@ -1621,9 +1637,6 @@ async function main(): Promise<void> {
       // The perf log's time to the centre's first draw, stamped by the
       // frame that draws it.
       buildingView.loadDrawn("centre");
-      // Not after the ring and the forests: until it comes, the houses stand
-      // on a plate.
-      farLand?.cityStands();
     },
     cityDrawn,
   });
@@ -1834,14 +1847,11 @@ async function main(): Promise<void> {
   if (ringOn) {
     ringFollowUp = createRingFollowUp({
       busy: () => refresh.busy,
-      // A REFRESH ONLY WHERE THE MAP ITSELF LACKS DATA: nothing is shown, or
-      // the cell the user stands in was missing and may have come by now.
+      // A REFRESH ONLY WHERE NOTHING IS SHOWN. For a missing own cell the
+      // worker waits by itself: a refresh with every neighbour that comes
+      // would ask the refusing servers for it again each time.
       ask: () => {
-        const { snapshot, position } = selectOsmView(store.getState());
-        if (
-          snapshot === undefined ||
-          snapshot.missingTiles.includes(cellUnder(position))
-        ) {
+        if (selectOsmView(store.getState()).snapshot === undefined) {
           void refresh();
         } else cityLoop.wanted();
       },
@@ -2191,7 +2201,7 @@ async function main(): Promise<void> {
   // exists — a later application would fight the user's own dragging.
   const startCamera = parseCameraTarget(window.location.search);
   if (startCamera !== undefined) {
-    if (createWorldTrial !== undefined) {
+    if (worldShown) {
       linkDistanceM = () => startCamera.distanceM;
     }
     const enu = enuFrameAt(anchors.origin).toEnu(startCamera.target);
@@ -2717,7 +2727,6 @@ async function main(): Promise<void> {
     // the back gesture cannot restore one without the other — leaving the
     // desktop pane hidden after a session is a blank map with no error.
     buildingView.resume();
-    farLand?.setAr(false);
     arWalk?.dispose();
     arWalk = undefined;
     arToast.clear();
@@ -2750,6 +2759,12 @@ async function main(): Promise<void> {
       sceneAnchor: anchors.origin,
       enuFrameAt,
       onError: (message) => store.dispatch(actions.nonFatalError(message)),
+      // The AR toast, not the store's error line: that one is outside the AR
+      // overlay. The framework logs the error itself.
+      onRenderError: () =>
+        arToast.show(
+          "The city cannot be drawn right now. If it stays away, leave AR and start it again.",
+        ),
       // THE ENGAGEMENT STAMP (owner decision, 2026-08-23) — an instrument for a
       // question no gate can answer: how long the elevation estimator takes to
       // engage while a user STANDS STILL. DEC-L2's 12 s fly-in was argued partly
@@ -2991,8 +3006,6 @@ async function main(): Promise<void> {
       // so the two cannot disagree.
       if (mode.started) {
         arSession = mode;
-        // Here and not in `startWalking`: the geoid's download comes between.
-        farLand?.setAr(true);
       }
       paintArButton();
       // WALKING STARTS ONLY WITH A REAL SESSION, and it is anchored to the same
@@ -3364,20 +3377,6 @@ async function main(): Promise<void> {
     );
   };
 
-  // THE LAND OUT TO THE HORIZON (`?farland=on`): a download beyond the city,
-  // so never with data saver on.
-  const farLand =
-    farLandAtBoot(window.location.search) && !savesData(navigator)
-      ? createFarLandCycle({
-          worker,
-          apply: (land) => {
-            buildingView.setFarLand(land);
-            paintRenderDistance();
-          },
-          warn: (message, error) => console.warn(message, error),
-        })
-      : undefined;
-
   const loadTerrain = createTerrainCycle({
     worker,
     extentM: TERRAIN_EXTENT_M,
@@ -3386,6 +3385,11 @@ async function main(): Promise<void> {
     outer: OUTER_RING,
     onFailed: reportFailed("terrain"),
     onUpgradeFailed: reportFailed("loading the finer ground"),
+    onHeightsMissing: () => {
+      // Also in the AR view: a session composites nothing else of the page.
+      if (arSession !== undefined) arToast.show(HEIGHTS_MISSING_NOTICE);
+      store.dispatch(actions.nonFatalError(HEIGHTS_MISSING_NOTICE));
+    },
     apply: ({
       field,
       note,
@@ -3403,7 +3407,6 @@ async function main(): Promise<void> {
       // to follow it either way, or a walk during an outage takes the user off
       // the edge of a finite plane.
       buildingView.setTerrain(terrain, centreEnu);
-      farLand?.groundChanged({ frameOrigin: anchors.origin, field });
       // THE PARTS ALREADY DRAWN FOLLOW IN THE SAME TURN: their heights are
       // measured from the old ground's reference, and one frame on the new
       // ground would show the city floating or sunk by the difference.
@@ -3781,6 +3784,9 @@ async function main(): Promise<void> {
       terrainNote,
       tableNote,
       cityTroubleNote(city),
+      skipNeighbours
+        ? "data saver on: only this part of the map is loaded"
+        : "",
       snapshot.missingTiles.length > 0
         ? `⚠ ${snapshot.missingTiles.length} tile(s) unavailable`
         : "",
@@ -3871,6 +3877,7 @@ async function main(): Promise<void> {
     (view) => view.position,
     (position) => {
       mapView.setPosition(position);
+      sitePicker.leaveCity();
       // THE ANCHOR MOVES FIRST, AND EXACTLY ONCE. Everything below reads the
       // holder, so all three consumers of the frame — the camera, the terrain
       // load and the refresh — necessarily agree about which frame this position
@@ -3910,6 +3917,8 @@ async function main(): Promise<void> {
       if (anchor.reanchored) buildingView.clearRoute();
       // The forests move with the frame: placements only, no tile refetched.
       if (anchor.reanchored) forestLayer.setFrame(enuFrameAt(anchors.origin));
+      // The old ground must not stand at the new place until the new one came.
+      if (anchor.reanchored) buildingView.placeChanged();
       // The paint's noise stays on the ground: its offset follows the anchor.
       if (anchor.reanchored) buildingView.setGroundPaintOrigin(anchors.origin);
       // AND SO DOES THE CITY, in the same turn: the parts built in the old
@@ -4296,20 +4305,18 @@ async function main(): Promise<void> {
   // gesture like any other, and the latch it sets is consumed by the refresh
   // below exactly as a map click's would be.
   loadingAnnouncer.arm();
-  const world =
-    worldMode === undefined || createWorldTrial === undefined
-      ? undefined
-      : openWorld(createWorldTrial, {
-          mode: worldMode,
-          runSeconds: worldRunSeconds(window.location.search),
-          standAtM: startCamera?.distanceM,
-          view: buildingView,
-          anchor: () => anchors.origin,
-          sunMs: () => selectSun(store.getState()).instantMs,
-          coarsePointer,
-          liveClouds: liveCloudsAtBoot(window.location.search),
-          savesData: savesData(navigator),
-        });
+  const world = !worldShown
+    ? undefined
+    : openWorld({
+        runSeconds: worldRunSeconds(window.location.search),
+        standAtM: startCamera?.distanceM,
+        view: buildingView,
+        anchor: () => anchors.origin,
+        sunMs: () => selectSun(store.getState()).instantMs,
+        coarsePointer,
+        liveClouds: liveCloudsAtBoot(window.location.search),
+        savesData: savesData(navigator),
+      });
   linkDistanceM = () => world?.linkDistanceM();
   if (waitsForGlobe(linkDistanceM())) {
     // A globe that fails moves no camera, so nothing else would write where
@@ -4338,15 +4345,11 @@ async function main(): Promise<void> {
   if (orbitSeconds !== undefined) {
     const orbit = startOrbitAfterBoot({
       ...firstLoad,
-      // With `world=on` the turn's frames are the globe's from the first.
+      // The turn's frames are the globe's from the first.
       view:
         world === undefined
           ? buildingView
-          : orbitBesideGlobe(
-              buildingView,
-              world,
-              () => worldMode === "on" || waitsForGlobe(world.linkDistanceM()),
-            ),
+          : orbitBesideGlobe(buildingView, world),
       seconds: orbitSeconds,
       ...(groundSwitchS === undefined
         ? {}
@@ -4363,11 +4366,6 @@ async function main(): Promise<void> {
   await boot;
 }
 
-type CreateWorldTrial = (options: WorldTrialOptions) => WorldTrial;
-
-/** The city's start waits no longer than this for the trial's small file. */
-const WORLD_CODE_WAIT_MS = 5000;
-
 /** The hands-off run's seconds; an `orbit` in the link comes instead of it. */
 function worldRunSeconds(search: string): number | undefined {
   return orbitSecondsAtBoot(search) === undefined
@@ -4375,52 +4373,35 @@ function worldRunSeconds(search: string): number | undefined {
     : undefined;
 }
 
-/** The trial's controller; undefined, with a warning, when it does not load:
- *  the city goes on without it. */
-async function loadWorldCode(
-  mode: WorldMode,
-): Promise<CreateWorldTrial | undefined> {
-  try {
-    const code = await arrivesWithin(
-      import("./world-trial.js"),
-      WORLD_CODE_WAIT_MS,
-    );
-    // The globe's own code beside the worker's start too, when the link is
-    // sure to show it; the trial asks for it again and handles its failure.
-    const search = window.location.search;
-    const sure = code.globeIsSure({
-      mode,
-      runSeconds: worldRunSeconds(search),
-      standAtM: parseCameraTarget(search)?.distanceM,
-      savesData: savesData(navigator),
-    });
-    if (sure) void import("./world-globe.js").catch(() => undefined);
-    return code.createWorldTrial;
-  } catch (error) {
-    console.warn("The globe's code did not load, the city stays:", error);
-    return undefined;
-  }
+/**
+ * The globe's code and the coarse land around the page's place beside the
+ * worker's start: they are the first thing to look at. The trial asks for the
+ * code again and handles its failure.
+ */
+function fetchGlobeAhead(): void {
+  const search = window.location.search;
+  void import("./world-globe.js").catch(() => undefined);
+  // Without a distance in the link the page opens near the ground.
+  fetchLandAhead(
+    parseStartPosition(search),
+    parseCameraTarget(search)?.distanceM ?? 0,
+  );
 }
 
-/** Gives the view the trial, which loads the globe when it is wanted. */
-function openWorld(
-  createWorldTrial: CreateWorldTrial,
-  options: {
-    readonly mode: WorldMode;
-    readonly runSeconds: number | undefined;
-    readonly standAtM: number | undefined;
-    readonly view: BuildingView;
-    readonly anchor: () => LatLng;
-    readonly sunMs: () => number;
-    readonly coarsePointer: boolean;
-    readonly liveClouds: boolean;
-    readonly savesData: boolean;
-  },
-): WorldTrial {
-  const { mode, runSeconds, standAtM, view, ...globe } = options;
+/** Gives the view the trial, which loads the globe. */
+function openWorld(options: {
+  readonly runSeconds: number | undefined;
+  readonly standAtM: number | undefined;
+  readonly view: BuildingView;
+  readonly anchor: () => LatLng;
+  readonly sunMs: () => number;
+  readonly coarsePointer: boolean;
+  readonly liveClouds: boolean;
+  readonly savesData: boolean;
+}): WorldTrial {
+  const { runSeconds, standAtM, view, ...globe } = options;
   return view.setWorld((parts, requestFrame) =>
     createWorldTrial({
-      mode,
       runSeconds,
       standAtM,
       parts,

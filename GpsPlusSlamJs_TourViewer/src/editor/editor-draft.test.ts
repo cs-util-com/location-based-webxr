@@ -516,9 +516,9 @@ describe("createEditorDraft", () => {
     expect(reopened.offer?.objects.map(captionOf)).toEqual(["during"]);
   });
 
-  it("Delete it takes the offer's records, and an edit that waited for it is kept", async () => {
-    // Why: every edit waits while the offer stands (`draft-edit-gate.ts`),
-    // so "Delete it" takes every offered record; the edits that waited land
+  it("Delete it takes the offer's records, and an edit made after it is kept", async () => {
+    // Why: no edit is taken while the offer stands (`draft-edit-gate.ts`),
+    // so "Delete it" takes every offered record; the edits made then come
     // after it, and a rejection must not hide them (an edit of a deleted
     // id, a deletion of an offered one).
     const b = memoryDraftStores();
@@ -880,6 +880,71 @@ describe("createEditorDraft", () => {
     const again = await draftIn(b).open(K2, second);
     expect(again.superseded).toBeNull();
     expect(again.offer?.objects.map(captionOf)).toEqual(["new"]);
+  });
+
+  // Why: a page that reloads itself reads the draft again at once, so it
+  // must know when its own hold is gone. Told earlier, the reload finds the
+  // draft "open in another tab" and offers nothing.
+  it("letGo() ends only once the queued writes landed and the lock was let go", async () => {
+    const b = memoryDraftStores();
+    const order: string[] = [];
+    let letLockGo = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      letLockGo = resolve;
+    });
+    const draft = draftIn(b, () =>
+      Promise.resolve({
+        granted: true,
+        release: () => {
+          order.push("release asked");
+        },
+        released,
+      }),
+    );
+    await draft.open(K1, tour(pin("a")));
+    b.holdPuts = true;
+    void draft.saveObject(pin("a", "slow"));
+    draft.close();
+    void draft.letGo().then(() => {
+      order.push("closed");
+    });
+    await settled();
+    expect(order, "a write is still queued").toEqual([]);
+    b.releasePuts();
+    await settled();
+    expect(order, "the browser still holds the lock").toEqual([
+      "release asked",
+    ]);
+    letLockGo();
+    await settled();
+    expect(order).toEqual(["release asked", "closed"]);
+    const { offer } = await draftIn(b).open(K1, tour(pin("a")));
+    expect(offer?.objects.map(captionOf)).toEqual(["slow"]);
+  });
+
+  // Why: the reload after a Restore that broke off closes the draft while
+  // its question is still undecided. The close must not count as an answer.
+  it("close() leaves an undecided offer's stored files as they are, whole at the next open", async () => {
+    const b = memoryDraftStores();
+    const opened = tour(pin("a"), pin("b"));
+    const earlier = draftIn(b);
+    await earlier.open(K1, opened);
+    void earlier.saveObject(pin("a", "edited"));
+    void earlier.saveDeletion("b");
+    await earlier.idle();
+    earlier.close();
+    await earlier.letGo();
+    const looking = draftIn(b);
+    const { offer } = await looking.open(K1, opened);
+    expect(offer?.objects.map(captionOf)).toEqual(["edited"]);
+    expect(offer?.deleted).toEqual(["b"]);
+    await looking.idle();
+    const stored = new Map(b.spaces.get(editorDraftKey(K1)));
+    expect(stored.size).toBeGreaterThan(0);
+    looking.close();
+    await looking.letGo();
+    expect(b.spaces.get(editorDraftKey(K1))).toEqual(stored);
+    expect((await draftIn(b).open(K1, opened)).offer).toEqual(offer);
   });
 
   // Why: the hold was released before the closed tour's
