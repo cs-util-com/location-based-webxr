@@ -338,7 +338,14 @@ describe("a text at the limits", () => {
     Array(rows)
       .fill(row.repeat((MOST_CHARACTERS - 9) / rows / row.length - 0.5))
       .join("\n");
+  const half = (sign: string): string => fill(sign, 1).slice(0, 99_990);
   it.each([
+    ["quotes before a name", `${fill('"', 1)}Ada: x`],
+    ["quotes around a line", `${half('"')}Ada: x${half('"')}`],
+    ["quotes around a name", `${half('"')}Ada${half('"')}: x`],
+    ["bold around a line", `${half("*_")}Ada: x${half("_*")}`],
+    ["bold around a name", `${half("*_")}Ada:${half("_*")} x`],
+    ["bold before a long note", `${half("*_")}Ada (${half("n")}): x`],
     ["prose behind a line", `Ada: x\n${fill("wo ", MOST_LINES - 1)}`],
     ["prose without a name", fill("wo ", MOST_LINES)],
     ["signs in many rows", fill("*():", 200)],
@@ -352,8 +359,9 @@ describe("a text at the limits", () => {
     ["spaces", `Ada: x${fill(" ", 1)}y`],
     ["colons", fill("a:", 1)],
   ])("is gone through only a few times: %s", (_, text) => {
-    // At most 48 for each character. A text that is read again with each of its
-    // rows or signs has hundreds.
+    // At most 49 for each character. A text that is read again with each of its
+    // rows or signs has hundreds, and one whose words are cut anew for each sign around
+    // them many thousands.
     const each = charactersRead(() => read(text)) / text.length;
     expect(each).toBeLessThan(60);
   });

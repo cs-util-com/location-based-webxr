@@ -92,7 +92,9 @@ const CLOCK = new RegExp(
 /** What a chat puts before a line: marks of a quote, bullets, numbers. */
 const BULLETS = /(?:>\s*|[-+*•·‣\u2013\u2014]\s+|\d{1,3}[.)]\s+)+/y;
 const QUOTED = /^(?:>\s*)+/;
-const QUOTES = `"'“”„‟«»‘’‚‹›`;
+const ONE_QUOTES = "'‘’‚‹›";
+const TWO_QUOTES = `"“”„‟«»`;
+const QUOTES = `${ONE_QUOTES}${TWO_QUOTES}`;
 /** Bold and quotes around a name. */
 const AROUND = `*_\`${QUOTES}`;
 
@@ -218,40 +220,63 @@ function looksLikeName(
 
 /** What was put around a line: each run of one sign for bold, or one quote. */
 const LAYER = new RegExp(String.raw`\*+|_+|\`+|[${QUOTES}]`, "g");
-const ONE_QUOTES = "'‘’‚‹›";
 /** Not an apostrophe. */
 const ONE_QUOTE = new RegExp(
   String.raw`(?<!\p{L})[${ONE_QUOTES}]|[${ONE_QUOTES}](?!\p{L})`,
   "u",
 );
-const TWO_QUOTE = /["“”„‟«»]/;
+const TWO_QUOTE = new RegExp(`[${TWO_QUOTES}]`);
 
-/** Whether `text` ends what `layer` opened; quotes come in all pairs. */
-const isEndedIn = (layer: string, text: string): boolean => {
-  if (!QUOTES.includes(layer)) return text.includes(layer);
-  return (ONE_QUOTES.includes(layer) ? ONE_QUOTE : TWO_QUOTE).test(text);
-};
+/** A line may have as many of them as letters. */
+const [IS_ONE, IS_TWO] = [new Set(ONE_QUOTES), new Set(TWO_QUOTES)];
+const isQuote = (layer: string): boolean =>
+  IS_ONE.has(layer) || IS_TWO.has(layer);
+
+/** What of all that can be put around a line stands in `name`, which is behind
+ *  its beginning: that ends a layer. Quotes come in all pairs. */
+function endsIn(name: string): (layer: string) => boolean {
+  const longest = new Map<string, number>();
+  for (const [run] of name.matchAll(/\*+|_+|`+/g)) {
+    longest.set(run[0]!, Math.max(run.length, longest.get(run[0]!) ?? 0));
+  }
+  const [hasOne, hasTwo] = [ONE_QUOTE.test(name), TWO_QUOTE.test(name)];
+  return (layer) => {
+    if (!isQuote(layer)) return layer.length <= (longest.get(layer[0]!) ?? 0);
+    return IS_ONE.has(layer) ? hasOne : hasTwo;
+  };
+}
+/** Whether the letter `c` ends the quote that `layer` opened. */
+const isQuoteEnd = (layer: string, c: string | undefined): boolean =>
+  c !== undefined && (IS_ONE.has(layer) ? IS_ONE : IS_TWO).has(c);
 
 /** `rest` behind the colon without the end of what was opened before the
- *  name: `**Ada:** Yes`, `"Ada: Yes"`, or both. */
+ *  name: `**Ada:** Yes`, `"Ada: Yes"`, or both. There may be as many layers
+ *  as letters, so the words are cut only once. */
 function wordsBehind(rest: string, head: string): string {
-  let words = oneLine(rest);
+  const words = oneLine(rest);
   const begin = bareStart(head);
-  const name = head.slice(begin);
+  const isEnded = endsIn(head.slice(begin));
   // From the outside to the inside.
   const open = (head.slice(0, begin).match(LAYER) ?? []).filter(
-    (layer) => !isEndedIn(layer, name),
+    (layer) => !isEnded(layer),
   );
+  let from = 0;
+  let to = words.length;
   for (let layer = open.at(-1); layer !== undefined; layer = open.at(-1)) {
-    if (QUOTES.includes(layer) || !words.startsWith(layer)) break;
-    words = oneLine(words.slice(layer.length));
+    if (isQuote(layer) || !words.startsWith(layer, from)) break;
+    from += layer.length;
+    if (words[from] === " ") from++;
     open.pop();
   }
   for (const layer of open) {
-    const end = words.slice(-(QUOTES.includes(layer) ? 1 : layer.length));
-    if (isEndedIn(layer, end)) words = oneLine(words.slice(0, -end.length));
+    const isEnd = isQuote(layer)
+      ? isQuoteEnd(layer, words[to - 1])
+      : words.endsWith(layer, to);
+    if (!isEnd || to - layer.length < from) continue;
+    to -= layer.length;
+    if (words[to - 1] === " ") to--;
   }
-  return words;
+  return oneLine(words.slice(from, Math.max(from, to)));
 }
 
 interface Known {
