@@ -28,6 +28,7 @@ Loads the official boundary points around the user while a recording runs, and p
 - **Only `surveyPoints/` actions are dispatched.** No code here writes into `gpsData` or `refPoints`.
 - **Each recording starts empty:** the loader is attached through `followRecordings`, and the slice is not kept on the reset.
 - **The log names the kind of fault only:** never the box, the cell, the address or a position, because the log becomes part of the recording. A foreign error's message is not logged, since it can hold the address.
+- **No unhandled rejection:** a store subscriber that throws at one of the loader's actions ends in the log, and at the start of a load also as a failed load.
 - **The time limit is a single value,** provisional until it was tried outdoors.
 
 ## Example

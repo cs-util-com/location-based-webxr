@@ -162,7 +162,7 @@ reads device storage or follows visitors across sites needs consent first.
     `request-cell.ts` (the 300 m box of a 200 m cell),
     `survey-points-flag.ts` (the parameter that turns it on) and the bounds
     in `alkis-wfs-source.ts`. The bounds are a rectangle around the
-    state, hence "just across its border it may still ask";
+    state, hence the 110 km beyond its border;
   - the Tour Viewer's and the map demo's error reports
     (`error-reports-tour`, `error-reports-map`): the framework's
     `utils/sentry-options.ts.md` (`strictSentryOptions`: errors only, no

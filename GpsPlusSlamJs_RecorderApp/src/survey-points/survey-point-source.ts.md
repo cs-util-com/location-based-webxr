@@ -17,7 +17,7 @@ The interface between the app and a state's data service for boundary points, an
 ## Invariants and assumptions
 
 - **`load` gets no position,** so no request can tell the server where in the box the user stands.
-- **The bounds are a rectangle.** A user just across a state border causes a request that comes back empty. A state outline would be more code for the same screen.
+- **The bounds are a rectangle.** It reaches beyond the state, for the first source up to about 110 km. A user there causes a request that comes back empty, and the note says that this register has no marks here. A state outline would save that request at the price of more code.
 
 ## Example
 

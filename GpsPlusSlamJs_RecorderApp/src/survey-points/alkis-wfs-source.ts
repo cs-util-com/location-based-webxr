@@ -18,7 +18,7 @@ import {
   type ParsedPosition,
 } from './alkis-wfs-parse';
 import { etrs89ToGps } from './etrs89-to-gps';
-import { classifyMark, type MarkClass } from './survey-point-codes';
+import { classifyMark } from './survey-point-codes';
 import {
   SurveyPointAnswerError,
   type SurveyPoint,
@@ -104,10 +104,15 @@ function bestPositions(
 async function loadBoundaryPoints(
   ids: Iterable<string>,
   io: SurveyPointIo
-): Promise<{ readonly points: ParsedBoundaryPoint[]; dropped: number }> {
+): Promise<{
+  readonly points: readonly ParsedBoundaryPoint[];
+  readonly dropped: number;
+  readonly incomplete: boolean;
+}> {
   const sorted = [...ids].sort();
   const points: ParsedBoundaryPoint[] = [];
   let dropped = 0;
+  let incomplete = false;
   for (let i = 0; i < sorted.length; i += IDS_PER_REQUEST) {
     const batch = sorted.slice(i, i + IDS_PER_REQUEST);
     const answer = parseBoundaryPoints(
@@ -115,8 +120,9 @@ async function loadBoundaryPoints(
     );
     points.push(...answer.features);
     dropped += answer.dropped;
+    incomplete ||= answer.incomplete;
   }
-  return { points, dropped };
+  return { points, dropped, incomplete };
 }
 
 export function createNwSurveyPointSource({
@@ -138,18 +144,13 @@ export function createNwSurveyPointSource({
       const marks = await loadBoundaryPoints(positions.keys(), io);
 
       const epochMs = now();
-      const counts: Record<MarkClass, number> = {
-        mark: 0,
-        none: 0,
-        unknown: 0,
-      };
       const points: SurveyPoint[] = [];
       for (const { id, markCode } of marks.points) {
         const position = positions.get(id);
         if (!position) continue;
-        const markClass = classifyMark(markCode);
-        counts[markClass] += 1;
-        if (markClass !== 'mark' || markCode === undefined) continue;
+        if (markCode === undefined || classifyMark(markCode) !== 'mark') {
+          continue;
+        }
         points.push({
           id,
           ...etrs89ToGps(utmToLatLon(position, ZONE), epochMs),
@@ -161,11 +162,17 @@ export function createNwSurveyPointSource({
       }
       const dropped =
         answer.dropped + marks.dropped + answer.features.length - inBox.length;
-      // Counts only: the log becomes part of the recording.
-      log.info(
-        `Loaded: ${inBox.length} positions, ${counts.mark} with a mark, ${counts.none} without, ${counts.unknown} unknown, ${dropped} dropped`
-      );
-      return { points, incomplete: answer.incomplete };
+      // No count of points: the register is public and the boxes lie on a
+      // fixed grid, so the counts could name the box in an error report.
+      log.info(`Loaded, ${dropped} unusable features dropped`);
+      return {
+        points,
+        incomplete:
+          answer.incomplete ||
+          marks.incomplete ||
+          // The service may not say how many matched.
+          answer.features.length + answer.dropped >= MAX_POSITIONS,
+      };
     },
   };
 }

@@ -100,7 +100,7 @@ interface SurveyPoint {
 
 `load` gets the box and never the user's position, so a request cannot depend on it.
 
-A pure `sourceFor(position, sources)` picks the first source whose bounds hold the position. For the first source they are 50.24 to 52.56 degrees north and 5.61 to 9.59 degrees east. Outside all bounds no request is made, and the note says "No survey points available for this area." The bounds are a rectangle, so a user just across a state border causes a request that comes back empty. That is accepted: a state outline would be more code for the same screen.
+A pure `sourceFor(position, sources)` picks the first source whose bounds hold the position. For the first source they are 50.24 to 52.56 degrees north and 5.61 to 9.59 degrees east. Outside all bounds no request is made, and the note says "No survey points available for this area." The bounds are a rectangle, and it reaches up to about 110 km beyond the state. A user there causes a request that comes back empty, and the note says that this register has no marks here. That is accepted: a state outline would be more code to save an empty request.
 
 ## 4. The data
 
@@ -206,7 +206,7 @@ The codes are those of the official code list `AX_Marke` (GDI-DE Registry).
 - **Shown:** codes from 1000 to 5999, the kinds of physical marks.
 - **Left out, no mark:** `9500`, or no mark element at all.
 - **Left out, unknown:** every other code, above all `9998` (not to be told from the sources). A symbol there would count as "not found" although nobody knows whether a mark exists.
-- **`incomplete`** is true when `numberMatched` is larger than `numberReturned`. The note then says so.
+- **`incomplete`** is true when `numberMatched` is larger than `numberReturned` in any of the answers, or when 2,000 positions came back. The note then says so.
 
 ### What is written about a point
 
@@ -319,7 +319,7 @@ The installed library (1.31.1) uses one length per degree for the whole earth. I
 - **Retry:** at most three attempts per cell, at least 60 s apart, each started by a fix. A dead zone of the mobile network then heals without a loop.
 - **One failure message:** the note says "Survey points could not be loaded. The recording is not affected." until a load succeeds, also while a further attempt for the same cell runs. A new cell shows "Loading survey points..." first. No toast.
 - **Never a disturbed recording:** no part of the recording waits for the request. Every error ends in the slice.
-- **Logs** name the result and the counts (positions, without mark, unknown, dropped), never the box, the cell, the address or a position. Of a foreign error only the name is logged, because its message can hold the address. The log becomes part of the recording.
+- **Logs** name the result and how many features were unusable, never the box, the cell, the address, a position or the number of points. The log also goes along with error reports, and in a public register on a fixed grid the counts could name the box. Of a foreign error only the name is logged, because its message can hold the address. The log becomes part of the recording.
 
 ### Texts elsewhere
 
@@ -387,7 +387,7 @@ groundY = floor with confidence >= 0.5
 - It lets taps pass through. `#hud > *` turns pointer events on with the weight of an id, so the rule that turns them off names the note by its id.
 - It has two parts that do not depend on each other.
   - **When points are held:** "{n} official boundary marks nearby. {credit}" and, on the next line, "Do not dig, do not move a mark, do not enter private land." `n` is the number drawn; when more are held, the line reads "The nearest {n} official boundary marks. {credit}".
-  - **One status line by phase:** "Loading survey points...", "No boundary marks in this area." (ready without points), "Not all marks of this area could be loaded." (`incomplete`, also without points: a cut answer does not prove the area empty), "No survey points available for this area.", or the failure message of section 6. `idle` has none.
+  - **One status line by phase:** "Loading survey points...", "No boundary marks here in this register." (ready without points), "Not all marks of this area could be loaded." (`incomplete`, also without points: a cut answer does not prove the area empty), "No survey points available for this area.", or the failure message of section 6. `idle` has none.
 - **Credit for the first source:** "Source: Geobasis NRW, dl-de/zero-2.0".
 - No button, no list, nothing in the settings.
 

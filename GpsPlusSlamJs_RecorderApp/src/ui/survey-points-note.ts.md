@@ -14,7 +14,7 @@ The note below the status pill that goes with the survey points in the AR view: 
 - **One status line,** independent of the first part:
   - loading: "Loading survey points..."
   - failed, and while a further attempt for the same cell runs: "Survey points could not be loaded. The recording is not affected."
-  - ready without points: "No boundary marks in this area."
+  - ready without points: "No boundary marks here in this register."
   - ready, but the service had more: "Not all marks of this area could be loaded."
   - no source for the area: "No survey points available for this area."
   - idle: none

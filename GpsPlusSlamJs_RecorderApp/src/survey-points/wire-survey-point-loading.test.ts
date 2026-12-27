@@ -68,11 +68,14 @@ async function pass(ms: number): Promise<void> {
 
 function wire(
   fetchImpl: typeof fetch,
-  sources: readonly SurveyPointSource[] = [createNwSurveyPointSource()]
+  sources: readonly SurveyPointSource[] = [createNwSurveyPointSource()],
+  throwsAt?: string
 ): void {
   const dispatch: RecorderStore['dispatch'] = ((action: { type: string }) => {
     actions.push(action.type);
-    return store.dispatch(action);
+    const result = store.dispatch(action);
+    if (action.type === throwsAt) throw new Error('broken subscriber');
+    return result;
   }) as RecorderStore['dispatch'];
   dispose = wireSurveyPointLoading({
     store: { ...store, dispatch },
@@ -360,9 +363,10 @@ describe('what ends a request', () => {
 });
 
 describe('what it leaves alone', () => {
-  // Why: the log is written into the recording that users share. A browser
-  // or a proxy may put the address into its error message.
-  it('logs no address, cell or position', async () => {
+  // Why: the log is written into the recording that users share, and goes
+  // into error reports. A browser or a proxy may put the address into its
+  // error message, and the number of points can tell which box it was.
+  it('logs no address, cell, position or number of points', async () => {
     let fail = false;
     const wfs = fakeWfs(POSITIONS, [
       POINTS[0]!,
@@ -382,7 +386,7 @@ describe('what it leaves alone', () => {
       .filter((entry) => entry.tag === 'SurveyPoints')
       .map((entry) => entry.message);
     expect(lines).toEqual([
-      'Loaded: 2 positions, 1 with a mark, 1 without, 0 unknown, 0 dropped',
+      'Loaded, 0 unusable features dropped',
       'Load failed: Error',
     ]);
   });
@@ -417,6 +421,28 @@ describe('what it leaves alone', () => {
     ]);
     expect(() => recordFix(store, inCell(10, 10))).not.toThrow();
   });
+
+  // Why: another part of the app that throws at the loader's action must not
+  // become an unhandled rejection, nor leave the cell loading for ever.
+  it.each(['surveyPoints/loadStarted', 'surveyPoints/loadSucceeded'])(
+    'survives a subscriber that throws at %s',
+    async (type) => {
+      const rejections: unknown[] = [];
+      const onRejection = (err: unknown): void => void rejections.push(err);
+      process.on('unhandledRejection', onRejection);
+      try {
+        const wfs = fakeWfs(POSITIONS, POINTS);
+        wire(wfs.fetchImpl, undefined, type);
+        recordFix(store, inCell(10, 10));
+        await settle();
+        expect(actions).toContain(type);
+        expect(rejections).toEqual([]);
+        expect(slice().phase).not.toBe('loading');
+      } finally {
+        process.off('unhandledRejection', onRejection);
+      }
+    }
+  );
 
   // Why: a source that throws before it returns a promise is a failure like
   // any other.

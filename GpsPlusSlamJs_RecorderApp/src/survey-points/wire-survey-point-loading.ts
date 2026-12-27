@@ -83,9 +83,9 @@ function attach({
     running = controller;
     const { signal } = controller;
     const timer = setTimeout(() => controller.abort(), TIME_LIMIT_MS);
-    store.dispatch(loadStarted({ sourceId: source.id, cell, at: now() }));
     let result: Parameters<typeof store.dispatch>[0];
     try {
+      store.dispatch(loadStarted({ sourceId: source.id, cell, at: now() }));
       const answer = await Promise.race([
         source.load(requestBox(cell), { fetchImpl, signal }),
         rejectOnAbort(signal),
@@ -116,7 +116,11 @@ function attach({
     }
     const at = latLonToUtm(position, source.zone);
     const cell = dueCell(state, source.id, at, now());
-    if (cell !== null) void load(source, cell);
+    if (cell === null) return;
+    load(source, cell).catch((err: unknown) => {
+      // Another subscriber of the store threw at the result.
+      log.warn(`Result not delivered: ${faultOf(err)}`);
+    });
   };
 
   const onStoreChange = (): void => {

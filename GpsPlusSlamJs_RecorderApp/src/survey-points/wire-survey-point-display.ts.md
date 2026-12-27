@@ -37,4 +37,4 @@ const dispose = wireSurveyPointDisplay({
 
 ## Tests
 
-- `wire-survey-point-display.test.ts`: a new zero, no zero, a walk through a box with more than 200 marks, a changed alignment, a lost pose, a new recording, the detach, and that other slices stay the same objects.
+- `wire-survey-point-display.test.ts`: a new zero, no zero, a walk through a box with more than 200 marks, the floor of the live grid, the label as the user walks, a changed alignment, a lost pose, a new recording, the detach, and that other slices stay the same objects.

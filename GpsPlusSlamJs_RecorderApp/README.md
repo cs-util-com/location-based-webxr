@@ -269,11 +269,11 @@ A trial, only with `?surveyPoints=1` in the address: while a recording runs, the
 
 - **On screen:** a magenta cone stands on its tip at each point, at the height of the ground under you. The nearest one within 20 m carries a label with the kind of mark and the accuracy it was surveyed to. At most 200 are drawn, the nearest ones.
 - **Do not dig, do not move a mark, do not enter private land.** The note says so whenever symbols are shown. Marks are often buried or overgrown, and the register does not say which.
-- **Source:** the land register of North Rhine-Westphalia (Geobasis NRW, licence dl-de/zero-2.0). There is no source for other areas yet; the note says so there.
+- **Source:** the land register of North Rhine-Westphalia (Geobasis NRW, licence dl-de/zero-2.0). There is no source for other areas yet. The app asks inside a rectangle around the state that reaches up to about 110 km beyond its border; there the answer is empty, and the screen tells that this register has no marks here. Farther away it asks nothing and tells that no survey points are available.
 - **When it asks:** at the first GPS fix of a recording that is good to 100 m, and again each time you have walked out of the 200 m cell you were in. It asks for the cell plus 50 m on each side, never for your position. A failed load is tried at most three times, a minute apart; the recording never waits for it.
 - **Left out:** points where the register says that there is no mark, and points where it does not know. The note says when the service held back a part of the area.
 - **How exact a symbol is:** as exact as the alignment with GPS, so expect a few meters. The points themselves are surveyed to centimeters, and the motion of the European plate since 1989 (0.94 m by 2027) is added. The installed core library also uses one length per degree for the whole earth, which can show a mark 300 m from the start up to 0.8 m off; its version 1.32.0 ends that. "Not found" therefore means "not found within a few meters".
-- **Not in the recording:** the zip holds none of these points, only that the parameter was set. The points are no reference points and never enter the alignment. A replay does not show them.
+- **Not in the recording:** the zip holds none of these points, only that the parameter was set and, in its log, whether the loads worked. The points are no reference points and never enter the alignment. A replay does not show them.
 
 The code is in [`src/survey-points/`](src/survey-points/); start with [`survey-point-source.ts`](src/survey-points/survey-point-source.ts.md) to add another state.
 

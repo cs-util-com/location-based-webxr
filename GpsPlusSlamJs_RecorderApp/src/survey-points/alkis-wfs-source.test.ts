@@ -5,11 +5,13 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
+  boundaryPointsXml,
   EMPTY_COLLECTION_XML,
   EXCEPTION_REPORT_XML,
   fakeWfs,
   isPositionRequest,
   oid,
+  positionsXml,
   requestedIds,
   useNodeBlob,
   xmlResponse,
@@ -44,7 +46,7 @@ const load = (fetchImpl: typeof fetch) =>
 function loadFeatures(
   positions: readonly FixturePosition[],
   points: readonly FixtureBoundaryPoint[],
-  matched?: number
+  matched?: number | 'unknown'
 ) {
   const wfs = fakeWfs(positions, points, matched);
   return { ...wfs, answer: load(wfs.fetchImpl) };
@@ -173,6 +175,36 @@ describe('the North Rhine-Westphalia source', () => {
       2
     );
     expect((await answer).incomplete).toBe(true);
+  });
+
+  // Why: a cut second answer loses marks just the same, also when only one of
+  // the batches is cut.
+  it('is incomplete when the service had more boundary points', async () => {
+    const positions = Array.from({ length: 401 }, (_, i) => position(i));
+    const answer = await load(((url: string) =>
+      Promise.resolve(
+        xmlResponse(
+          isPositionRequest(url)
+            ? positionsXml(positions)
+            : boundaryPointsXml(
+                [{ id: requestedIds(url)[0]!, mark: 1000 }],
+                requestedIds(url).length
+              )
+        )
+      )) as typeof fetch);
+    expect(answer.points).toHaveLength(2);
+    expect(answer.incomplete).toBe(true);
+  });
+
+  // Why: the standard lets a service answer "unknown" for the number of
+  // matches; then only a full answer tells that there may be more.
+  it.each([
+    [1999, false],
+    [2000, true],
+  ])('with an unknown total, %i positions: %s', async (n, incomplete) => {
+    const positions = Array.from({ length: n }, (_, i) => position(i));
+    const { answer } = loadFeatures(positions, [], 'unknown');
+    expect((await answer).incomplete).toBe(incomplete);
   });
 
   // Why: 5 m are the slack for a point on the edge; a stray one is dropped

@@ -49,8 +49,9 @@ function statusText(state: SurveyPointsState): string | null {
       if (state.incomplete) {
         return 'Not all marks of this area could be loaded.';
       }
+      // The bounds reach beyond the state, where the register has nothing.
       return state.points.length === 0
-        ? 'No boundary marks in this area.'
+        ? 'No boundary marks here in this register.'
         : null;
   }
 }

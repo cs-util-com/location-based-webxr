@@ -4,8 +4,11 @@
  * mark is not, makes the user search at the wrong place. The listener also
  * runs inside the dispatch that records a GPS fix.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import * as floorEstimator from 'gps-plus-slam-app-framework/ar/floor-estimator';
+import type { FloorEstimate } from 'gps-plus-slam-app-framework/ar/floor-estimator';
+import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 import {
   calcRelativeCoordsInMeters,
   type Vector3,
@@ -24,6 +27,8 @@ import { loadStarted, loadSucceeded } from '../state/survey-points-slice';
 import type { SurveyPoint } from './survey-point-source';
 import { wireSurveyPointDisplay } from './wire-survey-point-display';
 
+vi.mock('gps-plus-slam-app-framework/ar/floor-estimator', { spy: true });
+
 const DEG_PER_M = 1 / 111_320;
 const HERE = { lat: 50, lon: 9 };
 const north = (meters: number) => ({ lat: 50 + meters * DEG_PER_M, lon: 9 });
@@ -36,6 +41,7 @@ const mark = (id: string, meters: number): SurveyPoint => ({
 let store: RecorderStore;
 let scene: THREE.Scene;
 let camera: Vector3 | null;
+let grid: OccupancyGrid | null;
 let dispose: () => void;
 /** Undefined: the zero the store holds. */
 let zero: LatLong | null | undefined;
@@ -59,6 +65,7 @@ beforeEach(() => {
   startTestRecording(store);
   scene = new THREE.Scene();
   camera = [0, 1.5, 0];
+  grid = null;
   zero = undefined;
   dispose = wireSurveyPointDisplay({
     store: {
@@ -71,11 +78,14 @@ beforeEach(() => {
       },
     },
     scene,
-    getGrid: () => null,
+    getGrid: () => grid,
     getCameraPosition: () => camera,
   });
 });
-afterEach(() => dispose());
+afterEach(() => {
+  dispose();
+  vi.mocked(floorEstimator.estimateFloor).mockReset();
+});
 
 describe('wireSurveyPointDisplay', () => {
   // Why: a new zero moves the whole scene; what is not converted again
@@ -136,6 +146,35 @@ describe('wireSurveyPointDisplay', () => {
     camera = [0, 4, 0];
     recordFix(store, HERE);
     expect(symbol('a').position.y).toBeCloseTo(2.5 + lift(), 6);
+  });
+
+  // Why: a phone with depth measures the floor; without this the symbols
+  // would stand at the usual height of a hand on every phone.
+  it('stands the symbols on the floor of the live grid', () => {
+    const measured = { heightAboveFloorM: 0.9, confidence: 1 };
+    const estimate = vi
+      .mocked(floorEstimator.estimateFloor)
+      .mockReturnValue(measured as FloorEstimate);
+    grid = new OccupancyGrid();
+    recordFix(store, HERE);
+    expect(estimate).toHaveBeenLastCalledWith(grid, camera);
+    show([mark('a', 5)]);
+    const lift = store.getState().gpsData!.gpsEvents.alignmentMatrix[13];
+    expect(symbol('a').position.y).toBeCloseTo(lift + 1.5 - 0.9, 4);
+  });
+
+  // Why: the label names the mark the user stands at, not the one nearest to
+  // the start.
+  it('labels the mark nearest to the camera as the user walks', () => {
+    recordFix(store, HERE);
+    show([mark('a', 2), mark('b', 14)]);
+    const labelledAt = (id: string) =>
+      label().position.x === symbol(id).position.x;
+    expect(labelledAt('a')).toBe(true);
+    // Raw WebXR: north is -z.
+    camera = [0, 1.5, -14];
+    recordFix(store, HERE);
+    expect(labelledAt('b')).toBe(true);
   });
 
   // Why: a short tracking loss must not make every symbol vanish.

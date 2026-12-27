@@ -37,7 +37,10 @@ const SRS_32 = 'urn:ogc:def:crs:EPSG::25832';
 export const oid = (kind: 'P' | 'G', n: number): string =>
   `DEXX${kind}${String(n).padStart(11, '0')}`;
 
-function collection(members: readonly string[], matched: number): string {
+function collection(
+  members: readonly string[],
+  matched: number | 'unknown'
+): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <wfs:FeatureCollection timeStamp="2026-01-01T12:00:00.000+01:00" numberReturned="${members.length}" numberMatched="${matched}"
   xmlns="http://www.adv-online.de/namespaces/adv/gid/7.1"
@@ -56,7 +59,7 @@ ${members.map((m) => `<wfs:member>\n${m}\n</wfs:member>`).join('\n')}
 
 export function positionsXml(
   positions: readonly FixturePosition[],
-  matched = positions.length
+  matched: number | 'unknown' = positions.length
 ): string {
   return collection(
     positions.map(
@@ -83,7 +86,8 @@ export function positionsXml(
 }
 
 export function boundaryPointsXml(
-  points: readonly FixtureBoundaryPoint[]
+  points: readonly FixtureBoundaryPoint[],
+  matched = points.length
 ): string {
   return collection(
     points.map(
@@ -94,7 +98,7 @@ export function boundaryPointsXml(
       }
 </AX_Grenzpunkt>`
     ),
-    points.length
+    matched
   );
 }
 
@@ -130,7 +134,7 @@ export const requestedIds = (url: string): string[] =>
 export function fakeWfs(
   positions: readonly FixturePosition[],
   points: readonly FixtureBoundaryPoint[],
-  matched?: number
+  matched?: number | 'unknown'
 ): { readonly fetchImpl: typeof fetch; readonly urls: string[] } {
   const urls: string[] = [];
   const byId = new Map(points.map((p) => [p.id, p]));

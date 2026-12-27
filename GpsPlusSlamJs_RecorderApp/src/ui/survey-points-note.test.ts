@@ -74,7 +74,7 @@ describe('what the note says', () => {
     start('a');
     expect(lines()).toEqual([FAILED]);
     load('b', 0);
-    expect(lines()).toEqual(['No boundary marks in this area.']);
+    expect(lines()).toEqual(['No boundary marks here in this register.']);
     // An empty but cut answer does not prove the area empty.
     load('c', 0, true);
     expect(lines()).toEqual(['Not all marks of this area could be loaded.']);

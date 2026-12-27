@@ -8,7 +8,7 @@ Reads the answers of a WFS 2.0 that serves the AAA model of the German land regi
 
 - `parsePositions(xml, zone) -> ParsedAnswer<ParsedPosition>`: id, the boundary point's id, east, north and the accuracy class if there is one.
 - `parseBoundaryPoints(xml) -> ParsedAnswer<ParsedBoundaryPoint>`: id and the mark code if there is one.
-- `ParsedAnswer`: `features`, `dropped` (how many could not be read) and `incomplete` (`numberMatched` above `numberReturned`).
+- `ParsedAnswer`: `features`, `dropped` (how many could not be read) and `incomplete` (`numberMatched` above `numberReturned`; false when the service leaves the total open).
 - Both throw `SurveyPointAnswerError`, and nothing else, for a broken answer.
 
 ## Invariants and assumptions

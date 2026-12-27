@@ -22,7 +22,8 @@ The first `SurveyPointSource`: boundary points from the land register of North R
 - **Checked per answer:** status 200, an XML content type, at most 5 MB (`readResponseBodyCapped`), then the parser's rules.
 - **A position must lie in the box, with 5 m to spare,** else it is dropped. If none does, the answer is broken: this catches swapped axes and a wrong zone.
 - **Limits, measured on ten boxes of 300 m:** at most 674 positions per box (`COUNT=2000` leaves room for three times that), and an address with 471 ids was accepted while 674 ids were refused.
-- **The log line holds counts only,** never the box, an address or a position, because the log becomes part of the recording.
+- **The log line holds only how many features were unusable,** never the box, an address, a position or how many points came back. The log becomes part of the recording and goes along with error reports; the register is public and the boxes lie on a fixed grid, so the counts could name the box.
+- **`incomplete`** is true when either kind of answer was cut, or when 2,000 positions came back, because a service may leave the total open (`numberMatched="unknown"`).
 
 ## Example
 
@@ -33,4 +34,4 @@ const { points } = await source.load(box, { fetchImpl, signal });
 
 ## Tests
 
-- `alkis-wfs-source.test.ts`: both addresses to the letter, the join, the choice between two positions, the batches, the box check, every broken answer, the size cap. The answers are invented; no test asks the real service.
+- `alkis-wfs-source.test.ts`: both addresses to the letter, the join, the choice between two positions, the batches, the box check, every broken answer, the size cap, a cut answer of either kind. The answers are invented; no test asks the real service.
