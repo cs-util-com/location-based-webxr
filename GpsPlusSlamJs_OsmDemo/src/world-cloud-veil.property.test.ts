@@ -14,6 +14,7 @@ import {
   CLOUD_SLAB,
   cloudSlabMarch,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-slab";
+import { uniformIn } from "gps-plus-slam-app-framework/test-utils/uniform-arbitrary";
 import { GLOBE_VIEW_CLOUDS } from "gps-plus-slam-globe/view";
 import { describe, expect, it } from "vitest";
 
@@ -26,13 +27,9 @@ const ZOOM_STEP = 1 / 0.95;
 /** And beyond 4 km from the place, where the trial doubles the zoom speed. */
 const FAR_ZOOM_STEP = ZOOM_STEP ** 2;
 /** 1 m to 100 000 km, as often near the ground as far out. */
-const anywhereM = fc
-  .double({ min: 0, max: 8, noNaN: true })
-  .map((power) => 10 ** power);
+const anywhereM = uniformIn(0, 8).map((power) => 10 ** power);
 const between = (from: number, to: number) =>
-  fc
-    .double({ min: 0, max: 1, noNaN: true })
-    .map((t) => from * (to / from) ** t);
+  uniformIn(0, 1).map((t) => from * (to / from) ** t);
 const ROUNDING = 1e-9;
 
 describe("the clouds' cover share at any height", () => {
@@ -64,17 +61,24 @@ describe("the clouds' cover share at any height", () => {
   });
 
   // Below the deck a view down shows no cloud, so its fall is not bounded:
-  // from there on every change is in full view.
+  // from there on every change is in full view. The few clouds come back over
+  // 400 m, two or three turns of the wheel, so a step there is larger.
   it.each([
-    { name: "near", factor: ZOOM_STEP, most: 0.06 },
-    { name: "far", factor: FAR_ZOOM_STEP, most: 0.12 },
+    { name: "near", factor: ZOOM_STEP, back: 0.13, above: 0.06 },
+    { name: "far", factor: FAR_ZOOM_STEP, back: 0.2, above: 0.11 },
   ])(
     "changes little from one zoom step to the next ($name)",
-    ({ factor, most }) => {
+    ({ factor, back, above }) => {
+      const change = (m: number) =>
+        Math.abs(cloudCoverShareAt(m * factor) - cloudCoverShareAt(m));
       fc.assert(
-        fc.property(between(baseM, 2 * wholeFromM), (m) => {
-          const change = cloudCoverShareAt(m * factor) - cloudCoverShareAt(m);
-          expect(Math.abs(change)).toBeLessThan(most);
+        fc.property(between(baseM, clearFromM), (m) => {
+          expect(change(m)).toBeLessThan(back);
+        }),
+      );
+      fc.assert(
+        fc.property(between(clearFromM, 2 * wholeFromM), (m) => {
+          expect(change(m)).toBeLessThan(above);
         }),
       );
     },
@@ -162,7 +166,7 @@ const afterTurn = (altitudeM: number) =>
  * out of the picture.
  */
 describe("the drawn veil under a closed sky, from one zoom step to the next", () => {
-  const placeKm = fc.double({ min: 0, max: 9000, noNaN: true });
+  const placeKm = uniformIn(0, 9000);
 
   // More than half of the picture in one turn of the wheel reads as a cut,
   // not as clouds that thin out. Measured: at most 0.40.
@@ -186,9 +190,10 @@ describe("the drawn veil under a closed sky, from one zoom step to the next", ()
   it("shows the place from inside the deck, at any place and tilt", () => {
     fc.assert(
       fc.property(
-        between(1000, topM),
+        // The deck itself, and the way up to it.
+        fc.oneof(between(baseM, topM), between(1000, topM)),
         fc.tuple(placeKm, placeKm),
-        fc.double({ min: 20, max: 85, noNaN: true }),
+        uniformIn(20, 85),
         (m, place, tiltDeg) => {
           expect(veilAt(m, place, tiltDeg)).toBeLessThan(0.05);
         },
