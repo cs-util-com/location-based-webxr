@@ -3,6 +3,7 @@
  * recorded plays. Whatever goes wrong on the way to the disk or to another
  * phone, no recording may be lost or changed by it, and nothing may shift.
  */
+import { configureStore, isAnyOf, type UnknownAction } from "@reduxjs/toolkit";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { madePlays } from "../test-support/made-plays";
@@ -14,7 +15,9 @@ import {
   theaterBed,
   type TheaterPage,
 } from "../test-support/theater-bed";
+import { theaterPhone } from "../test-support/theater-phone";
 import {
+  takesReplacedBy,
   takesToEdit,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
@@ -22,10 +25,14 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { endSecond } from "./clip-time";
+import { pageReducer } from "./page-slice";
 import { playIn, playText } from "./play-file";
 import { exportScene } from "./scene-export";
+import { createSceneKeeper } from "./scene-keeper";
 import type { HeldScene } from "./scene-store";
 import { lanesOf, type SpeechBlocks } from "./speech-lanes";
+import { createTheaterLog } from "./theater-log";
+import { theaterReducer } from "./theater-session-slice";
 
 const NOW = new Date(2026, 0, 2, 3, 4);
 
@@ -336,5 +343,150 @@ describe("a take with a crop that is replaced", () => {
     expect(is.startS).toBe(was.startS);
     expect(is.lengthS).toBeCloseTo(was.lengthS, 6);
     expect(await recordings(bed, store.sceneId)).toEqual(before);
+  });
+});
+
+const isEdit = isAnyOf(
+  act.speechMoved,
+  act.speechCropped,
+  act.undone,
+  act.takeBroughtBack,
+);
+
+/** The scene of a page that opens on `page`, with what it does to the disk. */
+async function keeperOn(page: TheaterPage) {
+  const store = configureStore({
+    reducer: {
+      page: pageReducer,
+      theater(
+        s: ReturnType<typeof theaterReducer> | undefined,
+        action: UnknownAction,
+      ) {
+        const next = theaterReducer(s, action);
+        // What a page has only in AR is done here without it.
+        return isEdit(action)
+          ? { ...next, document: reduce(next.document, action) }
+          : next;
+      },
+    },
+  });
+  const keeper = createSceneKeeper({
+    device: theaterPhone(page).device,
+    log: createTheaterLog(NOW, () => 0),
+    state: store.getState,
+    dispatch: store.dispatch,
+    step: () => false,
+    finished: () => Promise.resolve(),
+    opened: () => undefined,
+  });
+  await keeper.open();
+  await keeper.written();
+  return {
+    keeper,
+    now: () => store.getState().theater.document,
+    /** Does all of it, and stores it as the page does after each edit. */
+    async edit(...edits: UnknownAction[]) {
+      for (const edit of edits) {
+        const before = store.getState().theater.document;
+        store.dispatch(edit);
+        expect(store.getState().theater.document).not.toBe(before);
+      }
+      keeper.saveScene();
+      await keeper.written();
+    },
+  };
+}
+
+describe("a take that nobody decided about and that was moved and cropped", () => {
+  /** The king and the jester, and behind them the king again: that one waits
+   *  for its decision, and no page has stored it. */
+  async function waiting() {
+    const two = await twoTakes();
+    const { bed, page, store, jester } = two;
+    const take = await record(store, 5, { startS: 10 });
+    await store.flush();
+    page.die();
+    const blocks = { ...two.blocks, [take.takeId]: two.blocks[jester]! };
+    const speech = { takeId: take.takeId, index: 1 };
+    const crop = act.speechCropped({ speech, end: "end", byS: -0.5, blocks });
+    // Up to where the jester cuts in on the king, and the last one with him.
+    const first = { takeId: jester, index: 0 };
+    const pull = act.speechMoved({ speech: first, byS: -2.5, blocks });
+    const { sceneId } = store;
+    const before = await recordings(bed, sceneId);
+    return { bed, sceneId, take, crop, pull, before };
+  }
+  const partsOf = ({ scene, draft }: TheaterDocumentState) => {
+    const times = [...scene.takes, ...(draft === null ? [] : [draft])];
+    return times.map(({ startS, lengthS, pauses = [] }) => [
+      startS,
+      lengthS,
+      pauses.length,
+    ]);
+  };
+  const WAS = [
+    [0, 5, 0],
+    [5, 5, 0],
+    [10, 5, 0],
+  ];
+
+  // Why this test matters: the others that moved with it are stored where they
+  // are now. The take alone at its old second, whole again, would be another
+  // play than the one that was shown, and keeping it could replace others.
+  it("is found with the others as they all were or as they all are, wherever the page dies", async () => {
+    const found = { was: 0, is: 0 };
+    let steps = 0;
+    for (let step = 0; step <= steps; step++) {
+      const { bed, sceneId, take, crop, pull, before } = await waiting();
+      const page = bed.page();
+      const { edit, now } = await keeperOn(page);
+      expect(partsOf(now())).toEqual(WAS);
+      expect(now().draft?.takeId).toBe(take.takeId);
+      const first = page.steps.length;
+      // The first time to the end, to know how many steps there are.
+      if (step > 0) page.dieAt = first + step - 1;
+      await edit(crop, pull);
+      if (step === 0) steps = page.steps.length - first;
+      const shown = takesReplacedBy(now().scene, now().draft!);
+      const is = partsOf(now());
+      // Moved, and with a rest where its last word was cropped.
+      expect(is[2]).toEqual([7.5, 5, 1]);
+      page.die();
+
+      const next = await keeperOn(bed.page());
+      const isInBin = next.now().draft === null;
+      found[isInBin ? "is" : "was"] += 1;
+      expect(await recordings(bed, sceneId)).toEqual(before);
+      expect(partsOf(next.now()), `step ${step}`).toEqual(isInBin ? is : WAS);
+      if (isInBin) {
+        await next.edit(act.takeBroughtBack({ takeId: take.takeId }));
+      }
+      expect(next.now().draft?.takeId).toBe(take.takeId);
+      expect(takesReplacedBy(next.now().scene, next.now().draft!)).toEqual(
+        shown,
+      );
+    }
+    expect(Math.min(...Object.values(found))).toBeGreaterThan(0);
+  });
+
+  it("waits again where it was recorded once the edits are undone", async () => {
+    const { bed, sceneId, take, crop, pull, before } = await waiting();
+    const page = bed.page();
+    const { edit, now } = await keeperOn(page);
+    await edit(crop, pull);
+    await edit(act.undone());
+    expect(now().draft).toMatchObject({ takeId: take.takeId, startS: 10 });
+    const stored = await storedScene(bed.disk, sceneId);
+    expect(stored.takes.map((one) => one.status)).toEqual([
+      "kept",
+      "kept",
+      "dropped",
+    ]);
+    await edit(act.undone());
+    page.die();
+    const next = await keeperOn(bed.page());
+    expect(partsOf(next.now())).toEqual(WAS);
+    expect(next.now().draft?.takeId).toBe(take.takeId);
+    expect(await recordings(bed, sceneId)).toEqual(before);
   });
 });

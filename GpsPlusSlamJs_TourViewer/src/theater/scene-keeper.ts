@@ -226,10 +226,14 @@ export function createSceneKeeper({
   const nameAll = ({ takes }: TheaterScene): void =>
     takes.forEach((take) => named.add(take.takeId));
   /** The scene as its file has it: a take that was brought back out of the bin
-   *  lies there until it is decided. Where it was put and cut is only in the
-   *  scene: one that is found by its files alone has lost that. */
+   *  lies there until it is decided, and so does one that waits while speeches
+   *  were moved. Where it was put and cut is only in the scene: one that is
+   *  found by its files alone has lost that. */
   function asStored(now: TheaterDocumentState): TheaterScene {
-    if (now.draft === null || !named.has(now.draft.takeId)) return now.scene;
+    const { draft } = now;
+    if (draft === null) return now.scene;
+    const isInFile = named.has(draft.takeId) || draft.over !== undefined;
+    if (!isInFile) return now.scene;
     const { takeDropped } = theaterDocumentActions;
     return theaterDocumentReducer(now, takeDropped()).scene;
   }
