@@ -22,7 +22,7 @@ The page on which the text of a play is typed, pasted or opened. What is typed b
 - **What is typed is stored beside the play before it is used** (`textTyped`), so a page that ends without a word loses less than a second of it. The next time the cast is opened it is used, if it can be.
 - **A long text is read when nobody types for a moment** (700 ms), not with each key: at the most that a play can have, a reading takes longer than a frame, on a phone several. What is pasted is read at once, and so is all that is typed before anything is done with it.
 - **The page does not close over a text that is stored nowhere:** while recordings are being deleted, or when it is longer than `MOST_TYPED`. That is said, and the text stays on the paper.
-- **A text that waited comes back with the undo** when somebody leaves an empty paper. What was typed half on the way does not.
+- **A text that waited comes back with the undo** when somebody leaves an empty paper. What was typed half on the way does not. A text that was taken out does not wait again, whatever is typed and deleted after that.
 - Going back is no answer: a name that nobody has makes no figure then. Painted figures come without a question.
 - **What was left out comes back with the undo**: then all that was typed waits again.
 - Taking the text out asks nothing, and touches no take and no figure.

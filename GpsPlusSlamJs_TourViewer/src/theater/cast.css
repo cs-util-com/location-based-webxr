@@ -468,13 +468,14 @@
   color: var(--theater-page-dim);
   opacity: 1;
 }
-.ways {
+.paper-ways {
   position: absolute;
-  inset: auto 8px 8px;
+  inset: auto 14px 8px;
   display: grid;
+  gap: 6px;
   justify-items: start;
 }
-.ways button {
+.paper-ways button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -487,12 +488,12 @@
   font: inherit;
   cursor: pointer;
 }
-.ways button:disabled {
+.paper-ways button:disabled {
   color: var(--theater-page-dim);
 }
 /* Above a keyboard there is room for the words alone. */
 @container (height < 220px) {
-  .ways {
+  .paper-ways {
     display: none;
   }
 }
