@@ -26,4 +26,8 @@ const PLAY = [
   ["jester", "Hold on to your slippers, my King."],
 ];
 
-export const LINES = Object.freeze(PLAY.map(([who, text, voice], index) => Object.freeze({ index, who, text, voice })));
+/** A play from rows of `[who, text, voice?]`. */
+export const linesOf = (rows) =>
+  Object.freeze(rows.map(([who, text, voice], index) => Object.freeze({ index, who, text, voice })));
+
+export const LINES = linesOf(PLAY);

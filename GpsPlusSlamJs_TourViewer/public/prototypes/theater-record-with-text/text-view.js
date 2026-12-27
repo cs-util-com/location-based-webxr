@@ -3,11 +3,10 @@
 // stand is a matter of the variant: a band at the top, or at the figures.
 import { lightWords, wordNodes } from "../theater-prompter/prompter-view.js";
 import { $, nameOf } from "../theater-prompter/words.js";
+import { SOON_S } from "./recorder.js";
 import { laneOf } from "./strip.js";
 import { lengthOf, nextOf, nextOwn, roleOf, untilOwn } from "./turns.js";
 
-/** So long before the own turn it is announced. */
-export const SOON_S = 2;
 /** The bubble stays below what is at the top edge, px. */
 const TOP_PX = 52;
 const EDGE_PX = 12;
