@@ -8,7 +8,7 @@
 
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { newLibraryId } from "../characters/character-record";
-import { actorsLeft, theaterDocumentActions } from "../theater-document";
+import { theaterDocumentActions } from "../theater-document";
 import { allCalledFirst } from "./actor-words";
 import { castActions, type CastRootState } from "./cast-slice";
 import { textInFile } from "./text-file";
@@ -24,6 +24,7 @@ import {
   isAllKnown,
   isLeftTo,
   mayBeUsed,
+  placesIn,
   tooLongWords,
   typedOf,
   waitsWords,
@@ -247,12 +248,16 @@ export function createTextEditor({
       if (cast().busy !== null || typed.kind === "refused") return;
       if (isAllKnown(typed) && typed.asked.length === 0) return;
       keepTyped();
-      let room = actorsLeft(state().theater.document) - typed.comes.length;
+      const { needsPlace, ...places } = placesIn(state(), typed);
+      let { room } = places;
       // Mostly headings and what somebody does. It is seen before it is used.
       const answers: Record<string, Answer> =
         typed.nobody.length === 0 ? {} : { [NOBODY]: "out" };
-      for (const { key, isNeeded } of typed.asked) {
-        if (isNeeded && room-- > 0) answers[key] = "new";
+      for (const one of typed.asked) {
+        const n = needsPlace(one.outId) ? 1 : 0;
+        if (!one.isNeeded || n > room) continue;
+        answers[one.key] = "new";
+        room -= n;
       }
       dispatch(sheetShown({ is: "speakers", answers }));
     },

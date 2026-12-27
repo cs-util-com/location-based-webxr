@@ -4,7 +4,12 @@
  * typed must neither be lost nor get into the play before it can be used.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openLast, startOf, theaterBed } from "../test-support/theater-bed";
+import {
+  openLast,
+  startOf,
+  theaterBed,
+  writeScene,
+} from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { MOST_ACTORS } from "../theater-document";
 import { castView } from "./cast-view";
@@ -541,6 +546,48 @@ describe("names that nobody has", () => {
     text().answer(`n${room}`, "actor:king");
     text().use();
     expect(names()).toHaveLength(MOST_ACTORS);
+  });
+
+  // Why this test matters: whoever was taken out and has a take, also one in
+  // the bin, has kept their place. A full stage must not keep them out.
+  it("find room as somebody who has a place already", async () => {
+    const { sceneId } = state().page;
+    const { actors } = scene();
+    const [king] = actors;
+    const some = Array.from({ length: MOST_ACTORS - 3 }, (_, i) => ({
+      ...{ ...king!, actorId: `n${i}`, name: `N${i}` },
+    }));
+    const ada = { actorId: "ada", name: "Ada", libraryId: "none:name" };
+    const take = {
+      ...{ takeId: "t1", actorId: "ada", startS: 0, lengthS: 1, againId: null },
+      status: "dropped" as const,
+    };
+    await settled();
+    phone.page.die();
+    await writeScene(bed.disk, sceneId!, {
+      ...{ actors: [...actors.slice(1), king!, ...some].slice(0, -1) },
+      ...{ removed: [{ ...ada, place: 1 }], takes: [take] },
+    });
+    await openPage();
+    director.cast.open();
+    expect(names()).toHaveLength(MOST_ACTORS - 1);
+    type("Ada: Me.\nZed: No.");
+    text().ask();
+    expect(view().sheet).toMatchObject({
+      rows: [
+        { key: "ada", answer: "new" },
+        { key: "zed", answer: "" },
+      ],
+    });
+    text().answer("zed", "new");
+    expect(view().sheet).toMatchObject({ use: { isDisabled: true } });
+    text().answer("zed", "actor:king");
+    expect(view().sheet).toMatchObject({
+      ...{ trouble: "", use: { isDisabled: false } },
+    });
+    text().use();
+    expect(names()).toHaveLength(MOST_ACTORS);
+    expect(names()).toContain("Ada");
   });
 
   // Why this test matters: every object has something under this name. Taken

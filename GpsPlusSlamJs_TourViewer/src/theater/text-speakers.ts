@@ -72,7 +72,7 @@ const namedIn = <T extends { readonly name: string }>(
 
 /** Whoever of that name was taken out, first of all one with a take or lines:
  *  nobody else may have their name. */
-const outOf = (scene: TheaterScene, name: string) =>
+export const outOf = (scene: TheaterScene, name: string): Coming | undefined =>
   namedIn(castInUse(scene).removed ?? [], name) ??
   namedIn(scene.removed ?? [], name);
 
@@ -94,7 +94,8 @@ export function textOfScene(scene: TheaterScene): string {
   return text;
 }
 
-/** What `text` says in this play. `room`: how many more can play in it. */
+/** What `text` says in this play. `room`: how many more can play in it,
+ *  besides those who were taken out and have kept their place. */
 export function readTyped(
   scene: TheaterScene,
   text: string,
@@ -105,10 +106,13 @@ export function readTyped(
   if (reading.kind === "refused") return reading;
   const { unknown, ...rest } = reading;
   const lines = rest.parts.flatMap((part) => part.lines);
+  // Whoever was taken out and is still needed has a place.
+  const { removed: kept = [] } = castInUse(scene);
+  let left = room;
   const comes = unknown
     .map(({ name }) => namedIn(NEW_SCENE.actors, name)?.name)
     .filter((name) => name !== undefined)
-    .slice(0, room);
+    .filter((name) => namedIn(kept, name) !== undefined || left-- > 0);
   const asked = unknown
     .filter(({ name }) => !comes.some((o) => nameKey(o) === nameKey(name)))
     .map((one): AskedName => {
@@ -118,7 +122,7 @@ export function readTyped(
         ...(out && { outId: out.actorId }),
       };
     });
-  const left = outs.flatMap(({ actorId, name }): AskedName[] => {
+  const spare = outs.flatMap(({ actorId, name }): AskedName[] => {
     const n = lines.filter((line) => line.actorId === actorId).length;
     const key = nameKey(name);
     return n === 0
@@ -127,7 +131,7 @@ export function readTyped(
   });
   return {
     ...{ ...rest, lines: lines.length, comes },
-    asked: [...asked, ...left],
+    asked: [...asked, ...spare],
   };
 }
 
