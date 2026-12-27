@@ -623,12 +623,19 @@ export function createTheaterDirector(
 
   async function pictureOf(
     ...[libraryId, own]: Parameters<PictureOf>
-  ): Promise<string> {
-    if (own === undefined) return device.pictureOf(libraryId);
+  ): ReturnType<PictureOf> {
+    if (own === undefined) {
+      return { src: await device.pictureOf(libraryId), isOutline: false };
+    }
     const { sceneId, name, figure } = own;
     const read = (id: string) => keeper.readPicture(sceneId, id);
     const source = { read, decode: device.readFigure, log };
-    return device.pictureOf(libraryId, await readLook(source, name, figure));
+    const look = await readLook(source, name, figure);
+    return {
+      src: await device.pictureOf(libraryId, look),
+      // Only a look with a picture has something to fall back on.
+      isOutline: look.instead === undefined,
+    };
   }
 
   async function open(): Promise<void> {

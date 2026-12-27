@@ -76,7 +76,8 @@ export function createCastPage(
     show,
     onTap: (actorId) => onTap(() => editor.show(actorId))(),
   });
-  hear($('[data-does="back"]'), () => editor.back());
+  const back = $<HTMLButtonElement>('[data-does="back"]');
+  hear(back, () => editor.back());
   hear(more, () => editor.ask("new"));
   hear(mainButton, () => {
     if (shown?.does === "add") editor.ask("new");
@@ -211,6 +212,7 @@ export function createCastPage(
 
     const isFlat = moving === "flat";
     const isBeside = view.beside.length > 0 || isFlat;
+    if (isBeside && besideBox.hidden) beside.retry();
     besideBox.hidden = !isBeside;
     elementIn(large, "canvas").toggleAttribute("data-away", isBeside);
     $(".again").hidden = isBeside;
@@ -360,7 +362,10 @@ export function createCastPage(
   const file = $<HTMLInputElement>("#cast-file");
   const newName = $<HTMLInputElement>("#cast-name");
   const tiles = $(".tiles");
+  const close = $<HTMLButtonElement>(".close");
   const faces = new Map<string, HTMLButtonElement>();
+  /** Those of them that did not get their picture. */
+  const faceless = new Set<string>();
 
   hear($('[data-choice="file"]'), () => file.click());
   file.addEventListener("change", () => {
@@ -380,9 +385,14 @@ export function createCastPage(
     button.append(face, doc.createElement("span"));
     hear(button, run);
     faces.set(id, button);
-    // Without its picture it still has its name.
-    device.characters.paintFace(id, face).catch(() => undefined);
+    paintFace(id);
     return button;
+  }
+  /** Without its picture it still has its name. */
+  function paintFace(id: string): void {
+    const face = elementIn<HTMLCanvasElement>(faces.get(id)!, "canvas");
+    faceless.delete(id);
+    device.characters.paintFace(id, face).catch(() => void faceless.add(id));
   }
   function drawChoices({
     painted,
@@ -423,21 +433,24 @@ export function createCastPage(
     last.toggleAttribute("inert", !hasRoom);
     setLine(elementIn(parts.get("add")!, ".trouble"), why);
   }
-  function drawSheet(view: SheetView | null, said: View["said"]): void {
-    if (view === null) {
+  function drawSheet(page: View | null): void {
+    if (page?.sheet === undefined || page.sheet === null) {
       if (dialog.open) dialog.close();
       return;
     }
+    const { sheet: view, said, mayClose } = page;
     const isNew = !dialog.open || dialog.dataset["is"] !== view.is;
     dialog.dataset["is"] = view.is;
     for (const [is, part] of parts) part.hidden = is !== view.is;
     setText(asks, view.title);
-    setText($(".close"), CLOSES[view.is]);
+    setText(close, CLOSES[view.is]);
+    close.disabled = !mayClose;
     const isReading = view.is === "add" && view.isReading;
     const line = elementIn(dialog, ":scope > .said");
     setLine(line, isReading ? "Reading the picture" : (said?.text ?? ""));
     line.setAttribute("aria-busy", String(isReading));
     line.classList.toggle("bad", !isReading && said?.isBad === true);
+    if (isNew && view.is === "add") faceless.forEach(paintFace);
     if (view.is === "add") drawChoices(view);
     if (view.is === "name") {
       if (newName.value !== view.name) newName.value = view.name;
@@ -460,7 +473,7 @@ export function createCastPage(
     void editor.add();
   });
   hear(elementIn(parts.get("remove")!, "button"), () => editor.confirmRemove());
-  hear($(".close"), () => editor.back());
+  hear(close, () => editor.back());
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
     editor.back();
@@ -469,7 +482,7 @@ export function createCastPage(
   dialog.addEventListener("close", () => {
     if (dialog.open || !shown?.sheet) return;
     editor.back();
-    if (shown?.sheet) drawSheet(shown.sheet, shown.said);
+    if (shown?.sheet) drawSheet(shown);
   });
   dialog.addEventListener("click", (event) => {
     // Its own edge belongs to it as well.
@@ -488,15 +501,17 @@ export function createCastPage(
     line.classList.toggle("bad", said?.isBad === true);
   }
   const render = whenChanged((view: View | null) => {
-    const hadFigure = shown?.figure ?? null;
+    const before = shown;
+    const hadFigure = before?.figure ?? null;
     shown = view;
     if (view === null) {
       closeShow();
-      drawSheet(null, null);
+      drawSheet(null);
       return;
     }
     const { figure, sheet, said } = view;
     setText($("h1"), view.title);
+    back.disabled = !view.mayClose;
     drawStep(undo, view.undo);
     drawStep(redo, view.redo);
     trouble.hidden = view.trouble === null;
@@ -515,8 +530,11 @@ export function createCastPage(
     drawSaid($(".panel .said"), figure !== null && !isUnder ? said : null);
     drawFigure(figure, view);
     // Now it has its place.
-    if (figure === null) stage.draw(view.stage);
-    drawSheet(sheet, said);
+    if (figure === null) {
+      if (before === null || hadFigure !== null) stage.retry();
+      stage.draw(view.stage);
+    }
+    drawSheet(view);
     if (figure?.actorId !== hadFigure?.actorId && figure !== null) {
       $(".panel").scrollTop = 0;
     }

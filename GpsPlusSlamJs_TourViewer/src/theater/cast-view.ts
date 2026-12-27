@@ -96,6 +96,8 @@ type SheetView =
 
 interface CastView {
   readonly title: string;
+  /** The layer on top can be closed: nothing is being written. */
+  readonly mayClose: boolean;
   readonly undo: StartButton;
   readonly redo: StartButton;
   readonly said: { readonly text: string; readonly isBad: boolean } | null;
@@ -325,6 +327,7 @@ export function castView(
   );
   return {
     title: openTitle(s, nowMs),
+    mayClose: s.page.busy === null && [null, "reading"].includes(s.cast.busy),
     undo: stepButton(s, "Undo", past.at(-1)),
     redo: stepButton(s, "Redo", future.at(-1)),
     said: saidOf(s),

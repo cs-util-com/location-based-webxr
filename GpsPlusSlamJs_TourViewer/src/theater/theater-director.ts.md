@@ -10,7 +10,7 @@ The theater page without its looks: every step of the flow and what follows from
   - `getState()`, `subscribe(heard)`, `onFrame(heard)`.
   - `open()` - the last scene; also to try again.
   - `scenes` - the scenes of this phone: `list`, `open`, `create`, `openFile`, `rename` (`scene-keeper.ts`). Outside of AR, but for the list. `cards` - the same as the start page has them (`scene-cards.ts`). The play head of the next AR is at the start of the scene that is open then.
-  - `pictureOf(libraryId, own?)` - the address of a picture for a card. `own` names the scene whose folder has the picture, which need not be the one that is open. Rejects when no picture can be made; one that is missing gives the outline.
+  - `pictureOf(libraryId, own?) -> Promise<{ src, isOutline }>` - a picture for a card. `own` names the scene whose folder has the picture, which need not be the one that is open. Rejects when no picture can be made; one that is missing gives the outline, and says so.
   - `start(overlay)` - from a tap: microphone, then AR.
   - `act(id)` - a button of the dock. `seek` (with `isHeld` while a finger drags: it plays on only once that is lifted), `select`, `pick`, `toggle`, `playPause`, `mute` - the strip. `hold()` stands still for a finger and says whether it played, and `playAt(s)` plays from exactly there. `speech` - moves and crops speeches (`speech-editor.ts`); an `undo` or `redo` of that is played. While a sheet is open `select` and `pick` do nothing: it stays that of its character. `loudnessOf(takeId)` - what the strip draws.
   - `take` - the count and the thumb.

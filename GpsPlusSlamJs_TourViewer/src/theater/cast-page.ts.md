@@ -14,6 +14,8 @@ Draws the page on which a person puts together who plays, into `#cast-page` of `
 - The name in its field is that of the view at every key, so nothing of it is only here.
 - The neck follows a finger anywhere on the picture and keeps its distance to it, which would hide it.
 - The large figure is drawn in 3D as in AR (`figure-show.ts`), and let go of when it closes. Where the browser cannot, its picture stands there.
+- A picture or a face that did not come is asked for again when its layer opens the next time.
+- While something is written no button that closes a layer can be tapped.
 - A keyboard comes by itself only where a name is missing.
 
 ## Example

@@ -17,6 +17,8 @@ interface StageOptions {
 
 export interface CastStage {
   draw(all: readonly CastFigure[]): void;
+  /** The next `draw` asks again for each picture that could not be had. */
+  retry(): void;
   /** One of them is so tall for now, metres. */
   resize(actorId: string, tallM: number): void;
 }
@@ -28,6 +30,8 @@ interface Place {
   readonly note: HTMLElement;
   /** What the picture was made of. */
   look: string;
+  /** That one could not be had. */
+  isMissing: boolean;
   tallM: number;
 }
 
@@ -58,7 +62,7 @@ export function createCastStage(
     const name = doc.createElement("span");
     const note = doc.createElement("small");
     box.append(image, name, note);
-    return { box, image, name, note, look: "", tallM: 0 };
+    return { box, image, name, note, look: "", isMissing: false, tallM: 0 };
   }
 
   function fit(): void {
@@ -122,13 +126,23 @@ export function createCastStage(
         ]);
         if (place.look !== look) {
           place.look = look;
-          show(place.image, { libraryId, ...(own && { own }) });
+          place.isMissing = false;
+          void show(place.image, { libraryId, ...(own && { own }) }).then(
+            (isRight) => {
+              if (place.look === look) place.isMissing = !isRight;
+            },
+          );
         }
         if (root.children[i] !== place.box) {
           root.insertBefore(place.box, root.children[i] ?? null);
         }
       });
       fit();
+    },
+    retry() {
+      for (const place of places.values()) {
+        if (place.isMissing) place.look = "";
+      }
     },
     resize(actorId, tallM) {
       const place = places.get(actorId);

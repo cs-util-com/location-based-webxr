@@ -265,6 +265,85 @@ it("shows the picture itself where no 3D can be drawn", async () => {
   expect($(".large .stands span").textContent).toBe("Ada");
 });
 
+it("offers no way out while a change is written", async () => {
+  // Why this test matters: a "Cancel" that can be tapped and does nothing
+  // looks like a page that hangs.
+  const close = $<HTMLButtonElement>(".close");
+  const back = $<HTMLButtonElement>('[data-does="back"]');
+  click($(".main"));
+  let read: () => void = () => undefined;
+  const { make } = phone.device.castPictures;
+  const picture = await make({ picture: new NodeBlob(["a"]) as Blob });
+  make.mockReturnValueOnce(new Promise((ok) => (read = () => ok(picture))));
+  const picking = pickFile();
+  await vi.waitFor(() =>
+    expect($("dialog > .said").textContent).toBe("Reading the picture"),
+  );
+  // Nothing is written yet.
+  expect(close.disabled).toBe(false);
+  read();
+  await picking;
+  const name = $<HTMLInputElement>("#cast-name");
+  name.value = "Ada";
+  name.dispatchEvent(new Event("input"));
+  phone.page.holdOf = /figure-/;
+  $("form").dispatchEvent(new Event("submit", { cancelable: true }));
+  expect(close.disabled).toBe(true);
+  expect(back.disabled).toBe(true);
+  await vi.waitFor(() => {
+    phone.page.release();
+    expect(page().dataset["layer"]).toBe("figure");
+  });
+  expect(back.disabled).toBe(false);
+});
+
+it("asks again for a picture that did not come, when its layer opens", async () => {
+  const { pictureOf, readFigure, characters } = phone.device;
+  const { paintFace } = characters;
+  const facesOf = (id: string) =>
+    paintFace.mock.calls.filter(([one]) => one === id).length;
+  const image = () => $<HTMLImageElement>(".who img");
+  const back = (): void => click($('[data-does="back"]'));
+  const away = (): void => click($(".who .stands"));
+  paintFace.mockRejectedValueOnce(new Error("no memory"));
+  click($(".main"));
+  await isSheet("add");
+  const [failed] = paintFace.mock.calls[0]!;
+  expect(facesOf(failed)).toBe(1);
+  pictureOf.mockClear();
+  pictureOf.mockRejectedValueOnce(new Error("no memory"));
+  await addAda();
+  back();
+  await vi.waitFor(() => expect(pictureOf).toHaveBeenCalledTimes(1));
+  expect(image().hasAttribute("src")).toBe(false);
+  away();
+  back();
+  await vi.waitFor(() => expect(image().hasAttribute("src")).toBe(true));
+  // It is there now, and is not asked for again.
+  away();
+  back();
+  expect(pictureOf).toHaveBeenCalledTimes(2);
+
+  click($(".more"));
+  await isSheet("add");
+  expect(facesOf(failed)).toBe(2);
+  // One whose file could not be read stands there as an outline until then.
+  readFigure.mockRejectedValue(new Error("the disk is busy"));
+  await addAda("Bea");
+  back();
+  await vi.waitFor(() => expect(pictureOf).toHaveBeenCalledTimes(3));
+  const outline = pictureOf.mock.calls.at(-1)![1];
+  expect(outline?.instead).toBeUndefined();
+  readFigure.mockResolvedValue({ idle: document.createElement("canvas") });
+  away();
+  back();
+  await vi.waitFor(() => expect(pictureOf).toHaveBeenCalledTimes(4));
+  expect(pictureOf.mock.calls.at(-1)![1]?.instead).toBeDefined();
+  click($(".more"));
+  await isSheet("add");
+  expect(facesOf(failed)).toBe(2);
+});
+
 it("says on the page why AR did not start", async () => {
   click($(".main"));
   await addAda();
