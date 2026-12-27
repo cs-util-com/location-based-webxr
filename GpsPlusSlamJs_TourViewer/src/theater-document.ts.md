@@ -50,7 +50,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `baseSet({ actorId, base | null })` - another base or none, also when its take is gone from the scene. Not at a moment where that take has a pin of its own.
   - `settingsSet({ actorId, of: "voice" | "movement", settings | null })` - one step for all of them; `null` or an empty one: none.
   - `settingsWithdrawn({ actorId, of })` - the last such step never was, whatever else was done since: it could not be carried out. No step is made for it.
-  - `speechMoved({ speech: { takeId, index }, byS, nearS?, blocks })` - moves a speech by `byS` seconds with all that begins with it or later, in every lane, as far as that goes (`theater/speech-moves.ts`). `blocks` is what is said in the takes: `speeches()` of the scene player.
+  - `speechMoved({ speech: { takeId, index }, byS, nearS?, only?, blocks })` - moves a speech by `byS` seconds with all that begins with it or later, in every lane, or with `only: true` in its own one, as far as that goes (`theater/speech-moves.ts`). `blocks` is what is said in the takes: `speeches()` of the scene player.
   - `speechCropped({ speech, end: "start" | "end", byS, blocks })` - moves one end of a speech; nothing else moves.
   - `pausesTidied({ blocks })` - makes every pause short that is too long and that nobody made by hand, in all lanes as one step (`theater/pause-tidy.ts`). Not while a take waits.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.

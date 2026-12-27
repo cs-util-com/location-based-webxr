@@ -61,6 +61,8 @@ export interface SpeechMove {
   readonly byS: number;
   /** So near the rest before it is drawn to the natural one; 0 unless given. */
   readonly nearS?: number;
+  /** Nobody else comes along: only what the same actor says later. */
+  readonly only?: true;
 }
 export interface SpeechCrop {
   readonly speech: SpeechId;
@@ -550,16 +552,19 @@ function naturalBy(
 
 /** Moves a speech by `byS` seconds with all that begins together with it or
  *  later, in every lane. It stops where an actor would talk over itself, and
- *  where a speech that began before it would no longer. Within `nearS` seconds
+ *  where a speech that began before it would no longer; alone it may pass
+ *  others. Within `nearS` seconds
  *  of the rest that sounds like an answer it goes there instead. */
 export function moveOf(
   takes: readonly EditedTake[],
   blocks: SpeechBlocks,
-  { speech, byS, nearS = 0 }: SpeechMove,
+  { speech, byS, nearS = 0, only }: SpeechMove,
 ): Moved {
-  const rows = rowsOf(takes, blocks);
-  const found = find(rows, speech);
+  const all = rowsOf(takes, blocks);
+  const found = find(all, speech);
   if (found === null || !Number.isFinite(byS)) return NO_MOVE;
+  const { actorId } = found.row;
+  const rows = only ? all.filter((row) => row.actorId === actorId) : all;
   const plan = planOf(rows, blocks, found.row, found.n);
   const { limit, mostS } = plan;
   const within = (s: number): number =>

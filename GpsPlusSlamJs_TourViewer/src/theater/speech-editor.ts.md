@@ -8,7 +8,7 @@ Changes when each voice of the play speaks, by hand: what a finger still pulls i
 
 - `createSpeechEditor({ state, dispatch, step, player, changed, begins, log }) -> SpeechEditor`
   - `play() -> { takes, lanes }` - the play as it is seen now, with what a finger tries. The same object until something of it changes.
-  - `grab(spot) -> SpeechId[] | null` - a finger takes hold. Gives the speeches that would move along, none for a crop; `null` where nothing may be changed.
+  - `grab(spot, only = false) -> SpeechId[] | null` - a finger takes hold. With `only` nobody but the same actor moves along. Gives the speeches that would move along, none for a crop; `null` where nothing may be changed.
   - `pull(byS, nearS) -> { isNatural, isStopped, stop } | null` - counted from where the finger took hold, and from the stored play. `null`: it holds nothing any more.
   - `drop()` - makes, stores and plays it. `letBe()` - it never was.
   - `listen(spot)` - plays from 2 s before that place on.
@@ -42,5 +42,5 @@ if (editor.grab({ takeId, index: 1 })) {
 
 ## Tests
 
-- `speech-editor.test.ts` - a pull that is shown, made, stopped, called off and of no use, crops, undo, tidied pauses that are shown, kept, left and given up, and each state that forbids a change.
+- `speech-editor.test.ts` - a pull that is shown, made, stopped, of one character alone, called off and of no use, crops, undo, tidied pauses that are shown, kept, left and given up, and each state that forbids a change.
 - `theater-speeches.test.ts` - in the real page, down to the file.

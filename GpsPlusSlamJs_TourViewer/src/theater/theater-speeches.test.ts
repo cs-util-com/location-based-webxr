@@ -246,6 +246,35 @@ describe("a finger on a speech", () => {
     expect((await starts())[1]).toBeCloseTo(5, 1);
   });
 
+  // Why this test matters: one voice that came too early is put right without
+  // the talk behind it, and what is stored must say the same as the strip.
+  it("moves only its character, stores that, and takes it back", async () => {
+    const before = [0, 1, 2, 3].map(at);
+    const lane = speeches()[1]!.closest(".lane")!;
+    finger("pointerdown", at(1) + 30, lane);
+    finger("pointerup", at(1) + 30);
+    finger("click", at(1) + 30);
+    await plays();
+    button("Only this character")!.click();
+    pull(1, at(1) + 30, 140);
+    finger("pointerup", 0);
+    await plays();
+    const after = [0, 1, 2, 3].map(at);
+    // He begins after the jester now, who stays with all he says.
+    expect(after[1]! - before[1]!).toBeCloseTo(140, 0);
+    const others = (all: readonly number[]) => [all[0], all[2], all[3]];
+    expect(others(after)).toEqual(others(before));
+    await vi.waitFor(async () => {
+      const { takes } = await storedScene(bed.disk, sceneId);
+      expect(takes[0]!.pauses![0]!.lengthS).toBeCloseTo(1.8 + 3.5, 1);
+      expect(takes[1]!.startS).toBe(6);
+      expect(takes[1]).not.toHaveProperty("pauses");
+    });
+    tap("Undo move King");
+    await plays();
+    expect([0, 1, 2, 3].map(at)).toEqual(before);
+  });
+
   // Why this test matters: what the finger still held was made of the undone
   // play when it let go: at a place nobody was shown, and redo was gone.
   it("lets go of a speech that is held when a second hand undoes", async () => {

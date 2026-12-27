@@ -102,6 +102,19 @@ describe("a speech that is pulled", () => {
     expect(calls.filter((call) => call.startsWith("play"))).toHaveLength(1);
   });
 
+  it("moves only its own character when that is asked for", () => {
+    const moving = editor.grab({ takeId: "k", index: 1 }, true)!;
+    expect(moving.map(({ takeId, index }) => takeId + index)).toEqual(["k1"]);
+    expect(editor.pull(2, 0)).toMatchObject({ isStopped: false });
+    editor.drop();
+    expect(startOf("j")).toBe(5);
+    const [king, jester] = editor.play().lanes;
+    expect(king!.speeches[1]!.at).toBeCloseTo(5, 6);
+    expect(jester!.speeches[0]!.at).toBe(6);
+    // The next one takes all others along again.
+    expect(editor.grab({ takeId: "k", index: 1 })).toHaveLength(3);
+  });
+
   it("goes to the natural gap when it is near", () => {
     editor.grab(JESTER);
     // 1.2 s now: 0.8 s less is the natural one.

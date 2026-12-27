@@ -222,6 +222,14 @@ export function createStrip(
   const isTimed = (): boolean => drawn !== null && isTimedIn(drawn.model);
   /** The speech with handles. */
   let picked: SpeechId | null = null;
+  /** Nobody else comes along when that one is moved. */
+  let isAlone = false;
+  /** Another one has handles, or none: it moves with all that follow. */
+  function pick(next: SpeechId | null): void {
+    const isSame = next !== null && picked !== null;
+    if (!isSame || !isSameSpeech(picked!, next)) isAlone = false;
+    picked = next;
+  }
   let held: HeldSpot | null = null;
   /** The place that was changed or listened to last. */
   let spot: SpeechSpot | null = null;
@@ -253,7 +261,9 @@ export function createStrip(
   }
 
   function grab(next: SpeechSpot): boolean {
-    const moves = drawn!.model.canEdit ? speech.grab(next) : null;
+    // One that is taken by its grip was not chosen before.
+    if (picked === null || !isSameSpeech(picked, next)) isAlone = false;
+    const moves = drawn!.model.canEdit ? speech.grab(next, isAlone) : null;
     if (moves === null) return false;
     resumes = false;
     held = { spot: next, moves, pulled: null };
@@ -290,7 +300,7 @@ export function createStrip(
   const overview = createOverview(camera, {
     down: holdOn,
     play(s) {
-      picked = null;
+      pick(null);
       playFrom(s);
     },
     rest,
@@ -303,6 +313,23 @@ export function createStrip(
   const saysNumber = document.createElement("b");
   const saysWords = document.createElement("span");
   says.append(saysNumber, saysWords);
+  // Not while a finger holds the speech: it would jump away from it.
+  const along = button("", "Only this character", () => {
+    if (held === null) isAlone = !isAlone;
+    drawAlong();
+  });
+  along.className = "along";
+  along.setAttribute("role", "switch");
+  const alongWords = document.createElement("span");
+  along.append(document.createElement("i"), alongWords);
+  /** Who comes along, in words, where that is asked. */
+  function drawAlong(): void {
+    const isAsked = drawn!.model.canEdit && (picked ?? held) !== null;
+    along.hidden = !isAsked;
+    time.hidden = isAsked;
+    along.setAttribute("aria-checked", String(isAlone));
+    setText(alongWords, isAlone ? "Only this character" : "Everyone after it");
+  }
   const whole = button("Whole play", "Whole play", () => camera.toggleWhole());
   whole.className = "whole";
 
@@ -426,7 +453,7 @@ export function createStrip(
     const pin = met.closest(".pin");
     const n = drawn!.dots.findIndex((dot) => dot.shown === pin);
     if (n >= 0) return { is: "pin", n };
-    if (met.closest(".mute, .name")) return { is: "button" };
+    if (met.closest(".mute, .name, .along")) return { is: "button" };
     const row = met.closest(".lane");
     const { actorId } =
       drawn!.lanes.find((one) => row?.contains(one.run)) ?? {};
@@ -472,7 +499,7 @@ export function createStrip(
     } else if (target.is === "speech") tapSpeech(target.spot, x ?? 0);
     else if (target.is === "take") tapTake(target.takeId, x ?? 0);
     else {
-      picked = null;
+      pick(null);
       goTo(timedAt(x ?? 0));
     }
   }
@@ -481,12 +508,12 @@ export function createStrip(
     const { look, canEdit } = drawn!.model;
     const isAgain = picked !== null && isSameSpeech(picked, { takeId, index });
     if (!canEdit || (isAgain && look === "open")) return tapTake(takeId, x);
-    picked = { takeId, index };
+    pick({ takeId, index });
     speech.meant();
     playFrom(timedAt(x, true));
   }
   function tapTake(takeId: string, x: number): void {
-    picked = null;
+    pick(null);
     if (drawn!.model.look === "desk") {
       const take = speech.play().takes.find((one) => one.takeId === takeId);
       return goTo(secondIn(take, x));
@@ -559,7 +586,8 @@ export function createStrip(
     fingers.reset();
     overview.reset();
     resumes = false;
-    [picked, spot] = [null, null];
+    pick(null);
+    spot = null;
   }
 
   function render(model: StripModel): void {
@@ -626,7 +654,7 @@ export function createStrip(
       rows.replaceChildren(div("stack", ...lanes, layer.spans));
       layer.spans.append(pauseMarks.bands);
       over.append(pauseMarks.numbers, layer.badge);
-      area.replaceChildren(time, layer.ruler, rows, over);
+      area.replaceChildren(time, along, layer.ruler, rows, over);
     } else area.replaceChildren(rows, over);
     const play = button("▶", "Play the scene", on.playPause);
     play.className = "play";
@@ -723,10 +751,11 @@ export function createStrip(
     }
     const isThere = (one: SpeechId | null): boolean =>
       one !== null && speechIn(play.lanes, one) !== null;
-    if (!isThere(picked)) picked = null;
+    if (!isThere(picked)) pick(null);
     if (!isThere(spot)) spot = null;
     const isPull = held !== null && held.spot.end === undefined;
     root.classList.toggle("pulls", isPull);
+    drawAlong();
     layer.place(play, { picked, held, spot, words: say(play) });
     const { tidied } = drawn!.model;
     root.classList.toggle("tidies", tidied !== null);
@@ -827,7 +856,7 @@ export function createStrip(
       resumes = false;
       spot = { takeId, index, ...(end && { end }) };
       const isPicked = picked !== null && isSameSpeech(picked, spot);
-      picked = end || isPicked ? { takeId, index } : null;
+      pick(end || isPicked ? { takeId, index } : null);
       camera.show(from, to);
     },
   };

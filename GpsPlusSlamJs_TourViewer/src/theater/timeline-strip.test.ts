@@ -583,7 +583,7 @@ describe("the speeches of an open strip", () => {
       drag(260, 263);
       expect(on.speech.grab).not.toHaveBeenCalled();
       finger("pointermove", 265);
-      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(0));
+      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(0), false);
       finger("pointermove", 305);
       expect(on.speech.pull).toHaveBeenLastCalledWith(1, 0.12);
       finger("pointerup", 305);
@@ -605,8 +605,47 @@ describe("the speeches of an open strip", () => {
       tapLane(270);
       frame();
       drag(293, 288, 273);
-      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(0, "end"));
+      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(
+        spot(0, "end"),
+        false,
+      );
       expect(on.speech.pull.mock.lastCall![0]).toBeCloseTo(-0.375, 9);
+    });
+
+    // Why this test matters: whoever forgot that it was on would pull the next
+    // voice out of its talk.
+    it("takes only its character along where that was asked for", () => {
+      const along = () => root.querySelector<HTMLButtonElement>(".along")!;
+      const isOn = () => along().getAttribute("aria-checked");
+      frame();
+      expect(along().hidden).toBe(true);
+      expect(root.querySelector<HTMLElement>(".time")!.hidden).toBe(false);
+      tapLane(270);
+      frame();
+      expect(along().hidden).toBe(false);
+      expect(along().textContent).toBe("Everyone after it");
+      along().click();
+      expect(along().textContent).toBe("Only this character");
+      expect(isOn()).toBe("true");
+      drag(270, 275, 300);
+      expect(on.speech.grab).toHaveBeenLastCalledWith(spot(0), true);
+      // It would jump away from the finger.
+      along().click();
+      expect(isOn()).toBe("true");
+      finger("pointerup", 300);
+      const { takeId, index } = spot(0);
+      const at = { spot: { takeId, index }, from: 3, to: 5 };
+      strip.showReplay(at);
+      frame();
+      expect(isOn()).toBe("true");
+      // Another one is chosen, and the first one again.
+      strip.showReplay({ ...at, spot: spot(1, "end") });
+      strip.showReplay({ ...at, spot: spot(0, "end") });
+      frame();
+      expect(isOn()).toBe("false");
+      drawSaid({ canEdit: false });
+      frame();
+      expect(along().hidden).toBe(true);
     });
 
     it("changes nothing when the phone takes it away", () => {
@@ -810,7 +849,7 @@ describe("the speeches of an open strip", () => {
   it("is moved with a keyboard, too", () => {
     const event = new KeyboardEvent("keydown", { key: "ArrowLeft" });
     speeches()[1]!.dispatchEvent(event);
-    expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(1));
+    expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(1), false);
     expect(on.speech.pull).toHaveBeenCalledExactlyOnceWith(-0.1, 0);
     expect(on.speech.drop).toHaveBeenCalledOnce();
   });

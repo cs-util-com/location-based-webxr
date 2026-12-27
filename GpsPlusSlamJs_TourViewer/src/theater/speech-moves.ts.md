@@ -6,7 +6,7 @@ What happens to the times of all takes when one speech is moved or cropped. It i
 
 ## Public API
 
-- `moveOf(takes, blocks, { speech, byS, nearS? }) -> Moved` - moves a speech with all that begins together with it or later.
+- `moveOf(takes, blocks, { speech, byS, nearS?, only? }) -> Moved` - moves a speech with all that begins together with it or later; with `only: true` just with what the same actor says later.
   - `byS` is by how much it was possible. `stoppedBy` is the actor that allowed no more, or `null`; `passes` says that it did because its speech would no longer have been the earlier one.
   - Within `nearS` seconds of a rest of `NATURAL_S` (0.4 s, from voice to voice) it goes there instead, and `isNatural` is true.
   - `times` is `{ takeId, from, to }` for each take that changes, `from` and `to` being `{ startS, lengthS, pauses?, pulledAtS? }`. A move leaves `pulledAtS` as it is; `withMark` of `pause-tidy.ts` adds to it.
@@ -19,6 +19,7 @@ What happens to the times of all takes when one speech is moved or cropped. It i
 - **No recorded second changes**: not `fromS`, not a pin, a joint, a line or `leftAtS`. A take begins at another second, a rest in it lasts another time, and with that it is longer or shorter.
 - What moves: the speech and what follows in its lane; of the same actor's other row (the takes that the waiting one is laid over) what begins later; of the others also what begins up to 0.3 s before it, since it belongs together with it. All of it moves by the same time.
 - **A take that has begun before the last speech that stays runs already**: it stays, and its next rest becomes longer or shorter. One that begins later begins at another second.
+- **With `only`** the takes of others stay as they are, and do not count: the speech may come to lie before or over what others say. What the same actor says later moves along, in later takes too, and in both of its rows while a take waits. So it never talks over itself.
 - What stops a move towards the start:
   - less than 0.1 s after the last speech of the same actor. Different actors may talk at once.
   - a speech that began before the moved one and stays would no longer begin before it. One that belongs together with it goes along instead.
@@ -43,5 +44,5 @@ const { byS, times } = moveOf(takesToEdit(document), blocks, {
 
 ## Tests
 
-- `speech-moves.test.ts` - an answer that is pulled into the end of another speech, there and back, each limit, the natural rest, two takes of one actor that touch, a take that cannot be read, and crops at each end.
-- `speech-moves.property.test.ts` - over any play and any row of edits, half of them with a take that waits: the same as `pauses.js` and `edit.js` of the prototype pages, which are run in the test; there and back; all later ones alike and no earlier one; nobody over itself; no speech lost; read back equal; undone and done again to the last bit; and what is seen stays when the waiting take is kept.
+- `speech-moves.test.ts` - an answer that is pulled into the end of another speech, there and back, each limit, the natural rest, one actor alone, two takes of one actor that touch, a take that cannot be read, and crops at each end.
+- `speech-moves.property.test.ts` - over any play and any row of edits, half of them with a take that waits: the same as `pauses.js` and `edit.js` of the prototype pages, which are run in the test; there and back; all later ones alike and no earlier one; nobody else where one actor moves alone; nobody over itself; no speech lost; read back equal; undone and done again to the last bit; and what is seen stays when the waiting take is kept.
