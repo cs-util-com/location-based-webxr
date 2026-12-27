@@ -25,13 +25,20 @@ const STANDS_OUT = 3;
 export const HALF_OPEN = 0.15;
 const WIDE_OPEN = 0.6;
 
-interface MeasuredVoice {
+export interface MeasuredVoice {
   /** Brings its highest peak to that of every other voice. */
   readonly gain: number;
   /** How loud it is at `t` seconds of the recording, 0 to 1 against its own
    *  loud moments; 0 outside of it. */
   at(t: number): number;
+  /** The same as a part of full scale. */
+  levelAt(t: number): number;
 }
+
+/** Whether something this loud is a voice in a recording whose quiet moments
+ *  are `quiet`: parts of full scale. */
+export const isVoiceFrom = (loud: number, quiet: number): boolean =>
+  loud >= STEADY_VOICE || loud >= STANDS_OUT * quiet;
 
 /** `null`: the recording holds no voice at all. */
 export function measureVoice({ samples, rate }: Sound): MeasuredVoice | null {
@@ -50,13 +57,13 @@ export function measureVoice({ samples, rate }: Sound): MeasuredVoice | null {
   const sorted = [...steps].sort((a, b) => a - b);
   const loud = percentileOfSorted(sorted, LOUD_PART) ?? 0;
   const quiet = percentileOfSorted(sorted, QUIET_PART) ?? 0;
-  const isVoice = loud >= STEADY_VOICE || loud >= STANDS_OUT * quiet;
+  const isVoice = isVoiceFrom(loud, quiet);
+  const levelAt = (t: number): number =>
+    steps[Math.floor((t * rate) / length)] ?? 0;
   return {
     gain: PEAK / peak,
-    at(t) {
-      const step = steps[Math.floor((t * rate) / length)] ?? 0;
-      return isVoice && loud > 0 ? clamp01(step / loud) : 0;
-    },
+    at: (t) => (isVoice && loud > 0 ? clamp01(levelAt(t) / loud) : 0),
+    levelAt,
   };
 }
 

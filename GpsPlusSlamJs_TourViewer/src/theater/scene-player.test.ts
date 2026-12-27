@@ -164,6 +164,21 @@ it("is silent in a rest that is longer than it was recorded", async () => {
   expect(after!.when - before!.when).toBeCloseTo(3.5, 6);
 });
 
+// Why this test matters: before a take is read nobody knows where in it is
+// spoken. One that passes for silent until then would be moved as a whole.
+it("knows what is said in a take only when it is read", async () => {
+  const { player, take, keep, held } = await playerOf(false);
+  const [speech] = player.speeches()[take.takeId]!;
+  expect(speech!.fromS).toBeGreaterThanOrEqual(0);
+  expect(speech!.toS).toBeLessThanOrEqual(2);
+  const next = await record(held, 2, { startS: 4 });
+  keep(next);
+  expect(player.speeches()).toMatchObject({ [next.takeId]: null });
+  player.sync();
+  await player.ready();
+  expect(player.speeches()[next.takeId]).toHaveLength(1);
+});
+
 const moved: ActorBase = {
   atS: 0,
   shift: [3, 0.45, 0],

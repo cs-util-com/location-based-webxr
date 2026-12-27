@@ -53,6 +53,7 @@ import { createStageShow, type Ghost, type ShownFigure } from "./stage-show";
 import { actorOf, movementOf, voiceOf } from "./actor-settings";
 import type { FloorPoint } from "./stage-aim";
 import type { StoredMovement, StoredTake } from "./take-files";
+import type { SpeechBlocks } from "./speech-blocks";
 import { voicePlace, type RecordedTake } from "./take-media";
 import { createTakeShelf, type ShelvedTake } from "./take-shelf";
 import type { TheaterFigure } from "./theater-figure";
@@ -146,6 +147,9 @@ export interface ScenePlayer {
   /** How loud the recorded voice of a take is at each second of it, 0 to 1;
    *  `null` before it is read, and for one that cannot be played. */
   loudnessOf(takeId: string): ((t: number) => number) | null;
+  /** What is said in the takes of the scene and in the one that waits; `null`
+   *  before one is read, and for one that cannot be played. */
+  speeches(): SpeechBlocks;
   /** Those who were seen in the last frame. */
   shown(): readonly ShownFigure[];
   /** The phone, as it was seen last. */
@@ -788,6 +792,13 @@ export function createScenePlayer({
       castFor = [];
     },
     loudnessOf: (takeId) => shelf.get(takeId)?.loudnessAt ?? null,
+    speeches: () =>
+      Object.fromEntries(
+        neededTakes().map(({ takeId }) => [
+          takeId,
+          shelf.get(takeId)?.speeches ?? null,
+        ]),
+      ),
     shown: () => last,
     viewer: () => ears,
     headS,
