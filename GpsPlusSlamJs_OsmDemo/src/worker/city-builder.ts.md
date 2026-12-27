@@ -89,7 +89,8 @@ repaint of the ground and the squares at the cells' edges.
   30 to 140 ms once.
 - **A bridge between two cells is settled from both.** A cell gets the bridge
   ways the planned cells know of its bridges (`bridgeWaysBeyond`), also those that run beside them, so the deck
-  is level while the far bank is missing and is built again when it arrives. So
+  is level while the far bank is missing and is built again when it arrives. A
+  cell without a bridge gets those that raise one of its ways. So
   are the streets of other cells under its bridges (`streetsBeyond`).
 - The planned cells' features are kept by key until the cell leaves the plan or
   its file changes.

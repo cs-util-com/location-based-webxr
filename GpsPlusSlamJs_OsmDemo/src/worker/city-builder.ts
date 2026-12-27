@@ -254,8 +254,10 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       const byCell = new Map(
         cells.map((cell, i) => {
           const { atBridges, byKey } = all[i]!;
-          const ways = beyond(atBridges);
-          const streets = passing(atBridges, (key) => byKey.has(key));
+          const isKnown = (key: string) => byKey.has(key);
+          // ONLY WHAT THE CELL LACKS: it reads its own ways itself.
+          const ways = beyond(atBridges, isKnown);
+          const streets = passing(atBridges, isKnown);
           const stamps = [...ways, ...streets].map(lineStamp).sort();
           return [cell, { ways, streets, stamps }];
         }),
