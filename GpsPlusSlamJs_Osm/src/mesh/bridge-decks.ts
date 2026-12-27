@@ -245,14 +245,12 @@ function deckLines(
   const lines = new Map<OsmFeatureKey, readonly DeckNode[]>();
   const others: Way[] = [];
   for (const way of ways) {
-    const key = featureKey(way);
-    if (lines.has(key)) continue;
     if (!isBridgeWay(way) && !joining.has(way)) {
       others.push(way);
       continue;
     }
     const line = way.geometry.map(nodeAt);
-    lines.set(key, line);
+    lines.set(featureKey(way), line);
     joinAlong(line);
   }
   for (const way of others) {
@@ -269,13 +267,18 @@ const nodesOf = (ways: readonly Way[]): Set<string> =>
   new Set(ways.flatMap((way) => way.geometry.map(nodeKey)));
 
 /**
- * The bridge ways and raised ways among `features`, and every way that shares
+ * The bridge ways and raised ways among `features`, each once, and every way that shares
  * a node with one: all that decides how their decks lie.
  */
 export function waysAtBridges(features: Iterable<OsmFeature>): Way[] {
-  const ways = [...features].filter(
-    (feature): feature is Way => isTravelled(feature) || isSquare(feature),
-  );
+  // EACH ONCE: two downloads can both hold a way.
+  const once = new Map<OsmFeatureKey, Way>();
+  for (const feature of features) {
+    if (!isTravelled(feature) && !isSquare(feature)) continue;
+    const key = featureKey(feature);
+    if (!once.has(key)) once.set(key, feature);
+  }
+  const ways = [...once.values()];
   const carried = nodesOf(ways.filter(carries));
   return ways.filter((way) =>
     way.geometry.some((position) => carried.has(nodeKey(position))),

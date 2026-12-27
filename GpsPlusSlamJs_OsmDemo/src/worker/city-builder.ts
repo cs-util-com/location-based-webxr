@@ -166,14 +166,17 @@ function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
 
 /** What of a way decides how a deck lies, short: its course and these tags. */
 function lineStamp(way: Extract<OsmFeature, { type: "way" }>): string {
+  // MIXED, not added up: in a sum a move north can cancel one west.
+  const mix = (hash: number, degrees: number): number =>
+    Math.imul(hash ^ Math.round(degrees * 1e7), 16_777_619);
   const course = way.geometry.reduce(
-    (sum, { lat, lng }) => (sum * 31 + (lat * 1e7 + lng * 1e7 * 7)) % 2 ** 32,
+    (hash, { lat, lng }) => mix(mix(hash, lat), lng),
     0,
   );
   const { highway, railway, bridge, layer, area } = way.tags;
   return JSON.stringify([
     featureKey(way),
-    Math.round(course),
+    course,
     [highway, railway, bridge, layer, area],
   ]);
 }

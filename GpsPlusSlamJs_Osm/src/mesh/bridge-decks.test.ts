@@ -230,6 +230,8 @@ describe("a bridge over a river", () => {
     // A raised piece that leads nowhere is a ramp: it stays on the ground.
     const ramp = [west, ...spans, east, two[0]!];
     expectNear(heights(two[0]!, ramp, [[0, 0]]), [0]);
+    // Also when two downloads hold it: one ramp is not two pieces that meet.
+    expectNear(heights(two[0]!, [...ramp, { ...two[0]! }], [[0, 0]]), [0]);
   });
 
   it("goes on over ground whose height is not known", () => {
@@ -607,6 +609,8 @@ describe("any bridge on any ground", () => {
 
 describe("any branched bridge on any ground", () => {
   it("lies on the ground or straight between its neighbours at every node", () => {
+    // WHY: real decks fork, and the solver runs over the whole of one. A wrong
+    // weight at a fork would not show on the single line above.
     const step = fc.record({
       from: fc.nat(),
       length: fc.integer({ min: 2, max: 60 }),

@@ -678,7 +678,19 @@ describe("a bridge between two cells", () => {
     const stairs = all.map((feature) =>
       feature === all[3] ? { ...feature, tags: { highway: "steps" } } : feature,
     );
-    const keys = [all, moved, stairs].map((city) => {
+    // The road's far end moved so that 7 east make up for 1 north: a stamp that
+    // adds the two up would not see it.
+    const slid = all.map((feature) =>
+      feature === all[3] && feature.type === "way"
+        ? {
+            ...feature,
+            geometry: feature.geometry.map(({ lat, lng }, i) =>
+              i === 0 ? { lat, lng } : { lat: lat + 7e-5, lng: lng - 1e-5 },
+            ),
+          }
+        : feature,
+    );
+    const keys = [all, moved, stairs, slid].map((city) => {
       const world = cityWorld();
       world.startUpdate();
       world.finishUpdate(known);
@@ -688,7 +700,7 @@ describe("a bridge between two cells", () => {
       return drawnKeys(world.held())?.parts[own];
     });
     expect(keys[0]).toBeDefined();
-    expect(new Set(keys).size).toBe(3);
+    expect(new Set(keys).size).toBe(4);
   });
 });
 
