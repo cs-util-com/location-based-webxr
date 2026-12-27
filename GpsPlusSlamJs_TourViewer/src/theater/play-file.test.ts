@@ -254,8 +254,12 @@ describe("the file of a play", () => {
       (where) => told.push(where),
     );
     expect(playId).toBeNull();
-    // What is said of that take is said nowhere else.
-    expect(lost).toEqual(["take lone without a clip"]);
+    // What is said of that take, and what the words were, is said nowhere else.
+    expect(lost).toEqual([
+      "take lone without a clip",
+      "line 1 of part 1 of the script",
+      "line 1 of take a1",
+    ]);
     expect(recorded.size).toBe(0);
     expect(scene.takes.map((take) => take.takeId)).toEqual(["a1"]);
     expect(scene.takes[0]).not.toHaveProperty("lines");

@@ -6,7 +6,7 @@ Where one actor's figure is at any second of the scene: in its takes as it was a
 
 ## Public API
 
-- `createActorPath(takes, headM, base?, blendS?) -> ActorPath` - `takes` are `{ takeId, startS, lengthS, pins?, joint?, asActed?, older?, media, isDraft }` in any order, `base` is that of the actor. `older` is the take that one goes on from, in the scene or not, with its whole recording. Never throws.
+- `createActorPath(takes, headM, base?, blendS?) -> ActorPath` - `takes` are `{ takeId, startS, lengthS, fromS?, pauses?, leftAtS?, pins?, joint?, asActed?, older?, media, isDraft }` in any order, `base` is that of the actor. `older` is the take that one goes on from, in the scene or not, with its whole recording. Never throws.
   - `fromS` - the second of the scene from which on it is there: `-Infinity` for a take nobody decided about yet, `Infinity` when it never is.
   - `at(sceneS, otherAt?, isStill?) -> { placed, mouth } | null` - `otherAt(actorId, agoS)` says where those are at whom the figure looks, and since when (`pins.ts`); without it it looks at nobody. `null` before the first take, or when no take ever knew its place. `isStill`: nothing plays, so a look that a pin begins at this very moment is shown finished.
   - `editAt(sceneS, otherAt?) -> { takeId, atS, sceneS, standing } | null` - what a hand on the figure would change: the take that is on or was last, the moment in it, the same in the scene, and how the figure stands there (`Standing`, `pins.ts`).

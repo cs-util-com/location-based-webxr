@@ -577,8 +577,9 @@ function headIn(
   };
 }
 
-/** Hears of a value that is left out, and where it was. */
-type LeftOut = (where: string) => void;
+/** Hears of a value that is left out, and where it was; `what` is said of
+ *  words that somebody wrote or spoke. */
+type LeftOut = (where: string, what?: "words") => void;
 
 /**
  * The scene in a parsed value. Throws an `Error` that says where it is

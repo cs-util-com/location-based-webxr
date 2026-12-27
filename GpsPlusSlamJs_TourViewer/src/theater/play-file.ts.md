@@ -6,7 +6,7 @@ A play as it is stored: `play.json`, version 2. A **take** is a recording and wh
 
 ## Public API
 
-- `playIn(value, leftOut, isStrict = false) -> { scene, playId, recorded, lost }` - the play in a parsed file. `lost` says why takes that are not in the bin were left out, for a clip that is broken or that is not there: once the scene is stored they are gone from the file, so whoever does that keeps a copy first. It is empty for every file that `playText` wrote. `isStrict` is for a file from elsewhere (see below). Throws an `Error` that says why it is none, and an `OtherVersion` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
+- `playIn(value, leftOut, isStrict = false) -> { scene, playId, recorded, lost }` - the play in a parsed file. `lost` says why takes that are not in the bin were left out, for a clip that is broken or that is not there, and which words of the script or of a take were: once the scene is stored they are gone from the file, so whoever does that keeps a copy first. It is empty for every file that `playText` wrote. `isStrict` is for a file from elsewhere (see below). Throws an `Error` that says why it is none, and an `OtherVersion` for one that this page cannot hold. `playId` is `null` where the file has none that can be used.
 - `playText(scene, { playId, recorded }) -> string` - the text of the file.
 - `OtherVersion` - an `Error` whose message can be shown, for a play of another version of this page; `is` says which, `newer` or `older`. Its file must neither be put aside nor written over.
 - `NO_FIGURE` - what the scene has as the `libraryId` of a figure that is only a name. No library knows it, so the page draws a stand-in. In the file such a figure has no `libraryId`.

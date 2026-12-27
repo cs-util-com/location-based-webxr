@@ -78,9 +78,10 @@ export interface Play extends Omit<PlayFacts, "playId"> {
   readonly scene: TheaterScene;
   /** `null`: the file does not say it in a way that can be used. */
   readonly playId: string | null;
-  /** Why takes that nobody had put into the bin are not in the scene: their
-   *  clip is broken, or there is none. Once the scene is stored they are gone
-   *  from the file, with all that it says of them. */
+  /** Why takes that nobody had put into the bin are not in the scene (their
+   *  clip is broken, or there is none), and which words of the script or of a
+   *  take are not. Once the scene is stored they are gone from the file, with
+   *  all that it says of them. */
   readonly lost: readonly string[];
 }
 
@@ -138,7 +139,7 @@ function takesOf(
   file: Fields,
   leftOut: (where: string) => void,
   isStrict: boolean,
-): { readonly takes: Fields[]; readonly lost: readonly string[] } {
+): { readonly takes: Fields[]; readonly lost: string[] } {
   const takes = new Map(listIn(file, "takes").map((o) => [o["takeId"], o]));
   if (takes.size !== listIn(file, "takes").length) {
     throw new Error("play: two takes have the same takeId");
@@ -223,7 +224,10 @@ export function playIn(
   const { takes, lost } = takesOf(value, leftOut, isStrict);
   const scene = parseTheaterScene(
     { name, importedFrom, actors, takes, parts },
-    leftOut,
+    (where, what) => {
+      if (what === "words") lost.push(where);
+      leftOut(where);
+    },
   );
   if (playId !== null && !isPlainId(playId)) leftOut("playId");
   const recorded = new Map<string, number>();
