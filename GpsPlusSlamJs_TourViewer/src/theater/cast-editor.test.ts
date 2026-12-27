@@ -31,8 +31,9 @@ const settled = () =>
     expect(director.isWriting()).toBe(false);
   });
 
-async function openPage(): Promise<void> {
+async function openPage(unreadable: RegExp | null = null): Promise<void> {
   phone = theaterPhone(bed.page());
+  phone.page.unreadable = unreadable;
   director = createTheaterDirector(phone.device, "");
   await director.open();
 }
@@ -119,6 +120,96 @@ describe("a new play", () => {
     await openPage();
     expect(sceneId()).toBe(id);
     expect(names()).toEqual(["Ada", "King"]);
+  });
+});
+
+describe("a stage that was emptied", () => {
+  // Why these tests matter: who is out of the play is what a take from its
+  // bin, and an undo, lead back to. A stage that is empty and forgets them
+  // loses a recording for good, or the work of a person.
+  /** Ada acted, was removed with her take, and the take was looked at again
+   *  when the page ended. */
+  async function endOverOldTake(): Promise<string> {
+    await director.cast.begin();
+    await addAda();
+    await perform();
+    director.cast.open();
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.remove();
+    director.cast.confirmRemove();
+    director.cast.close();
+    await settled();
+    phone.page.die();
+    await openPage();
+    await director.start({} as HTMLElement);
+    phone.run(0.1);
+    director.act("place");
+    phone.run(0.1);
+    director.act("open bin");
+    const { takeId } = doc().draft!;
+    phone.leaveAr();
+    await settled();
+    phone.page.die();
+    return takeId;
+  }
+
+  it("keeps who is needed for a take that waits", async () => {
+    const takeId = await endOverOldTake();
+    await openPage();
+    expect(doc().draft).toMatchObject({ takeId });
+    expect(scene().figures).toHaveLength(1);
+    expect(director.getState().page.unusable).toEqual([]);
+    // Another visit, after an ordinary change.
+    director.cast.open();
+    await addAda("Bob");
+    await settled();
+    phone.page.die();
+    await openPage();
+    expect(doc().draft).toMatchObject({ takeId });
+  });
+
+  it("keeps them for one that cannot be read right now", async () => {
+    const takeId = await endOverOldTake();
+    await openPage(new RegExp(`${takeId}/`));
+    expect(director.getState().page.unread).toMatchObject([{ takeId }]);
+    director.cast.open();
+    director.cast.back();
+    director.cast.open();
+    await addAda("Bob");
+    await settled();
+    phone.page.die();
+    await openPage();
+    expect(doc().draft).toMatchObject({ takeId });
+    expect(scene().figures).toHaveLength(2);
+  });
+
+  it("can be undone after going back, and after New play", async () => {
+    await director.cast.begin();
+    await addAda();
+    director.cast.remove();
+    director.cast.back();
+    expect(cast().isOpen).toBe(false);
+    director.cast.open();
+    director.cast.undo();
+    expect(names()).toEqual(["Ada"]);
+    director.cast.undo();
+    director.cast.back();
+    const id = sceneId();
+    await director.cast.begin();
+    expect(sceneId()).toBe(id);
+    expect(view().stage).toEqual([]);
+    director.cast.redo();
+    expect(names()).toEqual(["Ada"]);
+  });
+
+  it("does not drop who can be had back in a play with others", async () => {
+    director.cast.open();
+    await addAda();
+    director.cast.undo();
+    director.cast.back();
+    await director.cast.begin();
+    director.cast.redo();
+    expect(names()).toContain("Ada");
   });
 });
 

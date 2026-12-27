@@ -20,6 +20,7 @@ import {
   type TheaterDocumentState,
 } from "../theater-document";
 import {
+  isAllInPlay,
   pageActions,
   undecidedTakes,
   type Deletes,
@@ -391,8 +392,6 @@ export function createSceneKeeper({
   function adopt(opened: HeldScene): void {
     held = opened;
     dispatch(theaterDocumentActions.sceneOpened(opened.scene));
-    // Somebody was put on an empty stage and taken off again.
-    dispatch(theaterDocumentActions.castLeft());
     const lost = opened.unusable.filter((one) => one.reason !== "empty");
     dispatch(
       sceneChanged({
@@ -405,6 +404,8 @@ export function createSceneKeeper({
         copy: opened.copy,
       }),
     );
+    // Somebody was put on an empty stage and taken off again.
+    if (isAllInPlay(state())) dispatch(theaterDocumentActions.castLeft());
     offerNext();
     void tracked(clearAway(opened));
     void measure(opened);

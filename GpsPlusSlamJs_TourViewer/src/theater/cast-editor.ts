@@ -30,6 +30,7 @@ import { characterOf, sizeIn, type Character } from "./characters";
 import { figureIn, figureNamed, type OwnFigure } from "./own-figure";
 import { readLook, type PictureSource } from "./own-looks";
 import type { FigureSource, MadePicture } from "./own-picture";
+import { isAllInPlay } from "./page-slice";
 import type { SavedCharacters } from "./saved-characters";
 import type { SceneCards } from "./scene-cards";
 import type { HeldScene } from "./scene-store";
@@ -377,14 +378,9 @@ export function createCastEditor({
     say(`${type === "undo" ? "Undone" : "Done again"}: ${words}.`);
   }
 
-  /** An empty play counts as a new one. */
+  /** An empty play counts as a new one. Nothing of it is on the disk. */
   function left(): void {
-    const { past, future } = document();
-    const before = scene();
-    dispatch(theaterDocumentActions.castLeft());
-    // Nothing of it is on the disk unless somebody was on the stage.
-    const hadSomebody = past.length + future.length > 0;
-    if (scene() !== before && hadSomebody) changed();
+    if (isAllInPlay(state())) dispatch(theaterDocumentActions.castLeft());
   }
 
   async function readLibrary(): Promise<void> {
@@ -401,7 +397,7 @@ export function createCastEditor({
   return {
     async begin() {
       if (!(await cards.begin())) return;
-      dispatch(theaterDocumentActions.castEmptied());
+      if (isAllInPlay(state())) dispatch(theaterDocumentActions.castEmptied());
       dispatch(castActions.castOpened());
     },
     open() {

@@ -1830,6 +1830,10 @@ describe("the stage of a new play", () => {
   const ada = act.actorAdded({
     ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king" },
   });
+  const gone = {
+    ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king", place: 0 },
+  };
+  const figure = { figureId: "f1", heightM: 1.7, crownTop: 0, neck: 0.2 };
 
   it("is empty, and nothing leads back from it", () => {
     const s = run([act.castEmptied()]);
@@ -1846,6 +1850,9 @@ describe("the stage of a new play", () => {
       [ada],
       kept(take("a")),
       [act.takeRecorded(take("b"))],
+      [ada, act.undone()],
+      [act.sceneOpened({ ...NEW_SCENE, removed: [gone] })],
+      [act.sceneOpened({ ...NEW_SCENE, figures: [figure] })],
     ]) {
       const s = run(steps);
       expect(reduce(s, act.castEmptied())).toBe(s);
@@ -1853,15 +1860,19 @@ describe("the stage of a new play", () => {
   });
 
   it("has those who can play in any when it is left empty", () => {
-    const s = run([act.castEmptied(), ada, act.undone(), act.castLeft()]);
+    const s = run([act.castEmptied(), act.castLeft()]);
     expect(s).toMatchObject({ scene: NEW_SCENE, past: [], future: [] });
-    expect(s.scene.removed).toBeUndefined();
   });
 
-  it("stays as it is when somebody or something is in it", () => {
+  it("stays as it is when somebody or something is or was in it", () => {
     const empty = act.castEmptied();
+    const nobody = { ...NEW_SCENE, actors: [] };
     for (const steps of [
       [empty, ada],
+      // Somebody can be had back by a redo, or by a take that waits.
+      [empty, ada, act.undone()],
+      [act.sceneOpened({ ...nobody, removed: [gone] })],
+      [act.sceneOpened({ ...nobody, figures: [figure] })],
       [empty, act.sceneNamed("Later")],
       [
         ...kept(take("a")),

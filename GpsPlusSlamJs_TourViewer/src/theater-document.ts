@@ -1117,17 +1117,15 @@ function recast(
   doStep(s, { kind, actorId, changes: [], part: { from, to } });
 }
 
-/** Whether nobody acted in it and nothing is written in it. */
-const isUnused = ({ scene, draft }: Doc): boolean =>
-  scene.takes.length === 0 && draft === null && scene.parts === undefined;
-
-/** Another cast for a play that is unused: nothing leads back from here. */
-function beginWith(s: Doc, actors: readonly TheaterActor[]): void {
-  s.scene.actors = actors.map((actor) => ({ ...actor }) as Draft<TheaterActor>);
-  delete s.scene.removed;
-  delete s.scene.figures;
-  s.past = [];
-  s.future = [];
+/** Whether nothing beside its actors is or was in the play: no take, name or
+ *  text, nobody who was taken out, and nothing to undo or redo. */
+function isUnused({ scene, draft, past, future }: Doc): boolean {
+  const { name, removed, figures, parts } = scene;
+  return (
+    [name, removed, figures, parts].every((one) => one === undefined) &&
+    scene.takes.length + past.length + future.length === 0 &&
+    draft === null
+  );
 }
 
 const isSameFigure = (a: OwnFigure, b: OwnFigure): boolean =>
@@ -1467,20 +1465,20 @@ const theaterDocumentSlice = createSlice({
       retime(s, "crop", speech, times);
     },
     /** The stage of a new play is empty: whoever plays is put there. Only for
-     *  one to which nothing was done; no step. */
+     *  one to which nothing was done; no step. The caller knows of no take
+     *  that is not in this state. */
     castEmptied(s) {
       const isNew =
-        s.scene.name === undefined &&
         JSON.stringify(s.scene.actors) === JSON.stringify(NEW_SCENE.actors);
-      if (isNew && isUnused(s)) beginWith(s, []);
+      if (isNew && isUnused(s)) s.scene.actors = [];
     },
-    /** A play without a name in which nobody and nothing is counts as a new
-     *  one, with those who can play in any. No step. */
+    /** A play in which nobody and nothing is or was counts as a new one, with
+     *  those who can play in any. No step. The same holds for its caller. */
     castLeft(s) {
-      const isEmpty = s.scene.actors.length === 0 && isUnused(s);
-      if (isEmpty && s.scene.name === undefined) {
-        beginWith(s, NEW_SCENE.actors);
-      }
+      if (s.scene.actors.length > 0 || !isUnused(s)) return;
+      s.scene.actors = NEW_SCENE.actors.map(
+        (actor) => ({ ...actor }) as Draft<TheaterActor>,
+      );
     },
     /** Another one plays, the last in the row, without a take. Not when the
      *  play knows somebody of that id, or has as many actors or figures as it

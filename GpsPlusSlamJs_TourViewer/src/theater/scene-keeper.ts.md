@@ -23,7 +23,7 @@ The scene of the page on its way to and from the disk: which one is open, going 
 
 ## Invariants & assumptions
 
-- A scene on the disk in which nobody plays and nothing is begins with those of a new one (`castLeft` of `theater-document.ts`).
+- A scene on the disk in which nobody plays and nothing is begins with those of a new one (`castLeft` of `theater-document.ts`). Only when no take waits, is unreadable or unusable: it needs its actor, who may have been taken out.
 - **A take counts as kept only when all of its files and the scene that names it are on the disk.** Until then it waits, and a failure puts it back to waiting, also in the scene that `writeAgain()` writes later.
 - A take without any voice is refused by `keep`, whatever the page showed.
 - With the take it is stored whether it was acted where the base has put its actor (`isActedAtBase`), judged by where the figure stood as the take began. It is decided once: a base that is set later moves the take or not as decided then.
