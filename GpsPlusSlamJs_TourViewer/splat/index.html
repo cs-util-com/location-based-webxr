@@ -45,7 +45,13 @@
       /* The page's own colours (trainer-page.css), for the link below it. */
       body {
         margin: 0;
-        background: light-dark(#f2f1ed, #232838);
+        background: #f2f1ed;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #232838;
+        }
       }
       .privacy-link {
         display: block;

@@ -24,10 +24,10 @@
       /* On the page that opens a file; out of the way of the walk. */
       .privacy-link {
         position: fixed;
-        bottom: max(6px, env(safe-area-inset-bottom));
+        bottom: 0;
         left: 50%;
         translate: -50% 0;
-        padding: 10px 16px;
+        padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
         color: inherit;
         font-size: 14px;
       }
