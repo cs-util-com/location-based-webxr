@@ -15,25 +15,32 @@ interface RawEntry {
 }
 
 const EMPTY = new Uint8Array();
-
-function header(length: number, fill: (view: DataView) => void): Uint8Array {
-  const bytes = new Uint8Array(length);
-  fill(new DataView(bytes.buffer));
-  return bytes;
-}
+const ENCODER = new TextEncoder();
+const lengthOf = (all: readonly Uint8Array[]): number =>
+  all.reduce((sum, { length }) => sum + length, 0);
 
 /** `entries` in a file, their names as they are given, one twice as well. */
 export function rawZip(entries: readonly RawEntry[]): Blob {
-  const parts: Uint8Array[] = [];
-  const list: Uint8Array[] = [];
-  let at = 0;
-  let listed = 0;
-  for (const entry of entries) {
+  const count = entries.length;
+  const names = entries.map((entry) => ENCODER.encode(entry.name));
+  const inNames = lengthOf(names);
+  /** How long the files are, and the list of them behind. */
+  const at =
+    30 * count + inNames + lengthOf(entries.map((o) => o.data ?? EMPTY));
+  const listed = 46 * count + inNames;
+  const isMany = count >= 0xffff;
+  // Written where it stands: an array for each part of a million files takes
+  // longer than the test.
+  const file = new Uint8Array(at + listed + (isMany ? 76 : 0) + 22);
+  const view = new DataView(file.buffer);
+  let own = 0;
+  let inList = at;
+  entries.forEach((entry, i) => {
     const { data = EMPTY, method = 0, size = data.length } = entry;
-    const name = new TextEncoder().encode(entry.name);
-    const sum = entry.checkSum ?? crc32(data);
+    const name = names[i]!;
+    const sum = entry.checkSum ?? (data.length === 0 ? 0 : crc32(data));
     /** What the record of the file and that in the list have alike. */
-    const alike = (view: DataView, from: number): void => {
+    const alike = (from: number): void => {
       view.setUint16(from, 20, true);
       view.setUint16(from + 2, 0x800, true);
       view.setUint16(from + 4, method, true);
@@ -42,48 +49,34 @@ export function rawZip(entries: readonly RawEntry[]): Blob {
       view.setUint32(from + 18, size, true);
       view.setUint16(from + 22, name.length, true);
     };
-    const offset = at;
-    const own = header(30, (view) => {
-      view.setUint32(0, 0x04034b50, true);
-      alike(view, 4);
-    });
-    const inList = header(46, (view) => {
-      view.setUint32(0, 0x02014b50, true);
-      alike(view, 6);
-      view.setUint32(42, offset, true);
-    });
-    parts.push(own, name, data);
-    list.push(inList, name);
-    at += 30 + name.length + data.length;
-    listed += 46 + name.length;
-  }
-  const count = entries.length;
-  const isMany = count >= 0xffff;
-  const wide = header(isMany ? 76 : 0, (view) => {
-    if (!isMany) return;
-    view.setUint32(0, 0x06064b50, true);
-    view.setBigUint64(4, 44n, true);
-    view.setBigUint64(24, BigInt(count), true);
-    view.setBigUint64(32, BigInt(count), true);
-    view.setBigUint64(40, BigInt(listed), true);
-    view.setBigUint64(48, BigInt(at), true);
-    view.setUint32(56, 0x07064b50, true);
-    view.setBigUint64(64, BigInt(at + listed), true);
-    view.setUint32(72, 1, true);
+    view.setUint32(own, 0x04034b50, true);
+    alike(own + 4);
+    file.set(name, own + 30);
+    file.set(data, own + 30 + name.length);
+    view.setUint32(inList, 0x02014b50, true);
+    alike(inList + 6);
+    view.setUint32(inList + 42, own, true);
+    file.set(name, inList + 46);
+    own += 30 + name.length + data.length;
+    inList += 46 + name.length;
   });
-  const end = header(22, (view) => {
-    view.setUint32(0, 0x06054b50, true);
-    view.setUint16(8, Math.min(count, 0xffff), true);
-    view.setUint16(10, Math.min(count, 0xffff), true);
-    view.setUint32(12, listed, true);
-    view.setUint32(16, at, true);
-  });
-  // A Blob of a million parts takes longer than the test.
-  const joined = new Uint8Array(at + listed + wide.length + 22);
-  let to = 0;
-  for (const part of [...parts, ...list, wide, end]) {
-    joined.set(part, to);
-    to += part.length;
+  if (isMany) {
+    const wide = inList;
+    view.setUint32(wide, 0x06064b50, true);
+    view.setBigUint64(wide + 4, 44n, true);
+    view.setBigUint64(wide + 24, BigInt(count), true);
+    view.setBigUint64(wide + 32, BigInt(count), true);
+    view.setBigUint64(wide + 40, BigInt(listed), true);
+    view.setBigUint64(wide + 48, BigInt(at), true);
+    view.setUint32(wide + 56, 0x07064b50, true);
+    view.setBigUint64(wide + 64, BigInt(at + listed), true);
+    view.setUint32(wide + 72, 1, true);
   }
-  return new Blob([joined]);
+  const end = file.length - 22;
+  view.setUint32(end, 0x06054b50, true);
+  view.setUint16(end + 8, Math.min(count, 0xffff), true);
+  view.setUint16(end + 10, Math.min(count, 0xffff), true);
+  view.setUint32(end + 12, listed, true);
+  view.setUint32(end + 16, at, true);
+  return new Blob([file]);
 }

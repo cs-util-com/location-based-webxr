@@ -30,8 +30,14 @@ const lanes = ({ state, blocks }: MadePlay): readonly Lane[] =>
   lanesOf(takesToEdit(state), blocks);
 const speechesOf = (play: MadePlay): LaneSpeech[] =>
   lanes(play).flatMap((lane) => lane.speeches);
-const pausesOf = (play: MadePlay) =>
-  speechesOf(play).map((one) => pauseOf(lanes(play), one)!);
+const pausesOf = (play: MadePlay) => {
+  const all = lanes(play);
+  return all.flatMap((lane) => lane.speeches).map((one) => pauseOf(all, one)!);
+};
+/** What is wrong in a play, said at once: an `expect` for each speech and each
+ *  two of them takes longer than all that is tested. */
+const expectNone = (wrong: readonly string[]): void =>
+  expect(wrong).toEqual([]);
 const tidied = (play: MadePlay): MadePlay => ({
   ...play,
   state: reduce(play.state, act.pausesTidied({ blocks: play.blocks })),
@@ -69,12 +75,15 @@ it("makes no pause longer, and none before the first word shorter", () => {
     property(plays, (play) => {
       const [was, is] = [pausesOf(play), pausesOf(tidied(play))];
       expect(is).toHaveLength(was.length);
-      was.forEach(({ pauseS, after }, i) => {
-        const now = is[i]!.pauseS;
-        expect(now).toBeLessThan(pauseS + EXACT_S);
-        const isLeft = after === null || pauseS <= LONG_S;
-        expect(now).toBeGreaterThan((isLeft ? pauseS : 0.4) - EXACT_S);
-      });
+      expectNone(
+        was.flatMap(({ pauseS, after }, i) => {
+          const now = is[i]!.pauseS;
+          const isLeft = after === null || pauseS <= LONG_S;
+          const leastS = isLeft ? pauseS : 0.4;
+          const isRight = now < pauseS + EXACT_S && now > leastS - EXACT_S;
+          return isRight ? [] : [`${i}: ${pauseS} is ${now}`];
+        }),
+      );
     }),
     RUNS,
   );
@@ -86,19 +95,25 @@ it("changes no overlap and no order, loses no word, and is read back equal", () 
       const after = tidied(play);
       const [was, is] = [speechesOf(play), speechesOf(after)];
       expect(is.map((one) => one.takeId)).toEqual(was.map((one) => one.takeId));
+      const wrong: string[] = [];
       was.forEach((a, i) => {
         for (const of of ["len", "from", "cutA", "cutB"] as const) {
-          expect(Math.abs(is[i]![of] - a[of])).toBeLessThan(EXACT_S);
+          const isSame = Math.abs(is[i]![of] - a[of]) < EXACT_S;
+          if (!isSame) wrong.push(`${of} of ${i}: ${a[of]} is ${is[i]![of]}`);
         }
-        was.slice(0, i).forEach((b, n) => {
+        for (let n = 0; n < i; n++) {
+          const b = was[n]!;
           const [first, second] = a.at < b.at ? [a, b] : [b, a];
           const [offS, isS] = [a.at - b.at, is[i]!.at - is[n]!.at];
-          expect(Math.sign(isS)).toBe(Math.sign(offS));
+          const isInOrder = Math.sign(isS) === Math.sign(offS);
           const isAtOnce = first.at + first.len > second.at;
-          const nearerS = Math.abs(isS - offS);
-          expect(isAtOnce ? nearerS : 0).toBeLessThan(EXACT_S);
-        });
+          const isKept = !isAtOnce || Math.abs(isS - offS) < EXACT_S;
+          if (!isInOrder || !isKept) {
+            wrong.push(`from ${n} to ${i}: ${offS} is ${isS}`);
+          }
+        }
       });
+      expectNone(wrong);
       const { scene } = after.state;
       expect(parseTheaterScene(JSON.parse(JSON.stringify(scene)))).toEqual(
         scene,
