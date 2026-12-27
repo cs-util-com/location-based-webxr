@@ -22,4 +22,4 @@ What the steps of putting a cast together are called, and when two names are the
 
 ## Tests
 
-- `cast-editor.test.ts`.
+- `cast-editor.test.ts`; `page-view.test.ts` - the same words in AR.

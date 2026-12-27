@@ -17,6 +17,7 @@ import {
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
+import { isCastStep, undoWords } from "./cast-words";
 import { isOffered, sizeIn } from "./characters";
 import { clipSecond } from "./clip-time";
 import { isMuted } from "./mutes";
@@ -157,8 +158,9 @@ function undoButtons({ theater }: PageRootState): Act[] {
     if (step.kind === "tidy")
       return [act(id, `${word} tidying up`, { isDisabled })];
     const name = nameOf(scene, step.actorId);
-    const what =
-      step.kind === "rest"
+    const what = isCastStep(step)
+      ? undoWords(scene, step)
+      : step.kind === "rest"
         ? `the longer take of ${called(name)}`
         : `${step.kind} ${name}`;
     return [act(id, `${word} ${what}`, { isDisabled })];
