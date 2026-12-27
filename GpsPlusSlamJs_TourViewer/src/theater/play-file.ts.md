@@ -48,4 +48,5 @@ await write(playText(scene, { playId: playId ?? sceneId, recorded }));
 ## Tests
 
 - `play-file.test.ts` - a whole play there and back, any row of takes to the last bit, rests stored twenty times, what is refused, which clips are left out and when they refuse the file, what is one of another version, and what else is left out.
+- `edited-plays.test.ts` - plays with moved and cropped speeches, stored and read again and again; the same through the disk, a page that dies, a full disk, another phone, the bin and a take that goes on from another, with every recording the same byte for byte.
 - `scene-refused.test.ts`, `scene-import.test.ts` - through the store.

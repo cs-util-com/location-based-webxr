@@ -199,7 +199,8 @@ export function heardPieces(
   if (first === undefined || last === undefined) {
     left.push({ fromS: 0, toS: lengthS });
   } else {
-    const lastS = clip.pauses?.at(-1)?.toS ?? recordedS;
+    // A rest may reach further than what there is of the recording.
+    const lastS = Math.min(clip.pauses?.at(-1)?.toS ?? recordedS, recordedS);
     left.push(growToStart(first, blocks));
     kept
       .slice(1)

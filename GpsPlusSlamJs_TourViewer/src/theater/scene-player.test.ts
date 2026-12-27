@@ -181,6 +181,42 @@ it("knows what is said in a take only when it is read", async () => {
   expect(player.speeches()[next.takeId]).toHaveLength(1);
 });
 
+// Why this test matters: the one who cuts in is heard while the other still
+// speaks, and an undone pull is heard as if it had never been.
+it("plays a speech that was pulled into the end of another actor's", async () => {
+  const { player, take, keep, held, reduce, steps, context } =
+    await playerOf(false);
+  steps({ type: "enter ar" }, { type: "place" });
+  const jester = await record(held, 2, { actorId: "jester", startS: 3 });
+  keep(jester);
+  const played = async (): Promise<number[]> => {
+    player.sync();
+    await player.ready();
+    player.seek(0);
+    const { length } = context.started;
+    player.play();
+    await vi.waitFor(() =>
+      expect(context.started.length).toBeGreaterThan(length + 1),
+    );
+    const [king, other] = context.started.slice(length);
+    expect(king).toMatchObject({ offset: 0, duration: 2 });
+    expect(other).toMatchObject({ duration: 2 });
+    return [other!.when - king!.when, other!.offset];
+  };
+  const [before] = await played();
+  expect(before).toBeCloseTo(3, 6);
+  const speech = { takeId: jester.takeId, index: 0 };
+  const blocks = player.speeches();
+  expect(blocks[take.takeId]).toHaveLength(1);
+  const { speechMoved } = theaterDocumentActions;
+  reduce(speechMoved({ speech, byS: -1.5, blocks }));
+  const [after, offset] = await played();
+  expect(after).toBeCloseTo(1.5, 6);
+  expect(offset).toBe(0);
+  steps({ type: "undo" });
+  expect((await played())[0]).toBeCloseTo(3, 6);
+});
+
 const moved: ActorBase = {
   atS: 0,
   shift: [3, 0.45, 0],

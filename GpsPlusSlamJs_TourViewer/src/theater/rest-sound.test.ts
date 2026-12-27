@@ -93,6 +93,18 @@ describe("what is heard of a take", () => {
     expect(loudness(pieces, 1.99)).toBeCloseTo(0.25, 6);
   });
 
+  // Why this test matters: of a take that was cut in a rest another phone gets
+  // the recording only up to there, though the rest reaches further.
+  it("reads nothing behind the end of a recording that ends in a rest", () => {
+    const clip = { pauses: [{ fromS: 2, toS: 3, lengthS: 3 }] };
+    for (const recordedS of [2.1, 2.5, 2.9]) {
+      const pieces = heardPieces(clip, 4.5, [SAID[0]!], recordedS);
+      for (const { voiceS, lengthS } of pieces) {
+        expect(voiceS + lengthS).toBeLessThanOrEqual(recordedS + 1e-9);
+      }
+    }
+  });
+
   it("is the same each time", () => {
     const pauses = [{ fromS: 2, toS: 3, lengthS: 9 }];
     expect(piecesOf(pauses)).toEqual(piecesOf(pauses));

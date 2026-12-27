@@ -223,3 +223,13 @@ add after a surprise.
 - Rule: where a fault needs several steps in a row, or a rare one, give the
   array `size: "max"`, and run the property more than once against a copy of
   the code with that fault in it.
+
+## The page's reducer lets through only what it knows
+
+- Two new actions of the theater's document worked in every test of the
+  document, and did nothing on the page: `theater-session-slice.ts` hands the
+  document only the actions that it lists, and drops all others without a
+  word. A test that played an edited scene through the player showed it.
+- Rule: a new action of `theater-document.ts` needs its line in `isTimely`,
+  with the states in which it may happen, and a test through
+  `theaterReducer`.

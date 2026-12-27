@@ -18,6 +18,7 @@ What a person takes away of a scene: the takes they kept or have not decided abo
 - Kept takes are in it and those the scene does not name: takes nobody has decided about, and folders that cannot be read as a take. So are takes the disk did not take.
 - **Of a kept take that was cut, the slices of voice behind the cut are not in it**, and its `take.json` says so: whoever opens the zip has a whole, shorter take and no rest to bring back. Up to one second behind the cut stays, the slice in which it lies. The movement stays whole.
   - **The voice before the beginning of a clip (`fromS`) is not removed yet.** A take whose beginning is cut off would still have it in the zip, and nobody is told. No page can cut off a beginning today, so only a `play.json` that was made elsewhere has such a clip. Whatever adds that to a page has to remove this voice here, as the voice behind a cut is, and count it in the notice that says what of the takes is not in the file.
+  - **A cropped word is still in the zip**, unless it lies behind the end of its clip: whoever opens it can crop the word back, and nobody is told. A page that lets a person crop has to say so before the file is handed on.
 - A kept take may go on from one that is not in the scene any more. That one is not in the zip, so there the figure begins where the actor's base puts it.
 - `play.json` has the `playId` of the scene, and names the scene that it was first made as (`importedFrom`): this one, or the one that this one names. So the copies of a scene can be told to be copies, also a copy of a copy.
 - Whether a take is whole is read from what goes into the zip, by the reader that the import has too, and not from the disk: a slice that is missing behind a cut is not missed. The limits of the import are not looked at.
@@ -34,4 +35,5 @@ const { name, blob } = await exportScene(opened, scene, log.text(), new Date());
 
 ## Tests
 
+- `edited-plays.test.ts` - a play with a crop on another phone, where it can be cropped back.
 - `scene-export.test.ts` - the zip read back and compared with the disk, takes that were decided against, takes that were cut, files that are not ours, a scene file that was put aside, a full disk, a disk that takes a file meanwhile, kept takes that are not whole and what the import says to them, a file that cannot be read, and the log alone without a byte of a voice.

@@ -8,7 +8,7 @@
  * @see theater-session-slice.ts.md
  */
 
-import { createAction, type UnknownAction } from "@reduxjs/toolkit";
+import { createAction, isAnyOf, type UnknownAction } from "@reduxjs/toolkit";
 import {
   freeFrom,
   hasActor,
@@ -572,10 +572,17 @@ const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 /** Where nobody acts and nothing waits: a figure can be put elsewhere. */
 const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
+/** Where speeches can be moved and cropped: there, and while a take waits,
+ *  which moves along. */
+const MAY_EDIT: readonly FlowState[] = [...MAY_PIN, "recovering", "reviewing"];
+
 const { sceneOpened, sceneDeleted, sceneLeft, sceneNamed, takesPurged } =
   theaterDocumentActions;
 const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
   theaterDocumentActions;
+const { speechMoved, speechCropped } = theaterDocumentActions;
+
+const isSpeechEdit = isAnyOf(speechMoved, speechCropped);
 
 /** Whether the document may take `action` from outside the flow now. */
 function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
@@ -585,6 +592,7 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
   if (sets.some((one) => one.match(action))) {
     return MAY_PIN.includes(state) && !isPurging;
   }
+  if (isSpeechEdit(action)) return MAY_EDIT.includes(state) && !isPurging;
   if (sceneOpened.match(action)) return isStart && !stagePlaced;
   if (sceneNamed.match(action)) return state === "not-in-ar";
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
@@ -595,7 +603,8 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
- * nobody is busy with another, pins and settings where nobody is, at any time
+ * nobody is busy with another, pins and settings where nobody is, moved and
+ * cropped speeches there and where a take waits, at any time
  * that a setting could not be carried out or files are gone, and outside of AR
  * a name, and that its scene was deleted or left.
  */
@@ -613,6 +622,11 @@ export function theaterReducer(
     : s.document;
   const next = document === s.document ? s : { ...s, document };
   if (takesPurged.match(action)) return purging(next, false);
+  if (isSpeechEdit(action) && next !== s && next.document.draft) {
+    // Another one for this take begins where it is now.
+    const headS = next.document.draft.startS;
+    return { ...next, session: { ...next.session, headS } };
+  }
   const isOffer = takeRecorded.match(action) && MAY_OFFER.includes(state);
   return isOffer && next !== s ? look("recovering")(next) : next;
 }

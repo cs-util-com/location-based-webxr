@@ -17,6 +17,7 @@ What is heard of a take in which rests last another time than they were recorded
 - What they do not reach is filled with other quiet of the same take: pieces of at most 0.7 s of its up to 4 longest quiet spans, each at least 0.12 s long. They are drawn by a fixed rule, so a rest sounds the same each time.
 - **Where two pieces meet, one gets lower as the other gets louder**, evenly within 40 ms. Together they are as loud as one at every moment. Two noises that have nothing in common are up to 3 dB quieter in the middle of that.
 - Quiet is what `blocks` leaves over. A word that was not found as speech is quiet too, and may be heard again in a rest.
+- A rest may reach behind the end of the recording, as in a take that was cut within it and handed on. Nothing is read there.
 - What plays for less than 0.08 s between two rests is left out: it holds no speech, and could not be faded in and out.
 - Without `blocks`, or without any quiet span, the rests are silent.
 - Every 0.66 s of filled rest is one more source to be played, so a rest of ten minutes makes about 900.
