@@ -4019,6 +4019,176 @@ describe(
       });
     });
 
+    // Why these tests matter: on a slow disk an action's outcome comes long
+    // after its tap. Said over a newer note, it takes a hint away that the
+    // creator needs now; a backup that failed is theirs to know all the same.
+    describe("a late outcome after a newer note", () => {
+      type Authoring = Awaited<ReturnType<typeof withHostedTour>>;
+      const noteOf = (a: Authoring) => a.dom.objectList.lastModel?.note;
+      const HINT = /^Point the phone at a surface/;
+      /** A tap on Move with no surface under the ring: refused, in words. */
+      const refusedTap = (a: Authoring) => {
+        const { reticle } = a.ctx;
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move("h2");
+        a.ctx.reticle = reticle;
+      };
+      /** Two pins of the file and one placed 100 m off, the draft's writes
+       *  held from here on. */
+      async function onASlowDisk() {
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
+          slow.store,
+        );
+        await slow.release();
+        await a.placePin("Tower", [100, 0, 0]);
+        a.setReticle([9, 0, 4]);
+        // Selected, so that AR lists its row.
+        a.pick.fn = (targets) => (targets.has("h1") ? "h1" : null);
+        a.setup.selectInView(null);
+        // Edited first, so an undo of its delete writes its record back.
+        a.dom.objectList.listHandlers!.editText("h1", "Gate 2");
+        await slow.release();
+        await slow.release();
+        return { a, slow, list: a.dom.objectList.listHandlers! };
+      }
+      type Bench = Awaited<ReturnType<typeof onASlowDisk>>;
+      const ACTIONS: readonly {
+        readonly what: string;
+        readonly act: (b: Bench) => void | Promise<void>;
+        readonly done: RegExp;
+        readonly failed: RegExp;
+      }[] = [
+        {
+          what: "a Move",
+          act: ({ list }) => {
+            list.move("h1");
+          },
+          done: /^Moved "Gate 2" to the ring/,
+          failed: /^Moved "Gate 2", but this device could not/,
+        },
+        {
+          what: "a change of station",
+          act: ({ a, list }) => {
+            a.setReticle([102, 0, 2]);
+            list.move("h1");
+            expect(a.dom.objectList.lastModel?.question).not.toBeNull();
+            list.answer(true);
+          },
+          done: /is now in /,
+          failed: /^Moved "Gate 2", but this device could not/,
+        },
+        {
+          what: "a text",
+          act: ({ list }) => {
+            list.editText("h1", "Later");
+          },
+          done: /^Saved "Later"/,
+          failed: /^Changed to "Later", but this device could not/,
+        },
+        {
+          what: "a delete",
+          act: ({ list }) => {
+            list.remove("h1");
+          },
+          done: /^Deleted "Gate 2" - /,
+          failed: /^Deleted "Gate 2", but this device could not/,
+        },
+        {
+          what: "the undo of a delete",
+          act: async ({ a, slow, list }) => {
+            list.remove("h1");
+            await slow.release();
+            a.dom.undoButton.click();
+          },
+          done: /^Restored "Gate 2"\.$/,
+          failed: /^Restored "Gate 2", but this device could not/,
+        },
+        {
+          what: "the undo of a Move",
+          act: async ({ a, slow, list }) => {
+            list.move("h1");
+            await slow.release();
+            a.dom.undoButton.click();
+          },
+          done: /^"Gate 2" is back where it stood\.$/,
+          failed: /^"Gate 2" is back where it stood, but this device could not/,
+        },
+      ];
+
+      it.each(ACTIONS)("$what: said while its own note stands", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(of.done);
+      });
+
+      it.each(ACTIONS)("$what: the newer note stays", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await flush();
+        refusedTap(bench.a);
+        expect(noteOf(bench.a)).toMatch(HINT);
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(HINT);
+        const rows = bench.a.dom.objectList.lastModel!.rows;
+        expect(rows.filter((r) => r.busy !== null)).toEqual([]);
+      });
+
+      it.each(ACTIONS)("$what: a failed backup is said", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await flush();
+        refusedTap(bench.a);
+        bench.slow.mode.refuse = true;
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(of.failed);
+      });
+
+      // Why: of two texts under way the second one's outcome is the last
+      // word; the first one's, said between them, must not silence it.
+      it("says the outcome of the last of two actions under way", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.editText("h1", "First");
+        list.editText("h2", "Second");
+        // A tap that only selects says nothing newer.
+        a.setup.selectInView(null);
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toMatch(/^Saved "Second"/);
+      });
+
+      // Why: on the page the note's Undo is the only way back from a delete.
+      // It comes with the outcome, so an outcome that is not said must not
+      // take it along.
+      it("offers the page's Undo of a delete beside the newer note", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        a.endVisit();
+        await slow.release();
+        list.remove("h1");
+        await flush();
+        // An empty text is refused, in words.
+        list.editText("h2", " ");
+        const hint = noteOf(a);
+        expect(hint).not.toBe("");
+        await slow.release();
+        expect(a.dom.objectList.lastModel).toMatchObject({
+          note: hint,
+          undo: true,
+        });
+        expect(a.timers.filter((t) => !t.cancelled)).not.toEqual([]);
+        list.undo();
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toBe('Restored "Gate 2".');
+        expect(a.ctx.tourDocument.deleted()).toEqual([]);
+      });
+    });
+
     // Why these tests matter: a picture seen from a viewpoint hangs where its
     // viewpoint says, and a stand-here video is watched from it. The settle
     // corrects an item by metres and degrees; a viewpoint made from where the

@@ -200,6 +200,15 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   (`settleLate`), or it would stay where the tap put it. That settle is
   the document's last step then, and the Move's outcome is said all the
   same.
+- **A late outcome never covers a newer note** (`whenWritten`, the one place
+  every action's outcome goes through: a text, a pose edit, a change of
+  station, a delete, the undo of either). It is said only while the note is
+  the one its own action left: a hint said meanwhile is what the creator
+  needs now. An action that starts takes the note over, so of two under way
+  the newer one's outcome is the last word; a tap that only selects says
+  nothing newer. A backup that failed is always said. The Undo that comes
+  with a delete's outcome is offered beside the newer note, whose hold
+  starts again with it: on the page it is the only way back.
 - **A move's outcome is said only while the move is the document's last
   step**: an Undo or a later change may come before its backup landed, and
   the note is theirs. A backup that failed is still said after a later
@@ -320,6 +329,10 @@ editing.render(); // from the panel's render
   throwing) writes, an outcome held through a selecting tap, and the
   Close letting the selection go with the place buttons back
   (`authoring-settle.test.ts`).
+- `authoring-settle.test.ts` "a late outcome after a newer note" - for each
+  action, on a slow draft store: the outcome said while its own note stands,
+  the newer note kept, a failed backup said over it; the last of two actions
+  under way; the page's Undo of a delete beside the newer note.
 - `authoring-settle.test.ts` "a finger's edit of an item" - through the
   composed setup: the item given to the finger where the scene draws it;
   each edit written, read back and settled; the settle after one Undo equal
