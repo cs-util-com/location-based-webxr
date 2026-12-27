@@ -355,7 +355,16 @@ describe("a second figure", () => {
     expect(session().state).toBe("reviewing");
     expect(draft()!.lines!.map(({ lineId }) => lineId)).toEqual(["l1"]);
     expect(draft()!.lengthS).toBeLessThan(15);
-    expect(director.getState().page.reason).toMatch(/3 minutes/);
+    expect(director.getState().page.reason).toMatch(/last line that was done/);
+  });
+
+  // Why this test matters: such a take has no line in it and counts as one
+  // that was acted without the text. Nobody would look for the reason.
+  it("says when the take was full before a line was done", async () => {
+    await begin("jester");
+    while (session().state === "recording") act(1);
+    expect(draft()!.lines).toBeUndefined();
+    expect(director.getState().page.reason).toMatch(/none of your lines/);
   });
 
   // Why this test matters: "Back" is a choice. It leaves the play as it was.
