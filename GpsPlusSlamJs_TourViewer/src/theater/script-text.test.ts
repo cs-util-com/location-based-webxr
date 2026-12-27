@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   MOST_CHARACTERS,
   MOST_LINES,
+  oneLine,
   scriptIn,
   textOf,
   type ReadPart,
@@ -64,11 +65,105 @@ describe("a script that is read", () => {
     expect(lines("Ada: One\n  two\tthree\r\nfour")).toEqual([
       { actorId: "a", text: "One two three four" },
     ]);
-    // Also behind an empty line; the new part begins with the next name.
-    const { parts } = read("Ada: One\n\ntwo\nAda: Three");
+  });
+
+  // Why this test matters: a heading or a stage direction that stands alone
+  // would be spoken by whoever had the line before it.
+  it("gives what stands alone to nobody, and tells it", () => {
+    const { parts, nobody, before } = read(
+      "The Crown\n\nAda: One\n\nSecond scene,\nin the wood\n\nCurtain.\nAda: Three\nand on",
+    );
     expect(parts.map((part) => part.lines.map((l) => l.text))).toEqual([
-      ["One two"],
-      ["Three"],
+      ["One"],
+      ["Three and on"],
+    ]);
+    expect(nobody).toEqual(["Second scene, in the wood", "Curtain."]);
+    expect(before).toBe("The Crown");
+  });
+
+  it("takes square brackets for notes too", () => {
+    expect(lines("Ada [softly]: Yes. [bows]\n[Ada goes]")).toEqual([
+      { actorId: "a", note: "softly", text: "Yes. [bows] [Ada goes]" },
+    ]);
+    expect(lines("Ada [to him: softly (very)]: Yes.")[0]!.note).toBe(
+      "to him: softly (very)",
+    );
+    expect(lines("Ada: Yes.\n[Ada: goes]")[0]!.text).toBe("Yes. [Ada: goes]");
+  });
+
+  // Why this test matters: a chat puts the time before each message, and
+  // without its name no line of the play would be found.
+  it.each([
+    "[12.03.24, 10:30:15] ",
+    "[12.03.2024 10:30] ",
+    "[3/12/24, 10:30:15\u202FPM] ",
+    "[10:30, 12.3.2024] ",
+    "[2024-03-12 10:30] ",
+    "[10:30] ",
+    "\u200E[12.03.24, 10:30:15] ",
+    "12.03.24, 10:30 - ",
+    "3/12/24, 10:30 PM - ",
+    "3/12/24, 10:30\u202Fp.m. - ",
+    "10:32 ",
+    "10:32 - ",
+    "> 10:32 ",
+  ])("takes %j off a line", (stamp) => {
+    for (const [name, who] of [
+      ["Ada", { actorId: "a" }],
+      ["**Ada**", { actorId: "a" }],
+      ["Zed", { actorId: null, name: "Zed" }],
+    ] as const) {
+      const said = "Um 10:30 Uhr.";
+      expect(lines(`Ada: So.\n${stamp}${name}: ${said}`)).toEqual([
+        { actorId: "a", text: "So." },
+        { ...who, text: said },
+      ]);
+    }
+  });
+
+  it("leaves a time within the words, and tells a message without a name", () => {
+    for (const time of ["10:30 Uhr", "Um 10:30 Uhr", "10:30 Uhr: sofort"]) {
+      expect(lines(`Ada: ${time}`)[0]!.text).toBe(time);
+      expect(lines(`Ada: So.\n${time}`)[0]!.text).toBe(`So. ${time}`);
+    }
+    const note = "12.03.24, 10:30 - Messages are encrypted.";
+    expect(read(`Ada: So.\n${note}\nmore`)).toMatchObject({
+      parts: [{ lines: [{ text: "So." }] }],
+      nobody: [`${note} more`],
+    });
+  });
+
+  // Why this test matters: nobody can see them, and a name with one of them is
+  // not found.
+  it("takes out marks that nobody sees, but not from within emoji", () => {
+    expect(lines("\u200EA\u200Bd\u2060a\u202C\u200D: H\uFEFFi\u2069")).toEqual([
+      { actorId: "a", text: "Hi" },
+    ]);
+    const cast = [{ actorId: "a", name: "\u200EAda" }];
+    expect(lines("Ada: Hi", cast)[0]!.actorId).toBe("a");
+    const family = "\u{1F469}\u200D\u{1F467}";
+    expect(lines(`Ada: ${family}`)[0]!.text).toBe(family);
+  });
+
+  it("knows a wide colon", () => {
+    expect(lines("Ada： Hi：ho\nZed (softly)： Yes")).toEqual([
+      { actorId: "a", text: "Hi：ho" },
+      { actorId: null, name: "Zed", note: "softly", text: "Yes" },
+    ]);
+  });
+
+  // Why this test matters: the old king would otherwise never say a line.
+  it("prefers the longest name that somebody has", () => {
+    const cast = [
+      { actorId: "k", name: "King" },
+      { actorId: "o", name: "King (old)" },
+    ];
+    expect(
+      lines("King (old) (loud): A\nKing (old): B\nKing (loud): C", cast),
+    ).toEqual([
+      { actorId: "o", note: "loud", text: "A" },
+      { actorId: "o", text: "B" },
+      { actorId: "k", note: "loud", text: "C" },
     ]);
   });
 
@@ -150,8 +245,29 @@ describe("a name that nobody has", () => {
     ]);
   });
 
-  it("is one of at most 3 words; a known one may be anything", () => {
-    expect(read("One Two Three: no").unknown).toHaveLength(1);
+  // Why this test matters: a figure that nobody has added yet is as likely as
+  // a sentence, and whoever pastes the text has to hear of both.
+  it("is told also when it is long, or more than one, or only may be one", () => {
+    const { unknown, doubtful, parts } = read(
+      "Ada: So.\nDie Frau des Bäckers: Guten Tag\nAda, José: Ja\nAda & José: Hm",
+    );
+    expect(unknown.map(({ name }) => name)).toEqual([
+      ...["Die Frau des Bäckers", "Ada, José", "Ada & José"],
+    ]);
+    expect([doubtful, parts[0]!.lines.length]).toEqual([[], 4]);
+    const more = read(
+      "Ada: So.\nWell, listen: no\nAnd then I said to him: yes\nReally? Then: no",
+    );
+    expect(more.doubtful).toEqual([
+      { name: "Well, listen", text: "no" },
+      { name: "And then I said to him", text: "yes" },
+    ]);
+    expect(more.unknown).toEqual([]);
+  });
+
+  it("is one of at most 5 words; a known one may be anything", () => {
+    expect(read("One Two Three Four Five: no").unknown).toHaveLength(1);
+    expect(read("One Two Three Four Five Six: no").unknown).toEqual([]);
     const odd = "Why, who (me): the 4th of us?";
     expect(lines(`${odd}: no`, [{ actorId: "o", name: odd }])).toEqual([
       { actorId: "o", text: "no" },
@@ -224,6 +340,44 @@ describe("there and back", () => {
     expect(textOf([...gone, { lines: [] }], CAST)).toBe("x: a b");
   });
 
+  // Why this test matters: a play whose text is only opened and closed again
+  // must be the same, whatever its figures are called.
+  it("reads what it wrote of any stored line", () => {
+    const cast = [
+      ...CAST,
+      { actorId: "o", name: "The old King (old)" },
+      { actorId: "e1", name: "" },
+      { actorId: "e2", name: " \u200B" },
+      { actorId: "l", name: "x".repeat(320) },
+    ];
+    const word = fc.constantFrom(
+      ...["old", "old) (loud", "a", ":", "(", "x: (y) z", "Ada", "[b]", "\n"],
+      ...["n".repeat(310), "\u0085", "10:30", "Ada:", "一"],
+    );
+    const said = fc.array(word, { maxLength: 4 }).map((all) => all.join(" "));
+    const line = fc.record({
+      actorId: fc.constantFrom(...cast.map(({ actorId }) => actorId)),
+      text: said,
+      note: fc.constantFrom(
+        ...["", "old", "old) (loud", "to him: so", "n".repeat(310), "[b]"],
+      ),
+    });
+    fc.assert(
+      fc.property(fc.array(line, { minLength: 1 }), (all) => {
+        const { parts } = read(textOf([{ lines: all }], cast), cast);
+        expect(parts).toEqual([
+          {
+            lines: all.map(({ actorId, text, note }) => ({
+              ...{ actorId, text: oneLine(text) },
+              ...(note !== "" && { note }),
+            })),
+          },
+        ]);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
   // Why this test matters: a script is opened as text, changed in one place
   // and read again. Whatever is in the other places must not change with it.
   it("is the same for any text", () => {
@@ -232,15 +386,18 @@ describe("there and back", () => {
         ...["Ada", "ada", "The old King", "Zed", "Queen Mum", ":", ": ", " "],
         ...["\n", "\n\n", "\r\n", "\t", "(", ")", "(softly)", "**", "*", "_"],
         ...['"', "“", "”", "- ", "> ", "1. ", "3", ".", ",", "---", "/", "yes"],
+        ...["[", "]", "[12.03.24, 10:30] ", "10:32 ", "：", "\u200B", "\u200D"],
+        ...["The old King (old)", " (old)"],
       ),
       fc.string({ unit: "grapheme", maxLength: 3 }),
     );
     fc.assert(
       fc.property(fc.array(token, { maxLength: 40, size: "max" }), (tokens) => {
-        const { parts } = read(tokens.join(""));
-        const again = read(textOf(parts, CAST));
-        expect(again.parts).toEqual(parts);
-        expect(again.before).toBe("");
+        const cast = [...CAST, { actorId: "o", name: "The old King (old)" }];
+        const { parts } = read(tokens.join(""), cast);
+        const again = read(textOf(parts, cast), cast);
+        expect(again).toMatchObject({ parts, before: "", nobody: [] });
+        expect(again.doubtful).toEqual([]);
       }),
       { numRuns: 3000 },
     );
@@ -259,11 +416,11 @@ describe("there and back", () => {
     );
     fc.assert(
       fc.property(fc.array(word, { maxLength: 40, size: "max" }), (words) => {
-        const { parts, before } = read(words.join(" "));
-        const all = `${before} ${textOf(parts, CAST)}`;
+        const { parts, before, nobody } = read(words.join(" "));
+        const all = [before, textOf(parts, CAST), ...nobody].join(" ");
         // A note directly before a colon is none of these.
-        expect(all.split(/\s+/).filter(Boolean)).toEqual(
-          words.filter((w) => w.trim() !== ""),
+        expect(all.split(/\s+/).filter(Boolean).sort()).toEqual(
+          words.filter((w) => w.trim() !== "").sort(),
         );
       }),
     );

@@ -1,7 +1,8 @@
 /**
  * How long a line of a script takes to say, and when each of its words is due.
- * What stands in brackets is a note: it is shown, not spoken, and takes no
- * time. Only a written pause does, `(pause)` or `(pause 2.5)`.
+ * What stands in brackets, round or square, is a note: it is shown, not
+ * spoken, and takes no time. Only a written pause does, `(pause)` or
+ * `(pause 2.5)`.
  *
  * Sidecar: `script-pace.ts.md`.
  */
@@ -14,8 +15,8 @@ const PAUSE_S = 1;
 /** Nobody waits longer for a written pause, whatever its number, seconds. */
 const LONGEST_PAUSE_S = 60;
 
-const PIECE = /[^\s(]+|\(/gu;
-const PAUSE = /^\(pause(?:\s+(\d+(?:[.,]\d+)?))?\)$/i;
+const PIECE = /[^\s([]+|[([]/gu;
+const PAUSE = /^[([]pause(?:\s+(\d+(?:[.,]\d+)?))?[)\]]$/i;
 const VOWELS = /[aeiouyäöüàáâèéêìíîòóôùúû]+/gi;
 
 /** A word, or a whole note, of a line. */
@@ -45,13 +46,15 @@ function secondsOfPiece(text: string, isNote: boolean, rate: number): number {
  *  own. */
 function textsOf(text: string): readonly string[] {
   const texts: string[] = [];
-  const lastEnd = text.lastIndexOf(")");
+  const lastEnd = { "(": text.lastIndexOf(")"), "[": text.lastIndexOf("]") };
   PIECE.lastIndex = 0;
   for (let found = PIECE.exec(text); found; found = PIECE.exec(text)) {
     let [piece] = found;
+    const isOpen = piece === "(" || piece === "[";
     // Looked for only where there is one: else each would be, to the very end.
-    if (piece === "(" && found.index < lastEnd) {
-      piece = text.slice(found.index, text.indexOf(")", found.index) + 1);
+    if (isOpen && found.index < lastEnd[piece as "(" | "["]) {
+      const ending = piece === "(" ? ")" : "]";
+      piece = text.slice(found.index, text.indexOf(ending, found.index) + 1);
       PIECE.lastIndex = found.index + piece.length;
     }
     texts.push(piece);
@@ -66,7 +69,7 @@ export function piecesOf(
 ): readonly ScriptPiece[] {
   let atS = 0;
   return textsOf(text).map((piece) => {
-    const isNote = piece.startsWith("(") && piece.endsWith(")");
+    const isNote = piece.length > 1 && /^[([]/.test(piece);
     const fromS = atS;
     atS += secondsOfPiece(piece, isNote, rate);
     return { text: piece, isNote, fromS, toS: atS };

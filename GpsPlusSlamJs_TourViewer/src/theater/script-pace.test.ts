@@ -27,6 +27,13 @@ describe("the time of a line", () => {
     );
   });
 
+  it("takes square brackets for notes too", () => {
+    expect(secondsOf("[bows to both] No. [pause 2]", 1)).toBe(3);
+    expect(piecesOf("No[a (b)] (c] [d").map((one) => one.text)).toEqual([
+      ...["No", "[a (b)]", "(", "c]", "[", "d"],
+    ]);
+  });
+
   // Why this test matters: one wrong number in a text must not stop a play for
   // good.
   it("never waits for ever", () => {
