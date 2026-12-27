@@ -83,6 +83,12 @@ what)` dispatches them with the settle's codes as one
     `remove`, an `edit` or an `editStation`, is the step an `undo` takes back now: false
     while it waits, once dropped, for a move that changed nothing, and
     after any later change.
+  - `settleLate(settle)` - run the settle of an item that landed after its
+    visit: the step it takes, if any, is no change of the creator's;
+  - `isLastChange(change)` - whether `change` (as for `isLastStep`) is the
+    creator's last one: the last step, or followed by late settles alone.
+    It decides what is said, never what is undone: an `undo()` then takes
+    back the settle, so whoever offers one asks `isLastStep`;
   - `stands(change)` - whether such a change is a step of the open tour
     that no `undo` took back, whatever came after it. False once another
     tour opened, and for an edit that waited for the draft question. Asked
@@ -244,7 +250,9 @@ else void placed.backedUp.then((ok) => ok || draft.warnNoBackup());
   dropped or landed (a dropped move puts back the placement it replaced,
   or none, and two of them the last one that landed); the undo of a move in
   AR (the placement it replaced or none, moves that waited, and a property
-  over any order of moves, texts and undos); whether an edit stands (until
+  over any order of moves, texts and undos); late settles after a
+  change (not the creator's, until they change or undo something or open
+  another tour); whether an edit stands (until
   its own step is undone, not in the next tour).
 - The composed phone: `authoring-settle.test.ts`, `creator-setup.test.ts`,
   `creator-finish.test.ts`, `tour-document-parity.test.ts`.

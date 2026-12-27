@@ -1051,6 +1051,8 @@ export function wireCreatorSetup(deps: {
             say: (text) => {
               editing.announce(text);
             },
+            sayWritten: (writes, outcome) =>
+              editing.announceWritten(writes, outcome),
           }),
       };
       settleOffer = { visit: settledVisit, offer };

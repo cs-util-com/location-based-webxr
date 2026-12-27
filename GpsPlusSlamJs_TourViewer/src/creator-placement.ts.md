@@ -55,9 +55,10 @@ troubleshooting recording's record of each placement. Split out of
 ## Invariants & assumptions
 
 - A placement that waits for the draft question (`held`,
-  `draft-edit-gate.ts`) is `"held"` from `placeInTour`, with no refusal
-  note: the question on screen says why, and the placement lands after
-  the answer. Landed, it is a placement like any other: logged, said, and
+  `draft-edit-gate.ts`) gets no refusal note from `placeInTour`, which
+  returns nothing either way: the question on screen says why, and the
+  placement lands after the answer. Landed, it is a placement like any
+  other: logged, said, and
   its text cleared from the field (unless the creator typed on), all by
   the one callback `placeInTour` runs once an object is in. The log's raw
   inputs are read at the tap (`placementLog`), because at the landing the
@@ -66,7 +67,8 @@ troubleshooting recording's record of each placement. Split out of
   answered after the visit, so its settle ran without the item: it is
   settled as it lands (`settleLate`, which leaves a photo minted through
   its settled visit alone), or it would keep the position of the
-  tap for good. It keeps the "New station
+  tap for good. An error in what follows a placement (the log, the scene) is
+  logged, and the item settled all the same. It keeps the "New station
   here" arm it took while it waits
   and when it lands (it lands with that station). Dropped instead
   (Restore, "Not now": `DocumentChange.landed` answers false), it was
