@@ -30,6 +30,7 @@ Putting together who plays, outside of AR: a new play, somebody on its stage, an
 ## Example
 
 ```ts
+editor.ask("new");
 await editor.pick({ is: "file", file });
 editor.type("Ada");
 await editor.add();
