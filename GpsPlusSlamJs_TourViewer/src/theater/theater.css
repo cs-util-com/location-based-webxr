@@ -439,6 +439,7 @@ html:has(#start-page:not([hidden])) {
 }
 #tiles li {
   display: grid;
+  grid-template-rows: 1fr auto;
   gap: 6px;
 }
 .tile {
