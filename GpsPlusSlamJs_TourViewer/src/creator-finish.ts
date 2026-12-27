@@ -13,6 +13,7 @@
 
 import { createProgressGate, finishRunning } from "./finish-status.js";
 import type { TourManifest } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import type { CreatorCodes } from "./creator-codes.js";
 import type { CreatorDebugSave } from "./creator-debug-save.js";
 import type { CreatorDraft } from "./creator-draft.js";
@@ -39,6 +40,8 @@ import type {
 import { selectManifestStatus } from "./viewer-session-slice.js";
 import type { Wizard } from "./wizard.js";
 
+const log = createLogger("CreatorFinish");
+
 /** The elements the Finish reads and owns, in step 4. */
 export interface CreatorFinishDom {
   finishButton: HTMLButtonElement;
@@ -59,6 +62,9 @@ export interface CreatorFinish {
   /** Start a Finish now if `canStart()`; whether one started (the
    *  creator's Done in AR, polish round M3). */
   start(): boolean;
+  /** The placement note that stood when the last Finish ended: older than
+   *  its error. Null without one. */
+  noteAtEnd(): string | null;
   /** Show the keep-the-walk switch only for a tour with something
    *  visitors never read, on the page, with no rebuilt file waiting. */
   renderKeepScan(): void;
@@ -95,6 +101,8 @@ export function wireCreatorFinish(deps: {
   beforeStart?: () => void;
 }): CreatorFinish {
   const { ctx, arStore, dom } = deps;
+  /** See {@link CreatorFinish.noteAtEnd}. */
+  let noteAtEnd: string | null = null;
   /** The open tour's entries a visitor never reads, kept for the tour and
    *  manifest it was computed for: the readout renders on every dispatch,
    *  and a scan can hold thousands of entries. */
@@ -224,7 +232,17 @@ export function wireCreatorFinish(deps: {
     // zip (plan §3.2): its objects and its code are written as settled, not
     // as tapped. A visit already over was settled at its end.
     const settledAtTap = deps.sessionLive() ? ctx.arSessionGeneration : null;
-    if (settledAtTap !== null) deps.settle.settleVisit("finish");
+    if (settledAtTap !== null) {
+      try {
+        deps.settle.settleVisit("finish");
+      } catch (err) {
+        // Said by the settle. No zip of uncorrected positions, and no throw:
+        // the creator's Done then ends the session, whose end settles again.
+        log.error("The settle of the visit threw; nothing is saved:", err);
+        deps.render();
+        return false;
+      }
+    }
     // Read AFTER the settle, which may re-mint the code in hand. Null for a
     // desk edit (M4d, §9 D4): no level is written then.
     const minted = deps.codes.inHand();
@@ -256,7 +274,8 @@ export function wireCreatorFinish(deps: {
     ctx.placementNote = null;
     tour.finishProgressed({ kind: "reading", bytes: current.archive.size });
     deps.render();
-    let wroteZip = false;
+    /** The zip is written and the visit it settled is over. */
+    let visitOver = false;
     /** The zip THIS Finish made, and its result sentences: a failure after
      *  it still hands the zip over (F4 milestone review #1). */
     let madeZip: NewestBytes | null = null;
@@ -373,7 +392,6 @@ export function wireCreatorFinish(deps: {
           written,
         );
         deps.previews.sync();
-        wroteZip = true;
         deps.codes.finished(levels);
         // The result screen said them; the next Finish reports its own.
         deps.settle.afterFinish();
@@ -395,6 +413,7 @@ export function wireCreatorFinish(deps: {
         // started, which is then not ours to end.
         if (sessionGeneration === ctx.arSessionGeneration) {
           await deps.arController.disable();
+          visitOver = true;
           // A close during the session's end already hid the block; showing
           // it now would put the closed tour's button on the next page.
           if (ctx.session !== current) return;
@@ -429,11 +448,13 @@ export function wireCreatorFinish(deps: {
           else if (newest !== null) dom.downloadButton.disabled = false;
         }
       } finally {
-        // A Finish that wrote no zip leaves its visit unsettled again while
-        // it still runs: what the creator places after a failure must
-        // settle with the rest of the visit at its end, through one
-        // alignment - the tap's settle is redone then.
-        if (!wroteZip) deps.settle.unsettle(settledAtTap);
+        // A Finish that wrote no zip, or failed after it and before the
+        // session's end, leaves its visit unsettled again while it still
+        // runs: what the creator places after a failure must settle with
+        // the rest of the visit at its end, through one alignment - the
+        // tap's settle is redone then.
+        if (!visitOver) deps.settle.unsettle(settledAtTap);
+        noteAtEnd = ctx.placementNote;
         tour.finishReleased(said);
         deps.render();
         // The AR button reads the finish (Saving…, Close AR after a
@@ -452,5 +473,11 @@ export function wireCreatorFinish(deps: {
     start();
   });
 
-  return { renderKeepScan, readiness, canStart, start };
+  return {
+    renderKeepScan,
+    readiness,
+    canStart,
+    start,
+    noteAtEnd: () => noteAtEnd,
+  };
 }

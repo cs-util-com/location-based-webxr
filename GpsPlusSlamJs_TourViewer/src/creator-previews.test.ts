@@ -1027,6 +1027,66 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     expect(h.notShown).toHaveLength(1);
   });
 
+  // Why this test matters: a part's file fails long after its render
+  // landed. Taken off the list at the landing, the item's failure under its
+  // next place counted as a new one, and undoing the settle that moved a
+  // hosted model with a missing file replaced "Undid ..." with the note
+  // about the model.
+  it("says a part whose file fails late once, though its place changes between syncs", async () => {
+    const fail: (() => void)[] = [];
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      drawings: door(() => ({
+        object: new Object3D(),
+        ready: new Promise<void>((_, reject) => {
+          fail.push(() => {
+            reject(new Error("no such file"));
+          });
+        }),
+        dispose: () => undefined,
+      })),
+    });
+    h.previews.sync();
+    await h.settled();
+    fail[0]!();
+    await h.settled();
+    objects[0] = hosted({ ...pin, geo: { ...pin.geo, lat: 47.5001 } });
+    h.previews.sync();
+    await h.settled();
+    // Rendered again and still loading: not known to show yet.
+    expect(h.ctx.placedPreviews.has("pin")).toBe(true);
+    expect(h.previews.notShownNow().map((m) => m.object.id)).toEqual(["pin"]);
+    fail[1]!();
+    await h.settled();
+    expect(h.notShown).toEqual([[["pin", "its file did not load"]]]);
+  });
+
+  // The other end: a file that loads after all takes the item off the list.
+  it("takes an item off the list once its file loaded, not before", async () => {
+    const ends: { resolve: () => void; reject: (e: Error) => void }[] = [];
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      drawings: door(() => ({
+        object: new Object3D(),
+        ready: new Promise<void>((resolve, reject) => {
+          ends.push({ resolve, reject });
+        }),
+        dispose: () => undefined,
+      })),
+    });
+    h.previews.sync();
+    await h.settled();
+    ends[0]!.reject(new Error("offline"));
+    await h.settled();
+    objects[0] = hosted({ ...pin, geo: { ...pin.geo, lat: 47.5001 } });
+    h.previews.sync();
+    await h.settled();
+    expect(h.previews.notShownNow()).toHaveLength(1);
+    ends[1]!.resolve();
+    await h.settled();
+    expect(h.previews.notShownNow()).toEqual([]);
+  });
+
   // Why this test matters: a report that waits for a held Undo is worded
   // when it is said, from this list; an item the Undo took away must be
   // off it by then, or the note names an item that is gone.

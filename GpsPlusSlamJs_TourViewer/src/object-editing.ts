@@ -80,6 +80,10 @@ export interface ObjectEditingDeps {
    *  parked, for an undo. Optional: without it the move settles through the
    *  end alignment. */
   readonly noteMoved?: (id: string) => ParkedPick;
+  /** A Move made in `visit` waited for the draft question and landed:
+   *  settle the item when that visit settled without it
+   *  (`CreatorSettle.settleLate`). Absent: no visit settles. */
+  readonly settleLate?: (visit: number, id: string) => void;
   /** The settle's inputs as they stand (the level in hand, this visit's
    *  measurement and sighting, the GPS accuracy): what a move goes
    *  through, so it takes the same code correction (D10b). */
@@ -128,8 +132,9 @@ export interface ObjectEditing {
    *  strip's Undo of a settle undid (`creator-undo.ts`). */
   announce(text: string): void;
   /** Show the note `text` gives as the list's note, but never in place
-   *  of an Undo held beside the last action's outcome: then it waits
-   *  until that hold ends (a report the creator did not cause,
+   *  of an Undo held beside the last action's outcome, nor while an action
+   *  is being written, whose outcome would replace it at once: then it
+   *  waits until that hold ends (a report the creator did not cause,
    *  `creator-previews.ts`'s items not shown in AR). Worded when it is
    *  said, so an outcome within the hold (an Undo that took the item away)
    *  is in it; an empty note says nothing. */
@@ -231,12 +236,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return tour.objects();
   }
 
-  /** Whether `undo` still names the document's last step. */
-  function stillUndoable(undo: Undoable): boolean {
-    const state = tour.state();
-    return (
-      state.generation === undo.generation && state.revision === undo.revision
-    );
+  /** Whether the document stands where it stood at `at`: an Undoable's
+   *  delete is then its last step. */
+  function standsAt(
+    at: Pick<ReturnType<typeof tour.state>, "generation" | "revision">,
+  ): boolean {
+    const { generation, revision } = tour.state();
+    return generation === at.generation && revision === at.revision;
   }
 
   /** The selection as the page's store holds it (beside the document it
@@ -267,7 +273,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // A change came after the delete (an edit, a placement, a settle's
     // re-pose) or another tour opened: the document's undo would take back
     // that, not the delete.
-    if (undoable !== null && !stillUndoable(undoable)) {
+    if (undoable !== null && !standsAt(undoable)) {
       undoable = null;
     }
     view.render(
@@ -290,9 +296,39 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     );
   }
 
-  /** A report waiting for the hold of an outcome with an Undo to end
-   *  (`report`), worded when it is said; the newest one wins. */
+  /** A report not said yet (`report`), worded when it is said; the newest
+   *  one wins. */
   let pendingReport: (() => string) | null = null;
+  /** The actions whose draft writes run, their outcomes still to come. */
+  const writing = new Set<object>();
+
+  /** Say the report that waits, if any, unless it has to wait on: for a
+   *  held Undo or for an action's outcome. Whether something was said. */
+  function sayReport(): boolean {
+    if (writing.size > 0 || (held && undoable !== null)) return false;
+    const text = pendingReport?.() ?? "";
+    pendingReport = null;
+    if (text === "") return false;
+    say(text);
+    return true;
+  }
+
+  /** Run `outcome` with how an action's draft writes ended. A report made
+   *  meanwhile waits: said at once, that outcome would replace it before
+   *  anybody read it. */
+  async function whenWritten(
+    writes: Promise<boolean>,
+    outcome: (ok: boolean) => void,
+  ): Promise<boolean> {
+    const action = {};
+    writing.add(action);
+    const ok = await writes.catch(() => false);
+    writing.delete(action);
+    outcome(ok);
+    // An outcome said is held, and the report follows that hold.
+    if (!held) sayReport();
+    return ok;
+  }
 
   function stopHold(): void {
     cancelHold?.();
@@ -315,18 +351,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       cancelHold = deps.schedule(() => {
         cancelHold = null;
         held = false;
-        // A report that waited for this hold (`report`) is said now.
-        const waiting = pendingReport?.() ?? "";
-        pendingReport = null;
-        if (waiting !== "") {
-          say(waiting);
-          return;
-        }
+        if (sayReport()) return;
         if (undoable !== null) {
           undoable = null;
           render();
         }
       }, OUTCOME_HOLD_MS);
+    } else if (sayReport()) {
+      return;
     }
     render();
   }
@@ -340,12 +372,15 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
    *  picture; false when there was none to save, or it did not land. */
   const reading = new Map<string, Promise<boolean>>();
 
-  /** Mark `id` busy with `label` while `write` runs, then say the outcome;
-   *  one without words (null) leaves the note as it stands. */
+  /** Mark `id` busy with `label` until `change` is written, then say the
+   *  outcome; one without words (null) leaves the note as it stands. A
+   *  change that waits for the draft question tells `answered` whether it
+   *  landed. */
   async function withBusy(
     id: string,
     label: string,
-    write: () => Promise<boolean>,
+    change: DocumentChange,
+    answered: (landed: boolean) => void,
     outcome: (ok: boolean) => string | null,
   ): Promise<void> {
     busy.set(id, label);
@@ -354,11 +389,17 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     undoable = null;
     stopHold();
     render();
-    const ok = await write().catch(() => false);
-    busy.delete(id);
-    const said = outcome(ok);
-    if (said === null) render();
-    else say(said);
+    if (change.landed !== undefined) {
+      // The answer can take minutes: no report waits for it.
+      sayReport();
+      answered(await change.landed);
+    }
+    await whenWritten(change.backedUp, (ok) => {
+      busy.delete(id);
+      const said = outcome(ok);
+      if (said === null) render();
+      else say(said);
+    });
   }
 
   /** The actions refuse while a Finish rebuilds the zip
@@ -411,13 +452,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     void withBusy(
       id,
       "Saving…",
-      () => {
-        if (changed.landed === undefined) return changed.backedUp;
-        return changed.landed.then((landed) => {
-          dropped = !landed;
-          if (landed) took();
-          return changed.backedUp;
-        });
+      changed,
+      (landed) => {
+        dropped = !landed;
+        if (landed) took();
       },
       (ok) => {
         if (dropped) return `The text of ${nameOf(before)} was not changed.`;
@@ -613,30 +651,42 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       });
     };
     let dropped = false;
+    /** Where the settle of a Move that landed after its visit left the
+     *  document, when nothing but it came after the Move. */
+    let settledAt: ReturnType<typeof tour.state> | null = null;
+    /** Nothing the creator did came after the Move. */
+    const isLast = () =>
+      tour.isLastStep(moved) || (settledAt !== null && standsAt(settledAt));
     const movedNote = () =>
       `${said ?? `Moved ${name} to the ring`} - ${SAVED_SUFFIX}`;
     // A picture still being read: the whole record goes to the draft again
     // with it, and only then the Move has its backup copy.
     const unsaved = `Moved ${name}, but ${NOT_BACKED_UP}`;
+    /** The same after another change, whose outcome is not the Move's. */
+    const unsavedBefore = `The move of ${name} could not be backed up: ${NOT_BACKED_UP}`;
     void reading.get(id)?.then((saved) => {
       if (!saved) return;
       pictured = true;
       // The outcome was said without it, and is still the last word.
-      if (note === unsaved && tour.isLastStep(moved)) say(movedNote());
+      if (note === unsaved && isLast()) say(movedNote());
+      else if (note === unsavedBefore) say("");
     });
     if (moved.held === true) deps.syncPreviews();
     else took();
     void withBusy(
       id,
       "Moving…",
-      () => {
-        if (moved.landed === undefined) return moved.backedUp;
-        return moved.landed.then((landed) => {
-          dropped = !landed;
-          if (landed) took();
-          else deps.syncPreviews();
-          return moved.backedUp;
-        });
+      moved,
+      (landed) => {
+        dropped = !landed;
+        if (!landed) {
+          deps.syncPreviews();
+          return;
+        }
+        took();
+        const last = tour.isLastStep(moved);
+        deps.settleLate?.(visit, id);
+        if (last) settledAt = tour.state();
       },
       (ok) => {
         if (dropped) return `${asSubject(name)} was not moved.`;
@@ -645,10 +695,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         const backedUp = ok && pictured;
         // Another change came meanwhile, and the note is its: only a
         // backup that failed is still said.
-        if (!tour.isLastStep(moved)) {
-          return backedUp
-            ? null
-            : `The move of ${name} could not be backed up: ${NOT_BACKED_UP}`;
+        if (!isLast()) {
+          return backedUp ? null : unsavedBefore;
         }
         return backedUp ? movedNote() : unsaved;
       },
@@ -690,13 +738,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     deps.syncPreviews();
     deps.renderAuthorReadout();
     say(`Moving ${name} back…`);
-    return undone.backedUp.then((ok) => {
+    return whenWritten(undone.backedUp, (ok) => {
       say(
         ok
           ? `${asSubject(name)} is back where it stood.`
           : `${asSubject(name)} is back where it stood, but ${NOT_BACKED_UP}`,
       );
-      return ok;
     });
   }
 
@@ -731,6 +778,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       atMs: Date.now(),
       surface: surface(),
     };
+    // Placed or moved in the running visit, it has no settled position yet:
+    // that visit's end settles what stands then, so an undo after it would
+    // bring the item back uncorrected for good.
+    const unsettled = found.placed?.placement?.visit === at.arVisitIndex;
+    const inTime = () =>
+      !unsettled || at.arVisitIndex === ctx.arSessionGeneration;
     /** The document has the delete: one that waited may never land. */
     const took = (): void => {
       // The selection as held: the document lacks the object already.
@@ -746,14 +799,15 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       const deleted: DeletedObject = { object, hosted: found.hosted, name };
       // The strip's Undo offers it now, while the document stands where the
       // delete left it; the note's only beside its outcome.
-      if (tour.isLastStep(gone)) {
+      if (tour.isLastStep(gone) && inTime()) {
         deps.offerUndo?.({
           target: `delete ${name}`,
+          ...(unsettled ? { ofVisit: true } : {}),
           run: () => undoDelete(deleted),
         });
       }
-      void gone.backedUp.then((ok) => {
-        sayDeleted(gone, deleted, ok);
+      void whenWritten(gone.backedUp, (ok) => {
+        sayDeleted(gone, deleted, ok, inTime());
       });
     };
     const { landed } = gone;
@@ -780,6 +834,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     gone: DocumentChange,
     deleted: DeletedObject,
     ok: boolean,
+    canUndo: boolean,
   ): void {
     const { name, hosted } = deleted;
     // The confirmation only while the delete is still the last step:
@@ -793,19 +848,22 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       return;
     }
     const { generation, revision } = tour.state();
-    // Undo is offered with the outcome either way: a delete the draft
-    // did not record is still a delete in memory, and the next Finish.
+    // Undo is offered with the outcome whether or not it was backed up: a
+    // delete the draft did not record is still a delete in memory, and the
+    // next Finish.
     say(
       ok
         ? `Deleted ${name} - ${hosted ? "it leaves the zip when you save the tour." : "it will not be in the zip."}`
         : `Deleted ${name}, but ${NOT_BACKED_UP}`,
-      {
-        generation,
-        revision,
-        run: () => {
-          void undoDelete(deleted);
-        },
-      },
+      canUndo
+        ? {
+            generation,
+            revision,
+            run: () => {
+              void undoDelete(deleted);
+            },
+          }
+        : null,
     );
   }
 
@@ -870,13 +928,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     deps.syncPreviews();
     deps.renderAuthorReadout();
     say(`Restoring ${deleted.name}…`);
-    return undone.backedUp.then((ok) => {
+    return whenWritten(undone.backedUp, (ok) => {
       say(
         ok
           ? `Restored ${deleted.name}.`
           : `Restored ${deleted.name}, but ${NOT_BACKED_UP}`,
       );
-      return ok;
     });
   }
 
@@ -910,7 +967,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       undoable = null;
       // Checked again at the tap: a change that rendered nothing may have
       // landed since the button was shown.
-      if (pending !== null && stillUndoable(pending)) pending.run();
+      if (pending !== null && standsAt(pending)) pending.run();
       else render();
     },
     deselect: () => {
@@ -924,13 +981,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       say(text);
     },
     report: (text) => {
-      // Never in place of a held Undo: it waits for the hold's end.
-      if (held && undoable !== null) {
-        pendingReport = text;
-        return;
-      }
-      const now = text();
-      if (now !== "") say(now);
+      pendingReport = text;
+      sayReport();
     },
     select: selectObject,
     selected: selectedNow,
