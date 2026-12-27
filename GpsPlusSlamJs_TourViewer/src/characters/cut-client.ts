@@ -5,9 +5,8 @@
  * cut runs at a time; a newer request waiting behind it replaces an older
  * waiting one (latest wins, the replaced one rejects as aborted). After a
  * crash every held cut rejects and the next spawns a fresh Worker, which is
- * sent the last picture again. The transport is tested with a fake Worker; the page that uses it
- * constructs the real one with
- * `new Worker(new URL("./character-cut.worker.ts", import.meta.url), { type: "module" })`.
+ * sent the last picture again. The transport is tested with a fake Worker;
+ * `spawn-cut-worker.ts` starts the real one.
  *
  * @see cut-client.ts.md
  */

@@ -118,6 +118,14 @@ const MOST_ACTORS_IN_A_FILE = 2 * MOST_ACTORS;
  *  of an hour, where no take is longer than `LONGEST_TAKE_S`. */
 const MOST_FILES_OF_A_TAKE = 2000;
 
+/** One of each number of pictures that a file can have. */
+const SOME_FIGURES = [
+  {},
+  { hasBack: true },
+  { hasMouths: true },
+  { hasMouths: true, hasBack: true },
+] as const;
+
 const TAKE_PATH = /^([A-Za-z0-9_-]{1,64})\/([a-z0-9.-]{1,40})$/;
 const isMovement = (name: string): boolean => name.startsWith("pose-");
 
@@ -482,15 +490,22 @@ export async function importScene(
     for (const [name, entry] of pictures) {
       if (names.includes(name)) continue;
       const picture = await pictureIn(entry);
-      const isOne =
-        picture !== undefined &&
-        ((await whyNoPicture(picture, {})) === null ||
-          (await whyNoPicture(picture, { hasMouths: true })) === null);
+      const isOne = picture !== undefined && (await fitsSomeFigure(picture));
       goOn();
-      if (isOne) await files.write(`${folder}/${name}`, picture);
-      else left += 1;
+      if (!isOne) {
+        left += 1;
+        continue;
+      }
+      await files.write(`${folder}/${name}`, picture);
     }
     return left;
+  }
+
+  async function fitsSomeFigure(picture: Blob): Promise<boolean> {
+    for (const figure of SOME_FIGURES) {
+      if ((await whyNoPicture(picture, figure)) === null) return true;
+    }
+    return false;
   }
 
   /** `undefined` for one that is damaged or too large. */

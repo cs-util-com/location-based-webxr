@@ -11,11 +11,12 @@ import type { Mouth } from "./voice-loudness";
 
 /** The pictures of one character, all of one size and place: a picture's
  *  full height is the figure's height. One without mouths has only the one at
- *  rest. */
+ *  rest. `back` is what is seen from behind; without it the page makes one of
+ *  the front. */
 export interface FigureSheet {
   readonly pictures: Readonly<
     Record<"idle", HTMLCanvasElement> &
-      Partial<Record<Exclude<Mouth, "idle">, HTMLCanvasElement>>
+      Partial<Record<Exclude<Mouth, "idle"> | "back", HTMLCanvasElement>>
   >;
   readonly layout: FigureLayout;
 }

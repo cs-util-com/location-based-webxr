@@ -398,6 +398,78 @@ describe("the 3D view's code in the app's bundle", () => {
   });
 });
 
+// --- the editing in AR in the bundle --------------------------------------------
+
+/** What the late part of the creator's AR page adds to what the page has
+ *  loaded, gzipped, unminified: `ar-edit/index.ts`'s chunk and every chunk
+ *  it brings. Measured at 154.6 kB (85.9 kB minified, as a phone
+ *  gets it); the budget is 15 % over the first. */
+const AR_EDIT_BUDGET_KB = 178;
+
+describe("the editing in AR in the app's bundle", () => {
+  let chunks: BuiltChunk[];
+  /** The chunks an "Edit" loads beyond the page's own. */
+  let late: BuiltChunk[];
+
+  beforeAll(async () => {
+    chunks = await appChunks();
+    const first = new Set(
+      chunksFrom(
+        chunks,
+        chunks.filter((c) => c.entry === "main"),
+        false,
+      ).map((c) => c.fileName),
+    );
+    late = chunksFrom(
+      chunks,
+      [chunkOf(chunks, "/src/ar-edit/index.ts")],
+      false,
+    ).filter((c) => !first.has(c.fileName));
+  }, 180_000);
+
+  // Why: one static import between the creator's page and the sheet would
+  // put the desktop's inspector into every visitor's first load, and the
+  // sheet would work all the same.
+  it("is no part of what the visitor's and creator's page loads at its start", () => {
+    const loaded = [...staticClosure(chunks, "main")];
+    expect(
+      loaded.filter((id) => /\/src\/(?:ar-edit|editor)\//.test(id)),
+    ).toEqual([]);
+    // It is reached, by an import() alone.
+    expect(
+      fullClosure(chunks, "main").some((id) =>
+        id.endsWith("/src/ar-edit/ar-sheet.ts"),
+      ),
+    ).toBe(true);
+  });
+
+  // Why: it is loaded on a creator's mobile connection, in the middle of a
+  // visit, and draws one item's fields.
+  it("brings no map, no globe, no editor kit and no 3D editor", () => {
+    const ids = late.flatMap((c) => c.moduleIds);
+    expect(ids.some((id) => id.endsWith("/shell-inspector.ts"))).toBe(true);
+    for (const [what, pattern] of [
+      ...THREE_D_ONLY.filter(([what]) => what !== "the 3D view"),
+      ["the editor kit", KIT_MODULE],
+      ["Leaflet", /\/node_modules\/leaflet\//],
+      [
+        "the 3D view",
+        /\/src\/editor3d\/(?!(?:editor3d-gizmo|gizmo-maths)\.ts$)/,
+      ],
+    ] as const) {
+      expect(
+        ids.filter((id) => pattern.test(id)),
+        `it brings ${what}`,
+      ).toEqual([]);
+    }
+  });
+
+  it("stays within its size", () => {
+    const kb = late.reduce((sum, c) => sum + gzipSync(c.code).length, 0) / 1024;
+    expect(kb).toBeLessThanOrEqual(AR_EDIT_BUDGET_KB);
+  });
+});
+
 // --- the splat renderer in the bundle -------------------------------------------
 
 /** Spark, the splat renderer. */

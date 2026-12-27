@@ -1,13 +1,21 @@
 /**
- * What the creator's page hands to the fingers' edits in AR, and nothing
- * else of it: types only. They stand outside `ar-edit/` so that the page can
- * name them without reaching that folder, which imports the desktop editor's
- * write rules and is loaded only when a creator edits.
+ * What the creator's page hands to the editing in AR (the sheet and the
+ * fingers' edits) and what it gets back, and nothing else of either: types
+ * only. They stand outside `ar-edit/` so that the page can name them without
+ * reaching that folder, which imports the desktop editor's inspector and is
+ * loaded only when a creator edits.
  *
  * @see ar-gesture-host.ts.md
  */
 import type { ArPoseChange } from "./ar-pose-write.js";
-import type { GesturePoseKind, PoseEditOutcome } from "./object-editing.js";
+import type { UndoOffer } from "./creator-undo.js";
+import type {
+  GesturePoseKind,
+  ObjectEditing,
+  PoseEditOutcome,
+} from "./object-editing.js";
+import type { objectEdited, stationEdited } from "./tour-authoring-actions.js";
+import type { TourViewerSession } from "./tour-viewer-session.js";
 import type { DrawnItemInput } from "./visit-drawn-pose.js";
 
 /** What the scanned mesh shows at a screen point: x east, y up, z south of
@@ -38,4 +46,53 @@ export interface ArGestureWriteHost {
     change: ArPoseChange,
     kind: GesturePoseKind,
   ) => PoseEditOutcome;
+}
+
+/** What the sheet about the selected item needs of the page. */
+export interface ArSheetHost {
+  /** The page's session: its tour document, its selection and the draft
+   *  question. */
+  readonly ctx: Pick<
+    TourViewerSession,
+    "store" | "tourDocument" | "arSessionGeneration"
+  >;
+  /** Where the sheet is put: the overlay's root, which the browser shows in
+   *  AR (`#ar-root`). */
+  readonly root: HTMLElement;
+  /** The line that says how an action ended, and its Undo. The open sheet
+   *  covers the panel they stand in, so it holds them meanwhile. */
+  readonly outcome: readonly HTMLElement[];
+  /** The recording's store: each edit that landed. */
+  readonly log: (
+    action: ReturnType<typeof objectEdited> | ReturnType<typeof stationEdited>,
+  ) => void;
+  /** Says an outcome on that line. */
+  readonly say: (text: string) => void;
+  /** Says there how an edit ended once its draft writes did: not over a
+   *  newer note, unless it has no backup copy. */
+  readonly sayWritten: ObjectEditing["announceWritten"];
+  /** The tour changed: the previews and the panel follow. */
+  readonly changed: () => void;
+  /** Whether the draft can read back a record of this item. */
+  readonly pictureKept: (id: string) => Promise<boolean>;
+  /** The page's one Undo takes this step back. */
+  readonly offerUndo: (offer: UndoOffer) => void;
+  /** A picture of the open tour, by its path. */
+  readonly loadPicture: (path: string) => Promise<Blob>;
+  /** Deletes an item, as its card does. */
+  readonly remove: (id: string) => void;
+}
+
+/** The sheet, as the page drives it. */
+export interface ArSheet {
+  /** The page's store changed: the sheet opens, closes and draws by it. */
+  readonly follow: () => void;
+  /** Whether it keeps a typed text that the open tour does not hold (a
+   *  refused one), shown or not. */
+  readonly holdsText: () => boolean;
+}
+
+/** What the late part gives the page (`ar-edit/index.ts`). */
+export interface ArEditPart {
+  readonly createArSheet: (host: ArSheetHost) => ArSheet;
 }

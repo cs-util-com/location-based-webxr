@@ -78,6 +78,29 @@ describe("answerOf", () => {
     });
   });
 
+  // Why this test matters: a lower row that does not read would stop the page
+  // while it draws the poses, with nothing said.
+  it("takes a whole lower row, and no other", () => {
+    const frames = [0, 1, 2, 3].map(() => blankImage(4, 8));
+    const sizes = [1, 1, 0.8, 1];
+    const bottom = { frames, sizes, isBackTheWrongWay: false };
+    const type = (lower: unknown) =>
+      answerOf({ type: "done", job: 1, result: { ...result(), bottom: lower } })
+        ?.type;
+    expect(type(bottom)).toBe("done");
+    for (const bad of [
+      null,
+      { ...bottom, frames: frames.slice(1) },
+      { ...bottom, sizes: [1, 1, 1] },
+      { ...bottom, sizes: [1, 1, 0, 1] },
+      { ...bottom, sizes: [1, 1, 0.09, 1] },
+      { frames, sizes },
+    ]) {
+      expect(type(bad)).toBe("failed");
+    }
+    expect(transferOf({ ...result(), bottom })).toHaveLength(10);
+  });
+
   it("ignores unknown phases, states and shapes", () => {
     expect(
       answerOf({ type: "phase", job: 1, phase: "dance", state: "running" }),

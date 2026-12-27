@@ -55,7 +55,11 @@ export interface HeardLine {
   readonly actorId: string;
   /** Seconds after the start of the clip. */
   readonly atS: number;
+  /** All of its recording, also where it was not heard to the end. */
   readonly lengthS: number;
+  /** An own line cut into it, and the run was stopped, over or went back while
+   *  it still sounded: nobody heard its end. */
+  readonly isHalf?: true;
 }
 
 /** For each line up to `last` the try that plays: of any other one the last
@@ -174,7 +178,8 @@ function layOut(run: ScriptRun, ending: TakeEnding) {
     if (isOwn) ended = { lengthS: mark.sceneS, rests: rests.length };
     if (one.role === "voiced") {
       const { id: lineId, actorId } = run.lines[one.index]!;
-      heard.push({ lineId, actorId, atS, lengthS });
+      const isHalf = one.isHalf && { isHalf: true as const };
+      heard.push({ lineId, actorId, atS, lengthS, ...isHalf });
     }
   });
   const { lengthS } = ended;
@@ -209,8 +214,9 @@ export function spokenOf(
   };
 }
 
-/** When the recorded lines of all others were heard, those that were heard to
- *  their end. */
+/** When the recorded lines of all others were heard: those that came to their
+ *  end, and those that an own line cut into, since it lies over them. Of these
+ *  `isHalf` tells which were stopped before their end. */
 export const heardOf = (
   run: ScriptRun,
   ending: TakeEnding = "all",

@@ -44,6 +44,68 @@ export function drawSheet() {
   return c.toDataURL("image/png").split(",")[1];
 }
 
+/** The same four figures above four more, with a staff on the left: from
+ *  behind (the staff on the right), stepping, with the staff raised between
+ *  the feet of the row above, and leaning back. `wrongHand` leaves the staff
+ *  of the back where it is seen from the front. Runs in the page; the PNG as
+ *  base64. */
+export function drawTwoRows(wrongHand = false) {
+  const w = 1536;
+  const h = 1024;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  x.fillStyle = "#fefefe";
+  x.fillRect(0, 0, w, h);
+  const H = 420;
+  x.lineWidth = 5;
+  x.strokeStyle = "#221a14";
+  for (let k = 0; k < 8; k++) {
+    const cx = ((k % 4) + 0.5) * (w / 4);
+    const foot = k < 4 ? 450 : 990;
+    const isBack = k === 4;
+    const lean = k === 7 ? -18 : 0;
+    /** @param {string} fill @param {() => void} trace */
+    const inked = (fill, trace) => {
+      x.fillStyle = fill;
+      x.beginPath();
+      trace();
+      x.fill();
+      x.stroke();
+    };
+    const step = k === 5 ? 34 : 0;
+    for (const side of [-1, 1]) {
+      inked("#3d4f7a", () =>
+        x.rect(cx + side * (26 + step) - 18, foot - H * 0.3, 36, H * 0.3),
+      );
+    }
+    inked(isBack ? "#a8561c" : "#d67a30", () =>
+      x.rect(cx - 62 + lean / 2, foot - H * 0.7, 124, H * 0.42),
+    );
+    inked(isBack ? "#5a3418" : "#f0c090", () =>
+      x.arc(cx + lean, foot - H * 0.84, H * 0.16, 0, Math.PI * 2),
+    );
+    const side = isBack && !wrongHand ? 1 : -1;
+    const up = k === 6 ? H * 0.55 : 0;
+    inked("#d67a30", () =>
+      x.rect(cx + side * 80 - 22, foot - H * 0.55 - up / 2, 44, 20 + up / 2),
+    );
+    inked("#8a6a3a", () =>
+      x.rect(cx + side * 96 - 5, foot - H * 0.8 - up / 2, 10, H * 0.7),
+    );
+    if (k === 3) inked("#d67a30", () => x.rect(cx + 50, foot - 250, 90, 26));
+    if (isBack) continue;
+    x.fillStyle = "#221a14";
+    for (const eye of [-22, 22]) {
+      x.fillRect(cx + eye - 5 + lean, foot - H * 0.89, 10, 12);
+    }
+    x.fillStyle = "#461616";
+    x.fillRect(cx - 18 + lean, foot - H * 0.79, 36, [3, 10, 22, 3][k] ?? 5);
+  }
+  return c.toDataURL("image/png").split(",")[1];
+}
+
 /**
  * The maker's steps from the first one to the saved character: describe,
  * skip the prompt and the image AI, bring the sheet in, keep the cut, name

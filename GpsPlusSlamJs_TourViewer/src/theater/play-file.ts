@@ -20,12 +20,19 @@ import { clipSecond, endSecond, pausesIn, type Pause } from "./clip-time";
 import type { OwnFigure } from "./own-figure";
 import type { ScriptPart } from "./play-script";
 
-/** The version of a play's file, and the highest that this page reads. */
-const PLAY_VERSION = 3;
-/** The same for a play that has neither figures of its own nor removed actors,
- *  and it is written so: a page that knows no more still opens it, and refuses
- *  every other one, which it would store without them. */
-const WITHOUT_FIGURES = 2;
+/** The version of a play's file goes by what is in it: the lowest that has all
+ *  of it. A page of before still opens each play that it knows all of, and
+ *  refuses every other one, which it would store without the rest. */
+const PLAIN = 2;
+/** With figures of its own or removed actors. */
+const WITH_FIGURES = 3;
+/** With a text that waits. */
+const WITH_TYPED = 4;
+/** With a figure that is drawn from behind, whatever else is in it; the
+ *  highest that this page reads. */
+const WITH_BACK = 5;
+const VERSIONS = [PLAIN, WITH_FIGURES, WITH_TYPED, WITH_BACK] as const;
+type PlayVersion = (typeof VERSIONS)[number];
 
 type SceneTake = TheaterScene["takes"][number];
 type SceneActor = TheaterScene["actors"][number];
@@ -69,7 +76,7 @@ interface PlayClip {
 }
 
 interface PlayFile {
-  readonly version: typeof PLAY_VERSION | typeof WITHOUT_FIGURES;
+  readonly version: PlayVersion;
   readonly playId: string;
   readonly name?: string;
   readonly importedFrom?: string;
@@ -79,6 +86,8 @@ interface PlayFile {
   readonly takes: readonly PlayTake[];
   readonly clips: readonly PlayClip[];
   readonly parts?: readonly ScriptPart[];
+  /** What somebody typed that is no script yet. */
+  readonly typed?: string;
 }
 
 /** What a play's file says beside the scene. */
@@ -263,10 +272,11 @@ export function playIn(
   isStrict = false,
 ): Play {
   if (!isJsonObject(value)) throw new Error("play: not an object");
-  const { version, playId = null, name, importedFrom, parts } = value;
-  if (version !== PLAY_VERSION && version !== WITHOUT_FIGURES) {
+  const { version, playId = null, name, importedFrom } = value;
+  const { parts, typed } = value;
+  if (!VERSIONS.some((one) => one === version)) {
     if (isFiniteNumber(version)) {
-      throw new OtherVersion(version > PLAY_VERSION ? "newer" : "older");
+      throw new OtherVersion(version < PLAIN ? "older" : "newer");
     }
     throw new Error(`play: unknown version ${JSON.stringify(version)}`);
   }
@@ -275,7 +285,7 @@ export function playIn(
   const { figures } = value;
   const { takes, waits, lost } = takesOf(value, leftOut, isStrict);
   const all = parseTheaterScene(
-    { name, importedFrom, actors, removed, figures, takes, parts },
+    { name, importedFrom, actors, removed, figures, takes, parts, typed },
     (where, what) => {
       if (what !== undefined) lost.push(where);
       leftOut(where);
@@ -304,12 +314,20 @@ export function playIn(
   };
 }
 
+/** The lowest version that says all of the scene. */
+function versionOf({ removed, figures, typed }: TheaterScene): PlayVersion {
+  if (figures?.some((figure) => figure.hasBack)) return WITH_BACK;
+  if (typed !== undefined) return WITH_TYPED;
+  return removed?.length || figures?.length ? WITH_FIGURES : PLAIN;
+}
+
 /** The text of the file of `scene`. */
 export function playText(
   scene: TheaterScene,
   { playId, recorded, waiting = [] }: PlayFacts,
 ): string {
-  const { name, importedFrom, actors, removed, figures, parts } = scene;
+  const { name, importedFrom, actors, removed, figures } = scene;
+  const { parts, typed } = scene;
   const takes: PlayTake[] = [];
   const clips: PlayClip[] = [];
   const undecided = waiting.map(
@@ -331,9 +349,8 @@ export function playText(
       ...(over && { over }),
     });
   }
-  const isPlain = !removed?.length && !figures?.length;
   const file: PlayFile = {
-    version: isPlain ? WITHOUT_FIGURES : PLAY_VERSION,
+    version: versionOf(scene),
     playId,
     ...(name !== undefined && { name }),
     ...(importedFrom !== undefined && { importedFrom }),
@@ -343,6 +360,7 @@ export function playText(
     takes,
     clips,
     ...(parts && { parts }),
+    ...(typed !== undefined && { typed }),
   };
   return JSON.stringify(file);
 }

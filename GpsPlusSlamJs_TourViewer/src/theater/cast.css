@@ -375,7 +375,8 @@
   color: var(--theater-dim);
   font-size: var(--size-body);
 }
-.remove {
+.remove,
+.cut-from button {
   justify-self: start;
   min-height: var(--tap);
   padding: 0 2px;
@@ -387,8 +388,191 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.remove:disabled {
+.remove:disabled,
+.cut-from button:disabled {
   opacity: 0.6;
+}
+.cut-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+
+/* The way to the text: there for whoever looks for it. */
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--theater-dim);
+  font: inherit;
+  font-size: var(--size-body);
+  text-align: left;
+  cursor: pointer;
+}
+.entry b,
+.entry small {
+  display: block;
+  font-size: inherit;
+  font-weight: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry[data-has] b {
+  color: var(--ink);
+}
+
+/* The text, on paper. The keyboard takes its height from the page. */
+#cast-page[data-layer="text"] {
+  height: calc(100dvh - var(--s-keyboard-h, 0px));
+}
+#cast-page > .script {
+  grid-row: 3 / -1;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-height: 0;
+}
+.paper {
+  position: relative;
+  min-height: 0;
+  margin: 0 14px;
+  container-type: size;
+}
+#cast-text {
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--theater-page);
+  color: var(--theater-on-page);
+  caret-color: var(--theater-on-page);
+  font:
+    1.125rem/1.45 "Noto Serif",
+    "Source Serif 4",
+    Georgia,
+    "Times New Roman",
+    serif;
+  overscroll-behavior: contain;
+  resize: none;
+}
+#cast-text::placeholder {
+  color: var(--theater-page-dim);
+  opacity: 1;
+}
+.paper-ways {
+  position: absolute;
+  inset: auto 14px 8px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.paper-ways button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--theater-page);
+  color: var(--theater-on-page);
+  font: inherit;
+  cursor: pointer;
+}
+.paper-ways button:disabled {
+  color: var(--theater-page-dim);
+}
+/* Above a keyboard there is room for the words alone. */
+@container (height < 220px) {
+  .paper-ways {
+    display: none;
+  }
+}
+.under-paper {
+  display: grid;
+  gap: 8px;
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+}
+.script-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+.script-state p {
+  font-size: var(--size-body);
+  text-wrap: pretty;
+}
+.script-state p.bad {
+  padding: 6px 10px;
+  border-radius: var(--radius-small);
+}
+.take-out,
+.left-lines {
+  min-height: var(--tap);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--theater-dim);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.take-out[data-away] {
+  visibility: hidden;
+}
+#cast-page .done {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+[data-keyboard="up"] #cast-page .done {
+  min-height: 48px;
+}
+
+/* Who says the lines of a name. */
+.speakers {
+  display: grid;
+  gap: 14px;
+}
+.speakers label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.speakers b {
+  font-weight: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speakers small {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+.speakers select {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  background: var(--theater-below);
+  color: inherit;
+  font: inherit;
 }
 
 /* What comes up from the lower edge. */
@@ -408,7 +592,8 @@
 #cast-page > .one:focus {
   outline: 0;
 }
-[data-sheet="add"] > p:not(.trouble) {
+[data-sheet="add"] > p:not(.trouble),
+.doubt {
   color: var(--theater-dim);
   font-size: var(--size-body);
 }
@@ -447,12 +632,17 @@
   background: var(--theater-wall);
 }
 
-/* Of the stage and one figure only one is seen. */
+/* Of the stage, one figure and the text only one is seen. */
 #cast-page[data-layer="stage"] #figure-name,
 #cast-page[data-layer="stage"] > .one,
 #cast-page[data-layer="figure"] h1,
 #cast-page[data-layer="figure"] > .who,
-#cast-page[data-layer="figure"] > footer {
+#cast-page[data-layer="figure"] > footer,
+#cast-page[data-layer="text"] #figure-name,
+#cast-page[data-layer="text"] > .one,
+#cast-page[data-layer="text"] > .who,
+#cast-page[data-layer="text"] > footer,
+#cast-page:not([data-layer="text"]) > .script {
   display: none;
 }
 
@@ -482,6 +672,26 @@
   #cast-page[data-layer="stage"] > footer {
     grid-column: 2;
   }
+  #cast-page[data-layer="text"] {
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  #cast-page[data-layer="text"] > header,
+  #cast-page[data-layer="text"] > .trouble {
+    grid-column: 2;
+  }
+  #cast-page[data-layer="text"] > .script {
+    display: contents;
+  }
+  .paper {
+    grid-area: 1 / 1 / -1;
+    margin: 10px 0 10px 14px;
+  }
+  .under-paper {
+    grid-area: 3 / 2;
+    align-content: end;
+    min-height: 0;
+    overflow-y: auto;
+  }
   #cast-page > .one {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr);
   }
@@ -492,8 +702,19 @@
     max-height: none;
     padding-top: 0;
   }
-  #cast-page .main {
+  #cast-page .main,
+  #cast-page .done {
     min-height: 48px;
+  }
+  .speakers {
+    gap: 8px;
+  }
+  .speakers label {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.6fr);
+    align-items: center;
+  }
+  .speakers select {
+    grid-column: auto;
   }
   #cast-page .nobody svg {
     height: 150px;

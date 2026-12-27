@@ -6,7 +6,7 @@ One figure on the stage: its picture on a bent grid, its shadow, and its movemen
 
 ## Public API
 
-- `createTheaterFigure(sheet, size) -> TheaterFigure` - `sheet` has the three pictures of a mouth, or only the one at rest.
+- `createTheaterFigure(sheet, size) -> TheaterFigure` - `sheet` has the three pictures of a mouth, or only the one at rest, and a back where one was drawn.
   - `object` - to be put on the stage; `object.visible` shows it.
   - `update(placed, dt, mouth, viewer, talk?)` - every frame: where it stands and looks, its mouth, and from where it is seen. `talk` is what the voice does to it (`talk-motion.ts`); one with mouths does not hear it, it opens them.
   - `jump()` - the next frame is another moment: nothing swings over from this one.
@@ -20,6 +20,9 @@ One figure on the stage: its picture on a bent grid, its shadow, and its movemen
 
 - Making one takes a moment, as its pictures are copied for the back and sent to the graphics chip. It is made before it is needed.
 - The picture turns about the vertical axis to the viewer. Where the figure itself looks is drawn into it by `figure-warp.ts`.
+- **A drawn back is seen as it was drawn.** From behind the warp mirrors the grid, for the outline of a front is the other way round then. So the back is laid on the grid mirrored, and mirrored again it is right. Without a drawn one the front is painted over, which has to be mirrored.
+- **The head and the neck of the back are those of the front,** mirrored with the grid. It is the same figure in the same pose on the same line, and a neck is found worse from behind, where long hair or a hood hangs over it: one that is found elsewhere would let the head jump at the moment the figure turns round.
+- The cut beside the head goes past what the back has there, too. Where that leaves no way, as for a back with its weapon in the wrong hand, it is that of the front alone.
 - What rises beside the head stays with the body (`head-cut.ts`, `figure-grid.ts`). The pictures of the mouth share one grid.
 - `placed.size` makes all of it larger about its feet, the shadow too.
 - A pixel is either there or not, so figures need no order of drawing. One that took the front is drawn last, without a look at the depth of the others.
@@ -34,4 +37,4 @@ figure.update(placed, dt, "talk-a", viewer);
 
 ## Tests
 
-- `theater-figure.test.ts` - its height, its place, its size, facing the viewer, mouth and back, a rise off the ground, a jump, the front, the shadow alone, the pale one, a figure without mouths, and that nothing stays on the graphics chip.
+- `theater-figure.test.ts` - its height, its place, its size, facing the viewer, mouth and back, a rise off the ground, a jump, the front, the shadow alone, the pale one, a figure without mouths, a drawn back the same way round, and that nothing stays on the graphics chip.

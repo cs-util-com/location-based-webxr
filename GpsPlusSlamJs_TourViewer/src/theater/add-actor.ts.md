@@ -25,8 +25,8 @@ Adds somebody to the play that is open, drawn by a picture of its own: a charact
 ## Example
 
 ```ts
-const { record, frames } = await library.files(id);
-await addActor(options, { name: record.name, frames });
+const pictures = await saved.picturesOf(id);
+await addActor(options, { name, ...pictures });
 ```
 
 ## Tests

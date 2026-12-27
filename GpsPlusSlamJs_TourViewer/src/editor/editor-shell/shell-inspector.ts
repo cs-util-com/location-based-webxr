@@ -1454,6 +1454,12 @@ export function focusControl(
   if (tabbed && control instanceof HTMLInputElement) control.select();
 }
 
+/** A press for the control drawn under `name` (`controlName`) in the dock at
+ *  `root`: none, or a disabled one, takes none. */
+export function pressControl(root: HTMLElement, name: string): void {
+  controlNamed(root, name)?.click();
+}
+
 function focusIn(root: HTMLElement): FocusKept | null {
   const active = document.activeElement;
   const selector = controlName(root, active);
@@ -1833,7 +1839,7 @@ function drawDock(
           ),
         ]
       : []),
-    iconButton("close", "Deselect (Esc)", "close"),
+    iconButton("close", docked ? "Deselect (Esc)" : "Close", "close"),
   );
   const sub = el("div", "sub");
   sub.append(el("span", "", model.sub), ...storyPill(model));

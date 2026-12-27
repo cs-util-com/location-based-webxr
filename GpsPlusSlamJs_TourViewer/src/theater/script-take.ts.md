@@ -14,7 +14,9 @@ What a take stores of a run through a script. One tape runs the whole time, so f
   - `newer` - later tries of lines that play with an older one, see below.
   - `leftOut` - lines that were said and do not play at all.
 - `TakeEnding` - `all` or `newest`, see below.
-- `heardOf(run, ending = "all") -> HeardLine[]` - for each recorded line of the others that was heard to its end: `lineId`, `actorId`, `atS` (seconds after the start of the clip), `lengthS`.
+- `heardOf(run, ending = "all") -> HeardLine[]` - for each recorded line of the others that was heard: `lineId`, `actorId`, `atS` (seconds after the start of the clip), `lengthS` (of all its recording).
+  - A voice that an own line cut into is there also when the run was stopped, over or went back before its end, with `isHalf: true`: the own line lies over it, so the scene needs it. Whoever wants only what was heard to its end leaves these out. Any other voice that was stopped is not there at all.
+  - `isHalf` needs the second of the stop. An `end` without `now` while the voice sounds cannot tell it.
 - Neither throws, and both answer at any moment of a run.
 
 ## Method
@@ -50,4 +52,4 @@ for (const { lineId, atS } of heardOf(run)) place(lineId, startS + atS);
 
 ## Tests
 
-- `script-take.test.ts` - examples for waits, repeats, cut-ins, tries that are out of order, both endings, half lines and a late start; for any run and both endings each kept own line once or told as left out, whole and in order, no long quiet, no two voices of others over each other, and each overlap as it was; no rests without a wait and a repeat.
+- `script-take.test.ts` - examples for waits, repeats, cut-ins, tries that are out of order, both endings, half lines, a late start and voices that were stopped below an own line; for any run and both endings each kept own line once or told as left out, whole and in order, no long quiet, no two voices of others over each other, and each overlap as it was; no rests without a wait and a repeat.

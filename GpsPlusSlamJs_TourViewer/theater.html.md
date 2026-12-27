@@ -16,6 +16,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
   - The first time there is nothing but what the page is for and the ways to begin. When the scenes on the phone cannot be read, it says so and offers another try.
 - Cast page: everybody who plays, side by side and to one scale. "Add somebody" offers the characters saved on this phone, the built-in ones, a picture file and the character maker. "Act it" goes into AR.
   - A tap on somebody opens them, large: they nod twice and speak, which shows whether the head was cut in the right place. Name, picture, neck and height can be changed, and an even background taken away.
+  - Below the stage one quiet line leads to the text of the play, which nobody needs: typed, pasted or out of a file, `Name: words` line by line. Names that nobody has are asked about on one sheet and come onto the stage without a picture. The text is taken when its page is left; one that cannot be used yet waits beside the play. A prompt for an AI app outside can be copied; the page asks none.
   - Undo and redo are for all of that. Somebody with takes is removed only after a question that counts them.
   - The back gesture closes what lies on top.
 - In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.
@@ -40,7 +41,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
 
 ## Code
 
-- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `start-page.ts` and `start-view.ts` are the page before and after AR and its words, `page-view.ts` holds the words in AR, `design.css` type, surfaces and buttons, `theater.css` and `cast.css` where things are, `cast-page.ts` and `cast-view.ts` the page of who plays.
+- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `start-page.ts` and `start-view.ts` are the page before and after AR and its words, `page-view.ts` holds the words in AR, `design.css` type, surfaces and buttons, `theater.css` and `cast.css` where things are (no class is styled at large in both: they dress one page), `cast-page.ts` and `cast-view.ts` the page of who plays, `text-page.ts` and `text-view.ts` its text.
 - **Colours for a host:** all that the page adds to `design.css` are the `--theater-*` variables in the first block of `theater.css`. A rule for `:root` sets others, wherever it stands. The lanes have six colours, by the place of a character in the scene.
 
 ## Tests
@@ -48,5 +49,6 @@ Act out a scene with a phone: one person plays a character with their voice and 
 - `src/theater/theater-page.test.ts`: this file in jsdom, with the phone replaced.
 - `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, a second one is recorded while the first plays, nothing of them is left after the scene is deleted, a saved scene is opened again and played, and fifteen scenes fit a phone held either way and one that is unfolded, in Chromium without AR.
 - `playwright-tests/theater-cast.spec.js`: a play with figures of its own, from the first picture into AR, in Chromium.
+- `playwright-tests/theater-text.spec.js`: a text is pasted, brings somebody new, is there after a reload and is taken out, at three sizes, in Chromium.
 - `playwright-tests/theater-layout.spec.js`: strip, dock and the main button as in the prototype, at three sizes, with a picture of both, and the page alone with the word that the browser may clear the recordings.
 - What only a phone can show: the stage on a real floor, a real microphone, where a voice seems to come from.

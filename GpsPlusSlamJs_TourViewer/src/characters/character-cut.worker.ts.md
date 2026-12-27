@@ -4,7 +4,7 @@
 
 ## Public API
 
-None exported. It wires `createCutService` (`cut-service.ts`) to `decodePicture` (`decode-picture.ts`) and the Worker's `postMessage`, and handles every `message` event. The page side is `cut-client.ts`; the page constructs the Worker.
+None exported. It wires `createCutService` (`cut-service.ts`) to `decodePicture` (`decode-picture.ts`) and the Worker's `postMessage`, and handles every `message` event. The page side is `cut-client.ts`; `spawn-cut-worker.ts` constructs the Worker.
 
 ## Invariants
 

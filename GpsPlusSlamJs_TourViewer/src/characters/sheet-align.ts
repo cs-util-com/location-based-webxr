@@ -1,14 +1,22 @@
 /**
- * The character-sheet cut, alignment: each pose is cropped, all four are
- * scaled by one common factor, stood on one baseline and centred by their
- * legs in equal cells; `composeSheet` lays the cells side by side as the
+ * The character-sheet cut, alignment: each pose is cropped, the four of the
+ * upper row are scaled by one common factor, stood on one baseline and
+ * centred by their legs in equal cells; those of a lower row are made as tall
+ * from the feet to the crown as the first pose is; `composeSheet` lays the cells side by side as the
  * canonical sheet the visitor's side reads.
  *
  * @see sheet-align.ts.md
  */
 
+import { SMALLEST_SIZE } from "./character-record.js";
 import type { CutSettings } from "./cut-settings.js";
-import { blankImage, drawScaled, type RgbaImage } from "./rgba-image.js";
+import { findHead, type FoundHead } from "../theater/head-finder.js";
+import {
+  blankImage,
+  drawScaled,
+  scaledImage,
+  type RgbaImage,
+} from "./rgba-image.js";
 import type { Cut } from "./sheet-cut.js";
 import { SOLID, type FigureRun } from "./sheet-pieces.js";
 
@@ -26,7 +34,7 @@ function cutImage(cut: Cut, w: number, h: number): RgbaImage {
   return out;
 }
 
-/** Which pixels are pose `k`'s (0-3); without an owner map every pixel in
+/** Which pixels are pose `k`'s (0-7); without an owner map every pixel in
  *  the pose's columns is. */
 type Owns = (i: number, k: number) => boolean;
 
@@ -82,11 +90,88 @@ export interface Aligned {
   readonly frames: RgbaImage[];
   /** The common scale from the picture to the cells. */
   readonly scale: number;
+  /** The four of a lower row, when the sheet has one. */
+  readonly bottom?: BottomRow;
 }
 
-/** Crops, scales (one factor for all) and places the four poses: the
+/** Back, step, raised, hurt. */
+export interface BottomRow {
+  readonly frames: readonly RgbaImage[];
+  /** How large each figure is in its cell, against the first pose: 1, or less
+   *  where what sticks out would not have fitted into the cell. Drawn larger
+   *  by 1 / size it is as tall as the first pose. Never below
+   *  `SMALLEST_SIZE`: what would be is drawn smaller than the first pose. */
+  readonly sizes: readonly number[];
+}
+
+/** So much of the cell's height and half width a pose fills at most. */
+const FILL = { height: 0.92, half: 0.47 } as const;
+/** The line of the feet in a cell, a share of its height from its top. */
+export const BASELINE = 0.96;
+/** How far up from it what sticks out may reach, a share as well. */
+const HIGHEST = 0.95;
+/** A drawing that is this many times smaller or larger than the first is not
+ *  a figure of the same size drawn carelessly: a crown was not found, or it
+ *  crouches. */
+const MOST_RESIZED = 1.35;
+/** Crown and neck say the same size but for this share. */
+const DISAGREE = 0.03;
+/** The crown is looked for in a picture of about this height. */
+const LOOK_AT = 256;
+
+interface Body {
+  /** From the feet to the crown, pixels: what is held above the head does not
+   *  count, unless it touches it. */
+  readonly tall: number;
+  /** From the feet to where the head ends, and by what that was seen: by a
+   *  neck, by the shoulders where the head sits on them, or not at all. */
+  readonly neck: number;
+  readonly seenBy: FoundHead["sure"];
+}
+
+function bodyOf(
+  cut: Cut,
+  w: number,
+  r: FigureRun,
+  k: number,
+  owns: Owns,
+): Body {
+  const height = r.y1 - r.y0 + 1;
+  const own = blankImage(r.x1 - r.x0 + 1, height);
+  for (let y = 0; y < own.height; y++) {
+    for (let x = 0; x < own.width; x++) {
+      const i = (y + r.y0) * w + x + r.x0;
+      own.data[(y * own.width + x) * 4 + 3] = owns(i, k) ? cut.alpha[i]! : 0;
+    }
+  }
+  const small = height > LOOK_AT ? scaledImage(own, LOOK_AT / height) : own;
+  const head = findHead({
+    ...small,
+    data: new Uint8ClampedArray(small.data),
+  });
+  return {
+    tall: height * (1 - (head?.layout.crownTop ?? 0)),
+    neck: height * (1 - (head?.layout.neck ?? 0)),
+    seenBy: head?.sure ?? "guess",
+  };
+}
+
+/** How many times larger `first` is drawn than `other`. A weapon that touches
+ *  the head is taken for its crown, but where the head ends is seen: that
+ *  decides where the two disagree, if it was seen in both by the same. */
+function largerBy(first: Body, other: Body): number {
+  const crowns = first.tall / other.tall;
+  const isSame = first.seenBy === other.seenBy && first.seenBy !== "guess";
+  const necks = isSame ? first.neck / other.neck : crowns;
+  const larger = Math.abs(crowns / necks - 1) > DISAGREE ? necks : crowns;
+  return larger < MOST_RESIZED && larger > 1 / MOST_RESIZED ? larger : 1;
+}
+
+/** Crops, scales and places the poses, the first four by one factor: the
  *  tallest fills 92 % of the cell's height, the widest half 47 % of its
- *  width, feet on a baseline at 96 % of the height. With `owner` (poses
+ *  width, feet on a baseline at 96 % of the height. Each of a lower row gets
+ *  the factor that makes its body as tall as that of the first pose, or the
+ *  largest at which all of it fits. With `owner` (poses
  *  whose columns overlap) a frame holds only its own pose's pixels. */
 export function alignFrames(
   cut: Cut,
@@ -99,14 +184,18 @@ export function alignFrames(
   const owns: Owns =
     owner === undefined ? () => true : (i, k) => owner[i] === k + 1;
   const src = cutImage(cut, w, h);
+  const upper = runs.slice(0, 4);
   const anchors = runs.map((r, k) => legAnchor(cut.alpha, w, r, k, owns));
-  const figH = Math.max(...runs.map((r) => r.y1 - r.y0 + 1));
-  const halfExt = Math.max(
-    ...runs.map((r, i) => Math.max(anchors[i]! - r.x0, r.x1 - anchors[i]!) + 1),
+  const figH = Math.max(...upper.map((r) => r.y1 - r.y0 + 1));
+  const halves = runs.map(
+    (r, i) => Math.max(anchors[i]! - r.x0, r.x1 - anchors[i]!) + 1,
   );
-  const scale = Math.min((s.cellH * 0.92) / figH, (s.cellW * 0.47) / halfExt);
-  const baseline = Math.round(s.cellH * 0.96);
-  const frames = runs.map((r, i) => {
+  const scale = Math.min(
+    (s.cellH * FILL.height) / figH,
+    (s.cellW * FILL.half) / Math.max(...halves.slice(0, 4)),
+  );
+  const baseline = Math.round(s.cellH * BASELINE);
+  const place = (r: FigureRun, i: number, by: number): RgbaImage => {
     const cell = blankImage(s.cellW, s.cellH);
     const bw = r.x1 - r.x0 + 1;
     const bh = r.y1 - r.y0 + 1;
@@ -120,14 +209,49 @@ export function alignFrames(
       bw,
       bh,
       cell,
-      s.cellW / 2 - (anchors[i]! - r.x0) * scale,
-      baseline - bh * scale,
-      bw * scale,
-      bh * scale,
+      s.cellW / 2 - (anchors[i]! - r.x0) * by,
+      baseline - bh * by,
+      bw * by,
+      bh * by,
     );
     return cell;
+  };
+  const frames = upper.map((r, i) => place(r, i, scale));
+  if (runs.length < 8) {
+    return { frames, scale };
+  }
+  const first = bodyOf(cut, w, runs[0]!, 0, owns);
+  const bodies = runs.slice(4).map((r, n) => bodyOf(cut, w, r, n + 4, owns));
+  // The back stands as the first pose does, with nothing above its head.
+  const ofRow = largerBy(first, bodies[0]!);
+  const lower = runs.slice(4).map((r, n) => {
+    const i = n + 4;
+    const body = bodies[n]!;
+    // The crown may be the weapon's where an arm hides the neck, and where no
+    // drawing has one and this is the tallest.
+    const isSeen =
+      body.seenBy === first.seenBy &&
+      (body.seenBy !== "guess" ||
+        body.tall <= bodies[0]!.tall * (1 + DISAGREE));
+    const wanted = scale * (isSeen ? largerBy(first, body) : ofRow);
+    const by = Math.min(
+      wanted,
+      (s.cellH * HIGHEST) / (r.y1 - r.y0 + 1),
+      (s.cellW * FILL.half) / halves[i]!,
+    );
+    return {
+      frame: place(r, i, by),
+      size: Math.max(SMALLEST_SIZE, by / wanted),
+    };
   });
-  return { frames, scale };
+  return {
+    frames,
+    scale,
+    bottom: {
+      frames: lower.map(({ frame }) => frame),
+      sizes: lower.map(({ size }) => size),
+    },
+  };
 }
 
 /** The canonical sheet: the cells side by side in one row, left to right. */

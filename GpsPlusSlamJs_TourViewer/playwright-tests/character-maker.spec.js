@@ -1,7 +1,9 @@
 // @ts-check
+import { readFile } from "node:fs/promises";
+
 import { expect, test } from "@playwright/test";
 
-import { drawSheet } from "./character-sheet.js";
+import { drawSheet, drawTwoRows } from "./character-sheet.js";
 
 /**
  * Why this test matters: the character maker (`characters.html`) is the
@@ -126,8 +128,8 @@ async function toStep4(page) {
   await expect(page.locator('[data-panel="3"]')).toBeVisible();
 }
 
-async function bringPicture(page, draw) {
-  const b64 = await page.evaluate(draw);
+async function bringPicture(page, draw, ...args) {
+  const b64 = await page.evaluate(draw, ...args);
   await page.locator("#picFile").setInputFiles({
     name: "sheet.png",
     mimeType: "image/png",
@@ -202,6 +204,108 @@ test.describe("character maker", () => {
     );
     await other.close();
     expect(errors).toEqual([]);
+  });
+
+  // Why: only the page joins the worker's lower row, the author's choice and
+  // the private file system. A back that is lost on this way is missed much
+  // later, when somebody turns round in a play.
+  test("takes a sheet of two rows, leaves a drawing out and keeps the rest, also as a file", async ({
+    page,
+  }) => {
+    await toStep4(page);
+    await bringPicture(page, drawTwoRows);
+    await expect(page.locator('[data-panel="4"]')).toBeVisible();
+    const strip = page.locator("#framesStrip figure");
+    await expect(strip).toHaveCount(8);
+    await expect(strip.nth(4)).toContainText("5. Back");
+    await expect(strip.nth(7)).toContainText("8. Hurt");
+    await expect(page.locator("#summary")).toContainText("8 poses found");
+    await expect(page.locator("#backHint")).toBeHidden();
+    // The upper row is needed: it has nothing to leave it out with.
+    await expect(page.locator("[data-leave-out]")).toHaveCount(4);
+    await strip.nth(5).getByRole("button").click();
+    await expect(strip.nth(5).getByRole("button")).toHaveText("Take in");
+    await page.locator("#nextBtn").click();
+    await expect(page.locator("#facts")).toContainText(
+      "7 poses: resting, two talking, pointing, back, raised, hurt",
+    );
+    await page.locator("#charName").fill("Two Rows");
+    await page.locator("#nextBtn").click();
+    await expect(page.locator("#savedBox")).toBeVisible();
+    await page.locator("#toHome").click();
+    const row = page.locator("#libList li", { hasText: "Two Rows" });
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      row.locator('[data-act="file"]').click(),
+    ]);
+    const file = await download.path();
+    await row.locator('[data-act="delete"]').click();
+    await row.locator("[data-ok]").click();
+    await expect(row).toHaveCount(0);
+    await page.locator("#impFile").setInputFiles({
+      name: "two-rows.png",
+      mimeType: "image/png",
+      buffer: await readFile(file),
+    });
+    await expect(row).toBeVisible();
+    const stored = await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const all = await root.getDirectoryHandle("characters");
+      for await (const id of /** @type {any} */ (all).keys()) {
+        const folder = await all.getDirectoryHandle(id);
+        /** @param {string} name */
+        const read = async (name) =>
+          (await folder.getFileHandle(name)).getFile();
+        const { bottomRow } = JSON.parse(
+          await (await read("character.json")).text(),
+        );
+        const sizes = [];
+        const solid = [];
+        for (const name of ["frames.png", "bottom.png"]) {
+          const picture = await createImageBitmap(await read(name));
+          sizes.push([picture.width, picture.height]);
+          const c = document.createElement("canvas");
+          c.width = picture.width;
+          c.height = picture.height;
+          const x = /** @type {CanvasRenderingContext2D} */ (
+            c.getContext("2d")
+          );
+          x.drawImage(picture, 0, 0);
+          for (let k = 0; k < 4; k++) {
+            const { data } = x.getImageData(k * 512, 0, 512, 1024);
+            solid.push(data.some((v, i) => i % 4 === 3 && v > 200));
+          }
+        }
+        return { bottomRow, sizes, solid };
+      }
+      return null;
+    });
+    expect(stored?.sizes).toEqual([
+      [2048, 1024],
+      [2048, 1024],
+    ]);
+    expect(stored?.bottomRow[1]).toBeNull();
+    expect(stored?.solid).toEqual([
+      ...[true, true, true, true],
+      ...[true, false, true, true],
+    ]);
+  });
+
+  // Why: the hint is all that tells an author of a staff that would change
+  // hands; and a sheet of one row must not be called broken.
+  test("says what is odd about a back, and that one row has none", async ({
+    page,
+  }) => {
+    await toStep4(page);
+    await bringPicture(page, drawTwoRows, true);
+    await expect(page.locator("#backHint")).toContainText("the wrong hand");
+    await page.locator('[data-leave-out="0"]').click();
+    await expect(page.locator("#backHint")).toBeHidden();
+    await page.locator("#restart").click();
+    await toStep4(page);
+    await bringPicture(page, drawSheet);
+    await expect(page.locator("#framesStrip figure")).toHaveCount(4);
+    await expect(page.locator("#bottomNote")).toContainText("has one row");
   });
 
   test("the prompt step says the prompt is not sent and links the privacy page", async ({

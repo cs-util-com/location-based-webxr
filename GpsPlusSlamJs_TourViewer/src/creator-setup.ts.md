@@ -112,6 +112,12 @@ were here. What stays is the Finish's side:
       withdrawn when a failed Finish forgets that settle, and its undo
       says the next Finish saves it once a Finish wrote the change);
       absent (node tests), a detached stand-in.
+  - `arEdit` (optional) - the sheet that edits the selected item in AR
+    (`creator-ar-edit.ts`): the loader of its code, the overlay it stands in
+    (`#ar-root`), and the outcome's line and Undo it holds while open.
+    The code is loaded ahead when a creator's tour opened on a device with
+    AR, at each visit's start and with each item tapped. Absent (node tests), "Edit"
+    opens nothing.
   - `arSessionLive(status)` - whether the controller's status means a
     session is up (`starting` / `running` / `stopping`). Exported because
     `main.ts` hands the same predicate to the wizard, which must not
@@ -131,8 +137,9 @@ were here. What stays is the Finish's side:
     manifest, so it cannot be asked earlier), `forgetRefusedDraft` (a tour
     refused as an older format: the draft's `forgetRefused`; a visitor's
     page resolves false), `beginAuthorVisit`,
-    `endAuthorVisit` (the settle, then the end of every module's visit,
-    also when the settle throws; it also ends the stations' line and ring,
+    `endAuthorVisit` (the item's sheet closed first, so that what is being
+    typed in it is settled and saved too; the settle, then the end of every
+    module's visit, also when the settle throws; it also ends the stations' line and ring,
     and disarms "New station here": the chip is the session's),
     `tickStations` (every camera frame in a creator's session: the
     previews' world parts (`creator-previews.ts` `tick`, with the editing
@@ -150,7 +157,8 @@ were here. What stays is the Finish's side:
     (`measuringSettled`, the measuring's render) - PR #598 review, #599
     review / F17, r837 review #1, #2, #6; in a session
     the panel's Finish is hidden, and comes back as the retry after a
-    failed finish), and `selectInView` (M4: a tap in AR - an XR select
+    failed finish; it too closes the sheet first, and over a typed text that
+    was refused, also one left behind in a closed sheet, it keeps the session once and says so), and `selectInView` (M4: a tap in AR - an XR select
     the overlay did not cancel - selects the object the `pickObjectInView`
     seam names among the rendered previews for the tap's target ray, or
     the screen centre when it is null; or clears the selection on a miss;
@@ -180,7 +188,8 @@ were here. What stays is the Finish's side:
     `readyForAr`, answered at once (always true on a visitor's page):
     false keeps AR unstarted and says why (read, deletion or question).
   - The leave guard's input carries `editWaits` (`draftGate.waiting()`):
-    an edit waiting for the draft question makes leaving ask first.
+    an edit waiting for the draft question makes leaving ask first. So does
+    `textWaits`: a text typed in AR that was refused and is in its field only.
   - `CreatorSetup.startAuthorPipeline(): boolean` - validates the printed
     size (opening step 2 when it is unusable), creates the author tracking
     controller into `ctx.qrController`; false keeps AR unstarted.

@@ -9,6 +9,8 @@ import {
   PngDamaged,
   readChunks,
   readTextChunk,
+  withDataChunk,
+  withoutChunks,
   withTextChunk,
 } from "./png-text.js";
 
@@ -130,6 +132,20 @@ describe("png-text", () => {
     expect(stored).toBe(
       crc32(out.subarray(t.start + 4, t.start + 8 + t.data.length)),
     );
+  });
+
+  // Why this test matters: everything else in the file is the picture, and
+  // one byte less of it is a damaged one.
+  it("takes all chunks of one type out and leaves the rest as it is", () => {
+    const plain = withTextChunk(png(8, 4, 6), "k", "v");
+    const once = withDataChunk(plain, "abCd", new Uint8Array(9));
+    expect(withoutChunks(once, "abCd")).toEqual(plain);
+    expect(withoutChunks(plain, "abCd")).toEqual(plain);
+    const twice = png(8, 4, 6, [
+      chunk("abCd", new Uint8Array(1)),
+      chunk("abCd", new Uint8Array(2)),
+    ]);
+    expect(withoutChunks(twice, "abCd")).toEqual(png(8, 4, 6));
   });
 
   // Why: tEXt is Latin-1; a name with any letter (an umlaut, an emoji) must

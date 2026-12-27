@@ -8,7 +8,7 @@ The characters that the character maker saved on this device, as the theater tak
 
 - `createSavedCharacters(open?) -> SavedCharacters`; `open` gives the library, that of this device unless given.
   - `list() -> Promise<{ id, name }[]>` - newest first. Rejects with words to show when the browser keeps none for the page.
-  - `framesOf(id) -> Promise<Blob>` - its sheet, for `add-actor.ts`. Rejects when it is gone.
+  - `picturesOf(id) -> Promise<{ frames, bottom? }>` - its sheet and its lower row, for `add-actor.ts`. Rejects when it is gone.
   - `paintFace(id, canvas)` - head and shoulders over the whole of a square canvas; `id` may also be that of a character this page paints itself. Rejects when the picture cannot be read; paints nothing when nobody is in it.
 
 ## Invariants & assumptions
@@ -25,4 +25,4 @@ const [first] = await saved.list();
 
 ## Tests
 
-- `saved-characters.test.ts` - names, sheets, a library that opens only the second time. The faces are seen in `playwright-tests/theater-cast.spec.js` and `character-try-out.spec.js`.
+- `saved-characters.test.ts` - names, sheets, lower rows, a library that opens only the second time. The faces are seen in `playwright-tests/theater-cast.spec.js` and `character-try-out.spec.js`.

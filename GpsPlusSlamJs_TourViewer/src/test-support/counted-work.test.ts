@@ -31,6 +31,14 @@ describe("the counted work", () => {
     expect(charactersRead(() => TEXT.indexOf("b"))).toBe(3);
     expect(charactersRead(() => TEXT.indexOf("x", 8))).toBe(3);
     expect(charactersRead(() => /x/y.exec(TEXT))).toBe(1);
+    // As far as what it found, and from where it began.
+    expect(charactersRead(() => /d/.exec(TEXT))).toBe(8);
+    const every = /[a-e]/g;
+    every.lastIndex = 5;
+    expect(charactersRead(() => every.exec(TEXT))).toBe(3);
+    expect(charactersRead(() => every.exec(TEXT))).toBe(3);
+    expect(charactersRead(() => every.exec(TEXT))).toBe(2);
+    expect(charactersRead(() => TEXT.match(/[a-e]/g))).toBe(10 + 6);
   });
 
   it("counts what is looked up in a map", () => {

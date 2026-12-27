@@ -11,7 +11,10 @@ import { LANE_COLOURS } from "./timeline-strip";
 
 const read = (path: string): string =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-const css = read("./theater.css").replaceAll(/\/\*[\s\S]*?\*\//g, "");
+const rulesOf = (path: string): string =>
+  read(path).replaceAll(/\/\*[\s\S]*?\*\//g, "");
+const css = rulesOf("./theater.css");
+const cast = rulesOf("./cast.css");
 /** The first rule, and all behind it. */
 const [block = "", ...others] = css.split(/(?<=\})/);
 const rest = others.join("");
@@ -36,7 +39,6 @@ describe("the colours of the page", () => {
   });
 
   it("are all there, and none is there for nothing", () => {
-    const cast = read("./cast.css").replaceAll(/\/\*[\s\S]*?\*\//g, "");
     expect(cast.match(COLOUR)).toBeNull();
     const all = usedIn(css + cast);
     const used = new Set([...all, ...lanes, ...onStage]);
@@ -56,4 +58,20 @@ describe("the colours of the page", () => {
       "./src/theater/cast.css",
     ]);
   });
+});
+
+/** The classes that `rules` dress wherever they are on the page. */
+const atLarge = (rules: string): string[] =>
+  [...rules.matchAll(/([^{};]+)\{/g)]
+    .flatMap(([, all]) => all!.split(","))
+    .flatMap((one) => /^\s*\.([\w-]+)/.exec(one)?.[1] ?? []);
+
+// Why this test matters: both files dress one page. A name that both use at
+// large lays a part of the one out as a part of the other: buttons of the voice
+// sheet lay over each other because of a name on the paper of the text.
+it("no name is dressed at large in both files of the page", () => {
+  const here = new Set(atLarge(css));
+  expect(here).toContain("sheet");
+  const both = atLarge(cast).filter((name) => here.has(name));
+  expect([...new Set(both)]).toEqual([]);
 });
