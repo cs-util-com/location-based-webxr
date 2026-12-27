@@ -184,6 +184,36 @@ function directionAt({ points }: Deck, i: number): EnuPoint {
 export const heightOn = ({ segment: [a, b], t }: OnSegment): number =>
   a.height + (b.height - a.height) * t;
 
+/** Whether `p`, in the outlines `own`, and `q` belong to two bridges. */
+function isOfOther(
+  p: EnuPoint,
+  own: readonly Outline[],
+  q: EnuPoint,
+  outlines: readonly Outline[],
+): boolean {
+  return (
+    own.length > 0 &&
+    !own.some((outline) => isIn(outline, q)) &&
+    outlines.some((outline) => isIn(outline, q)) &&
+    isApart(p, q, outlines)
+  );
+}
+
+/**
+ * Whether two ways lie on different levels: by their layers, unless the heights
+ * say the opposite. A promenade mapped over the roadway would else lie hidden
+ * under it.
+ */
+function isOtherLevel(
+  layer: number,
+  height: number,
+  otherLayer: number,
+  otherHeight: number,
+): boolean {
+  const levels = Math.sign(otherLayer - layer);
+  return levels !== 0 && levels * (otherHeight - height) > -DENIED_M;
+}
+
 /** Whether a way `v` away lies to the side of direction `u` and runs along it. */
 function isAlongside(
   near: OnSegment,
@@ -218,23 +248,11 @@ function beside(
   for (const other of decks) {
     const near = nearestOn([other], p, BRIDGE_REACH_M);
     if (near === undefined || !Number.isFinite(heightOn(near))) continue;
-    // ANOTHER LEVEL, unless the heights say the opposite: a promenade mapped
-    // over the roadway would else lie hidden under it.
-    const levels = Math.sign(other.layer - deck.layer);
-    if (levels !== 0 && levels * (heightOn(near) - height) > -DENIED_M) {
-      continue;
-    }
+    if (isOtherLevel(deck.layer, height, other.layer, heightOn(near))) continue;
     const v = { x: near.p.x - p.x, y: near.p.y - p.y };
     const away = Math.hypot(v.x, v.y);
     if (!isAlongside(near, v, away, u)) continue;
-    if (
-      own.length > 0 &&
-      !own.some((outline) => isIn(outline, near.p)) &&
-      outlines.some((outline) => isIn(outline, near.p)) &&
-      isApart(p, near.p, outlines)
-    ) {
-      continue;
-    }
+    if (isOfOther(p, own, near.p, outlines)) continue;
     const side = u.x * v.y - u.y * v.x > 0 ? 1 : -1;
     found.push({ ...near, deck: other, half: other.half, away, side });
   }
