@@ -34,6 +34,8 @@ export interface AcceptedCharacter {
   readonly bottom?: CharacterBottom;
   /** What did not come with it, for a person; else empty. */
   readonly note: string;
+  /** Why it has no name, for the question about it. */
+  readonly whyNameless?: string;
 }
 
 /** The largest file taken as a character file, checked before it is read:
@@ -111,6 +113,7 @@ export async function readCharacterFile(
     steady: info.steady,
     describedAs: info.describedAs,
     note: info.note,
+    ...(info.whyNameless && { whyNameless: info.whyNameless }),
     framesBlob: new Blob([bytes], { type: "image/png" }),
     imageBlob: await firstCell(img),
     ...(bottom && { bottom }),
@@ -188,7 +191,7 @@ export function createImportFlow(deps: ImportFlowDeps): ImportFlow {
     }
     if (r.name) return r;
     const url = URL.createObjectURL(r.imageBlob);
-    askBox.innerHTML = `<div class="ask-head"><img class="thumb" alt="" src="${url}" /><div><b>This character has no name inside</b><p class="small dim">${esc(r.note || "The file is a good sheet, but its name did not come with it.")} What is it called?</p></div></div>
+    askBox.innerHTML = `<div class="ask-head"><img class="thumb" alt="" src="${url}" /><div><b>This character has no name inside</b><p class="small dim">${esc(r.whyNameless ?? "The file is a good sheet, but its name did not come with it.")} What is it called?</p></div></div>
     <label class="field">Name<input type="text" maxlength="40" placeholder="For example: Ranger Rita" data-name /></label>
     <p class="field-msg" data-msg hidden>Give it a name first, at least one letter.</p>
     <div class="row"><button class="btn primary small" type="button" data-keep>Import it</button><button class="btn small" type="button" data-cancel>Cancel</button></div>`;

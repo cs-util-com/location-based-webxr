@@ -6,8 +6,8 @@
 
 - `TEXT_KEY`: the chunk key.
 - `ImportRefusal { title, words }`: what the page shows when a file is refused.
-- `inspectExchange(bytes, mime)`: `{ name, steady, describedAs, note, bottom? }`, or throws `ImportRefusal`, checked in this order: a JPEG (sent as a photo), not a PNG, a damaged PNG, no transparency, the wrong size or shape (four 512 x 1024 cells), a newer format. A record that does not read gives an empty name and the note "Its name could not be read."
-  - `bottom` is `{ sizes, png }`. A record that tells of a lower row which is not in the file (something on the way dropped chunks it does not know) gives a note. One that is there but broken or of another size is a damaged file.
+- `inspectExchange(bytes, mime)`: `{ name, steady, describedAs, note, whyNameless?, bottom? }`, or throws `ImportRefusal`, checked in this order: a JPEG (sent as a photo), not a PNG, a damaged PNG, no transparency, the wrong size or shape (four 512 x 1024 cells), a newer format. A record that does not read gives an empty name, and `whyNameless` says so to who is asked for one. `note` is for after the import: what did not come along.
+  - `bottom` is `{ sizes, png }`. A record that tells of a lower row which is not in the file (something on the way dropped chunks it does not know) gives a note, and so does a lower row without a record that reads: nobody knows then how large its drawings are. One that is there but broken or of another size is a damaged file.
 - `checkSheetPixels(img, isDrawn?)`: throws `ImportRefusal` when the decoded sheet lost its transparency, or when a cell holds no figure or a figure that touches the cell's sides. Cells for which `isDrawn` says no are not looked at.
 - `exchangeBytes(sheetPng, record, bottomPng?)`: the file's bytes; `libraryId` is left out, it belongs to one device.
 - `exchangeFileName(name)`: a safe file name for the character.
@@ -20,4 +20,4 @@
 
 ## Tests
 
-`character-exchange.test.ts` (each refusal and their order, the round trip with a non-ASCII name, the note for a missing name, a lower row there and back, missing, broken and replaced).
+`character-exchange.test.ts` (each refusal and their order, the round trip with a non-ASCII name, what is said of a missing name, a lower row there and back, missing, broken and replaced).

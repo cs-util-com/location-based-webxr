@@ -115,6 +115,23 @@ describe("createImportFlow", () => {
     expect(s.askBox.hidden).toBe(true);
   });
 
+  // Why this test matters: said after somebody typed the name, "its name could
+  // not be read" sounds as if that name were lost. The lower row is.
+  it("says of a file without a name what is missing, each in its place", async () => {
+    const whyNameless = "Its name could not be read.";
+    const note = "Its lower row did not come with it.";
+    const s = setup(() =>
+      Promise.resolve({ ...character(""), whyNameless, note }),
+    );
+    const out = s.flow(png());
+    await tick();
+    expect(s.askBox.textContent).toContain(whyNameless);
+    expect(s.askBox.textContent).not.toContain(note);
+    s.askBox.querySelector<HTMLInputElement>("[data-name]")!.value = "Max";
+    s.askBox.querySelector<HTMLButtonElement>("[data-keep]")?.click();
+    expect(await out).toMatchObject({ name: "Max", note });
+  });
+
   it("Cancel imports nothing and says so", async () => {
     const s = setup(() => Promise.resolve(character("")));
     const out = s.flow(png());

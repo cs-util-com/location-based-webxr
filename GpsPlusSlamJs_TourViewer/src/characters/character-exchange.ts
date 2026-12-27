@@ -50,8 +50,11 @@ export interface InspectedExchange {
   readonly name: string;
   readonly steady: boolean;
   readonly describedAs: string;
-  /** A sentence for the author when the record did not read, else "". */
+  /** What did not come with it, a sentence for after the import, else "". */
   readonly note: string;
+  /** Why `name` is empty, a sentence for who is asked for one; missing where
+   *  the file says nothing of a name. */
+  readonly whyNameless?: string;
   /** The lower row, as a PNG whose pixels are still to be looked at. */
   readonly bottom?: { readonly sizes: BottomSizes; readonly png: Uint8Array };
 }
@@ -129,13 +132,19 @@ export function inspectExchange(
         : "A character sheet is four poses side by side, and this picture has another shape.",
     );
   }
-  const none = { name: "", steady: false, describedAs: "", note: "" };
+  // Without the record nobody knows how large the drawings of a lower row are.
+  const isRowLost = chunks.some((c) => c.type === BOTTOM_CHUNK);
+  const none = {
+    ...{ name: "", steady: false, describedAs: "" },
+    note: isRowLost ? NO_BOTTOM : "",
+  };
+  const unreadable = { ...none, whyNameless: "Its name could not be read." };
   if (text === null) return none;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { ...none, note: "Its name could not be read." };
+    return unreadable;
   }
   const rec = importedRecordOf(parsed);
   if (rec.kind === "newer") {
@@ -144,9 +153,7 @@ export function inspectExchange(
       "Update this page, then import it again.",
     );
   }
-  if (rec.kind === "unreadable") {
-    return { ...none, note: "Its name could not be read." };
-  }
+  if (rec.kind === "unreadable") return unreadable;
   return {
     name: rec.name,
     steady: rec.steady,

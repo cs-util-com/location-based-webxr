@@ -124,9 +124,13 @@ describe("character-exchange", () => {
         describedAs: "",
         note: "",
       });
-      expect(
-        inspectExchange(png(2048, 1024, 6, [text("{nope")]), "image/png").note,
-      ).toBe("Its name could not be read.");
+      for (const broken of ["{nope", '{"name":"Pip"}']) {
+        const file = png(2048, 1024, 6, [text(broken)]);
+        const { note, whyNameless } = inspectExchange(file, "image/png");
+        expect(whyNameless).toBe("Its name could not be read.");
+        // It is not for after the import: a name was given then.
+        expect(note).toBe("");
+      }
     });
 
     it("reads the record's name", () => {
@@ -264,11 +268,18 @@ describe("character-exchange", () => {
 
       it("says when it did not come along", () => {
         const { bottomRow, ...alone } = record;
-        const text = JSON.stringify({ ...alone, bottomRow });
-        const stripped = withTextChunk(png(2048, 1024), TEXT_KEY, text);
+        const json = JSON.stringify({ ...alone, bottomRow });
+        const stripped = withTextChunk(png(2048, 1024), TEXT_KEY, json);
         const read = inspectExchange(stripped, "image/png");
         expect(read.bottom).toBeUndefined();
         expect(read.note).toContain("back");
+        // Whatever else is wrong with the record.
+        const row = chunk("gpLr", lower);
+        for (const without of [[], [text("{nope")]]) {
+          const file = png(2048, 1024, 6, [...without, row]);
+          const { bottom, note } = inspectExchange(file, "image/png");
+          expect([bottom, note]).toEqual([undefined, read.note]);
+        }
         // None is promised where the picture is missing already.
         const without = exchangeBytes(png(2048, 1024), record);
         expect(inspectExchange(without, "image/png").note).toBe("");

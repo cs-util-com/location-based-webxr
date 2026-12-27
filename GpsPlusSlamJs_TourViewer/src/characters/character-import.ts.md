@@ -35,7 +35,8 @@ with it. Both places therefore refuse the same files with the same words.
     cancels that question (it resolves `null`).
 - Type `AcceptedCharacter` (`name`, `steady`, `describedAs`, `framesBlob`,
   `imageBlob`, `bottom?` as the library takes it, and `note`: what did not
-  come with the file, for the place to say; empty for nothing).
+  come with the file, for the place to say; empty for nothing; `whyNameless`:
+  for the question about the name alone, never said after it).
 
 ## Invariants and assumptions
 
@@ -64,7 +65,8 @@ if (accepted)
 - `character-import.test.ts` (jsdom, a stand-in reader) - a refusal draws its
   card and toast; an unexpected error is refused in words; a named file
   resolves at once; an unnamed one asks, an empty name is refused, a name
-  given resolves; the reading and asking phases in order (a named file
+  given resolves; what is said of the name in the question and what of the
+  lower row after it; the reading and asking phases in order (a named file
   only reads); `cancel()` settles an open question quietly; a file over
   `IMPORT_MAX_BYTES` refused without being read; Cancel resolves `null`;
   a second file cancels the open
