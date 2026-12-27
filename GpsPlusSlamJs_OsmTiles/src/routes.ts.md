@@ -28,9 +28,10 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
     **never cached**, so a tile filled a minute later is visible at once.
     A `GET` (not a `HEAD`) of a missing tile, or of one whose data is older
     than 30 days, also queues its fill or refresh when its `Origin` is
-    allowed (`https://gps.csutil.com`, any `https://<name>.csutil.workers.dev`,
-    `http://localhost` and `127.0.0.1` on any port); without one it only
-    reads. This runs in `waitUntil`, after the answer, so it never slows
+    allowed (any `https://<name>.csutil.com` or
+    `https://<name>.csutil.workers.dev`, where `<name>` is one label of
+    letters, digits and hyphens and no port follows, or `http://localhost`
+    and `http://127.0.0.1` on any port); without one it only reads. This runs in `waitUntil`, after the answer, so it never slows
     the visitor. Failures go to the private bucket. In this order, each "no"
     dropping the ask until the next GET of the cell:
     1. the per-IP rate limit. The key is `rateLimitKey(ip)`: an IPv4
@@ -190,7 +191,10 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
   send any `Origin`. The bounds that hold against a determined caller are
   the per-IP limit (approximate: Cloudflare counts per location; per /64
   for IPv6) and the
-  daily cap the serial consumer keeps.
+  daily cap the serial consumer keeps. Both are the same for every allowed
+  address: no bound is kept per app, so a further app shares the day's
+  budget with the others. No app is named in the list, so a new one under
+  `csutil.com` gets its missing areas stored without a change here.
 - A `404` is all a client learns: whether the fill was queued is not said,
   and the client takes its direct Overpass race at once.
 - An older client may still send `POST /fill/v<schema>/<cell>`; the path is
@@ -247,7 +251,8 @@ tile (seven at once, only for a GET with an allowed origin, one message per
 cell, the limit, the backlog and its var, failure backoff, the daily cap, a
 queue failure recorded and its marker removed, the next GET asking again), one
 refresh per old tile under the same bounds, the old fill path answering 404, CORS for
-both sides, look-alike origins, a property that only the three listed
+both sides (a report from another app is answered with its own origin),
+look-alike origins, a property that only the three listed
 origin shapes are ever allowed, a raw tile served without `Content-Encoding`
 or manual encoding, and the report endpoint: one verify queued for the named
 object and nothing deleted, a weak ETag matched, stale, missing, verified,

@@ -19,7 +19,8 @@ every path follows it. The host and the paths have one home, the Osm package's
 JSON (gzip as the operator sent it, uncompressed and compressed by the edge, or
 its brotli twin, below), open to every origin (`Access-Control-Allow-Origin: *`).
 
-- When the cell is missing and an app asked (an allowed `Origin`), the answer is
+- When the cell is missing and an app asked (its `Origin` is `https://<name>.csutil.com`,
+  a branch preview or localhost), the answer is
   an uncached 404 and the store queues the fill itself, under a per-IP limit, a
   global daily cap and a backlog of 28; what does not fit comes with the next
   request.
