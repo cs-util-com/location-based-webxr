@@ -325,7 +325,7 @@ describe("the comparison", () => {
     finishCurrent(store, "weak");
     store.dispatch(A.sharperAsked({ ids: ["w0"] }));
     finishSharper(store, {
-      judgement: { verdict: "good", reasons: ["of the sharper one"] },
+      judgement: { ...judged("good"), reasons: ["of the sharper one"] },
     });
     const { root } = mount(store);
     const reasons = () =>
