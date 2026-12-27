@@ -17,7 +17,7 @@ import { refusedByDraft } from "../draft-edit-gate.js";
 import type {
   ShellEditCommands,
   TypedEditOutcome,
-} from "../editor/editor-shell/editor-shell.js";
+} from "../editor/editor-shell/shell-edit-commands.js";
 import {
   blockFieldWrite,
   blockViewWrite,

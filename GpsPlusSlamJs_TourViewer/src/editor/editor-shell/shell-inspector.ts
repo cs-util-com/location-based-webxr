@@ -19,12 +19,12 @@
  * model's `size`; a plain folder's `scale` and, under its Place, its
  * `east`, `north`, `height` and `heading`), each drawn with the tour's
  * value as its default, so
- * the shell commits a field only when its text differs; a locked
+ * the host commits a field only when its text differs; a locked
  * station's place and heading are read-only. The rest are `<output>`s.
  * Every value is tied to its label, so a screen reader reads the two
  * together.
  *
- * The buttons carry `data-act`, and the shell answers them: the head's
+ * The buttons carry `data-act`, and the host answers them: the head's
  * fold and close (`fold`, `close`), the disclosures (`position`,
  * `contents`), Contents' rows and its add (`goto:<id>`, `add-content`), a
  * station's lock beside its Place (`lock`, pressed while locked), its
@@ -107,7 +107,7 @@ function readOnlyNumber(label: string, value: string, unit = ""): HTMLElement {
 const PIN_COUNT_ID = "inspector-pin-count";
 
 /** Prose to type, named `field`: a text area, which keeps line breaks
- *  (Enter starts a new line there; the shell writes it when it is left).
+ *  (Enter starts a new line there; the host writes it when it is left).
  *  Its default is the tour's value with its line ends as a text area
  *  reads them (one character each), so an untouched one reads as
  *  untyped. */
@@ -990,7 +990,7 @@ type StepForm = NonNullable<StoryStepModel["form"]>;
 
 /** The jump picker of the answer `answer` (numbered `n`): the next
  *  step, the steps ahead and back in their groups, the end; its own way
- *  picked. The shell answers its change (`step-goto:<answer id>`). */
+ *  picked. The host answers its change (`step-goto:<answer id>`). */
 function jumpPicker(
   form: StepForm,
   answer: StepForm["answers"][number],
@@ -1378,7 +1378,7 @@ const lastDrawn = new WeakMap<HTMLElement, string>();
 
 /** The docks being drawn now. A draw takes the focused field out of the
  *  page, and the browser fires its `focusout` at once, in the middle of
- *  the draw: `inspectorDrawing` lets the shell tell that from a field the
+ *  the draw: `inspectorDrawing` lets the host tell that from a field the
  *  creator left, and a draw asked for meanwhile is not run inside the one
  *  running. */
 const drawing = new WeakSet<HTMLElement>();

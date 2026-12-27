@@ -27,7 +27,7 @@ viewpoint with the same fields, words and buttons.
   item without one (`../inspector-write-rules.ts` `blockViewWrite`). A page
   that shows no viewpoint offers no such switch, so it never makes one its
   creator cannot see.
-- It writes nothing itself: the fields are committed by the shell
+- It writes nothing itself: the fields are committed by the inspector's host
   (`inspector-edits.ts`, the `vp-` prefix), the buttons by the panel's
   `act` with the acts it passed.
 - The picture panel's output is unchanged by the extraction (its tests

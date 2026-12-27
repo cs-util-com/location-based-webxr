@@ -4,7 +4,7 @@
 
 The inspector's edits as the AR creator page makes them: the part of the
 desktop editor's commands (`ShellEditCommands`,
-`../editor/editor-shell/editor-shell.ts`, a type import only) that a
+`../editor/editor-shell/shell-edit-commands.ts`, a type import only) that a
 creator standing in the scene uses. The inspector drawn from those
 commands can then write on the phone exactly as it does on the desktop.
 
