@@ -351,7 +351,10 @@ function cutFlat(img: RgbaImage, s: CutSettings, known?: Rgb): Cut {
   for (let i = 0; i < n; i++) {
     if (bgMask[i] === 0) {
       alpha[i] = 255;
-      fg++;
+      // A hole that the caller's picture has is no part of the figure.
+      if (known === undefined || d[i * 4 + 3]! >= s.alphaThr) {
+        fg++;
+      }
     }
   }
   const rgb = new Uint8ClampedArray(d);
