@@ -19,7 +19,7 @@ The grid that a figure's picture is bent on. Beside a head with an arm or a tail
 - At rest the picture is not changed: where a column is moved to the cut, its place in the picture moves along.
 - Along the cut each row has two points in one place, one for each side. That is at most 20 more points on a grid of 1025, and still one drawing.
 - The head is drawn last and lies a thousandth of the height before the body, so it covers what it moves over.
-- Below the neck the head's movement fades out sideways: up to the arm, and on a side without one over 8 % of the height. Without this a broad shoulder folds when the head tilts. A figure without a cut has no such fade, so that it looks as it always did.
+- Below the neck the head's movement fades out sideways: up to the arm, and on a side without one over 12 % of the height. Without this a broad shoulder folds when the head tilts. Of 8, 10, 12, 14 and 16 % both ends folded one of ten test figures. A figure without a cut has no such fade, so that it looks as it always did.
 - The movement does not fade in the height above the neck. That was tried over 3, 5 and 8 % of the height: more poses folded, not fewer.
 
 ## Example

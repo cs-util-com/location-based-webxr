@@ -39,8 +39,9 @@ const APART = 2;
 /** A stretch of columns is never pressed below this part of its width. */
 const NARROWEST = 0.15;
 /** Below the neck the head's movement fades out from the neck to the arm; on
- *  a side without one over this part of the figure's height. */
-const FADE = 0.08;
+ *  a side without one over this part of the figure's height. A shorter way
+ *  folds the shoulder under a head that leans, a longer one the other side. */
+const FADE = 0.12;
 /** The head lies this far before what it moves over, part of the height. */
 const BEFORE = 0.001;
 
