@@ -65,6 +65,16 @@ export function pixelCanvases() {
     return { ...pixels, close: () => undefined };
   });
   vi.stubGlobal("createImageBitmap", decode);
+  vi.stubGlobal(
+    "ImageData",
+    class {
+      constructor(
+        readonly data: Pixels["data"],
+        readonly width: number,
+        readonly height: number,
+      ) {}
+    },
+  );
   const { prototype } = HTMLCanvasElement;
   vi.spyOn(prototype, "getContext").mockImplementation(function (
     this: HTMLCanvasElement,

@@ -21,7 +21,7 @@ import {
 } from "./character-library.js";
 import type { CharacterRecord } from "./character-record.js";
 import { cropThumb, whenMade } from "./character-thumb.js";
-import { CutFailed, type CutWorker, createCutClient } from "./cut-client.js";
+import { CutFailed, createCutClient } from "./cut-client.js";
 import { BOTTOM_LABELS, bottomToSave } from "./maker-bottom.js";
 import {
   CUT_SLIDERS,
@@ -65,6 +65,7 @@ import { busy, offerUndo } from "./maker-ui.js";
 import { LibraryUnavailable, opfsLibraryStore } from "./opfs-library-store.js";
 import type { RgbaImage } from "./rgba-image.js";
 import { composeSheet } from "./sheet-align.js";
+import { spawnCutWorker } from "./spawn-cut-worker.js";
 import {
   CUT_PHASES,
   type PhaseState,
@@ -162,12 +163,7 @@ const chosenRaw = (): readonly RgbaImage[] | null =>
 
 // ------------------------------------------------------------ services
 
-const cutClient = createCutClient(
-  () =>
-    new Worker(new URL("./character-cut.worker.ts", import.meta.url), {
-      type: "module",
-    }) as unknown as CutWorker,
-);
+const cutClient = createCutClient(spawnCutWorker);
 
 let libraryPromise: Promise<CharacterLibrary> | null = null;
 function library(): Promise<CharacterLibrary> {
