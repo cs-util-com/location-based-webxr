@@ -63,7 +63,7 @@ level up, editor-wide (`act` "back": a story's step to its story, the
 story or a free item to its station, an item in a plain folder to its
 folder, the station to the list - `showList`: the selection goes, the
 list's tab shows); the crumb over the details (`nav:<selection>`) goes to
-any level above at once. Both read `inspectorCrumb` (in `inspector-host.ts`), built only while a
+any level above at once. Both read `inspectorCrumb` (in `inspector-model.ts`), built only while a
 selection shows (nothing selected builds no tour). `#studio-list` in a
 phone's top bar shows the list as well. Turned to a width over 700 px, a
 phone's folded list unfolds. The on-screen keyboard
@@ -347,7 +347,10 @@ value)` (a block's other text field), `scene(edit)` (a pose
     among them, `deps.clipboard`) and why Group is off.
   - **Rename.** The pen, F2 on a selected folder, or a new group opens the
     name field; Enter or leaving it writes the name, Escape keeps the old
-    one; the focus returns to the folder's row.
+    one; the focus returns to the folder's row. A redraw of the tree takes
+    the field out of the page, which Chromium reports as leaving it: while
+    the tree is drawn (`drawingTree`) that ends no rename, so a redraw never
+    writes a half-typed name.
   - **Nested drag.** An item drags into a folder's row or its empty line
     and out of a folder onto the station's items; a folder never drags
     into a folder; a folder or a folder's item dropped where it cannot go

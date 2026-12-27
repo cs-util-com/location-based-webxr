@@ -25,23 +25,25 @@ page in AR can use it with fewer inputs. No page in AR does yet.
     in AR `createArPanels`);
   - `pictures`, `select(id)`, `say(text)`;
   - `changed()` - the inspector's own state changed: draw again;
-  - `edits` - at least `station`, `text`, `block`, `model` and `scene`.
-- Only a page that has them:
+  - `edits` - at least `station`, `text`, `block`, `model` and `scene`;
+  - `fallback(press)` - every button (`data-act`) the host does not answer,
+    with the button, the selection it answers for and whether it stands in a
+    story's open card. It also gets the presses on what is no command: a
+    slider (it acts by its drag) and a chip that is pressed already;
+  - `fileNameOf`, where files have names of their own (none: a file is named
+    by its entry).
+- **All of the following, or `shown(model)`** (one left out without `shown`
+  does not compile). `shown` gives the part of a selection's model the page
+  shows, null for nothing (`../../ar-edit/ar-inspector-model.ts`), so that no
+  control is drawn for what it cannot write:
   - `edits.groundItems`, `.storyTitle`, `.storyAdvance`, `.storyStep`,
-    `.pictureViewpoint`, and `turn(selection, deg)`. **A page that leaves
-    one out must give `shown(model)`** (a type error else): the part of a
-    selection's model it shows, null for nothing
-    (`../../ar-edit/ar-inspector-model.ts`), so that no control is drawn for
-    what it cannot write;
-  - `codes`, `fileNameOf`, `origin` (none: the tour's centre), `groundAt`,
+    `.pictureViewpoint`, and `turn(selection, deg)`;
+  - `codes`, `origin` (none: the tour's centre), `groundAt`,
     `previewRadius` (none: only the number follows the drag);
   - `openCardIds`, `drillsNow` - a story's cards;
   - `waiting()` - the command shown in progress;
   - `selectionLeft()` - another selection was made; called before the typing
-    is committed;
-  - `fallback(press)` - every button (`data-act`) the host does not answer,
-    with the button, the selection it answers for and whether it stands in a
-    story's open card. None: such a button does nothing.
+    is committed.
 
 ### What a page calls (`InspectorHost`)
 
@@ -66,8 +68,9 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   stations is the page's: `fallback`), `position`, `contents`,
   `image:<asset>`, a story character's chips, how a story's block moves on,
   and a step's answers. A step's jump picker is answered on its `change`.
-- Delete, the fold and Back to the list go to the page: each page has them
-  and answers them its own way.
+- Delete, the crumb's whole tour, the fold and Back to the list go to the
+  page. The last two belong to docks: a page with `shown` has none, so they
+  are not drawn there, and its details are never drawn folded.
 
 ## Invariants & assumptions
 
@@ -77,6 +80,9 @@ page in AR can use it with fewer inputs. No page in AR does yet.
 - **The store holds the app's state.** Kept here is only what is about the
   fields: the texts not taken (`kept`), the last refused one, the selection
   the typing is for, which parts are unfolded.
+- **Every way up leads to something:** a page with `shown` may show nothing
+  for a level (a plain folder in AR). Back and the crumb leave such a level
+  out and go to the next one above it.
 - **No kind of edit is forgotten:** `send` switches over every kind of
   `InspectorEdit` with a `never` default. A kind whose command the page did
   not give is said ("it cannot be changed on this page") and its text kept as
@@ -174,8 +180,11 @@ store.subscribe(() => {
   write for Enter and the blur after it, a refused text kept, marked and sent
   again only once changed, typing committed to the selection before, a text
   not in the tour counted until it is written or given up, an unknown button
-  with and without a page to answer it. In AR, no field without a command,
-  and a text without one said and kept. The typed fields' further rules (a
+  given to the page. A page without `shown` can leave out no input but
+  `fileNameOf` (held by the tests' type check). In AR, no field without a
+  command, and a text without one said and kept; the way up from a picture in
+  plain folders, no fold and no way back to a list, and every drawn button
+  answered or given to the page. The typed fields' further rules (a
   draw while typing, where the focus goes, Escape, several lines). What the
   module loads.
 - `editor-shell.test.ts`, `editor-shell-kept-texts.test.ts` - the same host

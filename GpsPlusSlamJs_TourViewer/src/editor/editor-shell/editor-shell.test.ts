@@ -256,6 +256,7 @@ async function setUp() {
     storyTitle: vi.fn((): TypedEditOutcome => "written"),
     storyAdvance: vi.fn(() => "written" as const),
     storyStep: vi.fn(() => "written" as const),
+    pictureViewpoint: vi.fn(() => "written" as const),
     narration: vi.fn(() =>
       Promise.resolve({ kind: "refused" as const, reason: "none" }),
     ),

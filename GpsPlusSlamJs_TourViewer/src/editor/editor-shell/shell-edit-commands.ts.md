@@ -11,7 +11,9 @@ the shell for it.
 - `TypedEditOutcome` - `"written"`, or `"refused"` (said by the page; the
   typed text stays in its field).
 - `ShellEditCommands` - the page's edits, each one undo step. An optional one
-  a page leaves out takes its controls with it.
+  a page leaves out takes its controls with it. `pictureViewpoint` is not
+  optional: the desktop has it, and a kind's panel takes it as one that may
+  be missing (`../kind-panels/kind-panels.ts` `PanelContext`).
 
 `editor-shell.ts` passes both on for the modules that take them from there.
 

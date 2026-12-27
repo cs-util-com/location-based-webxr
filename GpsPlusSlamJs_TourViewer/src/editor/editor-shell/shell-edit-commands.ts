@@ -33,9 +33,8 @@ export interface ShellEditCommands {
   /** A picture's tag shown or hidden (a cut-out's); absent: the page
    *  has no such edit and the switch is not drawn. */
   pictureTag?(itemId: string, shown: boolean): TypedEditOutcome;
-  /** A picture's viewpoint set (null: a fresh one in front of it);
-   *  absent: the page has no such edit and its fields are not drawn. */
-  pictureViewpoint?(
+  /** A picture's viewpoint set (null: a fresh one in front of it). */
+  pictureViewpoint(
     itemId: string,
     viewpoint: TourPictureViewpoint | null,
   ): TypedEditOutcome;

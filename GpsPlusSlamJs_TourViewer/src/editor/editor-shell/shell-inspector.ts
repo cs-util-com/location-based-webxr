@@ -1509,6 +1509,9 @@ export interface InspectorState {
    *  over its details, its last-but-one part naming the Back button's
    *  way up. None given: no crumb, and Back goes to the list. */
   readonly crumb?: readonly InspectorCrumb[];
+  /** The page has no docks: no fold is drawn, and no way back to a list
+   *  (none said: it has them). */
+  readonly dockless?: boolean;
   /** A story's cards go to their step on a press, never open in place
    *  (a phone either way round: `cardsDrill`); none said: they open in
    *  place. */
@@ -1813,17 +1816,23 @@ function drawDock(
   const back = iconButton("right", backLabel(state.crumb), "back");
   // Up to a level (not to the list, which Deselect already is): shown on
   // every layout, where Back to the list is a phone's alone.
-  back.classList.toggle("up", backGoesUp(state.crumb));
+  const goesUp = backGoesUp(state.crumb);
+  back.classList.toggle("up", goesUp);
+  const docked = state.dockless !== true;
   dock.head.replaceChildren(
-    back,
+    ...(docked || goesUp ? [back] : []),
     icon,
     head,
     ...(panel?.head() ?? []),
-    iconButton(
-      state.folded ? "down" : "up",
-      state.folded ? "Show the details" : "Collapse the details",
-      "fold",
-    ),
+    ...(docked
+      ? [
+          iconButton(
+            state.folded ? "down" : "up",
+            state.folded ? "Show the details" : "Collapse the details",
+            "fold",
+          ),
+        ]
+      : []),
     iconButton("close", "Deselect (Esc)", "close"),
   );
   const sub = el("div", "sub");

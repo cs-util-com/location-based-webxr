@@ -20,7 +20,7 @@ import {
   createEmptyTourManifest,
   type TourStation,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { arInspectorModel } from "../../ar-edit/ar-inspector-model.js";
 import { createArPanels } from "../../ar-edit/ar-panels.js";
@@ -31,7 +31,11 @@ import { createTourViewerStore } from "../../tour-viewer-session.js";
 import { editorViewActions, editorViewReducer } from "../editor-view.js";
 import { createKindPanels } from "../kind-panels/kind-panels.js";
 import { NOT_SAVED } from "./inspector-fields.js";
-import { createInspectorHost, type InspectorPress } from "./inspector-host.js";
+import {
+  createInspectorHost,
+  type InspectorHostDeps,
+  type InspectorPress,
+} from "./inspector-host.js";
 import type { InspectorModel } from "./inspector-model.js";
 import type { TypedEditOutcome } from "./shell-edit-commands.js";
 import type { ShellPictures } from "./shell-pictures.js";
@@ -75,7 +79,8 @@ type Page = "desktop" | "AR";
 function setUp(
   page: Page = "desktop",
   options: {
-    readonly fallback?: boolean;
+    /** AR: the store says the desktop's details are folded. */
+    readonly folded?: boolean;
     /** AR's own list of what it shows, or another. */
     readonly shown?: (model: InspectorModel | null) => InspectorModel | null;
   } = {},
@@ -130,7 +135,7 @@ function setUp(
     select,
     say,
     changed: draw,
-    ...(options.fallback === false ? {} : { fallback }),
+    fallback,
   };
   const host =
     page === "desktop"
@@ -162,7 +167,12 @@ function setUp(
           store: {
             getState: () => ({
               tourDocument: store.getState().tourDocument,
-              editorView: { selected: view().selected },
+              editorView: {
+                selected: view().selected,
+                ...(options.folded === true
+                  ? { foldedDocks: { ...view().foldedDocks, inspector: true } }
+                  : {}),
+              },
             }),
             draftGate: store.draftGate,
           },
@@ -361,25 +371,37 @@ describe.each(["AR", "desktop"] as const)("the inspector on %s", (page) => {
     shell.hide();
   });
 
-  it("gives a button it does not know to the page, and does nothing without one", () => {
+  it("gives a button it does not know to the page", () => {
     // Why this test matters: what a page alone answers reaches it here. A
     // button dropped on the way is dead, and nobody is told.
-    for (const fallback of [true, false]) {
-      const set = setUp(page, { fallback });
-      set.select("station:a");
-      const button = document.createElement("button");
-      button.dataset["act"] = "mystery";
-      document.getElementById("shell-inspector")?.append(button);
-      button.click();
-      expect(set.fallback.mock.calls).toEqual(
-        fallback
-          ? [[{ act: "mystery", button, selected: "station:a", inCard: false }]]
-          : [],
-      );
-      expect(set.edits.station).not.toHaveBeenCalled();
-      expect(set.say).not.toHaveBeenCalled();
-      set.shell.hide();
-    }
+    const { select, edits, say, fallback, shell } = setUp(page);
+    select("station:a");
+    const button = document.createElement("button");
+    button.dataset["act"] = "mystery";
+    document.getElementById("shell-inspector")?.append(button);
+    button.click();
+    expect(fallback.mock.calls).toEqual([
+      [{ act: "mystery", button, selected: "station:a", inCard: false }],
+    ]);
+    expect(edits.station).not.toHaveBeenCalled();
+    expect(say).not.toHaveBeenCalled();
+    shell.hide();
+  });
+});
+
+/** The names of `T` that may be left out. */
+type LeftOut<T> = {
+  [K in keyof T]-?: undefined extends T[K] ? K : never;
+}[keyof T];
+
+describe("a page with every part", () => {
+  it("cannot leave one out unnoticed", () => {
+    // Why this test matters: the desktop's shell hands in some twenty inputs.
+    // One forgotten there is a dead button or a wait that never ends, and
+    // only the type can say so. Held by the type check of the tests.
+    type Full = Extract<InspectorHostDeps, { readonly shown?: undefined }>;
+    expectTypeOf<LeftOut<Full>>().toEqualTypeOf<"fileNameOf" | "shown">();
+    expectTypeOf<LeftOut<Full["edits"]>>().toEqualTypeOf<never>();
   });
 });
 
@@ -437,6 +459,146 @@ describe("a page without every write", () => {
   });
 });
 
+describe("the way up and the buttons in AR", () => {
+  /** The tour of every kind, each free item inside `depth` plain folders. */
+  function tourInFolders(depth: number) {
+    const tour = inspectorTour();
+    const stations = tour.stations.map((st): TourStation => {
+      let children = st.children;
+      for (let n = depth; n > 0; n--) {
+        children = children.map((child) =>
+          child.kind === "folder" && child.role === "story"
+            ? child
+            : ({
+                id: `folder-${String(n)}-${child.id}`,
+                kind: "folder",
+                title: `Group ${String(n)}`,
+                children: [child],
+              } as unknown as TourStation["children"][number]),
+        );
+      }
+      return { ...st, children };
+    });
+    return { ...tour, stations };
+  }
+  const openIn = (depth: number) => {
+    const set = setUp("AR");
+    const manifest = tourInFolders(depth);
+    set.store.dispatch(tourDocumentActions.opened({ manifest }));
+    const station = manifest.stations.find((st) =>
+      JSON.stringify(st.children).includes('"free-picture"'),
+    );
+    return { ...set, manifest, stationId: `station:${station?.id ?? ""}` };
+  };
+  const button = (act: string) =>
+    document.querySelector<HTMLButtonElement>(
+      `#shell-inspector button[data-act="${act}"]`,
+    );
+  const levels = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        "#shell-inspector .crumbs [data-act]",
+      ),
+    ].map((b) => b.dataset["act"]);
+
+  // Why this test matters: AR shows nothing for a plain folder. A level that
+  // leads there takes the inspector away under the finger, and the creator
+  // stands in the scene with nothing to go back from. Swept over how deep.
+  it.each([0, 1, 2])(
+    "goes from a picture %i folders deep up to its station",
+    (depth) => {
+      const { store, select, stationId, shell } = openIn(depth);
+      select("free-picture");
+      expect(levels()).toEqual(["nav:", `nav:${stationId}`]);
+      expect(button("back")?.getAttribute("aria-label")).toMatch(
+        /^Back to (?!the list|Group)/,
+      );
+      button("back")?.click();
+      expect(store.getState().editorView.selected).toBe(stationId);
+      expect(document.getElementById("shell-inspector")?.hidden).toBe(false);
+      shell.hide();
+    },
+  );
+
+  it("draws neither the fold nor the way back to a list", () => {
+    // Why this test matters: both are the desktop's docks'. In AR there is
+    // no list beside the inspector and nothing it folds to.
+    const { select, stationId, shell } = openIn(0);
+    for (const id of [stationId, "free-picture"]) {
+      select(id);
+      expect(button("fold"), id).toBeNull();
+      expect(button("close"), id).not.toBeNull();
+    }
+    select(stationId);
+    expect(button("back")).toBeNull();
+    shell.hide();
+  });
+
+  it("shows the details although the desktop's are folded", () => {
+    // Why this test matters: both pages may read one view state. Folded in
+    // AR, the details are gone with no button to unfold them.
+    const { select, shell } = setUp("AR", { folded: true });
+    select("station:a");
+    const root = document.getElementById("shell-inspector");
+    expect(root?.classList.contains("collapsed")).toBe(false);
+    shell.hide();
+  });
+
+  it.each([0, 1])(
+    "answers every drawn button or gives it to the page, %i folders deep",
+    (depth) => {
+      // Why this test matters: a button that nobody answers looks broken,
+      // and nothing but pressing it shows that.
+      const { store, select, edits, say, fallback, manifest, shell } =
+        openIn(depth);
+      const root = document.getElementById("shell-inspector") as HTMLElement;
+      // A chip that is pressed already, or a button that is off, has
+      // nothing to do.
+      const drawn = () => [
+        ...root.querySelectorAll<HTMLButtonElement>(
+          'button[data-act]:not(:disabled, [aria-pressed="true"])',
+        ),
+      ];
+      const heard = () =>
+        [...Object.values(edits), say, fallback].reduce(
+          (sum, spy) => sum + spy.mock.calls.length,
+          0,
+        );
+      const now = () =>
+        JSON.stringify([
+          heard(),
+          store.getState().editorView.selected,
+          root.innerHTML,
+        ]);
+      const dead: string[] = [];
+      for (const id of [
+        ...manifest.stations.map((st) => `station:${st.id}`),
+        ...["shortText", "longText", "picture", "video", "audio", "model"].map(
+          (kind) => `free-${kind}`,
+        ),
+      ]) {
+        select(id);
+        const count = drawn().length;
+        expect(count, id).toBeGreaterThan(0);
+        for (let k = 0; k < count; k++) {
+          select(null);
+          select(id);
+          const pressed = drawn()[k];
+          const before = now();
+          pressed?.click();
+          if (now() === before) {
+            dead.push(`${id} ${pressed?.dataset["act"] ?? String(k)}`);
+          }
+        }
+      }
+      expect(dead).toEqual([]);
+      const given = fallback.mock.calls.map(([{ act }]) => act);
+      expect([...new Set(given)].sort()).toEqual(["delete", "nav:"]);
+      shell.hide();
+    },
+  );
+});
+
 describe("the inspector's typed fields", () => {
   it("are written to the selection they were typed for when the selection changes", () => {
     const { select, edits, shell } = setUp();
@@ -450,7 +612,7 @@ describe("the inspector's typed fields", () => {
     shell.hide();
   });
 
-  // Why (B2c): a block's other text fields reach the page as block field
+  // Why: a block's other text fields reach the page as block field
   // edits for the block they were typed for, never as a station's or a
   // pin text's.
   it("write a short text's description as a block field of that block", () => {

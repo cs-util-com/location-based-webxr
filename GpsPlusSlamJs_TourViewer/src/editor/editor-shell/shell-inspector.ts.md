@@ -14,7 +14,7 @@ value writes is `inspector-edits.ts`'s, and the host (`inspector-host.ts`) commi
   "Story valid" in green, or "N problem(s)" in red, from the model's
   `check`, a button acting `story-check`.
 
-- `drawInspector(dock, model, { folded, positionOpen, contentsOpen?, busy? }, pictures, panel?)` -
+- `drawInspector(dock, model, { folded, positionOpen, contentsOpen?, busy?, dockless? }, pictures, panel?)` -
   `dock` is `{ root, head, body }` (`#shell-inspector`,
   `#inspector-head`, `#inspector-body`); a null model hides the dock.
   Drawn again only when the model or the state changed (the last draw's
@@ -46,7 +46,9 @@ tabbed)` puts the focus on the control drawn under `name` (none, a
   one-line field's text, as Tab does in a field no draw replaced. The host uses the two for the control the
   focus was moving to when a commit drew the dock again: Chromium drops
   a focus whose target a draw removed during `focusout` to the page.
-  - Every head starts with the Back button (`data-act="back"`): it goes
+  - `state.dockless` (a page without docks, AR's): no fold is drawn, and the
+    Back button only where it goes up to a level.
+  - Every other head starts with the Back button (`data-act="back"`): it goes
     one level up, and its name says where to - "Back to <level>" by the
     crumb's last-but-one part, "Back to the list" when that is the whole
     tour or no crumb is given. Up to a level it carries the class `up`
