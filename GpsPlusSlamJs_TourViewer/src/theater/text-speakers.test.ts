@@ -1,0 +1,212 @@
+/**
+ * Why these tests matter: a pasted text names people whom the play does not
+ * have. What is made of them decides who stands on the stage and who says
+ * what; a wrong guess gives somebody's words to another one without a word.
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import {
+  NEW_SCENE,
+  theaterDocumentActions as doc,
+  theaterDocumentReducer as reduce,
+  type TheaterDocumentState,
+  type TheaterScene,
+} from "../theater-document";
+import {
+  readTyped,
+  textOfScene,
+  textWith,
+  type Answer,
+  type Answers,
+} from "./text-speakers";
+
+const STAGE: TheaterScene = { actors: NEW_SCENE.actors.slice(0, 2), takes: [] };
+const from = (scene: TheaterScene): TheaterDocumentState => ({
+  ...{ scene, draft: null, past: [], future: [] },
+});
+let n = 0;
+const newId = (): string => `id-${++n}`;
+
+/** The play after `text` with these answers. */
+function used(scene: TheaterScene, text: string, answers: Answers = {}) {
+  const read = readTyped(scene, text);
+  if (read.kind === "refused") throw new Error("refused");
+  const made = textWith(scene, read, answers, newId);
+  if (made === null) return null;
+  return reduce(from(scene), doc.textSet(made));
+}
+const named = (s: TheaterDocumentState | null) =>
+  s?.scene.actors.map(({ name, libraryId }) => [name, libraryId]);
+
+describe("a typed text", () => {
+  it("of those who play is used as it is", () => {
+    const s = used(STAGE, "King: Who is there?\njester: Me.");
+    expect(textOfScene(s!.scene)).toBe("King: Who is there?\nJester: Me.");
+    expect(s!.scene.actors).toEqual(STAGE.actors);
+  });
+
+  it("brings those of the page by their names alone", () => {
+    // Why this test matters: a name that the page knows is no question.
+    const s = used(STAGE, "King: Who?\nsquirrel: Me.");
+    expect(named(s)).toEqual([
+      ["King", "builtin:king"],
+      ["Jester", "builtin:jester"],
+      ["Squirrel", "builtin:squirrel"],
+    ]);
+  });
+
+  it("asks for them too where nobody finds room any more", () => {
+    // Why this test matters: a text that brings more than can play is refused
+    // as a whole, and nobody could say why.
+    const text = "Squirrel: Me.";
+    expect(readTyped(STAGE, text, 0)).toMatchObject({
+      ...{ comes: [], asked: [{ name: "Squirrel", isNeeded: true }] },
+    });
+  });
+
+  it("asks once for each name that nobody has, with its lines", () => {
+    const read = readTyped(STAGE, "Ada: One.\nBob: Two.\nADA: Three.");
+    expect(read).toMatchObject({
+      lines: 3,
+      before: "",
+      asked: [
+        { name: "Ada", lines: 2, isNeeded: true },
+        { name: "Bob", lines: 1, isNeeded: true },
+      ],
+    });
+  });
+
+  it("is not used while somebody is not known", () => {
+    expect(used(STAGE, "Ada: One.\nBob: Two.", { ada: "new" })).toBeNull();
+    expect(used(STAGE, "Ada: One.", { ada: "actor:nobody" })).toBeNull();
+  });
+
+  it("brings somebody new without a picture", () => {
+    const s = used(STAGE, "Ada: One.\nBob: Two.", { ada: "new", bob: "new" });
+    expect(named(s)?.slice(2)).toEqual([
+      ["Ada", "none:name"],
+      ["Bob", "none:name"],
+    ]);
+    expect(textOfScene(s!.scene)).toBe("Ada: One.\nBob: Two.");
+    expect(reduce(s!, doc.undone()).scene.actors).toEqual(STAGE.actors);
+  });
+
+  it("gives the lines to one of the cast", () => {
+    const s = used(STAGE, "Ada: One.\nJester: Two.", { ada: "actor:king" });
+    expect(textOfScene(s!.scene)).toBe("King: One.\nJester: Two.");
+    expect(s!.scene.actors).toHaveLength(2);
+  });
+
+  it("asks who says what stands before the first name", () => {
+    const text = "The crown\n\nKing: Who?";
+    expect(readTyped(STAGE, text)).toMatchObject({ before: "The crown" });
+    expect(used(STAGE, text)).toBeNull();
+    const said = used(STAGE, text, { "": "actor:jester" });
+    expect(textOfScene(said!.scene)).toBe("Jester: The crown\nKing: Who?");
+    // A title is nobody's words.
+    const out = used(STAGE, text, { "": "out" });
+    expect(textOfScene(out!.scene)).toBe("King: Who?");
+    const alone = used(STAGE, "To be or not.", { "": "actor:king" });
+    expect(textOfScene(alone!.scene)).toBe("King: To be or not.");
+  });
+
+  it("without a word takes the text out", () => {
+    const s = used(STAGE, "King: Who?")!;
+    expect(used(s.scene, " \n ")!.scene.parts).toBeUndefined();
+  });
+
+  it("is refused when it is too long", () => {
+    const many = "King: Oh.\n".repeat(2001);
+    expect(readTyped(STAGE, many)).toMatchObject({ kind: "refused" });
+  });
+
+  it("keeps the ids of its lines over an edit", () => {
+    // Why this test matters: a recording belongs to the id of its line.
+    const first = used(STAGE, "King: One.\nJester: Two.")!;
+    const next = used(first.scene, "King: New.\nKing: One.\nJester: Two!")!;
+    const ids = (s: TheaterDocumentState) =>
+      s.scene.parts!.flatMap(({ lines }) => lines.map(({ id }) => id));
+    expect(ids(next).slice(1)).toEqual(ids(first));
+  });
+});
+
+it("loses no word of any text once all is answered", () => {
+  // Why this test matters: whatever is pasted, each word has to be in the
+  // play, and the text has to be one that asks nothing any more.
+  const row = fc.oneof(
+    fc.constantFrom("", "---", "King: Oh.", "ada (low): Yes.", "- **Bob:** No"),
+    fc.string({ maxLength: 12 }),
+    fc
+      .tuple(fc.constantFrom("Ada", "Eva", "Jester"), fc.string())
+      .map(([name, words]) => `${name}: ${words.replaceAll(/[\r\n]/g, " ")}`),
+  );
+  const wordsOf = (text: string) => text.match(/[a-z]+/gi) ?? [];
+  fc.assert(
+    fc.property(fc.array(row), (rows) => {
+      const text = rows.join("\n");
+      const read = readTyped(STAGE, text);
+      if (read.kind === "refused") throw new Error("refused");
+      const answers: Record<string, Answer> = { "": "actor:king" };
+      for (const { key } of read.asked) answers[key] = "new";
+      const { scene } = used(STAGE, text, answers)!;
+      const shown = textOfScene(scene);
+      expect(readTyped(scene, shown)).toMatchObject({ asked: [], before: "" });
+      const count = (all: readonly string[]) => all.join("").length;
+      const [was, is] = [wordsOf(text), wordsOf(shown)];
+      const added = read.before === "" ? 0 : "King".length;
+      expect(count(is)).toBe(count(was) + added);
+    }),
+  );
+});
+
+describe("the lines of somebody who was taken out", () => {
+  const withText = used(STAGE, "King: One.\nJester: Two.\nKing: Three.")!;
+  const { scene } = reduce(withText, doc.actorRemoved({ actorId: "king" }));
+
+  it("are in the text by the name, and wait for nothing", () => {
+    // Why this test matters: another line must stay usable meanwhile, and an
+    // undo has to find those lines with their figure.
+    const text = textOfScene(scene);
+    expect(text).toBe("King: One.\nJester: Two.\nKing: Three.");
+    expect(readTyped(scene, text)).toMatchObject({
+      asked: [{ name: "King", lines: 2, isNeeded: false, outId: "king" }],
+    });
+    const s = used(scene, `${text}\nJester: Four.`)!;
+    expect(s.scene.parts![0]!.lines.map((line) => line.actorId)).toEqual([
+      ...["king", "jester", "king", "jester"],
+    ]);
+    expect(s.scene.actors).toHaveLength(1);
+  });
+
+  it("go back to them, or to another one", () => {
+    const text = textOfScene(scene);
+    const back = used(scene, text, { king: "new" })!;
+    expect(back.scene.actors).toEqual(STAGE.actors);
+    expect(back.scene.parts).toEqual(withText.scene.parts);
+    const other = used(scene, text, { king: "actor:jester" })!;
+    expect(textOfScene(other.scene)).toBe(
+      "Jester: One.\nJester: Two.\nJester: Three.",
+    );
+  });
+
+  it("go to a new one of that name", () => {
+    // Why this test matters: the text shows a name that stands on the stage,
+    // and the lines would still be nobody's.
+    const again = { actorId: "k2", name: "King", libraryId: "builtin:king" };
+    const s = reduce(from(scene), doc.actorAdded(again));
+    const next = used(s.scene, textOfScene(s.scene))!;
+    expect(next.scene.parts![0]!.lines.map((line) => line.actorId)).toEqual([
+      "k2",
+      "jester",
+      "k2",
+    ]);
+  });
+
+  it("of whom the play never knew are asked for", () => {
+    const parts = [{ lines: [{ id: "1", actorId: "wolf", text: "Grr." }] }];
+    const strange = { ...STAGE, parts };
+    expect(readTyped(strange, textOfScene(strange))).toMatchObject({
+      asked: [{ name: "wolf", isNeeded: true }],
+    });
+  });
+});

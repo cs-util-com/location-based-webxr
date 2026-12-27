@@ -79,6 +79,8 @@ interface PlayFile {
   readonly takes: readonly PlayTake[];
   readonly clips: readonly PlayClip[];
   readonly parts?: readonly ScriptPart[];
+  /** What somebody typed that is no script yet. */
+  readonly typed?: string;
 }
 
 /** What a play's file says beside the scene. */
@@ -263,7 +265,8 @@ export function playIn(
   isStrict = false,
 ): Play {
   if (!isJsonObject(value)) throw new Error("play: not an object");
-  const { version, playId = null, name, importedFrom, parts } = value;
+  const { version, playId = null, name, importedFrom } = value;
+  const { parts, typed } = value;
   if (version !== PLAY_VERSION && version !== WITHOUT_FIGURES) {
     if (isFiniteNumber(version)) {
       throw new OtherVersion(version > PLAY_VERSION ? "newer" : "older");
@@ -275,7 +278,7 @@ export function playIn(
   const { figures } = value;
   const { takes, waits, lost } = takesOf(value, leftOut, isStrict);
   const all = parseTheaterScene(
-    { name, importedFrom, actors, removed, figures, takes, parts },
+    { name, importedFrom, actors, removed, figures, takes, parts, typed },
     (where, what) => {
       if (what !== undefined) lost.push(where);
       leftOut(where);
@@ -309,7 +312,8 @@ export function playText(
   scene: TheaterScene,
   { playId, recorded, waiting = [] }: PlayFacts,
 ): string {
-  const { name, importedFrom, actors, removed, figures, parts } = scene;
+  const { name, importedFrom, actors, removed, figures } = scene;
+  const { parts, typed } = scene;
   const takes: PlayTake[] = [];
   const clips: PlayClip[] = [];
   const undecided = waiting.map(
@@ -343,6 +347,7 @@ export function playText(
     takes,
     clips,
     ...(parts && { parts }),
+    ...(typed !== undefined && { typed }),
   };
   return JSON.stringify(file);
 }

@@ -56,7 +56,7 @@ it("loses only the lines that are broken, and says which", () => {
             { ...line, id: "" },
             { ...line, id: 3 },
             { ...line, id: "a", text: null },
-            { ...line, id: "b", actorId: "nobody" },
+            { ...line, id: "b", actorId: "" },
             // Nobody could say which of the two was spoken.
             { ...line, text: "Again?" },
             { ...good, to: "nobody", note: 4, pauseS: "1" },
@@ -107,6 +107,18 @@ it("takes no more of a script than a page can hold, and says so once", () => {
     [{ lines: [] }],
     ["line 1 of part 1 of the script and all behind it"],
   ]);
+});
+
+it("keeps the words of somebody whom the play does not know", () => {
+  // Why this test matters: a line that is left out because its figure is gone
+  // is lost without anybody having taken it out.
+  const orphan = { ...line, actorId: "nobody", to: "nobody" };
+  const { to: _to, ...kept } = orphan;
+  const [read, left] = reading((leftOut) =>
+    partsIn([{ lines: [orphan] }], isActor, leftOut),
+  );
+  expect(read).toEqual([{ lines: [kept] }]);
+  expect(left).toEqual([]);
 });
 
 it("knows when each line was spoken, and loses only broken ones", () => {

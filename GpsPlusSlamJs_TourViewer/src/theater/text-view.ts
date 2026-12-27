@@ -1,0 +1,307 @@
+/**
+ * What the page of who plays says about the text: its one entry below the
+ * stage, the page on which it is typed, and the question who says the lines
+ * of a name that nobody has.
+ *
+ * Sidecar: `text-view.ts.md`.
+ */
+
+import { actorsLeft, type TheaterScene } from "../theater-document";
+import { allCalledFirst, calledFirst } from "./actor-words";
+import { FULL } from "./add-actor";
+import type { CastRootState } from "./cast-slice";
+import type { StartButton } from "./page-button";
+import { inWords } from "./page-view";
+import { count } from "./scene-words";
+import { nameKey, oneLine } from "./script-text";
+import {
+  BEFORE,
+  readTyped,
+  textOfScene,
+  type Answer,
+  type AskedName,
+  type TypedText,
+} from "./text-speakers";
+
+type Read = Extract<TypedText, { kind: "read" }>;
+type Refused = Extract<TypedText, { kind: "refused" }>;
+
+/** The way to the text, on the stage. */
+interface TextEntry {
+  /** Its first line, or what can be done where there is none. */
+  readonly label: string;
+  /** Empty without a text. */
+  readonly note: string;
+  readonly hasText: boolean;
+}
+
+interface TextView {
+  readonly text: string;
+  readonly isEmpty: boolean;
+  /** Nothing can be typed while something runs. */
+  readonly isBusy: boolean;
+  readonly status: string;
+  /** What was said of the last step, in place of the status. */
+  readonly said: { readonly text: string; readonly isBad: boolean } | null;
+  /** Lines of somebody who was taken out can go to another one. */
+  readonly left: StartButton | null;
+  readonly does: "paste" | "ask" | "leave";
+  readonly main: StartButton;
+  readonly openFile: StartButton;
+  readonly copyPrompt: StartButton;
+  readonly takeOut: StartButton;
+}
+
+interface SpeakerRow {
+  readonly key: string;
+  readonly name: string;
+  readonly note: string;
+  /** Empty: not chosen yet. */
+  readonly answer: Answer;
+  readonly options: readonly {
+    readonly value: Answer;
+    readonly label: string;
+  }[];
+}
+
+export interface SpeakersView {
+  readonly is: "speakers";
+  readonly title: string;
+  readonly rows: readonly SpeakerRow[];
+  /** Why it cannot be used so; empty for nothing. */
+  readonly trouble: string;
+  readonly use: StartButton;
+}
+
+type Buttons = (
+  label: string,
+  runs?: {
+    readonly is: CastRootState["cast"]["busy"];
+    readonly label: string;
+  } | null,
+  isUsable?: boolean,
+) => StartButton;
+
+const sceneOf = (s: CastRootState): TheaterScene => s.theater.document.scene;
+
+/** As far as it is typed, as it waits, or as it is in the play. */
+const shownText = (s: CastRootState): string =>
+  s.cast.textDraft ?? sceneOf(s).typed ?? textOfScene(sceneOf(s));
+
+let last: {
+  readonly scene: TheaterScene;
+  readonly text: string;
+  readonly room: number;
+  readonly typed: TypedText;
+} | null = null;
+/** What the shown text says; read once for each change of it. */
+export function typedOf(s: CastRootState): TypedText {
+  const scene = sceneOf(s);
+  const text = shownText(s);
+  const room = actorsLeft(s.theater.document);
+  const isLast =
+    last?.scene === scene && last.text === text && last.room === room;
+  if (last === null || !isLast) {
+    last = { scene, text, room, typed: readTyped(scene, text, room) };
+  }
+  return last.typed;
+}
+
+const speakersIn = ({ parts = [] }: TheaterScene): string[] =>
+  parts.flatMap(({ lines }) => lines.map((line) => line.actorId));
+
+/** How many lines nobody on the stage says. */
+const leftLines = (scene: TheaterScene): number =>
+  speakersIn(scene).filter(
+    (id) => !scene.actors.some((actor) => actor.actorId === id),
+  ).length;
+
+/** Whether lines of one who was taken out belong to another one of that name
+ *  now. */
+export function isLeftTo(scene: TheaterScene): boolean {
+  const { actors, removed = [] } = scene;
+  const speak = new Set(speakersIn(scene));
+  return removed.some(
+    (out) =>
+      speak.has(out.actorId) &&
+      actors.some((one) => nameKey(one.name) === nameKey(out.name)),
+  );
+}
+
+const number = new Intl.NumberFormat("en");
+export const tooLongWords = ({ tooMany, has, most }: Refused): string =>
+  `This text has ${number.format(has)} ${tooMany}. A play can have ${number.format(most)}.`;
+
+/** So many names are told one by one. */
+const TOLD = 3;
+/** What is missing before the text can be used; empty for nothing. */
+function missingWords({ asked, before }: Read): string {
+  const names = asked.filter((one) => one.isNeeded).map((one) => one.name);
+  if (names.length > TOLD) return `${names.length} names are new here.`;
+  if (names.length > 0) {
+    return `${inWords.format(names)} ${names.length === 1 ? "is" : "are"} new here.`;
+  }
+  return before === "" ? "" : "The first line has no name.";
+}
+/** Said where the page of the text was left so. */
+export const waitsWords = (typed: Read): string =>
+  `The text waits. ${missingWords(typed)}`;
+
+/** What lies below the stage. */
+export function textEntry(s: CastRootState): TextEntry {
+  const scene = sceneOf(s);
+  const { parts, typed } = scene;
+  if (typed !== undefined) {
+    const label = typed.split("\n").map(oneLine).find(Boolean) ?? "";
+    return { label, note: "Not used yet", hasText: true };
+  }
+  if (parts === undefined) {
+    return { label: "Write or paste a text", note: "", hasText: false };
+  }
+  const [label = ""] = textOfScene(scene).split("\n", 1);
+  const left = leftLines(scene);
+  const note = [
+    count(speakersIn(scene).length, "line", "lines"),
+    ...(left === 0 ? [] : [`${left} without anybody`]),
+  ].join(", ");
+  return { label, note, hasText: true };
+}
+
+function statusOf(typed: TypedText, isEmpty: boolean): string {
+  if (isEmpty) return "One line each: a name, a colon, the words.";
+  if (typed.kind === "refused") return tooLongWords(typed);
+  const missing = missingWords(typed);
+  if (missing !== "") return missing;
+  const { lines, comes } = typed;
+  return [
+    `${count(lines, "line", "lines")}.`,
+    ...(comes.length === 0
+      ? []
+      : [`${allCalledFirst(comes)} will come on the stage.`]),
+  ].join(" ");
+}
+
+/** Whether what is typed is another text than the play has. */
+export const isTyping = (s: CastRootState): boolean =>
+  s.cast.isText && shownText(s) !== textOfScene(sceneOf(s));
+
+/** Whether nobody has to be asked about the shown text. */
+export function isAllKnown(typed: TypedText): boolean {
+  return typed.kind === "read" && missingWords(typed) === "";
+}
+
+/** `null` while the page of the text is not open. */
+export function textView(s: CastRootState, button: Buttons): TextView | null {
+  const { isText, busy, said, sheet } = s.cast;
+  if (!isText) return null;
+  const text = shownText(s);
+  const isEmpty = text.trim() === "";
+  const typed = typedOf(s);
+  const lines =
+    typed.kind === "refused"
+      ? 0
+      : typed.asked.reduce((n, o) => n + (o.isNeeded ? 0 : o.lines), 0);
+  const isAsking = typed.kind === "read" && !isAllKnown(typed);
+  const pastes = { is: "pasting", label: "Pasting" } as const;
+  return {
+    ...{ text, isEmpty, isBusy: busy !== null },
+    status: statusOf(typed, isEmpty),
+    said: sheet === null ? said : null,
+    left:
+      lines === 0 || isAsking
+        ? null
+        : button(
+            `${count(lines, "line", "lines")} without anybody. Choose who`,
+          ),
+    does: isEmpty ? "paste" : isAsking ? "ask" : "leave",
+    main: isEmpty ? button("Paste", pastes) : button("Done"),
+    openFile: button("Open a text file", { is: "opening", label: "Opening" }),
+    copyPrompt: button("Copy a prompt for an AI app", {
+      ...{ is: "copying", label: "Copying" },
+    }),
+    takeOut: button("Take out"),
+  };
+}
+
+function rowOf(
+  { actors }: TheaterScene,
+  { key, name, lines, isNeeded, outId }: AskedName,
+  answer: Answer,
+): SpeakerRow {
+  const says = lines === 1 ? "says it" : "says them";
+  return {
+    ...{ key, name, note: count(lines, "line", "lines"), answer },
+    options: [
+      {
+        value: "",
+        label: isNeeded ? "Choose who" : "Nobody for now",
+      },
+      {
+        value: "new",
+        label: outId === undefined ? `${name} is new` : `${name} comes back`,
+      },
+      ...actors.map((one) => ({
+        value: `actor:${one.actorId}` as const,
+        label: `${calledFirst(one.name)} ${says}`,
+      })),
+    ],
+  };
+}
+
+function beforeRow(
+  { actors }: TheaterScene,
+  before: string,
+  answer: Answer,
+): SpeakerRow {
+  return {
+    ...{ key: BEFORE, name: before, note: "No name before it", answer },
+    options: [
+      { value: "", label: "Choose who" },
+      ...actors.map((one) => ({
+        value: `actor:${one.actorId}` as const,
+        label: `${calledFirst(one.name)} says it`,
+      })),
+      { value: "out", label: "Leave it out" },
+    ],
+  };
+}
+
+/** Whether every name that needs one has an answer, and all find room. */
+export function mayBeUsed(s: CastRootState): boolean {
+  const view = speakersView(s, () => ({
+    ...{ label: "", isBusy: false, isDisabled: false },
+  }));
+  return view !== null && view.trouble === "" && isAnswered(s, view);
+}
+function isAnswered(s: CastRootState, { rows }: Pick<SpeakersView, "rows">) {
+  const typed = typedOf(s);
+  if (typed.kind === "refused") return false;
+  const spare = typed.asked.filter((o) => !o.isNeeded).map((o) => o.key);
+  return rows.every(({ key, answer }) => answer !== "" || spare.includes(key));
+}
+
+/** `null` while it is not asked. */
+export function speakersView(
+  s: CastRootState,
+  button: Buttons,
+): SpeakersView | null {
+  const { sheet } = s.cast;
+  const typed = typedOf(s);
+  if (sheet?.is !== "speakers" || typed.kind === "refused") return null;
+  const scene = sceneOf(s);
+  const { answers } = sheet;
+  const { asked, before, comes } = typed;
+  const rows = [
+    ...(before === "" ? [] : [beforeRow(scene, before, answers[BEFORE] ?? "")]),
+    ...asked.map((one) => rowOf(scene, one, answers[one.key] ?? "")),
+  ];
+  // Whoever was taken out and has lines has a place already.
+  const n = asked.filter((o) => o.isNeeded && answers[o.key] === "new").length;
+  const isFull = n + comes.length > actorsLeft(s.theater.document);
+  const trouble = isFull ? FULL.actors : "";
+  const isReady = isAnswered(s, { rows }) && !isFull;
+  return {
+    ...{ is: "speakers", title: "Who says these lines?", rows, trouble },
+    use: button("Use the text", null, isReady),
+  };
+}

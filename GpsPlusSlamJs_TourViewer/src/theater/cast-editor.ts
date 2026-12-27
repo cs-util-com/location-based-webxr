@@ -22,6 +22,7 @@ import { calledFirst } from "./actor-words";
 import { addActor, FULL, whyNoFigure } from "./add-actor";
 import {
   castActions,
+  mayCallOff,
   type CastRootState,
   type CastTab,
   type Chosen,
@@ -38,6 +39,8 @@ import type { SceneCards } from "./scene-cards";
 import type { HeldScene } from "./scene-store";
 import { count } from "./scene-words";
 import { diskWords } from "./take-maker";
+import { createTextEditor, type TextEditor } from "./text-editor";
+import type { TheaterDevice } from "./theater-device";
 import { errorFields, type TheaterLog } from "./theater-log";
 import { mayCast } from "./theater-session-slice";
 
@@ -58,6 +61,7 @@ interface CastOptions {
   readonly pictures: CastPictures;
   readonly decode: PictureSource["decode"];
   readonly characters: Pick<SavedCharacters, "list" | "framesOf">;
+  readonly clipboard: TheaterDevice["clipboard"];
   readonly log: Pick<TheaterLog, "add">;
 }
 
@@ -90,9 +94,9 @@ export interface CastEditor {
    *  name from before it is back. */
   write(name: string | null): void;
   rename(name: string): void;
-  /** Takes the name that is written, if it can be had, and leaves it in its
-   *  field: the page may be gone in a moment. */
-  storeName(): void;
+  /** Takes the name and the text that are written, as far as they can be had,
+   *  and leaves them in their fields: the page may be gone in a moment. */
+  storeWritten(): void;
   setHeight(heightM: number): void;
   setNeck(neck: number, neckX: number): void;
   takeBehindAway(): Promise<void>;
@@ -103,6 +107,8 @@ export interface CastEditor {
   redo(): void;
   /** Reads anew which characters are saved. */
   readLibrary(): Promise<void>;
+  /** What they say. */
+  readonly text: Omit<TextEditor, "settle" | "callOff">;
   /** How this actor looks. */
   lookOf(actorId: string): Promise<Character>;
 }
@@ -132,6 +138,7 @@ export function createCastEditor({
   pictures,
   decode,
   characters,
+  clipboard,
   log,
 }: CastOptions): CastEditor {
   const { castBegun, castEnded, castSaid, nameWritten } = castActions;
@@ -162,6 +169,9 @@ export function createCastEditor({
     changed();
     return true;
   }
+  const text = createTextEditor({
+    ...{ state, dispatch, change, clipboard, say, failed },
+  });
   const actorOf = (actorId: string | null) =>
     scene().actors.find((actor) => actor.actorId === actorId);
   const figureOf = (actorId: string | null): OwnFigure | undefined =>
@@ -447,14 +457,19 @@ export function createCastEditor({
 
   function go(type: "undo" | "redo"): void {
     endName();
+    // What is typed is a step as well; what cannot be one is not undone.
+    if (cast().busy !== null || (cast().isText && text.settle() !== null)) {
+      return;
+    }
     const { past, future } = document();
     const step = (type === "undo" ? past : future).at(-1);
-    if (cast().busy !== null || step === undefined || !isCastStep(step)) return;
+    if (step === undefined || !isCastStep(step)) return;
     const words = undoWords(scene(), step);
     const before = scene();
     history(type);
     if (scene() === before)
       return void say(document().draft ? WAITS : NOT_NOW, true);
+    if (cast().isText) dispatch(castActions.textWritten(null));
     // The one that was open may never have come, or have come back.
     const { actorId, tab } = cast();
     if (actorId !== null && !hasActor(scene(), actorId)) show(null);
@@ -466,6 +481,8 @@ export function createCastEditor({
   function enter(): void {
     dispatch(pageActions.begun(null));
     dispatch(castActions.castOpened());
+    // A page that ended while it was typed left it beside the play.
+    text.settle();
   }
   /** An empty play counts as a new one. Nothing of it is on the disk. */
   function left(): void {
@@ -497,22 +514,28 @@ export function createCastEditor({
     close() {
       if (!cast().isOpen) return;
       picks += 1;
+      text.callOff();
       endName();
       nameBefore = null;
+      text.settle();
       dispatch(castActions.castClosed());
       left();
     },
     back() {
       const { busy, isOpen } = cast();
-      if (!isOpen || (busy !== null && busy !== "reading")) return;
+      if (!isOpen || !mayCallOff(busy)) return;
       if (state().page.busy !== null) return;
       picks += 1;
+      text.callOff();
       dispatch(castEnded());
+      const isLeft = cast().isText && cast().sheet === null;
       const why = endName();
       // The name would be gone with the figure.
       if (why === NOT_NOW && cast().sheet === null) return void say(why, true);
+      const waits = isLeft ? text.settle() : null;
       dispatch(castActions.layerClosed());
       if (why !== null) say(why, true);
+      if (waits !== null) say(waits.text, waits.isBad);
       if (cast().isOpen) return;
       // The start page has other buttons than those that were spoken of.
       dispatch(pageActions.begun(null));
@@ -549,7 +572,10 @@ export function createCastEditor({
       const why = endName();
       if (why !== null) say(why, true);
     },
-    storeName: () => void takeName(),
+    storeWritten() {
+      takeName();
+      if (cast().isText) text.settle();
+    },
     setHeight: (heightM) => reshape({ heightM }),
     setNeck: (neck, neckX) => reshape({ neck, neckX }),
     takeBehindAway,
@@ -568,6 +594,13 @@ export function createCastEditor({
     undo: () => go("undo"),
     redo: () => go("redo"),
     readLibrary,
+    text: {
+      ...text,
+      open() {
+        endName();
+        text.open();
+      },
+    },
     async lookOf(actorId) {
       const actor = actorOf(actorId);
       const painted = characterOf(actor?.libraryId ?? "");

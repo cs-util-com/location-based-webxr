@@ -345,7 +345,7 @@ describe("the file of a play", () => {
           { takeId: "lone", actorId: "ada", againId: null },
         ],
         clips: [PLAY.clips[0]],
-        parts: [{ lines: [{ id: "l1", actorId: "nobody", text: "Hm" }] }],
+        parts: [{ lines: [{ id: "l1", actorId: "ada", text: 4 }] }],
       }),
       (where) => told.push(where),
     );

@@ -167,7 +167,7 @@ import type { DockBadge, DockHost, mountDockHost } from "./dock-host.js";
 import { BOTTOM_PANEL_IDS, docksAt, type DockPanelId } from "./dock-layout.js";
 import { dockFormFactor } from "./dock-save.js";
 import { createDockPlace } from "./dock-place.js";
-import { watchKeyboard } from "./phone-keyboard.js";
+import { watchKeyboard } from "../../phone-keyboard.js";
 import { cardsDrill, phoneWidth, steadyHeight } from "./phone-layout.js";
 import { wireExtentSlider } from "./extent-slider.js";
 import { wireRadiusSlider } from "./radius-slider.js";

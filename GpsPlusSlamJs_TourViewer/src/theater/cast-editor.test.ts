@@ -796,7 +796,6 @@ describe("a play with as much as it can have", () => {
 
   it("offers nobody else once all places are taken, and says why", async () => {
     await director.cast.begin();
-    const free = "Works without a text: say what comes to your mind.";
     for (let i = 0; i < MOST_ACTORS; i++) {
       expect(view().more.isDisabled).toBe(false);
       await addKing();
@@ -816,7 +815,7 @@ describe("a play with as much as it can have", () => {
     director.cast.back();
     director.cast.show(scene().actors[1]!.actorId);
     director.cast.remove();
-    expect(view()).toMatchObject({ more: { isDisabled: false }, hint: free });
+    expect(view()).toMatchObject({ more: { isDisabled: false }, hint: "" });
   });
 
   it("does not offer to cut a figure that somebody else has, too", async () => {
