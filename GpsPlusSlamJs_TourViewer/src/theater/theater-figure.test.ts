@@ -127,6 +127,20 @@ describe("the figure of a take", () => {
     expect(high).toBeCloseTo(SIZE_M + rim, 2);
   });
 
+  // Why: hair that is cut off hard looks like paper before a camera picture;
+  // and without its depth a figure behind would shine through.
+  it("blends its soft edge and still hides who is behind it", () => {
+    const figure = king();
+    const { material } = pictureOf(figure);
+    expect(material.transparent).toBe(true);
+    expect(material.depthWrite).toBe(true);
+    expect(material.alphaTest).toBeLessThan(0.05);
+    const shadow = figure.object.children.find(
+      ({ name }) => name !== "picture",
+    )!;
+    expect(shadow.renderOrder).toBeLessThan(pictureOf(figure).renderOrder);
+  });
+
   it("stands where it is put and faces the picture to the viewer", () => {
     const figure = king();
     show(figure, { feet: [2, 0.4, 1], viewer: new Vector3(5, 1.5, 1) });
