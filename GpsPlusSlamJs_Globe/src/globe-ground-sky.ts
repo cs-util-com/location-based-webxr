@@ -3,11 +3,11 @@
  * camera's height, taking over the sky's pixels below the hand-over edge.
  * Moved out of the globe lab as a pure refactor.
  *
- * - The sky is a staged `SkyAtmosphere` in its OWN scene (DEC-GL5-16: its
- *   environment never reaches the globe's tiles), rebuilt one stage a frame
- *   (`stepRebuild`), its observer quantised in log steps and its sun in
- *   0.25 degree steps (`globe-sky-hand-over.ts`), so a descent costs about
- *   one rebuild per step and no frame carries a whole rebuild.
+ * - The sky is a staged `SkyAtmosphere` in its OWN scene (it bakes no
+ *   environment: nothing there would read one), rebuilt one stage a frame
+ *   (`stepRebuild`), its observer quantised in log steps and its sun in 0.25
+ *   degree steps (`globe-sky-hand-over.ts`), so a descent costs about one
+ *   rebuild per step and no frame carries a whole rebuild.
  * - It is drawn into its own half-float target and composited over the
  *   space sky with the cross-fade's weight, before the Earth: the Earth
  *   covers the ground's pixels, so the ground sky replaces only the sky's.
@@ -36,8 +36,8 @@
  * - It starts working a width ABOVE the edge, so its tables are built
  *   before its weight leaves 0.
  *
- * Only in the target's local frame (x east, y up, F2a): before a target the
- * world is ECEF and "up" means nothing to a flat sky, so the weight is 0.
+ * Only in the target's local frame (x east, y up): before a target the world
+ * is ECEF and "up" means nothing to a flat sky, so the weight is 0.
  *
  * @see globe-ground-sky.ts.md
  */
@@ -161,6 +161,7 @@ export interface GlobeGroundSky {
 function createSky(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
+  trueHorizon: boolean,
 ): SkyAtmosphere | null {
   try {
     return new SkyAtmosphere({
@@ -168,6 +169,9 @@ function createSky(
       renderer,
       rebuild: "staged",
       observerAltitudeKm: GLOBE_SKY_HAND_OVER.observerCeilingKm,
+      trueHorizon,
+      // This scene holds only shader materials that read no environment.
+      environment: false,
     });
   } catch (e) {
     if (!(e instanceof SkyAtmosphereUnsupportedError)) throw e;
@@ -180,12 +184,15 @@ function createSky(
  * of 1, so its scene scale is its exposure). `supported` is false where the
  * framework sky cannot run (no float targets): the lab keeps the space sky
  * all the way down. Any other error of the framework sky is thrown.
+ * `trueHorizon` (off by default) shows the sky just over the true horizon
+ * below it, not the one just over level (`SkyAtmosphereOptions`).
  */
 export function createGlobeGroundSky(
   renderer: THREE.WebGLRenderer,
+  options: { readonly trueHorizon?: boolean } = {},
 ): GlobeGroundSky {
   const scene = new THREE.Scene();
-  const atmosphere = createSky(scene, renderer);
+  const atmosphere = createSky(scene, renderer, options.trueHorizon === true);
   const target = halfFloatTarget();
   const uniforms = {
     tSky: { value: target.texture },

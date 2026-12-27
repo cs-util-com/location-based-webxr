@@ -2,12 +2,12 @@
  * Why this test matters: the cloud volume's noise must belong to the
  * GROUND, not to wherever the lab's world frame happens to be centred.
  * With a fixed offset every place put the same patch of noise under its
- * target, a clear one, so every link the owner zoomed into looked straight
- * down into the same hole (2026-10-06). The property: a fixed point on the
- * ground reads the same noise coordinate whichever target the frame is
- * centred on (the slab reads `xz / tile + offset`, the local frame x east,
- * z south). Checked exactly where the local frame is exact: targets on one
- * parallel (east-west) and on one meridian (north-south).
+ * target, a clear one, so every link zoomed into looked straight down into
+ * the same hole. The property: a fixed point on the ground reads the same
+ * noise coordinate whichever target the frame is centred on (the slab reads
+ * `xz / tile + offset`, the local frame x east, z south). Checked exactly
+ * where the local frame is exact: targets on one parallel (east-west) and on
+ * one meridian (north-south).
  */
 
 import fc from "fast-check";
@@ -151,14 +151,14 @@ describe("cloudVolumeDiscCentre (properties)", () => {
   });
 });
 
-// WHY (the owner, 2026-10-08, r805: "zooming out and back in, the clouds
-// sometimes jump, as if a random seed were not persisted"): under the
-// user's hand the lab recentres its frame once the camera's ground point
-// drifts 20 km from the origin, in ANY direction. The offset alone is
-// right only along a parallel or a meridian (above): a recentre that
-// changes the latitude moved the whole noise by R dcos(lat) lon (a quarter
-// tile near Bern). Carrying the shift across the recentre keeps a ground
-// point's noise where it was, wherever the frame moves.
+// WHY ("zooming out and back in, the clouds sometimes jump, as if a random
+// seed were not persisted"): under the user's hand the lab recentres its
+// frame once the camera's ground point drifts 20 km from the origin, in ANY
+// direction. The offset alone is right only along a parallel or a meridian
+// (above): a recentre that changes the latitude moved the whole noise by R
+// dcos(lat) lon (a quarter tile near Bern). Carrying the shift across the
+// recentre keeps a ground point's noise where it was, wherever the frame
+// moves.
 describe("a frame recentre in any direction (cloudVolumeRecentreShift)", () => {
   const ellipsoid = WGS84_ELLIPSOID;
   const xzIn = (
@@ -232,7 +232,7 @@ describe("a frame recentre in any direction (cloudVolumeRecentreShift)", () => {
 
   // The bug, measured: without the shift a 20 km diagonal recentre near
   // Bern moved the noise under a ground point by a large share of a tile.
-  it("moved the noise without it (the owner's jump)", () => {
+  it("moved the noise without it (the jump)", () => {
     const from = { lat: 46.95, lng: 7.45 };
     const to = { lat: 47.08, lng: 7.63 };
     const point = { lat: 47.05, lng: 7.6 };

@@ -18,6 +18,10 @@
  * only while no tint is applied, so switching the tint off never squares the
  * neutral and dropping a tint never restores a stale colour.
  *
+ * BEFORE THE FIRST CITY the ground wears the colour that city will bring
+ * (`expectGround`), or it would change colour when the city comes. Not with
+ * the tint off or under the height ramp: those keep the material's own grey.
+ *
  * @see land-use-tint.ts.md
  */
 
@@ -44,6 +48,12 @@ export interface LandUseTint {
    */
   setGroundColour(rgb: number): void;
   /**
+   * The ground the coming city will bring, packed sRGB: shown until
+   * `setGroundColour`, while the tint is wanted and the ground is not the
+   * ramp. `RangeError` like `setGroundColour`.
+   */
+  expectGround(rgb: number): void;
+  /**
    * The time-of-day blend's normalised look weights, or undefined for none.
    * Applied to a tint built with looks (`GroundTint.lookPalettes`), now and
    * to every later one; a tint without looks ignores them. RangeError (from
@@ -52,7 +62,8 @@ export interface LandUseTint {
   setLookWeights(weights: readonly number[] | undefined): void;
   /**
    * The ground without any land use, packed sRGB: the applied tint's own
-   * neutral, or the scheme's ground where none is applied or it is in looks.
+   * neutral, or the ground (the expected one before the first city) where
+   * none is applied or it is in looks.
    */
   neutral(): number;
   /** Whether the tint is drawn now. */
@@ -77,6 +88,7 @@ export function landUseTint(
   let wanted = options.wanted ?? true;
   let appearance: GroundAppearance = options.appearance ?? "plain";
   let groundRgb = material.color.getHex();
+  let expectedRgb: number | undefined;
   let current: GroundTint | undefined;
   let applied: AppliedGroundTint | undefined;
   let lookWeights: readonly number[] | undefined;
@@ -90,11 +102,22 @@ export function landUseTint(
     applied.setNeutral(groundRgb);
     if (lookWeights !== undefined) applied.setLookWeights(lookWeights);
   };
-  const sync = (): void => applied?.setEnabled(wantedNow());
+  const untinted = (): number =>
+    wantedNow() ? (expectedRgb ?? groundRgb) : groundRgb;
+  const sync = (): void => {
+    if (applied === undefined) material.color.setHex(untinted());
+    else applied.setEnabled(wantedNow());
+  };
   const drop = (): void => {
     applied?.dispose();
     applied = undefined;
-    material.color.setHex(groundRgb);
+    material.color.setHex(untinted());
+  };
+  const checked = (rgb: number): number => {
+    if (!Number.isInteger(rgb) || rgb < 0 || rgb > 0xffffff) {
+      throw new RangeError(`ground colour ${String(rgb)} is not 0xrrggbb`);
+    }
+    return rgb;
   };
 
   return {
@@ -118,21 +141,23 @@ export function landUseTint(
       sync();
     },
     setGroundColour(rgb) {
-      if (!Number.isInteger(rgb) || rgb < 0 || rgb > 0xffffff) {
-        throw new RangeError(`ground colour ${String(rgb)} is not 0xrrggbb`);
-      }
-      groundRgb = rgb;
+      groundRgb = checked(rgb);
+      expectedRgb = undefined;
       if (applied === undefined) material.color.setHex(rgb);
       else applyLooks();
+    },
+    expectGround(rgb) {
+      expectedRgb = checked(rgb);
+      sync();
     },
     setLookWeights(weights) {
       lookWeights = weights;
       applyLooks();
     },
-    neutral: () =>
-      applied === undefined || looked()
-        ? groundRgb
-        : (current?.palette[0] ?? groundRgb),
+    neutral() {
+      if (applied === undefined) return untinted();
+      return looked() ? groundRgb : (current?.palette[0] ?? groundRgb);
+    },
     showing: () => applied !== undefined && wantedNow(),
     dispose() {
       drop();

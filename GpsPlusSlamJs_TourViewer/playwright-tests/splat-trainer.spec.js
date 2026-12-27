@@ -114,7 +114,9 @@ test("a practice run reads, trains, retries and saves a placeholder", async ({
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByText("The file contains where it was recorded."),
+    dialog.getByText(
+      "The file contains where it was recorded and the way that was walked.",
+    ),
   ).toBeVisible();
   await expect(dialog.getByText("placeholder")).toBeVisible();
   await dialog.getByRole("button", { name: "Save to disk" }).click();
@@ -221,6 +223,102 @@ test.describe("refusals", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  // Why: only the page's entry reads the device, so this pins that a phone
+  // held sideways, wider than a narrow window, reaches the refusal, and
+  // that the practice run stays open there.
+  test.describe("a phone held sideways", () => {
+    test.use({
+      viewport: { width: 844, height: 390 },
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+    });
+
+    test("is refused by the real trainer, not by the practice one", async ({
+      page,
+    }) => {
+      const refusal = page.getByRole("heading", {
+        name: "Use a desktop computer",
+      });
+      await page.goto("/splat/");
+      await expect(refusal).toBeVisible();
+      await page.goto("/splat/?trainer=practice");
+      await expect(
+        page.getByRole("button", { name: "Choose recording" }),
+      ).toBeVisible();
+      await expect(refusal).toBeHidden();
+    });
+  });
+
+  // Why: a tablet asking for desktop pages names itself a Linux computer
+  // with a touch screen, as a Linux touch laptop does. Only the coarse
+  // pointer tells them apart, and only the page's entry asks for it.
+  for (const [device, hasTouch, refused] of /** @type {const} */ ([
+    ["a tablet that names itself a Linux computer", true, true],
+    ["a Linux touch laptop with a touchpad", false, false],
+  ])) {
+    test.describe(device, () => {
+      test.use({
+        hasTouch,
+        isMobile: hasTouch,
+        viewport: { width: 1280, height: 800 },
+        userAgent:
+          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+      });
+
+      test(`is ${refused ? "refused" : "let in"} by the real trainer`, async ({
+        page,
+      }) => {
+        await page.addInitScript(() => {
+          Object.defineProperty(navigator, "maxTouchPoints", { value: 5 });
+          Object.defineProperty(navigator, "userAgentData", {
+            value: undefined,
+          });
+          Object.defineProperty(navigator, "gpu", {
+            value: { requestAdapter: async () => ({ info: {} }) },
+          });
+        });
+        await page.goto("/splat/");
+        await expect(
+          refused
+            ? page.getByRole("heading", { name: "Use a desktop computer" })
+            : page.getByRole("button", { name: "Choose recording" }),
+        ).toBeVisible();
+      });
+    });
+  }
+
+  // Why: the phone's address must reach the graphics card's own answer on
+  // the device it is for; stopped by the phone refusal, or by the narrow
+  // window, it could not try anything.
+  test.describe("a phone with the phone's address", () => {
+    test.use({
+      viewport: { width: 412, height: 915 },
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+    });
+
+    test("is told about WebGPU, not turned away as a phone", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "gpu", {
+          configurable: true,
+          value: undefined,
+        });
+      });
+      const phoneRefusal = page.getByRole("heading", {
+        name: "Use a desktop computer",
+      });
+      await page.goto("/splat/?trainer=phone");
+      await expect(
+        page.getByRole("heading", { name: "This browser cannot make splats" }),
+      ).toBeVisible();
+      await expect(phoneRefusal).toBeHidden();
+      await page.goto("/splat/");
+      await expect(phoneRefusal).toBeVisible();
+    });
+  });
+
   test("no WebGPU refuses the page", async ({ page }) => {
     await page.goto("/splat/?trainer=practice&gpu=no-webgpu");
     await expect(
@@ -261,6 +359,54 @@ test("without the practice flag the page offers the real trainer", async ({
     page.getByRole("button", { name: "Make the splat" }),
   ).toBeEnabled();
   await expect(page.locator(".print-practice")).toHaveCount(0);
+});
+
+// Why: with the phone's address the whole page runs in a window this
+// narrow, where the bar's one row pushed its buttons off the screen: a
+// finished run could be neither saved nor continued.
+test("the bar keeps its words and buttons on a phone's screen", async ({
+  page,
+}) => {
+  await page.goto("/splat/?trainer=practice&pace=20");
+  await chooseRecording(page, WALK);
+  await page.getByRole("button", { name: "Make the splat" }).click();
+  await expect(bar(page)).toContainText("Training stretch 3 of");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Stop", exact: true })
+    .click();
+  await expect(bar(page)).toContainText("Stopped. 2 of");
+  // Practice is refused in a narrow window, so it narrows once it runs.
+  await page.setViewportSize({ width: 412, height: 915 });
+  const inside = async () => {
+    const boxes = await page
+      .locator(
+        '[data-ref="strip"], [data-ref="barLine"], [data-ref="barSub"], .bar-actions .btn:visible',
+      )
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: r.width };
+        }),
+      );
+    expect(boxes.length).toBeGreaterThan(3);
+    for (const b of boxes) {
+      expect(b.left).toBeGreaterThanOrEqual(0);
+      expect(b.right).toBeLessThanOrEqual(412);
+      // Words squeezed to a sliver are on the screen but not readable.
+      expect(b.width).toBeGreaterThan(60);
+    }
+  };
+  await inside();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator('[data-ref="barSub"]')).toContainText(
+    "not good enough",
+    { timeout: 30_000 },
+  );
+  await page.setViewportSize({ width: 412, height: 915 });
+  await inside();
 });
 
 for (const [width, height, columns] of [

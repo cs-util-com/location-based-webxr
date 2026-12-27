@@ -1,0 +1,484 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import {
+  binnedTakes,
+  keptTakes,
+  NEW_SCENE,
+  parseTheaterScene,
+  SAME_MOMENT_S,
+  takesToEdit,
+  theaterDocumentActions as act,
+  theaterDocumentReducer as reduce,
+  type NewTake,
+  type TheaterDocumentState,
+} from "./theater-document";
+import { lanesOf } from "./theater/speech-lanes";
+
+interface OldTake {
+  id: string;
+  character: string;
+  startS: number;
+  lengthS: number;
+}
+/** The history of the prototype page the flow is a port of, run as it is. */
+const prototype = (await import(
+  /* @vite-ignore */ new URL(
+    "../public/prototypes/theater-flow-b-timeline/scene.js",
+    import.meta.url,
+  ).href
+)) as unknown as {
+  createHistory: () => {
+    takes: OldTake[];
+    keep(take: OldTake, againId: string | null, label: string): void;
+    remove(id: string, label: string): void;
+    undoable: string | null;
+    redoable: string | null;
+    undo(): void;
+    redo(): void;
+  };
+};
+
+type Simple =
+  | "keep"
+  | "drop"
+  | "bring back"
+  | "offer the bin"
+  | "undo"
+  | "redo"
+  | "open"
+  | "delete the scene"
+  | "name it";
+type Edit =
+  | {
+      readonly do: "record";
+      readonly actorId: string;
+      readonly startS: number;
+      readonly lengthS: number;
+      readonly again: number;
+    }
+  | {
+      readonly do: "continue";
+      readonly pick: number;
+      readonly cutS: number;
+      readonly lengthS: number;
+      readonly isAgain: boolean;
+    }
+  | {
+      readonly do: "bring the rest";
+      readonly pick: number;
+      readonly lengthS: number;
+    }
+  | { readonly do: "delete" | "purge"; readonly pick: number }
+  | {
+      readonly do: "pin" | "unpin";
+      readonly pick: number;
+      readonly atS: number;
+    }
+  | {
+      readonly do: "tune" | "withdraw";
+      readonly actorId: string;
+      readonly of: "voice" | "movement";
+      readonly to: number;
+    }
+  | {
+      readonly do: "move" | "crop the start" | "crop the end";
+      readonly pick: number;
+      readonly byS: number;
+    }
+  | { readonly do: Simple };
+
+const seconds = (max: number) =>
+  fc.oneof(
+    // Whole ones, so that takes touch.
+    fc.integer({ min: 1, max }),
+    fc.double({ min: 0.3, max, noNaN: true }),
+  );
+const record: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("record" as const),
+  actorId: fc.constantFrom(...NEW_SCENE.actors.map((actor) => actor.actorId)),
+  startS: seconds(30),
+  lengthS: seconds(20),
+  again: fc.nat({ max: 6 }),
+});
+const simple = (...names: Simple[]): fc.Arbitrary<Edit> =>
+  fc.record({ do: fc.constantFrom(...names) });
+const picking = (name: "delete" | "purge"): fc.Arbitrary<Edit> =>
+  fc.record({ do: fc.constant(name), pick: fc.nat({ max: 20 }) });
+const pinning: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("pin", "pin", "unpin"),
+  pick: fc.nat({ max: 6 }),
+  // Also next to each other: nearer than a moment, and just not.
+  atS: fc.constantFrom(-1, 0, 1, 1.03, 1.06, 2),
+});
+/** Goes on from a take, mostly from within it. */
+const going: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("continue" as const),
+  pick: fc.nat({ max: 6 }),
+  cutS: seconds(15),
+  lengthS: seconds(20),
+  isAgain: fc.boolean(),
+});
+const rest: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("bring the rest" as const),
+  pick: fc.nat({ max: 6 }),
+  lengthS: seconds(20),
+});
+const tuning: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("tune", "tune", "withdraw"),
+  actorId: fc.constantFrom(...NEW_SCENE.actors.map((actor) => actor.actorId)),
+  of: fc.constantFrom("voice", "movement"),
+  to: fc.nat({ max: 3 }),
+});
+const speaking: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("move", "crop the start", "crop the end"),
+  pick: fc.nat({ max: 12 }),
+  byS: fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
+});
+const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
+  fc.array(
+    fc.oneof(
+      record,
+      record,
+      simple("keep"),
+      simple("keep"),
+      simple("drop", "bring back", "undo", "undo", "redo"),
+      picking("delete"),
+      ...more,
+    ),
+    { maxLength: 40, size: "max" },
+  );
+const ALL_EDITS = editsOf(
+  picking("purge"),
+  pinning,
+  pinning,
+  going,
+  going,
+  rest,
+  speaking,
+  speaking,
+  tuning,
+  tuning,
+  simple("offer the bin", "open", "open", "delete the scene", "name it"),
+);
+
+/** Two takes of the king, and pins, taken away as often as they are set. */
+const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
+  .array(
+    fc.oneof(
+      ...(["pin", "pin", "unpin"] as const).map((name) =>
+        pinning.map((edit) => ({ ...edit, do: name, pick: 0 }) as Edit),
+      ),
+      pinning,
+      simple("undo", "redo"),
+    ),
+    { maxLength: 30, size: "max" },
+  )
+  .map((edits) => [
+    ...[0, 30].flatMap((startS): Edit[] => [
+      { do: "record", actorId: "king", startS, lengthS: 10, again: 9 },
+      { do: "keep" },
+    ]),
+    ...edits,
+  ]);
+
+/** What is said in every take: each says the same, as long as it is. */
+const SAID = [
+  { fromS: 0.5, toS: 2 },
+  { fromS: 3, toS: 6.5 },
+  { fromS: 6.7, toS: 14 },
+];
+const speechOf = (s: TheaterDocumentState, pick: number) => {
+  const takes = takesToEdit(s);
+  const blocks = Object.fromEntries(takes.map((t) => [t.takeId, SAID]));
+  const all = lanesOf(takes, blocks).flatMap((lane) => lane.speeches);
+  const { takeId, index } = all[pick] ?? { takeId: "none", index: 0 };
+  return { speech: { takeId, index }, blocks };
+};
+
+/** What a person did, as an action; a new take gets `id`. */
+function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
+  const picked = (pick: number): string =>
+    s.scene.takes[pick]?.takeId ?? "none";
+  switch (edit.do) {
+    case "record": {
+      const { actorId, startS, lengthS, again } = edit;
+      const againId = keptTakes(s.scene)[again]?.takeId ?? null;
+      return act.takeRecorded({
+        takeId: id,
+        actorId,
+        startS,
+        lengthS,
+        againId,
+      });
+    }
+    case "continue": {
+      const older = keptTakes(s.scene)[edit.pick];
+      if (older === undefined) return act.takeDropped();
+      const { takeId, actorId, startS } = older;
+      return act.takeRecorded({
+        takeId: id,
+        actorId,
+        startS: startS + edit.cutS,
+        lengthS: edit.lengthS,
+        againId: edit.isAgain ? picked(edit.pick + 1) : null,
+        continuesId: takeId,
+        joint: { shift: [edit.cutS, 0, 0], turn: 0, around: [0, 0] },
+      });
+    }
+    case "bring the rest":
+      return act.restBrought({
+        takeId: picked(edit.pick),
+        recordedS: edit.lengthS,
+      });
+    case "keep":
+      return act.takeKept({ takeId: s.draft?.takeId ?? "none" });
+    case "drop":
+      return act.takeDropped();
+    case "bring back":
+      return act.takeBroughtBack();
+    case "offer the bin":
+      return act.binOffered();
+    case "delete":
+      return act.takeDeleted({ takeId: picked(edit.pick) });
+    case "pin":
+      return act.pinSet({
+        takeId: picked(edit.pick),
+        pin: {
+          atS: edit.atS,
+          shift: [s.past.length, 0, 0],
+          turn: 0,
+          size: 1,
+          nod: 0,
+          roll: 0,
+          lookAt: null,
+        },
+        around: [0, 0, 0],
+      });
+    case "unpin":
+      return act.pinRemoved({ takeId: picked(edit.pick), atS: edit.atS });
+    case "tune": {
+      const { actorId, of, to } = edit;
+      const settings = to === 0 ? null : { amount: to };
+      return act.settingsSet({ actorId, of, settings });
+    }
+    case "move":
+      return act.speechMoved({ ...speechOf(s, edit.pick), byS: edit.byS });
+    case "crop the start":
+    case "crop the end": {
+      const end = edit.do === "crop the start" ? "start" : "end";
+      return act.speechCropped({
+        ...{ ...speechOf(s, edit.pick), end, byS: edit.byS },
+      });
+    }
+    case "withdraw":
+      return act.settingsWithdrawn(edit);
+    case "purge":
+      return act.takesPurged({ takeIds: [picked(edit.pick)] });
+    case "undo":
+      return act.undone();
+    case "redo":
+      return act.redone();
+    case "open":
+      return act.sceneOpened(NEW_SCENE);
+    case "delete the scene":
+      return act.sceneDeleted();
+    case "name it":
+      return act.sceneNamed(`Scene ${id}`);
+  }
+}
+
+/** Every state on the way through `edits`, the empty scene first. */
+function through(edits: readonly Edit[]): TheaterDocumentState[] {
+  const states = [reduce(undefined, { type: "start" })];
+  edits.forEach((edit, i) => {
+    const s = states.at(-1)!;
+    states.push(reduce(s, actionOf(s, edit, `take-${i}`)));
+  });
+  return states;
+}
+
+const timesOf = ({ startS, lengthS, pauses }: NewTake) => ({
+  ...{ startS, lengthS, pauses },
+});
+
+const undoAll = (s: TheaterDocumentState): TheaterDocumentState =>
+  s.past.length > 0 ? undoAll(reduce(s, act.undone())) : s;
+const redoAll = (s: TheaterDocumentState): TheaterDocumentState =>
+  s.future.length > 0 ? redoAll(reduce(s, act.redone())) : s;
+
+/** The end of a take that was moved may be off by the last digit. */
+const ROUNDING_S = 1e-6;
+
+describe("the scene, whatever is done to it", () => {
+  // Why this test matters: one figure in two places at once cannot be played,
+  // and a scene file that holds it is refused. So a scene that could not be
+  // read back must never come about, after any edit, undo or purge.
+  it("has one character in one place at a time, and is read back equal", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        for (const { scene } of through(edits)) {
+          for (const a of keptTakes(scene)) {
+            for (const b of keptTakes(scene)) {
+              const apart =
+                a === b ||
+                a.actorId !== b.actorId ||
+                a.startS + a.lengthS <= b.startS + ROUNDING_S ||
+                b.startS + b.lengthS <= a.startS + ROUNDING_S;
+              expect(apart, `${a.takeId} and ${b.takeId}`).toBe(true);
+            }
+          }
+          const read: unknown = JSON.parse(JSON.stringify(scene));
+          expect(parseTheaterScene(read)).toEqual(scene);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: of two pins at one moment only one can be seen, and
+  // the next change begins from the other.
+  it("has never two pins at one moment", () => {
+    fc.assert(
+      fc.property(PINNING_EDITS, (edits) => {
+        for (const { scene } of through(edits)) {
+          for (const { takeId, pins = [] } of scene.takes) {
+            const bases = scene.actors.flatMap(({ base }) =>
+              base?.takeId === takeId ? [base] : [],
+            );
+            const at = [...pins, ...bases].map((one) => one.atS);
+            at.sort((a, b) => a - b);
+            at.slice(1).forEach((atS, i) => {
+              expect(atS - at[i]!).toBeGreaterThanOrEqual(SAME_MOMENT_S);
+            });
+          }
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  // Why this test matters: a take that no list names is a recording that can
+  // neither be brought back nor deleted. The takes of a scene that is closed
+  // are in its file; the one that waits is in none.
+  it("loses no take but by a purge or with its scene", () => {
+    const idsOf = ({ scene, draft }: TheaterDocumentState): string[] => [
+      ...scene.takes.map((t) => t.takeId),
+      ...(draft ? [draft.takeId] : []),
+    ];
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const states = through(edits);
+        edits.forEach((edit, i) => {
+          const after = idsOf(states[i + 1]!);
+          expect(new Set(after).size).toBe(after.length);
+          const lost = idsOf(states[i]!).filter((id) => !after.includes(id));
+          const isOpened = edit.do === "open" && states[i]!.draft === null;
+          if (isOpened || edit.do === "delete the scene") return;
+          expect(lost.length).toBeLessThanOrEqual(edit.do === "purge" ? 1 : 0);
+        });
+      }),
+    );
+  });
+
+  // Why this test matters: a take in the bin that nothing leads back to is as
+  // good as deleted, though the page says it is still there.
+  it("has a way back for every take in the bin", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const end = through(edits).at(-1)!;
+        const reached = new Set<string>();
+        for (const next of [act.undone(), act.redone()]) {
+          let s = end;
+          for (let i = 0; i <= end.past.length + end.future.length; i++) {
+            for (const { takeId } of keptTakes(s.scene)) reached.add(takeId);
+            s = reduce(s, next);
+          }
+        }
+        let s = reduce(end, act.binOffered());
+        for (let i = 0; i <= end.scene.takes.length; i++) {
+          s = reduce(s, act.takeBroughtBack());
+          if (s.draft) reached.add(s.draft.takeId);
+        }
+        for (const { takeId } of binnedTakes(end.scene)) {
+          expect(reached).toContain(takeId);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: undo is the way back from a mistake. It has to
+  // lead back through every step and forth again to the same scene, also
+  // when takes were purged in between.
+  it("comes back to itself through all undos and redos", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const end = redoAll(through(edits).at(-1)!);
+        expect(redoAll(undoAll(end)).scene).toEqual(end.scene);
+        // Every step finds what the one before it left.
+        for (let s = end; s.past.length > 0; s = reduce(s, act.undone())) {
+          for (const { takeId, to } of s.past.at(-1)!.changes) {
+            const take = s.scene.takes.find((t) => t.takeId === takeId);
+            expect(take?.status).toBe(to);
+          }
+          const { cut } = s.past.at(-1)!;
+          const older = s.scene.takes.find((t) => t.takeId === cut?.takeId);
+          expect(older?.lengthS).toBe(cut?.to);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: a cut is a shorter length and nothing else, and a
+  // move another time. Were one lost between undos and redos, a rest would be
+  // gone that nobody cut.
+  it("undoes to the times the takes were recorded with", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const recorded = new Map<string, unknown>();
+        for (const { draft } of through(edits)) {
+          if (draft && !recorded.has(draft.takeId)) {
+            recorded.set(draft.takeId, timesOf(draft));
+          }
+        }
+        const { scene, past } = undoAll(through(edits).at(-1)!);
+        expect(past).toEqual([]);
+        for (const take of scene.takes) {
+          expect(timesOf(take)).toEqual(recorded.get(take.takeId));
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: the slice is a port of the prototype's history. It
+  // keeps entries that the prototype threw away, and must still show the same
+  // scene after a keep, a delete, an undo and a redo.
+  it("shows the takes the prototype showed", () => {
+    fc.assert(
+      fc.property(editsOf(), (edits) => {
+        const states = through(edits);
+        const old = prototype.createHistory();
+        edits.forEach((edit, i) => {
+          const before = states[i]!;
+          const after = states[i + 1]!;
+          if (after !== before) {
+            if (edit.do === "keep") {
+              const { takeId, actorId, againId, ...span } = before.draft!;
+              old.keep(
+                { id: takeId, character: actorId, ...span },
+                againId,
+                "",
+              );
+            } else if (edit.do === "delete") {
+              old.remove(before.scene.takes[edit.pick]!.takeId, "");
+            } else if (edit.do === "undo") old.undo();
+            else if (edit.do === "redo") old.redo();
+          }
+          expect(keptTakes(after.scene).map((t) => t.takeId)).toEqual(
+            old.takes.map((t) => t.id),
+          );
+          expect(after.past.length > 0).toBe(old.undoable !== null);
+          expect(after.future.length > 0).toBe(old.redoable !== null);
+        });
+      }),
+    );
+  });
+});

@@ -7,7 +7,7 @@
  * counts its horizontal distance however high it stands), and the highest
  * real peak times the relief's exaggeration. The first rule, the height
  * above the HIGHEST ground nearby, floored the near plane at 1 m under a
- * ridge (F2a's browser run, 2026-10-05).
+ * ridge (seen in the browser).
  *
  * @see globe-relief-planes.ts.md
  */

@@ -53,11 +53,11 @@ So adjacency now asks two questions and admits the step when **either** says yes
 **Because clause 1 is the old rule, supplying a ground can only ADD edges.**
 `column.property.test.ts` machine-checks that rather than trusting the argument.
 
-⚠️ **That is a property of the PREDICATE, and it does not transfer unchanged to a
-planner** (PR review, 2026-08-18). More edges mean more states below the goal's
-cost, so a bounded search can hit its expansion cap sooner — and
-`planRouteWithIndex` turns a cap into `undefined`, which a caller cannot tell
-from "no route". Two consequences, both measured:
+⚠️ **That is a property of the PREDICATE, and it does not transfer unchanged to
+a planner**. More edges mean more states below the goal's cost, so a bounded
+search can hit its expansion cap sooner — and `planRouteWithIndex` turns a cap
+into `undefined`, which a caller cannot tell from "no route". Two consequences,
+both measured:
 
 - **A refusal on steep open ground is now SLOW rather than instant.** Contour
   steps stay legal on a cliff, so the frontier is an unbounded line instead of
@@ -88,14 +88,13 @@ over the same run. Mapped barriers refuse those, through `crossesObstacle`; an
   - **`groundM` is not part of a state's identity.** The ground is a property of
     the cell, so two states in one cell cannot disagree about it, and
     `columnKey` deliberately omits it.
-- `STEP_THRESHOLD_M = 0.5` — the default climbable height change, confirmed by
-  the owner as DEC-R11-1.
+- `STEP_THRESHOLD_M = 0.5` — the default climbable height change.
 - `MAX_GROUND_GRADIENT = 0.5` — the steepest walkable ground, rise over run
-  (1 in 2, ~26.6°), owner decision DEC-S2 — **and the value the evidence picks**,
-  measured as the share of res-13 neighbour steps refused at Terrarium z13: 0.3
-  refuses 16.8 % of the Heidelberg castle hill (this defect, milder), 1.0 admits
-  9.5 % of the Cliffs of Moher, and 0.5 refuses 0.2–1.5 % of city steps against
-  18–26 % of genuine cliff steps.
+  (1 in 2, ~26.6°) — **and the value the evidence picks**, measured as the share
+  of res-13 neighbour steps refused at Terrarium z13: 0.3 refuses 16.8 % of the
+  Heidelberg castle hill (this defect, milder), 1.0 admits 9.5 % of the Cliffs
+  of Moher, and 0.5 refuses 0.2–1.5 % of city steps against 18–26 % of genuine
+  cliff steps.
 - `neighbourSpacingM(resolution) => number` — the run a grade is measured over.
   **The resolution's AVERAGE spacing** (`edgeLengthAvg × √3` = 7.088 m at res 13),
   not the exact distance between the two cells, because `columnsAdjacent` is the
@@ -104,9 +103,8 @@ over the same run. Mapped barriers refuse those, through `crossesObstacle`; an
   where the real run is longer the rule errs **strict** — **64 % of pairs
   globally**. Worst case that is an effective 0.453 gradient instead of 0.5, still
   far above any street.
-  - ⚠️ **This said the error "errs permissive" until PR review 2026-08-18**, on a
-    measurement taken at Cologne's latitude alone. It was the argument that the
-    approximation is safe, so it is corrected in place rather than deleted.
+  - ⚠️ **The error does NOT always err permissive**: that holds at Cologne's
+    latitude alone, so it is no argument that the approximation is safe.
 - `columnsAdjacent(a, b, limits?: StepLimits) => boolean`, where `StepLimits` is
   `{ stepThresholdM?, maxGroundGradient? }` — the height rules **and** the
   neighbourhood test.
@@ -167,12 +165,13 @@ over the same run. Mapped barriers refuse those, through `crossesObstacle`; an
 **cell-keyed** search silently reduces it to a step filter over a single-valued
 height field: with one slot per cell, the wall foot and the wall top cannot both
 exist, and `columnsAdjacent(foot, top)` — the example above, and the design's
-motivating case — is never even asked. Review on #257 found exactly that.
+motivating case — is never even asked. The first cell-keyed search did exactly
+that.
 
 Use [`column-space.ts`](./column-space.ts.md), which keys states by
 `(cell, height)` and generates every standable level per cell.
 
-## Open: the two limits (design Q1, and its sibling)
+## Open: the two limits
 
 `STEP_THRESHOLD_M` is **provisional and the design leaves it open.** The bounds
 it must sit between: a kerb is ~0.15 m and a stair riser ~0.18 m, so a lower
@@ -181,12 +180,12 @@ under ~1 m severs it. 0.5 m clears both. Any value in ~0.3–0.8 m is defensible
 and **the choice changes which routes exist**, which is why it is a parameter
 with a default rather than a constant baked into the comparison.
 
-`MAX_GROUND_GRADIENT` is open in the same way. 0.5 is DEC-S2 and is bounded
-below by the real world — the steepest city streets approach 30 %, and the
-reported Cologne bank measures ~24 % — and above by what a DEM can still be
-trusted to resolve. Anything in ~0.3–1.0 is arguable; the failure at the low end
-is the defect this rule was written to remove, and at the high end an agent
-walking down an embankment.
+`MAX_GROUND_GRADIENT` is open in the same way. 0.5 is bounded below by the real
+world — the steepest city streets approach 30 %, and the reported Cologne bank
+measures ~24 % — and above by what a DEM can still be trusted to resolve.
+Anything in ~0.3–1.0 is arguable; the failure at the low end is the defect this
+rule was written to remove, and at the high end an agent walking down an
+embankment.
 
 ## Example
 

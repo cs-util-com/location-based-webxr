@@ -10,7 +10,6 @@ export {
 export { holdPageInert } from "./page-inert.js";
 export { createStatusLines } from "./status-lines.js";
 export { waitForGround } from "./ground-wait.js";
-export { placeShellIcons, shellIcon, type ShellIcon } from "./shell-icons.js";
 export { movedTo } from "./tree-reorder.js";
 export { createTreeDrag } from "./tree-drag.js";
 export { createNestDrag } from "./tree-nest-drag.js";

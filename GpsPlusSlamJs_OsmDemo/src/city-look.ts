@@ -52,6 +52,8 @@ export interface CityLookTargets {
     slope: GroundSlopeColours,
     water: number,
   ) => void;
+  /** The ground and the water until the first `setGroundColours` (sRGB). */
+  readonly expectGround: (ground: number, water: number) => void;
   /** The land-use tint's look weights; undefined for a fixed scheme. */
   readonly setLandUseLookWeights: (
     lookWeights: readonly number[] | undefined,
@@ -165,6 +167,22 @@ export class CityLook {
     this.setPlateColour(look.ground.plates);
     this.setBrightnessTrim(look.brightnessTrim);
     this.scheme = scheme ?? AR_COLOUR_SCHEME;
+  }
+
+  /**
+   * Announces the scheme of the city still to come, so the empty ground is
+   * already in its colour. Nothing counts as drawn by it, and once a city is
+   * drawn it does nothing.
+   */
+  expectScheme(scheme: string, lookWeights: readonly number[]): void {
+    if (this.scheme !== undefined) return;
+    if (scheme === TIME_OF_DAY) {
+      const { ground, water } = mixedPageLook(lookWeights);
+      this.targets.expectGround(ground, water);
+      return;
+    }
+    const look = colourSchemeOf(scheme);
+    this.targets.expectGround(look.city.ground, waterOf(look));
   }
 
   /**

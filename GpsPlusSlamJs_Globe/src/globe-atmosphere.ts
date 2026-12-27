@@ -85,8 +85,8 @@ uniform vec3 uCamera;
 uniform vec3 uSun;
 uniform float uRadiance;
 uniform float uThickness;
-// The space pass's share of the SKY (F2b): 1 above the hand-over edge,
-// 1 - the ground sky's weight below it.
+// The space pass's share of the SKY: 1 above the hand-over edge, 1 - the
+// ground sky's weight below it.
 uniform float uSkyShare;
 // Its share of the GROUND: 1 by default, the veil kept below the hand-over
 // (fading it there broke the hand-over's continuity); the lab's

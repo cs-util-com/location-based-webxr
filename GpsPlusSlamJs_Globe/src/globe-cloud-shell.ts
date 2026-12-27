@@ -73,9 +73,8 @@ uniform float uCloudLonOffset;
 uniform float uGrade;
 uniform float uTwilight;
 uniform float uShellShare;
-// The hole the volume draws in (C2): x, y the fade's inner and outer
-// horizontal radius (m), z the shell's height above the camera (m); y 0 is
-// no hole.
+// The hole the volume draws in: x, y the fade's inner and outer horizontal
+// radius (m), z the shell's height above the camera (m); y 0 is no hole.
 uniform vec3 uShellHole;
 varying vec3 vGeoNormal;
 ${GLOBE_CLOUD_FILTER_GLSL}

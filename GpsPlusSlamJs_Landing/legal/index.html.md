@@ -139,6 +139,11 @@ reads device storage or follows visitors across sites needs consent first.
   - the file service passes on only the file id, `Range` and the cache
     validators `If-None-Match` / `If-Modified-Since`
     (`GpsPlusSlamJs_SiteWorker`, `drive-proxy.ts` and its forwarding test);
+  - the map demo's city near the visitor: `GpsPlusSlamJs_SiteWorker`,
+    `visitor-city.ts` (reads `request.cf`, answers the city alone, writes
+    nothing down; the platform's invocation log holds "selected" fields of
+    `request.cf`, not named by its docs, hence "may also hold") and the demo's `visitor-start.ts` (sends the time zone, asks
+    only without a place in the address);
   - a bare-name `?qr=` tour link resolves under GitHub's raw host
     (`GpsPlusSlamJs_TourViewer/src/code-tour.ts`, `DEFAULT_ASSET_PREFIX`);
   - the editor's "Done editing" dialog and its "Move the debug data out"

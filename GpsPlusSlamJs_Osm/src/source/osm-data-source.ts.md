@@ -17,8 +17,11 @@ reversible, and the only interface everything downstream consumes.
     back by the same route, and a source is free to ignore it. `OverpassSource`
     does not — it declines to race a speculative tile, which halves what a ring
     warm costs the donated servers (7 requests rather than 14).
-    `StaticTileSource` does not remember its silence as a dead host. Only the demo's
+    `StaticTileSource` takes its silence for a dead host only after a whole
+    time limit, not when it failed at once. Only the demo's
     prefetch wiring and `CachingSource`'s refresh of an old tile set it.
+- `osmBaseMs(osmBaseTimestamp)`: that time as epoch ms, `undefined` when it is
+  missing or unreadable.
 - `OsmTileResult` — `{ tile, features, fetchedAt, sourceId, schemaVersion, skipped, osmBaseTimestamp?, timings? }`.
 - `OsmTileTimings` — what ONE DELIVERY of a tile cost.
   - `servedBy`: `"network" | "cache" | "joined" | "stale-on-rate-limit" |
@@ -93,8 +96,8 @@ Four rules the type cannot enforce, each pinned by `tile-timings.test.ts`:
 - **`CachingSource` strips it before `store.put`.** The write serialises the
   whole result, so a `timings` left on it lands in OPFS and is replayed on every
   later hit — the warm path would report the originating network's
-  `transportMs` forever, and parse (the term the plan is hunting) would be
-  measured on the wrong path entirely.
+  `transportMs` forever, and parse (the term being looked for) would be measured
+  on the wrong path entirely.
 - **A dedup joiner gets its own.** `InFlightRequests` hands N callers one
   delivery; a caller that arrived 200 ms before a 60 s fetch settled spent
   200 ms, and reporting the originator's cost overstates the fetch stage by

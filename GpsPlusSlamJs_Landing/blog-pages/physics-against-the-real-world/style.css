@@ -1,0 +1,967 @@
+/* Both faces: SIL Open Font License 1.1, see assets/gasoek-one-OFL.txt and assets/aleo-OFL.txt */
+@font-face {
+  font-family: "Gasoek One";
+  src: url("assets/gasoek-one.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Aleo;
+  src: url("assets/aleo.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+:root {
+  --night: #24151b;
+  --plaster: #f2a48f;
+  --butter: #f8cd62;
+  --pine: #245f60;
+  --sand: #f3d6a6;
+  --ball: #f04a26;
+  --milk: #fff1d6;
+  --gap: clamp(18px, 4.4vw, 64px);
+  --big: "Gasoek One", rockwell, impact, serif;
+  /* A row of building blocks: the lower edge of every wall. */
+  --blocks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='48' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h720v24h-48v24h-48V24h-72V0h-48v24h-24v24h-72V24h-48V0h-24v24h-72v24h-24V24h-48V0h-72v24h-24v24H72V24H24V0H0z'/%3E%3C/svg%3E");
+
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--night);
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari still needs the prefix. */
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--plaster);
+  color: var(--night);
+  font:
+    400 1.125rem/1.55 Aleo,
+    rockwell,
+    georgia,
+    serif;
+  overflow-x: clip;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--big);
+  font-weight: 400;
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know the property yet. */
+  text-wrap: balance;
+}
+p,
+ol,
+ul,
+figure {
+  margin: 0;
+  padding: 0;
+}
+a {
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+a:hover {
+  text-decoration-thickness: 4px;
+}
+code {
+  padding: 0.08em 0.3em;
+  background: rgb(36 21 27 / 11%);
+  font:
+    600 0.88em/1.4 ui-monospace,
+    consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 4px solid var(--ball);
+  outline-offset: 3px;
+}
+.skip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skip:focus {
+  z-index: 9;
+  width: auto;
+  height: auto;
+  padding: 0.75rem 1rem;
+  background: var(--butter);
+  clip-path: none;
+}
+
+/* the site's shared header and footer */
+
+.site {
+  background: var(--night);
+  color: var(--milk);
+}
+.site .wrap {
+  padding: 0 var(--gap);
+}
+header.site .wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+header.site a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+header.site a:hover {
+  text-decoration: underline;
+}
+footer.site {
+  padding-block: 1.25rem 1.5rem;
+  font-size: 1rem;
+  line-height: 2.4;
+}
+
+/* ---------- walls ---------- */
+
+section {
+  position: relative;
+  padding: clamp(92px, 11vw, 160px) var(--gap) clamp(56px, 7vw, 104px);
+  background: var(--sand);
+}
+section::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 48px;
+  background: var(--above, var(--sand));
+  mask: var(--blocks) repeat-x 50% 0;
+}
+section:where(:has(#walk)) {
+  --above: var(--plaster);
+}
+section:where(:has(#duel)) {
+  --above: var(--sand);
+
+  background: var(--pine);
+  color: var(--milk);
+}
+section:where(:has(#duel)) code {
+  background: rgb(255 241 214 / 16%);
+}
+section:where(:has(#size)) {
+  --above: var(--pine);
+}
+section:where(:has(#desk)) {
+  --above: var(--sand);
+
+  background: var(--plaster);
+}
+section:where(:has(#lost)) {
+  --above: var(--plaster);
+
+  background: var(--night);
+  color: var(--milk);
+}
+section:where(:has(.door)) {
+  --above: var(--night);
+}
+h2 {
+  max-width: 17em;
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know clamp() here. */
+  margin-bottom: clamp(24px, 3.4vw, 52px);
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know clamp() here. */
+  font-size: clamp(2.1rem, 5.6vw, 5rem);
+  line-height: 0.98;
+}
+h3 {
+  font-size: 1.5rem;
+  line-height: 1.05;
+}
+.small {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+section > p + p {
+  margin-top: 1em;
+}
+
+/* ---------- the stage: a box in the wall ---------- */
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  background: var(--night);
+  /* Corners with one block missing. */
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    calc(100% - 12px) 12px,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    12px calc(100% - 12px),
+    0 calc(100% - 12px),
+    0 12px,
+    12px 12px
+  );
+}
+.scene {
+  position: relative;
+  /* also when there is no line of words above it */
+  grid-row: 2;
+  min-height: 0;
+}
+:is(.stage, .scene) > canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(.stage, .scene) > canvas:focus-visible {
+  outline-offset: -14px;
+}
+
+/* Until a scene is drawn, and wherever none can be, its still is shown. */
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.still:has(+ canvas.drawn) {
+  visibility: hidden;
+}
+
+/* What only works with the scenes. It keeps its place while they load. */
+html:not(.ready) :is(.live, .stage canvas) {
+  visibility: hidden;
+}
+html.flat :is(.live, .stage canvas) {
+  display: none;
+}
+html.flat .still {
+  visibility: visible;
+}
+
+@media (scripting: none) {
+  html :is(.live, .stage canvas) {
+    display: none;
+  }
+}
+.say {
+  color: var(--milk);
+  font-weight: 700;
+}
+.say b {
+  color: var(--butter);
+  font-weight: 800;
+}
+
+/* ---------- the dark room ---------- */
+
+.hero {
+  padding-top: 14px;
+  background: var(--plaster);
+}
+.hero::before {
+  content: none;
+}
+#scan {
+  --tall: clamp(330px, 57svh, 620px);
+
+  height: var(--tall);
+  margin: 0 calc(14px - var(--gap));
+}
+#scan canvas {
+  /* Sideways sweeps scan, a vertical swipe scrolls the page. */
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari still needs the prefix. */
+  -webkit-user-select: none;
+}
+#say {
+  position: absolute;
+  inset: 16px 20px auto;
+  max-width: 21em;
+  font-size: 1.2rem;
+  line-height: 1.25;
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know the property yet. */
+  text-wrap: balance;
+  pointer-events: none;
+}
+.tally {
+  position: absolute;
+  bottom: 12px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 44px;
+  color: var(--milk);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.lights {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--night);
+  color: var(--milk);
+  font:
+    700 1rem/1 Aleo,
+    rockwell,
+    georgia,
+    serif;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.finder {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border: 4px solid var(--milk);
+  border-radius: 14px;
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+.finder.on {
+  opacity: 1;
+}
+.finder.idle {
+  opacity: 0.35;
+}
+h1 {
+  margin: 20px 0 22px;
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know clamp() here. */
+  font-size: clamp(2.9rem, 13.6vw, 9.4rem);
+  line-height: 0.9;
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know the property yet. */
+  text-wrap: wrap;
+}
+h1 span {
+  display: inline-block;
+}
+.intro {
+  display: grid;
+  gap: 20px;
+}
+.lede,
+section:where(:has(#walk)) > h2 + p {
+  font-size: 1.3rem;
+  line-height: 1.45;
+}
+section:where(:has(#lost)) > h3 + p {
+  max-width: 28em;
+  font-size: 1.3rem;
+  line-height: 1.45;
+}
+
+/* ---------- controls: things to grab ---------- */
+
+.slide {
+  display: block;
+  font-weight: 700;
+}
+input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 60px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  touch-action: pan-y;
+  cursor: grab;
+}
+input[type="range"]:active {
+  cursor: grabbing;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 12px;
+  background: var(--night);
+}
+input[type="range"]::-moz-range-track {
+  height: 12px;
+  background: var(--night);
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: var(--tw, 48px);
+  height: var(--th, 48px);
+  margin-top: calc(6px - var(--th, 48px) / 2);
+  border: 0;
+  border-radius: var(--tr, 0);
+  background: var(--thumb);
+  appearance: none;
+}
+input[type="range"]::-moz-range-thumb {
+  width: var(--tw, 48px);
+  height: var(--th, 48px);
+  border: 0;
+  border-radius: var(--tr, 0);
+  background: var(--thumb);
+}
+.phone {
+  --tw: 34px;
+  --th: 58px;
+  --tr: 7px;
+  --thumb: linear-gradient(var(--butter), var(--butter)) 50% 44% / 24px 38px
+    no-repeat var(--night);
+}
+.phone input {
+  height: 66px;
+}
+.cube {
+  --thumb:
+    linear-gradient(135deg, transparent 50%, rgb(36 21 27 / 22%) 0) 0 0 / 100%
+      100%,
+    linear-gradient(var(--ball), var(--ball)) 50% / 38px 38px no-repeat
+      var(--night);
+}
+.ball {
+  --tr: 50%;
+  --thumb: linear-gradient(
+      transparent 36%,
+      var(--milk) 0 45%,
+      var(--night) 0 55%,
+      var(--milk) 0 64%,
+      transparent 0
+    )
+    var(--ball);
+}
+.block {
+  min-height: 60px;
+  padding: 0 1.1em 8px;
+  border: 0;
+  background: var(--ball);
+  color: var(--night);
+  box-shadow:
+    inset 0 -8px 0 rgb(36 21 27 / 24%),
+    0 0 0 4px var(--night);
+  font:
+    800 1.15rem/1 Aleo,
+    rockwell,
+    georgia,
+    serif;
+  cursor: pointer;
+}
+.block:active {
+  padding-bottom: 2px;
+  box-shadow:
+    inset 0 -2px 0 rgb(36 21 27 / 24%),
+    0 0 0 4px var(--night);
+}
+figcaption {
+  font-weight: 600;
+  line-height: 1.4;
+}
+.fig figcaption {
+  margin-top: 14px;
+}
+
+/* ---------- one viewpoint, many viewpoints ---------- */
+
+section:where(:has(#walk)) > h2 + p {
+  margin-bottom: 26px;
+}
+#walk .stage {
+  --tall: clamp(380px, 60svh, 620px);
+
+  height: var(--tall);
+  touch-action: pan-y;
+  cursor: grab;
+}
+.inset {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  width: calc(100% - 40px);
+  color: var(--milk);
+  font-size: 0.95rem;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.inset span {
+  max-width: 10em;
+}
+#walk :where(.inset) canvas {
+  flex: none;
+  width: 132px;
+  height: 99px;
+  border: 4px solid var(--milk);
+  background: var(--pine);
+  image-rendering: pixelated;
+}
+#walk .slide {
+  margin-top: 18px;
+}
+#walk figcaption {
+  min-height: 2.8em;
+  margin-top: 4px;
+}
+#walk + p {
+  margin-top: 40px;
+}
+section:where(:has(#walk)) ol {
+  display: grid;
+  gap: 26px;
+  margin-top: 22px;
+  list-style: none;
+  counter-reset: s;
+}
+:where(section:has(#walk)) ol li {
+  position: relative;
+  padding-left: 62px;
+  counter-increment: s;
+}
+section:where(:has(#walk)) ol li::before {
+  content: counter(s);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--night);
+  color: var(--butter);
+  font:
+    1.5rem/1 "Gasoek One",
+    serif;
+}
+
+/* The bold start of an item is its headline. */
+section:where(:has(#walk), :has(#lost)) li > strong:first-child {
+  display: block;
+  margin-bottom: 6px;
+  font: 400 1.5rem/1.05 var(--big);
+}
+
+/* ---------- two sofas ---------- */
+
+#duel .stage,
+#size .stage {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 100%;
+}
+#duel .stage {
+  --tall: clamp(400px, 60svh, 660px);
+
+  height: var(--tall);
+}
+#duel canvas,
+#size canvas {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.tags {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  padding: 14px 0 12px;
+  color: var(--milk);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.tags span {
+  padding: 0 12px 0 18px;
+}
+#duel + p {
+  margin-top: 32px;
+}
+
+/* ---------- cube size ---------- */
+
+#size .stage {
+  --tall: clamp(400px, 58svh, 700px);
+
+  height: var(--tall);
+  margin-bottom: 18px;
+}
+#size .say {
+  min-height: 76px;
+  padding: 14px 20px 12px;
+  line-height: 1.25;
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know the property yet. */
+  text-wrap: balance;
+}
+.cost {
+  font-weight: 700;
+}
+.bar {
+  height: 24px;
+  margin-top: 6px;
+  background: rgb(36 21 27 / 14%);
+}
+.bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ball);
+  transform: scaleX(0.05);
+  transform-origin: 0 0;
+  transition: transform 0.45s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+#size + p {
+  margin-top: 34px;
+  font: 1.9rem/1.12 var(--big);
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know the property yet. */
+  text-wrap: balance;
+}
+
+/* ---------- the desk ---------- */
+
+section:where(:has(#desk)) ul {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0;
+  list-style: none;
+}
+section:where(:has(#desk)) li {
+  padding-left: 16px;
+  border-left: 12px solid var(--ball);
+}
+section:where(:has(#desk)) li + li {
+  border-color: var(--pine);
+}
+#desk {
+  margin-top: 40px;
+}
+.monitor {
+  position: relative;
+  margin-bottom: 74px;
+  padding: 12px 12px 26px;
+  background: var(--night);
+}
+.monitor::before {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 26%;
+  height: 34px;
+  background: #3b252c;
+  transform: translateX(-50%);
+}
+.monitor::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 34px);
+  left: 50%;
+  width: 52%;
+  height: 14px;
+  background: var(--night);
+  transform: translateX(-50%);
+}
+#desk .stage {
+  --tall: clamp(280px, 40svh, 560px);
+
+  height: var(--tall);
+  clip-path: none;
+}
+.reel {
+  position: absolute;
+  inset: auto 14px 14px;
+  height: 8px;
+  background: rgb(255 241 214 / 25%);
+}
+.reel i {
+  display: block;
+  height: 100%;
+  background: var(--butter);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+.controls {
+  display: grid;
+  gap: 24px;
+}
+#desk figcaption {
+  min-height: 2.8em;
+}
+
+/* ---------- below the floor ---------- */
+
+section:where(:has(#lost)) > h3 {
+  margin-bottom: 14px;
+  color: var(--butter);
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know clamp() here. */
+  font-size: clamp(1.9rem, 4vw, 3.4rem);
+  line-height: 1;
+}
+#lost {
+  margin-top: 20px;
+}
+#lost canvas {
+  display: block;
+  width: 100%;
+  height: 230px;
+  border: solid var(--ball);
+  border-width: 0 12px 12px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#lost figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1em;
+  align-items: center;
+  margin-top: 14px;
+}
+#lost a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--butter);
+}
+section:where(:has(#lost)) ul {
+  display: grid;
+  gap: 28px;
+  margin-top: 44px;
+  list-style: none;
+}
+section:where(:has(#lost)) li > strong:first-child {
+  color: var(--butter);
+}
+
+/* ---------- way out ---------- */
+
+.door {
+  display: block;
+  margin-top: 40px;
+  padding: 28px 24px 34px;
+  background: var(--ball);
+  box-shadow:
+    inset 0 -12px 0 rgb(36 21 27 / 24%),
+    0 0 0 6px var(--night);
+  text-decoration: none;
+  transition: transform 0.15s;
+}
+.door > strong:first-child {
+  display: block;
+  margin-bottom: 12px;
+  /* stylelint-disable-next-line csstree/validator -- The validator does not know clamp() here. */
+  font: 400 clamp(2.2rem, 5vw, 4.4rem) / 0.95 var(--big);
+}
+.door span {
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.18em;
+}
+.door:hover {
+  transform: translateY(-4px);
+}
+.page-balls {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- wide screens ---------- */
+
+@media (width >= 900px) {
+  body {
+    font-size: 1.2rem;
+  }
+  #say {
+    inset: 30px auto auto 34px;
+    max-width: 9.6em;
+    font-size: 1.5rem;
+  }
+  .tally {
+    bottom: 20px;
+    left: 34px;
+  }
+  .lights {
+    right: 28px;
+    bottom: 20px;
+  }
+  h1 {
+    margin: 24px 0 30px;
+    /* stylelint-disable-next-line csstree/validator -- The validator does not know min() here. */
+    font-size: min(5.35vw, 9rem);
+    white-space: nowrap;
+  }
+  .intro {
+    grid-template-columns: 1.7fr 1fr;
+    gap: 64px;
+  }
+  .lede,
+  section:where(:has(#walk)) > h2 + p {
+    font-size: 1.6rem;
+    line-height: 1.4;
+  }
+  section:where(
+    :has(#walk),
+    :has(#duel),
+    :has(#size),
+    :has(#desk),
+    :has(#lost),
+    :has(.door)
+  ) {
+    display: grid;
+    grid-template-columns: var(--columns);
+    column-gap: 64px;
+    align-items: start;
+  }
+  section > h2 {
+    grid-column: 1 / -1;
+  }
+  section:where(:has(#walk)) {
+    --columns: minmax(0, 1.75fr) minmax(0, 1fr);
+
+    grid-template-rows: auto auto auto 1fr;
+  }
+  section:where(:has(#walk)) > h2 + p {
+    grid-column: 1 / -1;
+    max-width: 38em;
+    margin-bottom: 40px;
+  }
+  #walk {
+    grid-column: 1;
+    grid-row: 3 / span 2;
+  }
+  #walk ~ :is(p, ol) {
+    grid-column: 2;
+  }
+  #walk + p {
+    margin-top: 0;
+  }
+  .inset {
+    top: 28px;
+    left: 28px;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 196px;
+    font-size: 1rem;
+  }
+  .inset span {
+    padding: 4px 10px 4px 0;
+    background: var(--night);
+  }
+  #walk :where(.inset) canvas {
+    width: 196px;
+    height: 147px;
+  }
+  section:where(:has(#duel)) {
+    --columns: repeat(3, minmax(0, 1fr));
+
+    column-gap: 48px;
+  }
+  #duel {
+    grid-column: 1 / -1;
+  }
+  #duel ~ p {
+    margin-top: 32px;
+  }
+  .tags {
+    padding: 22px 0 18px;
+    font-size: 1.4rem;
+  }
+  .tags span {
+    padding: 0 28px;
+  }
+  section:where(:has(#size)) {
+    --columns: minmax(0, 1fr) minmax(0, 1.75fr);
+  }
+  #size {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+  }
+  #size ~ p {
+    grid-column: 1;
+  }
+  #size + p {
+    align-self: end;
+    margin: 0 0 1em;
+    font-size: 2.6rem;
+    line-height: 1.08;
+  }
+  #size .say {
+    padding: 22px 28px 18px;
+    font-size: 1.4rem;
+  }
+  section:where(:has(#desk)) {
+    --columns: minmax(0, 1fr) minmax(0, 1.5fr);
+
+    grid-template-rows: repeat(4, auto) 1fr;
+  }
+  section:where(:has(#desk)) > :not(h2, #desk) {
+    grid-column: 1;
+  }
+  #desk {
+    grid-column: 2;
+    grid-row: 2 / span 4;
+    margin-top: 0;
+  }
+  #desk .stage {
+    --tall: clamp(380px, 52svh, 560px);
+
+    height: var(--tall);
+  }
+  .controls {
+    grid-template-columns: auto 1fr;
+    gap: 40px;
+    align-items: end;
+  }
+  section:where(:has(#lost)) {
+    --columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  }
+  section:where(:has(#lost)) > :not(h2, ul) {
+    grid-column: 1;
+  }
+  section:where(:has(#lost)) > ul {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    margin-top: 6px;
+  }
+  #lost canvas {
+    height: 300px;
+  }
+  section:where(:has(.door)) {
+    --columns: 1fr 1fr;
+
+    column-gap: 72px;
+  }
+  section:where(:has(.door)) > :not(.door) {
+    grid-column: 1;
+  }
+  .door {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    margin: 0;
+    padding: 44px 40px 54px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

@@ -67,7 +67,7 @@ import {
  * Detection cadence (ms between captures): ~8 Hz, within a 5–10 Hz target. NOT
  * per-frame: a phone renders ~30–60 fps and blitting + detecting every frame
  * would waste CPU/GPU/battery. This is the SINGLE cadence knob: it drives the
- * framework `CameraFrameSource` (the one throttle, Option A); the controller
+ * framework `CameraFrameSource` (the one throttle); the controller
  * then detects every delivered frame (`minIntervalMs: 0`). `?interval=<ms>`
  * overrides it for field measurements; the default and the bounds are the
  * framework's, shared with the Recorder.
@@ -305,14 +305,14 @@ async function startAr(): Promise<void> {
       renderDebugLog();
       renderHud();
     },
-    // Option A — single cadence owner: the framework CameraFrameSource already
+    // Single cadence owner: the framework CameraFrameSource already
     // throttles capture to DETECT_INTERVAL_MS, so the controller detects every
     // delivered frame (its scheduler still coalesces in-flight detects). A
     // second equal throttle here would just drop the occasional boundary frame.
     minIntervalMs: 0,
   });
 
-  // The framework CameraFrameSource owns the cadence (Option A).
+  // The framework CameraFrameSource owns the cadence.
   stopFrames = seams.startFrameSource((frame) => controller.offerFrame(frame), {
     intervalMs: DETECT_INTERVAL_MS,
     ...(perf ? { onCaptureTiming: captureTimingHook(perf) } : {}),

@@ -294,6 +294,6 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
             ? extentWrite(tour.state(), edit.ref.id, edit.value)
             : refusal(ONLY_A_SIZE),
         true,
-      ) === "written",
+      ),
   };
 }

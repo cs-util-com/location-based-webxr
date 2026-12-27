@@ -1,10 +1,10 @@
 /**
  * Why this test matters: `isBridgeCrossing` decides where a river bank may be
- * opened (DEC-R1). A wrong `true` puts an agent on open water; a wrong `false`
- * leaves a shipped picker location unroutable. Three earlier formulations of the
- * rule were each refuted against this exact fixture, and each time by reading
- * the tags rather than by reasoning — so the rule is pinned against the real
- * data, not only against hand-written cases in `roads.test.ts`.
+ * opened. A wrong `true` puts an agent on open water; a wrong `false` leaves a
+ * shipped picker location unroutable. Three earlier formulations of the rule
+ * were each refuted against this exact fixture, and each time by reading the
+ * tags rather than by reasoning — so the rule is pinned against the real data,
+ * not only against hand-written cases in `roads.test.ts`.
  *
  * The counts are the assertion. They would have caught every one of the three
  * refuted drafts:

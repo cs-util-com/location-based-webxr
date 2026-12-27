@@ -4,8 +4,8 @@
  * WHY THIS EXISTS. Applying the predicate moved the corpus score distribution a
  * long way — the walkable median went from below the multiplicative identity to
  * tens — and a change that large is as consistent with an over-broad predicate
- * (the mirror bug: silently deleting real ground) as with a real fix. The plan
- * flagged "not measured over the corpus" as an honest gap; this closes it.
+ * (the mirror bug: silently deleting real ground) as with a real fix. So it is
+ * measured over the corpus here.
  *
  * It asserts a BAND rather than a number. The point is not the exact share, it
  * is that the share stays plausible: a predicate reaching a few percent of

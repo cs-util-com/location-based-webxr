@@ -11,7 +11,7 @@ const SRC = dirname(fileURLToPath(import.meta.url));
 /** The link's keys a perf log leaves out on purpose, by reason. */
 const LEFT_OUT = [
   // The place.
-  ...["lat", "lng", "site"],
+  ...["lat", "lng", "site", "near"],
   // The view: where the camera is, and where it looks.
   ...["clat", "clng", "cdist", "cyaw", "cpitch"],
   // When the user looked at the place.

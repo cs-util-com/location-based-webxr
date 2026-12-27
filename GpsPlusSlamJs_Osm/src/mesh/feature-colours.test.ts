@@ -17,13 +17,13 @@ import {
 } from "./feature-colours.js";
 
 /**
- * WHY THESE TESTS MATTER (W22/W23). A palette fails in ways that look like
- * design decisions. A road the same tone as the ground is invisible and reads as
- * a missing layer — that is not hypothetical, it is exactly what DEC-R2-13
- * measured: the first road colour moved 77 pixels out of 460 800. A palette that
- * drifted loud would compete with the affordance heat ramp, which must stay
- * the loudest thing on screen. And a malformed `building:colour` that parsed
- * to black would render a building as a hole.
+ * WHY THESE TESTS MATTER. A palette fails in ways that look like design
+ * decisions. A road the same tone as the ground is invisible and reads as a
+ * missing layer — that is not hypothetical, it was measured: the first road
+ * colour moved 77 pixels out of 460 800. A palette that drifted loud would
+ * compete with the affordance heat ramp, which must stay the loudest thing on
+ * screen. And a malformed `building:colour` that parsed to black would render a
+ * building as a hole.
  *
  * None of those throw, and none are visible from one camera angle. So the
  * contrast floor, the lightness band and the parser's rejections are asserted
@@ -31,8 +31,8 @@ import {
  */
 describe("buildingColour", () => {
   it("colours by CLASS, which every building has", () => {
-    // The base of the axis (DEC-R4-5). Appearance tags are sparse, so a
-    // class-less base would leave most of a city grey — which is the complaint.
+    // The base of the axis. Appearance tags are sparse, so a class-less base
+    // would leave most of a city grey — which is the complaint.
     expect(buildingColour({ building: "house" })).not.toBe(
       buildingColour({ building: "industrial" }),
     );
@@ -70,7 +70,7 @@ describe("buildingColour", () => {
   it("keeps the whole palette inside one lightness band", () => {
     // THE INVARIANT: the heat ramp stays the loudest thing
     // on screen. A skyline that spans black to white would read as a chart, and
-    // R4-14 already warns the scene is close to too colourful.
+    // the scene is already close to too colourful.
     for (const colour of allBuildingColours()) {
       expect(luma(colour)).toBeGreaterThan(120);
       expect(luma(colour)).toBeLessThan(215);
@@ -109,12 +109,12 @@ describe("roadColour", () => {
   });
 
   it("KEEPS EVERY ROAD DISTINGUISHABLE FROM THE GROUND", () => {
-    // THE ASSERTION THIS FILE EXISTS FOR, and it is not theoretical. DEC-R2-13
-    // recorded the measurement: an asphalt-reasoned 0x2f333d rendered within a
-    // few levels of the ground and switching the roads layer on moved 77 pixels
-    // out of 460 800. "A road that cannot be told from the ground it lies on is
-    // a failed layer whatever the test says" — so every colour in the palette is
-    // checked, not just the default.
+    // THE ASSERTION THIS FILE EXISTS FOR, and it is not theoretical. It was
+    // measured: an asphalt-reasoned 0x2f333d rendered within a few levels of
+    // the ground and switching the roads layer on moved 77 pixels out of 460 800.
+    // "A road that cannot be told from the ground it lies on is a failed layer
+    // whatever the test says" — so every colour in the palette is checked, not
+    // just the default.
     for (const colour of allRoadColours()) {
       expect(channelDistance(colour, REFERENCE_GROUND_RGB)).toBeGreaterThan(40);
     }
@@ -168,10 +168,9 @@ describe("parseOsmColour", () => {
 });
 
 /**
- * WHY THESE TESTS MATTER (DEC-R7b-4, DEC-R7b-4a). A testing session asked for
- * pedestrian ways to read differently from car roads. The class table already
- * gave them their own values — and it did not matter, for two reasons the
- * session could not have seen:
+ * WHY THESE TESTS MATTER. Pedestrian ways must read differently from car
+ * roads. The class table already gave them their own values — and it did not
+ * matter, for two reasons the session could not have seen:
  *
  * 1. **`surface` overrode the class entirely**, so `highway=footway,
  *    surface=asphalt` and `highway=residential, surface=asphalt` rendered
@@ -238,7 +237,7 @@ describe("pedestrian ways read differently from car roads", () => {
   });
 });
 
-describe("tag values that name Object.prototype members (review finding 5)", () => {
+describe("tag values that name Object.prototype members", () => {
   // WHY THIS TEST MATTERS. The colour tables were plain objects, so a tag
   // value of `constructor` or `toString` found the inherited function rather
   // than nothing: `building:colour=constructor` coloured a building with a
@@ -280,9 +279,8 @@ describe("tag values that name Object.prototype members (review finding 5)", () 
 /**
  * Separately mapped sidewalks (the O3 look). WHY: a `footway=sidewalk` beside a carriageway is paved
  * concrete, and in the footway tan it read as a dirt path along every street.
- * It stays in the warm pedestrian family (the class wins, DEC-R7b-4), lighter.
- * Only a mapped sidewalk way changes; `sidewalk=*` on a carriageway invents
- * nothing.
+ * It stays in the warm pedestrian family (the class wins), lighter. Only a
+ * mapped sidewalk way changes; `sidewalk=*` on a carriageway invents nothing.
  */
 describe("sidewalks", () => {
   const SIDEWALK = { highway: "footway", footway: "sidewalk" };

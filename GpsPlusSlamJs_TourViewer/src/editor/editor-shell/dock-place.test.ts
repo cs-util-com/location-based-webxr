@@ -9,13 +9,15 @@
  * creator why there are no panels.
  */
 import type { SerializedDockview } from "dockview";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DOCK_PANELS, dockWidths, phoneGroupPx } from "./dock-layout.js";
 import {
   createDockPlace,
   dockPlace,
   PANELS_FAILED,
+  PANELS_LOADING,
+  PANELS_SLOW_MS,
   type DockPlaceInput,
 } from "./dock-place.js";
 import { dockSaveKey, writeSavedDock } from "./dock-save.js";
@@ -120,6 +122,53 @@ describe("dockPlace", () => {
     expect(at(leaf(200, BOTTOM, false)).bottom).toBe(0);
   });
 
+  // Why: the details' column, open when the layout was kept (a station was
+  // selected), rests once the panels dock with nothing selected. The view
+  // must stand at its rail already, or it jumps sideways then. Files in
+  // front keep the column open.
+  it("leaves only the rail of a kept column of details the page has folded", () => {
+    const layout = kept(leaf(200, BOTTOM));
+    const at = (over: SerializedDockview) =>
+      dockPlace({
+        ...DESK,
+        folded: { list: false, details: true },
+        kept: { layout: over, folds: [] },
+      });
+    expect(at(layout)).toEqual({ top: 0, right: 34, bottom: 200, left: 300 });
+    const files = JSON.parse(
+      JSON.stringify(layout).replace(
+        '"activeView":"details"',
+        '"activeView":"files"',
+      ),
+    ) as SerializedDockview;
+    expect(at(files).right).toBe(400);
+  });
+
+  // Why: most layouts are kept at rest, their details a rail. A selection
+  // made, or Files asked for, while the panels load opens the column: its
+  // place is the width it opens at.
+  it("leaves the whole column of details kept at rest once they will open", () => {
+    const layout = JSON.parse(
+      JSON.stringify(kept(leaf(200, BOTTOM)))
+        .replace('"size":400', '"size":34')
+        .replace('"size":740', '"size":1106'),
+    ) as SerializedDockview;
+    const right = (details: boolean, resting: boolean) =>
+      dockPlace({
+        ...DESK,
+        folded: { list: false, details },
+        kept: {
+          layout,
+          folds: [
+            { panel: "details", prevPx: 400, ...(resting ? { resting } : {}) },
+          ],
+        },
+      }).right;
+    expect(right(true, true)).toBe(34);
+    expect(right(false, true)).toBe(400);
+    expect(right(false, false)).toBe(34);
+  });
+
   // Why: a layout kept at another window size is fitted to this one, its
   // side columns back at their first widths; its sizes say nothing here.
   it("takes the default's place for a layout kept at another size", () => {
@@ -142,8 +191,14 @@ describe("the place on the page", () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="view3d"></div>';
     localStorage.clear();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
+  // Why: the styles place the canvas and the map controls by it. A place
+  // still written once the panels docked would shift them twice.
   it("is given to the styles while it waits, and taken back", () => {
     const { place } = make();
     place.wait(open);
@@ -170,6 +225,8 @@ describe("the place on the page", () => {
     expect(px("left")).toBe(`${String(dockWidths(1024).list)}px`);
   });
 
+  // Why: a creator who arranged the panels sees the view jump when they
+  // appear if the place is the default's instead of theirs.
   it("reads the layout kept for this form factor", () => {
     // jsdom lays nothing out: the place is the window's width by 0.
     const layout = kept(leaf(200, BOTTOM, false), window.innerWidth);
@@ -180,6 +237,47 @@ describe("the place on the page", () => {
     const { place } = make(localStorage);
     place.wait(open);
     expect([px("left"), px("right")]).toEqual(["300px", "400px"]);
+  });
+
+  const status = () => document.querySelector("[role=status]");
+
+  // Why: on a slow connection the panels' empty place reads as a broken
+  // editor; on a fast one words that flash up for a moment are noise. The
+  // wait counts from its start: a window resized meanwhile (which waits
+  // again) must not put the words off for ever.
+  it("says that the panels load once that takes a while, counted from the start", () => {
+    const { place } = make();
+    place.wait(open);
+    vi.advanceTimersByTime(PANELS_SLOW_MS - 1);
+    expect(status()?.textContent).toBe("");
+    place.wait(open);
+    vi.advanceTimersByTime(1);
+    expect(status()?.textContent).toBe(PANELS_LOADING);
+    expect(PANELS_LOADING).toBe("Loading the panels");
+    // Quiet: no alert, and the place is as it was.
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    expect(px("left")).toBe(`${String(dockWidths(1024).list)}px`);
+    place.clear();
+    expect(status()).toBeNull();
+  });
+
+  // Why: panels that came, or never will, are not loading any more.
+  it("never says it once the panels came or failed", () => {
+    const { place } = make();
+    place.wait(open);
+    place.clear();
+    vi.advanceTimersByTime(PANELS_SLOW_MS * 2);
+    expect(status()).toBeNull();
+    // A view opened again counts afresh, and a failure ends the wait.
+    place.wait(open);
+    vi.advanceTimersByTime(PANELS_SLOW_MS);
+    expect(status()?.textContent).toBe(PANELS_LOADING);
+    place.fail();
+    expect(status()).toBeNull();
+    place.wait(open);
+    vi.advanceTimersByTime(PANELS_SLOW_MS * 2);
+    expect(status()).toBeNull();
+    expect(document.querySelectorAll("[role=alert]")).toHaveLength(1);
   });
 
   // Why: with no other layout to fall back on, a library that did not load

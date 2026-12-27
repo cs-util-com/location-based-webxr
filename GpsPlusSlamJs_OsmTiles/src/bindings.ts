@@ -104,6 +104,8 @@ export interface OsmTilesEnv {
   readonly MAX_PENDING_FILLS?: string;
   /** Verifies of reported tiles per UTC day (a string var). */
   readonly DAILY_VERIFY_CAP?: string;
+  /** `on`: serve the brotli twins; anything else, or unset, is off. */
+  readonly BROTLI_TWINS?: string;
   /** The real User-Agent the fill sends to the Overpass operators. */
   readonly USER_AGENT?: string;
 }

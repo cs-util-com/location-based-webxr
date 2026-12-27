@@ -28,9 +28,10 @@ No page wires it yet.
   - `model(id, edit)` - its view, notes, sections and clip; no first or
     last note switches the view (`explicitView` true);
   - `scene(edit)` - an item's size (`{ kind: "extent", ref: { kind:
-"block" } }`), true when written.
+"block" } }`).
 
-  Each returns `"written"` or `"refused"` (`scene`: true or false). An
+  Each returns `"written"` or `"refused"`, never `"waits"`: while the
+  draft question stands an edit is refused here. An
   edit that changes nothing counts as written, as on the desktop: the
   field takes the tour's text again.
 
@@ -62,8 +63,9 @@ No page wires it yet.
   `storyPose` and a story character's `facingDeg`, which the desktop
   writes.
 - A picture or a video switched to a view seen from a viewpoint gets its
-  first viewpoint from where the item stands then. Its viewpoint does not
-  follow a later settle of the item.
+  first viewpoint from where the item stands then. The settle of the visit
+  the item was placed in corrects that viewpoint with the item
+  (`../station-points.ts.md`).
 - **Only a size has an Undo.** It is set by a finger in the scene, where
   nothing on the screen shows the old value. The other edits are typed in
   the sheet, which still shows them. It outlives the visit: a size goes
@@ -115,5 +117,7 @@ commands.block("wall", "title", "The tower"); // "written"
   whose backups end in the other order; an edit undone, or its item gone,
   before its backup ended; the Undo of a size: offered for a size alone,
   its words with and without a backup and after a Finish, its log, refused during a Finish.
+- `ar-inspector-model.property.test.ts` - each button and field the AR
+  inspector draws is taken by its command here.
 - `../tour-document-parity.test.ts` - against the desktop editor's
   session: the same tour and the same refusals.

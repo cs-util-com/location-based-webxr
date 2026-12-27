@@ -177,4 +177,28 @@ describe("planWindows (property)", () => {
       RUNS,
     );
   });
+
+  // Why: thinning may only take training photos away: the stretches, what
+  // they stand for and what they are scored on must be the ones a plan
+  // without any limit makes, for every walk.
+  it("thins a dense stretch without moving its ends or its hold-outs", () => {
+    fc.assert(
+      fc.property(walkArb, settingsArb, (walk, s) => {
+        const thin = planWindows(walk, { ...s, denseStretch: "thin" });
+        const free = planWindows(walk, { ...s, maxFrames: 100_000 });
+        expect(thin.windows.length).toBe(free.windows.length);
+        thin.windows.forEach((w, n) => {
+          const all = free.windows[n];
+          if (all === undefined) throw new Error("no window");
+          expect(w.core).toEqual(all.core);
+          expect(w.holdouts).toEqual(all.holdouts);
+          expect(w.train.length).toBe(Math.min(all.train.length, s.maxFrames));
+          expect(new Set(w.train).size).toBe(w.train.length);
+          expect(w.train.every((i) => all.train.includes(i))).toBe(true);
+          expect(w.leftOut ?? 0).toBe(all.train.length - w.train.length);
+        });
+      }),
+      RUNS,
+    );
+  });
 });

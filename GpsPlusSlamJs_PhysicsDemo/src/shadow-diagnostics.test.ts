@@ -131,7 +131,7 @@ describe("createFirstVisitRebuild", () => {
     return { r, rebuild, s };
   }
 
-  // Cold review, 2026-09-27: the rebuild must wait for the symptom's
+  // The rebuild must wait for the symptom's
   // preconditions, or it is spent before the state it should repair exists
   // (and a rebuild with shadows off wastes the one shot).
   it("waits for a visible session, a mesh, a receiver, an allocated map and a ball", () => {
@@ -240,7 +240,7 @@ describe("createVisibilityCounter", () => {
   });
 });
 
-// The diagnostics' rate (cold review: the text was rebuilt every step).
+// The diagnostics' rate: rebuilding the text every step is wasted work.
 describe("createEvery", () => {
   it("is true at most once per interval", () => {
     const every = createEvery(250);

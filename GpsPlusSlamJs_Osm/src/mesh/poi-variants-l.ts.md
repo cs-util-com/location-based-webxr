@@ -1,15 +1,15 @@
 # `mesh/poi-variants-l.ts`
 
-> **Pruned to the winners (DEC-R7b-2a, round 8).** This file was one of
-> seven candidate sets the owner compared in the gallery. They chose, the winners
-> were adopted into `POI_MODELS`, and every kind in this file that LOST was
-> deleted. What remains is the geometry the demo actually renders, so this is now
-> a model source rather than a variant source. The registry that used to consume
-> it (`poi-variants.ts`) is gone; `poi-models.ts` imports the map directly.
+> **Pruned to the winners.** This file was one of seven candidate sets compared
+> in the gallery. The winners were adopted into `POI_MODELS`, and every kind in
+> this file that LOST was deleted. What remains is the geometry the demo
+> actually renders, so this is now a model source rather than a variant source.
+> The registry that used to consume it (`poi-variants.ts`) is gone;
+> `poi-models.ts` imports the map directly.
 
 ## Purpose
 
-Ten of the thirteen POI models the owner liked in `poi-markers-gallery (2)` —
+Ten of the thirteen POI models liked in `poi-markers-gallery (2)` —
 `place_of_worship`, `park`, `fuel`, `cafe`, `shelter`, `attraction`,
 `hunting_stand`, `viewpoint`, `waste_disposal`, `parking_entrance`.
 
@@ -22,7 +22,7 @@ model are two places for it to drift.
 See [`poi-models.ts.md`](./poi-models.ts.md) for how these builders reach the
 scene: `poi-models.ts` imports the map directly and `adopted()` grounds and
 scales each mesh. The old `poi-variants.ts` registry that used to do that was
-deleted with the losing models (DEC-R7b-2a).
+deleted with the losing models.
 
 ## Public API
 

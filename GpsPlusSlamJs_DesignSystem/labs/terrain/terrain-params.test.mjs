@@ -173,7 +173,7 @@ describe("readTerrainParams", () => {
     assert.equal(p.notes.length, 2);
   });
 
-  // Review 2026-09-29 B1: an `in` lookup also finds the objects' inherited
+  // An `in` lookup also finds the objects' inherited
   // properties, so `#place=toString` read as a place (a function, whose
   // region side is NaN) and `#style=constructor` fed a function into the
   // shader's style switch. Only the tables' own keys are places and styles.

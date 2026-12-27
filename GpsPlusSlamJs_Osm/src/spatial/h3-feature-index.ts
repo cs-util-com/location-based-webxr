@@ -22,6 +22,7 @@ import type { GeometryError, OsmGeometry } from "../model/osm-geometry.js";
 import { coverCells, cellCentre } from "./cell-coverage.js";
 import type { Bbox } from "./clip.js";
 import { boundsOf, padBboxByAxis, clipToBbox, positionsOf } from "./clip.js";
+import { metresPerDegreeAt } from "./metres-per-degree.js";
 import { AFFORDANCE_RES, cellPaddingDegrees } from "./resolutions.js";
 
 /** A feature's contribution to one cell. */
@@ -210,17 +211,14 @@ function estimateCellCount(geometry: OsmGeometry, resolution: number): number {
   const bbox = boundsOf(positionsOf(geometry));
   if (bbox === undefined) return 0;
 
-  const midLat = ((bbox.north + bbox.south) / 2) * (Math.PI / 180);
-  const heightM = (bbox.north - bbox.south) * METRES_PER_DEGREE;
-  const widthM = (bbox.east - bbox.west) * METRES_PER_DEGREE * Math.cos(midLat);
+  const perDegree = metresPerDegreeAt((bbox.north + bbox.south) / 2);
+  const heightM = (bbox.north - bbox.south) * perDegree.north;
+  const widthM = (bbox.east - bbox.west) * perDegree.east;
   const cellM2 = getHexagonAreaAvg(resolution, UNITS.m2);
   const cellM = Math.sqrt(cellM2);
 
   return ((Math.abs(heightM) + cellM) * (Math.abs(widthM) + cellM)) / cellM2;
 }
-
-/** Metres per degree of latitude. Close enough for an order-of-magnitude test. */
-const METRES_PER_DEGREE = 111_320;
 
 /** Geometry clipped to the area of interest, or unchanged when unrestricted. */
 function clipIfRestricted(

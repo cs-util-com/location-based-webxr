@@ -20,12 +20,13 @@ const MAP = '<figure id="map"><script>"$&"</script></figure>';
 const render = (body, { figures = [["map", MAP]], requires = [] } = {}) => {
   /** @type {string[]} */
   const warnings = [];
-  const html = renderDesignedContent(
+  const content = renderDesignedContent(
     { slug: "a-post", body },
     { figures: new Map(figures), requires },
     (line) => warnings.push(line),
   );
-  return { html, warnings };
+  const html = content && content.intro + content.sections;
+  return { content, html, warnings };
 };
 
 describe("figure markers", () => {
@@ -138,7 +139,7 @@ describe("the wiki text around the figures", () => {
       {
         origin: "https://gps.csutil.com",
         design: {
-          content: "<p>{{title}}</p>",
+          content: { intro: "", sections: "<p>{{title}}</p>" },
           template: "[{{title}}|{{description}}|{{date}}|{{tags}}|{{content}}]",
           style: "add",
         },
@@ -199,6 +200,22 @@ describe("sections", () => {
     );
   });
 
+  // A first screen holds the start of the text, wrapped in its own element.
+  it("keeps what stands before the first ## heading apart", () => {
+    expect(
+      render("Intro.\n\n<!-- figure: map -->\n\n## One\n\n## Two").content,
+    ).toEqual({
+      intro: `<p>Intro.</p>\n${MAP}\n`,
+      sections:
+        '<section id="section-one">\n<h2>One</h2>\n</section>\n' +
+        '<section id="section-two">\n<h2>Two</h2>\n</section>\n',
+    });
+    expect(render("Only text.").content).toEqual({
+      intro: "<p>Only text.</p>\n",
+      sections: "",
+    });
+  });
+
   it("gives every section its own id, whatever the headings are", () => {
     const { html } = render("## A\n\n## A 2\n\n## A\n\n## \u4f60\n\n## !?");
 
@@ -227,7 +244,11 @@ describe("the style of a designed page", () => {
       },
       {
         origin: "https://gps.csutil.com",
-        design: { content: "", css: ".own { color: red; }", style },
+        design: {
+          content: { intro: "", sections: "" },
+          css: ".own { color: red; }",
+          style,
+        },
       },
     );
 

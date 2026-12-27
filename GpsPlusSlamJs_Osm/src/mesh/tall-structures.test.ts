@@ -151,7 +151,7 @@ describe("tallStructureHeightM", () => {
  * That was the exact failure the buildings fix was written to remove, and the
  * commit that removed it asserted "a second definition of below-the-surface
  * would move the disagreement rather than remove it" — while a second definition
- * sat eleven lines away in the same file. Raised in review on #254.
+ * sat eleven lines away in the same file.
  */
 describe("tall structures use the SAME below-surface rule as everything else", () => {
   const silo = (extra: Record<string, string>): OsmFeature => ({

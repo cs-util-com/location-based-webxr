@@ -44,4 +44,8 @@ export interface KindPanel {
   act(name: string, item: PanelItem, selected: string): boolean;
   /** Text typed and not yet written goes into the tour now. */
   flush(): void;
+  /** The items of the open tour `tour` (its generation) with a text typed
+   *  in the panel that is not in the tour; none given: the panel keeps no
+   *  text of its own. */
+  unsaved?(tour: number): readonly string[];
 }

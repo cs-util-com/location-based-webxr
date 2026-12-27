@@ -88,8 +88,9 @@ lives here.
     the placement layer (M4): `placedPreviews` (a `Map` by object id - this device's
     objects AND the hosted zip's in the running visit, so an edit, a move
     or a delete finds its preview and a tap in AR names what it hit, M4),
-    `placementNote`, `reticle`, `surfacePick` (the scanned mesh under any
-    screen point, in a creator's session that has one), `visitorSelect` (B2b),
+    `placementNote`, `contentNotDrawn` (a frame of this AR session could not
+    be drawn), `reticle`, `surfacePick` (the scanned mesh under any screen
+    point, in a creator's session that has one), `visitorSelect` (B2b),
     `latestFrame` (a `CapturedCameraFrame | null`: the pixels the photo
     encodes plus the capture pose the photo is placed with);
   - the scan gate and the placed content (viewer-placement.ts, M5):
@@ -275,7 +276,7 @@ unchanged across the split (the split's behaviour-neutrality proof).
 
 - The store also mounts `tourDraft` (`tour-draft-slice.ts`): the open
   tour's draft question, shared by the phone page and the desktop
-  editor, with the edit gate's count of waiting edits. Not persisted.
+  editor, with the edit gate's count of waiting edits (the phone's). Not persisted.
   `TourViewerPageStore` names it and `subscribe`, which the phone's
   offer is drawn by.
 

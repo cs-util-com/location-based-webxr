@@ -16,10 +16,11 @@ every path follows it. The host and the paths have one home, the Osm package's
 `source/osm-tiles-routes.ts`, which the Worker and the client both import.
 
 **`GET /osm/v3/<cell>.json.gz`** answers with the cell's Overpass `out geom`
-JSON (gzip as the operator sent it, or uncompressed and compressed by the edge),
-open to every origin (`Access-Control-Allow-Origin: *`).
+JSON (gzip as the operator sent it, uncompressed and compressed by the edge, or
+its brotli twin, below), open to every origin (`Access-Control-Allow-Origin: *`).
 
-- When the cell is missing and an app asked (an allowed `Origin`), the answer is
+- When the cell is missing and an app asked (its `Origin` is `https://<name>.csutil.com`,
+  a branch preview or localhost), the answer is
   an uncached 404 and the store queues the fill itself, under a per-IP limit, a
   global daily cap and a backlog of 28; what does not fit comes with the next
   request.
@@ -118,17 +119,75 @@ bash scripts/region-overpass.sh remove                      # and its database
 - Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
   addressed by OpenStreetMap's ids. They hardly grow for a larger country.
   See `scripts/region-overpass.sh.md` for a smaller form.
+- `start` returns once the server answers. After a restart of the computer run
+  it again: the database is kept.
 - Build and upload can be stopped and started again at any time. A raised
   `OVERPASS_SCHEMA_VERSION` needs a new folder: the old one counts its cells
   as built, under the old keys.
 - A cell that comes back without elements is not kept and fails the build:
   the server may hold another region. `--allow-empty` keeps such cells.
+- **After a wrong database use a new folder.** Cells it covers in part look
+  whole and are kept, and a build with the right one skips them. An upload
+  therefore refuses a folder in which any build got a cell without elements,
+  and one built before this was recorded, unless you confirm with
+  `--every-build-had-the-right-database` (for example for a region with open
+  sea).
 - A cell on the region's border is skipped and filled on demand as before.
 - An upload never replaces an object whose data is as new or newer.
+- **A dry run costs one Worker request per tile:** it sends a `HEAD` for each
+  through the live Worker, which counts against the 100,000 requests a day of
+  the Free plan ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/)).
+  Once they are used up, this host refuses until midnight UTC, and every
+  viewer asks the public Overpass servers instead: slower for them, and load on
+  servers that others pay for.
+  - Switzerland: 7874 tiles x 1 request = 7874, 8 % of a day.
+  - Germany, estimated: 357,600 km2 / 4.66 km2 per cell x 0.95 (the share of
+    cells not on the border, as in Switzerland) = about 73,000 tiles, so 73 %
+    of a day. **Two dry runs in one day are 146,000 requests and use the day
+    up.** With cells of 4.3 to 5.0 km2, the range over that country, it is
+    136,000 to 158,000. A region of more than 100,000 tiles does it in one run.
+  - `--limit <n>` ends a dry run once `n` tiles would be put: on a region of
+    which little is stored, that is about `n` requests.
+  - With `--go` the look goes to the bucket itself, not through this Worker.
 - A client keeps a tile it holds already; new tiles reach new clients, and
   all of them only with a raised `OVERPASS_SCHEMA_VERSION`.
 - Cells built this way say nothing about where a viewer was, but the privacy
   rule above stays: no list of what is stored.
+
+## Brotli twins: tiles at less than half the size
+
+A stored tile is the operator's own fast gzip. `scripts/repack-tiles.ts` packs
+the same content with brotli at its highest level and stores it as a second
+object, the tile's twin, under `twins/`. The Worker serves the twin to clients
+that read brotli; every other client gets the stored gzip file, unpacked by
+the edge for one that names no encoding.
+
+- **Sizes, gzip file to twin** (2026-12-25): Munich 3,717,677 to 1,684,497
+  bytes, Cologne 4,016,722 to 1,820,745, New York 3,818,588 to 1,737,612. The 117
+  cells of the example places: 329.2 to 141.0 MB, 57 % less.
+- **Unpacking a twin costs no more than unpacking the gzip file** (Munich,
+  Cologne and New York, 82 runs each on one desktop processor: 57 to 73 ms
+  against 65 to 80 ms). In Chromium, from the request to the parsed JSON, the
+  twin was 0.6 to 1.2 s faster at 16 Mbit/s, 0.07 to 0.4 s at 50 Mbit/s and level
+  without a limit, with the page's thread slowed 1, 4 and 6 times. That slowing
+  does not reach the browser's own unpacking, and no phone was measured: if one
+  unpacked brotli 20 % slower than gzip at a sixth of this speed, the gain
+  would end at about 200 Mbit/s.
+
+```bash
+cells=$(pnpm --silent --dir ../GpsPlusSlamJs_OsmDemo run prefill --print-cells)
+pnpm run tiles:repack --cells "$cells"           # dry run, writes nothing
+pnpm run tiles:repack --cells "$cells" --apply   # writes the twins only
+```
+
+- **The stored tile is never touched.** Fill, refresh, report and verify work on
+  it alone. When it changes, its twin is out of use at once and the gzip file is
+  served until the script has run again.
+- **The way back is one switch:** `BROTLI_TWINS = "off"` in `wrangler.toml` and a
+  deploy. The twins can stay in the bucket.
+- **The order is free:** without twins the Worker serves the gzip files, and
+  without the new Worker nobody reads the twins.
+- The script takes a list of cells and never makes one of what is stored.
 
 ## Development
 
@@ -150,16 +209,18 @@ pnpm --dir ../GpsPlusSlamJs_OsmDemo run prefill --fill    # one a minute
   markers, verified memos
 - `src/overpass-body-check.ts` - completeness without parsing
 - `src/body-window.ts` - bounded head and tail reads of a (gzip) body
+- `src/brotli-twin.ts` - the key of a brotli twin and when it is served
 - `src/tile-cell.ts` - cell validation and keys
 - `src/bindings.ts` - binding shapes
-- `scripts/` - building a region in advance; not part of the Worker
+- `scripts/` - building a region in advance and making brotli twins; not part of
+  the Worker
 - `../GpsPlusSlamJs_OsmDemo/scripts/prefill-cells.mjs` - the `prefill` command
   above
 - `wrangler.toml` - the Worker's whole configuration: the R2 bucket `osm-tiles`,
   the queue `osm-tiles-fill` (producer and serial consumer), the per-IP rate
   limiter and the vars (`DAILY_UPSTREAM_CAP`, `DAILY_REPLACE_CAP`,
-  `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `USER_AGENT`). The site Worker and the
-  root `wrangler.toml` are unrelated.
+  `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `BROTLI_TWINS`, `USER_AGENT`). The site
+  Worker and the root `wrangler.toml` are unrelated.
 
 ## Deployment
 

@@ -1,11 +1,10 @@
 /**
- * The `P` variants — ported from `procedural-poi-marker-gallery(1)`
- * (DEC-R6-30…33).
+ * The `P` variants — ported from `procedural-poi-marker-gallery(1)`.
  *
- * Four of the owner's 51 liked pairs come from this file. Its own header calls
- * it "civic maquettes — literal miniature payloads on one shared display
- * plinth", and every kind is fitted to the same 1.46 × 1.10 × 2.65 m envelope
- * with no real-world scale, so DEC-V5's rescale applies as it does to `D`.
+ * Four of the 51 liked pairs come from this file. Its own header calls it
+ * "civic maquettes — literal miniature payloads on one shared display plinth",
+ * and every kind is fitted to the same 1.46 × 1.10 × 2.65 m envelope with no
+ * real-world scale, so the registry's rescale applies as it does to `D`.
  *
  * WHAT HAS TO BE UNDONE, and each is a place a port goes wrong silently:
  *
@@ -122,11 +121,11 @@ function icoP(
  * P's park bench — a seat on two legs — grounded and centred on its own
  * footprint so any model can place it.
  *
- * **EXPORTED FOR THE HYBRID.** The owner chose D's park _"mit der Bank von
- * Variante P"_, so this one sub-assembly has two consumers: P's own park, where
- * it reproduces the source exactly, and `poi-variants-hybrid.ts`. Factoring it
- * out rather than copying it is what stops the two benches drifting into
- * different shapes under the same name.
+ * **EXPORTED FOR THE HYBRID.** The chosen park is D's with P's bench, so this
+ * one sub-assembly has two consumers: P's own park, where it reproduces the
+ * source exactly, and `poi-variants-hybrid.ts`. Factoring it out rather than
+ * copying it is what stops the two benches drifting into different shapes under
+ * the same name.
  *
  * `baseY` is where the legs stand, `s` scales the whole bench — the hybrid needs
  * it at about a third of P's size because D's park is a much tighter vignette.

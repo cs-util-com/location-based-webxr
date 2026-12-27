@@ -44,7 +44,7 @@ decision depends on the difference.
   next attempt would return to an operator that has already refused. Before
   that it slept between every attempt, so a 429 from FOSSGIS made the client
   wait out FOSSGIS's quota — up to 30 s, honouring `Retry-After` — and then ask
-  VK, whose quota was never the problem. See the twelfth testing session's F2c.
+  VK, whose quota was never the problem.
 
 ## Examples
 

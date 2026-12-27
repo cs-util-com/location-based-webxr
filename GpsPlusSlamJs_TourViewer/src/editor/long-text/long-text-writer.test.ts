@@ -107,6 +107,10 @@ beforeEach(() => {
     kept: createKeptStore(memory()),
     writeBody,
     writeView,
+    narration: {
+      read: () => Promise.resolve({ kind: "refused", reason: "none" }),
+      edit: () => Promise.resolve("written"),
+    },
     loadPicture: () => Promise.resolve(new Blob(["x"])),
     say,
     onShow,
@@ -436,13 +440,46 @@ describe("the length cap", () => {
     expect(saveText()).toBe("Saved");
   });
 
-  it("drops a kept refused text once the tour's own text changed (an undo, another tour)", () => {
+  it("drops a kept refused text once the tour's own text changed (an undo)", () => {
     writeBody.mockReturnValue("refused");
     type("x".repeat(32_001));
     writer.update(model({ blockId: "other", body: "Other." }));
     writer.update(model({ body: "Changed meanwhile." }));
     expect(writer.area.value).toBe("Changed meanwhile.");
     expect(saveText()).toBe("Saved");
+  });
+});
+
+describe("another tour with the same text", () => {
+  const refused = "New words the first tour refused.";
+  it("shows no text kept for the tour before it", () => {
+    // Why this test matters: another version of a tour has the same ids
+    // and often the same text. The text refused in the first one stood in
+    // the second one's writer, and leaving it wrote it there.
+    writer.update(model({ tour: 1 }));
+    writeBody.mockReturnValue("refused");
+    type(refused);
+    vi.advanceTimersByTime(WRITER_SAVE_MS);
+    expect(saveText()).toBe("Not saved");
+    writer.update(null);
+    writeBody.mockClear();
+    writer.update(model({ tour: 2 }));
+    expect(writer.area.value).toBe(BODY);
+    expect(saveText()).toBe("Saved");
+    writer.flush();
+    expect(writeBody).not.toHaveBeenCalled();
+  });
+
+  it("is never written the typing of the tour before it", () => {
+    // Why this test matters: the block's id says "the same text", the tour
+    // says it is not. Typing under way belongs to the tour that closed.
+    writer.update(model({ tour: 1 }));
+    type("Half a sentence");
+    writeBody.mockClear();
+    writer.update(model({ tour: 2 }));
+    vi.advanceTimersByTime(WRITER_SAVE_MS * 2);
+    expect(writer.area.value).toBe(BODY);
+    expect(writeBody).not.toHaveBeenCalled();
   });
 });
 
@@ -487,13 +524,25 @@ describe("the formatting toolbar", () => {
 });
 
 describe("the Narration section without a narration editor", () => {
-  it("says in the creator's words that a narration is not added here", () => {
-    // Why: the placeholder spoke of "a voice and its timing" being "not
-    // offered", a developer's wording a creator cannot act on.
-    expect(writer.node.textContent).toContain(
-      "A narration cannot be added on this page.",
-    );
-    expect(writer.node.textContent).not.toContain("not offered");
+  it("is not drawn, not offered and not spoken of", () => {
+    // Why: a page that edits no narration has no use for a fold that says
+    // so, and a line that points to it sends the creator looking.
+    writer = createLongTextWriter({
+      document,
+      kept: createKeptStore(memory()),
+      writeBody,
+      writeView,
+      loadPicture: () => Promise.resolve(new Blob(["x"])),
+      say,
+    });
+    document.body.replaceChildren(writer.node);
+    for (const hasNarration of [false, true]) {
+      writer.update(model({ hasNarration }));
+      click("view:captions");
+      expect(q(".lw-vdesc").textContent).toMatch(/^Captions/);
+      expect(writer.node.textContent).not.toMatch(/Narration|on this page/);
+      expect(writer.node.querySelector('[data-lw*="narration"]')).toBeNull();
+    }
   });
 });
 

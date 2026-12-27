@@ -26,6 +26,7 @@ import {
   cellsAboveThreshold,
   debugUrlForKey,
 } from "./affordance-scorer.js";
+import { DEFAULT_RULE_TABLE_CSV } from "../rules/default-rules.js";
 import { parseRuleTable } from "../rules/rule-table.js";
 import { buildFeatureIndex } from "../spatial/h3-feature-index.js";
 import { AFFORDANCE_RES } from "../spatial/resolutions.js";
@@ -168,8 +169,8 @@ describe("scoring cost does not grow with the ground a feature covers", () => {
    * `scoreFeature` calls, each allocating an `Object.entries(tags)` array,
    * where 227 features × 6 categories = 1,362 give byte-identical results.
    * The C# reference has the same shape and is no better — but only this one
-   * runs inside a 16 ms AR frame budget, and the plan's own measurement puts a
-   * dense chunk at ~87 % of its 10 ms indexing budget on a DESKTOP.
+   * runs inside a 16 ms AR frame budget, and a measurement puts a dense chunk
+   * at ~87 % of its 10 ms indexing budget on a DESKTOP.
    *
    * Asserting the count rather than the wall clock is deliberate: this repo has
    * already learned that a timing assertion inside a parallel suite measures
@@ -436,6 +437,27 @@ describe("the known flaw, asserted so it stays known", () => {
   });
 });
 
+describe("the bundled table's decimal commas reach the score", () => {
+  // Why this test matters: the bundled quarry row is written "0,7". Read as
+  // "no rule" it scores the identity, so a quarry looks like unmapped ground
+  // and one positive tag on it is enough to pass the threshold.
+  it("scores a cell with only landuse=quarry 0.7 in every category", () => {
+    const table = parseRuleTable(DEFAULT_RULE_TABLE_CSV, {
+      source: "snapshot",
+      fetchedAt: 0,
+    });
+    const result = scoreCells(
+      buildFeatureIndex([at(1, { landuse: "quarry" })]),
+      table,
+    );
+    const cell = result.cells.find((c) => c.cell === HERE)!;
+    expect(table.categories.length).toBeGreaterThan(0);
+    expect(cell.scores).toEqual(
+      Object.fromEntries(table.categories.map((name) => [name, 0.7])),
+    );
+  });
+});
+
 describe("empty and degenerate input", () => {
   it("returns no cells for an empty index", () => {
     const result = scoreCells(buildFeatureIndex([]), TABLE);
@@ -454,11 +476,11 @@ describe("empty and degenerate input", () => {
 /**
  * WHY THESE TESTS MATTER — the reported Domplatte defect.
  *
- * The owner reported that a way mapped BELOW the Domplatte makes the walkable
- * plaza above it score as not walkable. The mechanism is this file's own design:
- * `heat` is a product over every feature covering the cell, and `0` is
- * absorbing, so one vetoing feature sinks the whole column. The scorer is 2D and
- * has no notion of vertical stacking.
+ * A way mapped BELOW the Domplatte made the walkable plaza above it score as not
+ * walkable. The mechanism is this file's own design: `heat` is a product over
+ * every feature covering the cell, and `0` is absorbing, so one vetoing feature
+ * sinks the whole column. The scorer is 2D and has no notion of vertical
+ * stacking.
  *
  * The fixtures below deliberately pair a HIGH-scoring surface feature with a
  * VETOING underground one. Without the veto the test could not fail: an

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 330" font-family="system-ui, sans-serif" font-size="13" fill="#fff">
+  <rect width="640" height="330" fill="#232838" />
+  <g id="recorded">
+    <text x="12" y="22">Recorded: the King nods at the Jester's first word</text>
+    <text x="12" y="52">King</text><text x="12" y="82">Jester</text>
+    <rect x="80" y="36" width="540" height="24" fill="#3a4056" /><rect x="80" y="66" width="540" height="24" fill="#3a4056" />
+    <rect x="101" y="36" width="78" height="24" rx="4" fill="#8ab7f4" /><rect x="483" y="36" width="124" height="24" rx="4" fill="#8ab7f4" />
+    <rect x="280" y="66" width="61" height="24" rx="4" fill="#e5d49b" />
+    <circle cx="280" cy="48" r="6" fill="#f2971f" />
+  </g>
+  <g id="even">
+    <text x="12" y="126">The Jester's gap pulled 3.7 s shorter, the King's movement shrunk evenly: the nod comes 2.5 s late</text>
+    <text x="12" y="156">King</text><text x="12" y="186">Jester</text>
+    <rect x="80" y="140" width="540" height="24" fill="#3a4056" /><rect x="80" y="170" width="540" height="24" fill="#3a4056" />
+    <rect x="101" y="140" width="78" height="24" rx="4" fill="#8ab7f4" /><rect x="388" y="140" width="124" height="24" rx="4" fill="#8ab7f4" />
+    <rect x="185" y="170" width="61" height="24" rx="4" fill="#e5d49b" />
+    <circle cx="248" cy="152" r="6" fill="#ef4444" />
+    <path d="M185 168V145M185 152H240" stroke="#ef4444" stroke-width="2" fill="none" />
+  </g>
+  <g id="better">
+    <text x="12" y="230">Better: the seconds are taken out where the gap was pulled, and the nod stays on the word</text>
+    <text x="12" y="260">King</text><text x="12" y="290">Jester</text>
+    <rect x="80" y="244" width="540" height="24" fill="#3a4056" /><rect x="80" y="274" width="540" height="24" fill="#3a4056" />
+    <rect x="101" y="244" width="78" height="24" rx="4" fill="#8ab7f4" /><rect x="388" y="244" width="124" height="24" rx="4" fill="#8ab7f4" />
+    <rect x="185" y="274" width="61" height="24" rx="4" fill="#e5d49b" />
+    <circle cx="185" cy="256" r="6" fill="#f2971f" />
+    <rect x="179" y="240" width="3" height="62" fill="#fff" />
+    <text x="196" y="319" fill="#b4b8c6">the 3.7 s come out of the King's gap here, before the word</text>
+  </g>
+</svg>

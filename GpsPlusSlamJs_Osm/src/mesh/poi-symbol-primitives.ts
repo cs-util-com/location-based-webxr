@@ -1,6 +1,5 @@
 /**
- * The shapes the SYMBOL port needed and the fifty-model vocabulary never had
- * (DEC-S15, stage 0c).
+ * The shapes the SYMBOL port needed and the fifty-model vocabulary never had.
  *
  * WHY A SECOND PRIMITIVE FILE. `poi-primitives.ts` was written for street
  * furniture: boxes, prisms, slabs on legs, pitched huts. It is the right
@@ -54,8 +53,8 @@ export type PathPoint = readonly [x: number, y: number, z: number];
  * `SphereGeometry` with a half phi range, which has no disc across the equator —
  * invisible there because every dome in the five galleries sits against
  * something opaque. Ours must survive being a FLOATING symbol over a roof with
- * nothing under it (DEC-S4), where an open shell reads as a hole rather than as
- * a saving. That is the same call `prism` already made for its end caps.
+ * nothing under it, where an open shell reads as a hole rather than as a
+ * saving. That is the same call `prism` already made for its end caps.
  */
 export function dome(
   builder: MeshBuilder,

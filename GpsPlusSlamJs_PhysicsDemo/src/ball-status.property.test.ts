@@ -1,5 +1,5 @@
 /**
- * Why this test matters (M1 review): the status line is what the owner
+ * Why this test matters: the status line is what a tester
  * reads on the phone, so its counts must never contradict each other,
  * whatever the balls do: a ball is resting or fell through, never both, and
  * neither count exceeds the balls there are.

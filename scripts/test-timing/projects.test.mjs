@@ -132,7 +132,7 @@ describe('check:cycles reaches the worker subgraphs', () => {
   // precisely the reference dpdm cannot follow. So every module a worker owns
   // exclusively sits outside the cycle gate, silently: nothing fails, the row
   // is still green, and the subgraph is the most stateful code in the package.
-  // PR #241 found ~1 100 lines of the OSM demo's worker code in that gap
+  // About 1 100 lines of the OSM demo's worker code once sat in that gap
   // (`demo-worker`, `mesh-planner`, `prefetch-queue`, `terrain-gate` — a cycle
   // between any two of them would never have been reported), and the RecorderApp
   // had the same gap for both of its workers.

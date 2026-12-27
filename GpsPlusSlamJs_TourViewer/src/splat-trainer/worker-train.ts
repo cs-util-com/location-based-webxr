@@ -12,11 +12,13 @@
 import { SplatJsMismatchError, type SplatJsModule } from "./splat-js.js";
 import {
   depthSeeds,
+  seedsWithin,
   shellSeeds,
   voxelThin,
   type ColourAt,
   type WindowJob,
 } from "./splat-inputs.js";
+import type { RunNote } from "./trainer-adapter.js";
 import {
   durationWords,
   runWindow,
@@ -50,6 +52,7 @@ export type ToWorker = TrainMessage;
 export type FromWorker =
   | { readonly type: "progress"; readonly progress: RunProgress }
   | { readonly type: "preview"; readonly picture: ImageBitmap }
+  | { readonly type: "note"; readonly note: RunNote }
   | { readonly type: "result"; readonly result: RunResult };
 
 export interface WorkerTrainDeps<P = unknown> {
@@ -58,6 +61,8 @@ export interface WorkerTrainDeps<P = unknown> {
   readonly clock: RunClock;
   /** Draws and hands on looks at the model while it trains; none without. */
   readonly preview?: RunPreview<P>;
+  /** Told what the run did, for its log. */
+  readonly note?: (note: RunNote) => void;
 }
 
 /**
@@ -155,6 +160,8 @@ export async function trainInWorker<P = unknown>(
   } finally {
     if (cap !== null) deps.clock.clearTimeout(cap);
   }
+  const loadedAt = deps.clock.now();
+  deps.note?.({ kind: "library", seconds: (loadedAt - t0) / 1000 });
   const depthPts = [];
   const shellPts = [];
   try {
@@ -191,10 +198,18 @@ export async function trainInWorker<P = unknown>(
       false,
     );
   }
-  const seeds = [
-    ...voxelThin(depthPts, job.seedVoxelM),
-    ...voxelThin(shellPts, job.shellVoxelM),
-  ];
+  const seeds = seedsWithin(
+    [
+      ...voxelThin(depthPts, job.seedVoxelM),
+      ...voxelThin(shellPts, job.shellVoxelM),
+    ],
+    job.maxSplats,
+  );
+  deps.note?.({
+    kind: "seeds",
+    seconds: (deps.clock.now() - loadedAt) / 1000,
+    count: seeds.length,
+  });
   return runWindow(
     mod,
     {
@@ -216,18 +231,21 @@ export async function trainInWorker<P = unknown>(
       ...(job.photoBudgetBytes === undefined
         ? {}
         : { photoBudgetBytes: job.photoBudgetBytes }),
+      ...(job.maxSplats === undefined ? {} : { maxSplats: job.maxSplats }),
+      ...(job.lowMem === true ? { lowMem: true as const } : {}),
     },
     onProgress,
     signal,
     deps.clock,
     deps.preview,
+    deps.note,
   );
 }
 
 /**
  * The worker's message handler: trains the window of the first "train"
  * message (one window per worker; the page spawns a fresh one for each)
- * and posts its progress and result through `post`. A training that
+ * and posts its progress, notes and result through `post`. A training that
  * rejects (the library throwing past its own handling) still posts a
  * failed result with the reason, so the page never waits for ever.
  */
@@ -244,7 +262,7 @@ export function serveTrainer<P = unknown>(
       msg,
       (progress) => post({ type: "progress", progress }),
       new AbortController().signal,
-      deps,
+      { ...deps, note: (note) => post({ type: "note", note }) },
     ).then(
       (result) => post({ type: "result", result }),
       (err: unknown) => {

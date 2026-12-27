@@ -18,6 +18,7 @@ import {
 } from "./editor-modals.js";
 
 const NONE: EscapeState = {
+  draftOpen: false,
   charactersOpen: false,
   detailsOpen: false,
   doneOpen: false,
@@ -31,6 +32,12 @@ const NONE: EscapeState = {
 describe("escapeAction: what Escape closes first", () => {
   it.each<[string, Partial<EscapeState>, ReturnType<typeof escapeAction>]>([
     ["nothing shows", {}, "deselect"],
+    // It comes over whatever else is open, so it is answered first.
+    [
+      "the draft question over Share and publish",
+      { draftOpen: true, doneOpen: true },
+      "draft",
+    ],
     ["the characters' native dialog", { charactersOpen: true }, "native"],
     ["Tour details", { detailsOpen: true }, "details"],
     ["Share and publish", { doneOpen: true }, "done"],
@@ -62,11 +69,12 @@ describe("escapeAction: what Escape closes first", () => {
   });
 
   // The order over every combination: the first layer that shows, in
-  // the order characters, details, done, pick, open dialog, wins.
+  // the order draft question, characters, details, done, pick, open dialog, wins.
   it("takes the first of its layers that shows (property)", () => {
     fc.assert(
       fc.property(
         fc.record({
+          draftOpen: fc.boolean(),
           charactersOpen: fc.boolean(),
           detailsOpen: fc.boolean(),
           doneOpen: fc.boolean(),
@@ -77,19 +85,21 @@ describe("escapeAction: what Escape closes first", () => {
           cutPending: fc.boolean(),
         }),
         (state) => {
-          const expected = state.charactersOpen
-            ? "native"
-            : state.detailsOpen
-              ? "details"
-              : state.doneOpen
-                ? "done"
-                : state.pointPick
-                  ? "pointPick"
-                  : state.startShown && state.tourOpen && !state.busy
-                    ? "closeStart"
-                    : state.cutPending
-                      ? "clearCut"
-                      : "deselect";
+          const expected = state.draftOpen
+            ? "draft"
+            : state.charactersOpen
+              ? "native"
+              : state.detailsOpen
+                ? "details"
+                : state.doneOpen
+                  ? "done"
+                  : state.pointPick
+                    ? "pointPick"
+                    : state.startShown && state.tourOpen && !state.busy
+                      ? "closeStart"
+                      : state.cutPending
+                        ? "clearCut"
+                        : "deselect";
           expect(escapeAction(state)).toBe(expected);
         },
       ),

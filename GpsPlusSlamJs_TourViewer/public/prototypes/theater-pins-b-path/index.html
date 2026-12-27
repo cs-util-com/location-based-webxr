@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater pins B: the path in the room</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="../theater-flow-shared/flow.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas
+      class="room"
+      aria-label="The stage. Drag the squirrel to move it, drag beside it to look around."
+    ></canvas>
+    <svg class="lines" aria-hidden="true">
+      <path class="gaze" />
+      <circle class="orbit" />
+    </svg>
+    <div class="labels"></div>
+    <div class="ring" role="group" aria-label="The squirrel at this moment">
+      <button type="button" data-do="turn">
+        <svg viewBox="0 0 24 24"><path d="M5 9a7.5 7.5 0 1 1-.4 5.5M5 4v5h5" /></svg><span>Turn</span>
+      </button>
+      <button type="button" data-do="tilt">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="9" r="5" />
+          <path d="M4 14.5c1.6 3.4 4.6 5.4 8 5.4s6.4-2 8-5.400M4 18.500v-4h4M20 18.500v-4h-4" />
+        </svg>
+        <span>Tilt head</span>
+      </button>
+      <button type="button" data-do="look">
+        <svg viewBox="0 0 24 24">
+          <path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+          <circle cx="12" cy="12" r="2.6" />
+        </svg>
+        <span>Look at</span>
+      </button>
+      <button type="button" data-do="remove">
+        <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17" /></svg><span>Remove pin</span>
+      </button>
+    </div>
+    <header>
+      <button type="button" class="quiet" data-do="example">Show me</button>
+      <button type="button" class="quiet" data-do="over">Start over</button>
+    </header>
+    <main class="deck">
+      <p role="status"></p>
+      <div class="time">
+        <button type="button" class="play" aria-label="Play">
+          <svg viewBox="0 0 24 24">
+            <path class="go" d="M8 5.500v13l11-6.500z" />
+            <path class="stop" d="M7 5.500h3.500v13H7zM13.5 5.500H17v13h-3.500z" />
+          </svg>
+        </button>
+        <div class="scrub" role="slider" tabindex="0" aria-label="Time" aria-valuemin="0" aria-valuemax="20">
+          <i class="bar"><i class="gone"></i></i>
+          <div class="dots"></div>
+          <i class="knob"><b></b></i>
+        </div>
+        <button type="button" class="undo" data-do="undo" aria-label="Undo">
+          <svg viewBox="0 0 24 24"><path d="M9 6 4.5 10.5 9 15M5 10.500h9a5 5 0 0 1 0 10h-3" /></svg>
+        </button>
+      </div>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

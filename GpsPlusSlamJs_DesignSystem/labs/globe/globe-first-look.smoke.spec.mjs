@@ -21,8 +21,8 @@ const PLACES = [
 
 // WHY: the first frames show the Earth, near the look the tiles then give,
 // soon after the page is up (the level 0 is about 18 KB, in 1.4 s where
-// the tiles took 7.5 s: R4/R5 milestone review, a first look after
-// seconds of blue passed the first version), and the sphere steps aside
+// the tiles took 7.5 s; without a time bound, a first look after
+// seconds of blue would pass), and the sphere steps aside
 // once the globe can draw its whole view.
 for (const place of PLACES) {
   test(`the first frames show the Earth before its imagery tiles arrive (${place.name})`, async ({

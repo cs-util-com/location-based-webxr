@@ -24,9 +24,9 @@ our copy and theirs diverge on any of the 18 covered tag combinations.
 
 ## Invariants & assumptions
 
-- **This is vendored DATA, not a dependency.** The plan's rule draws the line
-  between "a checked-in table we own and version" and "a library that ships code
-  we execute". Reading the JSON and transcribing it does not make
+- **This is vendored DATA, not a dependency.** The dependency rule draws the
+  line between "a checked-in table we own and version" and "a library that ships
+  code we execute". Reading the JSON and transcribing it does not make
   `osmtogeojson` a runtime dependency — it remains a devDependency used only by
   the differential test.
 - **It is a `.ts` module, not the raw `.json`, on purpose.** JSON imports from

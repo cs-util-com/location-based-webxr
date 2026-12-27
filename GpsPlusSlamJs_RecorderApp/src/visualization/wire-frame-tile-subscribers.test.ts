@@ -45,6 +45,11 @@ function makeVisualizerSpy() {
   return {
     addTile: vi.fn<(frame: FrameTile, texture: THREE.Texture) => void>(),
     clear: vi.fn<() => void>(),
+    // The nearest-first path: driven with the real visualizer in
+    // replay/replay-frame-tile-memory.test.ts.
+    placeFrame: vi.fn<(frame: FrameTile) => void>(),
+    nextToLoad: vi.fn<() => FrameTile | null>(() => null),
+    showTile: vi.fn<(imageFile: string, texture: THREE.Texture) => void>(),
   };
 }
 

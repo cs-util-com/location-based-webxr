@@ -44,6 +44,7 @@ function fakeHooks(): ArEnableHooks {
     trackingStore: { dispatch: vi.fn(), getState: vi.fn() } as never,
     onFrame: vi.fn(),
     onSessionEnd: vi.fn(),
+    onRenderError: vi.fn(),
     onGpsPosition: vi.fn(),
     onOrientation: vi.fn(),
   };
@@ -147,6 +148,14 @@ describe("buildArEnableConfig", () => {
       trackingStore: trackingStore as never,
     });
     expect(config.callbacks?.tracking?.store).toBe(trackingStore);
+  });
+
+  // Why: the session goes on when the 3D content cannot be drawn, so
+  // without this hook the page never learns that its content is missing.
+  it("passes on that a frame could not be drawn", () => {
+    const hooks = fakeHooks();
+    buildArEnableConfig(hooks).callbacks?.onRenderError?.(new Error("x"));
+    expect(hooks.onRenderError).toHaveBeenCalledTimes(1);
   });
 
   it("passes through session-end, GPS and orientation hooks", () => {

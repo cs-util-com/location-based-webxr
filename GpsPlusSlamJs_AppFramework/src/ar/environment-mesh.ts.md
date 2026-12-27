@@ -20,11 +20,12 @@ build on it, so a fix to the wiring reaches all of them.
     `null` feeds the grid and builds no mesh and no worker.
   - `createWorker?` - the app's `createOccluderMeshWorker(...)`; absent, the mesh is
     built on the main thread, inside the refresh.
-  - `feed(grid, sink) → stop` - starts the depth subscription; called once, after the
-    mesh exists, so it may refresh at once.
+  - `feed(grid, sink) → stop` (`EnvironmentFeed`) - starts the depth subscription; called
+    once, after the mesh exists, so it may refresh at once. When `stop` carries a
+    `reset()`, `clear()` calls it.
   - `createSink?` - for tests.
-- `EnvironmentGrid` - `grid`; `clear()` empties the grid and the mesh (after a tracking
-  restart); `dispose()` stops the feed, then releases the mesh and its worker
+- `EnvironmentGrid` - `grid`; `clear()` resets the feed and empties the grid and the mesh
+  (after a tracking restart); `dispose()` stops the feed, then releases the mesh and its worker
   (idempotent).
 - `EnvironmentMesh` adds:
   - `mesh()`, `occlusionMesh()`, `triangleCount()` - of the CURRENT mesh. `rebuild`
@@ -51,7 +52,14 @@ build on it, so a fix to the wiring reaches all of them.
   or one that is not finite) keeps the window of the last usable one, and so do `remesh()`
   and `rebuild()`: an occluder never reaches past `radiusM` because tracking stopped. A
   position with a broken orientation is usable, the window has no direction. A `clear`
-  forgets the window. Until a first usable position comes, the whole grid is meshed.
+  forgets the window. From then on, and at the start, a refresh meshes the whole grid
+  until one brings a usable position.
+- **The feed keeps the pose between refreshes**, because it is throttled and sees samples
+  this mesh does not. It must hand on the last usable one
+  ([`latestUsablePose`](../visualization/viewer-pose.ts.md)), not the newest: otherwise a
+  broken sample at the end of each burst keeps the whole grid meshed, refresh after refresh.
+- **A `clear` resets the feed first.** A refresh still waiting for the throttle would bring
+  back a pose of the frame that is gone. A feed without a `reset` has to do this itself.
 - `occlude: false` holds through a skin change and a rebuild (the mesh adds a new skin
   visible by itself).
 - The mode is fixed when a mesh is built, so changing it means a new mesh; a shadow
@@ -83,6 +91,7 @@ environment.dispose();
   radii of 1, 3 and 6 m (kept on a NaN, an infinite and a missing position, moved by a
   usable one that returns or has a NaN orientation, the whole grid before the first), the
   hidden mesh
-  staying hidden, `clear`, and the grid without a mesh.
+  staying hidden, `clear` (with the feed's reset, with and without a mesh), and the grid
+  without a mesh. The throttled feed in front of it is covered by `mesh-surface.test.ts`.
 - `environment-mesh.property.test.ts`: after any order of samples, mode and skin changes
   the mesh is exactly the mesher's output for the current grid in the current mode.

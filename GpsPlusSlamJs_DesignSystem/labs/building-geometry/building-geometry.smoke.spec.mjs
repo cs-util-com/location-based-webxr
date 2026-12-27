@@ -61,7 +61,7 @@ for (const { id, view } of allShots()) {
   });
 }
 
-// Why this test matters (M7 review MINOR 3): the "Klassen" link is the only
+// Why this test matters: the "Klassen" link is the only
 // way to see the class colours the seeded palette replaced; it must reach
 // `buildCity` and draw, not throw or quietly draw the palette again.
 test("building geometry draws the class colours behind the Klassen link", async ({

@@ -20,7 +20,8 @@
  *   progress bar any more (no role, hidden from a screen reader). What
  *   still loads does not keep the load going.
  * - `retarget` (a station picked in the list mid-flight) sends the flight
- *   to it from where the camera is; after the flight it does nothing.
+ *   to it from where the camera is. False after the flight, and where the
+ *   flight cannot take it (low over the tour, a station on higher ground).
  *
  * @see globe-approach-run.ts.md
  */
@@ -81,8 +82,9 @@ export interface ApproachDriver {
   /** Places the camera for `nowMs`; false from the frame it lands on. */
   drive(nowMs: number): boolean;
   /** A new leg to `place` (landing over `groundM`, m over the ellipsoid)
-   *  from the camera as it is. */
-  retarget(place: Place, groundM: number): void;
+   *  from the camera as it is. False when the flight cannot take it (the
+   *  camera is too low over that ground): it then flies on as it was. */
+  retarget(place: Place, groundM: number): boolean;
   /** The creator took the camera: the flight stops. */
   takeOver(nowMs: number): void;
   /** The bar's value (0 to 1) for a camera at `altitudeKm`. */
@@ -102,7 +104,8 @@ export interface ApproachRun {
   /** The creator's input in the 3D view: the flight stops where it is. */
   takeOver(nowMs: number): void;
   /** Send the flight to `place` (its ground `groundM`) from where the
-   *  camera is; false after the flight (the caller places the camera
+   *  camera is; false after the flight, or when the flight cannot take it
+   *  and flies on (the caller ends the flight and places the camera
    *  itself). */
   retarget(place: Place, groundM: number): boolean;
   /** Whether the stations are held back from drawing (while flying). */
@@ -224,8 +227,7 @@ export function createApproachRun(deps: {
       arrive(nowMs, "taken");
     },
     retarget(place, groundM) {
-      if (phase !== "flying") return false;
-      driver.retarget(place, groundM);
+      if (phase !== "flying" || !driver.retarget(place, groundM)) return false;
       landedNow = false;
       retargets++;
       return true;

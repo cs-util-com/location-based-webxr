@@ -1,7 +1,7 @@
 /**
  * Where the globe turns to: a target from the URL, from a GPS fix, or a
- * fallback once the wait for a fix has run out. Phase 1 has no GPS, so
- * the lab passes `fix: null`.
+ * fallback once the wait for a fix has run out. The lab has no GPS, so it
+ * passes `fix: null`.
  *
  * @see globe-target.ts.md
  */
@@ -15,8 +15,8 @@ export interface LatLng {
 }
 
 /**
- * OsmDemo's opening frame, Central Park. Phase 5 injects OsmDemo's own
- * start position and this literal goes.
+ * OsmDemo's opening frame, Central Park. An app with a start position of its
+ * own passes that instead.
  */
 export const GLOBE_FALLBACK_TARGET: LatLng = Object.freeze({
   lat: 40.7677,

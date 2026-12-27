@@ -374,7 +374,7 @@ test("the volume's shadow on the relief against the shell's soft shadow", async 
 // overcast deck is drawn from the hex-tiled field: it must compile in the
 // globe's ground sky and slab and draw, with no console error. A compile
 // and draw check only: at an overcast cover any threshold table covers the
-// lower half (H1/H2 milestone review, finding 9); the tables are held by
+// lower half; the tables are held by
 // the framework's unit tests.
 test("the cloud volume compiles and draws its hex-tiled clouds with cloudHex=1", async ({
   page,

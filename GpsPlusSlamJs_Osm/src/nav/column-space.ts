@@ -92,8 +92,8 @@ export interface ColumnSpaceOptions {
    * centre — an agent simply walked along the ground through it.
    * `crossesObstacle` in `obstacles.ts` is the intended implementation.
    *
-   * Defaults to admitting every step, which is design rung 5.3: agents wander
-   * over free `gridDisk` adjacency and walk up the Tower walls, and that rung's
+   * Defaults to admitting every step, which is the flat case: agents wander
+   * over free `gridDisk` adjacency and walk up the Tower walls, and that case's
    * whole point is that they do.
    */
   canCross?: (fromCell: string, toCell: string) => boolean;

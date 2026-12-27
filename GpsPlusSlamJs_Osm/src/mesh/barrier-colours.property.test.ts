@@ -35,10 +35,10 @@ const MATERIALS = [
 /**
  * WHY THESE PROPERTIES MATTER. The palette is meant to sit quietly behind
  * the buildings. An untagged colour must stay muted and mid-light whatever
- * the tags (chroma at most 56, brick being the most coloured of the O1
- * table; luma 100 to 170, neither a black wall nor a white one), and a
- * tagged colour must land between the kind colour and the tag, channel by
- * channel: a mix that overshoots would draw a colour nobody chose.
+ * the tags (chroma at most 56, brick being the most coloured of the material
+ * table; luma 100 to 170, neither a black wall nor a white one), and a tagged
+ * colour must land between the kind colour and the tag, channel by channel: a
+ * mix that overshoots would draw a colour nobody chose.
  */
 describe("barrierColour properties", () => {
   const tagsArb = fc.record(

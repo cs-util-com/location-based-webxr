@@ -7,7 +7,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { hasUsablePosition } from './viewer-pose.js';
+import {
+  hasUsablePosition,
+  latestUsablePose,
+  type ViewerPose,
+} from './viewer-pose.js';
 
 const finite = fc.double({ noNaN: true, noDefaultInfinity: true });
 const position = fc.tuple(finite, finite, finite);
@@ -50,5 +54,37 @@ describe('hasUsablePosition', () => {
   // Why this test matters: a feed has no pose before its first sample.
   it.each([null, undefined])('refuses a missing pose (%s)', (pose) => {
     expect(hasUsablePosition(pose)).toBe(false);
+  });
+
+  // Why this test matters: the function is a deep import, so a plain
+  // JavaScript caller reaches it with any shape. A short array would place the
+  // window at undefined, and a throw would end the feed that asked.
+  it.each([
+    ['no position', {}],
+    ['a null position', { cameraPos: null }],
+    ['no component', { cameraPos: [] }],
+    ['two components', { cameraPos: [1, 2] }],
+  ])('refuses a malformed pose without a throw (%s)', (_name, pose) => {
+    expect(hasUsablePosition(pose as unknown as ViewerPose)).toBe(false);
+  });
+});
+
+describe('latestUsablePose', () => {
+  // Why this test matters: every depth feed and the mesh keep their window by
+  // this rule. Whatever comes in between, the pose kept is the last usable one,
+  // so one broken sample never costs the window.
+  it('is the last usable pose of any stream, or undefined without one', () => {
+    const anyPose = fc.option(
+      fc
+        .tuple(fc.double(), fc.double(), fc.double())
+        .map((cameraPos): ViewerPose => ({ cameraPos })),
+      { nil: undefined }
+    );
+    fc.assert(
+      fc.property(fc.array(anyPose), (poses) => {
+        const kept = poses.reduce(latestUsablePose, undefined);
+        expect(kept).toBe(poses.filter(hasUsablePosition).at(-1));
+      })
+    );
   });
 });

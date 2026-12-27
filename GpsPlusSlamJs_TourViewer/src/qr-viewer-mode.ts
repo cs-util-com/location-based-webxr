@@ -448,6 +448,11 @@ export function buildViewerControllerConfig(
   };
 }
 
+/** Said in AR when a frame could not be drawn, to a visitor and a creator
+ *  alike. */
+export const CONTENT_NOT_DRAWN =
+  "The tour's content cannot be drawn right now. If it stays away, leave AR and start it again.";
+
 /** What a code the moved-code check ignores means, for a visitor and a
  *  creator alike. */
 export const MOVED_CODE_SENTENCE =

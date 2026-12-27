@@ -13,10 +13,10 @@
  *   interpolated between the stations by a smoothstep in the altitude's
  *   logarithm, so each station's set is reached and held there.
  * - `cloudShellVolumeShares`: who draws the clouds at an altitude: the flat
- *   layer, the shell and the slab, sharing 1 (the C2 invariant over three
- *   drawers). The shell fades in over a band above its top as today's slab
- *   fades in below its ceiling; below the slab's ceiling the two are MIXED
- *   by the slab's share.
+ *   layer, the shell and the slab, sharing 1 (the clouds never drawn twice or
+ *   not at all, over three drawers). The shell fades in over a band above its
+ *   top as today's slab fades in below its ceiling; below the slab's ceiling
+ *   the two are MIXED by the slab's share.
  * - `cloudShellColumn` and `GLOBE_CLOUD_SHELL_GLSL`: where a point of the
  *   shell reads the cloud map (its geodetic latitude and longitude, with
  *   the drift) and the noise (an azimuthal-equidistant chart around the
@@ -72,9 +72,9 @@ export interface CloudShellStation {
 
 export const CLOUD_SHELL_VOLUME = {
   /**
-   * The stations, highest first: the owner's 700 / 200 / 30 km. The bottom
-   * one is the slab's own set (its march's 8 steps and 5 octaves, its field
-   * and its deck), so where the two are mixed they draw the same clouds.
+   * The stations, highest first: 700 / 200 / 30 km. The bottom one is the
+   * slab's own set (its march's 8 steps and 5 octaves, its field and its
+   * deck), so where the two are mixed they draw the same clouds.
    */
   stations: [
     {
@@ -107,9 +107,8 @@ export const CLOUD_SHELL_VOLUME = {
     },
   ] as const satisfies readonly CloudShellStation[],
   /**
-   * The shell is full from here down, km (the owner's "about 700 km"; 800
-   * since round 5, C5: "start at about 1,050 km while the texture is still
-   * there").
+   * The shell is full from here down, km (800, so its fade-in starts at about
+   * 1,050 km, while the flat texture is still there).
    */
   topKm: 800,
   /** ... and fades in over this much above it, km (1,050 to 800 km). */
@@ -453,7 +452,7 @@ export function cloudShellStationsFor(knobs: {
  * none). Where the two draw the same cloud this is the hand-over's 1 -
  * `slab`; where the slab draws less (its disc's fade ring, beyond its
  * disc, a clear patch) the shell fills the difference, so the mix's alpha
- * is never below the shell's (C2 per pixel). A disc mask in its place
+ * is never below the shell's (one share per pixel). A disc mask in its place
  * missed the slab's faster fade in its ring (its threshold rises, so its
  * clouds go before its weight does). GLSL twin: the lab's composite.
  *
@@ -706,12 +705,11 @@ const ASIN_HORNER = ASIN_SERIES.slice(1, 9)
  * through: a GPU's built-in asin is a polynomial with an absolute error
  * near 7e-5 rad, which put the chart's arc 0.8 km off on a real GPU (exact
  * in SwiftShader), so the shell drew each cloud 0.8 km from the slab's
- * (the owner's doubled clouds, 2026-10-15). Uniforms:
- * `uShellWorldFromEcef` (the frame, `CloudShellFrame.worldFromEcef`),
- * `uShellRadii` (m), `uShellGroundKm`, `uShellGaussianM` and
- * `uShellLonOffset` (the map's drift, radians). float32: the frame's
- * product of 6,400 km numbers leaves about a metre, under the finest
- * octave the march reads (690 m cells).
+ * (doubled clouds, seen on a phone). Uniforms: `uShellWorldFromEcef` (the
+ * frame, `CloudShellFrame.worldFromEcef`), `uShellRadii` (m),
+ * `uShellGroundKm`, `uShellGaussianM` and `uShellLonOffset` (the map's drift,
+ * radians). float32: the frame's product of 6,400 km numbers leaves about a
+ * metre, under the finest octave the march reads (690 m cells).
  */
 export const GLOBE_CLOUD_SHELL_GLSL = /* glsl */ `
 uniform mat4 uShellWorldFromEcef;

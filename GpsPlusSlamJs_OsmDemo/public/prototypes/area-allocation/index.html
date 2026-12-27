@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Places on the map - three prototypes</title>
+    <style>
+      :root {
+        --ink: #fff;
+        --ink-dim: #b9bdc9;
+        --paper: #232838;
+        --surface: linear-gradient(160deg, rgb(52 58 80), rgb(20 24 36));
+        --accent: #f2971f;
+
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      body {
+        min-height: 100vh;
+        padding: 32px 16px;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.5 Corbel,
+          "Noto Sans",
+          ui-rounded,
+          "Segoe UI",
+          Roboto,
+          system-ui,
+          sans-serif;
+      }
+
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+      }
+
+      h1 {
+        font-size: 1.6rem;
+        line-height: 1.25;
+        margin-bottom: 8px;
+      }
+
+      .lead,
+      .note {
+        color: var(--ink-dim);
+      }
+
+      ul {
+        display: grid;
+        gap: 12px;
+        margin: 24px 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      a {
+        display: block;
+        padding: 16px;
+        border: 1px solid rgb(255 255 255 / 10%);
+        border-radius: 14px;
+        background: var(--surface);
+        color: inherit;
+        text-decoration: none;
+      }
+
+      a:hover,
+      a:focus-visible {
+        border-color: var(--accent);
+        outline: none;
+      }
+
+      .name {
+        color: var(--accent);
+        font-size: 1.1rem;
+        font-weight: 600;
+      }
+
+      .note {
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Places on the map</h1>
+      <p class="lead">
+        A sheet of rules puts places on a town: a corner to rest, open ground
+        for a fight, someone with a task. Three ways to see and change those
+        rules.
+      </p>
+      <ul>
+        <li>
+          <a href="a-map-answers/index.html">
+            <p class="name">A - The map answers</p>
+            <p>
+              Touch a place, an empty spot or the stretch between two places,
+              and a small card tells you why and lets you change it.
+            </p>
+          </a>
+        </li>
+        <li>
+          <a href="b-one-kind/index.html">
+            <p class="name">B - One kind at a time</p>
+            <p>
+              Pick one kind of place and read its rules as sentences; drag a
+              value in a sentence and the map follows.
+            </p>
+          </a>
+        </li>
+        <li>
+          <a href="c-before-after/index.html">
+            <p class="name">C - Before and after</p>
+            <p>
+              Compare the map of the sheet with the map of your changes, and
+              what each kind asks for with what it gets.
+            </p>
+          </a>
+        </li>
+      </ul>
+      <p class="note">
+        Prototypes: the town is real, all places are invented, and nothing here
+        is connected to the app. Map data © OpenStreetMap contributors.
+      </p>
+    </main>
+  </body>
+</html>

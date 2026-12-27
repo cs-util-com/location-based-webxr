@@ -10,7 +10,7 @@
  * - HOW IT REACHES THE SHADER: resampled once on the page onto a square
  *   grid over the drawn region in the lab's ENU frame (`farFieldGrid`), so
  *   the shader reads it by position, like every other texture of the lab.
- * - WHAT "MATCHES THE GLOBE" MEANS (finding 12): the imagery texel through
+ * - WHAT "MATCHES THE GLOBE" MEANS: the imagery texel through
  *   tone mapping the globe had when this was matched (three's Neutral,
  *   exposure 1; today the globe's `?grade=neutral`, not its default) under the
  *   globe's sun (`GLOBE_SUN`, the diffuse term of its

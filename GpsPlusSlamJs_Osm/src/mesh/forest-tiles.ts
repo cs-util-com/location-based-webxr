@@ -41,6 +41,7 @@ import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { featureKey, sameFeatureContent } from "../model/osm-feature.js";
 import { toGeometry, type OsmGeometry } from "../model/osm-geometry.js";
 import { clipToBbox, type Bbox } from "../spatial/clip.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import { FETCH_RES } from "../spatial/resolutions.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
@@ -284,12 +285,13 @@ export function forestTilesAround(centre: LatLng, radiusM: number): string[] {
   const dLat = radiusM / ENU_METRES_PER_DEG_LAT;
   const north = tileIndex(Math.min(centre.lat + dLat, MERCATOR_MAX_LAT), 0).y;
   const south = tileIndex(Math.max(centre.lat - dLat, -MERCATOR_MAX_LAT), 0).y;
-  const cosMin = Math.cos(
-    (Math.min(89, Math.abs(centre.lat) + dLat) * Math.PI) / 180,
-  );
+  // Where a degree of longitude is shortest within the radius.
+  const eastMin = metresPerDegreeAt(
+    Math.min(89, Math.abs(centre.lat) + dLat),
+  ).east;
   const spanX = Math.min(
     TILES / 2,
-    Math.ceil((radiusM / (111_000 * cosMin) / 360) * TILES) + 1,
+    Math.ceil((radiusM / eastMin / 360) * TILES) + 1,
   );
   const found: { key: string; d: number }[] = [];
   for (let y = north; y <= south; y++) {

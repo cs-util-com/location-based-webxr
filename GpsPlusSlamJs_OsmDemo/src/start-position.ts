@@ -44,5 +44,5 @@ export { DEFAULT_START };
  * for a warning when exactly one coordinate has a finite value.
  */
 export function parseStartPosition(search: string): LatLng {
-  return startPlace(new URLSearchParams(search), search, console.warn);
+  return startPlace(new URLSearchParams(search), console.warn);
 }

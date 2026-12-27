@@ -1,5 +1,5 @@
 /**
- * CIE L*a*b* (D65) for the city's sRGB hex colours, both ways.
+ * CIE L*a*b* for the city's sRGB hex colours, both ways.
  *
  * The building palette's per-building lightness jitter is stated in L*, the
  * perceptual lightness a colour scheme's value ladder is designed in, so a

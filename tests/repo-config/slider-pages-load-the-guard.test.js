@@ -19,6 +19,12 @@
  * statement or sit directly in a top-level function the module calls at top
  * level (`function main() { guardSlidersIn(document); } main();`).
  *
+ * A designed blog page has no script tag in the repository: its template and its
+ * figures are fragments, and the blog build loads the folder's `main.ts` with
+ * them. They are held to that script. The landing package cannot import the
+ * framework and keeps a copy of the guard, which is held to the framework's
+ * code here.
+ *
  * What it still cannot see:
  * - sliders built by a module the entry reaches only through a PACKAGE
  *   import (`gps-plus-slam-app-framework/...`) or a dynamic `import()`:
@@ -284,6 +290,10 @@ function resolveModule(fromFile, specifier) {
   return file;
 }
 
+/** The template or a figure of a designed blog page; group 1 is its folder. */
+const BLOG_FRAGMENT =
+  /^(GpsPlusSlamJs_Landing\/blog-pages\/[^/]+)\/(?:page|figures\/[^/]+)\.html$/;
+
 /**
  * The module scripts a page loads: `{ file, source }` for each `src` one
  * that exists here (`/src/...` is package-root-relative, as Vite serves it)
@@ -291,6 +301,11 @@ function resolveModule(fromFile, specifier) {
  */
 function entryModules(page, html, read) {
   const out = [];
+  const folder = page.match(BLOG_FRAGMENT)?.[1];
+  if (folder) {
+    const file = join(repoRoot, folder, 'main.ts');
+    if (existsSync(file)) out.push({ file, source: read(file) });
+  }
   for (const match of html.replace(HTML_COMMENT, '').matchAll(MODULE_SCRIPT)) {
     const src = match[0].match(/\bsrc\s*=\s*["']([^"']+)["']/)?.[1];
     if (!src) {
@@ -415,6 +430,22 @@ describe('every page with a slider installs the page-wide slider guard', () => {
       readAbs
     );
     expect(problems.join('\n')).toContain('__planted__.html');
+  });
+
+  // Why this test matters: the fragments of a blog page name no script, so the
+  // check looks up the folder's main.ts. That lookup must not turn into a pass
+  // for every fragment: without the call, or without a main.ts, it is flagged.
+  it('holds the fragments of a blog page to the main.ts of their folder', () => {
+    const folder = 'GpsPlusSlamJs_Landing/blog-pages/physics-against-the-real-world';
+    const slider = () => '<input type="range">';
+    const guarded = () => 'guardSlidersIn(document);';
+    const unguarded = () => 'console.log(1);';
+    for (const page of [`${folder}/page.html`, `${folder}/figures/walk.html`]) {
+      expect(unguardedPages([page], slider, guarded)).toEqual([]);
+      expect(unguardedPages([page], slider, unguarded)).toHaveLength(1);
+    }
+    const noScript = 'GpsPlusSlamJs_Landing/blog-pages/__planted__/figures/walk.html';
+    expect(unguardedPages([noScript], slider, guarded)).toHaveLength(1);
   });
 
   // Why: prototype pages are standalone drafts that import no framework
@@ -556,5 +587,33 @@ describe('the slider guard stays servable to the no-build design-system pages', 
     expect(source).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\s*['"]/m);
     expect(source).not.toMatch(/^\s*import\s*['"]/m);
     expect(source).not.toMatch(/\benum\s+\w+/);
+  });
+});
+
+// Why this test matters: copies drift. A fix to the guard in the framework that
+// never reaches the landing's copy would bring the edited-by-scrolling bug back
+// on the blog pages only, where no other test looks.
+describe("the landing's copy of the slider guard", () => {
+  const framework = readRepo('GpsPlusSlamJs_AppFramework/src/utils/slider-scroll-guard.ts');
+  const landing = readRepo('GpsPlusSlamJs_Landing/src/slider-scroll-guard.ts');
+  // The per-slider install is deprecated and deliberately not copied.
+  const DEPRECATED = /export function guardSliderAgainstScroll\([\s\S]*?\n\}/;
+  /** The code without comments, `export` and what the two formatters differ in. */
+  const codeOf = (source) =>
+    scanJs(source)
+      .code.replace(DEPRECATED, '')
+      .replace(/\bexport\s+/g, '')
+      .replaceAll('"', "'")
+      .replace(/\s+/g, '')
+      .replace(/,(?=[)\]}>])/g, '');
+
+  it('has the same code as the framework', () => {
+    expect(DEPRECATED.test(framework)).toBe(true);
+    expect(codeOf(framework)).toContain('guardSlidersIn(');
+    expect(codeOf(landing)).toBe(codeOf(framework));
+  });
+
+  it('would be noticed when it differs', () => {
+    expect(codeOf(landing.replace('intentPx: 12', 'intentPx: 10'))).not.toBe(codeOf(framework));
   });
 });

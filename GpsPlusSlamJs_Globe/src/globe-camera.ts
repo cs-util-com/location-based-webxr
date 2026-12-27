@@ -168,10 +168,10 @@ export function clipPlanes(
  * at drawn height `groundM` (null: not loaded yet, skipped): the hypotenuse
  * of the horizontal distance and the height difference, so a point beside
  * the camera counts at least its horizontal distance however high it
- * stands (F2a's browser run: the first rule, the height above the HIGHEST
- * ground nearby, went negative under a ridge and floored the near plane).
- * Infinity without a sample. RangeError for a non-finite altitude or a
- * sample with a negative or non-finite distance or a non-finite height.
+ * stands (the first rule, the height above the HIGHEST ground nearby, went
+ * negative under a ridge and floored the near plane). Infinity without a
+ * sample. RangeError for a non-finite altitude or a sample with a negative or
+ * non-finite distance or a non-finite height.
  */
 export function reliefClearanceM(
   altitudeM: number,

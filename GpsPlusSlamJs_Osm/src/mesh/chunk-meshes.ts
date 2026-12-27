@@ -1,5 +1,5 @@
 /**
- * Batching geometry into spatial chunks so it can be culled (W20, R4-16).
+ * Batching geometry into spatial chunks so it can be culled.
  *
  * THE DEFECT THIS ADDRESSES. `buildMesh` merged every building in a fetch tile
  * into ONE `MeshData`, and the demo turned that into one `THREE.Mesh`. three
@@ -11,15 +11,14 @@
  * The old comment in `demo-worker.ts` said as much: _"ONE merged geometry: this
  * view shows one working set at a time and is always wholly on screen… even
  * though the package's general guidance is to batch per res-8/res-9 cell."_ The
- * premise stopped being true when DEC-R2-8 grew the extent to 2.8 km.
+ * premise stopped being true when the extent grew to 2.8 km.
  *
- * WHY A METRIC GRID RATHER THAN LITERAL H3 CELLS, which is a deviation from the
- * plan and worth stating. The purpose here is CULLING, not indexing: a chunk
- * only has to be a compact group of nearby geometry with a bounding box. Keying
- * on real H3 cells would need a projection back to lat/lng per piece of
- * geometry, which is a per-building round trip bought for an alignment nothing
- * downstream reads. The cell size is taken FROM the H3 ladder so the grain still
- * matches the guidance the old comment referred to.
+ * WHY A METRIC GRID RATHER THAN LITERAL H3 CELLS. The purpose here is CULLING,
+ * not indexing: a chunk only has to be a compact group of nearby geometry with
+ * a bounding box. Keying on real H3 cells would need a projection back to
+ * lat/lng per piece of geometry, which is a per-building round trip bought for
+ * an alignment nothing downstream reads. The cell size is taken FROM the H3
+ * ladder so the grain still matches the guidance the old comment referred to.
  *
  * THE TRADE, STATED: draw calls go from one per layer to one per occupied chunk
  * per layer. At the current 2.8 km extent and a res-8 grain that is up to ~9
@@ -50,8 +49,8 @@ export interface MeshChunk {
   readonly key: string;
   readonly mesh: MeshData;
   /**
-   * Per-vertex RGB in 0..1, or `undefined` when the caller supplied no colours
-   * (W22/W23).
+   * Per-vertex RGB in 0..1, or `undefined` when the caller supplied no
+   * colours.
    *
    * WHY THE COLOUR LIVES ON THE CHUNK AND NOT ON `MeshData`. A chunk is one draw
    * call, and the whole point of chunking is that it stays one — so a chunk
@@ -152,13 +151,13 @@ export function chunkMeshes<T>(
    * The item's ROOF colour and where its roof is, or `undefined` for an item
    * whose roof is its wall colour. Read only together with `colourOf`.
    *
-   * A ROOF VERTEX IS ONE IN `vertexRanges`, review finding 3. The ranges are
-   * the roof builder's own surfaces (`RoofMesh.surfaceVertices`), so the floor
-   * of a floating part and the gable ends a roof brings with it (both outside
-   * them) keep the wall colour, while an onion's lower, downward-facing half is
-   * roof. Until 2026-11-07 it was "the normal points up", which drew half a
-   * copper onion in the wall colour, and until the skeleton roof the
-   * gables were told apart by a normal epsilon.
+   * A ROOF VERTEX IS ONE IN `vertexRanges`. The ranges are the roof builder's
+   * own surfaces (`RoofMesh.surfaceVertices`), so the floor of a floating part
+   * and the gable ends a roof brings with it (both outside them) keep the wall
+   * colour, while an onion's lower, downward-facing half is roof. Until
+   * 2026-11-07 it was "the normal points up", which drew half a copper onion in
+   * the wall colour, and until the skeleton roof the gables were told apart by
+   * a normal epsilon.
    */
   roofOf?: (item: T) => RoofPaint | undefined,
   /**

@@ -98,13 +98,13 @@ function withAnswers(
 }
 
 /** A typed field of the step as the step it writes; null when it writes
- *  nothing (the value it has, or a field it has not); `invalid` for
- *  points that are no whole number of 0 or more. */
+ *  nothing (the value it has); "nowhere" for a field it has not;
+ *  `invalid` for points that are no whole number of 0 or more. */
 export function stepFieldEdit(
   step: StoryStep,
   field: string,
   value: string,
-): StoryStep | { readonly invalid: string } | null {
+): StoryStep | { readonly invalid: string } | "nowhere" | null {
   if (field === `${STEP_FIELD}prompt`) {
     const text = value.trim();
     if (step.kind === "choice") {
@@ -113,17 +113,18 @@ export function stepFieldEdit(
     return text === step.question ? null : { ...step, question: text };
   }
   if (field === `${STEP_FIELD}points`) {
-    if (step.kind !== "quiz") return null;
+    if (step.kind !== "quiz") return "nowhere";
     const points = /^\s*\d+\s*$/.test(value) ? Number(value) : NaN;
     if (!Number.isSafeInteger(points)) return { invalid: POINTS_RULE };
     return points === step.points ? null : { ...step, points };
   }
-  if (!field.startsWith(LABEL)) return null;
+  if (!field.startsWith(LABEL)) return "nowhere";
   const id = field.slice(LABEL.length);
   const text = value.trim();
   const answers = answersOf(step);
   const answer = answers.find((a) => a.id === id);
-  if (answer === undefined || answer.label === text) return null;
+  if (answer === undefined) return "nowhere";
+  if (answer.label === text) return null;
   return withAnswers(
     step,
     answers.map((a) => (a.id === id ? { ...a, label: text } : a)),

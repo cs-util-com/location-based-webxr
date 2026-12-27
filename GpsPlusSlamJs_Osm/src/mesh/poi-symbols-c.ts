@@ -1,5 +1,5 @@
 /**
- * The ten winners ported from prototype gallery C (stage 0c, batch C).
+ * The ten winners ported from prototype gallery C.
  *
  * The most self-documenting of the five — every variant carries a `note`
  * explaining its own design intent, and those notes are quoted below where they
@@ -7,13 +7,12 @@
  *
  * **THIS FILE EXPORTS TWO MAPS, because C won in both families.** Eight kinds
  * took a symbol from C's proposal rows. Three more came from its REFERENCE row —
- * C's own re-drawings of markers we already ship, which the owner saw beside the
- * shipped versions and preferred (DEC-S14). Of those three, `amenity=fast_food`
- * is a symbol (C draws it on a column, and "burger on a post" is the exemplar
- * the whole family is calibrated against) while `leisure=picnic_table` and
- * `amenity=bench` are **props**: real objects at real size, which is what family
- * L means. Putting a bench on a 1.6 m column would be absurd, and DEC-S3 says
- * family L keeps DEC-R6-8's real-world scale.
+ * C's own re-drawings of markers we already ship, preferred over the shipped
+ * versions. Of those three, `amenity=fast_food` is a symbol (C draws it on a
+ * column, and "burger on a post" is the exemplar the whole family is calibrated
+ * against) while `leisure=picnic_table` and `amenity=bench` are **props**: real
+ * objects at real size, which is what family L means. Putting a bench on a 1.6 m
+ * column would be absurd, and family L keeps real-world scale.
  *
  * C'S CONVENTIONS, and they differ from A's in three ways that would each be a
  * silent defect:
@@ -152,12 +151,11 @@ function cafe(b: MeshBuilder): void {
 }
 
 /**
- * `amenity=fast_food` — C's reference burger (DEC-S14).
+ * `amenity=fast_food` — C's reference burger.
  *
  * The exemplar the entire family is calibrated against, re-drawn by C and
- * preferred by the owner over the shipped 4.3 m version. **DEC-S8 is discharged
- * by this rather than cancelled**: it asked for the shipped burger to be
- * re-scaled to 2.5 m, and adopting a symbol-scale drawing does the same job.
+ * preferred over the former 4.3 m version: a symbol-scale drawing needs no
+ * re-scaling to 2.5 m.
  */
 function fastFood(b: MeshBuilder): void {
   b.paint(C.amber);
@@ -262,13 +260,13 @@ function placeOfWorship(b: MeshBuilder): void {
 }
 
 /**
- * `tourism=attraction` — C3, a star (DEC-S13).
+ * `tourism=attraction` — C3, a star.
  *
  * C's note: _"Two nested extruded stars. Cheapest marker in the set at 132
- * triangles."_ The owner chose it over C1, the little house that matched the
- * older brief. **The recorded risk is that a star says "notable" rather than
- * "attraction"**, so it is the one to check against `tourism=viewpoint`,
- * `historic=memorial` and `tourism=artwork` once rendered.
+ * triangles."_ It was chosen over C1, a little house. **The recorded risk is
+ * that a star says "notable" rather than "attraction"**, so it is the one to
+ * check against `tourism=viewpoint`, `historic=memorial` and
+ * `tourism=artwork` once rendered.
  */
 function attraction(b: MeshBuilder): void {
   b.paint(C.amber);
@@ -277,7 +275,7 @@ function attraction(b: MeshBuilder): void {
   extrudedPolygon(b, starOutline(0.3, 0.12), 0.16, 0.46);
 }
 
-/** `leisure=picnic_table` — C's reference re-drawing (DEC-S14), at real size. */
+/** `leisure=picnic_table` — C's reference re-drawing, at real size. */
 function picnicTable(b: MeshBuilder): void {
   b.paint(C.wood);
   box(b, 1.7, 0.07, 0.8, 0.705);
@@ -295,7 +293,7 @@ function picnicTable(b: MeshBuilder): void {
   }
 }
 
-/** `amenity=bench` — C's reference re-drawing (DEC-S14), at real size. */
+/** `amenity=bench` — C's reference re-drawing, at real size. */
 function bench(b: MeshBuilder): void {
   b.paint(C.wood);
   for (let i = 0; i < 3; i++) {

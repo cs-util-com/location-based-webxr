@@ -33,11 +33,11 @@ export const GLOBE_SPEED_DUST = {
   /** The velocity's smoothing time constant, ms. */
   tauMs: 200,
   /**
-   * The release (DEC-R4-4: "a short tail"): a slowing velocity follows
-   * with this time constant, ms. The streaks are gone (opacity under 1 %)
-   * once the speed is back near `loMps`; from `hiMps` that is ln(hi / lo),
-   * about 8.5 time constants: 50 ms is gone in about 0.43 s (swept 40, 50,
-   * 60, 120: 60 keeps 22 % at half a second, 120 about a second).
+   * The release ("a short tail"): a slowing velocity follows with this time
+   * constant, ms. The streaks are gone (opacity under 1 %) once the speed is
+   * back near `loMps`; from `hiMps` that is ln(hi / lo), about 8.5 time
+   * constants: 50 ms is gone in about 0.43 s (swept 40, 50, 60, 120: 60 keeps
+   * 22 % at half a second, 120 about a second).
    */
   releaseMs: 50,
   /**
@@ -108,7 +108,7 @@ export function stepVelocity(
   tMs: number,
   altitudeM: number,
   options: {
-    /** Only the motion toward or away from the centre (DEC-R4-4). */
+    /** Only the motion toward or away from the centre. */
     readonly radialOnly?: boolean;
     /** The release's time constant, ms (default `releaseMs`). */
     readonly releaseMs?: number;
@@ -172,8 +172,8 @@ function radialPart(velocity: Vec3, position: Vec3): Vec3 {
 }
 
 /**
- * The speed's share of `range` (the defaults unless given: a lab knob, D1b),
- * 0 at `loMps`, 1 at `hiMps`, log-linear.
+ * The speed's share of `range` (the defaults unless given: a lab knob), 0 at
+ * `loMps`, 1 at `hiMps`, log-linear.
  */
 export function speedShare(
   mps: number,
@@ -188,7 +188,7 @@ export function speedShare(
 
 /**
  * The field's drift at a speed share, box units per second (geometric
- * across `range`, the defaults unless given: a lab knob, D1b).
+ * across `range`, the defaults unless given: a lab knob).
  */
 export function driftRate(
   share: number,

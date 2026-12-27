@@ -2,7 +2,7 @@
 
 ## Purpose
 
-CIE L\*a\*b\* (D65) for the city's sRGB hex colours, both ways, so the building
+CIE L\*a\*b\* for the city's sRGB hex colours, both ways, so the building
 palette's per-building lightness jitter (`wallJitterL`, `building-palette.ts`)
 is stated in perceptual lightness, the unit a colour scheme's value ladder is
 designed in.

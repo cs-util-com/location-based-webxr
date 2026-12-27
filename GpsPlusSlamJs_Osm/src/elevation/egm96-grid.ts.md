@@ -57,6 +57,6 @@ than against itself, which is the only check worth having for generated data.
 `geoid.test.ts` covers `gridGeoid`'s interpolation and the longitude wrap it
 feeds.
 
-**No sidecar existed until #233's review asked whether the omission was
-deliberate.** It was not: the repo's rule has two named exemptions — test files
-and pure re-export barrels — and a generated data file is neither.
+**A generated data file needs a sidecar too.** The repo's rule has two named
+exemptions — test files and pure re-export barrels — and a generated data file
+is neither.

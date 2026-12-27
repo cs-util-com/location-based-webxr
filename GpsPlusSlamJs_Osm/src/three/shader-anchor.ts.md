@@ -21,6 +21,10 @@ three.js update renames fails at compile instead of drawing unpatched.
   `tests/repo-config/shader-anchor-copies.test.js` compares them.
 - A function replacer puts the code in as written: `$&`, `$1` or `$$` in GLSL
   are not expanded.
+- A throw inside `onBeforeCompile` aborts the whole `renderer.render` call
+  (checked on three.js 0.185.1), in every frame again, so what is missing is
+  not only the patched material but everything drawn after it, up to the whole
+  frame.
 - Internal to the package, not exported from it.
 
 ## Examples

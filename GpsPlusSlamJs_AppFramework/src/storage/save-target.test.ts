@@ -535,4 +535,21 @@ describe('holdLock', () => {
       expect((await holdLock(locks, 'a', refuse)).granted).toBe(false);
     }
   });
+
+  // Why: "open in another tab" said of a name nobody holds sends a person
+  // looking for a tab that does not exist.
+  it('tells a holder from a browser that did not answer', async () => {
+    const failing = {
+      request: () => Promise.reject(new Error('no locks here')),
+    } as unknown as LockManager;
+    for (const locks of [undefined, failing]) {
+      expect((await holdLock(locks, 'a', refuse)).unanswered).toBe(true);
+    }
+    const { locks } = fakeLocks();
+    const first = await holdLock(locks, 'a', refuse);
+    expect(first.unanswered).toBeUndefined();
+    const second = await holdLock(locks, 'a', refuse);
+    expect(second.granted).toBe(false);
+    expect(second.unanswered).toBeUndefined();
+  });
 });

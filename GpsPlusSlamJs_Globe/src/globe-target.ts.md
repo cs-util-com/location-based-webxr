@@ -1,13 +1,13 @@
 # globe-target.ts - where the globe turns to
 
 - Purpose: the target for the intro's turn: from the URL, from a GPS fix,
-  or a fallback once the wait for a fix has run out. Phase 1 has no GPS, so
-  the lab passes `fix: null`.
+  or a fallback once the wait for a fix has run out. The lab has no GPS, so it
+  passes `fix: null`.
 - Public API:
   - `LatLng` - `{ lat, lng }` in degrees, WGS84.
   - `GLOBE_FALLBACK_TARGET` - OsmDemo's opening frame, Central Park
-    (40.7677, -73.9807), frozen. Phase 5 injects OsmDemo's own start
-    position and this literal goes.
+    (40.7677, -73.9807), frozen. An app with a start position of its own
+    passes that instead.
   - `parseLatLngText(text)` → `LatLng | undefined`. One `"lat,lng"` token;
     spaces around each number are allowed. Anything else is `undefined`:
     null, empty or whitespace (the `Number("")` is 0 trap), a missing half,
@@ -29,8 +29,8 @@
 - Invariants: `target` is null exactly when `source` is `waiting`; a
   parsed target is always in range.
 - Shared-helper rule: OsmDemo's `?lat=&lng=` parser (`start-position.ts`) reads a
-  different input form. If phase 5 wants `?at=` in OsmDemo, it reuses this
-  parser rather than adding a third.
+  different input form. If OsmDemo ever wants `?at=`, it reuses this parser
+  rather than adding a third.
 - Tests: `globe-target.test.ts` (examples, the absent cases, an in-range
   heading read exactly, a round-trip and a never-out-of-range property, the precedence table, and a property
   over all inputs).

@@ -25,6 +25,12 @@
  */
 
 import {
+  holdsSave,
+  leavingLoses,
+  toSave,
+  type OpenWork,
+} from "./unsaved-work.js";
+import {
   tourChildPlace,
   tourStories,
   type TourStory,
@@ -42,8 +48,17 @@ import {
   selectEditorView,
   type EditorViewState,
 } from "./editor-view.js";
-import { DRAFT_DELETING } from "../draft-edit-gate.js";
-import { createDraftOffer, type DraftOfferView } from "./draft-offer.js";
+import { wireDraftDialog } from "./draft-dialog.js";
+import { createBrokenRestoreReload } from "./broken-restore-reload.js";
+import { createDraftOffer } from "./draft-offer.js";
+import {
+  HELD_CLIPBOARD,
+  HELD_EDITS,
+  HELD_FOLDERS,
+  HELD_SCENE_EDITS,
+  HELD_STATIONS,
+} from "./edit-entrances.js";
+import { askFirst, guardPageControls } from "./edit-lock.js";
 import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import {
   childMoveChange,
@@ -85,6 +100,7 @@ import {
 import {
   debugLayerActions,
   debugLayerReducer,
+  selectDebugCardShown,
   selectDebugLayer,
 } from "./debug-layer-slice.js";
 import { createDebugThumbs } from "./debug-thumbs.js";
@@ -113,7 +129,7 @@ import {
   type PasteOutcome,
   pasteOf,
 } from "./clipboard.js";
-import { EDIT_STILL_RUNNING, isHeld, runHeldEdit } from "./held-edit-flow.js";
+import { EDIT_STILL_RUNNING, runReadingEdit } from "./reading-edit-flow.js";
 import {
   openedNoticeLines,
   openTourForEditing,
@@ -191,7 +207,6 @@ import {
   copyFileName,
   createEditorSession,
   EDITOR_SESSION_SLICES,
-  type EditorHeld,
   type EditorSave,
   type EditorSession,
   type NarrationChange,
@@ -249,17 +264,22 @@ import {
   type StartFrom,
 } from "./start-card.js";
 import { noGpsWarnings } from "./no-gps-check.js";
-import { createView3dOpener, type View3dHandle } from "./view3d-opener.js";
+import { EXAMPLE_FETCHING, readStartLink } from "./start-link.js";
+import {
+  VIEW3D_LOADING,
+  createView3dOpener,
+  type View3dHandle,
+} from "./view3d-opener.js";
 import { wireView3dFailedPage } from "./view3d-failed-page.js";
 import {
   createEditorShell,
+  type EditorShellDeps,
   type TypedEditOutcome,
 } from "./editor-shell/editor-shell.js";
 import {
   inspectorWriteCommands,
   writeTypedEdit,
   type SessionWrite,
-  sayMade,
 } from "./after-edit.js";
 import { escapeAction, holdOutside } from "./editor-modals.js";
 import { addNewCharacter, addNewItem } from "./new-pin.js";
@@ -313,6 +333,7 @@ import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import { tourFreeBlocks } from "gps-plus-slam-app-framework/ar/tour-station-pose";
 import type {
   Editor3dDeps,
+  Editor3dEdits,
   Editor3dStats,
   Editor3dView,
 } from "../editor3d/editor3d-view.js";
@@ -360,6 +381,9 @@ guardSlidersIn(document);
 
 /** The committed sample tour (`public/samples/`), beside this page. */
 const SAMPLE_URL = "samples/marienplatz-tour.zip";
+/** When the example's fetch gives up. Its about 250 kB take 40 s at
+ *  50 kbit/s, so a slow connection still gets it. */
+const EXAMPLE_LIMIT_MS = 60_000;
 const SAMPLE_NAME = "marienplatz-tour.zip";
 
 /** The page's own title (`edit.html`), after the tour's name. */
@@ -391,7 +415,17 @@ const RESAVE_QUIET_MS = 700;
 
 /** Said when "Delete it" did not land: nothing was thrown away. */
 const DISCARD_FAILED =
-  "The earlier changes could not be deleted - they are still kept, and offered again next time.";
+  "The earlier work could not be deleted. It is still on this device: choose again.";
+
+/** Said when Restore broke off: the draft still holds all of it. Not "your
+ *  tour was not changed": a save that ran before may still write the file,
+ *  with the tour as it was before the Restore. */
+const RESTORE_FAILED =
+  "The earlier work could not be restored. It is still on this device, and none of it was written into your tour file. Reload the page and open the tour again to choose once more.";
+
+/** How long the reload after a Restore that broke off waits for a save that
+ *  still runs, for the draft's move to the file it wrote, and for its lock. */
+const RELOAD_WAIT_MS = 10_000;
 
 /** Said once per opened tour when its edits are not backed up in this
  *  browser. */
@@ -543,6 +577,8 @@ const linkForm = element<HTMLFormElement>("link-form");
 const linkInput = element<HTMLInputElement>("link-input");
 const openStatus = element("open-status");
 const openError = element("open-error");
+/** The loading line in place of the card while a link opens the example. */
+const startLoading = element("start-loading");
 const cancelButton = element<HTMLButtonElement>("open-cancel");
 // The start card (start-card.ts): question 1's answers, the tour picker,
 // question 2's scan, and the one button that opens the editor.
@@ -592,8 +628,9 @@ const unsavedMark = element("unsaved-mark");
 const shellBar = element("shell-bar");
 /** "Keep the debug data in the tour file", a checkbox item of File. */
 const keepWalk = element<HTMLButtonElement>("file-keep-walk");
-/** The debug layer's switch (View's "Show debug data") and its line
- *  (`debug-capture-layer.ts`). */
+/** The debug layer's card over the 3D view, shown while the layer has
+ *  something to say (`selectDebugCardShown`), and its switch (View's
+ *  "Show debug data"). */
 const debugPanel = element("debug-panel");
 const debugSwitch = element<HTMLButtonElement>("view-debug");
 /** The View menu's Real time: the globe view's clock (the globe view only). */
@@ -827,7 +864,7 @@ async function savesSettled(): Promise<void> {
  *  this tab (the edit stack), but a draft does not bring the note back
  *  after a closed tab (`editor-draft.ts` places nothing new). */
 function editing(): boolean {
-  return undoOffer !== null || ui().gesture !== null || shell.dirty();
+  return holdsSave(openWork());
 }
 
 /** The page saves by itself, a few seconds after a committed change, while
@@ -972,7 +1009,13 @@ if (import.meta.env.DEV && !import.meta.env.VITEST) {
  *  (`data-draft`: `writing`, `saved`, or `off` - the e2e's readiness
  *  mark before it closes a page, which skips `beforeunload`). */
 const draft = createEditorDraft({
-  openStore: (key) => openDraftStore(navigator, key),
+  // Without the browser's `persist`: an open writes a record of its own, and
+  // the page asks at its own moments (`keepStorage`).
+  openStore: (key) =>
+    openDraftStore(
+      { storage: { getDirectory: () => navigator.storage.getDirectory() } },
+      key,
+    ),
   holdLock: (key) => holdEditorDraftLock(navigator.locks, key),
   noBackup: (reason) => {
     document.body.dataset["draft"] = "off";
@@ -1028,10 +1071,10 @@ interface ToastAction {
   readonly run: (button: HTMLButtonElement) => void;
 }
 
-/** Says that the edit just made was made; nothing while it waits for the
- *  draft question (`sayMade`). */
-function toastMade(text: string): void {
-  sayMade(store.draftGate.waiting(), toast, text);
+/** Whether the tour may be changed now; no: the question about the
+ *  earlier unsaved work shows. */
+function mayEdit(): boolean {
+  return store.draftGate.mayEdit();
 }
 
 /**
@@ -1128,7 +1171,7 @@ function renderFileItems(): void {
 }
 
 function renderSaveState(): void {
-  const count = editor?.changeCount() ?? 0;
+  const count = restoreBroken() ? 0 : (editor?.changeCount() ?? 0);
   renderFileItems();
   if (saving()) {
     // A copy is not the tour's save: the mark stays while the tour's own
@@ -1423,12 +1466,6 @@ function deleted(
  *  toast. The autosave waits for it (`editing`). */
 function offerUndo(said: string): void {
   if (editor === null) return;
-  // An edit that waits for the draft question is no step yet: nothing was
-  // deleted, and there is nothing to undo.
-  if (store.draftGate.waiting()) {
-    tourChanged();
-    return;
-  }
   const mine = editor;
   const at = editor.revision();
   const t = toast(said, {
@@ -1561,28 +1598,9 @@ function cutSelection(): void {
   toast(`Cut ${what}: select where it goes and paste. Escape cancels.`);
 }
 
-/** `outcome` said by `say` now, or, for an edit held by the draft gate,
- *  once it lands while the editor `mine` is still the page's; nothing
- *  when it never lands (the gate says that itself). */
-async function sayLanded<T>(
-  mine: EditorSession,
-  outcome: T | EditorHeld<T>,
-  say: (outcome: T) => void,
-): Promise<void> {
-  if (!isHeld<T>(outcome)) {
-    say(outcome);
-    return;
-  }
-  refresh();
-  const landed = await outcome.landed;
-  if (landed === null || editor !== mine) return;
-  say(landed);
-}
-
 /** A Paste of a cut: its items moved onto the target station, or its
  *  stations put after it, ONE step that keeps their ids; the clipboard
- *  emptied and the first moved row selected, once the move is in the
- *  tour (one held by the draft question, when it lands). No question
+ *  emptied and the first moved row selected. No question
  *  first (the cut was the question); the toast says that a moved item
  *  stands at the station's centre and what else changed. */
 function pasteCut(
@@ -1593,19 +1611,16 @@ function pasteCut(
   const first = ui().clipboard?.ids[0] ?? null;
   endUndo();
   if (plan.kind === "reorder") {
-    void sayLanded(mine, mine.reorderStations(plan.order), (outcome) => {
-      if (cutLanded(outcome, first)) {
-        toast(`Moved after "${stationTitleOf(plan.afterStationId)}"`);
-      }
-    });
+    if (cutLanded(mine.reorderStations(plan.order), first)) {
+      toast(`Moved after "${stationTitleOf(plan.afterStationId)}"`);
+    }
     return;
   }
-  void sayLanded(mine, mine.moveChildren(plan.moves), (outcome) => {
-    if (outcome.kind === "moved") showRowsOf(plan.toStationId);
-    if (cutLanded(outcome, first) && outcome.kind === "moved") {
-      sayMoved(plan, outcome);
-    }
-  });
+  const outcome = mine.moveChildren(plan.moves);
+  if (outcome.kind === "moved") showRowsOf(plan.toStationId);
+  if (cutLanded(outcome, first) && outcome.kind === "moved") {
+    sayMoved(plan, outcome);
+  }
 }
 
 /** What a Paste of a cut moved, said: where the items stand now, the
@@ -1671,8 +1686,7 @@ function cutLanded(
  * "Pasting..." toast; while a Paste or a Duplicate still runs, any Paste
  * makes nothing and says so (the `duplicating` flag), and a tour
  * switched meanwhile drops the result. A refusal pastes nothing and is
- * said. A paste that waits for the draft question is said only once it
- * lands (`held-edit-flow.ts`).
+ * said.
  */
 async function pasteSelection(): Promise<void> {
   const mine = editor;
@@ -1692,8 +1706,8 @@ async function pasteSelection(): Promise<void> {
   }
   if (plan.kind === "pasteStations") {
     endUndo();
-    await runHeldEdit({
-      ...heldEditOnPage(mine, "Pasting..."),
+    await runReadingEdit({
+      ...readingEditOnPage(mine, "Pasting..."),
       run: () => mine.pasteStations(plan),
       made: (outcome) => {
         const n = outcome.stations.length;
@@ -1712,8 +1726,8 @@ async function pasteSelection(): Promise<void> {
   }
   endUndo();
   const clipboard = store.getState().editorView.clipboard;
-  await runHeldEdit({
-    ...heldEditOnPage(mine, "Pasting..."),
+  await runReadingEdit({
+    ...readingEditOnPage(mine, "Pasting..."),
     run: () => mine.paste(plan),
     made: (outcome) => {
       // Counted for the clipboard pasted only: the next paste of it into
@@ -1752,27 +1766,26 @@ function pasteStories(
   plan: Extract<PasteOutcome, { kind: "pasteStories" }>,
 ): void {
   endUndo();
-  void sayLanded(mine, mine.pasteStories(plan), (outcome) => {
-    refresh();
-    if (outcome.kind === "refused") {
-      toast(outcome.reason);
-      return;
-    }
-    const [first] = outcome.stories;
-    showRowsOf(plan.toStationId);
-    if (first !== undefined) {
-      store.dispatch(editorViewActions.storyFolded({ id: first, open: true }));
-      select(`${STORY_PREFIX}${first}`);
-    }
-    const n = outcome.stories.length;
-    toast(n === 1 ? "Pasted a copy" : `Pasted ${String(n)} copies`);
-    tourChanged();
-  });
+  const outcome = mine.pasteStories(plan);
+  refresh();
+  if (outcome.kind === "refused") {
+    toast(outcome.reason);
+    return;
+  }
+  const [first] = outcome.stories;
+  showRowsOf(plan.toStationId);
+  if (first !== undefined) {
+    store.dispatch(editorViewActions.storyFolded({ id: first, open: true }));
+    select(`${STORY_PREFIX}${first}`);
+  }
+  const n = outcome.stories.length;
+  toast(n === 1 ? "Pasted a copy" : `Pasted ${String(n)} copies`);
+  tourChanged();
 }
 
-/** What `runHeldEdit` takes from the page for an edit by `mine`: the
+/** What `runReadingEdit` takes from the page for an edit by `mine`: the
  *  `duplicating` flag, the page's toasts and redraw. */
-function heldEditOnPage(mine: EditorSession, working: string) {
+function readingEditOnPage(mine: EditorSession, working: string) {
   return {
     working,
     current: () => editor === mine,
@@ -1812,8 +1825,7 @@ async function duplicateSelection(id: string): Promise<void> {
 }
 
 /** A note or a station (`station:<id>`) copied beside itself: the copy
- *  selected and named, said once it was made (for one that waits for the
- *  draft question, once it lands); one step. */
+ *  selected and named, said once it was made; one step. */
 async function duplicateItemSelection(
   mine: EditorSession,
   id: string,
@@ -1821,15 +1833,15 @@ async function duplicateItemSelection(
   const said = `Duplicated ${itemCalled(id)}`;
   endUndo();
   if (id.startsWith(STATION_PREFIX)) {
-    await runHeldEdit({
-      ...heldEditOnPage(mine, "Duplicating..."),
+    await runReadingEdit({
+      ...readingEditOnPage(mine, "Duplicating..."),
       run: () => mine.duplicateStation(id.slice(STATION_PREFIX.length)),
       made: (outcome) => showNewStation(outcome.stationId, () => said),
     });
     return;
   }
-  await runHeldEdit({
-    ...heldEditOnPage(mine, "Duplicating..."),
+  await runReadingEdit({
+    ...readingEditOnPage(mine, "Duplicating..."),
     run: () => mine.duplicateObject(id),
     made: (outcome) => {
       const home = manifestToWrite(
@@ -1846,16 +1858,16 @@ async function duplicateItemSelection(
 }
 
 /** The plain folder `folderId` copied beside itself with everything in
- *  it: the copy selected in its station's rows, said once it was made
- *  (for one that waits for the draft question, once it lands); one step.
+ *  it: the copy selected in its station's rows, said once it was made;
+ *  one step.
  *  A tour switched meanwhile drops the result. */
 async function duplicateFolderSelection(
   mine: EditorSession,
   folderId: string,
 ): Promise<void> {
   endUndo();
-  await runHeldEdit({
-    ...heldEditOnPage(mine, "Duplicating..."),
+  await runReadingEdit({
+    ...readingEditOnPage(mine, "Duplicating..."),
     run: () => mine.duplicateFolder(folderId),
     made: (outcome) => {
       const doc = store.getState().tourDocument;
@@ -1871,35 +1883,28 @@ async function duplicateFolderSelection(
 }
 
 /** The story `storyId` copied right after itself: the copy selected
- *  with its folder open, said once it was made (for one that waits for
- *  the draft question, once it lands); one step. */
+ *  with its folder open, said once it was made; one step. */
 function duplicateStorySelection(storyId: string): void {
   const mine = editor;
   if (mine === null) return;
   endUndo();
-  void sayLanded(mine, mine.duplicateStory(storyId), (outcome) => {
-    refresh();
-    if (outcome.kind === "refused") {
-      toast(outcome.reason);
-      return;
-    }
-    const copy = manifestToWrite(store.getState().tourDocument)
-      ?.stations.flatMap((s) => tourStories(s))
-      .find((s) => s.id === outcome.id);
-    store.dispatch(
-      editorViewActions.storyFolded({ id: outcome.id, open: true }),
-    );
-    select(`${STORY_PREFIX}${outcome.id}`);
-    toast(`Duplicated ${copy === undefined ? "the story" : `"${copy.title}"`}`);
-    tourChanged();
-  });
+  const outcome = mine.duplicateStory(storyId);
+  refresh();
+  if (outcome.kind === "refused") {
+    toast(outcome.reason);
+    return;
+  }
+  const copy = storyNamed(outcome.id);
+  store.dispatch(editorViewActions.storyFolded({ id: outcome.id, open: true }));
+  select(`${STORY_PREFIX}${outcome.id}`);
+  toast(`Duplicated ${copy === undefined ? "the story" : `"${copy.title}"`}`);
+  tourChanged();
 }
 
 /** A placement edit of the 3D view or the inspector written
- *  (`../placement/place-edits.ts`): one step; a refusal is said. Whether
- *  it was written. */
-function commitSceneEdit(edit: PlaceEdit): boolean {
-  if (editor === null) return false;
+ *  (`../placement/place-edits.ts`): one step; a refusal is said. */
+function commitSceneEdit(edit: PlaceEdit): TypedEditOutcome {
+  if (editor === null) return "refused";
   endUndo();
   const before = store.getState().tourDocument;
   const movedBlock =
@@ -1912,7 +1917,7 @@ function commitSceneEdit(edit: PlaceEdit): boolean {
   refresh();
   if (outcome.kind === "refused") {
     toast(outcome.reason);
-    return false;
+    return "refused";
   }
   if (joinStation !== undefined) showRowsOf(joinStation);
   if (movedBlock !== null) {
@@ -1920,7 +1925,7 @@ function commitSceneEdit(edit: PlaceEdit): boolean {
     if (note !== null) toast(note);
   }
   tourChanged();
-  return true;
+  return "written";
 }
 
 /** An edit the 3D inspector typed or pressed, written through `write`:
@@ -2001,8 +2006,10 @@ async function writeVideoPoster(
 
 /** An edit made: the autosave's cap judged again (an edit may drop the
  *  redo steps naming a file brought in, so the next save no longer writes
- *  it), then the autosave told. */
+ *  it), then the autosave told; from here on the browser holds work worth
+ *  keeping (`keepStorage`). */
 function tourChanged(): void {
+  keepStorage();
   judgeAutosave();
   autosave.changed();
 }
@@ -2054,7 +2061,7 @@ function addItemTo(stationId: string, kind: AddKind): void {
     return;
   }
   select(outcome.item.id);
-  toastMade(`Added ${kindWithArticle(kind)} to "${stationTitleOf(stationId)}"`);
+  toast(`Added ${kindWithArticle(kind)} to "${stationTitleOf(stationId)}"`);
   tourChanged();
 }
 
@@ -2104,7 +2111,7 @@ async function addCharacterTo(to: {
       return;
     }
     select(out.id);
-    toastMade(
+    toast(
       `Added ${made.name} to the story "${storyNamed(to.id)?.title ?? ""}"`,
     );
     tourChanged();
@@ -2129,7 +2136,7 @@ async function addCharacterTo(to: {
     return;
   }
   select(outcome.item.id);
-  toastMade(`Added ${made.name} to "${stationTitleOf(to.id)}"`);
+  toast(`Added ${made.name} to "${stationTitleOf(to.id)}"`);
   tourChanged();
 }
 
@@ -2146,7 +2153,7 @@ function addStoryTo(stationId: string): void {
   }
   store.dispatch(editorViewActions.storyFolded({ id: outcome.id, open: true }));
   select(`${STORY_PREFIX}${outcome.id}`);
-  toastMade(`Added a story to "${stationTitleOf(stationId)}"`);
+  toast(`Added a story to "${stationTitleOf(stationId)}"`);
   tourChanged();
 }
 
@@ -2167,9 +2174,7 @@ function addStepToStoryEntry(
     return;
   }
   select(outcome.id);
-  toastMade(
-    `Added a ${kind} to the story "${storyNamed(storyId)?.title ?? ""}"`,
-  );
+  toast(`Added a ${kind} to the story "${storyNamed(storyId)?.title ?? ""}"`);
   tourChanged();
 }
 
@@ -2190,7 +2195,7 @@ function addToStoryEntry(storyId: string, kind: AddKind, at?: number): void {
     return;
   }
   select(outcome.id);
-  toastMade(
+  toast(
     `Added ${kindWithArticle(kind)} to the story "${storyNamed(storyId)?.title ?? ""}"`,
   );
   tourChanged();
@@ -2248,6 +2253,8 @@ const shelfActions = createShelfPageActions({
   pick: (kind) => filePicker.pick(kind),
   pickMany: () => filePicker.pickMany(),
   reveal: (id) => {
+    // A file brought in is work worth keeping, before any edit uses it.
+    keepStorage();
     shelfPanel?.reveal(id);
   },
   refresh,
@@ -2282,17 +2289,21 @@ function openShelfPanel(open: EditorSession): void {
     removeUsed: {
       plan: (id) => open.deletePlan(id),
       run: (id) => {
-        shelfActions.deleteInUse(open, id);
+        if (mayEdit()) shelfActions.deleteInUse(open, id);
       },
     },
     replace: {
       count: (id) => open.replaceCount(id),
-      run: (id) => shelfActions.replaceEverywhere(open, id),
+      run: (id) =>
+        mayEdit()
+          ? shelfActions.replaceEverywhere(open, id)
+          : Promise.resolve(),
     },
     optimizeTour: () => open.shelf.optimizeTour(),
     // Picked files go the way dropped ones on no row do: a model to
     // convert among them is converted first.
     addFiles: () => {
+      if (!mayEdit()) return;
       void shelfActions.addFiles(open, (files) => dropFiles(files, null));
     },
     thumbOf: (row) =>
@@ -2320,7 +2331,7 @@ function openShelfPanel(open: EditorSession): void {
             );
       },
       use: (id, key) => {
-        useShelfFileIn(open, id, key);
+        if (mayEdit()) useShelfFileIn(open, id, key);
       },
     },
     toast: shelfToast,
@@ -2424,7 +2435,7 @@ function sayAdded(
       ? `"${stationTitleOf(at.stationId)}"`
       : `the story "${storyNamed(at.storyId)?.title ?? ""}"`;
   const word = KIND_EDIT[kind].add.label;
-  toastMade(
+  toast(
     `Added the ${word.charAt(0).toLowerCase()}${word.slice(1)} "${title}" to ${where}`,
   );
 }
@@ -2464,7 +2475,7 @@ function useFileAt(
       toast(outcome.reason);
       return;
     }
-    toastMade(`The item now shows "${fileName}"`);
+    toast(`The item now shows "${fileName}"`);
     if (outcome.kind === "edited") tourChanged();
     return;
   }
@@ -2512,7 +2523,7 @@ async function useAsItemFile(id: string, file: File): Promise<void> {
     toast(outcome.reason);
     return;
   }
-  toastMade(`The item now shows "${file.name}"`);
+  toast(`The item now shows "${file.name}"`);
   if (!outcome.backedUp) toast(FILE_NOT_KEPT);
   if (outcome.kind === "edited") tourChanged();
   else judgeAutosave();
@@ -2653,7 +2664,7 @@ function showNewStation(stationId: string, said: (title: string) => string) {
   unlockMade(stationId);
   refresh();
   select(`${STATION_PREFIX}${stationId}`);
-  toastMade(said(stationTitleOf(stationId)));
+  toast(said(stationTitleOf(stationId)));
   tourChanged();
 }
 
@@ -2738,7 +2749,7 @@ function moveChild(id: string, to: ChildMoveTo): boolean {
       `"${itemCalled(id)}" now stands in the world in its kind's usual view.`,
     );
   }
-  if (notes.length > 0) toastMade(notes.join(" "));
+  if (notes.length > 0) toast(notes.join(" "));
   return true;
 }
 
@@ -2877,7 +2888,7 @@ const details = wireDetailsDialog({
   onApplied: (kind) => {
     if (kind === "changed") endUndo();
     refresh();
-    if (kind === "changed") toastMade(DETAILS_CHANGED);
+    if (kind === "changed") toast(DETAILS_CHANGED);
     else toast(DETAILS_UNCHANGED);
     if (kind === "changed") tourChanged();
   },
@@ -2903,16 +2914,30 @@ const details = wireDetailsDialog({
 /** The tour's details dialog: from the tour's name (and its pen), and
  *  from File's Tour details…. */
 function openDetails(): void {
-  if (editor === null || ui().busy) return;
+  if (editor === null || ui().busy || !mayEdit()) return;
   details.open();
   releaseOutside = holdOutside(element("details-modal"));
 }
 
 tourName.addEventListener("click", openDetails);
 
+/** The question about an earlier unsaved draft of the open tour. */
+const draftDialog = wireDraftDialog({
+  backdrop: element("draft-modal"),
+  box: element("draft-box"),
+  text: element("draft-text"),
+  error: element("draft-error"),
+  restore: element<HTMLButtonElement>("draft-restore"),
+  look: element<HTMLButtonElement>("draft-look"),
+  remove: element<HTMLButtonElement>("draft-delete"),
+  explain: element("draft-explain"),
+  reload: element<HTMLButtonElement>("draft-reload"),
+});
+
 /** One of the page's dialogs shows. */
 function dialogOpen(): boolean {
   return (
+    draftDialog.isOpen() ||
     !modal.hidden ||
     storyPreview.isOpen() ||
     details.isOpen() ||
@@ -2976,6 +3001,7 @@ function clipboardKeys(event: KeyboardEvent): boolean {
   // would flood the page with toasts).
   if (event.repeat) return true;
   if (c) copySelection();
+  else if (!mayEdit()) return true;
   else if (x) cutSelection();
   else void pasteSelection();
   return true;
@@ -2997,21 +3023,43 @@ function showModal(on: boolean): void {
   }
 }
 
-/** Leaving would lose edits: changes not saved, a save not delivered, or
- *  an inspector field being typed in (in no tour and no draft yet). */
-function unsavedWork(): boolean {
-  return (
-    saving() ||
-    undelivered !== null ||
-    (editor?.changeCount() ?? 0) > 0 ||
-    // An edit waiting for the draft question is work not yet applied.
-    store.draftGate.waiting() ||
-    shell.dirty()
-  );
+/** A Restore broke off: the tour as it stands here is nobody's work, and
+ *  the page is only reloaded (`draft-offer.ts`). */
+function restoreBroken(): boolean {
+  return selectTourDraft(store.getState()).status === "broken";
 }
 
-/** Set once the page asked before leaving itself (`reloadPage`): the
- *  browser's prompt would ask a second time. */
+/** The work of the open tour that is not in its file (`unsaved-work.ts`). */
+function openWork(): OpenWork {
+  if (restoreBroken()) {
+    return {
+      saving: saving(),
+      undelivered: false,
+      changes: 0,
+      typing: false,
+      keptText: false,
+      undoOffered: false,
+      gesture: false,
+    };
+  }
+  return {
+    saving: saving(),
+    undelivered: undelivered !== null,
+    changes: editor?.changeCount() ?? 0,
+    typing: shell.dirty(),
+    keptText: shell.unsaved(),
+    undoOffered: undoOffer !== null,
+    gesture: ui().gesture !== null,
+  };
+}
+
+/** Whether a save has something to write. */
+function unsavedWork(): boolean {
+  return toSave(openWork());
+}
+
+/** The page leaves by itself and the browser is not to ask: it asked already
+ *  (`reloadPage`), or nothing is lost (`reloadAfterBrokenRestore`). */
 let leavingOnPurpose = false;
 
 /** The page loaded again, for code that did not load (the 3D view's, the
@@ -3020,7 +3068,7 @@ let leavingOnPurpose = false;
  *  leaving, which then holds back the browser's own second prompt. */
 function reloadPage(): void {
   if (
-    unsavedWork() &&
+    leavingLoses(openWork()) &&
     !confirmPausingFrames(
       "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
     )
@@ -3031,8 +3079,21 @@ function reloadPage(): void {
   window.location.reload();
 }
 
+/** The reload after a Restore that broke off. Nothing of the tour here is to
+ *  be kept, so the browser asks only while a save still runs. */
+const reloadAfterBrokenRestore = createBrokenRestoreReload({
+  saving,
+  savesSettled,
+  draft,
+  leave: (unasked) => {
+    leavingOnPurpose = unasked;
+    window.location.reload();
+  },
+  waitMs: RELOAD_WAIT_MS,
+});
+
 window.addEventListener("beforeunload", (event) => {
-  if (!leavingOnPurpose && unsavedWork()) event.preventDefault();
+  if (!leavingOnPurpose && leavingLoses(openWork())) event.preventDefault();
 });
 document.addEventListener("keydown", (event) => {
   // Ctrl+S / Cmd+S saves the tour; the browser's "Save page as" never opens
@@ -3047,6 +3108,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   switch (
     escapeAction({
+      draftOpen: draftDialog.isOpen(),
       charactersOpen: characters.dialogOpen(),
       detailsOpen: details.isOpen(),
       doneOpen: done.isOpen(),
@@ -3057,6 +3119,9 @@ document.addEventListener("keydown", (event) => {
       cutPending: ui().clipboard?.mode === "cut",
     })
   ) {
+    case "draft":
+      draftDialog.escape();
+      return;
     // The dialog's own Escape closes it (a native modal dialog).
     case "native":
       return;
@@ -3087,6 +3152,8 @@ function setBusy(on: boolean, text: string): void {
   store.dispatch(editorViewActions.busyChanged({ busy: on }));
   cancelButton.disabled = on;
   openStatus.textContent = text;
+  // The loading line keeps its last words between two steps.
+  if (text !== "") startLoading.textContent = text;
   renderStartCard();
 }
 
@@ -3122,11 +3189,27 @@ function resetStartCard(): void {
   store.dispatch(editorStartActions.startReset());
 }
 
+/** The loading line in place of the card (`editor.css`): shown before the
+ *  first paint by the page's own script, from then on as the store says. */
+function renderStartLoading(byLink: boolean): void {
+  if (byLink) document.body.dataset["start"] = "example";
+  else delete document.body.dataset["start"];
+  // Written once: a live region says each write again.
+  if (
+    byLink &&
+    ui().view3dLoad === "loading" &&
+    startLoading.textContent !== VIEW3D_LOADING
+  ) {
+    startLoading.textContent = VIEW3D_LOADING;
+  }
+}
+
 /** The start card drawn from the store (`startCardView`). */
 function renderStartCard(): void {
   const start = selectEditorStart(store.getState());
   const view = startCardView(start, linkInput.value);
   const idle = isEntryIdle(ui());
+  renderStartLoading(start.byLink);
   for (const answer of startAnswers) {
     answer.checked = answer.value === start.from;
     answer.disabled = !idle;
@@ -3175,7 +3258,6 @@ function leaveFile(): void {
   debugLayer = null;
   tourWalk = null;
   forgetAddedDebug();
-  debugPanel.hidden = true;
   debugSwitch.hidden = true;
   store.dispatch(debugLayerActions.statusSaid({ line: "" }));
 }
@@ -3244,7 +3326,7 @@ function forgetAddedDebug(): void {
  * opened: the join replays the walk once (`debugCapturesOf`), then a
  * thumbnail per capture is decoded, one at a time. Shown by default; the
  * switch hides them. A tour closed meanwhile, or a source replaced, stops
- * it. With no source the panel offers only "Add debug data…".
+ * it. With no source the debug card is not shown (`selectDebugCardShown`).
  */
 function startDebugLayer(): void {
   debugLayer?.stop();
@@ -3318,7 +3400,8 @@ const scanOffer = createScanOfferSlot();
 async function addDebugData(file: File): Promise<AddScanOutcome | null> {
   const mine = editor;
   if (mine === null) return null;
-  return debugAdd.run(async (): Promise<AddScanOutcome | null> => {
+  store.dispatch(debugLayerActions.addingChanged({ on: true }));
+  const add = debugAdd.run(async (): Promise<AddScanOutcome | null> => {
     const added = await readAddedDebug(
       file,
       mine.debugTour(),
@@ -3341,6 +3424,9 @@ async function addDebugData(file: File): Promise<AddScanOutcome | null> {
     scanOffer.withdraw();
     rememberScan(mine, file);
     return { kind: "added" };
+  });
+  return add.finally(() => {
+    store.dispatch(debugLayerActions.addingChanged({ on: false }));
   });
 }
 
@@ -3837,9 +3923,8 @@ async function openFile(
   model = editor.model();
   openedLevels = outcome.levels;
   openShelfPanel(editor);
-  // The debug data switch only for a tour that carries a walk (S-D10:
-  // the saved copy leaves it out unless asked), and
-  // unticked: the walk is saved apart.
+  // The debug data switch only for a tour that carries a walk (the saved
+  // copy leaves it out unless asked), and unticked: the walk is saved apart.
   // A file opened to be written keeps its walk whatever the switch says
   // (`keepsWalk`, `attachTarget`).
   const carriesWalk =
@@ -3860,7 +3945,9 @@ async function openFile(
   toast(`Opened ${outcome.fileName}: ${openedSummary(model)}`);
   sayNoBackup();
   sayUnreadDraft();
-  keepStorage();
+  // Not for a link's visitor, who came to look: Firefox asks the person.
+  // Their first change asks (`tourChanged`).
+  if (!selectEditorStart(store.getState()).byLink) keepStorage();
   // What the reader dropped is said, never lost silently by the next
   // save; kept until closed, as an instruction.
   fileToasts.push(
@@ -3878,7 +3965,6 @@ async function openFile(
   if (handle !== null) void attachTarget(editor, handle, file);
   // After the open, never before it: the replay must not hold up the tour.
   tourWalk = carriesWalk ? opened : null;
-  debugPanel.hidden = false;
   startDebugLayer();
   // The 3D view is the default (its load is said in the bottom bar; a
   // failure is said on its own page, `view3d-failed-page.ts`).
@@ -3887,50 +3973,26 @@ async function openFile(
 }
 
 /**
- * What an earlier visit left, offered with the tour: Restore puts it back,
- * Not now leaves it for the next open, Delete it throws it away. It stays
- * until answered. Its answers are `draft-offer.ts`'s; this renders them.
+ * What an earlier visit left, asked about before the tour can be changed:
+ * Restore puts it back, Delete it throws it away, Just look leaves both as
+ * they are. Its answers are `draft-offer.ts`'s, the dialog
+ * `draft-dialog.ts`'s.
  */
 function offerDraft(
   mine: EditorSession,
   offer: EditorDraftOffer,
   question: number,
 ): void {
-  let shown: HTMLElement | null = null;
-  const render = (view: DraftOfferView | null): void => {
-    shown?.remove();
-    shown = null;
-    if (view === null) return;
-    const t = toast(
-      view.text,
-      [
-        { label: "Restore", run: () => answers.restore() },
-        { label: "Not now", run: () => answers.notNow() },
-        {
-          label: view.deleting ? DRAFT_DELETING : "Delete it",
-          run: () => void answers.deleteIt(),
-        },
-      ],
-      null,
-      false,
-    );
-    t.classList.add("draft-offer");
-    // In progress (async-ui-feedback): no answer while "Delete it" runs,
-    // a re-show included.
-    if (view.deleting) {
-      for (const b of t.querySelectorAll("button")) b.disabled = true;
-    }
-    fileToasts.push(t);
-    shown = t;
-  };
   const answers = createDraftOffer({
     store,
     question,
     text: offer.text,
-    render,
-    say: (text, error = false) => {
-      if (error) toast(text, undefined, null);
-      else toast(text);
+    render: (view) => {
+      draftDialog.render(view, () => answers);
+      if (view?.reloadOnly === true) renderSaveState();
+    },
+    say: (text) => {
+      toast(text);
     },
     current: () => editor === mine,
     restore: () => {
@@ -3941,8 +4003,10 @@ function offerDraft(
     },
     discard: () => draft.discard(),
     discardFailed: DISCARD_FAILED,
-    changed: (count, restored) => {
-      if (restored && count > 0) endUndo();
+    restoreFailed: RESTORE_FAILED,
+    reload: reloadAfterBrokenRestore,
+    changed: (count) => {
+      if (count > 0) endUndo();
       refresh();
       // Restored work is pending work: saved by itself like any edit.
       if (count > 0) tourChanged();
@@ -4027,12 +4091,18 @@ function openFromStart(): void {
 }
 
 /** The example tour, fetched and opened, with no save question: it is
- *  looked at first, and Save asks where once there is something to keep. */
-async function openExample(): Promise<void> {
-  setBusy(true, "Fetching the example tour…");
+ *  looked at first, and Save asks where once there is something to keep.
+ *  Whether it became the open tour; if not, `#open-error` says why. */
+async function openExample(): Promise<boolean> {
+  setBusy(true, EXAMPLE_FETCHING);
+  // The answer and its bytes together: a stalled connection never errors.
+  const giveUp = new AbortController();
+  const limit = setTimeout(() => {
+    giveUp.abort();
+  }, EXAMPLE_LIMIT_MS);
   let file: File;
   try {
-    const response = await fetch(SAMPLE_URL);
+    const response = await fetch(SAMPLE_URL, { signal: giveUp.signal });
     if (!response.ok) {
       throw new Error(`the example answered ${String(response.status)}`);
     }
@@ -4041,16 +4111,32 @@ async function openExample(): Promise<void> {
     });
   } catch (err) {
     setBusy(false, "");
-    openError.textContent = `The example tour could not be fetched: ${
-      err instanceof Error ? err.message : String(err)
-    }`;
+    const why = giveUp.signal.aborted
+      ? "no answer within a minute"
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    openError.textContent = `The example tour could not be fetched: ${why}`;
     openError.hidden = false;
-    return;
+    return false;
+  } finally {
+    clearTimeout(limit);
   }
   setBusy(false, "");
-  if ((await openTourWithScan(file, null, null)).kind !== "not-opened") {
-    datedSave = true;
+  if ((await openTourWithScan(file, null, null)).kind === "not-opened") {
+    return false;
   }
+  datedSave = true;
+  return true;
+}
+
+/** The link's open (`start-link.ts`): the example, as its button opens it.
+ *  Where it does not open, the card shows with the reason and the example
+ *  chosen, so one press tries again. */
+async function openFromLink(): Promise<void> {
+  if (await openExample()) return;
+  store.dispatch(editorStartActions.linkEnded());
+  modal.hidden = false;
 }
 
 /**
@@ -4604,11 +4690,11 @@ async function keepInChosenFile(
   }
 }
 
-/** At the first open, ask the browser to keep this site's storage (the
- *  drafts of unsaved work) from being cleared to make room; once per
- *  page, shared with the ask at the first draft written
- *  (`askToKeepStorage`). A refusal changes nothing: the drafts are
- *  written either way. */
+/** Ask the browser to keep this site's storage (the drafts of unsaved
+ *  work) from being cleared to make room: at the first open, or, where a
+ *  link opened the example, at the first change or file added. Once per page
+ *  (`askToKeepStorage`). A refusal changes nothing: the drafts are written
+ *  either way. */
 function keepStorage(): void {
   askToKeepStorage(navigator.storage);
 }
@@ -4785,7 +4871,8 @@ async function saveTour(
   mode: "explicit" | "auto",
   pick: Promise<SaveFilePick> | null = null,
 ): Promise<AutosaveOutcome> {
-  if (editor === null || saving()) return "held";
+  // Refused by the session too (`RESTORE_BROKE_OFF`); here nothing is said.
+  if (editor === null || saving() || restoreBroken()) return "held";
   // A save belongs to the tour it started on: one opened meanwhile must not
   // receive it. Claimed FIRST: the commit and the undo's
   // end below poke the autosave, which must find this save running.
@@ -4980,7 +5067,7 @@ fileDetailsButton.addEventListener("click", () => {
   openDetails();
 });
 fileCharactersButton.addEventListener("click", () => {
-  if (editor !== null) characters.open();
+  if (editor !== null && mayEdit()) characters.open();
 });
 // "Keep the debug data in the tour file": what the next save keeps, until
 // a save was built (the switch then hides).
@@ -5002,11 +5089,12 @@ setChecked(debugSwitch, debugShownDrawn);
 store.subscribe(() => {
   const { shown, status } = selectDebugLayer(store.getState());
   if (debugStatus.textContent !== status) debugStatus.textContent = status;
+  debugPanel.hidden = !selectDebugCardShown(store.getState());
   if (shown === debugShownDrawn) return;
   debugShownDrawn = shown;
   setChecked(debugSwitch, shown);
 });
-// "Add debug data…": its file input, or a file dropped on the panel. The
+// "Add debug data…": its file input, or a file dropped on the card. The
 // document's own drop guard keeps the browser from opening the file.
 for (const button of [debugAddButton, fileDebugAdd]) {
   button.addEventListener("click", () => {
@@ -5101,9 +5189,17 @@ document.addEventListener("dragleave", (event) => {
     markFileDrop(null);
   }
 });
+// Before the draft question may stop the drop: the marks go either way.
+document.addEventListener(
+  "drop",
+  () => {
+    document.body.classList.remove("file-drag");
+    markFileDrop(null);
+  },
+  { capture: true },
+);
+guardPageControls(document, store.draftGate);
 document.addEventListener("drop", (event) => {
-  document.body.classList.remove("file-drag");
-  markFileDrop(null);
   const at = fileDragAt(event);
   if (at === undefined) return;
   void dropFiles(Array.from(event.dataTransfer?.files ?? []), at);
@@ -5144,6 +5240,13 @@ startScanInput.addEventListener("change", () => {
 startScanRemove.addEventListener("click", () => {
   holdScan(null);
 });
+// A link that opens the example holds the card back from the start; the
+// open itself runs once the page is wired (`openFromLink`, at the end).
+const startLink = readStartLink(location.search);
+if (startLink !== null) {
+  modal.hidden = true;
+  store.dispatch(editorStartActions.startedByLink({ from: startLink }));
+}
 store.subscribe(renderStartCard);
 renderStartCard();
 cancelButton.addEventListener("click", () => {
@@ -5154,7 +5257,7 @@ function openAnotherTour(): void {
   // The same guard as leaving the page (`main.ts`'s rule for switching
   // tours).
   if (
-    unsavedWork() &&
+    leavingLoses(openWork()) &&
     !confirmPausingFrames(
       "Your changes are not saved yet. Open another tour anyway? They will be lost.",
     )
@@ -5663,67 +5766,80 @@ const shell = createEditorShell({
     const refused = storyPreview.open(storyId, opener);
     if (refused !== null) toast(refused);
   },
-  stations: {
-    add: addStationAt,
-    reorder: reorderStations,
-    moveChild,
-    split: splitItem,
-    duplicate: (selection) => {
-      void duplicateSelection(selection);
+  // Every command that changes the tour asks first (`edit-entrances.ts`).
+  stations: askFirst(
+    mayEdit,
+    {
+      add: addStationAt,
+      reorder: reorderStations,
+      moveChild,
+      split: splitItem,
+      duplicate: (selection: string) => {
+        void duplicateSelection(selection);
+      },
+      remove: deleteSelection,
     },
-    remove: deleteSelection,
-  },
-  clipboard: {
-    copy: copySelection,
-    cut: cutSelection,
-    paste: () => {
-      void pasteSelection();
+    HELD_STATIONS,
+  ),
+  clipboard: askFirst(
+    mayEdit,
+    {
+      copy: copySelection,
+      cut: cutSelection,
+      paste: () => {
+        void pasteSelection();
+      },
     },
-  },
-  edits: {
-    ...inspectorWriteCommands(writeInspectorEdit),
-    scene: commitSceneEdit,
-    addItem: addItemTo,
-    addStory: addStoryTo,
-    addToStory: addToStoryEntry,
-    addStepToStory: addStepToStoryEntry,
-    addCharacter: (to) => {
-      void addCharacterTo(to);
+    HELD_CLIPBOARD,
+  ),
+  // Every edit, the ones the shell takes as optional too: without one its
+  // controls would be gone from the inspector unseen.
+  edits: askFirst<Required<EditorShellDeps["edits"]>>(
+    mayEdit,
+    {
+      ...inspectorWriteCommands(writeInspectorEdit),
+      scene: commitSceneEdit,
+      addItem: addItemTo,
+      addStory: addStoryTo,
+      addToStory: addToStoryEntry,
+      addStepToStory: addStepToStoryEntry,
+      addCharacter: (to) => {
+        void addCharacterTo(to);
+      },
+      narration: (id) =>
+        editor === null
+          ? Promise.resolve({
+              kind: "refused" as const,
+              reason: "No tour is open.",
+            })
+          : editor.narration(id),
+      editNarration: writeNarrationEdit,
+      replaceFile: (id) => {
+        void replaceItemFile(id);
+      },
+      voiceMaxBytes: autosaveMaxBytes,
+      poster: writeVideoPoster,
     },
-    narration: (id) =>
-      editor === null
-        ? Promise.resolve({
-            kind: "refused" as const,
-            reason: "No tour is open.",
-          })
-        : editor.narration(id),
-    editNarration: writeNarrationEdit,
-    replaceFile: (id) => {
-      void replaceItemFile(id);
-    },
-    voiceMaxBytes: autosaveMaxBytes,
-    poster: writeVideoPoster,
-  },
+    HELD_EDITS,
+  ),
   // The tree's Group, Ungroup, moves into and out of a folder and its
   // rename: each one step, its outcome said in a toast.
-  folders: createFolderCommands({
-    // The tour the next edit lands on: what waits for the draft question
-    // is made in it, so an edit that waits counts as taken.
-    getState: () => {
-      const { tourDocument } = store.getState();
-      return store.draftGate.steps(tourDocument).at(-1) ?? tourDocument;
-    },
-    dispatch: (action) => store.dispatch(action),
-    before: endUndo,
-    changed: () => {
-      refresh();
-      tourChanged();
-    },
-    say: (text) => {
-      toast(text);
-    },
-    sayMade: toastMade,
-  }),
+  folders: askFirst(
+    mayEdit,
+    createFolderCommands({
+      getState: () => store.getState().tourDocument,
+      dispatch: (action) => store.dispatch(action),
+      before: endUndo,
+      changed: () => {
+        refresh();
+        tourChanged();
+      },
+      say: (text) => {
+        toast(text);
+      },
+    }),
+    HELD_FOLDERS,
+  ),
   say: (text) => {
     toast(text);
   },
@@ -5823,28 +5939,33 @@ const view3d = createView3dOpener({
       loadContent: readContent,
       events,
       ...globeOpening(),
-      edits: {
-        commit: commitSceneEdit,
-        select: (id) => {
-          select(id);
+      edits: askFirst<Editor3dEdits>(
+        mayEdit,
+        {
+          mayEdit,
+          commit: (edit) => commitSceneEdit(edit) !== "refused",
+          select: (id) => {
+            select(id);
+          },
+          remove: deleteSelection,
+          duplicate: (id) => {
+            void duplicateSelection(id);
+          },
+          say: (text) => {
+            toast(text);
+          },
+          groundMenu: (point, place, station) => {
+            shell.groundMenu(point, place, station);
+          },
+          objectMenu: (point, id) => {
+            shell.objectMenu(point, id);
+          },
+          model: (id, edit) =>
+            writeInspectorEdit((e) => e.editModel(id, edit)) !== "refused",
+          keysFree: editKeysFree,
         },
-        remove: deleteSelection,
-        duplicate: (id) => {
-          void duplicateSelection(id);
-        },
-        say: (text) => {
-          toast(text);
-        },
-        groundMenu: (point, place, station) => {
-          shell.groundMenu(point, place, station);
-        },
-        objectMenu: (point, id) => {
-          shell.objectMenu(point, id);
-        },
-        model: (id, edit) =>
-          writeInspectorEdit((e) => e.editModel(id, edit)) === "written",
-        keysFree: editKeysFree,
-      },
+        HELD_SCENE_EDITS,
+      ),
     });
     shown3d = view;
     if (isChecked(realTimeSwitch)) view.setRealTime(true);
@@ -5911,3 +6032,4 @@ wireView3dFailedPage({
 // on (a keyboard press before the module ran would go nowhere - the e2e
 // waits for this).
 document.body.dataset["editor"] = "ready";
+if (startLink !== null) void openFromLink();

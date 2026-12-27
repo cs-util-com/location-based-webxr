@@ -192,12 +192,26 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
 - `horizonColour()` — the sky at the drawn horizon (dir.y =
   `horizonClampDirY`, where the sky and the haze clamp), azimuth-averaged,
   in scene units (for `scene.fog`).
+- `skyLight()`: the clear sky's light on level ground without the sun, in scene
+  units, balance included: what the baked environment gives a matte surface
+  facing up, times π. For a page that matches another renderer's ground.
 - Getters: `sky`, `visibilityKm`, `exposure`, `radianceToScene`,
   `sharedUniforms`, `skyReadbackFailed` (the driver refused the sky-view
   readback: horizon colour stale, sky illuminance from the CPU estimate).
 - `readLutTexel(lut, x, y)` — for the look-dev parity check.
 - `dispose()` — frees everything, clears `scene.environment` if it is still
   ours, restores the `environmentIntensity` it found, removes the sky.
+- `SkyAtmosphereOptions.trueHorizon` (off by default): the visible sky below
+  the horizon repeats the sky just above the TRUE horizon, not just above
+  level (`SKY_TRUE_HORIZON_FRAGMENT_GLSL`), for an observer km up. The bake
+  never changes.
+- `SkyAtmosphereOptions.environment` (on by default): `false` bakes no
+  environment and leaves `scene.environment` and `environmentIntensity` to
+  the caller. For a sky in a scene of its own whose materials take no light
+  from it (the globe's ground sky): each rebuild is then one PMREM filter
+  cheaper, a staged pass ends with its `'read'`, and a change that only the
+  bake follows (cloud cover, sky balance) leaves nothing to do. The visible
+  sky, the horizon and the exposure are the same.
 - Options are validated BEFORE a device is built or kept: visibility,
   `observerAltitudeKm` in [0, 100), `sunIntensity` positive; a throw
   disposes a caller-supplied device.
@@ -247,7 +261,8 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   `AtmosphereHaze` does NOT share them: it copies them in `sync`, so a
   disposed and rebuilt atmosphere never leaves patched materials stale.
 - The visible sky clamps its LUT lookup just above the horizon
-  (`atmHorizonClampedDir`, the same clamp the haze uses); the environment
+  (`atmHorizonClampedDir`, the same clamp the haze uses; with `trueHorizon`
+  just above the true one, to meet a haze with `alongView`); the environment
   bake does not, so the ground's bounce stays in the IBL.
 - Context restore rebuilds everything; so does `redrawTables()`.
 - `scene.background` is not touched; the sky mesh (render order −1e6,
@@ -274,4 +289,5 @@ context restore and the redraw request, sky mesh flags, disposal; the observer's
 only, the rescale, free when unchanged, refusals); the staged rebuild (one
 stage per step, the same exposure as immediate, the reused target, a change
 in flight, the medium, a device without the optional calls, a failed read,
-context restore, dispose, the immediate default untouched).
+context restore, dispose, the immediate default untouched); `environment:
+false` (no bake and the scene untouched in both modes, the same exposure).

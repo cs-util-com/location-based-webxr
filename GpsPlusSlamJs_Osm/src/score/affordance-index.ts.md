@@ -25,9 +25,8 @@ the package that remembers anything.
     new owner is `max(current owner, incoming tile)` — one comparison against
     the recorded provenance, rather than a rebuild that visits every key no
     tile touched.
-  - **Measured 2026-08-30** (perf loop, OSM iteration 13; devbox-win11,
-    i7-1185G7, Node 24.14.1, median of 5), AFTER the same-tile-repeat fix.
-    Accepting 24 tiles of 2 259 features each:
+  - **Measured 2026-08-30** (i7-1185G7, Node 24.14.1, median of 5), AFTER the
+    same-tile-repeat fix. Accepting 24 tiles of 2 259 features each:
     - **session 821 → 168 ms (−79.5 %)** — baseline runs 742/743/821/892/897,
       optimized 149/165/168/172/203. The spreads do not overlap.
     - **24th accept 66.2 → 12.4 ms (−81.3 %)** — optimized runs
@@ -35,11 +34,11 @@ the package that remembers anything.
       total is the figure to trust.
     - The old cost grew with the whole working set on every accept, so a walk
       paid quadratically for tiles it had already merged.
-    - **This is ONE run, quoted identically in `affordance-index.ts`** (PR
-      #388 review). Three different figures for this benchmark were in the
-      tree simultaneously — this sidecar, the docstring, and a commit message
-      — and the first two described the pre-fix code. `retracted-osm-figures`
-      exists because this repo treats a stale number as a defect, not a typo.
+    - **This is ONE run, quoted identically in `affordance-index.ts`**. Three
+      different figures for this benchmark were in the tree simultaneously —
+      this sidecar, the docstring, and a commit message — and the first two
+      described the pre-fix code. `retracted-osm-figures` exists because this
+      repo treats a stale number as a defect, not a typo.
   - **The merged map is still REPLACED, not mutated.** `mergedFeatures()`
     promises a snapshot whose identity changes; mutating in place would save
     the copy and hand a holder a TORN view instead of the stale one that
@@ -101,8 +100,8 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
 - `ensureScored` scores the chunks those cells fall in and **nothing else**, and
   returns `{ missingTiles }` — the fetch tiles it could not cover. **It does not
   fetch**: this class is push-only and synchronous by design, which is what keeps
-  it worker-safe and testable with no network (DEC-R9-10). The caller fetches and
-  calls again, and reporting what was actually missing cannot drift from what was
+  it worker-safe and testable with no network. The caller fetches and calls
+  again, and reporting what was actually missing cannot drift from what was
   actually needed.
   - **It does not evict.** Eviction belongs to `update`, the only call that knows
     where the user is and therefore what "far away" means.
@@ -123,10 +122,87 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     chunk scored far from the user would otherwise be scored, evicted and
     re-scored on every ring.
   - **Pins win over `maxChunks`, and the overrun is counted** in
-    `stats.pinnedOverCap` (DEC-R9-11). Losing data mid-algorithm is the failure
-    pinning exists to prevent; exceeding the cap requires several batches held at
-    once without releasing, which is a bug, and counting makes it visible rather
-    than silent.
+    `stats.pinnedOverCap`. Losing data mid-algorithm is the failure pinning
+    exists to prevent; exceeding the cap requires several batches held at once
+    without releasing, which is a bug, and counting makes it visible rather than
+    silent.
+
+### `settledRatings(cells)`: only what is final
+
+Returns `{ missingTiles, ratingOf(cell, category) }`. A rating is given once
+every tile that touches the chunk of a cell or its margin is held; until then it
+is `undefined` and the tiles are listed.
+
+- **Why `ensureScored` is not enough.** It asks for the one tile a chunk belongs
+  to. Near the rim of a tile a feature can be missing there until the next one
+  comes. A picture is simply drawn again; places that were given to someone
+  cannot be taken back.
+- **A rating follows from exactly those tiles**, never from all that are held. A
+  map server names an area only where its line or a corner lies in the box that
+  is asked for. Somebody who walked in from the shore of a lake holds a tile
+  with the lake, somebody who started in its middle does not, and both have to
+  get the same places. A chunk that is on the screen already is therefore scored
+  again, and chunks with different tiles are scored apart.
+- **The same ratings to the last bit.** The factors of a rating are multiplied
+  in the order of the feature keys and, within a feature, of the tag keys. In
+  another order the product can differ in its last bit, and a rating at the limit
+  of a rule would then be ground for one person and none for another. The order in
+  a tile, and which of two copies with the same tags is held, therefore do not
+  matter. The ratings on the screen keep the order in which the data came.
+- **What else is asked for does not matter.** Each chunk is clipped to a box of
+  its own: its outline and 10 m. In the box around a whole request an area
+  between two clearings could count in one request and not in the next. The cells
+  of a chunk reach up to 3.9 m out of its outline (measured from 0 to 89.9
+  degrees). The margin is in metres, because 0.0005 degrees of longitude are
+  less than those 3.9 m above 86 degrees.
+- **It costs chunks times nearby features,** where one box for all goes through
+  the features once. For a call of 79 chunks (7 fields) it took 36 % and 41 %
+  longer than one box on two stored sites. That is no bound: on 15 stored pieces
+  of map the same call took between as long and 3.2 times as long, half of them
+  under 30 % longer (122 to 500 ms on the larger ones, one computer). It grows
+  with:
+  - **A whole region in one call.** Every chunk looks at the box of every feature
+    near the call, not near the chunk. 2,647 chunks (343 fields) took 1.7 to 4.2 s
+    on three sites that are mapped in their middle only. Ask in groups of
+    neighbouring fields, as the README does.
+  - **A very large outline.** It is clipped once per chunk instead of once. One
+    sea that covers everything made 79 chunks 3.2 times as slow as one box.
+  - **An element in two states.** The geometry is held for the merged copy only,
+    so the other one is converted anew for each chunk. With every element in two
+    states, the worst case, 79 chunks took 1.2 to 1.6 times as long as with one,
+    and 2,647 chunks up to 5 times.
+- **Known limit: an area around all these tiles stays unseen**, for everyone. The
+  middle of a large lake rates as open ground until the query asks for the areas
+  around a box as well. `ensureScored` and `update` show the lake once a tile
+  with its shore is held, so the screen can know more than these ratings.
+- **An element in two states** (edited between two fetches) counts as the tile
+  with the higher id has it. The newer one would depend on the way somebody
+  walked. People whose tiles were fetched at different times can still differ.
+- **Fields near 180 degrees stay undecided.** A tile there has no box that could
+  be asked for (`AntimeridianCellError`), so it never comes and is listed in
+  `missingTiles` for ever. Its corners east of the line are counted a turn on
+  (179.985 to 180.015), so its box holds all its ground. The lowest and the
+  highest longitude as they are would span the rest of the world. Only chunks
+  whose surroundings touch that box stay open.
+- **So do fields next to a pole.** The tile with the pole in it crosses 180
+  degrees as well. It counts as everything from its corners to the pole, all the
+  way round, so a chunk on any side of it waits for it.
+- **The tile a chunk belongs to is always needed**, so no chunk is ever settled
+  from no tile at all.
+- **It retains no chunk**, evicts nothing and does not notify. It keeps the
+  features of the last four sets of tiles put together, as lists that point to
+  the features of the tiles, until the next tile comes.
+- **"Final" is meant for the same map data.** A refetch with an edited feature
+  still changes ratings.
+- **It asks for more than it strictly needs.** The boxes of neighbour tiles
+  overlap widely, and one tile whose box holds the whole surroundings knows every
+  feature there. Asking for all keeps the answer the same when two tiles were
+  fetched at different times.
+- **Whole chunks are rated.** `ratingOf` knows all 49 cells of the level 11 chunk
+  of every cell that was asked for, and gives `undefined` for a cell of any other
+  chunk.
+- `ratingOf` gives 1 where nothing says anything and throws `RangeError` for a
+  category the index does not score: a misspelt one would read as 1 everywhere.
 
 ## Invariants & assumptions
 
@@ -177,11 +253,10 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     2 177 are kept, and `update` takes ~93 ms. The bound is a consequence of the
     scored disc's size and nothing states it — see
     `oversize-feature-guard.test.ts`.
-  - **`selectionBoxFor` is exported for that test** (r514 review). It had a
-    private copy of the union loop and of `CHUNK_MARGIN_DEG`, so the one
-    production knob its ratio assertion guards was invisible to it — raising the
-    margin would grow the real box while the test kept measuring the old
-    constant and passing.
+  - **`selectionBoxFor` is exported for that test**. It had a private copy of
+    the union loop and of `CHUNK_MARGIN_DEG`, so the one production knob its
+    ratio assertion guards was invisible to it — raising the margin would grow
+    the real box while the test kept measuring the old constant and passing.
   - **`stats.cellsCovered` counts the INPUT side of the per-chunk filter.**
     Everything else here counts kept cells, which are capped at `chunks × 49` by
     construction, so the cost of covering against the whole box was
@@ -207,10 +282,10 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
   - **Soundness rests on two things**, both pinned by tests: each chunk gets
     its OWN `byCell`/`kept`, and coverage is attributed through a `cellToChunk`
     partition (`childCells` of distinct res-11 chunks are disjoint, so no cell
-    reaches two buckets). Clipping to the union instead of to one chunk cannot
-    change a cell's coverage either — clipping is an intersection, so for any
-    cell inside the rectangle the covered area is identical, and the union
-    contains every per-chunk rectangle.
+    reaches two buckets). Clipping to the union instead of to one chunk changes
+    a cell's coverage in one case only: an area whose holes fill it whole in one
+    rectangle is dropped there and kept in a larger one. The screen accepts
+    that, `settledRatings` clips each chunk to its own box.
   - **A chunk's result must not depend on the batch it was scored in**, or
     scores would depend on the route the user walked. `affordance-index.test.ts`
     scores the same chunks in deliberately different groupings and compares.
@@ -242,16 +317,16 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
 - **Eviction is furthest-first, not least-recently-used.** The access pattern is
   spatial: a chunk 500 m behind the user is dead weight however recently it was
   read. The current working set is never evicted.
-- **The cap is DERIVED from the working set, not a written-down number (W7).**
+- **The cap is DERIVED from the working set, not a written-down number.**
   `maxChunks` defaults to eight working sets at `SCORE_DISK_MAX_RADIUS`. It was a
   hard-coded 256 chosen when a working set was 19 chunks — "~13 working sets" —
-  and DEC-R2-20 then widened the scored disk to 61 without revisiting it, leaving
-  ~4 moves of headroom. Past that the LRU evicts chunks the next click needs, so
-  a click re-scores ground it has just scored: invisible to every functional test
-  (the answers stay correct, they are only recomputed) and visible to a user as
-  the app feeling non-deterministic. Deriving it means widening the disk again
-  cannot silently reintroduce that.
-- **`scoresByCell()` is cached against a chunk-version counter (W9), and the
+  and the scored disk then widened to 61 without revisiting it, leaving ~4 moves
+  of headroom. Past that the LRU evicts chunks the next click needs, so a click
+  re-scores ground it has just scored: invisible to every functional test (the
+  answers stay correct, they are only recomputed) and visible to a user as the
+  app feeling non-deterministic. Deriving it means widening the disk again cannot
+  silently reintroduce that.
+- **`scoresByCell()` is cached against a chunk-version counter, and the
   INVALIDATION is the point.** The map walks every retained chunk — up to eight
   working sets of 49 cells — and the demo asks for it once per scoring pass
   (three per click) plus once per `explain`. A stale map here is a map that stops
@@ -297,6 +372,12 @@ const regions = buildRegions(
     feature exactly once now, the "`geometryBuilt` did not grow" assertions
     would pass vacuously on their own — deleting the cache entirely would not
     trip them.
+- `affordance-index.settled.test.ts`: which tiles are missing near a rim, an area
+  that only a far tile brought, a held chunk that is out of date, one area in two
+  states, any order of features and tags, chunks asked for alone and together,
+  the farthest cells of a chunk up to 89.9 degrees, both sides of 180 degrees,
+  the whole border of the tiles across it, every side of the tile around a pole,
+  nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
   as the reference point.

@@ -6,7 +6,7 @@
   OsmDemo's run the same logic. Before
   it, OsmDemo's arrival plan and the globe worker's working set derived the
   tiles twice, the source was built twice, and the globe warmed z13 heights
-  from two sources while its city read z12 from one (validation finding F6).
+  from two sources while its city read z12 from one.
 - Public API:
   - `cityDataPlan(target, { heights, radii? })` → `{ target, heights, rings,
 overpassTiles, heightUrls, window }`. Pure.
@@ -54,7 +54,7 @@ finished, abort() }`. Options: `source`, `heightFetch` (e.g.
       `buildCity`'s required `window`; it grows with each delivery. Nothing is delivered before
       a tile has loaded, so the window is never the empty union (+-Infinity,
       which buildCity refuses); a load whose every tile fails delivers
-      nothing (r1158 review, pinned by a test).
+      nothing (pinned by a test).
     - `finished` resolves `{ outcome: settled | aborted, counts,
 missingTiles, missingHeights, elapsedMs }`, never rejects.
     - RangeError at the call: a plan with more than one height template (a

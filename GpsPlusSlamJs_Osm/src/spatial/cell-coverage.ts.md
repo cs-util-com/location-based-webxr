@@ -66,7 +66,7 @@ number of CALLS: `nav/obstacles.ts` made 3 397 of them over the site corpus for
 
 Earlier figure, measured 2026-07-28 (desktop Node), indexing a 19-chunk working
 set: 2.8–8.7 ms per chunk depending on density. The dense-city fixture was at
-~87 % of the plan's 10 ms budget, which is why the Web Worker requirement is
+~87 % of the 10 ms budget, which is why the Web Worker requirement is
 load-bearing rather than precautionary.
 
 **Callers indexing against a working set must clip first** — see `clip.ts`.

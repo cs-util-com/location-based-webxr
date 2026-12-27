@@ -1,18 +1,17 @@
 /**
- * The low-polygon shapes the POI models are composed from (W16, DEC-R4-7).
+ * The low-polygon shapes the POI models are composed from.
  *
- * WHY PRIMITIVES AND NOT FIFTY HAND-WRITTEN VERTEX LISTS. The owner asked for
- * fifty bespoke models, and each one still gets its own composition,
- * proportions and colour — but "bespoke" does not have to mean "written out
- * vertex by vertex". A bench is a slab on legs; a bin is a tapered cylinder; a
- * lamp is a post with a head. Fifty compositions of a dozen primitives is fifty
- * distinguishable objects with one place for each shape's arithmetic to be
- * wrong, instead of fifty.
+ * WHY PRIMITIVES AND NOT FIFTY HAND-WRITTEN VERTEX LISTS. The fifty models are
+ * bespoke, and each one gets its own composition, proportions and colour — but
+ * "bespoke" does not have to mean "written out vertex by vertex". A bench is a
+ * slab on legs; a bin is a tapered cylinder; a lamp is a post with a head.
+ * Fifty compositions of a dozen primitives is fifty distinguishable objects
+ * with one place for each shape's arithmetic to be wrong, instead of fifty.
  *
- * **This is not the "shape families" option the owner rejected.** That one would
- * have given a bench and a picnic table the *same* shape at different sizes.
- * Here each kind composes its own arrangement — a picnic table is a slab with
- * two benches beside it, a bench is not.
+ * **This is not the "shape families" option, which was rejected.** That one
+ * would have given a bench and a picnic table the *same* shape at different
+ * sizes. Here each kind composes its own arrangement — a picnic table is a slab
+ * with two benches beside it, a bench is not.
  *
  * EVERYTHING IS BUILT AT REAL-WORLD SIZE, base at `y = 0`, centred on `x`/`z`.
  * That is what lets the consumer place an instance with a translation alone: the
@@ -353,7 +352,7 @@ export function pyramid(
  * scale, positions scale by `k` but normals scale by the inverse transpose —
  * `1/k`, renormalised. Reusing the sphere direction leaves every normal tilted
  * toward the poles, which shades a flattened canopy as if it were still round:
- * no silhouette changes, so it survives a screenshot review.
+ * no silhouette changes, so it survives a look at a screenshot.
  */
 export function sphere(
   builder: MeshBuilder,
@@ -660,10 +659,9 @@ export function composed(build: (builder: MeshBuilder) => void): MeshData {
  * Grounding rather than clamping: the model is correct, its datum is not, so
  * moving it is right and truncating it would silently shorten a leg.
  *
- * MOVED HERE FROM `poi-variants.ts` when the gallery verdict was adopted
- * (DEC-R7b-2a). It is a mesh transform with no opinion about variants, and the
- * registry that now needs it cannot import the file it used to live in without
- * a cycle.
+ * MOVED HERE FROM `poi-variants.ts` when the gallery's winners were adopted.
+ * It is a mesh transform with no opinion about variants, and the registry that
+ * now needs it cannot import the file it used to live in without a cycle.
  */
 export function groundedMesh(mesh: MeshData): MeshData {
   let lowest = Infinity;
@@ -681,11 +679,10 @@ export function groundedMesh(mesh: MeshData): MeshData {
 /**
  * The same mesh scaled UNIFORMLY so its height becomes `targetHeightM`.
  *
- * WHY ANY SCALING AT ALL (DEC-V5). The `D` prototype is a diorama — every kind
- * fits one display envelope, whatever the thing really is; its
- * `place_of_worship` is ~1.9 m where a church is 12 m. Uniform scaling
- * preserves every internal proportion while putting the model at real-world
- * scale, which DEC-R6-8 requires.
+ * WHY ANY SCALING AT ALL. The `D` prototype is a diorama — every kind fits one
+ * display envelope, whatever the thing really is; its `place_of_worship` is
+ * ~1.9 m where a church is 12 m. Uniform scaling preserves every internal
+ * proportion while putting the model at real-world scale.
  *
  * **Normals are NOT touched.** A uniform scale turns no direction, so scaling
  * them would be a no-op at best and a denormalisation at worst — and a
@@ -732,26 +729,25 @@ export function scaledToHeight(
  *
  * THE PROFILE IS THE PROTOTYPES' OWN, not a new design. All five galleries drew
  * the same three-part column — a splayed foot, a slightly tapered shaft and a
- * small cap — and the owner picked 27 symbols while looking at symbols standing
- * on it. Re-proportioning it here would change every one of those judgements
- * after the fact.
+ * small cap — and the 27 symbols were picked by looking at symbols standing on
+ * it. Re-proportioning it here would change every one of those judgements after
+ * the fact.
  */
 export const POI_COLUMN_HEIGHT_M = 1.605;
 
 /**
- * The box every family-S symbol is fitted into (DEC-S21).
+ * The box every family-S symbol is fitted into.
  *
- * **THIS REPLACES DEC-S17, WHICH WAS BUILT ON A FALSE READING OF THE SOURCES.**
- * That decision said the 2.5 m is composed and asserted, never scaled: a column
- * plus the symbol as its author drew it, so a source that authored too tall
- * would fail by name rather than be silently squashed. The premise was that the
- * five galleries author their symbols at the envelope. **None of them does.**
- * Every one FITS at render time, and to different numbers — A to 0.90 m tall
- * and 1.10 m across, B to 0.92, C to ~0.88 / 1.15, E to 0.88 / 0.94.
+ * **WHY A SYMBOL IS SCALED AT ALL.** Composing a column plus the symbol as its
+ * author drew it, never scaled, would make a too tall source fail by name
+ * rather than be silently squashed. It would need the five galleries to author
+ * their symbols at the envelope. **None of them does.** Every one FITS at
+ * render time, and to different numbers — A to 0.90 m tall and 1.10 m across, B
+ * to 0.92, C to ~0.88 / 1.15, E to 0.88 / 0.94.
  *
  * The consequence is not academic. `tourism=hotel`'s bed is authored 0.37 m
- * tall and 0.70 m wide; what the owner picked was that mesh scaled 1.57x by A's
- * own `prepare()`. Composing it as authored yields a 1.98 m marker whose
+ * tall and 0.70 m wide; what was picked was that mesh scaled 1.57x by A's own
+ * `prepare()`. Composing it as authored yields a 1.98 m marker whose
  * proportions against its neighbours are nothing like the row that was judged.
  *
  * SO THE FIT IS REPRODUCED, ONCE, HOUSE-WIDE. One envelope for all 27 rather
@@ -761,13 +757,12 @@ export const POI_COLUMN_HEIGHT_M = 1.605;
  * than an E symbol for no reason a viewer could see. That is the cross-file
  * coherence risk the adoption sheet named, and this is where it is paid off.
  *
- * **THE WIDTH CLAMP IS LOAD-BEARING AND CHANGES DEC-S3.** The smaller of the
- * two factors wins, so a wide flat symbol hits the span limit first and ends up
- * SHORTER than `POI_SYMBOL_HEIGHT_M`. Marker totals therefore range roughly
- * 2.1–2.5 m rather than being flat at 2.5. DEC-S3's "one fixed height, no
- * exceptions" is properly "one fixed ENVELOPE" — and the alternative, scaling
- * to height alone, turns the bed into a 1.70 m billboard wider than the column
- * is tall.
+ * **THE WIDTH CLAMP IS LOAD-BEARING.** The smaller of the two factors wins, so
+ * a wide flat symbol hits the span limit first and ends up SHORTER than
+ * `POI_SYMBOL_HEIGHT_M`. Marker totals therefore range roughly 2.1–2.5 m rather
+ * than being flat at 2.5. The rule is one fixed ENVELOPE, not one fixed height
+ * — and the alternative, scaling to height alone, turns the bed into a 1.70 m
+ * billboard wider than the column is tall.
  */
 export const POI_SYMBOL_HEIGHT_M = 0.9;
 
@@ -805,11 +800,11 @@ export function poiColumn(
 /**
  * The same mesh translated along Y.
  *
- * The symbol half of a family-S marker is authored with its own base at zero —
- * that is what DEC-S4 requires, so the identical geometry can float over a
- * building's roof with no column under it. Composing the standalone marker
- * therefore means lifting that mesh onto the column rather than re-authoring it
- * at a different datum, which would be two sources of truth for one shape.
+ * The symbol half of a family-S marker is authored with its own base at zero,
+ * so the identical geometry can float over a building's roof with no column
+ * under it. Composing the standalone marker therefore means lifting that mesh
+ * onto the column rather than re-authoring it at a different datum, which would
+ * be two sources of truth for one shape.
  *
  * **Normals are untouched**, and deliberately: a translation turns nothing.
  * Transforming them would be a no-op at best and a denormalisation at worst,
@@ -825,10 +820,10 @@ export function liftedMesh(mesh: MeshData, byM: number): MeshData {
 }
 
 /**
- * A symbol recentred, floored and scaled into the shared envelope (DEC-S21).
+ * A symbol recentred, floored and scaled into the shared envelope.
  *
  * Reproduces what all five prototype galleries do to a symbol before drawing
- * it, which is the only way the ported mesh is the thing the owner picked. The
+ * it, which is the only way the ported mesh is the thing that was picked. The
  * steps are theirs and the order matters:
  *
  *  1. **Recentre on X and Z, and floor Y to zero.** The sources author from

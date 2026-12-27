@@ -51,7 +51,7 @@
   the far field's near weight is 1 at every near style's capture and at
   the hand-over, and below 1 at some of C's.
 - Tests: `terrain-compare.test.mjs` (the pixel scale against an
-  independent pinhole projection and the review's own 1.15 / 0.74 px at
+  independent pinhole projection and the known 1.15 / 0.74 px at
   300 km; the step's floor and 3 px rule; the pixel centre, the footprint
   grid and the linear mean; the sky sweep's rows and their hash read back
   by the lab; the dark tail's rank and chroma).

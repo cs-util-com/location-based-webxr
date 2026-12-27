@@ -2,8 +2,8 @@
 
 ## Purpose
 
-POI markers as placement data (W12) — the first feature a user can point at in
-the 3D view and be told about directly. Everything clickable before this was an
+POI markers as placement data — the first feature a user can point at in the 3D
+view and be told about directly. Everything clickable before this was an
 affordance cell, which is an abstraction over the data rather than an object in
 it.
 
@@ -12,8 +12,8 @@ it.
 - `PoiMarker` — `{ feature, position, groundHeightM, kind, label }`.
   `position` is ENU metres; `kind` is `key=value` of the primary tag; `label` is
   the `name` tag or the primary tag's value.
-- `BuildPoiOptions` — `{ frame, groundHeightM? }`, the same shape as
-  `BuildTreesOptions`.
+- `BuildPoiOptions` — `{ frame, groundHeightM?, heightFor? }`.
+  `heightFor` lifts what a bridge carries ([`ground-for.ts`](ground-for.ts.md)).
 - `buildPoiMarkers(features, options) → PoiMarker[]` — markers for every
   qualifying node, in input order. Never throws; unqualifying features are
   skipped.
@@ -35,8 +35,8 @@ it.
   depend on how the Overpass JSON happened to be written, and the same node could
   report different kinds on two runs.
 - **Selection is on node-ness AND tags.** `amenity=parking` is overwhelmingly a
-  way, and it is a ground plate (W11) or an area slab (W14). Selecting on the tag
-  alone would put a marker in the middle of every car park in the tile.
+  way, and it is a ground plate or an area slab. Selecting on the tag alone
+  would put a marker in the middle of every car park in the tile.
 - **`natural=tree` is excluded, because `trees.ts` owns it.** Drawn twice, a tree
   is a cone with a marker inside it — and the marker wins the pick, so the user
   clicks a tree and is told about a tree-shaped POI. This is the same

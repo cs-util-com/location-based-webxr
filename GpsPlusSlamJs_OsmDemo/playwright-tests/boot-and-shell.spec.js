@@ -433,6 +433,46 @@ test.describe("the worker", () => {
       /simulated worker death/,
     );
   });
+
+  test("a worker that dies later stays the one error notice, also when the forests fail after it", async ({
+    page,
+  }) => {
+    // Why this test matters: every call to a dead worker fails, and each flow
+    // reports its own failure. The toast holds one text, so a flow that shows
+    // its error past the filter hides why nothing works any more. The forests
+    // have such a way of their own to the toast.
+    await stubNetwork(page);
+    await page.addInitScript(() => {
+      const Native = window.Worker;
+      window.Worker = class extends Native {
+        /** @param {[string | URL, WorkerOptions?]} args */
+        constructor(...args) {
+          super(...args);
+          window.addEventListener("test:kill-worker", () =>
+            this.dispatchEvent(
+              new ErrorEvent("error", { message: "simulated worker death" }),
+            ),
+          );
+        }
+      };
+    });
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+
+    const toast = page.locator("#toast-root .toast");
+    const death = "the worker failed: simulated worker death";
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("test:kill-worker")),
+    );
+    await expect(toast).toHaveText(death);
+    // Gone first, so the text below is the forests' answer and not this one.
+    await expect(toast).toHaveCount(0, { timeout: 15_000 });
+
+    await setting(page, "#forests", (box) => box.click());
+    // The switch took the failure: it is back where it was.
+    await expect(page.locator("#forests")).not.toBeChecked();
+    await expect(toast).toHaveText(death);
+  });
 });
 
 /** Long enough that the loading overlay's 1 s announce delay has certainly elapsed. */
@@ -1236,7 +1276,8 @@ test.describe("the phone layout", () => {
       await expect(full).toContainText(/Copernicus/i);
       await expect(full).toContainText(/SRTM/i);
       await expect(full).toContainText("OpenStreetMap contributors");
-      await expect(full.locator("a")).toHaveCount(3);
+      await expect(full).toContainText("GeoNames");
+      await expect(full.locator("a")).toHaveCount(4);
       // Each credit link is a row of its own, so it gets the same 24 px floor
       // as the line's items (no inline or spacing exception applies).
       for (const link of await full.locator("a").all()) {
@@ -1295,7 +1336,7 @@ test.describe("the phone layout", () => {
       // The view's own scroll, never `scrollIntoView`: that would also scroll
       // the map's clipped box and hide exactly the defect this step guards.
       const links = full.locator("a");
-      await expect(links).toHaveCount(3);
+      await expect(links).toHaveCount(4);
       for (const [edge, link] of [
         ["top", links.first()],
         ["bottom", links.last()],

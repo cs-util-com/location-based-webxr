@@ -599,7 +599,7 @@ test("a view opened without the approach starts with the rail open, and a restor
   await noClouds(next);
   await answerHosts(next, { globeAssets: "serve" });
   await openSampleOnGlobe(next);
-  await expect(next.locator(".toast.draft-offer")).toBeVisible();
+  await expect(next.locator("#draft-modal")).toBeVisible();
   await afterFrames(next, 3);
   expect(await approachOf(next)).toBeNull();
   await expect(next.locator("#view3d .approach")).toHaveCount(0);

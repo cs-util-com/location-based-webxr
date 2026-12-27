@@ -154,7 +154,7 @@ describe("hiddenFromAoNormals", () => {
     assert.equal(hiddenFromAoNormals(new THREE.Group()), false);
   });
 
-  // THE RULE'S EDGES (review of fb79e7c0, finding 7), pinned so a change of
+  // THE RULE'S EDGES, pinned so a change of
   // behaviour is a decision, not an accident; the sidecar explains each.
   it("edge (a): a transparent mesh that DOES write depth is still left out", () => {
     // The main pass has it in its depth; the AO then reads what is behind it.

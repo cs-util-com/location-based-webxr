@@ -293,7 +293,7 @@ test("the shell and the slab draw the same clouds where they are mixed", async (
 // 25 and 18 km both cases use the same station (the slab's set), so only
 // the mix differs. Measured 2026-10-12 over the whole far half: the old
 // global mix x0.90 (the disc is placed ahead where the view meets the deck,
-// so only the band beyond it lost its clouds, not the review's estimated
+// so only the band beyond it lost its clouds, not the estimated
 // 0.35); since round 5 the far half also holds the disc's haze, so only the
 // cells beyond the disc are compared.
 test("far clouds keep their strength below the slab's ceiling at the owner's oblique pose", async ({

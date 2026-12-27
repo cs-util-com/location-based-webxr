@@ -1,11 +1,11 @@
 /**
- * The eleven symbols ported from prototype gallery A (stage 0c, batch A).
+ * The eleven symbols ported from prototype gallery A.
  *
  * WHAT A SYMBOL IS HERE. Geometry only, at the source's own size and datum, with
  * its own colours. It is NOT a marker: `symbolModel` in `poi-models.ts` fits it
- * into the shared envelope and stands it on the shared column (DEC-S21). So
- * nothing here knows about 0.9 m, 2.5 m or the column — a symbol is drawn, and
- * sized somewhere else.
+ * into the shared envelope and stands it on the shared column. So nothing here
+ * knows about 0.9 m, 2.5 m or the column — a symbol is drawn, and sized
+ * somewhere else.
  *
  * A'S CONVENTIONS, LEARNED ONCE AND APPLIED ELEVEN TIMES. This is the measured
  * cost, and it is why the port is batched by source file rather than by kind:
@@ -55,7 +55,7 @@ const rad = (degrees: number): number => (degrees * Math.PI) / 180;
  * lesson from the last port: the invariant worth holding is that **no port
  * invents a colour**, not that every port stays inside a subset chosen for a
  * different source. A also states its own rule — mineral structure, at most one
- * saturated accent per symbol — which is the rule the owner was judging.
+ * saturated accent per symbol — which is the rule the gallery was judged on.
  */
 const A = {
   stone: 0x9c988f,
@@ -264,7 +264,7 @@ function guestHouse(b: MeshBuilder): void {
 }
 
 /**
- * `leisure=garden` — A1 AND A2 COMBINED (DEC-S10), at the owner's suggestion.
+ * `leisure=garden` — A1 AND A2 COMBINED.
  *
  * The tools stand IN the bed, which is what makes it a composition rather than
  * a pile: A2 occupies y 0…0.4 as a disc, A1 is vertical strokes through
@@ -277,7 +277,7 @@ function guestHouse(b: MeshBuilder): void {
  * reading is A2's.
  */
 function garden(b: MeshBuilder): void {
-  // A2 — the bed.
+  // The bed.
   b.paint(A.stone);
   prism(b, 0.41, 0.39, 0.05, 14, 0);
   b.paint(A.soil);
@@ -304,7 +304,7 @@ function garden(b: MeshBuilder): void {
   sphere(b, 0.035, 0.32, 6, 5, -0.12, 0.3);
   sphere(b, 0.035, 0.28, 6, 5, 0.08, 0.32);
 
-  // A1 — the tools, planted in it.
+  // The tools, planted in it.
   b.pushTransform({ rotateZ: rad(16), x: -0.1 });
   b.paint(A.wood);
   prism(b, 0.026, 0.026, 0.62, 6, 0);
@@ -330,10 +330,10 @@ function garden(b: MeshBuilder): void {
 /**
  * `amenity=fountain` — A1, a two-tier basin.
  *
- * The owner's complaint about the shipped fountain was colour, not shape: grey
- * stone with WATER-BLUE horizontals, against a model that was "sehr türkis"
- * throughout. A's palette answers exactly that — `stone` for the structure and
- * a grey-blue `water` for the two flat surfaces.
+ * The former fountain's defect was colour, not shape: it was turquoise
+ * throughout, where a fountain is grey stone with WATER-BLUE horizontals. A's
+ * palette answers exactly that — `stone` for the structure and a grey-blue
+ * `water` for the two flat surfaces.
  */
 function fountain(b: MeshBuilder): void {
   b.paint(A.stone);
@@ -375,9 +375,9 @@ function historic(b: MeshBuilder): void {
 /**
  * `amenity=doctors` — A1, a stethoscope.
  *
- * Not in the owner's pick list. Chosen because all five galleries independently
- * made their variant 1 a stethoscope, and taking it from A adds no sixth
- * vocabulary to the port.
+ * Chosen without a comparison, because all five galleries independently made
+ * their variant 1 a stethoscope, and taking it from A adds no sixth vocabulary
+ * to the port.
  *
  * **The two tubes are where `sweptTube`'s polyline approximation shows**, and
  * the arc is why it is acceptable: 15 samples across a semicircle leaves under a

@@ -2,8 +2,7 @@
 
 ## Purpose
 
-God rays for the look-dev page (round-3 look-dev programme, stream G; the
-owner's decision of 2026-09-28: the cheap version first, behind its own
+God rays for the look-dev page (the cheap version first, behind its own
 switch, then judged by eye): radial screen-space light shafts. The bright
 sky around the sun is blurred along lines toward the sun's screen point
 and added to the HDR scene before tone mapping, like the bloom. Page-side

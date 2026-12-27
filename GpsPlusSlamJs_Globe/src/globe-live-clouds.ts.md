@@ -124,7 +124,8 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
   - The compose program is compiled ahead, with the first strip's upload
     (`compileAndCheckPrograms`, with a render target bound: the program's
     key depends on one; three only logs a failed link, and only while
-    shader errors are checked). Its material lives as long as the builder,
+    shader errors are checked, and `ownsFailure`, as only this pass draws the
+    material and the fixed map stays when it fails). Its material lives as long as the builder,
     so neither the first compose nor a recompose compiles.
   - The wait for that compile is the module's own (`compileWatchingContext`),
     not three's `compileAsync`: `renderer.compile`, then each material's

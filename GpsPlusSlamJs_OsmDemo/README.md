@@ -15,7 +15,12 @@ pnpm test               # typecheck + unit + e2e
 pnpm run test:e2e:headed  # watch the e2e suite drive it
 ```
 
-It opens on **Manhattan at the Central Park edge**, and the command bar's `location`
+Without a place in the address it opens over the larger city nearest to the
+visitor (`src/visitor-start.ts.md`): the site's Worker picks one of the cities
+in `GpsPlusSlamJs_SiteWorker/src/start-cities.ts` from the connection's rough
+location. `?near=<lat>,<lng>,<country>` tries another visitor's place,
+`?near=off` skips it. With no answer, as on the dev server, it opens on
+**Manhattan at the Central Park edge**. The command bar's `location`
 dropdown offers fourteen places worth looking at (`src/picker-places.ts`).
 
 **`?site=<id>` reaches more than the dropdown lists, and that is deliberate.** It
@@ -37,13 +42,9 @@ once and names the missing, blank or invalid coordinate.
 
 When the link names a place (`lat`, `lng` or `site`) that is not usable,
 the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
-Otherwise, and for an address with no place at all, it opens at the default
-place: an unusable place whose camera is refused (a blank or missing `cdist`,
-or one beyond 4,800 m without the globe) opens there too. Without the globe, a
-target more than 5,568 m from the place the city opens at, whichever of these
-it is, lies outside a circle that the outer ground covers. The city then opens
-in its default view, ignoring the target, distance, heading and tilt, whatever
-the distance says.
+That also holds when it names no place at all.
+Otherwise it opens at the default place: an unusable place whose camera is
+refused (a blank or missing `cdist`, or one beyond 100 km) opens there too.
 
 ## What this demo is for
 
@@ -205,33 +206,25 @@ Read-only link keys, read once at boot and never written back:
   there to 5.6 km, which covers the neighbour ring. The outer heights come
   from Mapterhorn alone and are used whole or not at all: if one tile fails,
   or they differ from the near ones by more than 30 m along the seam, the
-  ground ends at 2.4 km and the next load tries again. With `world` the
+  ground ends at 2.4 km. After a failed tile the page tries again by itself (see
+  Network). With the globe the
   ground's rim is brought to the globe's heights (Mapterhorn at zoom 14,
   read along the rim and lowered by the Earth's curve under the flat scene),
   over a band of 300 m inside it, so the two meet without a step where both
   are drawn; the buildings, roads and trees in that band stand on the
   same heights. The ground 300 m or more inside the rim is unchanged.
-- `farland=on` draws the land on out to 20 km around the city, so hills stand
-  behind it instead of white haze: coarse land in the ground's colour, sea in the
-  water's, without forests, roads or houses. It loads after the city (a few
-  height tiles, about 0.5 MB, more in the far north); not in AR, not with
-  the browser's data saver on, and not while the globe is shown or with
-  `ground=cpu-ramp` or `ground=none`. If one height is missing, the view stays
-  as without the key. When the ground moves on with the user, the far land is
-  gone until the new one has loaded. Open sea within 5.6 km is still drawn as
-  land.
-  `farhaze=<metres>` (5568 to 19000, default 6000) moves the start of its haze.
 - `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
   ground, the woods and the buildings. The clouds drift then, and are smaller
   than without the key, so that a shadow has an outline a camera near the
   ground can see: 1 is the usual, 2 lighter, 3 from clouds twice as large. Not
   in AR, and not on a device whose sky has no clouds. A view at rest goes on
-  drawing about 10 frames a second. With `world` the globe's own cloud shadows
-  take over between 2 and 4 km over the ground.
+  drawing about 10 frames a second. With the globe its own cloud shadows
+  take over between 2 and 4 km over the ground, and the city's weaken with the
+  clouds that thin out above 2.8 km over the sea.
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
-  sky and fainter cloud shadows. With `world` the globe's sky and land take
+  sky and fainter cloud shadows. The globe's sky and land take
   the same visibility. The data comes from the Open-Meteo forecast
   API for the scene's place and hour (from the day before yesterday to the
   end of tomorrow, in UTC; outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
@@ -243,29 +236,52 @@ Read-only link keys, read once at boot and never written back:
   use needs one of its paid plans. The wind is seen only with `cloudshadow`
   (without it the sky stands still); not in AR. The weather follows the
   scene's time, so `date=` and `time=` pick its hour.
-- `world=zoom` (a trial) shows the globe around the city once the camera is
-  more than 2 km from its target, out to the whole Earth, and the city alone
-  again under 1.5 km; `world=on` shows it after the first load at every
-  distance. The globe loads on the first zoom-out and builds its shaders
-  before it is shown, so the switch does not stall on them; the old view's
-  last picture fades out over the new one in a quarter second, both ways. Without the key nothing of it is loaded. If the globe does not
-  load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
-  `failed` as the last stage of its `world` section, or no such section.
-  City and globe share one ground colour: the city's green near the ground,
-  the satellite picture from 15 km on. The painted land fades on that way,
-  then the painted water, from 10 to 30 km; the streets stay. Both are drawn
-  1.5 times as bright while the camera is 15 to 30 km from the point it looks
-  at, rising from 8 km and back to normal at 60 km. That is the whole frame of
-  city and globe. The haze takes the mean air density between the camera and
-  the land it looks at, so the land stays hazy blue until about 15 to 30 km
-  out, depending on the place, and only then turns green. With `world` a link's `cdist` goes to 100 km
+- **The whole Earth is always there**, without a key: the city stands in the
+  globe at every distance, from the street with all mountains to the horizon out
+  to the whole Earth. The Earth comes first: the land around the place (from
+  farther out than 4 km the globe's coarse pictures before it), then the city in
+  it. Zooming out to the whole Earth ends straight over the place. Until its first picture the page shows a plain sky and land under "Loading the
+  globe". If the globe
+  does not load in time, the city goes on alone, an `orbit` too, the page says
+  "The globe did not load", and a `perf=1` log has `failed` as the last stage of
+  its `world` section. With the browser's data saver on the globe is loaded too.
+  The ambient occlusion (its box in the light dialog and `ao=off`) and the draw
+  distance slider work on the city's own frames only, so the page shows both
+  controls only when the globe is not there.
+
+  `world=off` is a switch for the browser suite, not a view of the app: its
+  software renderer needs seconds for a frame of air and clouds, so most of its
+  tests open the page without the globe.
+
+  The globe builds its shaders before it is shown, so no step stalls on them;
+  the old picture fades out over the new one in a quarter second.
+  City and globe share one ground colour, by the camera's distance from the
+  point it looks at. Up to 2 km bare ground is the city's neutral; from there to
+  8 km it goes over to the satellite picture's land, kept as bright as the
+  painted map. The water beside the painted map comes in from 1.5 to 2 km, in the
+  painted water's colour. The painted map and the houses go over into that base
+  together, from 10 to 30 km, and the map's edge gets softer on the way, from
+  40 m to 4.5 km wide. From 60 to 600 km land and water become the satellite
+  picture as it is. Until then the globe's land has the city's light.
+  The haze takes the mean air density between the camera and the land it looks
+  at, and the light scattered on that way: the denser, the lower the visibility
+  in the weather. The ground has all of it while the camera is up to 800 m over
+  the sea, and only a fifth from 6 km up, so that the land seen from above is not
+  veiled; from 80 to 3,000 km up it comes back as the Earth's blue rim. The clouds thin out while the camera is 3 to 20 km
+  up, the most between 3.6 and 6 km, so that they do not hide the place it looks
+  at; seen from below they are unchanged. A link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
-  `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
-  the camera moves there once the globe stands, unless the user moved it
-  before or a `zoomrun` drives it.
-  Both `world=zoom` and `world=on` keep the linked camera and its angles
-  even when the target lies beyond the city's outer ground limit.
-- `clouds=live` (with `world`) gives the globe today's clouds: NOAA's hourly
+  `?lat=46.98&lng=7.78&clat=46.98&clng=7.78&cdist=30000`, where
+  `lat` and `lng` say where the city is built);
+  the camera stands there from the globe's first picture on, unless the user
+  moved it before or a `zoomrun` drives it.
+  The linked camera and its angles are kept while the target lies near enough
+  to `lat` and `lng`: up to 76 km away at a `cdist` of 900 m, 252 km at 10 km
+  and 798 km at 100 km. Beyond that the page's flat ground would float over the
+  Earth by more than half the camera's distance, so the link opens the default
+  view of its place.
+
+- `clouds=live` gives the globe today's clouds: NOAA's hourly
   global infrared satellite mosaic (GMGSI), fetched once from nowCOAST's map
   service when the globe first loads (a globe made again after AR reuses
   it), replaces the fixed cloud map after it is decoded. With the
@@ -278,17 +294,26 @@ Read-only link keys, read once at boot and never written back:
   warm and show as clear, and cold snow and ice can show as cloud. A failed
   or slow fetch keeps the fixed map, with one console warning. Without the
   key nothing is requested.
-- `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
-  camera out to the whole Earth and back, hands off; with `perf=1` the log
+- `zoomrun=<seconds>` (20 to 600, without `orbit`) drives the
+  camera out to the whole Earth and back, hands off, from the globe's first
+  picture on; with `perf=1` the log
   dates the distances it passed. A drag stops it.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
-  Only the exact value `off` does; without the key, with `ring=1` and with
-  any other value the page also draws the six cells around it (the
-  neighbour ring), nearest first, one at a time after the centre has drawn:
+  Only the exact value `off` does, and the browser's data saver (see below);
+  without the key, with `ring=1` and with any other value the page also draws
+  the six cells around it (the neighbour ring), nearest first, one at a time after the centre has drawn:
   buildings, roads, paint and the forests, on measured ground. The centre
   never waits for it, and it reuses the tiles the background prefetch
   fetches anyway, so it costs no extra download. A move re-centres it and
   lets go of the cells that left it.
+  - With the browser's data saver on, a link without the `ring` key draws only
+    the cell the target lies in, and its neighbours are not downloaded, so the
+    city ends at that cell's border; the status line says so. The exception is
+    a neighbour the scoring needs: near a border it reaches into the next cell,
+    which is then downloaded and drawn too; a quest search likewise downloads
+    the cells its reach needs. A link that names `ring` wins:
+    `ring=1` loads and draws the neighbours. `ring=off` with the data saver
+    downloads no more than the data saver alone.
   - A neighbour cell the map server refused is asked for again after 30, 60
     and 120 seconds without a move, then given up until the next move to
     another cell.
@@ -390,6 +415,17 @@ provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
 
+Ground heights that take longer than 12 s leave the city on flat ground for
+now; an answer within 45 s then moves ground, houses and camera to the real
+height. Without one the page asks again after 30, 60 and 120 s, and then says
+that the ground heights are missing. A single tile that does not come is asked
+for again the same way, without a word: its part of the ground takes the mean
+height of the rest meanwhile. Moving to another place starts anew.
+
+`pnpm run measure:heights` measures on real height tiles how many of the drawn
+cells a step of the user changes
+([sidecar](scripts/measure-height-steps.mjs.md)).
+
 `pnpm run prefill --fill` asks the tile store for up to 100 missing
 example cells by default. When cells are still missing, the last line after any failed requests
 counts cells left unasked by `--max`. A full backlog can also leave a requested cell missing.
@@ -397,6 +433,20 @@ counts cells left unasked by `--max`. A full backlog can also leave a requested 
 With `weather=live` the page also asks `api.open-meteo.com` for the
 forecast, once per place rounded to 0.1 degree; without the key it never
 does.
+
+When the map servers refuse the cell the target lies in, the page asks for it
+again by itself: 30 s after the refusal, then after 1, 2, 4 and every further 5
+minutes, one request at a time, beside at most one neighbour's download,
+because the fallback servers are run by volunteers. Without the data saver both
+can be open at once: they then use both of the page's download slots, and
+another cell the user needs waits until one is free. Each wait is up to a fifth longer at random, so that many phones
+refused at one moment do not return at one moment. It stops when the cell
+arrives (the city is then drawn), on a move to another cell and with the page.
+With the data saver on (and no `ring` in the link), a neighbour the scoring
+needs near a border is asked for again in the same way; otherwise that is left to the background download of
+the neighbours, and the scores near the border take the neighbour in at the next
+tap or change of the category. A tap or a change of the category asks at
+once, as always.
 
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public
@@ -413,6 +463,9 @@ instances are donated infrastructure with a shared budget.
     never ran all look identical. The suite reads the drawing buffer and counts
     non-background pixels, which is why the renderer sets
     `preserveDrawingBuffer`.
+  - a **shader link count** over every layer switch and two moves. Each program
+    may be linked once: a redraw that lets a program go links it again in the
+    next frame, which freezes the page while every picture stays right.
   - a **request count** across a reload, which is the only way to see the OPFS
     cache working: the map looks the same whether or not it refetched.
   - a **paint-order** assertion on the region outlines. It earned its place

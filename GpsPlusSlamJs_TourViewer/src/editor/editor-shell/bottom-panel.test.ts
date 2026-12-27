@@ -804,3 +804,33 @@ describe("panes dragged apart", () => {
     expect(panel.state()).toMatchObject({ open: false });
   });
 });
+
+describe("the panel when the panels cannot dock", () => {
+  // Why: no pane will ever show, so a switch that still takes a press, or
+  // reads as pressed for a pane asked for before, promises what will not
+  // come; the same for the keys. The counts stay: they are still true.
+  it("turns its switches and keys off, keeping their counts", () => {
+    const { panel } = make();
+    panel.problems(GROUPS, null);
+    const button = document.querySelector<HTMLButtonElement>(
+      '#shell-toggles [data-tab="problems"]',
+    );
+    button?.click();
+    expect(button?.getAttribute("aria-pressed")).toBe("true");
+    panel.fail();
+    expect(button?.disabled).toBe(true);
+    expect(button?.getAttribute("aria-pressed")).toBe("false");
+    expect(button?.title).toContain("could not be loaded");
+    expect(button?.querySelector(".badge")?.textContent).not.toBe("");
+    const ctrlJ = new KeyboardEvent("keydown", {
+      code: "KeyJ",
+      key: "j",
+      ctrlKey: true,
+      cancelable: true,
+    });
+    // Still the editor's key (the browser's own Ctrl+J opens downloads).
+    expect(panel.key(ctrlJ)).toBe(true);
+    expect(ctrlJ.defaultPrevented).toBe(true);
+    expect(panel.state().open).toBe(false);
+  });
+});

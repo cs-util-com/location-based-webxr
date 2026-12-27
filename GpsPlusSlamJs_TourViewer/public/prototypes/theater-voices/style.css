@@ -1,0 +1,547 @@
+/* The theater page's colours: a dark house, cream for the next step, gold for
+   what is chosen, red for the curtain and the recording. */
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+:root {
+  color-scheme: dark;
+
+  --house: #25222b;
+  --cream: #f5f0e6;
+  --gold: #eeb63c;
+  --red: #c62f3c;
+  --curtain: #8c2733;
+  --panel: #322d39;
+}
+html {
+  background: var(--house);
+}
+body {
+  display: flex;
+  flex-direction: column;
+  max-width: 32rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  overscroll-behavior: none;
+  background: var(--house);
+  color: var(--cream);
+  font:
+    16px/1.35 system-ui,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+button,
+summary,
+.file {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button {
+  border: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible,
+.file:focus-within {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+p {
+  margin: 0;
+}
+
+/* ---- the stage ---- */
+
+.stage {
+  position: relative;
+  flex: none;
+  height: clamp(150px, 100dvh - 560px, 260px);
+  overflow: hidden;
+  background:
+    linear-gradient(#0000 84%, #6b4630 84% 85.5%, #55382a 85.5%),
+    radial-gradient(ellipse 46% 74% at 50% 62%, #fbe3a8 0, #c98f55 45%, #0000 78%),
+    #3a2028;
+}
+[data-view="start"] .stage,
+[data-view="recording"] .stage {
+  height: min(46dvh, 360px);
+}
+/* The curtain, drawn to both sides, and its short valance above. */
+.stage::before,
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 17%;
+  background: repeating-linear-gradient(90deg, #7a1f2b 0 5px, #a5303d 11px, #7a1f2b 17px 19px);
+  border-radius: 0 0 60% 0 / 0 0 30% 0;
+  box-shadow: 0 0 16px rgb(0 0 0 / 55%);
+}
+.stage::after {
+  inset: 0 0 0 auto;
+  border-radius: 0 0 0 60% / 0 0 0 30%;
+}
+#figure {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#stand-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #4a2b20;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+#busy {
+  position: absolute;
+  z-index: 1;
+  inset: auto auto 12px 50%;
+  translate: -50%;
+  padding: 5px 14px;
+  border-radius: 16px;
+  background: rgb(37 34 43 / 88%);
+  white-space: nowrap;
+}
+#busy:empty {
+  display: none;
+}
+#busy::before,
+[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin: 0 9px -1px 0;
+  border: 2.5px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+#round {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 4px;
+  background: rgb(0 0 0 / 40%);
+}
+#round i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+:not([data-view="tune"]) > .stage #round {
+  display: none;
+}
+
+/* ---- before and while recording ---- */
+
+main {
+  flex: 1;
+  padding: 14px 16px 16px;
+}
+#start {
+  padding-top: 8px;
+  font-size: 1.08rem;
+}
+h1 {
+  margin: 0 0 8px;
+  font-size: 1.85rem;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+#recording {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding-top: 10px;
+  text-align: center;
+}
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+.clock time {
+  font-size: 3.4rem;
+  font-weight: 700;
+  line-height: 1;
+}
+#level {
+  width: 100%;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--panel);
+  overflow: hidden;
+}
+#level i {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--gold), #ff8a5c);
+  transform-origin: center;
+  transform: scaleX(0);
+}
+#note {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+#note.bad {
+  background: var(--curtain);
+}
+#note button {
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- tuning ---- */
+
+[data-view="tune"] main {
+  padding-top: 10px;
+}
+#who {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 10px;
+  border-bottom: 1px solid #4b4453;
+}
+#who button {
+  min-height: 44px;
+  background: none;
+  opacity: 0.75;
+}
+#who [aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--gold);
+  font-weight: 700;
+  opacity: 1;
+}
+#ready {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+#ready button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1px;
+  min-height: 64px;
+  padding: 5px 2px 6px;
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 0.84rem;
+  line-height: 1.12;
+}
+#ready svg {
+  width: 62px;
+  height: 20px;
+  fill: none;
+  stroke: #b9afa6;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#ready [aria-pressed="true"] {
+  background: #4a3b26;
+  box-shadow: inset 0 0 0 2px var(--gold);
+  font-weight: 650;
+}
+#ready [aria-pressed="true"] svg {
+  stroke: var(--gold);
+}
+#ready [data-id="own"] {
+  grid-column: span 2;
+}
+#ready button:disabled {
+  background: none;
+  box-shadow: inset 0 0 0 1px #4b4453;
+  cursor: default;
+  opacity: 0.55;
+}
+.sliders {
+  display: grid;
+  margin-top: 12px;
+}
+.sliders label {
+  display: flex;
+  justify-content: space-between;
+}
+.sliders output {
+  color: var(--gold);
+}
+.sliders input {
+  width: 100%;
+  height: 34px;
+  margin: 0;
+  accent-color: var(--gold);
+  touch-action: pan-y;
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin: -5px 0 8px;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+.ends i {
+  font-style: normal;
+}
+/* The link sits between the two sliders it ties together. */
+#follows {
+  justify-self: center;
+  min-height: 44px;
+  margin: -14px 0 -8px;
+  padding: 0 12px;
+  background: none;
+  font-size: 0.88rem;
+}
+#follows::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 20px;
+  margin-right: 9px;
+  border: 2px solid var(--gold);
+  border-width: 2px 0 2px 2px;
+  border-radius: 5px 0 0 5px;
+  vertical-align: middle;
+}
+#follows[aria-pressed="false"]::before {
+  border-color: #8b8290;
+  border-left-style: dotted;
+}
+#trembles {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+.again {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 6px 0;
+}
+.again button,
+#copy,
+#best {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: rgb(245 240 230 / 45%);
+  text-underline-offset: 4px;
+}
+
+/* ---- the listening test ---- */
+
+summary {
+  min-height: 44px;
+  line-height: 44px;
+}
+summary small {
+  margin-left: 6px;
+  opacity: 0.7;
+}
+#compare {
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid #4b4453;
+  border-radius: 14px;
+}
+#compare[open] {
+  padding-bottom: 10px;
+}
+#compare > p {
+  margin-bottom: 12px;
+  font-size: 0.95rem;
+}
+#test-voice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: 24px;
+  background: #1c1a21;
+}
+#test-voice button {
+  min-height: 44px;
+  border-radius: 22px;
+  background: none;
+}
+#test-voice [aria-pressed="true"] {
+  background: #4a4252;
+  font-weight: 650;
+}
+#methods {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+#methods button {
+  position: relative;
+  min-height: 72px;
+  border-radius: 16px;
+  background: var(--panel);
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+#methods [aria-pressed="true"] {
+  background: #4a3b26;
+  box-shadow: inset 0 0 0 3px var(--gold);
+}
+#methods [aria-busy="true"] {
+  color: #a79ea6;
+}
+#methods .best::after {
+  content: "best";
+  position: absolute;
+  inset: auto 0 6px;
+  color: var(--gold);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+#best[aria-pressed="true"] {
+  color: var(--gold);
+}
+#names {
+  margin: 0;
+  padding: 0 0 6px 1.3em;
+  font-size: 0.95rem;
+}
+#names li {
+  margin-bottom: 6px;
+}
+#times {
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+}
+#result {
+  width: 100%;
+  height: 9rem;
+  border: 0;
+  border-radius: 10px;
+  background: #1c1a21;
+  color: inherit;
+  font: 0.8rem/1.4 ui-monospace, monospace;
+}
+
+/* ---- at the thumb ---- */
+
+.dock {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: grid;
+  gap: 4px;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--house) 14px);
+}
+#main {
+  min-height: 60px;
+  border-radius: 30px;
+  background: var(--cream);
+  color: var(--house);
+  font-size: 1.1rem;
+  font-weight: 650;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-view="start"] #main,
+[data-view="recording"] #main {
+  background: var(--red);
+  color: #fff;
+}
+[data-view="start"] #main:not([aria-busy="true"])::before {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 11px;
+  border-radius: 50%;
+  background: #fff;
+}
+[data-view="recording"] #main:not([aria-busy="true"])::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin: 0 11px -1px 0;
+  border-radius: 3px;
+  background: #fff;
+}
+#main.held {
+  background: var(--gold);
+}
+#main:disabled {
+  opacity: 0.8;
+}
+[data-view="tune"] .dock {
+  grid-template-columns: 60px 1fr;
+  gap: 10px;
+  padding-top: 14px;
+}
+#play {
+  display: grid;
+  place-items: center;
+  min-height: 60px;
+  border-radius: 50%;
+  background: #4a4252;
+}
+#play::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: var(--cream);
+  clip-path: polygon(12% 0, 100% 50%, 12% 100%);
+}
+#play.on::before {
+  clip-path: polygon(8% 0, 36% 0, 36% 100%, 64% 100%, 64% 0, 92% 0, 92% 100%, 8% 100%);
+}
+.file {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  text-decoration: underline;
+  text-decoration-color: rgb(245 240 230 / 45%);
+  text-underline-offset: 4px;
+}
+.file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+#promise {
+  font-size: 0.88rem;
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0.8;
+}
+[data-view="recording"] :is(.file, #promise),
+[data-view="tune"] :is(.file, #promise) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #busy::before,
+  [aria-busy="true"]::before {
+    animation-duration: 3s;
+  }
+}

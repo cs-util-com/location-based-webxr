@@ -10,8 +10,10 @@
  *   worker, and a pass already in flight with the old choice also ends in a
  *   full mesh, so the in-progress state clears only on a drawn mesh built with
  *   the chosen value (absent meaning on, every such choice defaulting on).
- * - Every failure ends the switch; only a failed city build WITH the chosen
- *   value reverts it to what is drawn. The error itself goes to the page's
+ * - A refresh without data or a failed city build ends the switch; only a
+ *   failed city build WITH the chosen value reverts it to what is drawn. A
+ *   notice of another flow stops no rebuild and is not reported here. The
+ *   error itself goes to the page's
  *   existing error channel.
  *
  * @see build-choice-switch.ts.md
@@ -46,8 +48,8 @@ export interface BuildChoiceSwitch {
   /** The whole city is drawn, built with `on` (absent means on). */
   meshDrawn(on: boolean | undefined): void;
   /**
-   * A refresh failed. `failedOn` is the choice the failed city build used,
-   * absent for any other failure.
+   * The rebuild will not come. `failedOn` is the choice the failed city build
+   * used, absent when the refresh got no data.
    */
   failed(failedOn?: boolean): void;
   /** The choice being applied, or `undefined` when none is. */

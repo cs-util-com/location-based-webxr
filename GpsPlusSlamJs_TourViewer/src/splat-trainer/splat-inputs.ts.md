@@ -19,7 +19,8 @@ colours come in through a sampler built by the worker.
   `prepareCapMs`, `keepM`, `trainPositions`, `seedVoxelM`, `shellVoxelM`,
   `shellDistanceM`, `shellGridPx`, `etaMinIterations`, and
   `photoBudgetBytes` when the card's limits are known (set by the GPU
-  trainer, not by `planWindowJob`).
+  trainer, not by `planWindowJob`), and `maxSplats` and `lowMem` when the
+  settings have them.
 - `splatCamera(image, pose, K, width, height) -> SplatCameraEntry` -
   `R = diag(1, -1, -1) * R_c2w^T`, `t = -R * position`.
 - `depthSeeds(samples, width, height, colourAt) -> SeedPoint[]` - each
@@ -33,6 +34,9 @@ colours come in through a sampler built by the worker.
 - `voxelThin(points, voxelM)` - points in one cube merged into their mean
   position and colour, first-seen order. RangeError for a size that is
   not positive.
+- `seedsWithin(seeds, maxSplats)` - the seeds a model of at most
+  `maxSplats` splats can start from: all without a limit or when three
+  splats each fit, else a third of the limit, evenly spaced over the list.
 - `depthNear(capturedAt, samples, maxDtMs)` - the samples within
   `maxDtMs`; none for an untimed photo.
 - `planWindowJob(inputs, planned, timeScale, settings) -> WindowJob`.
@@ -49,6 +53,12 @@ colours come in through a sampler built by the worker.
   `deadlineMs` is `deadlineS * 1000 * timeScale`, a scale that is not a
   positive number counting as 1; `keepM` is `keepFraction *
 shellDistanceM`.
+- Splat.js starts at least three splats per seed and drops what is over its
+  limit from the end of the list (`src/session.js`, `src/gs/trainer.js` at
+  the pinned commit). The background shell is last in the list, so a low
+  limit would cost exactly it; `seedsWithin` thins depth and shell alike
+  instead. Without `maxSplats` (a computer) nothing is thinned, and more
+  than 200,000 seeds would meet that cut at the library's own 600,000.
 - Seeds take their colour from the photos because depth readings carry
   none.
 
@@ -58,4 +68,5 @@ shellDistanceM`.
 projects to its pixel), depth seeds at their unprojected positions and
 colours, the shell's grid, distance and refusals, thinning, the time
 window, and the job's photos, names, hold-outs, shell flags, budget,
-deadline scale and crop distance.
+deadline scale and crop distance; the splat limit and `lowMem` passed on only when set,
+and the seeds thinned evenly under it.

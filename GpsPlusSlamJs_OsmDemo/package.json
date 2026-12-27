@@ -19,6 +19,7 @@
     "format:check": "prettier --check --ignore-unknown .",
     "lint": "node ../scripts/test-timing/timed-stage.mjs lint",
     "lint:css": "node ../scripts/test-timing/timed-stage.mjs lint:css",
+    "measure:heights": "pnpm run build:osm && node scripts/measure-height-steps.mjs",
     "prefill": "node scripts/prefill-cells.mjs",
     "preview": "vite preview",
     "test": "node ../scripts/test-timing/run-gate.mjs",

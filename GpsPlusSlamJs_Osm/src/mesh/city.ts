@@ -59,6 +59,8 @@ import {
   type BuildRoadsOptions,
   type RoadRibbon,
 } from "./roads.js";
+import { isBridgeWay, withBridgeDecks } from "./bridge-decks.js";
+import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
 import { shellRandFor } from "./shell-rand.js";
 import {
@@ -70,11 +72,13 @@ import { buildTrees, type TreePlacement } from "./trees.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
-/** Where the city is built: its frame and the ground under it. */
-export interface CityGround {
+/**
+ * Where the city is built: its frame and the ground under it. `heightFor`
+ * absent: `buildCity` settles the bridges over its own features
+ * (`withBridgeDecks`).
+ */
+export interface CityGround extends GroundHeights {
   readonly frame: EnuFrame;
-  /** Ground elevation at a position, metres. Absent: flat at 0. */
-  readonly groundHeightM?: (position: LatLng) => number;
 }
 
 /**
@@ -168,10 +172,10 @@ export interface CityOptions {
   /**
    * Invent a roof, or a flat lid at an invented height, for every building
    * the map says nothing about (`buildBuildings`, `invented-roofs.ts`).
-   * Default true (the owner: on); false draws every building from its tags
-   * alone, as before invented roofs. The navigation index takes the same
-   * heights by default (`buildObstacleIndex`), so a consumer that switches
-   * this off switches it off there too.
+   * Default true (on); false draws every building from its tags alone, as
+   * before invented roofs. The navigation index takes the same heights by
+   * default (`buildObstacleIndex`), so a consumer that switches this off
+   * switches it off there too.
    */
   readonly inventedRoofs?: boolean;
   /**
@@ -186,13 +190,13 @@ export interface CityOptions {
 
 /**
  * The road look a city may set (`buildRoads`'s options): `rankStepM` the
- * lift between two road classes (0 puts every road on the ground, as before
- * M4a), `mitreLimit` the longest mitre before a join is bevelled (1
- * bevels every turn). Invalid values throw `RangeError` from the builder.
- * `markings` (default true): also the zebra crossings
- * (`buildRoadMarkings`, in the scheme's `markings` colour, over every road
- * class) and the pedestrian areas (`buildPedestrianAreas`, in their class
- * colour, under every path); false draws the ribbons alone, as before them.
+ * lift between two road classes (0 puts every road on the ground),
+ * `mitreLimit` the longest mitre before a join is bevelled (1 bevels every
+ * turn). Invalid values throw `RangeError` from the builder. `markings`
+ * (default true): also the zebra crossings (`buildRoadMarkings`, in the
+ * scheme's `markings` colour, over every road class) and the pedestrian areas
+ * (`buildPedestrianAreas`, in their class colour, under every path); false
+ * draws the ribbons alone, as before them.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
@@ -290,7 +294,7 @@ function requireCityOptions(options: CityOptions): void {
  */
 export function buildCity(
   features: Iterable<OsmFeature>,
-  ground: CityGround,
+  plainGround: CityGround,
   options: CityOptions,
 ): City {
   const { withinM, palette = "seeded" } = options;
@@ -302,6 +306,7 @@ export function buildCity(
     (Math.abs(p.x) <= withinM && Math.abs(p.y) <= withinM);
   const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
+  const ground = withBridgeDecks(plainGround, all);
   let fallbackBuildings = 0;
   // ASKED ONLY BY A SCHEME with roof tones for a flat town.
   let flatTown = false;
@@ -334,10 +339,10 @@ export function buildCity(
     all.map((feature) => [featureKey(feature), feature.tags]),
   );
   // A `building:part` is coloured by its OWN colour tags first and by its
-  // outline's when it has none (`buildingColour`, bug 8): an untagged part
-  // stays the colour of the building it belongs to, so an untagged cathedral
-  // is not striped, and a part a mapper coloured is drawn that colour. A
-  // barrier has no outline and is simply itself.
+  // outline's when it has none (`buildingColour`): an untagged part stays the
+  // colour of the building it belongs to, so an untagged cathedral is not
+  // striped, and a part a mapper coloured is drawn that colour. A barrier has
+  // no outline and is simply itself.
   //
   // Under the seeded palette a part passes its OUTLINE's key, so an untagged
   // cathedral draws one wall tone and one roof tone across all its parts.
@@ -631,8 +636,8 @@ function tallestVolumeByKey(
 /**
  * True when the ladder drew a sloped roof on some polygon of the volume: the
  * clay and slate tones go on what is drawn, so a pitched tag the ladder had to
- * draw as a flat lid ("flat" cap, "prism") takes the flat greys (M7 review
- * MINOR 4). A volume without polygons reads as flat.
+ * draw as a flat lid ("flat" cap, "prism") takes the flat greys. A volume
+ * without polygons reads as flat.
  */
 function drawsPitchedRoof(volume: BuildingVolume): boolean {
   return volume.roofMethods.some((m) => m !== "flat" && m !== "prism");
@@ -711,15 +716,16 @@ function cityRoads(
   // Skipped roads included: what lies on a road takes its height from it,
   // whoever draws the road.
   const allRibbons = buildRoads(all, ground);
+  const bridges = new Set(all.filter(isBridgeWay).map(featureKey));
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
   const onRoads = context.markings
-    ? roadsGround(allRibbons, ground)
+    ? roadsGround(allRibbons, ground, bridges)
     : undefined;
   const areas = context.markings
     ? kept(
         buildPedestrianAreas(all, {
-          frame: ground.frame,
+          ...ground,
           ...(onRoads === undefined ? {} : { groundHeightM: onRoads.under }),
           window: context.window,
           liftM: pedestrianAreaLiftM(rankStepM),
@@ -773,11 +779,13 @@ function cityRoads(
  * (`under`, the squares): the road's own chord where a ribbon covers the
  * point, the ground elsewhere. Undefined on flat ground, where the two agree.
  * A square takes the lower of the road and the ground, so it neither buries
- * a road nor floats over the ground beside it.
+ * a road nor floats over the ground beside it. The paint takes a road before
+ * a bridge over it: a zebra under a bridge stays on its road.
  */
 function roadsGround(
   ribbons: readonly RoadRibbon[],
   ground: BuildRoadsOptions,
+  bridges: ReadonlySet<OsmFeatureKey>,
 ):
   | {
       readonly over: (position: LatLng) => number;
@@ -787,9 +795,15 @@ function roadsGround(
   const sample = ground.groundHeightM;
   if (sample === undefined) return undefined;
   const index = roadGroundIndex(ribbons);
+  const onLand =
+    bridges.size === 0
+      ? index
+      : roadGroundIndex(ribbons.filter((r) => !bridges.has(r.feature)));
   return {
-    over: (position) =>
-      index.highestAt(ground.frame.toEnu(position)) ?? sample(position),
+    over: (position) => {
+      const p = ground.frame.toEnu(position);
+      return onLand.highestAt(p) ?? index.highestAt(p) ?? sample(position);
+    },
     under: (position) => {
       const here = sample(position);
       const road = index.lowestAt(ground.frame.toEnu(position));
@@ -799,7 +813,7 @@ function roadsGround(
 }
 
 /**
- * The volumes whose BUILDING is inside the window (2026-11-07, bug 10).
+ * The volumes whose BUILDING is inside the window (2026-11-07).
  *
  * Decided per building, not per volume: the parts of one outline share one
  * verdict, taken at the mean of their mesh centroids. Per volume, a modelled

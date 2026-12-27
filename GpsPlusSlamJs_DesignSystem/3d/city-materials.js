@@ -136,7 +136,7 @@ export function lotHash(seed) {
 /**
  * A lot's material draw in [0, 1): its own stream, half-way between integer
  * seeds, where no lot's base stream is (a lot's seed + k is another lot's
- * seed; round-3 review, finding 10).
+ * seed, so the two lots' draws would be equal).
  */
 export function lotMaterialU(seed) {
   return lotHash(seed + 0.5);

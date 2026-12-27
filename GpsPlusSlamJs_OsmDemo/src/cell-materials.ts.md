@@ -38,11 +38,11 @@ explaining one, came across as-is.
 
 ## Invariants & assumptions
 
-- **A NEW material per call.** `building-view.ts`'s `clear()` disposes what it
-  owns and skips children flagged `sharedResources`; a hoisted module constant
-  would either be disposed on the first refresh or leak the per-render geometry
-  with it. Both failures are silent — three.js does not throw for a disposed
-  material.
+- **A NEW material per call, and one call per view.** `BuildingView` makes both
+  once, holds them over every publish and frees them with itself. A fresh one
+  per publish would link the grid's shader programs again each time (three.js
+  deletes a program with its last material). A module constant would be freed
+  by the first view that goes, and the next one would link its programs again.
 - **`metalness: 0`, and AR depends on it.** The AR scene has no environment map
   by design, and a metallic material has no diffuse term — it would compile,
   draw, and be black. `ar-content-materials.test.ts` pins this for every preset,
@@ -67,17 +67,16 @@ explaining one, came across as-is.
 ## Examples
 
 ```ts
-this.cellMesh = new THREE.Mesh(geometry, cellFaceMaterial(this.cellLook));
-this.cellOutlines = new THREE.LineSegments(
-  outlineGeometry,
-  cellOutlineMaterial(),
-);
+// Once per view:
+const cellFaces = cellFaceMaterial(preset);
+const cellLines = cellOutlineMaterial();
+// Per publish:
+const cellMesh = new THREE.Mesh(geometry, cellFaces);
+const cellOutlines = new THREE.LineSegments(outlineGeometry, cellLines);
 ```
 
-Changing the preset on a LIVE mesh does not go through here —
-`BuildingView.setCellPreset` mutates the existing material in place, because the
-grid is rebuilt on every publish and a look applied only at the keypress would
-revert on the next position change.
+Changing the preset does not go through here: `BuildingView.setCellPreset`
+mutates the held material in place, also while no grid is drawn.
 
 ## Tests
 

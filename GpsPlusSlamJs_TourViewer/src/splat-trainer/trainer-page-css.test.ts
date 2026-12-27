@@ -64,6 +64,17 @@ describe("trainer-page.css", () => {
     for (const k of keyframes) expect(k.startsWith("splat-")).toBe(true);
   });
 
+  // Why: with the phone's address the page runs in 412 px, where one row for
+  // the strip, the words and the buttons pushed the buttons off the screen.
+  it("lets the bar and its buttons wrap in a narrow window", () => {
+    const narrow = css.slice(css.indexOf("@media (max-width: 700px)"));
+    const rule = (selector: string): string =>
+      new RegExp(`\\n\\s*${selector} \\{([^}]*)\\}`).exec(narrow)?.[1] ?? "";
+    expect(rule("\\.bar")).toContain("flex-wrap: wrap");
+    expect(rule("\\.bar-actions")).toContain("flex-wrap: wrap");
+    expect(rule("\\.bar-strip")).toContain("flex: 1 1 100%");
+  });
+
   it("finds an unscoped rule (the check itself)", () => {
     const { selectors, keyframes } = outerRules(
       "@layer a { :root { --x: 1; } @media (x) { .btn { y: 1; } } .splat-page { .z { a: b; } } @keyframes pulse { 50% { o: 1; } } }",

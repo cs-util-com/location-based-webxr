@@ -41,7 +41,10 @@
   ['GpsPlusSlamJs_RecorderApp'] }`.
 - Tests: `select.test.mjs` (one case per guard rail),
   `select.property.test.mjs` (never invents packages; any non-package path
-  forces 'all'; order-insensitive). Run in the root repo-config gate.
+  forces 'all'; order-insensitive). Run in the root repo-config gate. They
+  start no process, so a new case goes here rather than into
+  `test-changed.test.mjs`, whose every case starts several and gets slow on a
+  busy machine.
 
 ## `gateCommands(names, { skipBrowserEnv, rootChecks, docOnlyNames, ref, relatedUnitEnv, dependentTrimEnv, dependents })`
 
@@ -75,7 +78,7 @@ carries `<relatedUnitEnv>=<ref>`, so their vitest unit stages run only the
 tests related to the change
 ([related-unit.mjs](related-unit.mjs.md)); the dependents' command carries it
 EMPTY, so an inherited value can never narrow a dependent's suite. Without
-the option (the milestone run) neither command carries it.
+the option (the browser run) neither command carries it.
 
 `dependentTrimEnv`, also passed by the fast gate only, is set to `'1'` in the
 dependents' command, which then skip the checks that read only their own
@@ -211,7 +214,7 @@ the gate tooling (21) and `package.json` (9).
   commit; knip's view of a PACKAGE change stays with the session-end
   `check:deadcode`, as for any package commit. And a random-seed property in
   a package the change cannot reach no longer runs on that commit: its
-  discovery runs are the package's own commits, the milestone browser run
+  discovery runs are the package's own commits, the browser run
   and CI's full cascade on every PR.
 - `gateCommands(names, { skipBrowserEnv, rootChecks, docOnlyNames, ref })`
   emits, in order: the build (as above), `pnpm run test:repo-config`, the
@@ -221,6 +224,11 @@ the gate tooling (21) and `package.json` (9).
 - `cleanMergeRefusal({ refGiven, selection, headIsMerge, headOnMain })`
   is why the run refuses to start, or null: a committed merge off main with no
   uncommitted changes and no `--ref`. See `test-changed.mjs.md`.
+- `chooseBase({ explicitRef, runAll, dryRun, mergeBase, headAndParents,
+  selectionVsHead })` is the run's diff base, or the message and exit code it
+  stops with before it queues: no main line (2), or the refusal above (2, on a
+  dry run 0). The readers are callbacks, so git is asked only for what is
+  needed.
 - `describeRun` prints ONE line naming what was seen and everything that
   runs, e.g. `test-changed: vs HEAD - changed GpsPlusSlamJs_TourViewer; root
   files (1): tests/repo-config/x.test.js => runs: the framework build if

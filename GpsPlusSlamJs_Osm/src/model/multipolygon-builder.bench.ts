@@ -9,9 +9,9 @@ import type { LatLng, OsmRelation } from "./osm-feature.js";
  * Benchmark for ring stitching — `stitchRings` and the `toGeometry` path above
  * it.
  *
- * Why this bench matters (2026-07-31 perf loop, OSM iteration 2). Iteration 1
- * left `buildFeatureIndex` with `restrictTo` as the head of the ranked list
- * (55 / 54 / 21 / 113 ms across the four fixtures) and noted it had never been
+ * Why this bench matters (measured 2026-07-31). An earlier optimisation left
+ * `buildFeatureIndex` with `restrictTo` as the head of the ranked list (55 /
+ * 54 / 21 / 113 ms across the four fixtures) and noted it had never been
  * profiled from the inside. Profiling it split the time into two buckets:
  *
  * - `cell-coverage:addPolygon` — 69 %, essentially all of it inside h3-js's

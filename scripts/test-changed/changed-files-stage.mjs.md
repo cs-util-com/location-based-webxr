@@ -26,7 +26,7 @@
     runs as the package script wrote it, through a shell).
   - The narrowed command runs as an argv through node and the tool's own bin
     ([package-bin.mjs](package-bin.mjs.md)), with no shell, so a file name
-    with a `$`, a backtick or a `"` reaches the tool verbatim (r1139).
+    with a `$`, a backtick or a `"` reaches the tool verbatim.
   - When the package does not resolve the tool's bin, the stage runs the
     whole command and its line says `whole package - <tool> does not
     resolve from this package (...)`, like every other uncertainty.

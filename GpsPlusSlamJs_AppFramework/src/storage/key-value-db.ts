@@ -19,8 +19,10 @@ export interface KeyValueStore {
  * The browser's IndexedDB as a {@link KeyValueStore}: database `name`
  * with one object store `storeName`, opened on first use (a failed open is
  * tried again at the next call, and a closed or upgrading connection is
- * dropped so the next call opens fresh), one transaction per call. Null
- * where the browser has no IndexedDB.
+ * dropped so the next call opens fresh), one transaction per call. A failed
+ * call rejects with the browser's own error, so its `name` tells a full
+ * storage (`QuotaExceededError`) from other failures. Null where the browser
+ * has no IndexedDB.
  */
 export function indexedDbKeyValueStore(
   factory: IDBFactory | undefined,
@@ -75,11 +77,20 @@ export function indexedDbKeyValueStore(
       tx.oncomplete = () => {
         resolve(request.result);
       };
-      const failed = () => {
-        reject(tx.error ?? new Error('IndexedDB transaction failed'));
+      // The one request decides, and it knows its error here. The
+      // transaction's `error` is still null when the event bubbles to it, no
+      // `abort` follows when the browser closes the connection by force, and
+      // a prevented error ends in `complete`, which then settles nothing.
+      request.onerror = () => {
+        reject(request.error ?? new Error('IndexedDB request failed'));
       };
-      tx.onerror = failed;
-      tx.onabort = failed;
+      // A commit that fails, or an abort, after the request succeeded.
+      tx.onabort = () => {
+        reject(
+          tx.error ??
+            new DOMException('IndexedDB transaction aborted', 'AbortError')
+        );
+      };
     });
   };
   return {

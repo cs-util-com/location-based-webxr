@@ -12,10 +12,10 @@ the answers into geometry.
 ## Public API
 
 - `RoofscapeParams`, `ROOFSCAPE_DEFAULTS` (frozen): every number the rules use,
-  each documented on the interface. The defaults are the ones the owner chose
-  the city-look prototype with (gables on 72 % of houses, slopes tan
-  0.62-0.9 with a floor of 0.36, a 5.5 m maximum rise, a 0.32 m overhang, a
-  200 m neighbourhood, a 2 500 m2 large-footprint net).
+  each documented on the interface. The defaults are the ones the city-look
+  prototype was chosen with (gables on 72 % of houses, slopes tan 0.62-0.9 with
+  a floor of 0.36, a 5.5 m maximum rise, a 0.32 m overhang, a 200 m
+  neighbourhood, a 2 500 m2 large-footprint net).
 - `keepReason(tags, { hasParts, belowSurface, heightLimitM })`: why a building
   keeps the library's own volume (`"part"`, `"below surface"`, `"parts"`,
   `"tagged roof"`, `"floating"`, `"no roof by class"`, `"tall"`), or

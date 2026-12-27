@@ -2,18 +2,18 @@
  * The decision logic of the Overpass matrix sweep — pure, and therefore tested.
  *
  * WHY THIS IS A SEPARATE FILE FROM THE RUNNER. Everything here decides how hard
- * this project hits **donated public infrastructure**, and the sweep the owner
- * authorised (DEC-R5-10) moves ~1.2–3.4 GB across six URLs. The justification
- * for running it at all is that it is spaced politely — so the spacing has to be
- * an assertion rather than a comment. `benchmark-endpoints.mjs` does the I/O and
- * cannot be unit-tested; this file holds every rule that governs the load and
+ * this project hits **donated public infrastructure**, and the full sweep moves
+ * ~1.2–3.4 GB across six URLs. The justification for running it at all is that
+ * it is spaced politely — so the spacing has to be an assertion rather than a
+ * comment. `benchmark-endpoints.mjs` does the I/O and cannot be unit-tested;
+ * this file holds every rule that governs the load and
  * `benchmark-matrix.test.mjs` pins all of them.
  *
  * WHY IT IS `.mjs` AND NOT TYPESCRIPT, like `capture-fixtures.mjs`: it must run
  * under plain `node` with no build step, and a script that imports the package's
- * `.js` specifiers does not resolve under Node's type stripping (F23 records the
- * same constraint for the capture script). The cost is that its tests are
- * `.test.mjs`, which `config/vitest.config.ts` reaches for explicitly.
+ * `.js` specifiers does not resolve under Node's type stripping (the capture
+ * script has the same constraint). The cost is that its tests are `.test.mjs`,
+ * which `config/vitest.config.ts` reaches for explicitly.
  *
  * THE ONE NON-OBVIOUS RULE, and the reason this file exists at all: **six URLs
  * are three operators.** `docs/overpass-endpoint-benchmark.json` shows
@@ -53,7 +53,7 @@ export const QUERY_FORMS = Object.freeze([
 /**
  * The order the forms are actually RUN in, which is not their definition order.
  *
- * Cheapest hypothesis first. DEC-R5-10 accepted a range of ~1.2–3.4 GB, and
+ * Cheapest hypothesis first. The accepted cost is a range of ~1.2–3.4 GB, and
  * which end the run lands on is decided here: if `clipped` collapses the
  * payload, running it first means the answer is known long before the expensive
  * plain-form leg finishes, and the run can be stopped early with the question
@@ -78,7 +78,7 @@ const AREAL_RELATION_TYPES = Object.freeze(["multipolygon", "boundary"]);
  * this one is 72 requests of comparable size, so the same gap would compress
  * more than an order of magnitude more load into the same shape of run. At 60 s
  * across three operators a 72-cell matrix has a cooldown floor of ~24 minutes,
- * comfortably inside the three-hour budget DEC-R5-9 set.
+ * comfortably inside the sweep's three-hour budget.
  */
 export const OPERATOR_COOLDOWN_MS = 60_000;
 
@@ -91,10 +91,10 @@ export const BACKOFF_MAX_MS = 15 * 60_000;
 /**
  * How many refusals an OPERATOR gets before the refusing hostname is dropped.
  *
- * DEC-R5-1: _"a host that says no twice is dropped from the remainder of the run
- * and recorded as such"_. A 429 is DATA — "this host refuses this query form at
- * this size" is one of the answers the sweep exists to produce — but continuing
- * past a second one is not persistence, it is ignoring a documented policy.
+ * A host that says no twice is dropped from the remainder of the run and
+ * recorded as such. A 429 is DATA — "this host refuses this query form at this
+ * size" is one of the answers the sweep exists to produce — but continuing past
+ * a second one is not persistence, it is ignoring a documented policy.
  *
  * THE BUDGET IS THE OPERATOR'S AND THE DROP IS THE HOSTNAME'S, which is not a
  * hedge — they answer different questions. Counting per hostname let FOSSGIS's
@@ -113,19 +113,19 @@ export const BACKOFF_MAX_MS = 15 * 60_000;
 export const GIVE_UP_AFTER_REFUSALS = 2;
 
 /**
- * How long a refusal counts against an operator's budget, in milliseconds
- * (F29).
+ * How long a refusal counts against an operator's budget, in milliseconds.
  *
  * **THE RATE WAS NEVER THE PROBLEM; THE PERMANENCE WAS.** Under the original
  * rule a hostname dropped on its second refusal stayed dropped for the whole
  * run, and over the 34-minute 2026-08-01 sweep that cost **46 of 84 cells** —
- * including the ENTIRE second-city leg, which was the clean test of the relation
- * hypothesis (F30). A 504 at minute two was still holding a host out at minute
- * thirty, by which point it says nothing about the server's current state.
+ * including the ENTIRE second-city leg, which was the clean test of the
+ * relation hypothesis. A 504 at minute two was still holding a host out at
+ * minute thirty, by which point it says nothing about the server's current
+ * state.
  *
- * Decaying the budget keeps the politeness per unit time exactly as DEC-R5-1
- * specified — two refusals close together still drops the host — while letting a
- * long sweep recover from a transient failure.
+ * Decaying the budget keeps the politeness per unit time exactly as strict —
+ * two refusals close together still drops the host — while letting a long sweep
+ * recover from a transient failure.
  *
  * TEN MINUTES, bounded from both sides by the run this is for. Requests to one
  * operator are already a minute apart ({@link OPERATOR_COOLDOWN_MS}), so a
@@ -301,7 +301,7 @@ export function planCells({
   forms = QUERY_FORMS,
   repeats = 1,
   /**
-   * How many key statements each cell's query carries (N1, 2026-08-19).
+   * How many key statements each cell's query carries.
    *
    * A DIMENSION RATHER THAN A FLAG, because Overpass latency swings with the
    * hour badly enough that this repo has retracted three figures drawn from
@@ -399,10 +399,10 @@ function interleaveByOperator(cells) {
  * say how far it got — `complete` and `plannedCells` are what make "which cells
  * do I still owe" answerable without re-running anything.
  *
- * `totals` reports what the run REALLY cost. DEC-R5-10 accepted an estimate of
- * ~1.2–3.4 GB; the measured figure is what a later reader needs in order to
- * decide whether to do this again, and per-operator is the breakdown that
- * matters because FOSSGIS carries half the URLs.
+ * `totals` reports what the run REALLY cost. The run was accepted on an
+ * estimate of ~1.2–3.4 GB; the measured figure is what a later reader needs in
+ * order to decide whether to do this again, and per-operator is the breakdown
+ * that matters because FOSSGIS carries half the URLs.
  */
 export function buildMatrixDocument({
   centre,

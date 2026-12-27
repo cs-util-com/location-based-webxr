@@ -48,6 +48,9 @@ DAILY_REPLACE_CAP = "100"
 MAX_PENDING_FILLS = "28"
 # Verifies of reported tiles one UTC day may run (CPU only, no upstream).
 DAILY_VERIFY_CAP = "50"
+# "on" serves the brotli twins that scripts/repack-tiles.ts made to clients
+# that read brotli. "off" serves the stored gzip files alone.
+BROTLI_TWINS = "on"
 USER_AGENT = "gps-plus-slam osm-tiles (+https://github.com/cs-util-com/location-based-webxr)"
 
 # Only the queue consumer logs. Even with request logging off, the runtime

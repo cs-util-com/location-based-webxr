@@ -278,9 +278,9 @@ test("a 3D model and a sound added from the tree's menu stand in the tree, in 3D
   await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
   await page.locator(".start-choice:has(#start-example)").click();
   await page.locator("#start-open").click();
-  const offer = page.locator(".toast.draft-offer");
+  const offer = page.locator("#draft-modal");
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expect(page.locator("body")).toHaveAttribute("data-view", "3d", {
     timeout: 60_000,
   });

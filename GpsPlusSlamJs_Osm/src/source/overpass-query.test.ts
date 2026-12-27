@@ -246,10 +246,10 @@ describe("buildTileQuery", () => {
 
 describe("OVERPASS_SELECT_KEYS", () => {
   it("is the 32-key list proven to fetch real data", () => {
-    // Narrower lists were printed in the plan at various points (23 and 24
-    // keys). Every key dropped is scoring signal that can never arrive, and the
-    // symptom is silent: an element that never arrives scores the
-    // multiplicative identity, which reads as "nothing is mapped here".
+    // Narrower lists (23 and 24 keys) were considered. Every key dropped is
+    // scoring signal that can never arrive, and the symptom is silent: an
+    // element that never arrives scores the multiplicative identity, which
+    // reads as "nothing is mapped here".
     expect(OVERPASS_SELECT_KEYS).toHaveLength(32);
   });
 

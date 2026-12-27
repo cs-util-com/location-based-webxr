@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 import { globeAssetsRoute } from "./src/dev-server/globe-assets-route.js";
 import { createBuildMetadataDefine } from "../GpsPlusSlamJs_AppFramework/scripts/build-metadata-define.mjs";
 import { sentrySourceMapPlugins } from "../GpsPlusSlamJs_AppFramework/scripts/sentry-vite-plugins.mjs";
+import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 
 /**
  * Uploads the source maps to the error service during a production build
@@ -28,6 +29,9 @@ export default defineConfig({
       fileURLToPath(new URL("../GpsPlusSlamJs_Globe/assets", import.meta.url)),
     ),
     ...sentry.plugins,
+    // The licences of the bundled libraries, the workers' included, served
+    // with the pages.
+    thirdPartyLicences(),
   ],
   // The city build and the other workers are bundled separately: they need
   // the plugin too for their debug ids (the page's instance uploads the maps).
@@ -62,9 +66,19 @@ export default defineConfig({
         // The character maker and the on-device library of characters
         // (`characters.html.md`); the editor opens it in a dialog.
         characters: fileURLToPath(new URL("characters.html", import.meta.url)),
+        // How a character looks and moves in the theater, before it plays
+        // (`character-try-out.html.md`), linked from nothing.
+        characterTryOut: fileURLToPath(
+          new URL("character-try-out.html", import.meta.url),
+        ),
         // The splat trainer page (`splat/index.html.md`), linked from nothing
         // yet: an entry so that it is built and reachable on a branch preview.
         splat: fileURLToPath(new URL("splat/index.html", import.meta.url)),
+        // The splat viewer page (`splat/view/index.html.md`): walks through
+        // what the trainer page made; that page links to it.
+        splatView: fileURLToPath(
+          new URL("splat/view/index.html", import.meta.url),
+        ),
         // The prototype-parity views without an AR session, one per
         // `?view=` (`check.html.md`), linked from nothing.
         check: fileURLToPath(new URL("check.html", import.meta.url)),
@@ -82,11 +96,17 @@ export default defineConfig({
         splatSceneCheck: fileURLToPath(
           new URL("splat-scene-check.html", import.meta.url),
         ),
-        // How well a phone records voice and motion in AR, step by step
-        // (`theater-check.html.md`), linked from nothing.
-        theaterCheck: fileURLToPath(
-          new URL("theater-check.html", import.meta.url),
+        // A tiny splat package built, read and drawn
+        // (`splat-view-check.html.md`), linked from nothing.
+        splatViewCheck: fileURLToPath(
+          new URL("splat-view-check.html", import.meta.url),
         ),
+        // A small play that one person acts in AR, character by character
+        // (`theater.html.md`), linked from nothing yet.
+        theater: fileURLToPath(new URL("theater.html", import.meta.url)),
+        // A figure whose movement goes over three cuts, to be judged by eye
+        // (`soft-cut.html.md`), linked from nothing.
+        softCut: fileURLToPath(new URL("soft-cut.html", import.meta.url)),
         // Whether two phones connect without internet
         // (`two-phones-check.html.md`), linked from nothing.
         twoPhonesCheck: fileURLToPath(

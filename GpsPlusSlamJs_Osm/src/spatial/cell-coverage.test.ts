@@ -2,7 +2,7 @@
  * Cell-coverage tests.
  *
  * Why these tests matter:
- * This is the hot path and the most-likely-wrong geometry in the plan. Two
+ * This is the hot path and the most-likely-wrong geometry in the package. Two
  * decisions here are load-bearing and both are easy to get subtly wrong:
  *
  *  1. **Touched, not contained.** A cell a building merely clips is exactly the

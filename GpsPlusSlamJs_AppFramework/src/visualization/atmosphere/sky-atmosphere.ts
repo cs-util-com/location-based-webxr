@@ -42,6 +42,7 @@ import {
 import {
   ATMOSPHERE_RADIANCE_SCALE,
   SKY_FRAGMENT_GLSL,
+  SKY_TRUE_HORIZON_FRAGMENT_GLSL,
   SKY_VERTEX_GLSL,
 } from './atmosphere-glsl.js';
 import { skyIlluminanceCpu } from './atmosphere-fallback.js';
@@ -197,6 +198,20 @@ export interface SkyAtmosphereOptions {
    * asynchronous read, the bake), so no frame carries a whole rebuild.
    */
   readonly rebuild?: 'immediate' | 'staged';
+  /**
+   * The visible sky below the horizon repeats the sky just above it. By
+   * default that is just above LEVEL, which is right near the ground; with
+   * `true` just above the TRUE horizon, which dips below level with the
+   * observer's height. For a sky that is seen from km up.
+   */
+  readonly trueHorizon?: boolean;
+  /**
+   * `false`: no environment is baked, and `scene.environment` and its
+   * intensity stay the caller's. For a sky in a scene without a material
+   * that takes light from its environment, where the bake is work for
+   * nobody. Default `true`.
+   */
+  readonly environment?: boolean;
 }
 
 /**
@@ -285,6 +300,13 @@ function validateOptions(options: SkyAtmosphereOptions): void {
   }
 }
 
+/** The visible sky's shader: clamped at the true horizon only when asked. */
+function visibleSkyFragment(options: SkyAtmosphereOptions): string {
+  return options.trueHorizon === true
+    ? SKY_TRUE_HORIZON_FRAGMENT_GLSL
+    : SKY_FRAGMENT_GLSL;
+}
+
 /** Whether two sky balances are the same gain (null: none). */
 function sameGain(
   a: readonly number[] | null,
@@ -332,12 +354,16 @@ export class SkyAtmosphere {
    * estimate when the readback failed.
    */
   private skyIlluminance = 0;
+  /** The same per channel, in LUT radiance units. */
+  private skyIrradianceLut: Rgb = [0, 0, 0];
   private readbackFailed = false;
   /**
    * Restored by `dispose()`: this object overwrites it with
    * sunIntensity × exposure ÷ the bake gain.
    */
   private readonly previousEnvironmentIntensity: number;
+  /** Whether the environment is baked (`environment`, on by default). */
+  private readonly bakes: boolean;
   private sun: THREE.Vector3 | undefined;
   private environment: { texture: THREE.Texture; dispose(): void } | undefined;
   private horizon: Rgb = [0, 0, 0];
@@ -469,6 +495,7 @@ export class SkyAtmosphere {
       options.observerAltitudeKm ?? EARTH_ATMOSPHERE.defaultObserverAltitudeKm;
     this.sunIntensity = options.sunIntensity ?? 1;
     this.staged = options.rebuild === 'staged';
+    this.bakes = options.environment !== false;
 
     this.uniforms = {
       atmMieExtinction: { value: mieExtinctionForVisibility(this.visibility) },
@@ -494,7 +521,8 @@ export class SkyAtmosphere {
         1,
         this.visibleCloudThreshold,
         this.cloudAnchored,
-        this.skyVeil
+        this.skyVeil,
+        visibleSkyFragment(options)
       )
     );
     this.sky.name = 'atmosphere-sky';
@@ -552,12 +580,13 @@ export class SkyAtmosphere {
     clampHorizon: number,
     threshold: THREE.IUniform<number>,
     anchored: THREE.IUniform<number>,
-    veil: Record<string, THREE.IUniform>
+    veil: Record<string, THREE.IUniform>,
+    fragmentShader: string = SKY_FRAGMENT_GLSL
   ): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       name,
       vertexShader: SKY_VERTEX_GLSL,
-      fragmentShader: SKY_FRAGMENT_GLSL,
+      fragmentShader,
       // Spread, not cloned: every material reads the SAME uniform objects, so
       // one update reaches the sky, the bake and (later) the haze.
       uniforms: {
@@ -834,6 +863,7 @@ export class SkyAtmosphere {
     this.bakeScale.value = relative * ENVIRONMENT_BAKE_GAIN;
     this.uniforms.atmRadianceToScene.value =
       this.sunIntensity * relative * this.exposure;
+    if (!this.bakes) return;
     this.scene.environmentIntensity =
       (this.sunIntensity * this.exposure) / ENVIRONMENT_BAKE_GAIN;
   }
@@ -868,19 +898,16 @@ export class SkyAtmosphere {
    * Advance a staged rebuild by at most one stage (`rebuild: 'staged'`);
    * call once a frame. A pass renders the tables (every one when the medium
    * changed), takes the sky view's read once the GPU has finished it (the
-   * horizon and the exposure follow), then bakes the environment into one
-   * reused target. A change during a pass is applied by ONE further pass
-   * after it, so a change every frame never starves the bake. Immediate
-   * mode never has work: always `'idle'`.
+   * horizon and the exposure follow), then bakes the environment, where
+   * there is one, into one reused target. A change during a pass is applied
+   * by ONE further pass after it, so a change every frame never starves the
+   * bake. Immediate mode never has work: always `'idle'`.
    */
   stepRebuild(): RebuildStage {
     if (this.stage === 'read') {
       const read = this.read;
       if (read !== null && !read.ready()) return 'waiting';
-      this.read = null;
-      this.measure(read !== null ? read.take() : this.device.readSkyView());
-      this.updateScale();
-      this.stage = 'bake';
+      this.finishRead(read);
       return 'read';
     }
     if (this.stage === 'bake') {
@@ -903,6 +930,20 @@ export class SkyAtmosphere {
       return 'bake';
     }
     return 'idle';
+  }
+
+  /** Takes a staged pass's read; its bake is next, where there is one. */
+  private finishRead(read: SkyViewRead | null): void {
+    this.read = null;
+    this.measure(read !== null ? read.take() : this.device.readSkyView());
+    this.updateScale();
+    this.stage = this.bakes ? 'bake' : 'idle';
+  }
+
+  /** The bake without new tables: now, or (staged) on the next step. */
+  private bakeAlone(): void {
+    if (this.staged) this.pendingBake = this.bakes;
+    else this.rebake();
   }
 
   /** Drops the staged pass in flight (its read released). */
@@ -992,10 +1033,7 @@ export class SkyAtmosphere {
     // The sun-through-cloud knobs never do: the bake has no disc, and no
     // glow (its own zero lobes, below).
     if (skyChanged) this.rebuild(mie !== undefined || firstSun);
-    else if (cloudsRebake || balance !== undefined) {
-      if (this.staged) this.pendingBake = true;
-      else this.rebake();
-    }
+    else if (cloudsRebake || balance !== undefined) this.bakeAlone();
   }
 
   /** Applies a validated visibility and sun change (each: undefined = none). */
@@ -1571,6 +1609,18 @@ export class SkyAtmosphere {
     );
   }
 
+  /**
+   * The clear sky's light on level ground (without the sun), in scene units
+   * and with the sky balance: what the baked environment gives a matte
+   * surface facing up, times π.
+   */
+  skyLight(): THREE.Color {
+    const scale = this.uniforms.atmRadianceToScene.value;
+    const [r, g, b] = this.skyIrradianceLut;
+    const [x, y, z] = this.skyBalanceState ?? [1, 1, 1];
+    return new THREE.Color(r * scale * x, g * scale * y, b * scale * z);
+  }
+
   /** One LUT texel, for the look-dev page's GPU/CPU parity check. */
   readLutTexel(lut: LutName, x: number, y: number): [number, number, number] {
     return this.device.readTexel(lut, x, y);
@@ -1600,6 +1650,7 @@ export class SkyAtmosphere {
 
   /** Bake the environment from the current sky; generate, then dispose the old. */
   private rebake(): void {
+    if (!this.bakes) return;
     // Generate BEFORE disposing, so a throw leaves the previous environment in
     // place rather than none (the rule OsmDemo's first sky rig established).
     // Staged, into the device's one reused target where it has one.
@@ -1624,9 +1675,9 @@ export class SkyAtmosphere {
     if (skyView !== null) {
       const r = EARTH_ATMOSPHERE.groundRadiusKm + this.observerKm;
       this.horizon = horizonAverage(skyView, width, height, r);
+      this.skyIrradianceLut = skyIrradiance(skyView, width, height, r);
       this.skyIlluminance =
-        luminance(skyIrradiance(skyView, width, height, r)) *
-        this.lutToRelative();
+        luminance(this.skyIrradianceLut) * this.lutToRelative();
     }
     const y = this.sun?.y ?? 1;
     if (skyView === null) {
@@ -1634,6 +1685,8 @@ export class SkyAtmosphere {
         Math.max(y, READBACK_FAILED_MIN_SUN_Y),
         this.params()
       );
+      const grey = this.skyIlluminance / this.lutToRelative();
+      this.skyIrradianceLut = [grey, grey, grey];
     }
     const s = sunLight(y, this.params());
     // The luminance the light actually delivers (colour × intensity), on a
@@ -1660,7 +1713,9 @@ export class SkyAtmosphere {
       this.environment.dispose();
       this.environment = undefined;
     }
-    this.scene.environmentIntensity = this.previousEnvironmentIntensity;
+    if (this.bakes) {
+      this.scene.environmentIntensity = this.previousEnvironmentIntensity;
+    }
     this.clouds.atmCloudTexture.value.dispose();
     this.clouds.atmCloudLattice.value?.dispose();
     this.device.dispose();

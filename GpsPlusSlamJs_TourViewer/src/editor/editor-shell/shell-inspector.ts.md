@@ -59,6 +59,11 @@ tabbed)` puts the focus on the control drawn under `name` (none, a
     selection itself the current part (`aria-current="page"`, no act).
     Its buttons are `.crumb`, never `.cb`: that is the list's
     select-mode tick, hidden outside select mode.
+  - A `stationTexts` model draws a station's Name, Description and Radius
+    and nothing else. An item with `placedElsewhere` draws its texts, its
+    size (without the words on the white dots), its kind's panel and
+    Delete: no position, heading, ground or folder commands. Both are the
+    AR page's (`../../ar-edit/ar-inspector-model.ts`).
   - The head's icon (`headLook`, one case per kind of selection, none
     by default): a block's is its kind's look in the editor's list of
     kinds (`../../kinds/edit-kinds.ts`), and so are the words of its

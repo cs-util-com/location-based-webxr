@@ -12,18 +12,30 @@
  */
 
 /**
+ * A veil's rise as every setter of a veil takes it: how far up the sky it
+ * reaches, in degrees above the horizon, 0 (none) and 90 (the zenith)
+ * included. Returns it. For a caller that must refuse a bad rise before it
+ * changes anything.
+ *
+ * @throws RangeError for a height outside 0..90 degrees or not finite.
+ */
+export function checkedVeilRiseDeg(riseDeg: number): number {
+  if (!(riseDeg >= 0 && riseDeg <= 90)) {
+    throw new RangeError(
+      `the veil's rise must be in 0..90 degrees, got ${riseDeg}`
+    );
+  }
+  return riseDeg;
+}
+
+/**
  * The rise as the shader takes it: the sine of the height, in degrees above
  * the horizon, where the veil has fallen to 1/e. 0 turns the veil off.
  *
  * @throws RangeError for a height outside 0..90 degrees or not finite.
  */
 export function horizonVeilRise(riseDeg: number): number {
-  if (!(Number.isFinite(riseDeg) && riseDeg >= 0 && riseDeg <= 90)) {
-    throw new RangeError(
-      `the horizon veil's rise must be in 0..90 degrees, got ${riseDeg}`
-    );
-  }
-  return Math.sin((riseDeg * Math.PI) / 180);
+  return Math.sin((checkedVeilRiseDeg(riseDeg) * Math.PI) / 180);
 }
 
 /**

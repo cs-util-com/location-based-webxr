@@ -3,8 +3,8 @@
 ## Purpose
 
 Plain-text lines in a live region (`role="status"`, `aria-live="polite"`),
-put back only when their words change (QR-first M1b-2 milestone review
-#5). The desktop editor redraws its needs-no-GPS warnings on every
+put back only when their words change. The desktop
+editor redraws its needs-no-GPS warnings on every
 `refresh()` (each save, move, delete, restore); identical lines put in as
 new nodes are announced again by a screen reader.
 

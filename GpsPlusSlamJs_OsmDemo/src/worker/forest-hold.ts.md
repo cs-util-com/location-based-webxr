@@ -21,7 +21,7 @@ ends. Pulled out of `demo-worker.ts` so the list and the resume are tested.
   loads and the terrain gate, and a forest tile in those gaps would stretch
   the build the user waits for.
 - **`terrainUpgrade` does not**: it idles in the DEM race (up to the
-  preferred source's 30 s deadline, and on after an abort) and then
+  preferred source's 45 s deadline, and on after an abort) and then
   describes the held field in one synchronous turn, which no forest tile can
   enter. Counting it held the forests for the whole race.
 - The worker begins every message and releases it in the dispatch's

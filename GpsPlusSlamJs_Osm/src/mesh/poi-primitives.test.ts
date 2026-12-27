@@ -35,8 +35,8 @@ import {
  * - **Degenerate.** A zero-area triangle produces NaN normals downstream, and
  *   NaN in an instance transform REMOVES the object with nothing reported.
  *
- * Each primitive is therefore checked for the same three things the plan asked
- * for — vertex count, bounding box, outward winding — plus finiteness.
+ * Each primitive is therefore checked for the same three things — vertex
+ * count, bounding box, outward winding — plus finiteness.
  */
 
 interface Vec3 {
@@ -243,10 +243,10 @@ describe("sphere", () => {
     // parts from `IcosahedronGeometry` under a NON-UNIFORM scale — P's tree
     // canopies are `(1, .85, 1)`, its sculpture blob `(1, .7, 1)`, D's
     // headstone caps `(1, .7, .45)`. The first ports approximated all of them
-    // with a round sphere and recorded that as a known loss. The owner's
-    // verdict on the gallery was specifically that "the 3d models/shapes I
-    // liked look very different", so a squash that flattens a canopy by 30 %
-    // is exactly the class of difference being judged, not a rounding detail.
+    // with a round sphere and recorded that as a known loss. The shapes are
+    // what the gallery's models were chosen for, so a squash that flattens a
+    // canopy by 30 % is exactly the class of difference being judged, not a
+    // rounding detail.
     //
     // Only the Y axis is parameterised: every non-uniform `ico` in the four
     // liked P kinds squashes Y alone, and a primitive with three radii would be
@@ -372,9 +372,9 @@ describe("gable", () => {
 
 describe("box face painting", () => {
   it("paints only the named faces, leaving the rest the model's colour", () => {
-    // THE CAPABILITY DEC-R6-15 WAS CHOSEN FOR. `poi-markers-gallery (2)`'s bench
-    // — the one model the owner rated best — gets its read from a seat painted
-    // differently from the frame it sits on. One box, two colours.
+    // THE CAPABILITY THE BENCH NEEDS. `poi-markers-gallery (2)`'s bench gets
+    // its read from a seat painted differently from the frame it sits on. One
+    // box, two colours.
     const mesh = composed((b) =>
       box(b, 1, 1, 1, 0, 0, 0, { top: 0xff0000, north: 0x00ff00 }),
     );
@@ -449,7 +449,7 @@ describe("every primitive's winding agrees with its own normals", () => {
    * markers), so what was drawn was the far interior wall of each object rather
    * than its near face.
    *
-   * WHY IT SURVIVED SINCE W16. The silhouette is identical, the lighting is
+   * WHY IT SURVIVED SO LONG. The silhouette is identical, the lighting is
    * computed from the assigned normals so it still looks lit, and the shape is
    * still recognisably a bench. `mesh-orientation.test.ts` pins exactly this
    * property — but only for `extrude.ts` and `roof.ts`, the two emitters that
@@ -510,17 +510,17 @@ describe("the primitives that already shipped", () => {
 
 /**
  * WHY THESE LIVE HERE NOW. `scaledToHeight` and `groundedMesh` moved out of
- * `poi-variants.ts` when the gallery verdict was adopted (DEC-R7b-2a) — they are
- * mesh transforms with no opinion about variants, and the registry that needs
- * them could not import that file without a cycle. These tests came with them;
- * the file they were written in no longer exists.
+ * `poi-variants.ts` when the gallery's winners were adopted — they are mesh
+ * transforms with no opinion about variants, and the registry that needs them
+ * could not import that file without a cycle. These tests came with them; the
+ * file they were written in no longer exists.
  */
 describe("scaledToHeight", () => {
   /**
-   * WHY THIS EXISTS (DEC-V5). The `D` prototype is a DIORAMA: every kind fits a
-   * common display envelope, with tiers at 0.35–0.7 m, 0.8–1.2 m and 1.35–1.9 m
-   * "above the plinth" regardless of what the thing really is. Its
-   * `place_of_worship` is ~1.9 m where the shipped one is 12 m.
+   * WHY THIS EXISTS. The `D` prototype is a DIORAMA: every kind fits a common
+   * display envelope, with tiers at 0.35–0.7 m, 0.8–1.2 m and 1.35–1.9 m "above
+   * the plinth" regardless of what the thing really is. Its `place_of_worship`
+   * is ~1.9 m where the shipped one is 12 m.
    *
    * Markers keep real-world scale, and the variant gallery compares them at
    * true size because that is part of what is being judged. Porting D's numbers
@@ -530,9 +530,8 @@ describe("scaledToHeight", () => {
    *
    * So D's models are scaled UNIFORMLY to the height of the model already
    * shipped for that kind. Uniform is the whole point: it preserves every
-   * proportion inside the model, which is exactly what the owner said they are
-   * judging — _"I dont care about lighting or colors but the 3d models/shapes
-   * ... look very different to each other"_.
+   * proportion inside the model, which is exactly what a comparison of shapes
+   * judges.
    */
   it("scales a mesh uniformly to a target height", () => {
     const builder = new MeshBuilder();
@@ -592,11 +591,11 @@ describe("scaledToHeight", () => {
 });
 
 /**
- * WHY THESE EXIST (review, PR #250). `scaledToHeight` read the maximum y as the
- * mesh's height, which is only the same thing for a mesh already sitting on the
- * ground. Every caller today grounds first, so nothing was wrong in the
- * shipped path — but the function became a public export of this module when it
- * moved here, and the assumption was neither stated nor enforced.
+ * WHY THESE EXIST. `scaledToHeight` read the maximum y as the mesh's height,
+ * which is only the same thing for a mesh already sitting on the ground. Every
+ * caller today grounds first, so nothing was wrong in the shipped path — but
+ * the function became a public export of this module when it moved here, and
+ * the assumption was neither stated nor enforced.
  */
 describe("scaledToHeight — inputs the shipped path never produces", () => {
   const spanning = (lowY: number, highY: number): MeshData => {
@@ -636,19 +635,19 @@ describe("scaledToHeight — inputs the shipped path never produces", () => {
 });
 
 /**
- * The family-S marker parts (DEC-S21).
+ * The family-S marker parts.
  *
  * WHY THESE TESTS MATTER. `fittedSymbol` is a reproduction of something four
  * other people wrote — the `prepare`/`normalise`/`fitSymbol` step every one of
- * the five prototype galleries applies before drawing a symbol. The owner picked
- * 27 winners while looking at its OUTPUT, so a port that skips it, or gets its
+ * the five prototype galleries applies before drawing a symbol. The 27 winners
+ * were picked by looking at its OUTPUT, so a port that skips it, or gets its
  * clamp backwards, ships 27 markers that are not the ones that were chosen. The
  * defect would be invisible per model and obvious across the set: everything
  * subtly the wrong size relative to everything else.
  *
- * The width-clamp case is the one to keep. It is the behaviour that made
- * DEC-S3's flat 2.5 m impossible and turned it into an envelope, so a future
- * change that quietly drops the clamp would also quietly re-break that.
+ * The width-clamp case is the one to keep. It is the behaviour that makes a
+ * flat 2.5 m impossible and turns it into an envelope, so a future change
+ * that quietly drops the clamp would also quietly re-break that.
  */
 describe("the family-S marker parts", () => {
   const boundsOf = (
@@ -694,7 +693,7 @@ describe("the family-S marker parts", () => {
   });
 
   it("lets the SPAN clamp win for a wide symbol, leaving it shorter", () => {
-    // THE CASE THAT CHANGED DEC-S3, and the reason marker totals are a range
+    // THE CASE THE CLAMP IS FOR, and the reason marker totals are a range
     // rather than a constant. A 2:1 wide symbol scaled to 0.9 m tall would be
     // 1.8 m across — wider than the column is tall, which reads as a billboard
     // rather than a sign. The span limit binds first and the symbol ends up
@@ -747,8 +746,8 @@ describe("the family-S marker parts", () => {
   it("lifts a mesh along Y without touching X, Z or the normals", () => {
     // Composing a standalone marker means lifting the SAME symbol mesh onto the
     // column, not re-authoring it at a different datum — two sources of truth
-    // for one shape is what DEC-S4 exists to prevent. A translation turns
-    // nothing, so a rotated normal here would be a silent shading defect.
+    // for one shape is what storing the symbol alone prevents. A translation
+    // turns nothing, so a rotated normal here would be a silent shading defect.
     const mesh = composed((b) => box(b, 0.2, 0.2, 0.2));
     const lifted = liftedMesh(mesh, POI_COLUMN_HEIGHT_M);
     expect(boundsOf(lifted).minY).toBeCloseTo(POI_COLUMN_HEIGHT_M, 6);

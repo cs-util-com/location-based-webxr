@@ -5,10 +5,10 @@
  * collapsing at a res-7 tile boundary — 12 495 cells to 9 408 with nothing
  * happening but a neighbour tile being merged. `acceptTile` drops every chunk
  * whose bbox intersects the accepted tile's, and a res-7 bounding box is ~2.4 km
- * across, so it discards scored ground the user has already walked over. The
- * owner asked for the size of the waste **and explicitly not for a fix**: an
- * invalidation bug presents as a stale map rather than as an error, so the
- * narrower rule needs a number in front of it.
+ * across, so it discards scored ground the user has already walked over. This
+ * measures the size of the waste **and is not a fix**: an invalidation bug
+ * presents as a stale map rather than as an error, so the narrower rule needs a
+ * number in front of it.
  *
  * ## The answer: 91.3 % of it cannot change
  *
@@ -51,7 +51,7 @@
  * not already fully inside the bbox of some tile already held. The index knows
  * every held tile, so the extra test is a handful of bbox containments per chunk
  * on a path that already runs one bbox intersection per chunk behind a network
- * fetch. Cheap — but not free of risk, and the owner's call.
+ * fetch. Cheap — but not free of risk, and a separate decision.
  *
  * @see affordance-index.ts.md
  */

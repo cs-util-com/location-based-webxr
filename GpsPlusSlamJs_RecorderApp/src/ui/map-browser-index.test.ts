@@ -61,7 +61,7 @@ function rec(
   };
 }
 
-// Three Aachen-area points known (from h3-coverage tests) to be distinct res-11
+// Three nearby points known (from h3-coverage tests) to be distinct res-11
 // cells; far enough apart to stay distinct at moderate clustering.
 const A = { lat: 50.7495, lng: 6.4793 };
 const B = { lat: 50.7475, lng: 6.4812 };

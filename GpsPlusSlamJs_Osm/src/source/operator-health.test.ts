@@ -6,8 +6,8 @@
  * private.coffee: 1` - and a measurement on 2026-09-21 put what they cost at
  * mean 39.5 s and p90 67.0 s per tile against 22.3 s / 22.0 s for a
  * measured-ish alternative. But no constant can be right for long: the same
- * pool had `maps.mail.ru` at 3/3 on 2026-09-20 and 1/5 a day later. The owner's
- * decision was therefore to ADAPT rather than re-tune.
+ * pool had `maps.mail.ru` at 3/3 on 2026-09-20 and 1/5 a day later. So the
+ * weights ADAPT rather than being re-tuned.
  *
  * That makes this module a feedback loop in the fetch path, which is the kind
  * of machinery this repo has learned to distrust. So the tests below are
@@ -217,9 +217,9 @@ describe("createOperatorHealth", () => {
 
 describe("operators the base weights do not name", () => {
   /**
-   * WHY THIS MATTERS, and it was found by a PR reviewer rather than by these
-   * tests: `weightsFrom` iterated the BASE map, so an operator that had been
-   * observed but was absent from it never got a scaled entry at all.
+   * WHY THIS MATTERS: `weightsFrom` once iterated the BASE map, so an
+   * operator that had been observed but was absent from it never got a scaled
+   * entry at all.
    *
    * That is not a corner case. `operatorForUrl` makes an unknown host **its own
    * operator**, `endpoints` is a documented option, and `takeWeighted` falls

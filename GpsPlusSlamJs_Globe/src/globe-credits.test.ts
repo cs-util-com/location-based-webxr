@@ -1,8 +1,8 @@
 /**
  * Why this test matters: the credits line must name every source on screen,
  * once, in a stable order (a line that reorders as tiles load reads as
- * flicker), in the same shape as OsmDemo's attribution entries so phase 5
- * hands it over unchanged.
+ * flicker), in the same shape as OsmDemo's attribution entries so an app can
+ * hand it over unchanged.
  */
 
 import fc from "fast-check";

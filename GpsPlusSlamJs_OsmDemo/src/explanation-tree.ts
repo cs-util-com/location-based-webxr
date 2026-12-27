@@ -74,8 +74,10 @@ function tagState(tag: {
 }): TagState {
   if (tag.skippedByVeto) return "skipped";
   if (tag.factor === 0) return "veto";
-  if (tag.factor === undefined) return tag.ignored ? "ignored" : "no-rule";
-  return tag.ignored ? "ignored" : "scored";
+  // THE TABLE HAS THE LAST WORD: `ignored` is a list of tags no rule is
+  // expected for, and some of them (`smoothness`, `lanes`) have one.
+  if (tag.factor !== undefined) return "scored";
+  return tag.ignored ? "ignored" : "no-rule";
 }
 
 function featureState(factor: number): FeatureState {

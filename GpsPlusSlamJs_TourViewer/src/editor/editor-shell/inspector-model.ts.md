@@ -14,6 +14,11 @@ edit. The DOM is `shell-inspector.ts`'s; what a typed value writes is
   (`tour-problems.ts` `storyProblems`), each `{ what, select }`; empty
   when the story is valid.
 
+- `StationTextsInspector` (`kind: "stationTexts"`) - a station's name,
+  description and radius alone, and `ItemInspector`'s `placedElsewhere` -
+  the item is placed by other means than the inspector: both made only by
+  `../../ar-edit/ar-inspector-model.ts`; `buildInspector` returns neither.
+
 - `InspectorMoves` (`moves` of a story's, an entry's and an item's
   inspector): `step` (`{ earlier, later }`, whether each is possible; null
   for a free item, as the free items have no order) and `targets` (each
@@ -166,7 +171,8 @@ move it alone.` (one item: "1 item moves, turns and scales with it.
   (`InspectorLongText`: the block id, its stored view, title and body,
   whether it has a narration, the visitor's line above the title - the
   station's name and number - and the tour's pictures `{ id, path, label }`
-  for the picture button); null for every other item, and for a long text a
+  for the picture button); null for
+  every other item, and for a long text a
   station's story shows (its prose stays a field there). Its body and title
   are not repeated in `fields`.
 - A station's model carries `contents`: its stories and its free items from

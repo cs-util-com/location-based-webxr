@@ -1,14 +1,13 @@
 /**
  * Why these tests matter: the OSM raster tiles are someone else's servers
- * under a usage policy (no heavy use, no bulk downloading), and the G0
- * spikes (2026-10-17, Q5) measured how fast a naive overlay asks them:
- * every relief tile in view, at every level, while flying. The 3D editor
- * may draw them only near the camera (z15 and finer, within the fade
- * distance), only when the camera is low and slow, at most about 150 a
- * minute, and must credit them. These tests pin each rule on its own and
- * through the library's overlay class and a fake of its plugin, so a
- * green run means a request the rules forbid is never made, not that a
- * request happened to be cheap.
+ * under a usage policy (no heavy use, no bulk downloading), and a trial
+ * measured how fast a naive overlay asks them: every relief tile in view, at
+ * every level, while flying. The 3D editor may draw them only near the camera
+ * (z15 and finer, within the fade distance), only when the camera is low and
+ * slow, at most about 150 a minute, and must credit them. These tests pin
+ * each rule on its own and through the library's overlay class and a fake of
+ * its plugin, so a green run means a request the rules forbid is never made,
+ * not that a request happened to be cheap.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -210,11 +209,11 @@ describe("GatedOsmOverlay", () => {
     vi.restoreAllMocks();
   });
 
-  // Why (G1 smoke, 2026-10-18): the map is asked for only at z15 and
-  // finer, and the plugin picks a region's level from its relief tile's
-  // size. The globe's default relief tree stops at z13 near the camera, so
-  // with the setting on nothing at all was asked for, and nothing on the
-  // page said why. The finest level a lock asked for says it.
+  // Why (seen in the browser): the map is asked for only at z15 and finer,
+  // and the plugin picks a region's level from its relief tile's size. The
+  // globe's default relief tree stops at z13 near the camera, so with the
+  // setting on nothing at all was asked for, and nothing on the page said
+  // why. The finest level a lock asked for says it.
   it("reports the finest level a lock asked for, gated or not", async () => {
     const { overlay } = gatedOverlay(() => false);
     expect(overlay.stats().finestLevel).toBeNull();

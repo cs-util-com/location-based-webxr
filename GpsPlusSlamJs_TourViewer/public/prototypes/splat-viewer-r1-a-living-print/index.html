@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Prototype: splat viewer, round 1, variant A - the living print. Throwaway; wired to no app code, linked from nothing in the app. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Splat viewer A - The living print</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/",
+          "@sparkjsdev/spark": "https://unpkg.com/@sparkjsdev/spark@2.4.0/dist/spark.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main class="table" id="table">
+      <h1 class="unseen">Your walk</h1>
+      <section class="print" id="print" aria-label="The print on top">
+        <div class="front" id="front">
+          <div class="window" id="window" tabindex="0" role="application">
+            <div class="live" id="live"></div>
+            <canvas class="cover" id="cover" width="4" height="3"></canvas>
+            <svg class="pencil" id="pencil" aria-hidden="true"></svg>
+            <div class="fade" aria-hidden="true"></div>
+            <div class="numbers" id="numbers"></div>
+            <span class="ring" id="ring" aria-hidden="true"></span>
+            <div class="mat" aria-hidden="true"></div>
+            <p class="note" id="note" role="status"></p>
+          </div>
+          <div class="blank" id="blank" hidden></div>
+          <button type="button" class="btn btn--accent home" id="home" hidden>
+            Back to the first view
+          </button>
+          <button
+            type="button"
+            class="close"
+            id="close"
+            aria-label="Put the print back"
+            hidden
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+            </svg>
+          </button>
+          <div class="edge" id="edge">
+            <svg
+              class="rule"
+              id="rule"
+              viewBox="0 0 100 6"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            ></svg>
+            <span class="here" id="here" aria-hidden="true"></span>
+            <button type="button" class="verdict" id="verdict">
+              <span class="hand" id="hand"></span>
+              <span class="which" id="which"></span>
+              <svg class="corner" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M24 0V24H0z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="back" id="back" hidden></button>
+      </section>
+      <nav class="sheet" id="sheet" aria-label="The stretches of your walk"></nav>
+    </main>
+
+    <section class="trainer" id="trainer" hidden></section>
+
+    <input
+      type="file"
+      id="file"
+      accept=".zip,application/zip"
+      class="unseen"
+      tabindex="-1"
+      aria-hidden="true"
+    />
+
+    <details class="proto" id="proto">
+      <summary>Prototype</summary>
+      <div class="proto-body" id="protoBody"></div>
+    </details>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -19,15 +19,15 @@ editor session as one undo step.
     folder, the typed axis changed in its station's frame (its height too:
     a folder has no altitude of its own to write); its `heading`: a turn
     of `folder:<id>` against its heading in its station. Its items follow
-    each. Any other field, or a folder the tour lacks: none.
+    each. Any other field, or a folder the tour lacks: nowhere.
   - A station's `title`, `description` and `radius`: `{ kind: "station",
 stationId, edit }` (a `StationEdit` of `tour-document.ts`). A radius
     lower than its items is allowed: they stay where they are.
   - A story character's `character-facing:<block>` on his station: `{ kind:
 "station", stationId, edit: { character: { block, facingDeg } } }`;
     `invalid` for a value that is no number; none for the facing he has
-    (a whole turn round counts as the same, `shortTurn`) and for a block
-    that is no character.
+    (a whole turn round counts as the same, `shortTurn`), nowhere for a
+    block that is no character.
   - A story's `story-title` (`story:<id>` selected): `{ kind: "story-title",
 id, title }`. A story's block selected: its texts and a character's facing
     as below, its `entry-after:<id>` as `{ kind: "story-advance", id, advance }`.
@@ -38,16 +38,18 @@ id, title }`. A story's block selected: its texts and a character's facing
     A free block with no place in the world: its texts as `{ kind: "block" }`.
   - A story block's `block:<id>:<field>` on its station: `{ kind:
 "block", id, field, value }` for a block the station's story shows
-    and a field of its `storyBlockFields`; none otherwise.
+    and a field of its `storyBlockFields`; nowhere otherwise.
   - A pin's `title` (the head's text box): `{ kind: "text", id, text }`.
   - A block's other text field (any of `blockFields(item)`, B2c: a short
     text's `description`, a picture's `title` / `caption` / `alt`, a
     model's `title`): `{ kind: "block", id, field, value }`, its cap
-    checked by the session. A field the kind does not have: none.
+    checked by the session. A field the kind does not have: nowhere.
   - A station's `east` / `north`: `{ kind: "scene", edit }` with a
     station's pose (`../../placement/place-edits.ts`),
     its anchor at the place those metres name from `origin`
-    (`placeAtEastNorth`), its height and turn kept.
+    (`placeAtEastNorth`), its height and turn kept; `invalid` with "That is
+    too far away, type a smaller number" for metres that name no place on
+    earth.
   - An item's `east` / `north`: a block's pose as a scene edit, its offset in
     its station's frame ([north, up, east], its folders composed in, as
     the inspector shows it) with that one axis changed; the document
@@ -58,14 +60,17 @@ id, title }`. A story's block selected: its texts and a character's facing
     and turn untouched. A pose through the station's frame and back moves
     an item sideways by up to about a micrometre (float32).
   - A `heading`, of a station or an item whose placement row `turns`
-    (one that faces the visitor gets `none`): `{ kind: "turn", selection, deg
+    (one that faces the visitor gets `nowhere`): `{ kind: "turn", selection, deg
 }`, the short way round from the heading it has now (the page turns it
     as the 3D view's turn does).
   - A `size` (a model's largest side, a picture's width: the size extent
-    its placement row gives it): an extent scene edit; none for an item
+    its placement row gives it): an extent scene edit; nowhere for an item
     whose row has no size.
-  - A value equal to the tour's, a field the selection has not, a code,
-    or a selection the tour lacks: `{ kind: "none" }`.
+  - A value equal to the tour's: `{ kind: "none" }`, so "3" typed over
+    "3.00" is no change.
+  - A field the selection has not, a code, or a selection the tour lacks:
+    `{ kind: "nowhere" }`. What was typed is not in the tour then; the
+    shell says so and keeps the text, as it does for a refused one.
   - A number field with no number in it (blank, "ten"): `{ kind:
 "invalid", reason }` ("Type a number, like 12.5"). Only a plain decimal
     is a number: a sign, digits, and one decimal point or one comma
@@ -91,9 +96,9 @@ null`:
 - A model's `note-title:<i>`, `note-text:<i>`, `section-name:<i>` and
   `anim-name` fields are `{ kind: "model", id, edit }` (`model-edits.ts`);
   a picture's or a video's `vp-*` fields are `{ kind: "viewpoint", id, viewpoint }`
-  (`../picture-viewpoint.ts`'s `viewpointWithField`: none for a picture
-  without a viewpoint, an unknown field or the value it holds; invalid
-  for a word);
+  (`../picture-viewpoint.ts`'s `viewpointWithField`: none for the value it
+  holds, nowhere for a picture without a viewpoint or an unknown field,
+  invalid for a word);
   a clip's name keeps its autoplay, on for a first clip.
 
 ## Invariants & assumptions

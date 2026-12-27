@@ -89,10 +89,7 @@ function tour(): TourManifest {
   return parseTourManifest(JSON.parse(serializeTourManifest(wire)));
 }
 
-function setup(
-  manifest: TourManifest = tour(),
-  sayMade?: (text: string) => void,
-) {
+function setup(manifest: TourManifest = tour()) {
   let state: TourDocumentState = reduce(
     initialTourDocumentState,
     act.opened({ manifest }),
@@ -114,7 +111,6 @@ function setup(
     say: (text) => {
       said.push(text);
     },
-    ...(sayMade === undefined ? {} : { sayMade }),
     mint: () => "made",
   });
   return {
@@ -294,24 +290,6 @@ describe("createFolderCommands - ungroup, move, rename", () => {
     expect(t.commands.ungroup(["outer"])).toBeNull();
     expect(t.state()).toBe(before);
     expect(t.said).toEqual([folderRefusalLine("tooFar")]);
-  });
-
-  it("says what it did through `sayMade`, and a refusal through `say`", () => {
-    // Why this test matters: an edit that waits for the draft question is
-    // not made yet. The page keeps the first kind of line back for it; a
-    // refusal has to be heard either way.
-    const made: string[] = [];
-    const t = setup(tour(), (text) => void made.push(text));
-    t.commands.pivotToCentre("yard");
-    t.commands.group(["p", "q"]);
-    t.commands.ungroup(["yard"]);
-    t.commands.moveInto("r", "made");
-    t.commands.moveInto("r", null);
-    expect(made).toHaveLength(5);
-    expect(t.said).toEqual([]);
-    t.commands.ungroup(["yard"]);
-    expect(made).toHaveLength(5);
-    expect(t.said).toEqual([folderRefusalLine("gone")]);
   });
 
   it("moves an item into a folder and out again, each said", () => {

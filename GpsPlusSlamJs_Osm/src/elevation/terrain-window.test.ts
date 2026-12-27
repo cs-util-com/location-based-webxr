@@ -39,7 +39,7 @@ describe("terrainWindowFor", () => {
   it("DOES move the frame when the anchor moves — the counterweight", () => {
     // WHY THIS TEST MATTERS. Without it, "the frame never moves" would also pass
     // for an implementation that ignored its inputs entirely. A re-anchor is a
-    // real event (DEC-R11-7) and must reach the frame.
+    // real event and must reach the frame.
     const here = terrainWindowFor({
       frameOrigin: COLOGNE,
       centre: COLOGNE,
@@ -101,7 +101,7 @@ describe("terrainWindowFor", () => {
     // stop covering the ground the user stands on as soon as they walked
     // `extentM` from where the session started — at which point `surfaceHeight`
     // clamps, and its per-axis clamp extrudes the edge profile outward as
-    // stripes that look like terrain and are not (finding R2-9).
+    // stripes that look like terrain and are not.
     const here = terrainWindowFor({
       frameOrigin: COLOGNE,
       centre: COLOGNE,

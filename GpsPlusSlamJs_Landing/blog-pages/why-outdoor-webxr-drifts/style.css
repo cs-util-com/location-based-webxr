@@ -1,0 +1,664 @@
+/* Schibsted Grotesk, SIL Open Font License 1.1, see assets/schibsted-grotesk-OFL.txt */
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("assets/schibsted-grotesk.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+:root {
+  --paper: #f3f5f7;
+  --ink: #12171d;
+  --soft: #4c5762;
+  --rule: #d3d9de;
+  /* one colour per cause */
+  --slip: #cf2417;
+  --fit: #1450dc;
+  /* everything virtual */
+  --gold: #ffb21a;
+  --edge: 1.375rem;
+  --stage: 54svh;
+
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--paper);
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari still needs the prefix. */
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    400 1.0625rem/1.6 "Schibsted Grotesk",
+    system-ui,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+a {
+  color: inherit;
+  text-decoration-color: var(--gold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+}
+a:hover {
+  text-decoration-color: currentcolor;
+}
+:focus-visible {
+  outline: 3px solid var(--fit);
+  outline-offset: 3px;
+}
+.skip,
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skip:focus {
+  z-index: 9;
+  width: auto;
+  height: auto;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  clip-path: none;
+}
+
+/* the site's shared header and footer */
+
+.site .wrap {
+  padding: 0 var(--edge);
+}
+header.site {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 4;
+}
+header.site .wrap {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.75rem;
+}
+footer.site a {
+  color: var(--ink);
+  font-weight: 600;
+}
+header.site a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+header.site a:hover {
+  text-decoration: underline;
+}
+footer.site {
+  position: relative;
+  z-index: 3;
+  padding-block: 1rem 1.5rem;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 2.2;
+}
+
+/* ---------- the stage ---------- */
+
+.stage {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--stage);
+  min-height: 330px;
+  overflow: hidden;
+  background: linear-gradient(#e4ebf2 40%, #dcd8d1);
+  user-select: none;
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari still needs the prefix. */
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* A low screen, such as a phone on its side or a page at 400 % zoom: the scene
+   scrolls away with the page, else it would cover the text. */
+@media (width < 900px) and (height < 480px) {
+  .stage {
+    position: relative;
+  }
+}
+/* What a link or the keyboard leads to stops below the scene, not behind it. */
+@media (width < 900px) and (height >= 480px) {
+  html:not(.flat) article,
+  html:not(.flat) article :is(section, a, summary) {
+    scroll-margin-top: max(var(--stage), 330px);
+  }
+}
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  outline-offset: -4px;
+  /* only sideways drags are ours, a vertical swipe scrolls the page */
+  touch-action: pan-y;
+  cursor: grab;
+  transition: opacity 0.5s;
+}
+#view:active {
+  cursor: grabbing;
+}
+html.ready #view {
+  opacity: 1;
+}
+.phone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 40px;
+  box-shadow:
+    0 0 0 8px #0b0d10,
+    0 0 0 9px #5b636b,
+    0 0 0 10.5px #c3c9ce,
+    0 0 0 12px #6d757d,
+    0 30px 60px 12px rgb(24 32 44 / 42%);
+  pointer-events: none;
+  will-change: transform;
+}
+.phone::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 11px;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #2c3a4d 0 18%, #07090c 45%);
+}
+.phone::after {
+  content: "";
+  position: absolute;
+  right: -14.5px;
+  top: 118px;
+  width: 3px;
+  height: 58px;
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(#a9b0b6, #7b838a);
+}
+.pill {
+  position: absolute;
+  left: 50%;
+  top: 34px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.38rem 0.85rem 0.42rem 0.7rem;
+  border-radius: 2rem;
+  background: rgb(255 255 255 / 94%);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.pill i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone, #2d8a53);
+}
+.pill[data-tone="slip"] {
+  --tone: var(--slip);
+}
+.pill[data-tone="fit"] {
+  --tone: var(--fit);
+}
+.brackets {
+  --b: linear-gradient(#fff 0 0) no-repeat;
+
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  margin: -50px 0 0 -50px;
+  opacity: 0;
+  background:
+    var(--b) 0 0 / 26px 6px,
+    var(--b) 0 0 / 6px 26px,
+    var(--b) 100% 0 / 26px 6px,
+    var(--b) 100% 0 / 6px 26px,
+    var(--b) 0 100% / 26px 6px,
+    var(--b) 0 100% / 6px 26px,
+    var(--b) 100% 100% / 26px 6px,
+    var(--b) 100% 100% / 6px 26px;
+  filter: drop-shadow(0 0 5px rgb(0 20 60 / 60%));
+}
+.brackets.lock {
+  --b: linear-gradient(var(--fit) 0 0) no-repeat;
+
+  filter: drop-shadow(0 0 2px #fff);
+}
+.act,
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: var(--lift, 104px);
+  margin: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 40px;
+  padding: 0 1rem;
+  border-radius: 2rem;
+  background: rgb(18 23 29 / 78%);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.hint svg {
+  width: 30px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+}
+html[data-now="start"]:not(.touched) .hint {
+  opacity: 1;
+}
+.act {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 54px;
+  padding: 0 1.35rem 0 1.05rem;
+  border: 0;
+  border-radius: 27px;
+  background: var(--tone, var(--fit));
+  color: #fff;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgb(10 20 40 / 35%);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    scale 0.12s,
+    background 0.2s;
+}
+.act[hidden] {
+  display: none;
+}
+.act[data-tone="slip"] {
+  --tone: var(--slip);
+}
+.act[data-hold] {
+  touch-action: none;
+}
+.act:active,
+.act.down {
+  scale: 0.94;
+  background: color-mix(in srgb, var(--tone, var(--fit)) 78%, #000);
+}
+.act svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.act::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: inherit;
+  opacity: 0;
+}
+.act.invite::before {
+  animation: invite 2.2s 0.6s ease-out 3;
+}
+
+@keyframes invite {
+  0% {
+    opacity: 0.55;
+    transform: none;
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(1.18, 1.55);
+  }
+}
+
+/* ---------- the text ---------- */
+
+article {
+  padding-inline: var(--edge);
+}
+section {
+  min-height: 74svh;
+  padding-block: 2.25rem 5rem;
+}
+section + section {
+  border-top: 1px solid var(--rule);
+}
+.hero {
+  padding-top: 1.5rem;
+}
+h2 {
+  margin: 0 0 1rem;
+  color: var(--soft);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  /* stylelint-disable-next-line csstree/validator -- text-wrap is valid CSS; the bundled css-tree grammar predates it (false positive). */
+  text-wrap: balance;
+}
+h1,
+h3,
+section:last-of-type > h2 {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: -0.032em;
+  /* stylelint-disable-next-line csstree/validator -- text-wrap is valid CSS; the bundled css-tree grammar predates it (false positive). */
+  text-wrap: balance;
+}
+h1 {
+  /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+  font-size: clamp(2.05rem, 9.3vw, 2.6rem);
+  line-height: 1.02;
+}
+h3,
+section:last-of-type > h2 {
+  margin-bottom: 1.35rem;
+  color: inherit;
+  /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+  font-size: clamp(1.9rem, 8.6vw, 2.4rem);
+  line-height: 1.06;
+}
+h3 em {
+  font-style: normal;
+}
+[data-scene] h3 em {
+  color: var(--fit);
+}
+[data-scene="slip"] h3 em,
+.hero strong {
+  color: var(--slip);
+}
+.hero strong ~ strong {
+  color: var(--fit);
+}
+h4 {
+  margin: 1.75rem 0 1.1rem;
+  font-size: inherit;
+  font-weight: 600;
+}
+p {
+  margin: 0 0 1.1rem;
+}
+h1 + p,
+section:last-of-type > h2 + p {
+  margin-block: 1rem;
+  font-size: 1.25rem;
+  line-height: 1.4;
+  /* stylelint-disable-next-line csstree/validator -- text-wrap is valid CSS; the bundled css-tree grammar predates it (false positive). */
+  text-wrap: pretty;
+}
+code {
+  font:
+    0.92em/1 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    Menlo,
+    monospace;
+}
+.note {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.still {
+  display: none;
+  width: 100%;
+  height: auto;
+  margin-top: 1.5rem;
+}
+/* without a scene, the text and stills: no WebGL here, no scripts below */
+html.flat .stage {
+  display: none;
+}
+html.flat article {
+  padding-top: 3rem;
+}
+html.flat .still {
+  display: block;
+}
+
+@media (scripting: none) {
+  .stage {
+    display: none;
+  }
+  article {
+    padding-top: 3rem;
+  }
+  .still {
+    display: block;
+  }
+  html:not(.flat) article,
+  html:not(.flat) article :is(section, a, summary) {
+    scroll-margin-top: 0;
+  }
+}
+details {
+  margin-top: 1.75rem;
+  border-block: 1px solid var(--rule);
+}
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 54px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  list-style: none;
+}
+summary h4 {
+  margin: 0;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border: solid;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.2s;
+}
+details[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+/* a list whose items start with their name in bold */
+ul:has(> li > strong:first-child) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li:has(> strong:first-child) + li {
+  margin-top: 1.75rem;
+}
+li > strong:first-child {
+  display: block;
+  margin-bottom: 0.3rem;
+  /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+  font-size: clamp(1.6rem, 7vw, 2rem);
+  letter-spacing: -0.028em;
+  line-height: 1.1;
+}
+li > strong:first-child + br {
+  display: none;
+}
+.go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 58px;
+  margin-bottom: 0.75rem;
+  padding: 0 1.75rem;
+  border-radius: 29px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.go:hover {
+  background: #ffc445;
+}
+
+/* ---------- wide: the square fills the page, the text runs down its left ---------- */
+
+@media (width >= 900px) {
+  :root {
+    --edge: clamp(2.5rem, 5.5vw, 7rem);
+    --col: clamp(24rem, 33vw, 32rem);
+  }
+  body {
+    font-size: 1.125rem;
+  }
+  header.site {
+    padding-block: 0.75rem;
+  }
+  header.site .wrap {
+    justify-content: flex-start;
+  }
+  html:not(.flat) main {
+    display: grid;
+  }
+  .stage {
+    --lift: 134px;
+
+    grid-area: 1 / 1;
+    z-index: 0;
+    height: 100vh;
+  }
+  .stage::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(var(--edge) + var(--col) + 14rem);
+    background: linear-gradient(
+      90deg,
+      var(--paper) calc(100% - 22rem),
+      rgb(243 245 247 / 94%) calc(100% - 17rem),
+      rgb(243 245 247 / 68%) calc(100% - 11rem),
+      rgb(243 245 247 / 24%) calc(100% - 5rem),
+      rgb(243 245 247 / 0%)
+    );
+    pointer-events: none;
+  }
+  article {
+    grid-area: 1 / 1;
+    z-index: 1;
+    width: calc(var(--edge) + var(--col));
+    padding-right: 0;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 118vh;
+    padding-block: 14vh;
+  }
+  section + section {
+    border: 0;
+  }
+  .hero {
+    min-height: 100vh;
+    padding-block: 5rem 3rem;
+  }
+  section:last-of-type {
+    min-height: 100vh;
+  }
+  h1 {
+    /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+    font-size: clamp(3rem, 4.5vw, 4.5rem);
+  }
+  h2 {
+    font-size: 1.125rem;
+  }
+  h3,
+  section:last-of-type > h2 {
+    margin-bottom: 1.75rem;
+    /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+    font-size: clamp(2.6rem, 3.7vw, 3.75rem);
+  }
+  h1 + p,
+  section:last-of-type > h2 + p {
+    margin-block: 1.5rem;
+    font-size: 1.4375rem;
+  }
+  li > strong:first-child {
+    font-size: 2.25rem;
+  }
+  .note {
+    font-size: 1rem;
+  }
+  .phone {
+    border-radius: 58px;
+    box-shadow:
+      0 0 0 12px #0b0d10,
+      0 0 0 13px #5b636b,
+      0 0 0 15.5px #c3c9ce,
+      0 0 0 17px #6d757d,
+      0 50px 110px 20px rgb(24 32 44 / 45%);
+  }
+  .phone::after {
+    right: -20px;
+    top: 190px;
+    height: 92px;
+  }
+  .phone::before {
+    top: 16px;
+    width: 15px;
+    height: 15px;
+    margin-left: -7.5px;
+  }
+  .pill {
+    top: 50px;
+    padding: 0.5rem 1.1rem 0.55rem 0.9rem;
+    font-size: 1.0625rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

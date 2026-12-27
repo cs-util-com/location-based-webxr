@@ -54,6 +54,10 @@ feature's tags ( ruleValue[tag][category] ) )`, identity `1` for unknown tags,
   touched the cell and said nothing" is different information from "this feature
   was not here", and that difference is what makes a surprising score
   diagnosable.
+- **The order of features and tags changes the last bits of a score, and nothing
+  else.** Each multiplication rounds. Do not compare two scores for equality when
+  their inputs may have come in different orders: hand both over in one order, as
+  `AffordanceIndex.settledRatings` does.
 - Provenance factors always multiply back to the total — asserted as a property.
   If they cannot reconstruct the score, they cannot explain it.
 - `unmappedTagCounts` is counted **per feature, not per (feature, cell)**: a
@@ -97,6 +101,6 @@ the short-circuit proved by lookup counting, provenance including the
 multiply-back invariant and the JSON boundary, category independence, unmapped
 diagnostics, thresholding, and the unbounded-value flaw.
 
-`affordance-scorer.property.test.ts` — order independence over features and over
-tags, `0` absorbing, monotonicity, provenance reconstruction, unknown-tag
-identity, and never producing NaN.
+`affordance-scorer.property.test.ts`: the same score in any order of
+features and of tags, up to rounding, `0` absorbing, monotonicity, provenance
+reconstruction, unknown-tag identity, and never producing NaN.

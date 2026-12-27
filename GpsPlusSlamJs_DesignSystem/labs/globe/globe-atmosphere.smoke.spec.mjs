@@ -381,7 +381,7 @@ test("the limb at the terminator's crossing", async ({ page }) => {
       `inside on ${fmt(on.inside)}; off ${fmt(off.inside)}; outside on ${fmt(on.outside)}; ` +
       `violet inside ${on.inside.map(violet).join(" ")}, outside ${on.outside.map(violet).join(" ")}`,
   );
-  // The documented range (GpsPlusSlamJs_Globe/src/globe-atmosphere.ts.md, reviews B3 and M1/m3):
+  // The documented range (GpsPlusSlamJs_Globe/src/globe-atmosphere.ts.md):
   // since the lowest-point weighting the spot at the crossing reads
   // 33/21/51 just inside and 74/48/74 just outside (violet index 12 and
   // 26, luminance up to 55; before it, 27/16/45 and 46/35/56, violet 11),
@@ -422,7 +422,7 @@ const STEPS = [6, 8, 12, 16, 24];
 test("the banding per sample count, against 64 samples", async ({ page }) => {
   test.setTimeout(480_000);
   const errors = await bootGlobe(page, VIEW);
-  // The lab is ready on the cloud map's preview (M1b); the sharp map
+  // The lab is ready on the cloud map's preview; the sharp map
   // arriving between the 64-sample reference and a sweep step read as a
   // 24-level "error" on the radial profile at every count.
   await page.waitForFunction(
@@ -678,7 +678,7 @@ for (const { insideKm, k } of SKY_PAIRS) {
       );
       // Measured 2026-10-01 for 150 km at k = 6: 0.98-1.02 with the
       // lowest-point rule, 1.41-1.72 with the limb's weight on climbing
-      // rays (the review's 2.45 times the optical depth). Bound 15 %,
+      // rays (2.45 times the optical depth). Bound 15 %,
       // reported at x0.5, x1, x2.
       const SKY_MATCH = 0.15;
       const worst = Math.max(...ratios.map((v) => Math.abs(v - 1)));

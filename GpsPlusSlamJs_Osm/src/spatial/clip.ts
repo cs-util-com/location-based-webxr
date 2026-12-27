@@ -19,6 +19,7 @@
 import type { LatLng } from "../model/osm-feature.js";
 import type { OsmGeometry } from "../model/osm-geometry.js";
 import { signedRingArea } from "../model/multipolygon-builder.js";
+import { metresPerDegreeAt } from "./metres-per-degree.js";
 
 export interface Bbox {
   readonly south: number;
@@ -98,21 +99,27 @@ export function padBboxByAxis(
   };
 }
 
-/** Metres per degree of latitude. The one definition in the package. */
-const METRES_PER_DEGREE_LAT = 111_320;
+/**
+ * Metres in the shortest degree of latitude there is, the one at the equator.
+ */
+const SHORTEST_DEGREE_LAT_M = metresPerDegreeAt(0).north;
 
 /**
- * A ground distance in metres, as degrees of latitude and of longitude.
+ * A ground distance in metres, as degrees of latitude and of longitude: a
+ * margin that is never too small.
  *
- * ONE DEFINITION, because there were two. `cellPaddingDegrees` in
- * `resolutions.ts` and the demo worker's plate-clip box both derived this
- * independently, each with its own `111_320` — the "two computations that agree
- * today with nothing asserting they always will" shape that the same PR moved
- * `TERRAIN_EXTENT_M` to avoid. Raised on PR #236.
+ * ONE DEFINITION for `cellPaddingDegrees` in `resolutions.ts` and the demo
+ * worker's plate-clip box: two computations could drift apart with nothing
+ * asserting that they agree.
  *
  * Longitude degrees shorten with latitude, so the same distance is MORE degrees
  * the further from the equator; pass the latitude furthest from the equator that
  * the result has to cover, or the box is short at its far edge.
+ *
+ * Latitude degrees do the opposite: they are shortest at the equator, so the
+ * latitude that is right for longitude would make the latitude margin short
+ * (by up to 1 % for a box that reaches far). It is taken from the equator's
+ * degree instead: up to 1 % too much near a pole, never too little.
  *
  * AT THE POLES this degrades safely rather than breaking: `cos` approaches zero
  * (in floating point ~6.1e-17 at exactly 90°, never 0), so the longitude figure
@@ -120,21 +127,23 @@ const METRES_PER_DEGREE_LAT = 111_320;
  * costs time; under-keeping would silently lose geometry, which is the failure
  * this exists to prevent.
  *
- * PAST THE POLE IT IS CLAMPED, and that is not hypothetical (PR #237). Asking
- * for the poleward edge means callers compute `|centre| + halfWidth`, which
- * crosses 90° for any box near the pole — and beyond 90° `cos` goes NEGATIVE,
- * so the margin inverts and the "box" it builds has `west` east of `east`. A
- * clip against that keeps nothing, and an empty result near the pole reads as
- * "no OSM data here", which is exactly plausible enough to never be
- * investigated. Clamping keeps the contract above true for every input.
+ * PAST THE POLE IT IS CLAMPED, and that is not hypothetical. Asking for the
+ * poleward edge means callers compute `|centre| + halfWidth`, which crosses
+ * 90° for any box near the pole — and beyond 90° `cos` goes NEGATIVE, so the
+ * margin inverts and the "box" it builds has `west` east of `east`. A clip
+ * against that keeps nothing, and an empty result near the pole reads as "no
+ * OSM data here", which is exactly plausible enough to never be investigated.
+ * Clamping keeps the contract above true for every input.
  */
 export function metresToDegrees(
   latitudeDeg: number,
   metres: number,
 ): { lat: number; lng: number } {
-  const lat = metres / METRES_PER_DEGREE_LAT;
   const poleward = Math.min(Math.abs(latitudeDeg), 90);
-  return { lat, lng: lat / Math.cos((poleward * Math.PI) / 180) };
+  return {
+    lat: metres / SHORTEST_DEGREE_LAT_M,
+    lng: metres / metresPerDegreeAt(poleward).east,
+  };
 }
 
 export function bboxesIntersect(a: Bbox, b: Bbox): boolean {
@@ -164,8 +173,8 @@ export function bboxesIntersect(a: Bbox, b: Bbox): boolean {
  *
  * The sharpest form of that, where the two consumers genuinely disagreed, is
  * handled in `clipRings`: independently clipped outer and inner rings can come
- * back coincident, which rasterises to nothing but TRIANGULATES to a solid fill.
- * Reported on PR #236.
+ * back coincident, which rasterises to nothing but TRIANGULATES to a solid
+ * fill.
  */
 export function clipToBbox(
   geometry: OsmGeometry,
@@ -390,16 +399,16 @@ function clipEndpointToEdge(
  * Since `hole ⊆ outer` before clipping and clipping is an intersection, it
  * still holds after, so `Σ area(holes) ≤ area(outer)` **for disjoint holes**.
  * Equality is exactly the "holes swallow the outer" case, and that is what this
- * rejects. Reported on PR #236 against the rendering path; it is fixed here
- * rather than in `plates.ts` because the coverage path clips through the same
- * function and would mis-index the same feature.
+ * rejects. It shows in the rendering path; it is fixed here rather than in
+ * `plates.ts` because the coverage path clips through the same function and
+ * would mis-index the same feature.
  *
- * **RESIDUAL, on invalid input (PR #237).** The bound assumes the holes do not
- * overlap EACH OTHER, which nothing enforces: `groupRingsIntoPolygons` assigns a
- * hole to its smallest containing outer by a single probe vertex and never
- * rejects two overlapping inner rings. On such data — invalid, but real — the
- * sum can exceed the outer's area while a non-empty remainder genuinely exists,
- * and this drops the whole polygon from BOTH the render and the coverage path,
+ * **RESIDUAL, on invalid input.** The bound assumes the holes do not overlap
+ * EACH OTHER, which nothing enforces: `groupRingsIntoPolygons` assigns a hole
+ * to its smallest containing outer by a single probe vertex and never rejects
+ * two overlapping inner rings. On such data — invalid, but real — the sum can
+ * exceed the outer's area while a non-empty remainder genuinely exists, and
+ * this drops the whole polygon from BOTH the render and the coverage path,
  * where before it rendered wrongly but visibly. Accepted deliberately: dropping
  * a malformed multipolygon is the same call `groupRingsIntoPolygons` already
  * makes when it discards a hole contained by nothing, and the alternative is a

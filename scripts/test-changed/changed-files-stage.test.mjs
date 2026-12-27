@@ -2,7 +2,7 @@
 // tool's own bin (package-bin.mjs), and that lookup throws when the package
 // does not resolve the tool. Every other uncertainty in the stage degrades to
 // the whole-package command; this one turned the format stage into an
-// uncaught stack trace and a red gate (PR #877 review). The stage must say
+// uncaught stack trace and a red gate. The stage must say
 // "whole package" and run the command as written instead.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

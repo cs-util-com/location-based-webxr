@@ -15,6 +15,7 @@
  */
 
 import type { OverpassStatus } from "./overpass-status.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 /** Measured on the public instances 2026-07-28: `Rate limit: 2`. */
 const DEFAULT_SLOTS = 2;
@@ -28,10 +29,17 @@ const DEFAULT_SLOTS = 2;
  */
 const DEFAULT_MAX_PENALTY_MS = 120_000;
 
+/** The end of no penalty. Not 0: the clock's zero point can be any time. */
+const NEVER_BLOCKED = Number.NEGATIVE_INFINITY;
+
 export interface SlotBudgetOptions {
   /** Initial allocation. Overwritten by {@link OverpassSlotBudget.sync}. */
   readonly slots?: number;
-  /** Injected clock, so recovery is testable without waiting for it. */
+  /**
+   * The clock penalties are counted on. Default: `monotonicNow`, because a
+   * penalty is a wait on this device, which a corrected wall clock must neither
+   * extend nor end.
+   */
   readonly now?: () => number;
   readonly maxPenaltyMs?: number;
 }
@@ -43,12 +51,12 @@ export class OverpassSlotBudget {
   private slots: number;
   private inUse = 0;
   /**
-   * Absolute time before which nothing may be dispatched, whatever the
+   * Time on `now` before which nothing may be dispatched, whatever the
    * operator. Set only by an unqualified {@link penalise}.
    */
-  private blockedUntilMs = 0;
+  private blockedUntilMs = NEVER_BLOCKED;
   /**
-   * Absolute time before which ONE operator may not be dispatched to.
+   * Time on `now` before which ONE operator may not be dispatched to.
    *
    * Keyed by the operator id `operatorForUrl` returns, not by hostname: three
    * of the five default endpoints are FOSSGIS mirrors sharing one quota, so a
@@ -60,7 +68,7 @@ export class OverpassSlotBudget {
 
   constructor(options: SlotBudgetOptions = {}) {
     this.slots = options.slots ?? DEFAULT_SLOTS;
-    this.now = options.now ?? (() => Date.now());
+    this.now = options.now ?? monotonicNow;
     this.maxPenaltyMs = options.maxPenaltyMs ?? DEFAULT_MAX_PENALTY_MS;
   }
 
@@ -123,7 +131,9 @@ export class OverpassSlotBudget {
   }
 
   private operatorBlocked(operator: string): boolean {
-    return this.now() < (this.operatorBlockedUntilMs.get(operator) ?? 0);
+    return (
+      this.now() < (this.operatorBlockedUntilMs.get(operator) ?? NEVER_BLOCKED)
+    );
   }
 
   /**
@@ -198,7 +208,10 @@ export class OverpassSlotBudget {
     // shorten nor lengthen another's.
     this.operatorBlockedUntilMs.set(
       operator,
-      Math.max(this.operatorBlockedUntilMs.get(operator) ?? 0, until),
+      Math.max(
+        this.operatorBlockedUntilMs.get(operator) ?? NEVER_BLOCKED,
+        until,
+      ),
     );
   }
 
@@ -223,7 +236,8 @@ export class OverpassSlotBudget {
       ...operators.map((operator) =>
         Math.max(
           0,
-          (this.operatorBlockedUntilMs.get(operator) ?? 0) - this.now(),
+          (this.operatorBlockedUntilMs.get(operator) ?? NEVER_BLOCKED) -
+            this.now(),
         ),
       ),
     );
@@ -243,18 +257,16 @@ export class OverpassSlotBudget {
    * The allocation SIZE is always adopted, since a self-hosted or
    * differently-configured instance may allow more or fewer than the public 2.
    *
-   * NO LONGER CALLED FROM ANYWHERE IN THIS REPO (DEC-V3, 2026-08-19), and kept
-   * anyway — which is the opposite of what that decision expected, so here is
+   * NO LONGER CALLED FROM ANYWHERE IN THIS REPO, and kept anyway — here is
    * why.
    *
    * `OverpassSource.syncBudget` was deleted: it fetched `/api/status` to feed
    * this, had no production caller, and existed to correct a view the
-   * measurement above says does not need correcting. DEC-V3 said to delete this
-   * method too "if nothing else needs it". Something does — **this is the only
-   * way `isUnlimited` is ever set.** Removing it would make `unlimited`
-   * permanently false and take `capacity`, the "a real 429 outranks a claim of
-   * no limit" rule and their tests down with it, which is a much larger
-   * deletion of live defensive behaviour than the decision contemplated.
+   * measurement above says does not need correcting. This method stays — **it
+   * is the only way `isUnlimited` is ever set.** Removing it would make
+   * `unlimited` permanently false and take `capacity`, the "a real 429 outranks
+   * a claim of no limit" rule and their tests down with it, which is a much
+   * larger deletion of live defensive behaviour.
    *
    * So it stays as public surface on a class consumers hold directly. The
    * latent whole-pool lock it carried is fixed (see the `slots - inUse`
@@ -307,10 +319,9 @@ export class OverpassSlotBudget {
       //
       // ATTRIBUTED to the operator whose `/api/status` this is, which the
       // CALLER must name. A status page describes exactly one instance, so
-      // applying its recovery time to the whole pool would re-create the F2c
-      // bug at a second call site. (`syncBudget` used to be that caller and was
-      // deleted in DEC-V3; the parameter outlives it because the constraint
-      // does.)
+      // applying its recovery time to the whole pool would re-create the global
+      // block at a second call site. (`syncBudget` used to be that caller and
+      // was deleted; the parameter outlives it because the constraint does.)
       this.penalise(status.nextSlotAtMs - status.serverTimeMs, operator);
     }
   }

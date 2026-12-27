@@ -82,9 +82,9 @@ export function isTallStructure(feature: OsmFeature): boolean {
   // THE SHARED PREDICATE, not a local rule. This was
   // `tags["location"] === "underground"`, a strict SUBSET of `isBelowSurface`,
   // so an underground silo tagged only `layer=-1` was still extruded on the
-  // street -- reached through the tags `location` does not cover. Raised in
-  // review on #254, against a commit whose own message said a second definition
-  // of "below the surface" would move the disagreement rather than remove it.
+  // street -- reached through the tags `location` does not cover. A second
+  // definition of "below the surface" would move the disagreement rather than
+  // remove it.
   if (isBelowSurface(feature)) return false;
   const kind = feature.tags["man_made"];
   return kind !== undefined && TALL_STRUCTURE_KINDS.has(kind);

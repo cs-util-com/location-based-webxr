@@ -19,7 +19,14 @@ recording: Blob }` (the recording file, for its photos);
 - `TrainProgress` - `{ stage, fraction, secondsLeft | null, previewEveryS
 | null }`; the practice trainer only ever says `training`.
 - `TrainEvents` (internal, the type of `trainWindow`'s second argument) -
-  `onProgress(progress)`, `onPreview(picture)`.
+  `onProgress(progress)`, `onPreview(picture)`, and optionally
+  `onNote(note)`.
+- `RunNote` - something the run did, for its log, sent as it happens:
+  `photos-read`, `library`, `seeds` (with their count), `prepared` (with the
+  size the photos train at and the number of splats, each null when
+  unknown), `steps` at each report, `trained` when the training ended for any
+  reason, `gpu-error` with the first error the graphics card reported on its
+  own, and `gpu-lost` with the library's words. The practice trainer sends none.
 - `TrainOutcome` - `finished | deadline | gpu-lost | failed | cancelled`.
 - `WindowMetrics` - `{ atCameraDb, heldOutDb | null, photosUsed }`.
 - `WindowTrainResult` - `{ outcome, metrics | null, trainingS, ply: Blob

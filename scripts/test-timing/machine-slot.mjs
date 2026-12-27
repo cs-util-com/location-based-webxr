@@ -12,7 +12,7 @@
 // we run on, so creating it IS the acquisition; `owner.json` inside records
 // who holds it (pid, start time, command, cwd) for the queue line.
 //
-// LIVENESS IS A HEARTBEAT, NOT A PID (a review finding). The holder touches
+// LIVENESS IS A HEARTBEAT, NOT A PID. The holder touches
 // `owner.json` every HEARTBEAT_MS from a worker thread, and a slot whose
 // heartbeat is older than HEARTBEAT_STALE_MS is reclaimed whatever its pid
 // says. Windows reuses pids quickly, so a dead-pid check could keep a killed
@@ -1106,7 +1106,7 @@ function releaseSlot(dir, token) {
  * - SIGINT / SIGTERM: exit 130 and nothing else. The release happens in the
  *   'exit' listener, AFTER the callers' own exit listeners that were
  *   prepended (run-gate.mjs frees its per-tree lock that way), so the inner
- *   lock is always freed before the outer slot (a review finding).
+ *   lock is always freed before the outer slot.
  *
  * @param {string} command
  * @param {object} [deps] injected for tests

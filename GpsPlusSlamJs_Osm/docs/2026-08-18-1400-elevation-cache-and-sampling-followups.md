@@ -1,4 +1,4 @@
-# Elevation cache & sampling — follow-ups from the DEM-composition review
+# Elevation cache & sampling — follow-ups from the DEM composition
 
 Filed 2026-08-18 for the Mapterhorn/fallback/caching work (commits
 `38d2cf3d`, `4bb7432c`, `cf797bc3` and the fix commit after them). Each item

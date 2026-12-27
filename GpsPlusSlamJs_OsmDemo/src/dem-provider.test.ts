@@ -15,7 +15,7 @@
  * would re-test those parts through one fixed configuration.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mapterhornRelief } from "gps-plus-slam-globe/editor";
 
 import {
@@ -37,7 +37,6 @@ import {
   FALLBACK_DEM_TIMEOUT_MS,
   PRIMARY_DEM_TIMEOUT_MS,
   PUBLISH_DEADLINE_MS,
-  FAR_LAND_DEM_ZOOM,
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
   RIM_DEM_ZOOM,
   createDemProvider,
@@ -373,7 +372,7 @@ describe("createDemProvider", () => {
     //    something is published". That was false and the milestone review
     //    caught it: `racingProvider` waits for a usable answer from EITHER arm,
     //    so a fast source answering "no coverage" at 8 s leaves the batch
-    //    waiting on the preferred arm until ITS 30 s. Breaking this rebuilds
+    //    waiting on the preferred arm until ITS 45 s. Breaking this rebuilds
     //    the mesh flat, which is the originally reported bug.
     // 2. The publish deadline must exceed the fast source's own, or a
     //    slow-but-answering AWS is cut off before it can serve.
@@ -516,7 +515,6 @@ describe("createOuterDemProvider", () => {
   it.each([
     ["11 by default", undefined, "/11/"],
     ["12 beside the globe", OUTER_DEM_ZOOM_BESIDE_GLOBE, "/12/"],
-    ["9 for the far land", FAR_LAND_DEM_ZOOM, "/9/"],
     ["14 at the rim beside the globe", RIM_DEM_ZOOM, "/14/"],
   ] as const)("reads zoom %s", async (_name, zoom, part) => {
     const { fetchImpl, urls } = fakeNetwork();
@@ -556,6 +554,22 @@ describe("createRimDemProvider", () => {
     await provider?.elevationAt([COLOGNE]);
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.every((url) => url.includes(`/${RIM_DEM_ZOOM}/`))).toBe(true);
+  });
+
+  // WHY: its tiles come from the server of the globe's land. Asked for alike,
+  // they stood before the land's last tile, and the land came seconds later.
+  it("lets the globe's land go first on the line", async () => {
+    const { fetchImpl } = fakeNetwork();
+    const asked = vi.fn(fetchImpl);
+    const provider = createRimDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      fetchImpl: asked,
+      besideGlobe: true,
+    });
+    await provider?.elevationAt([COLOGNE]);
+    expect(asked.mock.calls.length).toBeGreaterThan(0);
+    for (const [, init] of asked.mock.calls) expect(init?.priority).toBe("low");
   });
 });
 

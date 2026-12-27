@@ -63,8 +63,6 @@ import {
   WOODS_GOVERNOR,
   type ForestCrownSet,
 } from "osm-h3/three";
-import { FAR_LAND_VIEW_M, FarLandView } from "./far-land-view.js";
-import type { FarLandMesh } from "./worker/far-land-mesh.js";
 import { CityLook, type CityDrawContext } from "./city-look.js";
 import { groundGeometryFor } from "./ground-geometry.js";
 import { raycastGround } from "./ground-raycast.js";
@@ -129,6 +127,8 @@ import {
 import { SceneContent, type ContentFrame } from "./scene-content.js";
 import type { WorldParts } from "./world-globe.js";
 import {
+  compileOnly,
+  compileUntilReady,
   createFirstDrawCompile,
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
@@ -136,7 +136,10 @@ import type { WorldDrawer } from "./world-trial.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
-import { buildUndergroundLines } from "./underground-lines.js";
+import {
+  buildUndergroundLines,
+  undergroundMaterial,
+} from "./underground-lines.js";
 import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { RENDER_ORDER } from "./layer-order.js";
 import {
@@ -361,12 +364,10 @@ export interface BuildingViewOptions {
    * the ground's centre; absent means where the ground ends.
    */
   readonly hazeRimM?: number | undefined;
-  /** Where the haze over the far land begins (`far-land-view.ts`), metres. */
-  readonly farHazeM?: number | undefined;
   /** The shadows the sky's clouds cast (`cloudshadow`); absent means none. */
   readonly cloudShadow?: CloudShadowLook | undefined;
   /**
-   * The world view (`?world`): the haze is built able to take the mean air
+   * The world view: the haze is built able to take the mean air
    * along the line of sight, for the frames drawn under the globe's haze
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
@@ -391,7 +392,7 @@ export interface BuildingViewOptions {
    * draws at the smaller of the cap and the device's ratio.
    */
   readonly pixelRatioCap?: PixelRatioCap;
-  /** A stencil buffer, for the globe around the city (`?world`). */
+  /** A stencil buffer, for the globe around the city. */
   readonly stencil?: boolean;
 }
 
@@ -522,10 +523,7 @@ export class BuildingView {
    */
   private loadMarks: LoadMarks = { ring: false };
   /** The next frame's time and cost are the centre's or the ring's draw. */
-  private loadCostDue: { centre: boolean; ring: boolean } = {
-    centre: false,
-    ring: false,
-  };
+  private loadCostDue = { centre: false, ring: false, building: false };
   /**
    * The link asked for an orbit that has not started yet
    * ({@link markOrbitWaiting}); a drag, a map zoom or a recentre clears it, and so does the start.
@@ -608,7 +606,11 @@ export class BuildingView {
     setGroundColours: (ground, slope, water) => {
       this.setGroundColours(ground, slope);
       this.waterColour = water;
-      this.farLand?.setWaterColour(water);
+    },
+    expectGround: (ground, water) => {
+      this.landUse.expectGround(ground);
+      this.waterColour = water;
+      this.requestFrame();
     },
     setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
   });
@@ -616,20 +618,8 @@ export class BuildingView {
   private lightSettings: LightSettings = DEFAULT_LIGHT_SETTINGS;
   /** The desktop view's distance haze (`scene.fog` outside AR). */
   private readonly viewFog = new THREE.Fog(0x000000, FOG_NEAR_M, FAR_PLANE_M);
-  /**
-   * The land out to the horizon (`far-land-view.ts`), made when the first
-   * arrives: without it the far plane and the haze are the dial's alone.
-   */
-  private farLand: FarLandView | undefined;
-  /** The scheme's water, for a far land that comes later. */
+  /** The scheme's water, as the globe's land draws it. */
   private waterColour = 0x000000;
-  /** The far plane the caller asked for (`setFarPlane`), metres. */
-  private askedFarM = FAR_PLANE_M;
-  /** The ground's place and the distance its haze ends at (`moveGroundTo`). */
-  private groundRim: {
-    readonly centre: { readonly x: number; readonly z: number };
-    readonly extentM: number;
-  } = { centre: { x: 0, z: 0 }, extentM: TERRAIN_EXTENT_M };
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -663,6 +653,37 @@ export class BuildingView {
    * keypress would silently revert on the next position change.
    */
   private cellLook: CellPreset = cellPreset(DEFAULT_CELL_PRESET);
+  /**
+   * The materials of what is drawn anew with every publish or route: the
+   * grid's faces (in the look of `cellLook`) and outlines, the underground
+   * lines and the route.
+   *
+   * HELD FOR THE VIEW'S LIFE, only their geometry is replaced. three deletes
+   * a shader program with its last material, so a fresh one per redraw would
+   * link the same program again each time and block the page for it.
+   */
+  private readonly cellFaces = cellFaceMaterial(this.cellLook);
+  private readonly cellLines = cellOutlineMaterial();
+  private readonly undergroundInk = undergroundMaterial();
+  // DEPTH TEST OFF, and it is not decoration. The route is lifted one rung
+  // above the affordance ladder (`ROUTE_LIFT_M`), which keeps it off the
+  // ground, but a line crossing behind a building would still be occluded
+  // by it, and half a route is worse than none for the one thing the route
+  // exists to show. The render order puts it last so it composites on top.
+  //
+  // **AND TRANSPARENT, WHICH IS WHAT MAKES `RENDER_ORDER.route` MEAN
+  // ANYTHING.** `WebGLRenderer` splits its render list into opaque and
+  // transparent and draws opaque FIRST; `renderOrder` only sorts WITHIN a
+  // list. An opaque material with a high rung therefore ranks above the
+  // translucent layers in the table and loses to them on screen. `areas`,
+  // `cells` and `underground` are all transparent; without this the route
+  // would draw before all three and the `underground` diagnostic composite
+  // over it.
+  private readonly routeInk = new THREE.LineBasicMaterial({
+    color: ROUTE_COLOUR,
+    depthTest: false,
+    transparent: true,
+  });
   /** Whether the ground is drawn (`cpu`) or not (`none`). */
   private displacement: GroundStrategy = "cpu";
   /** The lit ground material's uniforms. */
@@ -714,7 +735,6 @@ export class BuildingView {
   private forests: ViewForests | undefined;
   /** The full forests' near ring and the density in force. */
   private readonly hazeRimM: number | undefined;
-  private readonly farHazeM: number | undefined;
   private readonly forestNearM: number;
   private readonly forestDensityPerHa: number;
   /** The crown set and its detail radius in force. */
@@ -744,6 +764,8 @@ export class BuildingView {
   private frameTask: (() => void) | undefined;
   /** Holds the first frame, and the first with a city, for their shaders. */
   private readonly firstDraw: FirstDrawCompile;
+  /** Holds the first frame with the globe in front, for the sky's shaders. */
+  private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
 
@@ -755,7 +777,6 @@ export class BuildingView {
     this.perfRecorder = recorder;
     this.woodsAuto = options.woodsAuto ?? false;
     this.hazeRimM = options.hazeRimM;
-    this.farHazeM = options.farHazeM;
     this.forestNearM = options.forestNearM ?? FOREST_NEAR_M;
     this.forestDensityPerHa =
       options.forestDensityPerHa ??
@@ -1021,9 +1042,20 @@ export class BuildingView {
     this.container.dataset["ao"] = "off";
     this.firstDraw = createFirstDrawCompile({
       renderer: this.renderer,
-      scene: this.scene,
-      camera: this.camera,
-      prepare: () => this.prepareFrame(),
+      draw: () => {
+        if (this.skyDue) this.atmosphere.redraw();
+        // The forests make their meshes when they are given the eye.
+        this.forests?.setEye(this.camera);
+        this.prepareFrame();
+        this.renderer.render(this.scene, this.camera);
+        // Nothing while the ambient occlusion is off.
+        this.ao.render();
+      },
+      released: () => this.requestFrame(),
+    });
+    this.skyDraw = createFirstDrawCompile({
+      renderer: this.renderer,
+      draw: () => this.atmosphere.redraw(),
       released: () => this.requestFrame(),
     });
 
@@ -1042,10 +1074,11 @@ export class BuildingView {
     // the azimuth was derived from the camera; the sun is physical since
     // DEC-R6-3, so it only moves when the time does. It must still run before
     // the first frame, or the scene has no environment map and every PBR
-    // surface renders unlit.
+    // surface renders unlit. Compiled only (`changeSky`): the first frame
+    // draws it.
     this.aimSun();
 
-    this.resize();
+    this.fitSize();
     // Held rather than constructed inline, so `dispose()` can actually
     // disconnect it. An observer that outlives disposal calls `setSize()` and
     // `updateProjectionMatrix()` on a renderer whose GL context is gone.
@@ -1126,7 +1159,8 @@ export class BuildingView {
 
   /**
    * Switches the ambient occlusion and redraws; nothing is rebuilt. Published
-   * as `data-ao` ("on" / "off") on the container for tests and people.
+   * as `data-ao` ("on" / "off") on the container for tests and people. Only
+   * the city's own frames have it: with the globe the switch changes nothing.
    * Returns whether the pass flipped, so the perf log lists only a
    * switch that changed the frames.
    */
@@ -1172,68 +1206,12 @@ export class BuildingView {
    */
   setFarPlane(farPlaneM: number): void {
     if (!Number.isFinite(farPlaneM) || farPlaneM <= 0) return;
-    this.askedFarM = farPlaneM;
-    this.fitReach();
-  }
-
-  /**
-   * Draws the land around the ground out to the horizon, or takes it away.
-   * While it is drawn the view reaches `FAR_LAND_VIEW_M` at least and the
-   * haze closes over its end; without it both are as they were.
-   */
-  setFarLand(land: FarLandMesh | undefined): void {
-    if (land === undefined && this.farLand === undefined) return;
-    this.farLand ??= new FarLandView(
-      this.scene,
-      this.groundMaterial,
-      this.farHazeM,
-    );
-    this.farLand.setWaterColour(this.waterColour);
-    this.farLand.set(land);
-    this.container.dataset["farLand"] =
-      land === undefined ? "none" : String(land.extentM);
-    this.fitReach();
-    this.requestFrame();
-  }
-
-  /**
-   * Fits the far plane and the haze to what is drawn. The height ramp hides
-   * the far land (it has no ramp), and so does the globe, which draws its
-   * own.
-   */
-  private fitReach(underGlobe = false): void {
-    const land = this.farLand?.show(
-      !underGlobe && !this.groundDebug && this.displacement !== "none",
-    );
-    const farM =
-      land === undefined
-        ? this.askedFarM
-        : Math.max(this.askedFarM, FAR_LAND_VIEW_M);
-    this.camera.far = farM;
+    this.camera.far = farPlaneM;
     this.camera.updateProjectionMatrix();
-    const ratio = this.atmosphere.hazeStartRatio;
-    const hazeFromM =
-      land === undefined
-        ? farM * ratio
-        : // The light dialog's haze start moves this one in proportion, but a
-          // haze that starts past its end is undefined in the shader.
-          Math.min(
-            land.innerM * (ratio / HAZE_START_RATIO),
-            land.outerM * 0.95,
-          );
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = hazeFromM;
-      // The stock fog has no rim, so it must itself end with the land.
-      this.scene.fog.far =
-        land !== undefined && this.atmosphere.usingFallback
-          ? land.outerM
-          : farM;
+      this.scene.fog.near = farPlaneM * this.atmosphere.hazeStartRatio;
+      this.scene.fog.far = farPlaneM;
     }
-    // Only a view that has had a far land has a rim to put back.
-    if (this.farLand === undefined) return;
-    const { centre, extentM } = this.groundRim;
-    if (land === undefined) this.atmosphere.setGroundRim(centre, extentM);
-    else this.atmosphere.setGroundRim(land.centre, land.outerM, hazeFromM);
   }
 
   /**
@@ -1320,9 +1298,7 @@ export class BuildingView {
     const centre = { x: at.x, z: at.z };
     // Never beyond the ground: its end would then stand in clear air.
     const extentM = Math.min(this.hazeRimM ?? reachM, reachM);
-    this.groundRim = { centre, extentM };
     this.atmosphere.setGroundRim(centre, extentM);
-    if (this.farLand !== undefined) this.fitReach();
   }
 
   /** How long the last `setTerrain` took, and whether the ground is drawn. */
@@ -1343,7 +1319,6 @@ export class BuildingView {
     if (mode === this.displacement) return;
     this.displacement = mode;
     this.ground.visible = mode !== "none";
-    if (this.farLand !== undefined) this.fitReach();
     this.requestFrame();
   }
 
@@ -1399,9 +1374,7 @@ export class BuildingView {
    */
   setCellPreset(preset: CellPreset): void {
     this.cellLook = preset;
-    const mesh = this.cellMesh;
-    if (mesh === undefined) return;
-    const material = mesh.material as THREE.MeshStandardMaterial;
+    const material = this.cellFaces;
     material.opacity = preset.opacity;
     material.transparent = preset.opacity < 1;
     material.depthWrite = preset.opacity >= 1;
@@ -1411,7 +1384,8 @@ export class BuildingView {
     // leaves the old shader running, so the preset would appear to do nothing
     // for exactly the two axes that are hardest to see.
     material.needsUpdate = true;
-    mesh.position.y = preset.liftM;
+    if (this.cellMesh === undefined) return;
+    this.cellMesh.position.y = preset.liftM;
     this.requestFrame();
   }
 
@@ -1454,10 +1428,15 @@ export class BuildingView {
     this.ground.material = this.groundDebug
       ? this.groundRampMaterial
       : this.groundMaterial;
-    if (this.farLand !== undefined) this.fitReach();
     // On demand rendering: without this the swap is invisible until the camera
     // moves, which is finding R2-3 in a new place.
     this.requestFrame();
+  }
+
+  /** Whether the frames have the ambient occlusion: never with the globe. */
+  private aoDrawn(): "on" | "off" {
+    const own = this.world?.drawsAlone() !== true;
+    return this.ao.enabled && own ? "on" : "off";
   }
 
   /**
@@ -1473,7 +1452,7 @@ export class BuildingView {
       atMs: performance.now(),
       displacement: this.displacement,
       appearance: this.groundAppearance,
-      ao: this.ao.enabled ? "on" : "off",
+      ao: this.aoDrawn(),
     });
   }
 
@@ -1483,7 +1462,7 @@ export class BuildingView {
    * Draws one frame, as the view draws on demand.
    */
   setWeather(look: WeatherLook | null): void {
-    this.atmosphere.setWeather(look);
+    this.changeSky(() => this.atmosphere.setWeather(look));
     this.requestFrame();
   }
 
@@ -1542,6 +1521,11 @@ export class BuildingView {
    */
   get drawnScheme(): string | undefined {
     return this.cityLook.drawnScheme;
+  }
+
+  /** The scheme of the city still to come (`CityLook.expectScheme`). */
+  expectScheme(scheme: string, lookWeights: readonly number[]): void {
+    this.cityLook.expectScheme(scheme, lookWeights);
   }
 
   /**
@@ -1686,7 +1670,6 @@ export class BuildingView {
     if (this.undergroundLines === undefined) return;
     this.scene.remove(this.undergroundLines);
     this.undergroundLines.geometry.dispose();
-    this.undergroundLines.material.dispose();
     this.undergroundLines = undefined;
   }
 
@@ -1714,7 +1697,10 @@ export class BuildingView {
     // by an e2e — and an e2e can see that lines appeared without being able to
     // say whether they are transparent, at the right depth, or whether a node
     // became a tick rather than nothing at all. Each of those has broken once.
-    this.undergroundLines = buildUndergroundLines(outlines);
+    this.undergroundLines = buildUndergroundLines(
+      outlines,
+      this.undergroundInk,
+    );
     if (this.undergroundLines !== undefined) {
       this.scene.add(this.undergroundLines);
     }
@@ -1732,13 +1718,12 @@ export class BuildingView {
   renderCells(mesh: CellMesh): void {
     if (this.cellMesh !== undefined) {
       this.content.remove(this.cellMesh);
-      disposeObject3D(this.cellMesh);
+      this.cellMesh.geometry.dispose();
       this.cellMesh = undefined;
     }
     if (this.cellOutlines !== undefined) {
       this.content.remove(this.cellOutlines);
       this.cellOutlines.geometry.dispose();
-      this.cellOutlines.material.dispose();
       this.cellOutlines = undefined;
     }
     // THE OUTLINE HALF (W13, DEC-R3-16). An `identity` cell says "no rule ever
@@ -1758,7 +1743,7 @@ export class BuildingView {
       );
       this.cellOutlines = new THREE.LineSegments(
         outlineGeometry,
-        cellOutlineMaterial(),
+        this.cellLines,
       );
       this.content.add(this.cellOutlines);
     }
@@ -1784,7 +1769,7 @@ export class BuildingView {
       // It moved there so a test can reach it without a `WebGLRenderer` — AR's
       // "the content is still visible without an environment map" guard could
       // not see the grid at all while this was inline (r508 review).
-      cellFaceMaterial(this.cellLook),
+      this.cellFaces,
     );
     // THE LIFT. Applied to the mesh rather than baked into the vertices,
     // so cycling it costs a transform instead of a worker republish.
@@ -1840,7 +1825,9 @@ export class BuildingView {
     const gpuWaitMs = recorder === undefined ? 0 : this.waitForGpu();
     const startedAt = performance.now();
     const allTables = this.atmosphere.rebuildsAirFor(light.haze.visibilityKm);
-    const direction = this.atmosphere.setLight(light, angles);
+    const direction = this.changeSky(() =>
+      this.atmosphere.setLight(light, angles),
+    );
     recorder?.sunStep({
       atMs: startedAt,
       gpuWaitMs,
@@ -1856,7 +1843,6 @@ export class BuildingView {
     // fog and restores this one after, so a change made meanwhile still
     // lands where the desktop view will draw it.
     this.viewFog.near = this.viewFog.far * this.atmosphere.hazeStartRatio;
-    if (this.farLand !== undefined) this.fitReach();
     this.finishSunStep(direction);
     this.requestFrame();
   }
@@ -1879,6 +1865,8 @@ export class BuildingView {
     // Without the grid the canvas is not the view: the frame that puts it
     // back must not be held.
     this.firstDraw.drawnOutside();
+    this.fitDueSize();
+    this.drawDueSky();
     return measureLightReadouts({
       grid: [this.cellMesh, this.cellOutlines],
       withMargin,
@@ -1911,6 +1899,7 @@ export class BuildingView {
 
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
+    this.world?.prepareCity();
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
@@ -1930,7 +1919,32 @@ export class BuildingView {
 
   /** Points the sun at `this.sunAngles` on its own (the constructor's first aim). */
   private aimSun(): void {
-    this.finishSunStep(this.atmosphere.setSun(this.sunAngles));
+    this.finishSunStep(
+      this.changeSky(() => this.atmosphere.setSun(this.sunAngles)),
+    );
+  }
+
+  /** Whether the sky was only compiled so far (`changeSky`). */
+  private skyDue = true;
+
+  /**
+   * Every change of the sky goes through here. A change draws the sky's
+   * tables and bakes the environment, and the first of those draws waits
+   * for each of their shaders in turn, a second or more of standstill. So
+   * until the view draws, a change only starts the compiles, all at once;
+   * the hold before the first frame waits for them (`first-draw-compile.ts`)
+   * and `drawDueSky` draws the sky as last set.
+   */
+  private changeSky<T>(change: () => T): T {
+    return this.skyDue ? compileOnly(this.renderer, change) : change();
+  }
+
+  /** Before a draw: the sky's own, if it was only compiled so far. */
+  private drawDueSky(): void {
+    if (!this.skyDue) return;
+    this.atmosphere.redraw();
+    // After the draw: one that threw is tried again before the next frame.
+    this.skyDue = false;
   }
 
   /**
@@ -2032,6 +2046,15 @@ export class BuildingView {
     // sized for an element that had no size, which is a blank pane until
     // something else happens to resize it.
     this.container.style.visibility = "hidden";
+    // The session draws the scene without this view's frames, so a sky only
+    // compiled so far is drawn here, with the task's sun step in it. One
+    // that cannot be drawn stays due for the first frame after `resume`, and
+    // the steps of the AR start that follow this call still run.
+    try {
+      this.drawDueSky();
+    } catch (error) {
+      console.warn("The sky could not be drawn for the AR session.", error);
+    }
   }
 
   /**
@@ -2098,14 +2121,22 @@ export class BuildingView {
     this.frame = requestAnimationFrame((atMs) => {
       // A held frame draws nothing and leaves its queued task to the frame
       // the hold ends with.
-      if (this.firstDraw.holds()) {
+      // A frame with none of the city in it needs none of its shaders, only
+      // the sky's, for the light.
+      const held =
+        this.world?.drawsAlone() === true
+          ? this.skyDue && this.skyDraw.holds()
+          : this.firstDraw.holds();
+      if (held) {
         this.frame = undefined;
         return;
       }
+      this.fitDueSize();
       try {
         // BEFORE `frame` is cleared, so a task that requests a frame (a sun
         // step does) is drawn in this one rather than chaining another.
         this.runFrameTask();
+        this.drawDueSky();
       } finally {
         this.frame = undefined;
         this.inFrame = true;
@@ -2186,10 +2217,7 @@ export class BuildingView {
       cameraDistanceM: this.camera.position.distanceTo(target),
     });
     const renderStartMs = performance.now();
-    const hidesFarLand = this.world !== undefined && this.farLand !== undefined;
-    if (hidesFarLand) this.fitReach(true);
     const worldDrew = this.world?.draw(atMs) === true;
-    if (hidesFarLand && !worldDrew) this.fitReach();
     if (!worldDrew) this.renderer.render(this.scene, this.camera);
     if (shadowPlan.near || shadowPlan.far) {
       this.lastShadowFrameMs = performance.now() - renderStartMs;
@@ -2286,11 +2314,14 @@ export class BuildingView {
   /**
    * Feeds the woods governor one frame and hands the forests a rung it just
    * moved. BEFORE the render, so the frame that crossed the line already
-   * draws the thinner forests. Only a changed rung is applied. The forests
+   * draws the thinner forests. Also before the world's draw: the time
+   * measured is the last frame's, and so is the globe's part in it, which
+   * says nothing about the trees. Only a changed rung is applied. The forests
    * cast no shadows, so the shadow maps need no redraw for it.
    */
   private meterWoods(atMs: number, chained: boolean): void {
-    if (this.woods.frame(atMs, chained) === undefined) return;
+    const globes = this.world?.globeTookPart() === true;
+    if (this.woods.frame(atMs, chained, globes) === undefined) return;
     this.forests?.setRung(this.woods.setting());
   }
 
@@ -2326,6 +2357,7 @@ export class BuildingView {
       crowns: this.forestCrowns,
       detailM: this.forestDetailM,
       requestFrame: () => this.requestFrame(),
+      treesArrived: () => this.firstDraw.arrived("forests"),
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();
@@ -2391,7 +2423,7 @@ export class BuildingView {
             largeCellM: this.groundUniforms.uPaintLargeCell.value,
             sunWeight: this.groundUniforms.uPaintSun.value,
           },
-          ao: this.ao.enabled ? "on" : "off",
+          ao: this.aoDrawn(),
           pixelRatio: this.renderer.getPixelRatio(),
           pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
@@ -2403,7 +2435,9 @@ export class BuildingView {
           : { orbit: orbitPerfSection(this.orbitMarks) }),
         ...(this.world === undefined
           ? {}
-          : { world: this.world.perfSection() }),
+          : {
+              world: this.world.perfSection(this.loadMarks.firstBuildingAtMs),
+            }),
         ...(this.forests === undefined
           ? {}
           : {
@@ -2419,25 +2453,41 @@ export class BuildingView {
   }
 
   /**
-   * Matches the renderer and camera to the container, and REPAINTS.
+   * The container has a new size: the next frame matches the renderer and
+   * the camera to it, and one is requested.
    *
-   * The repaint is not optional and is the whole of finding R2-3. `setSize`
-   * reallocates the drawing buffer, which clears it — so on a view that renders
-   * on demand (see `requestFrame`) a resize leaves the pane **blank** until
-   * something else happens to schedule a frame. The next thing that does is the
-   * user dragging the camera, which is exactly how the bug was reported: the
-   * picture comes back the moment you touch it.
+   * NOT AT ONCE, because `setSize` reallocates the drawing buffer, which
+   * clears it: the pane would be blank until that frame, and while frames
+   * are held for a compile that is a second or more. Until then the style
+   * sheet stretches the last picture. The request is not optional either: a
+   * view that renders on demand would otherwise keep the stretched picture
+   * until the user drags the camera.
    *
    * `requestFrame` coalesces, so the sheet-drag path calling this many times per
    * second still costs one frame per animation frame rather than one per event.
    */
   resize(): void {
+    this.sizeDue = true;
+    this.requestFrame();
+  }
+
+  /** Set by `resize`, taken by the next draw. */
+  private sizeDue = false;
+
+  /** Before a draw: takes the container's size if it changed. */
+  private fitDueSize(): void {
+    if (!this.sizeDue) return;
+    this.sizeDue = false;
+    this.fitSize();
+  }
+
+  /** Matches the renderer and the camera to the container; clears the canvas. */
+  private fitSize(): void {
     const { clientWidth, clientHeight } = this.container;
     if (clientWidth === 0 || clientHeight === 0) return;
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
-    this.requestFrame();
   }
 
   /**
@@ -2462,7 +2512,10 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
-    if (city.parts.length > 0) this.firstDraw.cityArrived();
+    if (city.parts.length > 0) this.firstDraw.arrived("city");
+    if (stats.volumes > 0 && this.loadMarks.firstBuildingAtMs === undefined) {
+      this.loadCostDue.building = true;
+    }
     // RE-APPLIED AFTER EVERY DRAW. The added objects carry the desktop
     // material; without this a part arriving mid-session would stand in the
     // desktop look. Idempotent, and nothing when no session is running.
@@ -2508,8 +2561,15 @@ export class BuildingView {
 
   /** Files the frame's time and cost under the marks that asked for them. */
   private takeLoadCost(cost: DrawCost): void {
-    if (!this.loadCostDue.centre && !this.loadCostDue.ring) return;
+    // Not in a frame that showed the globe without the city.
+    if (this.world?.showsCity() === false) return;
+    const due = this.loadCostDue;
+    if (!due.centre && !due.ring && !due.building) return;
     const atMs = performance.now();
+    if (due.building) {
+      this.loadMarks = { ...this.loadMarks, firstBuildingAtMs: atMs };
+      due.building = false;
+    }
     if (this.loadCostDue.centre) {
       this.loadMarks = {
         ...this.loadMarks,
@@ -2539,7 +2599,10 @@ export class BuildingView {
    * in the app's state.
    */
   clearScene(): void {
-    this.cityLook.clear();
+    // A DRAW OF NO CITY, not `cityLook.clear()`: the city comes back after the
+    // last layer was switched off or the place changed, and the draw keeps
+    // what it needs to come back without linking its shader programs again.
+    this.cityLook.draw({ parts: [] }, undefined, undefined);
     // That is the city alone, and the underground lines are added
     // straight to the scene — so a failed refresh left them on screen,
     // describing a scored working set that no longer exists. Cleared HERE
@@ -2623,30 +2686,7 @@ export class BuildingView {
       positions[i * 3 + 2] = point.z;
     }
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    this.routeLine = new THREE.Line(
-      geometry,
-      // DEPTH TEST OFF, and it is not decoration. The route is lifted one rung
-      // above the affordance ladder (`ROUTE_LIFT_M`), which keeps it off the
-      // ground — but a line crossing behind a building would still be occluded
-      // by it, and half a route is worse than none for the one thing this stage
-      // exists to show. The render order puts it last so it composites on top.
-      //
-      // **AND TRANSPARENT, WHICH IS WHAT MAKES `RENDER_ORDER.route` MEAN
-      // ANYTHING.** `WebGLRenderer` splits its render list into opaque and
-      // transparent and draws opaque FIRST; `renderOrder` only sorts WITHIN a
-      // list. An opaque material with a high rung therefore ranks above the
-      // translucent layers in the table and loses to them on screen — which is
-      // exactly the defect review on #256 found in the underground lines, and
-      // exactly what this line shipped with until review on #274. `areas`,
-      // `cells` and `underground` are all transparent; without this the route
-      // drew before all three and the `underground` diagnostic composited over
-      // it.
-      new THREE.LineBasicMaterial({
-        color: ROUTE_COLOUR,
-        depthTest: false,
-        transparent: true,
-      }),
-    );
+    this.routeLine = new THREE.Line(geometry, this.routeInk);
     this.routeLine.renderOrder = RENDER_ORDER.route;
     this.scene.add(this.routeLine);
 
@@ -2722,7 +2762,6 @@ export class BuildingView {
     if (this.routeLine !== undefined) {
       this.scene.remove(this.routeLine);
       this.routeLine.geometry.dispose();
-      this.routeLine.material.dispose();
       this.routeLine = undefined;
     }
     if (this.agent !== undefined) {
@@ -2903,8 +2942,13 @@ export class BuildingView {
     this.stopOrbit();
   }
 
+  /** The scene's frame has moved to another place on the Earth. */
+  placeChanged(): void {
+    this.world?.placeChanged();
+  }
+
   /**
-   * Puts a world around the city (`?world`, `world-trial.ts`): it may move
+   * Puts a world around the city (`world-trial.ts`): it may move
    * the camera and draw whole frames in place of this view's own.
    */
   setWorld<T extends WorldDrawer>(
@@ -2923,6 +2967,7 @@ export class BuildingView {
           ramp: this.groundRampMaterial,
         },
         groundNeutral: () => this.landUse.neutral(),
+        groundWater: () => this.waterColour,
         city: this.group,
         atmosphere: this.atmosphere,
         fog: this.viewFog,
@@ -3139,8 +3184,18 @@ export class BuildingView {
     this.cancelFrame();
     try {
       this.setCityShadows(tier);
+      const { renderer } = this;
       const failure = await compileAndCheckPrograms(
-        this.renderer,
+        {
+          debug: renderer.debug,
+          // Read when asked: three makes a new one when a lost context is
+          // restored.
+          get properties() {
+            return renderer.properties;
+          },
+          compileAsync: (scene, camera) =>
+            compileUntilReady(renderer, scene, camera),
+        },
         this.scene,
         this.camera,
       );
@@ -3299,6 +3354,7 @@ export class BuildingView {
     // disposed context, which crashes rather than leaks.
     this.cancelFrame();
     this.firstDraw.dispose();
+    this.skyDraw.dispose();
     this.frameTask = undefined;
     // THE BEACONS OWN THREE GEOMETRIES AND A MATERIAL, and nothing else frees
     // them: they hang off `this.content`, so the scene-level teardown below
@@ -3339,7 +3395,6 @@ export class BuildingView {
     // material twice and never freed the standard one. Naming both is the only
     // form that does not depend on which mode the view happened to be in.
     this.ground.geometry.dispose();
-    this.farLand?.dispose();
     // The tint's texture is not on the material's dispose path.
     this.landUse.dispose();
     this.groundMaterial.dispose();
@@ -3361,13 +3416,15 @@ export class BuildingView {
     this.removeRoute();
     if (this.agent !== undefined) disposeObject3D(this.agent);
     this.agent = undefined;
-    if (this.cellMesh !== undefined) disposeObject3D(this.cellMesh);
+    this.cellMesh?.geometry.dispose();
     this.cellMesh = undefined;
-    if (this.cellOutlines !== undefined) {
-      this.cellOutlines.geometry.dispose();
-      this.cellOutlines.material.dispose();
-    }
+    this.cellOutlines?.geometry.dispose();
     this.cellOutlines = undefined;
+    // The held materials last: no redraw above frees one.
+    this.cellFaces.dispose();
+    this.cellLines.dispose();
+    this.undergroundInk.dispose();
+    this.routeInk.dispose();
     this.ao.dispose();
     this.renderer.dispose();
   }
@@ -3378,7 +3435,7 @@ export class BuildingView {
  * `disposeObject3D` does the same job — including the array-material case this
  * file's copy was written for — and OsmDemo already depended on that package.
  * It is not a drop-in equivalent, so the preconditions that make the swap safe
- * (both meshes are leaves, and neither material carries a texture) are pinned
+ * (the mesh is a leaf, and its material carries no texture) are pinned
  * by `building-view-dispose.test.ts` rather than left to the next reader.
  *
  * WHAT IS DELIBERATELY NOT SWAPPED:
@@ -3388,9 +3445,10 @@ export class BuildingView {
  *   one geometry and one material across every draw, and freeing those would
  *   silently blank the layer from the next frame on. `disposeObject3D` walks
  *   into descendants and frees textures, so it could reach a borrowed one.
- * - **The single-resource sites** (`undergroundLines`, `cellOutlines`,
- *   `routeLine`, `ground`) dispose one geometry and one named material each,
- *   which is less than `disposeObject3D` does, not more.
+ * - **What is redrawn on a held material** (`cellMesh`, `cellOutlines`,
+ *   `undergroundLines`, `routeLine`) frees its geometry alone; the material
+ *   goes with the view. `disposeObject3D` would free it at every redraw.
+ * - **The ground** disposes one geometry and its named materials.
  */
 
 /**

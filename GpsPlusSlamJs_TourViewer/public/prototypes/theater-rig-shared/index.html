@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater rig: the empty stage</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="stylesheet" href="../theater-rig-shared/stage.css" />
+  </head>
+  <body>
+    <script type="module">
+      import { mountStage } from "../theater-rig-shared/stage.js";
+
+      // The stage on its own, with a plain card in place of a rig.
+      mountStage({
+        title: "Theater rig: the empty stage",
+        rigs: [{ label: "A plain card", load: () => import("./stand-in-rig.js") }],
+      });
+    </script>
+  </body>
+</html>

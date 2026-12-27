@@ -172,6 +172,14 @@ class StubSky {
     return new THREE.Color(0.2, 0.3 + 0.1 * this.sun.y, 0.5);
   }
 
+  skyLight(): THREE.Color {
+    return new THREE.Color(0.1, 0.2, 0.4);
+  }
+
+  redrawTables(): void {
+    this.calls.push("redrawTables");
+  }
+
   dispose(): void {
     this.disposed = true;
   }
@@ -227,6 +235,23 @@ describe("AtmosphereRig with the physical sky", () => {
     expect(fog.color.equals(sky.horizonColour())).toBe(true);
     view.setSun(sunAt(55, 180));
     expect(fog.color.equals(sky.horizonColour())).toBe(true);
+  });
+
+  // WHY: the view compiles the sky's first draw without drawing it, so the
+  // exposure, the sun light and the fog were read from empty tables. The
+  // real draw has to come first and every copy has to be read again after.
+  it("draws the sky again and re-reads what depends on it", () => {
+    const { view, scene, sun, sky } = rig();
+    view.setSun(sunAt(55, 180));
+    sky.redrawTables = () => {
+      sky.horizonColour = () => new THREE.Color(0.9, 0.1, 0.1);
+      sky.applySunLight = (light) => {
+        light.intensity = 42;
+      };
+    };
+    view.redraw();
+    expect(sun.intensity).toBe(42);
+    expect((scene.fog as THREE.Fog).color.r).toBeCloseTo(0.9, 6);
   });
 
   it("lights the sun from the sky model", () => {
@@ -869,6 +894,20 @@ describe("AtmosphereRig.setHazeVeil (city look, a bright bluish veil)", () => {
 });
 
 describe("AtmosphereRig: the veil up the sky and at the ground's rim", () => {
+  // WHY: a far tower stands before the sky above the horizon, where the veil
+  // has already fallen off. The haze must fall off by the very same rise, or
+  // the tower stands near white before a dark sky.
+  it("hands the haze the rise it hands the sky", () => {
+    const { view, sky } = rig();
+    view.setSun(sunAt(25, 200));
+    view.setHazeVeil({ lightness: 72, tint: -4, riseDeg: 3 });
+    expect(sky.horizonVeil?.riseDeg).toBe(3);
+    expect(view.haze.uniforms.atmHazeVeilRise.value).toBeCloseTo(
+      Math.sin((3 * Math.PI) / 180),
+      12,
+    );
+  });
+
   // WHY: the far ground is hazed toward the veil; the sky right above it
   // must take the same colour at the horizon, or the two meet in a step.
   // The sky gets the very scene colour the haze gets, and the veil's rise.
@@ -907,29 +946,6 @@ describe("AtmosphereRig: the veil up the sky and at the ground's rim", () => {
     view.setGroundRim({ x: 0, z: 0 }, 2400);
     expect(view.haze.rim?.centre).toEqual({ x: 0, z: 0 });
     view.setHazeVeil(null);
-    expect(view.haze.rim).toBeNull();
-  });
-
-  // WHY: land that reaches the far plane has no haze of its own to end in
-  // without a veil, and stood as a hard green edge against the sky.
-  it("hazes the rim without a veil where the ground says how", () => {
-    const { view } = rig();
-    view.setSun(sunAt(25, 200));
-    view.setGroundRim({ x: 1, z: 2 }, 20_000, 14_000);
-    const rim = {
-      centre: { x: 1, z: 2 },
-      innerM: 14_000,
-      outerM: 20_000,
-      strength: 1,
-    };
-    expect(view.haze.rim).toEqual(rim);
-    view.setHazeVeil({ lightness: 72, tint: -4 });
-    expect(view.haze.rim).toEqual(rim);
-    view.setHazeVeil(null);
-    expect(() => view.setGroundRim({ x: 0, z: 0 }, 2400, 2400)).toThrow(
-      RangeError,
-    );
-    view.setGroundRim({ x: 0, z: 0 }, 2400);
     expect(view.haze.rim).toBeNull();
   });
 
@@ -1033,6 +1049,7 @@ describe("AtmosphereRig.setLight (one combined update)", () => {
         ...light(20),
         veil: { ...light(20).veil!, colour: [-1, 0, 0] as const },
       },
+      { ...light(20), veil: { ...light(20).veil!, riseDeg: -1 } },
     ];
     for (const setting of bad) {
       expect(() => view.setLight(setting)).toThrow(RangeError);

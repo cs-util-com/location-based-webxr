@@ -24,7 +24,7 @@
   extent — the `beach` fixture is one element holding the entire North Sea, whose
   res-13 coverage is on the order of 10^10 cells. Filtering afterwards is not
   slow, it is non-terminating in practice. See `clip.ts`.
-  - Found by the per-chunk cost test hanging, not by review.
+  - Found by the per-chunk cost test hanging.
   - **The clip box is DERIVED from the grid, not a constant** (since
     2026-07-31). Bounds are taken over the restriction cells' CENTRES, then
     grown by `cellPaddingDegrees(resolution, worstLatitude)` — because a cell

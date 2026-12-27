@@ -43,15 +43,16 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     rule depends on survives too. Two implementations would drift, and the drift
     shows as an agent walking through a building that is plainly on screen.
   - **Skips volumes that are passable underneath, for TWO independent reasons.**
-    - **`min_height > 0`** — the S3DB form for an arch or a gateway. Sealing the
+    - **`min_height > 0`**, unless the part is drawn down to the ground
+      because it would float: the S3DB form for an arch or a gateway. Sealing the
       ground under one closes the route through it, and walking under a gate is
       the case the navigation design names.
-    - **`building=roof`** — a canopy is a roof on posts (DEC-R11-14). It needs
-      its own clause because most canopies carry no `min_height` at all, so the
-      first rule misses them, and they are not small: Cologne's station
-      forecourt roof is **~16 200 m², the largest single outline in the whole
-      corpus**, so treating it as solid puts a building-sized hole in the middle
-      of the one site the demo opens on.
+    - **`building=roof`** — a canopy is a roof on posts. It needs its own clause
+      because most canopies carry no `min_height` at all, so the first rule
+      misses them, and they are not small: Cologne's station forecourt roof is
+      **~16 200 m², the largest single outline in the whole corpus**, so
+      treating it as solid puts a building-sized hole in the middle of the one
+      site the demo opens on.
       - **The accepted cost, stated:** a roof mapped over solid walls becomes
         walk-through. That is rarer than the canopy case and fails towards
         movement rather than towards an invisible obstruction.
@@ -65,14 +66,15 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     building whose only parts float came back solid as a whole outline while the
     extruder drew it as floating slabs. Caught by the corpus test at Cologne and
     Berlin; no hand-built fixture would have.
-  - **No area cap** — a measured deviation from DEC-R11-9. See below.
+  - **No area cap** — measured, see below.
 - `interface BuildingVolume` — `feature`, `parentFeature?`, `heights`, `mesh`,
   `roofIsApproximate`, `roofVertexRanges` (the roof block of each merged
-  polygon in `mesh`, review finding 3), `roofMethods` (the ladder step that
-  drew each polygon's roof, in the same order; the seeded palette colours the
-  drawn roof, M7 review MINOR 4), `footprint` (the first polygon's outer
-  ring), `roofIsInvented` (true for a pitched invented roof; a lid has false and its invented `heights`), `outerRings` (every polygon's outer ring, which `buildCity` keeps
-  the invented trees out of; r1158 review MINOR 4), `topHeightM`
+  polygon in `mesh`), `roofMethods` (the ladder step that drew each polygon's
+  roof, in the same order; the seeded palette colours the drawn roof),
+  `footprint` (the first polygon's outer ring), `roofIsInvented` (true for a
+  pitched invented roof; a lid has false and its invented `heights`),
+  `outerRings` (every polygon's outer ring, which `buildCity` keeps the invented
+  trees out of), `topHeightM`
   - **`roofIsApproximate` is the real flag from `buildRoof`, not a proxy.**
     Substituting "is the shape gabled or hipped?" is a _different_ claim: a
     gabled roof on an actual rectangle is exact, and that is the common case
@@ -85,9 +87,9 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     approximate for gambrel and round off a rectangle (drawn as plain
     gabled), a gabled roof that found no gable end or fell back to hipped, the
     box roof as a fallback, the full-height prism, and the flat cap of a roof
-    that could not be built. Before M2 every non-rectangle was approximate:
-    on the 13 corpus fixtures 125 of the 508 ridged roofs were flagged, 48
-    after.
+    that could not be built. With the box roof alone every non-rectangle would
+    be approximate: on the 13 corpus fixtures 125 of the 508 ridged roofs were
+    flagged, 48 after.
 
 ## Invariants & assumptions
 
@@ -108,11 +110,11 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
   parts and the tall structures (a defect there still propagates).
 
 - **The base sits at the LOWEST terrain height under the outer ring, and the walls
-  are lengthened to match (DEC-R2-19).** Previously one sample was taken at the
-  footprint anchor, which is only correct on flat ground: on a slope it cut the
-  building into the hill at one end and floated it at the other. That was documented
-  as a known seam and was tolerable while consumers rendered a near-flat 600 m
-  terrain square; once terrain covers a city with real relief it becomes routine.
+  are lengthened to match.** Previously one sample was taken at the footprint
+  anchor, which is only correct on flat ground: on a slope it cut the building into
+  the hill at one end and floated it at the other. That was documented as a known
+  seam and was tolerable while consumers rendered a near-flat 600 m terrain square;
+  once terrain covers a city with real relief it becomes routine.
   - **Both halves are required.** Re-basing without lengthening drops the roof below
     its tagged height on the high side; lengthening without re-basing leaves the
     building floating on the low side.
@@ -125,18 +127,18 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     extent by definition, so they can neither lower the base nor raise the rise.
   - A non-finite sample is SKIPPED rather than compared, or one NaN from a provider
     would poison the whole building and a NaN position silently drops triangles.
-- **ONE BASE PER BUILDING, NOT PER PART (W5, finding R3-1).** The ground is sampled
-  over the outline **and every part assigned to it**, once, and every volume in that
-  building is given the same `{ lowest, rise }`.
+- **ONE BASE PER BUILDING, NOT PER PART.** The ground is sampled over the outline
+  **and every part assigned to it**, once, and every volume in that building is
+  given the same `{ lowest, rise }`.
   - **Why it has to be shared:** `min_height` is measured from the BUILDING's base.
     Give each part the minimum under its own footprint and two parts of one building
     end up displaced from each other by the relief between them.
   - **This shipped, and it was visible on the demo's showcase building.** It was
     harmless for exactly as long as the sampled field was 600 m and Cologne-flat, so
-    the rise was ~0 and every part got the same base by accident. Once DEC-R2-8/21
-    extended the field to 2.8 km of real relief, Cologne Cathedral's spires stopped
-    merging into the model and started reading as separate low-polygon cones stuck
-    on top of it.
+    the rise was ~0 and every part got the same base by accident. Once the field was
+    extended to 2.8 km of real relief, Cologne Cathedral's spires stopped merging
+    into the model and started reading as separate low-polygon cones stuck on top of
+    it.
   - **The outline is included in the sample even though it is not extruded.** It is
     part of the building's extent, and excluding it would make the base depend on
     which parts happened to arrive in this tile.
@@ -175,51 +177,60 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     Cologne station) are drawn across the whole range; the jump at 0.9 is one
     building (the Tower Hotel). 0.9 kept as decided; 0.8 would spare the Tower
     Hotel, and the remainder polygon makes the choice matter much less.
-- **A tall structure its parts fill is not drawn either** (bug 3). The
-  Südturm area holds its spire's parts up to 155 m; F34's prism hid them. Since
-  review finding 9 the parts whose point lies inside must cover it by the same
-  90 % rule (`partCoverage`): "any part inside" hid a whole shaft for one small
-  canopy at its foot. The Südturm is 100 % covered (25 parts) and still goes; a
-  partless tower is still drawn (F34).
-- **Nested outlines count toward the enclosing outline's coverage** (review
-  finding 2, 2026-11-07). Parts go to the smallest containing outline, so a
-  cathedral whose tower is its own nested outline never saw the tower's parts,
-  and at a nave share under 90 % the 157 m outline was drawn as a box through
-  the model. An outline's covered ground is now its own parts plus every outline
-  nested in it, at any depth, by its own polygon, plus their parts.
+- **A part never floats** ([`floating-parts.ts`](floating-parts.ts.md)).
+  Coverage is measured in plan, so parts that all start high hide the outline
+  that was the shaft. A part above gate height (15 m) that no chain of touching
+  volumes holds is extruded from the roof below it, or from the ground, never
+  from below its outline's own `min_height`, and its `heights.minHeightM` is
+  that base. Tags for a roof, a bridge or the like
+  keep the part's own gap, not that of the block it hangs on. `solidBuildingFootprints` asks the same function, so a part
+  drawn down to the street also blocks it. No building in the captured cities
+  changes.
+- **A tall structure its parts fill is not drawn either**. The Südturm area
+  holds its spire's parts up to 155 m; a prism over the area hid them. The
+  parts whose point lies inside must cover it by the same 90 % rule
+  (`partCoverage`): "any part inside" hid a whole shaft for one small canopy at
+  its foot. The Südturm is 100 % covered (25 parts) and still goes; a partless
+  tower is still drawn.
+- **Nested outlines count toward the enclosing outline's coverage**. Parts go to
+  the smallest containing outline, so a cathedral whose tower is its own nested
+  outline never saw the tower's parts, and at a nave share under 90 % the 157 m
+  outline was drawn as a box through the model. An outline's covered ground is
+  now its own parts plus every outline nested in it, at any depth, by its own
+  polygon, plus their parts.
   - **Nesting** is the smallest OTHER outline containing an outline's
     representative point, ranked strictly above it on (area, key), so the
     relation is a forest: identical duplicates cannot be each other's parent.
   - **Only an outline with parts somewhere (its own or a nested one's) is a
     candidate.** Nesting alone hides nothing, which keeps the removed nesting
     rule's kiosk deletions out (see below).
-  - **Measured against r1123 on the 13 fixtures** at 0.9: one volume changes,
-    Tower Bridge's "Northern Gate" `way/934173812` (205 m², 6 m), which is a
-    near-duplicate of the Middlesex Abutment outline `way/367654296` (204 m²,
-    22 m, with parts) and was drawn invisibly inside it. Swept 0.5-0.95: the
-    same one, plus `way/367654912` at 0.5 and 0.7 only. Build time unchanged
-    within noise at fixture scale (interleaved runs 168-195 ms against
-    162-181 ms; a 7 x 7 tiling of a fixture adds a few hundred ms at most).
+  - **Measured on the 13 fixtures** at 0.9: one volume changes, Tower Bridge's
+    "Northern Gate" `way/934173812` (205 m², 6 m), which is a near-duplicate
+    of the Middlesex Abutment outline `way/367654296` (204 m², 22 m, with
+    parts) and was drawn invisibly inside it. Swept 0.5-0.95: the same one,
+    plus `way/367654912` at 0.5 and 0.7 only. Build time unchanged within
+    noise at fixture scale (interleaved runs 168-195 ms against 162-181 ms; a
+    7 x 7 tiling of a fixture adds a few hundred ms at most).
   - **The cost of the rule, stated:** an enclosing outline covered by a nested
     outline that is itself drawn is hidden like one covered by parts, so a
     taller enclosing outline over a lower nested one would lose its height.
     None occurs in the fixtures.
-- **Every polygon of a multipolygon is drawn** (bug 12), merged into ONE volume
-  with one key, because consumers index volumes by feature key. Every outer of
-  an outline is indexed for the part assignment, under the outline's whole area.
-  The obstacle path emits one solid footprint per polygon.
+- **Every polygon of a multipolygon is drawn**, merged into ONE volume with one
+  key, because consumers index volumes by feature key. Every outer of an outline
+  is indexed for the part assignment, under the outline's whole area. The
+  obstacle path emits one solid footprint per polygon.
 - **A part with no containing outline is still extruded.** A tile boundary can
   deliver a part without its parent, and dropping it would erase the building.
 - **Containment is tested on a representative point, not on every vertex.** Parts
   routinely share an edge with their outline, so an all-vertices test would
   reject the common case on a floating-point tie. A concave part whose centroid
   falls outside is extruded standalone — visible, and not wrong.
-- **A part goes to the SMALLEST containing outline, ties broken on feature key
-  (R5-7, DEC-R5-2, N3).** This was "the first containing outline", which with
-  NESTED outlines made the result depend on the order Overpass serialised the
-  payload in. Area expresses what is meant — the most specific claim about this
-  piece of ground — and the key tie-break makes the build a property of the data
-  rather than of its transport.
+- **A part goes to the SMALLEST containing outline, ties broken on feature
+  key.** This was "the first containing outline", which with NESTED outlines
+  made the result depend on the order Overpass serialised the payload in. Area
+  expresses what is meant — the most specific claim about this piece of ground —
+  and the key tie-break makes the build a property of the data rather than of
+  its transport.
   - **`buildings.property.test.ts` is what keeps that true**, and it goes red the
     moment the rule is replaced by "first" again.
 - **The part→outline assignment is INDEXED, not scanned (2026-08-22).**
@@ -245,13 +256,12 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     cell then covered the planet, so the index pruned nothing and charged its own
     overhead. Nothing failed — it was caught only because that caller happened to
     be benched. `host-grid.ts` is now unit-free and pins that with a test.
-- **The nested case (R5-7, DEC-R5-2) is fixed by the smallest-container rule
-  ALONE**, through the pre-existing "an outline with parts is not extruded" line.
-  Cologne Cathedral's `way/645732604` (`building=tower`, height 157, "Nordturm")
-  drew as a solid 157 m prism through the modelled cathedral because the
-  cathedral had claimed the tower's parts; once each part goes to its smallest
-  container, the tower owns `way/207377042` and is suppressed like any other
-  modelled building.
+- **The nested case is fixed by the smallest-container rule ALONE**, through the
+  pre-existing "an outline with parts is not extruded" line. Cologne Cathedral's
+  `way/645732604` (`building=tower`, height 157, "Nordturm") drew as a solid 157
+  m prism through the modelled cathedral because the cathedral had claimed the
+  tower's parts; once each part goes to its smallest container, the tower owns
+  `way/207377042` and is suppressed like any other modelled building.
   - **A SECOND RULE WAS WRITTEN AND REMOVED, and the reason is the useful part.**
     "Suppress any outline nested inside a strictly larger outline that owns
     parts" reads like the same idea one level up. Measured on this repo's corpus
@@ -268,7 +278,7 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     that decides the outcome is the **unnamed** `way/207377042` — searching the
     fixture by the name "Nordturm" is what hid it.
 - **`man_made=tower` without a `building` tag** is drawn by the tall-structure
-  pass (F34, `tall-structures.ts`), unless its parts fill it (bug 3 above).
+  pass (`tall-structures.ts`), unless its parts fill it (above).
 - **`type=building` relations are NOT read.** The header once said role `part`
   was supported; nothing read it. Measured 2026-11-07: the relations carry
   essentially only `type` (0 of 37 in a Cologne tile, 4 of 188 in Dresden carry
@@ -281,11 +291,9 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
 
 ## Why there is no area cap on outlines
 
-DEC-R11-9 asked for a footprint-area threshold above which a `building=*`
-outline stops counting as solid — to stop a castle-sized outline sealing its own
-courtyard — and deliberately left the value to be **measured against
-`testdata/sites/` rather than guessed**. The measurement says no such threshold
-exists, on two counts:
+A footprint-area threshold above which a `building=*` outline stops counting as
+solid would stop a castle-sized outline sealing its own courtyard. **Measured
+against `testdata/sites/`**, no such threshold exists, on two counts:
 
 - **The hazard is not in the corpus.** Heidelberg's defensive castle
   (`way/254154168`, `historic=castle`, `castle_type=defensive`) carries **no
@@ -334,10 +342,12 @@ const batch = mergeMeshes(volumes.map((v) => v.mesh));
   frame independence as a property).
 - `s3db-parts.test.ts` — a half-filled outline drawn (synthetic and Tower
   Bridge), a filled one not, the Südturm not a prism, a tower with one small
-  part kept, nested outlines counted (the reviewer's cathedral, shares 5-30 %,
+  part kept, nested outlines counted (a synthetic cathedral, shares 5-30 %,
   parts only in nested outlines, a part-less nested outline, the kiosk pin and
   a property over split and input order), two outers drawn, and the city
   window per building.
+- `floating-parts.test.ts`, `floating-parts.property.test.ts` - no tower drawn as its top alone, and every gap
+  that is meant kept.
 - `s3db-drawn-top.test.ts` — every volume drawn up to its reported top over
   the 13 fixtures; a known failure until the skeleton roof, count pinned.
 - `buildings.test.ts` — the outline-with-parts suppression, an outline with no

@@ -26,6 +26,7 @@
 import { fallbackSky } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-fallback";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-shadow";
+import { checkedVeilRiseDeg } from "gps-plus-slam-app-framework/visualization/atmosphere/horizon-veil";
 import {
   checkedMapLook,
   mapLookFill,
@@ -321,12 +322,13 @@ function assertExposure(exposure: ExposureSetting): ExposureSetting {
 
 /**
  * `setLight`'s veil check, made before anything changes: a strength in
- * [0, 1] and a colour of finite values >= 0 (a bad colour would otherwise
- * reach the haze only after the sky had been configured).
+ * [0, 1], a rise the haze takes and a colour of finite values >= 0 (a bad
+ * one would otherwise reach the haze only after the sky had been configured).
  */
 function assertVeil(veil: VeilBlend | null): void {
   if (veil === null) return;
-  const { strength, colour } = veil;
+  const { strength, colour, riseDeg = 0 } = veil;
+  checkedVeilRiseDeg(riseDeg);
   if (!(strength >= 0 && strength <= 1)) {
     throw new RangeError(`veil strength must be in [0, 1], got ${strength}`);
   }
@@ -458,12 +460,14 @@ export type SkyLike = Pick<
   | "setAutoExposureAdaptation"
   | "applySunLight"
   | "horizonColour"
+  | "skyLight"
   | "setHorizonVeil"
   | "setSkyBalance"
   | "sharedUniforms"
   | "cloudUniforms"
   | "advanceClouds"
   | "visibilityKm"
+  | "redrawTables"
   | "dispose"
 >;
 
@@ -555,7 +559,6 @@ export class AtmosphereRig {
     | {
         readonly centre: { x: number; z: number };
         readonly extentM: number;
-        readonly innerM: number | undefined;
       }
     | undefined;
 
@@ -641,6 +644,15 @@ export class AtmosphereRig {
       this.applyFallback(direction);
     }
     return direction;
+  }
+
+  /**
+   * Draws the sky's tables and its environment again and re-reads every
+   * copy: for a view whose first change of the sky was only compiled.
+   */
+  redraw(): void {
+    this.sky?.redrawTables();
+    this.resync();
   }
 
   /** Holds a new sun and sets the night floor; the sky is left to the caller. */
@@ -784,7 +796,11 @@ export class AtmosphereRig {
   }
 
   private applyVeil(veil: VeilBlend | null): void {
-    this.haze.setVeil(veil?.colour ?? null, veil?.strength ?? 1);
+    this.haze.setVeil(
+      veil?.colour ?? null,
+      veil?.strength ?? 1,
+      veil?.riseDeg ?? 0,
+    );
     this.sky?.setHorizonVeil(
       veil?.colour ?? null,
       veil?.riseDeg ?? 0,
@@ -817,19 +833,10 @@ export class AtmosphereRig {
    * extent), so the tile's edge vanishes into the veil the way the horizon
    * does; without a veil the haze is the shipped one. Validated first.
    *
-   * With `innerM` the rim is hazed fully whether a veil is on or not, from
-   * there to the extent: land that ends at the far plane and not well
-   * before it (`far-land-view.ts`) would else stand as a hard edge against
-   * the sky.
-   *
    * @throws RangeError for a centre that is not finite or an extent that is
-   *   not positive and finite, or an `innerM` outside 0 to the extent.
+   *   not positive and finite.
    */
-  setGroundRim(
-    centre: { x: number; z: number },
-    extentM: number,
-    innerM?: number,
-  ): void {
+  setGroundRim(centre: { x: number; z: number }, extentM: number): void {
     if (!(Number.isFinite(centre.x) && Number.isFinite(centre.z))) {
       throw new RangeError(
         `the ground's centre must be finite, got ${centre.x}, ${centre.z}`,
@@ -840,21 +847,12 @@ export class AtmosphereRig {
         `the ground's extent must be positive, got ${extentM}`,
       );
     }
-    if (innerM !== undefined && !(innerM >= 0 && innerM < extentM)) {
-      throw new RangeError(
-        `the rim must start inside the ground's extent, got ${innerM}`,
-      );
-    }
-    this.groundRim = { centre: { x: centre.x, z: centre.z }, extentM, innerM };
+    this.groundRim = { centre: { x: centre.x, z: centre.z }, extentM };
     this.applyRim();
   }
 
   private applyRim(): void {
     const rim = this.groundRim;
-    if (rim?.innerM !== undefined) {
-      this.haze.setRim(rim.centre, rim.innerM, rim.extentM, 1);
-      return;
-    }
     if (this.veil === null || rim === undefined) {
       this.haze.setRim(null);
       return;
@@ -919,6 +917,14 @@ export class AtmosphereRig {
   /** Where the haze's boundary fade starts, as a share of the draw distance. */
   get hazeStartRatio(): number {
     return this.startRatio;
+  }
+
+  /**
+   * The physical sky's light on level ground, which reaches the materials
+   * through the environment; undefined in the fallback, whose sky is a light.
+   */
+  skyLight(): THREE.Color | undefined {
+    return this.sky?.skyLight();
   }
 
   /** Whether the sky's clouds cast shadows: they drift, so frames must go on. */

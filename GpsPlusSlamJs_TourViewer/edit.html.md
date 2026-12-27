@@ -15,7 +15,12 @@ AR.
 
 ## Structure
 
-- `#topbar` comes first in the body (described below), so Tab starts in
+- `#start-link-paint`, a classic script and the body's first child: marks
+  `body[data-start]` before the first paint for a link that opens the
+  example (`?start=example`), the rule of `src/editor/start-link.ts`. For
+  such a link it also says in `#start-loading` when a script of the editor
+  does not arrive or throws before the page is ready.
+- `#topbar` comes first of what shows (described below), so Tab starts in
   the top bar and walks it left to right.
 - `#view3d-failed` - the page where the 3D view cannot open
   (`src/editor/view3d-failed-page.ts`): `#view3d-failed-title` (focused when
@@ -42,11 +47,15 @@ AR.
     (`src/editor/asset-shelf/shelf-panel.ts`);
   - the view's controls `#map-controls` (`#compass` with
     `#compass-needle`, `#zoom-in`, `#zoom-out`);
-  - the bottom panel `#shell-panel` (`bottom-panel.ts`), the help
+  - the bottom panel's panes until they dock `#shell-panes`
+    (`bottom-panel.ts`), the help
     `#shell-help` (with `#shell-help-hint`), the reorder line `#shell-said`
     and the ground menu `#scene-menu` (`#scene-new-station`, "New station
     here"; `scene-menu.ts`);
-  - `#debug-panel`, shown for every open tour: the debug layer's line
+  - `#debug-panel`, shown while the debug layer has a source (the tour's
+    walk or added data) and is switched on, or while a file is being added;
+    a tour without debug data shows none, and File's "Add debug data…" is
+    where it is added. The debug layer's line
     (`#debug-status`, a live region) and "Add debug data…" (`#debug-add`,
     with its hidden `#debug-add-input`; a file dropped on the panel too)
     (`src/editor/debug-capture-layer.ts`, `src/editor/added-debug-data.ts`).
@@ -74,7 +83,7 @@ AR.
 - `body[data-view]` - `3d` while the 3D view shows, absent otherwise
   (`edit-main.ts`, the opener's `onShown`): the shell's stylesheet
   (`src/editor/editor-shell/editor-shell.css`, the page's second link)
-  dresses the top bar dark and places the view between a 40 px top bar
+  makes the top bar the studio's and places the view between a 40 px top bar
   and the 24 px bottom bar; the studio's controls (`.studio`) show only
   then. An e2e waits for `data-view="3d"`.
 - `#topbar` - the tour's title (`#tour-name`, a button that opens the
@@ -124,6 +133,10 @@ AR.
     (`#studio-help`); each an icon and its word (`.lbl`), the icons
     `<i data-icon>` slots the shell fills. The bar folds in steps as the
     window narrows (`editor-shell.css`).
+- `#start-loading` (`role="status"`) - the loading line in place of the
+  start card while a link opens the example, shown by `body[data-start]`
+  (`editor.css`), which also hides `#open-modal` and the bar's
+  `#view-loading` (the same words, announced once).
 - `#open-modal` - the start card, "Start in the editor"
   (`src/editor/start-card.ts`): `#start-from`, question 1 "What do you
   start from?" as three `.start-choice` radios (`#start-tour` "A tour I
@@ -180,7 +193,12 @@ AR.
 
 - Every text the zip supplies is set with `textContent` by the modules;
   the page holds no tour data in its markup.
-- Its look is `src/editor/editor.css` (paper tokens of its own), not
+- The page is dark from its first paint: `body`'s ground is the 3D view's
+  (`--ground`), the browser's own canvas is dark before a stylesheet is
+  there (`<meta name="color-scheme">`), the top bar is dark while the view
+  loads, and the panels, Assets among them, stay out of sight until the
+  docking has placed them. Pinned by `src/editor/first-paint.test.ts`.
+- Its look is `src/editor/editor.css` (tokens of its own), not
   `design.css` - a `<link>` in the head, not an import of `edit-main.ts`:
   a module's CSS arrives with the module, so the page painted unstyled
   until the module had loaded.
@@ -198,7 +216,7 @@ AR.
 `playwright-tests/editor-entry.spec.js` (the link form: busy until the
 linked tour opened, a refused link, text that is not a link),
 `playwright-tests/way-in.spec.js` (the first paint with the module held
-back: the editor's paper, not the browser's plain page),
+back: the editor's dark ground, not the browser's plain page),
 `playwright-tests/editor.spec.js` (the file chooser and its counts, a
 refused non-tour, the example, the debug data and its panel, saving in
 place, as a copy and as a download, autosave, undo across a save, the

@@ -1,5 +1,5 @@
 /**
- * POI markers, as placement data (W12).
+ * POI markers, as placement data.
  *
  * WHAT THIS IS FOR. The demo's core affordance is "click a thing and it tells you
  * what it is", and until now the only clickable thing was an affordance cell — an
@@ -18,10 +18,10 @@
  *
  * WHAT IT MUST NOT DRAW. Every builder in this package has to answer "who owns
  * this feature", and two of them got it wrong on the first attempt. Trees belong
- * to `trees.ts`; areas belong to `plates.ts` and to W14. So this selects on
- * **node-ness as well as tags** — `amenity=parking` is overwhelmingly a way, and
- * selecting on the tag alone would put a marker in the middle of every car park
- * in the tile.
+ * to `trees.ts`; areas belong to `plates.ts` and to `region-slabs.ts`. So this
+ * selects on **node-ness as well as tags** — `amenity=parking` is overwhelmingly
+ * a way, and selecting on the tag alone would put a marker in the middle of
+ * every car park in the tile.
  *
  * @see poi.ts.md
  */
@@ -32,6 +32,7 @@ import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { PoiHostAnchor } from "./poi-hosts.js";
 import { GROUND_ALIGNED_KINDS } from "./poi-models.js";
 import { stablePoiScale, stableRotationY } from "./stable-jitter.js";
+import { groundFor, type GroundHeights } from "./ground-for.js";
 
 /**
  * The tag keys that make a node a place worth marking, in PRECEDENCE ORDER.
@@ -62,7 +63,7 @@ export const POI_KEYS = [
 export interface PoiMarker {
   readonly feature: OsmFeatureKey;
   /**
-   * Geometry already drawn that this marker sits inside (DEC-S1, DEC-S2).
+   * Geometry already drawn that this marker sits inside.
    *
    * **ADDED BY `annotatePoiHosts`, NOT BY THIS BUILDER**, and absent until it
    * runs. `poi.ts` marks nodes and knows nothing about buildings or plates —
@@ -91,7 +92,7 @@ export interface PoiMarker {
    * models of the same kind. Deriving the yaw here rather than in
    * `mesh-layers.ts` keeps it a pure function of the feature key, testable
    * without `three`, and stops "where does this marker point" having two
-   * sources. `TreePlacement.rotationY` has worked exactly this way since W6.
+   * sources. `TreePlacement.rotationY` has worked exactly this way.
    *
    * **0 for the ground-aligned kinds** ({@link GROUND_ALIGNED_KINDS}): a
    * painted parking bay or a pitch reads as aligned to something real, so a
@@ -101,11 +102,11 @@ export interface PoiMarker {
   /**
    * A uniform size multiplier around 1, within ±`POI_SCALE_JITTER`.
    *
-   * DELIBERATELY NARROW. DEC-R6-8 keeps these models at real-world scale so a
-   * marker is evidence about the extruder — a bench that measures 1.8 m says
-   * the ENU frame and the ground sampling are right. Jitter wide enough to be
-   * obvious would destroy that evidence, so it stays inside the range real
-   * tagging already varies by.
+   * DELIBERATELY NARROW. These models stay at real-world scale so a marker is
+   * evidence about the extruder — a bench that measures 1.8 m says the ENU
+   * frame and the ground sampling are right. Jitter wide enough to be obvious
+   * would destroy that evidence, so it stays inside the range real tagging
+   * already varies by.
    */
   readonly scale: number;
 }
@@ -113,6 +114,8 @@ export interface PoiMarker {
 export interface BuildPoiOptions {
   readonly frame: EnuFrame;
   readonly groundHeightM?: (position: LatLng) => number;
+  /** The height of what a bridge carries (`ground-for.ts`). */
+  readonly heightFor?: GroundHeights["heightFor"];
 }
 
 /**
@@ -166,7 +169,7 @@ export function buildPoiMarkers(
       position: options.frame.toEnu(feature.position),
       // Not NaN when unsampled: NaN propagates into the instance transform and
       // removes the object from the scene with nothing reported.
-      groundHeightM: options.groundHeightM?.(feature.position) ?? 0,
+      groundHeightM: groundFor(feature, options)?.(feature.position) ?? 0,
       kind,
       // The VALUE rather than the whole `key=value` — a marker labelled
       // "amenity=cafe" reads as debug output rather than as a place.

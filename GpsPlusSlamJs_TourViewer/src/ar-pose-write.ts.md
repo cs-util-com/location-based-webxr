@@ -56,8 +56,14 @@ visit's settle rebuilds that geo from are always two views of one pose.
   An item that had one before keeps the first Move's answer, and its new
   viewpoint is left uncorrected. One made between two Moves is corrected
   from the later Move's moment, not from its own. Nothing reaches this
-  today: no AR page makes a viewpoint or an aim point. An edit that does
-  has to decide it anew.
+  today: the AR inspector edits can make a first viewpoint
+  (`ar-edit/ar-edit-commands.ts`), but no page has them yet. One that
+  gets them has to decide it anew.
+  - It is decided as the edit is made, not when it lands. A Move that waits
+    for the draft question lands later, and the answer still holds then: every
+    edit that could give the item a viewpoint is refused while that question
+    is open (`refusedByDraft`, `draft-edit-gate.ts`). A finger's edit never
+    waits.
 - **An item that this visit gave no spot stands at its geo, and neither a
   turn nor a lift moves it.** Only a Move gives it a spot in the odometry.
   - **A turn is settled by its heading only.** It is made by eye against the

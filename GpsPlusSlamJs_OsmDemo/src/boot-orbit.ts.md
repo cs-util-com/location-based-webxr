@@ -20,16 +20,13 @@ lands.
   whether or not the link has an orbit. `FirstLoad` is the type of what both
   functions wait for.
 - `startWorldAfterLoad({ boot, forests, progress, world })` returns a
-  `BootOrbit`: once all three are done it calls `world.start()`, once. Only
-  with `?world` (`world-trial.ts`).
-- `afterFirstLoad({ boot, forests, progress }, run)` returns a `BootOrbit`: once
-  all three are done it calls `run`, once. The far land's first request waits on
-  it (`far-land-cycle.ts`).
-- `orbitBesideGlobe(view, world, waits)`: the orbit's view with `?world`.
-  Where `waits()` is true at the start, the turn starts only once
-  `world.whenDrawn` calls back (the globe is drawn or has failed), because it
-  keeps the distance it starts with: with `world=on`, and while a far link's
-  camera still waits for the globe. Else it starts at once.
+  `BootOrbit`: once all three are done it calls `world.start()`, once. When
+  `boot` has settled, rejected too, it calls `world.bootEnded()`: a boot
+  without a city starts nothing, and the globe must not wait for that. Only
+  with the globe (`world-trial.ts`).
+- `orbitBesideGlobe(view, world)`: the orbit's view with the globe. The turn
+  starts only once `world.whenDrawn` calls back (the globe is drawn or has
+  failed), because it keeps the distance it starts with and times its frames.
 - `startOrbitAfterBoot({ boot, forests, progress, view, seconds, cue? })`
   returns a `BootOrbit`:
   - calls `view.markOrbitWaiting()` at once (`data-orbit="waiting"`);
@@ -116,7 +113,7 @@ await boot;
   frame asked for after it, no frame without thinned forests, never after a
   rejected boot, and `main.ts`
   handing the view to it; the turn that waits for the globe; the world around the city started once after all
-  three.
+  three, and told of a boot that ends without a city.
 - `playwright-tests/woods-perf.spec.js`: the orbit's states with the forests
   off (`waiting`, then `running` only after the city build, then `done`)
   and on (`running` only with forest tiles drawn; a drag stops it), and
