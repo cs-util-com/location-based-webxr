@@ -536,7 +536,7 @@ describe("a scene out of a file, on a phone with one of a later version", () => 
     const { bed, from, blob } = await exported();
     // The same moment, so it is the newest and older than what comes in.
     const later = `${from.split("-")[0]}-zzzz`;
-    await bed.disk.write(`${later}/play.json`, '{"version":4}');
+    await bed.disk.write(`${later}/play.json`, '{"version":99}');
     if (note !== null) await bed.disk.write(note, later);
     const page = bed.page();
     expect((await openLast(page)).sceneId).toBe(from);
@@ -781,7 +781,7 @@ describe("a file that is refused", () => {
     ],
     [
       "a play of a later version",
-      { "play.json": { version: 4 } },
+      { "play.json": { version: 99 } },
       { because: "newer" },
     ],
     [

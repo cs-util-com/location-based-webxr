@@ -287,7 +287,7 @@ describe("the file of a play", () => {
   // it aside, and whoever takes it for a whole one writes over what a later
   // page knows and this one does not.
   it.each<[string, unknown]>([
-    ["of a later version", { version: 4 }],
+    ["of a later version", { version: 99 }],
     [
       "in which one take plays twice",
       with_({
@@ -315,6 +315,23 @@ describe("the file of a play", () => {
     expect(versionOf({ ...NEW_SCENE, removed: [], figures: [] })).toBe(2);
     expect(versionOf({ actors, takes: [], removed })).toBe(3);
     expect(versionOf({ ...NEW_SCENE, figures: [ADA] })).toBe(3);
+  });
+
+  // Why this test matters: a page of before leaves out what it does not know,
+  // and stores the play without it. What somebody typed is nowhere else.
+  it("says one that no page of before reads while a text waits", () => {
+    const written = (scene: TheaterScene) =>
+      JSON.parse(playText(scene, NOTHING)) as { version: unknown };
+    const typed = "Ada: Me.";
+    for (const more of [{}, { figures: [ADA] }]) {
+      const scene = { ...NEW_SCENE, ...more, typed };
+      expect(written(scene).version).toBe(4);
+      expect(playIn(written(scene), loud).scene).toEqual(scene);
+    }
+    // Once it is used or gone, any page can have the play again.
+    const { scene } = playIn(written({ ...NEW_SCENE, typed }), loud);
+    const { typed: _, ...used } = scene;
+    expect(written(used).version).toBe(2);
   });
 
   // Why this test matters: a play without own figures is the same in both

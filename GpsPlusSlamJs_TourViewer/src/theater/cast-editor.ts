@@ -40,6 +40,7 @@ import type { HeldScene } from "./scene-store";
 import { count } from "./scene-words";
 import { diskWords } from "./take-maker";
 import { createTextEditor, type TextEditor } from "./text-editor";
+import { isTyping } from "./text-view";
 import type { TheaterDevice } from "./theater-device";
 import { errorFields, type TheaterLog } from "./theater-log";
 import { mayCast } from "./theater-session-slice";
@@ -459,15 +460,23 @@ export function createCastEditor({
     endName();
     // What is typed is a step as well; what cannot be one is not undone.
     if (cast().busy !== null) return;
+    const wasTyping = isTyping(state());
+    const { past: before } = document();
     const waits = cast().isText ? text.settle() : null;
     if (waits !== null) return void say(waits.text, waits.isBad);
     const { past, future } = document();
+    if (wasTyping && past === before) {
+      // An empty line is no step. The one before it was not asked for.
+      text.open();
+      if (!isTyping(state())) say("Undone: what was typed.");
+      return;
+    }
     const step = (type === "undo" ? past : future).at(-1);
     if (step === undefined || !isCastStep(step)) return;
     const words = undoWords(scene(), step);
-    const before = scene();
+    const played = scene();
     history(type);
-    if (scene() === before)
+    if (scene() === played)
       return void say(document().draft ? WAITS : NOT_NOW, true);
     if (cast().isText) text.open();
     // The one that was open may never have come, or have come back.

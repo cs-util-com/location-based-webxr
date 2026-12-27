@@ -115,6 +115,63 @@ describe("what is typed", () => {
     expect(words()).toEqual(["Two."]);
   });
 
+  // Why these tests matter: an empty line says nothing, so it makes no step.
+  // The undo of it must not take back whatever was done before instead: a
+  // whole text, or somebody who came on the stage.
+  it("is undone alone when it says nothing new, behind a text", () => {
+    type("King: One.");
+    director.cast.back();
+    type("King: One.\n");
+    expect(view().undo.label).toBe("Undo what is typed");
+    director.cast.undo();
+    expect(view().text).toMatchObject({
+      ...{ text: "King: One.", said: { text: "Undone: what was typed." } },
+    });
+    expect([steps(), words()]).toEqual([["text"], ["One."]]);
+    expect(view().undo.label).toBe("Undo adding the text");
+    director.cast.undo();
+    expect([steps(), words()]).toEqual([[], undefined]);
+  });
+
+  it("is undone alone when it says nothing new, behind somebody who came", async () => {
+    director.cast.ask("new");
+    await director.cast.pick({ is: "painted", libraryId: "builtin:king" });
+    director.cast.type("Bob");
+    await director.cast.add();
+    director.cast.back();
+    const before = names();
+    expect([steps(), before]).toEqual([
+      ["add"],
+      expect.arrayContaining(["Bob"]),
+    ]);
+    type("\n");
+    director.cast.undo();
+    expect(view().text).toMatchObject({ text: "", isEmpty: true });
+    expect([steps(), names()]).toEqual([["add"], before]);
+    expect(scene()).not.toHaveProperty("typed");
+  });
+
+  it("is undone alone when it says nothing new, after a reload", async () => {
+    type("King: One.");
+    director.cast.back();
+    await reload();
+    director.cast.open();
+    type("King:  One.\n");
+    director.cast.undo();
+    expect(view().text?.text).toBe("King: One.");
+    expect(view().undo.isDisabled).toBe(true);
+    // The page goes on as before.
+    text().type("King: Two.");
+    director.cast.undo();
+    expect(view().redo.label).toBe("Redo changing the text");
+    // What could be done again still can be.
+    text().type("King: One.\n");
+    director.cast.redo();
+    expect(view().text?.text).toBe("King: One.");
+    director.cast.redo();
+    expect(words()).toEqual(["Two."]);
+  });
+
   it("waits beside the play while somebody is not known", async () => {
     // Why this test matters: a back gesture is no answer, and no reason to
     // lose what was pasted.
@@ -452,6 +509,29 @@ describe("names that nobody has", () => {
       use: { isDisabled: true },
     });
     text().answer(`n${room}`, "actor:king");
+    text().use();
+    expect(names()).toHaveLength(MOST_ACTORS);
+  });
+
+  // Why this test matters: every object has something under this name. Taken
+  // for an answer, the row would be empty and the button on, without use.
+  it("may be a word that every object knows", () => {
+    const room = MOST_ACTORS - 3;
+    const all = Array.from({ length: room }, (_, i) => `N${i}: Oh.`);
+    type([...all, "Constructor: Me."].join("\n"));
+    text().ask();
+    const asked = () => {
+      const { sheet } = view();
+      if (sheet?.is !== "speakers") throw new Error("not asked");
+      return sheet;
+    };
+    expect(asked().rows.at(-1)).toMatchObject({
+      key: "constructor",
+      answer: "",
+    });
+    expect(asked().use.isDisabled).toBe(true);
+    text().answer("constructor", "actor:king");
+    expect(asked().use.isDisabled).toBe(false);
     text().use();
     expect(names()).toHaveLength(MOST_ACTORS);
   });

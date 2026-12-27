@@ -46,7 +46,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 - Where a stored note would make the name of somebody else, `textOf` writes spaces within its brackets, `King ( old ): `, or square ones when that is somebody's name too. When all four ways are names it writes the first of these, and the line goes to another figure.
 - Not known: exports that write the name and the time on a row of their own, and marks such as `~` before a name.
 - **What a play may hold can be read,** or nobody could change it any more: `tooMuchIn` of `play-script.ts` counts lines and their words here as it does in a file and in the play. Names, signs and empty rows count for nothing. What nobody says counts as a line, since somebody may get it. Only a text above `MOST_TYPED` is not read at all.
-- The limits are above any play that is acted with a phone. Texts at both limits, made of 34 patterns of brackets, colons, marks, bullets and words in 1 to 1999 rows, took at most about 60 ms to read on a desktop PC, also with 60 figures of which one has a name of 240 characters.
+- The limits are above any play that is acted with a phone. The work grows with the length of a text and never with its square, whatever brackets, colons, marks and bullets are in it, also when a line has as many signs around it as letters. Ten made-up texts of such signs took 0.07 to 0.2 s for 200 000 characters on a desktop PC, and at most 0.35 s for 1 000 000, the longest that is read; the slowest had only quotes before a name.
 
 ## Example
 
