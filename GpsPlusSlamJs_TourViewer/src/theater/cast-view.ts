@@ -303,7 +303,7 @@ function saidOf({ page, cast }: CastRootState): CastView["said"] {
 }
 
 function hintOf(s: CastRootState, isEmpty: boolean): string {
-  if (isEmpty) return "Text can come later, or never.";
+  if (isEmpty) return "";
   const full = fullOf(s.theater.document) === "actors" ? FULL.actors : "";
   if (s.page.hasAr === false) return `${NO_AR} ${full}`.trim();
   if (full !== "") return full;

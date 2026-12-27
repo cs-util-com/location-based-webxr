@@ -92,6 +92,8 @@ describe("a new play", () => {
     await perform();
     await director.cast.begin();
     expect(view()).toMatchObject({ title: "New play", stage: [], does: "add" });
+    // Whoever wants no text is told of none.
+    expect(view().hint).toBe("");
     const empty = sceneId();
     director.cast.back();
     await settled();
