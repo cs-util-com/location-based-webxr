@@ -436,12 +436,13 @@ export function createSceneKeeper({
     const now = new Date();
     // What the file holds: the scene may change while it is on its way.
     const of = markNow(state());
+    const undecided = [...undecidedTakes(state()), ...from.unread()];
     const { notWhole, unreadable, ...file } = await exportScene(
       from,
       document().scene,
       log.text(),
       now,
-      { unusable: state().page.unusable, waiting: undecidedTakes(state()) },
+      { unusable: state().page.unusable, waiting: undecided },
     );
     if (!(await device.handOver(file, ZIP_FILE_TYPE))) {
       throw new Said(NOT_SAVED);

@@ -25,7 +25,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { endSecond } from "./clip-time";
-import { pageReducer } from "./page-slice";
+import { pageActions, pageReducer } from "./page-slice";
 import { playIn, playText } from "./play-file";
 import { exportScene } from "./scene-export";
 import { createSceneKeeper } from "./scene-keeper";
@@ -378,8 +378,9 @@ async function keeperOn(page: TheaterPage) {
       },
     },
   });
+  const { device, files } = theaterPhone(page);
   const keeper = createSceneKeeper({
-    device: theaterPhone(page).device,
+    device,
     log: createTheaterLog(NOW, () => 0),
     state: store.getState,
     dispatch: store.dispatch,
@@ -391,6 +392,10 @@ async function keeperOn(page: TheaterPage) {
   await keeper.written();
   return {
     keeper,
+    /** What left the page. */
+    files,
+    dispatch: store.dispatch,
+    shows: () => store.getState().page,
     now: () => store.getState().theater.document,
     /** Does all of it, and stores it as the page does after each edit. */
     async edit(...edits: UnknownAction[]) {
@@ -528,6 +533,78 @@ describe("a take that nobody decided about and that was moved and cropped", () =
     expect(next.scene.name).toBe("The nut");
     expect(rounded(next.draft)).toEqual(shown.draft);
     expect(await recordings(bed, sceneId)).toEqual(before);
+  });
+
+  /** The edits of `waiting`, on the disk, and the next page, which cannot read
+   *  the take. */
+  async function unread() {
+    const made = await waiting();
+    let page = made.bed.page();
+    const first = await keeperOn(page);
+    await first.edit(made.crop, made.pull);
+    const { draft } = first.now();
+    page.die();
+    page = made.bed.page();
+    page.unreadable = new RegExp(`${made.take.takeId}/`);
+    const next = await keeperOn(page);
+    expect(next.now().draft).toBeNull();
+    expect(next.shows().unusable).toEqual([made.take.takeId]);
+    return { ...made, ...next, page, draft };
+  }
+
+  // Why this test matters: the page calls such a file a copy that brings
+  // everything back, and then does not ask for one before the scene is deleted.
+  it("is in a copy with its edits when it can be read again only then", async () => {
+    const { page, keeper, files, shows, draft } = await unread();
+    page.unreadable = null;
+    await keeper.saveFile("zip");
+    expect(shows().copy).not.toBeNull();
+    const there = theaterBed().page();
+    expect(await there.store.importFile(files.at(-1)!.blob)).toMatchObject({
+      is: "imported",
+      skipped: 0,
+    });
+    const { now } = await keeperOn(there);
+    expect(rounded(now().draft)).toEqual(rounded(draft));
+  });
+
+  // Why this test matters: a person deletes a scene once there is a copy.
+  it("is told to be in no copy while it cannot be read", async () => {
+    const { page, bed, sceneId, take, keeper, shows } = await unread();
+    await keeper.saveFile("zip");
+    expect(shows().reason).toMatch(/could not be written/);
+    expect(shows().copy).toBeNull();
+    page.unreadable = null;
+    const start = `${sceneId}/${take.takeId}/take-start.json`;
+    await bed.disk.write(start, '{"version":2}');
+    await keeper.saveFile("zip");
+    expect(shows().said).toMatch(/1 recording that cannot be read here/);
+    expect(shows().copy).toBeNull();
+  });
+
+  it("is told to be in no copy when its voice is lost while it waits", async () => {
+    const { bed, sceneId, take } = await waiting();
+    const { keeper, shows, now } = await keeperOn(bed.page());
+    expect(now().draft).toMatchObject(take);
+    await bed.disk.remove(`${sceneId}/${take.takeId}/voice-0.webm`);
+    await keeper.saveFile("zip");
+    expect(shows().said).toMatch(/1 recording that cannot be read here/);
+    expect(shows().copy).toBeNull();
+  });
+
+  // Why this test matters: what a person deleted for good must not come back as
+  // something that waits, nor be missed by whoever opens the file.
+  it("is no more in the play once it was deleted without being read", async () => {
+    const { bed, sceneId, take, keeper, dispatch, edit } = await unread();
+    const play = async (): Promise<string> =>
+      (await bed.disk.read(`${sceneId}/play.json`))!.text();
+    await edit(act.sceneNamed("The nut"));
+    expect(await play()).toContain(take.takeId);
+    dispatch(pageActions.asked("lost"));
+    await keeper.confirm();
+    expect((await bed.disk.list(sceneId)).folders).not.toContain(take.takeId);
+    await edit(act.sceneNamed("The oak"));
+    expect(await play()).not.toContain(take.takeId);
   });
 
   it("goes along to another phone with its edits, and again from there", async () => {

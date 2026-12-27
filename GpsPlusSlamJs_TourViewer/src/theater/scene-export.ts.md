@@ -6,9 +6,9 @@ What a person takes away of a scene: the takes they kept or have not decided abo
 
 ## Public API
 
-- `exportScene(opened, scene, log, now, { unusable?, waiting? }) -> Promise<{ name, blob, notWhole, unreadable }>` - `play.json`, `log.json`, a folder for each take that is in it, and the `scene-refused-*.json` that were put aside. `scene` and `log` are given as they are now, so an unsaved change is in it. `waiting` are the takes nobody has decided about, as they are now. Rejects when a file cannot be read.
+- `exportScene(opened, scene, log, now, { unusable?, waiting? }) -> Promise<{ name, blob, notWhole, unreadable }>` - `play.json`, `log.json`, a folder for each take that is in it, and the `scene-refused-*.json` that were put aside. `scene` and `log` are given as they are now, so an unsaved change is in it. `waiting` are the takes nobody has decided about, as they are now, with those that could not be read when the scene was opened (`unread()` of the open scene). Rejects when a file cannot be read.
   - `notWhole` - whose kept takes are not whole in the zip, each name once and as `cleanName` gives it. `importScene` refuses such a file; it is made all the same, for the other takes are worth having. The caller has to say so.
-  - `unreadable` - how many of `unusable`, the takes that this page cannot read, `importScene` would not take out of the zip either (`offerOf`). One that the disk only did not give when the scene was opened can be fine in it.
+  - `unreadable` - how many of `waiting` and of `unusable`, the takes that this page cannot read, `importScene` would not take out of the zip (`offerOf`), each counted once. One that the disk only did not give when the scene was opened can be fine in it.
 - `exportLog(sceneId, log, now) -> { name, blob }` - the log's text as a file.
 - Neither writes to the device or asks where to save.
 

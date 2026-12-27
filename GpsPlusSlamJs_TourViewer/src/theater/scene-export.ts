@@ -33,8 +33,8 @@ interface HandedScene extends HandedFile {
   /** Whose kept takes are not whole in it, each once: `importScene` refuses
    *  such a file. */
   readonly notWhole: readonly string[];
-  /** How many of the recordings that this page cannot read `importScene`
-   *  would not take out of it either. */
+  /** How many of the recordings that wait, or that this page cannot read,
+   *  `importScene` would not take out of it. */
   readonly unreadable: number;
 }
 
@@ -46,7 +46,7 @@ const takeFrom = (files: ReadonlyMap<string, Blob>, takeId: string) =>
 async function unreadableIn(
   files: ReadonlyMap<string, Blob>,
   scene: TheaterScene,
-  takeIds: readonly string[],
+  takeIds: Iterable<string>,
 ): Promise<number> {
   let n = 0;
   for (const takeId of takeIds) {
@@ -107,6 +107,7 @@ export async function exportScene(
   const { recorded, notWhole } = await keptIn(data, scene);
   const { playId } = opened;
   const facts = { playId, recorded, waiting };
+  const undecided = [...unusable, ...waiting.map((take) => take.takeId)];
   const play = playText({ ...scene, importedFrom }, facts);
   const blob = await packFilesAsZip([
     { path: PLAY_FILE, data: play },
@@ -118,7 +119,7 @@ export async function exportScene(
     name: nameOf("theater-*.zip", opened.sceneId, now),
     blob,
     notWhole,
-    unreadable: await unreadableIn(data, scene, unusable),
+    unreadable: await unreadableIn(data, scene, new Set(undecided)),
   };
 }
 

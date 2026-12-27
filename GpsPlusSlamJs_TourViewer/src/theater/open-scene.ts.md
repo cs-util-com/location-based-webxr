@@ -18,6 +18,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
   - `empty` - no voice in it, or its deletion had begun. **Only these may be deleted without asking the person.**
   - `unreadable` - the disk did not give it this time. It may be a good take.
   - `foreign` - something in it that this page cannot use: a take of a later version, an actor the scene does not have, a voice whose first slice is gone.
+- `unread() -> WaitingTake[]` - those of them that the play has as `waiting`, as they were left, without those that a purge has deleted since. `saveScene` stores them by itself. Whoever hands the scene over gives them along: the disk may give them by then.
 - `refused` - how many scene files held no scene and were put aside.
 - `copy` - what was noted of the last copy that was saved (`last-copy.ts`), or `null`. A note that cannot be read is `null`, too, and logged.
 - `noteCopy(copy)` - notes that one was saved. Never rejects and is no trouble that the page tells of: a note that cannot be written costs nobody a recording, and the one before stays true.
@@ -28,7 +29,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - `save(takeId)` - resolves when all of the take is on the disk. A second call joins the one that runs; one for a take that is there is done at once. Closes a take that was cut off. Rejects when a write fails, when the take still runs, when it is being deleted and when there is no such take.
 - `read(takeId) -> Promise<StoredTake | null>` - also while it is not on the disk yet. `null`: there is no such take on the disk. That can be true of a kept take too, when something else cleared its files; the caller has to show it as missing.
 - `readMovement(takeId)` - the same without its voice, which is not read (`take-files.ts`).
-- `saveScene(scene, waiting?)`, `saveLog(text)` - see `scene-writes.ts`. The scene and all takes that wait, those that could not be read here among them, go into `play.json` (`play-file.ts`), with the length of each recording that was read here so far or that the file had.
+- `saveScene(scene, waiting?)`, `saveLog(text)` - see `scene-writes.ts`. The scene and all takes that wait, `unread()` among them, go into `play.json` (`play-file.ts`), with the length of each recording that was read here so far or that the file had.
 - `takeFiles(without, lengths?) -> Promise<SceneFile[]>` - every file of every other take, from memory where it is not on the disk, also when the disk takes it meanwhile. Of a take that is only so many seconds long in `lengths`, no slice of voice behind that (`cutFiles` in `take-files.ts`). Only names this code writes: a browser keeps files of its own beside one it writes.
 - `refusedScenes() -> Promise<SceneFile[]>` - the scene files that held no scene and were put aside.
 - `purge(documentNow, takeIds) -> Promise<{ gone, failed }>` - deletes the files. Never rejects for a file that cannot be deleted; that is logged.
