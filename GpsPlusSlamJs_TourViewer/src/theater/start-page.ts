@@ -55,7 +55,12 @@ const goesAs = (sceneId: string | null): string =>
 export function createStartPage(
   main: HTMLElement,
   { director, pictureOf, start, onTap }: StartPageOptions,
-): { render(view: StartView): void } {
+): {
+  render(view: StartView): void;
+  /** Puts the focus on the way to who plays, or on a card without one on that
+   *  to a new play. */
+  focusCast(): void;
+} {
   const doc = main.ownerDocument;
   const $ = <T extends HTMLElement = HTMLElement>(selector: string): T =>
     elementIn<T>(main, selector);
@@ -74,6 +79,11 @@ export function createStartPage(
   const zip = $<HTMLButtonElement>("#zip");
   const callOff = $<HTMLButtonElement>("#call-off");
   const cast = $<HTMLButtonElement>("#card-cast");
+
+  function focusCast(): void {
+    const there = cast.hidden || cast.disabled ? begin : cast;
+    there.focus({ preventScroll: true });
+  }
 
   const drawPlay = whenChanged((play: CardView["play"]) =>
     cardPlay.replaceChildren(...drawScene(doc, play, show)),
@@ -413,5 +423,5 @@ export function createStartPage(
     if (event.target === dialog && !(isInX && isInY)) onTap(putAway)();
   });
 
-  return { render };
+  return { render, focusCast };
 }

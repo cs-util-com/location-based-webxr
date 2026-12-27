@@ -173,7 +173,7 @@
             <path d="M15 5l-7 7 7 7" />
           </svg>
         </button>
-        <h1></h1>
+        <h1 tabindex="-1"></h1>
         <input
           id="figure-name"
           type="text"
@@ -215,7 +215,7 @@
           <span>Add somebody</span>
         </button>
       </section>
-      <section class="one" aria-label="The figure">
+      <section class="one" aria-label="The figure" tabindex="-1">
         <div class="large">
           <canvas aria-hidden="true"></canvas>
           <p class="hello" hidden></p>
@@ -241,7 +241,7 @@
         <div class="panel">
           <p class="said" role="status"></p>
           <div class="tabs" role="tablist" aria-label="What to change"></div>
-          <div class="tab" data-tab="picture">
+          <div class="tab" id="cast-panel-picture" data-tab="picture">
             <div class="notice" role="alert" hidden>
               <strong></strong>
               <p></p>
@@ -254,10 +254,10 @@
             ></button>
             <button class="remove" type="button"></button>
           </div>
-          <div class="tab" data-tab="head">
+          <div class="tab" id="cast-panel-head" data-tab="head">
             <p>Pull the line to the neck. The head above it nods.</p>
           </div>
-          <div class="tab" data-tab="height">
+          <div class="tab" id="cast-panel-height" data-tab="height">
             <label>
               <span>Height <output></output></span>
               <input class="slider" type="range" />

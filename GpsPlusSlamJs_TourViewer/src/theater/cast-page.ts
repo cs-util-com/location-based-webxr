@@ -179,19 +179,61 @@ export function createCastPage(
     moving.prove();
   }
 
-  const drawTabs = whenChanged((tabs: FigureView["tabs"]) =>
-    $(".tabs").replaceChildren(
+  const tabsBox = $(".tabs");
+  const panels = TABS.map((is) => [is, $(`#cast-panel-${is}`)] as const);
+  const makeTabs = whenChanged((tabs: FigureView["tabs"]) => {
+    tabsBox.replaceChildren(
       ...tabs.map(({ is, label }) => {
         const tab = doc.createElement("button");
         tab.type = "button";
+        tab.id = `cast-tab-${is}`;
         tab.dataset["is"] = is;
         tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-controls", `cast-panel-${is}`);
         tab.textContent = label;
         tab.addEventListener("click", () => editor.tab(is));
         return tab;
       }),
-    ),
-  );
+    );
+    // Without tabs there is one panel, which is none of several.
+    for (const [is, panel] of panels) {
+      if (tabs.length > 0) {
+        panel.setAttribute("role", "tabpanel");
+        panel.setAttribute("aria-labelledby", `cast-tab-${is}`);
+      } else {
+        panel.removeAttribute("role");
+        panel.removeAttribute("aria-labelledby");
+      }
+    }
+  });
+  function drawTabs({ tabs, tab }: FigureView): void {
+    const hadFocus = tabsBox.contains(doc.activeElement);
+    makeTabs(tabs);
+    tabsBox.hidden = tabs.length === 0;
+    for (const button of tabsBox.querySelectorAll("button")) {
+      const isOn = button.dataset["is"] === tab;
+      button.setAttribute("aria-selected", String(isOn));
+      // One stop for the key that goes on; arrows go from one to the next.
+      button.tabIndex = isOn ? 0 : -1;
+      if (isOn && hadFocus) button.focus({ preventScroll: true });
+    }
+    for (const [is, panel] of panels) panel.hidden = is !== tab;
+  }
+  tabsBox.addEventListener("keydown", (event) => {
+    const view = shown?.figure;
+    if (!view) return;
+    const n = view.tabs.length;
+    const at = view.tabs.findIndex((one) => one.is === view.tab);
+    const goTo = new Map([
+      ["ArrowRight", (at + 1) % n],
+      ["ArrowLeft", (at + n - 1) % n],
+      ["Home", 0],
+      ["End", n - 1],
+    ]).get(event.key);
+    if (goTo === undefined) return;
+    event.preventDefault();
+    editor.tab(view.tabs[goTo]!.is);
+  });
   function drawFigure(view: FigureView | null, all: View): void {
     main.dataset["layer"] = view === null ? "stage" : "figure";
     if (view === null) {
@@ -202,13 +244,8 @@ export function createCastPage(
     const { figure, tab } = view;
     main.dataset["tab"] = tab;
     if (name.value !== view.name) name.value = view.name;
-    drawTabs(view.tabs);
-    for (const button of main.querySelectorAll<HTMLElement>("[role=tab]")) {
-      const isOn = button.dataset["is"] === tab;
-      button.setAttribute("aria-selected", String(isOn));
-    }
-    $(".tabs").hidden = view.tabs.length === 0;
-    for (const is of TABS) $(`[data-tab="${is}"].tab`).hidden = is !== tab;
+    large.parentElement!.setAttribute("aria-label", view.name);
+    drawTabs(view);
 
     const isFlat = moving === "flat";
     const isBeside = view.beside.length > 0 || isFlat;
@@ -500,6 +537,24 @@ export function createCastPage(
     setLine(line, said?.text ?? "");
     line.classList.toggle("bad", said?.isBad === true);
   }
+  /** The layer on which the person goes on begins with whom it is about. A
+   *  sheet has its own place, and gives the focus back when it closes, unless
+   *  what had it is gone. */
+  function moveFocus(to: View, from: View | null): void {
+    const { actorId } = to.figure ?? {};
+    const was = from?.figure?.actorId;
+    const isLost = from?.sheet && doc.activeElement === doc.body;
+    const isSame = from !== null && actorId === was;
+    if (to.sheet !== null || (isSame && !isLost)) return;
+    // Those stay where they are, to be tapped again.
+    const steps: (Element | null)[] = [undo, redo].filter((o) => !o.disabled);
+    if (steps.includes(doc.activeElement)) return;
+    if (actorId !== undefined) {
+      return large.parentElement!.focus({ preventScroll: true });
+    }
+    if (was !== undefined && stage.focus(was)) return;
+    $("h1").focus({ preventScroll: true });
+  }
   const render = whenChanged((view: View | null) => {
     const before = shown;
     const hadFigure = before?.figure ?? null;
@@ -535,6 +590,7 @@ export function createCastPage(
       stage.draw(view.stage);
     }
     drawSheet(view);
+    moveFocus(view, before);
     if (figure?.actorId !== hadFigure?.actorId && figure !== null) {
       $(".panel").scrollTop = 0;
     }

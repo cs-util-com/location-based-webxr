@@ -403,7 +403,9 @@
 #cast-page dialog h2 {
   font-weight: inherit;
 }
-#cast-asks:focus {
+#cast-asks:focus,
+#cast-page h1:focus,
+#cast-page > .one:focus {
   outline: 0;
 }
 [data-sheet="add"] > p:not(.trouble) {

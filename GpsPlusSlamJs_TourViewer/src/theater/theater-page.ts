@@ -244,10 +244,12 @@ export function startTheaterPage(
     overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });
     const isBefore = session.state === "not-in-ar";
+    const wasCast = !castMain.hidden;
     main.hidden = !isBefore || s.cast.isOpen;
     castMain.hidden = !isBefore || !s.cast.isOpen;
     castPage.render(isBefore ? castView(s) : null);
     if (session.state === "not-in-ar") startPage.render(startView(s));
+    if (wasCast && !main.hidden) startPage.focusCast();
     drawHeldBack(heldBackView(s));
     drawStrip(stripModel(s));
     drawSheet(sheetView(s));

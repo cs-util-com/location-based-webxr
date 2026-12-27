@@ -17,6 +17,8 @@ interface StageOptions {
 
 export interface CastStage {
   draw(all: readonly CastFigure[]): void;
+  /** Puts the focus on this one; gives whether it stands here. */
+  focus(actorId: string): boolean;
   /** The next `draw` asks again for each picture that could not be had. */
   retry(): void;
   /** One of them is so tall for now, metres. */
@@ -138,6 +140,11 @@ export function createCastStage(
         }
       });
       fit();
+    },
+    focus(actorId) {
+      const place = places.get(actorId);
+      place?.box.focus({ preventScroll: true });
+      return place !== undefined;
     },
     retry() {
       for (const place of places.values()) {

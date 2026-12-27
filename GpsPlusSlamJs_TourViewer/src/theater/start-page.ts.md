@@ -6,7 +6,8 @@ Draws `start-view.ts` into `#start-page` of `theater.html` and hands on what is 
 
 ## Public API
 
-- `createStartPage(main, { director, pictureOf, start, onTap }) -> { render(view) }` - throws when an element is missing.
+- `createStartPage(main, { director, pictureOf, start, onTap }) -> { render(view), focusCast() }` - throws when an element is missing.
+  - `focusCast()` - puts the focus on the way to who plays, for whoever comes back from there; on that to a new play where the card has none.
   - `start` - goes into AR.
   - `onTap(run)` - wraps a tap that must not hit what has only just come up in that place.
 

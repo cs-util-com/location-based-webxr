@@ -124,6 +124,82 @@ it("closes one layer with each back gesture", async () => {
   await vi.waitFor(() => expect(page().hidden).toBe(true));
 });
 
+it("has the focus where the person goes on, on each layer", async () => {
+  // Why this test matters: a layer that takes the button with the focus away
+  // sends a keyboard and a screen reader back to the top of the document.
+  const at = () => document.activeElement;
+  expect(at()).toBe($("h1"));
+  click($(".main"));
+  await isSheet("add");
+  expect(at()).toBe($("#cast-asks"));
+  await addAda();
+  expect(at()).toBe($(".one"));
+  expect($(".one").getAttribute("aria-label")).toBe("Ada");
+  click($('[data-does="back"]'));
+  expect(at()?.textContent).toBe("Ada");
+  // Undo stays under the finger that taps it again.
+  click($(".who .stands"));
+  $('[data-does="undo"]').focus();
+  click($('[data-does="undo"]'));
+  expect(page().dataset["layer"]).toBe("stage");
+  expect(at()).toBe($("h1"));
+  click($('[data-does="redo"]'));
+  click($(".who .stands"));
+  click($(".remove"));
+  expect(at()).toBe($("h1"));
+  click($('[data-does="undo"]'));
+  click($('[data-does="back"]'));
+  expect(page().hidden).toBe(true);
+  expect(at()).toBe(document.querySelector("#card-cast"));
+});
+
+it("has tabs that are worked with arrow keys, and name their panels", async () => {
+  click($(".main"));
+  await addAda();
+  const tabs = () => [...page().querySelectorAll<HTMLElement>("[role=tab]")];
+  const [picture, head, height] = tabs();
+  const press = (key: string): void => {
+    const event = new KeyboardEvent("keydown", {
+      ...{ key, bubbles: true, cancelable: true },
+    });
+    document.activeElement!.dispatchEvent(event);
+  };
+  picture!.focus();
+  for (const [key, there] of [
+    ["ArrowRight", head],
+    ["End", height],
+    ["ArrowRight", picture],
+    ["ArrowLeft", height],
+    ["Home", picture],
+  ] as const) {
+    press(key);
+    expect(document.activeElement).toBe(there);
+    expect(there!.getAttribute("aria-selected")).toBe("true");
+    expect(tabs().filter((tab) => tab.tabIndex === 0)).toEqual([there]);
+    const panel = document.getElementById(
+      there!.getAttribute("aria-controls")!,
+    );
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.getAttribute("role")).toBe("tabpanel");
+    expect(panel?.getAttribute("aria-labelledby")).toBe(there!.id);
+  }
+  // One that the page paints has no tabs, and nothing that belongs to one.
+  click($('[data-does="back"]'));
+  click($(".more"));
+  await isSheet("add");
+  click(
+    [...page().querySelectorAll<HTMLElement>(".tiles .choice")].find(
+      (tile) => tile.textContent === "King",
+    )!,
+  );
+  await isSheet("name");
+  $("form").dispatchEvent(new Event("submit", { cancelable: true }));
+  await vi.waitFor(() =>
+    expect($<HTMLInputElement>("#figure-name").value).toBe("King"),
+  );
+  expect(page().querySelector("[role=tabpanel]")).toBeNull();
+});
+
 it("offers only those who still fit", async () => {
   click($(".main"));
   for (let i = 0; i < MOST_FIGURES; i++) {

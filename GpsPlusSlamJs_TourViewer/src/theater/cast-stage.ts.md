@@ -6,7 +6,7 @@ Draws figures side by side, all to one scale (`cast-fit.ts`), with their names b
 
 ## Public API
 
-- `createCastStage(root, { show, onTap? }) -> { draw(all), retry(), resize(actorId, tallM) }` - `show` gives an image its picture (`scene-picture.ts`). With `onTap` each figure is a button.
+- `createCastStage(root, { show, onTap? }) -> { draw(all), focus(actorId), retry(), resize(actorId, tallM) }` - `show` gives an image its picture (`scene-picture.ts`). With `onTap` each figure is a button.
 
 ## Invariants & assumptions
 
