@@ -291,24 +291,28 @@ export function wireCreatorPlacement(deps: {
     void change.backedUp.then((ok) => {
       if (!ok) deps.draft.warnNoBackup();
     });
+    /** What follows once the document has it, as `taken`. */
+    const follow = (taken: TourObject): void => {
+      try {
+        notePicks(object.id, visit, noteMoment);
+        placed(taken, change.ownStation);
+      } catch (err) {
+        logger.error("What follows a placement threw:", err);
+      }
+      // Whatever threw: unsettled, the item keeps the tap's place. Nothing in
+      // a visit that runs; a photo can land after its visit.
+      deps.settleLate(visit, object.id);
+    };
     // Waiting for the draft question (`draft-edit-gate.ts`): not placed
     // yet, and the question on screen says why - no refusal note.
     if (change.held === true) {
       void change.landed?.then((landed) => {
         if (landed) {
-          try {
-            notePicks(object.id, visit, noteMoment);
-            // The station rule seated it as it landed.
-            const seated = ctx.tourDocument
-              .objects()
-              .find((o) => o.object.id === object.id);
-            placed(seated?.object ?? change.object, change.ownStation);
-          } catch (err) {
-            logger.error("What follows a placement that landed threw:", err);
-          } finally {
-            // Whatever threw: unsettled, the item keeps the tap's place.
-            deps.settleLate(visit, object.id);
-          }
+          // The station rule seated it as it landed.
+          const seated = ctx.tourDocument
+            .objects()
+            .find((o) => o.object.id === object.id);
+          follow(seated?.object ?? change.object);
           return;
         }
         giveBackNewStationArm(armTaken, visit);
@@ -317,10 +321,7 @@ export function wireCreatorPlacement(deps: {
       deps.render();
       return;
     }
-    notePicks(object.id, visit, noteMoment);
-    placed(change.object, change.ownStation);
-    // Nothing in a visit that runs; a photo can land after its visit.
-    deps.settleLate(visit, object.id);
+    follow(change.object);
   }
 
   /** The moments the settle reads for `id`, placed in AR in `visit`: its
