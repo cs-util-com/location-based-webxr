@@ -6,7 +6,7 @@ What the painted characters share: the size of their pictures, the pen, and the 
 
 ## Public API
 
-- `FigureSheet` - `pictures`, one canvas for each `Mouth`, and `layout`, where crown and neck are in them.
+- `FigureSheet` - `pictures`, one canvas for each `Mouth` or only the one at rest, and `layout`, where crown and neck are in them.
 - `paintSheet(body, paintHead) -> FigureSheet` - the three pictures. `body` holds the colours of the robe, `paintHead(c, open)` draws the head with the mouth `open` from 0 to 1. Throws when the browser gives no canvas to draw on.
 - `inked(c, fill, line, trace)`, `oval(c, fill, line, centre, rx, more?)` - a shape with its ink line; a line of 0 has none.
 - `X`, `INK`, `MOUTH` - the picture's middle and two colours.

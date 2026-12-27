@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Performer } from "./library-sheet";
+import type { Performer } from "../../theater/library-sheet";
 import { phoneRotation } from "./head-angles";
 import { PLAY_S } from "./small-play";
 import type { TryOutDevice } from "./try-out-device";

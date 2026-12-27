@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   binnedTakes,
+  castInUse,
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
@@ -11,6 +12,7 @@ import {
   theaterDocumentReducer as reduce,
   type NewTake,
   type TheaterDocumentState,
+  type TheaterScene,
 } from "./theater-document";
 import { lanesOf } from "./theater/speech-lanes";
 
@@ -85,15 +87,19 @@ type Edit =
       readonly pick: number;
       readonly byS: number;
     }
+  | {
+      readonly do: Casting;
+      readonly pick: number;
+      readonly to: number;
+    }
   | { readonly do: Simple };
+type Casting = "add" | "remove" | "rename" | "recast" | "resize";
 
 const seconds = (max: number) =>
   fc.oneof(
     // Whole ones, so that takes touch.
     fc.integer({ min: 1, max }),
-    // Of 1/64 s, which add up without rounding: the prototype takes an overlap
-    // of a billionth of a second for one, and the document does not.
-    fc.integer({ min: 20, max: max * 64 }).map((n) => n / 64),
+    fc.double({ min: 0.3, max, noNaN: true }),
   );
 const record: fc.Arbitrary<Edit> = fc.record({
   do: fc.constant("record" as const),
@@ -136,6 +142,11 @@ const speaking: fc.Arbitrary<Edit> = fc.record({
   pick: fc.nat({ max: 12 }),
   byS: fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
 });
+const casting: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("add", "remove", "remove", "rename", "recast", "resize"),
+  pick: fc.nat({ max: 5 }),
+  to: fc.nat({ max: 3 }),
+});
 const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   fc.array(
     fc.oneof(
@@ -160,6 +171,9 @@ const ALL_EDITS = editsOf(
   speaking,
   tuning,
   tuning,
+  casting,
+  casting,
+  casting,
   simple("offer the bin", "open", "open", "delete the scene", "name it"),
 );
 
@@ -197,8 +211,19 @@ const speechOf = (s: TheaterDocumentState, pick: number) => {
   return { speech: { takeId, index }, blocks };
 };
 
+/** A figure that the app draws, one of the play's own, or a new one. */
+function looksOf({ scene }: TheaterDocumentState, to: number, id: string) {
+  if (to === 0) return { libraryId: "builtin:king" };
+  const own = scene.figures?.[to - 1]?.figureId;
+  if (own !== undefined) return { libraryId: `own:${own}` };
+  const figureId = id.replace("-", "");
+  return { figure: { figureId, heightM: 1, crownTop: 0.1, neck: 0.3 } };
+}
+
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
+  const who = (pick: number): string =>
+    s.scene.actors[pick]?.actorId ?? "nobody";
   const picked = (pick: number): string =>
     s.scene.takes[pick]?.takeId ?? "none";
   switch (edit.do) {
@@ -272,6 +297,26 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
         ...{ ...speechOf(s, edit.pick), end, byS: edit.byS },
       });
     }
+    case "add":
+      return act.actorAdded({
+        ...{ actorId: `of-${id}`, name: "A" },
+        ...looksOf(s, edit.to, id),
+      });
+    case "remove":
+      return act.actorRemoved({ actorId: who(edit.pick) });
+    case "rename":
+      return act.actorRenamed({
+        ...{ actorId: who(edit.pick), name: `Name ${edit.to}` },
+      });
+    case "recast":
+      return act.actorRecast({
+        ...{ actorId: who(edit.pick), ...looksOf(s, edit.to, id) },
+      });
+    case "resize": {
+      const change =
+        edit.to > 1 ? { heightM: edit.to } : { neck: 0.3 + edit.to / 10 };
+      return act.figureChanged({ actorId: who(edit.pick), change });
+    }
     case "withdraw":
       return act.settingsWithdrawn(edit);
     case "purge":
@@ -303,6 +348,14 @@ const timesOf = ({ startS, lengthS, pauses }: NewTake) => ({
   ...{ startS, lengthS, pauses },
 });
 
+/** `s` without the take that waits, when a step takes its actor out or in:
+ *  that step is held up by it. */
+const unheld = (s: TheaterDocumentState): TheaterDocumentState =>
+  [...s.past, ...s.future].some(
+    (step) => step.plays && step.actorId === s.draft?.actorId,
+  )
+    ? reduce(s, act.takeDropped())
+    : s;
 const undoAll = (s: TheaterDocumentState): TheaterDocumentState =>
   s.past.length > 0 ? undoAll(reduce(s, act.undone())) : s;
 const redoAll = (s: TheaterDocumentState): TheaterDocumentState =>
@@ -386,7 +439,7 @@ describe("the scene, whatever is done to it", () => {
   it("has a way back for every take in the bin", () => {
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
-        const end = through(edits).at(-1)!;
+        const end = unheld(through(edits).at(-1)!);
         const reached = new Set<string>();
         for (const next of [act.undone(), act.redone()]) {
           let s = end;
@@ -413,7 +466,7 @@ describe("the scene, whatever is done to it", () => {
   it("comes back to itself through all undos and redos", () => {
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
-        const end = redoAll(through(edits).at(-1)!);
+        const end = redoAll(unheld(through(edits).at(-1)!));
         expect(redoAll(undoAll(end)).scene).toEqual(end.scene);
         // Every step finds what the one before it left.
         for (let s = end; s.past.length > 0; s = reduce(s, act.undone())) {
@@ -424,6 +477,45 @@ describe("the scene, whatever is done to it", () => {
           const { cut } = s.past.at(-1)!;
           const older = s.scene.takes.find((t) => t.takeId === cut?.takeId);
           expect(older?.lengthS).toBe(cut?.to);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: whoever takes an actor out by mistake, or tries
+  // another figure, gets back the play as it was: every take, pin and setting
+  // of it, and nobody in another place.
+  it("is the same again after an undo of what was done to its actors", () => {
+    const casts: readonly string[] = [
+      ...["add", "remove", "rename", "recast", "resize"],
+    ];
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const states = through(edits);
+        edits.forEach((edit, i) => {
+          const [before, after] = [states[i]!, states[i + 1]!];
+          if (!casts.includes(edit.do) || after === before) return;
+          const { scene } = reduce(after, act.undone());
+          // Only a redo can still find what was new.
+          const isNew = edit.do === "add" || edit.do === "recast";
+          const what = isNew ? castInUse : (one: TheaterScene) => one;
+          expect(what(scene)).toEqual(what(before.scene));
+        });
+      }),
+    );
+  });
+
+  // Why this test matters: this is what is left of a play when it is opened.
+  // Were a take left without its actor, the play could not be opened.
+  it("can be read back without what is not in use", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        for (const { scene } of through(edits)) {
+          const used = castInUse(scene);
+          expect(used.takes).toEqual(scene.takes);
+          expect(used.actors).toEqual(scene.actors);
+          const read: unknown = JSON.parse(JSON.stringify(used));
+          expect(parseTheaterScene(read)).toEqual(used);
         }
       }),
     );
@@ -441,7 +533,7 @@ describe("the scene, whatever is done to it", () => {
             recorded.set(draft.takeId, timesOf(draft));
           }
         }
-        const { scene, past } = undoAll(through(edits).at(-1)!);
+        const { scene, past } = undoAll(unheld(through(edits).at(-1)!));
         expect(past).toEqual([]);
         for (const take of scene.takes) {
           expect(timesOf(take)).toEqual(recorded.get(take.takeId));
@@ -464,8 +556,11 @@ describe("the scene, whatever is done to it", () => {
           if (after !== before) {
             if (edit.do === "keep") {
               const { takeId, actorId, againId, ...span } = before.draft!;
+              // The scene lets two takes touch by a rounding of a second, of
+              // which the prototype knew nothing.
+              const lengthS = span.lengthS - ROUNDING_S;
               old.keep(
-                { id: takeId, character: actorId, ...span },
+                { id: takeId, character: actorId, ...span, lengthS },
                 againId,
                 "",
               );

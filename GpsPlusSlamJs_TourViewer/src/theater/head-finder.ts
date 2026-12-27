@@ -5,8 +5,8 @@
  * Sidecar: `head-finder.ts.md`.
  */
 
-import type { Pixels } from "../../theater/figure-picture";
-import type { FigureLayout } from "../../theater/figure-warp";
+import type { Pixels } from "./figure-picture";
+import type { FigureLayout } from "./figure-warp";
 
 export interface FoundHead {
   readonly layout: FigureLayout;

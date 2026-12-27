@@ -20,6 +20,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - `open` rejects with an `OtherVersion` (`play-file.ts`) for a scene that another version of this page made; its message can be shown.
 - They reject with an `Error` whose message can be shown when the browser has no Web Locks or does not answer, and with the disk's own when it does not give or take a file.
   - Without Web Locks the error is a `NoLocks`: trying again does not help.
+- `readPicture(sceneId, figureId) -> Blob | null` - the picture of an own figure of any scene, open or not; `null` when there is none. Needs no lock, for a picture never changes. Rejects when the disk does not give it.
 - `HeldScene` - an `OpenScene` (`open-scene.ts`) and
   - `leave()` - lets another tab have it, and deletes it when nothing is in it. Rejects, and keeps the scene, while something of it is not on the disk. After it every write of this `HeldScene` rejects.
   - `remove() -> Promise<Removal>` (`scene-removal.ts`) - deletes the scene with everything in it. Rejects when it could not begin; the scene is as it was then. Otherwise this `HeldScene` takes nothing more:
@@ -77,6 +78,7 @@ if (opened !== "busy")
 ## Tests
 
 - `scene-refused.test.ts` - a file that is spoilt or lacks something, with the page ended and the disk refusing at every single step; plays of other versions, and that a whole file is never refused.
+- `scene-store.pictures.test.ts` - the pictures of a play's own figures (`open-scene.ts.md`), over the same disks.
 - `scene-store.several.test.ts` - going from one scene to another and to a new one, ended at every single step and refused at every single step; another tab that has it or deletes it; which scene opens at the start; what the log takes along.
 - `scene-list.test.ts` - the list.
 - `scene-import.test.ts`, `scene-import.property.test.ts` - a scene out of a file.

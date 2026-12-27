@@ -16,10 +16,14 @@ export const OPEN: readonly FlowState[] = ["choosing", "takes"];
 /** From here a touch opens them. */
 const CAN_OPEN: readonly FlowState[] = ["ready", "retake", "kept"];
 
+/** Also of one that was taken out: its takes are in the bin, and an undo is
+ *  about it. */
 export const nameOf = (
-  { actors }: TheaterScene,
+  { actors, removed = [] }: TheaterScene,
   actorId: string | null,
-): string => actors.find((actor) => actor.actorId === actorId)?.name ?? "";
+): string =>
+  [...actors, ...removed].find((actor) => actor.actorId === actorId)?.name ??
+  "";
 
 const isActing = (scene: TheaterScene, actorId: string): boolean =>
   keptTakes(scene).some((take) => take.actorId === actorId);

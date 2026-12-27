@@ -9,8 +9,10 @@
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage/pack-files-as-zip";
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
 import {
+  castInUse,
   cleanName,
   keptTakes,
+  withoutBin,
   type TheaterScene,
   type WaitingTake,
 } from "../theater-document";
@@ -36,6 +38,9 @@ interface HandedScene extends HandedFile {
   /** How many of the recordings that wait, or that this page cannot read,
    *  `importScene` would not take out of it. */
   readonly unreadable: number;
+  /** How many figures have no picture in it that should have one: it is
+   *  missing here, or the disk does not give it. */
+  readonly pictureless: number;
 }
 
 /** The take `takeId` as it is in `files`. */
@@ -87,10 +92,15 @@ interface Undecided {
 }
 
 /** `scene` as it is now, with the id it was first made as, `log`, every file
- *  of every take that is kept or not in `scene` yet, and the scene files that
- *  could not be read as one. Rejects when a file cannot be read. */
+ *  of every take that is kept or not in `scene` yet, the pictures of the
+ *  figures that play in them, and the scene files that could not be read as
+ *  one, with every picture that is there: they may need it. Rejects when a
+ *  file cannot be read, but for a picture. */
 export async function exportScene(
-  opened: Pick<OpenScene, "sceneId" | "playId" | "takeFiles" | "refusedScenes">,
+  opened: Pick<
+    OpenScene,
+    "sceneId" | "playId" | "takeFiles" | "pictureFiles" | "refusedScenes"
+  >,
   scene: TheaterScene,
   log: string,
   now: Date,
@@ -108,17 +118,29 @@ export async function exportScene(
   const { playId } = opened;
   const facts = { playId, recorded, waiting };
   const undecided = [...unusable, ...waiting.map((take) => take.takeId)];
-  const play = playText({ ...scene, importedFrom }, facts);
+  // A take that this page cannot read may need an actor that nothing else
+  // leads back to.
+  const isAllKnown = unusable.length === 0;
+  const whole = isAllKnown ? castInUse(scene, waiting) : scene;
+  const seen = isAllKnown ? castInUse(withoutBin(scene), waiting) : scene;
+  const play = playText({ ...whole, importedFrom }, facts);
+  const aside = await opened.refusedScenes();
+  const pictures = await opened.pictureFiles(
+    seen.figures ?? [],
+    aside.length > 0,
+  );
   const blob = await packFilesAsZip([
     { path: PLAY_FILE, data: play },
     { path: LOG_FILE, data: log },
-    ...(await opened.refusedScenes()),
+    ...aside,
+    ...pictures.files,
     ...files,
   ]);
   return {
     name: nameOf("theater-*.zip", opened.sceneId, now),
     blob,
     notWhole,
+    pictureless: pictures.lacking,
     unreadable: await unreadableIn(data, scene, new Set(undecided)),
   };
 }

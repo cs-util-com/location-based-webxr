@@ -112,6 +112,32 @@ describe("the scenes on the page", () => {
     expect(idsListed()).toEqual([page().sceneId]);
   });
 
+  // Why this test matters: a card shows a scene that is not open, whose
+  // pictures lie in its own folder. The open one may have a figure of the same
+  // name, from the same file.
+  it("show an own figure by the picture in its own scene", async () => {
+    const figure = { figureId: "ada", heightM: 1, crownTop: 0, neck: 0.3 };
+    const [here, there] = [new Blob(["here"]), new Blob(["there"])];
+    const { files } = phone.page;
+    await files.write(`${page().sceneId}/figure-ada.png`, here);
+    await files.write("other/figure-ada.png", there);
+    const { readFigure, pictureOf } = phone.device;
+    const own = { sceneId: "other", name: "Ada", figure };
+    const address = await director.pictureOf("own:ada", own);
+    expect(address).toBe("picture:own:ada");
+    expect(await readFigure.mock.lastCall![0].text()).toBe("there");
+    const look = pictureOf.mock.lastCall![1]!;
+    expect(look.size.sizeM).toBe(1);
+    // One that is lost is drawn as well.
+    const lost = { ...own, sceneId: "third" };
+    expect(await director.pictureOf("own:ada", lost)).toBe(address);
+    expect(readFigure).toHaveBeenCalledOnce();
+    expect(director.logText()).toContain("picture of figure ada");
+    // A painted one needs no file.
+    await director.pictureOf("builtin:king");
+    expect(pictureOf).toHaveBeenLastCalledWith("builtin:king");
+  });
+
   // Why this test matters: a tap that shows nothing is tapped again, and the
   // second one lands on what has come up there meanwhile.
   it("show which one is on its way, and then have it", async () => {

@@ -18,31 +18,44 @@ import type { SpeechBlock } from "./speech-lanes";
 import { measureVoice, mouthOf, type Mouth } from "./voice-loudness";
 import { placeOf, type Place } from "./voice-sound";
 
-export interface TakeMedia {
+interface Voice {
   /** Its second 0 is the take's; `null` when it cannot be decoded. */
   readonly buffer: AudioBuffer | null;
   /** How loud it is played, so that all voices are equally loud. */
   readonly gain: number;
+  /** How loud it is at `t` seconds, 0 to 1 against its own loud moments;
+   *  `null` when it cannot be decoded. */
+  readonly loudnessAt: ((t: number) => number) | null;
+  /** How long the recording is, seconds; the scene may hold less of it. */
+  readonly recordedS: number;
+}
+
+/** A take as a figure of one size plays it. */
+export interface TakeMedia extends Voice {
   /** The figure `t` seconds into the take; `null` for a take in which the
    *  phone never knew its place. */
   readonly placedAt: (t: number) => PlacedFigure | null;
   readonly mouthAt: (t: number) => Mouth;
-  /** How long the recording is, seconds; the scene may hold less of it. */
-  readonly recordedS: number;
   /** In which it stands and says nothing, the longest first. */
   readonly quiet: readonly QuietStretch[];
 }
 
-/** A take as it was recorded. */
-export interface RecordedTake extends TakeMedia {
-  /** How loud its voice is at `t` seconds, 0 to 1 against its own loud
-   *  moments; `null` when it cannot be decoded. */
-  readonly loudnessAt: ((t: number) => number) | null;
-  /** What is said in it, in its order; `null` when it cannot be decoded. */
-  readonly speeches: readonly SpeechBlock[] | null;
+/** The same as it was recorded. */
+interface RecordedTake extends TakeMedia {
   /** The same with its movement corrected; itself where nothing is. What was
    *  asked for last is kept: the same object for the same settings. */
   readonly correctedBy: (movement: MovementSettings) => TakeMedia;
+}
+
+/** What was recorded, whoever plays it. */
+export interface Recording extends Voice {
+  /** What is said in it, in its order; `null` when it cannot be decoded. */
+  readonly speeches: readonly SpeechBlock[] | null;
+  /** The phone knew its place in it. */
+  readonly isPlaced: boolean;
+  /** As a figure of this size plays it. What was asked for last is kept: the
+   *  same object for the same size. */
+  readonly playedBy: (size: FigureSize) => RecordedTake;
 }
 
 /** A take nobody can see speaks from the middle of the stage. */
@@ -63,12 +76,26 @@ export function voicePlace(figure: PlacedFigure | null): Place {
   });
 }
 
+const isSameSize = (a: FigureSize, b: FigureSize): boolean =>
+  a.sizeM === b.sizeM && a.headM === b.headM;
+
+/** `make`, which gives again what it made last when it is asked for alike. */
+function lastOf<By, Made>(
+  isAlike: (a: By, b: By) => boolean,
+  make: (by: By) => Made,
+): (by: By) => Made {
+  let last: { readonly by: By; readonly is: Made } | null = null;
+  return (by) => {
+    if (last === null || !isAlike(last.by, by)) last = { by, is: make(by) };
+    return last.is;
+  };
+}
+
 /** Never rejects: a voice that cannot be decoded leaves the figure. */
 export async function loadTake(
   { voice, track, start, recordedS }: StoredTake,
-  size: FigureSize,
   decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>,
-): Promise<RecordedTake> {
+): Promise<Recording> {
   const buffer = await voice
     .arrayBuffer()
     .then(decode)
@@ -81,40 +108,49 @@ export async function loadTake(
     });
 
   const loudnessAt = (t: number): number => measured?.at(t) ?? 0;
+  const spoken: Voice = {
+    buffer,
+    gain: measured?.gain ?? 1,
+    loudnessAt: buffer === null ? null : loudnessAt,
+    recordedS,
+  };
 
   const poseAt = (of: PoseTrack, t: number): Pose | null =>
     interpolatePose(of, t, { hold: true });
   // Of the recording, whatever is corrected: the figure stays where it stood.
   const first = poseAt(track, track.times[0] ?? 0);
-  const place = first && placeFigure(first, size, start.stand);
-  const moving = (of: PoseTrack): Pick<TakeMedia, "placedAt" | "quiet"> => ({
-    placedAt(t) {
+  const quietIn = (of: PoseTrack): readonly QuietStretch[] =>
+    quietStretches(of, spoken.loudnessAt, recordedS);
+  const quiet = quietIn(track);
+
+  function playedBy(size: FigureSize): RecordedTake {
+    const place = first && placeFigure(first, size, start.stand);
+    const placedIn = (of: PoseTrack) => (t: number) => {
       const pose = poseAt(of, t);
       return pose && place ? place(pose) : null;
-    },
-    quiet: quietStretches(of, buffer === null ? null : loudnessAt, recordedS),
-  });
-  const media: TakeMedia = {
-    buffer,
-    gain: measured?.gain ?? 1,
-    recordedS,
-    mouthAt: (t) => mouthOf(loudnessAt(t)),
-    ...moving(track),
-  };
-  let last: { readonly by: MovementSettings; readonly is: TakeMedia } | null =
-    null;
+    };
+    const media: TakeMedia = {
+      ...spoken,
+      mouthAt: (t) => mouthOf(loudnessAt(t)),
+      placedAt: placedIn(track),
+      quiet,
+    };
+    const correctedBy = lastOf(movesAlike, (by: MovementSettings) => {
+      const corrected = correctedTrack(track, by);
+      return corrected === track
+        ? media
+        : {
+            ...media,
+            placedAt: placedIn(corrected),
+            quiet: quietIn(corrected),
+          };
+    });
+    return { ...media, correctedBy };
+  }
   return {
-    ...media,
-    loudnessAt: buffer === null ? null : loudnessAt,
+    ...spoken,
     speeches: buffer === null ? null : speechBlocks(measured, recordedS),
-    correctedBy(by) {
-      if (last === null || !movesAlike(last.by, by)) {
-        const corrected = correctedTrack(track, by);
-        const is =
-          corrected === track ? media : { ...media, ...moving(corrected) };
-        last = { by, is };
-      }
-      return last.is;
-    },
+    isPlaced: first !== null,
+    playedBy: lastOf(isSameSize, playedBy),
   };
 }

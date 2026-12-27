@@ -1,6 +1,6 @@
-/** Made-up figures of plain shapes, as pixels, for the tests of this folder. */
+/** Test-only: made-up figures of plain shapes, as pixels. */
 
-import type { Pixels } from "../../theater/figure-picture";
+import type { Pixels } from "../theater/figure-picture";
 
 type Shape = (x: number, y: number) => boolean;
 

@@ -17,20 +17,28 @@ import {
   type WaitingTake,
 } from "../theater-document";
 import { clipSecond, endSecond, pausesIn, type Pause } from "./clip-time";
+import type { OwnFigure } from "./own-figure";
 import type { ScriptPart } from "./play-script";
 
-/** The version of a play's file that this page writes, and the only one that it
- *  reads. */
-const PLAY_VERSION = 2;
+/** The version of a play's file, and the highest that this page reads. */
+const PLAY_VERSION = 3;
+/** The same for a play that has neither figures of its own nor removed actors,
+ *  and it is written so: a page that knows no more still opens it, and refuses
+ *  every other one, which it would store without them. */
+const WITHOUT_FIGURES = 2;
 
 type SceneTake = TheaterScene["takes"][number];
 type SceneActor = TheaterScene["actors"][number];
+type RemovedActor = NonNullable<TheaterScene["removed"]>[number];
 
 /** One figure of the play. */
 interface CastEntry extends Omit<SceneActor, "libraryId"> {
   /** How it is drawn; without it the figure is only a name. */
   readonly libraryId?: string;
 }
+
+/** One that was taken out, which an undo or a take in the bin brings back. */
+type RemovedEntry = CastEntry & Pick<RemovedActor, "place">;
 
 /** A recording. Every second in it is one of the recording. */
 interface PlayTake extends Omit<
@@ -61,11 +69,13 @@ interface PlayClip {
 }
 
 interface PlayFile {
-  readonly version: typeof PLAY_VERSION;
+  readonly version: typeof PLAY_VERSION | typeof WITHOUT_FIGURES;
   readonly playId: string;
   readonly name?: string;
   readonly importedFrom?: string;
   readonly cast: readonly CastEntry[];
+  readonly removed?: readonly RemovedEntry[];
+  readonly figures?: readonly OwnFigure[];
   readonly takes: readonly PlayTake[];
   readonly clips: readonly PlayClip[];
   readonly parts?: readonly ScriptPart[];
@@ -90,7 +100,7 @@ export interface Play extends Required<Omit<PlayFacts, "playId">> {
   readonly playId: string | null;
   /** Why takes that nobody had put into the bin are not in the scene (their
    *  clip is broken, or there is none), and which words of the script or of a
-   *  take are not. Once the scene is stored they are gone from the file, with
+   *  take and which own figures are not. Once the scene is stored they are gone from the file, with
    *  all that it says of them. */
   readonly lost: readonly string[];
 }
@@ -186,7 +196,7 @@ function takesOf(
     leftOut(why);
   }
   // Broken actors are no fault of a clip.
-  const alone = { actors: actorsOf(file) };
+  const alone = { actors: actorsOf(file, "cast"), removed: removedOf(file) };
   parseTheaterScene({ ...alone, takes: [] });
   const takeOf = (clip: Fields, i: number): Fields => {
     const at = `play: clip ${i + 1}`;
@@ -224,12 +234,23 @@ function takesOf(
   return { takes: whole, waits, lost };
 }
 
-/** The figures as the scene has them. */
-const actorsOf = (file: Fields): Fields[] =>
-  listIn(file, "cast").map((one) => ({
+/** The actors in a list of the file, as the scene has them. */
+const actorsOf = (file: Fields, key: "cast" | "removed"): Fields[] =>
+  listIn(file, key).map((one) => ({
     ...one,
     libraryId: one["libraryId"] ?? NO_FIGURE,
   }));
+const removedOf = (file: Fields): Fields[] =>
+  (file["removed"] ?? null) === null ? [] : actorsOf(file, "removed");
+
+/** An actor as the file has it. */
+const entryOf = <A extends SceneActor>({
+  libraryId,
+  ...actor
+}: A): Omit<A, "libraryId"> & Pick<CastEntry, "libraryId"> => ({
+  ...actor,
+  ...(libraryId !== NO_FIGURE && { libraryId }),
+});
 
 /** The play in the parsed value of its file. Throws an `Error` that says why
  *  it is none, and an `OtherVersion` for one that this page cannot hold; what
@@ -243,18 +264,20 @@ export function playIn(
 ): Play {
   if (!isJsonObject(value)) throw new Error("play: not an object");
   const { version, playId = null, name, importedFrom, parts } = value;
-  if (version !== PLAY_VERSION) {
+  if (version !== PLAY_VERSION && version !== WITHOUT_FIGURES) {
     if (isFiniteNumber(version)) {
       throw new OtherVersion(version > PLAY_VERSION ? "newer" : "older");
     }
     throw new Error(`play: unknown version ${JSON.stringify(version)}`);
   }
-  const actors = actorsOf(value);
+  const actors = actorsOf(value, "cast");
+  const removed = removedOf(value);
+  const { figures } = value;
   const { takes, waits, lost } = takesOf(value, leftOut, isStrict);
   const all = parseTheaterScene(
-    { name, importedFrom, actors, takes, parts },
+    { name, importedFrom, actors, removed, figures, takes, parts },
     (where, what) => {
-      if (what === "words") lost.push(where);
+      if (what !== undefined) lost.push(where);
       leftOut(where);
     },
   );
@@ -286,7 +309,7 @@ export function playText(
   scene: TheaterScene,
   { playId, recorded, waiting = [] }: PlayFacts,
 ): string {
-  const { name, importedFrom, actors, parts } = scene;
+  const { name, importedFrom, actors, removed, figures, parts } = scene;
   const takes: PlayTake[] = [];
   const clips: PlayClip[] = [];
   const undecided = waiting.map(
@@ -308,15 +331,15 @@ export function playText(
       ...(over && { over }),
     });
   }
+  const isPlain = !removed?.length && !figures?.length;
   const file: PlayFile = {
-    version: PLAY_VERSION,
+    version: isPlain ? WITHOUT_FIGURES : PLAY_VERSION,
     playId,
     ...(name !== undefined && { name }),
     ...(importedFrom !== undefined && { importedFrom }),
-    cast: actors.map(({ libraryId, ...actor }) => ({
-      ...actor,
-      ...(libraryId !== NO_FIGURE && { libraryId }),
-    })),
+    cast: actors.map(entryOf),
+    ...(removed && { removed: removed.map(entryOf) }),
+    ...(figures && { figures }),
     takes,
     clips,
     ...(parts && { parts }),

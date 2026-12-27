@@ -21,7 +21,7 @@ A prototype to choose from. `character-try-out.html?v=a|b|c`; the figure is the 
 - **The phone does not mirror.** Turn left, and the figure turns to its own left, which is the right of the picture. A recording does exactly this. A mirror would show a movement that the play then turns round.
 - **The body follows the head** within about a second, as in a play. A drag on the head therefore turns the body too; it differs from a drag on the body in that it nods and ends at 75 degrees.
 - **A saved character is as tall as the King,** since its record holds no height.
-- **Its neck is found in the outline** (`head-finder.ts`). Where none is seen the page says that the head may bend in an odd place.
+- **Its neck is found in the outline** (`src/theater/head-finder.ts`). Where none is seen the page says that the head may bend in an odd place.
 
 ## What was looked at
 

@@ -6,11 +6,11 @@
  * Sidecar: `library-sheet.ts.md`.
  */
 
-import { sheetCells } from "../../character-canvas";
-import { outlineOf, type Pixels } from "../../theater/figure-picture";
-import { headCutOf } from "../../theater/head-cut";
-import type { FigureSize } from "../../theater/head-body-map";
-import type { FigureSheet } from "../../theater/sheet-paint";
+import { sheetCells } from "../character-canvas";
+import { outlineOf, type Pixels } from "./figure-picture";
+import { headCutOf } from "./head-cut";
+import type { FigureSize } from "./head-body-map";
+import type { FigureSheet } from "./sheet-paint";
 import { findHead, type FoundHead } from "./head-finder";
 
 /** A saved character does not say how tall it is: it stands like the king. */
@@ -49,6 +49,11 @@ function edgesOf({ data, width, height }: Pixels) {
   }
   return { left, top, right, bottom };
 }
+
+export const isEmpty = (picture: Pixels): boolean => {
+  const { left, right } = edgesOf(picture);
+  return right <= left;
+};
 
 export interface SheetPlan extends Omit<Performer, "sheet"> {
   /** What of each picture is kept: the same of all of them. */
@@ -122,29 +127,28 @@ export function planSheet(pictures: readonly Pixels[]): SheetPlan | null {
   };
 }
 
-function canvasOf(w: number, h: number): HTMLCanvasElement {
+export function canvasOf(w: number, h: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   return canvas;
 }
 
-const penOf = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =>
+export const penOf = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =>
   canvas.getContext("2d", { willReadFrequently: true })!;
 
 export const pixelsOf = (canvas: HTMLCanvasElement): ImageData =>
   penOf(canvas).getImageData(0, 0, canvas.width, canvas.height);
 
-/** The first `count` pictures of the saved `frames`. Throws when no picture
- *  can be read from them. */
-async function picturesOf(
-  frames: Blob,
-  count: number,
+/** What lies in `file` in the boxes that `boxesIn` gives for its size. Throws
+ *  when no picture can be read from it. */
+export async function cutOut(
+  file: Blob,
+  boxesIn: (width: number, height: number) => readonly Box[],
 ): Promise<HTMLCanvasElement[]> {
-  const bitmap = await createImageBitmap(frames);
+  const bitmap = await createImageBitmap(file);
   try {
-    const cells = sheetCells(bitmap.width, bitmap.height).slice(0, count);
-    return cells.map(({ x, y, w, h }) => {
+    return boxesIn(bitmap.width, bitmap.height).map(({ x, y, w, h }) => {
       const canvas = canvasOf(w, h);
       penOf(canvas).drawImage(bitmap, -x, -y);
       return canvas;
@@ -154,17 +158,29 @@ async function picturesOf(
   }
 }
 
+/** The first `count` pictures of the saved `frames`. Throws when no picture
+ *  can be read from them. */
+const picturesOf = (
+  frames: Blob,
+  count: number,
+): Promise<HTMLCanvasElement[]> =>
+  cutOut(frames, (w, h) => sheetCells(w, h).slice(0, count));
+
 /** The picture at rest of the saved `frames`; none in a sheet too small.
  *  Throws when no picture can be read from them. */
 export const idleOf = async (
   frames: Blob,
 ): Promise<HTMLCanvasElement | undefined> => (await picturesOf(frames, 1))[0];
 
+/** At rest, half open and wide open, of the saved `frames`; as `idleOf`. The
+ *  fourth points the way, which nobody does in a play. */
+export const mouthsOf = (frames: Blob): Promise<HTMLCanvasElement[]> =>
+  picturesOf(frames, 3);
+
 /** The figure of the saved `frames`. Throws when no picture can be read from
  *  them, or nobody is in it. */
 export async function performerOf(frames: Blob): Promise<Performer> {
-  // The fourth points the way, which nobody does in a play.
-  const pictures = await picturesOf(frames, 3);
+  const pictures = await mouthsOf(frames);
   const plan = planSheet(pictures.map(pixelsOf));
   if (plan === null) throw new Error("the picture is empty");
   const { box, layout, ...figure } = plan;

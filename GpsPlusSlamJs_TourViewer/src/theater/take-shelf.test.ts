@@ -8,7 +8,7 @@ import { bufferOf } from "../test-support/theater-audio";
 import { startOf, trackOf } from "../test-support/theater-bed";
 import type { TakeStatus } from "./page-slice";
 import type { StoredTake } from "./take-files";
-import { createTakeShelf, type ShelvedTake } from "./take-shelf";
+import { createTakeShelf } from "./take-shelf";
 
 const storedOf = (over: Partial<StoredTake> = {}): StoredTake => ({
   start: startOf(),
@@ -31,8 +31,6 @@ const shelfOf = () =>
     log: { add },
     onStatus: (takeId, status) => said.push([takeId, status]),
   });
-const wanted = (...ids: string[]): ShelvedTake[] =>
-  ids.map((takeId) => ({ takeId, libraryId: "builtin:king" }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,18 +46,18 @@ beforeEach(() => {
 describe("the takes that can be played", () => {
   it("are read once and let go of when nobody wants them", async () => {
     const shelf = shelfOf();
-    shelf.hold(wanted("a", "b"));
+    shelf.hold(["a", "b"]);
     expect(said).toEqual([
       ["a", "reading"],
       ["b", "reading"],
     ]);
     expect(shelf.get("a")).toBeNull();
     expect(await shelf.statusOf("a")).toBe("ready");
-    shelf.hold(wanted("a"));
+    shelf.hold(["a"]);
     expect(read).toHaveBeenCalledTimes(2);
     expect(shelf.get("a")?.buffer?.duration).toBe(3.9);
     expect(shelf.get("b")).toBeNull();
-    shelf.hold(wanted("a", "b"));
+    shelf.hold(["a", "b"]);
     expect(read).toHaveBeenCalledTimes(3);
   });
 
@@ -69,7 +67,7 @@ describe("the takes that can be played", () => {
     let give = (_: StoredTake): void => undefined;
     read.mockImplementation(() => new Promise((resolve) => (give = resolve)));
     const shelf = shelfOf();
-    shelf.hold(wanted("a"));
+    shelf.hold(["a"]);
     const status = shelf.statusOf("a");
     shelf.hold([]);
     give(storedOf());
@@ -80,7 +78,7 @@ describe("the takes that can be played", () => {
 
   it("leave how far voice and movement are apart in the log", async () => {
     const shelf = shelfOf();
-    shelf.hold(wanted("a"));
+    shelf.hold(["a"]);
     await shelf.statusOf("a");
     expect(add).toHaveBeenCalledExactlyOnceWith("voice decoded", {
       takeId: "a",
@@ -95,7 +93,7 @@ describe("a take that cannot be played", () => {
   const statusWith = async (setUp: () => void): Promise<TakeStatus | null> => {
     setUp();
     const shelf = shelfOf();
-    shelf.hold(wanted("a"));
+    shelf.hold(["a"]);
     const status = await shelf.statusOf("a");
     expect(said.at(-1)).toEqual(["a", status]);
     return status;
@@ -129,9 +127,10 @@ describe("a take that cannot be played", () => {
   it("is still seen when only its voice cannot be decoded", async () => {
     const shelf = shelfOf();
     decode.mockRejectedValue(new DOMException("no", "EncodingError"));
-    shelf.hold(wanted("a"));
+    shelf.hold(["a"]);
     expect(await shelf.statusOf("a")).toBe("mute");
-    expect(shelf.get("a")?.placedAt(1)).not.toBeNull();
+    const size = { sizeM: 1.7, headM: 1.36 };
+    expect(shelf.get("a")!.playedBy(size).placedAt(1)).not.toBeNull();
   });
 
   it("has no status when nobody asked for it", async () => {

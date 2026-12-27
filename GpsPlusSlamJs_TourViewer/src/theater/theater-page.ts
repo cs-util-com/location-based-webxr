@@ -67,7 +67,7 @@ export function startTheaterPage(
   const overlay = $("#ar-overlay");
   const startPage = createStartPage(main, {
     director,
-    pictureOf: device.pictureOf,
+    pictureOf: director.pictureOf,
     start: () => void director.start(overlay),
     onTap,
   });

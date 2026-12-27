@@ -509,6 +509,25 @@ describe("the dock", () => {
   }
   const BIN = "Bring back a take";
 
+  // Why this test matters: an undo changes who is in the scene without a word
+  // on the way. The button has to say whom it is about, also one who is gone.
+  it("says what an undo does to the characters, also when nobody is left", () => {
+    const { actorRemoved, actorRenamed } = theaterDocumentActions;
+    const ids = ["squirrel", "jester", "king"];
+    const kept = [takeOf("a")];
+    const out = ids.map((actorId) => actorRemoved({ actorId }));
+    const { text, acts } = dockView(pageOf([...IN_AR, ...out], kept), 0);
+    expect(text).toBe("No takes. This scene has no characters.");
+    expect(acts.map((act) => act.label)).toEqual(["Undo remove King"]);
+    const none = dockView(pageOf([...out, ...IN_AR]), 0);
+    expect(none.text).toBe("This scene has no characters.");
+    expect(none.acts.map((act) => act.label)).toContain("Undo remove King");
+    const renamed = actorRenamed({ actorId: "king", name: "Ada" });
+    expect(labels(pageOf([...IN_AR, renamed], kept))).toContain(
+      "Undo rename Ada",
+    );
+  });
+
   it("offers the bin where the takes are, and not beside an undo of it", () => {
     // Why this test matters: a reload ends the undo list. A take that was
     // replaced before it could then only be deleted for good.
@@ -762,6 +781,19 @@ describe("the strip", () => {
     ]);
   });
 
+  // Why this test matters: an own figure whose name were not offered could
+  // never be played.
+  it("offers a figure of the play's own, however it was named", () => {
+    const figure = { figureId: "ada", heightM: 1, crownTop: 0, neck: 0.3 };
+    const added = theaterDocumentActions.actorAdded({
+      ...{ actorId: "a", name: "Ada", figure },
+    });
+    const names = stripModel(pageOf([...IN_AR, added])).lanes.map(
+      (lane) => lane.name,
+    );
+    expect(names).toEqual(["King", "Jester", "Squirrel", "Ada"]);
+  });
+
   it("knows whose sound can be drawn and who is muted, wherever it is", () => {
     const steps = [
       ...IN_AR,
@@ -937,6 +969,27 @@ describe("while a take is made", () => {
     ];
     expect(takingView(pageOf(steps), 2, 0).count?.words).toBe(
       "You are the Squirrel. The Squirrel will stand in front of your phone.",
+    );
+  });
+
+  // Why this test matters: where somebody has to stand goes by how large the
+  // figure is, which only the play knows of its own ones.
+  it.each([
+    [0.25, "in front of your phone"],
+    [1.9, "where you are"],
+  ])("says where an own figure of %d m will stand", (heightM, where) => {
+    const figure = { figureId: "ada", heightM, crownTop: 0, neck: 0.3 };
+    const steps = [
+      theaterDocumentActions.actorAdded({
+        ...{ actorId: "a", name: "Ada", figure },
+      }),
+      ...IN_AR,
+      { type: "choose", actorId: "a", headS: 0 } as const,
+      { type: "mic opened" } as const,
+      { type: "record", headS: 0 } as const,
+    ];
+    expect(takingView(pageOf(steps), 2, 0).count?.words).toContain(
+      `will stand ${where}.`,
     );
   });
 

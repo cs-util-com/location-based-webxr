@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { measure } from "../../test-support/cut-measure";
-import { characterOf } from "../../theater/characters";
+import { sizeIn } from "../../theater/characters";
 import {
   AMOUNTS,
   oneTake,
@@ -15,8 +15,8 @@ import {
   type MadeUpTake,
 } from "./made-up-take";
 
-const sizes = ["builtin:king", "builtin:squirrel"].map(
-  (id) => characterOf(id).size,
+const sizes = ["builtin:king", "builtin:squirrel"].map((id) =>
+  sizeIn(undefined, id),
 );
 const all = sizes.flatMap((size) =>
   AMOUNTS.map((amount) => takeWithRepeats(size, amount)),

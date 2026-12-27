@@ -5,7 +5,13 @@
  */
 import { describe, expect, it } from "vitest";
 import { faceBoxIn, PERSON_M, planSheet } from "./library-sheet";
-import { drawn, oval, person, rect, torchBearer } from "./test-pictures";
+import {
+  drawn,
+  oval,
+  person,
+  rect,
+  torchBearer,
+} from "../test-support/figure-pixels";
 
 const plain = person({ headPart: 0.25, wide: 1 }).picture;
 

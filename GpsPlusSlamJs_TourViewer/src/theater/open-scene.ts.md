@@ -8,7 +8,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 
 `openScene(sceneId, { scene, playId, recorded, waiting? }, tools) -> Promise<OpenScene>` is called by `scene-store.ts`, which also holds the scene against other tabs. An `OpenScene` has:
 
-- `sceneId`, `scene` - as it was read. The page's store has the current one.
+- `sceneId`, `scene` - as it was read, without the removed actors and the figures that nothing leads back to. The page's store has the current one.
 - `playId` - the name of the play, the same through every file. Nothing here changes it.
 - `found` - the takes nobody has decided about, to be offered one after the other.
   - First those that the play has as `waiting`, in its order: where they were put and as they were cropped. One whose recording ends sooner than that, because the page ended before all of it was written, ends with its recording. One of which nothing would be left so, or that the document would refuse, is offered as it was recorded.
@@ -30,6 +30,9 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - `read(takeId) -> Promise<StoredTake | null>` - also while it is not on the disk yet. `null`: there is no such take on the disk. That can be true of a kept take too, when something else cleared its files; the caller has to show it as missing.
 - `readMovement(takeId)` - the same without its voice, which is not read (`take-files.ts`).
 - `saveScene(scene, waiting?)`, `saveLog(text)` - see `scene-writes.ts`. The scene and all takes that wait, `unread` among them, go into `play.json` (`play-file.ts`), with the length of each recording that was read here so far or that the file had.
+- `savePicture(figureId, picture)` - resolves when the picture of a figure is on the disk. **Only then may the play name it.** Rejects when the disk does not take it, and leaves nothing then; for a figure that has a picture, which never changes; for an id that is none; and when the scene is closed.
+- `readPicture(figureId) -> Promise<Blob | null>` - `null` when there is none. Rejects when the disk does not give it.
+- `pictureFiles(figures, isAll?) -> Promise<{ files, lacking }>` - the pictures of these, and with `isAll` every other one of the folder. `lacking` is how many of them are missing or are not given by the disk, which is logged. Rejects only when the folder cannot be listed, and never without `isAll`: a recording must get out of the page whatever became of a drawing.
 - `takeFiles(without, lengths?) -> Promise<SceneFile[]>` - every file of every other take, from memory where it is not on the disk, also when the disk takes it meanwhile. Of a take that is only so many seconds long in `lengths`, no slice of voice behind that (`cutFiles` in `take-files.ts`). Only names this code writes: a browser keeps files of its own beside one it writes.
 - `refusedScenes() -> Promise<SceneFile[]>` - the scene files that held no scene and were put aside.
 - `purge(documentNow, takeIds) -> Promise<{ gone, failed }>` - deletes the files. Never rejects for a file that cannot be deleted; that is logged.
@@ -48,7 +51,12 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - Offered is what the document would accept (`isRecordable`). A take it was made again for that the scene does not have is forgotten.
 - A take that was cut off stays that until somebody saves it.
 - What is `empty` is decided by `takeIn` alone: no file but those this code writes, and either no start or an empty start and no voice. A start that says something this page cannot read keeps its folder, with a voice or without one.
-- Nothing here is deleted but by `purge`, by `cancel` and by a `begin` that failed. The whole scene is deleted by the store, after `over()`.
+- No take is deleted here but by `purge`, by `cancel` and by a `begin` that failed. The whole scene is deleted by the store, after `over()`.
+- **A picture that nobody needs is deleted when the scene is opened, and never later**: an undo of the open page may bring its figure back.
+  - Needed is one of an actor of the play, of a take of the play in any state, the bin included, and of a take that waits or was found here (`castInUse` in `theater-document.ts`). `scene` has no other figure, so what the page stores next names no picture that is gone.
+  - Nothing is deleted, and `scene` is as the file has it, while a folder is `unreadable` or `foreign` or a scene file was put aside: that may be what names the figure. Such a scene keeps its spare pictures for good.
+  - One that cannot be deleted is logged and keeps nothing from opening. The next one who opens the scene tries again.
+  - A page that ends between the picture and the play that names it leaves a picture that nobody needs, never a figure without one.
 - `purge` leaves the takes of the scene, the one that waits and one that runs, whatever it is asked for. It asks `documentNow` before each take and once more right before the first file goes, so a take that came back meanwhile stays and is written on.
 - While a take's own files are being deleted nothing here can bring it back: the caller has to refuse an undo from `purgeBegun` to `takesPurged` (`theater-session-slice.ts`).
 - **Order of a purge**: first the files, then the entries in the scene (`takesPurged`, then `saveScene`). A page that ends in between leaves an entry without files. The other way round it would leave files without an entry, and the next page would offer a take that was purged.
@@ -72,4 +80,5 @@ await opened.saveScene(document.scene);
 
 ## Tests
 
+- `scene-store.pictures.test.ts` - pictures of figures: an evening with own figures ended and refused at every single step, the opening page ended at every single step, and which picture goes when.
 - `scene-store.test.ts`, `scene-store.property.test.ts`, `scene-export.test.ts` - through the store, over a disk that can fail, wait and die at each step.

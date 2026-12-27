@@ -39,6 +39,7 @@ import {
 import { MOST_STRETCHES } from "./quiet-stretches";
 import { restAt } from "./rest-motion";
 import type { TakeMedia } from "./take-media";
+import { talkAt, type Talk } from "./talk-motion";
 import { endOf, type Span } from "./timeline";
 import type { Mouth } from "./voice-loudness";
 
@@ -52,7 +53,8 @@ export interface PathTake
   readonly media: Pick<
     TakeMedia,
     "placedAt" | "mouthAt" | "quiet" | "recordedS"
-  >;
+  > &
+    Partial<Pick<TakeMedia, "loudnessAt">>;
   /** Nobody decided about it yet: it is also seen before it begins, so that
    *  there is something to look at. */
   readonly isDraft: boolean;
@@ -102,6 +104,8 @@ export interface ActorPath {
   ): {
     readonly placed: PlacedFigure;
     readonly mouth: Mouth;
+    /** What the voice does to a figure without mouths, while a take is on. */
+    readonly talk?: Talk;
   } | null;
   /** What a change at a second of the scene would change; `null` before its
    *  first take. */
@@ -362,6 +366,15 @@ export function createActorPath(
     return [seen[(next < 0 ? seen.length : next) - 1], seen[next]];
   }
 
+  function talkIn({ media, fromS = 0, pauses }: Seen, t: number) {
+    const { loudnessAt } = media;
+    if (!loudnessAt) return undefined;
+    // Of what was cropped nothing is heard.
+    const heardAt = (s: number): number =>
+      s < fromS || restAt(pauses, s) !== null ? 0 : loudnessAt(s);
+    return talkAt(heardAt, t);
+  }
+
   return {
     fromS: entrance?.isDraft ? -Infinity : (entrance?.startS ?? Infinity),
     at(sceneS, otherAt = NOBODY, isStill = false) {
@@ -375,7 +388,9 @@ export function createActorPath(
         // What was said in a rest was cropped.
         const isRest = restAt(take.pauses, t) !== null;
         const mouth = isRest ? "idle" : take.media.mouthAt(t);
-        return { placed: placedIn(take, sceneS, otherAt, isStill), mouth };
+        const placed = placedIn(take, sceneS, otherAt, isStill);
+        const talk = talkIn(take, t);
+        return { placed, mouth, ...(talk && { talk }) };
       }
       const placed =
         nextTake === undefined

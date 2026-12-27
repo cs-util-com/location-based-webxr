@@ -108,6 +108,29 @@ describe("a scene in the list", () => {
     });
   });
 
+  // Why this test matters: the card says that a take waits. Without a lane it
+  // is of nobody, and a scene with nothing else looks empty.
+  it("shows whom a take waits of who was taken out, where they stood", async () => {
+    const { bed } = await withScene(async (scene) => {
+      const live = await scene.begin(startOf({ actorId: "jester" }));
+      live.add(sliceOf(0), trackOf(1));
+      const second = await record(scene, 2, { actorId: "squirrel" });
+      const [king, jester, squirrel] = NEW_SCENE.actors;
+      const actors = [king!, squirrel!];
+      const removed = [
+        { ...jester!, place: 1 },
+        { ...jester!, actorId: "nobody", place: 0 },
+      ];
+      return { ...withTake(scene.scene, second), actors, removed };
+    });
+    const [entry] = await bed.page().store.list();
+    expect(entry).toMatchObject({ waiting: 1 });
+    expect(entry!.lanes).toMatchObject([
+      { actorId: "jester", place: 1, takes: [{ isWaiting: true }] },
+      { actorId: "squirrel", place: 2, takes: [{ isWaiting: false }] },
+    ]);
+  });
+
   // Why this test matters: a voice is by far the most of what is on the disk.
   // Fifteen scenes of ten minutes must be there at once.
   it("costs no voice and no change to the disk", async () => {

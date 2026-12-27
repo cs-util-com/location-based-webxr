@@ -16,7 +16,7 @@ import {
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
-import { characterOf, isOffered } from "./characters";
+import { isOffered, sizeIn } from "./characters";
 import { clipSecond } from "./clip-time";
 import { isMuted } from "./mutes";
 import { tidyOf, type Tidied } from "./pause-tidy";
@@ -394,6 +394,10 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
   };
 }
 
+/** `words`, which ask to tap a name, when there is one. */
+const whoCanPlay = ({ actors }: TheaterScene, words: string): string =>
+  actors.length > 0 ? words : "This scene has no characters.";
+
 function takesView(s: PageRootState, headS: number): View {
   const { scene } = s.theater.document;
   const takes = keptTakes(scene);
@@ -402,7 +406,7 @@ function takesView(s: PageRootState, headS: number): View {
   if (picked !== undefined) return pickedView(s, picked, headS);
   return takes.length === 0
     ? {
-        text: "No takes. Tap a name to play it.",
+        text: `No takes. ${whoCanPlay(scene, "Tap a name to play it.")}`,
         acts: [...undoButtons(s), ...fromBin(s)],
       }
     : {
@@ -421,7 +425,7 @@ function takesView(s: PageRootState, headS: number): View {
 const isSomebodyLeft = (scene: TheaterScene): boolean =>
   scene.actors.some(
     ({ actorId, libraryId }) =>
-      isOffered(libraryId) &&
+      isOffered(libraryId, scene.figures) &&
       keptTakes(scene).every((take) => take.actorId !== actorId),
   );
 
@@ -459,7 +463,7 @@ const VIEWS: Readonly<
       };
     }
     return {
-      text: "Who do you play first? Tap a name.",
+      text: whoCanPlay(document.scene, "Who do you play first? Tap a name."),
       acts: [
         ...(session.actorId === null ? [MOVE] : []),
         ...undoButtons(s),
@@ -643,7 +647,8 @@ export function stripModel(s: PageRootState): StripModel {
   const lanes = scene.actors.flatMap((actor, n) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
     const isNow = actor.actorId === (selectedId ?? actorId);
-    const isFree = isOpen && !isBehind && isOffered(actor.libraryId);
+    const isFree =
+      isOpen && !isBehind && isOffered(actor.libraryId, scene.figures);
     const isShown = isUsed || isNow || isFree;
     const { name, actorId: of } = actor;
     const tap = nameTapOf(s, of);
@@ -700,7 +705,7 @@ interface TakingView {
 }
 
 function countView(
-  { name, libraryId }: { readonly name: string; readonly libraryId: string },
+  { name, sizeM }: { readonly name: string; readonly sizeM: number },
   leftS: number,
   isOn: boolean,
 ): TakingView["count"] {
@@ -708,7 +713,6 @@ function countView(
     const words = "Move the phone a little, so that it finds its place.";
     return { big: "", words };
   }
-  const { sizeM } = characterOf(libraryId).size;
   const where = isCarried(sizeM) ? "in front of your phone" : "where you are";
   // It is seen there while the count runs.
   const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
@@ -729,10 +733,11 @@ export function takingView(
     ({ actorId }) => actorId === session.actorId,
   );
   const { name, libraryId } = actor ?? { name: "", libraryId: "" };
+  const { sizeM } = sizeIn(document.scene.figures, libraryId);
   if (session.state === "countdown") {
     return {
       count: countView(
-        { name, libraryId },
+        { name, sizeM },
         leftS ?? 0,
         session.continuesId !== null,
       ),

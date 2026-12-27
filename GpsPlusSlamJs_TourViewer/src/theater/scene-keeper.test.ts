@@ -519,7 +519,7 @@ describe("going to another scene", () => {
 // Why these tests matter: a phone has scenes of other versions of the page. It
 // must say what helps, or that nothing does, and not that one is broken.
 it.each([
-  ["newer", "play.json", 3, "Load the page again."],
+  ["newer", "play.json", 4, "Load the page again."],
   ["older", "scene.json", 1, "It cannot be opened any more."],
 ])("says that a scene is of a version that is %s", async (is, name, n, end) => {
   const other = "0mjwe5ig0-abcd";
@@ -769,6 +769,72 @@ describe("a take from the bin that is looked at again", () => {
   });
 });
 
+// Why these tests matter: somebody who was taken out comes back only by a take
+// that is kept. A page that ends while a person only looks at one, and a file
+// that is given away then, must not have decided that for them.
+describe("a take from the bin of somebody who was taken out", () => {
+  /** The king's only take is looked at again, and he is out. */
+  async function looksAtKing() {
+    await perform(1);
+    const sceneId = await hereId();
+    const { actors, takes, ...rest } = await storedScene(bed.disk, sceneId);
+    phone.page.die();
+    await writeScene(bed.disk, sceneId, {
+      ...rest,
+      actors: actors.filter((one) => one.actorId !== "king"),
+      removed: [{ ...actors[0]!, place: 0 }],
+      takes: takes.map((take) => ({ ...take, status: "deleted" })),
+    });
+    await openPage();
+    await enter();
+    expect(document().scene.actors.map((o) => o.actorId)).not.toContain("king");
+    director.act("open bin");
+    expect(state()).toBe("reviewing");
+    expect(document().scene.actors[0]?.actorId).toBe("king");
+    await settled();
+    return sceneId;
+  }
+  const OUT = { actors: [{ actorId: "jester" }, { actorId: "squirrel" }] };
+
+  it("leaves them out when the page ends, until it is kept", async () => {
+    const sceneId = await looksAtKing();
+    phone.page.die();
+    expect(await storedScene(bed.disk, sceneId)).toMatchObject({
+      ...OUT,
+      removed: [{ actorId: "king", place: 0 }],
+    });
+    await openPage();
+    await enter();
+    expect(state()).toBe("recovering");
+    director.act("discard");
+    expect(state()).toBe("choosing");
+    await settled();
+    expect(await storedScene(bed.disk, sceneId)).toMatchObject(OUT);
+    director.act("open bin");
+    director.act("keep");
+    await until("kept");
+    const { actors, removed } = await storedScene(bed.disk, sceneId);
+    expect(actors[0]?.actorId).toBe("king");
+    expect(removed).toBeUndefined();
+  });
+
+  it("leaves them out in a file that is handed over", async () => {
+    await looksAtKing();
+    phone.leaveAr();
+    await director.saveZip();
+    const other = theaterBed().page();
+    await other.store.importFile(phone.files[0]!.blob);
+    const { found, scene } = await openLast(other);
+    expect(scene).toMatchObject(OUT);
+    expect(found).toMatchObject([{ actorId: "king" }]);
+    // It is a copy of this scene, also for the next page.
+    const { copy } = s().page;
+    phone.page.die();
+    await openPage();
+    expect(markNow(s())).toBe(copy!.of);
+  });
+});
+
 describe("the list of the scenes", () => {
   it("says when it cannot be read, and is there the next time", async () => {
     phone.page.die();
@@ -988,6 +1054,45 @@ describe("the file of a scene", () => {
     expect(dock().text).toMatch(words);
     director.act("done");
     expect(dock().text).not.toMatch(words);
+  });
+
+  // Why this test matters: the question before a scene is deleted asks for no
+  // copy once there is one. A drawing cannot be made again either.
+  it("is no copy when a picture is not in it, which is told", async () => {
+    const sceneId = s().page.sceneId!;
+    phone.page.die();
+    const actorOf = (id: string) => ({
+      ...{ actorId: id, libraryId: `own:${id}`, name: id },
+    });
+    const figureOf = (figureId: string) => ({
+      ...{ figureId, heightM: 1, crownTop: 0, neck: 0.3 },
+    });
+    const drawn = async (...ids: string[]) => {
+      await writeScene(bed.disk, sceneId, {
+        ...{ takes: [], actors: ids.map(actorOf) },
+        figures: ids.map(figureOf),
+      });
+      await openPage();
+      await director.saveZip();
+      return s().page;
+    };
+    const one = await drawn("ada");
+    expect(one.said).toMatch(
+      / The picture of 1 figure is not in it, for it is missing or cannot be read here\.$/,
+    );
+    expect(one.copy).toBeNull();
+    phone.page.die();
+    const two = await drawn("ada", "bob");
+    expect(two.said).toMatch(
+      / The pictures of 2 figures are not in it, for they are missing or cannot be read here\.$/,
+    );
+    phone.page.die();
+    for (const id of ["ada", "bob"]) {
+      await bed.disk.write(`${sceneId}/figure-${id}.png`, "drawn");
+    }
+    const whole = await drawn("ada", "bob");
+    expect(whole.said).not.toContain("picture");
+    expect(whole.copy).not.toBeNull();
   });
 
   // Why this test matters: the recorder gives its last second after AR has

@@ -26,7 +26,7 @@ import {
 import { mouthOf } from "../../theater/voice-loudness";
 import { placeCamera, type CameraWay, type Extent } from "./framing";
 import { LIMITS, type FigurePart, type HeadAngles } from "./head-angles";
-import type { Performer } from "./library-sheet";
+import type { Performer } from "../../theater/library-sheet";
 import { madeUpVoice, PLAY_SPOTS, type Role } from "./small-play";
 
 const FOV_DEG = 30;

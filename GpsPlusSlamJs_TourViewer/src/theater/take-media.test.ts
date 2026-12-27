@@ -10,6 +10,11 @@ import type { StoredTake } from "./take-files";
 import { loadTake, voicePlace } from "./take-media";
 
 const KING = { sizeM: 1.7, headM: 1.36 };
+/** As the king plays it. */
+async function loaded(...of: Parameters<typeof loadTake>) {
+  const { speeches, playedBy } = await loadTake(...of);
+  return { ...playedBy(KING), speeches };
+}
 const RATE = 1000;
 /** Its phone slides along x, a metre a second, 1.5 m high. */
 const storedOf = (over: Partial<StoredTake> = {}): StoredTake => ({
@@ -33,9 +38,43 @@ const spoken = () =>
     }),
   );
 
+// Why these tests matter: a figure can be made taller, or another one put in
+// its place, after the take was acted. The voice is megabytes that need not be
+// decoded again, and where it stood must not move by it.
+describe("a take that somebody else plays", () => {
+  const SMALL = { sizeM: 0.8, headM: 0.6 };
+
+  it("has the head of the one who plays it, and stands where it stood", async () => {
+    const recording = await loadTake(storedOf(), spoken);
+    const [king, small] = [KING, SMALL].map((size) =>
+      recording.playedBy(size).placedAt(1),
+    );
+    expect(king!.head.position[1]).toBeCloseTo(KING.headM, 9);
+    expect(small!.head.position[1]).toBeCloseTo(SMALL.headM, 9);
+    expect(small!.feet).toEqual(king!.feet);
+    expect(small!.head.rotation).toEqual(king!.head.rotation);
+  });
+
+  it("is the same object for the same size, with the one voice", async () => {
+    const recording = await loadTake(storedOf(), spoken);
+    const king = recording.playedBy(KING);
+    expect(recording.playedBy({ ...KING })).toBe(king);
+    const small = recording.playedBy(SMALL);
+    expect(small).not.toBe(king);
+    expect(small.buffer).toBe(recording.buffer);
+    expect(small.quiet).toBe(king.quiet);
+  });
+
+  it("says whether the phone knew its place", async () => {
+    expect((await loadTake(storedOf(), spoken)).isPlaced).toBe(true);
+    const track = { times: [], poses: [] };
+    expect((await loadTake(storedOf({ track }), spoken)).isPlaced).toBe(false);
+  });
+});
+
 describe("a take that is played", () => {
   it("moves as the phone did and speaks from its head", async () => {
-    const media = await loadTake(storedOf(), KING, spoken);
+    const media = await loaded(storedOf(), spoken);
     for (const t of [0, 1.5, 4]) {
       const { feet, head } = media.placedAt(t)!;
       expect(feet[0]).toBeCloseTo(t, 6);
@@ -49,13 +88,13 @@ describe("a take that is played", () => {
   });
 
   it("speaks from its head when it was made larger", async () => {
-    const figure = (await loadTake(storedOf(), KING, spoken)).placedAt(1)!;
+    const figure = (await loaded(storedOf(), spoken)).placedAt(1)!;
     const { position } = voicePlace({ ...figure, size: 2 });
     expect(position.toArray()).toEqual([1, 2 * KING.headM, 0]);
   });
 
   it("knows what is said in it", async () => {
-    const { speeches } = await loadTake(storedOf(), KING, spoken);
+    const { speeches } = await loaded(storedOf(), spoken);
     expect(speeches).toHaveLength(1);
     expect(speeches![0]!.fromS).toBeCloseTo(1.9, 1);
     expect(speeches![0]!.toS).toBe(4);
@@ -63,13 +102,13 @@ describe("a take that is played", () => {
     // other.
     const quiet = () =>
       Promise.resolve(bufferOf({ rate: RATE, samples: new Float32Array(400) }));
-    expect((await loadTake(storedOf(), KING, quiet)).speeches).toEqual([]);
+    expect((await loaded(storedOf(), quiet)).speeches).toEqual([]);
     const none = () => Promise.reject(new Error("no sound"));
-    expect((await loadTake(storedOf(), KING, none)).speeches).toBeNull();
+    expect((await loaded(storedOf(), none)).speeches).toBeNull();
   });
 
   it("opens its mouth when it speaks", async () => {
-    const media = await loadTake(storedOf(), KING, spoken);
+    const media = await loaded(storedOf(), spoken);
     expect(media.mouthAt(1)).toBe("idle");
     expect(media.mouthAt(3)).not.toBe("idle");
     expect(media.gain).toBeGreaterThan(1);
@@ -81,9 +120,9 @@ describe("a take that is played", () => {
     const { times, poses } = trackOf(8);
     const track = { times, poses: poses.map(() => poses[0]!) };
     const stored = storedOf({ track, recordedS: 8 });
-    const [quiet] = (await loadTake(stored, KING, spoken)).quiet;
+    const [quiet] = (await loaded(stored, spoken)).quiet;
     expect(quiet!.fromS).toBeGreaterThanOrEqual(4);
-    const unheard = await loadTake(stored, KING, () =>
+    const unheard = await loaded(stored, () =>
       Promise.reject(new Error("no sound")),
     );
     expect(unheard.quiet).toEqual([]);
@@ -105,7 +144,7 @@ describe("a take that is played", () => {
       })),
     };
     const stored = storedOf({ track, recordedS: 8 });
-    const media = await loadTake(stored, KING, spoken);
+    const media = await loaded(stored, spoken);
     const upright = media.correctedBy({ upright: true, smooth: 0 });
     expect(media.correctedBy({ upright: true, smooth: 0 })).toBe(upright);
     expect(media.placedAt(1)!.head.rotation[0]).toBeCloseTo(tilted.x, 9);
@@ -123,14 +162,14 @@ describe("a take that is played", () => {
   });
 
   it("stands still where the track has ended", async () => {
-    const media = await loadTake(storedOf(), KING, spoken);
+    const media = await loaded(storedOf(), spoken);
     expect(media.placedAt(9)).toEqual(media.placedAt(4));
   });
 
   it("is seen when its voice cannot be decoded", async () => {
     // Why this test matters: the movement is worth keeping, and a page that
     // stops here would show nothing at all.
-    const media = await loadTake(storedOf(), KING, () =>
+    const media = await loaded(storedOf(), () =>
       Promise.reject(new DOMException("no sound", "EncodingError")),
     );
     expect(media.buffer).toBeNull();
@@ -140,7 +179,7 @@ describe("a take that is played", () => {
 
   it("is heard when the phone never knew its place", async () => {
     const track = { times: [0, 1], poses: [null, null] };
-    const media = await loadTake(storedOf({ track }), KING, spoken);
+    const media = await loaded(storedOf({ track }), spoken);
     expect(media.placedAt(0)).toBeNull();
     expect(voicePlace(media.placedAt(0)).position.toArray()).toEqual([
       0, 1.5, 0,

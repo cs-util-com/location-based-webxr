@@ -142,6 +142,7 @@ describe("what came of a file", () => {
       "no scene",
       "nothing in it",
       "too large",
+      "too many actors",
       "damaged",
       "newer",
       "older",
