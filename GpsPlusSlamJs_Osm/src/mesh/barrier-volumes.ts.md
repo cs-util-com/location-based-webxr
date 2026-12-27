@@ -13,10 +13,17 @@ with that answer; this puts the wall on screen.
     is ignored.
   - `options.frame` — the scene's `EnuFrame`. Required; thickness is metres, so
     a metric frame is unavoidable for the footprint.
+  - `options.heightFor?` - lifts a barrier a bridge carries
+    ([`ground-for.ts`](ground-for.ts.md)). Such a barrier is cut into pieces of
+    at most 12 m: a segment stands level at its middle, and one from bank to
+    bank would be metres off at both ends.
   - `options.groundHeightM?` — `(position: LatLng) => number`, sampled once per
     **segment** at the segment's midpoint. Defaults to flat zero.
   - Returns one `BarrierVolume` per feature that produced at least one quad:
     `{ feature, heightM, mesh }`.
+- `inShortPieces(line, frame): LatLng[]` - `line` with points added so
+  that no piece is longer than 12 m. Also used by
+  [`bridge-decks.ts`](bridge-decks.ts.md) to look at a barrier piece by piece.
 - `BarrierVolume`, `BuildBarriersOptions` — the types above.
 
 **Error modes: none.** Nothing here throws. A feature whose geometry cannot form

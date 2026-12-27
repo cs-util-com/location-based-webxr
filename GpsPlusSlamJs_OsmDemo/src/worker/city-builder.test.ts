@@ -11,7 +11,7 @@ import {
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
-import { wholeCityPart, type HeldCity } from "../held-city.js";
+import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
@@ -548,6 +548,159 @@ describe("what a cell leaves to an earlier one", () => {
     world.arrive(fileOf(first!, [outline, part], 2));
     world.settle();
     expect(volumes(world)).toBe(1);
+  });
+});
+
+describe("a bridge between two cells", () => {
+  const edge = FRAME.toEnu({
+    lat: HOME.lat,
+    lng: tileBounds(own).east,
+  }).x;
+  const BRIDGE = { highway: "residential", bridge: "yes" };
+
+  /** A bridge in three pieces; only the neighbour knows the far two. */
+  const bridgeCity = () => {
+    const make = featureMaker();
+    const near = make.way(BRIDGE, [
+      [edge - 120, 0],
+      [edge - 60, 0],
+      [edge - 10, 0],
+    ]);
+    const all = [
+      make.way({ highway: "residential" }, [
+        [edge - 200, 0],
+        [edge - 120, 0],
+      ]),
+      near,
+      make.way(BRIDGE, [
+        [edge - 10, 0],
+        [edge + 80, 0],
+      ]),
+      make.way({ highway: "residential" }, [
+        [edge + 80, 0],
+        [edge + 200, 0],
+      ]),
+    ];
+    const known = fileOf(own, all);
+    return {
+      all,
+      // The first cell's download lacks what lies beyond the bridge's joint.
+      known: { ...known, features: all.slice(0, 2) },
+    };
+  };
+
+  /** The road corners one cell draws. */
+  const roadsOf = (world: CityWorld, cell: string): number[] =>
+    world
+      .held()
+      .parts.filter((part) => part.cell === cell)
+      .flatMap((part) => part.roads)
+      .flatMap((chunk) => [...chunk.mesh.positions]);
+
+  it("settles when its far bank arrives, and builds no other cell again", () => {
+    // WHY: the first cell draws the bridge before it knows where it ends. Left
+    // like that, its half hangs level and meets the other half in a step.
+    const { all, known } = bridgeCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(known);
+    const alone = roadsOf(world, own);
+    expect(alone.length).toBeGreaterThan(0);
+    const [far, ...rest] = nearestFirst(world.wanted(), at(edge + 100, 0));
+    world.arrive(fileOf(far!, all));
+    expect(new Set(world.settle())).toEqual(new Set([own, far]));
+    const settled = roadsOf(world, own);
+    expect(settled).not.toEqual(alone);
+
+    // AS ONE BUILD over everything has it.
+    const whole = buildCity(all, world.sources.ground(HOME), {
+      window: world.extent().window,
+      roads: true,
+    }).roads.flatMap((chunk) => [...chunk.mesh.positions]);
+    const heightsAt = (corners: readonly number[], x: number) =>
+      corners.filter(
+        (_, i) => i % 3 === 1 && Math.abs(corners[i - 1]! - x) < 0.1,
+      );
+    const joint = heightsAt(whole, edge - 60);
+    expect(joint.length).toBeGreaterThan(0);
+    expect(heightsAt(settled, edge - 60)).toEqual(joint);
+
+    for (const cell of rest) world.arrive(fileOf(cell, []));
+    expect(world.settle()).not.toContain(own);
+  });
+
+  it("settles in the far cell too when that one arrives first", () => {
+    // WHY: offline the neighbour can come from the cache before the user's own
+    // cell, and then the far half is the one that hangs without its bank.
+    const { all, known } = bridgeCity();
+    const world = cityWorld();
+    world.startUpdate();
+    const [far] = nearestFirst(world.wanted(), at(edge + 100, 0));
+    world.arrive(fileOf(far!, all.slice(2)));
+    world.finishUpdate();
+    world.settle();
+    const alone = roadsOf(world, far!);
+    expect(alone.length).toBeGreaterThan(0);
+    world.startUpdate();
+    world.finishUpdate(known);
+    world.settle();
+    const whole = buildCity(all, world.sources.ground(HOME), {
+      window: world.extent().window,
+      roads: true,
+    }).roads.flatMap((chunk) => [...chunk.mesh.positions]);
+    const heightAt = (corners: readonly number[], x: number) =>
+      corners.find(
+        (_, i) => i % 3 === 1 && Math.abs(corners[i - 1]! - x) < 0.1,
+      );
+    const joint = heightAt(whole, edge - 10);
+    expect(joint).toBeDefined();
+    expect(heightAt(roadsOf(world, far!), edge - 10)).toBeCloseTo(joint!, 3);
+    expect(heightAt(alone, edge - 10)).not.toBeCloseTo(joint!, 3);
+  });
+
+  it("has another key when the same ways run elsewhere or turn to stairs", () => {
+    // WHY: a newer file of the far cell can move the far bank and keep every
+    // id. With the ids alone in the key, this side would keep the old deck.
+    const { all, known } = bridgeCity();
+    // The joint of the bridge and the road behind it, 20 m farther out.
+    const joint = at(edge + 80, 0);
+    const moved = all.map((feature) =>
+      feature.type === "way"
+        ? {
+            ...feature,
+            geometry: feature.geometry.map((p) =>
+              p.lng === joint.lng ? at(edge + 100, 0) : p,
+            ),
+          }
+        : feature,
+    );
+    // Stairs do not hold a deck, a road does.
+    const stairs = all.map((feature) =>
+      feature === all[3] ? { ...feature, tags: { highway: "steps" } } : feature,
+    );
+    // The road's far end moved so that 7 east make up for 1 north: a stamp that
+    // adds the two up would not see it.
+    const slid = all.map((feature) =>
+      feature === all[3] && feature.type === "way"
+        ? {
+            ...feature,
+            geometry: feature.geometry.map(({ lat, lng }, i) =>
+              i === 0 ? { lat, lng } : { lat: lat + 7e-5, lng: lng - 1e-5 },
+            ),
+          }
+        : feature,
+    );
+    const keys = [all, moved, stairs, slid].map((city) => {
+      const world = cityWorld();
+      world.startUpdate();
+      world.finishUpdate(known);
+      const [far] = nearestFirst(world.wanted(), at(edge + 100, 0));
+      world.arrive(fileOf(far!, city));
+      world.settle();
+      return drawnKeys(world.held())?.parts[own];
+    });
+    expect(keys[0]).toBeDefined();
+    expect(new Set(keys).size).toBe(4);
   });
 });
 

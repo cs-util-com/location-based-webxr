@@ -8,7 +8,7 @@ surfaces. The layer the feedback asked for as _"flache Platten quasi im 3D-Raum"
 ## Public API
 
 - `isPlateArea(tags): boolean` — does this feature belong to this builder?
-- `buildAreaPlates(features, { frame, groundHeightM?, clipTo? }): AreaPlate[]` —
+- `buildAreaPlates(features, { frame, groundHeightM?, heightFor?, clipTo? }): AreaPlate[]` —
   one entry per polygon, each with a `MeshData`. Skips everything that does not
   qualify.
   - **`clipTo` is optional but strongly recommended**, and omitting it is how a
