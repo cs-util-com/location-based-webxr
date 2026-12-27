@@ -15,6 +15,8 @@ Inside the package; `buildCity` is the caller.
   not below the surface (`isBelowSurface`), without `disused=yes`,
   `abandoned=yes` or `area=yes`. Lines that are gone or planned are other
   values of `railway` and are not drawn.
+- `isTrackKind(tags)` - one of those `railway` values, in use or not: what
+  `bridge-decks.ts` takes for a way that carries a deck.
 - `railGaugeM(tags)` - metres between the rails: the first number of `gauge`,
   1.435 m where it is missing or not between 0.3 and 3 m.
 - `buildRailTracks(features, { frame, groundHeightM?, heightFor?,
@@ -22,6 +24,7 @@ roadHeightAt? })` - per track the part `"bed"` (where it has one) and the part
   `"rails"`, in input order.
   - No bed: a tram, a track with `embedded` other than `no`, one that is also
     a road, and a monorail, which is one beam 0.8 m wide instead of two rails.
+  - `rankStepM` is that of `buildRoads`; the heights below follow it.
   - `roadHeightAt(p, maxM)` is `RoadGround.highestAt` (`road-surface.ts`).
 
 ## Invariants and assumptions
@@ -31,8 +34,8 @@ roadHeightAt? })` - per track the part `"bed"` (where it has one) and the part
   station overlap at switches without flicker, and need no order.
 - **Bed and rails share their cross-sections**, so the rails are 9.5 cm
   over the bed, on a slope across the track too.
-- **Heights over the road ground**, in the order of `roads.ts`: the bed at
-  -1.5 cm, under every road (0 and up) and square, so a level crossing stays a
+- **Heights over the road ground**, in the order of `roads.ts`, at its usual
+  `rankStepM`: the bed at -1.5 cm, under every road (0 and up) and square, so a level crossing stays a
   street; rails in a street at 3.5 cm, over every road and its paint (2.5 cm),
   rails on a bed at 8 cm.
 - **On a bridge** a track lies on its deck (`heightFor`). A surface drawn some
@@ -87,4 +90,7 @@ for (const { part, mesh } of parts) draw(mesh, part === "bed" ? grey : dark);
 buried ones; which have a bed; the gauge; one beam; faces up; finite on broken
 input; the ground followed on ridges aslant to the track; the rails over their
 bed on a cross slope; the bridge; the road under and over a tram.
-`city.test.ts` "draws tracks in the road chunks" holds the wiring.
+`rail-tracks.property.test.ts`: any line, gauge and ground give finite
+corners near the line; bed, squares, roads, paint and rails keep their order at
+every `rankStepM`. `city.test.ts` "draws tracks in the road chunks" and "lays a
+tram's rails on its road" hold the wiring.

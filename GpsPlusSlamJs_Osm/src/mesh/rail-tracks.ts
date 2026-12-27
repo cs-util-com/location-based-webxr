@@ -15,7 +15,7 @@ import {
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { groundFor, type GroundHeights } from "./ground-for.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
-import { isRoad } from "./roads.js";
+import { isRoad, pedestrianAreaLiftM, roadMarkingLiftM } from "./roads.js";
 
 type Way = Extract<OsmFeature, { type: "way" }>;
 
@@ -48,17 +48,17 @@ const RAIL_WIDTH_M = 0.18;
 const BEAM_WIDTH_M = 0.8;
 
 /**
- * The bed UNDER every road (their lifts start at 0) and square, so a level
- * crossing stays a street, and over the surface under a bridge's ways.
+ * The bed this far UNDER the squares, and they under every road, so a level
+ * crossing stays a street. The surface under a bridge's ways is lower still.
  */
-const BED_LIFT_M = -0.015;
+const BED_UNDER_SQUARES_M = 0.01;
 /**
- * The rails OVER every road and its paint (2.5 cm at most). Over a bed higher:
- * where two tracks meet, each follows the ground in its own pieces, and the
- * bed of the one would cover the rails of the other.
+ * The rails this far OVER the paint of the roads, and that over every road.
+ * Over a bed higher: where two tracks meet, each follows the ground in its own
+ * pieces, and the bed of the one would cover the rails of the other.
  */
-const RAIL_IN_STREET_LIFT_M = 0.035;
-const RAIL_ON_BED_LIFT_M = 0.08;
+const RAIL_OVER_STREET_M = 0.01;
+const RAIL_ON_BED_OVER_STREET_M = 0.055;
 
 /**
  * The most the ground may rise over a straight piece of track, and fall under
@@ -80,12 +80,20 @@ const SAME_LEVEL_M = 0.5;
 /** The most a corner reaches out, in widths: a track does not turn sharply. */
 const MAX_MITRE = 2;
 
+/**
+ * Whether trains run or ran here. A bridge still stands when its track is
+ * marked `disused=yes`, so the bridges ask this and the drawing `isRailTrack`.
+ */
+export function isTrackKind(tags: OsmTags): boolean {
+  return TRACKS_IN_USE.has(tags["railway"] ?? "");
+}
+
 /** Whether this is a track in use, at or above the surface. */
 export function isRailTrack(feature: OsmFeature): feature is Way {
   const { type, tags } = feature;
   return (
     type === "way" &&
-    TRACKS_IN_USE.has(tags["railway"] ?? "") &&
+    isTrackKind(tags) &&
     tags["disused"] !== "yes" &&
     tags["abandoned"] !== "yes" &&
     tags["area"] !== "yes" &&
@@ -119,6 +127,8 @@ export interface BuildRailTracksOptions extends GroundHeights {
    * (`RoadGround.highestAt`). Absent: no track runs in a road.
    */
   readonly roadHeightAt?: (p: EnuPoint, maxM: number) => number | undefined;
+  /** The step between the ranks of the roads (`BuildRoadsOptions`). */
+  readonly rankStepM?: number;
 }
 
 /** One track's bed, or its rails (a monorail: its beam). */
@@ -139,6 +149,8 @@ export function buildRailTracks(
   options: BuildRailTracksOptions,
 ): RailTrackPart[] {
   const parts: RailTrackPart[] = [];
+  const bedLiftM = pedestrianAreaLiftM(options.rankStepM) - BED_UNDER_SQUARES_M;
+  const streetM = roadMarkingLiftM(options.rankStepM);
   for (const feature of features) {
     if (!isRailTrack(feature)) continue;
     const gauge = railGaugeM(feature.tags);
@@ -154,14 +166,15 @@ export function buildRailTracks(
     const sections = crossSections(line, half, heights.ground);
     const onBed = hasBed(feature);
     if (onBed) {
-      const mesh = stripsMesh(sections, [[-1, 1]], (_p, h) => h + BED_LIFT_M);
+      const mesh = stripsMesh(sections, [[-1, 1]], (_p, h) => h + bedLiftM);
       parts.push({ feature: key, part: "bed", mesh });
     }
     const rail = (centreM: number, widthM: number): Strip => [
       (centreM - widthM / 2) / half,
       (centreM + widthM / 2) / half,
     ];
-    const liftM = onBed ? RAIL_ON_BED_LIFT_M : RAIL_IN_STREET_LIFT_M;
+    const liftM =
+      streetM + (onBed ? RAIL_ON_BED_OVER_STREET_M : RAIL_OVER_STREET_M);
     const mesh = stripsMesh(
       sections,
       feature.tags["railway"] === "monorail"

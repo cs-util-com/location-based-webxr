@@ -39,8 +39,6 @@ follow yet.
   of its download) leaves the untagged walls and lamps of its bridges down.
 - **Lamps on land beside a deck stay on the ground** when they carry no
   `layer`: the data does not say whether they stand on the ramp or under it.
-- **Railways are not drawn**, so a railway bridge shows its footways, walls and
-  plate only.
 - **A lamp or wall whose own map cell lacks the bridge beside it** stays on the
   ground: a cell gets the ways of its own bridges only. It takes a bridge that
   runs within 15 m of a cell's edge without touching the cell.

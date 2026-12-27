@@ -25,7 +25,7 @@ import { inShortPieces } from "./barrier-volumes.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
 import { isPedestrianArea } from "./ground-tint.js";
-import { isRailTrack } from "./rail-tracks.js";
+import { isTrackKind } from "./rail-tracks.js";
 import { isRoad } from "./roads.js";
 import { waterBankLines } from "./water.js";
 
@@ -67,7 +67,8 @@ function isTravelled(feature: OsmFeature): feature is Way {
     feature.type === "way" &&
     feature.geometry.length >= 2 &&
     feature.tags["highway"] !== "steps" &&
-    (isRailTrack(feature) || (isRoad(feature) && !isBelowSurface(feature)))
+    (isRoad(feature) || isTrackKind(feature.tags)) &&
+    !isBelowSurface(feature)
   );
 }
 

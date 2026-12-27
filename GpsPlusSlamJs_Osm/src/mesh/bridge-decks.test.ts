@@ -267,6 +267,36 @@ describe("a bridge over a river", () => {
     }
   });
 
+  it("carries every kind of track, also one marked disused", () => {
+    // WHY: the bridge still stands when no train uses it. Without its deck
+    // its plate and railings drop into the river.
+    for (const tags of [
+      { railway: "rail" },
+      { railway: "rail", disused: "yes" },
+      { railway: "rail", abandoned: "yes" },
+      { railway: "funicular" },
+      { railway: "monorail" },
+      { railway: "preserved" },
+    ] as Record<string, string>[]) {
+      const one = way({ ...tags, bridge: "yes" }, [
+        [-100, 0],
+        [0, 0],
+        [100, 0],
+      ]);
+      const ground = { frame, groundHeightM: river };
+      const decks = withBridgeDecks(ground, [west, one, east]);
+      expect(decks.heightFor?.(one)?.(at(0, 0))).toBeCloseTo(8, 1);
+    }
+    expect(
+      isBridgeWay(
+        way({ railway: "abandoned", bridge: "yes" }, [
+          [0, 0],
+          [9, 0],
+        ]),
+      ),
+    ).toBe(false);
+  });
+
   it("ends on a square as on a road", () => {
     // WHY: a square is no road, so a bridge onto one would hang above it.
     const square = way({ highway: "pedestrian", area: "yes" }, [

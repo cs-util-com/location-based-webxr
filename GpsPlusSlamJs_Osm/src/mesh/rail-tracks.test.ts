@@ -73,6 +73,8 @@ describe("which tracks are drawn", () => {
     expect(partsOf(track(tags))).toEqual([]);
   });
 
+  // Why this test matters: a station can be a node with a track's tag, and a
+  // node has no line to draw.
   it("a node is not", () => {
     const { lat, lng } = frame.origin;
     const node: OsmFeature = {
@@ -115,6 +117,8 @@ describe("a track's shape", () => {
     expect(railGaugeM({})).toBeCloseTo(1.435);
   });
 
+  // Why this test matters: a wrong gauge is seen where a narrow line runs
+  // beside a wide one, and rails off the middle hang over their bed.
   it("lays the rails their gauge apart on the middle of the bed", () => {
     const north = vertices(
       rails(track({ railway: "rail", gauge: "1000" })),
@@ -125,6 +129,7 @@ describe("a track's shape", () => {
     expect(Math.min(...north)).toBeCloseTo(-Math.max(...north));
   });
 
+  // Why this test matters: a train on a beam has no rails beside it.
   it("draws a monorail as one beam", () => {
     expect(rails(track({ railway: "monorail" })).triangleCount).toBe(2);
     expect(rails(track({ railway: "tram" })).triangleCount).toBe(4);
@@ -230,6 +235,7 @@ describe("a track's height", () => {
     }
   });
 
+  // Why this test matters: on the ground a bridge's track lies in the river.
   it("lies on its bridge", () => {
     const mesh = rails(track({ railway: "rail", bridge: "yes" }), {
       groundHeightM: () => 0,

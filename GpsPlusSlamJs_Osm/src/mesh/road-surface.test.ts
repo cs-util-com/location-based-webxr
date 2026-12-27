@@ -68,7 +68,11 @@ describe("roadGroundIndex", () => {
     expect(index.highestAt({ x: 0, y: 0 })).toBeCloseTo(25, 3);
     // The north-south way samples at its edges, half a width east and west.
     const half = roadWidthM({ highway: "primary" }) / 2;
-    expect(index.lowestAt({ x: 0, y: 0 })).toBeCloseTo((half / 10) ** 2, 3);
+    const lowM = (half / 10) ** 2;
+    expect(index.lowestAt({ x: 0, y: 0 })).toBeCloseTo(lowM, 3);
+    // Asked for the highest up to a level, it leaves out what is over that.
+    expect(index.highestAt({ x: 0, y: 0 }, 10)).toBeCloseTo(lowM, 3);
+    expect(index.highestAt({ x: 0, y: 0 }, lowM - 0.01)).toBeUndefined();
   });
 
   it("skips a ribbon whose lift is not a number", () => {

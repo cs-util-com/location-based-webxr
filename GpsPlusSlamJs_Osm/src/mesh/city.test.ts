@@ -503,14 +503,6 @@ describe("buildCity with roads", () => {
     expect(triangles(on)).toBeGreaterThanOrEqual(triangles(off) + 2 * 8 + 2);
   });
 
-  // WHY THESE TWO MATTER: a road ribbon samples the ground only at its own
-  // vertices and is a straight chord between them, while a stripe or a
-  // square's vertex sampled the ground under itself. On curved ground the two
-  // part by metres (measured on the corpus: paint up to 0.77 m under the road,
-  // squares up to 1.8 m over a road crossing them), far past the 5-8 mm
-  // clearances. Here the road has vertices only at its two ends, 50 m out,
-  // and the ground is a parabola, so its chord and the ground under the
-  // crossing part by 25 m.
   // WHY: the tracks share the roads' draw call, so a page pays nothing extra
   // for them, and a cell drawn by another build must not bring them again.
   it("draws tracks in the road chunks, switchable off and skipped by key", () => {
@@ -550,6 +542,14 @@ describe("buildCity with roads", () => {
     expect(buildCity([rail], { frame }, { window: W }).trackCount).toBe(0);
   });
 
+  // WHY THESE TWO MATTER: a road ribbon samples the ground only at its own
+  // vertices and is a straight chord between them, while a stripe or a
+  // square's vertex sampled the ground under itself. On curved ground the two
+  // part by metres (measured on the corpus: paint up to 0.77 m under the road,
+  // squares up to 1.8 m over a road crossing them), far past the 5-8 mm
+  // clearances. Here the road has vertices only at its two ends, 50 m out,
+  // and the ground is a parabola, so its chord and the ground under the
+  // crossing part by 25 m.
   describe("markings and squares on curved ground follow the road surface", () => {
     const enu = (x: number, y: number) => frame.toLatLng({ x, y });
     const road: OsmFeature = {
@@ -609,6 +609,35 @@ describe("buildCity with roads", () => {
       // The road's surface here is its chord: the ground at its ends (25 m)
       // plus its lift (at most 3.4 steps); the paint is above all of it.
       for (const v of onRoad) expect(v.up).toBeGreaterThan(25 + 3.4 * 0.005);
+    });
+
+    // WHY: the road here lies on its chord, over the ground. Rails that took
+    // the ground would sink under their street, and rails that took any road
+    // would climb to a bridge.
+    it("lays a tram's rails on its road, not on one far over it", () => {
+      const tram: OsmFeature = {
+        type: "way",
+        id: 44,
+        tags: { railway: "tram" },
+        geometry: [enu(-10, 0), enu(10, 0)],
+      };
+      const railHeights = (scale: number) =>
+        nearCrossing(
+          buildCity(
+            [road, tram],
+            { frame, groundHeightM: (p) => scale * parabola(1)(p) },
+            { window: W, roads: true },
+          ),
+          unpacked(DEFAULT_ROAD_COLOURS.trackRail),
+        ).map((v) => v.up);
+      // The ends of the road are at 0.25 m, the tram's own ground at 0.01 m.
+      const inRoad = railHeights(0.01);
+      expect(inRoad).toHaveLength(8);
+      for (const up of inRoad) expect(up).toBeCloseTo(0.25 + 0.035, 3);
+      // A road 25 m up is another level.
+      const underRoad = railHeights(1);
+      expect(underRoad.length).toBeGreaterThan(0);
+      for (const up of underRoad) expect(up).toBeLessThan(1.1);
     });
 
     it("keeps a square under a road that crosses it", () => {

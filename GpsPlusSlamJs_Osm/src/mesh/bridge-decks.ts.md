@@ -25,7 +25,7 @@ ground's height where it leaves the land and runs straight in between.
 ## The rule
 
 1. **A deck** is all bridge ways joined by shared nodes, railway tracks
-   included (`isRailTrack`). A way with `layer` above 0 counts too without the tag where both its ends are on
+   included, also those marked disused (`isTrackKind`). A way with `layer` above 0 counts too without the tag where both its ends are on
    bridges, or one is and the other meets a second such way: the roadway
    through the towers of a bascule bridge.
 2. **It is held** at the ground at every node where another road or track
