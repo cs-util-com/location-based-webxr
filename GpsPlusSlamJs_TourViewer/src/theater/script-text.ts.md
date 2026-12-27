@@ -18,6 +18,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 - `ReadPart`, `ReadLine` - parts without ids. A line of an unknown name has `actorId: null` and the `name`.
 - `Speaker` - `actorId` and `name`, as an actor of the play has them.
 - `MOST_LINES` 2000, `MOST_CHARACTERS` 200 000.
+- `renamedIn(text, cast, actorId, name) -> string` - the text once this actor has another name: it stands wherever a line of theirs begins with the old one. Marks around it stay. A row that would be read otherwise then is written as `textOf` does it.
 - `nameKey(name)`, `oneLine(text)` - how names and words are compared.
 
 `script-ids.ts` gives the parts their ids.
@@ -55,3 +56,4 @@ scriptIn("**Ada** (a pause): Which part of it?\n> King: All.", cast);
 ## Tests
 
 - `script-text.test.ts` - parts, notes, continued lines, names in every spelling, what chats put around them, times of messages, unseen marks, what nobody says, unknown and doubtful names and sentences with colons, limits; for any text the same again and no word lost.
+- `text-speakers.test.ts` - another name in any text, said by the same people as before.

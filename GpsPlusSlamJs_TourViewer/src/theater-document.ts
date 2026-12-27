@@ -43,7 +43,7 @@ import {
   type SpokenLine,
 } from "./theater/play-script";
 import { tidyOf, withMark } from "./theater/pause-tidy";
-import { MOST_CHARACTERS, MOST_LINES } from "./theater/script-text";
+import { MOST_CHARACTERS, MOST_LINES, renamedIn } from "./theater/script-text";
 import type { EditedTake, SpeechBlocks } from "./theater/speech-lanes";
 import {
   cropOf,
@@ -257,6 +257,8 @@ export interface SceneStep {
   /** Of `rename` and `figure`, and of the `keep` that brings an actor back
    *  whose name somebody else has by now. */
   readonly part?: { readonly from: Part; readonly to: Part };
+  /** Of `rename` while a text waits: it with either name. */
+  readonly typed?: { readonly from: string; readonly to: string };
   /** Of `height` and `neck`. */
   readonly figure?: { readonly from: OwnFigure; readonly to: OwnFigure };
   /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */
@@ -1036,6 +1038,23 @@ function setCast(s: Doc, step: SceneStep, side: "from" | "to"): void {
   bringGuest(s);
 }
 
+/** What is typed, once the actor of a step is called as at `side` of it. */
+function typedAs(
+  { scene }: Doc,
+  { actorId, part, typed }: Pick<SceneStep, "actorId" | "part" | "typed">,
+  side: "from" | "to",
+): string | undefined {
+  const isOther = part !== undefined && part.from.name !== part.to.name;
+  if (scene.typed === undefined || !isOther) return scene.typed;
+  // Two names may have become one in it: only what it was tells them apart.
+  if (typed && scene.typed === typed[side === "to" ? "from" : "to"]) {
+    return typed[side];
+  }
+  const cast = [...scene.actors, ...(scene.removed ?? [])];
+  const next = renamedIn(scene.typed, cast, actorId, part[side].name);
+  return isTyped(next) ? next : scene.typed;
+}
+
 /** Puts `figure` in place of the one with its id, or adds it. */
 function setFigure({ scene }: Doc, figure: OwnFigure): void {
   const { figures = [] } = scene;
@@ -1145,7 +1164,9 @@ function setWords(
 
 function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
   const { actorId, changes, pinned, tuned, cut, times = [], over } = step;
+  const typed = typedAs(s, step, side);
   setCast(s, step, side);
+  if (typed !== undefined) s.scene.typed = typed;
   if (step.words) setWords(s, step.words, side);
   if (step.figure) setFigure(s, step.figure[side]);
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
@@ -1247,8 +1268,15 @@ function recast(
   const isGuest = s.draft?.actorId === actorId;
   const own = isGuest ? (s.guestName ?? name) : name;
   const from: Part = { name: own, libraryId };
-  const to = { ...from, ...change } as Part;
-  doStep(s, { kind, actorId, changes: [], part: { from, to } });
+  const part = { from, to: { ...from, ...change } as Part };
+  const { typed } = s.scene;
+  const next = typedAs(s, { actorId, part }, "to");
+  doStep(s, {
+    ...{ kind, actorId, changes: [], part },
+    ...(typed !== undefined &&
+      next !== undefined &&
+      next !== typed && { typed: { from: typed, to: next } }),
+  });
 }
 
 /** Whether nothing beside who plays, or did, is in the play: no take, name or

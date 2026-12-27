@@ -454,3 +454,45 @@ export function textOf(
     .map(({ lines }) => lines.map(lineOf).join("\n"))
     .join("\n\n");
 }
+
+/** The rows of a text, and what ends each of them. */
+const ROWS = new RegExp(`(${LINE_END.source})`);
+
+/** `text` with `name` in place of what the actor is called in `cast`, wherever
+ *  a line of theirs begins with it. All else stays as it was written, as far
+ *  as that is still read the same. */
+export function renamedIn(
+  text: string,
+  cast: readonly Speaker[],
+  actorId: string,
+  name: string,
+): string {
+  const known = cast.find((one) => one.actorId === actorId);
+  if (known === undefined) return text;
+  const others = cast.filter((one) => one !== known);
+  const now = [{ actorId, name }, ...others];
+  const [before, after] = [namesOf(cast), namesOf(now)];
+  const words = oneLine(labelOf(known)).split(" ");
+  const old = new RegExp(
+    words
+      .map((one) => one.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"))
+      .join("\\s+"),
+    "iu",
+  );
+  const renamed = (row: string): string => {
+    const { said } = rowIn(oneLine(row), before);
+    if (said === null || said.actorId !== actorId) return row;
+    const next = row.replace(old, () => name);
+    const { said: again } = rowIn(oneLine(next), after);
+    const isSame =
+      again?.actorId === actorId &&
+      again.text === said.text &&
+      again.note === said.note;
+    return isSame ? next : textOf([{ lines: [said] }], now);
+  };
+  // Every other one is the end of a row.
+  return text
+    .split(ROWS)
+    .map((row, i) => (i % 2 === 0 ? renamed(row) : row))
+    .join("");
+}

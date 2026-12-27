@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   castInUse,
   MOST_ACTORS,
+  MOST_TYPED,
   NEW_SCENE,
   parseTheaterScene,
   theaterDocumentActions as doc,
@@ -253,6 +254,58 @@ describe("what is typed and is no text of the play yet", () => {
     ]);
     expect(s.scene.typed).toBe("Ada: Later.");
     expect(after([doc.redone()], s).scene.typed).toBe("Ada: Later.");
+  });
+
+  it("has the new name of whoever is called otherwise meanwhile", () => {
+    // Why this test matters: the lines of the old name would be nobody's, or a
+    // second king would come for them.
+    const typed =
+      "- **King** (low): Who?\nkIng : king: me.\nKing Karl: No.\nThe King: No.\nAda: King!";
+    const s = after([
+      doc.textTyped(typed),
+      doc.actorRenamed({ actorId: "king", name: "Old  Karl" }),
+    ]);
+    const renamed =
+      "- **Old Karl** (low): Who?\nOld Karl : king: me.\nKing Karl: No.\nThe King: No.\nAda: King!";
+    expect(s.scene.typed).toBe(renamed);
+    expect(s.past).toHaveLength(1);
+    const back = after([doc.undone()], s);
+    expect(back.scene).toEqual({ ...NEW_SCENE, typed });
+    expect(after([doc.redone()], back).scene).toEqual(s.scene);
+    // One writing is one step, whatever it was called on the way.
+    const goesOn = true as const;
+    const on = after(
+      [
+        doc.actorRenamed({ actorId: "king", name: "Ada", goesOn }),
+        doc.actorRenamed({ actorId: "king", name: "Karl", goesOn }),
+      ],
+      s,
+    );
+    expect(on.scene.typed).toBe(renamed.replaceAll("Old Karl", "Karl"));
+    expect(after([doc.undone()], on).scene.typed).toBe(typed);
+  });
+
+  it("keeps the old name where the new one makes it too long to be stored", () => {
+    // Why this test matters: a file with a longer one is read without it, and
+    // all that was typed is gone.
+    const typed = "King:\n".repeat(MOST_TYPED / 6);
+    const s = after([
+      doc.textTyped(typed),
+      doc.actorRenamed({ actorId: "king", name: "Old Karl" }),
+    ]);
+    expect(names(s)[0]).toBe("Old Karl");
+    expect(s.scene.typed === typed).toBe(true);
+  });
+
+  it("gets the old name back with an undo, also when it was typed on", () => {
+    const s = after([
+      doc.textTyped("King: Who?"),
+      doc.actorRenamed({ actorId: "king", name: "Karl" }),
+      doc.textTyped("Karl: Who are you?"),
+      doc.undone(),
+    ]);
+    expect(names(s)[0]).toBe("King");
+    expect(s.scene.typed).toBe("King: Who are you?");
   });
 
   it("is in the file, and makes a play one that is not new", () => {

@@ -12,6 +12,7 @@ import {
   type TheaterDocumentState,
   type TheaterScene,
 } from "../theater-document";
+import { nameKey, renamedIn, scriptIn, type Speaker } from "./script-text";
 import {
   NOBODY,
   readTyped,
@@ -174,6 +175,54 @@ describe("a typed text", () => {
       s.scene.parts!.flatMap(({ lines }) => lines.map(({ id }) => id));
     expect(ids(next).slice(1)).toEqual(ids(first));
   });
+});
+
+it("is said by the same people once one of them has another name", () => {
+  // Why this test matters: the text of a play waits for days, and the name that
+  // it begins a line with is all that says whose words those are.
+  const name = fc.oneof(
+    fc.constantFrom("Ada", "ADA B", "a", "King (old)", "K: K", "\u00c5sa", "."),
+    fc
+      .string({ minLength: 1, maxLength: 8 })
+      .filter((one) => /\p{L}/u.test(one)),
+  );
+  const row = fc.oneof(
+    fc.constantFrom("", "ada: Yes.", "**Ada** (low): No", "10:30 - Ada: Ada!"),
+    fc.string({ maxLength: 14 }),
+    fc.tuple(name, fc.string({ maxLength: 9 })).map((all) => all.join(": ")),
+  );
+  const read = (text: string, cast: readonly Speaker[]) => {
+    const reading = scriptIn(text, cast);
+    if (reading.kind === "refused") throw new Error("refused");
+    return reading.parts.flatMap(({ lines }) => lines);
+  };
+  fc.assert(
+    fc.property(
+      ...[name, name, name],
+      fc.array(fc.tuple(fc.constantFrom(0, 1, 2), row)),
+      (own, other, next, rows) => {
+        const names = new Set([own, other, next].map(nameKey));
+        fc.pre(names.size === 3 && !names.has(""));
+        const cast = [
+          { actorId: "1", name: own },
+          { actorId: "2", name: other },
+        ];
+        const text = rows
+          .map(([by, words]) =>
+            by === 0 ? words : `${by === 1 ? own : other}: ${words}`,
+          )
+          .join("\n");
+        const renamed = renamedIn(text, cast, "1", next);
+        const now = [{ ...cast[0]!, name: next }, cast[1]!];
+        const own1 = (all: ReturnType<typeof read>) =>
+          all.filter((line) => line.actorId === "1");
+        const [was, is] = [own1(read(text, cast)), own1(read(renamed, now))];
+        // A row that nobody said before may begin with the new name.
+        expect(is.length).toBeGreaterThanOrEqual(was.length);
+        expect(is.length === was.length ? is : was).toEqual(was);
+      },
+    ),
+  );
 });
 
 describe("a line that a take has spoken", () => {
