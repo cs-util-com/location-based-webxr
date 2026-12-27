@@ -193,6 +193,20 @@ describe("a finger on a speech", () => {
     expect((await starts())[1]).toBeCloseTo(5, 1);
   });
 
+  // Why this test matters: what the finger still held was made of the undone
+  // play when it let go: at a place nobody was shown, and redo was gone.
+  it("lets go of a speech that is held when a second hand undoes", async () => {
+    pull(2, at(2) + 20, -40);
+    finger("pointerup", 0);
+    await plays();
+    pull(2, at(2) + 20, 60);
+    tap("Undo move Jester");
+    finger("pointerup", 0);
+    await plays();
+    await vi.waitFor(async () => expect((await starts())[1]).toBe(6));
+    expect(button("Redo move Jester")).toBeDefined();
+  });
+
   it("crops an end after a tap, which is stored", async () => {
     const [left, full] = [at(1), wide(1)];
     const lane = speeches()[1]!.closest(".lane")!;

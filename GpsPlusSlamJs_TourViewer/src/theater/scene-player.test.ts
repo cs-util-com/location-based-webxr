@@ -235,6 +235,18 @@ describe("playing from an exact second", () => {
     expect(take.startS).toBe(0);
   });
 
+  // Why this test matters: a head that was let go at the end of the lanes
+  // would send the person back to the start of the play.
+  it("stands still at the end of the scene, and does not begin again", async () => {
+    const { player, take, context } = await playerOf(false);
+    const endS = take.startS + take.lengthS;
+    player.playAt(endS);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(player.headS()).toBeCloseTo(endS, 6);
+    expect(player.isPlaying()).toBe(false);
+    expect(context.started).toHaveLength(0);
+  });
+
   // Why this test matters: a finger that comes while the takes are still read
   // would be told that nothing plays, and the scene stay silent after it.
   it("stands still for a finger, and says whether it was on", async () => {

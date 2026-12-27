@@ -23,6 +23,8 @@ interface OverviewAsks {
   readonly play: (s: number) => void;
   /** `isTaken`: the phone took the finger away. */
   readonly rest: (isTaken: boolean) => void;
+  /** Another finger is on the lanes: they may not move under it. */
+  readonly isBusy: () => boolean;
 }
 
 export interface Overview {
@@ -90,7 +92,7 @@ export function createOverview(
   }
 
   element.addEventListener("pointerdown", (e) => {
-    if (hand !== null) return;
+    if (hand !== null || on.isBusy()) return;
     element.setPointerCapture(e.pointerId);
     camera.stop();
     const { left, width } = span();

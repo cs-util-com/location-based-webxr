@@ -14,6 +14,7 @@ const WIDE_PX = 200;
 let camera: StripCamera;
 let overview: Overview;
 const on = {
+  isBusy: vi.fn<() => boolean>(() => false),
   down: vi.fn<() => void>(),
   play: vi.fn<(s: number) => void>(),
   rest: vi.fn<(isTaken: boolean) => void>(),
@@ -101,6 +102,19 @@ describe("a tap", () => {
     finger("pointercancel", 20);
     expect(on.play).not.toHaveBeenCalled();
     expect(on.rest).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  // Why this test matters: a thumb on it moved the lanes under a finger that
+  // pulls a speech, and the speech jumped by seconds.
+  it("takes no finger while another one is on the lanes", () => {
+    on.isBusy.mockReturnValueOnce(true);
+    const before = seen();
+    drag(100, 120);
+    expect(seen()).toEqual(before);
+    on.isBusy.mockReturnValueOnce(true);
+    drag(10, 10);
+    expect(on.play).not.toHaveBeenCalled();
+    expect(on.down).not.toHaveBeenCalled();
   });
 
   it("is not disturbed by a second finger", () => {

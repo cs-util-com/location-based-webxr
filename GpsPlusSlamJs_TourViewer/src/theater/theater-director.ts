@@ -533,6 +533,8 @@ export function createTheaterDirector(
   /** Undoes or does again, and goes to a pin that this changed, or plays the
    *  speech. */
   function history(type: "undo" | "redo"): void {
+    // A finger may still hold a speech of the play as it is now.
+    speech.letBe();
     const { past, future } = theater().document;
     const changed = (type === "undo" ? past : future).at(-1);
     const before = speech.play();

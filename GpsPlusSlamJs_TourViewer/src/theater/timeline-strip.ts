@@ -288,6 +288,7 @@ export function createStrip(
       playFrom(s);
     },
     rest,
+    isBusy: () => fingers.isDown(),
   });
   const says = button("", "Play this place again", () => {
     if (spot !== null) speech.listen(spot);

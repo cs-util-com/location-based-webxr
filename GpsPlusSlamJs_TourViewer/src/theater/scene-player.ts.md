@@ -12,7 +12,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `sync()` - holds the takes the scene has now; while a place for the stage is looked for only their movement.
   - `castMiddle() -> [x, z] | "reading" | "nobody"` - the mean of the places on the floor where the figures are first seen: what lies on the ring meanwhile.
   - `play()` - from the play head, or from the start when it is at the end, as soon as the takes are read.
-  - `playAt(s)` - from exactly `s` to the end of the scene, also while a take waits for its decision: where a speech was moved is heard, wherever that take lies. With an open sheet it ends with the next take of its character, as after a `seek`.
+  - `playAt(s)` - from exactly `s` to the end of the scene, also while a take waits for its decision: where a speech was moved is heard, wherever that take lies. At the end of the scene it stands still, and does not begin again. With an open sheet it ends with the next take of its character, as after a `seek`.
   - `hold() -> boolean` - stands still for a finger on the strip, and says whether it played or was about to, so that the strip can let it go on.
   - `loudnessOf(takeId)` - how loud the recorded voice of a take is at each second (`take-media.ts`); `null` before it was read.
   - `speeches()` - what is said in each take of the scene and in the one that waits (`speech-blocks.ts`), by its id; `null` for one that is not read yet or cannot be decoded. What the rules for moving and cropping a speech need.

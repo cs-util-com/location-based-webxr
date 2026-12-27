@@ -7,7 +7,7 @@ The whole play above the lanes of the open strip, and in it the window that the 
 ## Public API
 
 - `createOverview(camera, on) -> Overview` - `element` is to be put on the page.
-  - `on` - `down()` when a finger comes, `play(s)` for a tap, `rest(isTaken)` when the finger is gone and has only moved the window; `isTaken`: the phone took it away.
+  - `on` - `down()` when a finger comes, `play(s)` for a tap, `rest(isTaken)` when the finger is gone and has only moved the window; `isTaken`: the phone took it away; `isBusy()`: a finger is on the lanes, and none is taken here.
   - `draw(lanes, play)` - a row for each of `lanes`, with its takes pale and its speeches on them. Again whenever one of them, or the length of the play, is another.
   - `frame(headS)` - every frame: the window and the play head.
   - `isDown()`, `reset()` - whether a finger is on it, and that none is any more.
@@ -24,7 +24,7 @@ The whole play above the lanes of the open strip, and in it the window that the 
 ## Example
 
 ```ts
-const overview = createOverview(camera, { down, play, rest });
+const overview = createOverview(camera, { down, play, rest, isBusy });
 overview.draw(lanes, editor.play());
 ```
 

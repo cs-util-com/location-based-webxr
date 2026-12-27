@@ -642,9 +642,10 @@ describe("the speeches of an open strip", () => {
 
     it("moves the lanes where nothing may be changed", () => {
       on.speech.grab.mockReturnValue(null);
-      drag(290, 260);
+      drag(290, 270, 250);
       frame();
       expect(on.speech.pull).not.toHaveBeenCalled();
+      expect(shift()).toBe(-20);
     });
   });
 

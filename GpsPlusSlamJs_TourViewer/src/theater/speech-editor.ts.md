@@ -20,7 +20,7 @@ Changes when each voice of the play speaks, by hand: what a finger still pulls i
 
 ## Invariants & assumptions
 
-- **Nothing is changed but in the states that allow it** (`canEditSpeeches` in `page-view.ts`): the scene player shows any action it is given, and does not ask. It is looked at again with each step of the finger and when it lets go. If something else has begun, nothing is made and nothing plays.
+- **Nothing is changed but in the states that allow it** (`canEditSpeeches` in `page-view.ts`): the scene player shows any action it is given, and does not ask. It is looked at again with each step of the finger and when it lets go. If something else has begun, nothing is made and nothing plays. An undo by the other hand lets go of what is held.
 - One object for each step of the finger is what the player shows, and the same one is dispatched at the end: what is made is what was seen.
 - The play head and the figures go along with the end that is pulled.
 - **After every change it plays**, also when nothing came of a pull. A scene that plays keeps its old sound, so it is begun anew each time.

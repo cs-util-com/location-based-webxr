@@ -822,7 +822,9 @@ export function createScenePlayer({
       ask();
       sound.seek(s);
       show.jump();
-      void play(false, true);
+      // Behind the end there is nothing to hear; the play button begins again.
+      if (s > sceneLengthS(playedTakes(seen())) - AT_END_S) sound.pause();
+      else void play(false, true);
     },
     hold() {
       const wasOn = isWaiting || sound.isPlaying();
