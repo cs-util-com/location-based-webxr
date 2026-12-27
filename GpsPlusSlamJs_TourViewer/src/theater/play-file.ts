@@ -20,10 +20,11 @@ import { clipSecond, endSecond, pausesIn, type Pause } from "./clip-time";
 import type { OwnFigure } from "./own-figure";
 import type { ScriptPart } from "./play-script";
 
-/** The version of a play's file that this page writes. */
+/** The version of a play's file, and the highest that this page reads. */
 const PLAY_VERSION = 3;
-/** A play without figures of its own and without removed actors, and otherwise
- *  the same: a page that knows no more must not store one that has them. */
+/** The same for a play that has neither figures of its own nor removed actors,
+ *  and it is written so: a page that knows no more still opens it, and refuses
+ *  every other one, which it would store without them. */
 const WITHOUT_FIGURES = 2;
 
 type SceneTake = TheaterScene["takes"][number];
@@ -68,7 +69,7 @@ interface PlayClip {
 }
 
 interface PlayFile {
-  readonly version: typeof PLAY_VERSION;
+  readonly version: typeof PLAY_VERSION | typeof WITHOUT_FIGURES;
   readonly playId: string;
   readonly name?: string;
   readonly importedFrom?: string;
@@ -330,8 +331,9 @@ export function playText(
       ...(over && { over }),
     });
   }
+  const isPlain = !removed?.length && !figures?.length;
   const file: PlayFile = {
-    version: PLAY_VERSION,
+    version: isPlain ? WITHOUT_FIGURES : PLAY_VERSION,
     playId,
     ...(name !== undefined && { name }),
     ...(importedFrom !== undefined && { importedFrom }),

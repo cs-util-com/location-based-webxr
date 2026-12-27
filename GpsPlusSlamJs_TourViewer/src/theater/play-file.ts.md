@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A play as it is stored: `play.json`, version 3. A **take** is a recording and what belongs to its own seconds; a **clip** says which part of a take plays, and when. The page works with a `TheaterScene` (`theater-document.ts`), in which each take has its one clip.
+A play as it is stored: `play.json`. A **take** is a recording and what belongs to its own seconds; a **clip** says which part of a take plays, and when. The page works with a `TheaterScene` (`theater-document.ts`), in which each take has its one clip.
 
 ## Public API
 
@@ -14,7 +14,7 @@ A play as it is stored: `play.json`, version 3. A **take** is a recording and wh
 
 ## The file
 
-- `version: 3`, `playId`, `name?`, `importedFrom?`
+- `version: 2 | 3`, `playId`, `name?`, `importedFrom?`
 - `cast: [{ actorId, libraryId?, name, base?, voice?, movement? }]`
 - `removed?: [{ ..., place }]` - actors that were taken out, as in `cast`, and where they come back.
 - `figures?: [{ figureId, heightM, crownTop, neck, neckX?, hasMouths? }]` - the play's own (`own-figure.ts`). The picture of each is the file `figure-<figureId>.png` beside `play.json`.
@@ -40,8 +40,8 @@ A play as it is stored: `play.json`, version 3. A **take** is a recording and wh
   - A file from elsewhere (`isStrict`) is refused for it: nobody there could offer the take again. One in the bin is left out there too, since nobody would miss it.
   - Two takes with one name, two clips of one actor at a time, and a broken figure refuse the file: which of them is right cannot be told.
 - A take that no clip plays is left out, and `leftOut` hears of it. Its folder is offered then like any other that no scene names, so its recording is not lost. Its pins and its spoken lines are said nowhere else, so it is among the `lost`. This page writes no such file: a take and its clip come and go together, also when the take is purged.
-- **This page writes version 3, and reads that and version 2**, which is the same without `figures` and `removed`. The format may change with each version of the page, and nothing here turns one into another.
-  - A page that knows only version 2 refuses a play of version 3 as a newer one and leaves it as it is: it would store it without the figures, and then without the takes of a removed actor.
+- **This page reads version 2 and 3**, which are the same but for `figures` and `removed`, and writes 3 only for a play that has one of them. The format may change with each version of the page, and nothing here turns one into another.
+  - A page that knows only version 2 refuses a play of version 3 as a newer one and leaves it as it is: it would store it without the figures, and then without the takes of a removed actor. Every other play it opens: a tab of before, or a site that goes back to the version of before, loses none of them.
 - **A take in two clips is a valid play that this version of the page cannot hold.** It throws an `OtherVersion` that is `newer`, as a higher `version` does: read as one clip it would lose the other when it is stored.
 - A clip without rests that begins with its recording comes back to the last bit. With rests or a later begin `toS` is worked out, and the length can be another one in its last digit, the same each time it is stored.
 

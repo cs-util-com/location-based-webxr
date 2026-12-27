@@ -20,7 +20,7 @@ const LINES = [
   { lineId: "l1", fromS: 1, toS: 2.5, words: "Hello", by: "voice" },
 ];
 const PLAY = {
-  version: 3,
+  version: 2,
   playId: "talk-7",
   name: "Ada at the loom",
   importedFrom: "0mjwe5ig0-abcd",
@@ -303,10 +303,24 @@ describe("the file of a play", () => {
     );
   });
 
+  // Why this test matters: another tab may still have the page of before, and
+  // the site may go back to it. It opens every play that it can hold, and none
+  // that it would store without a figure or without a removed actor.
+  it("says a version that a page without own figures reads, where it can", () => {
+    const versionOf = (scene: TheaterScene): unknown =>
+      (JSON.parse(playText(scene, NOTHING)) as { version: unknown }).version;
+    const [king, ...actors] = NEW_SCENE.actors;
+    const removed = [{ ...king!, place: 0 }];
+    expect(versionOf(NEW_SCENE)).toBe(2);
+    expect(versionOf({ ...NEW_SCENE, removed: [], figures: [] })).toBe(2);
+    expect(versionOf({ actors, takes: [], removed })).toBe(3);
+    expect(versionOf({ ...NEW_SCENE, figures: [ADA] })).toBe(3);
+  });
+
   // Why this test matters: a play without own figures is the same in both
   // versions. Refused, it would take its recordings along.
-  it("is read with the version of before the own figures", () => {
-    const { scene } = playIn(with_({ version: 2 }), loud);
+  it("is read with either version while it has no own figures", () => {
+    const { scene } = playIn(with_({ version: 3 }), loud);
     expect(scene).toEqual(playIn(PLAY, loud).scene);
   });
 
