@@ -401,7 +401,8 @@ export function createPinEditor({
       }
       const on = player()?.shown() ?? [];
       const isOpen = OPEN.includes(session.state) && session.pickedId === null;
-      if (isOpen && on.length === 1) select(on[0]!.actorId);
+      if (canTouch(state()) && isOpen && on.length === 1)
+        select(on[0]!.actorId);
     },
     moved: () => select(state().page.selectedId),
     went(undone, how) {

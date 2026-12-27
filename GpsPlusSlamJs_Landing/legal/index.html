@@ -381,6 +381,32 @@
           hold pictures with their metadata.
         </p>
 
+        <h3 id="privacy-splat">
+          Splat Maker and splat viewer (/splat/, /splat/view/)
+        </h3>
+        <ul>
+          <li>
+            The recording or splat file you open is read on your device, and the
+            computing runs in your browser. Neither your photos nor the finished
+            splat is uploaded. The splat leaves the page only when you save it
+            yourself.
+          </li>
+          <li>
+            On the Splat Maker page, the program part that computes splats
+            (Splat.js) is loaded from <b>jsDelivr</b> (cdn.jsdelivr.net), a
+            public delivery service for open-source code. As with any web
+            request, that service receives your IP address and browser type. It
+            does not receive your recording. The splat viewer contacts no
+            service other than this website.
+          </li>
+          <li>
+            Logs of the last few runs (the size of the file you opened but not
+            its name, your device's abilities, the steps and how long they took)
+            stay in this browser. They are sent nowhere; you can copy them
+            yourself.
+          </li>
+        </ul>
+
         <h3 id="privacy-recorder">Recorder (/recorder/)</h3>
         <ul>
           <li>

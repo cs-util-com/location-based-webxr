@@ -331,6 +331,35 @@ describe("trainInWorker", () => {
     });
   });
 
+  // Why: a phone short of memory fails here with a photo that is fine;
+  // another try after closing apps can work, unlike with a broken photo.
+  it.each([
+    new RangeError("Array buffer allocation failed"),
+    // Chrome's words when it finds no memory for the decoded picture.
+    new DOMException(
+      "The ImageBitmap could not be allocated.",
+      "InvalidStateError",
+    ),
+  ])(
+    "names memory that ran out while a photo was decoded, and allows another try (%s)",
+    async (e) => {
+      const r = await trainInWorker(
+        {
+          type: "train",
+          job: job([photo("a.jpg", { shell: true })]),
+          photos: [new Blob()],
+        },
+        () => {},
+        live(),
+        deps({
+          decode: () => Promise.reject(e),
+        }),
+      );
+      expect(r).toMatchObject({ outcome: "failed", memoryRanOut: true });
+      expect(r.retryHelps).toBeUndefined();
+    },
+  );
+
   // Why: the page's photo list and the job must match one to one, or a
   // camera trains on another camera's photo.
   it("refuses photos that do not match the job", async () => {

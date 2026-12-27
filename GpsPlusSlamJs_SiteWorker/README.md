@@ -15,6 +15,8 @@ deploys on merge). It routes by path:
   from what the edge knows of the connection, for a page that opens without
   a place. See `src/visitor-city.ts.md`.
 - **Any other `/api/*`** gets a JSON 404, never the site's HTML one.
+- **`/tour/splat/` and `/tour/splat/view/`** are forwarded (302) to `/splat/`
+  and `/splat/view/`, where those pages are served, with their query.
 - **Everything else** is delegated verbatim to the static assets, so the
   site, its 404s included, behaves as if no worker were there.
   See `src/site-worker.ts.md`.

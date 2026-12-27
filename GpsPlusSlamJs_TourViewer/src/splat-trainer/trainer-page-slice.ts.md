@@ -13,10 +13,10 @@ pictures, splats and the running job live outside it, keyed by its ids.
 ## State
 
 - `phase`: `start | reading | census | training | stopped | done | refused`.
-- `refusal`: `{ kind: phone | no-webgpu | recording, reason, code? }` or
+- `refusal`: `{ kind: no-webgpu | no-adapter | recording, reason, code? }` or
   null; `code` is the reader's refusal code (`no-depth`), so the page
   never guesses the kind from the sentence.
-- `gpu`: `{ status: probing | ready | integrated | no-webgpu, accepted,
+- `gpu`: `{ status: probing | ready | integrated | no-webgpu | no-adapter, accepted,
 recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
   (`checking`) while the status stays what it was, and a probe that finds
   the same again says so (`unchanged`).
@@ -45,9 +45,9 @@ savedCount, left }`; `left` is the sentence about a picked file a failed
 
 ## Actions
 
-- Probe and page: `probeFinished(kind)` (no WebGPU refuses the page;
-  ends a running recheck), `recheckRequested` (only marks the recheck
-  running), `integratedAccepted`, `phoneRefused`.
+- Probe and page: `probeFinished(kind, detail?)` (no WebGPU and no adapter
+  refuse the page, with `detail` as the reason; ends a running recheck), `recheckRequested` (only marks the recheck
+  running), `integratedAccepted`.
 - Recording: `readingStarted({ id, name })` (from start or census; the
   read starts at `{ 0, 0 }`), `readProgressed({ id, done, total })` (only
   for the read that runs, only forward, clamped to `total`, non-finite

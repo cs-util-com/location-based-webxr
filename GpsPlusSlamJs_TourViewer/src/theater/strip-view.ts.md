@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Which part of a play the open strip shows, and what two fingers, a slide and a changed gap do to that. Pure; the rules of the prototype `public/prototypes/theater-timeline-2/` (variant B).
+Which part of a play the open strip shows, and what two fingers, a slide and a changed gap do to that. Pure.
 
 ## Public API
 

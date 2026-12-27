@@ -14,15 +14,21 @@ import { manualTimer } from "../test-support/manual-timer.js";
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
 import { createPracticeTrainer, PRACTICE_STRETCH_MS } from "./fake-trainer.js";
+import { createGpuTrainer, type WorkerLike } from "./gpu-trainer.js";
 import { readSplatInputs } from "./recording-reader.js";
-import type { TrainerAdapter } from "./trainer-adapter.js";
+import { partsToLookAt } from "./save-package.js";
+import type { TrainerAdapter, TrainOutcome } from "./trainer-adapter.js";
 import {
   createTrainerPageStore,
   type SaveNote,
   type TrainerPageDeps,
 } from "./trainer-page-store.js";
 import { trainerPageActions as A } from "./trainer-page-slice.js";
-import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import {
+  PHONE_VALUES,
+  phoneSettings,
+  TRAINER_DEFAULTS,
+} from "./trainer-defaults.js";
 import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
@@ -209,6 +215,93 @@ describe("training", () => {
     expect(s.phase).toBe("done");
     expect(s.windows[0]?.judgement?.reasons).toEqual(["the trainer stopped"]);
   });
+});
+
+describe("the graphics probe on a phone", () => {
+  // Why: every phone's graphics are built in, so the warning would hold up
+  // each run there and offer steps in the settings of Windows.
+  it("never asks a phone to accept its built-in graphics", async () => {
+    const adapter = createPracticeTrainer({
+      timer: manualTimer(),
+      gpu: "integrated",
+    });
+    const statusOn = async (handheld: boolean) => {
+      const { c } = setup({ handheld }, adapter);
+      await c.probe();
+      return c.store.getState().gpu.status;
+    };
+    expect(await statusOn(true)).toBe("ready");
+    expect(await statusOn(false)).toBe("integrated");
+  });
+});
+
+describe("a later stretch that fails", () => {
+  // Why: a phone runs out of graphics memory after half an hour of finished
+  // stretches; losing those with it would make the whole run worthless.
+  it.each<[string, "gpu-lost" | "failed"]>([
+    ["loses the graphics card", "gpu-lost"],
+    ["fails", "failed"],
+  ])(
+    "leaves the finished ones to look at and to save when it %s",
+    async (_name, outcome) => {
+      const settings = phoneSettings(PHONE_VALUES);
+      let stretch = 0;
+      const spawn = (): WorkerLike => {
+        const ends: TrainOutcome = stretch++ === 0 ? "finished" : outcome;
+        const ok = ends === "finished";
+        const worker: WorkerLike = {
+          onmessage: null,
+          onerror: null,
+          terminate: () => {},
+          postMessage: () =>
+            queueMicrotask(() =>
+              worker.onmessage?.({
+                data: {
+                  type: "result",
+                  result: {
+                    outcome: ends,
+                    metrics: ok
+                      ? { atCameraDb: 31, heldOutDb: 22, photosUsed: 10 }
+                      : null,
+                    trainingS: 1,
+                    ply: ok ? new Blob(["first"]) : null,
+                    ...(ok ? {} : { memoryRanOut: true as const }),
+                  },
+                },
+              }),
+            ),
+        };
+        return worker;
+      };
+      const adapter = createGpuTrainer({
+        gpu: { requestAdapter: () => Promise.resolve({}) },
+        readPhotos: (_file, entries) =>
+          Promise.resolve(entries.map(() => new Blob(["jpg"]))),
+        spawn,
+        timer: { now: () => 0 },
+        settings,
+      });
+      const h = await atCensus({ plan: windowPlanner(settings) }, adapter);
+      h.c.store.dispatch(A.trainingStarted());
+      await h.settled();
+      const s = h.c.store.getState();
+      expect(s.phase).toBe("done");
+      expect(s.windows.map((w) => w.judgement?.verdict)).toEqual([
+        "good",
+        "poor",
+      ]);
+      expect(s.windows[1]?.judgement?.say).toContain("out of memory");
+      const shown = partsToLookAt(s, h.c.sides.splats, null);
+      expect(await shown?.splats.get(1)?.text()).toBe("first");
+      const handle = { name: "x.zip" } as FileSystemFileHandle;
+      await h.c.save(Promise.resolve({ kind: "picked", handle }));
+      const write = h.deps.write as ReturnType<typeof vi.fn>;
+      const manifest = await manifestOf(write.mock.calls[0]?.[1] as Blob);
+      expect(manifest.stretches).toMatchObject([
+        { number: 1, verdict: "good", splat: "stretches/01.ply" },
+      ]);
+    },
+  );
 });
 
 describe("a run that ends on its own", () => {

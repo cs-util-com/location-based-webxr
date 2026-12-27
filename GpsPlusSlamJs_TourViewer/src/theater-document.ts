@@ -31,6 +31,7 @@ import {
   type ScriptPart,
   type SpokenLine,
 } from "./theater/play-script";
+import { tidyOf, withMark } from "./theater/pause-tidy";
 import type { EditedTake, SpeechBlocks } from "./theater/speech-lanes";
 import {
   cropOf,
@@ -128,6 +129,9 @@ export interface NewTake extends ClipTime {
   readonly asActed?: true;
   /** What of the script was spoken in it, and when; never empty. */
   readonly lines?: readonly SpokenLine[];
+  /** Before the speech that is said in each of these seconds of the recording
+   *  somebody made the pause by hand; ascending, never empty. */
+  readonly pulledAtS?: readonly number[];
 }
 
 /** A take that waits for its decision. */
@@ -187,9 +191,12 @@ interface Cut {
   readonly to: number;
 }
 
+/** What gives takes other times. */
+type Retiming = "move" | "crop" | "tidy";
+
 /** One change of the scene, to be undone and done again. */
 export interface SceneStep {
-  readonly kind: "keep" | "delete" | "pin" | "rest" | "move" | "crop" | Tuned;
+  readonly kind: "keep" | "delete" | "pin" | "rest" | Retiming | Tuned;
   readonly actorId: string;
   /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */
   readonly cut?: Cut;
@@ -197,7 +204,7 @@ export interface SceneStep {
   readonly pinned?: PinChange;
   /** Of `voice` and `movement`. */
   readonly tuned?: Tuning;
-  /** Of `move` and `crop`: when takes play, in the scene or waiting. */
+  /** Of `move`, `crop` and `tidy`: when takes play, in the scene or waiting. */
   readonly times?: readonly Retimed[];
   /** Of the first of them while a take waits: what that one replaces. */
   readonly over?: {
@@ -459,6 +466,10 @@ const isStart = (v: unknown): v is number =>
 const isLength = (v: unknown): v is number =>
   isAboveZero(v) && v <= LONGEST_SCENE_S;
 
+/** So many pauses of one take can be known as made by hand: more than anybody
+ *  pulls, and few enough to be looked through at once. */
+const MOST_PULLED = 1000;
+
 /** A second of a recording; also before it or behind it. */
 const isMoment = (v: unknown): v is number =>
   isFiniteNumber(v) && Math.abs(v) <= LONGEST_SCENE_S;
@@ -701,12 +712,21 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
   );
   const pins = parsePins(value["pins"] ?? [], takeId, leftOut);
   const lines = spokenLinesIn(value["lines"], takeId, leftOut);
+  const { pulledAtS = [] } = value;
+  const isMarks =
+    Array.isArray(pulledAtS) &&
+    pulledAtS.length <= MOST_PULLED &&
+    pulledAtS.every(
+      (s, k) => isMoment(s) && (k === 0 || s >= pulledAtS[k - 1]),
+    );
+  if (!isMarks) leftOut(`pulledAtS of take ${takeId}`);
   return {
     ...{ takeId, actorId, startS, lengthS, againId },
     ...clipIn(value, at),
     ...links,
     ...(pins.length > 0 && { pins }),
     ...(lines.length > 0 && { lines }),
+    ...(isMarks && pulledAtS.length > 0 && { pulledAtS }),
     status,
   };
 }
@@ -788,11 +808,13 @@ function tune(
 
 function setTimes(
   take: Draft<NewTake>,
-  { startS, lengthS, pauses }: Retimed["to"],
+  { startS, lengthS, pauses, pulledAtS }: Retimed["to"],
 ): void {
   Object.assign(take, { startS, lengthS });
   if (pauses === undefined) delete take.pauses;
   else take.pauses = pauses as Draft<Pause[]>;
+  if (pulledAtS === undefined) delete take.pulledAtS;
+  else take.pulledAtS = [...pulledAtS];
 }
 
 function setSide(
@@ -847,10 +869,10 @@ function doStep(s: Doc, step: Draft<SceneStep>): void {
   s.future = [];
 }
 
-/** Other times for some takes, by hand, as one step. */
+/** Other times for some takes as one step, which is about `speech`. */
 function retime(
   s: Doc,
-  kind: "move" | "crop",
+  kind: Retiming,
   speech: SpeechMove["speech"],
   times: readonly Retimed[],
 ): void {
@@ -1150,8 +1172,19 @@ const theaterDocumentSlice = createSlice({
       { payload }: PayloadAction<SpeechMove & { blocks: SpeechBlocks }>,
     ) {
       const { blocks, speech } = payload;
-      const { times } = moveOf(takesToEdit(current(s)), blocks, payload);
-      retime(s, "move", speech, times);
+      const takes = takesToEdit(current(s));
+      const { times } = moveOf(takes, blocks, payload);
+      retime(s, "move", speech, withMark(takes, blocks, speech, times));
+    },
+    /** Makes every pause short that is too long and that nobody made by hand,
+     *  in all lanes as one step. Not while a take waits: it may go again. */
+    pausesTidied(
+      s,
+      { payload: { blocks } }: PayloadAction<{ blocks: SpeechBlocks }>,
+    ) {
+      if (s.draft !== null) return;
+      const { pauses, times } = tidyOf(takesToEdit(current(s)), blocks);
+      if (pauses[0]) retime(s, "tidy", pauses[0].speech, times);
     },
     /** Takes something off one end of a speech, or puts it back: nothing else
      *  moves, and the recording keeps it. */

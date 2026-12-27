@@ -43,7 +43,7 @@ const { pull } = (await page("theater-pauses/pauses.js")) as {
   pull: (
     lanes: readonly Speeches[],
     what: Which & { readonly by: number },
-    how: { readonly keepsOrder: boolean },
+    how: { readonly keepsOrder: boolean; readonly only: boolean },
   ) => { readonly lanes: readonly Speeches[] };
 };
 const { crop } = (await page("theater-timeline-2/edit.js")) as {
@@ -61,6 +61,7 @@ const edits = record({
   nth: nat(40),
   byS: integer({ min: -6000, max: 6000 }).map((n) => n / 1000),
   crops: boolean(),
+  only: boolean(),
   end: constantFrom("start" as const, "end" as const),
 });
 const someEdits = array(edits, { maxLength: 6 });
@@ -73,20 +74,25 @@ const speechesOf = (play: MadePlay): LaneSpeech[] =>
 /** The action for an edit, `null` in a play in which nobody speaks. */
 function actionOf(
   play: MadePlay,
-  { nth, byS, crops, end }: { nth: number } & Parameters<typeof made>[2],
+  { nth, byS, crops, end, only }: { nth: number } & Parameters<typeof made>[2],
 ) {
   const speech = speechesOf(play)[nth % (speechesOf(play).length || 1)];
-  return speech ? made(play, speech, { byS, crops, end }) : null;
+  return speech ? made(play, speech, { byS, crops, end, only }) : null;
 }
 function made(
   { blocks }: MadePlay,
   { takeId, index }: LaneSpeech,
-  { byS, crops, end }: { byS: number; crops: boolean; end: "start" | "end" },
+  {
+    byS,
+    crops,
+    end,
+    only,
+  }: { byS: number; crops: boolean; end: "start" | "end"; only: boolean },
 ) {
   const speech = { takeId, index };
   return crops
     ? act.speechCropped({ speech, end, byS, blocks })
-    : act.speechMoved({ speech, byS, blocks });
+    : act.speechMoved({ speech, byS, blocks, ...(only && { only }) });
 }
 
 /** The play after some edits, as a person makes them. */
@@ -152,7 +158,11 @@ describe("a play whose takes all run from its start", () => {
           }));
           const { lanes: theirs } = edit.crops
             ? crop(all, { lane, index, end: edit.end }, edit.byS)
-            : pull(later, { lane, index, by: edit.byS }, { keepsOrder: true });
+            : pull(
+                later,
+                { lane, index, by: edit.byS },
+                { keepsOrder: true, only: edit.only },
+              );
           const flat = theirs
             .flatMap((l) => l.speeches)
             .map((s) => (edit.crops ? s : { ...s, at: s.at - 0.1 }));
@@ -188,7 +198,7 @@ describe("any row of edits", () => {
           if (byS > 0 && !isFree) return;
           const after = { ...before, state: reduce(before.state, there) };
           const back = act.speechMoved({
-            ...{ speech: move.speech, blocks: play.blocks, byS: -byS },
+            ...{ ...move, blocks: play.blocks, byS: -byS },
           });
           const again = { ...after, state: reduce(after.state, back) };
           expect(shifted(before, again)).toEqual([]);
@@ -234,7 +244,9 @@ describe("any row of edits", () => {
         edits,
         (play, first, edit) => {
           const before = edited(play, first);
-          const action = actionOf(before, { ...edit, crops: false });
+          const action = actionOf(before, {
+            ...{ ...edit, crops: false, only: false },
+          });
           if (!action) return;
           const move = action.payload as Parameters<typeof moveOf>[2];
           const takes = takesToEdit(before.state);
@@ -251,6 +263,40 @@ describe("any row of edits", () => {
             const isEarlier = s.at < pulled.at - 0.3 - EXACT_S;
             const offS = isLater ? d - byS : isEarlier ? d : 0;
             expect(Math.abs(offS)).toBeLessThan(EXACT_S);
+          });
+        },
+      ),
+      { numRuns: 400 },
+    );
+  });
+
+  it("moves nobody else when it is about one actor alone", () => {
+    assert(
+      property(
+        madePlays({ drafts: true }),
+        someEdits,
+        edits,
+        (play, first, edit) => {
+          const before = edited(play, first);
+          const alone = { ...edit, crops: false, only: true };
+          const action = actionOf(before, alone);
+          if (!action) return;
+          const move = action.payload as Parameters<typeof moveOf>[2];
+          const takes = takesToEdit(before.state);
+          const { byS } = moveOf(takes, play.blocks, move);
+          const after = { ...before, state: reduce(before.state, action) };
+          const [was, is] = [lanes(before), lanes(after)];
+          was.forEach((lane, l) => {
+            const pulled = lane.speeches.find(
+              (s) =>
+                s.takeId === move.speech.takeId &&
+                s.index === move.speech.index,
+            );
+            lane.speeches.forEach((s, i) => {
+              const isLater = pulled && s.at >= pulled.at;
+              const d = is[l]!.speeches[i]!.at - s.at;
+              expect(Math.abs(d - (isLater ? byS : 0))).toBeLessThan(EXACT_S);
+            });
           });
         },
       ),

@@ -119,6 +119,17 @@ describe("starting", () => {
     expect(store.getState().refusal?.kind).toBe("no-webgpu");
   });
 
+  // Why: the page says why it cannot run, so the probe's reason must get
+  // that far.
+  it("refuses the page with the probe's reason when there is no adapter", () => {
+    const store = storeAt(3);
+    store.dispatch(A.probeFinished("no-adapter", "The browser offers none."));
+    expect(store.getState()).toMatchObject({
+      phase: "refused",
+      refusal: { kind: "no-adapter", reason: "The browser offers none." },
+    });
+  });
+
   it("trains the stretches in order and ends done", () => {
     const store = storeAt(3);
     store.dispatch(A.trainingStarted());

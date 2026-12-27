@@ -283,11 +283,11 @@ function zipNote(s: PageRootState): string {
 
 /** Said to whoever cropped a word and hands the file on: it is still in it.
  *  Nobody else has to read of it. */
-function cropNote({ theater, page }: PageRootState): string {
-  const { scene, draft } = theater.document;
-  const zipped = [...keptTakes(scene), ...(draft ? [draft] : [])];
+function cropNote(s: PageRootState): string {
+  const { scene } = s.theater.document;
+  const zipped = [...keptTakes(scene), ...undecidedTakes(s)];
   return zipped.some((take) =>
-    isCropped(take, ownOf(page.speeches, take.takeId)),
+    isCropped(take, ownOf(s.page.speeches, take.takeId)),
   )
     ? "Cropped words stay in the saved file, so that the crop can be taken back."
     : "";
