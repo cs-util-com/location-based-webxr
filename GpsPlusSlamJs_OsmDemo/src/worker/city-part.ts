@@ -59,6 +59,8 @@ export interface CityPartJob {
    * height of a deck whose far bank another cell holds, and not drawn.
    */
   readonly bridgeWays?: readonly OsmFeature[];
+  /** Roads of other cells that a low bridge of this one is open over. */
+  readonly streets?: readonly OsmFeature[];
 }
 
 type Skip = NonNullable<CityOptions["skip"]>;
@@ -88,6 +90,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   const city = buildCity(all, ground, {
     ...demoCityOptions(job.choices),
     skip: notDrawn,
+    ...(job.streets === undefined ? {} : { streets: job.streets }),
   });
   const { volumes } = city;
   // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size

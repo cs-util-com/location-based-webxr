@@ -19,11 +19,15 @@ Meggen, Park Slope and Heidelberg across that whole range.
 ## Public API
 
 - `roadGroundIndex(ribbons: readonly RoadRibbon[]): RoadGround`
-  - `RoadGround.highestAt(p: EnuPoint): number | undefined` - the highest
-    ground of the ribbons covering `p` (ENU metres east, north), for paint.
+  - `RoadGround.heightsAt(p: EnuPoint): readonly number[]` - the ground of
+    every ribbon covering `p` (ENU metres east, north), for tracks.
+  - `RoadGround.highestAt(p: EnuPoint): number | undefined` - the highest of
+    them, for paint.
   - `RoadGround.lowestAt(p: EnuPoint): number | undefined` - the lowest, for
     squares.
-  - Both return `undefined` off every road; the caller then takes the
+  - `RoadGround.highestIn(low, high)` - `highestAt` for the points of one box,
+    faster, or `undefined` when no road there has a height near the box's.
+  - `highestAt` and `lowestAt` return `undefined` off every road; the caller then takes the
     ground.
 - "Ground" here is the ribbon's mesh height at `p` minus the ribbon's own
   `liftM`, so the caller adds its own lift and the layer order (squares,
@@ -55,8 +59,8 @@ const paintGround = (ll: LatLng) =>
 buildRoadMarkings(features, { frame, groundHeightM: paintGround });
 ```
 
-`city.ts` (`roadsGround`) is the one caller, with one index of the roads on
-land and one of all; it skips the index on flat
+`city.ts` is the one caller, with an index of the roads on land, one of those on
+bridges and one of all (`roadsGround`), and one of the tracks on land; it skips the index on flat
 ground.
 
 ## Tests

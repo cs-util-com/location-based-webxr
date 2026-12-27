@@ -9,9 +9,12 @@ what does this feature stand on? The terrain, unless a bridge carries it
 ## Public API
 
 - `HeightAt` - `(position: LatLng) => number`, metres.
-- `GroundHeights` - `{ groundHeightM?, heightFor? }`. `groundHeightM` is the
+- `GroundHeights` - `{ groundHeightM?, heightFor?, surfaceFor? }`. `groundHeightM` is the
   terrain (absent: flat at 0). `heightFor(feature)` is the height for a feature
   something carries, or `undefined` where it lies on the terrain.
+  `surfaceFor(feature)` gives the triangles of a bridge's surface that belong to
+  one of its ways ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)).
+- `DeckCorner` - a corner of those: ENU metres and a height.
 - `groundFor(feature, heights)` - `heightFor`'s answer, else `groundHeightM`,
   else `undefined`.
 

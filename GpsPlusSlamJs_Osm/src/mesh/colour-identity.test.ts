@@ -246,9 +246,9 @@ describe("city colours without a scheme are byte-identical to before schemes", (
       it(`${id}, ${palette} palette`, () => {
         const city = buildCity(features, ground, {
           window: site.bbox,
-          // Off reproduces the roads before zebras and pedestrian areas:
+          // Off reproduces the roads before zebras, pedestrian areas and tracks:
           // what this identity guards changed deliberately with them.
-          roads: { markings: false },
+          roads: { markings: false, tracks: false },
           inventedRoofs: false,
           palette,
         });
@@ -258,9 +258,9 @@ describe("city colours without a scheme are byte-identical to before schemes", (
       it(`${id}, ${palette} palette, the default scheme passed explicitly`, () => {
         const city = buildCity(features, ground, {
           window: site.bbox,
-          // Off reproduces the roads before zebras and pedestrian areas:
+          // Off reproduces the roads before zebras, pedestrian areas and tracks:
           // what this identity guards changed deliberately with them.
-          roads: { markings: false },
+          roads: { markings: false, tracks: false },
           inventedRoofs: false,
           palette,
           colours: DEFAULT_CITY_COLOUR_SCHEME,
@@ -281,7 +281,7 @@ describe("city colours without a scheme are byte-identical to before schemes", (
       { frame: enuFrameAt(site.centre) },
       {
         window: site.bbox,
-        roads: { markings: false },
+        roads: { markings: false, tracks: false },
         inventedRoofs: false,
         palette: "seeded",
         colours: {

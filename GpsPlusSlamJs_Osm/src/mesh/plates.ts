@@ -60,7 +60,7 @@ const PLATE_KEYS = [
 /**
  * True when a feature's tags describe a ground surface this builder owns.
  *
- * The two exclusions are the interesting part, and both prevent a plate being drawn
+ * The exclusions are the interesting part, and each prevents a plate being drawn
  * where another builder is already drawing:
  *
  *  - **`building` / `building:part`** — a plate over a footprint sits inside the
@@ -69,11 +69,14 @@ const PLATE_KEYS = [
  *  - **`highway`** — the road builder owns these. This is the way-449879297 rule seen
  *    from the other side: a closed `highway` way is a LineString, so filling it would
  *    put a blob where a ribbon belongs.
+ *  - **`man_made=bridge`**, drawn with the roads it carries.
+ *    Nothing draws it on flat ground, where no height says how it lies.
  */
 export function isPlateArea(tags: OsmTags): boolean {
   if (tags["building"] !== undefined) return false;
   if (tags["building:part"] !== undefined) return false;
   if (tags["highway"] !== undefined) return false;
+  if (tags["man_made"] === "bridge") return false;
   return PLATE_KEYS.some((key) => tags[key] !== undefined);
 }
 

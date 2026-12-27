@@ -33,7 +33,7 @@ describe("road triangles on the O3 scenes", () => {
       features,
       { frame },
       // The ribbons alone: zebras and areas are pinned below.
-      { window: site.bbox, roads: { markings: false } },
+      { window: site.bbox, roads: { markings: false, tracks: false } },
     );
     expect(
       city.roads.reduce((sum, chunk) => sum + chunk.mesh.triangleCount, 0),
@@ -77,7 +77,7 @@ describe("zebras and pedestrian areas on the O3 scenes", () => {
     const ribbonsOnly = buildCity(
       features,
       { frame },
-      { window: site.bbox, roads: { markings: false } },
+      { window: site.bbox, roads: { markings: false, tracks: false } },
     );
     const triangles = (c: typeof city): number =>
       c.roads.reduce((sum, chunk) => sum + chunk.mesh.triangleCount, 0);

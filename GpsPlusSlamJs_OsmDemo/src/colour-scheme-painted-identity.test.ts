@@ -41,10 +41,18 @@ describe("the painted scheme's buffers", () => {
   const painted = COLOUR_SCHEMES.painted;
 
   it("hold the scheme's every colour, byte for byte", () => {
-    // The rules this scheme leaves off are asserted and left out of the
-    // digest, so a new optional rule does not move it.
-    const { flatTownRoofs, tagSoftening, honourBarrierTags, ...city } =
-      painted.city;
+    // The rules this scheme leaves off and the colours of the tracks are
+    // asserted and left out of the digest, so what is added to every scheme
+    // does not move it.
+    const {
+      flatTownRoofs,
+      tagSoftening,
+      honourBarrierTags,
+      trackBed,
+      trackRail,
+      ...city
+    } = painted.city;
+    expect([trackBed, trackRail]).toEqual([0x756b5f, 0x2b2826]);
     expect(flatTownRoofs).toEqual([]);
     expect(tagSoftening).toBe(0);
     expect(honourBarrierTags).toBe(true);

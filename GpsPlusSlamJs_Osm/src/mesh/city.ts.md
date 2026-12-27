@@ -83,7 +83,8 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     in addition when the parts that fill it lie beyond; a barrier drawn
     without the gap of a gate beyond; a crossing or square at another height
     when the road beyond is not known (a square built apart, from the roads
-    of all downloads and with `skip` true for the rest, is right); the wall tone of a podium whose tower
+    of all downloads and with `skip` true for the rest, is right); a tram's
+    rails on the ground when their street is not known; the wall tone of a podium whose tower
     lies beyond, since the tower rule reads the tallest volume it knows. Nothing is missing and nothing is drawn
     twice, provided every cell uses one `window`.
 - `buildCityGroundTint(features, { frame }, { window, colours?, looks?, parcels?, builtUpGround? })
@@ -116,6 +117,10 @@ mitreLimit? }`:
   identity test pins that path). Lifts follow `rankStepM`: paint above the
   top rank, areas one step under the paths. The defaults themselves are not on the
   package entry: `roads.ts.md`.
+- With roads on, the railway tracks (`rail-tracks.ts`) are merged into the same
+  chunks, so they cost no draw call: the bed in the scheme's `trackBed`, the
+  rails in `trackRail`, counted in `trackCount`. `roads: { tracks: false }`
+  leaves them out; the colour identity test and the road counts use that.
 - On a sampled ground, paint and areas take their height from the roads
   (`road-surface.ts`), not from the ground under their own vertices: the
   paint the highest road ground under it, an area the lower of the ground
@@ -127,6 +132,22 @@ mitreLimit? }`:
 - **Bridges**: `buildCity` settles their decks once
   ([`withBridgeDecks`](bridge-decks.ts.md)) and gives every builder the same
   ground. A `ground` that has `heightFor` already is taken as it is.
+  - Over a sampled ground each bridge gets its closed surface in the road
+    chunks: the parts its ways bring
+    ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)) and its mapped outline, in
+    the colour of a road without a class, with an underside. The outline lies
+    20 cm and the parts 10 cm under the ways.
+  - **Open over a street or track it has no headroom for** (2 m). Railway viaducts in
+    a flat height model lie hardly over the streets they cross, and a surface
+    there would cover them. Of what the surfaces have under them at ten places,
+    between none and nine tenths is such a street. A caller that
+    builds cell by cell hands in the streets and tracks of the others (`streets`).
+    A road or track opens nothing where it leads onto the bridge or runs from one of its
+    ways to the next, nor one that lies over
+    the surface, as a road along the bank does at the bridge's end.
+  - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
+    Cologne open, and 1, 2, 2 and 7 % in Prague. 2 m is what a person needs, and
+    from 2.5 m on a quay path cut the Hohenzollern Bridge at its east bank.
 - `buildCity(features, ground, { palette })` picks the colours of a
   building without colour tags:
   `"seeded"` (default) the warm palette of `building-palette.ts`, picked from
@@ -209,7 +230,8 @@ building's parts together (`s3db-parts.test.ts`), and
 refusing a non-positive window; the build refused without a window; roads only when asked (`null` as `false`), zebras and pedestrian areas on
 with the roads and off with `markings: false` (and the O3 scene counts in
 `site-roads.test.ts`), paint over and a square under the road on a curved
-ground stub, the roads and paths
+ground stub, the tracks in the road chunks, off with `tracks: false` and
+skipped by key, the roads and paths
 coloured by class and surface and never a tunnel, draped on the ground, kept
 within the window; the seeded palette by default (walls and flat or pitched
 roofs from the key, a pitched tag drawn as a prism in a flat grey, a part
