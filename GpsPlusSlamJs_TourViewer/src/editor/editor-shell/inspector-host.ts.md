@@ -69,8 +69,8 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   `image:<asset>`, a story character's chips, how a story's block moves on,
   and a step's answers. A step's jump picker is answered on its `change`.
 - Delete, the crumb's whole tour, the fold and Back to the list go to the
-  page. The last two belong to docks: a page with `shown` has none, so they
-  are not drawn there, and its details are never drawn folded.
+  page. The last three belong to docks: a page with `shown` has none, so
+  they are not drawn there, and its details are never drawn folded.
 
 ## Invariants & assumptions
 
@@ -82,7 +82,7 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   the typing is for, which parts are unfolded.
 - **Every way up leads to something:** a page with `shown` may show nothing
   for a level (a plain folder in AR). Back and the crumb leave such a level
-  out and go to the next one above it.
+  out and go to the next one above it; with none left, neither is drawn.
 - **No kind of edit is forgotten:** `send` switches over every kind of
   `InspectorEdit` with a `never` default. A kind whose command the page did
   not give is said ("it cannot be changed on this page") and its text kept as

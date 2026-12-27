@@ -381,8 +381,9 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
 
   /** A page that shows a part of the inspector has no docks. */
   const dockless = deps.shown !== undefined;
-  /** Where `selected` stands, without a level the page shows nothing for:
-   *  going there would leave the creator with no inspector. */
+  /** Where `selected` stands, without a level the page shows nothing for
+   *  (the whole tour is a list beside docks): going there would leave the
+   *  creator with no inspector. */
   const crumbOf = (selected: string | null) => {
     const crumb = inspectorCrumb({
       selected,
@@ -392,9 +393,9 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     if (!dockless) return crumb;
     return crumb.filter(
       ({ select }) =>
-        select === null ||
         select === selected ||
-        inspectorModel({ ...state().editorView, selected: select }) !== null,
+        (select !== null &&
+          inspectorModel({ ...state().editorView, selected: select }) !== null),
     );
   };
 
@@ -402,6 +403,8 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
    *  changes nothing is skipped): also each readout tick, so the ground
    *  arriving shows. */
   const drawFromStore = (model: InspectorModel | null) => {
+    // Only for a selection shown: nothing selected builds no tour.
+    const crumb = model === null ? [] : crumbOf(state().editorView.selected);
     drawInspector(
       inspector,
       model,
@@ -413,10 +416,8 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
         contentsOpen,
         busy: waiting(),
         drill: drillsNow(),
-        // Only for a selection shown: nothing selected builds no tour.
-        ...(model === null
-          ? {}
-          : { crumb: crumbOf(state().editorView.selected) }),
+        // The selection alone is no way up.
+        ...(crumb.length < 2 ? {} : { crumb }),
       },
       pictures,
       panels.sync(model),

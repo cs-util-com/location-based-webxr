@@ -509,7 +509,8 @@ describe("the way up and the buttons in AR", () => {
     (depth) => {
       const { store, select, stationId, shell } = openIn(depth);
       select("free-picture");
-      expect(levels()).toEqual(["nav:", `nav:${stationId}`]);
+      // Nor to the whole tour: AR has no list of it.
+      expect(levels()).toEqual([`nav:${stationId}`]);
       expect(button("back")?.getAttribute("aria-label")).toMatch(
         /^Back to (?!the list|Group)/,
       );
@@ -519,6 +520,15 @@ describe("the way up and the buttons in AR", () => {
       shell.hide();
     },
   );
+
+  it("draws no way up where there is none", () => {
+    // Why this test matters: a line that only repeats the item's name takes
+    // a row of a low sheet, and looks like a button that does nothing.
+    const { select, stationId, shell } = openIn(0);
+    select(stationId);
+    expect(document.querySelector("#shell-inspector .crumbs")).toBeNull();
+    shell.hide();
+  });
 
   it("draws neither the fold nor the way back to a list", () => {
     // Why this test matters: both are the desktop's docks'. In AR there is
@@ -593,7 +603,7 @@ describe("the way up and the buttons in AR", () => {
       }
       expect(dead).toEqual([]);
       const given = fallback.mock.calls.map(([{ act }]) => act);
-      expect([...new Set(given)].sort()).toEqual(["delete", "nav:"]);
+      expect([...new Set(given)].sort()).toEqual(["delete"]);
       shell.hide();
     },
   );
