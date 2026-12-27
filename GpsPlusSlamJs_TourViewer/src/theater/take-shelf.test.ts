@@ -13,7 +13,7 @@ import { createTakeShelf, type ShelvedTake } from "./take-shelf";
 const storedOf = (over: Partial<StoredTake> = {}): StoredTake => ({
   start: startOf(),
   isWhole: true,
-  lengthS: 4,
+  recordedS: 4,
   voiceChunks: 4,
   poseChunks: 4,
   voice: new Blob([new Uint8Array(8)]),

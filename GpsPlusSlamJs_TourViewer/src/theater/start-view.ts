@@ -14,6 +14,7 @@ import {
   type NewTake,
 } from "../theater-document";
 import { characterOf } from "./characters";
+import { clipSecond } from "./clip-time";
 import { isCarried } from "./figure-place";
 import { markNow } from "./last-copy";
 import {
@@ -25,7 +26,8 @@ import {
 import { ownOf, type Deletes, type PageRootState } from "./page-slice";
 import { inWords, undecided } from "./page-view";
 import {
-  hasSettings,
+  hasCastOrScript,
+  isPrepared,
   lanesOf,
   listed,
   type Lane,
@@ -211,8 +213,9 @@ function peopleInWords(s: PageRootState, parts: readonly Part[]): string {
  *  far as they were read. */
 const cutTakes = ({ theater, page }: PageRootState): number =>
   keptTakes(theater.document.scene).filter(
-    ({ takeId, lengthS }) =>
-      (ownOf(page.lengths, takeId) ?? 0) > lengthS + SAME_MOMENT_S,
+    (take) =>
+      clipSecond(take, ownOf(page.lengths, take.takeId) ?? 0) >
+      take.lengthS + SAME_MOMENT_S,
   ).length;
 
 /** Says of the recordings behind a cut that they are not in `file`; empty
@@ -314,7 +317,7 @@ const DELETES: Readonly<
 const isListed = ({ theater, page }: PageRootState): boolean =>
   page.scene.is === "open" &&
   ((theater.document.scene.name ?? null) !== null ||
-    hasSettings(theater.document.scene) ||
+    isPrepared(theater.document.scene) ||
     page.scenes?.some(
       ({ sceneId, lanes, waiting, unusable }) =>
         sceneId === page.sceneId && lanes.length + waiting + unusable === 0,
@@ -390,7 +393,7 @@ function isBare({ theater, page }: PageRootState): boolean {
   const { scene, draft } = theater.document;
   const { waiting, unusable, refused } = page;
   const n = scene.takes.length + waiting.length + unusable.length + refused;
-  const isUntouched = (scene.name ?? null) === null && !hasSettings(scene);
+  const isUntouched = (scene.name ?? null) === null && !isPrepared(scene);
   return page.scene.is === "open" && n === 0 && !draft && isUntouched;
 }
 
@@ -479,7 +482,9 @@ function openOne(s: PageRootState): ListedScene & NamedScene {
   };
   return {
     ...listed(sceneId ?? NO_ID, content, "here"),
-    isNew: scene.takes.length + undecidedTakes.length + content.unusable === 0,
+    isNew:
+      scene.takes.length + undecidedTakes.length + content.unusable === 0 &&
+      !hasCastOrScript(scene),
   };
 }
 
@@ -492,8 +497,8 @@ function tileOf(
   scene: ListedScene,
   nowMs: number,
 ): TileView {
-  const { sceneId, name, lanes, waiting, open, isReadable } = scene;
-  const { unusable, refused } = scene;
+  const { sceneId, name, lanes, waiting, open } = scene;
+  const { unusable, refused, isReadable, isOtherVersion } = scene;
   const lost = unusable - refused;
   const { goingTo, busy } = s.page;
   const marks = [
@@ -506,7 +511,8 @@ function tileOf(
     refused > 0 && lanes.length === 0
       ? `${count(refused, "scene file", "scene files")} cannot be read`
       : "",
-    isReadable ? "" : "Cannot be read right now",
+    isOtherVersion ? "Made by another version of this page" : "",
+    isReadable || isOtherVersion ? "" : "Cannot be read right now",
   ];
   return {
     sceneId,

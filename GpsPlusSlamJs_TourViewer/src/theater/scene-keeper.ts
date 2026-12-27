@@ -33,6 +33,7 @@ import {
   type TheaterStore,
 } from "./scene-store";
 import type { Purged } from "./open-scene";
+import { OtherVersion } from "./play-file";
 import { joinedFeet, NO_JOINT } from "./joint";
 import { isActedAtBase } from "./pins";
 import type { TakeStart } from "./take-files";
@@ -134,7 +135,7 @@ const GONE = "That scene is not on this phone any more.";
 const NOT_CHANGED = "The other scene could not be opened. Try again.";
 
 const words = (e: unknown, otherwise: string): string =>
-  e instanceof Said || e instanceof NoLocks
+  e instanceof Said || e instanceof NoLocks || e instanceof OtherVersion
     ? e.message
     : diskWords(e, otherwise);
 
@@ -371,11 +372,11 @@ export function createSceneKeeper({
   /** Reads how long the recordings of the scene are: what lies behind a cut is
    *  in no file that leaves this phone, and that has to be said. */
   async function measure(opened: HeldScene): Promise<void> {
-    const lengths: [takeId: string, lengthS: number][] = [];
+    const lengths: [takeId: string, recordedS: number][] = [];
     for (const { takeId } of keptTakes(opened.scene)) {
       // One that cannot be read is told where it is played.
       const take = await opened.read(takeId).catch(() => null);
-      if (take !== null) lengths.push([takeId, take.lengthS]);
+      if (take !== null) lengths.push([takeId, take.recordedS]);
     }
     const read = Object.fromEntries(lengths);
     if (held === opened) dispatch(pageActions.lengthsRead(read));

@@ -199,7 +199,7 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
     case "bring the rest":
       return act.restBrought({
         takeId: picked(edit.pick),
-        lengthS: edit.lengthS,
+        recordedS: edit.lengthS,
       });
     case "keep":
       return act.takeKept({ takeId: s.draft?.takeId ?? "none" });

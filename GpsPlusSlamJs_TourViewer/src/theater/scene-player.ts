@@ -27,6 +27,7 @@ import {
 } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
 import { characterOf, isOffered } from "./characters";
+import { stretchesOf, takeSecondAfter } from "./clip-time";
 import {
   placeFigure,
   startPoint,
@@ -71,11 +72,11 @@ interface PlayerOptions {
   /** The same without the voice. */
   readonly readMovement: (takeId: string) => Promise<StoredMovement | null>;
   readonly log: Pick<TheaterLog, "add">;
-  /** `lengthS` is how long its recording is, once that is known. */
+  /** `recordedS` is how long its recording is, once that is known. */
   readonly onStatus: (
     takeId: string,
     status: TakeStatus,
-    lengthS?: number,
+    recordedS?: number,
   ) => void;
   /** Called only when somebody's voice is changed. */
   readonly openWorkshop: () => VoiceWorkshop;
@@ -175,9 +176,11 @@ const isSame = (a: readonly unknown[], b: readonly unknown[]): boolean =>
 
 /** All that the way through `take` hangs on. */
 const partsOfTake = (take: PathTake): readonly unknown[] => {
-  const { takeId, startS, lengthS, pins, joint, asActed, media, isDraft } =
-    take;
-  const own = [takeId, startS, lengthS, pins, joint, asActed, media, isDraft];
+  const own = [
+    ...[take.takeId, take.startS, take.lengthS, take.fromS, take.pauses],
+    ...[take.leftAtS, take.pins, take.joint, take.asActed],
+    ...[take.media, take.isDraft],
+  ];
   return take.older ? [...own, ...partsOfTake(take.older)] : own;
 };
 
@@ -316,8 +319,9 @@ export function createScenePlayer({
   let asked = 0;
   /** Asked to play, and the takes are not read yet. */
   let isWaiting = false;
-  /** It played when the finger that moves the head came down. */
-  let playsOn = false;
+  /** What it did when the finger that moves the head came down; `null` when
+   *  it stood. */
+  let heldFrom: "playing" | "waiting" | null = null;
 
   const libraryOf = (actorId: string): string =>
     seen().theater.document.scene.actors.find(
@@ -330,7 +334,8 @@ export function createScenePlayer({
 
   /** What was asked before does not begin any more. */
   function ask(): number {
-    isWaiting = playsOn = false;
+    isWaiting = false;
+    heldFrom = null;
     asked += 1;
     return asked;
   }
@@ -339,19 +344,19 @@ export function createScenePlayer({
     sound.pause();
   }
   function seek(s: number, isHeld = false): void {
-    const isOn = sound.isPlaying() || isWaiting || playsOn;
-    const isPlayedOn = isOn && sheetOf(seen()) !== null;
-    const wasWaiting = isWaiting;
+    const isOn = sound.isPlaying() ? "playing" : heldFrom;
+    const was = isWaiting ? "waiting" : isOn;
+    const playsOn = sheetOf(seen()) === null ? null : was;
     ask();
     sound.seek(s);
     show.jump();
     // Each start takes a moment to be heard: one for every step of a finger
     // would be silent, and work for nothing.
-    if (isHeld) playsOn = isPlayedOn;
-    else if (isPlayedOn && !wasWaiting) {
+    if (isHeld) heldFrom = playsOn;
+    else if (playsOn === "playing") {
       wake();
       playFrom(s);
-    } else if (isPlayedOn) void play(false);
+    } else if (playsOn === "waiting") void play(false);
   }
   /** Whether nothing is heard of `take`. One that waits for its decision is
    *  heard: nobody can decide about it else. */
@@ -359,24 +364,30 @@ export function createScenePlayer({
     state().theater.document.draft?.takeId !== takeId &&
     isMuted(state(), actorId);
 
-  /** Those of `takes` that can be played. */
+  /** Those of `takes` that can be played. Nothing is heard in a rest that
+   *  lasts another time than it was recorded with. */
   const partsOf = (takes: readonly NewTake[]): VoicePart[] =>
     takes.flatMap((take) => {
-      const { takeId, actorId, startS, lengthS } = take;
+      const { takeId, actorId, lengthS } = take;
       const media = shelf.get(takeId);
       if (media === null) return [];
       const isSeen = media.placedAt(0) !== null;
       // The way is looked up each time: the figure may be put elsewhere while
       // it speaks.
-      const placeAt = (t: number) => {
+      const placeAt = (sceneS: number) => {
         const path = pathsNow().get(actorId);
-        const now = path?.at(startS + t, othersAt(startS + t));
+        const now = path?.at(sceneS, othersAt(sceneS));
         return voicePlace((isSeen && now?.placed) || null);
       };
       const voice = () => heardOf(take, media);
-      return [
-        { startS, lengthS, voice, isMuted: () => isSilent(take), placeAt },
-      ];
+      return stretchesOf(take, lengthS).map(({ atS, untilS, takeS }) => {
+        const startS = take.startS + atS;
+        return {
+          ...{ startS, lengthS: untilS - atS, voiceS: takeS, voice },
+          isMuted: () => isSilent(take),
+          placeAt: (t: number) => placeAt(startS + t),
+        };
+      });
     });
 
   /** The takes of the scene and the one that waits, with the ones they go on
@@ -627,7 +638,9 @@ export function createScenePlayer({
    *  dragged: the same arrays are not drawn anew. */
   let ways = {
     ...{ of: [] as unknown[], way: [] as Way, acted: [] as Way },
-    ...{ times: [] as number[], recorded: [] as Way, media: null as unknown },
+    ...{ times: [] as number[], recorded: [] as Way },
+    /** What `recorded` was looked up in, and how that plays. */
+    from: [] as readonly unknown[],
   };
   function waysOf(
     actorId: string,
@@ -644,13 +657,14 @@ export function createScenePlayer({
       ways = { ...ways, way: [], acted: [], of };
       return ways;
     }
-    const { startS, lengthS, media } = recording;
+    const { startS, lengthS, media, fromS, pauses } = recording;
+    const from = [media, fromS, pauses];
     const leastS = tried === null ? 0 : lengthS / MOST_LOOKS;
     const stepS = Math.max(WAY_STEP_S, leastS);
     const steps = Math.ceil(lengthS / stepS);
     let { times, recorded } = ways;
     const isKnown =
-      ways.media === media &&
+      isSame(from, ways.from) &&
       times.at(-1) === lengthS &&
       times.length === steps + 1;
     if (!isKnown) {
@@ -659,14 +673,14 @@ export function createScenePlayer({
       );
       const at = recordingOf(recording);
       recorded = times.flatMap((t) => {
-        const placed = at(t);
+        const placed = at(takeSecondAfter(recording, t));
         return placed === null ? [] : [placed.feet];
       });
     }
     // The phone never knew its place: the figure stands where the take before
     // left it, and there is no way to draw.
     if (recorded.length < times.length) {
-      ways = { of, way: [], acted: [], times, recorded, media };
+      ways = { of, way: [], acted: [], times, recorded, from };
       return ways;
     }
     const way = times.flatMap((t) => {
@@ -677,7 +691,7 @@ export function createScenePlayer({
       feet.some((v, axis) => Math.abs(v - recorded[i]![axis]!) > SAME_M),
     );
     const acted = isMoved ? recorded : [];
-    ways = { of, way, acted, times, recorded, media };
+    ways = { of, way, acted, times, recorded, from };
     return ways;
   }
 

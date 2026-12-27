@@ -12,8 +12,14 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { COPY_FILE } from "./last-copy";
-import { LOG_FILE, REFUSED_FILE, SCENE_FILE, SWAP, takeIn } from "./open-scene";
-import { isSceneId, madeAt, markIn, sceneIn } from "./scene-folder";
+import { LOG_FILE, REFUSED_FILE, SWAP, takeIn } from "./open-scene";
+import {
+  isSceneId,
+  madeAt,
+  markIn,
+  PLAY_FILE,
+  playInFolder,
+} from "./scene-folder";
 import type { SceneFiles } from "./scene-files";
 import { isVoiceFile } from "./take-files";
 import { sceneLengthS } from "./timeline";
@@ -67,9 +73,11 @@ export interface ListedScene extends SceneContent {
   /** When it was taken in from a file; `null` for one that was made here. */
   readonly importedAtMs: number | null;
   readonly open: WhereOpen;
-  /** `false`: the disk did not give it this time. Nothing is known of what is
-   *  in it. */
+  /** `false`: the disk did not give it this time, or another version of this
+   *  page made it. Nothing is known of what is in it. */
   readonly isReadable: boolean;
+  /** Another version of this page made it: it stays not readable here. */
+  readonly isOtherVersion: boolean;
 }
 
 const NOTHING: SceneContent = {
@@ -84,29 +92,28 @@ const NOTHING: SceneContent = {
 
 const inSilence = (): void => undefined;
 
-/** What opening the folder would give, without a change to the disk; `null`:
- *  its file holds no scene and would be put aside. */
-async function sceneOf(file: Blob | null): Promise<TheaterScene | null> {
-  if (file === null || file.size === 0) return NEW_SCENE;
-  const text = await file.text();
-  try {
-    return sceneIn(text, inSilence);
-  } catch {
-    return null;
-  }
-}
+/** Whether it has a script, or others play in it than in a new scene. */
+export const hasCastOrScript = ({ actors, parts }: TheaterScene): boolean =>
+  parts !== undefined ||
+  actors.length !== NEW_SCENE.actors.length ||
+  NEW_SCENE.actors.some((one, i) =>
+    (["actorId", "libraryId", "name"] as const).some(
+      (key) => actors[i]?.[key] !== one[key],
+    ),
+  );
 
-/** Whether somebody changed how one who plays sounds, moves or stands. That
- *  is left when the last take is gone. */
-export const hasSettings = ({ actors }: TheaterScene): boolean =>
-  actors.some(({ base, voice, movement }) =>
+/** Whether somebody prepared something in it that is there without a take:
+ *  who plays, how one of them sounds, moves or stands, or what they say. */
+export const isPrepared = (scene: TheaterScene): boolean =>
+  hasCastOrScript(scene) ||
+  scene.actors.some(({ base, voice, movement }) =>
     [base, voice, movement].some((one) => one !== undefined),
   );
 
 /** Whether a file beside the takes is one that this page writes itself. A
  *  later version may have others. */
 const isOwn = (name: string): boolean =>
-  [SCENE_FILE, LOG_FILE, COPY_FILE].includes(name) || name.endsWith(SWAP);
+  [PLAY_FILE, LOG_FILE, COPY_FILE].includes(name) || name.endsWith(SWAP);
 
 type Found = NewTake | "nothing" | "unusable";
 
@@ -168,15 +175,16 @@ export function lanesOf(
 }
 
 /** What is in the scene; `null` when nothing is that anybody would miss, or
- *  when it is marked as none. Rejects when the disk does not give it. */
+ *  when it is marked as none. Rejects when the disk does not give it, and with
+ *  an `OtherVersion`. */
 export async function contentOf(
   files: Pick<SceneFiles, "list" | "read">,
   sceneId: string,
 ): Promise<SceneContent | null> {
   const { folders, files: names } = await files.list(sceneId);
   if (markIn(names) !== undefined) return null;
-  const read = await sceneOf(await files.read(`${sceneId}/${SCENE_FILE}`));
-  const scene = read ?? NEW_SCENE;
+  const play = await playInFolder(files, sceneId, inSilence);
+  const { scene } = play;
   const named = new Set(scene.takes.map((take) => take.takeId));
   const undecided = folders.filter((takeId) => !named.has(takeId));
   const found = await Promise.all(
@@ -185,11 +193,11 @@ export async function contentOf(
   const waiting = found.filter((one) => typeof one !== "string");
   const refused =
     names.filter((name) => REFUSED_FILE.test(name)).length +
-    (read === null ? 1 : 0);
+    (play.refused === null ? 0 : 1);
   const unusable = found.filter((one) => one === "unusable").length + refused;
   const { name = null, importedFrom = null } = scene;
   const isEmpty = named.size + waiting.length + unusable === 0;
-  const isUntouched = name === null && !hasSettings(scene);
+  const isUntouched = name === null && !isPrepared(scene);
   if (isEmpty && isUntouched && names.every(isOwn)) return null;
   const kept = keptTakes(scene);
   return {
@@ -203,8 +211,7 @@ export async function contentOf(
   };
 }
 
-/** The entry of the list; `content` is `null` for one that the disk did not
- *  give. */
+/** The entry of the list; `content` is `null` for one that cannot be read. */
 export function listed(
   sceneId: string,
   content: SceneContent | null,
@@ -220,5 +227,6 @@ export function listed(
     importedAtMs: importedFrom === null ? null : madeAt(sceneId),
     open,
     isReadable: content !== null,
+    isOtherVersion: false,
   };
 }

@@ -83,5 +83,5 @@ export const RECORDED: FlowEvent[] = [
   { type: "mic opened" },
   { type: "record", headS: 0 },
   { type: "countdown end", takeId: "new" },
-  { type: "stop", lengthS: 12.4 },
+  { type: "stop", recordedS: 12.4 },
 ];

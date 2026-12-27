@@ -25,6 +25,7 @@ describe("the mark of what a copy holds", () => {
       contentMark({ ...SCENE, name: "The nut" }, []),
       contentMark(withTake(NEW_SCENE, { ...TAKE, lengthS: 2 }), []),
       contentMark(withTake(SCENE, { ...TAKE, takeId: "b" }), []),
+      contentMark({ ...SCENE, parts: [{ lines: [] }] }, []),
       contentMark(
         { ...SCENE, actors: [louder, ...others] } as typeof SCENE,
         [],

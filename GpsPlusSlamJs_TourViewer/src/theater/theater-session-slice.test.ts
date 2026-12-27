@@ -41,16 +41,16 @@ const record = (takeId: string, headS = 0): FlowEvent[] => [
 ];
 const act = (takeId: string, lengthS = 4, headS = 0): FlowEvent[] => [
   ...record(takeId, headS),
-  { type: "stop", lengthS },
+  { type: "stop", recordedS: lengthS },
 ];
 const keep = (takeId: string): FlowEvent[] => [
   { type: "keep" },
   { type: "done", takeId },
 ];
 const RETAKE: FlowEvent = { type: "retake" };
-const INTERRUPT: FlowEvent = { type: "interrupt", lengthS: 8 };
-const AR_ENDED: FlowEvent = { type: "ar ended", lengthS: 5 };
-const MIC_CLOSED: FlowEvent = { type: "mic closed", lengthS: 6 };
+const INTERRUPT: FlowEvent = { type: "interrupt", recordedS: 8 };
+const AR_ENDED: FlowEvent = { type: "ar ended", recordedS: 5 };
+const MIC_CLOSED: FlowEvent = { type: "mic closed", recordedS: 6 };
 const KING = [...PLACED, choose("king")];
 const REVIEW = [...KING, ...act("a")];
 const KEPT = [...REVIEW, ...keep("a")];
@@ -104,8 +104,8 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     choose: choose("jester"),
     record: { type: "record", headS: 0 },
     "countdown end": { type: "countdown end", takeId: "new" },
-    stop: { type: "stop", lengthS: 4 },
-    timeout: { type: "timeout", lengthS: 60 },
+    stop: { type: "stop", recordedS: 4 },
+    timeout: { type: "timeout", recordedS: 60 },
     interrupt: INTERRUPT,
     recover: { type: "recover" },
     discard: { type: "discard" },
@@ -123,7 +123,7 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     "let go": { type: "back", pick: true },
     // The scene's take is 4 s long, or cut at 2.
     continue: { type: "continue", headS: 2 },
-    "bring rest": { type: "bring rest", lengthS: 4 },
+    "bring rest": { type: "bring rest", recordedS: 4 },
     done: { type: "done", takeId },
     failed: { type: "failed", takeId },
   };
@@ -560,7 +560,7 @@ describe("a new take", () => {
       // Why this test matters: a take that ends as it begins, or a clock that
       // is broken, must not leave the flow stuck in a recording.
       const s = run(START, ...KING, ...record("a"));
-      const { state } = stepTheater(s, { type: "stop", lengthS });
+      const { state } = stepTheater(s, { type: "stop", recordedS: lengthS });
       expect(state.session.state).toBe("reviewing");
       expect(state.document.draft?.lengthS).toBe(0.3);
     },
@@ -816,7 +816,7 @@ describe("a take that goes on from another", () => {
     const steps: FlowEvent[] = [
       { type: "record", headS: 2 },
       { type: "countdown end", takeId: "b", joint },
-      { type: "stop", lengthS: 5 },
+      { type: "stop", recordedS: 5 },
       { type: "keep" },
     ];
     let s = run(START, ...CONTINUING);
@@ -833,7 +833,7 @@ describe("a take that goes on from another", () => {
     }
     expect(s.document.draft).toEqual({
       ...{ takeId: "b", actorId: "king", startS: 2, lengthS: 5 },
-      ...{ againId: null, continuesId: "a", joint },
+      ...{ againId: null, continuesId: "a", leftAtS: 2, joint },
     });
     const kept = run(s, { type: "done", takeId: "b" });
     expect(statusesOf(kept)).toEqual({ a: "kept", b: "kept" });
@@ -915,7 +915,7 @@ describe("a take that goes on from another", () => {
   });
 
   it("is given up again when the rest of the older one is brought back", () => {
-    const s = run(START, ...CUT, { type: "bring rest", lengthS: 4 });
+    const s = run(START, ...CUT, { type: "bring rest", recordedS: 4 });
     expect(statusesOf(s)).toEqual({ a: "kept", b: "replaced" });
     expect(lengthsOf(s)["a"]).toBe(4);
     const undone = run(s, { type: "undo" });
@@ -929,7 +929,10 @@ describe("a take that goes on from another", () => {
       [TAKES, 9],
     ] as const) {
       const s = run(START, ...before);
-      const { state } = stepTheater(s, { type: "bring rest", lengthS });
+      const { state } = stepTheater(s, {
+        type: "bring rest",
+        recordedS: lengthS,
+      });
       expect(state).toBe(s);
     }
   });

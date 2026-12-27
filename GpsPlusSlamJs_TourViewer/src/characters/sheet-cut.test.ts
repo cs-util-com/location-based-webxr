@@ -8,8 +8,8 @@ import {
   cutBackground,
   diagnoseCount,
   findFigures,
-  type FigureRun,
 } from "./sheet-cut.js";
+import type { FigureRun } from "./sheet-pieces.js";
 import { leaks, syntheticSheet } from "./test-support/synthetic-sheet.js";
 
 const S = CUT_SETTINGS;

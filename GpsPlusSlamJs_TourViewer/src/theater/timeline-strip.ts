@@ -6,6 +6,7 @@
  */
 
 import { SAME_MOMENT_S, type NewTake } from "../theater-document";
+import { takeSecondAfter } from "./clip-time";
 import { HIGH, soundShape } from "./sound-shape";
 import { clock, endOf, sceneLengthS, snap, stripLengthS } from "./timeline";
 
@@ -45,7 +46,10 @@ interface StripLane {
 }
 
 interface StripBlock {
-  readonly take: Pick<NewTake, "takeId" | "actorId" | "startS" | "lengthS">;
+  readonly take: Pick<
+    NewTake,
+    "takeId" | "actorId" | "startS" | "lengthS" | "fromS" | "pauses"
+  >;
   /** `draft`: waits for its decision. `fades`: the new take would replace
    *  it. */
   readonly look: "" | "draft" | "fades" | "picked";
@@ -164,6 +168,7 @@ interface Drawn {
   readonly head: HTMLElement;
   readonly headText: HTMLElement;
   readonly play: HTMLButtonElement;
+  readonly toggle: HTMLButtonElement;
 }
 
 export function createStrip(
@@ -172,11 +177,11 @@ export function createStrip(
   loudnessOf: LoudnessOf = () => null,
 ): Strip {
   let drawn: Drawn | null = null;
-  /** What was worked out of each recording: its shape for the length that the
-   *  take had last. */
+  /** What was worked out of each recording: its shape for the part of it that
+   *  played last. */
   const shapes = new WeakMap<
     (t: number) => number,
-    { readonly lengthS: number } & ReturnType<typeof soundShape>
+    { readonly of: readonly unknown[] } & ReturnType<typeof soundShape>
   >();
   let shownS = stripLengthS(0);
   let drawnHeadS = 0;
@@ -208,15 +213,15 @@ export function createStrip(
   }
 
   /** The sound of `take`, worked out once. */
-  function soundOf({
-    takeId,
-    lengthS,
-  }: StripBlock["take"]): SVGSVGElement | null {
+  function soundOf(take: StripBlock["take"]): SVGSVGElement | null {
+    const { takeId, lengthS, fromS, pauses } = take;
     const loudnessAt = loudnessOf(takeId);
     if (loudnessAt === null) return null;
+    const of = [lengthS, fromS, pauses];
     let shape = shapes.get(loudnessAt);
-    if (shape?.lengthS !== lengthS) {
-      shape = { lengthS, ...soundShape(loudnessAt, lengthS) };
+    if (shape === undefined || of.some((v, i) => v !== shape!.of[i])) {
+      const heardAt = (s: number) => loudnessAt(takeSecondAfter(take, s));
+      shape = { of, ...soundShape(heardAt, lengthS) };
       shapes.set(loudnessAt, shape);
     }
     return drawing(shape.path, shape.width);
@@ -252,10 +257,14 @@ export function createStrip(
 
   /** Where a finger that drags has put the play head. */
   let heldS: number | null = null;
-  function touch(area: HTMLElement, { look, canOpen }: StripModel): void {
+  /** Holds the finger, so it stays on the page all the time: taken out of it,
+   *  even to be put back at once, it would never hear where that is lifted. */
+  const area = div("lanes");
+  function touch(): void {
     area.addEventListener("pointerdown", (e) => {
       down = { x: e.clientX };
       isDragged = false;
+      heldS = null;
     });
     area.addEventListener("pointermove", (e) => {
       if (down === null) return;
@@ -269,6 +278,7 @@ export function createStrip(
     });
     area.addEventListener("click", (e) => {
       if (isDragged || (e.target as Element).closest("button, .name")) return;
+      const { look, canOpen } = drawn!.model;
       if (look === "thin" && canOpen) on.toggle();
       else on.seek(timeAt(e.clientX));
     });
@@ -280,6 +290,7 @@ export function createStrip(
       });
     }
   }
+  touch();
 
   function blockOf(
     { take, look, isMissing, hasSound }: StripBlock,
@@ -329,7 +340,7 @@ export function createStrip(
 
   function render(model: StripModel): void {
     const isOpen = model.look === "open";
-    // All of it is made anew: what the person had scrolled to and what had
+    // All in it is made anew: what the person had scrolled to and what had
     // the focus is not to be lost.
     const scrolled = root.querySelector(".rows")?.scrollTop ?? 0;
     const focused = root.contains(document.activeElement)
@@ -380,8 +391,7 @@ export function createStrip(
     const head = div("head", headText);
     const over = div("over", head);
     const rows = div("rows", ...lanes);
-    const area = div("lanes", rows, over);
-    touch(area, model);
+    area.replaceChildren(rows, over);
     const play = button("▶", "Play the scene", on.playPause);
     const toggle = button(
       isOpen ? "✕" : "▲",
@@ -392,8 +402,11 @@ export function createStrip(
     play.disabled = toggle.disabled = model.look === "still";
     play.style.visibility = model.blocks.length > 0 ? "" : "hidden";
     toggle.style.visibility = model.canOpen ? "" : "hidden";
-    root.replaceChildren(play, area, toggle);
-    drawn = { model, placed, dots, over, head, headText, play };
+    if (area.parentNode === root) {
+      drawn!.play.replaceWith(play);
+      drawn!.toggle.replaceWith(toggle);
+    } else root.replaceChildren(play, area, toggle);
+    drawn = { model, placed, dots, over, head, headText, play, toggle };
     // Whose sheet was just opened is seen, however many there are.
     if (isAnother) rows.querySelector(".now")?.scrollIntoView?.(NEAREST);
     else rows.scrollTop = scrolled;

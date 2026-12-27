@@ -151,6 +151,8 @@ const REFUSED: Readonly<
     "This file is damaged. Get it once more from where it came from, or save a new copy there.",
   newer:
     "A later version of this page made this file. Load this page again, then open the file once more.",
+  older:
+    "An older version of this page made this file. It cannot be opened any more.",
   "disk full":
     "There is not enough room on this phone for this scene. Free some space, then open the file again.",
   "not readable":

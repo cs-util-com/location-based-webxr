@@ -24,15 +24,18 @@ import {
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
 import {
+  binnedTakes,
   cleanName,
   keptTakes,
   theaterDocumentActions,
   theaterDocumentReducer,
   type TheaterScene,
 } from "../theater-document";
-import { LOG_FILE, offerOf, REFUSED_FILE, SCENE_FILE } from "./open-scene";
+import { LOG_FILE, offerOf, REFUSED_FILE } from "./open-scene";
+import { OtherVersion, playText, type Play } from "./play-file";
 import type { SceneFiles } from "./scene-files";
-import { markIn, sceneIn } from "./scene-folder";
+import { markIn, OLD_FILE, PLAY_FILE, playOf } from "./scene-folder";
+import { hasCastOrScript } from "./scene-list";
 import {
   END_FILE,
   isTakeFile,
@@ -44,11 +47,12 @@ import {
 
 /** Why a file is not taken in:
  *  - `no scene`: it is none that this page wrote.
- *  - `nothing in it`: a scene without a take.
+ *  - `nothing in it`: a scene without a take, a name, others who play in it or
+ *    a script.
  *  - `missing`: a take of the scene is not all there.
  *  - `too large`: more than this page unpacks.
  *  - `damaged`: it is cut off or was changed.
- *  - `newer`: a later version of this page made it.
+ *  - `newer`, `older`: another version of this page made it.
  *  - `disk full`: there is no room for it.
  *  - `not readable`: the phone does not give the file. */
 type Refusal =
@@ -59,6 +63,7 @@ type Refusal =
         | "too large"
         | "damaged"
         | "newer"
+        | "older"
         | "disk full"
         | "not readable";
     }
@@ -144,7 +149,8 @@ type TakeEntries = ReadonlyMap<string, FileEntry>;
 
 /** What the list of the file holds that the export writes. */
 interface Contents {
-  readonly scene: FileEntry | null;
+  /** The file with the play. */
+  readonly play: FileEntry;
   /** The log, and scene files that were put aside. */
   readonly others: readonly FileEntry[];
   readonly takes: ReadonlyMap<string, TakeEntries>;
@@ -156,7 +162,7 @@ interface Contents {
 function placeOf(
   filename: string,
 ): { readonly takeId: string; readonly name: string } | null | "none" {
-  if (filename === SCENE_FILE || filename === LOG_FILE) return null;
+  if ([PLAY_FILE, LOG_FILE].includes(filename)) return null;
   if (REFUSED_FILE.test(filename)) return null;
   const [, takeId = "", name = ""] = TAKE_PATH.exec(filename) ?? [];
   // A take cannot have the name of a file that marks the folder.
@@ -164,7 +170,8 @@ function placeOf(
   return isOfTake ? { takeId, name } : "none";
 }
 
-/** Throws when a name is there twice: nobody can say which one is meant. */
+/** Throws when there is no play, and when a name is there twice: nobody can say
+ *  which one is meant. */
 function contentsOf(entries: readonly Entry[]): Contents {
   let skipped = 0;
   const own = new Map<string, FileEntry>();
@@ -185,9 +192,15 @@ function contentsOf(entries: readonly Entry[]): Contents {
     files.set(name, entry);
     if (takeId !== null) takes.set(takeId, files);
   }
-  const scene = own.get(SCENE_FILE) ?? null;
-  const others = [...own.values()].filter((entry) => entry !== scene);
-  return { scene, others, takes, skipped };
+  const play = own.get(PLAY_FILE);
+  if (play === undefined) {
+    // Other programs have a file of that name too, but no takes of this page.
+    const isOld =
+      takes.size > 0 && entries.some(({ filename }) => filename === OLD_FILE);
+    throw refuse(isOld ? "older" : "no scene");
+  }
+  const others = [...own.values()].filter((entry) => entry !== play);
+  return { play, others, takes, skipped };
 }
 
 function largestOf(name: string): number {
@@ -221,19 +234,8 @@ function missingOf(
   return hasMovement ? null : "movement";
 }
 
-/** The scene without the takes of its bin: the file has none of their voices,
- *  and a take that is brought back has to be there. */
-function withoutBin(scene: TheaterScene): TheaterScene {
-  const takeIds = scene.takes
-    .filter((take) => take.status !== "kept")
-    .map((take) => take.takeId);
-  return theaterDocumentReducer(
-    { scene, draft: null, past: [], future: [] },
-    theaterDocumentActions.takesPurged({ takeIds }),
-  ).scene;
-}
-
 interface Plan {
+  readonly playId: Play["playId"];
   readonly scene: TheaterScene;
   readonly kept: readonly {
     readonly takeId: string;
@@ -245,6 +247,15 @@ interface Plan {
   readonly skipped: number;
 }
 const NO_FILES: TakeEntries = new Map();
+
+/** The scene as it is once its bin was emptied. */
+function withoutBin(scene: TheaterScene): TheaterScene {
+  const takeIds = binnedTakes(scene).map((take) => take.takeId);
+  return theaterDocumentReducer(
+    { scene, draft: null, past: [], future: [] },
+    theaterDocumentActions.takesPurged({ takeIds }),
+  ).scene;
+}
 
 /** A file that is cut off still begins like one; any other is none at all. */
 async function looksLikeZip(file: Blob): Promise<void> {
@@ -298,14 +309,13 @@ export async function importScene(
     }
   }
 
-  async function readSceneFile(entry: FileEntry | null): Promise<TheaterScene> {
-    if (entry === null) throw refuse("no scene");
+  async function readPlayFile(entry: FileEntry): Promise<Play> {
     const text = await (await unpack(entry, LARGEST_SCENE)).text();
     try {
-      return sceneIn(text, leftOut);
-    } catch {
+      return playOf(text, leftOut, true);
+    } catch (e) {
+      if (e instanceof OtherVersion) throw refuse(e.is);
       const value = valueIn(text);
-      if (isNewer(value)) throw refuse("newer");
       // Another program may have a file of this name.
       const isOurs = isJsonObject(value) && "version" in value;
       throw refuse(value === null || isOurs ? "damaged" : "no scene");
@@ -355,8 +365,8 @@ export async function importScene(
 
   /** What is written, once the list and the scene look good. */
   async function planOf(entries: readonly Entry[]): Promise<Plan> {
-    const { scene: sceneEntry, others, takes, skipped } = contentsOf(entries);
-    const whole = await readSceneFile(sceneEntry);
+    const { play, others, takes, skipped } = contentsOf(entries);
+    const { scene: whole, playId } = await readPlayFile(play);
     const names = new Map(whole.actors.map((one) => [one.actorId, one.name]));
     const kept = keptTakes(whole).map(({ takeId, actorId }) => ({
       takeId,
@@ -384,6 +394,9 @@ export async function importScene(
     const filesIn = [...takes.values()].reduce((sum, one) => sum + one.size, 0);
     const taken = wanted.reduce((sum, one) => sum + one.size, 0);
     return {
+      playId,
+      // The file has none of the voices in the bin, and a take that is brought
+      // back has to be there.
       scene: withoutBin(whole),
       kept,
       undecided,
@@ -392,20 +405,26 @@ export async function importScene(
     };
   }
 
-  /** Writes all of it; gives how many files of it were left out after all. */
-  async function writeAll(folder: string, plan: Plan): Promise<number> {
+  /** Writes all of it but the play; gives how many files of it were left out
+   *  after all, and how long the recordings are that were written. */
+  async function writeAll(
+    folder: string,
+    plan: Plan,
+  ): Promise<{ left: number; recorded: Map<string, number> }> {
     const { scene, kept, undecided, others } = plan;
     for (const entry of others) {
       const data = await unpack(entry, LARGEST_LOG);
       goOn();
       await files.write(`${folder}/${entry.filename}`, data);
     }
+    const recorded = new Map<string, number>();
     for (const { takeId, actorName, files: entries } of kept) {
       const path = `${folder}/${takeId}`;
       const take = await writeTake(path, entries);
       if (take?.isWhole !== true) {
         throw await whyBroken(path, actorName, takeId, take);
       }
+      recorded.set(takeId, take.recordedS);
     }
     let left = 0;
     let taken = 0;
@@ -417,24 +436,26 @@ export async function importScene(
         left += entries.size;
       } else taken += 1;
     }
-    const isNamed = scene.name !== undefined;
+    const isEmpty = scene.name === undefined && !hasCastOrScript(scene);
     const refused = others.filter((entry) => entry.filename !== LOG_FILE);
-    if (kept.length + taken + refused.length === 0 && !isNamed) {
+    if (kept.length + taken + refused.length === 0 && isEmpty) {
       throw refuse(left > 0 ? "damaged" : "nothing in it");
     }
-    return left;
+    return { left, recorded };
   }
 
   async function takeIn(entries: readonly Entry[]): Promise<ImportOutcome> {
     const plan = await planOf(entries);
     goOn();
     const sceneId = await begin();
-    const left = await writeAll(sceneId, plan);
+    const { left, recorded } = await writeAll(sceneId, plan);
     goOn();
     // One that went through several files keeps the first name.
     const { importedFrom = sceneId } = plan.scene;
-    const text = JSON.stringify({ ...plan.scene, importedFrom });
-    await files.write(`${sceneId}/${SCENE_FILE}`, text);
+    const playId = plan.playId ?? importedFrom;
+    const scene = { ...plan.scene, importedFrom };
+    const text = playText(scene, { playId, recorded });
+    await files.write(`${sceneId}/${PLAY_FILE}`, text);
     goOn();
     return { is: "imported", sceneId, skipped: plan.skipped + left };
   }

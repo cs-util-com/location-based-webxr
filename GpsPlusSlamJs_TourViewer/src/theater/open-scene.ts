@@ -17,7 +17,9 @@ import {
 } from "../theater-document";
 import { COPY_FILE, lastCopyIn, type LastCopy } from "./last-copy";
 import type { PoseTrack } from "./pose-track";
+import { playText, type PlayFacts } from "./play-file";
 import type { SceneFiles } from "./scene-files";
+import { PLAY_FILE } from "./scene-folder";
 import { newestFile, type watchWrites } from "./scene-writes";
 import {
   createTakeWriter,
@@ -44,11 +46,11 @@ interface LiveTake {
   /** One slice of the recorder and the track so far. */
   add(voice: Blob, track: PoseTrack): void;
   /** Ends it, once the recorder has given its last slice, and gives its
-   *  length in seconds. Where `lengthS` is none, or the clock it was read from
-   *  stood still, that is `trackS`: how far the track had come when `lengthS`
+   *  length in seconds. Where `recordedS` is none, or the clock it was read from
+   *  stood still, that is `trackS`: how far the track had come when `recordedS`
    *  was read, all of it unless given. */
   end(
-    lengthS: number,
+    recordedS: number,
     clocks: Clocks,
     track: PoseTrack,
     trackS?: number | null,
@@ -84,7 +86,7 @@ interface SceneFile {
   readonly data: Blob;
 }
 
-export interface OpenScene {
+export interface OpenScene extends Pick<PlayFacts, "playId"> {
   readonly sceneId: string;
   /** As it was read. */
   readonly scene: TheaterScene;
@@ -136,7 +138,6 @@ export interface OpenScene {
   over(): Promise<void>;
 }
 
-export const SCENE_FILE = "scene.json";
 export const LOG_FILE = "log.json";
 /** Where a file that holds no scene is put. */
 export const refusedFile = (name: string): string =>
@@ -160,10 +161,10 @@ interface SceneTools {
 /** A take a page left behind, and what the log says of it. */
 interface FoundTake {
   readonly offer: NewTake;
-  readonly facts: Pick<
-    StoredTake,
-    "isWhole" | "lengthS" | "voiceChunks" | "poseChunks"
-  >;
+  readonly facts: Pick<StoredTake, "isWhole" | "voiceChunks" | "poseChunks"> & {
+    /** Of its recording. */
+    readonly lengthS: number;
+  };
 }
 
 /** The take of a folder that `scene` does not name, or why it is none. */
@@ -180,14 +181,15 @@ export function offerOf(
     takeId,
     actorId,
     startS,
-    lengthS: take.lengthS,
+    // All of it, from its first second on.
+    lengthS: take.recordedS,
     againId: isKnown ? againId : null,
     ...linksIn(take.start, takeId),
   };
   if (!isRecordable({ scene, draft: null }, offer)) {
     return "not a take of this scene";
   }
-  const { isWhole, lengthS, voiceChunks, poseChunks } = take;
+  const { isWhole, recordedS: lengthS, voiceChunks, poseChunks } = take;
   return { offer, facts: { isWhole, lengthS, voiceChunks, poseChunks } };
 }
 
@@ -262,14 +264,14 @@ function liveTake(
   // from there.
   const write = (): void => void writer.flush().catch(() => undefined);
 
-  function usableLength(lengthS: number, trackS: number | null): number {
+  function usableLength(recordedS: number, trackS: number | null): number {
     const { sliceS } = writer.start;
     // A clock that stands still, as in a phone call, is behind the track.
-    const isBehind = (trackS ?? 0) - lengthS > sliceS;
-    if (Number.isFinite(lengthS) && lengthS >= 0 && !isBehind) {
-      return Math.max(SHORTEST_TAKE_S, lengthS);
+    const isBehind = (trackS ?? 0) - recordedS > sliceS;
+    if (Number.isFinite(recordedS) && recordedS >= 0 && !isBehind) {
+      return Math.max(SHORTEST_TAKE_S, recordedS);
     }
-    log.add("clock broken", { takeId, lengthS: String(lengthS) });
+    log.add("clock broken", { takeId, lengthS: String(recordedS) });
     const heard = writer.voiceChunks * sliceS;
     return Math.max(SHORTEST_TAKE_S, trackS ?? heard);
   }
@@ -292,9 +294,9 @@ function liveTake(
       log.add("take cancelled", { takeId });
       await remove();
     },
-    end(lengthS, clocks, track, trackS = track.times.at(-1) ?? null) {
+    end(recordedS, clocks, track, trackS = track.times.at(-1) ?? null) {
       if (length !== null) return length;
-      length = usableLength(lengthS, trackS);
+      length = usableLength(recordedS, trackS);
       writer.end(length, track);
       write();
       log.add("take stopped", {
@@ -310,12 +312,14 @@ function liveTake(
   };
 }
 
-/** Opens the folder `sceneId`, whose file held `scene`. */
+/** Opens the folder `sceneId`, whose file held `play`. */
 export async function openScene(
   sceneId: string,
-  scene: TheaterScene,
+  play: PlayFacts & { readonly scene: TheaterScene },
   { files, writes, log, nameAfter, onTake }: SceneTools,
 ): Promise<OpenScene> {
+  const { scene, playId } = play;
+  const recorded = new Map(play.recorded);
   const pathOf = (name: string): string => `${sceneId}/${name}`;
   let isOver = false;
   const underWay = new Set<Promise<void>>();
@@ -342,8 +346,12 @@ export async function openScene(
     async (name: string): Promise<Blob | null> =>
       writers.get(takeId)?.held(name) ??
       files.read(`${pathOf(takeId)}/${name}`);
-  const read = (takeId: string): Promise<StoredTake | null> =>
-    readTake(fileOf(takeId));
+  async function read(takeId: string): Promise<StoredTake | null> {
+    const take = await readTake(fileOf(takeId));
+    // One that was cut off has no length yet: more of it may be on its way.
+    if (take?.isWhole === true) recorded.set(takeId, take.recordedS);
+    return take;
+  }
 
   const found: NewTake[] = [];
   const unusable: Unusable[] = [];
@@ -404,7 +412,7 @@ export async function openScene(
   /** Every name a take of this scene ever had: none is given again. */
   const names = new Set([...folders, ...named]);
 
-  const sceneFile = newestFile((text) => put(SCENE_FILE, text));
+  const playFile = newestFile((text) => put(PLAY_FILE, text));
   const logFile = newestFile((text) => put(LOG_FILE, text));
 
   /** Nobody asks for this take any more. */
@@ -452,7 +460,7 @@ export async function openScene(
    *  here. */
   async function filesOf(
     takeId: string,
-    lengthS: number,
+    recordedS: number,
   ): Promise<SceneFile[]> {
     const data = new Map<string, Blob>();
     // Asked first: what the disk takes from here on may not be in its list.
@@ -464,7 +472,7 @@ export async function openScene(
     }
     for (const file of unwritten) data.set(file.name, file.data);
     const all = [...data].map(([name, file]) => ({ name, data: file }));
-    return (await cutFiles(all, lengthS)).map((file) => ({
+    return (await cutFiles(all, recordedS)).map((file) => ({
       path: `${takeId}/${file.name}`,
       data: file.data,
     }));
@@ -472,6 +480,7 @@ export async function openScene(
 
   return {
     sceneId,
+    playId,
     scene,
     found,
     unusable,
@@ -517,7 +526,7 @@ export async function openScene(
     },
     read,
     readMovement: (takeId) => readMovement(fileOf(takeId)),
-    saveScene: (next) => sceneFile.save(JSON.stringify(next)),
+    saveScene: (next) => playFile.save(playText(next, { playId, recorded })),
     saveLog: (text) => logFile.save(text),
     async takeFiles(without, lengths = new Map()) {
       const { folders: now } = await files.list(sceneId);
@@ -552,7 +561,7 @@ export async function openScene(
         if (!writer.hasEnded) throw new Error("a take still runs");
         await writer.flush();
       });
-      const all = [() => sceneFile.flush(), ...ofTakes, () => logFile.flush()];
+      const all = [() => playFile.flush(), ...ofTakes, () => logFile.flush()];
       const outcomes: Promise<void>[] = [];
       for (const write of all) {
         const outcome = write();

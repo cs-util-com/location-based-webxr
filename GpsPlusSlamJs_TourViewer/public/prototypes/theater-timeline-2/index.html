@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater: the timeline, round 2</title>
+    <link rel="icon" href="data:," />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="../theater-pauses/style.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <section id="stage" aria-label="The stage">
+        <p id="no-stage" hidden>The figures could not be drawn. The timeline and the sound work without them.</p>
+        <div id="bubbles" aria-hidden="true"></div>
+        <nav id="variants" aria-label="Variant">
+          <button type="button" data-v="a" aria-label="Variant A: the head stands still"><span>A</span></button>
+          <button type="button" data-v="b" aria-label="Variant B: the head runs, with an overview"><span>B</span></button>
+          <button type="button" data-v="c" aria-label="Variant C: gap by gap"><span>C</span></button>
+        </nav>
+      </section>
+      <section id="deck" aria-label="The timeline">
+        <div id="top">
+          <button type="button" id="says" disabled>
+            <b id="number"></b>
+            <span id="words" role="status">Loading the voices…</span>
+            <svg id="again-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.5 4" /></svg>
+          </button>
+          <button type="button" id="close" class="btn icon quiet" aria-label="Close this gap" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div id="work">
+          <div id="lanes"></div>
+          <div id="desk" hidden></div>
+        </div>
+        <div id="bar">
+          <div class="side">
+            <button type="button" id="undo" class="btn icon quiet" aria-label="Undo" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" /></svg>
+            </button>
+            <button type="button" id="redo" class="btn icon quiet" aria-label="Redo" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" /></svg>
+            </button>
+          </div>
+          <button type="button" id="play" class="btn accent" aria-label="Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="go" d="M7 4v16l13-8z" />
+              <path class="wait" d="M6 4h4v16H6zM14 4h4v16h-4z" />
+            </svg>
+          </button>
+          <div class="side">
+            <button type="button" id="whole" class="btn quiet">Whole play</button>
+            <button type="button" id="previous" class="btn icon quiet" aria-label="Previous gap" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+            </button>
+            <span id="place" hidden></span>
+            <button type="button" id="next" class="btn icon quiet" aria-label="Next gap" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

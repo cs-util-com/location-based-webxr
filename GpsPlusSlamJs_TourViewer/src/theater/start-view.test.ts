@@ -20,6 +20,7 @@ import {
   type ListedScene,
   type SceneContent,
 } from "./scene-list";
+import { playIn } from "./play-file";
 import { startView } from "./start-view";
 
 describe("the page before AR", () => {
@@ -402,6 +403,18 @@ describe("the scenes of the phone", () => {
       expect(tuned.card.is).toBe("scene");
       expect(tuned.deletes.map(({ asks }) => asks)).toEqual(["scene"]);
     }
+    // Somebody else may have prepared it: who plays, and what they say.
+    const play = { version: 2, playId: "talk", takes: [], clips: [] };
+    const cast = [{ actorId: "ada", name: "Ada" }];
+    const { scene } = playIn({ ...play, cast }, () => undefined);
+    const prepared = withOthers([], []);
+    const { theater } = prepared;
+    const document = { ...theater.document, scene };
+    const ready = view({ ...prepared, theater: { ...theater, document } });
+    expect(ready.begin).toMatchObject({ isDisabled: false });
+    expect(ready.card.is).toBe("scene");
+    expect(ready.card).not.toMatchObject({ title: "New scene" });
+    expect(ready.deletes.map(({ asks }) => asks)).toEqual(["scene"]);
     const left = view(withOthers([], [], { steps: [...steps, goes] }));
     expect(left.others.map((one) => one.sceneId)).toEqual([HERE]);
   });
@@ -558,10 +571,15 @@ describe("the scenes of the phone", () => {
       "2 recordings cannot be read",
       "1 scene file cannot be read",
     ]);
+    // Why: the one may be there again with the next look, the other stays so.
     const away = listed(OLD, null, "elsewhere");
     expect(view(withOthers([away])).others[0]?.marks).toEqual([
       "Open in another tab",
       "Cannot be read right now",
+    ]);
+    const foreign = { ...listed(OLD, null, "no"), isOtherVersion: true };
+    expect(view(withOthers([foreign])).others[0]?.marks).toEqual([
+      "Made by another version of this page",
     ]);
   });
 

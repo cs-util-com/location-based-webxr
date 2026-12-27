@@ -8,6 +8,7 @@
 import { Quaternion, Vector3 } from "three";
 import { wrapAngle } from "../angle-easing";
 import type { Joint } from "../theater-document";
+import { leftSecond, type ClipTime } from "./clip-time";
 import { headingOf, type PlacedFigure } from "./figure-place";
 import type { TakeMedia } from "./take-media";
 
@@ -59,8 +60,8 @@ function joinedBy(
 }
 
 /** A recording, and the one it goes on from. */
-export interface JoinedTake {
-  readonly startS: number;
+export interface JoinedTake extends ClipTime {
+  readonly leftAtS?: number;
   readonly media: Pick<TakeMedia, "placedAt">;
   readonly joint?: Joint | undefined;
   readonly older?: JoinedTake | undefined;
@@ -72,16 +73,12 @@ type RecordingAt = (t: number) => PlacedFigure | null;
 
 /** How `take` is joined: as it says, or as the two recordings lie; `null`
  *  when it goes on from nothing, or one of them has no place. */
-export function jointOf({
-  startS,
-  media,
-  joint,
-  older,
-}: JoinedTake): Joint | null {
+export function jointOf(take: JoinedTake): Joint | null {
+  const { media, joint, older } = take;
   if (joint !== undefined) return joint;
   if (older === undefined) return null;
   const before = recordingOf(older);
-  const [on, there] = [before(0), before(startS - older.startS)];
+  const [on, there] = [before(0), before(leftSecond(older, take))];
   const first = media.placedAt(0);
   if (on === null || there === null || first === null) return null;
   const [x, y, z] = first.feet;

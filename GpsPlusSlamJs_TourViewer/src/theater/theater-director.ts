@@ -42,6 +42,7 @@ import {
   type FlowState,
   type TheaterState,
 } from "./theater-session-slice";
+import { sceneSecond, takeSecond } from "./clip-time";
 import { endOf } from "./timeline";
 
 export interface TheaterDirector {
@@ -232,7 +233,7 @@ export function createTheaterDirector(
 
   const headS = (): number => {
     const { state, headS: startS } = theater().session;
-    if (state === "recording") return startS + maker.ranS();
+    if (state === "recording") return sceneSecond({ startS }, maker.ranS());
     return player?.headS() ?? 0;
   };
 
@@ -250,7 +251,11 @@ export function createTheaterDirector(
     sizeOf,
     goesOnFrom(startS) {
       const { document, session } = theater();
-      return goesOnFrom(document.scene, session.continuesId, startS);
+      const { scene } = document;
+      const continuesId = goesOnFrom(scene, session.continuesId, startS);
+      const older = keptTakes(scene).find((o) => o.takeId === continuesId);
+      if (older === undefined) return null;
+      return { continuesId: older.takeId, leftAtS: takeSecond(older, startS) };
     },
     jointAt: (pose, stand) => player?.jointAt(pose, stand) ?? null,
     surfaceY: () => surfaceY,
@@ -421,8 +426,8 @@ export function createTheaterDirector(
       },
       readMovement: (takeId) => keeper.scene().readMovement(takeId),
       log,
-      onStatus(takeId, status, lengthS) {
-        const length = lengthS === undefined ? {} : { lengthS };
+      onStatus(takeId, status, recordedS) {
+        const length = recordedS === undefined ? {} : { recordedS };
         dispatch(pageActions.takeRead({ takeId, status, ...length }));
       },
       openWorkshop: device.openWorkshop,
@@ -477,8 +482,8 @@ export function createTheaterDirector(
 
   function bringRest(): boolean {
     const { lengths } = getState().page;
-    const lengthS = ownOf(lengths, theater().session.pickedId ?? "");
-    return step({ type: "bring rest", lengthS: lengthS ?? 0 });
+    const recordedS = ownOf(lengths, theater().session.pickedId ?? "");
+    return step({ type: "bring rest", recordedS: recordedS ?? 0 });
   }
 
   /** Looks for another place; one on which nothing stands is just taken up. */

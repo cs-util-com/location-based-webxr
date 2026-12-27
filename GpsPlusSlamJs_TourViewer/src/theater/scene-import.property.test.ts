@@ -235,13 +235,13 @@ it("is the same scene after any number of files", async () => {
         }),
       ).scene;
       const takes = before.takes.map((take, i) => {
-        const isCut = (kept[i]?.lengthS ?? take.lengthS) < take.lengthS;
+        const isCut = (kept[i]?.lengthS ?? take.recordedS) < take.recordedS;
         if (!isCut) return take;
         seen.cut += 1;
         // The voice behind a cut is not handed on; the end says so.
-        const { lengthS, voiceChunks, voice } = heard.takes[i]!;
+        const { recordedS, voiceChunks, voice } = heard.takes[i]!;
         const left = take.voice.slice(0, voice.length);
-        return { ...take, lengthS, voiceChunks, voice: left };
+        return { ...take, recordedS, voiceChunks, voice: left };
       });
       expect(heard).toEqual({
         scene: { ...purged, importedFrom: from.sceneId },

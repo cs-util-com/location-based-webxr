@@ -302,8 +302,10 @@ describe("a take", () => {
     const stored = await readTake((name) =>
       bed.disk.read(`${sceneId}/${takeId}/${name}`),
     );
-    expect(stored!.lengthS).toBeGreaterThan(4);
-    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(stored!.lengthS);
+    expect(stored!.recordedS).toBeGreaterThan(4);
+    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(
+      stored!.recordedS,
+    );
   });
 
   it("is not left without a question while it runs or is saved", async () => {
@@ -1170,7 +1172,7 @@ describe("a phone that has room again while AR runs", () => {
     // Why this test matters: leaving AR to press a button puts the stage away.
     await reviewing();
     finger("pointerup");
-    phone.page.failOf = /scene\.json/;
+    phone.page.failOf = /play\.json/;
     tap("Keep");
     await vi.waitFor(() => expect($(".held-back").hidden).toBe(false));
     await until("reviewing");
@@ -1205,7 +1207,7 @@ it("warns of leaving while a change is on its way to the disk", async () => {
   await until("kept");
   tap("Open the takes");
   expect(warns()).toBe(false);
-  phone.page.holdOf = /write .*scene\.json/;
+  phone.page.holdOf = /write .*play\.json/;
   tap("Undo keep King");
   expect(warns()).toBe(true);
   phone.page.release();

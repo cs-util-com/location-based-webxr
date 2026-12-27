@@ -10,7 +10,9 @@ import {
   openLast,
   record,
   startOf,
+  storedScene,
   theaterBed,
+  writeScene,
 } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { FakeRecorder } from "../test-support/theater-recorder";
@@ -106,10 +108,8 @@ async function leaveUndecided(failOf?: RegExp): Promise<string> {
   await settled();
   return document().draft!.takeId;
 }
-const takesOnDisk = async (sceneId: string): Promise<unknown[]> => {
-  const file = await bed.disk.read(`${sceneId}/scene.json`);
-  return (JSON.parse(await file!.text()) as { takes: unknown[] }).takes;
-};
+const takesOnDisk = async (sceneId: string) =>
+  (await storedScene(bed.disk, sceneId)).takes;
 
 /** What went wrong as far as any log says, of every scene and of this page. */
 async function errors(): Promise<unknown[]> {
@@ -227,7 +227,7 @@ describe("going to another scene", () => {
           return read(path);
         };
       } else {
-        phone.page.holdOf = /write .*scene\.json/;
+        phone.page.holdOf = /write .*play\.json/;
       }
       director.act("keep");
       phone.leaveAr();
@@ -253,7 +253,7 @@ describe("going to another scene", () => {
   // A name that was given then would be gone with the page.
   it.each([
     ["read", /^$/],
-    ["written", /write .*scene\.json/],
+    ["written", /write .*play\.json/],
   ])("stores a name that is given while a take is %s", async (_, holdOf) => {
     await enter();
     await act(1, "hold");
@@ -283,8 +283,7 @@ describe("going to another scene", () => {
     phone.page.release();
     expect(document().scene.name).toBe("A play");
     await vi.waitFor(async () => {
-      const stored = await bed.disk.read(`${first}/scene.json`);
-      const scene: unknown = JSON.parse(await stored!.text());
+      const scene = await storedScene(bed.disk, first);
       expect(scene).toMatchObject({ name: "A play" });
     });
   });
@@ -295,17 +294,15 @@ describe("going to another scene", () => {
     await perform(2);
     const first = await hereId();
     phone.page.die();
-    const path = `${first}/scene.json`;
     const scene = document().scene;
     const pin = { atS: 0.5, turn: 1, size: 2, nod: 0, roll: 0, lookAt: null };
     const binned = {
       ...scene.takes[0]!,
-      status: "deleted",
+      status: "deleted" as const,
       lengthS: 1,
-      pins: [{ ...pin, shift: [0, 1, 0] }],
+      pins: [{ ...pin, shift: [0, 1, 0] as const }],
     };
-    const text = JSON.stringify({ ...scene, takes: [binned] });
-    await bed.disk.write(path, text);
+    await writeScene(bed.disk, first, { ...scene, takes: [binned] });
     await openPage();
     await enter();
     director.act("open bin");
@@ -348,10 +345,10 @@ describe("going to another scene", () => {
   // way to one would find its own lock and say that another tab has it.
   it("is not disturbed when the page asks for its last scene again", async () => {
     await perform(1);
-    phone.page.holdOf = /create .*scene\.json/;
+    phone.page.holdOf = /create .*play\.json/;
     const going = director.scenes.create();
     await vi.waitFor(() =>
-      expect(phone.page.steps.at(-1)).toMatch(/create .*scene\.json/),
+      expect(phone.page.steps.at(-1)).toMatch(/create .*play\.json/),
     );
     await director.open();
     expect(s().page).toMatchObject({ scene: { is: "open" }, busy: "scenes" });
@@ -419,7 +416,7 @@ describe("going to another scene", () => {
     expect(start().text).toMatch(/^Saved as/);
     expect(document().scene).toBe(before.scene);
     const written = phone.page.steps.slice(steps).join();
-    expect(written).not.toContain("scene.json");
+    expect(written).not.toContain("play.json");
     // AR does not begin while the page is on its way to a scene.
     const going = director.scenes.open(first);
     await director.start({} as HTMLElement);
@@ -508,6 +505,22 @@ describe("going to another scene", () => {
   });
 });
 
+// Why these tests matter: a phone has scenes of other versions of the page. It
+// must say what helps, or that nothing does, and not that one is broken.
+it.each([
+  ["newer", "play.json", 3, "Load the page again."],
+  ["older", "scene.json", 1, "It cannot be opened any more."],
+])("says that a scene is of a version that is %s", async (is, name, n, end) => {
+  const other = "0mjwe5ig0-abcd";
+  await bed.disk.write(`${other}/${name}`, `{"version":${n}}`);
+  const first = s().page.sceneId;
+  expect(await director.scenes.open(other)).toBe(false);
+  expect(start().text).toBe(
+    `This scene was made by ${is === "older" ? "an" : "a"} ${is} version of this page. ${end}`,
+  );
+  expect(s().page.sceneId).toBe(first);
+});
+
 // Why this test matters: a take is called what a file calls it. The page says
 // before AR what lies behind a cut, also of this one.
 it("measures a take whatever it is called", async () => {
@@ -523,8 +536,7 @@ it("measures a take whatever it is called", async () => {
   }
   await bed.disk.remove(from);
   const takes = [{ ...scene.takes[0]!, takeId }];
-  const text = JSON.stringify({ ...scene, takes });
-  await bed.disk.write(`${first}/scene.json`, text);
+  await writeScene(bed.disk, first, { ...scene, takes });
   await openPage();
   await vi.waitFor(() =>
     expect(Object.keys(s().page.lengths)).toEqual([takeId]),
@@ -690,8 +702,8 @@ describe("a take from the bin that is looked at again", () => {
       const { takeId, sceneId } = await binned();
       lookAgain(takeId);
       await settled();
-      if (what === "fails") phone.page.failOf = /write .*scene\.json/;
-      else phone.page.holdOf = /write .*scene\.json/;
+      if (what === "fails") phone.page.failOf = /write .*play\.json/;
+      else phone.page.holdOf = /write .*play\.json/;
       director.act("keep");
       await settled();
       if (what === "fails") {
@@ -722,7 +734,7 @@ describe("a take from the bin that is looked at again", () => {
     await until("kept");
     await settled();
     const steps = phone.page.steps.slice(before);
-    const writes = steps.filter((step) => /^write .*scene\.json$/.test(step));
+    const writes = steps.filter((step) => /^write .*play\.json$/.test(step));
     expect(writes).toHaveLength(1);
   });
 
@@ -907,7 +919,7 @@ describe("a scene of which only a file is left that holds none", () => {
   beforeEach(async () => {
     const sceneId = s().page.sceneId!;
     phone.page.die();
-    await bed.disk.write(`${sceneId}/scene.json`, "{");
+    await bed.disk.write(`${sceneId}/play.json`, "{");
     await openPage();
   });
 

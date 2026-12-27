@@ -94,6 +94,37 @@ describe("playing a scene", () => {
   });
 });
 
+describe("a stretch of a take", () => {
+  // Why this test matters: what is said after a rest lies further on in the
+  // recording than in the scene. Taken from the wrong second a word is cut off
+  // or heard twice.
+  it("is heard from its own second of the voice on", () => {
+    const { context, sound } = bed();
+    const stretch = { ...part(10, 2, 7), voiceS: 4 };
+    sound.play([stretch], 10.5, 20, EARS);
+    expect(context.started[0]).toMatchObject({ offset: 4.5, duration: 1.5 });
+    // The recording is over a second after 4: nothing is there behind it.
+    sound.play([{ ...stretch, voice: always(recorded(5)) }], 10, 20, EARS);
+    expect(context.started[1]).toMatchObject({ offset: 4, duration: 1 });
+    sound.play([{ ...stretch, voice: always(recorded(3)) }], 10, 20, EARS);
+    expect(context.started).toHaveLength(2);
+  });
+
+  it("goes on at the same second in another voice", () => {
+    const { context, sound } = bed();
+    let voice = recorded(7);
+    const stretch = { ...part(0, 2, 7), voiceS: 4, voice: () => voice };
+    sound.play([stretch], 0, 2, EARS);
+    const { when } = context.started[0]!;
+    context.currentTime = when + 1;
+    voice = recorded(7);
+    sound.hear(EARS);
+    const next = context.started[1]!;
+    expect(next.offset).toBeCloseTo(4 + next.when - when, 6);
+    expect(next.duration).toBeCloseTo(2 - (next.when - when), 6);
+  });
+});
+
 describe("the scene's clock", () => {
   it("runs with what is heard", () => {
     const { context, sound, begins } = bed();

@@ -1,0 +1,35 @@
+# play-script.ts
+
+## Purpose
+
+The text of a play as data: what each figure has to say, and which line was spoken when in a take. It only reads and checks. No page shows a script yet.
+
+## Public API
+
+- `ScriptPart` - `lines`, a stretch without a choice. A line has `id`, `actorId`, `text` and perhaps `to`, `note`, `pauseS`.
+- `SpokenLine` - `lineId`, `fromS` and `toS` in seconds of the recording, `words`, `by` (`voice`, `tap` or `hand`).
+- `partsIn(value, isActor, leftOut)` - the parts in a parsed file, `null` without any.
+- `spokenLinesIn(value, takeId, leftOut)` - the lines of one take, empty without any.
+- Neither throws. `leftOut` hears where something was left out.
+
+## Invariants & assumptions
+
+- A line's id is a text of whoever wrote the script. It is compared and never taken apart.
+- A script is never worth a recording: what is broken in it is left out line by line, and the play opens.
+- A line id is there once in the whole script. The second one is left out, or nobody could say which of them a take has spoken.
+- A spoken line may name a line that the script does not have any more: the voice stays.
+
+## Example
+
+```ts
+partsIn(
+  [{ lines: [{ id: "a/1", actorId: "king", text: "Who is there?" }] }],
+  (id) => id === "king",
+  console.warn,
+);
+```
+
+## Tests
+
+- `play-script.test.ts` - a script comes back as it was, and each broken line costs only itself.
+- `play-script.property.test.ts` - any JSON at all is read without an error, and what was read is read again with nothing left out; of good and broken lines in any order exactly the good ones stay, and each broken one is told once.

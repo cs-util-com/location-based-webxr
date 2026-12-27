@@ -61,7 +61,7 @@ export function voicePlace(figure: PlacedFigure | null): Place {
 
 /** Never rejects: a voice that cannot be decoded leaves the figure. */
 export async function loadTake(
-  { voice, track, start, lengthS }: StoredTake,
+  { voice, track, start, recordedS }: StoredTake,
   size: FigureSize,
   decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>,
 ): Promise<RecordedTake> {
@@ -88,12 +88,12 @@ export async function loadTake(
       const pose = poseAt(of, t);
       return pose && place ? place(pose) : null;
     },
-    quiet: quietStretches(of, buffer === null ? null : loudnessAt, lengthS),
+    quiet: quietStretches(of, buffer === null ? null : loudnessAt, recordedS),
   });
   const media: TakeMedia = {
     buffer,
     gain: measured?.gain ?? 1,
-    recordedS: lengthS,
+    recordedS,
     mouthAt: (t) => mouthOf(loudnessAt(t)),
     ...moving(track),
   };

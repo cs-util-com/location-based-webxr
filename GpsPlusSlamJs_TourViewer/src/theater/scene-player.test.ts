@@ -145,6 +145,25 @@ async function playerOf(
     },
   };
 }
+
+// Why this test matters: a rest that was made longer is silence. The voice
+// that plays on through it says everything after it too early.
+it("is silent in a rest that is longer than it was recorded", async () => {
+  const { player, context, take, reduce } = await playerOf(false);
+  const pauses = [{ fromS: 0.5, toS: 1, lengthS: 3 }];
+  const paused = { ...take, lengthS: 4.5, pauses };
+  const scene = withTake(NEW_SCENE, paused);
+  reduce(theaterDocumentActions.sceneOpened(scene));
+  player.sync();
+  await player.ready();
+  player.play();
+  await vi.waitFor(() => expect(context.started).toHaveLength(2));
+  const [before, after] = context.started;
+  expect(before).toMatchObject({ offset: 0, duration: 0.5 });
+  expect(after).toMatchObject({ offset: 1, duration: 1 });
+  expect(after!.when - before!.when).toBeCloseTo(3.5, 6);
+});
+
 const moved: ActorBase = {
   atS: 0,
   shift: [3, 0.45, 0],
@@ -301,7 +320,7 @@ describe("a take that goes on from the king's", () => {
     });
     steps(
       { type: "countdown end", takeId: next.takeId, joint },
-      { type: "stop", lengthS: 2 },
+      { type: "stop", recordedS: 2 },
     );
     player.sync();
     player.seek(0);
@@ -525,7 +544,7 @@ describe("the figure at hand", () => {
     const { seen, pick, player, reduce, steps, held, take } = await atHand();
     const next = await record(held, 6, { startS: 4 });
     const scene = withTake(withTake(NEW_SCENE, take), next);
-    steps({ type: "ar ended", lengthS: 0 });
+    steps({ type: "ar ended", recordedS: 0 });
     reduce(theaterDocumentActions.sceneOpened(scene));
     steps({ type: "enter ar" }, { type: "place" });
     player.sync();
@@ -999,7 +1018,7 @@ describe("the scene while a place for it is looked for", () => {
     const of = "movement" as const;
     bed.steps({ type: "enter ar" }, { type: "place" });
     bed.reduce(settingsSet({ actorId: "king", of, settings: movement }));
-    bed.steps({ type: "ar ended", lengthS: 0 });
+    bed.steps({ type: "ar ended", recordedS: 0 });
     const waits = await record(bed.held, 2, { startS: 9, actorId: "squirrel" });
     bed.reduce(theaterDocumentActions.takeRecorded(waits));
     await enter(bed);
@@ -1206,6 +1225,26 @@ describe("the open sheet of a character", () => {
     player.seek(12.5);
     await play();
     expect(player.headS()).toBe(0);
+  });
+
+  // Why this test matters: somebody who taps play and at once looks for a word
+  // is there before the takes are read. Started then, those that are not there
+  // yet stay silent, and it looks as if nothing had been recorded.
+  it("waits for the takes also when a finger moved the head meanwhile", async () => {
+    const { openSheet, player, context } = await company();
+    openSheet();
+    // None of them is held any more: they are read anew.
+    player.leave();
+    player.sync();
+    const started = context.started.length;
+    player.play();
+    player.seek(8, true);
+    player.seek(11, true);
+    player.seek(11);
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    await player.ready();
+    const offsets = context.started.slice(started).map((one) => one.offset);
+    expect(offsets).toContain(1);
   });
 
   it("starts no sound while a finger drags the head, and goes on when it lifts", async () => {

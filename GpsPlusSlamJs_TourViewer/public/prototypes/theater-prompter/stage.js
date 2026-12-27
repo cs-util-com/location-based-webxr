@@ -59,9 +59,11 @@ const UP = new THREE.Vector3(0, 1, 0);
  * AR with `root` over the camera picture. From within a tap; rejects when the
  * browser or the person refuses.
  * @param {{ root: HTMLElement, character: string, levelNow(): number,
- *   onFloor(isThere: boolean): void, onPlaced(): void, onEnd(): void }} o
+ *   onFloor(isThere: boolean): void, onPlaced(): void, onEnd(): void,
+ *   onDrawn?(camera: THREE.Camera, place: object | null): void }} o `onDrawn`:
+ *   after each picture, where it was seen from and where the figure stands
  */
-export async function openAr({ root, character, levelNow, onFloor, onPlaced, onEnd }) {
+export async function openAr({ root, character, levelNow, onFloor, onPlaced, onEnd, onDrawn }) {
   const session = await navigator.xr.requestSession("immersive-ar", {
     requiredFeatures: ["hit-test", "dom-overlay"],
     domOverlay: { root },
@@ -148,6 +150,7 @@ export async function openAr({ root, character, levelNow, onFloor, onPlaced, onE
     }
     if (take) show(cast, take, seconds, dt, renderer.xr.getCamera().position, levelNow());
     renderer.render(scene, camera);
+    onDrawn?.(renderer.xr.getCamera(), take?.place ?? null);
   });
   return {
     close: () => session.end().catch(() => {}),

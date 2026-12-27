@@ -12,7 +12,7 @@ Plays the voices of a scene on one clock, each from where its figure's mouth is.
   - `isPlaying()`, `timeS()` - the second of the scene that is heard now.
   - `hasEnded()` - `true` once after it came to the end by itself, and stops there.
   - `hear(ears)` - every frame: moves every voice and the listener, lets a changed voice take over, and mutes.
-- `VoicePart` - one take; its `voice()` gives the `HeardVoice` (`buffer`, `gain`) that it has at the moment, `isMuted()` whether it is silent.
+- `VoicePart` - one take, or the stretch of it between two rests: `voiceS` is the second of its voice that is heard at its `startS`. Its `voice()` gives the `HeardVoice` (`buffer`, `gain`) that it has at the moment, `isMuted()` whether it is silent.
 - None of them throws.
 
 ## Invariants & assumptions
@@ -20,6 +20,7 @@ Plays the voices of a scene on one clock, each from where its figure's mouth is.
 - There is one clock, that of the audio context, less the output's delay. `timeS()` never leaves the range that is played.
 - A part whose `buffer` is `null` is silent; the others still play.
 - A part that began before `fromS` starts in its middle; one that is over by then does not start.
+- A voice is played as fast as it was recorded. A rest that lasts another time is a gap between two parts, and nothing is heard in it.
 - Playing starts 50 ms ahead, so that all parts start together, and a voice that is stopped fades out over 10 ms, or it would click.
 - When `voice()` gives another buffer, that one takes over 20 ms later at the same moment of the scene, on the same place in the room. The two overlap in opposite fades of 10 ms, so there is neither a gap nor a click. A take that has not begun yet begins in the new voice. Each buffer has to be as long as the first.
 - A muted voice runs on in silence, so that it is let in again in the middle of its sentence, at the second at which its figure is. It fades like one that is stopped.

@@ -13,7 +13,7 @@ Records one take: its files are made first, then the microphone goes in slices o
   - `cancel()` - stops the recorder and deletes a take that nobody will act. Rejects once it has a voice.
 - `TakeRecording`
   - `takeId`, `elapsedS()`.
-  - `reached() -> { lengthS, trackS }` - how far it has come by the clock and by the movement.
+  - `reached() -> { recordedS, trackS }` - how far it has come by the clock and by the movement.
   - `end(at?) -> length` - ends the take now, or where it was `at` an earlier `reached()`, and gives the length that its files hold. Neither waits nor throws; asked again it changes nothing.
   - `finish()` - resolves when the last slice is there, or after 2 s without one.
   - `cancel()` - deletes a take that nobody will act. Rejects once it has a voice.
