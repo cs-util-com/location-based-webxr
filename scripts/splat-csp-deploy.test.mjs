@@ -42,7 +42,7 @@ function put(rel, text) {
 
 /** A deploy with the given page head and worker chunk code. */
 function site(head = GOOD_HEAD, worker = `const u="${PIN}src/index.js";`) {
-  put('tour/splat/index.html', page(head));
+  put('splat/index.html', page(head));
   if (worker !== null) put('tour/assets/splat-trainer.worker-Ab_1.js', worker);
 }
 
@@ -73,7 +73,7 @@ describe('assertSplatPolicyShipped', () => {
   });
 
   it('fails when the page is missing', () => {
-    expect(check).toThrow(/tour\/splat\/index\.html is missing/);
+    expect(check).toThrow(/ splat\/index\.html is missing/);
   });
 
   it('fails when the built policy is gone or differs from the source', () => {

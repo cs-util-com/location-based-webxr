@@ -5,8 +5,14 @@
  * Sidecar: `last-copy.ts.md`.
  */
 
-import { keptTakes, type TheaterScene } from "../theater-document";
-import type { PageRootState } from "./page-slice";
+import {
+  keptTakes,
+  sceneToStore,
+  type TheaterScene,
+  type WaitingTake,
+} from "../theater-document";
+import { libraryIdOf } from "./own-figure";
+import { undecidedTakes, type PageRootState } from "./page-slice";
 
 /** Lies beside the scene. It is about this phone and travels in no file. */
 export const COPY_FILE = "last-copy.json";
@@ -18,15 +24,17 @@ export interface LastCopy {
 }
 
 /** The same text for the same value, in whichever order it was put together:
- *  a scene that was read from the disk has another one. */
+ *  a scene that was read from the disk has another one, and its sums of
+ *  seconds end in other digits. */
 const inOrder = (value: unknown): string =>
-  JSON.stringify(value, (_key, part: unknown) =>
-    typeof part === "object" && part !== null && !Array.isArray(part)
+  JSON.stringify(value, (_key, part: unknown) => {
+    if (typeof part === "number") return Number(part.toFixed(6));
+    return typeof part === "object" && part !== null && !Array.isArray(part)
       ? Object.fromEntries(
           Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)),
         )
-      : part,
-  );
+      : part;
+  });
 
 /** A short mark of a text. Two scenes with the same one would only hide that
  *  something was changed since the last copy. */
@@ -42,24 +50,41 @@ function markOf(text: string): string {
 }
 
 /** A mark of what a copy of `scene` holds: how it is called, who plays and
- *  how, the takes that play, and those nobody has decided about. What lies in
- *  the bin is not in a copy and does not count. */
+ *  how, the own figures they are drawn as, the takes that play, those nobody has decided about with where they
+ *  lie, how they are cropped, their pins and what is spoken in them, and the
+ *  script. Of a take that cannot be read and of which nothing else is known,
+ *  its id is in `unreadIds`: whether the copy has it nobody can say.
+ *  What lies in the bin is not in a copy and does not count. */
 export function contentMark(
   scene: TheaterScene,
-  undecided: readonly string[],
+  undecided: readonly WaitingTake[],
+  unreadIds: readonly string[] = [],
 ): string {
-  const waiting = [...undecided].sort();
-  const { name = null, actors } = scene;
-  return markOf(inOrder([name, actors, keptTakes(scene), waiting]));
+  // Only what a person can have changed: the rest is put together anew when
+  // their files are read.
+  const known = undecided.map(({ takeId, startS, lengthS, ...more }) => {
+    const { fromS = 0, pauses = [], pins = [], lines = [] } = more;
+    return inOrder({ takeId, startS, lengthS, fromS, pauses, pins, lines });
+  });
+  const waiting = [...known, ...unreadIds].sort();
+  const { name = null, actors, parts, figures = [] } = scene;
+  const kept = keptTakes(scene);
+  const drawn = figures.filter(({ figureId }) =>
+    actors.some((actor) => actor.libraryId === libraryIdOf(figureId)),
+  );
+  const all = [name, actors, kept, waiting, parts ?? null];
+  return markOf(inOrder(drawn.length > 0 ? [...all, drawn] : all));
 }
 
-/** The same of the scene that is open, as it is now. */
-export function markNow({ theater, page }: PageRootState): string {
-  const { scene, draft } = theater.document;
-  const undecided = [...page.waiting, ...(draft === null ? [] : [draft])];
+/** The same of the scene that is open, as it is now, with the takes that
+ *  cannot be read: they go when the scene is deleted. */
+export function markNow(s: PageRootState): string {
+  const { unread, unusable } = s.page;
+  const isKnown = new Set(unread.map((take) => take.takeId));
   return contentMark(
-    scene,
-    undecided.map((take) => take.takeId),
+    sceneToStore(s.theater.document),
+    [...undecidedTakes(s), ...unread],
+    unusable.filter((takeId) => !isKnown.has(takeId)),
   );
 }
 

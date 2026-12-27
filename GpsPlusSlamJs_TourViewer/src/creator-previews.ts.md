@@ -14,8 +14,9 @@ injectable so a node test can see which bytes a photo is decoded from.
   - `seams`: `getScene`, `getArWorldGroup`, `createLabel`, `getViewerCamera`
     (what `tick` frames from), `loadGlbModel` (the door's model reader),
     `enableClipping` (a cutaway model).
-  - `objects()` - the tour's objects now (`object-editing.ts`'s
-    `objects`: the manifest's, this device's replacing them by id).
+  - `objects()` - the objects to draw (`object-editing.ts`'s
+    `shownObjects`: the tour's now, but an item whose move waits for an
+    answer at its new place).
   - `selected()` - the selected item's id (`object-editing.ts`), handed to
     each part's frame (a character shows his bubble while selected).
   - `viewHeightPx()` - the view's height in CSS px for the camera's lens;
@@ -37,9 +38,11 @@ injectable so a node test can see which bytes a photo is decoded from.
     the item's place: a throw each sync retries, and a settle, move or
     undo that renders a broken item again, are not reported again, so
     they never overwrite the note of what the creator just did. An item
-    leaves the list when it shows (a retry that draws it too: whether a
-    render failed is kept per render), when it is gone, and with the
-    previews. `creator-setup.ts` says it in the object list's note.
+    leaves the list when it shows, which is once every part's `ready`
+    resolved (a render lands before a model's file did, so one whose file
+    fails late stays listed all along; whether a render failed is kept per
+    render), when it is gone, and with the previews. `creator-setup.ts` says it in
+    the object list's note.
   - `notShownNow()` (on `CreatorPreviews`) - the same list as it stands
     now: what a report that waited for a held Undo words its note from,
     so an item gone in the meantime is not named.
@@ -73,7 +76,14 @@ injectable so a node test can see which bytes a photo is decoded from.
     attached to its frame when it lands. A code no longer listed loses its
     frame, after its objects moved out; frames are removed through the
     node they were added to.
-  - `tick(nowMs)` - one frame of every drawn world part that takes one,
+  - `drawnThrough(geo)` - the alignment an item standing at `geo` is drawn
+    through now: that of the code whose frame it hangs in; null in the plain
+    frame. The plain frame is the visit's own alignment and not the settle's
+    choice: that one may correct through a code whose frame the item does not
+    hang in (yet). What a finger's edit of the item starts from
+    (`ar-edit/ar-item.ts`), so that nothing jumps when it is taken.
+  - `tick(nowMs)` - an item turned in this visit follows its stored place;
+    then one frame of every drawn world part that takes one,
     through `tickEachWorldPart` (`world-part.ts`, the visitor's own frame
     builder): the viewer camera, its lens over `viewHeightPx()`, the
     selection. Called from `creator-setup.ts`'s `tickStations`, which the
@@ -113,6 +123,16 @@ injectable so a node test can see which bytes a photo is decoded from.
   in THIS visit is rigid in AR, under the world group at its odometry pose;
   anything else has only its geo and is placed from it in the earlier
   visits' frame (the scene root outside a visit).
+- **An item this visit only turned is drawn with the room's turn at its
+  geo's place** (`visit-drawn-pose.ts`): what its placement says, and what
+  the visit's end makes of it. No one frame has both, so it hangs under the
+  world group with its turn, and its root is shifted there to where its geo
+  lies now (`followPlaces`): at each `sync`, `placeEarlier` and `tick`, a
+  shift and never a new render. So a code seen after the turn still puts the
+  item where the code says. Rejected: held rigid at the spot of the turn it
+  would ignore that code, and drawn from its geo alone it would turn away
+  from the wall with every new fix. Whoever moves such a root (a drag that
+  shows the item under the finger) has to hold it against `tick`.
 - **An item of a station is drawn in its station's frame** (`stationOf`):
   an item whose station the open tour holds goes through
   `renderStationBlocks`, as the visitor draws it: the station's group at
@@ -133,7 +153,8 @@ injectable so a node test can see which bytes a photo is decoded from.
   item's pose in its station (`frameAt` of `renderStationBlocks`). So a
   Move changes the item's place and nothing else: its folders' scale, the
   point a sign or an arrow aims at and a stand-here video's viewpoint stay.
-  Two limits, both of the display only. After a failed Finish the frame of
+  Two limits, both of the display only (the first holds for an item this
+  visit only turned as well: its station's frame turns with it). After a failed Finish the frame of
   an item that keeps its compass heading stays turned as it was drawn
   through the alignment of the tap, until the visit ends. And the frame of a
   Move that waits for the draft question hangs at the old pose until the
@@ -203,7 +224,8 @@ injectable so a node test can see which bytes a photo is decoded from.
   other kinds and views are covered by the unit tests above.
 - Composed: `creator-finish.test.ts` "a finished photo keeps its bytes for
   its preview" (the Finish's hand-over), `authoring-settle.test.ts` (rigid
-  previews, the earlier visits' frame, the wait for the zero), and the
+  previews, the earlier visits' frame, an item turned at its geo through
+  changing alignments and a code seen later, the wait for the zero), and the
   e2e authoring specs.
 - The sampled mutants of the region "previews"
   (`scripts/fixtures/creator-setup.mutants.json`) are killed.

@@ -1,20 +1,19 @@
 /**
  * Why these tests matter: the settle rebuilds an AR-placed object's geo
- * from its odometry pose, and with it its facing. Which views turn is the
- * placement rows' to say (`placement-rows.ts`), not the settle's own
- * guess: a settle that wrote the identity for every short text made a pin
- * or a sign turned in the editor, then moved in AR, lose its turn, and it
- * turned the facing views of other kinds by an alignment nothing draws.
- * And where a turning view's facing comes from is its placement's to say:
- * the room (its odometry rotation) or the compass (its own geo). Swept
- * over every kind and view of `BLOCK_PLACEMENT`, any alignment and objects
- * 0.5 to 50 m from the zero:
- * - a turning view facing the room keeps its heading through a settle with
- *   the alignment it was placed through, and turns by exactly the yaw
- *   between two alignments otherwise;
+ * from its odometry pose, and with it its facing. A settle that wrote the
+ * identity for a view that shows no turn lost the heading for good: the
+ * item switched back to a view that turns faced north. So the heading is
+ * kept whatever the view, and whether it shows is the drawing's matter.
+ * Where a facing comes from is its placement's to say: the room (its
+ * odometry rotation) or the compass (its own geo). Swept over every kind
+ * and view of `BLOCK_PLACEMENT`, any alignment and objects 0.5 to 50 m
+ * from the zero:
+ * - an item facing the room keeps its heading through a settle with the
+ *   alignment it was placed through, and turns by exactly the yaw between
+ *   two alignments otherwise, also when it was switched to another view
+ *   for the settle and back after it;
  * - one facing a compass heading keeps its rotation and its heading bit
  *   for bit through any alignment, and stands where the room says;
- * - a facing view ends with the identity, whatever its placement says;
  * - an object placed through the placement rule (`intoOdometry`), then
  *   settled through the same alignment, has the geo it was minted with.
  */
@@ -38,7 +37,11 @@ import {
   throughAlignment,
   type NuePose,
 } from "./visit-anchoring.js";
-import { planMove, type FacingSource } from "./visit-settle.js";
+import {
+  planMove,
+  type PoseSource,
+  type VisitPlacement,
+} from "./visit-settle.js";
 
 // The geodesy is licence-gated; building a store activates it.
 createSlamAppStore({ storageBackend: new NullStorageBackend() });
@@ -48,8 +51,8 @@ const NOW = "2026-12-21T10:00:00.000Z";
 
 type Q = [number, number, number, number];
 
-/** A kind in a view, whether turning it shows, and what else it carries. */
-type RowCase = readonly [TourBlockKind, string, boolean, object];
+/** A kind in a view, and what else it carries. */
+type RowCase = readonly [TourBlockKind, string, object];
 
 const VIEWPOINT = {
   position: [0, 1.6, 8],
@@ -59,7 +62,7 @@ const VIEWPOINT = {
 };
 
 /** Every (kind, view) of the block table; one lined up from its viewpoint
- *  with a viewpoint and without, where it is a plane that turns. */
+ *  with a viewpoint and without, where it is a plane. */
 const ROWS: readonly RowCase[] = (
   Object.entries(BLOCK_PLACEMENT) as [
     TourBlockKind,
@@ -69,10 +72,10 @@ const ROWS: readonly RowCase[] = (
   Object.entries(views).flatMap(([view, row]): RowCase[] =>
     row.linedUp === true
       ? [
-          [kind, view, row.turns, { viewpoint: VIEWPOINT }],
-          [kind, view, true, {}],
+          [kind, view, { viewpoint: VIEWPOINT }],
+          [kind, view, {}],
         ]
-      : [[kind, view, row.turns, {}]],
+      : [[kind, view, {}]],
   ),
 );
 
@@ -115,7 +118,7 @@ function settled(
   object: TourObject,
   local: NuePose,
   alignment: number[],
-  facing: FacingSource = "room",
+  facing: PoseSource["facing"] = "room",
 ): TourObject {
   const moved = planMove({
     visit: 1,
@@ -138,6 +141,13 @@ function bearingGap(a: number, b: number): number {
 }
 
 const row = fc.constantFrom(...ROWS);
+/** A row, and one of the same kind it is switched to (maybe itself). */
+const switched = row.chain((from) =>
+  fc.tuple(
+    fc.constant(from),
+    fc.constantFrom(...ROWS.filter(([kind]) => kind === from[0])),
+  ),
+);
 const yaw = fc.double({ min: -180, max: 180, noNaN: true });
 /** A world spot 0.5 to 50 m from the zero, up to 5 m up or down. */
 const spot = fc
@@ -182,7 +192,7 @@ function placedThrough(world: NuePose, alignment: number[]) {
 }
 
 describe("the settle's one turning rule, over every kind and view", () => {
-  it("keeps a turning view's heading through a settle with the same alignment, and gives a facing view the identity", () => {
+  it("keeps the heading of every view through a settle with the same alignment", () => {
     fc.assert(
       fc.property(
         row,
@@ -190,43 +200,37 @@ describe("the settle's one turning rule, over every kind and view", () => {
         facing,
         yaw,
         offset,
-        ([kind, view, turns, extra], at, rotation, alignYaw, t) => {
+        ([kind, view, extra], at, rotation, alignYaw, t) => {
           const alignment = alignmentOf(alignYaw, t);
           const world = { position: at, rotation } as NuePose;
           const { geo, local } = placedThrough(world, alignment);
           const object = objectOf(kind, view, geo, extra);
           const after = settled(object, local, alignment);
-          // A turning view keeps its heading; a facing view's rotation is
-          // the identity (w = +-1). One assertion carries both.
-          const r = after.geo.rotation ?? [0, 0, 0, 1];
-          const miss = turns
-            ? bearingGap(headingOfGeo(after.geo), headingOfGeo(geo)) / 1e-6
-            : Math.abs(Math.abs(r[3]) - 1) / 5e-13;
           expect(
-            miss,
-            `${kind}.${view} (turns: ${String(turns)})`,
-          ).toBeLessThan(1);
+            bearingGap(headingOfGeo(after.geo), headingOfGeo(geo)),
+            `${kind}.${view}`,
+          ).toBeLessThan(1e-6);
         },
       ),
     );
   });
 
-  it("turns a turning view by exactly the yaw between two alignments", () => {
+  it("turns an item by exactly the yaw between two alignments, whatever view it is switched to for the settle", () => {
     fc.assert(
       fc.property(
-        row.filter(([, , turns]) => turns),
+        switched,
         spot,
         facing,
         yaw,
         yaw,
         offset,
-        ([kind, view, , extra], at, rotation, yaw1, yaw2, t) => {
+        ([from, to], at, rotation, yaw1, yaw2, t) => {
           const a1 = alignmentOf(yaw1, t);
           const a2 = alignmentOf(yaw2, t);
           const world = { position: at, rotation } as NuePose;
           const { geo, local } = placedThrough(world, a1);
-          const object = objectOf(kind, view, geo, extra);
-          const after = settled(object, local, a2);
+          const seen = settled(objectOf(to[0], to[1], geo, to[2]), local, a2);
+          const after = objectOf(from[0], from[1], seen.geo, from[2]);
           // A turn of +y about up moves a bearing by -y (north towards
           // west): the heading follows the alignment's yaw back.
           const expected = headingOfGeo(geo) - (yaw2 - yaw1);
@@ -269,7 +273,7 @@ describe("the settle's one turning rule, over every kind and view", () => {
     );
   });
 
-  it("keeps a compass heading bit for bit through any alignment, for a turning view; a facing view still gets the identity", () => {
+  it("keeps a compass heading bit for bit through any alignment, in every view", () => {
     // Why: a new pin's north and a moved item's heading say nothing about
     // the room, so the odometry rotation beside them (what the preview is
     // drawn with, here any rotation at all) must not reach the geo. A
@@ -283,15 +287,7 @@ describe("the settle's one turning rule, over every kind and view", () => {
         yaw,
         offset,
         fc.boolean(),
-        (
-          [kind, view, turns, extra],
-          at,
-          own,
-          drawn,
-          alignYaw,
-          t,
-          headingOnly,
-        ) => {
+        ([kind, view, extra], at, own, drawn, alignYaw, t, headingOnly) => {
           const alignment = alignmentOf(alignYaw, t);
           const { geo: full } = placedThrough(
             { position: at, rotation: own },
@@ -314,9 +310,8 @@ describe("the settle's one turning rule, over every kind and view", () => {
             rigid.lon,
             rigid.alt,
           ]);
-          const { rotation, headingDeg } = turns ? geo : rigid;
-          expect(after.rotation).toEqual(rotation);
-          expect(after.headingDeg).toEqual(headingDeg);
+          expect(after.rotation).toEqual(geo.rotation);
+          expect(after.headingDeg).toEqual(geo.headingDeg);
         },
       ),
     );
@@ -342,5 +337,21 @@ describe("the settle's one turning rule, over every kind and view", () => {
         expect(Math.abs(dot)).toBeCloseTo(1, 9);
       }),
     );
+  });
+});
+
+describe("a placement that would say nothing", () => {
+  // Why: an item at its geo that also faces as its geo says was not touched
+  // by the visit. The settle would have to guess which of the two is meant,
+  // and could move an item that was only turned.
+  it("is no placement: the compiler refuses it", () => {
+    const at = {
+      visit: 1,
+      local: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+    } as const;
+    const turned: VisitPlacement = { ...at, facing: "room", place: "geo" };
+    // @ts-expect-error the place and the facing cannot both be the geo's.
+    const nothing: VisitPlacement = { ...at, facing: "geo", place: "geo" };
+    expect(nothing).not.toEqual(turned);
   });
 });

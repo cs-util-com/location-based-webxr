@@ -22,7 +22,7 @@ null }` (`stage` a `TrainStage`; the run itself says `preparing`,
   `training` and `checking`, its caller `loading`).
 - `RunPreview<P>` - `{ everyMs, take(trainer, ci) -> P | null, post(P) }`.
 - `RunResult` - `{ outcome, metrics | null, trainingS, ply | null,
-detail?, retryHelps? }`; `detail` says why a `failed` run failed,
+detail?, retryHelps?, memoryRanOut? }`; `detail` says why a `failed` run failed,
   `retryHelps: false` that a second try cannot fix it.
 - `RunClock` - `{ now, setTimeout, clearTimeout }`.
 - `runWindow(mod, input, onProgress, signal, clock, preview?, note?) ->
@@ -82,6 +82,10 @@ Promise<RunResult>`; `note` is told each `RunNote`.
   when the training ends, whatever ended it; `gpu-lost` with Splat.js's own
   line about it (its `log` event, a line starting "GPU device lost"), which
   comes just before the `device-lost` event that says nothing.
+- `memoryRanOut` is set, on any ending, when the graphics device's uncaught
+  errors (each is heard, only the first is noted), Splat.js's line about a lost
+  device or an ended loop, or a thrown error says so (`saysMemoryRanOut`). An
+  error of that kind ends nothing by itself.
 - The device is listened to from Splat.js's first log line after it has the
   device, before the photos are uploaded, and at the latest once seeded. An
   error raised before that line, while Splat.js creates its trainer, is not
@@ -114,4 +118,5 @@ look; the middle training camera without a test set; a look that throws;
 the abort listener removed; the notes of a run, of a lost device, and with
 an unknown size or splat count; a training loop that stops, right before a
 lost device and after the training; the photo copies let go only when asked;
-and the device's first error noted once, and none after the run.
+the device's first error noted once, and none after the run; and memory that
+ran out, in each of the ways it is said.

@@ -74,7 +74,7 @@ All of it on made-up speech; `node sweep.js` repeats the first part.
 - Every speech is played sample by sample as it was recorded.
 - Added time is within 2.5 dB of the take's own room, measured every quarter of a second.
 - Where the King leaked into a gap of the Jester, other room of the same take is laid over it. He would be heard there at the wrong moment.
-- Making one lane anew takes about 25 ms on a desktop. A phone was not measured.
+- After a pull only the gaps that changed are made anew. A phone was not measured.
 
 ### Fingers
 
@@ -103,4 +103,5 @@ Driven by touch events in Chromium at 360x740, 412x915, 740x360 and 840x900: pul
 - `pauses.js` the rule, the movement in a gap, tidying (`pauses.test.js`); `speech.js` finding the speeches; `sound.js` the sound of a lane (`sound.test.js` for both)
 - `play-text.js`, `made-take.js`, `adpcm.js`, `voices.js`, `voices.bin`, `make-voices.mjs`: the made-up recording; `sweep.js`: the measurements
 - `timeline.js` the lanes and their fingers, `stage.js` and `movement.js` the figures, `player.js` the sound's clock, `own-voice.js` the two takes (`own-voice.test.js`), `main.js` the page
+- `play-doc.js` a recording with all that is worked out from it, `cast-view.js` the figures at one moment with their words: `../theater-timeline-2/` uses them too
 - From other prototypes: the figures, the undo and the microphone

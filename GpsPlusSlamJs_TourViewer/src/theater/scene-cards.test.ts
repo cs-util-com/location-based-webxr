@@ -5,7 +5,7 @@
  * right scene on the page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theaterBed } from "../test-support/theater-bed";
+import { storedScene, theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { startView } from "./start-view";
 import {
@@ -110,6 +110,35 @@ describe("the scenes on the page", () => {
     await director.cards.refresh();
     expect(page().unlisted).toBeNull();
     expect(idsListed()).toEqual([page().sceneId]);
+  });
+
+  // Why this test matters: a card shows a scene that is not open, whose
+  // pictures lie in its own folder. The open one may have a figure of the same
+  // name, from the same file.
+  it("show an own figure by the picture in its own scene", async () => {
+    const figure = { figureId: "ada", heightM: 1, crownTop: 0, neck: 0.3 };
+    const [here, there] = [new Blob(["here"]), new Blob(["there"])];
+    const { files } = phone.page;
+    await files.write(`${page().sceneId}/figure-ada.png`, here);
+    await files.write("other/figure-ada.png", there);
+    const { readFigure, pictureOf } = phone.device;
+    readFigure.mockResolvedValue({ idle: {} as HTMLCanvasElement });
+    const own = { sceneId: "other", name: "Ada", figure };
+    const picture = await director.pictureOf("own:ada", own);
+    expect(picture).toEqual({ src: "picture:own:ada", isOutline: false });
+    expect(await readFigure.mock.lastCall![0].text()).toBe("there");
+    const look = pictureOf.mock.lastCall![1]!;
+    expect(look.size.sizeM).toBe(1);
+    // One that is lost is drawn as well, and can be told from it.
+    const lost = { ...own, sceneId: "third" };
+    expect(await director.pictureOf("own:ada", lost)).toEqual({
+      ...{ src: "picture:own:ada", isOutline: true },
+    });
+    expect(readFigure).toHaveBeenCalledOnce();
+    expect(director.logText()).toContain("picture of figure ada");
+    // A painted one needs no file.
+    await director.pictureOf("builtin:king");
+    expect(pictureOf).toHaveBeenLastCalledWith("builtin:king");
   });
 
   // Why this test matters: a tap that shows nothing is tapped again, and the
@@ -223,8 +252,9 @@ describe("a name that is being written", () => {
     await tap();
     phone.leaveAr();
     await settled();
-    const stored = await bed.disk.read(`${first}/scene.json`);
-    expect(await stored!.text()).toContain("The nut");
+    expect(await storedScene(bed.disk, first)).toMatchObject({
+      name: "The nut",
+    });
     expect(page().nameDraft).toBeNull();
   });
 
@@ -234,8 +264,7 @@ describe("a name that is being written", () => {
     await perform();
     const stored = async () => {
       await settled();
-      const file = await bed.disk.read(`${page().sceneId}/scene.json`);
-      return (JSON.parse(await file!.text()) as { name?: string }).name;
+      return (await storedScene(bed.disk, page().sceneId!)).name;
     };
     director.cards.write("The ");
     director.left();
@@ -421,7 +450,7 @@ describe("a file that was sent", () => {
     const { files } = phone.page;
     const read = files.read.bind(files);
     vi.spyOn(files, "read").mockImplementation((path) => {
-      const isOfNew = !path.startsWith(first!) && path.endsWith("/scene.json");
+      const isOfNew = !path.startsWith(first!) && path.endsWith("/play.json");
       if (isOfNew && page().goingTo !== null && page().busy === "scenes") {
         return Promise.reject(new Error("bad sector"));
       }
@@ -433,6 +462,102 @@ describe("a file that was sent", () => {
     expect(page().reason).toBe(
       "The scene from the file is on this phone now, but it could not be opened. Tap it to try again.",
     );
+  });
+});
+
+describe("a scene of another version", () => {
+  // Why these tests matter: it is deleted without anybody having seen what is
+  // in it. Only the one that was asked about may go, and only once asked.
+  const FOREIGN = "0000000zz-0001";
+  const files = async () => (await bed.disk.list(FOREIGN)).files;
+  async function withForeign(text = '{"version":99}'): Promise<void> {
+    phone.page.die();
+    await bed.disk.write(`${FOREIGN}/play.json`, text);
+    await openPage();
+    expect(idsListed()).toContain(FOREIGN);
+  }
+
+  it("is deleted after one question, and no other one with it", async () => {
+    await perform();
+    const mine = page().sceneId;
+    await withForeign();
+    director.cards.askToDelete(FOREIGN);
+    expect(page().askingId).toBe(FOREIGN);
+    expect(await files()).toEqual(["play.json"]);
+    await director.confirm();
+    expect(page()).toMatchObject({
+      ...{ askingId: null, busy: null, sceneId: mine },
+      ...{ said: "The scene is deleted.", reason: null },
+    });
+    expect(idsListed()).toEqual([mine]);
+    expect((await bed.disk.list("")).folders).toEqual([mine]);
+  });
+
+  it("stays when the answer is no", async () => {
+    await withForeign();
+    director.cards.askToDelete(FOREIGN);
+    director.ask(null);
+    await director.confirm();
+    expect(await files()).toEqual(["play.json"]);
+  });
+
+  it("is the only kind that is asked about", async () => {
+    await perform();
+    await director.cards.begin();
+    const [other] = page().scenes!.filter(
+      (one) => one.sceneId !== page().sceneId,
+    );
+    director.cards.askToDelete(other!.sceneId);
+    expect(page().askingId).toBeNull();
+  });
+
+  it("stays while another tab has it open, which is said", async () => {
+    await withForeign();
+    const other = bed.page();
+    let close = (): void => undefined;
+    void other.locks.request(`theater/${FOREIGN}`, {}, () => {
+      return new Promise<void>((go) => (close = go));
+    });
+    director.cards.askToDelete(FOREIGN);
+    await director.confirm();
+    expect(page().reason).toMatch(/open in another tab/);
+    // It can be tried again there.
+    expect(page().askingId).toBe(FOREIGN);
+    expect(await files()).toEqual(["play.json"]);
+    close();
+    await settled();
+    await director.confirm();
+    expect(page().said).toBe("The scene is deleted.");
+  });
+
+  it("stays when this page can open it by now", async () => {
+    await withForeign();
+    director.cards.askToDelete(FOREIGN);
+    const play = { version: 2, playId: "p", name: "Back" };
+    const text = JSON.stringify({ ...play, cast: [], takes: [], clips: [] });
+    await bed.disk.write(`${FOREIGN}/play.json`, text);
+    await director.confirm();
+    expect(page()).toMatchObject({ askingId: null, said: null });
+    expect(page().reason).toMatch(/was not deleted/);
+    expect(await files()).toEqual(["play.json"]);
+  });
+
+  it("stays when the disk refuses, and says so", async () => {
+    await withForeign();
+    phone.page.failOf = /create .*scene-deleted/;
+    director.cards.askToDelete(FOREIGN);
+    await director.confirm();
+    expect(page().reason).toBe("The scene could not be deleted. Try again.");
+    expect(page()).toMatchObject({ busy: null, askingId: FOREIGN });
+  });
+
+  it("is not opened any more when some of its files stay", async () => {
+    await withForeign();
+    phone.page.failOf = /remove .*play/;
+    director.cards.askToDelete(FOREIGN);
+    await director.confirm();
+    expect(page().said).toMatch(/^The scene is deleted. Some of its files/);
+    expect(idsListed()).not.toContain(FOREIGN);
   });
 });
 

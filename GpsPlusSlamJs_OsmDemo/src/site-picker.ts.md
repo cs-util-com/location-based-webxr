@@ -17,7 +17,8 @@ places without editing a URL.
     placeholder shows it in place of "Jump to City" and is no entry of the
     open list.
   - Returns `{ leaveCity(), dispose() }`: `leaveCity` puts "Jump to City" back
-    (the caller reports every move with it), `dispose` removes the listener.
+    (the caller reports every move with it; a repeated call touches nothing, so
+    an open list survives a walk), `dispose` removes the listener.
 
 ## Invariants & assumptions
 

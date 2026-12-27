@@ -18,16 +18,18 @@ landing page.
   colours (dark, light when the device asks), so it loads the same from
   every app and needs nothing from any app's build.
 - `#privacy` has one part per data flow: the hosting (every app), then the
-  Tour Viewer, the Recorder, the anchor starter, the four demos that contact
+  Tour Viewer, the splat pages (the maker loads Splat.js from jsDelivr), the
+  Recorder, the anchor starter, the four demos that contact
   nothing else, the map demo, the developer test pages, and the start page
   with the blog; then storage on the device, the rights, and the order of
   changes.
 - The summary at the top ("In short") must not claim more than the parts
   below it: it says the camera image and sensor readings are not sent, and
-  names the three ways location does leave the device (map requests for the
-  area you are in, the anchor starter's link, and the map demo's weather
+  names the four ways location does leave the device (map requests for the
+  area you are in, the anchor starter's link, the map demo's weather
   request with `weather=live`, the position rounded to 0.1 degree, about
-  11 km).
+  11 km, and the Recorder's survey points with `surveyPoints=1`, a box of
+  300 m).
 
 ## The operator and the contact address
 
@@ -156,6 +158,12 @@ reads device storage or follows visitors across sites needs consent first.
     longer sends a session per page load nor locale and timezone, so it
     contacts the error service only for an error, a warning or a sampled
     trace;
+  - the Recorder's survey points (`survey-points`):
+    `src/survey-points/alkis-wfs-source.ts` (the host and the two requests),
+    `request-cell.ts` (the 300 m box of a 200 m cell),
+    `survey-points-flag.ts` (the parameter that turns it on) and the bounds
+    in `alkis-wfs-source.ts`. The bounds are a rectangle around the
+    state, hence the 110 km beyond its border;
   - the Tour Viewer's and the map demo's error reports
     (`error-reports-tour`, `error-reports-map`): the framework's
     `utils/sentry-options.ts.md` (`strictSentryOptions`: errors only, no
@@ -241,7 +249,8 @@ Viewer's old `/tour/legal.html` forwards here.
   by hash and shows no date; the contact address is `support@csutil.com` and no
   placeholder is shown; every deployed app links `/legal/`; the site build emits
   and exempts the page; the ready usage-statistics paragraph stays a
-  marked comment; the Recorder's error-service region matches the
+  marked comment; the Recorder's survey point host is named with what it
+  receives; the Recorder's error-service region matches the
   text.
 - `playwright-tests/legal.spec.js` - the page loads with both sections, the
   contact address and no placeholder, the privacy claims held to the code are there, no "Last updated" date, nothing

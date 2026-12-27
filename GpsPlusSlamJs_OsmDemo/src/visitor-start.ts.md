@@ -32,6 +32,7 @@ if (city) url.replace(citySearch(location.search, city));
 
 ## Tests
 
+`visitor-start.property.test.ts`: any answer, and any city through the address.
 `visitor-start.test.ts`: no request for an address with a place, the query
 sent, every kind of bad answer, a server that never answers, and that the
 page's own readers take the written address.

@@ -23,7 +23,7 @@ import {
   type IDockviewPanel,
   type ITabRenderer,
 } from "dockview";
-import { shellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon } from "../../shell-icons.js";
 
 import {
   bottomStartPx,
@@ -168,6 +168,10 @@ export interface DockHost {
    *  frame, and over a short window the group holding the field in use
    *  takes the whole layout until the keyboard goes. */
   keyboard(px: number): void;
+  /** The page could not be set up with this layout: the kept layout it
+   *  came from is forgotten, so the next mount docks with the default, and
+   *  no change of this one is kept any more. */
+  forget(): void;
   /** Puts every adopted element back where it was and removes the
    *  layout. */
   dispose(): void;
@@ -698,20 +702,17 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
   const addKept = (kept: SavedDock): boolean => {
     try {
       dock.fromJSON(kept.layout);
+      for (const spec of DOCK_PANELS) {
+        const panel = panelOf(spec.id);
+        panel.api.setTitle(spec.title);
+        panel.api.setRenderer(rendererOf(spec.id));
+      }
+      return true;
     } catch {
+      forgetKept();
       dock.clear();
       return false;
     }
-    if (!DOCK_PANELS.every((spec) => dock.getPanel(spec.id) !== undefined)) {
-      dock.clear();
-      return false;
-    }
-    for (const spec of DOCK_PANELS) {
-      const panel = panelOf(spec.id);
-      panel.api.setTitle(spec.title);
-      panel.api.setRenderer(rendererOf(spec.id));
-    }
-    return true;
   };
   /** Whether the details show a selection: the inspector's element,
    *  in the page or held in its panel while another tab shows. */
@@ -745,7 +746,6 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
   const layOut = (): readonly DockStep[] => {
     const kept = readKept();
     restoredFrom = kept !== null && addKept(kept) ? kept : null;
-    if (kept !== null && restoredFrom === null) forgetKept();
     return restoredFrom === null ? addDefault() : [];
   };
   const addStep = (step: DockStep) => {
@@ -768,6 +768,14 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       ...(step.inactive === true ? { inactive: true } : {}),
     });
   };
+  /** Set once the whole layout stands. */
+  let mounted = false;
+  teardown.add(() => {
+    // A kept layout that loaded and then broke the mount would break every
+    // later one. A mount that throws before it loaded one, or with the
+    // default, says nothing about it.
+    if (!mounted && restoredFrom !== null) forgetKept();
+  });
   const steps = layOut();
   const adopted = DOCK_PANELS.flatMap((spec) => {
     const node =
@@ -1189,8 +1197,7 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       // Storage full or blocked: the layout is not kept.
     }
   }, KEEP_DELAY_MS);
-  /** Set once the whole layout stands. */
-  let mounted = false;
+  let forgotten = false;
   teardown.add(() => {
     // A change still to keep is kept before the layout goes; a half-built
     // layout's changes are not the creator's.
@@ -1202,7 +1209,7 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
    *  once the window has another form factor (the layout squeezed into it
    *  is not the creator's: the one taken before the turn is kept). */
   const keepSoon = () => {
-    if (disposed || laying || maxed !== null) return;
+    if (disposed || forgotten || laying || maxed !== null) return;
     if (deps.storage === undefined || deps.storage === null) return;
     if (dockFormFactor(window.innerWidth, window.innerHeight) !== formFactor) {
       return;
@@ -1652,6 +1659,11 @@ function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
       fitKeyboard();
       dock.layout(root.clientWidth, root.clientHeight);
       fitUnder();
+    },
+    forget() {
+      forgotten = true;
+      keeper.cancel();
+      if (restoredFrom !== null) forgetKept();
     },
     dispose() {
       teardown.run();

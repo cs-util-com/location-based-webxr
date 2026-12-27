@@ -20,8 +20,13 @@ the book, not only the one in hand.
     `endAuthorVisit`, `"finish"` from a Finish tapped in a session). READS
     THE STORE, so it runs before the session's teardown.
   - `record(visit)` - what a settled visit settled through (a late photo
-    is minted through it); `lateArrival(visit, photo)` logs such a photo
-    as that settle's; `unsettle(visit)` forgets the running visit's settle
+    is minted through it); `lateArrival(visit, object)` logs such a photo
+    as that settle's; `settleLate(visit, id)` settles an item whose
+    placement or Move reached the document after its visit's settle (it
+    waited for the draft question, which in AR is answered after the
+    visit), with the station it started, through that record, as one step
+    of its own, which is not a change of the creator's
+    (`creator-document.ts` `settleLate`); `unsettle(visit)` forgets the running visit's settle
     (a Finish that wrote nothing, so the session end settles it again)
     and withdraws that settle's offer (`withdrawUndo`).
   - `refusalLead()`, `judgeRefusal()`, `judgeOnNewFix()`,
@@ -34,6 +39,9 @@ the book, not only the one in hand.
     (`visitCodeList`): each code's choice through the CURRENT alignment,
     the line for the code seen last, one frame per code whose correction
     was accepted.
+  - `sightingForEdits()` - the sighting an edit made now goes through: the
+    code in hand's, or null for one at a second print of it. Taken as it is
+    it wrote a move up to the bound off until the visit's end put it right.
   - `positionSentence()` / `afterFinish()` - the result screen's line
     about the codes' positions, over the settles since the last Finish:
     one sentence per code, named by `codes.numbering()` ("Code 2: ...")
@@ -49,11 +57,12 @@ the book, not only the one in hand.
     outcomes (the result line), move boundaries and applied decisions go,
     so the Finish's result does not report a change the creator took back.
   - `finishesWritten()` - how many Finishes wrote the tour since it
-    opened (`afterFinish` counts them, `reset` clears): a settle's undo
-    compares it with the count at its offer to say that the next Finish
+    opened (`afterFinish` counts them, `reset` clears): the strip's Undo
+    compares it with the count at the offer to say that the next Finish
     saves the undo.
-- `offerUndo(target, visit)` (optional dep) - told right after a settle's
-  step when it changed a stored code automatically: each code of the step
+- `offerUndo(target, visit, items)` (optional dep) - told right after a
+  settle's step when it changed a stored code automatically, with the
+  visit's own items the step corrected (its undo names them): each code of the step
   (`nextStep(...).codes`) is named by the decision that changed it (an
   applied `replace` an improvement, `move` a move, else null - also a
   decision re-applied after a failed Finish) and `settleUndoTarget` names
@@ -107,9 +116,10 @@ the book, not only the one in hand.
     the Finish causes finds the record and does not re-mint the code a
     moment later (the draft's level would then differ from the one just
     written, and the draft would be offered again after the upload). A
-    Finish that wrote no zip forgets the record while its visit still runs,
-    so the session end settles everything of the visit again, including
-    what was placed after the failure. A Finish tapped on the page settles
+    Finish that wrote no zip, or that failed before it ended the session,
+    forgets the record while its visit still runs, so the session end
+    settles everything of the visit again, including what was placed after
+    the failure. A Finish tapped on the page settles
     nothing and records nothing: `arSessionGeneration` is bumped at the
     session END, so between visits it already names the NEXT visit, and
     marking that number is what once kept the next visit from settling.
@@ -121,6 +131,28 @@ the book, not only the one in hand.
     late is (its capture a moment before the end) - and logged as `tourAuthoring/settled` with trigger
     `late-arrival`. Minting it through the store instead would use an
     alignment that belongs to no visit (the teardown resets it).
+  - **A settle that throws is said** in the placement note (the status line,
+    on the page too) and thrown on, so the framework logs it. The items
+    stand where the tap put them, which can be metres off, and the creator
+    would publish them unaware. A throw comes before the visit's record or
+    after it. Without a record what lands later (`settleLate`) cannot be
+    settled either; with one it is, and the visit's other items still
+    stand uncorrected. The note is said again for what lands while any
+    item of the visit does (`uncorrectedVisits`). An error of
+    `settleLate` itself is logged, not thrown on: its caller still has the
+    item's busy row to free. It is said the same way when the item was not
+    settled; an error in drawing one that was says nothing, so the item is
+    marked settled before the scene is drawn. At a Finish the visit still runs: the record, if
+    any, is forgotten, the Finish writes nothing (`creator-finish.ts`), and
+    the visit's end settles everything.
+  - **An item is settled once per placement.** The record keeps the
+    placements its settle took (`settled`, by identity, filled once the
+    document took the settle's step), and `settleLate` leaves those alone.
+    A new item that waited was not among the page's entries at the settle,
+    and neither was an item of the opened file whose first change is a Move
+    that waited: both are settled as they land. The waiting Move of an item that was an entry already is not: its
+    new placement stands from the tap, so the visit's settle took it, and
+    that settle lands after the Move.
   - The mint records its measurement (its raw inputs and visit) with the
     level in the code module (`codes.setInHand`), which clears it whenever
     the level is cleared (a new tap, an adopted print size, a tour close
@@ -246,6 +278,15 @@ the book, not only the one in hand.
       it. Put back by a move, which keeps its station whatever the
       distance, and never asks: a settle has no one to ask. A spot past
       the format's bound is refused, the item staying where it stood.
+    - **A viewpoint and an aim point are numbers in the station's frame**
+      (`station-points.ts`), so the settle rewrites them with the poses.
+      One made in this visit gets its item's rigid correction, also when the
+      improved code moves the station they are in; one from before the visit
+      stays where it is in the world when the settle moves a station the
+      visit started, and goes with an earlier station the improved code
+      moves, as everything in it does. The placement says which it is
+      (`pointsStay`, `visit-settle.ts.md`). The recording's settle log
+      carries each item's `geo` only.
     - **One settle is one step** (plan M3b, Q-D): every station and
       object move of the settle, the code move's included, is collected in
       the document's `settleBatch()` (each reading the document as the
@@ -265,16 +306,22 @@ the book, not only the one in hand.
       before its items' records land in it - the items keep their local
       poses across a crash.
     - A settle redone after a failed Finish re-applies the decision it
-      already made (`appliedCode`): the objects are not moved twice and the
-      visit log keeps the saved pose.
+      already made (`appliedCodes`): the objects are not moved twice and the
+      visit log keeps the saved pose. A decision counts only once the
+      document took the settle's step: a settle that threw before it moved
+      nothing, so the next one decides anew and takes along what goes with
+      the code.
     - **Per code (M5c).** Each decision folds into its own code's entry
       of the code list (`visitCodeList`'s `otherRemints`), is re-applied
       by a settle redone after a failed Finish (`appliedCodes`, by
       level). An improved
       code takes along the objects that belong to it: every code's pose
       is snapshotted BEFORE the settle re-mints any (`poseBefore`), and an
-      object goes with one code at most (`claimed`) - two improved codes
-      used to move one object twice (M5 design review #7). Drawing
+      object goes with one code at most (`claimed`): two improved codes
+      would else move one object twice. This visit's own objects do not go
+      along, their spots came through the improved code already. One that the
+      visit only turned (`place: "geo"`, `visit-settle.ts`) does: its place
+      is the tour's, its heading the visit's, so it moves and is not turned. Drawing
       during a visit (nearest SIGHTED code, any distance) and moving with
       an improved code (nearest of ALL the tour's codes, 40 m) are
       different rules on purpose: see the plan's M5c design notes.
@@ -380,7 +427,8 @@ settle"):
 - a second print changing nothing;
 - a frame change judging nothing;
 - only this visit's fixes fitted;
-- no correction through a second print 22 m away (inside the bound).
+- no correction through a second print 22 m away (inside the bound), nor of
+  a move made there (`sightingForEdits`).
 
 Seven hand mutations of the wiring were each caught.
 

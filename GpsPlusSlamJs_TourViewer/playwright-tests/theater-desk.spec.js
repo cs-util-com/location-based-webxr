@@ -42,16 +42,20 @@ async function openSheet(page, count) {
   await isIn("placing");
   await tap("Put the stage here", "takes");
   await expect(async () => {
-    // It may have opened after the last look.
+    // It may have opened after the last look. A click waits for a few frames,
+    // and one of six figures on a large page takes long without a GPU.
     if (await page.locator(".sheet").isVisible()) return;
     const isAtHand = await button("Voice").isVisible();
-    if (!isAtHand) await button("Select the Squirrel").click({ timeout: 500 });
-    await button("Voice").click({ timeout: 500 });
-    await expect(page.locator(".sheet")).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 20_000 });
+    if (!isAtHand) await button("Select the Squirrel").click({ timeout: 3000 });
+    await button("Voice").click({ timeout: 3000 });
+    await expect(page.locator(".sheet")).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
   await expect(button("Pause")).toBeVisible();
-  // Every recording was read.
-  await expect(page.locator(".desk .block svg")).toHaveCount(count);
+  // Every recording was read, and each of them says two things.
+  await expect(page.locator(".desk .speech svg")).toHaveCount(2 * count);
+  // Every second of the scene is in reach of one tap.
+  await page.getByRole("button", { name: "Whole play" }).click();
+  await expect(page.getByRole("button", { name: "Back" })).toBeVisible();
 }
 
 /** The second at which the play head stands.
@@ -68,7 +72,8 @@ for (const { width, height } of [
   { width: 740, height: 360 },
   { width: 840, height: 900 },
 ]) {
-  for (const count of [1, 3, 6]) {
+  // The fewest and the most: what is between fits when both do.
+  for (const count of [1, 6]) {
     test(`the sheet, ${count} lanes and the room fit ${width}x${height}`, async ({
       page,
     }, testInfo) => {
@@ -149,11 +154,14 @@ test("a finger jumps to a word again and again, and lets others in", async ({
     await expect(sheet).toContainText("The Squirrel");
   }
 
-  // The browser leaves a finger that goes sideways to the strip.
+  // The browser leaves a finger that goes sideways to the strip: on the time
+  // marks it moves the play head.
   const box = await blocks.first().boundingBox();
   if (box === null) throw new Error("there is no take");
   const glass = await page.context().newCDPSession(page);
-  const y = box.y + box.height / 2;
+  const marks = await page.locator(".ruler").boundingBox();
+  if (marks === null) throw new Error("there are no time marks");
+  const y = marks.y + marks.height / 2;
   const touch = (
     /** @type {"touchStart" | "touchMove" | "touchEnd"} */ type,
     /** @type {number | null} */ second,

@@ -1,9 +1,10 @@
 /**
  * The character-sheet cut, first half: the background goes (real alpha, or
  * a flat background flood-filled from the border so light pixels inside a
- * figure stay), then the poses are found as groups of figure columns
- * separated by empty gaps (never by cutting at quarters). Plain typed-array
- * code: it runs in a Worker and in Node tests alike.
+ * figure stay), then the poses are found (never by cutting at quarters):
+ * by the empty columns between them, or as separate shapes where their
+ * columns overlap. Plain typed-array code: it runs in a Worker and in Node
+ * tests alike.
  *
  * @see sheet-cut.ts.md
  */
@@ -12,6 +13,14 @@ import { lowerMedian } from "gps-plus-slam-app-framework/utils/median";
 
 import type { CutSettings } from "./cut-settings.js";
 import type { RgbaImage } from "./rgba-image.js";
+import {
+  figureShapes,
+  findPieces,
+  ownPixels,
+  SOLID,
+  type FigureRun,
+  type FigureShape,
+} from "./sheet-pieces.js";
 
 /** The step of the cut a refusal belongs to (the page names the step). */
 export type CutPhase = "read" | "background" | "poses" | "align" | "check";
@@ -315,19 +324,21 @@ function dropIslands(bgMask: Uint8Array, w: number, min: number): number {
   return removed;
 }
 
-function cutFlat(img: RgbaImage, s: CutSettings): Cut {
+function cutFlat(img: RgbaImage, s: CutSettings, known?: Rgb): Cut {
   const { width: w, height: h, data: d } = img;
   const n = w * h;
   const border = borderIndices(w, h);
   const channel = (c: number): number[] =>
     Array.from(border, (i) => d[i * 4 + c]!);
-  const bg: Rgb = [
+  const bg: Rgb = known ?? [
     lowerMedian(channel(0)),
     lowerMedian(channel(1)),
     lowerMedian(channel(2)),
   ];
   const tol = s.whiteTol;
-  checkFlatBorder(d, border, bg, tol);
+  if (known === undefined) {
+    checkFlatBorder(d, border, bg, tol);
+  }
   const bgMask = floodBackground(
     w,
     h,
@@ -352,26 +363,31 @@ function cutFlat(img: RgbaImage, s: CutSettings): Cut {
 /** Cuts the background away: real transparency where the picture has it
  *  (colour under alpha 0 is ignored), else a flat background flood-filled
  *  from the border. Throws `CutError` for a busy background, a painted
- *  checkerboard, or nothing (or nearly everything) left as figure. */
-export function cutBackground(img: RgbaImage, s: CutSettings): Cut {
-  return hasTransparency(img.data) ? cutByAlpha(img, s) : cutFlat(img, s);
-}
-
-/** One pose: its column range, its rows, and its pixel mass. */
-export interface FigureRun {
-  x0: number;
-  x1: number;
-  y0: number;
-  y1: number;
-  mass: number;
+ *  checkerboard, or nothing (or nearly everything) left as figure.
+ *
+ *  `known` is the background's colour where the caller has found it: then
+ *  that is flood-filled, and neither the border nor the alpha is judged. */
+export function cutBackground(
+  img: RgbaImage,
+  s: CutSettings,
+  known?: readonly [number, number, number],
+): Cut {
+  return known === undefined && hasTransparency(img.data)
+    ? cutByAlpha(img, s)
+    : cutFlat(img, s, known);
 }
 
 export interface Figures {
   readonly runs: FigureRun[];
-  /** Empty columns between neighbouring poses. */
+  /** Empty columns between neighbouring poses; negative where they share
+   *  that many columns. */
   readonly gaps: number[];
   /** The narrowest empty run that still splits two poses. */
   readonly minGap: number;
+  /** Which pose each pixel belongs to (1-based, 0 for none), when the poses
+   *  were found as shapes. Absent when empty columns lie between them: then
+   *  a pose is everything in its columns. */
+  readonly owner?: Uint8Array;
 }
 
 /** Figure pixels (alpha at least half) per column. */
@@ -380,7 +396,7 @@ function columnCounts(alpha: Uint8Array, w: number, h: number): Uint32Array {
   for (let y = 0; y < h; y++) {
     const row = y * w;
     for (let x = 0; x < w; x++) {
-      if (alpha[row + x]! >= 128) {
+      if (alpha[row + x]! >= SOLID) {
         col[x] = col[x]! + 1;
       }
     }
@@ -429,7 +445,7 @@ function rowExtent(alpha: Uint8Array, w: number, h: number, r: FigureRun) {
     let c = 0;
     const row = y * w;
     for (let x = r.x0; x <= r.x1 && c < 2; x++) {
-      if (alpha[row + x]! >= 128) {
+      if (alpha[row + x]! >= SOLID) {
         c++;
       }
     }
@@ -442,28 +458,146 @@ function rowExtent(alpha: Uint8Array, w: number, h: number, r: FigureRun) {
   }
 }
 
-/** The poses, left to right, as groups of figure columns. A group with less
- *  than `specFrac` of the biggest one's pixels is dropped as a speck. */
+/** The poses as groups of figure columns. A group with less than `specFrac`
+ *  of the biggest one's pixels is dropped as a speck. */
+function columnFigures(
+  alpha: Uint8Array,
+  w: number,
+  h: number,
+  s: CutSettings,
+  minGap: number,
+): FigureRun[] {
+  const merged = columnRuns(columnCounts(alpha, w, h), minColumn(h), minGap);
+  const maxMass = Math.max(0, ...merged.map((r) => r.mass));
+  const runs = merged.filter((r) => r.mass >= s.specFrac * maxMass);
+  for (const r of runs) {
+    rowExtent(alpha, w, h, r);
+  }
+  return runs;
+}
+
+/** Figure pixels a column needs to count as part of a pose. */
+function minColumn(h: number): number {
+  return Math.max(1, Math.round(h * 0.002));
+}
+
+/** The pixels from which one of `four` is a pose, and not a drawing beside
+ *  the poses: `poseFrac` of what one figure has. That is the second lightest
+ *  of them, as the lightest may be a drawing and a heavy one two figures or
+ *  one with a large part; and at least half of the heaviest. */
+function poseMass(four: readonly FigureRun[], s: CutSettings): number {
+  const [, second = 0, , heaviest = 0] = four
+    .map((r) => r.mass)
+    .sort((a, b) => a - b);
+  return s.poseFrac * Math.max(second, heaviest / 2);
+}
+
+/** Four column groups are four poses unless one is too light for a pose, or
+ *  holds two shapes that are each heavy enough for one. */
+function columnsHold(
+  runs: readonly FigureRun[],
+  shapes: readonly FigureShape[],
+  s: CutSettings,
+): boolean {
+  if (runs.length !== 4) {
+    return false;
+  }
+  const least = poseMass(runs, s);
+  const heavy = shapes.filter((p) => p.mass >= least);
+  return runs.every(
+    (r) =>
+      r.mass >= least &&
+      heavy.filter((p) => p.cx >= r.x0 && p.cx <= r.x1).length <= 1,
+  );
+}
+
+/** Four shapes of very unequal size are not four poses: three figures and a
+ *  shield make four too. Leaves out what is too light for a pose. */
+function poseSized(shapes: FigureShape[], s: CutSettings): FigureShape[] {
+  if (shapes.length !== 4) {
+    return shapes;
+  }
+  const least = poseMass(shapes, s);
+  return shapes.filter((p) => p.mass >= least);
+}
+
+function lastAtLeast(counts: Uint32Array, min: number): number {
+  let i = counts.length - 1;
+  while (i >= 0 && counts[i]! < min) {
+    i--;
+  }
+  return i;
+}
+
+/** Sets each pose's box and mass from the pixels it owns, by the same
+ *  counts per column and row that the column groups use. */
+function boxesOf(
+  alpha: Uint8Array,
+  owner: Uint8Array,
+  w: number,
+  h: number,
+): FigureRun[] {
+  const cols = [0, 1, 2, 3].map(() => new Uint32Array(w));
+  const rows = [0, 1, 2, 3].map(() => new Uint32Array(h));
+  for (let i = 0; i < owner.length; i++) {
+    const k = owner[i]!;
+    if (k > 0 && alpha[i]! >= SOLID) {
+      const x = i % w;
+      const y = (i - x) / w;
+      cols[k - 1]![x] = cols[k - 1]![x]! + 1;
+      rows[k - 1]![y] = rows[k - 1]![y]! + 1;
+    }
+  }
+  const minCol = minColumn(h);
+  return cols.map((col, k) => ({
+    x0: col.findIndex((c) => c >= minCol),
+    x1: lastAtLeast(col, minCol),
+    y0: rows[k]!.findIndex((c) => c >= 2),
+    y1: lastAtLeast(rows[k]!, 2),
+    mass: col.reduce((m, c) => m + c, 0),
+  }));
+}
+
+/** The poses, left to right. Poses with empty columns between them are
+ *  taken by their columns; where the columns overlap (a torch above the
+ *  neighbour's axe) they are taken as separate shapes, with a map of
+ *  which pose each pixel is part of. When neither way gives four, the count
+ *  nearer to four is returned, for the refusal to name. */
 export function findFigures(
   alpha: Uint8Array,
   w: number,
   h: number,
   s: CutSettings,
 ): Figures {
-  const col = columnCounts(alpha, w, h);
-  const minCol = Math.max(1, Math.round(h * 0.002));
   const minGap = Math.max(2, Math.round(w * s.minGapFrac));
-  const merged = columnRuns(col, minCol, minGap);
-  const maxMass = Math.max(0, ...merged.map((r) => r.mass));
-  const runs = merged.filter((r) => r.mass >= s.specFrac * maxMass);
-  for (const r of runs) {
-    rowExtent(alpha, w, h, r);
+  const figures = (runs: FigureRun[], owner?: Uint8Array): Figures => ({
+    runs,
+    gaps: runs.slice(1).map((r, i) => r.x0 - runs[i]!.x1 - 1),
+    minGap,
+    ...(owner === undefined ? {} : { owner }),
+  });
+  const columns = columnFigures(alpha, w, h, s, minGap);
+  const found = findPieces(alpha, w, h);
+  const all = figureShapes(found.pieces, s);
+  if (columnsHold(columns, all, s)) {
+    return figures(columns);
   }
-  const gaps: number[] = [];
-  for (let i = 1; i < runs.length; i++) {
-    gaps.push(runs[i]!.x0 - runs[i - 1]!.x1 - 1);
+  const shapes = poseSized(all, s);
+  if (shapes.length === 4) {
+    const tallest = Math.max(...shapes.map((p) => p.y1 - p.y0 + 1));
+    const owner = ownPixels(alpha, w, found, s.looseReach * tallest);
+    const largest = Math.max(...shapes.map((p) => p.mass));
+    const strays = found.pieces.filter(
+      (p) => p.shape === 0 && p.mass >= s.specFrac * largest,
+    );
+    return strays.length === 0
+      ? figures(boxesOf(alpha, owner, w, h), owner)
+      : figures([...shapes, ...strays].sort((a, b) => a.x0 - b.x0));
   }
-  return { runs, gaps, minGap };
+  const nearer =
+    columns.length !== 4 &&
+    Math.abs(columns.length - 4) <= Math.abs(shapes.length - 4);
+  return figures(nearer ? columns : shapes);
 }
 
 /** Why the count is not four: none, too many, two poses touching (a run
@@ -500,7 +634,7 @@ export function countError(figures: Figures, w: number, h: number): CutError {
         ? `Found ${n} shapes instead of 4`
         : dg.code === "empty"
           ? "Found no pose"
-          : `Found only ${n} poses`;
+          : `Found only ${n} ${n === 1 ? "pose" : "poses"}`;
   return new CutError("poses", dg.code, message, {
     runs: figures.runs.map((r) => ({ ...r })),
     joined: dg.joined,

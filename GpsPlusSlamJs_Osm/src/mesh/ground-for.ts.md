@@ -1,0 +1,33 @@
+# `src/mesh/ground-for.ts`
+
+## Purpose
+
+The one question the builders of what a bridge can carry ask for a height:
+what does this feature stand on? The terrain, unless a bridge carries it
+([`bridge-decks.ts`](bridge-decks.ts.md)).
+
+## Public API
+
+- `HeightAt` - `(position: LatLng) => number`, metres.
+- `GroundHeights` - `{ groundHeightM?, heightFor? }`. `groundHeightM` is the
+  terrain (absent: flat at 0). `heightFor(feature)` is the height for a feature
+  something carries, or `undefined` where it lies on the terrain.
+- `groundFor(feature, heights)` - `heightFor`'s answer, else `groundHeightM`,
+  else `undefined`.
+
+## Invariants & assumptions
+
+- A builder that draws something on the ground calls `groundFor`, never
+  `groundHeightM` alone, or its things stay on the water under a bridge.
+- Buildings and trees do not ask: they carry their own height or stand on land.
+
+## Examples
+
+```ts
+const height = groundFor(feature, options);
+const up = height?.(position) ?? 0;
+```
+
+## Tests
+
+Through its callers in `bridge-decks.test.ts`.

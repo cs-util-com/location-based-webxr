@@ -17,18 +17,24 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   `globalThis.__NAME__`.
 - `build.rollupOptions.input`: `index.html` (the app); `splat/index.html`,
   the splat trainer page (`splat/index.html.md`), linked from nothing and
-  reachable at `/tour/splat/`; `splat/view/index.html`, the splat viewer page
-  (`splat/view/index.html.md`), at `/tour/splat/view/`; `splat-scene-check.html`, the check page of
+  reachable at `/splat/`; `splat/view/index.html`, the splat viewer page
+  (`splat/view/index.html.md`), at `/splat/view/`; `splat-scene-check.html`, the check page of
   the splat trainer's reader (`splat-scene-check.html.md`);
   `splat-view-check.html`, a splat package read and drawn
   (`splat-view-check.html.md`);
   `theater.html`, a small play that one person acts in AR
   (`theater.html.md`);
+  `theater-puppet.html`, a small figure led through the room like a puppet
+  (`theater-puppet.html.md`);
+  `soft-cut.html`, a figure that goes over three cuts, to be judged by eye
+  (`soft-cut.html.md`);
   `two-phones-check.html`, whether two phones connect without internet
   (`two-phones-check.html.md`);
   `voice-in-place.html`, a recorded voice that sounds from its place in AR
   (`voice-in-place.html.md`); `ar-gestures.html`, moving, turning, sizing and
-  lifting an item in AR with the fingers (`ar-gestures.html.md`). And `edit.html`, the desktop editor (`edit.html.md`),
+  lifting an item in AR with the fingers (`ar-gestures.html.md`);
+  `character-try-out.html`, how a character looks and moves in the theater
+  (`character-try-out.html.md`). And `edit.html`, the desktop editor (`edit.html.md`),
   reachable at `/tour/edit.html` and linked from the setup page's "You
   already have a tour?" box and step 5 on a device without AR. And `legal.html`, which forwards to the
   site-wide legal page at `/legal/` (`legal.html.md`), at `/tour/legal.html`.

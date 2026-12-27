@@ -19,12 +19,12 @@
  * model's `size`; a plain folder's `scale` and, under its Place, its
  * `east`, `north`, `height` and `heading`), each drawn with the tour's
  * value as its default, so
- * the shell commits a field only when its text differs; a locked
+ * the host commits a field only when its text differs; a locked
  * station's place and heading are read-only. The rest are `<output>`s.
  * Every value is tied to its label, so a screen reader reads the two
  * together.
  *
- * The buttons carry `data-act`, and the shell answers them: the head's
+ * The buttons carry `data-act`, and the host answers them: the head's
  * fold and close (`fold`, `close`), the disclosures (`position`,
  * `contents`), Contents' rows and its add (`goto:<id>`, `add-content`), a
  * station's lock beside its Place (`lock`, pressed while locked), its
@@ -51,7 +51,7 @@
 import type { ShellPictures } from "./shell-pictures.js";
 import { FREE_LIST } from "../../station-children-moves.js";
 import { FOLDER_PREFIX } from "../editor-model.js";
-import { shellIcon, type ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon, type ShellIcon } from "../../shell-icons.js";
 import { fileFieldPart } from "./inspector-file.js";
 import {
   TOUR_STORY_TITLE_RULE,
@@ -107,7 +107,7 @@ function readOnlyNumber(label: string, value: string, unit = ""): HTMLElement {
 const PIN_COUNT_ID = "inspector-pin-count";
 
 /** Prose to type, named `field`: a text area, which keeps line breaks
- *  (Enter starts a new line there; the shell writes it when it is left).
+ *  (Enter starts a new line there; the host writes it when it is left).
  *  Its default is the tour's value with its line ends as a text area
  *  reads them (one character each), so an untouched one reads as
  *  untyped. */
@@ -413,6 +413,7 @@ function actionInPlace(
 }
 
 type StationModel = Extract<InspectorModel, { kind: "station" }>;
+type StationTextsModel = Extract<InspectorModel, { kind: "stationTexts" }>;
 type ItemModel = Extract<InspectorModel, { kind: "item" }>;
 type FolderModel = Extract<InspectorModel, { kind: "folder" }>;
 type CodeModel = Extract<InspectorModel, { kind: "code" }>;
@@ -453,8 +454,36 @@ function imagePicker(
   return row;
 }
 
+/** A station's name and description to type. */
+function stationTextFields(
+  model: Pick<StationModel, "name" | "description">,
+  number: number,
+): HTMLElement[] {
+  return [
+    lineField("Name", "title", model.name, `Station ${String(number)}`),
+    proseField(
+      "Description",
+      "description",
+      model.description ?? "",
+      "Optional",
+    ),
+  ];
+}
+
+/** A station's words and radius alone (`StationTextsInspector`). */
+function stationTextsParts(model: StationTextsModel): HTMLElement[] {
+  const section = el("div", "isec");
+  section.append(
+    ...stationTextFields(model, model.number),
+    ...radiusParts(model),
+  );
+  return [section];
+}
+
 /** The radius's slider and number, and its note. */
-function radiusParts(model: StationModel): HTMLElement[] {
+function radiusParts(
+  model: Pick<StationModel, "foundRadiusM" | "activateRadiusM">,
+): HTMLElement[] {
   const { box, input } = numberBox("radius", fixed(model.foundRadiusM, 1), "m");
   return [
     labelled("Radius", input, radiusRange(box, model.foundRadiusM)),
@@ -651,13 +680,7 @@ function stationParts(
   const off = model.offGround;
   const section = el("div", "isec");
   section.append(
-    lineField("Name", "title", model.name, `Station ${String(number)}`),
-    proseField(
-      "Description",
-      "description",
-      model.description ?? "",
-      "Optional",
-    ),
+    ...stationTextFields(model, number),
     imagePicker(model, pictures),
   );
   const parts: HTMLElement[] = [
@@ -967,7 +990,7 @@ type StepForm = NonNullable<StoryStepModel["form"]>;
 
 /** The jump picker of the answer `answer` (numbered `n`): the next
  *  step, the steps ahead and back in their groups, the end; its own way
- *  picked. The shell answers its change (`step-goto:<answer id>`). */
+ *  picked. The host answers its change (`step-goto:<answer id>`). */
 function jumpPicker(
   form: StepForm,
   answer: StepForm["answers"][number],
@@ -1143,8 +1166,9 @@ function itemDelete(model: ItemModel): HTMLButtonElement {
 }
 
 /** The size an item's white dots change, to type (beside its slider, for
- *  a kind that has one), with what it means. */
-function extentParts(extent: InspectorExtent): HTMLElement {
+ *  a kind that has one), with what it means, and the `dots` named where
+ *  they are drawn. */
+function extentParts(extent: InspectorExtent, dots: boolean): HTMLElement {
   const section = el("div", "isec");
   const { box, input } = numberBox("size", fixed(extent.value, 2), "m");
   const shown =
@@ -1156,7 +1180,7 @@ function extentParts(extent: InspectorExtent): HTMLElement {
     el(
       "div",
       "note",
-      `${extent.meaning}, from ${String(extent.min)} m to ${String(extent.max)} m. Drag a white dot to resize.`,
+      `${extent.meaning}, from ${String(extent.min)} m to ${String(extent.max)} m.${dots ? " Drag a white dot to resize." : ""}`,
     ),
   );
   return section;
@@ -1165,7 +1189,8 @@ function extentParts(extent: InspectorExtent): HTMLElement {
 /** An item's parts: its commands, its fields (unless its kind's panel
  *  types them itself), its panel's parts, its position. An item with no
  *  place in the world (a video) has its texts, its panel's parts and its
- *  Delete only: nothing to move, ground or split off. */
+ *  Delete only: nothing to move, ground or split off. One placed by other
+ *  means (`placedElsewhere`) has the same, and its size. */
 function itemParts(
   model: ItemModel,
   state: InspectorState,
@@ -1175,10 +1200,16 @@ function itemParts(
   const fields = panel?.ownsFields === true ? [] : model.fields;
   if (model.text !== null) parts.push(pinTextParts(model.text));
   const o = model.offset;
-  if (o === null) {
-    const box = el("div", "isec");
-    box.append(...fields.flatMap(blockTextField));
-    parts.push(box);
+  const elsewhere = model.placedElsewhere === true;
+  if (o === null || elsewhere) {
+    if (fields.length > 0 || !elsewhere) {
+      const box = el("div", "isec");
+      box.append(...fields.flatMap(blockTextField));
+      parts.push(box);
+    }
+    if (elsewhere && model.extent !== null) {
+      parts.push(extentParts(model.extent, false));
+    }
     if (panel !== null) parts.push(...panel.parts());
     parts.push(actions([itemDelete(model)]));
     return parts;
@@ -1212,7 +1243,7 @@ function itemParts(
     section.append(...fields.flatMap(blockTextField));
     parts.push(section);
   }
-  if (model.extent !== null) parts.push(extentParts(model.extent));
+  if (model.extent !== null) parts.push(extentParts(model.extent, true));
   if (panel !== null) parts.push(...panel.parts());
   // A heading only where turning it shows (its placement row's `turns`):
   // a pin, a reading sign or a sound faces the visitor whatever it is.
@@ -1347,7 +1378,7 @@ const lastDrawn = new WeakMap<HTMLElement, string>();
 
 /** The docks being drawn now. A draw takes the focused field out of the
  *  page, and the browser fires its `focusout` at once, in the middle of
- *  the draw: `inspectorDrawing` lets the shell tell that from a field the
+ *  the draw: `inspectorDrawing` lets the host tell that from a field the
  *  creator left, and a draw asked for meanwhile is not run inside the one
  *  running. */
 const drawing = new WeakSet<HTMLElement>();
@@ -1478,6 +1509,9 @@ export interface InspectorState {
    *  over its details, its last-but-one part naming the Back button's
    *  way up. None given: no crumb, and Back goes to the list. */
   readonly crumb?: readonly InspectorCrumb[];
+  /** The page has no docks: no fold is drawn, and no way back to a list
+   *  (none said: it has them). */
+  readonly dockless?: boolean;
   /** A story's cards go to their step on a press, never open in place
    *  (a phone either way round: `cardsDrill`); none said: they open in
    *  place. */
@@ -1661,6 +1695,7 @@ function headLook(model: InspectorModel): {
     case "storyStep":
       return { look: model.stepKind, icon: model.stepKind };
     case "station":
+    case "stationTexts":
       return { look: "station", icon: "station" };
     case "folder":
       return { look: "fold", icon: "folder" };
@@ -1738,6 +1773,8 @@ function partsOf(
   switch (model.kind) {
     case "station":
       return stationParts(model, state, pictures, sub);
+    case "stationTexts":
+      return stationTextsParts(model);
     case "item":
       return itemParts(model, state, panel);
     case "folder":
@@ -1779,17 +1816,23 @@ function drawDock(
   const back = iconButton("right", backLabel(state.crumb), "back");
   // Up to a level (not to the list, which Deselect already is): shown on
   // every layout, where Back to the list is a phone's alone.
-  back.classList.toggle("up", backGoesUp(state.crumb));
+  const goesUp = backGoesUp(state.crumb);
+  back.classList.toggle("up", goesUp);
+  const docked = state.dockless !== true;
   dock.head.replaceChildren(
-    back,
+    ...(docked || goesUp ? [back] : []),
     icon,
     head,
     ...(panel?.head() ?? []),
-    iconButton(
-      state.folded ? "down" : "up",
-      state.folded ? "Show the details" : "Collapse the details",
-      "fold",
-    ),
+    ...(docked
+      ? [
+          iconButton(
+            state.folded ? "down" : "up",
+            state.folded ? "Show the details" : "Collapse the details",
+            "fold",
+          ),
+        ]
+      : []),
     iconButton("close", "Deselect (Esc)", "close"),
   );
   const sub = el("div", "sub");

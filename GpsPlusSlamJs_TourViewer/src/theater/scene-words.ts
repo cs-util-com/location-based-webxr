@@ -5,6 +5,7 @@
  * Sidecar: `scene-words.ts.md`.
  */
 
+import { called } from "./actor-words";
 import type { LastCopy } from "./last-copy";
 import type { ImportOutcome } from "./scene-import";
 import type { ListedScene } from "./scene-list";
@@ -65,7 +66,7 @@ export const copyNumberOf = (
 ): number => before(scenes, scene).length + 1;
 
 const baseTitle = (scene: NamedScene, nowMs: number): string =>
-  scene.name ?? (scene.isNew ? "New scene" : dayAndTime(scene.madeAtMs, nowMs));
+  scene.name ?? (scene.isNew ? "New play" : dayAndTime(scene.madeAtMs, nowMs));
 
 /** Its name, or day and time. A copy that is still called like one before it
  *  gets a number. */
@@ -114,8 +115,8 @@ export function lastCopyWords(
 }
 
 /** Said of a scene that was just taken out of a file and is open now. `n`:
- *  which copy of the same scene it is; `skipped`: how many files in it were
- *  left out. */
+ *  which copy of the same scene it is; `skipped`: how many parts of the file
+ *  were left out. */
 export function importedWords({
   n,
   skipped,
@@ -147,10 +148,14 @@ const REFUSED: Readonly<
     "There is no scene in this file. Choose one that was saved with Save a copy.",
   "nothing in it": "Nothing was recorded in the scene in this file.",
   "too large": "This file is too large for this page. Nothing was opened.",
+  "too many actors":
+    "More characters play in this file than this page can hold. Nothing was opened.",
   damaged:
     "This file is damaged. Get it once more from where it came from, or save a new copy there.",
   newer:
     "A later version of this page made this file. Load this page again, then open the file once more.",
+  older:
+    "An older version of this page made this file. It cannot be opened any more.",
   "disk full":
     "There is not enough room on this phone for this scene. Free some space, then open the file again.",
   "not readable":
@@ -161,7 +166,7 @@ const REFUSED: Readonly<
 export function refusalWords(refused: Refused): string {
   if (refused.because !== "missing") return REFUSED[refused.because];
   const { what, actorName } = refused;
-  const whose = actorName === "" ? "" : ` of the ${actorName}`;
+  const whose = actorName === "" ? "" : ` of ${called(actorName)}`;
   const are = what === "voice and movement" ? "are" : "is";
   return `The ${what} of a take${whose} ${are} missing from this file. Save a new copy on the phone it came from.`;
 }

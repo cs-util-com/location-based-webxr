@@ -85,6 +85,7 @@ import { draftObjectWrites } from "./draft-actions.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
+import type { ArGestureWriteHost, SurfaceAt } from "./ar-gesture-host.js";
 import { selectCreatorSelected } from "./creator-selection-slice.js";
 import { createSelectionMark } from "./selection-mark.js";
 import type { ObjectListView } from "./object-list.js";
@@ -210,8 +211,8 @@ export interface CreatorSetupDom {
   pinSave: HTMLButtonElement;
   pinCancel: HTMLButtonElement;
   photoButton: HTMLButtonElement;
-  /** "New station here" beside the placement chips (owner decision D8;
-   *  `creator-placement.ts`). Absent in the node tests that do not need
+  /** "New station here" beside the placement chips
+   *  (`creator-placement.ts`). Absent in the node tests that do not need
    *  it. */
   newStationButton?: NonNullable<CreatorPlacementDom["newStationButton"]>;
   /** The strip's persistent Undo and its label
@@ -247,6 +248,20 @@ export interface CreatorSetupDom {
     line: Pick<HTMLElement, "textContent">;
     close: Pick<HTMLElement, "addEventListener">;
   };
+}
+
+/** The creator's page as the gestures' writer and the AR edit commands take
+ *  it: handed to both as it is. */
+interface CreatorGestures extends ArGestureWriteHost {
+  /** The scanned mesh under a screen point, in the gestures' coordinates:
+   *  what `ar-edit/ar-ground.ts` asks. Null where there is none. */
+  readonly surfaceAt: SurfaceAt;
+  /** The tour changed: the previews and the panel follow. */
+  readonly changed: () => void;
+  /** `ObjectEditing.pictureKept`. */
+  readonly pictureKept: (id: string) => Promise<boolean>;
+  /** The strip's Undo takes this step back. */
+  readonly offerUndo: (offer: UndoOffer) => void;
 }
 
 /** Properties, not methods: they are handed to the hooks object unbound. */
@@ -288,6 +303,9 @@ export interface CreatorSetup {
    *  object under the tap (its target ray; the screen centre when null),
    *  or clear the selection on a miss. */
   selectInView: (tap: SelectTargetRay | null) => void;
+  /** What the fingers' edits in AR read and write
+   *  (`ar-edit/ar-gesture-write.ts`, `ar-edit/ar-edit-commands.ts`). */
+  readonly gestures: CreatorGestures;
   /** The creator's Done in AR: start a Finish if one can start now
    *  (polish round M3, Q-Done). True when the session stays: a finish
    *  started, or one waits a moment for a code being measured. */
@@ -427,7 +445,7 @@ export function wireCreatorSetup(deps: {
     arStore,
     seams,
     creator,
-    objects: () => editing.objects(),
+    objects: () => editing.shownObjects(),
     selected: () => selectedInAr(),
     // Said in the list's note, held as an action's outcome: an item
     // missing from the AR scene with no word sends the creator looking
@@ -469,11 +487,12 @@ export function wireCreatorSetup(deps: {
   }
 
   /** The settle's inputs beside the alignment: what a move and a new
-   *  pin's facing go through, so both take the code correction. */
+   *  pin's facing go through, so both take the code correction the visit's
+   *  end would. */
   const settleInputs = () => ({
     mintedLevel: codes.inHand(),
     measurement: codes.measurement(),
-    sighting: codes.sighting(),
+    sighting: settle.sightingForEdits(),
     gpsAccuracyM: authorAlignmentInfo().gpsAccuracyM,
   });
   /** The object list and its actions (authoring plan 2026-09-28-0953
@@ -491,7 +510,11 @@ export function wireCreatorSetup(deps: {
     sessionLive,
     placementAllowed: () => placement.allowed(),
     noteMoved: (id) => alignmentPicks.noteMoved(id),
+    settleLate: (visit, id) => {
+      settleLate(visit, id);
+    },
     settleInputs,
+    drawnThrough: (geo) => previews.drawnThrough(geo),
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
     // Finish wrote the delete needs it).
@@ -519,6 +542,7 @@ export function wireCreatorSetup(deps: {
     locked: () => finishRunning(ctx.tourDocument.state()),
     // Object mode: the selected object's actions take the strip's place.
     hidden: () => selectedInAr() !== null,
+    finishesWritten: () => settle.finishesWritten(),
   });
   /** The last settle's offer, by its visit: a failed Finish that forgets
    *  that settle withdraws it (`withdrawUndo`). */
@@ -770,7 +794,13 @@ export function wireCreatorSetup(deps: {
       return;
     }
     if (finishError !== null) {
-      dom.status.textContent = finishError;
+      // The newer one first: the AR line shows only its start.
+      const note = ctx.placementNote;
+      const parts =
+        note === finish.noteAtEnd() ? [finishError, note] : [note, finishError];
+      dom.status.textContent = parts
+        .filter((part) => part !== null && part !== "")
+        .join(" · ");
       dom.finishButton.disabled = false;
       return;
     }
@@ -949,6 +979,7 @@ export function wireCreatorSetup(deps: {
     lateArrival: (visit, photo) => {
       settle.lateArrival(visit, photo);
     },
+    settleLate,
     stationOf: (id) => stations.placedIn(id),
     stationNameOf: (id) => stations.nameOf(id),
     settleInputs,
@@ -995,18 +1026,17 @@ export function wireCreatorSetup(deps: {
     ...(deps.summary === undefined ? {} : { summary: deps.summary }),
     alignmentInfo: () => authorAlignmentInfo(),
     sizeOf: (text) => measuring.sizeOf(text),
-    offerUndo: (target, settledVisit) => {
-      // The Finishes so far: one more by the tap means the zip has it.
-      const finishesAtOffer = settle.finishesWritten();
+    offerUndo: (target, settledVisit, settledItems) => {
       const offer: UndoOffer = {
         target,
-        run: () =>
+        run: (written) =>
           undoSettle({
             tour: ctx.tourDocument,
             target,
             visit: ctx.arSessionGeneration,
             settledVisit,
-            written: () => settle.finishesWritten() > finishesAtOffer,
+            settledItems,
+            written,
             log: (payload) => arStore.dispatch(settleUndone(payload)),
             changed: () => {
               // What that settle decided per code goes with it: the
@@ -1021,6 +1051,8 @@ export function wireCreatorSetup(deps: {
             say: (text) => {
               editing.announce(text);
             },
+            sayWritten: (writes, outcome) =>
+              editing.announceWritten(writes, outcome),
           }),
       };
       settleOffer = { visit: settledVisit, offer };
@@ -1032,6 +1064,12 @@ export function wireCreatorSetup(deps: {
       settleOffer = null;
     },
   });
+
+  /** An item landed: settled when its visit is over, a failure shown. */
+  function settleLate(visit: number, id: string): void {
+    settle.settleLate(visit, id);
+    renderAuthorReadout();
+  }
 
   /** What the save guard reads (`finish-guard.ts`). */
   function guardInput(): FinishGuardInput {
@@ -1047,9 +1085,9 @@ export function wireCreatorSetup(deps: {
         newest === null ? null : { delivered: newest.delivered === true },
       // The draft's own word (`persists`): false while work waits in
       // memory - no tour open, its manifest not settled (a broken
-      // tour.json never opens a draft), its draft still opening - and once
-      // a backup write failed. With no tour open nothing is backed up,
-      // whatever a draft continuation reported.
+      // tour.json never opens a draft), its draft still opening, a write
+      // still on its way - and once a backup write failed. With no tour open
+      // nothing is backed up, whatever a draft continuation reported.
       draftPersists: ctx.session !== null && draft.persists(),
       finishFailed: finishFailed(ctx.tourDocument.state()),
       editWaits: ctx.store.draftGate.waiting(),
@@ -1184,25 +1222,30 @@ export function wireCreatorSetup(deps: {
       if (!creator) return;
       // First: the settle's own changes render the readout already.
       measuring.endVisit();
-      settle.settleVisit("visit-end");
-      alignmentPicks.reset();
-      codes.endVisit();
-      settle.endVisit();
-      statusExpanded = false;
-      ctx.tourDocument.finishWaits(false);
-      scanCardDismissed = false;
-      // What the previews were made from, and the earlier visits' frame.
-      previews.endVisit();
-      // The open station's line and ring belong to the session, and so
-      // does "New station here": an arm left for the next visit would
-      // start a station the creator no longer expects (D8).
-      stations.endVisit();
-      ctx.tourDocument.armNewStation(false);
-      // A Move is taken back in its own visit only: after the settle above
-      // nothing settles what its undo would put back.
-      undo.endVisit();
-      // An AR selection means nothing on the page.
-      editing.reset();
+      try {
+        settle.settleVisit("visit-end");
+      } finally {
+        // The rest of the visit ends also when its settle throws: an Undo
+        // or an arm left on would reach into the next visit.
+        alignmentPicks.reset();
+        codes.endVisit();
+        settle.endVisit();
+        statusExpanded = false;
+        ctx.tourDocument.finishWaits(false);
+        scanCardDismissed = false;
+        // What the previews were made from, and the earlier visits' frame.
+        previews.endVisit();
+        // The open station's line and ring belong to the session, and so
+        // does "New station here": an arm left for the next visit would
+        // start a station the creator no longer expects.
+        stations.endVisit();
+        ctx.tourDocument.armNewStation(false);
+        // A Move is taken back in its own visit only: after the settle above
+        // nothing settles what its undo would put back.
+        undo.endVisit();
+        // An AR selection means nothing on the page.
+        editing.endVisit();
+      }
     },
     resetFinishStep: () => {
       // A Done waiting for a measurement was for the closing tour.
@@ -1249,6 +1292,42 @@ export function wireCreatorSetup(deps: {
       editing.render();
       // Then its draft: offered, swept as spent, or started.
       draft.present(tourUrl);
+    },
+    gestures: {
+      drawn: (id) => {
+        const entry = editing.shownObjects().find((o) => o.object.id === id);
+        if (entry === undefined || !sessionLive()) return null;
+        const state = arStore.getState();
+        return {
+          visit: ctx.arSessionGeneration,
+          alignment: selectAlignmentMatrix(state),
+          zero: selectZeroReference(state),
+          object: entry.object,
+          placement: entry.placed?.placement,
+          drawnThrough: previews.drawnThrough(entry.object.geo),
+        };
+      },
+      surfaceAt: (ndc) => {
+        const hit = ctx.surfacePick?.(ndc) ?? null;
+        const group = seams.getArWorldGroup();
+        if (hit === null || group === null) return null;
+        // The group turns about up only, so what faces up in one frame does
+        // in the other.
+        const [north, up, east] = group
+          .worldToLocal(hit.position.clone())
+          .toArray();
+        return { x: east, y: up, z: -north, up: hit.normal.y };
+      },
+      refuses: (id, kind) => editing.refusesGesture(id, kind),
+      editPose: (id, change, kind) => editing.editPose(id, change, kind),
+      changed: () => {
+        previews.sync();
+        renderAuthorReadout();
+      },
+      pictureKept: (id) => editing.pictureKept(id),
+      offerUndo: (offer) => {
+        undo.offer(offer);
+      },
     },
     selectInView: (tap) => {
       if (!creator || !sessionLive()) return;

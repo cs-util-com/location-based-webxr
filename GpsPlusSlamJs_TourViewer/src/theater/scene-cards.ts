@@ -1,6 +1,6 @@
 /**
  * The scenes as the start page has them: what a tap on one does, on "New
- * scene" and on a file, what is said while it runs and what came of it.
+ * play" and on a file, what is said while it runs and what came of it.
  *
  * Sidecar: `scene-cards.ts.md`.
  */
@@ -9,21 +9,28 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import { pageActions, type GoingTo, type PageRootState } from "./page-slice";
 import type { ImportOutcome } from "./scene-import";
 import type { SceneShelf } from "./scene-keeper";
+import { NoLocks, type SceneRemoval } from "./scene-removal";
 import { copyNumberOf, importedWords, refusalWords } from "./scene-words";
+import { errorFields, type TheaterLog } from "./theater-log";
 
 /** None rejects: what went wrong is said on the page. While one of the first
  *  three runs `page.goingTo` says where to, and the others do nothing. */
 export interface SceneCards {
   /** Goes over to this scene. */
   open(sceneId: string): Promise<void>;
-  /** Goes over to an empty one. */
-  begin(): Promise<void>;
+  /** Goes over to an empty one; gives whether it is there. */
+  begin(): Promise<boolean>;
   /** Takes in the scene of a file and goes over to it. */
   openFile(file: Blob): Promise<void>;
   /** The file is not wanted any more. */
   callOff(): void;
   /** Lists the scenes anew. */
   refresh(): Promise<void>;
+  /** Asks whether to delete this scene, which another version of this page
+   *  made; any other one is not asked about. */
+  askToDelete(sceneId: string): void;
+  /** Deletes the one that was asked about. */
+  deleteAsked(): Promise<void>;
   /** Shows what else can be done with the open scene, or puts it away. */
   more(isShown: boolean): void;
   /** The name of the open scene as far as it is written; `null`: it stays as
@@ -38,19 +45,44 @@ export interface SceneCards {
 
 interface CardOptions {
   readonly shelf: SceneShelf;
+  /** Deletes a scene of another version of this page (`scene-removal.ts`). */
+  readonly remove: SceneRemoval["removeForeign"];
+  readonly log: Pick<TheaterLog, "add">;
   readonly state: () => PageRootState;
   readonly dispatch: (action: UnknownAction) => unknown;
 }
+
+/** What is said once such a scene is deleted, or was not. */
+const DELETED = {
+  gone: { said: "The scene is deleted." },
+  left: {
+    said: "The scene is deleted. Some of its files are still on this phone. They are deleted when this page opens the next time.",
+  },
+  unsure: {
+    reason:
+      "It is not certain that the scene is deleted. Look whether it is still in the list.",
+  },
+  busy: {
+    reason: "That scene is open in another tab. Close it there and try again.",
+  },
+  other: {
+    reason: "That scene has changed meanwhile, and was not deleted.",
+  },
+} as const;
+const NOT_DELETED = "The scene could not be deleted. Try again.";
 
 const TOO_LATE =
   "It was too late to stop: the scene from the file is on this phone now, among your others.";
 
 export function createSceneCards({
   shelf,
+  remove,
+  log,
   state,
   dispatch,
 }: CardOptions): SceneCards {
   const { wentFor, warned, told, moreShown, nameWritten } = pageActions;
+  const { asked, askedOfListed, begun, ended } = pageActions;
   let calling: AbortController | null = null;
 
   /** What the scene was called before a name was stored that is still being
@@ -124,10 +156,14 @@ export function createSceneCards({
         await refresh();
         if (reason !== null) dispatch(warned(reason));
       }),
-    begin: () =>
-      go({ is: "new" }, async () => {
-        if (await shelf.create()) await refresh();
-      }),
+    async begin() {
+      let isThere = false;
+      await go({ is: "new" }, async () => {
+        isThere = await shelf.create();
+        if (isThere) await refresh();
+      });
+      return isThere;
+    },
     openFile: (file) =>
       go({ is: "file", isCalledOff: false }, async () => {
         calling = new AbortController();
@@ -150,6 +186,36 @@ export function createSceneCards({
       dispatch(wentFor({ is: "file", isCalledOff: true }));
     },
     refresh,
+    askToDelete(sceneId) {
+      const { busy, goingTo, scenes } = state().page;
+      const one = scenes?.find((scene) => scene.sceneId === sceneId);
+      if (busy !== null || goingTo !== null || !one?.isOtherVersion) return;
+      keepName();
+      dispatch(askedOfListed(sceneId));
+    },
+    async deleteAsked() {
+      const { askingId, busy } = state().page;
+      if (askingId === null || busy !== null) return;
+      dispatch(begun("listed"));
+      let end: { said?: string; reason?: string };
+      try {
+        const result = await remove(askingId);
+        if (result === "gone" || result === "left") {
+          log.add("scene deleted", { isAllGone: result === "gone" });
+        }
+        end = DELETED[result];
+      } catch (e) {
+        log.add("error", errorFields("delete a scene of the list", e));
+        end = { reason: e instanceof NoLocks ? e.message : NOT_DELETED };
+      }
+      await refresh();
+      // Said where it was asked, as long as there is still such a scene.
+      const isThere = state().page.scenes?.some(
+        (one) => one.sceneId === askingId && one.isOtherVersion,
+      );
+      if (end.reason === undefined || !isThere) dispatch(asked(null));
+      dispatch(ended(end));
+    },
     more(isShown) {
       if (state().page.busy !== null) return;
       keepName();

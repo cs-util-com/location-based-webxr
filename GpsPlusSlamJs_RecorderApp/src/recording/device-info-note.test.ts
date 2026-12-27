@@ -134,6 +134,16 @@ describe('describeUrlParams', () => {
     });
   });
 
+  // Why: a recording made with survey points on screen was walked
+  // differently; whoever reads it must be able to tell. The flag is all it
+  // says about them.
+  it('says that survey points were on', () => {
+    expect(describeUrlParams('?surveyPoints=1')).toEqual({
+      'url:surveyPoints': '1',
+      urlOtherParams: null,
+    });
+  });
+
   it('never writes a value that is not on the allow-list', () => {
     const detail = describeUrlParams('?secret=hunter2&token=abc');
     expect(JSON.stringify(detail)).not.toContain('hunter2');

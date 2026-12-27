@@ -2881,13 +2881,10 @@ test("a draft is offered again after Not now, and gone after Delete it", async (
   // life of the origin, which is the half no unit test can observe against a
   // real OPFS directory.
   //
-  // The end state is the meta and an EMPTY codes record, and nothing else,
-  // which no earlier state satisfies: before the tap the namespace also
-  // holds the object file, and the codes record still names the rejected
-  // draft's code. The codes record stays by design - "Delete it" writes
-  // this page's codes over the rejected draft's, none here - so the old
-  // draft's code being gone is asserted on the record's content, not on
-  // its absence.
+  // The end state is the meta and nothing else, which no earlier state
+  // satisfies: before the tap the namespace also holds the object file and
+  // the codes record. This page holds no code, so "Delete it" removes the
+  // record rather than writing its own over it.
   await expect
     .poll(
       () =>
@@ -2901,20 +2898,11 @@ test("a draft is offered again after Not now, and gone after Delete it", async (
           for await (const name of dir.keys()) {
             if (name.endsWith(".blob")) names.push(name);
           }
-          const codes = names.includes("codes.blob")
-            ? await (await dir.getFileHandle("codes.blob")).getFile()
-            : null;
-          // A file read as the app writes it over throws NotReadableError:
-          // not an answer yet, and a throw here would end the poll.
-          const text =
-            codes === null
-              ? "-"
-              : await codes.text().catch(() => "being written");
-          return `${names.sort().join(",")} ${text}`;
+          return names.sort().join(",");
         }, RANGES_ARCHIVE),
       { timeout: 10000 },
     )
-    .toBe('codes.blob,meta.blob {"level":null,"levels":[]}');
+    .toBe("meta.blob");
 
   // Gone for good. Waited on a POSITIVE signal rather than a sleep: the
   // repo forbids waitForTimeout, and beyond the rule, hidden-after-a-sleep
@@ -4094,6 +4082,50 @@ test("a code hung far from its saved spot is ignored after a minute of walking: 
   await fix(76);
   expect(await votesStored()).toBe(0);
   await expect(status).toContainText("seems to have been moved");
+});
+
+test("the stand-in mesh shows nothing until a spec says what, and then by the screen point", async ({
+  page,
+}) => {
+  // Why: a finger's drag along a surface is tested against this stand-in. An
+  // answer that did not depend on the finger would let a drag that goes
+  // nowhere pass.
+  await page.goto("/");
+  const picks = await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    const mesh = w.__tourViewerSeams.startMeshSurface();
+    const before = mesh.pick({ x: 0.5, y: -0.5 });
+    w.__tourViewerTest.meshPointAt = (
+      /** @type {{ x: number, y: number }} */ { x, y },
+    ) => (y > 0 ? null : { position: [3 - y, 400, 2 * x] });
+    const seen = (/** @type {any} */ at) => {
+      const hit = mesh.pick(at);
+      return hit && [hit.position.clone().toArray(), hit.normal.toArray()];
+    };
+    return {
+      before,
+      right: seen({ x: 0.5, y: -0.5 }),
+      left: seen({ x: -0.5, y: -0.5 }),
+      sky: seen({ x: 0.5, y: 0.5 }),
+      centre: seen(undefined),
+    };
+  });
+  expect(picks).toEqual({
+    before: null,
+    right: [
+      [3.5, 400, 1],
+      [0, 1, 0],
+    ],
+    left: [
+      [3.5, 400, -1],
+      [0, 1, 0],
+    ],
+    sky: null,
+    centre: [
+      [3, 400, 0],
+      [0, 1, 0],
+    ],
+  });
 });
 
 test("a creator's ring follows a mesh by default: depth at the mesh density, one mesh per session, none with ?mesh=0 (polish round M5)", async ({

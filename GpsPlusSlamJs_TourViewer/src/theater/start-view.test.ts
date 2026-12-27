@@ -9,6 +9,7 @@ import { pageOf, PIN, RECORDED, takeOf } from "../test-support/page-state";
 import {
   NEW_SCENE,
   theaterDocumentActions,
+  theaterDocumentReducer,
   type NewTake,
 } from "../theater-document";
 import { markNow } from "./last-copy";
@@ -20,7 +21,36 @@ import {
   type ListedScene,
   type SceneContent,
 } from "./scene-list";
+import { playIn } from "./play-file";
 import { startView } from "./start-view";
+
+// Why this test matters: a word was taken out because nobody should hear it.
+// Whoever gives the file away has to know that it is still in there.
+it("says that cropped words are in the file, only when there are any", () => {
+  const pauses = [{ fromS: 1, toS: 2, lengthS: 1 }];
+  const note = (
+    take: Partial<NewTake>,
+    ...steps: Parameters<typeof pageOf>[0]
+  ) => startView(pageOf(steps, [takeOf("a", take)])).cropNote;
+  expect(note({ pauses })).toBe(
+    "Cropped words stay in the saved file, so that the crop can be taken back.",
+  );
+  expect(note({})).toBe("");
+  const longer = { pauses: [{ fromS: 1, toS: 2, lengthS: 3 }] };
+  expect(note(longer)).toBe("");
+  // Once the take was heard that is known, too.
+  const read = pageActions.takeRead({
+    ...{ takeId: "a", status: "ready" },
+    speeches: [{ fromS: 0.5, toS: 1.6 }],
+  });
+  expect(note(longer, read)).not.toBe("");
+  // One that waits behind the take asked about is in the file as well.
+  const waits = pageActions.sceneChanged({
+    ...{ scene: { is: "open" }, unusable: [] },
+    waiting: [takeOf("b"), takeOf("c", { pauses })],
+  });
+  expect(note({}, waits)).not.toBe("");
+});
 
 describe("the page before AR", () => {
   it("counts what is there, what waits and what cannot be read", () => {
@@ -117,6 +147,7 @@ describe("the page before AR", () => {
     ["had a pin", [{ pins: [PIN] }, {}], true],
     ["had none", [{}, {}], false],
     ["held to a pin of one before it", [{ pins: [PIN] }, {}, {}], true],
+    ["was moved behind it", [{ pins: [PIN], startS: 9 }, { leftAtS: 3 }], true],
   ])(
     "says that a figure may stand differently without a take that %s",
     (_name, older, isSaid) => {
@@ -333,7 +364,7 @@ describe("the scenes of the phone", () => {
     const first = view(withOthers([], []));
     expect(first.card).toMatchObject({ is: "welcome", copy: null, notes: [] });
     expect(first.card.play?.parts).toHaveLength(3);
-    expect(first).toMatchObject({ others: [], begin: null, hint: "" });
+    expect(first).toMatchObject({ others: [], hint: "" });
     expect(first.openFile.isDisabled).toBe(false);
     // From the first other scene or the first take on there is something to
     // choose from.
@@ -362,15 +393,18 @@ describe("the scenes of the phone", () => {
       marks: [],
       isDisabled: false,
     });
-    expect(begin).toMatchObject({ label: "New scene", isDisabled: false });
+    expect(begin).toMatchObject({ label: "New play", isDisabled: false });
   });
 
-  it("offers no new scene beside an empty one", () => {
-    // Why this test matters: a tap would seem to do nothing.
+  it("offers a new play beside an empty one, and on the first visit", () => {
+    // Why this test matters: it is the only way to a play with figures of
+    // one's own, and leads to its empty stage also where nothing is yet.
+    expect(view(withOthers([], [])).begin.isDisabled).toBe(false);
     const empty = view(withOthers([other()], []));
-    expect(empty.begin).toBeNull();
+    expect(empty.begin.isDisabled).toBe(false);
+    expect(empty.card.cast?.names).toBe("King, Jester, and Squirrel");
     expect(empty.card).toMatchObject({
-      title: "New scene",
+      title: "New play",
       notes: ["Nothing is recorded yet."],
       copy: null,
     });
@@ -402,6 +436,18 @@ describe("the scenes of the phone", () => {
       expect(tuned.card.is).toBe("scene");
       expect(tuned.deletes.map(({ asks }) => asks)).toEqual(["scene"]);
     }
+    // Somebody else may have prepared it: who plays, and what they say.
+    const play = { version: 2, playId: "talk", takes: [], clips: [] };
+    const cast = [{ actorId: "ada", name: "Ada" }];
+    const { scene } = playIn({ ...play, cast }, () => undefined);
+    const prepared = withOthers([], []);
+    const { theater } = prepared;
+    const document = { ...theater.document, scene };
+    const ready = view({ ...prepared, theater: { ...theater, document } });
+    expect(ready.begin).toMatchObject({ isDisabled: false });
+    expect(ready.card.is).toBe("scene");
+    expect(ready.card).not.toMatchObject({ title: "New play" });
+    expect(ready.deletes.map(({ asks }) => asks)).toEqual(["scene"]);
     const left = view(withOthers([], [], { steps: [...steps, goes] }));
     expect(left.others.map((one) => one.sceneId)).toEqual([HERE]);
   });
@@ -425,7 +471,7 @@ describe("the scenes of the phone", () => {
       return { ...state, page: { ...state.page, scenes: null } };
     };
     const failed = view(withoutList());
-    expect(failed.card).toMatchObject({ is: "scene", title: "New scene" });
+    expect(failed.card).toMatchObject({ is: "scene", title: "New play" });
     expect(failed.unlisted).toEqual({
       text: "The scenes on this phone cannot be read.",
       again: { label: "Try again", isBusy: false, isDisabled: false },
@@ -455,14 +501,14 @@ describe("the scenes of the phone", () => {
       label: "King and Squirrel",
       parts: [
         {
-          ...{ libraryId: KING.libraryId, place: 0, isSmall: false },
+          ...{ libraryId: KING.libraryId, place: 0, tall: 0.8 },
           blocks: [
             { left: 0, width: 0.25, isWaiting: false },
             { left: 0.75, width: 0.25, isWaiting: true },
           ],
         },
         {
-          ...{ libraryId: "builtin:squirrel", place: 2, isSmall: true },
+          ...{ libraryId: "builtin:squirrel", place: 2, tall: 0.5 },
           blocks: [{ left: 0.25, width: 0.25, isWaiting: false }],
         },
       ],
@@ -470,6 +516,29 @@ describe("the scenes of the phone", () => {
     expect(card).toMatchObject({
       facts: "0:20",
       notes: ["1 take is not kept yet. Decide in AR."],
+    });
+  });
+
+  // Why this test matters: a card is drawn without opening its scene. A
+  // picture that is asked for in another scene is not there, or another one.
+  it("says of an own figure in which scene its picture is, and how tall", () => {
+    const giant = { figureId: "g", heightM: 9, crownTop: 0, neck: 0.3 };
+    const { actorAdded, takeRecorded, takeKept } = theaterDocumentActions;
+    const kept = takeOf("g", { actorId: "giant" });
+    const steps = [
+      actorAdded({ actorId: "giant", name: "Giant", figure: giant }),
+      takeRecorded(kept),
+      takeKept({ takeId: kept.takeId }),
+    ];
+    const { sceneChanged } = pageActions;
+    const s = pageOf([sceneChanged({ scene: { is: "open" }, sceneId: "x" })]);
+    const document = steps.reduce(theaterDocumentReducer, s.theater.document);
+    const [part] = view({ ...s, theater: { ...s.theater, document } }).card
+      .play!.parts;
+    expect(part).toMatchObject({
+      libraryId: "own:g",
+      own: { sceneId: "x", name: "Giant", figure: giant },
+      tall: 0.9,
     });
   });
 
@@ -558,11 +627,41 @@ describe("the scenes of the phone", () => {
       "2 recordings cannot be read",
       "1 scene file cannot be read",
     ]);
+    // Why: the one may be there again with the next look, the other stays so.
     const away = listed(OLD, null, "elsewhere");
     expect(view(withOthers([away])).others[0]?.marks).toEqual([
       "Open in another tab",
       "Cannot be read right now",
     ]);
+    const foreign = { ...listed(OLD, null, "no"), isOtherVersion: true };
+    expect(view(withOthers([foreign])).others[0]?.marks).toEqual([
+      "Made by another version of this page",
+    ]);
+  });
+
+  // Why this test matters: it cannot be opened, and so not deleted there. It
+  // would stand in the list for good.
+  it("can be deleted there only when this page can never open them", () => {
+    const foreign = { ...listed(OLD, null, "no"), isOtherVersion: true };
+    const all = [foreign, listed(HERE, null, "no")];
+    const { others } = view(withOthers([foreign]));
+    expect(others[0]?.deletes).toMatch(/^Delete ./);
+    const away = view(withOthers([listed(OLD, null, "no")]));
+    expect(away.others[0]?.deletes).toBeNull();
+    const steps = [pageActions.askedOfListed(OLD)];
+    const { question } = view(withOthers(all, undefined, { steps }));
+    expect(question).toMatchObject({
+      title: `Delete "${others[0]!.title}"?`,
+      copied: "",
+      zip: null,
+      yes: { label: "Delete for good", isDisabled: false },
+      no: { label: "Keep it" },
+    });
+    expect(question!.text).toMatch(/cannot show what is in it/);
+    const after = [...steps, pageActions.asked(null)];
+    expect(view(withOthers(all, undefined, { steps: after })).question).toBe(
+      null,
+    );
   });
 
   it("shows the scene that was tapped at once, and the one that was left among the others", () => {
@@ -605,7 +704,7 @@ describe("the scenes of the phone", () => {
   it("says that a new one is on its way", () => {
     const steps = [pageActions.wentFor({ is: "new" })];
     const s = view(withOthers([other()], undefined, { steps }));
-    expect(s.card).toMatchObject({ is: "opening", title: "New scene" });
+    expect(s.card).toMatchObject({ is: "opening", title: "New play" });
     expect(s.begin).toMatchObject({ isBusy: true, isDisabled: true });
     expect(s.others.map((one) => one.sceneId)).toEqual([HERE, OLD]);
   });

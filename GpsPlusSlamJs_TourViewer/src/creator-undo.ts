@@ -16,7 +16,11 @@
 
 import type { CreatorDocument } from "./creator-document.js";
 import { FINISH_RUNS_WAIT } from "./finish-status.js";
-import { NOT_BACKED_UP } from "./object-editing.js";
+import {
+  NOT_BACKED_UP,
+  SAVED_AT_NEXT_FINISH,
+  type WrittenOutcome,
+} from "./object-editing.js";
 import type { SettleUndoneLog } from "./tour-authoring-actions.js";
 import {
   codeSavedText,
@@ -36,15 +40,18 @@ export interface UndoOffer {
   /** What a tap takes back, in words: `delete "Gate"`, "the code's
    *  improvement". The chip reads "Undo: " and this. */
   readonly target: string;
-  /** Only the visit it was taken in can take it back (a Move: what its undo
-   *  puts back is still to be settled, which only that visit does); the
-   *  visit's end lets it go. Absent: it outlives the visit. */
+  /** Only the visit it was taken in can take it back (a Move, a delete of
+   *  an item placed or moved in that visit: what its undo puts back is still
+   *  to be settled, which only that visit does); the visit's end lets it go.
+   *  Absent: it outlives the visit. */
   readonly ofVisit?: true;
   /** Take it back: the document's undo with what follows it (the scene,
    *  the log, the note naming what was undone). Settles once the draft
    *  writes it caused did (true: all landed); null when nothing was taken
-   *  back - refused, which the run says in words itself. */
-  run(): Promise<boolean> | null;
+   *  back - refused, which the run says in words itself. `written`: a
+   *  Finish wrote the tour since the offer, so the saved zip has the step
+   *  (`SAVED_AT_NEXT_FINISH`). */
+  run(written: boolean): Promise<boolean> | null;
   /** Told once when the offer goes and nobody took it (a later step,
    *  another offer, a withdrawal, its visit's end, a tour's close): what its undo needed
    *  can go too. */
@@ -138,16 +145,19 @@ function settleUndoneSentence(target: string, codes: number): string {
     : `Undone: ${target} - the code and everything that moved with it are back where they were.`;
 }
 
-/** Added when a Finish already wrote the change: the zip keeps it. */
-const SAVED_AT_NEXT_FINISH = "The next Finish saves this in the zip.";
+/** Added when the step had corrected the visit's own items too: a creator
+ *  who meant the code learns that they lost their correction. */
+const ITEMS_UNCORRECTED =
+  "The items placed, moved or turned in that visit lost their correction too: they are as you left them.";
 
 /**
  * The strip's tap on a settle's step: the document's undo,
  * which takes back the codes' texts with the stations and objects the
  * settle moved in ONE step (the hand letting go of the codes it took back
  * is `creator-codes.ts`'s listener). Logged (`tourAuthoring/settleUndone`),
- * then `changed` brings the scene and the readout along, and `say` names
- * what was undone once its draft writes settled - what actually went back,
+ * then `changed` brings the scene and the readout along, and `sayWritten`
+ * names what was undone once its draft writes settled - what actually went back,
+ * that the visit's own items stand uncorrected again when they do,
  * and that the next Finish saves it when a Finish already wrote the
  * change. Null when the document refused (a Finish rebuilds) or had
  * nothing to take back - said in words for a refusal.
@@ -160,11 +170,21 @@ export function undoSettle(deps: {
   readonly visit: number;
   /** The visit whose settle took the step (its `settled` action's). */
   readonly settledVisit: number;
+  /** The items placed, moved or turned in that visit, which the step
+   *  corrected. */
+  readonly settledItems: readonly string[];
   /** A Finish wrote the tour since the settle: the zip has the change. */
-  written(): boolean;
+  readonly written: boolean;
   log(payload: SettleUndoneLog): void;
   changed(): void;
+  /** Says a refusal. */
   say(text: string): void;
+  /** Says the outcome once the draft writes ended
+   *  (`ObjectEditing.announceWritten`). */
+  sayWritten(
+    writes: Promise<boolean>,
+    outcome: (ok: boolean) => WrittenOutcome,
+  ): Promise<boolean>;
 }): Promise<boolean> | null {
   const { tour, target } = deps;
   const before = tour.state();
@@ -187,14 +207,19 @@ export function undoSettle(deps: {
     ...back,
   });
   deps.changed();
-  const written = deps.written();
-  return undone.backedUp.then((ok) => {
-    const said = ok
-      ? settleUndoneSentence(target, back.levelIds.length)
-      : `Undone: ${target}, but ${NOT_BACKED_UP}`;
-    deps.say(written ? `${said} ${SAVED_AT_NEXT_FINISH}` : said);
-    return ok;
-  });
+  const uncorrected = back.objects.some((o) =>
+    deps.settledItems.includes(o.id),
+  );
+  return deps.sayWritten(undone.backedUp, (ok) => ({
+    text: [
+      ok
+        ? settleUndoneSentence(target, back.levelIds.length)
+        : `Undone: ${target}, but ${NOT_BACKED_UP}`,
+      ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
+      ...(deps.written ? [SAVED_AT_NEXT_FINISH] : []),
+    ].join(" "),
+    failed: !ok,
+  }));
 }
 
 export interface CreatorUndoDom {
@@ -233,12 +258,16 @@ export function wireCreatorUndo(deps: {
   locked(): boolean;
   /** Object mode: the chip steps aside with the strip's other chips. */
   hidden(): boolean;
+  /** Finishes that wrote the tour since it opened. */
+  finishesWritten(): number;
 }): CreatorUndo {
   const { tour, dom } = deps;
   let offered: {
     readonly generation: number;
     readonly revision: number;
     readonly offer: UndoOffer;
+    /** The Finishes so far: one more by the tap means the zip has it. */
+    readonly finishes: number;
   } | null = null;
   /** A tap's draft writes are running. */
   let busy = false;
@@ -288,11 +317,11 @@ export function wireCreatorUndo(deps: {
     const standing = offered;
     const offer = current();
     offered = null;
-    if (offer === null) {
+    if (standing === null || offer === null) {
       render();
       return;
     }
-    const writes = offer.run();
+    const writes = offer.run(deps.finishesWritten() > standing.finishes);
     if (writes === null) {
       // Refused (said in the note): the chip stays as it was.
       offered = standing;
@@ -313,7 +342,8 @@ export function wireCreatorUndo(deps: {
     offer(offer) {
       letGo();
       const { generation, revision } = tour.state();
-      offered = { generation, revision, offer };
+      const finishes = deps.finishesWritten();
+      offered = { generation, revision, offer, finishes };
       render();
     },
     target: () => current()?.target ?? null,

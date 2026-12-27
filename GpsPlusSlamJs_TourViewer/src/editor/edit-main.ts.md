@@ -104,7 +104,7 @@ browser, offered back by the next open (`editor-draft.ts`).
     last one shown; and a click while an add is still running
     (`debugAdd.busy()`, passed as `busy`) reads nothing and says to wait,
     the offer kept, because the older scan could land after the newer one;
-    a click already reading when a newer scan is added adds nothing
+    a click already reading when a newer scan is added adds, forgets and says nothing
     (`current`: `scanOffer.holds(offer)`). `editor.spec.js` "remembers a
     scan picked in the picker" pins the withdraw and that the scan
     remembered is then the newer one.
@@ -117,8 +117,8 @@ browser, offered back by the next open (`editor-draft.ts`).
     editor") is off while it is not - `renderStartCard` draws that from
     the store, so the card is off too while a tour's scan is being added
     after its open; while a file is read the modal says "Opening <name>…"; then the tour is drawn and a toast names what opened, or the
-    reason shows in `#open-error` and the card stays (root `CLAUDE.md`,
-    async feedback).
+    reason shows in `#open-error` and the card stays (a control that starts slow work
+    shows that it runs and how it ended).
 - **The top bar's menus** (`menu-button.ts`): File (Open…, Save, Save a
   copy…, Tour details…, Add debug data…, the keep-the-walk checkbox,
   Share and publish…), Edit (Undo, Redo; the 3D view's, at a phone's
@@ -312,7 +312,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   its thumbnails) and read for whose it is (`readDebugBundle`, given the
   entries' declared sizes so an oversized identity is never read;
   `bundleMatchesTour` against `EditorSession.debugTour()`). Shown, also
-  when it is another tour's (Q-C), with `addedDebugLine`
+  when it is another tour's, with `addedDebugLine`
   (`added-debug-data.ts`) ahead of the layer's line; a file that is no
   debug data is refused in a toast (`notAddedLine`, from
   `addDebugDataSaying`; `addDebugData` itself returns the outcome, so the
@@ -337,7 +337,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   has none over its 3D view. The panel in the 3D view is an interim place, until the 3D view's
   bottom panel takes it.
   Never saved, never drafted, closed with the tour and not shown again
-  by itself after a reload (Q-H; only its handle may be remembered, see
+  by itself after a reload (only its handle may be remembered, see
   the remembered scan above); a newer add replaces it; an add that ends after another
   tour opened is closed unseen.
 - **Save** builds the tour (`keepScan` from File's "Keep the debug data
@@ -383,7 +383,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   (`keepScan` and `inPlace` both true whenever a pick rides along): the
   chosen file becomes the tour's own, so it keeps the walk (in place the
   walk always stays), and its write is the in-place save an undo crosses
-  (D33, `stepCrossesInPlaceSave`), so an undo across it writes the file
+  (`stepCrossesInPlaceSave`), so an undo across it writes the file
   again. A pick the browser refused after all (`unavailable`) still
   downloads that build, walk included. Share and publish then says the changes are in
   "the file you chose when you first saved" (`DoneSaved.chosenAtSave`,
@@ -483,9 +483,9 @@ browser, offered back by the next open (`editor-draft.ts`).
     than starting a second write at once. An autosave commits nothing;
     an edit begun while it checked the file (an await before the session's
     snapshot) gives it back as `held`. A delete's Undo toast holds it for
-    its 8 s again: W2 had dropped the hold, but a note an
+    its 8 s: without the hold, a note an
     undo brings back after the save that wrote its delete is not offered by
-    a later open's draft, so that undo did not survive a closed tab; the
+    a later open's draft, so that undo would not survive a closed tab; the
     delete now reaches the file only once its Undo lapsed. Ctrl+Z still
     undoes it after that, in the live tab.
   - **Quiet:** the status line says "Saving…" and then "Saved to <name>",
@@ -586,7 +586,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   clears what it wrote and moves the draft to the written bytes' key
   (`tourFileKeyOfFile`, worked out before the write, `landed`), and a
   download that arrived whose bytes have another key (the first save of a
-  tour without an id, Q-I) takes the draft there (`moved`, the old
+  tour without an id) takes the draft there (`moved`, the old
   namespace kept) - all
   through the tour's own `draft.writes()`, taken when the save started, so
   a save of a closed tour moves nothing of the next. A tab
@@ -645,7 +645,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   pattern's way (`setItemDisabled`, `aria-disabled`: reachable, a click
   ignored); the debug data add drives its item through
   `menuItemControl`.
-- **Share and publish… (W2, D18, D19; once "Done").** File's
+- **Share and publish….** File's
   `#file-publish` commits the inspector's typing, waits for a running save and saves
   what is pending ("Saving…" on the item, disabled, while it runs - the
   async-UI rule); a save that did not land keeps the dialog shut and says
@@ -687,7 +687,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   the page keeps a reference to it (a `File`), valid only while the file
   on disk is unchanged, so a copy put in its place first leaves nothing
   to read (`EditorSession.debugData`).
-- **Move the debug data out (D19)** (`moveWalk`; the walk written as the
+- **Move the debug data out** (`moveWalk`; the walk written as the
   debug bundle, `debug-bundle.ts`,
   and the dialog's and the refusals' words name it as debug data): each
   step holds the page's
@@ -782,8 +782,8 @@ browser, offered back by the next open (`editor-draft.ts`).
           rebuilds.
         - Longer widens the window in which the disk still lacks the
           restored note. The draft does NOT cover that window: the open
-          drops a record of an id the file lacks, which is the loss D33
-          fixes. A reload in it asks first (`beforeunload`: the change is
+          drops a record of an id the file lacks, which is the loss the
+          resave prevents. A reload in it asks first (`beforeunload`: the change is
           pending), so only a crash or a forced close loses it.
     - **A second undo** after the resave started is refused while it
       rebuilds, as during any save: the toast "A save is running - undo or
@@ -808,8 +808,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   `saveFinePrint(window)`: Save writes the chosen file where
   the file picker exists, a tour from a link asks for its file as it
   opens (or at its first Save) where the browser adopts it, else gives a
-  new copy
-  (W2: it said "a new copy" in every browser).
+  new copy.
 - **Leaving** with unsaved work asks first (`beforeunload`), and so does
   File's Open… (`window.confirm`). Unsaved work counts an inspector field
   being typed in (`shell.dirty()`: focused, its text not the tour's),
@@ -820,7 +819,7 @@ browser, offered back by the next open (`editor-draft.ts`).
 - **Closing** a tour (another open) closes its session and its 3D view.
 - **The page's store** (`createTourViewerStore()`, built first: the
   library's geo maths - the distance lines - runs only once one exists)
-  holds the tour document (`../tour-document.ts`, D29-D31): the session
+  holds the tour document (`../tour-document.ts`): the session
   is created on it (`createEditorSession({ store })`), and the page's save
   workflow state is its `save` status, not module variables - who holds
   the one save slot (`saveClaimed` / `saveReleased`; `saving()`,
@@ -930,7 +929,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   - a Paste of a cut (`pasteCut`) moves the items onto the target
     station (the session's `moveChildren`) or reorders the stations, ONE
     undo step that keeps ids, with no station-move question first (the
-    Cut was the decision); the clipboard emptied, the first cut row
+    creator chose the move by cutting); the clipboard emptied, the first cut row
     selected, and the toast says the items stand at the station's centre,
     answers that now go on and a view floored to the kind's usual one;
   - `clipboardKeys` takes Ctrl/Cmd+C, Ctrl/Cmd+X and Ctrl/Cmd+V (without Shift)
@@ -971,7 +970,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   tells autosave unless nothing changed; a refusal is said
   (`writeInspectorEdit`):
   - `station`, `text` and `block` - `editor.editStation` (name, description,
-    radius, card picture), `editor.editText` (a pin's text) and `editor.editBlockField` (a block's other text fields, B2c);
+    radius, card picture), `editor.editText` (a pin's text) and `editor.editBlockField` (a block's other text fields);
   - `view` - `editor.editBlockView`, a free block's view (a long text's
     sign, from its writer's view picker);
   - `scene` - `commitSceneEdit`, as a gesture's (a typed place, a size,
@@ -1112,8 +1111,8 @@ its failed write said after the undo, an undo of an edit made after the save
 writing nothing once the quiet time passed, three undos at a person's pace
 making one write with no refusal, an undo while a write runs written at that
 save's end, a large tour's undo written, no download by itself after
-"Download instead", and a resave waiting while another tour is being chosen
-(D33), and Share and publish with the
+"Download instead", and a resave waiting while another tour is being chosen,
+and Share and publish with the
 walk's move - the save dialog asked for on the click and the walk in the
 chosen file, the dialog held open and its item disabled while it runs, the
 download's second click, the tour file itself refused as the walk's, a

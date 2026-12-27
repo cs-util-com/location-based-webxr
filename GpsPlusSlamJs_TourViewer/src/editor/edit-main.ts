@@ -399,13 +399,13 @@ const NOTHING_TO_SAVE =
 
 /** How long a delete's toast offers its Undo - the phone's hold
  *  (`object-editing.ts` `OUTCOME_HOLD_MS`) - and holds autosave.
- *  Ctrl+Z undoes it later too (W2: the session's edit stack),
+ *  Ctrl+Z undoes it later too (the session's edit stack),
  *  also after a save wrote it; a newer edit ends the toast, whose Undo
  *  would no longer take back the delete. */
 const UNDO_MS = 8000;
 
 /** The quiet after the last undo or redo before a step across the
- *  in-place file is written (D33, `resaveIfDue`): a run of steps at a
+ *  in-place file is written (`resaveIfDue`): a run of steps at a
  *  person's pace (a few hundred ms apart) is one write of where it ended,
  *  instead of a rebuild per step that refuses the next. Shorter brings the
  *  refusals back for a slower hand; longer widens the window in which a
@@ -517,7 +517,7 @@ function element<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 
-// The page's store: the tour document (D29-D31) - the open tour, its edits,
+// The page's store: the tour document - the open tour, its edits,
 // its history and its save status - lives here, not in this module's
 // variables. Creating it also starts the library's licence (its geo maths
 // runs once a store exists).
@@ -597,7 +597,7 @@ const startOpen = element<HTMLButtonElement>("start-open");
 /** The tour picker's title while no tour file is held. */
 const TOUR_PICK_TITLE = "Choose the tour file (.zip)";
 const topbar = element("topbar");
-/** The tour's name in the top bar: it opens the tour's details (W2). */
+/** The tour's name in the top bar: it opens the tour's details. */
 const tourName = element<HTMLButtonElement>("tour-name");
 /** The name's words inside its button (the pen beside them stays). */
 const tourNameText = element("tour-name-text");
@@ -613,7 +613,7 @@ const shellShelf = element("shell-shelf");
 const saveButton = element<HTMLButtonElement>("file-save");
 /** "Save a copy…": the tour as it stands into a file of its own. */
 const saveCopyButton = element<HTMLButtonElement>("file-save-copy");
-/** "Share and publish…" (W2, once "Done"): saves what is pending, then
+/** "Share and publish…": saves what is pending, then
  *  opens its dialog. */
 const doneButton = element<HTMLButtonElement>("file-publish");
 const fileDetailsButton = element<HTMLButtonElement>("file-details");
@@ -802,7 +802,7 @@ let openedLevels: ReadonlyMap<string, QrLevel> = new Map();
 let shown3d: Editor3dView | null = null;
 /** The open tour's draft key: its opened file's, then the key of each
  *  in-place write that landed and of a download whose key differs
- *  (the first save that wrote the tour's own id, Q-I). */
+ *  (the first save that wrote the tour's own id). */
 let fileKey: string | null = null;
 let model: EditorModel | null = null;
 /** A save the browser did not deliver (the picker dismissed, a failed
@@ -813,7 +813,7 @@ let undelivered: EditorSave | null = null;
 /** The open delete's Undo toast, until it times out or a newer edit
  *  comes. */
 let undoOffer: { toast: HTMLElement; timer: number } | null = null;
-/** The quiet time after the last step, before its resave (D33). */
+/** The quiet time after the last step, before its resave. */
 let resaveTimer: number | null = null;
 /** The last in-place refusal's toast: a new one takes its place. */
 let refusalToast: HTMLElement | null = null;
@@ -1232,7 +1232,7 @@ function pendingSuffix(): string {
   return "";
 }
 
-/** The tour's name in the top bar and the tab's title (W2: link titles
+/** The tour's name in the top bar and the tab's title (link titles
  *  use the tour's name, not the app's). */
 function renderTourName(): void {
   const title = model?.title;
@@ -1289,7 +1289,7 @@ const STEP_WORDS = {
 } as const;
 
 /** Ctrl+Z / Ctrl+Shift+Z (and Ctrl+Y), and the delete toast's Undo: one
- *  step of the session's edit stack (W2), an edit like any other. */
+ *  step of the session's edit stack, an edit like any other. */
 function runStep(which: "undo" | "redo"): void {
   if (editor === null) return;
   // A drag or a held key of the 3D view ends unwritten: the step acts on
@@ -1339,7 +1339,7 @@ function stopResaveTimer(): void {
 }
 
 /**
- * An undo or a redo that crossed the file written in place (D33, the
+ * An undo or a redo that crossed the file written in place (the
  * slice's `save.resave`, `tour-document.ts` `stepCrossesInPlaceSave`)
  * writes it again once the steps paused (`RESAVE_QUIET_MS` after the last
  * one), through the one save path: the file on disk then
@@ -2855,7 +2855,7 @@ function showCovers(chosen: string | null): void {
 /** The open dialog's hold on the rest of the page, until it closes. */
 let releaseOutside: (() => void) | null = null;
 
-/** The tour's details (W2), from the name in the top bar. */
+/** The tour's details, from the name in the top bar. */
 const details = wireDetailsDialog({
   dom: {
     backdrop: element("details-modal"),
@@ -2957,7 +2957,7 @@ function commandKey(event: KeyboardEvent, letter: string): boolean {
   return (event.ctrlKey || event.metaKey) && !event.altKey && byLetter;
 }
 
-/** Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on the page (W2); whether the key was
+/** Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on the page; whether the key was
  *  the page's. Inside a field, and over a dialog, they are left alone. */
 function undoKeys(event: KeyboardEvent): boolean {
   const z = commandKey(event, "z");
@@ -3016,7 +3016,7 @@ function showModal(on: boolean): void {
     resetStartCard();
   }
   // An autosave held while the dialog showed may start now, and so may a
-  // resave (D33).
+  // resave.
   else {
     autosave.poke();
     void resaveIfDue();
@@ -3274,7 +3274,7 @@ const debugThumbs = createDebugThumbs();
 let tourWalk: TourSession | null = null;
 /** Debug data added beside the tour ("Add debug data…"): a second, read-only
  *  archive. Never saved, never
- *  drafted, gone at a reload (Q-H) and with the tour. */
+ *  drafted, gone at a reload and with the tour. */
 let addedDebug: {
   readonly session: TourSession;
   readonly line: string;
@@ -3393,7 +3393,7 @@ const scanOffer = createScanOfferSlot();
  * bundle or a plain Recorder zip, opened as any zip is (its archive caps,
  * and the picture cap for its thumbnails), read for whose it is
  * (`readDebugBundle`, `bundleMatchesTour`) and shown in place of the
- * tour's own walk. Another tour's is shown with a line saying so (Q-C);
+ * tour's own walk. Another tour's is shown with a line saying so;
  * a file that is no debug data is refused in words, the layer kept. The
  * button says it is reading meanwhile (the async-UI rule).
  */
@@ -3900,12 +3900,12 @@ async function openFile(
     stationLocked: (id) => isStationLocked(ui(), id),
     // A deleted photo's picture, from the copy the page reads now (the
     // opened file stops reading once something else rewrote it), for an
-    // undo after a save took it out (W2).
+    // undo after a save took it out.
     loadPhoto: (image) => (photos.current() ?? opened).loadContentEntry(image),
     // Bound to this tour: once another opens, this session's late writes
     // are dropped.
     draft: writes,
-    // The page's store: the document the views read (D29).
+    // The page's store: the document the views read.
     store,
     // A model brought in is measured, and a video's poster minted, by the
     // browser here: three's loader on first use, a video element.
@@ -4196,7 +4196,7 @@ function openLink(link: string, scan: File | null): void {
         settleUnusedPick(pick);
         return;
       }
-      // Done names the host the tour was fetched from (W2); a link to no
+      // Done names the host the tour was fetched from; a link to no
       // cloud host is an own server's (GitHub Pages included).
       linkHost = hostOfLink(link) ?? "own";
       // ... and the name its file has there, which the saved one (dated)
@@ -4351,7 +4351,7 @@ async function deliver(
         type: "application/zip",
       });
       // The first save of a tour without an id writes one, so the file it
-      // makes opens under the id's key (Q-I): the draft follows it there,
+      // makes opens under the id's key: the draft follows it there,
       // or an edit made after the download is not offered by that file.
       // Unreadable (never for a zip this page built): the draft stays.
       const savedKey = await tourFileKeyOfFile(saved).catch(() => null);
@@ -4854,7 +4854,7 @@ async function saveCopy(): Promise<void> {
     // meanwhile (every open drops a Save queued before it).
     if (editor !== null) runQueuedSave(editor);
     // An autosave held back while the copy was built runs now, and so
-    // does a resave (D33) that fell due meanwhile.
+    // does a resave that fell due meanwhile.
     autosave.poke();
     if (editor === mine) void resaveIfDue();
   }
@@ -4904,7 +4904,7 @@ async function saveTour(
     // A Save asked for while this save ran runs now, for the tour that
     // shows - also when another tour opened meanwhile (`saveCopy`'s rule).
     if (editor !== null) runQueuedSave(editor);
-    // A step that crossed the file while this save wrote it (D33).
+    // A step that crossed the file while this save wrote it.
     if (editor === mine) void resaveIfDue();
     // A save that fell due while this autosave ran starts now. Not after
     // an explicit save: `runSave` tells the autosave its outcome first,
@@ -4980,7 +4980,7 @@ async function buildAndDeliver(
           // the creator's only copy of it. A save
           // into the file its click asked for (`pick`) is in place too:
           // that file becomes the tour's own (`adoptChosen`), so it keeps
-          // the walk, and an undo across this save writes it again (D33).
+          // the walk, and an undo across this save writes it again.
           await mine.save({
             keepScan: ui().keepsWalk || isChecked(keepWalk) || pick !== null,
             inPlace: into !== null || pick !== null,
@@ -5276,7 +5276,7 @@ element<HTMLButtonElement>("file-open").addEventListener(
 const DONE_NOT_SAVED =
   "Not ready to share yet: your changes are not saved (the status line at the bottom says why). Save them, then choose Share and publish again.";
 
-/** The words of File's "Share and publish…" item (W2's "Done"). */
+/** The words of File's "Share and publish…" item. */
 const PUBLISH_LABEL = "Share and publish…";
 
 /** The host Done's steps start with: the link's the tour came from, else
@@ -5313,7 +5313,7 @@ function doneSaved(): DoneSaved {
   };
 }
 
-/** "Done" (W2): what is pending is saved first - the button says so while
+/** "Share and publish…": what is pending is saved first - the button says so while
  *  it runs (the async-UI rule) - then the dialog opens; a save that did not
  *  land keeps it shut and says why. */
 async function finishEditing(): Promise<void> {
@@ -5373,7 +5373,7 @@ async function finishEditing(): Promise<void> {
 }
 
 /**
- * "Move the debug data out" (W2, D19): the debug bundle (`debug-bundle.ts`)
+ * "Move the debug data out": the debug bundle (`debug-bundle.ts`)
  * is written first, then the tour without it - in place, or downloaded - and
  * only once both
  * landed does the session take the walk-free bytes as its newest; a failed
@@ -5701,7 +5701,7 @@ doneButton.addEventListener("click", () => {
   void finishEditing();
 });
 
-// What Save does in this browser (W2): a chosen file is written in place
+// What Save does in this browser: a chosen file is written in place
 // only where the file picker exists.
 element("open-fineprint").textContent = saveFinePrint(
   window as unknown as PickerWindow & SavePickerWindow,
@@ -5792,7 +5792,9 @@ const shell = createEditorShell({
     },
     HELD_CLIPBOARD,
   ),
-  edits: askFirst<EditorShellDeps["edits"]>(
+  // Every edit, the ones the shell takes as optional too: without one its
+  // controls would be gone from the inspector unseen.
+  edits: askFirst<Required<EditorShellDeps["edits"]>>(
     mayEdit,
     {
       ...inspectorWriteCommands(writeInspectorEdit),

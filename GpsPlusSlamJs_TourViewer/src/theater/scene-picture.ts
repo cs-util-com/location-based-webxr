@@ -5,25 +5,42 @@
  * Sidecar: `scene-picture.ts.md`.
  */
 
-import type { PlayedPart, PlayView } from "./start-view";
+import type { OwnPart, PlayedPart, PlayView } from "./start-view";
 import { laneColour } from "./timeline-strip";
 
-/** Gives a figure its picture as soon as that is there. */
-export type ShowPicture = (image: HTMLImageElement, libraryId: string) => void;
+/** Gives a figure its picture as soon as that is there. Resolves with whether
+ *  it has the right one; if not, another call asks for it again. */
+export type ShowPicture = (
+  image: HTMLImageElement,
+  part: Pick<PlayedPart, "libraryId" | "own">,
+) => Promise<boolean>;
 
-/** Asks for each picture once. One that does not come leaves the figure's
- *  spot on the floor. */
-export function createPictures(
-  pictureOf: (libraryId: string) => Promise<string>,
-): ShowPicture {
-  const asked = new Map<string, Promise<string>>();
-  return (image, libraryId) => {
-    const address = asked.get(libraryId) ?? pictureOf(libraryId);
-    asked.set(libraryId, address);
-    void address.then(
-      (src) => void (image.src = src),
-      () => undefined,
-    );
+interface Picture {
+  /** Its address. */
+  readonly src: string;
+  /** An outline stands for one that could not be read. */
+  readonly isOutline: boolean;
+}
+
+/** The picture of a character, or of a figure of a scene's own. */
+export type PictureOf = (libraryId: string, own?: OwnPart) => Promise<Picture>;
+
+/** Asks for each picture once, unless it could not be had. One that does not
+ *  come leaves the figure's spot on the floor. */
+export function createPictures(pictureOf: PictureOf): ShowPicture {
+  const known = new Map<string, Promise<Picture>>();
+  /** What each image is to show by now. */
+  const wanted = new WeakMap<HTMLImageElement, string>();
+  return async (image, { libraryId, own }) => {
+    const key = JSON.stringify([libraryId, own]);
+    const asked = known.get(key) ?? pictureOf(libraryId, own);
+    known.set(key, asked);
+    wanted.set(image, key);
+    const picture = await asked.catch(() => null);
+    if (picture !== null && wanted.get(image) === key) image.src = picture.src;
+    const isRight = picture?.isOutline === false;
+    if (!isRight && known.get(key) === asked) known.delete(key);
+    return isRight;
   };
 }
 
@@ -50,8 +67,9 @@ export function drawScene(
     const image = doc.createElement("img");
     image.alt = "";
     image.draggable = false;
-    show(image, part.libraryId);
-    const figure = make(part.isSmall ? "figure small" : "figure", image);
+    void show(image, part);
+    const figure = make("figure", image);
+    figure.style.setProperty("--tall", String(part.tall));
     return coloured(figure, part);
   };
   const laneOf = (part: PlayedPart): HTMLElement => {

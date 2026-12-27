@@ -26,6 +26,7 @@ The fingers on the picture of the room: the gestures that every AR page shares (
 - The value that changes is shown while the hand is down and made when it lets go, as one pin and one step to undo. A figure that plays is stopped first.
 - **Only a hand sets how high a figure is, and it may be any height** within 8 m of where it stood, up and down. One finger moves the figure on its own level, two or the handle lift it. No surface counts: what looks like a sofa to the phone may be the air beside it, and a figure that is held up by it could not be put right. The label says by how much the height changes ("+0.32 m").
 - What the strip is asked for while a hand is down takes back what it changes: it was meant for the moment and the figure before.
+- A finger finds a figure as large as it is drawn, also one of the play's own.
 - A figure that is not in the picture is moved too: up on the glass is where the person looks. One that stands about as high as the phone is moved in the same way, since its level is seen from the side there.
 - Behind an open sheet only a tap counts; it turns the sheet to that character.
 - Nothing is drawn while the scene plays, or while it is asked whom to look at or how to tilt the head.

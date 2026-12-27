@@ -6,6 +6,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createFigureWarp, type FigureWarp } from "./figure-warp";
+import { LOUDEST, SILENT, type Talk } from "./talk-motion";
 
 const SIZE_M = 1.7;
 const LAYOUT = { crownTop: 0.03, neck: 0.33 };
@@ -42,12 +43,17 @@ const warp = (): FigureWarp =>
   });
 function bent(
   change: Partial<Channels>,
-  { toViewer = 0, by = warp() } = {},
+  {
+    toViewer = 0,
+    by = warp(),
+    talk,
+  }: { toViewer?: number; by?: FigureWarp; talk?: Talk } = {},
 ): { points: { x: number; y: number }[]; isAway: boolean } {
   const points: { x: number; y: number }[] = [];
-  const { isAway } = by({ ...REST, ...change }, toViewer, (i, x, y) => {
+  const set = (i: number, x: number, y: number): void => {
     points[i] = { x, y };
-  });
+  };
+  const { isAway } = by({ ...REST, ...change }, toViewer, set, talk);
   return { points, isAway };
 }
 const row = (n: number) => n * COLUMNS;
@@ -105,6 +111,43 @@ describe("a figure that nods and leans", () => {
     expect(points[FEET]).toEqual({ x: 0, y: 0 });
   });
 
+  // Why this test matters: a phone that is held level trembles about it, and
+  // each time the face jumped by up to two centimetres.
+  it.each([0.2, 0.5, -0.5])(
+    "does not jump where a head leaning by %d passes through level",
+    (headRoll) => {
+      for (const turn of [0.6, Math.PI / 2, -Math.PI / 2, 2.8]) {
+        const at = (headPitch: number) =>
+          bent({ headPitch, headRoll, headYaw: Math.PI + turn }).points;
+        const above = at(1e-6);
+        at(-1e-6).forEach(({ x, y }, i) => {
+          expect(Math.abs(x - above[i]!.x)).toBeLessThan(1e-4);
+          expect(Math.abs(y - above[i]!.y)).toBeLessThan(1e-4);
+        });
+      }
+    },
+  );
+
+  // Why this test matters: a face that got longer as it looked up was the
+  // first thing to be seen, from 25 degrees on. The features have to rise,
+  // the head has to get shorter as when it looks down, and no row of it may
+  // pass the one above.
+  it.each([10, 25, 35])("raises its face and gets no longer at %d", (deg) => {
+    const { points } = bent({ headPitch: (deg * Math.PI) / 180 });
+    const top = points[row(ROWS - 1) + MIDDLE]!.y;
+    expect(top).toBeLessThan(SIZE_M);
+    expect(top).toBeGreaterThan(SIZE_M - 0.2 * (SIZE_M - NECK_Y));
+    const placeOf = (y: number, high: number) => (y - NECK_Y) / (high - NECK_Y);
+    expect(placeOf(points[FACE]!.y, top)).toBeGreaterThan(
+      placeOf(POINTS[FACE]!.y, SIZE_M) + 0.03,
+    );
+    for (let r = 1; r < ROWS; r++) {
+      expect(points[row(r) + MIDDLE]!.y).toBeGreaterThan(
+        points[row(r - 1) + MIDDLE]!.y,
+      );
+    }
+  });
+
   it("tilts its head about the neck", () => {
     const { points } = bent({ headRoll: 0.4 });
     const top = points[row(ROWS - 1) + MIDDLE]!;
@@ -120,6 +163,32 @@ describe("a figure that nods and leans", () => {
   });
 });
 
+// Why these tests matter: a figure without mouths speaks by its head alone.
+// What stretches has to be the head and not the figure, or it grows and
+// shrinks as it speaks and leaves the floor.
+describe("a figure that speaks without a mouth", () => {
+  it("stretches its head and stays on its feet", () => {
+    const { points } = bent({}, { talk: { ...SILENT, stretch: 0.1 } });
+    const top = points[row(ROWS - 1) + MIDDLE]!.y;
+    expect(top - NECK_Y).toBeCloseTo(1.1 * (SIZE_M - NECK_Y), 6);
+    for (const i of [FEET, row(3), row(6) + 2]) {
+      expect(points[i]).toEqual(bent({}).points[i]);
+    }
+  });
+
+  it("leans its head to both sides about the neck", () => {
+    const topOf = (lean: number) =>
+      bent({}, { talk: { ...SILENT, lean } }).points[row(ROWS - 1) + MIDDLE]!.x;
+    expect(Math.abs(topOf(0.05))).toBeGreaterThan(0.02);
+    expect(topOf(-0.05)).toBeCloseTo(-topOf(0.05), 9);
+  });
+
+  it("is as it is without a voice while it is silent", () => {
+    const pose = { headPitch: 0.3, bodyRoll: 0.1, headYaw: 1 };
+    expect(bent(pose, { talk: SILENT })).toEqual(bent(pose));
+  });
+});
+
 describe("every pose", () => {
   const turn = fc.double({ min: -7, max: 7, noNaN: true });
   const small = (most: number) =>
@@ -127,8 +196,11 @@ describe("every pose", () => {
 
   it("keeps the picture's columns in order: it never folds", () => {
     fc.assert(
-      fc.property(turn, turn, (headYaw, bodyYaw) => {
-        const { points, isAway } = bent({ headYaw, bodyYaw });
+      fc.property(turn, turn, fc.boolean(), (headYaw, bodyYaw, isLoud) => {
+        const { points, isAway } = bent(
+          { headYaw, bodyYaw },
+          { talk: isLoud ? LOUDEST : SILENT },
+        );
         const sign = isAway ? -1 : 1;
         for (let r = 0; r < ROWS; r++) {
           for (let c = 1; c < COLUMNS; c++) {

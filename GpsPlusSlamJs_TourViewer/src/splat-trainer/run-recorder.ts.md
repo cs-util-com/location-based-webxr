@@ -42,8 +42,9 @@ stopped it and what came out.
    steps a second for each half minute, growing in place. A phone that gets
    hot shows as a falling row.
 4. How it ended: steps, seconds, the splats at the start and at the end,
-   sharpness at the held-out photos and at the camera, and the reason when
-   it failed or the graphics card was lost.
+   sharpness at the held-out photos and at the camera, that memory
+   ran out when something said so, and the reason when it failed or the
+   graphics card was lost.
 
 Between them stands the first error the graphics card reported on its own
 (out of memory, a refused command), when there was one. The stretch goes on.

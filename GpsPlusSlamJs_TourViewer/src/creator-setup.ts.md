@@ -131,8 +131,9 @@ were here. What stays is the Finish's side:
     manifest, so it cannot be asked earlier), `forgetRefusedDraft` (a tour
     refused as an older format: the draft's `forgetRefused`; a visitor's
     page resolves false), `beginAuthorVisit`,
-    `endAuthorVisit` (it also ends the stations' line and ring, and
-    disarms "New station here": the chip is the session's, D8),
+    `endAuthorVisit` (the settle, then the end of every module's visit,
+    also when the settle throws; it also ends the stations' line and ring,
+    and disarms "New station here": the chip is the session's),
     `tickStations` (every camera frame in a creator's session: the
     previews' world parts (`creator-previews.ts` `tick`, with the editing
     selection), and the open
@@ -156,6 +157,13 @@ were here. What stays is the Finish's side:
     polish round M3: the selected object wears a ring in the scene,
     `selection-mark.ts`, re-applied on every readout render, and the place
     buttons step aside while it is selected),
+    `gestures` (`CreatorGestures`: what the fingers' edits in AR read and
+    write. `drawn(id)`, `refuses` and `editPose` are the host of
+    `ar-edit/ar-gesture-write.ts`, by the types of `ar-gesture-host.ts`; `changed`, `pictureKept` and
+    `offerUndo` are what `ar-edit/ar-edit-commands.ts` takes. `drawn` is
+    null outside a session and for an item that is gone;
+    `surfaceAt(ndc)` is the scanned mesh under a screen point in the
+    gestures' coordinates, for `ar-edit/ar-ground.ts`),
     and `measuredCodeIds()` (code book plan M4d: every code the book holds,
     for the print panel's reprint warning).
   - `CreatorSetup.renderAuthorReadout()` - the measuring readout
@@ -279,7 +287,11 @@ were here. What stays is the Finish's side:
   the next tap AHEAD of the live readout, never instead of it: it gates no
   control (it used to replace the readout and lock Save, which on a device
   without OPFS - the backup notice fires at tour open - left Save locked
-  for good; scan-to-open plan §5 #13). Placed objects survive a session end like
+  for good). After a failed Finish its error and the note share the line,
+  the newer one first (`finish.noteAtEnd`), as the AR line shows only its
+  start: a photo that landed during the rebuild must not hide the failure,
+  and a note made after it can say that the retry saved nothing either.
+  Placed objects survive a session end like
   the level; the finish step appends them to the manifest (at the wrapped
   path when the zip is wrapped) and writes the photos as
   `content/<id>.jpg`, then clears them - a re-opened tour or a re-measure

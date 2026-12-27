@@ -20,11 +20,15 @@ import {
   withTake,
   type TheaterPage,
 } from "../test-support/theater-bed";
+import { pngBlob } from "../test-support/png-blob";
 import { rawZip } from "../test-support/raw-zip";
-import { NEW_SCENE, type TheaterScene } from "../theater-document";
+import { MOST_ACTORS, NEW_SCENE, type TheaterScene } from "../theater-document";
+import { MOST_FIGURES } from "./own-figure";
+import { LARGEST_PICTURE } from "./picture-file";
 import { exportScene } from "./scene-export";
 import type { ImportOutcome } from "./scene-import";
 import type { HeldScene } from "./scene-store";
+import { refusalWords } from "./scene-words";
 import { sampleHeadMotion } from "./synthetic-head-motion";
 import { makeSpeech } from "./voice/test-support/made-speech";
 
@@ -52,8 +56,18 @@ function idOf(outcome: ImportOutcome): string {
 
 // ---- files as the page writes them ----
 
+/** Somebody drawn: a figure with its three pictures. */
+const DRAWN = {
+  figure: {
+    ...{ figureId: "ada", heightM: 1.2, crownTop: 0.1, neck: 0.3 },
+    hasMouths: true as const,
+  },
+  actor: { actorId: "ada", libraryId: "own:ada", name: "Ada" },
+  picture: pngBlob(60, 40),
+};
+
 /** A scene with a kept take of two seconds, one of its bin and one that waits,
- *  and its file. */
+ *  and with somebody drawn, and its file. */
 async function exported() {
   const bed = theaterBed();
   const page = bed.page();
@@ -62,9 +76,12 @@ async function exported() {
   const binned = await record(from, 1, { startS: 20 });
   const waiting = await record(from, 2, { startS: 40 });
   for (const { takeId } of [kept, binned, waiting]) await from.save(takeId);
+  await from.savePicture(DRAWN.figure.figureId, DRAWN.picture);
   const scene: TheaterScene = {
     ...withTake(withTake(from.scene, kept), binned, "deleted"),
     name: "A play",
+    actors: [...from.scene.actors, DRAWN.actor],
+    figures: [DRAWN.figure],
   };
   await from.saveScene(scene);
   const log = page.log.text();
@@ -95,8 +112,12 @@ async function expectWhole(
     ...NEW_SCENE,
     name: "A play",
     importedFrom: sent.from,
+    actors: [...NEW_SCENE.actors, DRAWN.actor],
+    figures: [DRAWN.figure],
     takes: [{ ...sent.kept, status: "kept" }],
   });
+  const picture = await scene.readPicture(DRAWN.figure.figureId);
+  expect(await bytesOf(picture!)).toEqual(await bytesOf(DRAWN.picture));
   expect(scene.found).toEqual([sent.waiting]);
   expect(scene.unusable).toEqual([]);
   for (const { takeId } of [sent.kept, sent.waiting]) {
@@ -124,7 +145,9 @@ describe("a scene out of a file", () => {
     expect([mine.sceneId, from]).not.toContain(sceneId);
     expect(await foldersOf(bed)).toEqual([mine.sceneId, sceneId]);
     const { files } = await bed.disk.list(sceneId);
-    expect([...files].sort()).toEqual(["log.json", "scene.json"]);
+    expect([...files].sort()).toEqual([
+      ...["figure-ada.png", "log.json", "play.json"],
+    ]);
     // It opens none, and not at the next start either.
     await mine.saveScene(mine.scene);
     page.die();
@@ -148,6 +171,37 @@ describe("a scene out of a file", () => {
     expect(
       copies.filter((one) => one.importedFrom === from).map((o) => o.sceneId),
     ).toEqual([second, first]);
+  });
+
+  // Why this test matters: whoever handed a play over looks for it by its
+  // name when it comes back, through however many phones it went. Two copies
+  // on one phone are two scenes all the same.
+  it("is the same play through every file, and a scene of its own", async () => {
+    const { bed, page, blob, from } = await received();
+    const [first, second] = [
+      idOf(await page.store.importFile(blob)),
+      idOf(await page.store.importFile(blob)),
+    ];
+    const copy = await opened(page.store.open(first));
+    expect([copy.playId, copy.scene.importedFrom]).toEqual([from, from]);
+    expect((await opened(page.store.open(second))).playId).toBe(from);
+    const given = { ...PLAY, playId: "talk-7" };
+    const handed = rawZip(filesWith({ "play.json": given }));
+    const third = await opened(
+      page.store.open(idOf(await page.store.importFile(handed))),
+    );
+    const { blob: back } = await exportScene(third, third.scene, "", NOW);
+    const elsewhere = theaterBed().page();
+    const last = await opened(
+      elsewhere.store.open(idOf(await elsewhere.store.importFile(back))),
+    );
+    expect(last.playId).toBe("talk-7");
+    expect(last.scene).toEqual(third.scene);
+    const file = await bed.disk.read(`${third.sceneId}/play.json`);
+    expect(JSON.parse(await file!.text())).toMatchObject({
+      playId: "talk-7",
+      takes: [{ takeId: "0abc", recordedS: 1 }],
+    });
   });
 
   // Why this test matters: a real voice is thousands of bytes with any value,
@@ -223,6 +277,23 @@ describe("a scene out of a file", () => {
     ]);
   });
 
+  // Why this test matters: somebody acted it, and the play says so. Whoever
+  // opens the file has to hear that it did not come along.
+  it("counts a take that waits and whose files are not in it", async () => {
+    const { bed, waiting } = await exported();
+    const from = await openLast(bed.page());
+    const undecided = { waiting: [waiting] };
+    const sent = await exportScene(from, from.scene, "", NOW, undecided);
+    const files = await entriesOf(sent.blob);
+    const isOfIt = ({ name }: { name: string }) =>
+      name.startsWith(waiting.takeId);
+    expect(files.filter(isOfIt).length).toBeGreaterThan(1);
+    const rest = files.filter((file) => !isOfIt(file));
+    const { store } = theaterBed().page();
+    const outcome = await store.importFile(rawZip(rest));
+    expect(outcome).toMatchObject({ is: "imported", skipped: 1 });
+  });
+
   // Why this test matters: the browser may clear what nobody asked it to keep,
   // and the file may be deleted after it was opened.
   it("is asked to be kept", async () => {
@@ -230,6 +301,176 @@ describe("a scene out of a file", () => {
     const page = theaterBed().page();
     idOf(await page.store.importFile(blob));
     expect(page.asked).toBe(1);
+  });
+});
+
+// Why these tests matter: a picture is a drawing, and what comes with it is the
+// only copy of somebody's acting. No picture may keep that out, and none that
+// a phone could not hold may be written.
+describe("the pictures of a file", () => {
+  const figureOf = (figureId: string) => ({ ...DRAWN.figure, figureId });
+  const actorOf = (id: string) => ({
+    ...{ actorId: id, libraryId: `own:${id}`, name: id },
+  });
+  const drawn = (ids: readonly string[]) => ({
+    ...PLAY,
+    version: 3,
+    cast: [KING, ...ids.map(actorOf)],
+    figures: ids.map(figureOf),
+  });
+  const bytes = async (blob: Blob): Promise<Uint8Array> =>
+    new Uint8Array(await blob.arrayBuffer());
+  /** What comes of a play with a figure `ada`, and with `files` beside it. */
+  async function takenWith(
+    files: Readonly<Record<string, Uint8Array>>,
+    play: object = drawn(["ada"]),
+  ) {
+    const file = rawZip(filesWith({ "play.json": play, ...files }));
+    const { outcome, page } = await outcomeOf(file);
+    const scene = await opened(page.store.open(idOf(outcome)));
+    expect(scene.scene.takes).toHaveLength(1);
+    expect((await scene.read("0abc"))?.isWhole).toBe(true);
+    return { outcome, page, scene };
+  }
+
+  it.each<[string, () => Promise<Record<string, Uint8Array>>]>([
+    ["missing", () => Promise.resolve({})],
+    [
+      "no picture",
+      () => Promise.resolve({ "figure-ada.png": encode("<svg/>") }),
+    ],
+    [
+      "of more dots than a phone holds",
+      async () => ({ "figure-ada.png": await bytes(pngBlob(60_000, 60_000)) }),
+    ],
+    [
+      "one picture and not the three it should have",
+      async () => ({ "figure-ada.png": await bytes(pngBlob(40, 40)) }),
+    ],
+    [
+      "too heavy",
+      async () => ({
+        "figure-ada.png": await bytes(
+          new Blob([DRAWN.picture, new Uint8Array(LARGEST_PICTURE)]),
+        ),
+      }),
+    ],
+  ])("leave a figure without one that is %s", async (_, files) => {
+    const { outcome, page, scene } = await takenWith(await files());
+    expect(outcome).toMatchObject({ skipped: 1 });
+    expect(await scene.readPicture("ada")).toBeNull();
+    // The figure is still in the play: it says how tall its outline is.
+    expect(scene.scene.figures).toEqual([DRAWN.figure]);
+    expect(page.steps.join()).not.toContain("figure-ada");
+    expect(JSON.stringify(logged(page, "value left out"))).toContain(
+      "picture of figure ada",
+    );
+  });
+
+  // Why this test matters: a picture that says it is small and unpacks to
+  // gigabytes, or that was changed on its way, is one that is left out too.
+  it("leave out one that is not what the list says of it", async () => {
+    const zeros = new Uint8Array(200 * 1024 * 1024);
+    const packed = new Uint8Array(deflateRawSync(zeros));
+    const good = await bytes(DRAWN.picture);
+    for (const entry of [
+      { data: packed, method: 8, size: 100 },
+      { data: packed, method: 8, size: zeros.length },
+      { data: good, checkSum: 1 },
+    ]) {
+      const files = filesWith({ "play.json": drawn(["ada"]) });
+      const file = rawZip([...files, { name: "figure-ada.png", ...entry }]);
+      const { outcome } = await outcomeOf(file);
+      expect(outcome).toMatchObject({ is: "imported", skipped: 1 });
+    }
+  });
+
+  it("are refused with one name twice, as any file is", async () => {
+    const one = { name: "figure-ada.png", data: await bytes(DRAWN.picture) };
+    const files = filesWith({ "play.json": drawn(["ada"]) });
+    expect(await refusalOf(rawZip([...files, one, one]))).toEqual({
+      because: "damaged",
+    });
+  });
+
+  it("are written under no other name, and only for the figures", async () => {
+    const picture = await bytes(DRAWN.picture);
+    const names = [
+      ...["figure-bob.png", "figure-Ada.png", "figure-ada.jpg"],
+      ...["0abc/figure-ada.png", "figure-.png", "figure-ada.png.crswap"],
+    ];
+    const files = ["figure-ada.png", ...names].map((name) => [name, picture]);
+    const { outcome, page } = await takenWith(
+      Object.fromEntries(files) as Record<string, Uint8Array>,
+    );
+    expect(outcome).toMatchObject({ skipped: names.length });
+    const written = page.steps.filter((step) => step.includes("figure-"));
+    expect(new Set(written.map((step) => step.split("/").at(-1)))).toEqual(
+      new Set(["figure-ada.png"]),
+    );
+  });
+
+  // Why this test matters: a scene file that was put aside says whose pictures
+  // these are, and only somebody who repairs it can read that.
+  it("are all written that are any, beside a file that was put aside", async () => {
+    const { outcome, scene } = await takenWith({
+      "scene-refused-1.json": encode("{"),
+      "figure-ada.png": await bytes(DRAWN.picture),
+      "figure-bob.png": await bytes(pngBlob(40, 40)),
+      "figure-eve.png": await bytes(DRAWN.picture),
+      "figure-tim.png": encode("<svg/>"),
+    });
+    expect(outcome).toMatchObject({ skipped: 1 });
+    for (const id of ["ada", "bob", "eve"]) {
+      expect(await scene.readPicture(id), id).not.toBeNull();
+    }
+    expect(await scene.readPicture("tim")).toBeNull();
+  });
+
+  it("are no more than a play can have", async () => {
+    const ids = Array.from({ length: MOST_FIGURES + 3 }, (_, i) => `f${i}`);
+    const picture = await bytes(DRAWN.picture);
+    const { outcome, page } = await takenWith(
+      Object.fromEntries(ids.map((id) => [`figure-${id}.png`, picture])),
+      drawn(ids),
+    );
+    expect(outcome).toMatchObject({ skipped: 3 });
+    const written = page.steps.filter((step) => step.includes("figure-"));
+    expect(new Set(written.map((s) => s.split("/").at(-1))).size).toBe(
+      MOST_FIGURES,
+    );
+  });
+
+  // Why this test matters: a take that was cut off is known by its folder
+  // alone. Whoever acted it may have been taken out of the play meanwhile.
+  it("come along for a take that only its folder knows", async () => {
+    const picture = await bytes(DRAWN.picture);
+    const play = {
+      ...drawn(["ada", "bob"]),
+      cast: [KING],
+      removed: ["ada", "bob"].map((id) => ({ ...actorOf(id), place: 1 })),
+    };
+    const files = filesWith().filter((file) => file.name.startsWith("0abc/"));
+    const other = files.map(({ name, data }) => [
+      name.replace("0abc", "0cut"),
+      name.endsWith("start.json")
+        ? encode({ version: 1, ...startOf({ actorId: "ada" }) })
+        : data,
+    ]);
+    const { outcome, scene } = await takenWith(
+      {
+        ...(Object.fromEntries(other) as Record<string, Uint8Array>),
+        "figure-ada.png": picture,
+        "figure-bob.png": picture,
+      },
+      play,
+    );
+    // Bob is in the play and nobody needs him: that is nothing to tell.
+    expect(outcome).toMatchObject({ skipped: 0 });
+    expect(scene.found.map((take) => take.actorId)).toEqual(["ada"]);
+    expect(scene.scene.figures).toEqual([DRAWN.figure]);
+    expect(await scene.readPicture("ada")).not.toBeNull();
+    expect(await scene.readPicture("bob")).toBeNull();
   });
 });
 
@@ -251,6 +492,31 @@ async function entriesOf(
   await reader.close();
   return files;
 }
+
+// Why these tests matter: a page that starts with a scene nobody chose looks as
+// if the one of yesterday were lost.
+describe("a scene out of a file, on a phone with one of a later version", () => {
+  it.each([
+    ["the newest", null],
+    ["the one used last", "last-used"],
+  ])("does not open by itself after %s was passed over", async (_, note) => {
+    const { bed, from, blob } = await exported();
+    // The same moment, so it is the newest and older than what comes in.
+    const later = `${from.split("-")[0]}-zzzz`;
+    await bed.disk.write(`${later}/play.json`, '{"version":4}');
+    if (note !== null) await bed.disk.write(note, later);
+    const page = bed.page();
+    expect((await openLast(page)).sceneId).toBe(from);
+    const taken = idOf(await page.store.importFile(blob));
+    expect(taken > later).toBe(true);
+    page.die();
+    for (let start = 0; start < 2; start++) {
+      const next = bed.page();
+      expect((await openLast(next)).sceneId).toBe(from);
+      next.die();
+    }
+  });
+});
 
 describe("a file that ends halfway", () => {
   // Why this test matters: half a scene that is offered looks like a whole one
@@ -382,15 +648,26 @@ describe("a file that ends halfway", () => {
 // ---- files that nobody honest writes ----
 
 const KING = { actorId: "king", libraryId: "builtin:king", name: "The King" };
-const TAKE = {
-  takeId: "0abc",
-  actorId: "king",
-  startS: 4,
-  lengthS: 1,
-  againId: null,
-  status: "kept",
+const PLAY = {
+  version: 2,
+  playId: "play",
+  cast: [KING],
+  takes: [{ takeId: "0abc", actorId: "king", againId: null }],
+  clips: [
+    {
+      ...{ clipId: "0abc", takeId: "0abc", fromS: 0, toS: 1, startS: 4 },
+      status: "kept",
+    },
+  ],
 };
-const SCENE = { version: 1, actors: [KING], takes: [TAKE] };
+const withClip = (over: object) => ({
+  ...PLAY,
+  clips: [{ ...PLAY.clips[0]!, ...over }],
+});
+const withTakeId = (takeId: string) => ({
+  ...withClip({ takeId }),
+  takes: [{ ...PLAY.takes[0]!, takeId }],
+});
 const END = { version: 1, lengthS: 1, voiceChunks: 1, poseChunks: 1 };
 
 /** The files of a scene with one take, by name; `null` leaves one out. */
@@ -398,7 +675,7 @@ function filesWith(
   changed: Readonly<Record<string, unknown>> = {},
 ): { name: string; data: Uint8Array }[] {
   const all: Record<string, unknown> = {
-    "scene.json": SCENE,
+    "play.json": PLAY,
     "0abc/take-start.json": { version: 1, ...startOf() },
     "0abc/pose-0.f32": new Uint8Array(
       new Float32Array([0, 0, 1, 0, 0, 0, 0, 1]).buffer,
@@ -444,37 +721,71 @@ describe("a file that is refused", () => {
   // another file, to ask for it again, or to free some space.
   const missing = { because: "missing", actorName: "The King", takeId: "0abc" };
   it.each<[string, Record<string, unknown>, object]>([
-    ["no scene in it", { "scene.json": null }, { because: "no scene" }],
+    ["no scene in it", { "play.json": null }, { because: "no scene" }],
     [
       "one of another program",
-      { "scene.json": { a: 1 } },
+      { "play.json": { a: 1 } },
       { because: "no scene" },
     ],
-    ["a spoilt scene", { "scene.json": "{" }, { because: "damaged" }],
     [
-      "a scene that contradicts itself",
-      { "scene.json": { ...SCENE, takes: [TAKE, TAKE] } },
+      "a play as a version before had it",
+      { "play.json": null, "scene.json": { version: 1, takes: [] } },
+      { because: "older" },
+    ],
+    [
+      "a scene.json, but no take of this page",
+      Object.fromEntries([
+        ...filesWith().map(({ name }) => [name, null]),
+        ["scene.json", { objects: [] }],
+        ["textures/wood.png", "x"],
+      ]),
+      { because: "no scene" },
+    ],
+    [
+      "a play of a version before in the file of now",
+      { "play.json": { version: 1 } },
+      { because: "older" },
+    ],
+    [
+      "a play of a later version",
+      { "play.json": { version: 4 } },
+      { because: "newer" },
+    ],
+    [
+      "a play that plays one take twice",
+      {
+        "play.json": {
+          ...PLAY,
+          clips: [...PLAY.clips, { ...PLAY.clips[0]!, clipId: "b" }],
+        },
+      },
+      { because: "newer" },
+    ],
+    ["a spoilt play", { "play.json": "{" }, { because: "damaged" }],
+    [
+      "a play whose clip has no take",
+      { "play.json": { ...PLAY, takes: [] } },
+      { because: "damaged" },
+    ],
+    [
+      "a play that contradicts itself",
+      { "play.json": { ...PLAY, takes: [PLAY.takes[0], PLAY.takes[0]] } },
       { because: "damaged" },
     ],
     [
       // Its way would be walked in small steps until the page stands still.
       "a take of years",
-      { "scene.json": { ...SCENE, takes: [{ ...TAKE, lengthS: 1e8 }] } },
+      { "play.json": withClip({ toS: 1e8 }) },
       { because: "damaged" },
     ],
     [
       "a take that begins in years",
-      { "scene.json": { ...SCENE, takes: [{ ...TAKE, startS: 1e8 }] } },
+      { "play.json": withClip({ startS: 1e8 }) },
       { because: "damaged" },
     ],
     [
-      "a scene of a later version",
-      { "scene.json": { ...SCENE, version: 2 } },
-      { because: "newer" },
-    ],
-    [
       "a take that would leave the folder",
-      { "scene.json": { ...SCENE, takes: [{ ...TAKE, takeId: "../x" }] } },
+      { "play.json": withTakeId("../x") },
       { because: "damaged" },
     ],
     [
@@ -545,6 +856,25 @@ describe("a file that is refused", () => {
     expect(outcome).toEqual({ is: "refused", ...refusal });
   });
 
+  // Why this test matters: a file from elsewhere has no take to offer again in
+  // place of one that is broken. What was in the bin there nobody misses.
+  it("has a broken clip, unless that is one of the bin", async () => {
+    const other = { ...PLAY.clips[0]!, clipId: "b", takeId: "b", toS: null };
+    const playWith = (status: string) =>
+      rawZip(
+        filesWith({
+          "play.json": {
+            ...PLAY,
+            takes: [...PLAY.takes, { ...PLAY.takes[0]!, takeId: "b" }],
+            clips: [...PLAY.clips, { ...other, status }],
+          },
+        }),
+      );
+    expect(await refusalOf(playWith("kept"))).toEqual({ because: "damaged" });
+    const { outcome } = await outcomeOf(playWith("deleted"));
+    expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+  });
+
   it("is no zip, an empty file or half of one", async () => {
     const whole = rawZip(filesWith());
     for (const [file, because] of [
@@ -558,15 +888,42 @@ describe("a file that is refused", () => {
     }
   });
 
+  // Why this test matters: this is how a play comes from somebody who wrote
+  // it: with its figures or its text, and nothing recorded yet.
+  it("is taken when it has only a cast or a script", async () => {
+    const lines = [{ id: "l", actorId: "king", text: "Hello" }];
+    const bare = { ...PLAY, takes: [], clips: [] };
+    for (const play of [
+      { ...bare, cast: [{ actorId: "ada", name: "Ada" }] },
+      { ...bare, cast: NEW_SCENE.actors, parts: [{ lines }] },
+    ]) {
+      const file = rawZip([{ name: "play.json", data: encode(play) }]);
+      const { outcome, page } = await outcomeOf(file);
+      const scene = await opened(page.store.open(idOf(outcome)));
+      expect(scene.scene).toMatchObject({ takes: [] });
+      expect(await page.store.list()).toHaveLength(1);
+    }
+    const nothing = { ...bare, cast: NEW_SCENE.actors };
+    const file = rawZip([{ name: "play.json", data: encode(nothing) }]);
+    expect((await outcomeOf(file)).outcome).toEqual({
+      is: "refused",
+      because: "nothing in it",
+    });
+  });
+
   // Why this test matters: a scene in which nothing is would be made, not be
   // in the list, and the person would look for it.
   it("has nothing in it", async () => {
-    const empty = { ...SCENE, takes: [] };
-    const alone = (scene: object): Blob =>
-      rawZip([{ name: "scene.json", data: encode(scene) }]);
-    const { outcome } = await outcomeOf(alone(empty));
-    expect(outcome).toEqual({ is: "refused", because: "nothing in it" });
-    const bin = { ...empty, takes: [{ ...TAKE, status: "deleted" }] };
+    const cast = NEW_SCENE.actors;
+    const empty = { ...PLAY, cast, takes: [], clips: [] };
+    const alone = (play: object): Blob =>
+      rawZip([{ name: "play.json", data: encode(play) }]);
+    // A stage that was emptied is none that the list shows, either.
+    for (const play of [empty, { ...empty, cast: [] }]) {
+      const { outcome } = await outcomeOf(alone(play));
+      expect(outcome).toEqual({ is: "refused", because: "nothing in it" });
+    }
+    const bin = { ...withClip({ status: "deleted" }), cast };
     expect((await outcomeOf(alone(bin))).outcome).toEqual({
       is: "refused",
       because: "nothing in it",
@@ -633,9 +990,10 @@ describe("a file that means harm", () => {
       "scene-deleted",
       "scene-importing",
       "last-used",
-      "./scene.json",
-      "scene.json/voice-0.webm",
-      "scene.json\u0000",
+      "scene.json",
+      "./play.json",
+      "play.json/voice-0.webm",
+      "play.json\u0000",
       "0abc/voice-0.webm.crswap",
       `0abc/voice-${"1".repeat(300)}.webm`,
       "0abc/deeper/voice-0.webm",
@@ -659,7 +1017,7 @@ describe("a file that means harm", () => {
     expect(outside).toEqual([]);
     expect(await bed.disk.list(sceneId)).toEqual({
       folders: ["0abc"],
-      files: ["scene.json"],
+      files: ["play.json"],
     });
   });
 
@@ -676,9 +1034,8 @@ describe("a file that means harm", () => {
   // that turn it around would make another sentence of it.
   it("gives a name that can stand in a sentence", async () => {
     const named = (name: string): Blob => {
-      const actors = SCENE.actors.map((actor) => ({ ...actor, name }));
-      const scene = { ...SCENE, actors };
-      const lacks = { "scene.json": scene, "0abc/voice-0.webm": null };
+      const play = { ...PLAY, cast: [{ ...KING, name }] };
+      const lacks = { "play.json": play, "0abc/voice-0.webm": null };
       return rawZip(filesWith(lacks));
     };
     const { outcome } = await outcomeOf(
@@ -698,7 +1055,7 @@ describe("a file that means harm", () => {
     const { bed, page, mine } = await received();
     const { sceneId } = mine;
     const files = filesWith({
-      "scene.json": { ...SCENE, takes: [{ ...TAKE, takeId: sceneId }] },
+      "play.json": withTakeId(sceneId),
     }).map(({ name, data }) => ({
       name: name.replace("0abc", sceneId),
       data,
@@ -710,10 +1067,7 @@ describe("a file that means harm", () => {
     // One with the name of the mark could hide the mark.
     const marked = files.map(({ name, data }) => ({
       name: name.replace(sceneId, "scene-deleted"),
-      data:
-        name === "scene.json"
-          ? encode({ ...SCENE, takes: [{ ...TAKE, takeId: "scene-deleted" }] })
-          : data,
+      data: name === "play.json" ? encode(withTakeId("scene-deleted")) : data,
     }));
     const outcome = await page.store.importFile(rawZip(marked));
     expect(outcome).toMatchObject({ is: "refused", because: "missing" });
@@ -722,7 +1076,7 @@ describe("a file that means harm", () => {
   // Why this test matters: of two files with one name a person would hear the
   // one and another program show the other.
   it("is refused with one name twice", async () => {
-    for (const name of ["scene.json", "0abc/voice-0.webm"]) {
+    for (const name of ["play.json", "0abc/voice-0.webm"]) {
       const files = filesWith();
       const twice = files.find((file) => file.name === name)!;
       expect(await refusalOf(rawZip([...files, twice]))).toEqual({
@@ -768,7 +1122,7 @@ describe("a file that means harm", () => {
         { name, data: packed, method: 8, size: size ?? zeros.length },
       ]);
     for (const name of [
-      "scene.json",
+      "play.json",
       "0abc/voice-0.webm",
       "0abc/pose-0.f32",
       "0abc/take.json",
@@ -789,6 +1143,35 @@ describe("a file that means harm", () => {
       because: "too large",
     });
   }, 30_000);
+
+  // Why this test matters: each actor is a figure in the memory of a phone in
+  // AR. A file of a few kilobytes could name thousands. One that this page
+  // wrote is never refused for it.
+  it("is refused with more actors than a play has", async () => {
+    const actors = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => ({
+        ...{ actorId: `a${from + i}`, name: "A" },
+      }));
+    const n = 2 * MOST_ACTORS;
+    const removed = actors(n - 1, n + 1).map((one) => ({ ...one, place: 0 }));
+    const lines = removed.map(({ actorId }) => ({
+      ...{ id: actorId, actorId, text: "Hi" },
+    }));
+    const play = (says: number) => ({
+      ...{ ...PLAY, version: 3, removed },
+      cast: [KING, ...actors(1, n - 1)],
+      parts: [{ lines: lines.slice(0, says) }],
+    });
+    const of = (says: number) => rawZip(filesWith({ "play.json": play(says) }));
+    const because = "too many actors" as const;
+    expect(await refusalOf(of(2))).toEqual({ because });
+    expect(refusalWords({ is: "refused", because })).toBe(
+      "More characters play in this file than this page can hold. Nothing was opened.",
+    );
+    // One who was taken out and whom nothing needs stays at home.
+    const { outcome } = await outcomeOf(of(1));
+    expect(outcome).toMatchObject({ is: "imported" });
+  });
 
   it("is refused above a gigabyte without a look into it", async () => {
     const huge = new Proxy(rawZip(filesWith()), {
@@ -817,27 +1200,54 @@ describe("a file that means harm", () => {
   it("is refused or cleaned with wrong types anywhere", async () => {
     const wrong = [null, true, 3, -1, "x", [], {}, [[1]], { a: null }];
     for (const value of wrong) {
-      for (const [key, inTake] of [
-        ["name", false],
-        ["importedFrom", false],
-        ["actors", false],
-        ["takes", false],
-        ["version", false],
-        ["takeId", true],
-        ["startS", true],
-        ["pins", true],
-        ["joint", true],
-        ["continuesId", true],
-      ] as const) {
-        const scene = inTake
-          ? { ...SCENE, takes: [{ ...TAKE, [key]: value }] }
-          : { ...SCENE, [key]: value };
+      for (const [key, of] of [
+        ...[
+          "playId",
+          "name",
+          "importedFrom",
+          "cast",
+          "removed",
+          "figures",
+          "takes",
+          "clips",
+          "parts",
+          "version",
+        ].map((name) => [name, "play"] as const),
+        ...[
+          "recordedS",
+          "lines",
+          "leftAtS",
+          "againId",
+          "takeId",
+          "pins",
+          "joint",
+          "continuesId",
+        ].map((name) => [name, "take"] as const),
+        ...[
+          "clipId",
+          "takeId",
+          "fromS",
+          "toS",
+          "startS",
+          "pauses",
+          "status",
+        ].map((name) => [name, "clip"] as const),
+      ]) {
+        const [take, clip] = [PLAY.takes[0]!, PLAY.clips[0]!];
+        const wrongly = { [key]: value };
+        const play = {
+          ...PLAY,
+          ...(of === "play" && wrongly),
+          ...(of === "take" && { takes: [{ ...take, ...wrongly }] }),
+          ...(of === "clip" && { clips: [{ ...clip, ...wrongly }] }),
+        };
         const { outcome, page } = await outcomeOf(
-          rawZip(filesWith({ "scene.json": scene })),
+          rawZip(filesWith({ "play.json": play })),
         );
         expect(["imported", "refused"]).toContain(outcome.is);
         if (outcome.is !== "imported") continue;
         await opened(page.store.open(outcome.sceneId));
+        expect(logged(page, "scene put aside")).toEqual([]);
       }
     }
   });

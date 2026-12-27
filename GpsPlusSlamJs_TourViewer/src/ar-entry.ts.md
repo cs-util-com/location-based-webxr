@@ -25,7 +25,9 @@ since the flows plan M6.
     recorded asks for depth at `MESH_DEPTH` the
     same way (a recorded one keeps `RECORDING_DEPTH`: the recording's byte
     estimate assumes it), starts `seams.startMeshSurface` under the world
-    group, hands the reticle the framework surface's `pick()`, uses
+    group, hands the reticle the framework surface's `pick()` and the page
+    the same mesh under any screen point (`ctx.surfacePick`, null without a
+    mesh and once the session ended), uses
     `meshSurfaceLine` to show triangles and frame gaps (p50/p95/max in ms)
     in the `?debug=1` block, starts it again from nothing when tracking
     restarts at a new origin (`onTrackingRestarted`), and
@@ -188,7 +190,10 @@ entry; C7).
   generation bump and before `endTourArRuntime`, whose
   `teardownArSessionState` resets the alignment the settle reads
   (`ar-entry.test.ts` pins the order against `endSession` and
-  `resetGpsSessionData`). A visitor's never calls it. Once the runtime runs
+  `resetGpsSessionData`). The bump and the teardown follow it also when
+  it throws (the framework logs the error): under the old number the next
+  visit's settle would put this one's items through its own alignment, at
+  a wrong place. A visitor's never calls it. Once the runtime runs
   and the reticle exists, `hooks.beginAuthorVisit()` shows the earlier
   visits' objects.
 - **A frame that could not be drawn is said over the camera**, once per

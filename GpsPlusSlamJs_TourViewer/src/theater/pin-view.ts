@@ -5,6 +5,7 @@
  * Sidecar: `pin-view.ts.md`.
  */
 
+import { called, calledFirst } from "./actor-words";
 import { keptTakes, type TheaterScene } from "../theater-document";
 import type { PageRootState } from "./page-slice";
 import { isStray, pinAt, pinsOf } from "./pin-edit";
@@ -16,20 +17,24 @@ export const OPEN: readonly FlowState[] = ["choosing", "takes"];
 /** From here a touch opens them. */
 const CAN_OPEN: readonly FlowState[] = ["ready", "retake", "kept"];
 
+/** Also of one that was taken out: its takes are in the bin, and an undo is
+ *  about it. */
 export const nameOf = (
-  { actors }: TheaterScene,
+  { actors, removed = [] }: TheaterScene,
   actorId: string | null,
-): string => actors.find((actor) => actor.actorId === actorId)?.name ?? "";
+): string =>
+  [...actors, ...removed].find((actor) => actor.actorId === actorId)?.name ??
+  "";
 
 const isActing = (scene: TheaterScene, actorId: string): boolean =>
   keptTakes(scene).some((take) => take.actorId === actorId);
 
-/** Whether a figure may be touched: nothing is recorded, counted, written or
- *  waits for a decision. */
+/** Whether a figure may be touched: nothing is recorded, counted, written, only
+ *  shown or waits for a decision. */
 export function canTouch({ theater, page }: PageRootState): boolean {
   const { state, isPurging } = theater.session;
   const isFree = OPEN.includes(state) || CAN_OPEN.includes(state);
-  return isFree && !isPurging && page.busy === null;
+  return isFree && !isPurging && page.busy === null && !page.isTidying;
 }
 
 /** Why no figure may be touched, for the log; `null` where one may. */
@@ -59,7 +64,7 @@ export function waitWords(
       ? "Tap Retake first"
       : FIRST[session.state];
   if (first === undefined) return null;
-  return `${first}, then you can move the ${nameOf(document.scene, actorId)}.`;
+  return `${first}, then you can move ${called(nameOf(document.scene, actorId))}.`;
 }
 
 /** The actor whose figure is changed by hand now; `null` for nobody. */
@@ -115,17 +120,17 @@ export function hintOf(
   if (isPlaying || page.pinAsk !== null) return "";
   if (page.note !== null) return page.note;
   if (!isOn(scene, actorId, headS)) {
-    return `The ${name} is not on yet at ${clock(headS)}.`;
+    return `${calledFirst(name)} is not on yet at ${clock(headS)}.`;
   }
   const spot = pinAt(scene, actorId, headS);
   if (spot !== null) {
     return isStray(spot)
       ? "This pin is from a take that is gone. Drag anywhere to set a new one here."
-      : `Drag anywhere to move this pin. Two fingers turn and size the ${name}.`;
+      : `Drag anywhere to move this pin. Two fingers turn and size ${called(name)}.`;
   }
   return headS === 0 && pinsOf(scene, actorId).length === 0
-    ? `Drag anywhere to move the ${name}. Two fingers turn and size it. Or play, and stop where it is in the wrong place.`
-    : `Drag anywhere to put the ${name} where it belongs at ${clock(headS)}.`;
+    ? `Drag anywhere to move ${called(name)}. Two fingers turn and size it. Or play, and stop where it is in the wrong place.`
+    : `Drag anywhere to put ${called(name)} where it belongs at ${clock(headS)}.`;
 }
 
 /** Another actor, to be looked at. */

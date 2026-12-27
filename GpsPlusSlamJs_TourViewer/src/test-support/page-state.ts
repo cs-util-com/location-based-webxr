@@ -61,7 +61,9 @@ export function pageOf(
       page = pageReducer(page, step);
       theater = theaterReducer(theater, step);
     } else {
-      theater = theaterReducer(theater, theaterStepped(step as FlowEvent));
+      const stepped = theaterStepped(step as FlowEvent);
+      page = pageReducer(page, stepped);
+      theater = theaterReducer(theater, stepped);
     }
   }
   const unread = keptTakes(theater.document.scene).filter(
@@ -83,5 +85,5 @@ export const RECORDED: FlowEvent[] = [
   { type: "mic opened" },
   { type: "record", headS: 0 },
   { type: "countdown end", takeId: "new" },
-  { type: "stop", lengthS: 12.4 },
+  { type: "stop", recordedS: 12.4 },
 ];

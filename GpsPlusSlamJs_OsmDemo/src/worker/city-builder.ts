@@ -13,9 +13,11 @@
  */
 
 import {
+  bridgeWaysBeyond,
   buildCityGroundTint,
   featureKey,
   mergeTiles,
+  waysAtBridges,
   type CityGround,
   type GroundTint,
   type LatLng,
@@ -108,6 +110,14 @@ interface Features {
   readonly byKey: ReadonlyMap<string, OsmFeature>;
   /** The squares that the cell's own data cannot place (`open-squares.ts`). */
   readonly open: ReadonlyMap<string, OsmFeature>;
+  /** Its bridges and the ways that meet them. */
+  readonly atBridges: ReturnType<typeof waysAtBridges>;
+}
+
+/** What other cells know of one cell's bridges, and its short form for a key. */
+interface CellBridges {
+  readonly ways: readonly OsmFeature[];
+  readonly stamps: readonly string[];
 }
 
 /** The key of the border squares where there are none to draw. */
@@ -122,6 +132,7 @@ interface Plan {
   readonly area: BuildArea;
   /** The key each cell of `order` has to be drawn with. */
   readonly keys: ReadonlyMap<string, string>;
+  readonly bridges: ReadonlyMap<string, CellBridges>;
   /** What a cell is built from, whatever the cells before it draw. */
   ownKey(cell: string): string;
   /** The key of everything that is built from all cells of `order`. */
@@ -151,6 +162,23 @@ function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
     }
   }
   return [...byKey.values()];
+}
+
+/** What of a way decides how a deck lies, short: its course and these tags. */
+function lineStamp(way: Extract<OsmFeature, { type: "way" }>): string {
+  // MIXED, not added up: in a sum a move north can cancel one west.
+  const mix = (hash: number, degrees: number): number =>
+    Math.imul(hash ^ Math.round(degrees * 1e7), 16_777_619);
+  const course = way.geometry.reduce(
+    (hash, { lat, lng }) => mix(mix(hash, lat), lng),
+    0,
+  );
+  const { highway, railway, bridge, layer, area } = way.tags;
+  return JSON.stringify([
+    featureKey(way),
+    course,
+    [highway, railway, bridge, layer, area],
+  ]);
 }
 
 export function createCityBuilder(sources: CitySources): CityBuilder {
@@ -186,9 +214,37 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     const open = new Map(
       openSquares(cell, byKey.values()).map((one) => [featureKey(one), one]),
     );
-    const read = { version, byKey, open };
+    const atBridges = waysAtBridges(byKey.values());
+    const read = { version, byKey, open, atBridges };
     features.set(cell, read);
     return read;
+  };
+
+  /** What `bridgesOf` last found, and the cells and versions it is for. */
+  let bridges: { of: string; byCell: ReadonlyMap<string, CellBridges> } = {
+    of: "",
+    byCell: new Map(),
+  };
+
+  /**
+   * What the other cells of `cells` know of each one's bridges: the far bank
+   * decides how a deck lies on this side. KEPT until a cell or a version
+   * changes, for a plan is made on every request.
+   */
+  const bridgesOf = (cells: readonly string[], versions: readonly string[]) => {
+    const of = JSON.stringify(versions);
+    if (bridges.of !== of) {
+      const all = cells.map((cell) => featuresOf(cell).atBridges);
+      const beyond = bridgeWaysBeyond(all);
+      const byCell = new Map(
+        cells.map((cell, i) => {
+          const ways = beyond(all[i]!);
+          return [cell, { ways, stamps: ways.map(lineStamp).sort() }];
+        }),
+      );
+      bridges = { of, byCell };
+    }
+    return bridges.byCell;
   };
 
   const plan = (request: CityRequest): Plan => {
@@ -227,18 +283,26 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       if (!cells.has(cell)) features.delete(cell);
     }
     const versions = order.map(versionOf);
+    const byCell = bridgesOf(order, versions);
     return {
       request,
       order,
       failedCells,
       window,
       area,
+      bridges: byCell,
       ownKey,
       wholeKey: JSON.stringify([versions, ...inputs]),
       keys: new Map(
         order.map((cell, i) => [
           cell,
-          JSON.stringify([versions[i], versions.slice(0, i), ...inputs]),
+          JSON.stringify([
+            versions[i],
+            versions.slice(0, i),
+            // A BRIDGE SETTLES when its far bank arrives, whoever drew first.
+            byCell.get(cell)!.stamps,
+            ...inputs,
+          ]),
         ]),
       ),
     };
@@ -254,7 +318,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     planned: Plan,
     cell: string,
     buildKey: string,
-    job: Pick<CityPartJob, "features" | "skip" | "skipSquares">,
+    job: Pick<CityPartJob, "features" | "skip" | "skipSquares" | "bridgeWays">,
   ): CityPart => {
     const { request, window, area } = planned;
     const { geometry } = build({
@@ -284,6 +348,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       features: byKey.values(),
       skip: (key) => earlier.some((of) => of.byKey.has(key)),
       skipSquares: (key) => open.has(key),
+      bridgeWays: planned.bridges.get(cell)!.ways,
     });
   };
 
@@ -324,6 +389,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       const part = buildPart(planned, "squares", key, {
         features: [...squares.values(), ...roads],
         skip: (feature) => !squares.has(feature),
+        bridgeWays: planned.order.flatMap((c) => featuresOf(c).atBridges),
       });
       failedSquares = undefined;
       return { squares: part };

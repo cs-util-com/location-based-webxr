@@ -15,11 +15,14 @@ import type { AdapterLimits } from "./training-budget.js";
 import type { PlannedWindow } from "./window-plan.js";
 
 /** What the probe found. `integrated` trains, but slowly. `limits` are
- *  the adapter's memory limits, when it reports them. */
+ *  the adapter's memory limits, when it reports them. `no-webgpu` is a
+ *  browser without WebGPU, `no-adapter` one that has it but gives the page
+ *  no graphics card; `detail` says why, in a sentence for the visitor. */
 export type GpuProbe =
   | { readonly kind: "ready"; readonly limits?: AdapterLimits }
   | { readonly kind: "integrated"; readonly limits?: AdapterLimits }
-  | { readonly kind: "no-webgpu"; readonly detail: string };
+  | { readonly kind: "no-webgpu" }
+  | { readonly kind: "no-adapter"; readonly detail: string };
 
 export interface TrainRequest {
   readonly window: PlannedWindow;
@@ -128,6 +131,9 @@ export interface WindowTrainResult {
    *  that will not download, a photo that will not read, a stretch too
    *  large for the card); absent when it might. */
   readonly retryHelps?: false;
+  /** The graphics card, the library or an error said that memory ran
+   *  out. Absent when nothing said so, which proves nothing. */
+  readonly memoryRanOut?: true;
 }
 
 export type Verdict = "good" | "weak" | "poor";
@@ -142,13 +148,34 @@ export interface WindowJudgement {
   readonly retryHelps?: false;
 }
 
+/** How the card, its driver and the browser say that memory ran out:
+ *  "out of memory", `GPUOutOfMemoryError`, `VK_ERROR_OUT_OF_DEVICE_MEMORY`,
+ *  `E_OUTOFMEMORY`, "Array buffer allocation failed",
+ *  "The ImageBitmap could not be allocated". */
+const OUT_OF_MEMORY =
+  /out[ _-]?of[ _-]?(?:\w+[ _-])?memory|allocation failed|could not be allocated/i;
+
+/** True when `text` says that memory ran out, the card's or the page's. */
+export const saysMemoryRanOut = (text: string): boolean =>
+  OUT_OF_MEMORY.test(text);
+
+/** The judgement of a run that came to nothing because memory ran out, the
+ *  card's or the page's: what helps is the same, and a phone shares one
+ *  memory between them. No limit a browser reports foretells it. */
+export const MEMORY_RAN_OUT: WindowJudgement = Object.freeze({
+  verdict: "poor",
+  reasons: ["memory ran out"],
+  say: "This device ran out of memory. Closing other apps and tabs frees some.",
+});
+
 /**
  * The judgement of a run that failed: poor, saying why when the run said
  * so, and passing on that a second try cannot help.
  */
 export function failedJudgement(
-  result: Pick<WindowTrainResult, "detail" | "retryHelps">,
+  result: Pick<WindowTrainResult, "detail" | "retryHelps" | "memoryRanOut">,
 ): WindowJudgement {
+  if (result.memoryRanOut === true) return MEMORY_RAN_OUT;
   const detail = result.detail?.trim() ?? "";
   return {
     verdict: "poor",
@@ -215,27 +242,28 @@ export async function probeWebGpu(
     gpu === null ||
     typeof gpu.requestAdapter !== "function"
   ) {
-    return { kind: "no-webgpu", detail: "this browser has no WebGPU" };
+    return { kind: "no-webgpu" };
   }
   let adapter: GpuAdapterLike | null;
   try {
     adapter = await gpu.requestAdapter({ powerPreference: "high-performance" });
   } catch {
     return {
-      kind: "no-webgpu",
-      detail: "the browser refused a graphics adapter",
+      kind: "no-adapter",
+      detail: "The browser refused to give it one.",
     };
   }
   if (adapter === null || typeof adapter !== "object") {
-    return { kind: "no-webgpu", detail: "no graphics adapter is available" };
+    return { kind: "no-adapter", detail: "The browser offers none." };
   }
   if (
     adapter.isFallbackAdapter === true ||
     adapter.info?.isFallbackAdapter === true
   ) {
     return {
-      kind: "no-webgpu",
-      detail: "only a software adapter is available",
+      kind: "no-adapter",
+      detail:
+        "The browser offers only one computed in software, which is far too slow for this.",
     };
   }
   const info = adapter.info ?? {};

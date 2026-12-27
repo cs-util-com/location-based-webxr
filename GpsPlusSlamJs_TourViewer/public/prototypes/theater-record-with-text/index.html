@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater: record a figure with its text</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- In AR this element lies over the camera picture, with all in it. -->
+    <main id="ar-overlay" data-flow="loading">
+      <h1 class="unseen">Record the Jester with the text of the play</h1>
+      <div class="places" role="group" aria-label="Where the text stands">
+        <span>Text</span>
+        <button type="button" data-v="a">Band at the top</button>
+        <button type="button" data-v="b">Speech bubbles</button>
+      </div>
+      <div class="rec" hidden><b></b> <span></span></div>
+
+      <div id="text" hidden>
+        <section class="plate other" aria-label="The others' line">
+          <header><img alt="" /><b></b><span></span></header>
+          <p class="words"></p>
+        </section>
+        <section class="plate own" aria-label="Your line">
+          <header>
+            <svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+            <b></b><span></span>
+          </header>
+          <p class="words"></p>
+        </section>
+      </div>
+      <p id="spoken" class="unseen" role="status"></p>
+
+      <div class="aside" hidden>
+        <button type="button" id="again" class="btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5" /></svg>Say it again
+        </button>
+        <button type="button" id="stop" class="btn"><i class="square"></i>Stop</button>
+      </div>
+      <button type="button" class="zone" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11" /></svg>
+        <b></b><span></span>
+      </button>
+
+      <div class="deck">
+        <div class="dock">
+          <p role="status"></p>
+          <div class="acts"></div>
+        </div>
+        <section class="crop" aria-label="Crop a line" hidden>
+          <header>
+            <button type="button" id="crop-before" class="btn" aria-label="The line before">&#x2039;</button>
+            <b></b>
+            <button type="button" id="crop-next" class="btn" aria-label="The next line">&#x203A;</button>
+            <button type="button" id="crop-play" class="btn" aria-label="Play this line">&#x25B6;</button>
+            <button type="button" id="crop-done" class="btn main">Done</button>
+          </header>
+          <p></p>
+          <div class="wave">
+            <canvas></canvas>
+            <i class="cut from"></i><i class="cut to"></i>
+            <button type="button" class="grip" data-edge="fromS" role="slider" aria-label="Start of the line"></button>
+            <button type="button" class="grip" data-edge="toS" role="slider" aria-label="End of the line"></button>
+          </div>
+        </section>
+        <section class="strip" aria-label="The scene's time, one lane per figure"></section>
+      </div>
+
+      <div id="question" hidden>
+        <div role="alertdialog" aria-modal="true" aria-labelledby="question-title" aria-describedby="question-text">
+          <h2 id="question-title"></h2>
+          <p id="question-text"></p>
+          <div>
+            <button type="button" class="btn main" id="question-no"></button>
+            <button type="button" class="btn danger" id="question-yes"></button>
+          </div>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

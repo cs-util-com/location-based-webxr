@@ -11,7 +11,9 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { MockOPFSDirectoryHandle } from "gps-plus-slam-app-framework/test-utils/browser-mocks";
 import type { NewTake, TheaterScene } from "../theater-document";
 import type { PoseTrack } from "../theater/pose-track";
+import { playText } from "../theater/play-file";
 import { sceneFilesIn, type SceneFiles } from "../theater/scene-files";
+import { PLAY_FILE, playOf } from "../theater/scene-folder";
 import {
   createTheaterStore,
   type HeldScene,
@@ -188,6 +190,30 @@ export function theaterBed() {
   return { page, disk };
 }
 
+/** The scene of a folder as its file has it; throws when a value of it is not
+ *  usable. */
+export async function storedScene(
+  disk: Pick<SceneFiles, "read">,
+  sceneId: string,
+): Promise<TheaterScene> {
+  const file = await disk.read(`${sceneId}/${PLAY_FILE}`);
+  if (file === null) throw new Error("there is no play");
+  return playOf(await file.text(), (where) => {
+    throw new Error(where);
+  }).scene;
+}
+
+/** Puts `scene` into a folder as a page would leave it. */
+export const writeScene = (
+  disk: Pick<SceneFiles, "write">,
+  sceneId: string,
+  scene: TheaterScene,
+): Promise<void> =>
+  disk.write(
+    `${sceneId}/${PLAY_FILE}`,
+    playText(scene, { playId: sceneId, recorded: new Map() }),
+  );
+
 /** A disk that refuses the step with this number, counted from now on, and no
  *  other. */
 export function refusing(step: number): RegExp {
@@ -249,7 +275,7 @@ export async function playedOf(take: StoredTake | null): Promise<unknown> {
   return (
     take && {
       isWhole: take.isWhole,
-      lengthS: take.lengthS,
+      lengthS: take.recordedS,
       voice: await bytesOf(take.voice),
       frames: take.track.times.length,
     }

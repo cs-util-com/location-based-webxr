@@ -195,8 +195,11 @@ export const ownPins = (
  * the take. A take without pins of its own is put where the base says, whole.
  *
  * `start` is for a take that goes on from another: what that one ended with,
- * `null` when nothing. It holds from second 0 on in place of a base that was
- * set in another take.
+ * `null` when nothing. It holds from second `fromS` on, with which the take
+ * begins, in place of a base that was set in another take.
+ *
+ * `origin` is the figure as it was recorded, when that is not how it is seen
+ * at each second: a pin is set to that.
  */
 export function correctTake(
   recorded: Recorded,
@@ -205,17 +208,21 @@ export function correctTake(
     pins,
     base,
     start,
+    fromS = 0,
+    origin = recorded,
   }: {
     readonly takeId: string;
     readonly pins: readonly Pin[];
     readonly base: ActorBase | null;
     readonly start?: Held | null | undefined;
+    readonly fromS?: number | undefined;
+    readonly origin?: Recorded | undefined;
   },
 ): Corrected | null {
   const own = ownPins(takeId, pins, base);
   const times = own.map((pin) => pin.atS);
   const held = own.map((pin): Held => {
-    const [x, , z] = recorded(pin.atS).feet;
+    const [x, , z] = origin(pin.atS).feet;
     return { pin, around: [x, z] };
   });
   const always = firstHeld();
@@ -233,9 +240,9 @@ export function correctTake(
     }
     if (held.length === 0) return start;
     // A pin at the very start takes it off the other take.
-    if (times[0]! <= 0) return null;
+    if (times[0]! <= fromS) return null;
     // It turns about where this take begins, and not where that one was put.
-    return heldOn(start ?? { pin: NO_PIN, around: [0, 0] }, recorded(0));
+    return heldOn(start ?? { pin: NO_PIN, around: [0, 0] }, recorded(fromS));
   }
 
   /** The recorded figure at `t`, what holds then, and where that puts it. */
@@ -245,9 +252,12 @@ export function correctTake(
     // Before the first pin and after the last one the nearest holds.
     const from = held[Math.max(0, last)]!;
     const to = last < 0 ? undefined : held[last + 1];
-    // What always holds until the first pin does so from second 0 on.
-    const fromS = Math.max(times[last] ?? 0, always === null ? -Infinity : 0);
-    const k = to ? Math.max(0, (t - fromS) / (times[last + 1]! - fromS)) : 0;
+    // What always holds until the first pin does so from its start on.
+    const sinceS = Math.max(
+      times[last] ?? 0,
+      always === null ? -Infinity : fromS,
+    );
+    const k = to ? Math.max(0, (t - sinceS) / (times[last + 1]! - sinceS)) : 0;
     const holds = to ? mixHeld(from, to, k) : from;
     return { figure, last, holds, feet: feetBy(holds, figure) };
   }
@@ -313,7 +323,8 @@ export function correctTake(
 
   function standAt(sought: number, otherAt: OtherAt): Standing {
     const t = exact(sought);
-    const { figure, last, holds, feet } = placeAt(t);
+    const { last, holds, feet } = placeAt(t);
+    const figure = origin(t);
     const { pin } = heldOn(holds, figure);
     // Nobody is looked at before the pin that says so.
     const lookAt = last < 0 ? null : pin.lookAt;

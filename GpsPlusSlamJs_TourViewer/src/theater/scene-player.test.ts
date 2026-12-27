@@ -9,6 +9,7 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { describe, expect, it, vi } from "vitest";
 import { FakeAudioContext } from "../test-support/theater-audio";
 import {
+  logged,
   openLast,
   record,
   theaterBed,
@@ -24,6 +25,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { createActorPath } from "./actor-path";
+import type { Character } from "./characters";
 import type { StageFrame } from "./ar-stage";
 import { SOUND_SETTINGS } from "./hearing";
 import { pageActions, pageReducer } from "./page-slice";
@@ -65,17 +67,23 @@ async function playerOf(
   const context = new FakeAudioContext();
   /** Where each pale figure stands. */
   const stand = vi.fn<FigureGhost["stand"]>();
-  const ghost = vi.fn(() => ({ object: new Group(), stand }));
-  const createFigure = vi.fn((_libraryId: string) => ({
+  const ghost = vi.fn(() => ({ object: new Group(), stand, dispose: vi.fn() }));
+  const createFigure = vi.fn((_libraryId: string, _own?: Character) => ({
     object: new Group(),
     update,
     jump: vi.fn(),
     showPicture: vi.fn(),
     takeFront,
     ghost,
+    dispose: vi.fn(),
   }));
   const update = vi.fn<TheaterFigure["update"]>();
   const takeFront = vi.fn<TheaterFigure["takeFront"]>();
+  const readPicture = vi.fn((_figureId: string) =>
+    Promise.resolve<Blob | null>(new Blob(["drawn"])),
+  );
+  const drawn = { idle: {} as HTMLCanvasElement };
+  const readFigure = vi.fn(() => Promise.resolve(drawn));
   const worker = new FakeWorker();
   const onMaking = vi.fn<(actorIds: readonly string[]) => void>();
   const onVoiceFailed = vi.fn<(actorId: string) => void>();
@@ -84,6 +92,7 @@ async function playerOf(
     context: context as unknown as AudioContext,
     setting: SOUND_SETTINGS.b,
     createFigure,
+    pictures: { read: readPicture, decode: readFigure },
     colours: PLAIN,
     state: () => state,
     read: held.read,
@@ -122,11 +131,15 @@ async function playerOf(
     player,
     update,
     createFigure,
+    readPicture,
+    readFigure,
+    drawn,
     takeFront,
     pinned,
     steps,
     reduce,
     held,
+    log: page.log,
     take,
     onStatus,
     stand,
@@ -145,6 +158,129 @@ async function playerOf(
     },
   };
 }
+
+// Why this test matters: a voice that plays on through a rest that was made
+// longer says everything after it too early.
+it("says what comes after a longer rest that much later", async () => {
+  const { player, context, take, reduce } = await playerOf(false);
+  const pauses = [{ fromS: 0.5, toS: 1, lengthS: 3 }];
+  const paused = { ...take, lengthS: 4.5, pauses };
+  const scene = withTake(NEW_SCENE, paused);
+  reduce(theaterDocumentActions.sceneOpened(scene));
+  player.sync();
+  await player.ready();
+  player.play();
+  await vi.waitFor(() => expect(context.started).toHaveLength(2));
+  const [before, after] = context.started;
+  expect(before).toMatchObject({ offset: 0, duration: 0.5 });
+  expect(after).toMatchObject({ offset: 1, duration: 1 });
+  expect(after!.when - before!.when).toBeCloseTo(3.5, 6);
+  // Both are heard from the one place of their figure.
+  expect(context.panners).toHaveLength(1);
+});
+
+// Why this test matters: before a take is read nobody knows where in it is
+// spoken. One that passes for silent until then would be moved as a whole.
+it("knows what is said in a take only when it is read", async () => {
+  const { player, take, keep, held } = await playerOf(false);
+  const [speech] = player.speeches()[take.takeId]!;
+  expect(speech!.fromS).toBeGreaterThanOrEqual(0);
+  expect(speech!.toS).toBeLessThanOrEqual(2);
+  const next = await record(held, 2, { startS: 4 });
+  keep(next);
+  expect(player.speeches()).toMatchObject({ [next.takeId]: null });
+  player.sync();
+  await player.ready();
+  expect(player.speeches()[next.takeId]).toHaveLength(1);
+});
+
+// Why this test matters: the one who cuts in is heard while the other still
+// speaks, and an undone pull is heard as if it had never been.
+it("plays a speech that was pulled into the end of another actor's", async () => {
+  const { player, take, keep, held, reduce, steps, context } =
+    await playerOf(false);
+  steps({ type: "enter ar" }, { type: "place" });
+  const jester = await record(held, 2, { actorId: "jester", startS: 3 });
+  keep(jester);
+  const played = async (): Promise<number[]> => {
+    player.sync();
+    await player.ready();
+    player.seek(0);
+    const { length } = context.started;
+    player.play();
+    await vi.waitFor(() =>
+      expect(context.started.length).toBeGreaterThan(length + 1),
+    );
+    const [king, other] = context.started.slice(length);
+    expect(king).toMatchObject({ offset: 0, duration: 2 });
+    expect(other).toMatchObject({ duration: 2 });
+    return [other!.when - king!.when, other!.offset];
+  };
+  const [before] = await played();
+  expect(before).toBeCloseTo(3, 6);
+  const speech = { takeId: jester.takeId, index: 0 };
+  const blocks = player.speeches();
+  expect(blocks[take.takeId]).toHaveLength(1);
+  const { speechMoved } = theaterDocumentActions;
+  reduce(speechMoved({ speech, byS: -1.5, blocks }));
+  const [after, offset] = await played();
+  expect(after).toBeCloseTo(1.5, 6);
+  expect(offset).toBe(0);
+  steps({ type: "undo" });
+  expect((await played())[0]).toBeCloseTo(3, 6);
+});
+
+describe("playing from an exact second", () => {
+  // Why this test matters: a speech behind the take that waits was moved. What
+  // is played is the take instead, and the person hears nothing of the change.
+  it("goes on to the end of the scene, also behind a take that waits", async () => {
+    const { player, take, held, keep, reduce, context } = await playerOf(false);
+    keep(await record(held, 2, { actorId: "jester", startS: 6 }));
+    const waits = await record(held, 2, { actorId: "squirrel", startS: 1 });
+    reduce(theaterDocumentActions.takeRecorded(waits));
+    player.sync();
+    await player.ready();
+    player.playAt(7);
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    expect(player.headS()).toBe(7);
+    const [voice] = context.started;
+    expect(voice!.offset).toBeCloseTo(1, 6);
+    expect(take.startS).toBe(0);
+  });
+
+  // Why this test matters: a head that was let go at the end of the lanes
+  // would send the person back to the start of the play.
+  it("stands still at the end of the scene, and does not begin again", async () => {
+    const { player, take, context } = await playerOf(false);
+    const endS = take.startS + take.lengthS;
+    // Also at the very last second that still counts as before the end.
+    for (const s of [endS, endS - 0.01]) {
+      player.playAt(s);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(player.headS()).toBeCloseTo(s, 6);
+      expect(player.isPlaying()).toBe(false);
+    }
+    expect(context.started).toHaveLength(0);
+  });
+
+  // Why this test matters: a finger that comes while the takes are still read
+  // would be told that nothing plays, and the scene stay silent after it.
+  it("stands still for a finger, and says whether it was on", async () => {
+    const { player, context } = await playerOf(false);
+    expect(player.hold()).toBe(false);
+    player.playAt(0.5);
+    expect(player.hold()).toBe(true);
+    await player.ready();
+    await Promise.resolve();
+    expect(context.started).toHaveLength(0);
+    player.playAt(0.5);
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    expect(player.hold()).toBe(true);
+    expect(player.isPlaying()).toBe(false);
+    expect(player.headS()).toBe(0.5);
+  });
+});
+
 const moved: ActorBase = {
   atS: 0,
   shift: [3, 0.45, 0],
@@ -301,7 +437,7 @@ describe("a take that goes on from the king's", () => {
     });
     steps(
       { type: "countdown end", takeId: next.takeId, joint },
-      { type: "stop", lengthS: 2 },
+      { type: "stop", recordedS: 2 },
     );
     player.sync();
     player.seek(0);
@@ -525,7 +661,7 @@ describe("the figure at hand", () => {
     const { seen, pick, player, reduce, steps, held, take } = await atHand();
     const next = await record(held, 6, { startS: 4 });
     const scene = withTake(withTake(NEW_SCENE, take), next);
-    steps({ type: "ar ended", lengthS: 0 });
+    steps({ type: "ar ended", recordedS: 0 });
     reduce(theaterDocumentActions.sceneOpened(scene));
     steps({ type: "enter ar" }, { type: "place" });
     player.sync();
@@ -875,6 +1011,157 @@ describe("a movement that is corrected", () => {
   });
 });
 
+// Why these tests matter: a play can be given another figure long after it was
+// acted. The takes have to stay where they stood, and play on when the picture
+// is lost: they are what cannot be made again.
+describe("a play with a figure of its own", () => {
+  const ADA = { figureId: "ada", heightM: 1, crownTop: 0.2, neck: 0.4 };
+  const { actorRecast, figureChanged } = theaterDocumentActions;
+  const VIEWER: Pose = { position: [0, 1.5, 3], rotation: [0, 0, 0, 1] };
+
+  /** The king's take, played by another figure in AR. */
+  async function recast() {
+    const bed = await playerOf(false);
+    bed.reduce(actorRecast({ actorId: "king", figure: ADA }));
+    bed.steps({ type: "enter ar" }, { type: "place" });
+    bed.player.enter();
+    await vi.waitFor(() => expect(lookOf(bed)).toBeDefined());
+    return bed;
+  }
+  type Bed = Awaited<ReturnType<typeof recast>>;
+  /** What the figure of the king was made of last. */
+  const lookOf = ({ createFigure }: Pick<Bed, "createFigure">) =>
+    createFigure.mock.calls.filter(([id]) => id === "own:ada").at(-1)?.[1];
+  const look = ({ player, update }: Bed) => {
+    update.mockClear();
+    player.frame({ timeMs: 0, dt: 0.1, pose: VIEWER, aimed: null }, 0);
+    return update.mock.lastCall!;
+  };
+
+  it("draws it at its height, in the place where the take was acted", async () => {
+    const before = await playerOf(false);
+    before.steps({ type: "enter ar" }, { type: "place" });
+    before.player.seek(1);
+    const [king] = look(before);
+    const bed = await recast();
+    bed.player.seek(1);
+    const [placed] = look(bed);
+    expect(placed.feet).toEqual(king.feet);
+    expect(placed.head.rotation).toEqual(king.head.rotation);
+    expect(lookOf(bed)!.size.sizeM).toBeCloseTo(1.25, 9);
+    expect(placed.head.position[1]).toBeCloseTo(1.25 * 0.7, 6);
+    expect(lookOf(bed)!.paint().pictures).toBe(bed.drawn);
+  });
+
+  it("is made taller without reading the take again", async () => {
+    const bed = await recast();
+    const decode = vi.spyOn(bed.context, "decodeAudioData");
+    const { player, reduce } = bed;
+    player.sync();
+    reduce(figureChanged({ actorId: "king", change: { heightM: 2 } }));
+    player.sync();
+    await player.ready();
+    const [placed] = look(bed);
+    expect(placed.head.position[1]).toBeCloseTo(2.5 * 0.7, 6);
+    expect(lookOf(bed)!.size.sizeM).toBeCloseTo(2.5, 9);
+    expect(decode).not.toHaveBeenCalled();
+    expect(bed.readPicture).toHaveBeenCalledOnce();
+  });
+
+  it("plays on as an outline when the picture is lost", async () => {
+    const bed = await playerOf(false);
+    bed.readPicture.mockResolvedValue(null);
+    bed.reduce(actorRecast({ actorId: "king", figure: ADA }));
+    bed.steps({ type: "enter ar" }, { type: "place" });
+    bed.player.enter();
+    await vi.waitFor(() => expect(lookOf(bed)).toBeDefined());
+    expect(lookOf(bed)!.size.sizeM).toBeCloseTo(1.25, 9);
+    bed.player.play();
+    await vi.waitFor(() => expect(bed.player.isPlaying()).toBe(true));
+    expect(bed.context.started).toHaveLength(1);
+    // It has no mouth to open: its head moves as loud as the voice is.
+    expect(look(bed)[4]).toBeDefined();
+    bed.player.pause();
+    expect(look(bed)[4]).toBeUndefined();
+  });
+
+  it("speaks and stands before its picture is read", async () => {
+    const bed = await playerOf(false);
+    let give = (_: Blob): void => undefined;
+    bed.readPicture.mockReturnValue(new Promise((done) => (give = done)));
+    bed.reduce(actorRecast({ actorId: "king", figure: ADA }));
+    bed.steps({ type: "enter ar" }, { type: "place" });
+    bed.player.enter();
+    bed.player.play();
+    await vi.waitFor(() => expect(bed.context.started).toHaveLength(1));
+    bed.player.frame({ timeMs: 0, dt: 0.1, pose: VIEWER, aimed: null }, 0);
+    expect(bed.player.shown()).toMatchObject([{ own: "reading" }]);
+    expect(lookOf(bed)).toBeUndefined();
+    give(new Blob(["drawn"]));
+    // Made before the next frame needs it.
+    await vi.waitFor(() => expect(lookOf(bed)).toBeDefined());
+  });
+
+  // Why this test matters: AR is left and entered many times in an evening,
+  // and each time with another scene, whose figures have other pictures.
+  it("lets go of its pictures when AR is left", async () => {
+    const bed = await recast();
+    const made = bed.createFigure.mock.results.map(
+      ({ value }) => value as Pick<TheaterFigure, "dispose">,
+    );
+    expect(made.length).toBeGreaterThan(1);
+    bed.player.leave();
+    for (const figure of made) expect(figure.dispose).toHaveBeenCalledOnce();
+    bed.player.enter();
+    await vi.waitFor(() => expect(bed.readPicture).toHaveBeenCalledTimes(2));
+  });
+
+  // Why this test matters: a figure takes several frames to be made. In a
+  // recording they would be missing in the movement for good.
+  it("is not made during a recording, but right after it", async () => {
+    const bed = await playerOf(false);
+    let give = (_: Blob): void => undefined;
+    bed.readPicture.mockReturnValue(new Promise((done) => (give = done)));
+    bed.reduce(actorRecast({ actorId: "king", figure: ADA }));
+    bed.steps({ type: "mic opened" }, { type: "enter ar" }, { type: "place" });
+    bed.player.enter();
+    bed.steps(
+      { type: "choose", actorId: "jester", headS: 0 },
+      { type: "record", headS: 0 },
+      { type: "countdown end", takeId: "b" },
+    );
+    const made = bed.createFigure.mock.calls.length;
+    give(new Blob(["drawn"]));
+    await new Promise((done) => setTimeout(done));
+    look(bed);
+    bed.player.sync();
+    expect(bed.createFigure).toHaveBeenCalledTimes(made);
+    bed.steps({ type: "stop", recordedS: 2 });
+    bed.player.sync();
+    expect(lookOf(bed)).toBeDefined();
+  });
+
+  // Why this test matters: a throw here would come again with every frame, and
+  // nothing would be seen of the others either.
+  it("is an outline when no figure can be made of its picture", async () => {
+    const bed = await playerOf(false);
+    const make = bed.createFigure.getMockImplementation()!;
+    bed.createFigure.mockImplementation((id, own) => {
+      if (own?.instead) throw new Error("no memory");
+      return make(id, own);
+    });
+    bed.reduce(actorRecast({ actorId: "king", figure: ADA }));
+    bed.steps({ type: "enter ar" }, { type: "place" });
+    bed.player.enter();
+    await vi.waitFor(() => expect(lookOf(bed)).toBeDefined());
+    expect(lookOf(bed)!.instead).toBeUndefined();
+    const [placed] = look(bed);
+    expect(placed.head.position[1]).toBeCloseTo(1.25 * 0.7, 6);
+    const errors = logged(bed, "error");
+    expect(errors).toMatchObject([{ where: "figure own:ada" }]);
+  });
+});
+
 describe("the scene while a place for it is looked for", () => {
   // Why these tests matter: the person turns and places the whole play by
   // these figures. One that stands elsewhere than it will play, or that is
@@ -988,7 +1275,12 @@ describe("the scene while a place for it is looked for", () => {
     const bed = await placing();
     await enter(bed);
     ghostsOf(bed);
-    expect(bed.createFigure).toHaveBeenCalledWith("another:page");
+    const [look] = bed.createFigure.mock.calls
+      .filter(([libraryId]) => libraryId === "another:page")
+      .map(([, own]) => own);
+    // Not as the king, whose part it is not.
+    expect(look!.paint).toBeTypeOf("function");
+    expect(bed.readPicture).not.toHaveBeenCalled();
   });
 
   it("leaves out a take that waits, and one that is corrected stands so", async () => {
@@ -999,7 +1291,7 @@ describe("the scene while a place for it is looked for", () => {
     const of = "movement" as const;
     bed.steps({ type: "enter ar" }, { type: "place" });
     bed.reduce(settingsSet({ actorId: "king", of, settings: movement }));
-    bed.steps({ type: "ar ended", lengthS: 0 });
+    bed.steps({ type: "ar ended", recordedS: 0 });
     const waits = await record(bed.held, 2, { startS: 9, actorId: "squirrel" });
     bed.reduce(theaterDocumentActions.takeRecorded(waits));
     await enter(bed);
@@ -1206,6 +1498,26 @@ describe("the open sheet of a character", () => {
     player.seek(12.5);
     await play();
     expect(player.headS()).toBe(0);
+  });
+
+  // Why this test matters: somebody who taps play and at once looks for a word
+  // is there before the takes are read. Started then, those that are not there
+  // yet stay silent, and it looks as if nothing had been recorded.
+  it("waits for the takes also when a finger moved the head meanwhile", async () => {
+    const { openSheet, player, context } = await company();
+    openSheet();
+    // None of them is held any more: they are read anew.
+    player.leave();
+    player.sync();
+    const started = context.started.length;
+    player.play();
+    player.seek(8, true);
+    player.seek(11, true);
+    player.seek(11);
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    await player.ready();
+    const offsets = context.started.slice(started).map((one) => one.offset);
+    expect(offsets).toContain(1);
   });
 
   it("starts no sound while a finger drags the head, and goes on when it lifts", async () => {

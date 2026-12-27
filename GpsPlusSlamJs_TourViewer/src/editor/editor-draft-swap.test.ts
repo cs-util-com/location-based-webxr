@@ -691,6 +691,41 @@ describe("the draft of a smaller file", () => {
     expect(await unread(saved, entryAt(WAV.path, "RIFF"))).toBe(0);
   });
 
+  // Why: another tour can be opened while the bytes of the last one's file
+  // are still compared with the file on disk. That file belongs to the draft
+  // it was read from: taken along, it would be offered with the next tour's
+  // draft and listed there, a file its creator never brought in.
+  it("keeps a file out of the tour that is opened while its bytes are compared", async () => {
+    const stores = memoryDraftStores();
+    const earlier = draftOf(stores);
+    await earlier.open(K1, opened());
+    await earlier.saveAsset(WAV, RIFF);
+    await earlier.saveObject(ESSAY);
+    await earlier.idle();
+    await earlier.open(K2, opened());
+    await earlier.saveObject({ ...PIN, caption: "Edited." });
+    await earlier.idle();
+    earlier.close();
+    const draft = draftOf(stores);
+    let next: ReturnType<EditorDraft["open"]> | undefined;
+    await draft.open(K1, opened(WAV), () => {
+      next ??= draft.open(K2, opened());
+      // The same size, other bytes: the draft's file is not the one there.
+      return { size: RIFF.size, crc32: 0 };
+    });
+    const offer = (await next)?.offer;
+    expect(offer?.objects.map((o) => o.id)).toEqual([PIN.id]);
+    expect(offer?.files).toBeUndefined();
+    await draft.idle();
+    const listed = stores.spaces.get(editorDraftKey(K2))?.get("assets");
+    expect(listed ?? "").not.toContain(ID);
+    draft.close();
+    // Its own draft still has it.
+    expect(await offeredAfterReload(stores, opened())).toEqual([
+      { path: WAV.path, text: "RIFF" },
+    ]);
+  });
+
   // Why: a tab closed between any two of the draft's writes must leave a
   // namespace that reads - every record offered with the bytes of its own
   // path, the id offered once - and the next open tidies what is stray.

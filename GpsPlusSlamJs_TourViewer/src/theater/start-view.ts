@@ -6,26 +6,35 @@
  * Sidecar: `start-view.ts.md`.
  */
 
+import { called } from "./actor-words";
 import {
+  actedAfter,
   binnedTakes,
   keptTakes,
   NEW_SCENE,
   SAME_MOMENT_S,
   type NewTake,
 } from "../theater-document";
-import { characterOf } from "./characters";
-import { isCarried } from "./figure-place";
+import { isPainted, sizeIn } from "./characters";
+import { clipSecond } from "./clip-time";
 import { markNow } from "./last-copy";
+import type { OwnFigure } from "./own-figure";
 import {
   startButton,
   troubleOf,
   type StartButton,
   type Trouble,
 } from "./page-button";
-import { ownOf, type Deletes, type PageRootState } from "./page-slice";
+import {
+  ownOf,
+  undecidedTakes,
+  type Deletes,
+  type PageRootState,
+} from "./page-slice";
 import { inWords, undecided } from "./page-view";
 import {
-  hasSettings,
+  hasCastOrScript,
+  isPrepared,
   lanesOf,
   listed,
   type Lane,
@@ -39,6 +48,7 @@ import {
   titleOf,
   type NamedScene,
 } from "./scene-words";
+import { isCropped } from "./speech-lanes";
 import { clock, endOf } from "./timeline";
 
 /** A take in the strip, as parts of its whole length. */
@@ -49,13 +59,23 @@ interface Block {
   readonly isWaiting: boolean;
 }
 
+/** Whose picture this page does not paint itself. */
+export interface OwnPart {
+  /** The scene that has the picture. */
+  readonly sceneId: string;
+  readonly name: string;
+  /** Nothing when the scene does not have it either. */
+  readonly figure?: OwnFigure;
+}
+
 /** One who plays, on the stage and in the strip below it. */
 export interface PlayedPart {
   readonly libraryId: string;
+  readonly own?: OwnPart;
   /** Its place among all of the scene: whoever has it has one colour. */
   readonly place: number;
-  /** A figure that is held in a hand stands smaller than the others. */
-  readonly isSmall: boolean;
+  /** How tall its picture is, a part of the stage's height. */
+  readonly tall: number;
   readonly blocks: readonly Block[];
 }
 
@@ -78,6 +98,9 @@ export interface TileView {
   /** What sets it apart from the others. */
   readonly marks: readonly string[];
   readonly isDisabled: boolean;
+  /** Deletes a scene that this page cannot open and never will: what the
+   *  button is called; `null` for any other one, which can be opened first. */
+  readonly deletes: string | null;
 }
 
 export interface CardView {
@@ -94,6 +117,9 @@ export interface CardView {
   readonly origin: string;
   readonly play: PlayView | null;
   readonly notes: readonly string[];
+  /** The way to the page of who plays, with their names; `null` where there
+   *  is no scene, or nothing was done to it yet. */
+  readonly cast: (StartButton & { readonly names: string }) | null;
   /** Whether there is a copy, and the way to one; `null` when a copy would
    *  have nothing in it. */
   readonly copy: { readonly words: string; readonly zip: StartButton } | null;
@@ -136,13 +162,14 @@ interface StartView {
   readonly others: readonly TileView[];
   /** The scenes of this phone cannot be read, and the way to try again. */
   readonly unlisted: Trouble | null;
-  /** `null` where it would change nothing. */
-  readonly begin: StartButton | null;
+  readonly begin: StartButton;
   readonly openFile: StartButton;
   /** While a file is on its way: ends that. */
   readonly callOff: StartButton | null;
   /** What the zip would hold and what not; empty when there is nothing. */
   readonly zipNote: string;
+  /** That cropped words are in it all the same; empty when none are. */
+  readonly cropNote: string;
   /** What can be deleted for good; nothing while one is asked about. */
   readonly deletes: readonly (StartButton & { readonly asks: Deletes })[];
   /** What was said is said in there, not on the page. */
@@ -211,8 +238,9 @@ function peopleInWords(s: PageRootState, parts: readonly Part[]): string {
  *  far as they were read. */
 const cutTakes = ({ theater, page }: PageRootState): number =>
   keptTakes(theater.document.scene).filter(
-    ({ takeId, lengthS }) =>
-      (ownOf(page.lengths, takeId) ?? 0) > lengthS + SAME_MOMENT_S,
+    (take) =>
+      clipSecond(take, ownOf(page.lengths, take.takeId) ?? 0) >
+      take.lengthS + SAME_MOMENT_S,
   ).length;
 
 /** Says of the recordings behind a cut that they are not in `file`; empty
@@ -232,21 +260,14 @@ function restNote(s: PageRootState, file: string): string {
 
 /** Says of the takes outside of the bin that they lose what holds them when
  *  it is emptied: the pins of one before them. Empty without any. */
-function movedNote({ theater, page }: PageRootState): string {
-  const { scene, draft } = theater.document;
-  const binned = new Map(binnedTakes(scene).map((take) => [take.takeId, take]));
-  const olderOf = ({ continuesId = "" }: NewTake) => binned.get(continuesId);
+function movedNote(s: PageRootState): string {
+  const { scene } = s.theater.document;
   const isHeld = (take: NewTake): boolean => {
-    const older = olderOf(take);
-    // A file may say anything: each has to begin behind the one before it.
-    if (older === undefined || older.startS >= take.startS) return false;
+    const older = actedAfter(scene, take);
+    if (older === undefined || older.status === "kept") return false;
     return older.pins !== undefined || isHeld(older);
   };
-  const left = [
-    ...keptTakes(scene),
-    ...page.waiting,
-    ...(draft ? [draft] : []),
-  ];
+  const left = [...keptTakes(scene), ...undecidedTakes(s)];
   const n = left.filter(isHeld).length;
   if (n === 0) return "";
   const go =
@@ -271,6 +292,18 @@ function zipNote(s: PageRootState): string {
     restNote(s, "it either"),
   ];
   return parts.filter(Boolean).join(" ");
+}
+
+/** Said to whoever cropped a word and hands the file on: it is still in it.
+ *  Nobody else has to read of it. */
+function cropNote(s: PageRootState): string {
+  const { scene } = s.theater.document;
+  const zipped = [...keptTakes(scene), ...undecidedTakes(s)];
+  return zipped.some((take) =>
+    isCropped(take, ownOf(s.page.speeches, take.takeId)),
+  )
+    ? "Cropped words stay in the saved file, so that the crop can be taken back."
+    : "";
 }
 
 /** What can be deleted: the button that asks, what of the scene goes, and
@@ -314,7 +347,7 @@ const DELETES: Readonly<
 const isListed = ({ theater, page }: PageRootState): boolean =>
   page.scene.is === "open" &&
   ((theater.document.scene.name ?? null) !== null ||
-    hasSettings(theater.document.scene) ||
+    isPrepared(theater.document.scene) ||
     page.scenes?.some(
       ({ sceneId, lanes, waiting, unusable }) =>
         sceneId === page.sceneId && lanes.length + waiting + unusable === 0,
@@ -380,8 +413,22 @@ function questionOf(
   };
 }
 
+/** The same for a scene of the list, which is not open and of which only its
+ *  name in the list is known. */
+function listedQuestion(s: PageRootState, title: string): QuestionView {
+  const isUsable = s.page.scene.is !== "opening";
+  return {
+    title: titleOfQuestion("scene", title),
+    text: "This deletes the whole scene, with all recordings in it. Another version of this page made it, so this one cannot show what is in it or save a copy. This cannot be undone.",
+    copied: "",
+    zip: null,
+    yes: startButton(s, "listed", ["Delete for good", "Deleting"], isUsable),
+    no: startButton(s, null, ["Keep it", ""], isUsable),
+  };
+}
+
 const MORE_IN_AR = "Decide in AR.";
-const NO_AR =
+export const NO_AR =
   "There is no AR here. Open this page in Chrome on an Android phone.";
 
 /** Whether nothing was ever done to the open scene: no other one like it is
@@ -390,7 +437,7 @@ function isBare({ theater, page }: PageRootState): boolean {
   const { scene, draft } = theater.document;
   const { waiting, unusable, refused } = page;
   const n = scene.takes.length + waiting.length + unusable.length + refused;
-  const isUntouched = (scene.name ?? null) === null && !hasSettings(scene);
+  const isUntouched = (scene.name ?? null) === null && !isPrepared(scene);
   return page.scene.is === "open" && n === 0 && !draft && isUntouched;
 }
 
@@ -426,17 +473,37 @@ function startText(s: PageRootState): string {
 
 // ---- the drawing of a scene ----
 
+/** One that has no name of its own yet. */
+const NO_ID = "000000000-0000";
+
 const lengthOf = (lanes: readonly Lane[]): number =>
   Math.max(0, ...lanes.flatMap((lane) => lane.takes).map(endOf));
 
-function playOf(lanes: readonly Lane[]): PlayView {
+/** A person and a figure for the hand, metres, and how tall each stands on the
+ *  stage of a card. One of 6 to 1, as they are, would be a dot. */
+const PERSON = { sizeM: 1.7, tall: 0.8 } as const;
+const HANDY = { sizeM: 0.3, tall: 0.5 } as const;
+/** The stage ends above, and a dot is nobody. */
+const TALL = { least: 0.3, most: 0.9 } as const;
+
+function tallOf(sizeM: number): number {
+  const k =
+    Math.log(sizeM / HANDY.sizeM) / Math.log(PERSON.sizeM / HANDY.sizeM);
+  const tall = HANDY.tall + (PERSON.tall - HANDY.tall) * k;
+  return Math.min(TALL.most, Math.max(TALL.least, tall));
+}
+
+function playOf(sceneId: string, lanes: readonly Lane[]): PlayView {
   const wholeS = lengthOf(lanes);
   return {
     label: inWords.format(lanes.map((lane) => lane.name)),
-    parts: lanes.map(({ libraryId, place, takes }) => ({
+    parts: lanes.map(({ libraryId, name, figure, place, takes }) => ({
       libraryId,
+      ...(!isPainted(libraryId) && {
+        own: { sceneId, name, ...(figure && { figure }) },
+      }),
       place,
-      isSmall: isCarried(characterOf(libraryId).size.sizeM),
+      tall: tallOf(sizeIn(figure && [figure], libraryId).sizeM),
       blocks: takes.map(({ startS, lengthS, isWaiting }) => ({
         left: startS / wholeS,
         width: lengthS / wholeS,
@@ -448,13 +515,11 @@ function playOf(lanes: readonly Lane[]): PlayView {
 
 /** Everybody who can be played, the small one last. */
 const WELCOME: PlayView = playOf(
+  NO_ID,
   NEW_SCENE.actors.map((actor, place) => ({ ...actor, place, takes: [] })),
 );
 
 // ---- the scenes ----
-
-/** One that has no name of its own yet. */
-const NO_ID = "000000000-0000";
 
 /** The one that the page is on its way to, as it was listed. */
 function targetOf({ page }: PageRootState): ListedScene | null {
@@ -465,21 +530,23 @@ function targetOf({ page }: PageRootState): ListedScene | null {
 
 /** The scene that is open as an entry of the list, as it is now. */
 function openOne(s: PageRootState): ListedScene & NamedScene {
-  const { scene, draft } = s.theater.document;
-  const { waiting, unusable, refused, sceneId } = s.page;
-  const undecidedTakes = [...waiting, ...(draft === null ? [] : [draft])];
-  const lanes = lanesOf(scene, keptTakes(scene), undecidedTakes);
+  const { scene } = s.theater.document;
+  const { unusable, refused, sceneId } = s.page;
+  const waiting = undecidedTakes(s);
+  const lanes = lanesOf(scene, keptTakes(scene), waiting);
   const { name = null, importedFrom = null } = scene;
   const content = {
     ...{ name, importedFrom, lanes },
     lengthS: lengthOf(lanes),
-    waiting: undecidedTakes.length,
+    waiting: waiting.length,
     unusable: unusable.length + refused,
     refused,
   };
   return {
     ...listed(sceneId ?? NO_ID, content, "here"),
-    isNew: scene.takes.length + undecidedTakes.length + content.unusable === 0,
+    isNew:
+      scene.takes.length + waiting.length + content.unusable === 0 &&
+      !hasCastOrScript(scene),
   };
 }
 
@@ -492,8 +559,8 @@ function tileOf(
   scene: ListedScene,
   nowMs: number,
 ): TileView {
-  const { sceneId, name, lanes, waiting, open, isReadable } = scene;
-  const { unusable, refused } = scene;
+  const { sceneId, name, lanes, waiting, open } = scene;
+  const { unusable, refused, isReadable, isOtherVersion } = scene;
   const lost = unusable - refused;
   const { goingTo, busy } = s.page;
   const marks = [
@@ -506,17 +573,19 @@ function tileOf(
     refused > 0 && lanes.length === 0
       ? `${count(refused, "scene file", "scene files")} cannot be read`
       : "",
-    isReadable ? "" : "Cannot be read right now",
+    isOtherVersion ? "Made by another version of this page" : "",
+    isReadable || isOtherVersion ? "" : "Cannot be read right now",
   ];
   return {
     sceneId,
     title: titleOf(all, scene, nowMs),
     day: name === null ? "" : dayAndTime(scene.madeAtMs, nowMs),
     length: lanes.length === 0 ? "" : clock(lengthOf(lanes)),
-    play: lanes.length === 0 ? null : playOf(lanes),
+    play: lanes.length === 0 ? null : playOf(sceneId, lanes),
     marks: marks.filter(Boolean),
     isDisabled:
       busy !== null || goingTo !== null || s.page.scene.is === "opening",
+    deletes: isOtherVersion ? `Delete ${titleOf(all, scene, nowMs)}` : null,
   };
 }
 
@@ -524,7 +593,7 @@ function tileOf(
 
 const EMPTY_CARD = {
   ...{ sceneId: null, facts: "", origin: "", play: null },
-  ...{ notes: [], copy: null },
+  ...{ notes: [], cast: null, copy: null },
 };
 
 function notesOf(s: PageRootState): string[] {
@@ -548,12 +617,15 @@ function comingCard(
   const known =
     target === null
       ? {
-          title: s.page.goingTo?.is === "new" ? "New scene" : "Your scene",
+          title: s.page.goingTo?.is === "new" ? "New play" : "Your scene",
           notes: [startText(s)],
         }
       : {
           ...headOf(all, target, nowMs),
-          play: target.lanes.length === 0 ? null : playOf(target.lanes),
+          play:
+            target.lanes.length === 0
+              ? null
+              : playOf(target.sceneId, target.lanes),
           notes: ["Opening"],
         };
   return { ...EMPTY_CARD, is: "opening", ...known };
@@ -575,6 +647,15 @@ function headOf(
     title: titleOf(all, scene, nowMs),
     facts: facts.filter(Boolean).join(" · "),
     origin: originWords(all, scene, nowMs),
+  };
+}
+
+function castButton(s: PageRootState): NonNullable<CardView["cast"]> {
+  const { actors } = s.theater.document.scene;
+  const names = inWords.format(actors.map((actor) => actor.name));
+  return {
+    ...startButton(s, null, ["Who plays", ""]),
+    names: names || "Nobody yet",
   };
 }
 
@@ -601,13 +682,14 @@ function cardOf(
       ...{ is: "welcome", title: "", play: WELCOME, notes },
     };
   }
-  const { lanes } = mine;
+  const { lanes, sceneId } = mine;
   const isCurrent = copy !== null && copy.of === markNow(s);
   return {
     ...headOf(all, mine, nowMs),
     is: "scene",
-    play: lanes.length === 0 ? null : playOf(lanes),
+    play: lanes.length === 0 ? null : playOf(sceneId, lanes),
     notes: notesOf(s),
+    cast: castButton(s),
     copy:
       zipNote(s) === ""
         ? null
@@ -615,13 +697,13 @@ function cardOf(
   };
 }
 
-/** The microphone hears those who play already. */
-function headphones({ theater }: PageRootState): string {
+/** The microphone hears those who play already; empty when nobody does. */
+export function headphones({ theater }: PageRootState): string {
   const { scene } = theater.document;
   const playing = new Set(keptTakes(scene).map((take) => take.actorId));
   if (playing.size === 0) return "";
   const [one] = scene.actors.filter((actor) => playing.has(actor.actorId));
-  const others = playing.size === 1 ? `the ${one!.name}` : "the others";
+  const others = playing.size === 1 ? called(one!.name) : "the others";
   return `Wear headphones: the microphone hears ${others} too.`;
 }
 
@@ -648,6 +730,12 @@ function shelfOf(s: PageRootState, mine: (ListedScene & NamedScene) | null) {
   return { all, others: beside.filter((one) => one.sceneId !== coming) };
 }
 
+/** What the scene that is open is called. */
+export function openTitle(s: PageRootState, nowMs: number): string {
+  const mine = openOne(s);
+  return titleOf(shelfOf(s, mine).all, mine, nowMs);
+}
+
 /** Whether AR can be started as soon as nothing else runs. */
 const isReadyForAr = ({ page }: PageRootState): boolean =>
   page.scene.is === "open" && page.hasAr === true;
@@ -664,9 +752,9 @@ function waysOf(
   const { scene, goingTo } = s.page;
   const isUsable = scene.is !== "opening";
   const isBusy = goingTo?.is === "new";
-  const begin = startButton(s, null, ["New scene", ""], isUsable);
+  const begin = startButton(s, null, ["New play", ""], isUsable);
   return {
-    begin: isBare(s) && !isBusy ? null : { ...begin, isBusy },
+    begin: { ...begin, isBusy },
     openFile: startButton(s, null, ["Open a file", ""], isUsable),
     callOff:
       goingTo?.is === "file" && goingTo.isTaken !== true
@@ -697,6 +785,7 @@ export function startView(
   nowMs: number = Date.now(),
 ): StartView {
   const { scene, reason, said, asking, goingTo, hasMore, nameDraft } = s.page;
+  const askedOf = s.page.scenes?.find((o) => o.sceneId === s.page.askingId);
   const isStuck = scene.is === "busy" || scene.is === "failed";
   const mine = scene.is === "open" ? openOne(s) : null;
   const { all, others } = shelfOf(s, mine);
@@ -716,16 +805,22 @@ export function startView(
     unlisted: unlistedOf(s),
     ...waysOf(s),
     zipNote: zipNote(s),
+    cropNote: cropNote(s),
     deletes: asking === null ? deleteButtons(s) : [],
     more:
       hasMore && mine !== null
         ? {
-            title: card.is === "welcome" ? "New scene" : title,
+            title: card.is === "welcome" ? "New play" : title,
             name: nameDraft ?? mine.name ?? "",
             unnamed: dayAndTime(mine.madeAtMs, nowMs),
           }
         : null,
-    question: asking === null ? null : questionOf(s, asking, title, card),
+    question:
+      asking !== null
+        ? questionOf(s, asking, title, card)
+        : askedOf === undefined
+          ? null
+          : listedQuestion(s, titleOf(all, askedOf, nowMs)),
     // It tells why a scene does not open, too.
     log: startButton(s, "log", ["Save the log", "Writing the log"], true),
     wantsLog:

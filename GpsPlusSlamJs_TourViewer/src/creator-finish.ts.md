@@ -52,7 +52,21 @@ module's sidecar states them as its contract.
     save the previous zip just before the new one (review #5).
   - The Finish settles a visit still running FIRST
     (`settle.settleVisit("finish")`), and forgets that settle again when
-    no zip was written (`settle.unsettle`).
+    no zip was written, or an error came between the zip and the session's
+    end (`settle.unsettle`): the visit goes on then, and what is placed
+    after it is settled at its end. A Finish that goes through ends the
+    session. Nothing can be placed in that visit afterwards, also when the
+    browser refuses to end it: the AR controller is no longer running
+    (`enable-gps-ar.ts` `disable`), and placing needs that. A settle that
+    throws is said (`creator-settle.ts`) and logged here, and no Finish
+    starts: its zip would carry uncorrected positions. `start` answers
+    false, so the creator's Done ends the session, whose end settles again.
+    **Known limit:** after an error between the zip and the session's end,
+    the visit's end also mints a code measured in this visit again, perhaps
+    through another alignment, while the items the zip holds keep the
+    Finish's positions. That code can then be out of step with them by the
+    drift between the two. What such a code should count as (measured here
+    and minted anew, or stored and only corrected through) is not decided.
 - `CreatorFinish.start()` - start a Finish now if `canStart()`; whether
   one started. The panel's Finish button and the creator's Done in AR
   (polish round M3, Q-Done, through `creator-setup.ts`'s `finishNow`)
@@ -62,6 +76,9 @@ module's sidecar states them as its contract.
   readiness is read: the page commits what is still in a field (the tour
   name, whose "change" a tap may not fire; the r880 milestone review
   LOW-3), so a name that is the only change still has its Finish.
+- `CreatorFinish.noteAtEnd()` - the placement note that stood when the
+  last Finish ended, or null: the readout puts it after the Finish's
+  error, and a note made since before it.
 - `CreatorFinish.readiness()` / `canStart()` - whether a Finish could run
   (the readout's hint), and whether a tap starts one now: ready, no
   measurement in flight, none running. The ONE rule the button's state and

@@ -103,6 +103,15 @@ const arrived = () =>
   vi.waitFor(() =>
     expect($<HTMLButtonElement>("#open-file").disabled).toBe(false),
   );
+/** A new play begins with who plays in it, and the person goes back: only then
+ *  the tiles can be seen. */
+async function backFromCast(): Promise<void> {
+  await vi.waitFor(() => expect($("#cast-page").hidden).toBe(false));
+  expect($("#start-page").hidden).toBe(true);
+  tap("Back");
+  await vi.waitFor(() => expect($("#start-page").hidden).toBe(false));
+  await arrived();
+}
 const title = () => $("#card-title").textContent;
 const tiles = () => [
   ...document.querySelectorAll<HTMLButtonElement>("#tiles .tile"),
@@ -302,8 +311,10 @@ describe("a take", () => {
     const stored = await readTake((name) =>
       bed.disk.read(`${sceneId}/${takeId}/${name}`),
     );
-    expect(stored!.lengthS).toBeGreaterThan(4);
-    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(stored!.lengthS);
+    expect(stored!.recordedS).toBeGreaterThan(4);
+    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(
+      stored!.recordedS,
+    );
   });
 
   it("is not left without a question while it runs or is saved", async () => {
@@ -318,7 +329,7 @@ describe("a take", () => {
     finger("pointerdown");
     phone.run(0.6);
     expect(flow()).toBe("reviewing");
-    expect(warns()).toBe(false);
+    await vi.waitFor(() => expect(warns()).toBe(false));
     tap("Keep");
     expect(flow()).toBe("saving");
     expect(warns()).toBe(true);
@@ -729,19 +740,23 @@ describe("the sheet of a character", () => {
     // A tap that closes the sheet, or stops the scene, takes the ear away.
     await open();
     $(".over").getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
-    const jump = (clientX: number): void => {
+    phone.run(0.1);
+    const jump = async (clientX: number): Promise<void> => {
       settle();
       const at = { clientX, bubbles: true };
       $(".desk .block").dispatchEvent(new MouseEvent("click", at));
-      phone.run(0.1);
+      await vi.waitFor(() => {
+        phone.run(0.1);
+        expect(named("Pause")).toBeDefined();
+      });
     };
-    // The strip shows 20 s; his take lasts 3.
+    // The strip shows his take, which lasts 3 s, on 376 px.
     for (const [x, second] of [
-      [40, "0:02"],
-      [22, "0:01"],
-      [42, "0:02"],
+      [263, "0:02"],
+      [138, "0:01"],
+      [275, "0:02"],
     ] as const) {
-      jump(x);
+      await jump(x);
       expect($(".head b").textContent).toBe(second);
       expect(named("Pause")).toBeDefined();
       expect(sheet().hidden).toBe(false);
@@ -837,11 +852,11 @@ describe("files", () => {
     // Why this test matters: a kept take that no tap leads to is lost.
     await perform();
     const before = title();
-    tap("New scene");
+    tap("New play");
     // The one that was left stands among the others at once.
-    expect(title()).toBe("New scene");
+    expect(title()).toBe("New play");
     expect(tiles()).toHaveLength(1);
-    await arrived();
+    await backFromCast();
     expect($("#copy").hidden).toBe(true);
     const { folders } = await bed.disk.list("");
     const ofTakes = async () =>
@@ -914,8 +929,8 @@ describe("files", () => {
     // Why this test matters: the dots are gone while the next one opens. What
     // has the focus then is where a keyboard and a screen reader go on.
     await perform();
-    tap("New scene");
-    await arrived();
+    tap("New play");
+    await backFromCast();
     await perform();
     await arrived();
     openMore();
@@ -926,6 +941,40 @@ describe("files", () => {
     );
     await arrived();
     expect(document.activeElement).toBe($("#card"));
+  });
+});
+
+describe("a scene of another version in the list", () => {
+  // Why this test matters: it cannot be opened, so the button behind the dots
+  // is never about it. Its own one must not open it, nor delete at once.
+  it("is deleted from there, after one question", async () => {
+    phone.page.die();
+    const id = "0000000zz-0001";
+    await bed.disk.write(`${id}/play.json`, '{"version":99}');
+    await openPage();
+    await arrived();
+    expect(tiles()).toHaveLength(1);
+    const remove = [...document.querySelectorAll("#tiles button")].at(-1)!;
+    expect(remove.textContent).toBe("Delete");
+    expect(remove.getAttribute("aria-label")).toMatch(/^Delete ./);
+    settle();
+    (remove as HTMLButtonElement).click();
+    expect(sheet().open).toBe(true);
+    expect($("#question-title").textContent).toMatch(/^Delete ".*"\?$/);
+    expect((await bed.disk.list(id)).files).toEqual(["play.json"]);
+    tap("Delete for good");
+    await arrived();
+    await vi.waitFor(() => expect(sheet().open).toBe(false));
+    expect(tiles()).toEqual([]);
+    expect($("#status").textContent).toBe("The scene is deleted.");
+  });
+
+  it("is the only one with such a button", async () => {
+    await perform();
+    await arrived();
+    tap("New play");
+    await vi.waitFor(() => expect(tiles()).toHaveLength(1));
+    expect(document.querySelectorAll("#tiles button")).toHaveLength(1);
   });
 });
 
@@ -949,7 +998,7 @@ describe("the scenes on the page", () => {
     // One picture for all scenes that show the same character.
     expect(phone.device.pictureOf).toHaveBeenCalledTimes(3);
     expect(tiles()).toEqual([]);
-    expect($("#begin").hidden).toBe(true);
+    expect(isThere("New play")).toBe(true);
     expect($("#others h2").hidden).toBe(true);
     expect(isThere("Open a file")).toBe(true);
   });
@@ -980,8 +1029,8 @@ describe("the scenes on the page", () => {
     // Why this test matters: a tile that is tapped is gone the next moment.
     // Whoever uses a keyboard or a screen reader would be nowhere then.
     await perform();
-    tap("New scene");
-    await arrived();
+    tap("New play");
+    await backFromCast();
     settle();
     const [tile] = tiles();
     tile!.focus();
@@ -1170,7 +1219,7 @@ describe("a phone that has room again while AR runs", () => {
     // Why this test matters: leaving AR to press a button puts the stage away.
     await reviewing();
     finger("pointerup");
-    phone.page.failOf = /scene\.json/;
+    phone.page.failOf = /play\.json/;
     tap("Keep");
     await vi.waitFor(() => expect($(".held-back").hidden).toBe(false));
     await until("reviewing");
@@ -1205,7 +1254,7 @@ it("warns of leaving while a change is on its way to the disk", async () => {
   await until("kept");
   tap("Open the takes");
   expect(warns()).toBe(false);
-  phone.page.holdOf = /write .*scene\.json/;
+  phone.page.holdOf = /write .*play\.json/;
   tap("Undo keep King");
   expect(warns()).toBe(true);
   phone.page.release();

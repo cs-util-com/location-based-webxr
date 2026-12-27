@@ -11,8 +11,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Where the splat trainer page lands in the deploy, and its base. */
-export const SPLAT_PAGE = 'tour/splat/index.html';
+/** Where the splat trainer page lands in the deploy, and where its scripts
+ *  are: it is built with the Tour Viewer (`splat-pages-deploy.mjs`). */
+export const SPLAT_PAGE = 'splat/index.html';
 export const SPLAT_BASE = '/tour/';
 
 /** The Splat.js addresses the trainer's code may name. */

@@ -11,6 +11,7 @@ AR with one stage in it: the ring that looks for the floor, the stage that is pu
     - `aimed` - the phone seen from where the stage would lie; `null` while no place is looked for or none is found. While one is looked for `pose` is `null`.
   - `handlers.onEnded(by)` - once.
   - `handlers.onReset(isKnown)` - the phone found its place anew while there is a stage.
+- `trackingStore(onMoved)` - the store that `initAR` reports the phone's poses to. `onMoved` hears where the phone's new coordinates begin in the old ones, or nothing when it did not say. The puppet page (`src/checks/theater-puppet/`) uses it too.
 - `ArStage` - `features`, `content` (put things to be seen here), `hasSurface()`, `place()`, `unplace()`, `aim(middle)`, `stay()`.
   - `aim(middle | null)` - looks for a place: the content is seen at the ring with this point of its floor on it, turned to the person (`stage-aim.ts`). `null`: nothing is seen, since the middle is not known. Asking again with the same one changes nothing.
   - `place()` - puts the stage where it is seen, or where the ring is when nobody aims. `false` when that is nowhere.

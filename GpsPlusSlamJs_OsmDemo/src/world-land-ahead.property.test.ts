@@ -8,10 +8,13 @@ import { describe, expect, it } from "vitest";
 
 import { landAheadUrls } from "./world-land-ahead.js";
 
-const place = fc.record({
-  lat: fc.double({ min: -90, max: 90, noNaN: true }),
-  lng: fc.double({ min: -180, max: 180, noNaN: true }),
-});
+/** Even over the range: most plain doubles lie next to zero. */
+const degrees = (max: number) =>
+  fc.oneof(
+    fc.integer({ min: -max * 1e6, max: max * 1e6 }).map((i) => i / 1e6),
+    fc.double({ min: -max, max, noNaN: true }),
+  );
+const place = fc.record({ lat: degrees(90), lng: degrees(180) });
 const distanceM = fc.double({ min: 1, max: 1e8, noNaN: true });
 const tileOf = (url: string) =>
   /\/(\d+)\/(\d+)\/(\d+)\.\w+$/.exec(url)!.slice(1).map(Number);
@@ -30,19 +33,28 @@ describe("the land's tiles at any place", () => {
             expect(i).toBeLessThan(2 ** z!);
           }
         }
-        // The tile the place lies in, by the usual formula.
+        // The tile the place lies in, by another formula than the code's. On a
+        // tile's edge the two round to different sides and both tiles hold the
+        // place, so the last digits of the share do not count.
         const s = Math.sin(
           (Math.min(85.05, Math.max(-85.05, at.lat)) * Math.PI) / 180,
         );
-        const across = Math.min(1 - 1e-12, (at.lng + 180) / 360);
+        const across = (at.lng + 180) / 360;
         const down = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-        for (const z of new Set(tiles.map((t) => t[0]!))) {
-          const own = [Math.floor(across * 2 ** z), Math.floor(down * 2 ** z)];
+        const holds = (share: number, i: number, z: number) =>
+          share >= i / 2 ** z - 1e-12 && share <= (i + 1) / 2 ** z + 1e-12;
+        for (const level of new Set(tiles.map((t) => t[0]!))) {
           expect(
-            tiles.filter((t) => t[0] === z).map((t) => t.slice(1)),
-          ).toContainEqual(own);
+            tiles.some(
+              ([z, x, y]) =>
+                z === level && holds(across, x!, z) && holds(down, y!, z),
+            ),
+            `level ${level}`,
+          ).toBe(true);
         }
       }),
+      // A hair north of the equator, where the two formulas round apart.
+      { examples: [[{ lat: 6.361109362927034e-15, lng: 0 }, 1]] },
     );
   });
 });

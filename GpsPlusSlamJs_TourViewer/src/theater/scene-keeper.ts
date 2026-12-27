@@ -6,6 +6,7 @@
  * Sidecar: `scene-keeper.ts.md`.
  */
 
+import { called } from "./actor-words";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   JSON_FILE_TYPE,
@@ -14,12 +15,17 @@ import {
 import {
   binnedTakes,
   keptTakes,
+  sceneToStore,
   theaterDocumentActions,
-  theaterDocumentReducer,
   type TheaterDocumentState,
-  type TheaterScene,
 } from "../theater-document";
-import { pageActions, type Deletes, type PageRootState } from "./page-slice";
+import {
+  isAllInPlay,
+  pageActions,
+  undecidedTakes,
+  type Deletes,
+  type PageRootState,
+} from "./page-slice";
 import { VOICELESS } from "./page-view";
 import { exportLog, exportScene } from "./scene-export";
 import { markNow } from "./last-copy";
@@ -33,6 +39,7 @@ import {
   type TheaterStore,
 } from "./scene-store";
 import type { Purged } from "./open-scene";
+import { OtherVersion } from "./play-file";
 import { joinedFeet, NO_JOINT } from "./joint";
 import { isActedAtBase } from "./pins";
 import type { TakeStart } from "./take-files";
@@ -86,13 +93,16 @@ interface SceneKeeper {
   /** The last scene of this phone, or why there is none. Never rejects. */
   open(): Promise<void>;
   readonly scenes: SceneShelf;
+  /** The picture of a figure of any scene of this phone; `null` when there is
+   *  none. Rejects when the disk does not give it. */
+  readPicture(sceneId: string, figureId: string): Promise<Blob | null>;
   /** Throws while no scene is open. */
   scene(): HeldScene;
   /** Offers the next take a page left behind, unless one waits for its
    *  decision already. Gives whether it did. */
   offerNext(): boolean;
-  /** Writes the scene as it is now, or once a take that is being kept is
-   *  decided. */
+  /** Writes the scene and the takes that wait as they are now, or once a take
+   *  that is being kept is decided. */
   saveScene(): void;
   /** Something of the scene is on its way to the disk. */
   isWriting(): boolean;
@@ -134,7 +144,7 @@ const GONE = "That scene is not on this phone any more.";
 const NOT_CHANGED = "The other scene could not be opened. Try again.";
 
 const words = (e: unknown, otherwise: string): string =>
-  e instanceof Said || e instanceof NoLocks
+  e instanceof Said || e instanceof NoLocks || e instanceof OtherVersion
     ? e.message
     : diskWords(e, otherwise);
 
@@ -148,24 +158,30 @@ interface Saved {
   readonly isCopy: boolean;
 }
 
+type Lacks = Pick<
+  Awaited<ReturnType<typeof exportScene>>,
+  "notWhole" | "unreadable" | "pictureless"
+>;
+
 /** What is wrong with a file; empty for nothing. */
-function warningOf(notWhole: readonly string[], unreadable: number): string {
+function warningOf({ notWhole, unreadable, pictureless }: Lacks): string {
   if (notWhole.length > 0) {
-    const whose = inWords.format(notWhole.map((one) => `the ${one}`));
+    const whose = inWords.format(notWhole.map(called));
     return ` Not every take of ${whose} is whole, so this file cannot be opened again.`;
   }
-  if (unreadable === 0) return "";
-  const what = count(unreadable, "recording", "recordings");
+  const recordings = count(unreadable, "recording", "recordings");
   const they = unreadable === 1 ? "that" : "they";
-  return ` It holds what is there of ${what} that cannot be read here, but ${they} cannot be opened from it.`;
+  const ofTakes = ` It holds what is there of ${recordings} that cannot be read here, but ${they} cannot be opened from it.`;
+  const figures = count(pictureless, "figure", "figures");
+  const ofPictures =
+    pictureless === 1
+      ? ` The picture of ${figures} is not in it, for it is missing or cannot be read here.`
+      : ` The pictures of ${figures} are not in it, for they are missing or cannot be read here.`;
+  return `${unreadable > 0 ? ofTakes : ""}${pictureless > 0 ? ofPictures : ""}`;
 }
 
-function savedAs(
-  name: string,
-  notWhole: readonly string[] = [],
-  unreadable = 0,
-): Saved {
-  const warning = warningOf(notWhole, unreadable);
+function savedAs(name: string, lacks?: Lacks): Saved {
+  const warning = lacks ? warningOf(lacks) : "";
   return {
     words: `Saved as ${name}.${warning}`,
     name,
@@ -189,9 +205,6 @@ export function createSceneKeeper({
   const writes = new Set<Promise<unknown>>();
   /** What still reads or writes the scene that is open. */
   const running = new Set<Promise<void>>();
-  /** Every take that the scene ever named. One of these that waits was
-   *  brought back out of the bin. */
-  const named = new Set<string>();
 
   const { sceneChanged, begun, ended, warned } = pageActions;
   const document = (): TheaterDocumentState => state().theater.document;
@@ -222,24 +235,19 @@ export function createSceneKeeper({
     void job.then(over, over);
     return job;
   }
-  const nameAll = ({ takes }: TheaterScene): void =>
-    takes.forEach((take) => named.add(take.takeId));
-  /** The scene as its file has it: a take that was brought back out of the bin
-   *  lies there until it is decided. Where it was put and cut is only in the
-   *  scene: one that is found by its files alone has lost that. */
-  function asStored(now: TheaterDocumentState): TheaterScene {
-    if (now.draft === null || !named.has(now.draft.takeId)) return now.scene;
-    const { takeDropped } = theaterDocumentActions;
-    return theaterDocumentReducer(now, takeDropped()).scene;
-  }
+  /** What the scene's file has when the page is in `s`: the scene, and the
+   *  takes nobody has decided about, as they are now. */
+  const toStore = (s: PageRootState): Parameters<HeldScene["saveScene"]> => [
+    sceneToStore(s.theater.document),
+    undecidedTakes(s),
+  ];
   /** While a Keep runs its take is undecided here and may be kept on the disk
    *  already: this scene must not land after that one. Every Keep ends with a
    *  write of its own when anything is left to be written.
    *  A write that fails is told by the store. */
   function saveScene(): void {
-    nameAll(document().scene);
     if (held === null || keepsRunning > 0) return;
-    const saving = held.saveScene(asStored(document()));
+    const saving = held.saveScene(...toStore(state()));
     void writing(saving).catch(() => undefined);
   }
   function saveLog(): void {
@@ -288,6 +296,7 @@ export function createSceneKeeper({
     } finally {
       const takeIds = purged.gone;
       dispatch(theaterDocumentActions.takesPurged({ takeIds }));
+      dispatch(pageActions.unusableGone(takeIds));
     }
     const { gone, failed: notGone } = purged;
     log.add("takes purged", {
@@ -316,7 +325,6 @@ export function createSceneKeeper({
     done: string,
   ): Promise<string> {
     const { gone, failed: notGone } = await purge(scene(), ids);
-    dispatch(pageActions.unusableGone(gone));
     const left = notGone.filter((takeId) => !gone.includes(takeId)).length;
     if (left > 0) {
       const what = left === 1 ? `1 ${one}` : `${left} ${many}`;
@@ -336,7 +344,7 @@ export function createSceneKeeper({
         // Told by the store when it fails; the next page can empty it again.
         const isChanged = document().scene.takes !== takes;
         if (isChanged) {
-          const saving = scene().saveScene(asStored(document()));
+          const saving = scene().saveScene(...toStore(state()));
           await saving.catch(() => undefined);
         }
       }
@@ -371,11 +379,11 @@ export function createSceneKeeper({
   /** Reads how long the recordings of the scene are: what lies behind a cut is
    *  in no file that leaves this phone, and that has to be said. */
   async function measure(opened: HeldScene): Promise<void> {
-    const lengths: [takeId: string, lengthS: number][] = [];
+    const lengths: [takeId: string, recordedS: number][] = [];
     for (const { takeId } of keptTakes(opened.scene)) {
       // One that cannot be read is told where it is played.
       const take = await opened.read(takeId).catch(() => null);
-      if (take !== null) lengths.push([takeId, take.lengthS]);
+      if (take !== null) lengths.push([takeId, take.recordedS]);
     }
     const read = Object.fromEntries(lengths);
     if (held === opened) dispatch(pageActions.lengthsRead(read));
@@ -383,8 +391,6 @@ export function createSceneKeeper({
 
   function adopt(opened: HeldScene): void {
     held = opened;
-    named.clear();
-    nameAll(opened.scene);
     dispatch(theaterDocumentActions.sceneOpened(opened.scene));
     const lost = opened.unusable.filter((one) => one.reason !== "empty");
     dispatch(
@@ -393,10 +399,13 @@ export function createSceneKeeper({
         sceneId: opened.sceneId,
         waiting: opened.found,
         unusable: lost.map((one) => one.takeId),
+        unread: opened.unread,
         refused: opened.refused,
         copy: opened.copy,
       }),
     );
+    // Somebody was put on an empty stage and taken off again.
+    if (isAllInPlay(state())) dispatch(theaterDocumentActions.castLeft());
     offerNext();
     void tracked(clearAway(opened));
     void measure(opened);
@@ -442,17 +451,19 @@ export function createSceneKeeper({
     const now = new Date();
     // What the file holds: the scene may change while it is on its way.
     const of = markNow(state());
-    const { notWhole, unreadable, ...file } = await exportScene(
+    const { unusable, unread } = state().page;
+    const waiting = [...undecidedTakes(state()), ...unread];
+    const { name, blob, ...lacks } = await exportScene(
       from,
-      document().scene,
+      sceneToStore(document()),
       log.text(),
       now,
-      state().page.unusable,
+      { unusable, waiting },
     );
-    if (!(await device.handOver(file, ZIP_FILE_TYPE))) {
+    if (!(await device.handOver({ name, blob }, ZIP_FILE_TYPE))) {
       throw new Said(NOT_SAVED);
     }
-    const saved = savedAs(file.name, notWhole, unreadable);
+    const saved = savedAs(name, lacks);
     if (saved.isCopy) {
       const copy = { atMs: now.getTime(), of };
       if (held === from) dispatch(pageActions.copySaved(copy));
@@ -585,8 +596,8 @@ export function createSceneKeeper({
       await scene().save(takeId);
       const next = stepTheater(state().theater, done);
       if (next.refusal === null) {
-        const withIt = asStored(next.state.document);
-        await scene().saveScene(withIt);
+        const withIt = toStore({ ...state(), theater: next.state });
+        await scene().saveScene(...withIt);
         written = JSON.stringify(withIt);
       }
       keepsRunning -= 1;
@@ -602,13 +613,14 @@ export function createSceneKeeper({
     }
     // AR may have ended meanwhile, or a voice was withdrawn.
     const isKept = step(done);
-    const isWritten = JSON.stringify(asStored(document())) === written;
+    const isWritten = JSON.stringify(toStore(state())) === written;
     if (!isKept || !isWritten) saveScene();
   }
 
   return {
     open,
     scenes,
+    readPicture: async (...of) => (await theStore()).readPicture(...of),
     scene,
     offerNext,
     saveScene,

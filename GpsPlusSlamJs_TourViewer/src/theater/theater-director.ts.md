@@ -10,8 +10,9 @@ The theater page without its looks: every step of the flow and what follows from
   - `getState()`, `subscribe(heard)`, `onFrame(heard)`.
   - `open()` - the last scene; also to try again.
   - `scenes` - the scenes of this phone: `list`, `open`, `create`, `openFile`, `rename` (`scene-keeper.ts`). Outside of AR, but for the list. `cards` - the same as the start page has them (`scene-cards.ts`). The play head of the next AR is at the start of the scene that is open then.
+  - `pictureOf(libraryId, own?) -> Promise<{ src, isOutline }>` - a picture for a card. `own` names the scene whose folder has the picture, which need not be the one that is open. Rejects when no picture can be made; one that is missing gives the outline, and says so.
   - `start(overlay)` - from a tap: microphone, then AR.
-  - `act(id)` - a button of the dock. `seek` (with `isHeld` while a finger drags: it plays on only once that is lifted), `select`, `pick`, `toggle`, `playPause`, `mute` - the strip. While a sheet is open `select` and `pick` do nothing: it stays that of its character. `loudnessOf(takeId)` - what the strip draws.
+  - `act(id)` - a button of the dock. `seek` (with `isHeld` while a finger drags: it plays on only once that is lifted), `select`, `pick`, `toggle`, `playPause`, `mute` - the strip. `hold()` stands still for a finger and says whether it played, and `playAt(s)` plays from exactly there. `speech` - moves and crops speeches (`speech-editor.ts`); an `undo` or `redo` of that is played. While a sheet is open `select` and `pick` do nothing: it stays that of its character. `loudnessOf(takeId)` - what the strip draws.
   - `take` - the count and the thumb.
   - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`). `room` - the fingers that do it in the room (`figure-hand.ts`).
   - `pick(actorId)` takes the figure of that name at hand where the takes are open (`nameTapOf`), else it chooses who plays next.
@@ -22,10 +23,11 @@ The theater page without its looks: every step of the flow and what follows from
   - `toldClearing()` - the word that the browser may clear the scenes was read.
   - `left()`, `returned()` - the page is hidden, or back; a name that is being written is stored when it is left, and outside of AR the scenes are listed anew when it is back. They are also when AR has ended and all of it is written, and after each answer yes: what can be deleted is offered by what the list says.
   - `broken(where, thrown)` - an error nobody expected, for the log.
-- None throws or rejects: what goes wrong is in the state, in words, and in the log.
+- None but `pictureOf` throws or rejects: what goes wrong is in the state, in words, and in the log.
 
 ## Invariants & assumptions
 
+- `cast` puts together who plays (`cast-editor.ts`). Its page closes when AR ends: what was acted is told on the start page.
 - The flow is decided in `theater-session-slice.ts` alone. An event that leads nowhere is written into the log and changes nothing.
 - **The stage of a scene with takes is looked for with the middle of its play on the ring** (`scene-player.ts`, `ar-stage.ts`). It cannot be put down before that is known. A scene without a take, or whose files are all gone, is put down with its own middle at the ring.
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
@@ -33,6 +35,8 @@ The theater page without its looks: every step of the flow and what follows from
 - **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.
 - The surface below a small figure is looked for during the count. A hand on a figure asks for no surface.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
+- **Every step that changes the scene or the take that waits is followed by a write of the play**, but for a Keep, which writes for itself.
+- A page that is hidden plays nothing, also not what it was about to begin, and does not go on by itself when it is back.
 - Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.
 - **Going on from a take leaves it whole until the new one is kept.** Both change in the one write of the scene that keeps the new one. A disk that is full at any write, or a page that is gone at any moment, leaves the old take as it was, and a new one that was recorded waits as one that goes on from it.
   - A play head up to 0.05 s behind the picked take counts as its end.

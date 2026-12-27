@@ -22,7 +22,8 @@ text fields (title, caption, alt text, credit, year) stay the dock's
   - `deps.changed()` - an answer came in: draw again.
   - `deps.setViewpoint?(id, viewpoint | null)` - the button
     `picture-viewpoint-new` asks for a fresh viewpoint in front of the
-    picture (null); absent, no viewpoint section is drawn.
+    picture (null); absent, no viewpoint section is drawn, and a view that
+    would need a first viewpoint is not offered (`viewsOffered`).
 - `OTHER_VIEW_NOTE` (a view the chips do not offer, such as a card),
   `NO_ALPHA_WARNING`. The viewpoint section opens with a one-line note on
   where to stand (internal).
@@ -33,7 +34,7 @@ Drawn by `viewpoint-part.ts` (shared with the video panel's stand-here
 view) for a viewpoint view when the page gives `setViewpoint`: the
 viewpoint's place (north, eye height, east, m), facing, pitch and lens
 (degrees) and depth (m) as number fields (`data-field` `vp-*`, from
-`../picture-viewpoint.ts`'s `VIEWPOINT_FIELDS`), which the shell commits
+`../picture-viewpoint.ts`'s `VIEWPOINT_FIELDS`), which `../editor-shell/inspector-host.ts` commits
 through `inspector-edits.ts`; and a button that stands a fresh viewpoint
 in front of the picture ("Stand in front of it", or "... again" over an
 existing one). A viewpoint view without a viewpoint shows the button

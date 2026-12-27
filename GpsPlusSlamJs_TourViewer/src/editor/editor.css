@@ -1,10 +1,9 @@
 /*
- * The desktop editor's look (M6 E1): the chosen prototype's
+ * The desktop editor's look: the chosen prototype's
  * (`public/prototypes/editor-1-left-rail/`) tokens, panels and open modal,
  * on a dark ground: whatever shows over it wears the shell's dark dress
  * (`editor-shell.css`) in place of these paper colours. Its own tokens, not `design.css`, whose
- * zeroed paragraph and list margins broke the L5 port (root CLAUDE.md,
- * "Throwaway UX prototypes").
+ * zeroed paragraph and list margins would undo the prototype's own spacing.
  */
 :root {
   --ink: #1b1b20;
@@ -340,7 +339,7 @@ button:disabled {
   min-width: 0;
 }
 
-/* A button: the name opens the tour's details (W2); the pen right of it
+/* A button: the name opens the tour's details; the pen right of it
  * says it can be clicked. */
 .tour-name {
   display: inline-flex;
@@ -703,7 +702,7 @@ body[data-start] #view-loading {
   margin-left: 16px;
 }
 
-/* The tour's details dialog (W2). */
+/* The tour's details dialog. */
 /* Above the toasts (#toasts, 1200): a save's result toast stays until it is
    closed and sat over the dialog's buttons. The dialog is short-lived, and
    its own outcome is said once it has closed. */
@@ -906,7 +905,7 @@ body[data-start] #view-loading {
   }
 }
 
-/* "Done" (W2): above the toasts, as the details dialog is. */
+/* The "Share and publish" dialog: above the toasts, as the details dialog is. */
 #done-modal {
   z-index: 1300;
 }

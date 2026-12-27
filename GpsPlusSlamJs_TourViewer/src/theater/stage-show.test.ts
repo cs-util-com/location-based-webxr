@@ -11,6 +11,7 @@ import {
   type MeshBasicMaterial,
 } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Character } from "./characters";
 import { createStageShow, type ShownFigure } from "./stage-show";
 import type { FigureGhost, TheaterFigure } from "./theater-figure";
 
@@ -24,11 +25,13 @@ function fakeFigure() {
     ghost: vi.fn(() => ({
       object: new Group(),
       stand: vi.fn<FigureGhost["stand"]>(),
+      dispose: vi.fn<FigureGhost["dispose"]>(),
     })),
+    dispose: vi.fn<TheaterFigure["dispose"]>(),
   };
 }
 const made = new Map<string, ReturnType<typeof fakeFigure>>();
-const make = vi.fn((libraryId: string) => {
+const make = vi.fn((libraryId: string, _own?: Character) => {
   const figure = fakeFigure();
   made.set(libraryId, figure);
   return figure;
@@ -73,6 +76,7 @@ describe("the figures on the stage", () => {
       0.02,
       "talk-a",
       VIEWER,
+      undefined,
     );
     expect(king().jump).toHaveBeenCalledOnce();
     show.frame([shown()], 0.02, VIEWER);
@@ -106,6 +110,74 @@ describe("the figures on the stage", () => {
     show.jump();
     show.frame([shown()], 0.02, VIEWER);
     expect(king().jump).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Why these tests matter: an actor can get another figure, or the same one
+// taller, while it stands there. The old one must go with its pictures, and
+// nothing may be shown in place of a picture that is still read.
+describe("an actor with a figure of the play's own", () => {
+  const lookOf = (sizeM: number): Character => ({
+    size: { sizeM, headM: sizeM * 0.8 },
+    paint: vi.fn(),
+  });
+  const [first, taller] = [lookOf(1), lookOf(2)];
+  const own = (as: Character | "reading") =>
+    shown({ libraryId: "own:ada", own: as });
+  const ada = () => made.get("own:ada")!;
+
+  it("is made anew for another look, and the old one lets go", () => {
+    const show = createStageShow(make, COLOURS);
+    show.frame([own(first)], 0.02, VIEWER);
+    show.haunt([own(first)], VIEWER);
+    show.frame([own(first)], 0.02, VIEWER);
+    expect(make).toHaveBeenCalledExactlyOnceWith("own:ada", first);
+    const old = ada();
+    const [ghost] = old.ghost.mock.results.map(
+      ({ value }) => value as FigureGhost,
+    );
+    show.frame([own(taller)], 0.02, VIEWER);
+    expect(make).toHaveBeenLastCalledWith("own:ada", taller);
+    expect(old.dispose).toHaveBeenCalledOnce();
+    expect(ghost!.dispose).toHaveBeenCalledOnce();
+    expect(show.object.children).not.toContain(old.object);
+    expect(show.object.children).not.toContain(ghost!.object);
+    expect(show.object.children).toContain(ada().object);
+    expect(ada().jump).toHaveBeenCalledOnce();
+  });
+
+  it("is another one when the actor is given one", () => {
+    const show = createStageShow(make, COLOURS);
+    show.frame([shown()], 0.02, VIEWER);
+    show.frame([own(first)], 0.02, VIEWER);
+    expect(king().dispose).toHaveBeenCalledOnce();
+    expect(ada().object.visible).toBe(true);
+  });
+
+  it("is not seen while its picture is read, but its place is", () => {
+    const show = createStageShow(make, COLOURS);
+    show.prepare([own("reading")]);
+    show.frame([{ ...own("reading"), isYou: true }], 0.02, VIEWER);
+    show.haunt([own("reading")], VIEWER);
+    expect(make).not.toHaveBeenCalled();
+    const mark = show.object.getObjectByName("your mark")!;
+    expect(mark.visible).toBe(true);
+    expect(mark.position.x).toBe(1);
+  });
+
+  it("goes when the actor does", () => {
+    const show = createStageShow(make, COLOURS);
+    show.prepare([shown(), { ...own(first), actorId: "ada" }]);
+    show.prepare([shown()]);
+    expect(ada().dispose).toHaveBeenCalledOnce();
+    expect(king().dispose).not.toHaveBeenCalled();
+  });
+
+  it("speaks as its voice does", () => {
+    const show = createStageShow(make, COLOURS);
+    const talk = { stretch: 0.1, lean: 0, rise: 0 };
+    show.frame([{ ...own(first), talk }], 0.02, VIEWER);
+    expect(ada().update.mock.lastCall![4]).toBe(talk);
   });
 });
 

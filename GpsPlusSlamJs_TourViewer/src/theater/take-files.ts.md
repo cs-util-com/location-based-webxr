@@ -6,23 +6,23 @@ The files of one take: how they are written while it is recorded, and how they a
 
 ## Public API
 
-- `TakeStart` - what has to be known to place a take: its actor, its second in the scene, the take it was made again for, `continuesId` and `joint` when it goes on from another take (`theater-document.ts`), `stand` (where the figure stands), the kind of sound, both clocks, and what the browser says about its latencies.
+- `TakeStart` - what has to be known to place a take: its actor, its second in the scene, the take it was made again for, `continuesId`, `leftAtS` and `joint` when it goes on from another take (`theater-document.ts`), `stand` (where the figure stands), the kind of sound, both clocks, and what the browser says about its latencies.
 - `Clocks` - `{ voiceS, poseMs }`, the clock of the sound and the page's, read at one moment; `null` where not known.
-- `StoredTake` - a take as it can be played: `{ start, isWhole, lengthS, voiceChunks, poseChunks, voice, track }`.
+- `StoredTake` - a take as it can be played: `{ start, isWhole, recordedS, voiceChunks, poseChunks, voice, track }`. `recordedS` is how long the recording is; in `take.json` it is called `lengthS`, as it always was. How long the take is in the scene is not in these files.
 - `readTake(read) -> Promise<StoredTake | null>` - `null`: nothing says whose take it is. Rejects when a file is there but the disk does not give it.
 - `createTakeWriter(write, start, stored?) -> TakeWriter` - `stored` is a take that was cut off: only its end is written.
   - `restart({ stand, clocks, joint? })` - the start as it really was, once the take begins. Written over the first one, before every later slice.
   - `add(voice, track)` - a slice of the recorder and the track so far. Never throws.
-  - `end(lengthS, track)` - the recording is over.
+  - `end(recordedS, track)` - the recording is over.
   - `flush()` - resolves when all there is so far is written. Rejects with the first failure, and when the writer was stopped before all was written; the next call goes on from there.
   - `held(name)`, `unwritten()` - what is still in memory.
   - `stop()` - writes nothing until `goOn()`; resolves when a write that runs has ended.
-- `cutFiles(files, lengthS) -> Promise<files>` - the files of a take that is only `lengthS` long in the scene, to be handed over.
+- `cutFiles(files, recordedS) -> Promise<files>` - the files of a take of whose recording only the first `recordedS` seconds are in the scene, to be handed over.
 - `START_FILE` - without it a folder is no take.
 - `END_FILE` - without it a take was cut off.
 - `isTakeFile(name)`, `isVoiceFile(name)` - whether a file of this name is one of those below.
 
-- `readMovement(read) -> Promise<{ start, track, lengthS } | null>` - the same take without its voice: of that only is looked whether there is any. `null` where `readTake` gives nothing that can be played.
+- `readMovement(read) -> Promise<{ start, track, recordedS } | null>` - the same take without its voice: of that only is looked whether there is any. `null` where `readTake` gives nothing that can be played.
 
 ## Invariants & assumptions
 
@@ -46,7 +46,7 @@ The files of one take: how they are written while it is recorded, and how they a
 
 ### A take that is cut
 
-- `cutFiles` leaves out each slice of voice that begins behind the cut, `n * sliceS >= lengthS`, and writes a `take.json` that fits. A recorder gives a slice when it is at least as long as asked, so none that is needed begins earlier than that. The slice in which the cut lies stays whole: up to one second behind it can be heard in the file.
+- `cutFiles` leaves out each slice of voice that begins behind the cut, `n * sliceS >= recordedS`, and writes a `take.json` that fits. A recorder gives a slice when it is at least as long as asked, so none that is needed begins earlier than that. The slice in which the cut lies stays whole: up to one second behind it can be heard in the file.
 - The movement stays: the figure goes over into the next take with it.
 - A take whose start cannot be read is handed over as it is: nobody knows how long its slices are.
 

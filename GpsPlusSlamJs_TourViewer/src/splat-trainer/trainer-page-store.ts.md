@@ -9,7 +9,7 @@ aborting it the moment the state says otherwise), and saving.
 
 ## Public API
 
-- `TrainerPageDeps` - `{ adapter, read, plan, line, write, download,
+- `TrainerPageDeps` - `{ adapter, handheld?, read, plan, line, write, download,
 onSave?, keepLook? }`: the
   trainer, the recording reader (`read(file, onProgress)`, the page's is
   `readSplatInputs` with its `onProgress`), the window planner
@@ -31,7 +31,9 @@ onSave?, keepLook? }`: the
   carries it, for the GPU trainer's photos.
 - `createTrainerPageStore(deps) -> { store, sides, probe, chooseRecording,
 save, dispose }`.
-  - `probe()` - runs the adapter's probe; a throw counts as no WebGPU.
+  - `probe()` - runs the adapter's probe; a throw counts as no WebGPU. On a
+    `handheld` device built-in graphics count as `ready`: it has no others, so
+    there is nothing to warn of.
   - `chooseRecording(file)` - from the start or census only; gives the
     recording a fresh id so a late read of an earlier file is ignored.
   - `save(pick)` - `pick` is the save dialog's promise, asked for in the

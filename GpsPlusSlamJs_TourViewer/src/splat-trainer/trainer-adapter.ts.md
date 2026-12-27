@@ -9,7 +9,9 @@ scripted practice trainer (`fake-trainer.ts`), behind the same interface.
 ## Public API
 
 - `GpuProbe` - `{ kind: "ready" } | { kind: "integrated" } | { kind:
-"no-webgpu", detail }`.
+"no-webgpu" } | { kind: "no-adapter", detail }`: a browser without WebGPU,
+  and one that has it but gives the page no graphics card, with the reason in
+  a sentence.
 - `TrainRequest` - `{ window: PlannedWindow, attempt, timeScale, inputs,
 recording: Blob }` (the recording file, for its photos);
   `timeScale` is 2 to the power `attempt - 1` (a retry gets twice the time).
@@ -30,7 +32,7 @@ recording: Blob }` (the recording file, for its photos);
 - `TrainOutcome` - `finished | deadline | gpu-lost | failed | cancelled`.
 - `WindowMetrics` - `{ atCameraDb, heldOutDb | null, photosUsed }`.
 - `WindowTrainResult` - `{ outcome, metrics | null, trainingS, ply: Blob
-| null, detail?, retryHelps? }`: `detail` says why a `failed` run
+| null, detail?, retryHelps?, memoryRanOut? }`: `detail` says why a `failed` run
   failed; `retryHelps: false` that a second try cannot fix it (a library
   of the wrong version, a photo that will not read, a stretch too large
   for the card).
@@ -39,6 +41,9 @@ retryHelps? }`; `retryHelps: false` keeps "Train again" off the print.
 - `failedJudgement(result)` - poor, "the trainer stopped", saying
   "Training stopped: <detail>" (or "Training stopped with an error."
   without one) and passing `retryHelps: false` on.
+- `memoryRanOut` - the card, the library or an error said that memory ran
+  out, the card's or the page's (`saysMemoryRanOut(text)`). `MEMORY_RAN_OUT` is the judgement of a run that came to
+  nothing for it; `failedJudgement` gives it for such a run.
 - `GpuProbe` - `ready` and `integrated` carry the adapter's `limits`
   (`maxStorageBufferBindingSize`, `maxBufferSize`) when it reports both as
   positive numbers; the GPU trainer's window check reads them.
@@ -46,8 +51,8 @@ retryHelps? }`; `retryHelps: false` keeps "Train again" off the print.
 trainWindow(request, events, signal), judge(request, result) }`.
   `trainWindow` resolves `cancelled` once `signal` aborts.
 - `probeWebGpu(gpu) -> Promise<GpuProbe>` - asks for a high-performance
-  adapter. No `gpu`, no adapter, a fallback adapter or any throw is
-  `no-webgpu`; vendor `intel` with an architecture that is not one of
+  adapter. No `gpu` is `no-webgpu`; no adapter, a fallback adapter or any
+  throw is `no-adapter`; vendor `intel` with an architecture that is not one of
   Intel's graphics-card families (Arc: `xe-hpg`, `xe2-hpg`), or an
   architecture or description naming integrated, UHD or Iris graphics, is
   `integrated`. `adapter.info` may say too little to be sure, so the page

@@ -7,6 +7,7 @@
  * Sidecar: `figure-hand.ts.md`.
  */
 
+import { calledFirst } from "./actor-words";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { Group, type Object3D } from "three";
 import {
@@ -30,7 +31,7 @@ import { listenToFingers, type GestureInput } from "../ar-edit/ar-pointers";
 import type { ArView } from "../ar-edit/ar-view";
 import { norm360, type ScreenPoint } from "../editor3d/gizmo-maths";
 import type { ArStage } from "./ar-stage";
-import { characterOf } from "./characters";
+import { sizeIn } from "./characters";
 import { figuresAt, halfWidthOf, type StandingFigure } from "./figure-pick";
 import { headingOf, isCarried } from "./figure-place";
 import { pageActions, type PageRootState } from "./page-slice";
@@ -175,9 +176,12 @@ export function createFigureHand({
     flow = { state: now, sinceMs };
   }
 
-  const libraryOf = (actorId: string): string =>
-    state().theater.document.scene.actors.find((one) => one.actorId === actorId)
-      ?.libraryId ?? "";
+  /** How tall the figure of an actor is, metres. */
+  function tallOf(actorId: string): number {
+    const { actors, figures } = state().theater.document.scene;
+    const actor = actors.find((one) => one.actorId === actorId);
+    return sizeIn(figures, actor?.libraryId ?? "").sizeM;
+  }
 
   /** The figure that fingers would change now; `null` for none. */
   function atHand(): AtHand | null {
@@ -185,7 +189,7 @@ export function createFigureHand({
     const actorId = sheetOf(s) === null ? selectedOf(s) : null;
     const placed = actorId && player()?.standsAt(actorId);
     if (!actorId || !placed) return null;
-    const { sizeM } = characterOf(libraryOf(actorId)).size;
+    const sizeM = tallOf(actorId);
     const [x, feetY, z] = placed.feet;
     const baseY = stood?.actorId === actorId ? stood.y : feetY;
     const pose = {
@@ -199,15 +203,13 @@ export function createFigureHand({
   // ---- what a finger meets ----
 
   const standing = (): StandingFigure[] =>
-    (player()?.shown() ?? []).map(
-      ({ actorId, libraryId, placed: { feet, size = 1 } }) => {
-        const { sizeM } = characterOf(libraryId).size;
-        return {
-          ...{ actorId, feet, tallM: sizeM * size },
-          isStout: isCarried(sizeM),
-        };
-      },
-    );
+    (player()?.shown() ?? []).map(({ actorId, placed: { feet, size = 1 } }) => {
+      const sizeM = tallOf(actorId);
+      return {
+        ...{ actorId, feet, tallM: sizeM * size },
+        isStout: isCarried(sizeM),
+      };
+    });
 
   function targetAt(at: ScreenPoint): TouchTarget {
     const view = stage()?.view();
@@ -401,7 +403,7 @@ export function createFigureHand({
     const value = valueText(step.pose ?? one.pose, one.sizeM);
     const name = nameOf(state().theater.document.scene, one.actorId);
     if (at !== null) return { text: value ?? name, at };
-    const text = value ?? `The ${name} is not in the picture`;
+    const text = value ?? `${calledFirst(name)} is not in the picture`;
     return { text, at: { x: view.widthPx / 2, y: TAG_EDGE_PX } };
   }
 

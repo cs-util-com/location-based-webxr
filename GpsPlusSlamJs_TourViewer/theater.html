@@ -10,6 +10,7 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./design.css" />
     <link rel="stylesheet" href="./src/theater/theater.css" />
+    <link rel="stylesheet" href="./src/theater/cast.css" />
   </head>
   <body>
     <main id="start-page">
@@ -44,6 +45,12 @@
           </div>
           <p id="card-origin"></p>
           <div id="card-play"></div>
+          <button id="card-cast" type="button">
+            <span><b></b><span></span></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
           <div id="welcome">
             <p>
               Act a character with your phone: your voice, your steps, your
@@ -100,7 +107,7 @@
         </button>
         <p id="hint"></p>
       </footer>
-      <dialog id="from-below" aria-labelledby="more-title">
+      <dialog id="from-below" class="from-below" aria-labelledby="more-title">
         <div id="more" tabindex="-1" hidden>
           <h2 id="more-title"></h2>
           <form id="naming">
@@ -117,6 +124,7 @@
           <div id="in-copy">
             <h3>Copy</h3>
             <p id="zip-note"></p>
+            <p id="crop-note"></p>
           </div>
           <div id="deeds">
             <button id="delete-bin" class="deed" type="button"></button>
@@ -158,6 +166,159 @@
         </div>
       </dialog>
     </main>
+    <main id="cast-page" hidden>
+      <header>
+        <button class="round" type="button" data-does="back" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </button>
+        <h1 tabindex="-1"></h1>
+        <input
+          id="figure-name"
+          type="text"
+          maxlength="40"
+          autocomplete="off"
+          enterkeyhint="done"
+          aria-label="Name"
+        />
+        <button class="round" type="button" data-does="undo">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3" />
+          </svg>
+        </button>
+        <button class="round" type="button" data-does="redo">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M16 5l4 4-4 4M20 9H10a5 5 0 000 10h3" />
+          </svg>
+        </button>
+      </header>
+      <div class="trouble" role="alert" hidden>
+        <p></p>
+        <button class="btn btn--prose" type="button"></button>
+      </div>
+      <section class="who" aria-label="Who plays">
+        <div class="standing"></div>
+        <div class="nobody">
+          <svg viewBox="0 0 100 200" aria-hidden="true">
+            <path
+              d="M42 66v12C18 80 14 120 15 196h70C86 120 82 80 58 78V66M50 6c-17 0-27 14-27 32s10 32 27 32 27-14 27-32S67 6 50 6z"
+            />
+          </svg>
+          <p>Who takes part?</p>
+          <p>Put the first one on the stage.</p>
+        </div>
+        <button class="more" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>Add somebody</span>
+        </button>
+      </section>
+      <section class="one" aria-label="The figure" tabindex="-1">
+        <div class="large">
+          <canvas aria-hidden="true"></canvas>
+          <p class="hello" hidden></p>
+          <div
+            class="neck"
+            role="slider"
+            tabindex="0"
+            aria-label="Neck"
+            aria-orientation="vertical"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            hidden
+          >
+            <i></i>
+          </div>
+          <button class="round again" type="button" aria-label="Let it nod">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 10v4M9 7v10M13 9v6M17 5v14M21 10v4" />
+            </svg>
+          </button>
+          <div class="standing" hidden></div>
+        </div>
+        <div class="panel">
+          <p class="said" role="status"></p>
+          <div class="tabs" role="tablist" aria-label="What to change"></div>
+          <div class="tab" id="cast-panel-picture" data-tab="picture">
+            <div class="notice" role="alert" hidden>
+              <strong></strong>
+              <p></p>
+              <button class="btn btn--prose btn--accent" type="button"></button>
+            </div>
+            <button
+              class="btn btn--prose another"
+              type="button"
+              aria-haspopup="dialog"
+            ></button>
+            <button class="remove" type="button"></button>
+          </div>
+          <div class="tab" id="cast-panel-head" data-tab="head">
+            <p>Pull the line to the neck. The head above it nods.</p>
+          </div>
+          <div class="tab" id="cast-panel-height" data-tab="height">
+            <label>
+              <span>Height <output></output></span>
+              <input class="slider" type="range" />
+            </label>
+          </div>
+        </div>
+      </section>
+      <footer>
+        <p class="said" role="status"></p>
+        <button class="btn btn--prose btn--accent main" type="button"></button>
+        <p class="hint"></p>
+      </footer>
+      <dialog class="from-below" aria-labelledby="cast-asks">
+        <h2 id="cast-asks" tabindex="-1"></h2>
+        <div data-sheet="add">
+          <div class="tiles">
+            <button type="button" class="choice" data-choice="file">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M4 8h4l1.5-2.5h5L16 8h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z"
+                />
+              </svg>
+              <span>Picture from this phone</span>
+            </button>
+            <a
+              class="choice"
+              href="./characters.html"
+              target="_blank"
+              rel="noopener"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 4a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM5 20c0-5 3-7 7-7M18 14v6M15 17h6"
+                />
+              </svg>
+              <span>Make one</span>
+            </a>
+          </div>
+          <p>Best is a cut-out figure: a PNG or WebP with nothing behind it.</p>
+          <p class="trouble" role="alert"></p>
+          <input id="cast-file" type="file" accept="image/*" hidden />
+        </div>
+        <form data-sheet="name">
+          <label for="cast-name">Name</label>
+          <input
+            id="cast-name"
+            type="text"
+            maxlength="40"
+            autocomplete="off"
+            enterkeyhint="done"
+          />
+          <button class="btn btn--prose btn--accent" type="submit"></button>
+        </form>
+        <div data-sheet="remove">
+          <p></p>
+          <button class="btn btn--prose danger" type="button"></button>
+        </div>
+        <p class="said" role="status"></p>
+        <button class="btn btn--prose close" type="button"></button>
+      </dialog>
+    </main>
     <div id="ar-overlay" hidden>
       <div class="room"></div>
       <div class="badge" hidden></div>
@@ -193,8 +354,11 @@
       </div>
     </div>
     <script type="module">
+      import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
       import { startTheaterPage } from "./src/theater/theater-page.ts";
 
+      // A finger that scrolls past a slider changes nothing.
+      guardSlidersIn(document);
       startTheaterPage(document);
     </script>
   </body>

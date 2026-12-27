@@ -63,6 +63,9 @@ export type SaveNote =
 
 export interface TrainerPageDeps {
   readonly adapter: TrainerAdapter;
+  /** A phone, tablet or headset (`trainer-device.ts`): its graphics are
+   *  always built in, so nobody is warned of that or asked to accept it. */
+  readonly handheld?: boolean;
   /** Reads a recording, reporting entries read of the total. */
   readonly read: (
     file: Blob,
@@ -183,7 +186,14 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
     const found = await deps.adapter
       .probe()
       .catch(() => ({ kind: "no-webgpu" as const }));
-    if (!disposed) store.dispatch(A.probeFinished(found.kind));
+    if (disposed) return;
+    const expected = found.kind === "integrated" && deps.handheld === true;
+    store.dispatch(
+      A.probeFinished(
+        expected ? "ready" : found.kind,
+        "detail" in found ? found.detail : null,
+      ),
+    );
   }
 
   listener.startListening({

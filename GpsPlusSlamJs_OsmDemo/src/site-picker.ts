@@ -156,6 +156,8 @@ export function attachSitePicker(options: SitePickerOptions): SitePicker {
 
   return {
     leaveCity() {
+      // Called on every step of a walk; an open list is left alone.
+      if (placeholder.textContent === RESTING_LABEL) return;
       placeholder.textContent = RESTING_LABEL;
       placeholder.disabled = false;
       placeholder.hidden = false;

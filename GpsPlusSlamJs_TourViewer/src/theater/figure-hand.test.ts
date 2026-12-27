@@ -7,7 +7,11 @@
  */
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theaterBed } from "../test-support/theater-bed";
+import {
+  storedScene,
+  theaterBed,
+  writeScene,
+} from "../test-support/theater-bed";
 import { fingersOn, type Fingers } from "../test-support/theater-fingers";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { keptTakes } from "../theater-document";
@@ -20,6 +24,7 @@ import {
 } from "./theater-director";
 import type { FlowState } from "./theater-session-slice";
 
+let bed: ReturnType<typeof theaterBed>;
 let phone: TheaterPhone;
 let director: TheaterDirector;
 let fingers: Fingers;
@@ -96,11 +101,8 @@ function dragTo(actorId: string, x: number): void {
   fingers.up();
 }
 
-beforeEach(async () => {
-  // Those of jsdom cannot be read.
-  vi.stubGlobal("Blob", NodeBlob);
-  vi.stubGlobal("File", NodeFile);
-  phone = theaterPhone(theaterBed().page());
+async function openPage(): Promise<void> {
+  phone = theaterPhone(bed.page());
   director = createTheaterDirector(phone.device, "");
   const room = document.createElement("div");
   document.body.replaceChildren(room);
@@ -108,6 +110,14 @@ beforeEach(async () => {
   fingers = fingersOn(room, phone);
   await director.open();
   await enter();
+}
+
+beforeEach(async () => {
+  // Those of jsdom cannot be read.
+  vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("File", NodeFile);
+  bed = theaterBed();
+  await openPage();
 });
 afterEach(() => {
   phone.leaveAr();
@@ -247,6 +257,37 @@ describe("a figure that is touched", () => {
     const [feetAt, headAt] = [0, 1.5].map((up) => fingers.on(feet[0], up));
     expect(Math.abs(tag.at.x - feetAt!.x)).toBeLessThan(60);
     expect(tag.at.y).toBeLessThan(headAt!.y);
+  });
+
+  // Why this test matters: a giant that could only be taken where a king would
+  // stand looks like one that cannot be moved.
+  it("can be touched as large as it is drawn, also one of the play's own", async () => {
+    await perform("king");
+    openTakes();
+    const met = () => logged("room touch").at(-1);
+    fingers.tap(fingers.on(xOf() + 3, 0.5));
+    expect(met()).toMatchObject({ is: "tap", met: null });
+    const { sceneId } = s().page;
+    phone.leaveAr();
+    phone.page.die();
+    const scene = await storedScene(bed.disk, sceneId!);
+    const giant = { figureId: "giant", heightM: 10, crownTop: 0, neck: 0.3 };
+    const [king, ...others] = scene.actors;
+    await writeScene(bed.disk, sceneId!, {
+      ...scene,
+      figures: [giant],
+      actors: [{ ...king!, libraryId: "own:giant" }, ...others],
+    });
+    await openPage();
+    openTakes();
+    const { update } = phone.figureOf("own:giant");
+    await vi.waitFor(() => {
+      phone.run(0.1);
+      expect(update).toHaveBeenCalled();
+    });
+    const { feet } = update.mock.lastCall![0];
+    fingers.tap(fingers.on(feet[0] + 3, 0.5));
+    expect(met()).toMatchObject({ is: "tap", met: "king" });
   });
 
   // Why this test matters: whoever is not sure whether a figure can be touched

@@ -24,15 +24,26 @@ import {
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
 import {
+  castInUse,
   cleanName,
   keptTakes,
-  theaterDocumentActions,
-  theaterDocumentReducer,
+  MOST_ACTORS,
+  withoutBin,
   type TheaterScene,
+  type WaitingTake,
 } from "../theater-document";
-import { LOG_FILE, offerOf, REFUSED_FILE, SCENE_FILE } from "./open-scene";
+import { LOG_FILE, offerOf, REFUSED_FILE, undecidedOf } from "./open-scene";
+import {
+  FIGURE_FILE,
+  figureFile,
+  MOST_FIGURES,
+  type OwnFigure,
+} from "./own-figure";
+import { LARGEST_PICTURE, whyNoPicture } from "./picture-file";
+import { OtherVersion, playText, type Play, type PlayFacts } from "./play-file";
 import type { SceneFiles } from "./scene-files";
-import { markIn, sceneIn } from "./scene-folder";
+import { markIn, OLD_FILE, PLAY_FILE, playOf } from "./scene-folder";
+import { hasCastOrScript } from "./scene-list";
 import {
   END_FILE,
   isTakeFile,
@@ -44,11 +55,13 @@ import {
 
 /** Why a file is not taken in:
  *  - `no scene`: it is none that this page wrote.
- *  - `nothing in it`: a scene without a take.
+ *  - `nothing in it`: a scene without a take, a name, others who play in it or
+ *    a script.
  *  - `missing`: a take of the scene is not all there.
  *  - `too large`: more than this page unpacks.
+ *  - `too many actors`: more than a phone could show.
  *  - `damaged`: it is cut off or was changed.
- *  - `newer`: a later version of this page made it.
+ *  - `newer`, `older`: another version of this page made it.
  *  - `disk full`: there is no room for it.
  *  - `not readable`: the phone does not give the file. */
 type Refusal =
@@ -57,8 +70,10 @@ type Refusal =
         | "no scene"
         | "nothing in it"
         | "too large"
+        | "too many actors"
         | "damaged"
         | "newer"
+        | "older"
         | "disk full"
         | "not readable";
     }
@@ -72,7 +87,8 @@ type Refusal =
     };
 
 export type ImportOutcome =
-  /** `skipped`: how many files in it were left out. */
+  /** `skipped`: how many files in it were left out, and how many takes that
+   *  wait were not in it. */
   | {
       readonly is: "imported";
       readonly sceneId: string;
@@ -94,6 +110,10 @@ const LARGEST_VOICE = 16 * MIB;
 /** How a take begins and ends. */
 const LARGEST_NOTE = MIB / 16;
 const LARGEST_LOG = 8 * MIB;
+/** Who plays and who is out and still needed. Twice as many as this page makes:
+ *  it does not count somebody who is out and of whom only a take waits, and no
+ *  copy of its own may be refused. */
+const MOST_ACTORS_IN_A_FILE = 2 * MOST_ACTORS;
 /** A slice of voice and one of movement for each second: more than a quarter
  *  of an hour, where no take is longer than `LONGEST_TAKE_S`. */
 const MOST_FILES_OF_A_TAKE = 2000;
@@ -144,9 +164,12 @@ type TakeEntries = ReadonlyMap<string, FileEntry>;
 
 /** What the list of the file holds that the export writes. */
 interface Contents {
-  readonly scene: FileEntry | null;
+  /** The file with the play. */
+  readonly play: FileEntry;
   /** The log, and scene files that were put aside. */
   readonly others: readonly FileEntry[];
+  /** The pictures of figures, by their names. */
+  readonly pictures: ReadonlyMap<string, FileEntry>;
   readonly takes: ReadonlyMap<string, TakeEntries>;
   readonly skipped: number;
 }
@@ -156,15 +179,16 @@ interface Contents {
 function placeOf(
   filename: string,
 ): { readonly takeId: string; readonly name: string } | null | "none" {
-  if (filename === SCENE_FILE || filename === LOG_FILE) return null;
-  if (REFUSED_FILE.test(filename)) return null;
+  if ([PLAY_FILE, LOG_FILE].includes(filename)) return null;
+  if (REFUSED_FILE.test(filename) || FIGURE_FILE.test(filename)) return null;
   const [, takeId = "", name = ""] = TAKE_PATH.exec(filename) ?? [];
   // A take cannot have the name of a file that marks the folder.
   const isOfTake = isTakeFile(name) && markIn([takeId]) === undefined;
   return isOfTake ? { takeId, name } : "none";
 }
 
-/** Throws when a name is there twice: nobody can say which one is meant. */
+/** Throws when there is no play, and when a name is there twice: nobody can say
+ *  which one is meant. */
 function contentsOf(entries: readonly Entry[]): Contents {
   let skipped = 0;
   const own = new Map<string, FileEntry>();
@@ -185,9 +209,23 @@ function contentsOf(entries: readonly Entry[]): Contents {
     files.set(name, entry);
     if (takeId !== null) takes.set(takeId, files);
   }
-  const scene = own.get(SCENE_FILE) ?? null;
-  const others = [...own.values()].filter((entry) => entry !== scene);
-  return { scene, others, takes, skipped };
+  const play = own.get(PLAY_FILE);
+  if (play === undefined) {
+    // Other programs have a file of that name too, but no takes of this page.
+    const isOld =
+      takes.size > 0 && entries.some(({ filename }) => filename === OLD_FILE);
+    throw refuse(isOld ? "older" : "no scene");
+  }
+  const rest = [...own].filter(([, entry]) => entry !== play);
+  const isPicture = ([name]: readonly [string, FileEntry]): boolean =>
+    FIGURE_FILE.test(name);
+  return {
+    play,
+    others: rest.filter((one) => !isPicture(one)).map(([, entry]) => entry),
+    pictures: new Map(rest.filter(isPicture)),
+    takes,
+    skipped,
+  };
 }
 
 function largestOf(name: string): number {
@@ -221,20 +259,7 @@ function missingOf(
   return hasMovement ? null : "movement";
 }
 
-/** The scene without the takes of its bin: the file has none of their voices,
- *  and a take that is brought back has to be there. */
-function withoutBin(scene: TheaterScene): TheaterScene {
-  const takeIds = scene.takes
-    .filter((take) => take.status !== "kept")
-    .map((take) => take.takeId);
-  return theaterDocumentReducer(
-    { scene, draft: null, past: [], future: [] },
-    theaterDocumentActions.takesPurged({ takeIds }),
-  ).scene;
-}
-
-interface Plan {
-  readonly scene: TheaterScene;
+interface Plan extends Pick<Play, "scene" | "playId" | "waiting"> {
   readonly kept: readonly {
     readonly takeId: string;
     readonly actorName: string;
@@ -242,9 +267,13 @@ interface Plan {
   }[];
   readonly undecided: readonly (readonly [takeId: string, TakeEntries])[];
   readonly others: readonly FileEntry[];
+  readonly pictures: ReadonlyMap<string, FileEntry>;
   readonly skipped: number;
 }
 const NO_FILES: TakeEntries = new Map();
+/** Whether a scene file that was put aside is among those beside the takes. */
+const hasAside = (others: readonly FileEntry[]): boolean =>
+  others.some((entry) => entry.filename !== LOG_FILE);
 
 /** A file that is cut off still begins like one; any other is none at all. */
 async function looksLikeZip(file: Blob): Promise<void> {
@@ -298,14 +327,13 @@ export async function importScene(
     }
   }
 
-  async function readSceneFile(entry: FileEntry | null): Promise<TheaterScene> {
-    if (entry === null) throw refuse("no scene");
+  async function readPlayFile(entry: FileEntry): Promise<Play> {
     const text = await (await unpack(entry, LARGEST_SCENE)).text();
     try {
-      return sceneIn(text, leftOut);
-    } catch {
+      return playOf(text, leftOut, true);
+    } catch (e) {
+      if (e instanceof OtherVersion) throw refuse(e.is);
       const value = valueIn(text);
-      if (isNewer(value)) throw refuse("newer");
       // Another program may have a file of this name.
       const isOurs = isJsonObject(value) && "version" in value;
       throw refuse(value === null || isOurs ? "damaged" : "no scene");
@@ -355,8 +383,12 @@ export async function importScene(
 
   /** What is written, once the list and the scene look good. */
   async function planOf(entries: readonly Entry[]): Promise<Plan> {
-    const { scene: sceneEntry, others, takes, skipped } = contentsOf(entries);
-    const whole = await readSceneFile(sceneEntry);
+    const { play, others, pictures, takes, skipped } = contentsOf(entries);
+    const { scene: whole, playId, waiting } = await readPlayFile(play);
+    const { actors, removed = [] } = castInUse(withoutBin(whole), waiting);
+    if (actors.length + removed.length > MOST_ACTORS_IN_A_FILE) {
+      throw refuse("too many actors");
+    }
     const names = new Map(whole.actors.map((one) => [one.actorId, one.name]));
     const kept = keptTakes(whole).map(({ takeId, actorId }) => ({
       takeId,
@@ -368,14 +400,20 @@ export async function importScene(
       if (what === null) continue;
       throw new Refused({ because: "missing", what, actorName, takeId });
     }
-    const named = new Set(whole.takes.map((one) => one.takeId));
-    const undecided = [...takes].filter(([takeId]) => !named.has(takeId));
+    const known = { scene: whole, waiting };
+    const undecided = undecidedOf(known, [...takes.keys()]).map(
+      (takeId) => [takeId, takes.get(takeId) ?? NO_FILES] as const,
+    );
+    const missing = waiting.filter(({ takeId }) => !takes.has(takeId));
+    for (const { takeId } of missing) {
+      leftOut(`take ${takeId} without its files`);
+    }
     const wanted = [
       ...kept.map((one) => one.files),
       ...undecided.map(([, one]) => one),
     ];
-    const known = others.filter((one) => one.uncompressedSize <= LARGEST_LOG);
-    const size = [known, ...wanted.map((one) => one.values())]
+    const beside = others.filter((o) => o.uncompressedSize <= LARGEST_LOG);
+    const size = [beside, ...wanted.map((one) => one.values())]
       .map(sizeOf)
       .reduce((sum, one) => sum + one, 0);
     if (wanted.some(isTooLarge) || size > budget.maxTotalBytes) {
@@ -383,58 +421,156 @@ export async function importScene(
     }
     const filesIn = [...takes.values()].reduce((sum, one) => sum + one.size, 0);
     const taken = wanted.reduce((sum, one) => sum + one.size, 0);
+    // One that the play does name, and only for its bin, nobody misses.
+    const own = (whole.figures ?? []).map((one) => figureFile(one.figureId));
+    const strange = [...pictures.keys()].filter((name) => !own.includes(name));
+    const unused =
+      filesIn -
+      taken +
+      others.length -
+      beside.length +
+      (hasAside(beside) ? 0 : strange.length);
     return {
+      playId,
+      // The file has none of the voices in the bin, and a take that is brought
+      // back has to be there.
       scene: withoutBin(whole),
+      waiting,
       kept,
       undecided,
-      others: known,
-      skipped: skipped + filesIn - taken + others.length - known.length,
+      others: beside,
+      pictures,
+      skipped: skipped + unused + missing.length,
     };
   }
 
-  /** Writes all of it; gives how many files of it were left out after all. */
-  async function writeAll(folder: string, plan: Plan): Promise<number> {
-    const { scene, kept, undecided, others } = plan;
+  /** Writes the pictures of `figures`; gives how many of them have none now.
+   *  A picture that is missing or no good costs a drawing, and the recordings
+   *  that come with it are worth more than that. */
+  async function writePictures(
+    folder: string,
+    figures: readonly OwnFigure[],
+    pictures: Plan["pictures"],
+  ): Promise<number> {
+    let left = 0;
+    for (const [i, figure] of figures.entries()) {
+      const name = figureFile(figure.figureId);
+      const entry = i < MOST_FIGURES ? pictures.get(name) : undefined;
+      const picture = entry && (await pictureIn(entry));
+      const why = picture
+        ? await whyNoPicture(picture, figure)
+        : "missing or damaged";
+      goOn();
+      if (picture && why === null) {
+        await files.write(`${folder}/${name}`, picture);
+        continue;
+      }
+      leftOut(`picture of figure ${figure.figureId}: ${why}`);
+      left += 1;
+    }
+    return left;
+  }
+
+  /** Writes the pictures that no figure of `names` has, for what was put
+   *  aside may; gives how many of them are none. */
+  async function writeOtherPictures(
+    folder: string,
+    names: readonly string[],
+    pictures: Plan["pictures"],
+  ): Promise<number> {
+    let left = 0;
+    for (const [name, entry] of pictures) {
+      if (names.includes(name)) continue;
+      const picture = await pictureIn(entry);
+      const isOne =
+        picture !== undefined &&
+        ((await whyNoPicture(picture, {})) === null ||
+          (await whyNoPicture(picture, { hasMouths: true })) === null);
+      goOn();
+      if (isOne) await files.write(`${folder}/${name}`, picture);
+      else left += 1;
+    }
+    return left;
+  }
+
+  /** `undefined` for one that is damaged or too large. */
+  async function pictureIn(entry: FileEntry): Promise<Blob | undefined> {
+    try {
+      return await unpack(entry, LARGEST_PICTURE);
+    } catch (e) {
+      const isIts =
+        e instanceof Refused &&
+        ["damaged", "too large"].includes(e.refusal.because);
+      if (isIts) return undefined;
+      throw e;
+    }
+  }
+
+  /** Writes all of it but the play; gives how many files of it were left out
+   *  after all, how long the recordings are that were written, the takes that
+   *  wait for a decision, and the scene without what only its bin needed. */
+  async function writeAll(
+    folder: string,
+    plan: Plan,
+  ): Promise<
+    Required<Omit<PlayFacts, "playId">> & { left: number; scene: TheaterScene }
+  > {
+    const { kept, undecided, others, pictures } = plan;
     for (const entry of others) {
       const data = await unpack(entry, LARGEST_LOG);
       goOn();
       await files.write(`${folder}/${entry.filename}`, data);
     }
+    const recorded = new Map<string, number>();
     for (const { takeId, actorName, files: entries } of kept) {
       const path = `${folder}/${takeId}`;
       const take = await writeTake(path, entries);
       if (take?.isWhole !== true) {
         throw await whyBroken(path, actorName, takeId, take);
       }
+      recorded.set(takeId, take.recordedS);
     }
     let left = 0;
-    let taken = 0;
+    const waiting: WaitingTake[] = [];
     for (const [takeId, entries] of undecided) {
       const path = `${folder}/${takeId}`;
       const take = await writeTake(path, entries);
-      if (typeof offerOf(scene, takeId, take) === "string") {
+      const found = offerOf(plan, takeId, take);
+      if (typeof found === "string") {
         await files.remove(path);
         left += entries.size;
-      } else taken += 1;
+        continue;
+      }
+      waiting.push(found.offer);
+      if (found.facts.isWhole) recorded.set(takeId, found.facts.lengthS);
     }
-    const isNamed = scene.name !== undefined;
-    const refused = others.filter((entry) => entry.filename !== LOG_FILE);
-    if (kept.length + taken + refused.length === 0 && !isNamed) {
+    const scene = castInUse(plan.scene, waiting);
+    const isEmpty = scene.name === undefined && !hasCastOrScript(scene);
+    const isNothing = kept.length + waiting.length === 0 && isEmpty;
+    if (isNothing && !hasAside(others)) {
       throw refuse(left > 0 ? "damaged" : "nothing in it");
     }
-    return left;
+    // After the takes: no picture may use up what they need to be unpacked.
+    const figures = scene.figures ?? [];
+    left += await writePictures(folder, figures, pictures);
+    if (hasAside(others)) {
+      const names = figures.map((figure) => figureFile(figure.figureId));
+      left += await writeOtherPictures(folder, names, pictures);
+    }
+    return { left, recorded, waiting, scene };
   }
 
   async function takeIn(entries: readonly Entry[]): Promise<ImportOutcome> {
     const plan = await planOf(entries);
     goOn();
     const sceneId = await begin();
-    const left = await writeAll(sceneId, plan);
+    const { left, scene, ...facts } = await writeAll(sceneId, plan);
     goOn();
     // One that went through several files keeps the first name.
-    const { importedFrom = sceneId } = plan.scene;
-    const text = JSON.stringify({ ...plan.scene, importedFrom });
-    await files.write(`${sceneId}/${SCENE_FILE}`, text);
+    const { importedFrom = sceneId } = scene;
+    const playId = plan.playId ?? importedFrom;
+    const text = playText({ ...scene, importedFrom }, { playId, ...facts });
+    await files.write(`${sceneId}/${PLAY_FILE}`, text);
     goOn();
     return { is: "imported", sceneId, skipped: plan.skipped + left };
   }

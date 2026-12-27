@@ -7,6 +7,10 @@
  */
 
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
+import { createBackSteps } from "./back-steps";
+import { createCastPage } from "./cast-page";
+import { layersOf } from "./cast-slice";
+import { castView } from "./cast-view";
 import { createCharacterSheet } from "./character-sheet";
 import { onHold } from "./hold-area";
 import { createBubble } from "./pin-bubble";
@@ -67,8 +71,18 @@ export function startTheaterPage(
   const overlay = $("#ar-overlay");
   const startPage = createStartPage(main, {
     director,
-    pictureOf: device.pictureOf,
+    pictureOf: director.pictureOf,
     start: () => void director.start(overlay),
+    onTap,
+  });
+
+  const castMain = $("#cast-page");
+  const castPage = createCastPage(castMain, {
+    editor: director.cast,
+    device,
+    pictureOf: director.pictureOf,
+    start: () => void director.start(overlay),
+    writeAgain: () => void director.writeAgain(),
     onTap,
   });
 
@@ -97,8 +111,12 @@ export function startTheaterPage(
     playPause: () => director.playPause(),
     goTo: onTap(hand.goTo),
     mute: onTap((actorId: string) => director.mute(actorId)),
+    hold: () => director.hold(),
+    play: (s) => director.playAt(s),
+    speech: director.speech,
   };
   const strip = createStrip(stripBox, asks, director.loudnessOf);
+  director.speech.onReplay(strip.showReplay);
   const roomBox = $(".room");
   signal.addEventListener("abort", room.listen(roomBox));
   // A finger that rests there asks the browser for its menu, and one that taps
@@ -184,7 +202,6 @@ export function startTheaterPage(
       changedAtMs = performance.now();
       hasLetGo = false;
       overlay.dataset["flow"] = state;
-      main.hidden = state !== "not-in-ar";
       overlay.hidden = state === "not-in-ar";
       stripBox.hidden = state === "placing";
     },
@@ -217,14 +234,22 @@ export function startTheaterPage(
     const s = director.getState();
     const { document, session } = s.theater;
     const selectedId = selectedOf(s);
-    const { asking, pinAsk, hasSheet, hasMore, sceneId } = s.page;
+    const { asking, pinAsk, hasSheet, hasMore, sceneId, isTidying } = s.page;
+    const { cast } = s;
     const about = [
+      ...[cast.isOpen, cast.actorId, cast.sheet?.is, cast.busy],
       ...[document.draft?.takeId, session.pickedId, asking],
-      ...[selectedId, pinAsk, hasSheet, hasMore, sceneId],
+      ...[selectedId, pinAsk, hasSheet, hasMore, sceneId, isTidying],
     ];
     overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });
+    const isBefore = session.state === "not-in-ar";
+    const wasCast = !castMain.hidden;
+    main.hidden = !isBefore || s.cast.isOpen;
+    castMain.hidden = !isBefore || !s.cast.isOpen;
+    castPage.render(isBefore ? castView(s) : null);
     if (session.state === "not-in-ar") startPage.render(startView(s));
+    if (wasCast && !main.hidden) startPage.focusCast();
     drawHeldBack(heldBackView(s));
     drawStrip(stripModel(s));
     drawSheet(sheetView(s));
@@ -266,6 +291,11 @@ export function startTheaterPage(
     { signal },
   );
   const { defaultView: window } = doc;
+  if (window !== null) {
+    const back = (): void => director.cast.back();
+    const steps = createBackSteps(window, back, signal);
+    director.subscribe(() => steps.follow(layersOf(director.getState().cast)));
+  }
   window?.addEventListener("pagehide", () => director.left(), { signal });
   window?.addEventListener(
     "beforeunload",

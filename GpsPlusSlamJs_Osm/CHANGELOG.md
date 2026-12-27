@@ -24,6 +24,12 @@
 
 ### Fixed
 
+- **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
+  plate and lamps lay on the river under it. A bridge now keeps the ground's
+  height where it leaves the land and runs straight in between, never under the
+  ground. `buildCity` does it itself; `withBridgeDecks`, `waysAtBridges` and
+  `bridgeWaysBeyond` serve callers that build cell by cell. No pier, arch or
+  clearance is invented, and roads that are no part of a bridge do not change.
 - **`metresToDegrees` never gives too small a margin** (`spatial`): its latitude
   was up to 0.7 % short, and is now up to 1 % generous.
 - **A tile asked for again right after its last caller left is fetched anew**

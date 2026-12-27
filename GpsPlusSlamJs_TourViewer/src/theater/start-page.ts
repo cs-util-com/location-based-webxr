@@ -15,7 +15,7 @@ import {
   whenChanged,
 } from "./page-elements";
 import type { Deletes } from "./page-slice";
-import { createPictures, drawScene } from "./scene-picture";
+import { createPictures, drawScene, type PictureOf } from "./scene-picture";
 import type { CardView, startView, TileView } from "./start-view";
 import type { TheaterDirector } from "./theater-director";
 
@@ -24,6 +24,7 @@ type StartView = ReturnType<typeof startView>;
 interface StartPageOptions {
   readonly director: Pick<
     TheaterDirector,
+    | "cast"
     | "open"
     | "saveZip"
     | "saveLog"
@@ -33,7 +34,7 @@ interface StartPageOptions {
     | "toldClearing"
     | "cards"
   >;
-  readonly pictureOf: (libraryId: string) => Promise<string>;
+  readonly pictureOf: PictureOf;
   /** Goes into AR. */
   readonly start: () => void;
   /** What a tap does, unless it was meant for what stood there before. */
@@ -54,7 +55,12 @@ const goesAs = (sceneId: string | null): string =>
 export function createStartPage(
   main: HTMLElement,
   { director, pictureOf, start, onTap }: StartPageOptions,
-): { render(view: StartView): void } {
+): {
+  render(view: StartView): void;
+  /** Puts the focus on the way to who plays, or on a card without one on that
+   *  to a new play. */
+  focusCast(): void;
+} {
   const doc = main.ownerDocument;
   const $ = <T extends HTMLElement = HTMLElement>(selector: string): T =>
     elementIn<T>(main, selector);
@@ -72,6 +78,12 @@ export function createStartPage(
   const dots = $<HTMLButtonElement>("#dots");
   const zip = $<HTMLButtonElement>("#zip");
   const callOff = $<HTMLButtonElement>("#call-off");
+  const cast = $<HTMLButtonElement>("#card-cast");
+
+  function focusCast(): void {
+    const there = cast.hidden || cast.disabled ? begin : cast;
+    there.focus({ preventScroll: true });
+  }
 
   const drawPlay = whenChanged((play: CardView["play"]) =>
     cardPlay.replaceChildren(...drawScene(doc, play, show)),
@@ -95,6 +107,12 @@ export function createStartPage(
     dots.hidden = view.is !== "scene" && view.is !== "welcome";
     drawPlay(view.play);
     drawNotes(view.notes);
+    cast.hidden = view.cast === null;
+    if (view.cast !== null) {
+      setText(elementIn(cast, "b"), view.cast.label);
+      setText(elementIn(cast, "span span"), view.cast.names);
+      cast.disabled = view.cast.isDisabled;
+    }
     $("#copy").hidden = view.copy === null;
     if (view.copy === null) return;
     setText($("#copy-words"), view.copy.words);
@@ -116,11 +134,24 @@ export function createStartPage(
       button,
       onTap(() => void cards.open(sceneId)),
     );
+    const remove = doc.createElement("button");
+    remove.type = "button";
+    remove.className = "btn btn--prose";
+    remove.textContent = "Delete";
+    hear(
+      remove,
+      onTap(() => cards.askToDelete(sceneId)),
+    );
     item.append(button);
     const line = (tag: string, className: string, text: string) =>
       Object.assign(doc.createElement(tag), { className, textContent: text });
     const draw = whenChanged((view: TileView) => {
-      button.disabled = view.isDisabled;
+      button.disabled = remove.disabled = view.isDisabled;
+      if (view.deletes === null) remove.remove();
+      else {
+        remove.setAttribute("aria-label", view.deletes);
+        item.append(remove);
+      }
       const lines = [
         line("strong", "", view.title),
         line("span", "length", view.length),
@@ -175,7 +206,8 @@ export function createStartPage(
     if (shown.question !== null) director.ask(null);
     else if (shown.more !== null) cards.more(false);
   }
-  function drawMore({ more: view, zipNote, deletes: offers, log }: StartView) {
+  function drawMore(shownView: StartView) {
+    const { more: view, zipNote, deletes: offers, log } = shownView;
     more.hidden = view === null;
     if (view === null) return;
     setText($("#more-title"), view.title);
@@ -183,6 +215,7 @@ export function createStartPage(
     if (name.value !== view.name) name.value = view.name;
     name.placeholder = view.unnamed;
     setText($("#zip-note"), zipNote);
+    setLine($("#crop-note"), shownView.cropNote);
     $("#in-copy").hidden = zipNote === "";
     for (const asks of ["bin", "lost", "scene"] as const) {
       const offer = offers.find((one) => one.asks === asks) ?? null;
@@ -255,7 +288,7 @@ export function createStartPage(
     setText($("#unlisted p"), view.unlisted?.text ?? "");
     setOffer(listAgain, view.unlisted?.again ?? null);
     others.inert = view.card.is === "file";
-    setOffer(begin, view.begin);
+    setButton(begin, view.begin);
     setButton(openFile, view.openFile);
     setOffer(callOff, view.callOff);
     setButton(startButton, view.start);
@@ -331,7 +364,14 @@ export function createStartPage(
   hear(callOff, () => cards.callOff());
   hear(
     begin,
-    onTap(() => void cards.begin()),
+    onTap(() => void director.cast.begin()),
+  );
+  hear(
+    cast,
+    onTap(() => {
+      cards.keepName();
+      director.cast.open();
+    }),
   );
   hear(openFile, () => file.click());
   file.addEventListener("change", () => {
@@ -383,5 +423,5 @@ export function createStartPage(
     if (event.target === dialog && !(isInX && isInY)) onTap(putAway)();
   });
 
-  return { render };
+  return { render, focusCast };
 }

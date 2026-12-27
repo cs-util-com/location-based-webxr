@@ -1,0 +1,20 @@
+# try-out-page.ts
+
+## Purpose
+
+Wires the page: the store to the markup, and the finger, the phone or the small play to the figure.
+
+## Public API
+
+- `startTryOut(doc, device?, page?)` - starts it once. Throws when the markup lacks an element.
+
+## Invariants & assumptions
+
+- Each frame the head goes on towards where it is asked to be: half of the way in 0.07 s for a finger, 0.03 s for the phone, 0.22 s back to rest. Chosen by eye.
+- The phone's zero is its turn when the hold began.
+- The hold ends when the thumb slides 40 px, as everywhere in the theater (`hold-area.ts`).
+- The Squirrel is 0.65 of a person in the small play. In a real play it is 0.3 m tall.
+
+## Tests
+
+`try-out-page.test.ts` with a stage and a sensor of its own; `playwright-tests/character-try-out.spec.js`.

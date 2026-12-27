@@ -20,10 +20,19 @@ import {
 } from "../ar-edit/ar-controls";
 import { deviceFacts } from "../checks/device-facts";
 import { openArStage, type ArStage, type ArStageHandlers } from "./ar-stage";
-import { characterOf } from "./characters";
+import { castPictures, type CastPictures } from "./cast-pictures";
+import { characterOf, type Character } from "./characters";
+import { createFigureShow } from "./figure-show";
 import { micKind, openMic, type OpenMic } from "./mic-recorder";
+import type { OwnFigure } from "./own-figure";
+import { readFigure } from "./own-picture";
 import { deviceSceneFiles, type SceneFiles } from "./scene-files";
+import {
+  createSavedCharacters,
+  type SavedCharacters,
+} from "./saved-characters";
 import type { SceneLocks } from "./scene-store";
+import type { FigureSheet } from "./sheet-paint";
 import {
   createVoiceWorkshop,
   type VoiceWorkshop,
@@ -54,9 +63,22 @@ export interface TheaterDevice {
   readonly persist: () => Promise<boolean>;
   readonly storageFacts: () => Promise<StorageFacts>;
   readonly createContext: () => AudioContext;
-  readonly createFigure: (libraryId: string) => TheaterFigure;
-  /** How that character looks, as an address for a picture, 1:2. */
-  readonly pictureOf: (libraryId: string) => Promise<string>;
+  /** One that this page paints itself, or another one, that looks like
+   *  `own`. */
+  readonly createFigure: (libraryId: string, own?: Character) => TheaterFigure;
+  /** The same as an address for a picture. */
+  readonly pictureOf: (libraryId: string, own?: Character) => Promise<string>;
+  /** Decodes the file of an own figure; rejects when it is not its picture. */
+  readonly readFigure: (
+    file: Blob,
+    figure: OwnFigure,
+  ) => Promise<FigureSheet["pictures"]>;
+  /** What is made of the pictures that somebody chooses. */
+  readonly castPictures: CastPictures;
+  /** Those that the character maker saved here. */
+  readonly characters: SavedCharacters;
+  /** Shows one figure, large, as it is seen in AR. */
+  readonly showFigure: typeof createFigureShow;
   /** Paints what is drawn around the figure at hand. */
   readonly controlPictures: () => ControlPictures;
   /** Where voices are changed. */
@@ -115,15 +137,24 @@ async function facts(): ReturnType<TheaterDevice["facts"]> {
   };
 }
 
-/** Of a size that is sharp on a phone where the page shows it largest. */
-const PICTURE = { width: 256, height: 512 };
+function lookOf(libraryId: string, own?: Character): Character {
+  const look = own ?? characterOf(libraryId);
+  if (look === undefined) throw new Error(`nobody paints ${libraryId}`);
+  return look;
+}
 
-async function pictureOf(libraryId: string): Promise<string> {
+/** Of a size that is sharp on a phone where the page shows it largest. */
+const PICTURE = { widest: 512, height: 512 } as const;
+
+async function pictureOf(libraryId: string, own?: Character): Promise<string> {
   // Painting takes a moment: what the page says comes first.
   await new Promise((next) => setTimeout(next));
-  const { idle } = characterOf(libraryId).paint().pictures;
-  const small = Object.assign(document.createElement("canvas"), PICTURE);
-  small.getContext("2d")!.drawImage(idle, 0, 0, PICTURE.width, PICTURE.height);
+  const { idle } = lookOf(libraryId, own).paint().pictures;
+  const k = Math.min(PICTURE.height / idle.height, PICTURE.widest / idle.width);
+  const small = document.createElement("canvas");
+  small.width = Math.max(1, Math.round(k * idle.width));
+  small.height = Math.max(1, Math.round(k * idle.height));
+  small.getContext("2d")!.drawImage(idle, 0, 0, small.width, small.height);
   return small.toDataURL();
 }
 
@@ -138,11 +169,15 @@ const thisDevice = (): TheaterDevice => ({
   persist: () => navigator.storage.persist(),
   storageFacts: () => storageFacts(navigator.storage),
   createContext: () => new AudioContext(),
-  createFigure(libraryId) {
-    const { paint, size } = characterOf(libraryId);
+  createFigure(libraryId, own) {
+    const { paint, size } = lookOf(libraryId, own);
     return createTheaterFigure(paint(), size);
   },
   pictureOf,
+  readFigure,
+  castPictures,
+  characters: createSavedCharacters(),
+  showFigure: createFigureShow,
   controlPictures: drawControlPictures,
   openWorkshop: () => createVoiceWorkshop(),
   handOver: async ({ name, blob }, type) =>

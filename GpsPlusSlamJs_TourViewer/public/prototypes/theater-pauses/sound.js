@@ -53,9 +53,12 @@ function roomTone({ samples, rate }, parts, length, seed) {
  * @param {{ from: number, to: number }[]} leaks where another voice is heard in
  *   the take: it would sound at the wrong moment, so room takes its place
  * @param {number} totalS
+ * @param {Map<string, Float32Array>} kept the gaps that were made before, for
+ *   the same take: only one that has changed is made again. The gaps of this
+ *   call take their place.
  * @returns {Float32Array} from the scene's first second on
  */
-export function renderLane(take, lane, leaks = [], totalS = sceneLength([lane])) {
+export function renderLane(take, lane, leaks = [], totalS = sceneLength([lane]), kept = new Map()) {
   const { samples, rate } = take;
   const at = (s) => Math.round(s * rate);
   const out = new Float32Array(at(totalS));
@@ -67,6 +70,10 @@ export function renderLane(take, lane, leaks = [], totalS = sceneLength([lane]))
     const start = at(from);
     out.set(samples.subarray(start, Math.min(samples.length, start + at(t + len) - at(t), start + out.length - at(t))), at(t));
   }
+  const before = new Map(kept);
+  kept.clear();
+  // The room comes from all quiet parts, and those from what is no voice.
+  const quiet = parts.map(({ from, to }) => `${from}-${to}`).join();
   for (let i = 0; i <= lane.speeches.length; i++) {
     const gap = gapAt(lane, i);
     const isEnd = i === lane.speeches.length;
@@ -76,6 +83,13 @@ export function renderLane(take, lane, leaks = [], totalS = sceneLength([lane]))
     const till = isEnd ? samples.length : at(gap.till);
     const length = b - a;
     if (length <= 0) continue;
+    const name = [i, from, till, length, quiet].join();
+    const last = before.get(name);
+    if (last) {
+      kept.set(name, last);
+      out.set(last, a);
+      continue;
+    }
     // Its own sound from both ends, as far as it reaches; all of it when
     // the gap is as it was.
     const isSame = !isEnd && Math.abs(length - (till - from)) <= 1;
@@ -96,6 +110,7 @@ export function renderLane(take, lane, leaks = [], totalS = sceneLength([lane]))
       own = Math.min(1, Math.max(0, own + (isFree ? 1 : -1) / fade));
       out[a + n] = (samples[source] ?? 0) * Math.sin((Math.PI / 2) * own) + room[n] * Math.cos((Math.PI / 2) * own);
     }
+    kept.set(name, out.slice(a, b));
   }
   return out;
 }

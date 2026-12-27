@@ -41,7 +41,7 @@
  * @see shell-tree.ts.md
  */
 import type { ShellPictures } from "./shell-pictures.js";
-import { shellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon } from "../../shell-icons.js";
 import { TOUR_FOLDER_TITLE_RULE } from "gps-plus-slam-app-framework/ar/tour-story";
 import type {
   TreeCard,

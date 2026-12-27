@@ -8,6 +8,7 @@ import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { bufferOf, FakeAudioContext } from "../test-support/theater-audio";
 import { SOUND_SETTINGS } from "./hearing";
+import { heardPieces } from "./rest-sound";
 import {
   createSceneSound,
   type HeardVoice,
@@ -91,6 +92,189 @@ describe("playing a scene", () => {
     const voice = always({ buffer: null, gain: 1 });
     sound.play([{ ...part(0, 3), voice }, part(1, 1)], 0, 3, EARS);
     expect(context.started).toHaveLength(1);
+  });
+});
+
+describe("a piece of a take", () => {
+  const pieceOf = (atS: number, lengthS: number, voiceS: number) => ({
+    ...{ atS, lengthS, voiceS },
+  });
+
+  // Why this test matters: what is said after a rest lies further on in the
+  // recording than in the scene. Taken from the wrong second a word is cut off
+  // or heard twice.
+  it("is heard from its own second of the voice on", () => {
+    const { context, sound } = bed();
+    const stretch = { ...part(10, 2, 7), pieces: [pieceOf(0, 2, 4)] };
+    sound.play([stretch], 10.5, 20, EARS);
+    expect(context.started[0]).toMatchObject({ offset: 4.5, duration: 1.5 });
+    // The recording is over a second after 4: nothing is there behind it.
+    sound.play([{ ...stretch, voice: always(recorded(5)) }], 10, 20, EARS);
+    expect(context.started[1]).toMatchObject({ offset: 4, duration: 1 });
+    sound.play([{ ...stretch, voice: always(recorded(3)) }], 10, 20, EARS);
+    expect(context.started).toHaveLength(2);
+  });
+
+  it("goes on at the same second in another voice", () => {
+    const { context, sound } = bed();
+    let voice = recorded(7);
+    const pieces = [pieceOf(0, 2, 4)];
+    const stretch = { ...part(0, 2, 7), pieces, voice: () => voice };
+    sound.play([stretch], 0, 2, EARS);
+    const { when } = context.started[0]!;
+    context.currentTime = when + 1;
+    voice = recorded(7);
+    sound.hear(EARS);
+    const next = context.started[1]!;
+    expect(next.offset).toBeCloseTo(4 + next.when - when, 6);
+    expect(next.duration).toBeCloseTo(2 - (next.when - when), 6);
+  });
+
+  it("starts at its own moment, in one place with the others", () => {
+    const { context, sound, begins } = bed();
+    const pieces = [pieceOf(0, 1, 0), pieceOf(3, 1, 1), pieceOf(5, 9, 2)];
+    const whole = { ...part(10, 6, 20), pieces };
+    sound.play([whole], 10, 15.5, EARS);
+    const at = context.started.map((o) => [
+      o.when - begins(),
+      ...[o.offset, o.duration],
+    ]);
+    [
+      [0, 0, 1],
+      [3, 1, 1],
+      // The scene is over before it is.
+      [5, 2, 0.5],
+    ].forEach((of, i) =>
+      of.forEach((v, k) => expect(at[i]![k]).toBeCloseTo(v, 9)),
+    );
+    expect(context.panners).toHaveLength(1);
+    // What is over by then is not begun, and what is on begins in its middle.
+    context.started.length = 0;
+    sound.play([whole], 13.25, 20, EARS);
+    expect(context.started).toHaveLength(2);
+    expect(context.started[0]).toMatchObject({ offset: 1.25, duration: 0.75 });
+  });
+
+  // Why this test matters: two pieces that meet are one sound, however the
+  // scene is entered. What the one loses the other has to gain, or it clicks.
+  it.each([0, 0.5, 0.97, 0.98, 1.01])(
+    "goes over into the next one softly, heard from second %s on",
+    (fromS) => {
+      const { context, sound } = bed();
+      const pieces = [
+        { ...pieceOf(0, 1.02, 0), fadeOutS: 0.04 },
+        { ...pieceOf(0.98, 2, 4), fadeInS: 0.04 },
+      ];
+      const whole = part(0, 2.98, 7);
+      sound.play([{ ...whole, pieces }, whole], fromS, 9, EARS);
+      // The same take beside it, in one piece.
+      const other = context.started.pop()!.level();
+      const begin = context.currentTime + 0.05;
+      for (let s = fromS; s < 1.4; s += 0.003) {
+        const at = begin + s - fromS;
+        const heard = context.started
+          .filter((o) => o.when <= at && at < o.when + o.duration)
+          .map((o) => o.level(at));
+        const sum = heard.reduce((all, one) => all + one, 0);
+        expect(sum / other).toBeCloseTo(1, 6);
+      }
+    },
+  );
+
+  it("stops with all the others", () => {
+    const { context, sound } = bed();
+    const pieces = [pieceOf(0, 1, 0), pieceOf(3, 1, 1)];
+    sound.play([{ ...part(0, 4, 7), pieces }], 0, 4, EARS);
+    sound.pause();
+    expect(context.started.every((o) => o.stoppedAt !== null)).toBe(true);
+  });
+});
+
+// Why these tests matter: a rest may last as long as a scene may, and a phone
+// that is given thousands of sounds at once stutters or gives up.
+describe("a take with a very long rest", () => {
+  const LENGTH_S = 3600;
+  const pieces = heardPieces(
+    { pauses: [{ fromS: 2, toS: 3, lengthS: LENGTH_S - 4 }] },
+    LENGTH_S,
+    [
+      { fromS: 1, toS: 2 },
+      { fromS: 3, toS: 4 },
+    ],
+    5,
+  );
+  function resting() {
+    const { context, sound, begins } = bed();
+    let voice = recorded(5);
+    const take = { ...part(0, LENGTH_S, 5), pieces, voice: () => voice };
+    sound.play([take], 0, LENGTH_S, EARS);
+    return {
+      ...{ context, sound, begins },
+      change: (to: HeardVoice) => void (voice = to),
+    };
+  }
+
+  it("starts every piece at its second, and few of them ahead", () => {
+    expect(pieces.length).toBeGreaterThan(5000);
+    const { context, sound, begins } = resting();
+    const zero = begins();
+    let most = 0;
+    for (let s = 0; s < LENGTH_S; s += 0.5) {
+      context.currentTime = zero + s;
+      sound.hear(EARS);
+      const ahead = context.started.filter(({ when }) => when > zero + s);
+      most = Math.max(most, ahead.length);
+    }
+    expect(most).toBeGreaterThan(10);
+    expect(most).toBeLessThan(60);
+    expect(context.started).toHaveLength(pieces.length);
+    const off = context.started.map((one, i) =>
+      Math.max(
+        Math.abs(one.when - zero - pieces[i]!.atS),
+        Math.abs(one.offset - pieces[i]!.voiceS),
+      ),
+    );
+    expect(Math.max(...off)).toBeLessThan(1e-6);
+  });
+
+  it("goes on in the middle of a piece when no frame came for long", () => {
+    const { context, sound, begins } = resting();
+    const zero = begins();
+    const before = context.started.length;
+    const on = pieces.find(({ atS }) => atS > 100)!;
+    context.currentTime = zero + on.atS + 0.2;
+    sound.hear(EARS);
+    const late = context.started.slice(before);
+    expect(late[0]!.when).toBeGreaterThan(context.currentTime);
+    expect(late[0]!.offset - on.voiceS).toBeCloseTo(
+      late[0]!.when - zero - on.atS,
+      6,
+    );
+    expect(late[1]!.when).toBeGreaterThan(late[0]!.when);
+  });
+
+  it("begins what was not begun in the voice that it has by then", () => {
+    const { context, sound, begins, change } = resting();
+    const zero = begins();
+    const next = recorded(5);
+    change(next);
+    sound.hear(EARS);
+    const { length } = context.started;
+    context.currentTime = zero + 5;
+    sound.hear(EARS);
+    const later = context.started.slice(length);
+    expect(later.length).toBeGreaterThan(3);
+    expect(later.every((one) => one.buffer === next.buffer)).toBe(true);
+  });
+
+  it("starts nothing more once it is paused", () => {
+    const { context, sound, begins } = resting();
+    context.currentTime = begins() + 5;
+    sound.pause();
+    const { length } = context.started;
+    sound.hear(EARS);
+    expect(context.started).toHaveLength(length);
+    expect(context.started.every((one) => one.stoppedAt !== null)).toBe(true);
   });
 });
 

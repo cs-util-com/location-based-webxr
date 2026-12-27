@@ -27,8 +27,8 @@ file is already in the draft and a job has already run.
   - A checkbox, a radio, a list, a slider, a colour, a file picker and a
     dragging grip ask at the press.
   - A dropped file asks, and a text dropped into a field.
-- `LOOK_ONLY_ATTR` (`data-look-only`) - on an element whose controls change
-  no tour: the search, the debug data, the start card, Share and publish, a
+- `LOOK_ONLY_ATTR` (`data-look-only`, in `look-only.ts`) - on an element
+  whose controls change no tour: the search, the debug data, the start card, Share and publish, a
   video preview's slider. Everything else is held, so a field added later is
   held without being named.
 

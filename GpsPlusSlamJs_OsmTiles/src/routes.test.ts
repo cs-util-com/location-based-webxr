@@ -339,9 +339,13 @@ describe("GET of a missing tile queues its fill", () => {
     expect(limiter.keys).toEqual([]);
   });
 
-  it("accepts the production site, any branch preview and localhost", async () => {
+  it("accepts any app under csutil.com, any branch preview and localhost", async () => {
+    // Why this test matters: an app whose address is refused can read stored
+    // tiles, but an area nobody stored yet is then never stored for it, and
+    // each of its visitors waits for the public Overpass servers.
     for (const origin of [
       PROD,
+      "https://another-app2.csutil.com",
       "https://r1188-gps-plus-slam.csutil.workers.dev",
       "http://localhost:5173",
       "http://127.0.0.1:4173",
@@ -392,6 +396,10 @@ describe("GET of a missing tile queues its fill", () => {
   });
 
   it("queues nothing over the per-IP limit, in backoff, or once the day's cap is spent", async () => {
+    // Why every address is tried: an Origin is free to forge, so these bounds
+    // and not the allowlist protect the donated servers. None may be looser
+    // for one allowed address than for another.
+    const origins = [PROD, "https://another-app2.csutil.com"];
     for (const block of [
       ({ limiter }: ReturnType<typeof setup>) => {
         limiter.allow = false;
@@ -404,10 +412,12 @@ describe("GET of a missing tile queues its fill", () => {
       ({ bucket }: ReturnType<typeof setup>) =>
         writeDaily(bucket, NOW, spentDay(10)),
     ]) {
-      const ctx = setup();
-      await block(ctx);
-      expect((await ctx.ask(CELL)).status).toBe(404);
-      expect(ctx.queue.sent).toEqual([]);
+      for (const origin of origins) {
+        const ctx = setup();
+        await block(ctx);
+        expect((await ctx.ask(CELL, origin)).status).toBe(404);
+        expect(ctx.queue.sent, origin).toEqual([]);
+      }
     }
   });
 
@@ -526,13 +536,25 @@ describe("rateLimitKey", () => {
 });
 
 describe("isAllowedFillOrigin", () => {
+  // Why this test matters: a pattern that is too wide opens the queue to
+  // foreign sites. Random URLs hardly ever come near an allowed host, so the
+  // third input is put together from the parts of allowed and refused ones.
+  const nearMiss = fc
+    .tuple(
+      fc.constantFrom("https://", "http://", ""),
+      fc.constantFrom("", "app.", "my-app2.", "a.b.", ".", "a_b.", "evil"),
+      fc.constantFrom("csutil.com", "csutilxcom", "csutil.workers.dev"),
+      fc.constantFrom("", ":443", ":8443", "/", ".", ".evil.example", "\n"),
+    )
+    .map((parts) => parts.join(""));
+
   it("property: an origin is allowed only in one of the three listed shapes", () => {
     fc.assert(
-      fc.property(fc.webUrl(), fc.string(), (url, junk) => {
-        for (const origin of [new URL(url).origin, junk]) {
+      fc.property(fc.webUrl(), fc.string(), nearMiss, (url, junk, near) => {
+        for (const origin of [new URL(url).origin, junk, near]) {
           if (isAllowedFillOrigin(origin)) {
             expect(origin).toMatch(
-              /^(https:\/\/gps\.csutil\.com|https:\/\/[a-z0-9-]+\.csutil\.workers\.dev|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/,
+              /^(https:\/\/[a-z0-9-]+\.csutil\.(com|workers\.dev)|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/,
             );
           }
         }
@@ -541,7 +563,16 @@ describe("isAllowedFillOrigin", () => {
   });
 
   it("refuses look-alike hosts", () => {
+    // Why this test matters: each entry is one way to loosen the pattern by
+    // accident (an anchor, a dot, the scheme, a port, the number of labels).
     for (const origin of [
+      "https://csutil.com",
+      "https://.csutil.com",
+      "https://a.b.csutil.com",
+      "https://app.csutil.com:8443",
+      "https://csutil.com.evil.example",
+      "https://evilcsutil.com",
+      "https://app.csutilxcom",
       "https://gps.csutil.com.evil.example",
       "https://evil.example/https://gps.csutil.com",
       "https://a.b.csutil.workers.dev",
@@ -1116,6 +1147,23 @@ describe("POST a bad-tile report", () => {
     // Reports draw on their own per-IP budget, never on the fill one.
     expect(new Set(limiter.keys)).toEqual(new Set(["report:203.0.113.7"]));
     expect(queue.sent).toEqual([]);
+  });
+
+  it("answers the preflight and the report of another app with that app's own origin", async () => {
+    // Why this test matters: a browser drops an answer that names another
+    // origin, so an app that may report must also be the one CORS names.
+    const app = "https://another-app2.csutil.com";
+    const { bucket, deps } = setup();
+    await storeTile(bucket, "2026-11-11T09:00:00Z");
+    const etag = await etagOf(bucket);
+    for (const [method, status] of [
+      ["OPTIONS", 204],
+      ["POST", 202],
+    ] as const) {
+      const answer = await handleRequest(report(CELL, etag, app, method), deps);
+      expect(answer.status, method).toBe(status);
+      expect(answer.headers.get("access-control-allow-origin")).toBe(app);
+    }
   });
 
   it("answers the preflight, refuses other methods", async () => {

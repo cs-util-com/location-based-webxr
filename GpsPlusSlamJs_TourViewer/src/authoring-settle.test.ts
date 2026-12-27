@@ -14,6 +14,15 @@
  * that had the symptom. Only the device (QR controller, reticle, camera)
  * is stood in.
  */
+import { createArEditCommands } from "./ar-edit/ar-edit-commands.js";
+import { createArGestureWriter } from "./ar-edit/ar-gesture-write.js";
+import {
+  editedPose,
+  type ArEdit,
+  type ArItemPose,
+} from "./ar-edit/ar-gesture.js";
+import { arItemOf, overGround } from "./ar-edit/ar-item.js";
+import { angleDiffDeg } from "./editor3d/gizmo-maths.js";
 import { headingOfGeo, turnedGeo } from "./placement/geo-pose-rules.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import {
@@ -26,9 +35,13 @@ import {
   finishFailed,
   finishRunning,
 } from "./finish-status.js";
-import { memoryDraftStore } from "./test-support/memory-draft-stores.js";
+import {
+  memoryDraftOps,
+  memoryDraftStore,
+} from "./test-support/memory-draft-stores.js";
 import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
+import fc from "fast-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { objectContentKey } from "./authoring-draft.js";
 import {
@@ -54,8 +67,10 @@ import {
   packFilesAsZip,
   type DraftFileStore,
 } from "gps-plus-slam-app-framework/storage";
+import { TOUR_PICTURE_VIEWPOINT_VIEWS } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import { Group, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 
+import { blockViewWrite } from "./editor/inspector-write-rules.js";
 import { worldPartOf } from "./play-kinds.js";
 import { writeSideM } from "./printed-side.js";
 import { SELECTION_MARK_NAME } from "./selection-mark.js";
@@ -324,8 +339,19 @@ function el() {
   };
 }
 
+/**
+ * Let what was started run on until no memory store is asked for anything
+ * more: a write reads the draft's meta before it lands, so a fixed number
+ * of turns would measure the length of that chain. Turns only, no timer:
+ * some tests here hold the clock. A write a test holds ends the wait.
+ */
 async function flush(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  for (let round = 0; round < 50; round += 1) {
+    const before = memoryDraftOps();
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    if (memoryDraftOps() === before) return;
+  }
+  throw new Error("the draft store never came to rest");
 }
 
 /**
@@ -358,10 +384,17 @@ function slowDraftStore() {
     mode,
     /** Land every write held so far, and what they set off. */
     release: async (): Promise<void> => {
-      for (let round = 0; round < 5; round += 1) {
+      // One at a time per draft: a landed write lets the next one start.
+      await flush();
+      while (held.length > 0) {
         for (const land of held.splice(0)) land();
         await flush();
       }
+    },
+    /** Land the writes held now; what they set off waits. */
+    releaseHeld: async (): Promise<void> => {
+      for (const land of held.splice(0)) land();
+      await flush();
     },
   };
 }
@@ -506,6 +539,8 @@ function authoring(
     solveQrPose: () => null,
     getIntrinsics: () => null,
     getScene: () => scene,
+    getArPose: () => null,
+    getViewerCamera: () => null,
     // The print-size check measures nothing here.
     estimateQrPrintSize: () => null,
     getArWorldGroup: () => world,
@@ -615,13 +650,17 @@ function authoring(
    *  store still holds the visit's alignment), then the entry's teardown
    *  (`ar-entry.ts` onSessionEnd) - here the parts the setup reads. */
   function endVisit(): void {
-    setup.endAuthorVisit();
-    device.live = false;
-    ctx.arSessionGeneration += 1;
-    endQrPipeline(ctx);
-    ctx.lastDetectedText = null;
-    for (const preview of ctx.placedPreviews.values()) preview.dispose();
-    ctx.placedPreviews.clear();
+    try {
+      setup.endAuthorVisit();
+    } finally {
+      device.live = false;
+      ctx.arSessionGeneration += 1;
+      endQrPipeline(ctx);
+      ctx.lastDetectedText = null;
+      for (const preview of ctx.placedPreviews.values()) preview.dispose();
+      ctx.placedPreviews.clear();
+      setup.renderAuthorReadout();
+    }
   }
 
   /** A new AR session: a fresh pipeline, then the visit's start. */
@@ -1204,6 +1243,29 @@ describe(
       ).toBeLessThan(1e-3);
     });
 
+    // Why: the frame changes on a sighting only, the settle's choice on
+    // every fix. A code refused at its sighting and inside the bound some
+    // fixes later leaves its notes drawn plainly, 20 m from where its
+    // correction has them: a finger would take air, and throw the note.
+    it("gives a finger the note where it is drawn after fixes brought a refused code inside the bound", async () => {
+      const a = await firstVisit();
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [60, 400, 0]));
+      a.seeTheCode();
+      await flush();
+      expectHeldWhereDrawn(a, "Gate");
+      a.setAlignment(SECOND);
+      a.setup.renderAuthorReadout();
+      const atCode = new Vector3(2, 0, -1);
+      expect(a.inWorldGroup("Gate").distanceTo(atCode)).toBeGreaterThan(5);
+      expectHeldWhereDrawn(a, "Gate");
+      // The next look at the code hangs the note in its frame.
+      a.seeTheCode();
+      await flush();
+      expect(a.inWorldGroup("Gate").distanceTo(atCode)).toBeLessThan(1e-2);
+      expectHeldWhereDrawn(a, "Gate");
+    });
+
     // Why this test matters (code book plan M5b): the earlier visits'
     // objects were drawn in ONE frame, the code in hand's - so with two
     // codes whose stored poses disagree (minted 8 degrees and 3 m apart in
@@ -1466,6 +1528,127 @@ function hostInstead(
   a.ctx.tourDocument.close();
   for (const e of keep) a.ctx.tourDocument.place(e.object, e, "kept");
   a.ctx.tourDocument.open(manifest);
+}
+
+/** The item as the gestures see it, from what the page hands them. */
+function itemIn(a: Pick<ReturnType<typeof authoring>, "setup">, id: string) {
+  return arItemOf(a.setup.gestures.drawn(id)!)!;
+}
+
+/** The gestures have the pin `label` where the scene draws it, turned as it
+ *  is drawn. Read off a pin's node: node draws no photo. */
+function expectHeldWhereDrawn(a: ReturnType<typeof authoring>, label: string) {
+  const { object } = a.ctx.tourDocument
+    .objects()
+    .find((o) => o.object.kind === "shortText" && o.object.caption === label)!;
+  const node = [...a.labels].reverse().find((o) => o.name === label)!;
+  a.scene.updateMatrixWorld(true);
+  const at = new Vector3();
+  const turn = new Quaternion();
+  new Matrix4()
+    .copy(a.world.matrixWorld)
+    .invert()
+    .multiply(node.matrixWorld)
+    .decompose(at, turn, new Vector3());
+  const { foot, headingDeg } = itemIn(a, object.id);
+  expect(Math.hypot(foot.x - at.z, foot.y - at.y, foot.z + at.x)).toBeLessThan(
+    1e-3,
+  );
+  const drawnDeg = headingOfGeo({
+    ...object.geo,
+    rotation: [turn.x, turn.y, turn.z, turn.w],
+  });
+  expect(Math.abs(angleDiffDeg(headingDeg, drawnDeg))).toBeLessThan(1e-2);
+}
+
+type WithViewpoint = Extract<TourObject, { kind: "picture" | "video" }>;
+const VIEWPOINT = {
+  position: [3, 1.6, 8],
+  rotation: yawQ(40),
+  hfovDeg: 56,
+  distanceM: 6,
+} as const;
+const itemOf = (a: ReturnType<typeof authoring>, id: string) =>
+  a.ctx.tourDocument.objects().find((o) => o.object.id === id)!
+    .object as WithViewpoint;
+/** The inspector's view chip, as the AR page writes it. */
+function switchView(a: ReturnType<typeof authoring>, id: string, view: string) {
+  const made = blockViewWrite(a.ctx.tourDocument.state(), id, view);
+  if (made.kind !== "item") throw new Error(`no switch: ${made.kind}`);
+  a.ctx.tourDocument.edit(made.after, made.what);
+}
+/** The frame at `geo` in the world (GPS-world, north-up-east). */
+function frameAt(geo: TourObject["geo"]) {
+  return new Matrix4().compose(
+    worldOf(geo),
+    new Quaternion(...objectPoseNue(geo, ZERO).rotationNue),
+    new Vector3(1, 1, 1),
+  );
+}
+/** The frame of the item's station in the world. */
+function stationFrame(a: ReturnType<typeof authoring>, id: string) {
+  const { station } = itemOf(a, id);
+  return frameAt(
+    a.ctx.tourDocument.state().stations.find((s) => s.id === station)!.geo,
+  );
+}
+/** The item's viewpoint in the world. */
+function viewpointInWorld(a: ReturnType<typeof authoring>, id: string) {
+  const { viewpoint } = itemOf(a, id);
+  return stationFrame(a, id).multiply(
+    new Matrix4().compose(
+      new Vector3(...viewpoint!.position),
+      new Quaternion(...viewpoint!.rotation),
+      new Vector3(1, 1, 1),
+    ),
+  );
+}
+/** The viewpoint as it is seen from the item. */
+function viewpointFromItem(a: ReturnType<typeof authoring>, id: string) {
+  return frameAt(itemOf(a, id).geo).invert().multiply(viewpointInWorld(a, id));
+}
+/** The spot in the world a short text points to. */
+function aimInWorld(a: ReturnType<typeof authoring>, id: string) {
+  const { object } = a.ctx.tourDocument
+    .objects()
+    .find((o) => o.object.id === id)!;
+  if (object.kind !== "shortText") throw new Error("not a short text");
+  return new Vector3(...object.pointsTo!).applyMatrix4(stationFrame(a, id));
+}
+/** Where the short text `caption` of the open tour is stored. */
+function itemsBy(a: ReturnType<typeof authoring>, caption: string) {
+  return a.ctx.tourDocument
+    .objects()
+    .find((o) => "caption" in o.object && o.object.caption === caption)!.object
+    .geo;
+}
+
+function gap(a: Matrix4, b: Matrix4): { m: number; deg: number } {
+  const parts = [a, b].map((m) => {
+    const at = new Vector3();
+    const turn = new Quaternion();
+    m.decompose(at, turn, new Vector3());
+    return { at, turn };
+  });
+  return {
+    m: parts[0]!.at.distanceTo(parts[1]!.at),
+    deg: (parts[0]!.turn.angleTo(parts[1]!.turn) * 180) / Math.PI,
+  };
+}
+
+/** Tap Finish with a settle that throws once it has a record. */
+async function failFinishSettle(
+  a: ReturnType<typeof authoring>,
+): Promise<void> {
+  const broken = vi
+    .spyOn(a.ctx.tourDocument, "settleBatch")
+    .mockImplementation(() => {
+      throw new Error("broken");
+    });
+  a.dom.finishButton.click();
+  await flush();
+  expect(broken).toHaveBeenCalledOnce();
+  broken.mockRestore();
 }
 
 /** Wait for a Finish's async body to reach an end state (a real zip
@@ -1757,6 +1940,31 @@ describe(
       expect(late.arVisitIndex).toBe(0);
       expect(late.usedAlignment).toEqual(end);
       expect(late.objects.map((o) => o.id)).toEqual([photo.id]);
+    });
+
+    // Why this test matters: a late photo is settled by its mint. Taken as
+    // unsettled, it would be settled again as it lands, a rounding error
+    // away: a second step in the history that changes nothing a creator
+    // sees, so the first undo seems to do nothing and the photo stays.
+    // Swept over the way the camera faced: at some, both come out equal to
+    // the last digit, and a second settle would leave no step.
+    it("takes a late photo back with one undo, whichever way it was taken", async () => {
+      for (const deg of [0, 40, 80, 120, 160, 200, 240, 300]) {
+        const a = authoring();
+        await a.mint();
+        a.encodes.hold = true;
+        a.tapPhoto({ ...CAMERA, rotation: yawQ(deg) });
+        a.setAlignment(yawAlignment(47, [15, 401.3, -8]));
+        a.setZero(ZERO);
+        a.endVisit();
+        for (const land of a.encodes.waiting.splice(0)) land();
+        await flush();
+        const { tourDocument } = a.ctx;
+        expect(tourDocument.entries()).toHaveLength(1);
+        expect(a.settledLogs().at(-1)!.payload.trigger).toBe("late-arrival");
+        expect(tourDocument.undo().kind).toBe("undone");
+        expect(tourDocument.entries(), `${String(deg)} degrees`).toEqual([]);
+      }
     });
 
     it("settles a late photo of a visit that settled nothing else, through the code correction", async () => {
@@ -2452,6 +2660,21 @@ describe(
         zero: ZERO,
         nowIso: "2026-09-29T10:00:00.000Z",
       })!;
+    }
+
+    /** A stand-here video with a viewpoint somebody measured. */
+    function hostedVideo(id: string): TourObject {
+      const { geo, createdAtIso } = hostedPhoto(id);
+      return {
+        id,
+        kind: "video",
+        view: "standHere",
+        video: `${id}-file`,
+        widthM: 1.6,
+        viewpoint: VIEWPOINT,
+        createdAtIso,
+        geo,
+      } as unknown as TourObject;
     }
 
     /** A photo the hosted zip carries, by the zero. */
@@ -3514,6 +3737,7 @@ describe(
         ).loadContentEntry = load;
       };
       const JPEG = () => Promise.resolve(new Blob(["jpeg"]));
+      const FAILED_MOVE = `The move of the photo could not be backed up: ${NOT_BACKED_UP}`;
       /** Reads that wait until the test settles them, all at once: the
        *  preview reads the picture too. */
       const slowReads = (a: ReturnType<typeof authoring>) => {
@@ -3730,6 +3954,81 @@ describe(
         expect(a.dom.objectList.lastModel?.note).toBe(said);
       });
 
+      // Why: with another change made before the Move was written, the note
+      // says that the Move has no backup copy. Left standing once the
+      // picture completed that copy, it sends the creator to a Finish that
+      // nothing asks for.
+      it.each([
+        ["the picture arrives", ""],
+        ["it cannot be read after all", FAILED_MOVE],
+        ["the picture arrives after a newer note", "Newer."],
+      ])(
+        "a Move followed by another change is said to have no backup only until it has one: %s",
+        async (how, stands) => {
+          const slow = slowDraftStore();
+          const a = await withHostedTour(
+            [hostedPhoto("item"), hostedPin("h2", "Mill")],
+            slow.store,
+          );
+          const reads = slowReads(a);
+          await a.mint();
+          await slow.release();
+          a.pick.fn = () => "item";
+          a.setup.selectInView(null);
+          await flush();
+          a.setReticle([4, 0, 2]);
+          a.dom.objectList.listHandlers!.move("item");
+          a.ctx.tourDocument.edit(hostedPin("h2", "Mill 2"), "the text");
+          await slow.release();
+          const note = () => a.dom.objectList.lastModel?.note;
+          expect(note()).toBe(FAILED_MOVE);
+          const newer = stands === "Newer.";
+          if (newer) {
+            a.ctx.reticle = null;
+            a.dom.objectList.listHandlers!.move("item");
+            stands = note()!;
+          }
+          expect(note()).toMatch(newer ? /^Point the phone/ : /^The move/);
+          if (how.startsWith("the picture arrives")) reads.arrive();
+          else reads.fail();
+          await flush();
+          await slow.release();
+          expect(slow.files.has(photoKey("item"))).toBe(
+            how.startsWith("the picture arrives"),
+          );
+          expect(note()).toBe(stands);
+        },
+      );
+
+      // Why: on the page the note's Undo is the only way back from a delete.
+      // The picture's arrival ends an older Move's note, not the delete.
+      it("the picture's arrival leaves the Undo of a delete made since, until its hold ends", async () => {
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          [hostedPhoto("item"), hostedPin("h2", "Mill")],
+          slow.store,
+        );
+        const reads = slowReads(a);
+        await a.mint();
+        await slow.release();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        const list = a.dom.objectList;
+        list.listHandlers!.move("item");
+        a.endVisit();
+        list.listHandlers!.remove("h2");
+        await slow.release();
+        expect(list.lastModel).toMatchObject({ note: FAILED_MOVE, undo: true });
+        reads.arrive();
+        await flush();
+        await slow.release();
+        expect(list.lastModel).toMatchObject({ note: "", undo: true });
+        a.fireTimers();
+        expect(list.lastModel?.undo).toBe(false);
+      });
+
       it("says a moved photo is not backed up when its picture could not be read", async () => {
         const a = await withHostedTour(
           [hostedPhoto("item")],
@@ -3747,6 +4046,423 @@ describe(
           /^Moved the photo, but this device could not save a backup copy/,
         );
       });
+    });
+
+    // Why these tests matter: on a slow disk an action's outcome comes long
+    // after its tap. Said over a newer note, it takes a hint away that the
+    // creator needs now; a backup that failed is theirs to know all the same.
+    describe("a late outcome after a newer note", () => {
+      type Authoring = Awaited<ReturnType<typeof withHostedTour>>;
+      const noteOf = (a: Authoring) => a.dom.objectList.lastModel?.note;
+      const HINT = /^Point the phone at a surface/;
+      /** A tap on Move with no surface under the ring: refused, in words. */
+      const refusedTap = (a: Authoring) => {
+        const { reticle } = a.ctx;
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move("h2");
+        a.ctx.reticle = reticle;
+      };
+      /** Two pins of the file and one placed 100 m off, the draft's writes
+       *  held from here on. */
+      async function onASlowDisk() {
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
+          slow.store,
+        );
+        await slow.release();
+        await a.placePin("Tower", [100, 0, 0]);
+        a.setReticle([9, 0, 4]);
+        // Selected, so that AR lists its row.
+        a.pick.fn = (targets) => (targets.has("h1") ? "h1" : null);
+        a.setup.selectInView(null);
+        // Edited first, so an undo of its delete writes its record back.
+        a.dom.objectList.listHandlers!.editText("h1", "Gate 2");
+        await slow.release();
+        await slow.release();
+        return { a, slow, list: a.dom.objectList.listHandlers! };
+      }
+      type Bench = Awaited<ReturnType<typeof onASlowDisk>>;
+      const ACTIONS: readonly {
+        readonly what: string;
+        readonly act: (b: Bench) => void | Promise<void>;
+        readonly done: RegExp;
+        readonly failed: RegExp;
+      }[] = [
+        {
+          what: "a Move",
+          act: ({ list }) => {
+            list.move("h1");
+          },
+          done: /^Moved "Gate 2" to the ring/,
+          failed: /^Moved "Gate 2", but this device could not/,
+        },
+        {
+          what: "a change of station",
+          act: ({ a, list }) => {
+            a.setReticle([102, 0, 2]);
+            list.move("h1");
+            expect(a.dom.objectList.lastModel?.question).not.toBeNull();
+            list.answer(true);
+          },
+          done: /is now in /,
+          failed: /^Moved "Gate 2", but this device could not/,
+        },
+        {
+          what: "a text",
+          act: ({ list }) => {
+            list.editText("h1", "Later");
+          },
+          done: /^Saved "Later"/,
+          failed: /^Changed to "Later", but this device could not/,
+        },
+        {
+          what: "a delete",
+          act: ({ list }) => {
+            list.remove("h1");
+          },
+          done: /^Deleted "Gate 2" - /,
+          failed: /^Deleted "Gate 2", but this device could not/,
+        },
+        {
+          what: "the undo of a delete",
+          act: async ({ a, slow, list }) => {
+            list.remove("h1");
+            await slow.release();
+            a.dom.undoButton.click();
+          },
+          done: /^Restored "Gate 2"\.$/,
+          failed: /^Restored "Gate 2", but this device could not/,
+        },
+        {
+          what: "the undo of a Move",
+          act: async ({ a, slow, list }) => {
+            list.move("h1");
+            await slow.release();
+            a.dom.undoButton.click();
+          },
+          done: /^"Gate 2" is back where it stood\.$/,
+          failed: /^"Gate 2" is back where it stood, but this device could not/,
+        },
+      ];
+
+      it.each(ACTIONS)("$what: said while its own note stands", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(of.done);
+      });
+
+      it.each(ACTIONS)("$what: the newer note stays", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await flush();
+        refusedTap(bench.a);
+        expect(noteOf(bench.a)).toMatch(HINT);
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(HINT);
+        const rows = bench.a.dom.objectList.lastModel!.rows;
+        expect(rows.filter((r) => r.busy !== null)).toEqual([]);
+      });
+
+      it.each(ACTIONS)("$what: a failed backup is said", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await flush();
+        refusedTap(bench.a);
+        bench.slow.mode.refuse = true;
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(of.failed);
+      });
+
+      // Why: of two texts under way the second one's outcome is the last
+      // word; the first one's, said between them, must not silence it.
+      it("says the outcome of the last of two actions under way", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.editText("h1", "First");
+        list.editText("h2", "Second");
+        // A tap that only selects says nothing newer.
+        a.setup.selectInView(null);
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toMatch(/^Saved "Second"/);
+      });
+
+      // Why: a newer note that is gone from the screen hides nothing any more,
+      // and an outcome held back for it would never be said.
+      it("is said once the newer note was cleared", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.move("h1");
+        await flush();
+        refusedTap(a);
+        a.fireTimers();
+        a.setup.selectInView(null);
+        expect(noteOf(a)).toBe("");
+        await slow.release();
+        expect(noteOf(a)).toMatch(/^Moved "Gate 2" to the ring/);
+      });
+
+      // Why: "Deleting …" says that something runs. After a change that says
+      // nothing in the list (a placement has its own line) no outcome comes
+      // for it, and it would stand there for good.
+      it("lets Deleting… go when another change followed the delete", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.remove("h1");
+        await flush();
+        await a.placePin("Oak", [6, 0, 2]);
+        expect(noteOf(a)).toBe('Deleting "Gate 2"…');
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toBe("");
+      });
+
+      // Why: on the page the note's Undo is the only way back from a delete.
+      // It comes with the outcome, so an outcome that is not said must not
+      // take it along.
+      it("offers the page's Undo of a delete beside the newer note", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        a.endVisit();
+        await slow.release();
+        list.remove("h1");
+        await flush();
+        // An empty text is refused, in words.
+        list.editText("h2", " ");
+        const hint = noteOf(a);
+        expect(hint).not.toBe("");
+        await slow.release();
+        expect(a.dom.objectList.lastModel).toMatchObject({
+          note: hint,
+          undo: true,
+        });
+        expect(a.timers.filter((t) => !t.cancelled)).not.toEqual([]);
+        list.undo();
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toBe('Restored "Gate 2".');
+        expect(a.ctx.tourDocument.deleted()).toEqual([]);
+      });
+    });
+
+    // Why these tests matter: a picture seen from a viewpoint hangs where its
+    // viewpoint says, and a stand-here video is watched from it. The settle
+    // corrects an item by metres and degrees; a viewpoint made from where the
+    // item stood in this visit and left out of the correction hangs the
+    // picture at the uncorrected spot, and one measured elsewhere and taken
+    // along loses the spot somebody measured.
+    describe("a viewpoint through the visit's settle", () => {
+      const CAMERA: Pose = { position: [1, 1.4, -2], rotation: yawQ(25) };
+      const signed = (max: number) =>
+        fc.double({ min: -max, max, noNaN: true });
+      const alignment = fc
+        .tuple(signed(180), signed(30), signed(4), signed(30))
+        .map(([deg, n, u, e]) => yawAlignment(deg, [n, 400 + u, e]));
+
+      /** A photo captured in this visit and switched to `view`. */
+      async function photoSeenFrom(
+        a: ReturnType<typeof authoring>,
+        view: string,
+      ): Promise<string> {
+        a.tapPhoto(CAMERA);
+        const photo = () =>
+          a.ctx.tourDocument.entries().find((p) => p.object.kind === "picture");
+        await vi.waitFor(() => {
+          expect(photo()).toBeDefined();
+        });
+        const { id } = photo()!.object;
+        switchView(a, id, view);
+        return id;
+      }
+
+      // Sweeps the correction: 0 to 180 degrees and 0 to 40 m, over the
+      // five views a picture is seen in from a stored place, the photo in a
+      // station of its own or in one the settle anchors at another item.
+      it("keeps the viewpoint made in the visit where it was, seen from the item, at any correction", async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            fc.constantFrom(...TOUR_PICTURE_VIEWPOINT_VIEWS),
+            alignment,
+            alignment,
+            fc.boolean(),
+            async (view, tap, end, pinFirst) => {
+              const a = await withHostedTour([]);
+              a.setAlignment(tap);
+              if (pinFirst) await a.placePin("Gate", [4, 0, 3]);
+              const id = await photoSeenFrom(a, view);
+              const seen = viewpointFromItem(a, id);
+              const stood = worldOf(itemOf(a, id).geo);
+              a.setAlignment(end);
+              a.endVisit();
+              expect(
+                worldOf(itemOf(a, id).geo).distanceTo(
+                  stood.applyMatrix4(
+                    new Matrix4()
+                      .fromArray(end)
+                      .multiply(new Matrix4().fromArray(tap).invert()),
+                  ),
+                ),
+              ).toBeLessThan(1e-2);
+              const off = gap(viewpointFromItem(a, id), seen);
+              expect(off.m).toBeLessThan(1e-3);
+              expect(off.deg).toBeLessThan(1e-2);
+            },
+          ),
+          { numRuns: 30 },
+        );
+      });
+
+      // Why: an arrow is read by where it points. The spot it points to is
+      // stored in its station's frame like a viewpoint, so the settle has
+      // the same two cases: one set from where the text stood in the visit
+      // goes with the text, and one from before the visit stays where it is.
+      it("keeps an aim point made in the visit where it was, seen from the text, at any correction", async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            alignment,
+            alignment,
+            fc.boolean(),
+            async (tap, end, pinFirst) => {
+              const a = await withHostedTour([]);
+              a.setAlignment(tap);
+              if (pinFirst) await a.placePin("Gate", [4, 0, 3]);
+              await a.placePin("Mill", [1, 0, -2]);
+              const { object } = a.ctx.tourDocument
+                .entries()
+                .find(
+                  (p) => "caption" in p.object && p.object.caption === "Mill",
+                )!;
+              a.ctx.tourDocument.edit(
+                { ...object, pointsTo: [6, 1.5, -9] } as TourObject,
+                "the aim",
+              );
+              const fromText = () =>
+                aimInWorld(a, object.id).applyMatrix4(
+                  frameAt(itemOf(a, object.id).geo).invert(),
+                );
+              const seen = fromText();
+              a.setAlignment(end);
+              a.endVisit();
+              expect(fromText().distanceTo(seen)).toBeLessThan(1e-3);
+            },
+          ),
+          { numRuns: 20 },
+        );
+      });
+
+      it.each(["keeps its station", "joined a station the settle moves"])(
+        "leaves an aim point from before the visit where it is in the world, through a Move and the settle: the text %s",
+        async (how) => {
+          const a = await withHostedTour([
+            {
+              ...hostedPin("arrow", "This way"),
+              pointsTo: [6, 1.5, -9],
+            },
+          ]);
+          a.setAlignment(yawAlignment(0, [60, 400, 0]));
+          await a.placePin("Gate", [0, 0, 0]);
+          a.setReticle([2, 0, 1]);
+          const aim = aimInWorld(a, "arrow");
+          a.dom.objectList.listHandlers!.move("arrow");
+          // The spot is in the pin's station: the Move asks.
+          a.dom.objectList.listHandlers!.answer(how !== "keeps its station");
+          await flush();
+          const moved = worldOf(itemOf(a, "arrow").geo);
+          a.setAlignment(yawAlignment(30, [70, 401, 5]));
+          a.endVisit();
+          await flush();
+          // The settle did correct the text.
+          expect(
+            worldOf(itemOf(a, "arrow").geo).distanceTo(moved),
+          ).toBeGreaterThan(5);
+          // 5 mm: two station frames 60 m apart measure a degree of
+          // longitude differently.
+          expect(aimInWorld(a, "arrow").distanceTo(aim)).toBeLessThan(5e-3);
+        },
+      );
+
+      const joinFirst = (a: ReturnType<typeof authoring>, id: string) => {
+        const first = a.ctx.tourDocument
+          .entries()
+          .find((p) => p.object.id !== id)!.object;
+        a.ctx.tourDocument.move(
+          { ...itemOf(a, id), geo: turnedGeo(first.geo, 15) },
+          "the join",
+          a.ctx.tourDocument.objects().find((o) => o.object.id === id)!.placed
+            ?.placement,
+          first.station,
+        );
+        return first.station!;
+      };
+
+      // Why: a stand-here video is watched from a spot somebody chose at
+      // the place. A Move takes the video to the ring and leaves the spot,
+      // as the format says it does, and the visit's correction says nothing
+      // about a spot that was there before the visit.
+      it("leaves a viewpoint from before the visit where it is in the world, through a Move and the settle", async () => {
+        await fc.assert(
+          fc.asyncProperty(alignment, alignment, async (tap, end) => {
+            const a = await withHostedTour([hostedVideo("clip")]);
+            const stood = viewpointInWorld(a, "clip");
+            a.setAlignment(tap);
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move("clip");
+            await flush();
+            const moved = worldOf(itemOf(a, "clip").geo);
+            expect(gap(viewpointInWorld(a, "clip"), stood).m).toBe(0);
+            a.setAlignment(end);
+            a.endVisit();
+            await flush();
+            expect(gap(viewpointInWorld(a, "clip"), stood).m).toBe(0);
+            // The settle did correct the video.
+            fc.pre(moved.distanceTo(worldOf(itemOf(a, "clip").geo)) > 0.1);
+          }),
+          { numRuns: 10 },
+        );
+      });
+
+      // Why: the settle moves a station the visit started, and with it the
+      // numbers of everything in its frame. An item that joined it with a
+      // viewpoint from before the visit must not take that viewpoint along,
+      // whether the visit placed the item or not.
+      it.each(["placed in the visit too", "not placed in the visit"] as const)(
+        "leaves such a viewpoint where it is when the item joined a station the settle moves: an item %s",
+        async (how) => {
+          const a = await withHostedTour([
+            { ...hostedPhoto("photo"), viewpoint: VIEWPOINT } as TourObject,
+          ]);
+          a.setAlignment(yawAlignment(0, [60, 400, 0]));
+          await a.placePin("Gate", [0, 0, 0]);
+          if (how === "placed in the visit too") {
+            a.setReticle([2, 0, 1]);
+            a.dom.objectList.listHandlers!.move("photo");
+            // The spot is in the pin's station: the Move asks.
+            a.dom.objectList.listHandlers!.answer(false);
+            await flush();
+          }
+          expect(
+            a.ctx.tourDocument.entries().some((p) => p.object.id === "photo"),
+          ).toBe(how === "placed in the visit too");
+          const stood = viewpointInWorld(a, "photo");
+          const home = joinFirst(a, "photo");
+          const frame = () =>
+            a.ctx.tourDocument.state().stations.find((s) => s.id === home)!;
+          const before = frame().geo;
+          // The change of station itself kept it (5 mm: two station frames
+          // 60 m apart measure a degree of longitude differently).
+          expect(gap(viewpointInWorld(a, "photo"), stood).m).toBeLessThan(5e-3);
+          a.setAlignment(yawAlignment(30, [70, 401, 5]));
+          a.endVisit();
+          await flush();
+          expect(
+            worldOf(frame().geo).distanceTo(worldOf(before)),
+          ).toBeGreaterThan(5);
+          const off = gap(viewpointInWorld(a, "photo"), stood);
+          expect(off.m).toBeLessThan(5e-3);
+          expect(off.deg).toBeLessThan(1e-2);
+        },
+      );
     });
 
     // Why these tests matter: a move the creator did not mean is taken back
@@ -3907,6 +4623,175 @@ describe(
         await flush();
         expect(a.dom.undoLabel.textContent).toBe("Undo");
         expect(a.dom.undoButton.disabled).toBe(true);
+      });
+
+      // Why: a scan in AR opens a tour whose draft is undecided, and the Move
+      // of an item from its file waits. The visit's settle does not see that
+      // item, so without its own settle it stays where the tap put it, by the
+      // first metres of GPS, for good.
+      it("a hosted pin's Move that waited stands where the settle puts one that did not wait", async () => {
+        const movedAt = async (waits: boolean) => {
+          const a = await withHostedTour(
+            [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+            memoryDraftStore(),
+          );
+          a.setAlignment(yawAlignment(7, [2, 400, -1]));
+          if (waits) a.ctx.store.draftGate.hold(() => undefined);
+          a.setReticle([9, 0, 4]);
+          a.dom.objectList.listHandlers!.move("h1");
+          await flush();
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          a.endVisit();
+          expect(a.ctx.store.draftGate.waiting()).toBe(waits);
+          a.ctx.store.draftGate.release();
+          await flush();
+          // The outcome follows the draft's writes.
+          await flush();
+          const late = a
+            .settledLogs()
+            .filter((l) => l.payload.trigger === "late-arrival")
+            .flatMap((l) => l.payload.objects.map((o) => o.geo));
+          return {
+            late,
+            geo: byId(a, "h1").object.geo,
+            other: byId(a, "h2").object.geo,
+            stations: a.ctx.tourDocument.state().stations.map((s) => s.geo),
+            note: a.dom.objectList.lastModel?.note,
+          };
+        };
+        const waited = await movedAt(true);
+        const direct = await movedAt(false);
+        expect(
+          worldOf(waited.geo).distanceTo(worldOf(direct.geo)),
+        ).toBeLessThan(1e-3);
+        expect(waited.stations).toHaveLength(direct.stations.length);
+        waited.stations.forEach((geo, i) => {
+          expect(
+            worldOf(geo).distanceTo(worldOf(direct.stations[i]!)),
+          ).toBeLessThan(1e-3);
+        });
+        expect(waited.other).toEqual(direct.other);
+        // Once in the recording, and said as any Move is.
+        expect(direct.late).toEqual([]);
+        expect(waited.late).toEqual([waited.geo]);
+        expect(waited.note).toMatch(/^Moved "Gate" to the ring - /);
+      });
+
+      // Why: "Delete it" may be answered after the visit. The change that
+      // waited lands then, behind the deletion, and its late settle writes
+      // the same item once more. The draft must end with that last position:
+      // the deletion taking either write, or the first write landing last,
+      // would bring the item back wrong, or not at all, after a reload.
+      it.each(["a move of an item the old draft has", "a new pin"])(
+        "%s, waiting for Delete it, is in the draft where its late settle put it",
+        async (what) => {
+          const store = memoryDraftStore();
+          const file = [
+            hostedPin("h1", "Gate"),
+            hostedPin("h2", "Mill", 40, 30),
+          ];
+          const before = await withHostedTour(file, store);
+          before.dom.objectList.listHandlers!.editText("h1", "Old draft");
+          await flush();
+          before.endVisit();
+
+          const a = await withHostedTour(file, store);
+          expect(a.ctx.store.draftGate.holding()).toBe(true);
+          a.setAlignment(yawAlignment(7, [2, 400, -1]));
+          const known = new Set(
+            a.ctx.tourDocument.objects().map((o) => o.object.id),
+          );
+          if (what === "a new pin") {
+            await a.placePin("New", [9, 0, 4]);
+          } else {
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move("h1");
+            await flush();
+          }
+          const tapped = a.ctx.tourDocument.objects().map((o) => o.object.geo);
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          a.endVisit();
+          await flush();
+          expect(a.ctx.store.draftGate.waiting()).toBe(true);
+          a.dom.draftDiscard.click();
+          await flush();
+          await flush();
+          expect(a.ctx.store.draftGate.holding()).toBe(false);
+
+          const id =
+            what === "a new pin"
+              ? a.ctx.tourDocument
+                  .objects()
+                  .map((o) => o.object.id)
+                  .find((o) => !known.has(o))!
+              : "h1";
+          const stands = byId(a, id).object;
+          expect(tapped).not.toContainEqual(stands.geo);
+          expect(
+            a.settledLogs().filter((l) => l.payload.trigger === "late-arrival"),
+          ).toHaveLength(1);
+          const draft = (await readDraft(store))?.draft;
+          expect(draft?.objects.map((o) => [o.id, o.geo])).toEqual([
+            [id, stands.geo],
+          ]);
+          expect(JSON.stringify(draft?.objects)).not.toContain("Old draft");
+        },
+      );
+
+      // Why: the visit's end settles what stands then, so an item deleted
+      // before it keeps the position of the tap, from 20 m of GPS. An Undo
+      // that comes after that end would bring it back there for good, metres
+      // off, with nothing left to correct it.
+      it.each([
+        ["a pin placed in the visit", false],
+        ["a hosted pin moved in the visit", false],
+        ["a pin whose waiting delete lands after the visit", false],
+        ["a pin whose delete is written after the visit", false],
+        ["a hosted pin the visit did not touch", true],
+      ])("the undo of a delete, after the visit: %s", async (what, stays) => {
+        const hosted = what.startsWith("a hosted pin");
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          hosted ? [hostedPin("h1", "Gate")] : [],
+          slow.store,
+        );
+        await slow.release();
+        a.setWalk(walked(20));
+        a.setAlignment(yawAlignment(7, [2, 400, -1]));
+        a.setZero(ZERO);
+        if (!hosted) await a.placePin("Gate", [2, 0, -1]);
+        const { id } = a.ctx.tourDocument.objects()[0]!.object;
+        const { listHandlers } = a.dom.objectList;
+        if (what.includes("moved")) {
+          a.setReticle([9, 0, 4]);
+          listHandlers!.move(id);
+        }
+        await slow.release();
+        a.setWalk(walked(80));
+        a.setAlignment(yawAlignment(31, [9, 400, -5]));
+        a.setZero(ZERO);
+        const lands = what.includes("waiting delete");
+        if (lands) a.ctx.store.draftGate.hold(() => undefined);
+        listHandlers!.remove(id);
+        if (!what.includes("written after")) await slow.release();
+        const offered = 'Undo: delete "Gate"';
+        // In its visit it is offered: the item then settles with the rest.
+        expect(a.dom.undoLabel.textContent).toBe(lands ? "Undo" : offered);
+        a.endVisit();
+        if (lands) a.ctx.store.draftGate.release();
+        await flush();
+        await slow.release();
+        expect(a.ctx.tourDocument.objects()).toEqual([]);
+        // The page's own Undo, beside the outcome of a late write.
+        expect(a.dom.objectList.lastModel?.undo).toBe(false);
+        a.beginVisit();
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe(stays ? offered : "Undo");
+        expect(a.dom.undoButton.disabled).toBe(!stays);
+        if (!stays) return;
+        a.dom.undoButton.click();
+        await slow.release();
+        expect(byId(a, id).object.geo).toEqual(hostedPin("h1", "Gate").geo);
       });
 
       it("is offered by name, taken back from the strip, said and logged; any later step withdraws it", async () => {
@@ -4081,6 +4966,286 @@ describe(
         expect(a.dom.objectList.lastModel?.undo).toBe(false);
       });
 
+      // Why: what waited together lands together, and a Move that lands after
+      // its visit is settled then, which is one more step of the tour. The
+      // creator made no change after the last one that waited: its outcome is
+      // theirs to read. A delete then offers no Undo: the tour's last step is
+      // the settle, and taken back it leaves the moved item at the place of the
+      // tap, metres off.
+      describe("a change that waited with a Move of a visit that is over", () => {
+        async function landed(second: "remove" | "move", first = "a Move") {
+          const a = await withHostedTour(
+            [
+              hostedPin("h1", "Gate"),
+              hostedPin("h2", "Mill", 40, 30),
+              hostedPin("h3", "Oak", 8, 3),
+            ],
+            memoryDraftStore(),
+          );
+          a.setAlignment(yawAlignment(7, [2, 400, -1]));
+          const { draftGate } = a.ctx.store;
+          const list = a.dom.objectList;
+          draftGate.hold(() => undefined);
+          a.setReticle([9, 0, 4]);
+          if (first === "a placement") await a.placePin("New", [5, 0, 1]);
+          else list.listHandlers!.move("h1");
+          if (first === "two Moves") {
+            a.setReticle([7, 0, 1]);
+            list.listHandlers!.move("h3");
+          }
+          a.setReticle([38, 0, 28]);
+          list.listHandlers![second]("h2");
+          await flush();
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          a.endVisit();
+          const revision = a.ctx.tourDocument.revision();
+          draftGate.release();
+          await flush();
+          await flush();
+          const steps = a.ctx.tourDocument.revision() - revision;
+          return { a, list, steps };
+        }
+
+        // Why: the scene is drawn as a change lands. An error there must not
+        // leave the row on its busy label for good, nor cost the item its
+        // settle: it would keep the place of the tap, metres off, unsaid.
+        it.each([
+          ["move", /^Moved "Gate" to the ring/],
+          ["remove", /^Deleted "Gate" - /],
+          ["editText", /^Saved "Later"/],
+        ] as const)(
+          "an error as a %s lands is logged, and the row is free",
+          async (action, said) => {
+            const settledAt = async (fails: boolean) => {
+              const a = await withHostedTour(
+                [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+                memoryDraftStore(),
+              );
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              draftGate.hold(() => undefined);
+              a.setReticle([9, 0, 4]);
+              a.dom.objectList.listHandlers![action]("h1", "Later");
+              a.setAlignment(yawAlignment(20, [15, 401, -8]));
+              a.endVisit();
+              // The next visit has a scene, where the previews are drawn.
+              a.beginVisit();
+              await flush();
+              const errors: unknown[][] = [];
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation((...args: unknown[]) => {
+                  errors.push(args);
+                });
+              const { size } = a.ctx.placedPreviews;
+              expect(size, "drawn").toBe(2);
+              const preview = a.ctx.placedPreviews.get("h1")!;
+              let thrown = 0;
+              if (fails) {
+                a.ctx.placedPreviews.set("h1", {
+                  ...preview,
+                  dispose: () => {
+                    if (thrown > 0) return;
+                    thrown += 1;
+                    throw new Error("the scene is gone");
+                  },
+                });
+              }
+              draftGate.release();
+              await flush();
+              await flush();
+              spy.mockRestore();
+              expect(thrown).toBe(fails ? 1 : 0);
+              expect(errors.length > 0).toBe(fails);
+              a.pick.fn = (targets) => (targets.has("h1") ? "h1" : null);
+              const { note } = a.dom.objectList.lastModel!;
+              a.setup.selectInView(null);
+              const { rows } = a.dom.objectList.lastModel!;
+              return {
+                note,
+                busy: rows.filter((r) => r.busy !== null),
+                geo: a.ctx.tourDocument
+                  .objects()
+                  .find((o) => o.object.id === "h1")?.object.geo,
+              };
+            };
+            const failed = await settledAt(true);
+            expect(failed).toEqual(await settledAt(false));
+            expect(failed.note).toMatch(said);
+            expect(failed.busy).toEqual([]);
+          },
+        );
+
+        // Why: a scene that fails at every draw must not cost a landed item its
+        // settle, nor have the creator told that it stands uncorrected when
+        // it was settled.
+        it.each(["a Move", "a placement"])(
+          "a scene that throws at every draw: %s is settled, and not called uncorrected",
+          async (what) => {
+            const settled = async (broken: boolean) => {
+              const a = await withHostedTour(
+                [
+                  hostedPin("h1", "Gate"),
+                  hostedPin("h2", "Mill", 40, 30),
+                  hostedPin("h3", "Oak", 8, 3),
+                ],
+                memoryDraftStore(),
+              );
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              draftGate.hold(() => undefined);
+              if (what === "a placement") await a.placePin("New", [9, 0, 4]);
+              else {
+                a.setReticle([9, 0, 4]);
+                a.dom.objectList.listHandlers!.move("h1");
+              }
+              // Drawn again as they land, one by each draw that throws.
+              for (const id of ["h2", "h3"]) {
+                const { object } = byId(a, id);
+                a.ctx.tourDocument.edit(
+                  { ...object, caption: "Later" } as TourObject,
+                  "a text",
+                );
+              }
+              a.setAlignment(yawAlignment(20, [15, 401, -8]));
+              a.endVisit();
+              a.beginVisit();
+              await flush();
+              expect(a.ctx.placedPreviews.size, "drawn").toBe(3);
+              let thrown = 0;
+              for (const [id, preview] of [...a.ctx.placedPreviews]) {
+                if (!broken) break;
+                a.ctx.placedPreviews.set(id, {
+                  ...preview,
+                  dispose: () => {
+                    thrown += 1;
+                    throw new Error("the scene is gone");
+                  },
+                });
+              }
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => undefined);
+              draftGate.release();
+              await flush();
+              await flush();
+              const errors = spy.mock.calls.length;
+              spy.mockRestore();
+              expect(errors > 0).toBe(broken);
+              const item = a.ctx.tourDocument
+                .objects()
+                .map((o) => o.object)
+                .find((o) =>
+                  what === "a placement"
+                    ? o.kind === "shortText" && o.caption === "New"
+                    : o.id === "h1",
+                )!;
+              return {
+                thrown,
+                geo: item.geo,
+                uncorrected: /could not be corrected/.test(
+                  a.ctx.placementNote ?? "",
+                ),
+              };
+            };
+            const broken = await settled(true);
+            // The landing's own draw, and the late settle's.
+            expect(broken.thrown).toBeGreaterThan(1);
+            expect(broken).toEqual({
+              ...(await settled(false)),
+              thrown: broken.thrown,
+            });
+            expect(broken.uncorrected).toBe(false);
+          },
+        );
+
+        // Why: the scene can fail at the tap already. The change is made or
+        // waits all the same, and somebody has to follow it to its end.
+        it.each([
+          ["move", true, /^Moved "Gate" to the ring/],
+          ["move", false, /^Moved "Gate", but this device could not/],
+          ["editText", false, /^Changed to "Later", but this device could not/],
+        ] as const)(
+          "an error at the tap of a %s (waits: %s) leaves its outcome and its settle",
+          async (action, waits, said) => {
+            const ended = async (broken: boolean) => {
+              const slow = slowDraftStore();
+              const a = await withHostedTour(
+                [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+                slow.store,
+              );
+              await slow.release();
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              // A change that waits draws nothing of its own at the tap, so
+              // there another item is due.
+              const drawn = waits ? "h2" : "h1";
+              if (waits) {
+                a.ctx.tourDocument.edit(
+                  hostedPin("h2", "Mill 2", 40, 30),
+                  "it",
+                );
+                draftGate.hold(() => undefined);
+              }
+              a.setReticle([9, 0, 4]);
+              const preview = a.ctx.placedPreviews.get(drawn)!;
+              let thrown = 0;
+              a.ctx.placedPreviews.set(drawn, {
+                ...preview,
+                dispose: () => {
+                  thrown += 1;
+                  if (broken) throw new Error("the scene is gone");
+                },
+              });
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => undefined);
+              a.dom.objectList.listHandlers![action]("h1", "Later");
+              spy.mockRestore();
+              expect(thrown, "drawn again at the tap").toBe(1);
+              if (waits) {
+                a.ctx.placedPreviews.set(drawn, preview);
+                a.setAlignment(yawAlignment(20, [15, 401, -8]));
+                a.endVisit();
+                draftGate.release();
+              } else slow.mode.refuse = true;
+              await flush();
+              await slow.release();
+              const { geo } = byId(a, "h1").object;
+              const undo = a.dom.undoLabel.textContent;
+              return { note: a.dom.objectList.lastModel?.note, geo, undo };
+            };
+            const broken = await ended(true);
+            expect(broken.note).toMatch(said);
+            expect(broken).toEqual(await ended(false));
+          },
+        );
+
+        it("a second Move: its outcome is said", async () => {
+          const { list, steps } = await landed("move");
+          expect(steps, "each Move and its settle").toBe(4);
+          expect(list.lastModel?.note).toMatch(/^Moved "Mill" to the ring/);
+        });
+
+        it.each([
+          ["a Move", 3],
+          ["two Moves", 5],
+          ["a placement", 3],
+        ])("a delete after %s: said, with no Undo", async (first, count) => {
+          const { a, list, steps } = await landed("remove", first);
+          // The premise: the settle came after the delete.
+          expect(steps).toBe(count);
+          expect(list.lastModel?.note).toMatch(/^Deleted "Mill" - /);
+          expect(list.lastModel?.undo).toBe(false);
+          expect(a.dom.undoLabel.textContent).toBe("Undo");
+          const revision = a.ctx.tourDocument.revision();
+          list.listHandlers!.undo();
+          a.dom.undoButton.click();
+          await flush();
+          expect(a.ctx.tourDocument.revision()).toBe(revision);
+        });
+      });
+
       it("says a Move that waited and was dropped was not made, and logs and offers one that lands only then", async () => {
         const a = await withHostedTour(
           [hostedPin("h1", "Gate")],
@@ -4194,6 +5359,841 @@ describe(
       });
     });
 
+    // Why these tests matter: a finger writes with one touch, over a camera
+    // picture, what the desktop asks a mouse for. What the finger let go of
+    // must be what is drawn, what is stored and what the visit's end makes
+    // of it; one tap on Undo must leave nothing of it; and a refused edit
+    // must say so and leave the item where it was, or the creator walks off
+    // believing in a pose that nobody keeps.
+    describe("a finger's edit of an item", () => {
+      const GROUND_Y = -0.4;
+      type Authoring = Awaited<ReturnType<typeof withHostedTour>>;
+      const entryOf = (a: Authoring, id: string) =>
+        a.ctx.tourDocument.objects().find((o) => o.object.id === id)!;
+      const note = (a: Authoring) => a.dom.objectList.lastModel?.note;
+      const poseOf = (a: Authoring, id: string) =>
+        overGround(itemIn(a, id), GROUND_Y);
+
+      /** The page's own wiring of the edit commands. */
+      const commandsOf = (a: Authoring, reports: string[]) =>
+        createArEditCommands({
+          ctx: a.ctx,
+          log: (action) => {
+            a.dispatched.push(action);
+          },
+          report: (r) => {
+            reports.push(r.text);
+          },
+          changed: a.setup.gestures.changed,
+          pictureKept: a.setup.gestures.pictureKept,
+          offerUndo: a.setup.gestures.offerUndo,
+        });
+
+      /** The page's own wiring of the writer, as short as it gets. */
+      function writerOf(a: Authoring) {
+        const { gestures } = a.setup;
+        const reports: string[] = [];
+        const commands = commandsOf(a, reports);
+        const write = createArGestureWriter({ host: gestures, commands });
+        return {
+          reports,
+          write: (id: string, edit: ArEdit) => write(id, edit, GROUND_Y),
+        };
+      }
+
+      /** One edit of each kind, by an amount that shows. */
+      const EDITS = {
+        move: (p: ArItemPose): ArEdit => ({
+          kind: "move",
+          x: p.x + 3,
+          z: p.z - 5,
+        }),
+        turn: (p: ArItemPose): ArEdit => ({
+          kind: "turn",
+          headingDeg: (p.headingDeg + 200) % 360,
+        }),
+        lift: (p: ArItemPose): ArEdit => ({
+          kind: "lift",
+          liftM: p.liftM + 0.7,
+        }),
+        size: (p: ArItemPose): ArEdit => ({ kind: "size", sizeM: p.sizeM * 2 }),
+      } as const;
+      const KINDS = ["move", "turn", "lift", "size"] as const;
+      const NAMED = {
+        move: "move the photo",
+        turn: "turn the photo",
+        lift: "change the height of the photo",
+        size: "change the size of the photo",
+      } as const;
+
+      const align = (a: Authoring, metres: number, deg: number) => {
+        a.setWalk(walked(metres));
+        a.setAlignment(yawAlignment(deg, [deg / 3, 400, -deg / 5]));
+        a.setZero(ZERO);
+      };
+
+      /** A photo of the opened file, or one placed in this visit's
+       *  odometry, in a visit under way; with a stored code or without. */
+      async function withPhoto(
+        how: { placed?: boolean; code?: boolean } = {},
+        store?: DraftFileStore,
+        photo: TourObject = hostedPhoto("photo"),
+      ) {
+        const a = await withHostedTour(
+          [{ ...photo, geo: turnedGeo(photo.geo, 70) }],
+          store,
+        );
+        (
+          a.ctx.session as unknown as { loadContentEntry: () => Promise<Blob> }
+        ).loadContentEntry = () => Promise.resolve(new Blob(["jpeg"]));
+        if (how.code === true) {
+          align(a, 60, 5);
+          await a.mint();
+          a.endVisit();
+          await flush();
+          a.beginVisit();
+          await flush();
+          align(a, 60, 40);
+          a.seeTheCode();
+          await flush();
+        } else align(a, 40, 5);
+        if (how.placed === true) {
+          a.setReticle([1, 0.2, 2]);
+          a.dom.objectList.listHandlers!.move("photo");
+          await flush();
+        }
+        a.setup.selectInView(null);
+        return a;
+      }
+      // Why: the item must not jump when a finger takes it.
+      it.each([
+        { placed: false, code: false },
+        { placed: true, code: false },
+        { placed: false, code: true },
+        { placed: true, code: true },
+      ])(
+        "gives the finger the item where the scene draws it (placed in this visit: $placed, a stored code: $code)",
+        async (how) => {
+          const a = await withPhoto(how, undefined, hostedPin("photo", "Gate"));
+          expect(entryOf(a, "photo").placed?.placement !== undefined).toBe(
+            how.placed,
+          );
+          expectHeldWhereDrawn(a, "Gate");
+        },
+      );
+
+      // Why: from the turn on the item faces the room, as the creator set
+      // it, but its place is still the stored one, which only a better
+      // alignment or the code shows rightly. Drawn at a fixed spot it would
+      // not follow the code; turned with every new fix it would no longer be
+      // what the creator let go of.
+      it("draws an item turned at its geo with that turn, at its stored place, as the alignment and the code's frame change", async () => {
+        const a = await withPhoto({}, undefined, hostedPin("photo", "Gate"));
+        const { write } = writerOf(a);
+        write("photo", EDITS.turn(poseOf(a, "photo")));
+        await flush();
+        expectHeldWhereDrawn(a, "Gate");
+        const { headingDeg } = itemIn(a, "photo");
+        const { geo } = entryOf(a, "photo").object;
+        const node = () =>
+          [...a.labels].reverse().find((o) => o.name === "Gate")!;
+        const drawnNodes = a.labels.length;
+        for (const deg of [35, -60]) {
+          align(a, 60, deg);
+          a.setup.tickStations();
+          expectHeldWhereDrawn(a, "Gate");
+          expect(itemIn(a, "photo").headingDeg).toBeCloseTo(headingDeg, 4);
+          a.scene.updateMatrixWorld(true);
+          expect(
+            node().getWorldPosition(new Vector3()).distanceTo(worldOf(geo)),
+          ).toBeLessThan(1e-3);
+        }
+        // Lifted, it rises where it stands and keeps its turn.
+        const { foot } = itemIn(a, "photo");
+        write("photo", EDITS.lift(poseOf(a, "photo")));
+        await flush();
+        expectHeldWhereDrawn(a, "Gate");
+        expect(itemIn(a, "photo").headingDeg).toBeCloseTo(headingDeg, 4);
+        expect(itemIn(a, "photo").foot.y).toBeCloseTo(foot.y + 0.7, 3);
+        // One drawing for the first, one for the turn, one for the lift.
+        expect(a.labels.length - drawnNodes).toBe(1);
+      });
+
+      it("hangs an item turned at its geo at the place the code gives it, once the code is seen", async () => {
+        const a = await withPhoto({}, undefined, hostedPin("photo", "Gate"));
+        await a.mint();
+        a.endVisit();
+        await flush();
+        a.beginVisit();
+        await flush();
+        align(a, 60, 40);
+        const { write } = writerOf(a);
+        write("photo", EDITS.turn(poseOf(a, "photo")));
+        await flush();
+        const plain = a.inWorldGroup("Gate");
+        const { headingDeg } = itemIn(a, "photo");
+        a.seeTheCode();
+        await flush();
+        expect(a.inWorldGroup("Gate").distanceTo(plain)).toBeGreaterThan(1);
+        expectHeldWhereDrawn(a, "Gate");
+        expect(itemIn(a, "photo").headingDeg).toBeCloseTo(headingDeg, 4);
+      });
+
+      const CASES = [
+        { placed: false, code: false },
+        { placed: true, code: false },
+        { placed: false, code: true },
+        { placed: true, code: true },
+      ].flatMap((how) => KINDS.map((kind) => ({ ...how, kind })));
+
+      it.each(CASES)(
+        "$kind (placed in this visit: $placed, a stored code: $code): what is written is what the finger let go of, and the visit settles that",
+        async ({ kind, ...how }) => {
+          const a = await withPhoto(how);
+          const { write } = writerOf(a);
+          const shown = poseOf(a, "photo");
+          const edit = EDITS[kind](shown);
+          expect(write("photo", edit)).toBe("written");
+          await flush();
+          const wanted = editedPose(shown, edit);
+          const now = poseOf(a, "photo");
+          expect(Math.hypot(now.x - wanted.x, now.z - wanted.z)).toBeLessThan(
+            1e-3,
+          );
+          expect(now.liftM).toBeCloseTo(wanted.liftM, 3);
+          expect(now.sizeM).toBe(wanted.sizeM);
+          expect(
+            Math.abs(angleDiffDeg(now.headingDeg, wanted.headingDeg)),
+          ).toBeLessThan(1e-2);
+          // The end of the visit, through another alignment: a photo with a
+          // placement stands where that alignment puts the pose the finger
+          // left; one without keeps the geo that was written.
+          // One turned where it stands, against the room, keeps that place
+          // and turns with the room. Before, its turn was written into the
+          // geo and never looked at again, crooked by the visit's error.
+          const { geo } = entryOf(a, "photo").object;
+          const { placed } = entryOf(a, "photo");
+          align(a, 90, 25);
+          const held = placed?.placement;
+          const local = held?.local;
+          const stays = held === undefined || held.place === "geo";
+          expect(stays).toBe(how.placed !== true && kind !== "move");
+          expect(held === undefined).toBe(
+            how.placed !== true &&
+              kind !== "move" &&
+              !(kind === "turn" && how.code !== true),
+          );
+          a.endVisit();
+          await flush();
+          const settled = entryOf(a, "photo").object.geo;
+          const { basis, usedAlignment } =
+            a
+              .settledLogs()
+              .at(-1)
+              ?.payload.objects.find((o) => o.id === "photo") ?? {};
+          const there = stays
+            ? worldOf(geo)
+            : new Vector3(...local!.position).applyMatrix4(
+                new Matrix4().fromArray(usedAlignment!),
+              );
+          expect(worldOf(settled).distanceTo(there)).toBeLessThan(5e-3);
+          /** The heading that the end's alignment gives the drawn turn. */
+          const roomHeading = () => {
+            const turned = new Quaternion(...local!.rotation).premultiply(
+              new Quaternion().setFromRotationMatrix(
+                new Matrix4().fromArray(usedAlignment!),
+              ),
+            );
+            return headingOfGeo({ ...settled, rotation: turned.toArray() });
+          };
+          expect(
+            Math.abs(
+              angleDiffDeg(
+                headingOfGeo(settled),
+                held?.facing === "room" ? roomHeading() : headingOfGeo(geo),
+              ),
+            ),
+          ).toBeLessThan(1e-2);
+          const settledThrough = how.code
+            ? "code-corrected"
+            : "visit-alignment";
+          expect({ basis, kept: local === undefined ? settled : null }).toEqual(
+            local === undefined
+              ? { basis: undefined, kept: geo }
+              : { basis: settledThrough, kept: null },
+          );
+        },
+      );
+
+      it.each(CASES)(
+        "$kind (placed in this visit: $placed, a stored code: $code), then one Undo: the visit ends as if no finger had been",
+        async ({ kind, ...how }) => {
+          const ended = async (touched: boolean) => {
+            const a = await withPhoto(how);
+            const before = entryOf(a, "photo");
+            align(a, 55, 12);
+            const untouched = a.dom.undoLabel.textContent;
+            if (touched) {
+              const { write } = writerOf(a);
+              write("photo", EDITS[kind](poseOf(a, "photo")));
+              await flush();
+            }
+            expect(a.dom.undoLabel.textContent).toBe(
+              touched ? `Undo: ${NAMED[kind]}` : untouched,
+            );
+            align(a, 70, 33);
+            if (touched) a.dom.undoButton.click();
+            await flush();
+            expect(entryOf(a, "photo").object).toEqual(before.object);
+            expect(entryOf(a, "photo").placed?.placement).toEqual(
+              before.placed?.placement,
+            );
+            align(a, 90, -13);
+            a.endVisit();
+            await flush();
+            const { stations } = a.ctx.tourDocument.state();
+            return {
+              geo: entryOf(a, "photo").object,
+              stations: stations.map((s) => s.geo),
+            };
+          };
+          expect(await ended(true)).toEqual(await ended(false));
+        },
+      );
+
+      // Why: the ring lies on what the mesh shows under the item. A mesh
+      // point taken for the gestures' own frame would lie off by the whole
+      // alignment, and by a turn.
+      it("asks the mesh in the gestures' own frame, and gets nothing without one", async () => {
+        const a = await withPhoto({ placed: true });
+        expect(a.setup.gestures.surfaceAt({ x: 0, y: 0 })).toBeNull();
+        const { foot } = itemIn(a, "photo");
+        a.scene.updateMatrixWorld(true);
+        const asked: unknown[] = [];
+        a.ctx.surfacePick = (ndc) => {
+          asked.push(ndc);
+          return {
+            position: a.world.localToWorld(
+              new Vector3(-foot.z, foot.y - 1.2, foot.x),
+            ),
+            normal: new Vector3(0, 1, 0),
+          };
+        };
+        const hit = a.setup.gestures.surfaceAt({ x: 0.25, y: -0.5 })!;
+        expect(asked).toEqual([{ x: 0.25, y: -0.5 }]);
+        expect(hit.x).toBeCloseTo(foot.x, 6);
+        expect(hit.y).toBeCloseTo(foot.y - 1.2, 6);
+        expect(hit.z).toBeCloseTo(foot.z, 6);
+        expect(hit.up).toBeCloseTo(1, 9);
+        a.ctx.surfacePick = () => null;
+        expect(a.setup.gestures.surfaceAt({ x: 0, y: 0 })).toBeNull();
+      });
+
+      // Why: the pose the finger left was read through the alignment of
+      // that moment. Settled through the one of the item's placing, it would
+      // stand off by all the drift between the two.
+      it.each(["move", "turn", "lift"] as const)(
+        "a %s of an item of this visit settles at its own moment, not at that of its placing",
+        async (kind) => {
+          const through = async (touched: boolean) => {
+            const a = await withPhoto({ placed: true });
+            align(a, 60, 40);
+            if (touched) {
+              writerOf(a).write("photo", EDITS[kind](poseOf(a, "photo")));
+              await flush();
+            }
+            align(a, 90, -13);
+            a.endVisit();
+            await flush();
+            return a
+              .settledLogs()
+              .at(-1)!
+              .payload.objects.find((o) => o.id === "photo")!.usedAlignment;
+          };
+          expect(await through(true)).toEqual(
+            yawAlignment(40, [40 / 3, 400, -8]),
+          );
+          expect(await through(false)).toEqual(
+            yawAlignment(5, [5 / 3, 400, -1]),
+          );
+        },
+      );
+
+      // Why: after its visit no settle corrects what this Undo puts back. A
+      // size went through no alignment, so its Undo may stay.
+      it.each([
+        ["move", "Undo"],
+        ["turn", "Undo"],
+        ["lift", "Undo"],
+        ["size", "Undo: change the size of the photo"],
+      ] as const)(
+        "the Undo of a %s in the next visit: %s",
+        async (kind, label) => {
+          const a = await withPhoto({ placed: true });
+          align(a, 60, 40);
+          writerOf(a).write("photo", EDITS[kind](poseOf(a, "photo")));
+          await flush();
+          const { revision } = a.ctx.tourDocument.state();
+          a.endVisit();
+          await flush();
+          // The premise: the visit's end was no later step, which would have
+          // withdrawn the offer by itself.
+          expect(a.ctx.tourDocument.state().revision).toBe(revision);
+          a.beginVisit();
+          await flush();
+          expect(a.dom.undoLabel.textContent).toBe(label);
+        },
+      );
+
+      it("one Undo after two edits takes back the last one alone", async () => {
+        const a = await withPhoto();
+        const { write } = writerOf(a);
+        write("photo", EDITS.move(poseOf(a, "photo")));
+        await flush();
+        const moved = entryOf(a, "photo");
+        write("photo", EDITS.turn(poseOf(a, "photo")));
+        await flush();
+        expect(entryOf(a, "photo").object).not.toEqual(moved.object);
+        a.dom.undoButton.click();
+        await flush();
+        expect(entryOf(a, "photo").object).toEqual(moved.object);
+        expect(entryOf(a, "photo").placed?.placement).toEqual(
+          moved.placed?.placement,
+        );
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+      });
+
+      // Why: a turn gives an item of the file a placement that holds its
+      // heading alone, a move one that holds its spot. Taken back across the
+      // two, a spot left behind would move the item at the visit's end, and
+      // a heading left behind would turn it.
+      it.each([
+        ["turn", "move"],
+        ["move", "turn"],
+        ["turn", "lift"],
+        ["turn", "turn"],
+      ] as const)(
+        "a %s and then a %s taken back: the visit ends as after the first alone",
+        async (first, second) => {
+          const ended = async (both: boolean) => {
+            const a = await withPhoto();
+            const { write } = writerOf(a);
+            write("photo", EDITS[first](poseOf(a, "photo")));
+            await flush();
+            const placement = entryOf(a, "photo").placed?.placement;
+            align(a, 55, 12);
+            if (both) {
+              write("photo", EDITS[second](poseOf(a, "photo")));
+              await flush();
+              align(a, 70, 33);
+              a.dom.undoButton.click();
+              await flush();
+            } else align(a, 70, 33);
+            expect(entryOf(a, "photo").placed?.placement).toEqual(placement);
+            align(a, 90, -13);
+            a.endVisit();
+            await flush();
+            return entryOf(a, "photo").object;
+          };
+          expect(await ended(true)).toEqual(await ended(false));
+        },
+      );
+
+      // Why: what the creator reads is all they have to go by.
+      it.each([
+        [
+          "move",
+          "Moved the photo - it goes into the zip when you save the tour.",
+          "The photo is back where it stood.",
+        ],
+        [
+          "turn",
+          "Turned the photo - it goes into the zip when you save the tour.",
+          "The photo faces as it did before.",
+        ],
+        [
+          "lift",
+          "Changed the height of the photo - it goes into the zip when you save the tour.",
+          "The photo is back at its old height.",
+        ],
+      ] as const)(
+        "%s: says what was done and what was taken back",
+        async (kind, done, back) => {
+          const a = await withPhoto({ placed: true }, memoryDraftStore());
+          a.pick.fn = () => "photo";
+          a.setup.selectInView(null);
+          await flush();
+          writerOf(a).write("photo", EDITS[kind](poseOf(a, "photo")));
+          await vi.waitFor(() => {
+            expect(note(a)).toBe(done);
+          });
+          a.dom.undoButton.click();
+          await vi.waitFor(() => {
+            expect(note(a)).toBe(back);
+          });
+        },
+      );
+
+      it("a size: the same, in the words of the edit commands", async () => {
+        const a = await withPhoto({}, memoryDraftStore());
+        const { write, reports } = writerOf(a);
+        write("photo", EDITS.size(poseOf(a, "photo")));
+        await vi.waitFor(() => {
+          expect(reports.at(-1)).toMatch(/^Saved the width of /);
+        });
+        a.dom.undoButton.click();
+        await vi.waitFor(() => {
+          expect(reports.at(-1)).toBe(
+            "The size of the photo is back as it was.",
+          );
+        });
+        expect(entryOf(a, "photo").object).toMatchObject({ widthM: 1 });
+      });
+
+      // Why: a delete and a size outlive the visit, so a Finish can write
+      // them before they are taken back. The zip saved then still has the
+      // change, and a creator who reads only that it is undone would hand
+      // that zip out.
+      it.each([
+        ["a delete", false],
+        ["a delete", true],
+        ["a size", false],
+        ["a size", true],
+      ] as const)(
+        "the undo of %s says that the next Finish has to save it, if one wrote that (%s)",
+        async (which, finish) => {
+          const store = memoryDraftStore();
+          const a = await (which === "a delete"
+            ? withHostedTour([hostedPin("photo", "Gate")], store)
+            : withPhoto({}, store));
+          await a.mint();
+          a.endVisit();
+          await flush();
+          const reports: string[] = [];
+          if (which === "a delete") {
+            a.dom.objectList.listHandlers!.remove("photo");
+          } else {
+            commandsOf(a, reports).scene({
+              kind: "extent",
+              ref: { kind: "block", id: "photo" },
+              value: 2,
+            });
+          }
+          await flush();
+          if (finish) {
+            a.dom.finishButton.click();
+            await finished(a.ctx);
+          }
+          expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+          a.beginVisit();
+          a.setup.renderAuthorReadout();
+          expect(a.dom.undoButton.disabled).toBe(false);
+          a.dom.undoButton.click();
+          await flush();
+          const back =
+            which === "a delete"
+              ? 'Restored "Gate".'
+              : "The size of the photo is back as it was.";
+          await vi.waitFor(() => {
+            expect(which === "a delete" ? note(a) : reports.at(-1)).toBe(
+              finish ? `${back} The next Finish saves this in the zip.` : back,
+            );
+          });
+        },
+      );
+
+      // Why: a replay rebuilds a written pose from these, and has to tell a
+      // turn from a move that went nowhere.
+      // (A turn made against the room carries them since it settles; a lift
+      // of an item at its geo went through no alignment.)
+      it("logs an edit that went through an alignment with its raw inputs and its kind, a lift at the geo as an edit", async () => {
+        const placed = await withPhoto({ placed: true });
+        const moves = () => logged(placed, "tourAuthoring/objectMoved");
+        const first = moves().length;
+        for (const kind of ["turn", "lift", "move"] as const) {
+          writerOf(placed).write("photo", EDITS[kind](poseOf(placed, "photo")));
+        }
+        expect(
+          moves()
+            .slice(first)
+            .map((m) => m.payload["edit"]),
+        ).toEqual(["turn", "lift", undefined]);
+        const hosted = await withPhoto();
+        writerOf(hosted).write("photo", EDITS.lift(poseOf(hosted, "photo")));
+        expect(logged(hosted, "tourAuthoring/objectMoved")).toEqual([]);
+        expect(logged(hosted, "tourAuthoring/objectEdited")).toHaveLength(1);
+        writerOf(hosted).write("photo", EDITS.turn(poseOf(hosted, "photo")));
+        expect(
+          logged(hosted, "tourAuthoring/objectMoved").map((m) => m.payload),
+        ).toEqual([expect.objectContaining({ edit: "turn", keptPlace: true })]);
+        expect(moves().every((m) => !("keptPlace" in m.payload))).toBe(true);
+      });
+
+      it("that changes nothing: no step, no log, no words, no Undo", async () => {
+        const a = await withPhoto({ placed: true });
+        await flush();
+        a.fireTimers();
+        const { write } = writerOf(a);
+        const pose = poseOf(a, "photo");
+        const label = a.dom.undoLabel.textContent;
+        const revision = a.ctx.tourDocument.revision();
+        const [said, steps] = [note(a), a.dispatched.length];
+        expect(write("photo", { kind: "move", x: pose.x, z: pose.z })).toBe(
+          "unchanged",
+        );
+        expect(write("photo", { kind: "lift", liftM: pose.liftM })).toBe(
+          "unchanged",
+        );
+        expect(a.ctx.tourDocument.revision()).toBe(revision);
+        expect(a.dispatched).toHaveLength(steps);
+        expect(note(a)).toBe(said);
+        expect(a.dom.undoLabel.textContent).toBe(label);
+      });
+
+      describe("refused in words, the item where it stood:", () => {
+        const REFUSALS = {
+          "the draft question is open": {
+            now: (a: Authoring) => {
+              a.ctx.store.draftGate.hold(() => undefined);
+            },
+            says: /Try again in a moment|Leave AR and choose Restore/,
+          },
+          "a Finish runs": {
+            now: (a: Authoring) => {
+              a.ctx.tourDocument.finishClaimed();
+            },
+            says: /Wait until the zip is rebuilt/,
+          },
+          "AR ended under the finger": {
+            now: (a: Authoring) => {
+              a.device.live = false;
+            },
+            says: /needs the AR setup running/,
+          },
+        } as const;
+        const cases = Object.keys(REFUSALS).flatMap((why) =>
+          KINDS.map((kind) => ({
+            why: why as keyof typeof REFUSALS,
+            kind,
+          })),
+        );
+        it.each(cases)("$kind while $why", async ({ why, kind }) => {
+          const a = await withPhoto({ placed: true });
+          const { write } = writerOf(a);
+          const pose = poseOf(a, "photo");
+          const before = entryOf(a, "photo");
+          const steps = a.dispatched.length;
+          REFUSALS[why].now(a);
+          const wrote = write("photo", EDITS[kind](pose));
+          expect(wrote).toBe("refused");
+          expect(note(a)).toMatch(REFUSALS[why].says);
+          expect(entryOf(a, "photo").object).toEqual(before.object);
+          expect(entryOf(a, "photo").placed?.placement).toEqual(
+            before.placed?.placement,
+          );
+          expect(a.dispatched).toHaveLength(steps);
+          a.device.live = true;
+          expect(poseOf(a, "photo")).toEqual(pose);
+        });
+
+        it.each(KINDS)(
+          "%s of an item deleted under the finger",
+          async (kind) => {
+            const a = await withPhoto();
+            const { write } = writerOf(a);
+            const edit = EDITS[kind](poseOf(a, "photo"));
+            a.ctx.tourDocument.remove("photo", "the delete");
+            const revision = a.ctx.tourDocument.revision();
+            expect(write("photo", edit)).toBe("refused");
+            expect(note(a)).toBe("That item is no longer in this tour.");
+            expect(a.ctx.tourDocument.revision()).toBe(revision);
+          },
+        );
+      });
+
+      // Why: a creator's second gesture often comes before the first one's
+      // backup is written. The row's buttons act on the tour as it stands: a
+      // Delete let in by the first one's end would leave the question about
+      // an item that is gone, or run into the second one's backup.
+      it.each([
+        {
+          second: "lift",
+          edit: { kind: "lift", liftM: 3 },
+          told: "written",
+          busy: "Changing the height…",
+        },
+        {
+          second: "move that asks",
+          edit: { kind: "move", x: 2, z: -102 },
+          told: "asking",
+          busy: "Asking…",
+        },
+      ] as const)(
+        "keeps the row locked for a $second made while a turn is still being backed up",
+        async ({ edit, told, busy }) => {
+          const slow = slowDraftStore();
+          const a = await withHostedTour([hostedPin("h1", "Gate")], slow.store);
+          await slow.release();
+          await a.placePin("Tower", [100, 0, 0]);
+          await slow.release();
+          a.pick.fn = () => "h1";
+          a.setup.selectInView(null);
+          await flush();
+          const row = () => {
+            const shown = a.dom.objectList.lastModel!.rows[0]!;
+            return [shown.id, shown.busy, shown.enabled];
+          };
+          const { write } = writerOf(a);
+          expect(write("h1", EDITS.turn(poseOf(a, "h1")))).toBe("written");
+          await flush();
+          expect(row()).toEqual(["h1", "Turning…", false]);
+          expect(write("h1", edit)).toBe(told);
+          await flush();
+          expect(row()).toEqual(["h1", busy, false]);
+
+          await slow.releaseHeld();
+          expect(row()).toEqual(["h1", busy, false]);
+
+          if (told === "asking") a.dom.objectList.listHandlers!.answer(false);
+          await slow.release();
+          expect(row()).toEqual(["h1", null, true]);
+        },
+      );
+
+      describe("a move into another station's circle", () => {
+        /** The pin of the opened file, moved next to a pin 100 m away that
+         *  has a station of its own. */
+        async function asked() {
+          const a = await withHostedTour(
+            [hostedPin("h1", "Gate")],
+            memoryDraftStore(),
+          );
+          await a.placePin("Tower", [100, 0, 0]);
+          a.pick.fn = () => "h1";
+          a.setup.selectInView(null);
+          await flush();
+          const stood = poseOf(a, "h1");
+          const revision = a.ctx.tourDocument.revision();
+          const { write } = writerOf(a);
+          expect(write("h1", { kind: "move", x: 2, z: -102 })).toBe("asking");
+          await flush();
+          return { a, write, stood, revision, list: a.dom.objectList };
+        }
+        const drawn = (a: Authoring) => a.inWorldGroup("Gate");
+
+        it("asks once the finger is up, writes nothing, and shows the item at its new place", async () => {
+          const { a, write, revision, list } = await asked();
+          expect(list.lastModel?.question?.text).toContain("Change");
+          expect(a.ctx.tourDocument.revision()).toBe(revision);
+          expect(poseOf(a, "h1")).toMatchObject({ x: 2, z: -102 });
+          expect(drawn(a).x).toBeCloseTo(102, 3);
+          expect(drawn(a).z).toBeCloseTo(2, 3);
+          // The next gesture waits for the answer: it would be written from
+          // a place the tour does not have.
+          expect(write("h1", EDITS.turn(poseOf(a, "h1")))).toBe("refused");
+          expect(note(a)).toBe('Answer the question about "Gate" first.');
+          expect(list.lastModel?.question).not.toBeNull();
+        });
+
+        // Why: the list's own Move would replace the question. The item then
+        // stays drawn where the finger let it go, though the tour never got
+        // that move, and nothing is left that would take it back.
+        it.each(["Tower", "Gate"])(
+          'holds the ring\'s Move of "%s" off until it is answered',
+          async (label) => {
+            const { a, revision, list } = await asked();
+            const { id } = a.ctx.tourDocument
+              .objects()
+              .find(
+                ({ object: o }) =>
+                  o.kind === "shortText" && o.caption === label,
+              )!.object;
+            const question = list.lastModel?.question;
+            a.setReticle([5, 0, 5]);
+            list.listHandlers!.move(id);
+            await flush();
+            expect(note(a)).toBe('Answer the question about "Gate" first.');
+            expect(a.ctx.tourDocument.revision()).toBe(revision);
+            expect(list.lastModel?.question).toEqual(question);
+            expect(drawn(a).x).toBeCloseTo(102, 3);
+            list.listHandlers!.answer(false);
+            await flush();
+            expect(a.ctx.tourDocument.revision()).toBe(revision + 1);
+            expect(poseOf(a, "h1")).toMatchObject({ x: 2, z: -102 });
+          },
+        );
+
+        it.each([true, false])(
+          "stands at its new place after the answer (yes: %s), one step, one Undo",
+          async (yes) => {
+            const { a, revision, stood, list } = await asked();
+            const home = entryOf(a, "h1").object.station;
+            list.listHandlers!.answer(yes);
+            await flush();
+            expect(poseOf(a, "h1")).toMatchObject({ x: 2, z: -102 });
+            expect(drawn(a).x).toBeCloseTo(102, 3);
+            expect(entryOf(a, "h1").object.station === home).toBe(!yes);
+            expect(a.ctx.tourDocument.revision()).toBe(revision + 1);
+            a.dom.undoButton.click();
+            await flush();
+            expect(poseOf(a, "h1")).toEqual(stood);
+            expect(entryOf(a, "h1").object.station).toBe(home);
+          },
+        );
+
+        // A changed tour and another selection withdraw the move at once,
+        // answered or not. The draft question does so at the answer.
+        it.each([
+          ["another selection", true],
+          ["a tour that changed", true],
+          ["an open draft question", false],
+        ])(
+          "is withdrawn by %s: said, and the item is drawn where it stood",
+          async (by, atOnce) => {
+            const { a, stood, list } = await asked();
+            const moved = poseOf(a, "h1");
+            expect(moved).not.toEqual(stood);
+            if (by === "another selection") {
+              a.pick.fn = () => null;
+              a.setup.selectInView(null);
+            } else {
+              if (by === "a tour that changed") {
+                const other = a.ctx.tourDocument
+                  .objects()
+                  .find((o) => o.object.id !== "h1")!.object;
+                a.ctx.tourDocument.edit(
+                  { ...other, caption: "Renamed" } as typeof other,
+                  "a text",
+                );
+              } else a.ctx.store.draftGate.hold(() => undefined);
+            }
+            expect(poseOf(a, "h1")).toEqual(atOnce ? stood : moved);
+            list.listHandlers!.answer(true);
+            await flush();
+            expect(note(a)).toMatch(
+              by === "an open draft question"
+                ? /Try again in a moment|Leave AR and choose Restore/
+                : /was not moved/,
+            );
+            expect(poseOf(a, "h1")).toEqual(stood);
+            expect(drawn(a).x).toBeCloseTo(-stood.z, 3);
+          },
+        );
+
+        // Why: a creator who lowers the phone at the question believes the
+        // item stands where they saw it last.
+        it("is withdrawn by the end of the visit, and says so", async () => {
+          const { a, list } = await asked();
+          const { geo } = entryOf(a, "h1").object;
+          a.endVisit();
+          await flush();
+          expect(entryOf(a, "h1").object.geo).toEqual(geo);
+          expect(list.lastModel?.question).toBeNull();
+          expect(note(a)).toBe('"Gate" was not moved.');
+        });
+      });
+    });
+
     it(`keeps an outcome through a tap that only selects, for ${String(OUTCOME_HOLD_MS)} ms`, async () => {
       const a = await withHostedTour(
         [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
@@ -4221,7 +6221,7 @@ describe(
     // Why these tests matter: the measure and replace buttons are gone, so
     // the settle alone decides whether this visit's view of a STORED code
     // replaces its saved position. A wrong replace turns the whole tour for
-    // every visitor placed by GPS (the r778 field recording: a standing
+    // every visitor placed by GPS (seen in a field recording: a standing
     // re-measure turned it 41 degrees); a replace that leaves the nearby
     // pins behind shifts them against the poster; a real move must leave
     // the pins at their landmarks (D19).
@@ -4258,6 +6258,8 @@ describe(
       accuracyM?: number;
       /** The stored level as a build before F2 wrote it: no printed text. */
       storedWithoutText?: boolean;
+      /** Before the second visit sees the code. */
+      unseen?: (a: ReturnType<typeof authoring>) => void;
       /** A draft store, the tour's draft opened on it before the mint. */
       store?: DraftFileStore;
     }) {
@@ -4293,6 +6295,7 @@ describe(
       a.setAccuracy(opts.accuracyM ?? 5);
       a.setAlignment(yawAlignment(opts.yawDeg, [opts.northM, 400, 0]));
       a.setWalk(walkOf(30, opts.walkM));
+      opts.unseen?.(a);
       a.seeTheCode();
       await flush();
       a.setup.renderAuthorReadout();
@@ -4372,6 +6375,34 @@ describe(
       await flush();
       return { a, before, pins };
     }
+
+    // Why: each earlier item hangs in the frame of the code nearest it, and
+    // the settle would choose the code seen last. Where the phone drifted
+    // between the two codes these differ, and a pose taken from the
+    // settle's choice makes the item jump by that drift under the finger.
+    it("gives a finger each earlier item where it is drawn, though the code seen last is another one", async () => {
+      const { a } = await twoStoredCodesSeenAgain();
+      const drifted = new Matrix4().makeTranslation(21, 0, 0.5);
+      a.seeTheCode(drifted, "https://gps.csutil.com/tour/?qr=second", 60_000);
+      await flush();
+      const spots = ["near A", "near B"].map((label) => {
+        const { id } = a.ctx.tourDocument
+          .entries()
+          .find(
+            (p) => p.object.kind === "shortText" && p.object.caption === label,
+          )!.object;
+        const { foot } = itemIn(a, id);
+        const drawn = a.inWorldGroup(label);
+        expect(
+          Math.hypot(foot.x - drawn.z, foot.y - drawn.y, foot.z + drawn.x),
+        ).toBeLessThan(1e-3);
+        return foot;
+      });
+      // The premise: the two codes put their items apart by the drift.
+      const [nearA, nearB] = spots;
+      const apart = Math.hypot(nearA!.x - nearB!.x, nearA!.z - nearB!.z);
+      expect(Math.abs(apart - 21)).toBeGreaterThan(0.2);
+    });
 
     // Why this test matters (code book plan M5c): the position of a stored
     // code was decided for the code IN HAND only, so a creator who walked
@@ -4519,6 +6550,170 @@ describe(
       expect(codePosition(a)?.movedWithCode.map((m) => m.id)).toEqual([
         near.id,
       ]);
+    });
+
+    // Why: a pin turned in this visit still stands at the place stored
+    // beside the code. Left out of the code's move it would stand metres off
+    // the poster it belongs to; turned with that move, though the visit's
+    // end had settled its heading through the improved code already, it
+    // would stand crooked by the code's own error.
+    it("takes a pin that was only turned in this visit along with the improved code, and leaves its turn", async () => {
+      const visit = async (turned: boolean) => {
+        const { a, pins } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+          unseen: (at) => {
+            if (!turned) return;
+            const { id } = at.ctx.tourDocument
+              .entries()
+              .find(
+                (p) =>
+                  p.object.kind === "shortText" && p.object.caption === "near",
+              )!.object;
+            at.setup.gestures.editPose(id, { turnDeg: 50 }, "turn");
+          },
+        });
+        const near = () => a.ctx.tourDocument.entries()[0]!;
+        const { placement } = near();
+        a.endVisit();
+        expect(codePosition(a)?.decision).toEqual({ kind: "replace" });
+        return {
+          geo: pins().get("near")!,
+          placement,
+          along: codePosition(a)?.movedWithCode.map(
+            (m) => m.id === near().object.id,
+          ),
+          used: a.settledLogs().at(-1)!.payload.usedAlignment,
+        };
+      };
+      const plain = await visit(false);
+      const turned = await visit(true);
+      expect([plain.along, turned.along]).toEqual([[true], [true]]);
+      expect(worldOf(turned.geo).distanceTo(worldOf(plain.geo))).toBeLessThan(
+        1e-3,
+      );
+      const { local, place } = turned.placement!;
+      expect(place).toBe("geo");
+      const rotation = new Quaternion(...local.rotation)
+        .premultiply(
+          new Quaternion().setFromRotationMatrix(
+            new Matrix4().fromArray(turned.used),
+          ),
+        )
+        .toArray();
+      expect(
+        Math.abs(
+          angleDiffDeg(
+            headingOfGeo(turned.geo),
+            headingOfGeo({ ...turned.geo, rotation }),
+          ),
+        ),
+      ).toBeLessThan(1e-2);
+    });
+
+    // Why: a Finish's settle that fails writes nothing, and the visit's end
+    // settles anew. A code counted as improved by the failed one was moved
+    // then without what stands beside it: the tour's own pins there stayed
+    // metres off, unsaid.
+    it("takes the hosted pin beside an improved code along when the Finish's settle failed first", async () => {
+      const visit = async (fails: boolean) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+        });
+        const near = a.ctx.tourDocument
+          .entries()
+          .find(
+            (p) => p.object.kind === "shortText" && p.object.caption === "near",
+          )!.object;
+        hostInstead(a, tourOf([near]));
+        await openFinishableTour(a);
+        if (fails) await failFinishSettle(a);
+        a.endVisit();
+        const code = codeWorldOf(a.codes.inHand()!.json);
+        expect(code.distanceTo(codeWorldOf(stored.json))).toBeGreaterThan(1);
+        const pin = worldOf(itemOf(a, near.id).geo);
+        return {
+          code,
+          pin,
+          movedM: pin.distanceTo(worldOf(near.geo)),
+          logged: codePosition(a)?.movedWithCode.map((m) => m.id),
+          hosted: near.id,
+        };
+      };
+      const plain = await visit(false);
+      expect(plain.movedM).toBeGreaterThan(1);
+      const failed = await visit(true);
+      expect(failed.code.distanceTo(plain.code)).toBeLessThan(1e-3);
+      expect(failed.pin.distanceTo(plain.pin)).toBeLessThan(1e-3);
+      expect(failed.logged).toEqual([failed.hosted]);
+    });
+
+    // Why: the result screen speaks of what was done. A settle that failed
+    // improved nothing, and a creator who reads that it did checks nothing.
+    it.each([false, true])(
+      "says that the code was improved only when its settle went through (failed: %s)",
+      async (fails) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+        });
+        await openFinishableTour(a);
+        const broken = fails
+          ? vi
+              .spyOn(a.ctx.tourDocument, "settleBatch")
+              .mockImplementation(() => {
+                throw new Error("broken");
+              })
+          : null;
+        let threw = false;
+        try {
+          a.endVisit();
+        } catch {
+          threw = true;
+        }
+        expect(threw).toBe(fails);
+        broken?.mockRestore();
+        expect(a.codes.inHand()!.json === stored.json).toBe(fails);
+        a.device.live = false;
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+        expect(/improved/.test(a.dom.finishStatus.textContent ?? "")).toBe(
+          !fails,
+        );
+      },
+    );
+
+    // Why this test matters: an improved code takes an earlier station
+    // along, and the visit's own photo in it is put back at its settled
+    // spot. A viewpoint made from that photo in this visit is a set of
+    // numbers in the station's frame: left as they are, they would go with
+    // the station and leave the photo.
+    it("keeps a new photo's viewpoint with the photo when the improved code moves the station they are in", async () => {
+      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+      a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+      const photo = () =>
+        a.ctx.tourDocument.objects().find((o) => o.object.kind === "picture")!
+          .object;
+      await vi.waitFor(() => {
+        expect(photo()).toBeDefined();
+      });
+      const { id, station } = photo();
+      switchView(a, id, "thenNow");
+      const seen = viewpointFromItem(a, id);
+      const frame = () =>
+        a.ctx.tourDocument.state().stations.find((s) => s.id === station)!.geo;
+      const before = frame();
+      a.endVisit();
+      expect(codePosition(a)?.applied).toBe(true);
+      expect(worldOf(frame()).distanceTo(worldOf(before))).toBeGreaterThan(0.5);
+      const off = gap(viewpointFromItem(a, id), seen);
+      expect(off.m).toBeLessThan(1e-3);
+      expect(off.deg).toBeLessThan(1e-2);
     });
 
     it("says nothing of a turn when the visit fits the code within the threshold", async () => {
@@ -4770,6 +6965,71 @@ describe(
       });
     });
 
+    // Why: the code's change and the correction of what the visit placed are
+    // one step, so the Undo takes the items back to where the tap put them,
+    // which can be metres off. The creator meant the code: a note that names
+    // only what moved with it hides that.
+    it("says that the visit's own items went back uncorrected too", async () => {
+      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+      // Placed before the visit's GPS came right.
+      a.setAlignment(yawAlignment(5, [-2, 400, 3]));
+      await a.placePin("this visit", [3, 0, -2]);
+      a.setAlignment(yawAlignment(20, [3, 400, 0]));
+      const mine = () =>
+        a.ctx.tourDocument
+          .entries()
+          .find(
+            (e) => "caption" in e.object && e.object.caption === "this visit",
+          )!.object.geo;
+      const tapped = mine();
+      a.endVisit();
+      expect(worldOf(mine()).distanceTo(worldOf(tapped))).toBeGreaterThan(1);
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      a.dom.undoButton.click();
+      await flush();
+      expect(mine()).toEqual(tapped);
+      expect(a.dom.objectList.lastModel?.note).toBe(
+        "Undone: the code's improvement - the code and everything that moved with it are back where they were. The items placed, moved or turned in that visit lost their correction too: they are as you left them.",
+      );
+    });
+
+    // Why: an item that the visit only turned gets its heading corrected, and
+    // the Undo takes it back to the heading the creator gave it. A note that
+    // speaks of where items stand would tell its creator nothing true.
+    it("says of an item that the visit only turned that it is as the creator left it", async () => {
+      const near = (a: ReturnType<typeof authoring>) =>
+        a.ctx.tourDocument
+          .entries()
+          .find(
+            (e) => e.object.kind === "shortText" && e.object.caption === "near",
+          )!.object;
+      const { a } = await secondVisit({
+        yawDeg: 20,
+        northM: 3,
+        walkM: 30,
+        unseen: (at) => {
+          // Turned before the visit's GPS came right.
+          at.setAlignment(yawAlignment(5, [3, 400, 0]));
+          at.setup.gestures.editPose(near(at).id, { turnDeg: 50 }, "turn");
+          at.setAlignment(yawAlignment(20, [3, 400, 0]));
+        },
+      });
+      const left = near(a).geo;
+      a.endVisit();
+      expect(
+        Math.abs(angleDiffDeg(headingOfGeo(near(a).geo), headingOfGeo(left))),
+      ).toBeGreaterThan(5);
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      a.dom.undoButton.click();
+      await flush();
+      expect(near(a).geo).toEqual(left);
+      expect(a.dom.objectList.lastModel?.note).toContain(
+        "The items placed, moved or turned in that visit lost their correction too: they are as you left them.",
+      );
+    });
+
     // Why: the settle keeps what it decided per code for the Finish's
     // result line, and an undo of the settle takes that with it - or after
     // the creator took the improvement back the result would still say
@@ -4850,6 +7110,62 @@ describe(
       expect(a.dom.objectList.lastModel?.note).toMatch(
         /^Undone: the code's improvement, but this device could not save a backup copy/,
       );
+    });
+
+    // Why: a settle's undo has an outcome to come like any action. A report
+    // said while it is written stands for a moment only, and nobody reads it;
+    // and the outcome must not take a newer hint away, unless it says that
+    // this device holds no backup.
+    describe("the undo of a settle, being written", () => {
+      const UNDONE = /^Undone: the code's improvement/;
+      const HINT = /^Point the phone at a surface/;
+      async function undoing() {
+        const slow = slowDraftStore();
+        const { a } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+          store: slow.store,
+        });
+        a.endVisit();
+        await slow.release();
+        a.beginVisit();
+        await slow.release();
+        a.setup.renderAuthorReadout();
+        a.dom.undoButton.click();
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe("Undoing…");
+        const note = () => a.dom.objectList.lastModel?.note;
+        return { a, slow, note };
+      }
+
+      it("a report waits for its outcome", async () => {
+        const { a, slow, note } = await undoing();
+        const before = note();
+        // An item that cannot be drawn is reported.
+        await a.placePin("Broken", [3, 0, 1]);
+        expect(note()).toBe(before);
+        await slow.release();
+        await slow.release();
+        expect(note()).toMatch(UNDONE);
+        a.fireTimers();
+        expect(note()).toMatch(/^"Broken" is not shown in AR/);
+      });
+
+      it.each([
+        ["a newer note stays", false, HINT],
+        ["a failed backup is said over a newer note", true, UNDONE],
+      ])("%s", async (_what, refuse, stands) => {
+        const { a, slow, note } = await undoing();
+        const { id } = a.ctx.tourDocument.entries()[0]!.object;
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move(id);
+        expect(note()).toMatch(HINT);
+        slow.mode.refuse = refuse;
+        await slow.release();
+        await slow.release();
+        expect(note()).toMatch(stands);
+      });
     });
 
     // Why this test matters (plan M3b): what the undo puts back must reach
@@ -5876,6 +8192,317 @@ describe(
       ).toHaveLength(1);
     });
 
+    // Why: the visit's Undo puts an item back where the settle would have
+    // to correct it, so it must not outlive its visit, and an arm left on
+    // would start a station in the next one. Neither may hang on whether
+    // the settle went through.
+    it("ends the visit's Undo and its armed station though the settle throws", async () => {
+      const a = authoring({ oneStore: true });
+      await openFinishableTour(a);
+      await a.placePin("Gate", [2, 0, -1]);
+      const { id } = a.ctx.tourDocument.entries()[0]!.object;
+      a.dom.objectList.listHandlers!.remove(id);
+      await flush();
+      a.dom.newStationButton.click();
+      expect(a.dom.undoLabel.textContent).toBe('Undo: delete "Gate"');
+      expect(a.ctx.tourDocument.newStationArmed()).toBe(true);
+      const broken = vi
+        .spyOn(a.ctx.tourDocument, "stationPlacements")
+        .mockImplementation(() => {
+          throw new Error("broken");
+        });
+      expect(() => {
+        a.setup.endAuthorVisit();
+      }).toThrow("broken");
+      broken.mockRestore();
+      expect(a.dom.undoLabel.textContent).toBe("Undo");
+      expect(a.dom.undoButton.disabled).toBe(true);
+      expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
+    });
+
+    // Why: a Finish that wrote its zip ends the session, and the visit is
+    // settled by then. An error between the two leaves the session running
+    // with a settled visit: what the creator places next would keep the
+    // position of its tap for good, unsaid.
+    it("settles what is placed after a Finish whose session keeps running", async () => {
+      const a = authoring({ oneStore: true });
+      await openFinishableTour(a);
+      a.setAlignment(yawAlignment(0, [0, 400, 0]));
+      await a.placePin("Gate", [2, 0, -1]);
+      const broken = vi.spyOn(a.codes, "finished").mockImplementation(() => {
+        throw new Error("broken");
+      });
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      broken.mockRestore();
+      expect(a.device.live).toBe(true);
+      expect(a.dom.finishBlock.hidden).toBe(false);
+      const written = itemsBy(a, "Gate");
+      await a.placePin("Mill", [4, 0, 1]);
+      const end = yawAlignment(20, [15, 401, -8]);
+      a.setAlignment(end);
+      a.endVisit();
+      await flush();
+      expect(
+        worldOf(itemsBy(a, "Mill")).distanceTo(
+          new Vector3(4, 0, 1).applyMatrix4(new Matrix4().fromArray(end)),
+        ),
+      ).toBeLessThan(1e-2);
+      // What the zip has already stays as it was written.
+      expect(itemsBy(a, "Gate")).toEqual(written);
+    });
+
+    // Why these tests matter: a settle that throws leaves the visit's items
+    // where the first metres of GPS put them, metres off. Unsaid, the
+    // creator publishes a tour that sends its visitors to the wrong spots.
+    describe("a settle that throws", () => {
+      const TEXT = /could not be corrected/;
+      /** Breaks the settle before it has a record (`stationPlacements`),
+       *  or once it has one (`settleBatch`). */
+      const breakSettle = (
+        a: ReturnType<typeof authoring>,
+        where: "stationPlacements" | "settleBatch" = "stationPlacements",
+      ) =>
+        vi.spyOn(a.ctx.tourDocument, where).mockImplementation(() => {
+          throw new Error("broken");
+        });
+      const visit = async () => {
+        const a = authoring({ oneStore: true });
+        await openFinishableTour(a);
+        a.setAlignment(yawAlignment(0, [0, 400, 0]));
+        await a.placePin("Gate", [2, 0, -1]);
+        return a;
+      };
+
+      it("is said on the page as the visit ends", async () => {
+        const a = await visit();
+        const broken = breakSettle(a);
+        expect(a.endVisit).toThrow("broken");
+        broken.mockRestore();
+        expect(a.dom.status.textContent).toMatch(TEXT);
+      });
+
+      // Why: these land once the question on the page is answered, after
+      // the note may have gone; nothing settles them any more either.
+      it.each(["a pin that waited", "a Move that waited", "a photo"])(
+        "is said again for what lands later: %s",
+        async (what) => {
+          const a = await visit();
+          if (what === "a photo") {
+            a.encodes.hold = true;
+            a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+          } else {
+            a.ctx.store.draftGate.hold(() => undefined);
+          }
+          if (what === "a pin that waited") await a.placePin("Mill", [4, 0, 1]);
+          if (what === "a Move that waited") {
+            a.setReticle([9, 0, 4]);
+            const { id } = a.ctx.tourDocument.entries()[0]!.object;
+            a.dom.objectList.listHandlers!.move(id);
+          }
+          const broken = breakSettle(a);
+          expect(a.endVisit).toThrow("broken");
+          broken.mockRestore();
+          a.ctx.placementNote = null;
+          // The next visit's alignment is not this one's.
+          a.setAlignment(yawAlignment(90, [50, 400, 50]));
+          a.ctx.store.draftGate.release();
+          for (const land of a.encodes.waiting.splice(0)) land();
+          await flush();
+          expect(a.dom.status.textContent).toMatch(TEXT);
+          // Nothing is lost: it stands where the tap put it.
+          const { object } = a.ctx.tourDocument.entries().at(-1)!;
+          const tapped = {
+            "a pin that waited": [4, 400, 1],
+            "a Move that waited": [9, 400, 4],
+            "a photo": [2, 401.4, 1],
+          }[what]!;
+          expect(
+            worldOf(object.geo).distanceTo(new Vector3().fromArray(tapped)),
+          ).toBeLessThan(1e-2);
+        },
+      );
+
+      // Why: a settle that failed after it knew its alignment can still
+      // correct what lands later. Left out as settled already, a Move of an
+      // item it had listed kept the position of its tap, unsaid; and the
+      // visit's other items are still uncorrected, which has to be said
+      // again.
+      it.each(["a pin that waited", "a Move that waited", "a photo"])(
+        "corrects what lands later when it failed as it wrote, and says the rest again: %s",
+        async (what) => {
+          const a = await visit();
+          await a.placePin("Mill", [6, 0, 3]);
+          const end = yawAlignment(20, [15, 401, -8]);
+          const { id } = a.ctx.tourDocument.entries()[0]!.object;
+          if (what === "a photo") {
+            a.encodes.hold = true;
+            a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+          } else {
+            a.ctx.store.draftGate.hold(() => undefined);
+          }
+          if (what === "a pin that waited") await a.placePin("Yard", [4, 0, 1]);
+          if (what === "a Move that waited") {
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move(id);
+          }
+          a.setAlignment(end);
+          const broken = breakSettle(a, "settleBatch");
+          expect(a.endVisit).toThrow("broken");
+          broken.mockRestore();
+          a.ctx.placementNote = null;
+          a.setAlignment(yawAlignment(90, [50, 400, 50]));
+          a.ctx.store.draftGate.release();
+          for (const land of a.encodes.waiting.splice(0)) land();
+          await flush();
+          const landed =
+            what === "a Move that waited"
+              ? itemOf(a, id)
+              : a.ctx.tourDocument.entries().at(-1)!.object;
+          const local = {
+            "a pin that waited": [4, 0, 1],
+            "a Move that waited": [9, 0, 4],
+            "a photo": [2, 1.4, 1],
+          }[what]!;
+          expect(
+            worldOf(landed.geo).distanceTo(
+              new Vector3()
+                .fromArray(local)
+                .applyMatrix4(new Matrix4().fromArray(end)),
+            ),
+          ).toBeLessThan(1e-2);
+          expect(a.dom.status.textContent).toMatch(TEXT);
+        },
+      );
+
+      // Why: the item's own settle runs behind the answer on the page. An
+      // error there would leave the item's row locked, its work unsaid.
+      it.each(["pin", "Move"])(
+        "is said when it is the late settle of what waited: a %s",
+        async (what) => {
+          const a = await visit();
+          const pin = mintPin({
+            id: "h1",
+            label: "Hosted",
+            worldNuePosition: { x: 4, y: 400, z: 2 },
+            zero: ZERO,
+            nowIso: "2026-09-29T10:00:00.000Z",
+          })!;
+          a.ctx.tourDocument.open(tourOf([pin]));
+          a.ctx.store.draftGate.hold(() => undefined);
+          if (what === "pin") await a.placePin("Mill", [4, 0, 1]);
+          else {
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move("h1");
+          }
+          a.endVisit();
+          expect(a.dom.status.textContent).not.toMatch(TEXT);
+          const broken = breakSettle(a, "settleBatch");
+          a.ctx.store.draftGate.release();
+          await flush();
+          await flush();
+          broken.mockRestore();
+          expect(a.dom.status.textContent).toMatch(TEXT);
+          expect(a.dom.objectList.lastModel?.rows.map((r) => r.busy)).toEqual(
+            what === "pin" ? [null, null] : [null],
+          );
+        },
+      );
+
+      // Why: after a failed Finish its error holds the line, in AR and on
+      // the page. Behind it, the creator never read that the retry saved
+      // nothing either, or that the items stand uncorrected, and the next
+      // Finish clears the note.
+      it.each(["the retry in AR", "the visit's end"])(
+        "is said before the error of a Finish that failed earlier: %s",
+        async (when) => {
+          const a = await visit();
+          const read = vi
+            .spyOn(a.ctx.session!, "readWholeArchive")
+            .mockRejectedValue(new Error("offline"));
+          a.dom.finishButton.click();
+          await finished(a.ctx);
+          read.mockRestore();
+          const error = finishErrorLine(a.ctx.tourDocument.state())!;
+          expect(a.dom.status.textContent).toBe(error);
+          const broken = breakSettle(a);
+          let threw = false;
+          try {
+            if (when === "the retry in AR") a.dom.finishButton.click();
+            else a.endVisit();
+          } catch {
+            threw = true;
+          }
+          expect(threw).toBe(when === "the visit's end");
+          await flush();
+          broken.mockRestore();
+          const said = a.dom.status.textContent ?? "";
+          expect(said).toMatch(
+            when === "the retry in AR"
+              ? /^The tour was not saved: .*could not be corrected/
+              : /^The positions of this visit's items could not be corrected/,
+          );
+          expect(said.endsWith(error)).toBe(true);
+          expect(a.dom.finishButton.disabled).toBe(false);
+        },
+      );
+
+      // Why: the AR line shows only its start. A photo that lands while the
+      // zip is rebuilt leaves a note older than the failure, and that one
+      // pushed the failure out of sight; what is noted after it is news.
+      it("leaves the error of a failed Finish first when the note is older, and follows a newer one", async () => {
+        const a = await visit();
+        a.encodes.hold = true;
+        a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+        let fail: (err: Error) => void = () => undefined;
+        vi.spyOn(a.ctx.session!, "readWholeArchive").mockReturnValue(
+          new Promise((_, reject) => {
+            fail = reject;
+          }),
+        );
+        a.dom.finishButton.click();
+        await flush();
+        for (const land of a.encodes.waiting.splice(0)) land();
+        await flush();
+        const older = a.ctx.placementNote;
+        expect(older).toMatch(/^Photo placed/);
+        fail(new Error("offline"));
+        await finished(a.ctx);
+        const error = finishErrorLine(a.ctx.tourDocument.state())!;
+        expect(a.dom.status.textContent).toBe(`${error} · ${older}`);
+        await a.placePin("Mill", [4, 0, 1]);
+        const newer = a.ctx.placementNote;
+        expect(newer).toMatch(/^Pin "Mill" placed/);
+        expect(a.dom.status.textContent).toBe(`${newer} · ${error}`);
+      });
+
+      // Why: a Finish that went on would write the uncorrected positions
+      // into the zip. It writes nothing and says so, and the visit's end
+      // still gets to settle them.
+      it.each(["stationPlacements", "settleBatch"] as const)(
+        "stops the Finish it runs for, and the visit's end settles after all (%s)",
+        async (where) => {
+          const a = await visit();
+          const downloads = vi.spyOn(a.seams, "downloadZip");
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          const broken = breakSettle(a, where);
+          a.dom.finishButton.click();
+          await flush();
+          broken.mockRestore();
+          expect(a.dom.status.textContent).toMatch(
+            /^The tour was not saved: .*could not be corrected/,
+          );
+          expect(downloads).not.toHaveBeenCalled();
+          a.endVisit();
+          const { geo } = a.ctx.tourDocument.entries()[0]!.object;
+          const settled = new Vector3(2, 0, -1).applyMatrix4(
+            new Matrix4().fromArray(yawAlignment(20, [15, 401, -8])),
+          );
+          expect(worldOf(geo).distanceTo(settled)).toBeLessThan(1e-2);
+        },
+      );
+    });
+
     it("says that nothing is backed up ONCE, however many writes cannot be made", async () => {
       // A creator mid-walk cannot act on it more often, and repeating it
       // would push the live readout off the line.
@@ -6109,6 +8736,34 @@ describe(
       );
       for (const code of entry.codes) {
         expect(code.savedGeo, code.levelId).toBeDefined();
+      }
+    });
+
+    // Why: the visit log and the tour must tell the same story. The settle
+    // corrects every code measured in the visit; when only the code in hand
+    // was saved, the other one kept the pose of its first measurement, and
+    // a visitor starting at it got a tour that stands off by the correction.
+    it("saves every code measured in the visit where its settle put it, not only the one in hand", async () => {
+      const a = authoring();
+      await a.mint();
+      const first = a.codes.inHand()!;
+      await a.mint(
+        new Matrix4().makeTranslation(20, 0, 0),
+        "https://gps.csutil.com/tour/?qr=second",
+        10_000,
+      );
+      const second = a.codes.inHand()!;
+      a.setAlignment(yawAlignment(12, [8, 400, -3]));
+      a.setZero(ZERO);
+      a.endVisit();
+      await flush();
+      const settled = a.settledLogs().at(-1)!.payload.levels!;
+      for (const measured of [first, second]) {
+        const { json } = settled.find((l) => l.id === measured.id)!;
+        expect(
+          codeWorldOf(json).distanceTo(codeWorldOf(measured.json)),
+        ).toBeGreaterThan(5);
+        expect(a.codes.savedText(measured.id)).toBe(json);
       }
     });
 
@@ -6616,6 +9271,35 @@ describe(
       // Plainly: through this visit's alignment (a 22 m north shift).
       const plain = worldOf(pin.geo).sub(new Vector3(22, 400, 0));
       expect(a.inWorldGroup("home pin").distanceTo(plain)).toBeLessThan(0.5);
+      // And a finger takes it there, not 22 m away.
+      expectHeldWhereDrawn(a, "home pin");
+    });
+
+    // Why: a move is written through the settle's choice of now. Through
+    // the code at its second print that geo stood 22 m off until the visit's
+    // end put it right, and for good where that end never came.
+    it("writes a move made at the code's second print where the ring is, through the visit's own alignment", async () => {
+      const a = authoring();
+      await a.mint();
+      await a.placePin("home pin", [3, 0, 1]);
+      a.endVisit();
+      await visitSeeing(a, 22);
+      await visitSeeing(a, 0);
+      expect(spotsOf(a).copies).toHaveLength(1);
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [22, 400, 0]));
+      walkThrough(a, 22);
+      a.seeTheCode();
+      await flush();
+      a.setReticle([5, 0, -2]);
+      const pin = () => a.ctx.tourDocument.entries()[0]!.object;
+      a.dom.objectList.listHandlers!.move(pin().id);
+      await flush();
+      const there = new Vector3(27, 400, -2);
+      expect(worldOf(pin().geo).distanceTo(there)).toBeLessThan(0.5);
+      a.endVisit();
+      await flush();
+      expect(worldOf(pin().geo).distanceTo(there)).toBeLessThan(0.5);
     });
 
     // Why (M5c review #4, v3 review #12): an improved code takes the objects
@@ -6825,6 +9509,27 @@ describe(
       ).toEqual([expect.objectContaining({ decision: { kind: "move" } })]);
     });
 
+    // Why: the spot a move left is what a later visit can take the move back
+    // to. The Finish's failed settle wrote none, so the one at the visit's
+    // end has to.
+    it("keeps the spot an automatic move left when the Finish's settle failed first", async () => {
+      const { a, original } = await storedCode();
+      await openFinishableTour(a);
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [30, 400, 0]));
+      a.seeTheCode();
+      await flush();
+      walkThrough(a, 30);
+      await failFinishSettle(a);
+      expect(spotsOf(a).current).toEqual(original);
+      a.endVisit();
+      await flush();
+      expect(
+        northOf(spotsOf(a).current.geo) - northOf(original.geo),
+      ).toBeCloseTo(30, 0);
+      expect(spotsOf(a).previous).toEqual(original);
+    });
+
     // Why (M6 milestone review #4): the confirmation's clock and write are
     // wiring, not rule - a sign flipped on the day, or a write dropped,
     // would pass the rule's own tests.
@@ -6911,10 +9616,16 @@ describe(
         target: "the code's move",
         visit: a.ctx.arSessionGeneration,
         settledVisit: a.ctx.arSessionGeneration,
-        written: () => false,
+        settledItems: [],
+        written: false,
         log: () => undefined,
         changed: () => undefined,
         say: (text) => said.push(text),
+        sayWritten: async (writes, outcome) => {
+          const ok = await writes;
+          said.push(outcome(ok).text);
+          return ok;
+        },
       });
       expect(said).toEqual([
         "Undone: the code's move - the stations and objects it moved are back, but the code changed since and keeps its newer position.",
@@ -7157,6 +9868,283 @@ describe(
       expect(waited.station).toBeDefined();
       expect(waited.station).not.toBe(nearby);
       expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
+    });
+
+    // Why: a placement that waited is a placement like any other once it
+    // lands. Unlogged, a replay of the recording lacks the item, and a text
+    // left in the field is saved a second time by the next tap. The log
+    // holds what the TAP saw: at the landing the phone is elsewhere, the
+    // GPS has moved on, and the visit may be over.
+    describe("a placement that waited, once it lands", () => {
+      type Authoring = ReturnType<typeof authoring>;
+      const placedLogs = (a: Authoring) =>
+        a.dispatched.filter((x) => x.type === "tourAuthoring/objectPlaced") as {
+          payload: { atMs: number; object: TourObject };
+        }[];
+
+      /** Place "Gate" (or a photo), and log and note as they are once it
+       *  is in the tour; `waits`: it waited for the draft question while
+       *  the visit went on. */
+      async function placed(
+        what: "pin" | "photo",
+        waits: boolean,
+        visitEnds: boolean,
+      ) {
+        const a = authoring();
+        await a.mint();
+        if (waits) a.ctx.store.draftGate.hold(() => undefined);
+        const before = Date.now();
+        if (what === "pin") {
+          await a.placePin("Gate", [2, 0, -1]);
+        } else {
+          a.tapPhoto(CAMERA);
+          await flush();
+        }
+        const after = Date.now();
+        const landedAtOnce = placedLogs(a).length;
+        expect(landedAtOnce).toBe(waits ? 0 : 1);
+        if (waits) {
+          a.setReticle([9, 0, 9]);
+          a.setAlignment(yawAlignment(40, [50, 400, 50]));
+          a.ctx.lastDetectedText = null;
+          if (visitEnds) a.endVisit();
+          while (Date.now() <= after) await flush();
+          a.ctx.store.draftGate.release();
+          await flush();
+        }
+        const logs = placedLogs(a);
+        expect(logs).toHaveLength(1);
+        const { atMs, object, ...raw } = logs[0]!.payload;
+        expect(atMs).toBeGreaterThanOrEqual(before);
+        expect(atMs).toBeLessThanOrEqual(after);
+        const now = a.ctx.tourDocument.entries().at(-1)!.object;
+        // The object as the document took it: it names its station.
+        expect(object.station).toBeDefined();
+        expect(object.station).toBe(now.station);
+        return { a, raw, geo: object.geo, note: a.ctx.placementNote };
+      }
+
+      it.each([
+        ["pin", false],
+        ["pin", true],
+        ["photo", false],
+        ["photo", true],
+      ] as const)(
+        "is logged with what the tap saw, and said (%s, its visit over: %s)",
+        async (what, visitEnds) => {
+          const waited = await placed(what, true, visitEnds);
+          const direct = await placed(what, false, false);
+          expect(waited.raw).toEqual(direct.raw);
+          expect(waited.geo).toEqual(direct.geo);
+          expect(waited.note).toBe(direct.note);
+          expect(waited.note).toMatch(/placed/);
+          expect(waited.a.dom.pinLabel.value).toBe("");
+          // A photo's tap never opened the field.
+          expect(what === "photo" || waited.a.dom.pinLabel.hidden).toBe(true);
+        },
+      );
+
+      // Why: in AR the question is answered after the visit, so what waited
+      // lands behind its visit's settle. Not corrected then, it keeps the
+      // position of the tap from the first metres of GPS, for good.
+      it.each([
+        "pin",
+        "photo",
+        "pin in its own station",
+        "pin beside another that waited, in its station",
+        "move",
+      ])(
+        "stands where the visit's settle puts one that did not wait (%s)",
+        async (what) => {
+          const settledAt = async (waits: boolean) => {
+            const a = authoring();
+            await a.mint();
+            await a.placePin("First", [1, 0, 1]);
+            if (waits) a.ctx.store.draftGate.hold(() => undefined);
+            if (what === "photo") {
+              a.tapPhoto(CAMERA);
+              await flush();
+            } else if (what === "move") {
+              const { id } = a.ctx.tourDocument.entries()[0]!.object;
+              a.setReticle([6, 0, -4]);
+              a.dom.objectList.listHandlers!.move(id);
+              await flush();
+            } else {
+              if (what !== "pin") a.dom.newStationButton.click();
+              await a.placePin("Gate", [2, 0, -1]);
+              if (what.startsWith("pin beside")) {
+                await a.placePin("Mill", [3, 0, -1]);
+              }
+            }
+            a.setAlignment(yawAlignment(20, [15, 401, -8]));
+            a.setZero(ZERO);
+            a.endVisit();
+            expect(a.ctx.store.draftGate.waiting()).toBe(waits);
+            a.ctx.store.draftGate.release();
+            await flush();
+            const late = a
+              .settledLogs()
+              .filter((l) => l.payload.trigger === "late-arrival")
+              .flatMap((l) => l.payload.objects.map((o) => o.geo));
+            const items = a.ctx.tourDocument.entries().map((e) => e.object.geo);
+            const anchors = a.ctx.tourDocument
+              .state()
+              .stations.map((s) => s.geo);
+            return { late, items, spots: [...items, ...anchors].map(worldOf) };
+          };
+          const waited = await settledAt(true);
+          const direct = await settledAt(false);
+          expect(waited.spots).toHaveLength(direct.spots.length);
+          waited.spots.forEach((spot, i) => {
+            expect(spot.distanceTo(direct.spots[i]!), String(i)).toBeLessThan(
+              1e-3,
+            );
+          });
+          // The recording has the settled position of each item that waited.
+          expect(direct.late).toEqual([]);
+          expect(waited.late).toEqual(
+            what === "move" ? [] : waited.items.slice(1),
+          );
+        },
+      );
+
+      // Why: a photo whose encode ended after its visit is settled by its
+      // mint already. Settled again as it lands, it would cost the creator
+      // an undo step that changes nothing, and be in the recording twice.
+      it("settles a photo that its settled visit minted once only", async () => {
+        const a = authoring();
+        await a.mint();
+        a.ctx.store.draftGate.hold(() => undefined);
+        a.encodes.hold = true;
+        a.tapPhoto(CAMERA);
+        a.setAlignment(yawAlignment(20, [15, 401, -8]));
+        a.setZero(ZERO);
+        a.endVisit();
+        for (const land of a.encodes.waiting.splice(0)) land();
+        await flush();
+        expect(a.ctx.tourDocument.entries()).toEqual([]);
+        a.ctx.store.draftGate.release();
+        await flush();
+        const { object } = a.ctx.tourDocument.entries()[0]!;
+        const late = a
+          .settledLogs()
+          .filter((l) => l.payload.trigger === "late-arrival");
+        expect(late).toHaveLength(1);
+        expect(late[0]!.payload.objects.map((o) => o.geo)).toEqual([
+          object.geo,
+        ]);
+      });
+
+      // Why: the alignment turns and shifts as the visit goes on. What
+      // waited is put through the visit's last one; through that of its tap,
+      // or the first one with enough walk behind it, it lands metres off and
+      // looks as well settled as the rest.
+      it.each(["placed", "moved"])(
+        "goes through the alignment the visit ended with, not an earlier one (%s)",
+        async (how) => {
+          const a = authoring();
+          await openFinishableTour(a);
+          const pin = mintPin({
+            id: "h1",
+            label: "Gate",
+            worldNuePosition: { x: 4, y: 400, z: 2 },
+            zero: ZERO,
+            nowIso: "2026-09-29T10:00:00.000Z",
+          })!;
+          a.ctx.tourDocument.open(tourOf(how === "moved" ? [pin] : []));
+          const visit = [
+            [5, yawAlignment(0, [0, 400, 0])],
+            [60, yawAlignment(6, [4, 400, -3])],
+            [90, yawAlignment(-9, [-6, 400, 7])],
+            [120, yawAlignment(20, [15, 401, -8])],
+          ] as const;
+          const spot: [number, number, number] = [12, 0, -5];
+          for (const [i, [metres, alignment]] of visit.entries()) {
+            a.setWalk(walked(metres));
+            a.setAlignment(alignment);
+            a.setZero(ZERO);
+            if (i > 0) continue;
+            a.ctx.store.draftGate.hold(() => undefined);
+            if (how === "placed") {
+              await a.placePin("Gate", spot);
+            } else {
+              a.setReticle(spot);
+              a.dom.objectList.listHandlers!.move("h1");
+            }
+          }
+          a.endVisit();
+          a.ctx.store.draftGate.release();
+          await flush();
+          const stands = worldOf(a.ctx.tourDocument.entries()[0]!.object.geo);
+          const through = visit.map(([, alignment]) =>
+            stands.distanceTo(
+              new Vector3(...spot).applyMatrix4(
+                new Matrix4().fromArray(alignment),
+              ),
+            ),
+          );
+          expect(through[3]).toBeLessThan(1e-2);
+          // The premise: every other alignment is told apart.
+          expect(Math.min(...through.slice(0, 3))).toBeGreaterThan(5);
+        },
+      );
+
+      // Why: the visit settled its other stations each at its own moment.
+      // Put through the visit's end with the late item, a station would
+      // leave the item it is anchored at, and its visitors look elsewhere.
+      it("leaves the visit's other stations at their first items", async () => {
+        const a = authoring();
+        await openFinishableTour(a);
+        a.ctx.tourDocument.open(tourOf([]));
+        const at = (m: number, alignment: number[]) => {
+          a.setWalk(walked(m));
+          a.setAlignment(alignment);
+          a.setZero(ZERO);
+        };
+        at(5, yawAlignment(0, [0, 400, 0]));
+        await a.placePin("First", [12, 0, -5]);
+        at(60, yawAlignment(6, [4, 400, -3]));
+        at(90, yawAlignment(-9, [-6, 400, 7]));
+        a.ctx.store.draftGate.hold(() => undefined);
+        a.dom.newStationButton.click();
+        await a.placePin("Late", [1, 0, 1]);
+        at(120, yawAlignment(20, [15, 401, -8]));
+        a.endVisit();
+        a.ctx.store.draftGate.release();
+        await flush();
+        const { stations } = a.ctx.tourDocument.state();
+        const items = a.ctx.tourDocument.entries().map((e) => e.object);
+        expect(stations).toHaveLength(2);
+        for (const { station, geo } of items) {
+          const anchor = stations.find((s) => s.id === station)!.geo;
+          expect(worldOf(anchor).distanceTo(worldOf(geo))).toBeLessThan(1e-3);
+        }
+      });
+
+      it("leaves the text of the next pin, typed meanwhile, in the field", async () => {
+        const a = authoring();
+        await a.mint();
+        a.ctx.store.draftGate.hold(() => undefined);
+        await a.placePin("Gate", [2, 0, -1]);
+        a.dom.pinButton.click();
+        a.dom.pinLabel.value = "Mill";
+        a.ctx.store.draftGate.release();
+        await flush();
+        expect(placedLogs(a)).toHaveLength(1);
+        expect(a.dom.pinLabel.value).toBe("Mill");
+        expect(a.dom.pinLabel.hidden).toBe(false);
+      });
+
+      it("keeps the text of one that was dropped, and logs nothing", async () => {
+        const a = authoring();
+        await a.mint();
+        a.ctx.store.draftGate.hold(() => undefined);
+        await a.placePin("Gate", [2, 0, -1]);
+        a.ctx.store.draftGate.drop();
+        await flush();
+        expect(placedLogs(a)).toEqual([]);
+        expect(a.dom.pinLabel.value).toBe("Gate");
+      });
     });
   },
 );

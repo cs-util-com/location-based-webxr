@@ -13,6 +13,7 @@ import {
   theaterBed,
   trackOf,
   withTake,
+  writeScene,
 } from "../test-support/theater-bed";
 import { NEW_SCENE, type TheaterScene } from "../theater-document";
 
@@ -103,7 +104,31 @@ describe("a scene in the list", () => {
       refused: 0,
       open: "no",
       isReadable: true,
+      isOtherVersion: false,
     });
+  });
+
+  // Why this test matters: the card says that a take waits. Without a lane it
+  // is of nobody, and a scene with nothing else looks empty.
+  it("shows whom a take waits of who was taken out, where they stood", async () => {
+    const { bed } = await withScene(async (scene) => {
+      const live = await scene.begin(startOf({ actorId: "jester" }));
+      live.add(sliceOf(0), trackOf(1));
+      const second = await record(scene, 2, { actorId: "squirrel" });
+      const [king, jester, squirrel] = NEW_SCENE.actors;
+      const actors = [king!, squirrel!];
+      const removed = [
+        { ...jester!, place: 1 },
+        { ...jester!, actorId: "nobody", place: 0 },
+      ];
+      return { ...withTake(scene.scene, second), actors, removed };
+    });
+    const [entry] = await bed.page().store.list();
+    expect(entry).toMatchObject({ waiting: 1 });
+    expect(entry!.lanes).toMatchObject([
+      { actorId: "jester", place: 1, takes: [{ isWaiting: true }] },
+      { actorId: "squirrel", place: 2, takes: [{ isWaiting: false }] },
+    ]);
   });
 
   // Why this test matters: a voice is by far the most of what is on the disk.
@@ -148,7 +173,7 @@ describe("a scene in the list", () => {
       return null;
     });
     expect(await voiceless.bed.page().store.list()).toEqual([]);
-    await empty.bed.disk.write(`${idAt(DAY + 1)}/scene.json`, "");
+    await empty.bed.disk.write(`${idAt(DAY + 1)}/play.json`, "");
     expect(await empty.bed.page().store.list()).toEqual([]);
   });
 
@@ -177,19 +202,21 @@ describe("a scene in the list", () => {
       return null;
     });
     const other = idAt(DAY + 5);
-    const named = JSON.stringify({ ...NEW_SCENE, name: "B" });
-    await bed.disk.write(`${other}/scene.json`, named);
-    await bed.disk.write(`${sceneId}/scene.json`, "{");
+    await writeScene(bed.disk, other, { ...NEW_SCENE, name: "B" });
+    await bed.disk.write(`${sceneId}/play.json`, "{");
     // As opening it would show it: the recording is there.
     expect(await bed.page().store.list()).toMatchObject([
       { sceneId: other, name: "B" },
       { sceneId, waiting: 1, unusable: 1, isReadable: true },
     ]);
     const page = bed.page();
-    page.unreadable = new RegExp(`^${sceneId}/scene.json`);
+    page.unreadable = new RegExp(`^${sceneId}/play.json`);
     expect(await page.store.list()).toMatchObject([
       { sceneId: other, name: "B" },
-      { sceneId, madeAtMs: DAY, lanes: [], isReadable: false },
+      {
+        ...{ sceneId, madeAtMs: DAY, lanes: [] },
+        ...{ isReadable: false, isOtherVersion: false },
+      },
     ]);
     expect(logged(page, "error")).toMatchObject([{ where: "list the scene" }]);
   });
@@ -273,7 +300,7 @@ describe("a scene in the list", () => {
       { sceneId, importedFrom: idAt(77), madeAtMs: 77, importedAtMs: DAY },
     ]);
     const strange = { ...NEW_SCENE, name: "A", importedFrom: "elsewhere" };
-    await bed.disk.write(`${sceneId}/scene.json`, JSON.stringify(strange));
+    await writeScene(bed.disk, sceneId, strange);
     expect(await bed.page().store.list()).toMatchObject([
       { importedFrom: "elsewhere", madeAtMs: DAY, importedAtMs: DAY },
     ]);

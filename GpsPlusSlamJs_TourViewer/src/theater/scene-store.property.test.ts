@@ -112,7 +112,7 @@ async function playedBy(
         if (fate === "kept") continue;
         await store.leave();
         const text = `no scene ${i}`;
-        await disk.write(`${store.sceneId}/scene.json`, text);
+        await disk.write(`${store.sceneId}/play.json`, text);
         // No scene says any more what was kept or deleted.
         told.kept.clear();
         told.deleted.clear();
@@ -169,6 +169,8 @@ async function expectNothingLost(
     ),
   );
   for (const text of told.spoilt) expect(texts).toContain(text);
+  // Of what the page wrote itself nothing is put aside, whatever was purged.
+  expect(["", ...told.spoilt]).toEqual(expect.arrayContaining(texts));
   for (const [takeId, status] of named) {
     if (status !== "kept") continue;
     const { slices } = told.acts.get(takeId)!;
@@ -250,7 +252,7 @@ describe("a page that is gone at any moment", () => {
       expect(third.scene.takes.length + third.found.length).toBe(1);
       const stored = await third.read(take!.takeId);
       expect(await bytesOf(stored!.voice)).toEqual(voiceOf(2));
-      expect(stored?.lengthS).toBe(2);
+      expect(stored?.recordedS).toBe(2);
     }
   });
 });

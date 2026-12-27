@@ -82,4 +82,18 @@ describe("the back of a figure", () => {
     paintBackOver(picture);
     expect(colourAt(picture, 50, 103)).toEqual([...ROBE, 255]);
   });
+
+  it("keeps the colour of a torch out of the hair beside it", () => {
+    // Why this test matters: both are in the same rows. The head of a figure
+    // with a raised torch was orange from behind.
+    const picture = figure((y) => (y < 100 ? 20 : 45));
+    for (let y = 0; y < 90; y++) {
+      for (let x = 80; x < 95; x++) {
+        picture.data.set([255, 160, 40, 255], (y * WIDTH + x) * 4);
+      }
+    }
+    paintBackOver(picture);
+    expect(colourAt(picture, 50, 55)).toEqual([...ROBE, 255]);
+    expect(colourAt(picture, 87, 55)).toEqual([255, 160, 40, 255]);
+  });
 });

@@ -2,14 +2,22 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   binnedTakes,
+  castInUse,
+  hasActor,
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
   SAME_MOMENT_S,
+  sceneToStore,
+  takesToEdit,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
+  type NewTake,
   type TheaterDocumentState,
+  type TheaterScene,
 } from "./theater-document";
+import { namedLike } from "./theater/actor-names";
+import { lanesOf } from "./theater/speech-lanes";
 
 interface OldTake {
   id: string;
@@ -77,7 +85,18 @@ type Edit =
       readonly of: "voice" | "movement";
       readonly to: number;
     }
+  | {
+      readonly do: "move" | "crop the start" | "crop the end";
+      readonly pick: number;
+      readonly byS: number;
+    }
+  | {
+      readonly do: Casting;
+      readonly pick: number;
+      readonly to: number;
+    }
   | { readonly do: Simple };
+type Casting = "add" | "remove" | "rename" | "recast" | "resize";
 
 const seconds = (max: number) =>
   fc.oneof(
@@ -121,6 +140,16 @@ const tuning: fc.Arbitrary<Edit> = fc.record({
   of: fc.constantFrom("voice", "movement"),
   to: fc.nat({ max: 3 }),
 });
+const speaking: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("move", "crop the start", "crop the end"),
+  pick: fc.nat({ max: 12 }),
+  byS: fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
+});
+const casting: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constantFrom("add", "remove", "remove", "rename", "recast", "resize"),
+  pick: fc.nat({ max: 5 }),
+  to: fc.nat({ max: 3 }),
+});
 const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   fc.array(
     fc.oneof(
@@ -141,8 +170,13 @@ const ALL_EDITS = editsOf(
   going,
   going,
   rest,
+  speaking,
+  speaking,
   tuning,
   tuning,
+  casting,
+  casting,
+  casting,
   simple("offer the bin", "open", "open", "delete the scene", "name it"),
 );
 
@@ -166,8 +200,58 @@ const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
     ...edits,
   ]);
 
+/** Everybody has a take in the bin, which brings its actor back; then they go
+ *  and come. */
+const GUEST_EDITS: fc.Arbitrary<Edit[]> = fc
+  .array(
+    fc.oneof(
+      fc.record({
+        do: fc.constant("remove" as const),
+        ...{ pick: fc.nat({ max: 2 }), to: fc.constant(0) },
+      }),
+      casting,
+      simple("bring back", "bring back", "drop", "drop", "keep"),
+      simple("undo", "redo", "offer the bin"),
+    ),
+    { maxLength: 30, size: "max" },
+  )
+  .map((edits) => [
+    ...NEW_SCENE.actors.flatMap(({ actorId }): Edit[] => [
+      { do: "record", actorId, startS: 1, lengthS: 10, again: 9 },
+      { do: "drop" },
+    ]),
+    ...edits,
+  ]);
+
+/** What is said in every take: each says the same, as long as it is. */
+const SAID = [
+  { fromS: 0.5, toS: 2 },
+  { fromS: 3, toS: 6.5 },
+  { fromS: 6.7, toS: 14 },
+];
+const speechOf = (s: TheaterDocumentState, pick: number) => {
+  const takes = takesToEdit(s);
+  const blocks = Object.fromEntries(takes.map((t) => [t.takeId, SAID]));
+  const all = lanesOf(takes, blocks).flatMap((lane) => lane.speeches);
+  const { takeId, index } = all[pick] ?? { takeId: "none", index: 0 };
+  return { speech: { takeId, index }, blocks };
+};
+
+/** A figure that the app draws, one of the play's own, or a new one. */
+function looksOf({ scene }: TheaterDocumentState, to: number, id: string) {
+  if (to === 0) return { libraryId: "builtin:king" };
+  const own = scene.figures?.[to - 1]?.figureId;
+  if (own !== undefined) return { libraryId: `own:${own}` };
+  const figureId = id.replace("-", "");
+  return { figure: { figureId, heightM: 1, crownTop: 0.1, neck: 0.3 } };
+}
+
+/** Also those that somebody who was removed may come back with. */
+const NAMES = ["Name", "a", "King", "Jester 2"];
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
+  const who = (pick: number): string =>
+    s.scene.actors[pick]?.actorId ?? "nobody";
   const picked = (pick: number): string =>
     s.scene.takes[pick]?.takeId ?? "none";
   switch (edit.do) {
@@ -199,7 +283,7 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
     case "bring the rest":
       return act.restBrought({
         takeId: picked(edit.pick),
-        lengthS: edit.lengthS,
+        recordedS: edit.lengthS,
       });
     case "keep":
       return act.takeKept({ takeId: s.draft?.takeId ?? "none" });
@@ -232,6 +316,35 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       const settings = to === 0 ? null : { amount: to };
       return act.settingsSet({ actorId, of, settings });
     }
+    case "move":
+      return act.speechMoved({ ...speechOf(s, edit.pick), byS: edit.byS });
+    case "crop the start":
+    case "crop the end": {
+      const end = edit.do === "crop the start" ? "start" : "end";
+      return act.speechCropped({
+        ...{ ...speechOf(s, edit.pick), end, byS: edit.byS },
+      });
+    }
+    case "add":
+      return act.actorAdded({
+        ...{ actorId: `of-${id}`, name: "A" },
+        ...looksOf(s, edit.to, id),
+      });
+    case "remove":
+      return act.actorRemoved({ actorId: who(edit.pick) });
+    case "rename":
+      return act.actorRenamed({
+        ...{ actorId: who(edit.pick), name: NAMES[edit.to]! },
+      });
+    case "recast":
+      return act.actorRecast({
+        ...{ actorId: who(edit.pick), ...looksOf(s, edit.to, id) },
+      });
+    case "resize": {
+      const change =
+        edit.to > 1 ? { heightM: edit.to } : { neck: 0.3 + edit.to / 10 };
+      return act.figureChanged({ actorId: who(edit.pick), change });
+    }
     case "withdraw":
       return act.settingsWithdrawn(edit);
     case "purge":
@@ -259,10 +372,25 @@ function through(edits: readonly Edit[]): TheaterDocumentState[] {
   return states;
 }
 
+const timesOf = ({ startS, lengthS, pauses }: NewTake) => ({
+  ...{ startS, lengthS, pauses },
+});
+
+/** `s` without the take that waits, when a step takes its actor out or in:
+ *  that step is held up by it. */
+const unheld = (s: TheaterDocumentState): TheaterDocumentState =>
+  [...s.past, ...s.future].some(
+    (step) => step.plays && step.actorId === s.draft?.actorId,
+  )
+    ? reduce(s, act.takeDropped())
+    : s;
 const undoAll = (s: TheaterDocumentState): TheaterDocumentState =>
   s.past.length > 0 ? undoAll(reduce(s, act.undone())) : s;
 const redoAll = (s: TheaterDocumentState): TheaterDocumentState =>
   s.future.length > 0 ? redoAll(reduce(s, act.redone())) : s;
+
+/** The end of a take that was moved may be off by the last digit. */
+const ROUNDING_S = 1e-6;
 
 describe("the scene, whatever is done to it", () => {
   // Why this test matters: one figure in two places at once cannot be played,
@@ -277,8 +405,8 @@ describe("the scene, whatever is done to it", () => {
               const apart =
                 a === b ||
                 a.actorId !== b.actorId ||
-                a.startS + a.lengthS <= b.startS ||
-                b.startS + b.lengthS <= a.startS;
+                a.startS + a.lengthS <= b.startS + ROUNDING_S ||
+                b.startS + b.lengthS <= a.startS + ROUNDING_S;
               expect(apart, `${a.takeId} and ${b.takeId}`).toBe(true);
             }
           }
@@ -339,7 +467,7 @@ describe("the scene, whatever is done to it", () => {
   it("has a way back for every take in the bin", () => {
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
-        const end = through(edits).at(-1)!;
+        const end = unheld(through(edits).at(-1)!);
         const reached = new Set<string>();
         for (const next of [act.undone(), act.redone()]) {
           let s = end;
@@ -366,7 +494,7 @@ describe("the scene, whatever is done to it", () => {
   it("comes back to itself through all undos and redos", () => {
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
-        const end = redoAll(through(edits).at(-1)!);
+        const end = redoAll(unheld(through(edits).at(-1)!));
         expect(redoAll(undoAll(end)).scene).toEqual(end.scene);
         // Every step finds what the one before it left.
         for (let s = end; s.past.length > 0; s = reduce(s, act.undone())) {
@@ -382,21 +510,99 @@ describe("the scene, whatever is done to it", () => {
     );
   });
 
-  // Why this test matters: a cut is a shorter length and nothing else. Were
-  // one lost between undos and redos, a rest would be gone that nobody cut.
-  it("undoes to the lengths the takes were recorded with", () => {
+  // Why this test matters: whoever takes an actor out by mistake, or tries
+  // another figure, gets back the play as it was: every take, pin and setting
+  // of it, and nobody in another place.
+  it("is the same again after an undo of what was done to its actors", () => {
+    const casts: readonly string[] = [
+      ...["add", "remove", "rename", "recast", "resize"],
+    ];
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
-        const recorded = new Map<string, number>();
+        const states = through(edits);
+        edits.forEach((edit, i) => {
+          const [before, after] = [states[i]!, states[i + 1]!];
+          if (!casts.includes(edit.do) || after === before) return;
+          const { scene } = reduce(after, act.undone());
+          // Only a redo can still find what was new.
+          const isNew = edit.do === "add" || edit.do === "recast";
+          const what = isNew ? castInUse : (one: TheaterScene) => one;
+          expect(what(scene)).toEqual(what(before.scene));
+        });
+      }),
+    );
+  });
+
+  // Why this test matters: the actors stand on the stage in a row that a person
+  // knows. A place that was noted while somebody was back only for a take in
+  // the bin put them into another one.
+  it("has its actors in the order of the start after all undos", () => {
+    const idsIn = (scene: TheaterScene) => scene.actors.map((o) => o.actorId);
+    fc.assert(
+      fc.property(GUEST_EDITS, (edits) => {
+        const end = through(edits).at(-1)!;
+        const { scene, past } = undoAll(reduce(end, act.takeDropped()));
+        expect(past).toEqual([]);
+        expect(idsIn(scene)).toEqual(idsIn(NEW_SCENE));
+        const stored = sceneToStore(end).actors;
+        expect(stored).toEqual(reduce(end, act.takeDropped()).scene.actors);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  // Why this test matters: a person who reads "Record Ada" has to know which
+  // one. Who comes back with a take from the bin asked nobody for the name.
+  it("has nobody back under a name that somebody else has", () => {
+    fc.assert(
+      fc.property(GUEST_EDITS, (edits) => {
+        const states = through(edits);
+        states.slice(1).forEach(({ scene, draft }, i) => {
+          const actorId = draft?.actorId;
+          if (hasActor(states[i]!.scene, actorId ?? "")) return;
+          const guest = scene.actors.find((one) => one.actorId === actorId);
+          const same = scene.actors.filter(
+            (one) => guest && namedLike(one.name, guest.name),
+          );
+          expect(same.length).toBeLessThanOrEqual(1);
+        });
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  // Why this test matters: this is what is left of a play when it is opened.
+  // Were a take left without its actor, the play could not be opened.
+  it("can be read back without what is not in use", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        for (const { scene } of through(edits)) {
+          const used = castInUse(scene);
+          expect(used.takes).toEqual(scene.takes);
+          expect(used.actors).toEqual(scene.actors);
+          const read: unknown = JSON.parse(JSON.stringify(used));
+          expect(parseTheaterScene(read)).toEqual(used);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: a cut is a shorter length and nothing else, and a
+  // move another time. Were one lost between undos and redos, a rest would be
+  // gone that nobody cut.
+  it("undoes to the times the takes were recorded with", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const recorded = new Map<string, unknown>();
         for (const { draft } of through(edits)) {
           if (draft && !recorded.has(draft.takeId)) {
-            recorded.set(draft.takeId, draft.lengthS);
+            recorded.set(draft.takeId, timesOf(draft));
           }
         }
-        const { scene, past } = undoAll(through(edits).at(-1)!);
+        const { scene, past } = undoAll(unheld(through(edits).at(-1)!));
         expect(past).toEqual([]);
-        for (const { takeId, lengthS } of scene.takes) {
-          expect(lengthS).toBe(recorded.get(takeId));
+        for (const take of scene.takes) {
+          expect(timesOf(take)).toEqual(recorded.get(take.takeId));
         }
       }),
     );
@@ -416,8 +622,11 @@ describe("the scene, whatever is done to it", () => {
           if (after !== before) {
             if (edit.do === "keep") {
               const { takeId, actorId, againId, ...span } = before.draft!;
+              // The scene lets two takes touch by a rounding of a second, of
+              // which the prototype knew nothing.
+              const lengthS = span.lengthS - ROUNDING_S;
               old.keep(
-                { id: takeId, character: actorId, ...span },
+                { id: takeId, character: actorId, ...span, lengthS },
                 againId,
                 "",
               );

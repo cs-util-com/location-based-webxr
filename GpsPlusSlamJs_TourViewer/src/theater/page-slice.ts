@@ -7,10 +7,11 @@
  */
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { NewTake } from "../theater-document";
+import type { WaitingTake } from "../theater-document";
 import type { LastCopy } from "./last-copy";
 import type { ListedScene } from "./scene-list";
-import type { TheaterState } from "./theater-session-slice";
+import type { SpeechBlocks } from "./speech-lanes";
+import { theaterStepped, type TheaterState } from "./theater-session-slice";
 import type { VoiceWay } from "./voice/voice-settings";
 
 type SceneStatus =
@@ -26,7 +27,15 @@ export type Deletes = "bin" | "lost" | "scene";
 
 /** One thing at a time, each started by a tap. */
 type BusyWith =
-  "starting" | "microphone" | "zip" | "log" | "writes" | "scenes" | Deletes;
+  | "starting"
+  | "microphone"
+  | "zip"
+  | "log"
+  | "writes"
+  | "scenes"
+  /** A scene of the list is deleted. */
+  | "listed"
+  | Deletes;
 
 /** What the page is on its way to: a scene, a new one, or what is in a file.
  *  `isCalledOff`: the person does not want the file any more. `isTaken`: its
@@ -75,9 +84,11 @@ interface PageState {
   /** Something said once that is no failure. */
   readonly said: string | null;
   /** Takes that a page left behind and that were not offered yet. */
-  readonly waiting: readonly NewTake[];
+  readonly waiting: readonly WaitingTake[];
   /** Takes whose files are there and cannot be read. */
   readonly unusable: readonly string[];
+  /** Those of them that wait in the play, as they were left there. */
+  readonly unread: readonly WaitingTake[];
   /** How many scene files were put aside because they hold no scene. */
   readonly refused: number;
   /** The last copy that was saved of the scene. */
@@ -88,6 +99,9 @@ interface PageState {
   readonly nameDraft: string | null;
   /** What the person is asked whether to delete. */
   readonly asking: Deletes | null;
+  /** The scene of the list, made by another version of this page, about which
+   *  the person is asked that. */
+  readonly askingId: string | null;
   /** Why something is not on the disk; `null` when everything is. */
   readonly trouble: string | null;
   /** The browser may clear the recordings, and nobody has been told. */
@@ -95,6 +109,9 @@ interface PageState {
   readonly takes: Readonly<Record<string, TakeStatus>>;
   /** How long the recordings of those that were read are, seconds. */
   readonly lengths: Readonly<Record<string, number>>;
+  /** What is said in those that can be heard: outside of AR no voice is read,
+   *  and nothing else tells whether words were cropped. */
+  readonly speeches: SpeechBlocks;
   /** Takes for a part of which the microphone gave silence. */
   readonly silent: readonly string[];
   /** The first take of a small figure under which no surface was seen. It
@@ -111,6 +128,8 @@ interface PageState {
   readonly pinAsk: PinAsk | null;
   /** What came of the last change to it. */
   readonly note: string | null;
+  /** What tidying up would make of the pauses is shown, and not made. */
+  readonly isTidying: boolean;
   /** The sheet of that character is open: how it sounds and moves. */
   readonly hasSheet: boolean;
   /** It is heard as recorded while a finger asks for that. */
@@ -129,6 +148,16 @@ interface PageState {
 const toggled = (ids: readonly string[], id: string): readonly string[] =>
   ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id];
 
+/** Every take nobody has decided about, in the order in which they are asked
+ *  about. */
+export function undecidedTakes({
+  theater,
+  page,
+}: PageRootState): readonly WaitingTake[] {
+  const { draft } = theater.document;
+  return draft === null ? page.waiting : [draft, ...page.waiting];
+}
+
 /** What is known of a take. Its id comes from a file and can be the name of
  *  something that every object has. */
 export const ownOf = <T>(
@@ -140,6 +169,12 @@ export interface PageRootState {
   readonly theater: TheaterState;
   readonly page: PageState;
 }
+
+/** Whether the play itself knows of all that lies in its folder. While it does
+ *  not, an actor that nothing in the play leads to can still be needed. */
+export const isAllInPlay = ({ page }: PageRootState): boolean =>
+  page.refused === 0 &&
+  [page.waiting, page.unread, page.unusable].every((one) => one.length === 0);
 
 const initialState: PageState = {
   hasAr: null,
@@ -155,15 +190,18 @@ const initialState: PageState = {
   said: null,
   waiting: [],
   unusable: [],
+  unread: [],
   refused: 0,
   copy: null,
   hasMore: false,
   nameDraft: null,
   asking: null,
+  askingId: null,
   trouble: null,
   mayBeCleared: false,
   takes: {},
   lengths: {},
+  speeches: {},
   silent: [],
   onFloor: null,
   hasSurface: false,
@@ -172,6 +210,7 @@ const initialState: PageState = {
   selectedId: null,
   pinAsk: null,
   note: null,
+  isTidying: false,
   hasSheet: false,
   isOwnVoice: false,
   making: [],
@@ -194,14 +233,16 @@ const pageSlice = createSlice({
           sceneId = null,
           waiting = [],
           unusable = [],
+          unread = [],
           refused = 0,
           copy = null,
         },
       }: PayloadAction<{
         scene: SceneStatus;
         sceneId?: string | null;
-        waiting?: readonly NewTake[];
+        waiting?: readonly WaitingTake[];
         unusable?: readonly string[];
+        unread?: readonly WaitingTake[];
         refused?: number;
         copy?: LastCopy | null;
       }>,
@@ -219,6 +260,7 @@ const pageSlice = createSlice({
       sceneId,
       waiting,
       unusable,
+      unread,
       refused,
       copy,
     }),
@@ -244,6 +286,7 @@ const pageSlice = createSlice({
       ...s,
       hasMore: payload,
       asking: null,
+      askingId: null,
       ...(payload && { reason: null, isCutOff: false, said: null }),
     }),
     /** The name as far as it is written, or none is written any more. */
@@ -271,6 +314,7 @@ const pageSlice = createSlice({
     begun: (s, { payload }: PayloadAction<BusyWith | null>) => ({
       ...s,
       busy: payload,
+      isTidying: payload === null && s.isTidying,
       reason: payload === null ? s.untold : null,
       untold: payload === null ? null : s.untold,
       isCutOff: false,
@@ -291,6 +335,17 @@ const pageSlice = createSlice({
     asked: (s, { payload }: PayloadAction<Deletes | null>) => ({
       ...s,
       asking: payload,
+      askingId: null,
+      hasMore: false,
+      reason: null,
+      isCutOff: false,
+      said: null,
+    }),
+    /** Asks whether to delete this scene of the list. */
+    askedOfListed: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      asking: null,
+      askingId: payload,
       hasMore: false,
       reason: null,
       isCutOff: false,
@@ -300,6 +355,7 @@ const pageSlice = createSlice({
     unusableGone: (s, { payload }: PayloadAction<readonly string[]>) => ({
       ...s,
       unusable: s.unusable.filter((takeId) => !payload.includes(takeId)),
+      unread: s.unread.filter(({ takeId }) => !payload.includes(takeId)),
     }),
     /** Something went wrong beside the step that runs, if one does. */
     warned: (s, { payload }: PayloadAction<string>) => ({
@@ -344,17 +400,21 @@ const pageSlice = createSlice({
     takeRead: (
       s,
       {
-        payload: { takeId, status, lengthS },
+        payload: { takeId, status, recordedS, speeches },
       }: PayloadAction<{
         takeId: string;
         status: TakeStatus;
-        lengthS?: number;
+        recordedS?: number;
+        speeches?: SpeechBlocks[string];
       }>,
     ) => ({
       ...s,
       takes: { ...s.takes, [takeId]: status },
-      ...(lengthS !== undefined && {
-        lengths: { ...s.lengths, [takeId]: lengthS },
+      ...(speeches && {
+        speeches: { ...s.speeches, [takeId]: speeches },
+      }),
+      ...(recordedS !== undefined && {
+        lengths: { ...s.lengths, [takeId]: recordedS },
       }),
     }),
     /** How long the recordings of these takes are, whether they can be played
@@ -424,7 +484,18 @@ const pageSlice = createSlice({
       ...s,
       note: payload,
     }),
+    /** Shows the pauses as they would be, or as they are. */
+    tidyShown: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      isTidying: payload,
+      note: null,
+    }),
   },
+  // Wherever the person goes, what was only shown is over.
+  extraReducers: (builder) =>
+    void builder.addCase(theaterStepped, (s) =>
+      s.isTidying ? { ...s, isTidying: false } : s,
+    ),
 });
 
 export const pageActions = pageSlice.actions;

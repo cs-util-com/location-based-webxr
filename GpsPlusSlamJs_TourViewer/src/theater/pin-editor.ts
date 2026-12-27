@@ -6,6 +6,7 @@
  * Sidecar: `pin-editor.ts.md`.
  */
 
+import { called, calledFirst } from "./actor-words";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   theaterDocumentActions,
@@ -152,7 +153,7 @@ export function createPinEditor({
 
   const document = (): TheaterDocumentState => state().theater.document;
   const theName = (actorId: string): string =>
-    `the ${nameOf(document().scene, actorId)}`;
+    called(nameOf(document().scene, actorId));
   const headS = (): number => player()?.headS() ?? 0;
 
   function select(actorId: string | null): void {
@@ -271,7 +272,7 @@ export function createPinEditor({
     player()?.preview(null);
     if (!isFar) return;
     const name = nameOf(document().scene, on.actorId);
-    dispatch(noted(`That is too far away. The ${name} stays here.`));
+    dispatch(noted(`That is too far away. ${calledFirst(name)} stays here.`));
   }
 
   /** The open sheet becomes that of `actorId`, who is heard next. */
@@ -401,7 +402,8 @@ export function createPinEditor({
       }
       const on = player()?.shown() ?? [];
       const isOpen = OPEN.includes(session.state) && session.pickedId === null;
-      if (isOpen && on.length === 1) select(on[0]!.actorId);
+      if (canTouch(state()) && isOpen && on.length === 1)
+        select(on[0]!.actorId);
     },
     moved: () => select(state().page.selectedId),
     went(undone, how) {

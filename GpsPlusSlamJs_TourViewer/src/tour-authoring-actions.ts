@@ -136,7 +136,8 @@ interface StationEditedLog {
 }
 
 /**
- * A pin moved to the reticle (plan §3.4, M4), with the raw inputs its new
+ * An item moved in AR (to the ring, or by a finger), or one placed in the
+ * visit turned or lifted by a finger, with the raw inputs its new
  * geo was computed from - the same set a settle records - so a replay can
  * recompute it: the reticle in odometry, the visit's alignment, the
  * alignment actually used (corrected through the code when the visit saw
@@ -145,9 +146,15 @@ interface StationEditedLog {
 interface ObjectMovedLog {
   readonly before: TourObject;
   readonly after: TourObject;
+  /** What changed of the pose; absent: where it stands. */
+  readonly edit?: "turn" | "lift";
+  /** A turn of an item that stands at its geo: `after`'s place is
+   *  `before`'s, and only its heading went through the alignment. */
+  readonly keptPlace?: true;
   readonly arVisitIndex: number;
   readonly atMs: number;
-  /** The reticle in the world group's local frame (odometry-NUE). */
+  /** Where the item stands from now on in the world group's local frame
+   *  (odometry-NUE): the ring's place, or where a finger let go. */
   readonly reticleOdomNue: readonly [number, number, number];
   readonly basis: SettleBasis;
   readonly visitAlignment: AlignmentMatrix;
@@ -182,8 +189,8 @@ interface VisitSettledLog {
   /** The visit settled (`arSessionGeneration`). */
   readonly arVisitIndex: number;
   readonly atMs: number;
-  /** At the session's end, at a Finish while the visit still ran, or a
-   *  photo of an already settled visit that landed afterwards. */
+  /** At the session's end, at a Finish while the visit still ran, or an
+   *  item of an already settled visit that landed afterwards. */
   readonly trigger: "visit-end" | "finish" | "late-arrival";
   readonly basis: SettleBasis;
   /** The store's alignment when the settle ran - before the teardown. */
@@ -315,7 +322,8 @@ export const stationEdited = logAction<StationEditedLog>()(
 export const objectMoved = logAction<ObjectMovedLog>()(
   "tourAuthoring/objectMoved",
 );
-/** A Move to the ring undone: the object as the move left it (`before`) and
+/** An edit of an item's pose in AR undone (a move, or a finger's turn or
+ *  lift): the object as the edit left it (`before`) and
  *  as the undo put it back (`after`). */
 interface ObjectMoveUndoneLog {
   readonly before: TourObject;

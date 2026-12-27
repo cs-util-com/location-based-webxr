@@ -69,7 +69,6 @@ import type { LatLong } from "gps-plus-slam-app-framework/core";
 import { visitHeadingSigmaDeg } from "./code-visit-combine.js";
 import { objectPoseNue } from "./content-placement.js";
 import { carryCodeSpots } from "./level-spots.js";
-import { turnsWithPose } from "./placement/placement-rows.js";
 import { stationKey } from "./station-key.js";
 import {
   carryPrintedText,
@@ -85,27 +84,46 @@ import {
 } from "./visit-anchoring.js";
 
 /**
- * Where an AR-placed object's facing comes from:
+ * What of an AR-placed object's pose comes from its placement in the visit,
+ * and what is the document's own.
+ *
+ * `facing`:
  * - `"room"`: its odometry rotation. It faces something in the room, so
  *   the settle turns it with whatever alignment it picks: a photo, or an
  *   item the creator turned by eye.
  * - `"geo"`: the document's own `geo`. It faces a compass heading (a new
  *   pin's north, a moved item's heading), so the settle takes only the
  *   position from the placement.
+ *
+ * `place`, `"geo"`: this visit only turned the item, so it stands at the
+ * document's own `geo`: the settle takes only the heading from the
+ * placement, and the preview only `local`'s rotation
+ * (`visit-drawn-pose.ts`). `local`'s position is where the item was drawn at
+ * the turn. Absent: at `local`.
+ *
+ * Never both `"geo"`: the visit then placed nothing, and no placement says
+ * so.
  */
-export type FacingSource = "room" | "geo";
+export type PoseSource =
+  | { readonly facing: "room"; readonly place?: "geo" }
+  | { readonly facing: "geo"; readonly place?: never };
 
-/** Where an object stands in one visit's odometry, and where its facing
- *  comes from. */
-export interface VisitPlacement {
+/** Where an object stands in one visit's odometry, and what of its pose
+ *  that decides. */
+export type VisitPlacement = PoseSource & {
   /** `arSessionGeneration` at the tap: odometry of another visit is
    *  meaningless. */
   readonly visit: number;
   /** Its pose in the world group's frame (odometry-NUE). The preview is
    *  drawn at it, its rotation included, whatever `facing` says. */
   readonly local: NuePose;
-  readonly facing: FacingSource;
-}
+  /** What the item keeps in its station's frame (a viewpoint, an aim
+   *  point) was there before this visit first placed the item: measured in
+   *  stored coordinates, so the visit's correction says nothing about it.
+   *  Absent: whatever it has was made in this visit, from where the item
+   *  stood in it, and is corrected with the item. */
+  readonly pointsStay?: true;
+};
 
 /** The code measurement a mint made in this page, with its raw input. */
 export interface CodeMeasurement {
@@ -772,25 +790,23 @@ function codeCorrectionOf(
 
 /**
  * An object's record with its geo recomputed from its odometry-NUE pose
- * through `alignment`. The placement rows say whether its own turn shows
- * (`turnsWithPose`): a turning view (a pin, a sign, a photo's
- * plane, a model) gets its local pose's rotation through the alignment,
- * or keeps its own rotation and heading exactly when its facing is the
- * document's ({@link FacingSource}); a facing view, whose drawing faces
- * the camera or the viewer whatever its pose, and a view the rows do not
- * know get the identity.
+ * through `alignment`: its local pose's rotation through the alignment, or
+ * its own rotation and heading exactly when its facing is the document's
+ * and its own place exactly when it was only turned ({@link PoseSource}).
+ * The view does not matter: whether one shows a heading is its drawing's
+ * matter, and an item switched to a view that shows none can be switched
+ * back.
  *
  * @returns null when the pose cannot be minted (the caller keeps the old).
  */
 function settledObject(
   object: TourObject,
-  { local, facing }: Pick<VisitPlacement, "local" | "facing">,
+  { local, facing, place }: { readonly local: NuePose } & PoseSource,
   alignment: readonly number[],
   zero: LatLong,
 ): TourObject | null {
   const world = throughAlignment(local, alignment);
   if (world === null) return null;
-  const turns = turnsWithPose(object);
   try {
     const geo = mintQrGeoPose({
       worldNuePosition: {
@@ -798,13 +814,16 @@ function settledObject(
         y: world.position[1],
         z: world.position[2],
       },
-      worldNueRotation:
-        turns && facing === "room" ? [...world.rotation] : [0, 0, 0, 1],
+      worldNueRotation: [...world.rotation],
       zero,
     });
-    if (turns && facing === "geo") {
+    if (facing === "geo") {
       const { lat, lon, alt } = geo;
       return { ...object, geo: { ...object.geo, lat, lon, alt } };
+    }
+    if (place === "geo") {
+      const { lat, lon, alt } = object.geo;
+      return { ...object, geo: { ...geo, lat, lon, alt } };
     }
     return { ...object, geo };
   } catch {
@@ -1214,8 +1233,8 @@ function latestCode(views: readonly VisitSettleInput[]): number {
  * geo recomputed through the SAME alignment the visit's settle would use
  * ({@link settleAlignment}: the code correction once this visit saw a
  * stored code), so an item moved in a later visit lands where the code
- * says, not where this visit's GPS says. `facing` says where its facing
- * comes from, as the settle reads it. The record keeps its id, text and
+ * says, not where this visit's GPS says. `facing` and `place` as the
+ * settle reads them ({@link PoseSource}). The record keeps its id, text and
  * creation time; the caller (`ar-pose-write.ts`) also keeps the new
  * odometry pose, so the visit's own settle recomputes it once more at the
  * end with the rest.
@@ -1227,8 +1246,7 @@ export function planMove(
   input: SettleAlignmentInput & {
     readonly object: TourObject;
     readonly local: NuePose;
-    readonly facing: FacingSource;
-  },
+  } & PoseSource,
 ): ({ object: TourObject } & SettleChoice) | null {
   const choice = settleAlignment(input);
   if (choice === null || input.zero === null) return null;

@@ -3,6 +3,9 @@
     "src/authoring-settle.test.ts",
     "src/creator-finish.test.ts",
     "src/creator-setup.test.ts",
+    "src/creator-draft-claims.property.test.ts",
+    "src/creator-draft-claims.test.ts",
+    "src/creator-draft-follow.test.ts",
     "src/fused-pose-wiring.test.ts",
     "src/ar-entry.test.ts",
     "src/creator-previews.test.ts",
@@ -10,22 +13,23 @@
     "src/visit-settle.test.ts",
     "src/visit-settle.golden.test.ts",
     "src/creator-settle.test.ts",
-    "src/creator-codes.test.ts"
+    "src/creator-codes.test.ts",
+    "src/creator-code-votes.test.ts"
   ],
   "mutants": [
     {
       "name": "placement backup failure not noted",
-      "region": "draft",
-      "file": "src/creator-draft.ts",
-      "from": "      if (!ok) noteNoPersistence();\n    });\n  }\n\n  /**\n   * Record one AR visit",
-      "to": "    });\n  }\n\n  /**\n   * Record one AR visit"
+      "region": "placement",
+      "file": "src/creator-placement.ts",
+      "from": "      if (!ok) deps.draft.warnNoBackup();\n",
+      "to": "      void ok;\n"
     },
     {
       "name": "manifest not advanced",
       "region": "finish",
       "file": "src/creator-finish.ts",
-      "from": "        ctx.tourManifest = written;",
-      "to": ""
+      "from": "        dispatchThunk(ctx.store, saves.land(finished, snap));\n        tour.saveLanded(written);\n",
+      "to": "        tour.saveLanded(written);\n"
     },
     {
       "name": "corrected frame not inverted",
@@ -94,8 +98,8 @@
       "name": "claimed id stays rejected",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "draftRejected = draftRejected.filter((rejected) => rejected !== id);",
-      "to": "draftRejected = [...draftRejected];"
+      "from": "rejectedIdsOf(meta.rejected).filter((r) => r !== id)",
+      "to": "rejectedIdsOf(meta.rejected)"
     },
     {
       "name": "backup notice repeated every time",
@@ -115,7 +119,42 @@
       "name": "discard does not record the rejection",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "    draftRejected = rejectedIds;\n",
+      "from": "(rejected) => [...new Set([...rejected, ...rejects()])],",
+      "to": "(rejected) => rejected,"
+    },
+    {
+      "name": "sweep takes what was claimed since",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "        if (!(await metaRejectedIds(store)).includes(id)) continue;\n",
+      "to": ""
+    },
+    {
+      "name": "missing meta states the size of the tour open when the write runs",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "if (before === undefined) return writeDraftMeta(store, fresh);",
+      "to": "if (before === undefined) return writeDraftMeta(store, { ...fresh, sizeM: printedSizeM() });"
+    },
+    {
+      "name": "unread settings record written over",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "        open.unread.has(SETTINGS_REJECTED) &&\n",
+      "to": "        false &&\n"
+    },
+    {
+      "name": "draft with an unread file counts as spent",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "        if (unread) return false;\n",
+      "to": ""
+    },
+    {
+      "name": "move does not wait for the open's own work",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "    await presenting;\n",
       "to": ""
     },
     {
@@ -138,8 +177,8 @@
       "name": "result screen outcome not recorded",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "      if (!d.reapplied) {\n        codePositionOutcomes.push({",
-      "to": "      if (false) {\n        codePositionOutcomes.push({"
+      "from": "        if (d.reapplied) continue;\n",
+      "to": "        if (d !== null) continue;\n"
     },
     {
       "name": "applied decision not kept for a re-settle",
@@ -249,9 +288,9 @@
     {
       "name": "sightings carried into the next visit",
       "region": "visit hooks",
-      "file": "src/creator-codes.ts",
-      "from": "      storedCodeSightings.clear();",
-      "to": ""
+      "file": "src/creator-codes-slice.ts",
+      "from": "withFields(state, { storedSightings: [], visitSighting: null });\n    },\n  },",
+      "to": "withFields(state, { visitSighting: null });\n    },\n  },"
     },
     {
       "name": "placement noted before the picks saw the alignment",
@@ -266,8 +305,8 @@
       "name": "sighting not kept",
       "region": "picks",
       "file": "src/creator-codes.ts",
-      "from": "    visitSighting = sighting;\n",
-      "to": ""
+      "from": "      store.dispatch(creatorCodesActions.sightingSeen(sighting));\n",
+      "to": "      void sighting;\n"
     },
     {
       "name": "measured code gets no pick",
@@ -287,21 +326,21 @@
       "name": "placement allowed before the alignment floor",
       "region": "placement",
       "file": "src/creator-placement.ts",
-      "from": "      alignment.sampleCount >= MIN_ALIGNMENT_SAMPLES &&\n",
+      "from": "      (alignment.sampleCount >= MIN_ALIGNMENT_SAMPLES ||\n        deps.codeVoted?.() === true) &&\n",
       "to": ""
     },
     {
-      "name": "late photo minted through the store alignment",
+      "name": "late photo not minted through its settled visit's alignment",
       "region": "placement",
       "file": "src/creator-placement.ts",
-      "from": "            settled === undefined\n",
-      "to": "            true\n"
+      "from": "          settled !== undefined\n",
+      "to": "          false\n"
     },
     {
       "name": "late photo not logged as a late arrival",
       "region": "placement",
       "file": "src/creator-placement.ts",
-      "from": "        if (settled !== undefined) deps.lateArrival(visit, photo);\n",
+      "from": "              deps.lateArrival(visit, object);\n",
       "to": ""
     },
     {
@@ -350,8 +389,8 @@
       "name": "other codes' re-mints dropped",
       "region": "measure several",
       "file": "src/creator-settle.ts",
-      "from": "      if (other.id !== inHandLevel?.id) deps.codes.saveLevel(other);",
-      "to": "      void other;"
+      "from": "      ...levels.filter((other) => other.id !== inHandLevel?.id),\n",
+      "to": ""
     },
     {
       "name": "other codes' sightings not noted",

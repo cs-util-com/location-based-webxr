@@ -72,5 +72,5 @@ While the person acts, the page measures how loud the recorded voice arrives. Th
 
 - `play.js` the text, `pace.js` the estimated time, `ear.js` when a line was said, `run.js` the way through the lines, `playback.js` the scene and its edges, `echo.js` the verdict on the echo. All pure, each with a test.
 - `sweep.js`, `speech-levels.json`: the measurements above. The page never loads them.
-- `sound.js`, `ear-worklet.js` the devices, `stage.js` the room and AR, `prompter-view.js`, `result.js`, `words.js` what is seen, `main.js` the page.
+- `sound.js`, `ear-worklet.js`, `awake.js` the devices, `stage.js` the room and AR, `prompter-view.js`, `result.js`, `words.js` what is seen, `main.js` the page.
 - From other prototypes: the drawn room and its figures (`theater-flow-shared/`).

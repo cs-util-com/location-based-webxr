@@ -24,7 +24,7 @@ furniture
 - `compassYawRad(raw)` → `-degrees` in radians for a plain decimal
   `direction`, undefined for anything else (cardinal letters, ranges,
   lists, exponents, empty).
-- `buildStreetFurniture(features, { frame, groundHeightM?, window, kinds? })`
+- `buildStreetFurniture(features, { frame, groundHeightM?, heightFor?, window, kinds? })`
   → `FurniturePlacement[]` in input order. RangeError for a missing window
   or an unknown kind; `kinds: []` builds none.
   A ground that is missing or answers a non-number reads as 0, as for

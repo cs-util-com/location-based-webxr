@@ -41,16 +41,16 @@ const record = (takeId: string, headS = 0): FlowEvent[] => [
 ];
 const act = (takeId: string, lengthS = 4, headS = 0): FlowEvent[] => [
   ...record(takeId, headS),
-  { type: "stop", lengthS },
+  { type: "stop", recordedS: lengthS },
 ];
 const keep = (takeId: string): FlowEvent[] => [
   { type: "keep" },
   { type: "done", takeId },
 ];
 const RETAKE: FlowEvent = { type: "retake" };
-const INTERRUPT: FlowEvent = { type: "interrupt", lengthS: 8 };
-const AR_ENDED: FlowEvent = { type: "ar ended", lengthS: 5 };
-const MIC_CLOSED: FlowEvent = { type: "mic closed", lengthS: 6 };
+const INTERRUPT: FlowEvent = { type: "interrupt", recordedS: 8 };
+const AR_ENDED: FlowEvent = { type: "ar ended", recordedS: 5 };
+const MIC_CLOSED: FlowEvent = { type: "mic closed", recordedS: 6 };
 const KING = [...PLACED, choose("king")];
 const REVIEW = [...KING, ...act("a")];
 const KEPT = [...REVIEW, ...keep("a")];
@@ -60,6 +60,7 @@ const BINNED: FlowEvent[] = [
   ...[...REVIEW, RETAKE, ...act("b"), ...keep("b")],
   { type: "open" },
 ];
+const NEXT: FlowEvent = { type: "next" };
 const MOVING: FlowEvent[] = [...TAKES, { type: "move stage" }];
 const MOVING_FROM_CHOOSING: FlowEvent[] = [
   ...KEPT,
@@ -104,8 +105,8 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     choose: choose("jester"),
     record: { type: "record", headS: 0 },
     "countdown end": { type: "countdown end", takeId: "new" },
-    stop: { type: "stop", lengthS: 4 },
-    timeout: { type: "timeout", lengthS: 60 },
+    stop: { type: "stop", recordedS: 4 },
+    timeout: { type: "timeout", recordedS: 60 },
     interrupt: INTERRUPT,
     recover: { type: "recover" },
     discard: { type: "discard" },
@@ -123,7 +124,7 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     "let go": { type: "back", pick: true },
     // The scene's take is 4 s long, or cut at 2.
     continue: { type: "continue", headS: 2 },
-    "bring rest": { type: "bring rest", lengthS: 4 },
+    "bring rest": { type: "bring rest", recordedS: 4 },
     done: { type: "done", takeId },
     failed: { type: "failed", takeId },
   };
@@ -200,6 +201,8 @@ const PROTOTYPE: readonly Row[] = [
 /** What a phone adds: AR that begins and ends, with takes already there. */
 const ADDED: readonly Row[] = [
   ["not-in-ar", "enter ar", "placing", []],
+  ["not-in-ar", "undo", "not-in-ar", [...KEPT, AR_ENDED]],
+  ["not-in-ar", "redo", "not-in-ar", [...UNDONE, AR_ENDED]],
   ["placing", "place", "recovering", [...REVIEW, AR_ENDED, AGAIN[1]!]],
   ["placing", "place", "takes", [...KEPT, AR_ENDED, AGAIN[1]!]],
   ["choosing", "redo", "takes", [...UNDONE, ...AGAIN]],
@@ -560,7 +563,7 @@ describe("a new take", () => {
       // Why this test matters: a take that ends as it begins, or a clock that
       // is broken, must not leave the flow stuck in a recording.
       const s = run(START, ...KING, ...record("a"));
-      const { state } = stepTheater(s, { type: "stop", lengthS });
+      const { state } = stepTheater(s, { type: "stop", recordedS: lengthS });
       expect(state.session.state).toBe("reviewing");
       expect(state.document.draft?.lengthS).toBe(0.3);
     },
@@ -816,7 +819,7 @@ describe("a take that goes on from another", () => {
     const steps: FlowEvent[] = [
       { type: "record", headS: 2 },
       { type: "countdown end", takeId: "b", joint },
-      { type: "stop", lengthS: 5 },
+      { type: "stop", recordedS: 5 },
       { type: "keep" },
     ];
     let s = run(START, ...CONTINUING);
@@ -833,7 +836,7 @@ describe("a take that goes on from another", () => {
     }
     expect(s.document.draft).toEqual({
       ...{ takeId: "b", actorId: "king", startS: 2, lengthS: 5 },
-      ...{ againId: null, continuesId: "a", joint },
+      ...{ againId: null, continuesId: "a", leftAtS: 2, joint },
     });
     const kept = run(s, { type: "done", takeId: "b" });
     expect(statusesOf(kept)).toEqual({ a: "kept", b: "kept" });
@@ -915,7 +918,7 @@ describe("a take that goes on from another", () => {
   });
 
   it("is given up again when the rest of the older one is brought back", () => {
-    const s = run(START, ...CUT, { type: "bring rest", lengthS: 4 });
+    const s = run(START, ...CUT, { type: "bring rest", recordedS: 4 });
     expect(statusesOf(s)).toEqual({ a: "kept", b: "replaced" });
     expect(lengthsOf(s)["a"]).toBe(4);
     const undone = run(s, { type: "undo" });
@@ -929,7 +932,10 @@ describe("a take that goes on from another", () => {
       [TAKES, 9],
     ] as const) {
       const s = run(START, ...before);
-      const { state } = stepTheater(s, { type: "bring rest", lengthS });
+      const { state } = stepTheater(s, {
+        type: "bring rest",
+        recordedS: lengthS,
+      });
       expect(state).toBe(s);
     }
   });
@@ -968,6 +974,34 @@ describe("steps with nothing to do", () => {
       state: "placing",
       stagePlaced: false,
     });
+  });
+});
+
+// Why this test matters: with nobody to play, a count that begins is one that
+// ends in no take, and no button leads out of it.
+describe("the take of somebody who was taken out, thrown away in AR", () => {
+  const { actorRemoved, sceneOpened, takeRecorded } = theaterDocumentActions;
+  const JESTER = [...PLACED, choose("jester"), ...act("a"), ...keep("a")];
+  const removed = theaterReducer(
+    run(START, ...JESTER, AR_ENDED),
+    actorRemoved({ actorId: "jester" }),
+  ).document.scene;
+  const opened = theaterReducer(START, sceneOpened(removed));
+  const waits = takeRecorded({
+    ...{ takeId: "b", actorId: "jester", againId: null },
+    ...{ startS: 0, lengthS: 4 },
+  });
+  it.each<[string, TheaterState, readonly FlowEvent[]]>([
+    ["from the bin", opened, [{ type: "open bin" }, RETAKE]],
+    ["cut off", theaterReducer(opened, waits), [{ type: "discard" }]],
+  ])("leads to where somebody is chosen: one %s", (_, from, throws) => {
+    const s = run(from, ...PLACED, ...throws);
+    expect(s.session).toMatchObject({ state: "choosing", actorId: null });
+    expect(s.document.scene.removed).toHaveLength(1);
+    const { refusal } = stepTheater(s, { type: "record", headS: 0 });
+    expect(refusal).toMatch("choosing");
+    const next = run(s, choose("king"), ...act("c"), ...keep("c"));
+    expect(statusesOf(next)).toMatchObject({ c: "kept" });
   });
 });
 
@@ -1166,6 +1200,129 @@ describe("theaterReducer", () => {
       { type: "record", headS: 0 },
     );
     expect(theaterReducer(counted, pinSet)).toBe(counted);
+  });
+
+  // Why this test matters: a pull that the page refuses jumps back when the
+  // finger lets go. One that it takes while somebody acts would move those who
+  // play along.
+  it("lets speeches be moved and cropped where nobody acts, also while a take waits", () => {
+    const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
+    const blocks = { a: [{ fromS: 1, toS: 2 }], b: [{ fromS: 1, toS: 2 }] };
+    const pull = (takeId: string) =>
+      speechMoved({ speech: { takeId, index: 0 }, byS: 1, blocks });
+    for (const events of [KEPT, TAKES]) {
+      const at = run(START, ...events);
+      const s = theaterReducer(at, pull("a"));
+      const { takes } = s.document.scene;
+      expect(takes.map((take) => take.lengthS)).toEqual([5]);
+      expect(s.session).toEqual(at.session);
+      const busy = theaterReducer(s, purgeBegun());
+      expect(theaterReducer(busy, pull("a"))).toBe(busy);
+    }
+    const crop = { speech: { takeId: "a", index: 0 }, end: "end" as const };
+    const cropped = theaterReducer(
+      run(START, ...KEPT),
+      speechCropped({ ...crop, byS: -0.5, blocks }),
+    );
+    expect(cropped.document.past.at(-1)!.kind).toBe("crop");
+    const two = [
+      { fromS: 0.5, toS: 1.5 },
+      { fromS: 3, toS: 4 },
+    ];
+    const tidy = pausesTidied({ blocks: { a: two } });
+    const tidied = theaterReducer(run(START, ...KEPT), tidy);
+    expect(tidied.document.past.at(-1)!.kind).toBe("tidy");
+
+    // The jester waits, begins later, and is made again from there.
+    const next = [...KEPT, { type: "next" }, choose("jester", 3)] as const;
+    const reviewed = run(START, ...next, ...act("b", 4, 3));
+    const s = theaterReducer(reviewed, pull("b"));
+    expect(s.document.draft).toMatchObject({ takeId: "b", startS: 4 });
+    expect(s.session).toEqual({ ...reviewed.session, headS: 4 });
+    expect(run(s, RETAKE).session.headS).toBe(4);
+
+    for (const events of [
+      [...next],
+      [...next, { type: "record", headS: 3 } as const],
+      [...next, ...record("b", 3)],
+      [...REVIEW, { type: "keep" } as const],
+      EXPORTING,
+    ]) {
+      const at = run(START, ...events);
+      expect(theaterReducer(at, pull("a")), at.session.state).toBe(at);
+      expect(theaterReducer(at, tidy), at.session.state).toBe(at);
+    }
+  });
+
+  // Why this test matters: who is counted down for, recorded or decided about
+  // must not leave meanwhile, and nobody is played who is not there any more.
+  it("lets the actors be changed only where nobody acts or decides", () => {
+    const { actorAdded, actorRemoved, actorRenamed, actorRecast } =
+      theaterDocumentActions;
+    const { figureChanged } = theaterDocumentActions;
+    const figure = { figureId: "f", heightM: 1, crownTop: 0, neck: 0.3 };
+    const added = actorAdded({ actorId: "ada", name: "Ada", figure });
+    const actions = [
+      added,
+      actorRenamed({ actorId: "king", name: "Bob" }),
+      actorRecast({ actorId: "king", libraryId: "builtin:jester" }),
+      actorRemoved({ actorId: "king" }),
+    ];
+    const free = [[...KEPT, AR_ENDED], KEPT, [...KEPT, NEXT], PICKED];
+    for (const events of free) {
+      const s = run(START, ...events);
+      for (const action of actions) {
+        const next = theaterReducer(s, action);
+        expect(next.document).not.toBe(s.document);
+        const isGone = action.type === actorRemoved.type;
+        expect(next.session).toEqual({
+          ...s.session,
+          ...(isGone && { actorId: null, pickedId: null }),
+        });
+        const busy = theaterReducer(s, purgeBegun());
+        expect(theaterReducer(busy, action)).toBe(busy);
+      }
+      const grown = theaterReducer(s, added);
+      const change = { heightM: 2 };
+      const taller = figureChanged({ actorId: "ada", change });
+      expect(theaterReducer(grown, taller)).not.toBe(grown);
+    }
+    const next = [...KEPT, NEXT, choose("jester", 3)] as const;
+    for (const events of [
+      ENTER,
+      [...next],
+      [...next, { type: "record", headS: 3 } as const],
+      [...next, ...record("b", 3)],
+      [...next, ...act("b", 4, 3)],
+      [...REVIEW, { type: "keep" } as const],
+      EXPORTING,
+    ]) {
+      const s = run(START, ...events);
+      for (const action of actions) {
+        expect(theaterReducer(s, action), s.session.state).toBe(s);
+      }
+    }
+  });
+
+  // Why this test matters: the takes of all the others are still on the
+  // stage. Whoever leaves the choice must not lose the place of it.
+  it("goes on with the takes of the others once the one played is gone", () => {
+    const both = [
+      ...[...KEPT, NEXT, choose("jester"), ...act("b"), ...keep("b")],
+      NEXT,
+    ];
+    const { actorRemoved } = theaterDocumentActions;
+    const s = theaterReducer(
+      run(START, ...both),
+      actorRemoved({ actorId: "jester" }),
+    );
+    const left = run(s, { type: "back" });
+    expect(left.session).toMatchObject({
+      ...{ state: "takes", actorId: null, stagePlaced: true },
+    });
+    expect(stepTheater(left, { type: "back" }).refusal).toMatch("nobody");
+    const back = run(left, { type: "undo" });
+    expect(statusesOf(back)).toEqual({ a: "kept", b: "kept" });
   });
 
   it("lets a voice be set where a figure may be pinned, and withdrawn anywhere", () => {

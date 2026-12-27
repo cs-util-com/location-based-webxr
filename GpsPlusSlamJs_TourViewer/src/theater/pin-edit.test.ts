@@ -8,8 +8,10 @@ import {
   NEW_SCENE,
   theaterDocumentActions,
   theaterDocumentReducer,
+  type ActorBase,
   type NewTake,
   type TheaterDocumentState,
+  type TheaterScene,
 } from "../theater-document";
 import { withTake } from "../test-support/theater-bed";
 import {
@@ -98,6 +100,48 @@ describe("the pins of an actor", () => {
       [3, "b", 11],
     ]);
     expect(pinsOf(pinned.scene, "jester")).toEqual([]);
+  });
+
+  // Why this test matters: a pin belongs to a word. When a rest before that is
+  // made longer the pin has to come later in the scene with it.
+  it("move in the scene with the recording they are set in", () => {
+    const pauses = [{ fromS: 1, toS: 1.5, lengthS: 2.5 }];
+    const takes = pinned.scene.takes.map((take) =>
+      take.takeId === "a" ? { ...take, lengthS: 5, pauses } : take,
+    );
+    const scene = { ...pinned.scene, takes };
+    expect(pinsOf(scene, "king").map(({ sceneS }) => sceneS)).toEqual([
+      ...[6, 9, 11],
+    ]);
+    expect(pinAt(scene, "king", 9)).toMatchObject({ takeId: "a", atS: 5 });
+    const step = { kind: "pin", actorId: "king", changes: [] } as const;
+    const set = { takeId: "a", from: [], to: [{ ...BEFORE, atS: 2 }] };
+    expect(momentOf(scene, { ...step, pinned: set })).toBe(6);
+  });
+
+  // Why this test matters: a base whose take is gone is reached at the start
+  // of the first take that it moves. Where a pin holds by then it moves none.
+  it("have a base without its take where that moves a take at its start", () => {
+    const base: ActorBase = {
+      ...{ ...BEFORE, atS: 1, takeId: "gone" },
+      around: [0, 0, 0],
+    };
+    const later = {
+      ...{ ...takeOf("on", 6, 3), continuesId: "a", leftAtS: 3 },
+      ...{ pins: [{ ...BEFORE, atS: 0.5 }], status: "kept" as const },
+    };
+    const sceneOf = (fromS: number): TheaterScene => ({
+      ...NEW_SCENE,
+      actors: [{ ...NEW_SCENE.actors[0]!, base }],
+      takes: [
+        { ...takeOf("a", 3, 3), status: "deleted" },
+        { ...later, fromS },
+      ],
+    });
+    const taken = (fromS: number) =>
+      pinsOf(sceneOf(fromS), "king").map(({ takeId }) => takeId);
+    expect(taken(0)).toEqual(["gone", "on"]);
+    expect(taken(1)).toEqual(["on"]);
   });
 
   it("are found near a moment, the nearest first", () => {

@@ -68,6 +68,10 @@ import {
   replayNotesReducer,
   type ReplayNotesState,
 } from './replay-notes-slice';
+import {
+  surveyPointsReducer,
+  type SurveyPointsState,
+} from './survey-points-slice';
 
 // --- Recorder-owned types ---
 
@@ -90,6 +94,7 @@ export interface CombinedRootState extends LibraryRootState {
   unfinishedSheet: UnfinishedSheetState;
   recordingCounter: RecordingCounterState;
   replayNotes: ReplayNotesState;
+  surveyPoints: SurveyPointsState;
 }
 
 /**
@@ -257,6 +262,9 @@ export function createRecorderStore(
       // What a replay changed in the recording it plays (the dropped
       // corrections); only a replay dispatches into it, never persisted.
       replayNotes: replayNotesReducer,
+      // Official boundary points around the user; empty unless the page was
+      // opened with `?surveyPoints=1`, and never persisted.
+      surveyPoints: surveyPointsReducer,
     },
   });
 

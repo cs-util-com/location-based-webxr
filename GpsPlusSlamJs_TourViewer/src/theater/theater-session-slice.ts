@@ -8,7 +8,7 @@
  * @see theater-session-slice.ts.md
  */
 
-import { createAction, type UnknownAction } from "@reduxjs/toolkit";
+import { createAction, isAnyOf, type UnknownAction } from "@reduxjs/toolkit";
 import {
   freeFrom,
   hasActor,
@@ -44,13 +44,13 @@ export type FlowState =
   | "exported";
 
 /** What happens. `headS` is where the play head is, seconds in the scene;
- *  `lengthS` is how long the recording had run. */
+ *  `recordedS` is how long the recording had run. */
 export type FlowEvent =
   // The phone.
   | { readonly type: "enter ar" }
-  | { readonly type: "ar ended"; readonly lengthS: number }
+  | { readonly type: "ar ended"; readonly recordedS: number }
   | { readonly type: "mic opened" }
-  | { readonly type: "mic closed"; readonly lengthS: number }
+  | { readonly type: "mic closed"; readonly recordedS: number }
   | { readonly type: "place" }
   /** Another place is looked for, for a stage on which something stands. */
   | { readonly type: "move stage" }
@@ -67,9 +67,9 @@ export type FlowEvent =
       readonly takeId: string;
       readonly joint?: Joint;
     }
-  | { readonly type: "stop"; readonly lengthS: number }
-  | { readonly type: "timeout"; readonly lengthS: number }
-  | { readonly type: "interrupt"; readonly lengthS: number }
+  | { readonly type: "stop"; readonly recordedS: number }
+  | { readonly type: "timeout"; readonly recordedS: number }
+  | { readonly type: "interrupt"; readonly recordedS: number }
   | { readonly type: "recover" }
   | { readonly type: "discard" }
   | { readonly type: "keep" }
@@ -81,8 +81,9 @@ export type FlowEvent =
   | { readonly type: "retake" }
   /** Goes on from the picked take at `headS`. */
   | { readonly type: "continue"; readonly headS: number }
-  /** The picked take is `lengthS` long again, as it was recorded. */
-  | { readonly type: "bring rest"; readonly lengthS: number }
+  /** The recording of the picked take, which is `recordedS` long, is seen
+   *  up to its end again. */
+  | { readonly type: "bring rest"; readonly recordedS: number }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
   /** Looks at the takes in the bin again, the last one first. */
@@ -158,7 +159,8 @@ const { takeRecorded, takeKept, takeDropped, takeBroughtBack, takeDeleted } =
 
 /** `s` in the state `state`. Only `takes` has a picked take. A take that an
  *  undo or a delete took out of the scene is not made again: a purge could
- *  remove it, and the next take would name one that no longer exists. */
+ *  remove it, and the next take would name one that no longer exists. Nor is
+ *  somebody played who was taken out of the scene. */
 function go(
   s: TheaterState,
   state: FlowState,
@@ -169,9 +171,18 @@ function go(
     keptTakes(s.document.scene).some((take) => take.takeId === takeId)
       ? takeId
       : null;
-  const againId = ifThere(session.againId);
-  const continuesId = ifThere(session.continuesId);
-  return { ...s, session: { ...session, againId, continuesId } };
+  const { scene } = s.document;
+  const isThere = hasActor(scene, session.actorId ?? "");
+  return {
+    ...s,
+    session: {
+      ...session,
+      actorId: isThere ? session.actorId : null,
+      againId: ifThere(session.againId),
+      continuesId: ifThere(session.continuesId),
+      pickedId: ifThere(session.pickedId),
+    },
+  };
 }
 
 /** `continuesId`, unless that take is not in the scene or `headS` is neither
@@ -210,13 +221,14 @@ const look =
 /** The recording ends. Whatever length it had, a take comes of it. */
 const endTake =
   (then: (s: TheaterState) => TheaterState) =>
-  (s: TheaterState, { lengthS }: { readonly lengthS: number }): Outcome =>
+  (s: TheaterState, { recordedS }: { readonly recordedS: number }): Outcome =>
     edit(
       s,
       takeRecorded({
         ...liveTake(s.session),
-        lengthS: Number.isFinite(lengthS)
-          ? Math.max(SHORTEST_TAKE_S, lengthS)
+        // Nothing of it rests, and it plays from its first second on.
+        lengthS: Number.isFinite(recordedS)
+          ? Math.max(SHORTEST_TAKE_S, recordedS)
           : SHORTEST_TAKE_S,
       }),
       "the take was not taken",
@@ -250,8 +262,13 @@ const rest: Step = (s) => {
   return go(s, again ? "retake" : "ready");
 };
 
+/** To another try, or to where somebody is chosen when whose take it was had
+ *  been taken out of the scene. */
 const drop: Step = (s) =>
-  edit(s, takeDropped(), "no take waits", (next) => go(next, "retake"));
+  edit(s, takeDropped(), "no take waits", (next) => {
+    const isThere = hasActor(next.document.scene, s.session.actorId ?? "");
+    return go(next, isThere ? "retake" : "choosing");
+  });
 
 const bringBack: Step = (s) =>
   edit(s, takeBroughtBack(), "no take was dropped", (next) =>
@@ -325,10 +342,11 @@ const place: Step = (s) => {
   return hasTakes ? go(placed, "takes") : placed;
 };
 
-/** Closes the takes. Nobody is chosen only while the scene has none: the
- *  stage may still move. */
+/** Closes the takes. While nobody is chosen and the scene has none the stage
+ *  may still move. */
 const leaveChoosing: Step = (s) => {
   if (s.session.actorId !== null) return rest(s);
+  if (keptTakes(s.document.scene).length > 0) return go(s, "takes");
   return go(s, "placing", { stagePlaced: false });
 };
 
@@ -357,12 +375,12 @@ const continuePicked: Steps["continue"] = (s, { headS }) => {
   return go(s, "ready", { actorId, againId: null, continuesId, headS });
 };
 
-const bringRest: Steps["bring rest"] = (s, { lengthS }) => {
+const bringRest: Steps["bring rest"] = (s, { recordedS }) => {
   const { restBrought } = theaterDocumentActions;
   const takeId = s.session.pickedId ?? "";
   return edit(
     s,
-    restBrought({ takeId, lengthS }),
+    restBrought({ takeId, recordedS }),
     "the picked take has no rest",
     (next) => go(next, "takes"),
   );
@@ -376,10 +394,10 @@ const deletePicked: Step = (s) => {
 };
 
 const history =
-  (kind: "undone" | "redone"): Step =>
+  (kind: "undone" | "redone", to: FlowState = "takes"): Step =>
   (s) =>
     edit(s, theaterDocumentActions[kind](), "there is no such step", (next) =>
-      go(next, "takes"),
+      go(next, to),
     );
 
 interface Answer {
@@ -454,6 +472,8 @@ const STEPS: Readonly<Record<FlowState, Steps>> = {
   "not-in-ar": {
     "enter ar": (s) => go(s, "placing"),
     "ar ended": () => "AR is over",
+    undo: history("undone", "not-in-ar"),
+    redo: history("redone", "not-in-ar"),
   },
   placing: { place, back: moved },
   choosing: { ...CHOOSING, back: leaveChoosing },
@@ -570,21 +590,54 @@ const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes", "retake"];
 /** Where nobody acts and nothing waits: a figure can be put elsewhere. */
 const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
+/** Where speeches can be moved and cropped: there, and while a take waits,
+ *  which moves along. */
+export const MAY_EDIT: readonly FlowState[] = [
+  ...MAY_PIN,
+  "recovering",
+  "reviewing",
+];
+
 const { sceneOpened, sceneDeleted, sceneLeft, sceneNamed, takesPurged } =
   theaterDocumentActions;
 const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
   theaterDocumentActions;
+const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
+const { actorAdded, actorRemoved, actorRenamed, actorRecast, figureChanged } =
+  theaterDocumentActions;
+const { castEmptied, castLeft } = theaterDocumentActions;
+
+const isSpeechEdit = isAnyOf(speechMoved, speechCropped, pausesTidied);
+
+const isCasting = isAnyOf(
+  actorAdded,
+  actorRemoved,
+  actorRenamed,
+  actorRecast,
+  figureChanged,
+);
+
+/** Whether who plays can be changed now. */
+export const mayCast = ({
+  session: { state, isPurging },
+}: Pick<TheaterState, "session">): boolean =>
+  (state === "not-in-ar" || MAY_PIN.includes(state)) && !isPurging;
 
 /** Whether the document may take `action` from outside the flow now. */
-function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
+function isTimely(s: TheaterState, action: UnknownAction): boolean {
+  const { session } = s;
   const { state, isPurging, stagePlaced } = session;
   const isStart = state === "not-in-ar" || state === "placing";
   const sets = [pinSet, pinRemoved, baseSet, settingsSet];
   if (sets.some((one) => one.match(action))) {
     return MAY_PIN.includes(state) && !isPurging;
   }
+  if (isCasting(action)) return mayCast(s);
+  if (isSpeechEdit(action)) return MAY_EDIT.includes(state) && !isPurging;
   if (sceneOpened.match(action)) return isStart && !stagePlaced;
-  if (sceneNamed.match(action)) return state === "not-in-ar";
+  if ([sceneNamed, castEmptied, castLeft].some((one) => one.match(action))) {
+    return state === "not-in-ar";
+  }
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
   // What failed is known late: whatever is done by then, it is no use.
   return settingsWithdrawn.match(action) || takesPurged.match(action);
@@ -593,9 +646,11 @@ function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
- * nobody is busy with another, pins and settings where nobody is, at any time
- * that a setting could not be carried out or files are gone, and outside of AR
- * a name, and that its scene was deleted or left.
+ * nobody is busy with another, pins and settings where nobody is, moved and
+ * cropped speeches there and where a take waits, at any time
+ * that a setting could not be carried out or files are gone, outside of AR
+ * a name, an empty stage for a new play, and that its scene was deleted or
+ * left, and who plays both there and where nobody is busy.
  */
 export function theaterReducer(
   s: TheaterState = initialState,
@@ -611,6 +666,14 @@ export function theaterReducer(
     : s.document;
   const next = document === s.document ? s : { ...s, document };
   if (takesPurged.match(action)) return purging(next, false);
+  if (isCasting(action) && next !== s) {
+    return go(next, state, { pickedId: s.session.pickedId });
+  }
+  if (isSpeechEdit(action) && next !== s && next.document.draft) {
+    // Another one for this take begins where it is now.
+    const headS = next.document.draft.startS;
+    return { ...next, session: { ...next.session, headS } };
+  }
   const isOffer = takeRecorded.match(action) && MAY_OFFER.includes(state);
   return isOffer && next !== s ? look("recovering")(next) : next;
 }

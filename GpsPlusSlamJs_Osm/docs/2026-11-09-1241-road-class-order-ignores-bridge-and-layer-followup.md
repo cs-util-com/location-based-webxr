@@ -1,13 +1,15 @@
 # Road class order ignores `bridge` and `layer` (follow-up)
 
-**Status: filed, NOT fixed.** A footbridge over a
-primary road is now drawn UNDER the primary where the two overlap in plan view.
+**Status: partly solved.** Decks now run straight between their ends
+([`bridge-decks.ts.md`](../src/mesh/bridge-decks.ts.md)), so a bridge over a cut
+or a river lies above what it crosses. On level ground both ends of a
+footbridge are at the height of the road under it (no clearance is guessed
+from `layer`), and there it is still drawn UNDER the primary.
 
 **Related docs**
 
-- An older and larger defect: every road ribbon, a bridge
-  deck included, is draped on the ground, so a `layer=1` bridge sits at ground
-  level. This follow-up is a consequence of it.
+- The older and larger defect, every bridge deck draped on the ground, is fixed
+  by [`bridge-decks.ts`](../src/mesh/bridge-decks.ts.md).
 - [`2026-08-17-2215-bridge-crossing-unwired-followup.md`](2026-08-17-2215-bridge-crossing-unwired-followup.md)
   - `isBridgeCrossing`, the routing side of bridges.
 - The builder: [`../src/mesh/roads.ts.md`](../src/mesh/roads.ts.md), "Classes

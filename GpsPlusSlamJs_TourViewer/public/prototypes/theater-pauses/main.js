@@ -1,14 +1,11 @@
 // The page: a play whose pauses are wrong, and a finger that pulls them.
 import { createBackGuard } from "../theater-flow-shared/back-guard.js";
-import { createHistory } from "../theater-pins-a-timeline/history.js";
-import { makeTakes, TRUTH } from "./made-take.js";
+import { createCastView } from "./cast-view.js";
 import { movedAt } from "./movement.js";
 import { createOwnVoice } from "./own-voice.js";
-import { GRIP_S, gapAt, pauseBefore, pull, quietBefore, recordedAt, sceneLength, tidy } from "./pauses.js";
-import { CAST, LINES, WHOS } from "./play-text.js";
+import { GRIP_S, gapAt, pauseBefore, pull, quietBefore, sceneLength, tidy } from "./pauses.js";
+import { makeDoc, openMadePlay, soundOf } from "./play-doc.js";
 import { createPlayer } from "./player.js";
-import { renderLane } from "./sound.js";
-import { FINDING, findSpeech, loudness } from "./speech.js";
 import { createTimeline, el, seconds } from "./timeline.js";
 
 const $ = (id) => document.getElementById(id);
@@ -19,48 +16,6 @@ const AFTER_S = 1.6;
 const MOST_GAP_S = 2.5;
 /** `?order=keep` tries the rule that NOTES.md proposes. */
 const KEEPS_ORDER = new URLSearchParams(location.search).get("order") === "keep";
-const LEVEL_STEPS = 4;
-/** What a figure says stays below the button at the top, px. */
-const MINE_PX = 56;
-/** So many letters fit over a figure in two lines. */
-const MOST_LETTERS = 34;
-
-/** A recording with everything that is worked out from it once. */
-function makeDoc({ whos, takes, hears, textOf, plannedOf, movedAt: moves }) {
-  const found = takes.map((take, i) => findSpeech(take, FINDING, hears(i).map((k) => takes[k])));
-  const levels = takes.map((take, i) => Array.from(loudness(take), (v) => Math.min(1, v / found[i].loud)));
-  const texts = found.map(({ speeches }, l) => speeches.map((speech, i) => textOf(l, speech, i)));
-  const lanes = found.map(({ speeches }, i) => ({
-    lengthS: takes[i].samples.length / takes[i].rate,
-    speeches: speeches.map(({ from, to }) => ({ at: Math.round(1000 * from) / 1000, len: Math.round(1000 * (to - from)) / 1000, from })),
-  }));
-  return {
-    whos: whos.map((who) => ({ who, name: CAST[who].name })),
-    takes,
-    leaks: found.map(({ leaks }) => leaks),
-    levels,
-    lanes,
-    words: texts.map((row) => row.map(({ words }) => words)),
-    planned: (l, i) => plannedOf(texts[l][i], texts[l][i - 1]),
-    waves: found.map(({ speeches }, l) =>
-      speeches.map(({ from, to }) => {
-        const part = levels[l].slice(Math.round(from * 100), Math.round(to * 100));
-        const steps = [];
-        for (let i = 0; i < part.length; i += LEVEL_STEPS) steps.push(Math.max(...part.slice(i, i + LEVEL_STEPS)));
-        return steps.length > 1 ? steps : [0, 0];
-      }),
-    ),
-    moves,
-    history: createHistory({ lanes, byHand: [] }),
-    rendered: [],
-  };
-}
-
-/** The words of a block are those that were said in its middle. */
-function madeText(l, { from, to }) {
-  const parts = TRUTH.filter((part) => part.who === WHOS[l] && (part.from + part.to) / 2 > from && (part.from + part.to) / 2 < to);
-  return { words: parts.map(({ text }) => text).join(" "), line: parts[0]?.line };
-}
 
 const player = createPlayer();
 let doc = null;
@@ -80,7 +35,7 @@ let isPlaying = false;
 let backTo = null;
 /** It played when a finger went onto the map, and goes on when it leaves. */
 let resumes = false;
-let stage = null;
+const castView = createCastView($("stage"), $("bubbles"));
 
 const lanesNow = () => held?.result.lanes ?? offer?.lanes ?? doc.history.now.lanes;
 const key = (l, i) => `${l}:${i}`;
@@ -114,16 +69,6 @@ function sayGap(lanes, { lane, index }, stopped = null, passes = false) {
 
 // ---- sound ----
 
-/** The lanes as sound; only what has changed is made again. */
-function rendered(lanes) {
-  const totalS = sceneLength(lanes);
-  return lanes.map((lane, i) => {
-    const name = `${totalS}|${lane.speeches.map(({ at }) => at).join()}`;
-    const last = doc.rendered[i];
-    if (last?.name !== name) doc.rendered[i] = { name, samples: renderLane(doc.takes[i], lane, doc.leaks[i], totalS), rate: doc.takes[i].rate };
-    return doc.rendered[i];
-  });
-}
 function play(from, to = null) {
   const lanes = lanesNow();
   const end = sceneLength(lanes);
@@ -131,7 +76,7 @@ function play(from, to = null) {
   t = from;
   isPlaying = true;
   timeline.follow();
-  player.play(rendered(lanes), from, Math.min(end, to ?? end));
+  player.play(soundOf(doc, lanes), from, Math.min(end, to ?? end));
   render();
 }
 function pause() {
@@ -346,58 +291,6 @@ function openDoc(next) {
   render();
 }
 
-const bubbles = WHOS.map((_, i) => {
-  const bubble = el("div", "bubble");
-  bubble.style.setProperty("--colour", `var(--lane-${i + 1})`);
-  bubble.hidden = true;
-  $("bubbles").append(bubble);
-  return bubble;
-});
-/** What a figure is seen doing at `t`: its recording, and a breath. */
-function figureAt(i) {
-  const { rec, still } = recordedAt(lanesNow()[i], t);
-  const at = doc.moves(doc.whos[i].who, rec);
-  const breath = 0.012 * Math.sin((2 * Math.PI * t) / 4 + i);
-  // One that comes to rest in a hop comes down first.
-  return { ...at, rise: at.rise * (1 - still), pitch: at.pitch + breath * (0.4 + still), rec };
-}
-/** What is said about now: of a long speech one or two short lines. */
-function partOf(words, progress) {
-  const parts = [""];
-  const many = Math.ceil(words.length / MOST_LETTERS);
-  for (const word of words.split(" ")) {
-    const last = parts.at(-1);
-    if (last.length >= words.length / many - 3) parts.push(word);
-    else parts[parts.length - 1] = last ? `${last} ${word}` : word;
-  }
-  let letters = progress * parts.join("").length;
-  return parts.find((part) => (letters -= part.length) < 0) ?? parts.at(-1);
-}
-function drawStage(dt) {
-  WHOS.forEach((_, i) => {
-    const bubble = bubbles[i];
-    if (!doc.whos[i]) {
-      stage.show(i, null);
-      bubble.hidden = true;
-      return;
-    }
-    const at = figureAt(i);
-    const { speeches } = lanesNow()[i];
-    const says = speeches.findIndex((s) => t >= s.at && t < s.at + s.len);
-    const level = says < 0 || !(isPlaying || held) ? 0 : (doc.levels[i][Math.floor(at.rec * 100)] ?? 0);
-    stage.show(i, at, level, dt);
-    const words = says < 0 || doc !== madeDoc ? "" : partOf(doc.words[i][says], (t - speeches[says].at) / speeches[says].len);
-    bubble.hidden = !words;
-    if (!words) return;
-    if (bubble.textContent !== words) bubble.textContent = words;
-    const { x, y } = stage.topOf(i, at);
-    const [w, h] = [bubble.offsetWidth / 2 + 6, bubble.offsetHeight];
-    const left = Math.min($("stage").clientWidth - w, Math.max(w, x));
-    bubble.style.translate = `calc(${left.toFixed(1)}px - 50%) ${Math.max(Math.min(MINE_PX, $("stage").clientHeight / 5), y - h - 4).toFixed(1)}px`;
-  });
-  stage.draw();
-}
-
 let last = performance.now();
 function frame() {
   const now = performance.now();
@@ -412,31 +305,17 @@ function frame() {
       }
     }
     timeline.frame(t, isPlaying, dt);
-    if (stage) drawStage(dt);
+    castView.draw({ doc, lanes: lanesNow(), t, isLoud: isPlaying || Boolean(held), hasWords: doc === madeDoc }, dt);
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // The timeline does not wait for the picture, nor need it.
-const colours = [1, 2, 3].map((n) => getComputedStyle(document.documentElement).getPropertyValue(`--lane-${n}`).trim());
-import("./stage.js")
-  .then(({ mountStage }) => (stage = mountStage($("stage"), WHOS, colours)))
-  .catch(() => ($("no-stage").hidden = false));
+castView.open().catch(() => ($("no-stage").hidden = false));
 
 async function openPlay() {
-  const answer = await fetch("voices.bin");
-  if (!answer.ok) throw new Error(`voices.bin: ${answer.status}`);
-  const takes = makeTakes(new Uint8Array(await answer.arrayBuffer()));
-  madeDoc = makeDoc({
-    whos: WHOS,
-    takes: WHOS.map((who) => takes[who]),
-    // What played when the later ones were recorded, whether it can be heard or not.
-    hears: (i) => CAST[WHOS[i]].hears.map((who) => WHOS.indexOf(who)),
-    textOf: madeText,
-    plannedOf: ({ line }, before) => (line === undefined ? {} : { ...LINES[line], goesOn: before?.line === line }),
-    movedAt,
-  });
+  madeDoc = await openMadePlay();
   openDoc(madeDoc);
   hello();
 }

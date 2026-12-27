@@ -8,8 +8,8 @@ import {
   cutBackground,
   diagnoseCount,
   findFigures,
-  type FigureRun,
 } from "./sheet-cut.js";
+import type { FigureRun } from "./sheet-pieces.js";
 import { leaks, syntheticSheet } from "./test-support/synthetic-sheet.js";
 
 const S = CUT_SETTINGS;
@@ -133,6 +133,23 @@ describe("cutBackground with real transparency", () => {
     const cut = cutBackground(img, S);
     expect(cut.alpha[0]).toBe(0);
     expect(cut.alpha[299]).toBe(200);
+  });
+});
+
+describe("cutBackground where the caller knows the colour", () => {
+  // Why this test matters: who found one even colour behind a figure has
+  // judged the picture. A second rule here would refuse what was promised.
+  it("asks neither the lower edge nor the alpha", () => {
+    const img = filled(300, 200, (x, y) =>
+      y >= 100 ? [20, 20, 20, 255] : [250, 250, 250, x < 30 ? 90 : 255],
+    );
+    expect(refusal(() => cutBackground(img, S)).code).toBe("busy");
+    const cut = cutBackground(img, S, [250, 250, 250]);
+    expect(cut.mode).toBe("white");
+    expect(cut.bg).toEqual([250, 250, 250]);
+    expect(cut.alpha[50 * 300 + 150]).toBe(0);
+    expect(cut.alpha[50 * 300 + 5]).toBe(0);
+    expect(cut.alpha[199 * 300 + 150]).toBe(255);
   });
 });
 

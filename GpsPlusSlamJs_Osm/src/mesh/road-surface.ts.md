@@ -55,7 +55,8 @@ const paintGround = (ll: LatLng) =>
 buildRoadMarkings(features, { frame, groundHeightM: paintGround });
 ```
 
-`city.ts` (`roadsGround`) is the one caller; it skips the index on flat
+`city.ts` (`roadsGround`) is the one caller, with one index of the roads on
+land and one of all; it skips the index on flat
 ground.
 
 ## Tests

@@ -13,11 +13,8 @@ import {
   takeOf,
 } from "../test-support/page-state";
 import { withTake } from "../test-support/theater-bed";
-import {
-  pageActions,
-  type pageReducer,
-  type PageRootState,
-} from "./page-slice";
+import { pageActions, pageReducer, type PageRootState } from "./page-slice";
+import { undoWords } from "./cast-words";
 import { dockView, playedTakes, stripModel, takingView } from "./page-view";
 import { bubbleView, refusalOf, selectedOf, waitWords } from "./pin-view";
 import {
@@ -49,7 +46,7 @@ describe("a take that goes on from another", () => {
     { type: "record", headS: 4 },
     { type: "countdown end", takeId: "new" },
   ];
-  const WAITS: FlowEvent[] = [...TAKING_ON, { type: "stop", lengthS: 3 }];
+  const WAITS: FlowEvent[] = [...TAKING_ON, { type: "stop", recordedS: 3 }];
 
   it("plays with the scene it would be kept in", () => {
     // Why this test matters: the person decides by what they see. The old rest
@@ -142,7 +139,7 @@ describe("a take that goes on from another", () => {
       { type: "retake" } as const,
       { type: "record", headS: 4 } as const,
       { type: "countdown end", takeId: "newer" } as const,
-      { type: "stop", lengthS: 2 } as const,
+      { type: "stop", recordedS: 2 } as const,
     ];
     expect(dockView(pageOf(steps, old), 4).text).toContain(
       "It goes on from 0:04 and replaces the old one. Step back",
@@ -153,7 +150,11 @@ describe("a take that goes on from another", () => {
     // Why this test matters: the recording is still whole. Without this only
     // an undo leads back to it, and that is gone with the page.
     const read = (lengthS: number) =>
-      pageActions.takeRead({ takeId: "a", status: "ready", lengthS });
+      pageActions.takeRead({
+        takeId: "a",
+        status: "ready",
+        recordedS: lengthS,
+      });
     const picked = [...IN_AR, { type: "select", takeId: "a" } as const];
     const cut = [
       takeOf("a", { lengthS: 4 }),
@@ -297,7 +298,7 @@ describe("the dock", () => {
   it("says why a take was cut off, and what was found from before", () => {
     const cut = pageOf([
       ...RECORDED.slice(0, -1),
-      { type: "interrupt", lengthS: 7 },
+      { type: "interrupt", recordedS: 7 },
       pageActions.cutOff("The page was left."),
     ]);
     expect(dockView(cut, 0)).toMatchObject({
@@ -322,7 +323,7 @@ describe("the dock", () => {
     // where a take ended.
     const lost = pageOf([
       ...RECORDED.slice(0, -1),
-      { type: "interrupt", lengthS: 7 },
+      { type: "interrupt", recordedS: 7 },
       pageActions.cutOff("The page was left."),
       pageActions.warned("The phone lost its place."),
     ]);
@@ -344,7 +345,7 @@ describe("the dock", () => {
       const read = pageActions.takeRead({ takeId: "new", status });
       const from: (FlowEvent | PageAction)[] = [
         ...RECORDED.slice(0, -1),
-        { type: "interrupt", lengthS: 7 },
+        { type: "interrupt", recordedS: 7 },
         read,
       ];
       const before = pageOf(from);
@@ -509,6 +510,44 @@ describe("the dock", () => {
   }
   const BIN = "Bring back a take";
 
+  // Why this test matters: an undo changes who is in the scene without a word
+  // on the way. The button has to say whom it is about, also one who is gone.
+  it("says what an undo does to the characters, also when nobody is left", () => {
+    const { actorRemoved, actorRenamed } = theaterDocumentActions;
+    const ids = ["squirrel", "jester", "king"];
+    const kept = [takeOf("a")];
+    const out = ids.map((actorId) => actorRemoved({ actorId }));
+    const { text, acts } = dockView(pageOf([...IN_AR, ...out], kept), 0);
+    expect(text).toBe("No takes. This scene has no characters.");
+    expect(acts.map((act) => act.label)).toEqual(["Undo removing the King"]);
+    const none = dockView(pageOf([...out, ...IN_AR]), 0);
+    expect(none.text).toBe("This scene has no characters.");
+    expect(none.acts.map((act) => act.label)).toContain(
+      "Undo removing the King",
+    );
+    const { actorAdded, figureChanged } = theaterDocumentActions;
+    const figure = { figureId: "f", heightM: 1, crownTop: 0, neck: 0.3 };
+    const added = actorAdded({ actorId: "bob", name: "Bob", figure });
+    const change = { heightM: 2 };
+    for (const [steps, label] of [
+      [
+        [actorRenamed({ actorId: "king", name: "Ada" })],
+        "Undo the name Ada for the King",
+      ],
+      [[added], "Undo adding Bob"],
+      [
+        [added, figureChanged({ actorId: "bob", change })],
+        "Undo the height of Bob",
+      ],
+    ] as const) {
+      const s = pageOf([...IN_AR, ...steps], kept);
+      expect(labels(s)).toContain(label);
+      // The page on which that was done calls it the same.
+      const { scene, past } = s.theater.document;
+      expect(label).toBe(`Undo ${undoWords(scene, past.at(-1)!)}`);
+    }
+  });
+
   it("offers the bin where the takes are, and not beside an undo of it", () => {
     // Why this test matters: a reload ends the undo list. A take that was
     // replaced before it could then only be deleted for good.
@@ -553,7 +592,7 @@ describe("the dock", () => {
         ...IN_AR,
         { type: "select", takeId: "now" },
         { type: "delete" },
-        { type: "ar ended", lengthS: 0 },
+        { type: "ar ended", recordedS: 0 },
         ...IN_AR,
       ],
       [takeOf("now")],
@@ -762,11 +801,24 @@ describe("the strip", () => {
     ]);
   });
 
+  // Why this test matters: an own figure whose name were not offered could
+  // never be played.
+  it("offers a figure of the play's own, however it was named", () => {
+    const figure = { figureId: "ada", heightM: 1, crownTop: 0, neck: 0.3 };
+    const added = theaterDocumentActions.actorAdded({
+      ...{ actorId: "a", name: "Ada", figure },
+    });
+    const names = stripModel(pageOf([...IN_AR, added])).lanes.map(
+      (lane) => lane.name,
+    );
+    expect(names).toEqual(["King", "Jester", "Squirrel", "Ada"]);
+  });
+
   it("knows whose sound can be drawn and who is muted, wherever it is", () => {
     const steps = [
       ...IN_AR,
-      pageActions.takeRead({ takeId: "k", status: "ready", lengthS: 12 }),
-      pageActions.takeRead({ takeId: "j", status: "mute", lengthS: 12 }),
+      pageActions.takeRead({ takeId: "k", status: "ready", recordedS: 12 }),
+      pageActions.takeRead({ takeId: "j", status: "mute", recordedS: 12 }),
       pageActions.muteToggled("jester"),
     ];
     const takes = [takeOf("k"), takeOf("j", { actorId: "jester" })];
@@ -815,7 +867,7 @@ describe("the strip", () => {
     expect(played(count)).toEqual(["k"]);
     const taking = [...count, { type: "countdown end", takeId: "n" } as const];
     expect(played(taking)).toEqual(["k"]);
-    const waits = [...taking, { type: "stop", lengthS: 3 } as const];
+    const waits = [...taking, { type: "stop", recordedS: 3 } as const];
     expect(played(waits)).toEqual(["k", "j", "n"]);
   });
 
@@ -840,7 +892,7 @@ describe("the strip", () => {
       live: { actorId: "king", startS: 3 },
       blocks: [{ look: "fades" }],
     });
-    const waits = pageOf([...taking, { type: "stop", lengthS: 5 }], [old]);
+    const waits = pageOf([...taking, { type: "stop", recordedS: 5 }], [old]);
     expect(looks(waits)).toEqual([
       ["old", "fades"],
       ["new", "draft"],
@@ -857,7 +909,7 @@ describe("the strip", () => {
       { type: "mic opened" },
       { type: "record", headS: 3 },
       { type: "countdown end", takeId: "new" },
-      { type: "stop", lengthS: 5 },
+      { type: "stop", recordedS: 5 },
     ];
     expect(stripModel(pageOf(over, [old])).blocks).toMatchObject([
       { take: { takeId: "old" }, look: "fades" },
@@ -870,6 +922,35 @@ describe("the strip", () => {
     expect(stripModel(pageOf(CHOSEN)).canOpen).toBe(true);
     // A take that waits for its decision comes first.
     expect(stripModel(pageOf(RECORDED)).canOpen).toBe(false);
+  });
+
+  // Why this test matters: a take that is not read yet has no speeches. It
+  // would be moved as a whole, and nobody could tell why.
+  it("lets speeches be changed once every take was read, and nobody is busy", () => {
+    const { takeRead, begun } = pageActions;
+    const old = [takeOf("a"), takeOf("j", { actorId: "jester" })];
+    const page = (s: PageRootState, ...actions: PageAction[]) => ({
+      ...s,
+      page: actions.reduce(pageReducer, s.page),
+    });
+    const isRead = (takeId: string, status: "ready" | "missing" | "reading") =>
+      takeRead({ takeId, status });
+    const canEdit = (s: PageRootState): boolean => stripModel(s).canEdit;
+    const some = page(pageOf(IN_AR, old), isRead("a", "ready"));
+    expect(canEdit(some)).toBe(false);
+    expect(canEdit(page(some, isRead("j", "reading")))).toBe(false);
+    // One whose files are gone is known, too.
+    const all = page(some, isRead("j", "missing"));
+    expect(canEdit(all)).toBe(true);
+    expect(canEdit(page(all, begun("zip")))).toBe(false);
+    const ready = pageOf(CHOSEN, old);
+    expect(canEdit({ ...ready, page: all.page })).toBe(false);
+    const waits = page(pageOf(RECORDED), isRead("new", "ready"));
+    expect(canEdit(waits)).toBe(true);
+    // Why this matters: those behind the one being asked about do not move
+    // with the play, and would be offered in the wrong place.
+    const more = { ...waits.page, waiting: [waits.theater.document.draft!] };
+    expect(canEdit({ ...waits, page: more })).toBe(false);
   });
 });
 
@@ -899,6 +980,32 @@ describe("while a take is made", () => {
     }
   });
 
+  it("calls a person by the name, without an article", () => {
+    // Why this test matters: "You are the Ada" is read by whoever acts in a
+    // play with figures of its own, in the three seconds before the take.
+    const add = theaterDocumentActions.actorAdded({
+      ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king" },
+    });
+    const steps = [
+      ...IN_AR,
+      add,
+      { type: "choose", actorId: "ada", headS: 0 } as const,
+    ];
+    const take = [takeOf("k")];
+    expect(dockView(pageOf(steps, take), 0)).toMatchObject({
+      text: expect.stringContaining("while the King plays"),
+      acts: [{ label: "Record Ada" }],
+    });
+    const counting = [
+      ...steps,
+      { type: "mic opened" } as const,
+      { type: "record", headS: 0 } as const,
+    ];
+    expect(takingView(pageOf(counting), 2, 0).count?.words).toBe(
+      "You are Ada. Ada will stand where you are.",
+    );
+  });
+
   it("says that a small figure stands in front of the phone", () => {
     const steps: FlowEvent[] = [
       ...IN_AR,
@@ -908,6 +1015,27 @@ describe("while a take is made", () => {
     ];
     expect(takingView(pageOf(steps), 2, 0).count?.words).toBe(
       "You are the Squirrel. The Squirrel will stand in front of your phone.",
+    );
+  });
+
+  // Why this test matters: where somebody has to stand goes by how large the
+  // figure is, which only the play knows of its own ones.
+  it.each([
+    [0.25, "in front of your phone"],
+    [1.9, "where you are"],
+  ])("says where an own figure of %d m will stand", (heightM, where) => {
+    const figure = { figureId: "ada", heightM, crownTop: 0, neck: 0.3 };
+    const steps = [
+      theaterDocumentActions.actorAdded({
+        ...{ actorId: "a", name: "Ada", figure },
+      }),
+      ...IN_AR,
+      { type: "choose", actorId: "a", headS: 0 } as const,
+      { type: "mic opened" } as const,
+      { type: "record", headS: 0 } as const,
+    ];
+    expect(takingView(pageOf(steps), 2, 0).count?.words).toContain(
+      `will stand ${where}.`,
     );
   });
 
@@ -942,5 +1070,84 @@ describe("while a take is made", () => {
         thumb: null,
       });
     }
+  });
+});
+
+describe("tidying up the pauses", () => {
+  const { takeRead, tidyShown, begun } = pageActions;
+  const said = [
+    { fromS: 1, toS: 2 },
+    { fromS: 4, toS: 6 },
+  ];
+  const old = [takeOf("a", { lengthS: 8 })];
+  const isRead = takeRead({ takeId: "a", status: "ready", speeches: said });
+  const main = (s: PageRootState) =>
+    dockView(s, 0)
+      .acts.filter(({ look }) => look.startsWith("main"))
+      .map((act) => act.label);
+
+  // Why this test matters: a button that would change nothing is a riddle, and
+  // one that is there while a take is made or written would change what is on
+  // its way.
+  it("is offered with how many there are, and only where it can be done", () => {
+    const open = pageOf([...IN_AR, isRead], old);
+    expect(labels(open)).toContain("Tidy up 1 pause");
+    expect(main(open)).toEqual(["Export the scene"]);
+    const again: FlowEvent[] = [
+      { type: "choose", actorId: "king", headS: 9 },
+      { type: "open" },
+    ];
+    expect(labels(pageOf([...IN_AR, isRead, ...again], old))).toContain(
+      "Tidy up 1 pause",
+    );
+    const short = takeRead({
+      ...{ takeId: "a", status: "ready" as const },
+      speeches: said.slice(0, 1),
+    });
+    for (const steps of [
+      [...IN_AR, short],
+      // Nobody knows yet what is said in it.
+      [...IN_AR],
+      [...IN_AR, isRead, begun("zip")],
+      [...IN_AR, isRead, { type: "select", takeId: "a" } as const],
+      [...CHOSEN, isRead],
+      [...IN_AR, isRead, pageActions.figureSelected("king")],
+    ]) {
+      expect(labels(pageOf(steps, old)).join()).not.toContain("Tidy up");
+    }
+  });
+
+  it("asks what to do with what is shown, and lets nothing else be touched", () => {
+    const s = pageOf([...IN_AR, isRead, tidyShown(true)], old);
+    const { text } = dockView(s, 0);
+    expect(text).toBe(
+      "1 pause gets shorter, 1.8\u00a0s in all. Nothing is changed yet.",
+    );
+    expect(labels(s)).toEqual(["Keep", "Leave it as it was"]);
+    expect(main(s)).toEqual(["Keep"]);
+    const strip = stripModel(s);
+    expect(strip).toMatchObject({ look: "desk", canEdit: false });
+    expect(strip.tidied).toHaveLength(1);
+    expect(strip.canOpen).toBe(false);
+    // A figure that is taken now would be put into a play that is not there.
+    expect(refusalOf(s)).not.toBeNull();
+    const taken = pageReducer(s.page, pageActions.figureSelected("king"));
+    expect(selectedOf({ ...s, page: taken })).toBeNull();
+  });
+
+  it("is over with the next step, and says what an undo takes back", () => {
+    const s = pageOf(
+      [...IN_AR, isRead, tidyShown(true), { type: "select", takeId: "a" }],
+      old,
+    );
+    expect(s.page.isTidying).toBe(false);
+    // Else "Keep" would be back under a finger when the disk is done.
+    const writes = pageOf([...IN_AR, isRead, tidyShown(true), begun("writes")]);
+    expect(writes.page.isTidying).toBe(false);
+    const blocks = { a: said };
+    const { pausesTidied } = theaterDocumentActions;
+    const kept = pageOf([...IN_AR, isRead, pausesTidied({ blocks })], old);
+    expect(labels(kept)).toContain("Undo tidying up");
+    expect(labels(kept).join()).not.toContain("Tidy up");
   });
 });

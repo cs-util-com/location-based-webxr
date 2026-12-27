@@ -42,6 +42,13 @@ export {
   splitAtGates,
 } from "./barrier-gates.js";
 
+export {
+  bridgeWaysBeyond,
+  waysAtBridges,
+  withBridgeDecks,
+} from "./bridge-decks.js";
+export type { GroundHeights } from "./ground-for.js";
+
 export type { BarrierDimensions, BarrierKind } from "./barriers.js";
 export {
   barrierCentrelines,

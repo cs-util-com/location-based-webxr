@@ -10,28 +10,33 @@
  */
 import { iconButton, typed } from "../editor-shell/inspector-fields.js";
 import type { KindPanel, KindPanelDraw } from "../kind-panels/kind-panel.js";
-import type { LongTextDock } from "./long-text-dock.js";
+import type { LongTextDock, LongTextDockState } from "./long-text-dock.js";
 
-/** The head's buttons: the preview's and the width's, pressed while on. */
-function headButtons(state: {
-  readonly preview: boolean;
-  readonly wide: boolean;
-}): HTMLButtonElement[] {
-  const show = iconButton(
-    "eye",
-    state.preview ? "Hide the preview" : "Show the preview",
-    "lt-preview",
-  );
-  show.setAttribute("aria-pressed", String(state.preview));
-  const wider = iconButton(
-    "wide",
-    state.wide
-      ? "Back to the normal width"
-      : "Make the inspector wider for writing",
-    "lt-wide",
-  );
-  wider.setAttribute("aria-pressed", String(state.wide));
-  return [show, wider];
+/** The head's buttons: the preview's and the width's, pressed while on;
+ *  one the dock has no room for (null) is not there. */
+function headButtons(state: LongTextDockState): HTMLButtonElement[] {
+  const out: HTMLButtonElement[] = [];
+  if (state.preview !== null) {
+    const show = iconButton(
+      "eye",
+      state.preview ? "Hide the preview" : "Show the preview",
+      "lt-preview",
+    );
+    show.setAttribute("aria-pressed", String(state.preview));
+    out.push(show);
+  }
+  if (state.wide !== null) {
+    const wider = iconButton(
+      "wide",
+      state.wide
+        ? "Back to the normal width"
+        : "Make the inspector wider for writing",
+      "lt-wide",
+    );
+    wider.setAttribute("aria-pressed", String(state.wide));
+    out.push(wider);
+  }
+  return out;
 }
 
 /** The panel of `dock`. */

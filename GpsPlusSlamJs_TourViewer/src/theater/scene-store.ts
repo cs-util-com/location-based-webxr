@@ -6,23 +6,23 @@
  * Sidecar: `scene-store.ts.md`.
  */
 
-import { holdLock } from "gps-plus-slam-app-framework/storage/save-target";
-import { NEW_SCENE, type TheaterScene } from "../theater-document";
+import { NEW_SCENE } from "../theater-document";
 import {
   LOG_FILE,
   openScene,
+  REFUSED_FILE,
   refusedFile,
-  SCENE_FILE,
   type OpenScene,
 } from "./open-scene";
+import { OtherVersion, playText } from "./play-file";
+import { figureFile } from "./own-figure";
 import type { SceneFiles } from "./scene-files";
 import {
-  DELETED_FILE,
   IMPORTING_FILE,
   isSceneId,
-  markIn,
   nameAfter,
-  sceneIn,
+  PLAY_FILE,
+  playInFolder,
 } from "./scene-folder";
 import { importScene, type ImportOutcome } from "./scene-import";
 import {
@@ -31,12 +31,15 @@ import {
   type ListedScene,
   type WhereOpen,
 } from "./scene-list";
+import {
+  createSceneRemoval,
+  LOCKS,
+  NoLocks,
+  type Removal,
+  type SceneLocks,
+} from "./scene-removal";
 import { watchWrites } from "./scene-writes";
 import { errorFields, type TheaterLog } from "./theater-log";
-
-/** Without `query` nobody knows which scenes another tab has. */
-export type SceneLocks = Pick<LockManager, "request"> &
-  Partial<Pick<LockManager, "query">>;
 
 interface TheaterStoreOptions {
   readonly files: SceneFiles;
@@ -54,10 +57,6 @@ interface TheaterStoreOptions {
   readonly random?: () => number;
 }
 
-/** Without an answer to who has a scene open no scene is touched. The message
- *  can be shown. */
-export class NoLocks extends Error {}
-
 export interface HeldScene extends OpenScene {
   /** Lets another tab have the scene; this page writes nothing of it any
    *  more. One in which there is nothing is deleted. Rejects, and keeps it,
@@ -69,23 +68,19 @@ export interface HeldScene extends OpenScene {
   remove(): Promise<Removal>;
 }
 
-/** What became of a scene that was to be deleted. `left`: it is not opened
- *  any more; some of its files are still on the disk, and go when a scene is
- *  opened the next time. `unsure`: the disk did not say whether it counts as
- *  deleted. None of its files are gone, and it may be opened again. */
-type Removal = "gone" | "left" | "unsure";
-
 /** A scene is opened in place of `from`, the one this page has: all of that
  *  one is on the disk and it is let go of before the answer. When anything
  *  goes wrong, and when the answer is a word, the page still has `from`. */
 export interface TheaterStore {
   /** The scene that was used last, or else the one made last, or a new one
    *  where there is none. `busy`: another tab has it. Finishes the deletion of
-   *  any that was deleted. */
+   *  any that was deleted. One of another version of this page is passed over:
+   *  this one cannot open it, and must not change it. */
   openLast(): Promise<HeldScene | "busy">;
   /** An empty scene beside the others. `from` itself when nothing is in it. */
   openNew(from?: HeldScene | null): Promise<HeldScene | "busy">;
-  /** That scene. `gone`: there is none, or it was deleted. */
+  /** That scene. `gone`: there is none, or it was deleted. Rejects with
+   *  an `OtherVersion` for one that another version of this page made. */
   open(
     sceneId: string,
     from?: HeldScene | null,
@@ -93,15 +88,19 @@ export interface TheaterStore {
   /** Every scene in which there is something, the newest first. Opens no
    *  voice and changes nothing. */
   list(): Promise<ListedScene[]>;
+  /** The picture of a figure of that scene, which need not be open; `null`
+   *  when there is none. */
+  readPicture(sceneId: string, figureId: string): Promise<Blob | null>;
   /** Makes a new scene out of a file that was exported, and opens none. It is
    *  there as a whole or not at all: also when `signal` calls it off, which it
    *  can until the last moment. */
   importFile(file: Blob, signal?: AbortSignal): Promise<ImportOutcome>;
 }
 
-const LOCKS = "theater/";
 /** Holds the name of the scene that was opened last. */
 const LAST_USED_FILE = "last-used";
+
+export { NoLocks, type SceneLocks };
 
 /** A scene that was read, and the log file it had. */
 interface ReadScene {
@@ -120,6 +119,11 @@ export function createTheaterStore({
   random = Math.random,
 }: TheaterStoreOptions): TheaterStore {
   const writes = watchWrites(files, log, onTrouble);
+  const { hold, isMarked, markDeleted, clear } = createSceneRemoval({
+    files,
+    locks,
+    log,
+  });
   const newName = (names: Iterable<string>): string =>
     nameAfter(names, now(), random());
   let hasAsked = false;
@@ -144,8 +148,24 @@ export function createTheaterStore({
       });
   }
 
-  /** A copy of a file that holds no scene, whole or not at all. */
+  /** The copy of a file with this text that was put aside before. */
+  async function asideAlready(
+    sceneId: string,
+    text: string,
+  ): Promise<string | undefined> {
+    for (const name of (await files.list(sceneId)).files) {
+      if (!REFUSED_FILE.test(name)) continue;
+      const file = await files.read(`${sceneId}/${name}`);
+      if ((await file?.text()) === text) return name;
+    }
+    return undefined;
+  }
+
+  /** A copy of a file that holds no scene, whole or not at all. The page may
+   *  have ended right after an earlier one: there is no second one then. */
   async function putAside(sceneId: string, file: Blob): Promise<string> {
+    const known = await asideAlready(sceneId, await file.text());
+    if (known !== undefined) return known;
     const aside = refusedFile(newName([]));
     const path = `${sceneId}/${aside}`;
     try {
@@ -160,10 +180,6 @@ export function createTheaterStore({
 
   const sceneIds = async (): Promise<string[]> =>
     (await files.list("")).folders.filter(isSceneId).sort();
-
-  /** Whether the folder is a scene that was deleted or that is not whole. */
-  const isMarked = async (sceneId: string): Promise<boolean> =>
-    markIn((await files.list(sceneId)).files) !== undefined;
 
   /** The scene that was opened last, as far as anybody knows. */
   async function lastUsed(): Promise<string | null> {
@@ -203,32 +219,34 @@ export function createTheaterStore({
     }
   }
 
-  /** The scene in the file, or a new one. A file that holds no scene is put
-   *  aside, never written over. Rejects when the disk does not give it. */
-  async function readScene(sceneId: string): Promise<TheaterScene> {
-    const path = `${sceneId}/${SCENE_FILE}`;
-    const file = await files.read(path);
-    // An empty one was made and never written.
-    if (file === null || file.size === 0) return NEW_SCENE;
-    const text = await file.text();
+  /** The play in the folder, or a new one. Of a file that holds none, or lacks
+   *  something of it, there is a copy before it may be written over. What is
+   *  then the play is written at once: what is wrong with a file is told once.
+   *  Rejects when the disk does not give the file, or has no room for the
+   *  copy. */
+  async function readPlay(sceneId: string): ReturnType<typeof playInFolder> {
+    const leftOut = (where: string): void =>
+      log.add("value left out", { where });
+    const play = await playInFolder(files, sceneId, leftOut);
+    if (play.refused === null) return play;
+    const { file, reason } = play.refused;
+    const aside = await putAside(sceneId, file);
+    log.add("scene put aside", { file: aside, reason });
     try {
-      const leftOut = (where: string): void =>
-        log.add("value left out", { where });
-      return sceneIn(text, leftOut);
+      await files.write(`${sceneId}/${PLAY_FILE}`, playText(play.scene, play));
     } catch (e) {
-      const aside = await putAside(sceneId, file);
-      await files.remove(path);
-      const reason = e instanceof Error ? e.message : String(e);
-      log.add("scene put aside", { file: aside, reason });
-      return NEW_SCENE;
+      // Nothing is lost: there is the copy, and the next change of the scene
+      // writes all of it, or tells that it cannot.
+      log.add("error", errorFields("write what is left of the scene", e));
     }
+    return play;
   }
 
   async function read(sceneId: string): Promise<ReadScene> {
-    const scene = await readScene(sceneId);
+    const play = await readPlay(sceneId);
     const earlier = await files.read(`${sceneId}/${LOG_FILE}`);
     const earlierLog = (await earlier?.text()) ?? null;
-    const opened = await openScene(sceneId, scene, {
+    const opened = await openScene(sceneId, play, {
       files,
       writes,
       log,
@@ -236,66 +254,6 @@ export function createTheaterStore({
       onTake: askToPersist,
     });
     return { opened, earlierLog };
-  }
-
-  /** The scene against other tabs. */
-  const hold = (sceneId: string): ReturnType<typeof holdLock> =>
-    holdLock(locks, sceneId, { prefix: LOCKS, withoutLocks: "refuse" });
-
-  const markOf = (sceneId: string): string => `${sceneId}/${DELETED_FILE}`;
-
-  /** From here on the scene counts as deleted. Rejects when it surely does
-   *  not. `false` when that is not known: a mark nobody can look at or take
-   *  away may be there, and what is recorded in a marked scene would be
-   *  deleted with it. */
-  async function markDeleted(sceneId: string): Promise<boolean> {
-    const mark = markOf(sceneId);
-    try {
-      await files.write(mark, "");
-      return true;
-    } catch (e) {
-      // A file that was made and not written says as much.
-      const isThere = await isMarked(sceneId).catch(() => null);
-      const isGone =
-        isThere === null
-          ? await files.remove(mark).then(
-              () => true,
-              () => false,
-            )
-          : !isThere;
-      if (isGone) throw e;
-      return isThere === true;
-    }
-  }
-
-  /** Deletes what a marked scene still has, as far as the disk lets it, the
-   *  mark last. One without a mark gets it before anything goes, or the next
-   *  page would open what is left. */
-  async function clear(sceneId: string): Promise<Removal> {
-    let result = "unsure" as Removal;
-    const attempt = async (step: () => Promise<void>): Promise<void> => {
-      try {
-        await step();
-      } catch (e) {
-        if (result === "gone") result = "left";
-        log.add("error", errorFields("delete the scene", e));
-      }
-    };
-    await attempt(async () => {
-      const { folders, files: names } = await files.list(sceneId);
-      const mark = markIn(names);
-      const isBegun = folders.length + names.length > 0;
-      if (mark === undefined && isBegun) {
-        await files.write(markOf(sceneId), "");
-      }
-      result = "gone";
-      for (const name of [...folders, ...names]) {
-        if (name === mark) continue;
-        await attempt(() => files.remove(`${sceneId}/${name}`));
-      }
-    });
-    if (result === "gone") await attempt(() => files.remove(sceneId));
-    return result;
   }
 
   /** The same for one that was seen with a mark and that nobody has open.
@@ -392,8 +350,9 @@ export function createTheaterStore({
    *  front of the others then. */
   async function make(sceneId: string): Promise<ReadScene> {
     try {
-      const text = JSON.stringify(NEW_SCENE);
-      await writes.write(`${sceneId}/${SCENE_FILE}`, text);
+      const facts = { playId: sceneId, recorded: new Map<string, number>() };
+      const text = playText(NEW_SCENE, facts);
+      await writes.write(`${sceneId}/${PLAY_FILE}`, text);
     } catch (e) {
       await unmake(sceneId);
       throw e;
@@ -427,9 +386,13 @@ export function createTheaterStore({
     return isThere ? read(sceneId) : "gone";
   };
 
-  async function openLast(): Promise<HeldScene | "busy"> {
+  /** `foreign` are those that this page cannot open. */
+  async function openLast(
+    foreign: ReadonlySet<string> = new Set(),
+  ): Promise<HeldScene | "busy"> {
     let last: string | undefined;
     for (const sceneId of await inTurn()) {
+      if (foreign.has(sceneId)) continue;
       // One that cannot be looked at is not passed over for an older one.
       // Behind the last it only waits for another time.
       const isGone = isMarked(sceneId);
@@ -437,12 +400,22 @@ export function createTheaterStore({
         ? isGone
         : isGone.catch(() => false));
       if (!isPassed) last ??= sceneId;
-      else if (!(await finish(sceneId))) return openLast();
+      else if (!(await finish(sceneId))) return openLast(foreign);
     }
     if (last === undefined) return openNew();
     const found = last;
-    const opened = await held(found, null, () => readIfThere(found));
-    return opened === "gone" ? openLast() : opened;
+    try {
+      const opened = await held(found, null, () => readIfThere(found));
+      if (opened === "gone") return await openLast(foreign);
+      // The next page goes on with this one, and not with one that came to be
+      // after the one that was passed over.
+      if (opened !== "busy" && foreign.size > 0) await remember(opened);
+      return opened;
+    } catch (e) {
+      if (!(e instanceof OtherVersion)) throw e;
+      log.add("scene of another version", { sceneId: found, is: e.is });
+      return openLast(new Set([...foreign, found]));
+    }
   }
 
   async function open(
@@ -475,8 +448,12 @@ export function createTheaterStore({
         const content = await contentOf(files, sceneId);
         return content && listed(sceneId, content, where(sceneId));
       } catch (e) {
-        log.add("error", errorFields("list the scene", e));
-        return listed(sceneId, null, where(sceneId));
+        // One of another version stays so, and is no trouble of the disk.
+        const isOtherVersion = e instanceof OtherVersion;
+        if (!isOtherVersion) {
+          log.add("error", errorFields("list the scene", e));
+        }
+        return { ...listed(sceneId, null, where(sceneId)), isOtherVersion };
       }
     });
     return (await Promise.all(all)).filter((one) => one !== null);
@@ -538,10 +515,12 @@ export function createTheaterStore({
   }
 
   return {
-    openLast,
+    openLast: () => openLast(),
     openNew,
     open,
     list,
+    readPicture: (sceneId, figureId) =>
+      files.read(`${sceneId}/${figureFile(figureId)}`),
     importFile,
   };
 }

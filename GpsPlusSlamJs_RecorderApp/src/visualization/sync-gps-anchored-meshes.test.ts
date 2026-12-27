@@ -303,4 +303,60 @@ describe('syncGpsAnchoredMeshes', () => {
     });
     expect(meshA.position.x).toBe(beforeX);
   });
+
+  describe('the cone', () => {
+    const sync = (more: { shape?: 'sphere' | 'cone' }) =>
+      syncGpsAnchoredMeshes(scene, new Map(), [item('a', 50.7496, 6.4794, 3)], {
+        zeroRef: ZERO,
+        color: 0xff00ff,
+        radius: 0.12,
+        namePrefix: 'p',
+        ...more,
+      }).get('a')!;
+
+    // Why: the tip marks the point. A cone placed by its middle or standing
+    // on its base would point 25 to 50 cm off, or into the air.
+    it('stands on its tip, and the tip is at the item', () => {
+      const mesh = sync({ shape: 'cone' });
+      mesh.updateMatrixWorld(true);
+      const vertices = mesh.geometry.getAttribute('position');
+      const world = Array.from({ length: vertices.count }, (_, i) =>
+        new THREE.Vector3()
+          .fromBufferAttribute(vertices, i)
+          .applyMatrix4(mesh.matrixWorld)
+      );
+      const at = calcRelativeCoordsInMeters(
+        ZERO,
+        { lat: 50.7496, lon: 6.4794 },
+        3,
+        0
+      );
+      const bottom = Math.min(...world.map((v) => v.y));
+      expect(bottom).toBeCloseTo(at[1], 5);
+      for (const v of world.filter((w) => w.y < bottom + 1e-4)) {
+        expect(v.x).toBeCloseTo(at[0], 5);
+        expect(v.z).toBeCloseTo(at[2], 5);
+      }
+      expect(Math.max(...world.map((v) => v.y)) - bottom).toBeCloseTo(0.5, 5);
+      expect(
+        Math.max(...world.map((v) => Math.hypot(v.x - at[0], v.z - at[2])))
+      ).toBeCloseTo(0.12, 3);
+    });
+
+    // Why: the cache is keyed by style. Without the shape in the key the
+    // second caller would get the first one's geometry.
+    it('shares no geometry with a sphere of the same color and radius', () => {
+      const sphere = sync({ shape: 'sphere' });
+      const cone = sync({ shape: 'cone' });
+      expect(cone.geometry).not.toBe(sphere.geometry);
+      expect(sync({ shape: 'cone' }).geometry).toBe(cone.geometry);
+    });
+
+    // Why: the reference points pass no shape and must look as before.
+    it('is not the default: without a shape it is the sphere', () => {
+      const mesh = sync({});
+      expect(mesh.geometry).toBeInstanceOf(THREE.SphereGeometry);
+      expect(mesh.geometry).toBe(sync({ shape: 'sphere' }).geometry);
+    });
+  });
 });

@@ -165,10 +165,10 @@ describe("recording a take", () => {
   it("ends where it is told, and gives the length of the file", async () => {
     const taken = await begin();
     act(taken, 3);
-    expect(taken.take.end({ lengthS: 2.4, trackS: 2.4 })).toBe(2.4);
+    expect(taken.take.end({ recordedS: 2.4, trackS: 2.4 })).toBe(2.4);
     // Asked again: a thumb that was too late changes nothing.
     expect(taken.take.end()).toBe(2.4);
-    expect((await read(taken.take))!.lengthS).toBe(2.4);
+    expect((await read(taken.take))!.recordedS).toBe(2.4);
   });
 
   it("keeps the last slice, which comes after the end", async () => {

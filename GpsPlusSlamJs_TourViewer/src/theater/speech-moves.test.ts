@@ -1,0 +1,375 @@
+/**
+ * Why these tests matter: here a play gets other times by hand. Each case is
+ * one that a person notices at once: an answer that comes too early, a figure
+ * that talks over itself, a word that is gone.
+ */
+import { describe, expect, it } from "vitest";
+import { pausesIn, takeSecond } from "./clip-time";
+import {
+  lanesOf,
+  type EditedTake,
+  type LaneSpeech,
+  type SpeechBlock,
+  type SpeechBlocks,
+} from "./speech-lanes";
+import { cropOf, moveOf, type Retimed } from "./speech-moves";
+
+const take = (
+  takeId: string,
+  actorId: string,
+  startS: number,
+  lengthS: number,
+  more: Partial<EditedTake> = {},
+): EditedTake => ({
+  ...{ takeId, actorId, startS, lengthS, shownS: lengthS },
+  ...more,
+});
+
+/** The king asks, the jester answers, and the king, who ran all the time, says
+ *  a second thing. Then the squirrel comes. */
+const TAKES = [
+  take("k", "king", 0, 14),
+  take("j", "jester", 4, 6),
+  take("s", "squirrel", 15, 4),
+];
+const BLOCKS: SpeechBlocks = {
+  k: [
+    { fromS: 1, toS: 4 },
+    { fromS: 9, toS: 12 },
+  ],
+  j: [{ fromS: 1, toS: 3 }],
+  s: [{ fromS: 1, toS: 3 }],
+};
+
+/** `takes` with other times for some of them. */
+const withTimes = (
+  takes: readonly EditedTake[],
+  times: readonly Retimed[],
+): EditedTake[] =>
+  takes.map((take) => {
+    const one = times.find(({ takeId }) => takeId === take.takeId);
+    if (!one) return take;
+    const { pauses: _pauses, ...rest } = take;
+    return { ...rest, ...one.to, shownS: one.to.lengthS };
+  });
+
+const speechesOf = (takes: readonly EditedTake[]): LaneSpeech[] =>
+  lanesOf(takes, BLOCKS).flatMap((lane) => lane.speeches);
+const startsOf = (times: readonly Retimed[]): Record<string, number> =>
+  Object.fromEntries(
+    speechesOf(withTimes(TAKES, times)).map((s) => [
+      `${s.takeId}${s.index}`,
+      Math.round(s.at * 1e6) / 1e6,
+    ]),
+  );
+const j0 = { takeId: "j", index: 0 };
+const k1 = { takeId: "k", index: 1 };
+
+describe("moving a speech", () => {
+  // Why this test matters: this is what the moving is for. The jester falls in
+  // while the king still talks, and all that comes later stays an answer.
+  it("pulls an answer into the end of what the other one says", () => {
+    const { byS, times } = moveOf(TAKES, BLOCKS, { speech: j0, byS: -1.5 });
+    expect(byS).toBe(-1.5);
+    expect(startsOf(times)).toEqual({ k0: 1, k1: 7.5, j0: 3.5, s0: 14.5 });
+    // A take that had not begun begins sooner; one that ran waits less long.
+    expect(times).toEqual([
+      {
+        takeId: "k",
+        from: { startS: 0, lengthS: 14 },
+        to: {
+          ...{ startS: 0, lengthS: 12.5 },
+          pauses: [{ fromS: 4, toS: 9, lengthS: 3.5 }],
+        },
+      },
+      {
+        takeId: "j",
+        from: { startS: 4, lengthS: 6 },
+        to: { startS: 2.5, lengthS: 6 },
+      },
+      {
+        takeId: "s",
+        from: { startS: 15, lengthS: 4 },
+        to: { startS: 13.5, lengthS: 4 },
+      },
+    ]);
+  });
+
+  it("goes back to the takes as they were", () => {
+    const there = moveOf(TAKES, BLOCKS, { speech: j0, byS: 2 });
+    const takes = withTimes(TAKES, there.times);
+    const back = moveOf(takes, BLOCKS, { speech: j0, byS: -2 });
+    expect(withTimes(takes, back.times)).toEqual(TAKES);
+  });
+
+  it("stops before one that began earlier would no longer be the first", () => {
+    const moved = moveOf(TAKES, BLOCKS, { speech: j0, byS: -9 });
+    expect(moved).toMatchObject({ stoppedBy: "king", passes: true });
+    expect(startsOf(moved.times)["j0"]).toBeCloseTo(1.301, 9);
+  });
+
+  it("stops before an actor talks over itself", () => {
+    const moved = moveOf(TAKES, BLOCKS, { speech: k1, byS: -9 });
+    expect(moved).toMatchObject({ stoppedBy: "jester", passes: true });
+    const alone = moveOf(TAKES.slice(0, 1), BLOCKS, { speech: k1, byS: -9 });
+    expect(alone).toMatchObject({ stoppedBy: "king", passes: false });
+    expect(startsOf(alone.times)["k1"]).toBeCloseTo(4.1, 9);
+  });
+
+  it("is drawn to the rest that sounds like an answer", () => {
+    // From voice to voice it is 1.2 s now.
+    const near = { speech: j0, byS: -0.75, nearS: 0.1 };
+    const moved = moveOf(TAKES, BLOCKS, near);
+    expect(moved.isNatural).toBe(true);
+    expect(moved.byS).toBeCloseTo(-0.8, 9);
+    const far = moveOf(TAKES, BLOCKS, { ...near, byS: -0.6 });
+    expect(far).toMatchObject({ isNatural: false, byS: -0.6 });
+  });
+
+  // Why this test matters: a take that ends in quiet touches the one after it.
+  // Both would be there at once, and such a play is refused when it is read.
+  it("lets the quiet between two takes of one actor give way alike", () => {
+    const takes = [take("k", "king", 0, 14), take("l", "king", 14, 5)];
+    const blocks = { ...BLOCKS, l: [{ fromS: 1, toS: 3 }] };
+    const speech = { takeId: "l", index: 0 };
+    const { times } = moveOf(takes, blocks, { speech, byS: -1.5 });
+    const [first, second] = withTimes(takes, times);
+    // There were 2 s and 1 s of quiet, and half of that is left.
+    expect(first!.lengthS).toBeCloseTo(13, 9);
+    expect(second!.startS).toBeCloseTo(13, 9);
+    expect(second!.pauses).toEqual([{ fromS: 0, toS: 1, lengthS: 0.5 }]);
+    const after = withTimes(takes, times);
+    const back = moveOf(after, blocks, { speech, byS: 1.5 });
+    expect(withTimes(after, back.times)).toEqual(takes);
+  });
+
+  // Why this test matters: nobody knows what is said in it, so nothing of it
+  // may be moved against the rest of it.
+  it("moves a take that cannot be read as a whole", () => {
+    const blocks = { ...BLOCKS, s: null };
+    const { times } = moveOf(TAKES, blocks, { speech: j0, byS: 1 });
+    expect(times.find((one) => one.takeId === "s")).toEqual({
+      takeId: "s",
+      from: { startS: 15, lengthS: 4 },
+      to: { startS: 16, lengthS: 4 },
+    });
+    const none = moveOf(TAKES, blocks, {
+      ...{ speech: { takeId: "s", index: 0 }, byS: 1 },
+    });
+    expect(none).toMatchObject({ byS: 0, times: [] });
+  });
+
+  describe("alone", () => {
+    const only = true as const;
+    // Why this test matters: one voice that came too late is put right without
+    // the whole play behind it. It may fall in before others who began first.
+    it("takes along only what the same actor says later", () => {
+      const more = [...TAKES, take("l", "king", 16, 4)];
+      const blocks = { ...BLOCKS, l: [{ fromS: 1, toS: 3 }] };
+      const alone = moveOf(more, blocks, { speech: k1, byS: -4.5, only });
+      expect(alone).toMatchObject({ byS: -4.5, stoppedBy: null });
+      const after = lanesOf(withTimes(more, alone.times), blocks);
+      const starts = after.map(({ speeches }) => speeches.map(({ at }) => at));
+      // The king is before the jester now, who began at 5.
+      expect(starts).toEqual([[1, 4.5, 12.5], [5], [16]]);
+      // Only with all others he stays behind him.
+      const all = moveOf(more, blocks, { speech: k1, byS: -4.5 });
+      expect(all).toMatchObject({ stoppedBy: "jester", passes: true });
+    });
+
+    it("begins its take sooner than others who began before it", () => {
+      const late = { speech: { takeId: "s", index: 0 }, byS: -14, only };
+      const { byS, times } = moveOf(TAKES, BLOCKS, late);
+      expect(byS).toBe(-14);
+      expect(times).toEqual([
+        {
+          takeId: "s",
+          from: { startS: 15, lengthS: 4 },
+          to: { startS: 1, lengthS: 4 },
+        },
+      ]);
+    });
+
+    it("still stops before it talks over itself", () => {
+      const moved = moveOf(TAKES, BLOCKS, { speech: k1, byS: -9, only });
+      expect(moved).toMatchObject({ stoppedBy: "king", passes: false });
+      expect(startsOf(moved.times)).toEqual({ k0: 1, k1: 4.1, j0: 5, s0: 16 });
+    });
+
+    it("is drawn to the natural rest behind whoever speaks last", () => {
+      const near = { speech: j0, byS: -0.75, nearS: 0.1, only };
+      const moved = moveOf(TAKES, BLOCKS, near);
+      expect(moved.isNatural).toBe(true);
+      expect(startsOf(moved.times)).toMatchObject({ j0: 4.2, k1: 9, s0: 16 });
+    });
+  });
+
+  it.each([NaN, Infinity])("does nothing by %s", (byS) => {
+    expect(moveOf(TAKES, BLOCKS, { speech: j0, byS }).times).toEqual([]);
+    const crop = { speech: j0, end: "end" as const, byS };
+    expect(cropOf(TAKES, BLOCKS, crop).times).toEqual([]);
+  });
+
+  // Why these tests matter: a take that is over before it begins is refused
+  // when the play is read again, and is gone from the scene.
+  it.each<[string, readonly SpeechBlock[] | null]>([
+    ["is silent", []],
+    ["cannot be read", null],
+  ])("lets a take begin before its first word where another %s", (_, none) => {
+    const takes = [
+      take("k", "king", 9, 5),
+      take("j", "jester", 9.74, 5),
+      take("s", "squirrel", 9.9, 5),
+    ];
+    const blocks = {
+      ...{ k: [{ fromS: 1, toS: 3 }], j: [{ fromS: 0.06, toS: 2 }], s: none },
+    };
+    const speech = { takeId: "k", index: 0 };
+    const { byS, times, stoppedBy } = moveOf(takes, blocks, {
+      ...{ speech, byS: -1 },
+    });
+    expect(byS).toBeCloseTo(-0.059, 9);
+    expect(stoppedBy).toBe("jester");
+    const jester = times.find((one) => one.takeId === "j")!.to;
+    expect(jester.startS).toBe(9.74);
+    expect(jester.pauses![0]!.lengthS).toBeCloseTo(0.001, 9);
+  });
+
+  it("lets a take begin before its first word where one that was short stays", () => {
+    const takes = [take("k", "king", 0, 8), take("j", "jester", 4.8, 3)];
+    const blocks = {
+      k: [
+        { fromS: 4.8, toS: 4.98 },
+        { fromS: 5.18, toS: 7 },
+      ],
+      j: [{ fromS: 0.08, toS: 2 }],
+    };
+    const { byS, times } = moveOf(takes, blocks, { speech: k1, byS: -1 });
+    expect(byS).toBeCloseTo(-0.079, 9);
+    for (const { to } of times) {
+      expect(pausesIn(to.pauses ?? [])).not.toBeNull();
+    }
+  });
+
+  // Why this test matters: a speech that was moved a little stayed where it
+  // was, for the sake of words that nobody sees or hears.
+  it("goes back over takes that the waiting one hides, where one is seen behind it", () => {
+    const takes = [
+      take("k0", "king", 0, 0.3, { shownS: 0 }),
+      take("k1", "king", 0.3, 0.3012, { shownS: 0 }),
+      take("k2", "king", 0.6012, 0.3),
+      take("w", "king", 0, 0.4001, { waits: { cutsId: null } }),
+    ];
+    const blocks: SpeechBlocks = {
+      ...{ k0: null, k2: null },
+      k1: [
+        { fromS: 0, toS: 0.1 },
+        { fromS: 0.2011, toS: 0.3012 },
+      ],
+      w: [
+        { fromS: 0, toS: 0.1001 },
+        { fromS: 0.3, toS: 0.4001 },
+      ],
+    };
+    const speech = { takeId: "w", index: 1 };
+    const there = moveOf(takes, blocks, { speech, byS: 0.191 });
+    const moved = takes.map((one) => {
+      const to = there.times.find(({ takeId }) => takeId === one.takeId)?.to;
+      const shownS = one.shownS === 0 ? 0 : (to ?? one).lengthS;
+      return { ...one, ...to, shownS };
+    });
+    const back = moveOf(moved, blocks, { speech, byS: -0.191 });
+    expect(back).toMatchObject({ byS: -0.191, stoppedBy: null });
+    for (const { takeId, to } of back.times) {
+      const was = takes.find((one) => one.takeId === takeId)!;
+      expect(to.startS).toBeCloseTo(was.startS, 9);
+      expect(to.lengthS).toBeCloseTo(was.lengthS, 9);
+    }
+    // Before it was moved it has room too: up to its own first words.
+    const { byS } = moveOf(takes, blocks, { speech, byS: -1 });
+    expect(byS).toBeCloseTo(-0.0999, 9);
+  });
+
+  it("leaves no take behind the longest scene", () => {
+    const moved = moveOf(TAKES, BLOCKS, { speech: j0, byS: 1e6 });
+    expect(moved.byS).toBe(3600 - 19);
+  });
+});
+
+describe("cropping a speech", () => {
+  // Why this test matters: a crop that moved the rest of the play would undo
+  // every pull that was made before it.
+  it("is a silent rest that reaches into it, and moves nobody", () => {
+    const start = { speech: k1, end: "start" as const, byS: 1 };
+    const { byS, times } = cropOf(TAKES, BLOCKS, start);
+    expect(byS).toBe(1);
+    expect(times).toEqual([
+      {
+        takeId: "k",
+        from: { startS: 0, lengthS: 14 },
+        to: {
+          ...{ startS: 0, lengthS: 14 },
+          pauses: [{ fromS: 4, toS: 10, lengthS: 6 }],
+        },
+      },
+    ]);
+    const takes = withTimes(TAKES, times);
+    // What is left is heard when it was heard before.
+    expect(takeSecond(takes[0]!, 10.5)).toBe(10.5);
+    const back = cropOf(takes, BLOCKS, { ...start, byS: -5 });
+    expect(back.byS).toBe(-1);
+    expect(withTimes(takes, back.times)).toEqual(TAKES);
+  });
+
+  it("silences the end up to the end of the take", () => {
+    const crop = { speech: k1, end: "end" as const, byS: -1.25 };
+    const { times } = cropOf(TAKES, BLOCKS, crop);
+    expect(times[0]!.to).toEqual({
+      ...{ startS: 0, lengthS: 14 },
+      pauses: [{ fromS: 10.75, toS: 14, lengthS: 3.25 }],
+    });
+  });
+
+  it("leaves a third of a second", () => {
+    const crop = { speech: j0, end: "end" as const, byS: -9 };
+    expect(cropOf(TAKES, BLOCKS, crop).byS).toBeCloseTo(-1.7, 9);
+    expect(cropOf(TAKES, BLOCKS, { ...crop, byS: 9 }).times).toEqual([]);
+  });
+
+  it("comes back only as far as the next speech of the actor leaves room", () => {
+    const k0 = { takeId: "k", index: 0 };
+    const crop = { speech: k0, end: "end" as const, byS: -2 };
+    const cropped = withTimes(TAKES, cropOf(TAKES, BLOCKS, crop).times);
+    const only = cropped.slice(0, 1);
+    const pulled = withTimes(
+      only,
+      moveOf(only, BLOCKS, { speech: k1, byS: -6 }).times,
+    );
+    // It ends at 2, and the next one begins at 3 now.
+    const { byS } = cropOf(pulled, BLOCKS, { ...crop, byS: 2 });
+    expect(byS).toBeCloseTo(0.9, 9);
+  });
+
+  // Why this test matters: a word that was cropped by mistake stays gone.
+  it("comes back beside a take that cannot be read and is cut before it", () => {
+    const takes = [
+      take("k", "king", 0, 10, { shownS: 4 }),
+      take("w", "king", 4, 8, { waits: { cutsId: "k" } }),
+    ];
+    const blocks = { k: null, w: [{ fromS: 2, toS: 7 }] };
+    const crop = { speech: { takeId: "w", index: 0 }, end: "start" as const };
+    const { times } = cropOf(takes, blocks, { ...crop, byS: 4.5 });
+    const cropped = withTimes(takes, times);
+    const shown = [takes[0]!, cropped[1]!];
+    expect(cropOf(shown, blocks, { ...crop, byS: -4.5 }).byS).toBe(-4.5);
+  });
+
+  it("keeps a crop when the rest around it is moved there and back", () => {
+    const crop = { speech: k1, end: "start" as const, byS: 1 };
+    const cropped = withTimes(TAKES, cropOf(TAKES, BLOCKS, crop).times);
+    const moved = moveOf(cropped, BLOCKS, { speech: k1, byS: 2 });
+    const takes = withTimes(cropped, moved.times);
+    const back = moveOf(takes, BLOCKS, { speech: k1, byS: -2 });
+    expect(withTimes(takes, back.times)).toEqual(cropped);
+  });
+});

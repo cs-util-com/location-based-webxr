@@ -10,10 +10,13 @@ import * as THREE from "three";
 import { paintFigure } from "../character-canvas";
 import { canvasTexture } from "../world-part";
 import type { PlacedFigure } from "./figure-place";
-import { outlineOf, paintBackOver } from "./figure-picture";
+import { outlineOf, paintBackOver, type OutlineRow } from "./figure-picture";
+import { createFigureGrid } from "./figure-grid";
 import { createFigureWarp } from "./figure-warp";
+import { headCutOf } from "./head-cut";
 import { createHeadBodyMap, type FigureSize } from "./head-body-map";
 import type { FigureSheet } from "./sheet-paint";
+import type { Talk } from "./talk-motion";
 import type { Mouth } from "./voice-loudness";
 
 /** Fine enough for a face that slides within its outline. */
@@ -32,12 +35,14 @@ const SHADOW = {
 export interface TheaterFigure {
   readonly object: THREE.Group;
   /** Every frame it is seen in: where it is by now, `dt` seconds after the
-   *  last one, how its mouth stands, and who looks, in the same space. */
+   *  last one, how its mouth stands, and who looks, in the same space. `talk`
+   *  is what the voice does to it when it has no mouths. */
   update(
     placed: PlacedFigure,
     dt: number,
     mouth: Mouth,
     viewer: THREE.Vector3,
+    talk?: Talk,
   ): void;
   /** The next `update` is another moment: it stands there at once instead of
    *  turning there. */
@@ -50,12 +55,15 @@ export interface TheaterFigure {
   /** The same figure, pale and without a shadow, to stand at another moment.
    *  It uses the pictures of this one. */
   ghost(): FigureGhost;
+  /** Lets go of its pictures, and with them of those of its ghosts. */
+  dispose(): void;
 }
 
 export interface FigureGhost {
   readonly object: THREE.Object3D;
   /** Stands there at once. */
   stand(placed: PlacedFigure, viewer: THREE.Vector3): void;
+  dispose(): void;
 }
 
 const GHOST_OPACITY = 0.35;
@@ -82,34 +90,49 @@ export function createTheaterFigure(
   size: FigureSize,
 ): TheaterFigure {
   const { sizeM } = size;
-  const textureOf = (cut: HTMLCanvasElement): THREE.Texture =>
-    canvasTexture(cut, { anisotropy: ANISOTROPY });
-  const cut = (picture: HTMLCanvasElement): THREE.Texture =>
+  const textureOf = (canvas: HTMLCanvasElement): THREE.Texture =>
+    canvasTexture(canvas, { anisotropy: ANISOTROPY });
+  const pictureOf = (picture: HTMLCanvasElement): THREE.Texture =>
     textureOf(paintFigure(picture).front);
   const { width, height } = pictures.idle;
   // The painter may make a picture smaller, and puts a rim around it.
   const { front, figureH, pad } = paintFigure(pictures.idle);
+  const { "talk-a": ajar, "talk-b": open } = pictures;
+  const mouths = ajar && open ? [ajar, open] : [];
+  const idleMap = textureOf(front);
+  const [ajarMap = idleMap, openMap = idleMap] = mouths.map(pictureOf);
   const maps: Readonly<Record<Mouth | "back", THREE.Texture>> = {
-    idle: textureOf(front),
-    "talk-a": cut(pictures["talk-a"]),
-    "talk-b": cut(pictures["talk-b"]),
-    back: cut(backOf(pictures.idle)),
+    idle: idleMap,
+    "talk-a": ajarMap,
+    "talk-b": openMap,
+    back: pictureOf(backOf(pictures.idle)),
   };
 
+  const pixelsOf = (picture: HTMLCanvasElement) =>
+    picture.getContext("2d")!.getImageData(0, 0, width, height);
+  const idle = pixelsOf(pictures.idle);
+  const cut = headCutOf([idle, ...mouths.map(pixelsOf)], layout);
   const perPx = sizeM / figureH;
-  const flat = new THREE.PlaneGeometry(
-    front.width * perPx,
-    front.height * perPx,
-    COLUMNS,
-    ROWS,
-  );
-  flat.translate(0, (front.height / 2 - pad) * perPx, 0);
-  const points = flat.getAttribute("position");
-
-  const outline = outlineOf(
-    pictures.idle.getContext("2d")!.getImageData(0, 0, width, height),
-  );
   const perRow = sizeM / height;
+  const { plane: flat, shares } = createFigureGrid(
+    {
+      width: front.width * perPx,
+      height: front.height * perPx,
+      bottom: -pad * perPx,
+      columns: COLUMNS,
+      rows: ROWS,
+    },
+    cut,
+    { width, height, metresPerPx: perRow },
+  );
+  const points = flat.getAttribute("position");
+  const metresOf =
+    (outline: (y: number) => OutlineRow) =>
+    (y: number): OutlineRow => {
+      const { mid, half } = outline(height - y / perRow);
+      return { mid: mid * perRow, half: half * perRow };
+    };
+  const outlineAt = metresOf(outlineOf(idle));
   const warping: Parameters<typeof createFigureWarp>[0] = {
     sizeM,
     layout,
@@ -117,10 +140,9 @@ export function createTheaterFigure(
       x: points.getX(i),
       y: points.getY(i),
     })),
-    outlineAt(y) {
-      const { mid, half } = outline(height - y / perRow);
-      return { mid: mid * perRow, half: half * perRow };
-    },
+    shares,
+    outlineAt,
+    headOutlineAt: cut === null ? outlineAt : metresOf(cut.outline),
   };
 
   /** The picture on a plane of its own, bent as the figure moves. */
@@ -142,16 +164,24 @@ export function createTheaterFigure(
         dt: number,
         mouth: Mouth,
         viewer: THREE.Vector3,
+        talk?: Talk,
       ): void {
         const channels = map(head, dt);
         const toViewer = Math.atan2(viewer.x - feet[0], viewer.z - feet[2]);
         picture.rotation.y = toViewer;
         picture.position.y = channels.lift;
-        const { isAway } = warp(channels, toViewer, (i, x, y) =>
-          corners.setXY(i, x, y),
+        const { isAway } = warp(
+          channels,
+          toViewer,
+          (i, x, y) => void corners.setXY(i, x, y),
+          mouths.length === 0 ? talk : undefined,
         );
         corners.needsUpdate = true;
         material.map = maps[isAway ? "back" : mouth];
+      },
+      dispose(): void {
+        plane.dispose();
+        material.dispose();
       },
     };
   }
@@ -182,9 +212,9 @@ export function createTheaterFigure(
 
   return {
     object,
-    update(placed, dt, mouth, viewer) {
+    update(placed, dt, mouth, viewer, talk) {
       standOn(object, placed);
-      own.bend(placed, dt, mouth, viewer);
+      own.bend(placed, dt, mouth, viewer, talk);
     },
     jump: own.jump,
     takeFront(isInFront) {
@@ -219,7 +249,15 @@ export function createTheaterFigure(
           pale.jump();
           pale.bend(placed, 0, "idle", viewer);
         },
+        dispose: () => pale.dispose(),
       };
+    },
+    dispose() {
+      own.dispose();
+      flat.dispose();
+      shadow.geometry.dispose();
+      shadow.material.dispose();
+      for (const map of new Set(Object.values(maps))) map.dispose();
     },
   };
 }

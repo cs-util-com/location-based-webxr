@@ -4,7 +4,8 @@
 
 ## Public API
 
-- `alignFrames(cut, w, h, runs, s): { frames, scale }`.
+- `alignFrames(cut, w, h, runs, s, owner?): { frames, scale }`.
+  - With `owner` (poses whose columns overlap; 1-based pose per pixel) a frame and its leg anchor read only the pose's own pixels; without it, everything in the pose's columns.
   - Each pose is centred on its leg anchor: the median figure column in its bottom quarter, so a raised arm does not shift the body.
   - One common scale for all four: the largest that fits the tallest pose in 92 % of the cell height and the widest half-extent in 47 % of the cell width.
   - The feet stand at 96 % of the cell height.
@@ -17,4 +18,4 @@
 
 ## Tests
 
-`sheet-align.test.ts` (four frames of the cell size, a common baseline, the fit limit reached in height or width, `composeSheet` layout and refusals).
+`sheet-align.test.ts` (four frames of the cell size, a common baseline, the fit limit reached in height or width, `composeSheet` layout and refusals). `sheet-crowded.test.ts`: no pixel of a neighbour in any frame, and the same bytes with and without an owner map that says the same.

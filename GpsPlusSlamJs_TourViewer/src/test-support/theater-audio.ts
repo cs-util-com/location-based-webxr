@@ -11,23 +11,38 @@ interface StartedSource {
   readonly buffer: AudioBuffer | null;
   /** On the context's clock; `null` while nobody stopped it. */
   stoppedAt: number | null;
-  /** How loud it leaves the graph now: 0 where one gain on its way is. */
-  readonly level: () => number;
+  /** How loud it leaves the graph now, or at a second of the clock: 0 where
+   *  one gain on its way is. */
+  readonly level: (at?: number) => number;
 }
 
-/** A parameter that is at once where it is told to go. */
+/** A parameter that is at once where it is told to go. Only what is told to
+ *  happen at a second of the clock is kept, for `at`. */
 const param = () => {
+  const told: { to: number; when: number; isRamp: boolean }[] = [];
+  const tell = (isRamp: boolean) => (to: number, when: number) => {
+    self.value = to;
+    told.push({ to, when, isRamp });
+  };
   const self = {
     value: 0,
     setTargetAtTime: (to: number) => void (self.value = to),
-    setValueAtTime: (to: number) => void (self.value = to),
-    linearRampToValueAtTime: (to: number) => void (self.value = to),
+    setValueAtTime: tell(false),
+    linearRampToValueAtTime: tell(true),
+    at(when: number): number {
+      const next = told.find((one) => one.when > when);
+      const last = told.filter((one) => one.when <= when).at(-1);
+      if (last === undefined) return next === undefined ? self.value : 0;
+      if (!next?.isRamp) return last.to;
+      const part = (when - last.when) / (next.when - last.when);
+      return last.to + part * (next.to - last.to);
+    },
   };
   return self;
 };
 interface FakeNode {
   next?: FakeNode;
-  readonly gain?: { readonly value: number };
+  readonly gain?: ReturnType<typeof param>;
 }
 const node = (extra: object = {}) => {
   const self = {
@@ -37,8 +52,8 @@ const node = (extra: object = {}) => {
   };
   return self;
 };
-const levelFrom = (from: FakeNode): number =>
-  (from.gain?.value ?? 1) * (from.next ? levelFrom(from.next) : 1);
+const levelFrom = (from: FakeNode, at: number): number =>
+  (from.gain?.at(at) ?? 1) * (from.next ? levelFrom(from.next, at) : 1);
 
 export class FakeAudioContext {
   static last: FakeAudioContext | null = null;
@@ -91,12 +106,13 @@ export class FakeAudioContext {
   };
   createBufferSource = () => {
     const { started } = this;
+    const now = (): number => this.currentTime;
     let own: StartedSource | null = null;
     const source = node({
       buffer: null as AudioBuffer | null,
       start(when: number, offset: number, duration: number) {
         const { buffer } = source as unknown as StartedSource;
-        const level = (): number => levelFrom(source as FakeNode);
+        const level = (at = now()): number => levelFrom(source as FakeNode, at);
         own = { when, offset, duration, buffer, stoppedAt: null, level };
         started.push(own);
       },

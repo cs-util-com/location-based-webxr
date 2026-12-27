@@ -39,25 +39,34 @@ so the recorder can use it when it grows authoring of its own.
     written back, so the window below does not arise). The two earlier
     callers, a spent and a discarded draft, delete the ids they read
     instead since 2026-09-10.
-- `CheckedDraftFileStore` - `DraftFileStore` plus the two calls a caller
-  needs before it deletes or replaces a file because of what it read:
+- `CheckedDraftFileStore` - `DraftFileStore` plus two calls that answer where
+  the others reject, for a caller that deletes or replaces a file because of
+  what it read:
   - `read(key) -> File | 'absent' | 'failed'`: `absent` only for the
-    browser's `NotFoundError`. `getText` and `getBlob` answer `undefined`
-    for both.
+    browser's `NotFoundError`.
   - `listKeys() -> keys | undefined`: `undefined` when the listing failed,
-    also half-way. `keys()` then gives what it got so far.
+    also half-way.
   - The bytes of a `File` are read when the caller uses it, and that read
     can still reject.
 - `DRAFT_STORE_DIR`.
 
 ## Invariants & assumptions
 
-- **Nothing throws into the caller.** A draft is a safety net; a store that
-  throws turns "your work is also saved" into "your tap failed", which is
-  worse than no net. `put` REPORTS whether it persisted - the one signal a
-  caller needs to say "persistence is off" once - and every other method
-  degrades to `undefined` / `[]` / a no-op. `read` and `listKeys` do not
-  throw either; they say `failed` and `undefined`.
+- **No write or removal throws into the caller.** A draft is a safety net; a
+  store that throws turns "your work is also saved" into "your tap failed",
+  which is worse than no net. `put` REPORTS whether it persisted - the one
+  signal a caller needs to say "persistence is off" once; `remove` and
+  `clear` report nothing.
+- **A read that fails rejects.** `getText` and `getBlob` resolve undefined
+  only for `NotFoundError` (the file is not there, or was removed between
+  its handle and its bytes); any other failure, and a listing that fails in
+  `keys()`, rejects. A caller that took "could not read it" for "there is
+  none" would start an empty draft over the work it did not see. Every
+  caller decides what an unreadable file means for it (the Tour Viewer's
+  `draft-persistence.ts`, `creator-draft.ts`, `editor/editor-draft.ts` and
+  `recording-folders.ts`).
+  - `read` and `listKeys` do not reject: they answer `failed` and
+    `undefined`.
 - **A failed write leaves the previous content intact.** It uses
   `writeFileOrAbort` rather than a hand-rolled `createWritable`/`write`/
   `close`: `close()` is what COMMITS, so closing on a failure path swaps a
@@ -103,14 +112,15 @@ if (store !== undefined) await store.put('object:abc', JSON.stringify(pin));
 carry the module are the failure ones: a write that fails reports `false`
 and leaves the earlier value readable, and a refused `getDirectoryHandle`
 yields no store rather than an exception. Plus the round trip for text and
-bytes, the traversal case, a missing key, a listing that throws, foreign
-files, and `clear()`: that it empties EVERY entry (the fake's enumerator
+bytes, the traversal case, a missing key, a file removed while it is read,
+a file that is there and cannot be read (rejects), a listing that fails
+(rejects), foreign files, and `clear()`: that it empties EVERY entry (the fake's enumerator
 models a real directory's, where removing during iteration skips the next
 name), and that the store still works afterwards.
 
 `read` and `listKeys` have one each: a missing name against a file that
 does not open and a directory that does not answer, and a listing that breaks
-half-way; the older calls keep answering alike for both.
+half-way. `getText`, `getBlob` and `keys()` reject in each of those failures.
 
 `remove` has three: it takes ONE key and leaves its neighbours, a key that
 was never written resolves rather than throwing, and a removal refused for
