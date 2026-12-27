@@ -382,11 +382,12 @@ describe("the ways side by side on a bridge", () => {
   });
 
   it("reach a bank with a road along it", () => {
-    const pair = [across(ROAD, 0), across(ROAD, 12)];
+    // UNDER the widest gap that is filled: just at it, rounding would decide.
+    const pair = [across(ROAD, 0), across(ROAD, 11.9)];
     const quay = way({ highway: "residential" }, [
       [-100, -40],
       [-100, 0],
-      [-100, 12],
+      [-100, 11.9],
       [-100, 40],
     ]);
     // The land goes on under the first metres of the bridge.
@@ -399,11 +400,11 @@ describe("the ways side by side on a bridge", () => {
 
   it("reach a steep bank with a road along it", () => {
     // WHY: between the two ways its lower edge lay under the surface.
-    const pair = [across(ROAD, 0), across(ROAD, 12)];
+    const pair = [across(ROAD, 0), across(ROAD, 11.9)];
     const quay = way({ highway: "residential" }, [
       [-100, -40],
       [-100, 0],
-      [-100, 12],
+      [-100, 11.9],
       [-100, 40],
     ]);
     const steep = (p: LatLng): number => {
