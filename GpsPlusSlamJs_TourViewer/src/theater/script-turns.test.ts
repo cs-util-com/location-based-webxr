@@ -125,12 +125,15 @@ describe("any way through a play", () => {
           };
           // Only here a half try is marked, and a newer one takes its place.
           const halves = [...before.spare, ...here.spare, ...here.said]
-            .filter((one) => "isHalf" in one)
+            .filter((one) => one.role === "own" && one.isHalf)
             .map(({ index }) => index);
+          // So is a voice that did not come to its end.
           const plainly = (list: readonly { readonly index: number }[]) =>
-            list.map((one) =>
-              halves.includes(one.index) ? { index: one.index } : { ...one },
-            );
+            list.map((one) => {
+              if (halves.includes(one.index)) return { index: one.index };
+              const { isHalf: _, ...rest } = one as OwnSaid;
+              return rest;
+            });
           seen.halves += halves.length;
           expect(plain(here)).toEqual(plain(was));
           expect(canCut(here)).toBe(turns["canCut"]!(was));
@@ -244,6 +247,36 @@ describe("cutting in and saying it again", () => {
       voice: heard(16.4, 16.9),
     });
     expect(said.beganS).toBeCloseTo(18.35 + BREATH_S);
+  });
+
+  // Why this test matters: the mouth that moves and the sound that plays are
+  // asked of this. The figure whose line only comes next must not speak in the
+  // breath before it, nor instead of the one that still speaks.
+  it("tells the voice that sounds, not the one that comes next", () => {
+    const king = afterFirst();
+    expect(soundingAt(king, 14.1)).toBeNull();
+    expect(soundingAt(king, 14.35)?.index).toBe(1);
+    // The own line is over while the voice below it goes on, and whoever is
+    // next has a recording too, or none.
+    for (const next of ["king", "squirrel"]) {
+      const lines = [
+        line("0", "ada", "Good morning."),
+        line("1", "king", "Who has taken my crown?"),
+        line("2", "ada", "Me."),
+        // Only the king has a voice for his.
+        line(next === "king" ? "4" : "3", next, "Oh."),
+      ];
+      const own = createRun({ parts: [{ lines }], actorId: "ada", voiceS });
+      let run = reduce(own, { type: "start", now: 10 });
+      run = reduce(run, { type: "said", now: 14 });
+      run = reduce(run, { type: "cut", now: 16.35 });
+      run = reduce(run, { type: "said", now: 17 });
+      expect(run.at).toBe(3);
+      expect(soundingAt(run, 17.1)).toMatchObject({ index: 1, beganS: 14.35 });
+      expect(soundingAt(run, 18.5)).toBeNull();
+      const at = soundingAt(run, 18.8);
+      expect(at?.index).toBe(next === "king" ? 3 : undefined);
+    }
   });
 
   it("is begun again together with the voice it cut into", () => {

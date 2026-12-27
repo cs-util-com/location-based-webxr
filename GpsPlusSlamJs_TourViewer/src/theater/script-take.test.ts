@@ -60,6 +60,9 @@ const after = (
     // The page ticks with every picture.
     return reduce(reduce(before, { type: "tick", now }), action);
   }, run);
+const again = (now: number, hasSpoken: boolean): ScriptAction => ({
+  ...{ type: "again", now, hasSpoken },
+});
 
 const idsOf = (lines: readonly { readonly lineId: string }[]) =>
   lines.map(({ lineId }) => lineId).join("");
@@ -268,6 +271,63 @@ describe("what a take stores", () => {
     const others = after(runOf("vso", 5), ["tick", 100]);
     expect(spokenOf(others)).toEqual(nothing);
     expect(heardOf(others)).toMatchObject([{ lineId: "0", lengthS: 2 }]);
+  });
+});
+
+/** A voice from 0 to 2 s that an own line cut into at 0.4, said until 0.8. */
+const under = (play: string) =>
+  after(runOf(play), ["cut", 0.4], ["said", 0.8, 0.45, 0.75]);
+
+describe("a voice that an own line cut into", () => {
+  // Why this test matters: the page plays the voice in the scene for as long as
+  // it was heard. Who paused, went back or was through before its end never
+  // heard the rest, and may want to know.
+  it.each<[string, (run: ScriptRun) => ScriptRun]>([
+    ["a pause", (run) => after(run, ["pause", 1, 0.85, 0.95])],
+    ["a way back", (run) => after(run, ["said", 1.2], [2, 1.5])],
+    ["the line anew", (run) => reduce(run, again(1.5, true))],
+    ["the end", (run) => reduce(run, { type: "end", now: 1.5 })],
+  ])("is told as half heard where %s stopped it", (_, stop) => {
+    const run = stop(under("vooo"));
+    expect(heardOf(run)).toMatchObject([{ lineId: "0", isHalf: true }]);
+    // It still lies where the own line cut into it.
+    const [voice] = heardOf(run);
+    const { fromS, rests: pauses, lines } = spokenOf(run);
+    const at = sceneSecond({ startS: 0, fromS, pauses }, lines[0]!.fromS);
+    expect(at - voice!.atS).toBeCloseTo(0.45, 9);
+  });
+
+  it("is told as half heard where the play was over before it", () => {
+    const run = under("vo");
+    expect(run.phase).toBe("done");
+    expect(heardOf(run)).toMatchObject([{ lineId: "0", isHalf: true }]);
+  });
+
+  it("is told as half heard where the line that cut in was itself left", () => {
+    const run = after(runOf("vo"), ["cut", 0.4], ["pause", 1, 0.45, 0.95]);
+    expect(heardOf(run)).toMatchObject([{ lineId: "0", isHalf: true }]);
+    // Said again after it, the voice was heard to its end.
+    const all = after(
+      run,
+      ["resume", 3],
+      ["cut", 3.4],
+      ["said", 5.5, 3.5, 5.4],
+    );
+    expect(heardOf(all)).toHaveLength(1);
+    expect(heardOf(all)[0]).not.toHaveProperty("isHalf");
+  });
+
+  it("is told as heard once it has ended", () => {
+    for (const run of [
+      after(under("voo"), ["pause", 2]),
+      after(under("voo"), ["said", 2.5, 1.5, 2.4]),
+      after(under("vov"), ["tick", 9]),
+      // Whoever comes next waits for it.
+      after(under("vov"), ["tick", 2.4], ["pause", 2.5]),
+    ]) {
+      expect(heardOf(run)[0]).toMatchObject({ lineId: "0", lengthS: 2 });
+      expect(heardOf(run)[0]).not.toHaveProperty("isHalf");
+    }
   });
 });
 
