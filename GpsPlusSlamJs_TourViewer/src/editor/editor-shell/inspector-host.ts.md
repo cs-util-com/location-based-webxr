@@ -163,6 +163,9 @@ store.subscribe(() => {
 
 ## Tests
 
+- `inspector-host.test.ts` - the typed fields: which selection a text is
+  written to, a refused text kept, a draw while typing, where the focus goes,
+  Escape, several lines. What the module loads.
 - `editor-shell.test.ts`, `editor-shell-kept-texts.test.ts` - the same host
   inside the desktop's shell, the latter with a real session and the real
   edit gate.

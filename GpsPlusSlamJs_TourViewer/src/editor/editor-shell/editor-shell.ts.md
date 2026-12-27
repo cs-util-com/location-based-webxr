@@ -629,22 +629,14 @@ and "Just look", with a real session and the real edit gate, and the refused
 texts of a model's rows: `editor-shell-kept-texts.test.ts`.
 
 The shell itself under jsdom, on `edit.html`'s markup and a real store
-with the page's commands as spies (`editor-shell.test.ts`): text typed
-and not committed goes to the selection it was typed for on a selection
-change and on `hide()`; a refused text (a block field, a pin text, a
-station name) kept in the field, a written one showing the tour's value;
+with the page's commands as spies (`editor-shell.test.ts`; the typed
+fields' own rules are in `inspector-host.test.ts`): text typed and not
+committed is written on `hide()`;
 a story character's chips written as his station's edit, the pressed one
 writing nothing;
-a draw while typing (a store change, the ground
-arriving on the readout's tick) commits nothing and keeps the text and
-the focus (Chromium's synchronous `focusout` on a removed field is
-reproduced there, jsdom lacks it); the commit's own draw hands the focus
-on to the control it was moving to, drawn again; Escape puts the value
-back; Enter in the description is a new line and leaving it writes the
-lines; a description and a pin text of several lines focused and left
-write nothing; a pin text of several lines typed in its text area is
-written as typed, its lines kept, when it is left (Enter there is a new
-line); a ground command
+a draw while typing (the ground arriving on the readout's tick) commits
+nothing and keeps the text (Chromium's synchronous `focusout` on a removed
+field is reproduced there, jsdom lacks it); a ground command
 waiting is called off by a selection change (later ground writes
 nothing), and writes once the ground arrives when the selection stays;
 the readout's tick builds no tour with nothing selected; the bottom
