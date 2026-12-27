@@ -106,6 +106,186 @@ describe("a line of an edited script", () => {
     ).toEqual(["1", "new1", "new2", "3", "4"]);
   });
 
+  // Why this test matters: whoever edits a script changes words and order at
+  // once. The voice has to stay with the words that it says, or with none.
+  it.each([
+    [
+      "changed signs and another order",
+      ["Ada: Hello there.", "Ada: Go away.", "King: Hm."],
+      ["Ada: Go away!", "Ada: Hello there!", "King: Hm."],
+      ["2", "1", "3"],
+    ],
+    [
+      "one taken out and one put in behind",
+      ["Ada: I love you.", "Ada: The dog is out."],
+      ["Ada: The dog is out!", "Ada: And the cat."],
+      ["2", "new1"],
+    ],
+    [
+      "one put in before",
+      ["Ada: The dog is out.", "Ada: I love you."],
+      ["Ada: And the cat.", "Ada: The DOG is out"],
+      ["new1", "1"],
+    ],
+    [
+      "a new neighbour",
+      ["King: Who are you?"],
+      ["King: Who are you??", "Ada: A new line."],
+      ["1", "new1"],
+    ],
+    [
+      "other words, far from where it was",
+      [
+        "Ada: Where did you leave the key?",
+        "King: Hm.",
+        "Ada: No.",
+        "King: So.",
+      ],
+      ["King: Hm.", "Ada: No.", "King: So.", "Ada: Where is the key you left?"],
+      ["2", "3", "4", "1"],
+    ],
+    [
+      "the more alike one of two",
+      ["Ada: Come here now, Tom.", "Ada: Come here."],
+      ["Ada: Come here, Tom.", "Ada: Come."],
+      ["1", "2"],
+    ],
+    [
+      "a slip of the pen in one word",
+      ["Ada: Helo.", "Ada: Yes.", "King: Hm."],
+      ["Ada: Sure.", "Ada: Hello.", "King: Hm."],
+      ["new1", "1", "3"],
+    ],
+    [
+      "nothing alike, and two that it may have been",
+      ["Ada: Red.", "Ada: Blue.", "King: Hm."],
+      ["Ada: Seven.", "King: Hm."],
+      ["new1", "3"],
+    ],
+    [
+      "the same signs without a word",
+      ["Ada: ...", "Ada: ?!", "King: Hm."],
+      ["Ada: ?!", "Ada: One.", "King: Hm."],
+      ["2", "new1", "3"],
+    ],
+  ])("stays with its words: %s", (_, was, is, ids) => {
+    const old = [
+      {
+        lines: was.map((row, i) => {
+          const [name, text] = row.split(": ") as [string, string];
+          return { id: `${i + 1}`, actorId: name === "Ada" ? "a" : "k", text };
+        }),
+      },
+    ];
+    expect(idsOf(edit(old, is.join("\n")))).toEqual(ids);
+  });
+
+  // Why this test matters: these are edits that nobody could take for others.
+  it("is found again after any order and any signs", () => {
+    const words = [
+      ...["the dog is out", "i love you so", "who are you", "come in at last"],
+      ...["nobody was here", "give me that key", "it rains again", "yes"],
+    ];
+    const old = [
+      {
+        lines: words.map((text, i) => ({
+          ...{ id: text, actorId: i % 2 ? "a" : "k", text: `${text}.` },
+        })),
+      },
+    ];
+    const one = fc.record({
+      sign: fc.constantFrom("", "!", "...", "?!"),
+      isLoud: fc.boolean(),
+      more: fc.constantFrom("", " too"),
+    });
+    const all = fc.tuple(
+      fc.shuffledSubarray(words, { minLength: 1 }),
+      fc.array(one, { minLength: 8, maxLength: 8 }),
+    );
+    fc.assert(
+      fc.property(all, ([order, how]) => {
+        const rows = order.map((text, i) => {
+          const { sign, isLoud, more } = how[i]!;
+          const said = isLoud ? text.toUpperCase() : text;
+          const name = words.indexOf(text) % 2 ? "Ada" : "King";
+          return `${name}: ${said}${text === "yes" ? "" : more}${sign}`;
+        });
+        expect(idsOf(edit(old, rows.join("\n")))).toEqual(order);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  // Why this test matters: a line is not to be tied to words it has nothing of
+  // when another line has them.
+  it("never goes to unlike words when like ones are free", () => {
+    const text = fc
+      .array(fc.constantFrom("red", "blue", "one", "two", "sun"), {
+        minLength: 1,
+        maxLength: 4,
+      })
+      .map((all) => all.join(" "));
+    const script = fc.array(
+      fc.record({ actorId: fc.constantFrom("a", "k"), text }),
+      { maxLength: 8 },
+    );
+    const wordsOf = (said: string) => said.split(" ").sort().join(" ");
+    fc.assert(
+      fc.property(script, script, (one, two) => {
+        const old = [{ lines: one.map((l, i) => ({ ...l, id: `${i}` })) }];
+        const now = edit(old, textOf([{ lines: two }], CAST));
+        const lines = now.flatMap((part) => part.lines);
+        const kept = new Set(lines.map(({ id }) => id));
+        for (const { id, actorId, text: said } of lines) {
+          const was = old[0]!.lines.find((l) => l.id === id);
+          expect(was === undefined || was.actorId === actorId).toBe(true);
+          if (
+            was &&
+            was.text.split(" ").some((w) => said.split(" ").includes(w))
+          )
+            continue;
+          const better = old[0]!.lines.filter(
+            (l) =>
+              was !== undefined &&
+              l.actorId === actorId &&
+              !kept.has(l.id) &&
+              wordsOf(l.text) === wordsOf(said),
+          );
+          expect(better).toEqual([]);
+        }
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it("is given in no time for the longest scripts", () => {
+    const rows = (word: (i: number) => string) =>
+      Array.from({ length: 2000 }, (_, i) => ({
+        ...{ id: `${i}`, actorId: i % 2 ? "a" : "k" },
+        text: `${word(i)} said the ${i % 40} to the ${i % 7}`,
+      }));
+    const old = [{ lines: rows((i) => `a${i}`) }];
+    const now = [{ lines: rows((i) => `b${i}`) }];
+    const beganMs = performance.now();
+    const all = withIds(old, now, CAST, counter());
+    // It takes about a tenth of this.
+    expect(performance.now() - beganMs).toBeLessThan(3000);
+    expect(new Set(idsOf(all)).size).toBe(2000);
+  });
+
+  it("stays with a figure without a name", () => {
+    const cast = [
+      { actorId: "x", name: "" },
+      { actorId: "y", name: " " },
+    ];
+    const old = [{ lines: [{ id: "1", actorId: "y", text: "Hm." }] }];
+    const now = edit(old, "y: Hm.\nx: Hm.", cast)[0]!.lines;
+    expect(now.map((l) => [l.id, l.actorId])).toEqual([
+      ["1", "y"],
+      ["new1", "x"],
+    ]);
+  });
+
   // Why this test matters: two figures may have one name, and a text cannot
   // tell them apart.
   it("stays with its figure when another one has the same name", () => {
