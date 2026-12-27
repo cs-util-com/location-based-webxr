@@ -13,7 +13,7 @@ Tells the head from what rises beside it out of the body: a raised arm with a to
 
 ## How
 
-- At the row of the neck, what is nearest to `layout.neckX` is the neck; each other piece is an arm. With one piece only, there is no cut, at the cost of one look at the row.
+- At the row of the neck, what is nearest to `layout.neckX` is the neck; each other piece is an arm. With one piece only, there is no cut. That costs one look through the three pictures when the figure is made, and nothing per frame.
 - From between the two the cheapest line up is taken. Opaque pixels cost, clear ones hardly do, so it goes round the ear and under the brim of a hat.
 - Where hat and arm touch, it goes through at the shortest place, along the edge of the arm. The two then part when the head turns away. The other ways are worse: a grid that is not cut smears the brim over the hand, and one that takes both as head bends the torch.
 

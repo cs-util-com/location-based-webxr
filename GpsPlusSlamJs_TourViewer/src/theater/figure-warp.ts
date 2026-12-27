@@ -136,8 +136,11 @@ export function createFigureWarp({
     const headTilt = m.headPitch * headSide - m.headRoll * headFace;
     const bodyTilt = m.bodyPitch * bodySide - m.bodyRoll * bodyFace;
     const towards = -m.headPitch * headFace - m.headRoll * headSide;
-    const nod = m.headPitch > 0 ? NOD.up : NOD.down;
-    const headTall = 1 - nod.squash * Math.abs(m.headPitch * headFace);
+    const { squash: nodSquash } = m.headPitch > 0 ? NOD.up : NOD.down;
+    // By the way the face goes, which a lean moves as well: where this
+    // changes, the way is 0, so a head that trembles about level never jumps.
+    const { slide: nodSlide } = towards < 0 ? NOD.up : NOD.down;
+    const headTall = 1 - nodSquash * Math.abs(m.headPitch * headFace);
     const tall =
       (1 + m.bob / sizeM) *
       (1 + NOD.bodySquash * m.bodyPitch * Math.abs(bodyFace));
@@ -153,7 +156,7 @@ export function createFigureWarp({
       const x = slid * (1 - squash * Math.abs(side)) * wide;
       let y = p.y - neckY;
       if (y > 0) {
-        y -= nod.slide * towards * headH * p.inside * p.insideHead * p.head;
+        y -= nodSlide * towards * headH * p.inside * p.insideHead * p.head;
         y *= lerp(1, headTall, p.head);
       }
       // The head turns about the neck, the whole figure about its feet.

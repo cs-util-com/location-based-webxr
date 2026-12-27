@@ -20,7 +20,7 @@ Shows where a flat figure looks. The picture always stands square to the viewer,
 - It shows its back when the head is turned by more than 110 degrees from the viewer and its face again below 95, so a glance along the border does not flicker.
 - The head bends off the body in a soft band below the neck. The feet stay where they are.
 - A point with the share 0 moves with the body only, and does not slide in itself: a raised torch stays straight.
-- Looking up shortens the head by 0.2 per radian, looking down by 0.42. Tried for looking up, at 15, 25 and 35 degrees: +0.42 (longer) is clearly too long from 25 degrees, +0.2 at 35, 0 still looks long on a large head, -0.4 is flat. The face slides by 0.35: at 0.42 the points of a crown fold from 34 degrees on.
+- Looking up shortens the head by 0.2 per radian, looking down by 0.42. Tried for looking up, at 15, 25 and 35 degrees: +0.42 (longer) is clearly too long from 25 degrees, +0.2 at 35, 0 still looks long on a large head, -0.4 is flat. The face slides up by 0.35: at 0.42 the points of a crown fold from 34 degrees on. Which of the two slides counts is decided by the way the face goes, which a leaning head moves too, so a head that trembles about level does not jump.
 - Looking down by more than about 30 degrees folds the chin over the neck.
 - How strong each effect is was chosen by eye.
 

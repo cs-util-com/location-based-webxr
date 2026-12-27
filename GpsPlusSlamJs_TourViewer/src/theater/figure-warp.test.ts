@@ -105,6 +105,23 @@ describe("a figure that nods and leans", () => {
     expect(points[FEET]).toEqual({ x: 0, y: 0 });
   });
 
+  // Why this test matters: a phone that is held level trembles about it, and
+  // each time the face jumped by up to two centimetres.
+  it.each([0.2, 0.5, -0.5])(
+    "does not jump where a head leaning by %d passes through level",
+    (headRoll) => {
+      for (const turn of [0.6, Math.PI / 2, -Math.PI / 2, 2.8]) {
+        const at = (headPitch: number) =>
+          bent({ headPitch, headRoll, headYaw: Math.PI + turn }).points;
+        const above = at(1e-6);
+        at(-1e-6).forEach(({ x, y }, i) => {
+          expect(Math.abs(x - above[i]!.x)).toBeLessThan(1e-4);
+          expect(Math.abs(y - above[i]!.y)).toBeLessThan(1e-4);
+        });
+      }
+    },
+  );
+
   // Why this test matters: a face that got longer as it looked up was the
   // first thing to be seen, from 25 degrees on. The features have to rise,
   // the head has to get shorter as when it looks down, and no row of it may
