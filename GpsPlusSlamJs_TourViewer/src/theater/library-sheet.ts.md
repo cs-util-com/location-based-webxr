@@ -10,7 +10,8 @@ Makes of a character that the maker saved what the theater's figure takes (`Figu
 - `planSheet(pictures) -> SheetPlan | null` - the pure part: what is kept of the pictures, size, neck.
 - `faceBoxOf(picture, layout) -> Box` - the square around head and shoulders, in pixels; it can reach over the edge. `faceBoxIn(picture)` finds the head itself; `null` when nobody is there.
 - `cutOut(file, boxesIn) -> Promise<canvas[]>` - what lies in the picture `file` in the boxes that `boxesIn(width, height)` gives; rejects when it is no picture. `isEmpty(pixels)` - nobody is in it.
-- `idleOf(frames)` - the picture at rest; rejects as `performerOf` does. `pixelsOf(canvas)`.
+- `mouthsOf(frames)` - at rest, half open and wide open; rejects when it is no picture.
+- `idleOf(frames)` - the picture at rest; rejects as `performerOf` does. `pixelsOf(canvas)`, `penOf(canvas)`, `canvasOf(w, h)`.
 - `Performer` - `{ sheet, size, scale, sure }`; `scale` makes it as tall as a person.
 - `PERSON_M` - 1.7.
 

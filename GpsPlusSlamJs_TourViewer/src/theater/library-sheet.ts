@@ -127,14 +127,14 @@ export function planSheet(pictures: readonly Pixels[]): SheetPlan | null {
   };
 }
 
-function canvasOf(w: number, h: number): HTMLCanvasElement {
+export function canvasOf(w: number, h: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   return canvas;
 }
 
-const penOf = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =>
+export const penOf = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =>
   canvas.getContext("2d", { willReadFrequently: true })!;
 
 export const pixelsOf = (canvas: HTMLCanvasElement): ImageData =>
@@ -172,11 +172,15 @@ export const idleOf = async (
   frames: Blob,
 ): Promise<HTMLCanvasElement | undefined> => (await picturesOf(frames, 1))[0];
 
+/** At rest, half open and wide open, of the saved `frames`; as `idleOf`. The
+ *  fourth points the way, which nobody does in a play. */
+export const mouthsOf = (frames: Blob): Promise<HTMLCanvasElement[]> =>
+  picturesOf(frames, 3);
+
 /** The figure of the saved `frames`. Throws when no picture can be read from
  *  them, or nobody is in it. */
 export async function performerOf(frames: Blob): Promise<Performer> {
-  // The fourth points the way, which nobody does in a play.
-  const pictures = await picturesOf(frames, 3);
+  const pictures = await mouthsOf(frames);
   const plan = planSheet(pictures.map(pixelsOf));
   if (plan === null) throw new Error("the picture is empty");
   const { box, layout, ...figure } = plan;

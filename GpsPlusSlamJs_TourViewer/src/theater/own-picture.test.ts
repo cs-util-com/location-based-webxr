@@ -4,9 +4,21 @@
  * at before it is decoded can take all the memory of the phone, and three
  * pictures that are cut at the wrong place are three halves of a person.
  */
+import { Blob as NodeBlob } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pngBlob } from "../test-support/png-blob";
-import { readFigure } from "./own-picture";
+import {
+  drawn,
+  oval,
+  person,
+  rect,
+  torchBearer,
+} from "../test-support/figure-pixels";
+import { pixelCanvases } from "../test-support/pixel-canvas";
+import type { Pixels } from "./figure-picture";
+import { figureIn, sizeOfFigure } from "./own-figure";
+import { makePicture, readFigure } from "./own-picture";
+import { MOST_DOTS, whyNoPicture } from "./picture-file";
 
 /** What was drawn on which canvas: how far the picture was moved. */
 let moved: number[][];
@@ -62,5 +74,136 @@ describe("the picture file of an own figure", () => {
   it("is refused when nobody is in it", async () => {
     isClear = true;
     await expect(readFigure(fileOf(50), {})).rejects.toThrow("empty");
+  });
+});
+
+/** `pictures` side by side. */
+function sheetOf(...pictures: Pixels[]): Pixels {
+  const [{ width: w, height }] = pictures as [Pixels];
+  const width = w * pictures.length;
+  const data = new Uint8ClampedArray(width * height * 4);
+  pictures.forEach((one, i) => {
+    for (let y = 0; y < height; y++) {
+      const row = one.data.subarray(y * w * 4, (y + 1) * w * 4);
+      data.set(row, (y * width + i * w) * 4);
+    }
+  });
+  return { width, height, data };
+}
+/** Of the picture's height, where `has` holds for the first row. */
+function firstRow(
+  { data, width, height }: Pixels,
+  has: (n: number) => boolean,
+) {
+  for (let y = 0; y < height; y++) {
+    let n = 0;
+    for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3]) n++;
+    if (has(n)) return y / height;
+  }
+  return null;
+}
+const isAny = (n: number): boolean => n > 0;
+
+describe("the picture file made for an own figure", () => {
+  let canvases: ReturnType<typeof pixelCanvases>;
+  beforeEach(() => {
+    // That of jsdom cannot be read.
+    vi.stubGlobal("Blob", NodeBlob);
+    canvases = pixelCanvases();
+  });
+
+  // Why this test matters: a figure is as tall as its whole picture. Air that
+  // stays above the head or below the feet makes it smaller and lets it float.
+  it("holds the one figure of a picture without the air around it", async () => {
+    const { picture, neck } = person({ headPart: 0.25, wide: 1 });
+    const made = await makePicture({ picture: canvases.fileOf(picture) });
+    expect(made).toMatchObject({ sure: "neck" });
+    expect(made.look).not.toHaveProperty("hasMouths");
+    expect(await whyNoPicture(made.file, made.look)).toBe(null);
+    const { idle } = await readFigure(made.file, made.look);
+    const pixels = canvases.of(idle);
+    expect(pixels.height).toBeLessThan(0.94 * picture.height);
+    expect(firstRow(pixels, isAny)).toBeLessThan(0.01);
+    // The neck is 4 % lower in the cell, which the figure fills to 92 %.
+    expect(made.look.neck).toBeCloseTo((neck - 0.04) / 0.92, 1);
+    const figure = figureIn({ figureId: "a", heightM: 1.7, ...made.look });
+    expect(sizeOfFigure(figure!).sizeM).toBeCloseTo(1.7, 1);
+  });
+
+  it("holds the three mouths of a saved character, not where it points", async () => {
+    const plain = person({ headPart: 0.25, wide: 1 }).picture;
+    const { width: w, height: h } = plain;
+    const with_ = (x: number): Pixels =>
+      drawn(w, h, [
+        rect(x, h * 0.1, 6, 6),
+        (px, py) => plain.data[(py * w + px) * 4 + 3]! > 0,
+      ]);
+    const wide = drawn(w, h, [rect(0, h * 0.3, w, 20)]);
+    // What tells them apart is left, in the middle of and right of the head.
+    const cells = [with_(10), with_(20), with_(w - 16), wide];
+    const frames = canvases.fileOf(sheetOf(...cells));
+    const { file, look } = await makePicture({ frames });
+    expect(look.hasMouths).toBe(true);
+    expect(await whyNoPicture(file, look)).toBe(null);
+    const pictures = await readFigure(file, look);
+    const all = [pictures.idle, pictures["talk-a"]!, pictures["talk-b"]!];
+    const marks = all.map((canvas) => {
+      const { data, width, height } = canvases.of(canvas);
+      const y = Math.round(height * (0.075 / 0.92));
+      const row = Array.from({ length: width }, (_, x) => x);
+      return row.filter((x) => data[(y * width + x) * 4 + 3]).at(0)!;
+    });
+    // The first two lie left of the head, the third has the head first.
+    expect(marks[1]! - marks[0]!).toBe(10);
+    expect(marks[2]).toBeGreaterThan(marks[1]!);
+    // The wide cell would have needed all of the width.
+    expect(all[0]!.width).toBeLessThan(w);
+  });
+
+  // Why this test matters: a photo of a phone has twelve million dots, and
+  // what is stored has to be read again on every phone that gets the play.
+  it.each([
+    ["tall", 900, 4200],
+    ["wide", 4200, 900],
+  ])("is made smaller, in its shape: %s", async (_, width, height) => {
+    const block = drawn(width, height, [rect(0, 0, width, height)]);
+    const { file, look } = await makePicture({
+      picture: canvases.fileOf(block),
+    });
+    expect(await whyNoPicture(file, look)).toBe(null);
+    const { idle } = await readFigure(file, look);
+    expect(Math.max(idle.width, idle.height)).toBe(MOST_DOTS);
+    expect(idle.width / idle.height / (width / height)).toBeCloseTo(1, 1);
+  });
+
+  it("counts a raised torch for the picture, not for the person", async () => {
+    const { picture } = torchBearer({
+      ...{ headPart: 0.25, side: 1, gap: 0.05, over: 0.1 },
+    });
+    const { look } = await makePicture({ picture: canvases.fileOf(picture) });
+    expect(look.crownTop).toBeGreaterThan(0);
+    const figure = figureIn({ figureId: "a", heightM: 1.7, ...look })!;
+    expect(sizeOfFigure(figure).sizeM).toBeGreaterThan(1.75);
+  });
+
+  // Why this test matters: who chose the wrong file reads why, and not that
+  // something went wrong. Nothing of a huge one is decoded.
+  it("says in words what cannot be one", async () => {
+    const says = (picture: Blob) =>
+      makePicture({ picture }).then(
+        () => "made",
+        (e: unknown) => (e as Error).message,
+      );
+    const opened = "This picture could not be opened. PNG, JPEG and WebP work.";
+    expect(await says(new Blob(["words"]))).toBe(opened);
+    expect(await says(pngBlob(5000, 5000))).toBe(
+      "This picture is too large for this device.",
+    );
+    expect(canvases.decode).not.toHaveBeenCalled();
+    expect(await says(pngBlob(50, 50))).toBe(opened);
+    const empty = canvases.fileOf(drawn(20, 40, []));
+    expect(await says(empty)).toBe("There is nobody in this picture.");
+    const speck = canvases.fileOf(drawn(20, 40, [oval(10, 20, 0.6, 0.6)]));
+    expect(typeof (await says(speck))).toBe("string");
   });
 });
