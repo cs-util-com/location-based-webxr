@@ -8,9 +8,9 @@
  * replays and minted levels without anyone noticing. The values below were
  * recorded from the square-only code BEFORE the aspect ratio existed, and
  * are compared exactly (no tolerance), for the default call and for an
- * explicit aspect of 1. The votes' latitudes and longitudes were recorded again
- * when the core library took the ellipsoid's own metres per degree; with its
- * earlier fixed ones the first record still held to the last bit.
+ * explicit aspect of 1. The votes' latitudes and longitudes also depend on the
+ * core library's metres per degree (the ellipsoid's at the origin), so a change
+ * of that ruler moves them without any change to the aspect ratio code.
  */
 // Activates the core library's licence before any module under test loads.
 import '../../test-setup';
