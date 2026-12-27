@@ -52,7 +52,6 @@ export function withSpokenIds(
   for (const { actorId, lines = [] } of takes) {
     for (const { lineId, words } of lines) {
       if (used.has(lineId) || heard(words) === "") continue;
-      used.add(lineId);
       const key = keyOf(actorId, words);
       gone.set(key, [...(gone.get(key) ?? []), lineId]);
     }
@@ -61,8 +60,11 @@ export function withSpokenIds(
   return parts.map(({ lines }) => ({
     lines: lines.map((line) => {
       if (known.has(line.id)) return line;
-      const id = gone.get(keyOf(line.actorId, line.text))?.shift();
-      return id === undefined ? line : { ...line, id };
+      const ids = gone.get(keyOf(line.actorId, line.text)) ?? [];
+      const id = ids.find((one) => !used.has(one));
+      if (id === undefined) return line;
+      used.add(id);
+      return { ...line, id };
     }),
   }));
 }

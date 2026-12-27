@@ -350,6 +350,16 @@ describe("a line that a take has spoken", () => {
     expect(jesters).toMatch(/^id-/);
   });
 
+  it("is found by the words of each take that has spoken it", () => {
+    // Why this test matters: a line that was said again with better words is
+    // in the text with those. The first take alone knows only the old ones.
+    const takes = [spoken("Hi.", "a"), spoken("Hello.", "a")];
+    expect(ids(used({ ...STAGE, takes }, "King: Hello.")!)).toEqual(["a"]);
+    const both = ids(used({ ...STAGE, takes }, "King: Hi.\nKing: Hello.")!);
+    expect(both[0]).toBe("a");
+    expect(both[1]).toMatch(/^id-/);
+  });
+
   it("is not another one with other words, nor one that is there twice", () => {
     const takes = [spoken("Who took it?", "a")];
     const s = used({ ...STAGE, takes }, "King: Who has it?")!;

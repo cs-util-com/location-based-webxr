@@ -14,16 +14,19 @@ import { castView } from "./cast-view";
 import { createCharacterSheet } from "./character-sheet";
 import { onHold } from "./hold-area";
 import { createBubble } from "./pin-bubble";
-import { bubbleView, selectedOf } from "./pin-view";
+import { bubbleView, nameOf, selectedOf } from "./pin-view";
 import { SETTLE_MS } from "./figure-hand";
 import { elementIn, setButton, setText, whenChanged } from "./page-elements";
 import {
   dockView,
   heldBackView,
+  matchOf,
   stripModel,
   takingView,
+  textView,
   type Act,
 } from "./page-view";
+import { createScriptPage } from "./script-page";
 import { sheetView } from "./sheet-view";
 import { stageColoursOf } from "./stage-colours";
 import { createStartPage } from "./start-page";
@@ -31,7 +34,7 @@ import { startView } from "./start-view";
 import { theaterDevice, type TheaterDevice } from "./theater-device";
 import { createTheaterDirector } from "./theater-director";
 import type { FlowState } from "./theater-session-slice";
-import { createStrip } from "./timeline-strip";
+import { createStrip, laneColour } from "./timeline-strip";
 
 // First, so that an error of this page is reported from here on. What a
 // report may carry: the framework's `utils/sentry-options.ts.md`.
@@ -217,6 +220,53 @@ export function startTheaterPage(
     parts.forEach((text, i) => setText(box.children[i]!, text));
   }
 
+  const acting = $(".acting");
+  if (new URLSearchParams(search).get("script") === "glass") {
+    overlay.dataset["script"] = "glass";
+  }
+  const calm = doc.defaultView?.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  );
+  const script = createScriptPage(acting, {
+    nameOf: (actorId) =>
+      nameOf(director.getState().theater.document.scene, actorId),
+    colourOf(actorId) {
+      const { actors } = director.getState().theater.document.scene;
+      const place = actors.findIndex((actor) => actor.actorId === actorId);
+      // One that is not on the stage has no lane, and so no colour.
+      return place < 0 ? "currentColor" : laneColour(place);
+    },
+    tap: onTap(take.tap),
+    stop: onTap(take.stop),
+    clockS: () => performance.now() / 1000,
+    isCalm: () => calm?.matches ?? false,
+  });
+  const pairs = $(".pairs");
+  const drawPairs = whenChanged((match: ReturnType<typeof matchOf>) => {
+    pairs.hidden = match === null;
+    const rows = (match?.rows ?? []).map(({ atS, at, words }) => {
+      const row = doc.createElement("button");
+      row.type = "button";
+      const second = doc.createElement("b");
+      second.textContent = at;
+      row.append(second, ` ${words}`);
+      row.addEventListener(
+        "click",
+        onTap(() => director.playAt(atS)),
+      );
+      return row;
+    });
+    pairs.replaceChildren(...rows);
+    pairs.scrollTop = 0;
+  });
+
+  /** The text, while a take is made with it. */
+  function drawText(): void {
+    const view = textView(director.getState(), take.ranS(), take.hears());
+    overlay.toggleAttribute("data-text", view !== null);
+    script.render(view);
+  }
+
   /** Over the picture of the camera, while a take is made. */
   function drawTaking(): void {
     const view = takingView(director.getState(), take.leftS(), take.ranS());
@@ -235,11 +285,13 @@ export function startTheaterPage(
     const { document, session } = s.theater;
     const selectedId = selectedOf(s);
     const { asking, pinAsk, hasSheet, hasMore, sceneId, isTidying } = s.page;
+    const { matchingId } = s.page;
     const { cast } = s;
     const about = [
       ...[cast.isOpen, cast.actorId, cast.sheet?.is, cast.busy, cast.isText],
       ...[document.draft?.takeId, session.pickedId, asking],
       ...[selectedId, pinAsk, hasSheet, hasMore, sceneId, isTidying],
+      matchingId,
     ];
     overlay.toggleAttribute("data-hand", selectedId !== null);
     drawQuestion({ state: session.state, about });
@@ -256,11 +308,14 @@ export function startTheaterPage(
     drawDock();
     drawHand();
     drawTaking();
+    drawText();
+    drawPairs(matchOf(s));
   }
   director.subscribe(draw);
   director.onFrame(() => {
     drawDock();
     drawTaking();
+    drawText();
     strip.frame(director.headS(), director.isPlaying());
     drawHand();
   });

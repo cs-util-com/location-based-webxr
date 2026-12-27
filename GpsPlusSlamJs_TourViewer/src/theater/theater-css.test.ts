@@ -15,12 +15,14 @@ const rulesOf = (path: string): string =>
   read(path).replaceAll(/\/\*[\s\S]*?\*\//g, "");
 const css = rulesOf("./theater.css");
 const cast = rulesOf("./cast.css");
+const acting = rulesOf("./acting.css");
 /** The first rule, and all behind it. */
 const [block = "", ...others] = css.split(/(?<=\})/);
 const rest = others.join("");
 
+/** One that is made from a variable goes along with it. */
 const COLOUR =
-  /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(|\b(?:white|black|red|gold|gray|grey)\b(?!-)/gi;
+  /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\((?!from var\()|\b(?:white|black|red|gold|gray|grey)\b(?!-)/gi;
 const setHere = [...block.matchAll(/^\s*(--theater-[\w-]+):/gm)].map(
   ([, name]) => name!,
 );
@@ -39,8 +41,8 @@ describe("the colours of the page", () => {
   });
 
   it("are all there, and none is there for nothing", () => {
-    expect(cast.match(COLOUR)).toBeNull();
-    const all = usedIn(css + cast);
+    expect((cast + acting).match(COLOUR)).toBeNull();
+    const all = usedIn(css + cast + acting);
     const used = new Set([...all, ...lanes, ...onStage]);
     expect([...setHere].sort()).toEqual([...used].sort());
   });
@@ -55,7 +57,7 @@ describe("the colours of the page", () => {
     ].map(([, href]) => href);
     expect(sheets).toEqual([
       ...["./design.css", "./src/theater/theater.css"],
-      "./src/theater/cast.css",
+      ...["./src/theater/cast.css", "./src/theater/acting.css"],
     ]);
   });
 });
@@ -66,12 +68,14 @@ const atLarge = (rules: string): string[] =>
     .flatMap(([, all]) => all!.split(","))
     .flatMap((one) => /^\s*\.([\w-]+)/.exec(one)?.[1] ?? []);
 
-// Why this test matters: both files dress one page. A name that both use at
-// large lays a part of the one out as a part of the other: buttons of the voice
-// sheet lay over each other because of a name on the paper of the text.
-it("no name is dressed at large in both files of the page", () => {
-  const here = new Set(atLarge(css));
-  expect(here).toContain("sheet");
-  const both = atLarge(cast).filter((name) => here.has(name));
-  expect([...new Set(both)]).toEqual([]);
+// Why this test matters: all files dress one page. A name that two of them use
+// at large lays a part of the one out as a part of the other: buttons of the
+// voice sheet lay over each other because of a name on the paper of the text.
+it("no name is dressed at large in two files of the page", () => {
+  const names = [css, cast, acting].map((one) => [...new Set(atLarge(one))]);
+  expect(names[0]).toContain("sheet");
+  expect(names[2]).toContain("verse");
+  const seen = names.flat();
+  const twice = seen.filter((name, i) => seen.indexOf(name) !== i);
+  expect(twice).toEqual([]);
 });

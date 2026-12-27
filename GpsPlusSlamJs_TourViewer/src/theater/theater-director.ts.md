@@ -13,7 +13,7 @@ The theater page without its looks: every step of the flow and what follows from
   - `pictureOf(libraryId, own?) -> Promise<{ src, isOutline }>` - a picture for a card. `own` names the scene whose folder has the picture, which need not be the one that is open. Rejects when no picture can be made; one that is missing gives the outline, and says so.
   - `start(overlay)` - from a tap: microphone, then AR.
   - `act(id)` - a button of the dock. `seek` (with `isHeld` while a finger drags: it plays on only once that is lifted), `select`, `pick`, `toggle`, `playPause`, `mute` - the strip. `hold()` stands still for a finger and says whether it played, and `playAt(s)` plays from exactly there. `speech` - moves and crops speeches (`speech-editor.ts`); an `undo` or `redo` of that is played. While a sheet is open `select` and `pick` do nothing: it stays that of its character. `loudnessOf(takeId)` - what the strip draws.
-  - `take` - the count and the thumb.
+  - `take` - the count and the thumb, and the taps in the text of a take that is acted with it (`take-maker.ts`).
   - `hand` - figures that are put elsewhere by hand (`pin-editor.ts`). `room` - the fingers that do it in the room (`figure-hand.ts`).
   - `pick(actorId)` takes the figure of that name at hand where the takes are open (`nameTapOf`), else it chooses who plays next.
   - `sheet` - how a character sounds and moves (`sheet-editor.ts`); `act("open sheet")` opens it.
@@ -30,6 +30,7 @@ The theater page without its looks: every step of the flow and what follows from
 - `cast` puts together who plays (`cast-editor.ts`). Its page closes when AR ends: what was acted is told on the start page.
 - The flow is decided in `theater-session-slice.ts` alone. An event that leads nowhere is written into the log and changes nothing.
 - **The stage of a scene with takes is looked for with the middle of its play on the ring** (`scene-player.ts`, `ar-stage.ts`). It cannot be put down before that is known. A scene without a take, or whose files are all gone, is put down with its own middle at the ring.
+- What happens in the text of a play while it is acted is dispatched only when it changes something: every dispatch draws the page.
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
 - **Sound runs in AR only.** The tap that starts AR wakes it, and it stops again when AR ends or does not start.
 - **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.
@@ -62,4 +63,5 @@ await director.open();
 ## Tests
 
 - `theater-director.test.ts` - the flow on the scene's real files, with a fake phone, recorder and sound. Voices are tones, poses are made up.
+- `theater-director-text.test.ts` - in the same way with the text of a play: a first figure to the end, a second that hears it, undo, a repeated line, the longest take, each way in which a take is cut off, a full disk, a crash.
 - `pin-editor.test.ts` - in the same way, everything a hand does to a figure. `figure-hand.test.ts` - whom a finger takes and what it is told.

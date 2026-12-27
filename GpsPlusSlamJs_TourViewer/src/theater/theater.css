@@ -54,6 +54,14 @@ html {
   --theater-page: #fbf7ec;
   --theater-on-page: #1b1712;
   --theater-page-dim: #665d50;
+  /* The words of the others in a take; dark enough for the sun. */
+  --theater-page-others: #4a4339;
+  /* The same text on a film through which the room is seen. A thinner one
+     cannot be read over white. */
+  --theater-glass: rgb(12 15 24 / 70%);
+  --theater-on-glass: #fff;
+  --theater-glass-dim: #e3e6ec;
+  --theater-glass-others: #f0f2f6;
 
   --theater-record: var(--danger);
   --theater-on-record: var(--ink-on-danger);
