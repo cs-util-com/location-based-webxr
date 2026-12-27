@@ -1,5 +1,6 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
+import { metresPerDegreeAt } from "osm-h3/spatial/metres-per-degree";
 
 import {
   downloadedZip,
@@ -163,12 +164,10 @@ test("a creator with location allowed but no fix is lined up by the tour's store
   // line the visit up on its stored pose, so the reticle (3 m north, 2 m
   // west in the session's GPS world) puts the pin that far from the STORED
   // code: north of it and west of it, hypot(3, 2) m away.
-  const metresPerDegLat = 111_195.08;
-  const metresPerDegLon =
-    metresPerDegLat * Math.cos((CODE_GEO.lat * Math.PI) / 180);
-  const north = ((pin?.geo.lat ?? 0) - CODE_GEO.lat) * metresPerDegLat;
-  const east = ((pin?.geo.lon ?? 0) - CODE_GEO.lon) * metresPerDegLon;
-  expect(Math.hypot(north, east)).toBeCloseTo(Math.hypot(3, 2), 1);
+  const perDegree = metresPerDegreeAt(CODE_GEO.lat);
+  const north = ((pin?.geo.lat ?? 0) - CODE_GEO.lat) * perDegree.north;
+  const east = ((pin?.geo.lon ?? 0) - CODE_GEO.lon) * perDegree.east;
+  expect(Math.hypot(north, east)).toBeCloseTo(Math.hypot(3, 2), 3);
   expect(north).toBeGreaterThan(0);
   expect(east).toBeLessThan(0);
 });
