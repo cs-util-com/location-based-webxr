@@ -352,7 +352,7 @@ describe("a text at the limits", () => {
     ["spaces", `Ada: x${fill(" ", 1)}y`],
     ["colons", fill("a:", 1)],
   ])("is gone through only a few times: %s", (_, text) => {
-    // At most 33 for each character. A text that is read again with each of its
+    // At most 48 for each character. A text that is read again with each of its
     // rows or signs has hundreds.
     const each = charactersRead(() => read(text)) / text.length;
     expect(each).toBeLessThan(60);
