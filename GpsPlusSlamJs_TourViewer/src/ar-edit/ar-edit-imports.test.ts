@@ -43,10 +43,11 @@ function reached(entries: readonly string[]): Map<string, string> {
   return by;
 }
 
-/** Not to be loaded. The 3D editor's plain maths may be: it is sums alone,
- *  and lays out the hand's controls. */
+/** Not to be loaded. Two files beside the 3D editor may be: the plain maths
+ *  that lay out the hand's controls, and the drawing of the ring, which AR
+ *  shares with the 3D view and which loads three and those sums alone. */
 const LEFT_OUT =
-  /^editor3d\/(?!gizmo-maths\.ts$)|editor-kit|dockview|\/edit-(lock|entrances)\.ts$|\/editor-shell\.ts$|\/dock-[\w-]+\.ts$|\/editor-session\.ts$/;
+  /^editor3d\/(?!(?:gizmo-maths|editor3d-gizmo)\.ts$)|editor-kit|dockview|\/edit-(lock|entrances)\.ts$|\/editor-shell\.ts$|\/dock-[\w-]+\.ts$|\/editor-session\.ts$/;
 
 describe("what the AR edit's modules load", () => {
   const own = readdirSync(HERE)
