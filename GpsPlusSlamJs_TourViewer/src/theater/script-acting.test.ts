@@ -118,6 +118,20 @@ describe("a figure that was improvised", () => {
     ]);
   });
 
+  // Why this test matters: a speech that nobody hears any more would take the
+  // line of the next one, and the last line would have no voice.
+  it("counts only the speeches that are still heard in the take", () => {
+    const three = [...two, { fromS: 7, toS: 8.5 }];
+    const linesOf = (more: Partial<Take>) =>
+      improvisedIn({ ...scene, takes: [{ ...improvised, ...more }] }, "king", {
+        j: three,
+      })[0]!.match?.lines.map((line) => line.fromS);
+    expect(linesOf({})).toBeUndefined();
+    expect(linesOf({ lengthS: 6.2 })).toEqual([1, 4]);
+    const silenced = { fromS: 3.8, toS: 6.2, lengthS: 2.4 };
+    expect(linesOf({ pauses: [silenced] })).toEqual([1, 7]);
+  });
+
   // Why this test matters: a guess would put the words of one line under the
   // next. It is said that the figure is silent instead.
   it("stays silent with any other number, and while it was not read", () => {

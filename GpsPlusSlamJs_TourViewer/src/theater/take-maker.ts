@@ -420,14 +420,19 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (overS < 0) return;
     const { trackS } = live.reached();
     // The frame that finds it may come late: both go back by as much.
-    const isText = o.session().script !== undefined;
+    const { script } = o.session();
+    const isOwn = [...(script?.said ?? []), ...(script?.spare ?? [])].some(
+      ({ role }) => role === "own",
+    );
     endTake("timeout", {
       recordedS: LONGEST_TAKE_S,
       trackS: trackS === null ? null : trackS - overS,
     });
-    if (isText) {
+    if (script) {
       o.cutOff(
-        "A take is 3 minutes at most. It ends with your last line that was done.",
+        isOwn
+          ? "A take is 3 minutes at most. It ends with your last line that was done."
+          : "A take is 3 minutes at most, and none of your lines was done by then.",
       );
     }
   }

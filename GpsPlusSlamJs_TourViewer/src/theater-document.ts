@@ -268,7 +268,7 @@ export interface SceneStep {
   /** Of `rename` and `figure`, and of the `keep` that brings an actor back
    *  whose name somebody else has by now. */
   readonly part?: { readonly from: Part; readonly to: Part };
-  /** Of `rename` while a text waits: it with either name. */
+  /** Of one with a `part` while a text waits: it with either name. */
   readonly typed?: { readonly from: string; readonly to: string };
   /** Of `height` and `neck`. */
   readonly figure?: { readonly from: OwnFigure; readonly to: OwnFigure };
@@ -1217,12 +1217,21 @@ function setWords(
   else scene.typed = words.typed;
 }
 
-function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
+function setSide(s: Doc, step: Draft<SceneStep>, side: "from" | "to"): void {
   const { actorId, changes, pinned, tuned, cut, matched, over } = step;
   const { times = [] } = step;
+  const { typed: was } = s.scene;
   const typed = typedAs(s, step, side);
   setCast(s, step, side);
-  if (typed !== undefined) s.scene.typed = typed;
+  if (was !== undefined && typed !== undefined) {
+    s.scene.typed = typed;
+    // For the way back, also when this side did not change it: whose a name in
+    // it is cannot be told once somebody else is called the same.
+    if (step.part) {
+      step.typed =
+        side === "to" ? { from: was, to: typed } : { from: typed, to: was };
+    }
+  }
   if (step.words) setWords(s, step.words, side);
   if (step.figure) setFigure(s, step.figure[side]);
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
@@ -1250,13 +1259,13 @@ function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
     const actor = actorOf(s, actorId)!;
     const base = pinned[side];
     if (base === null) delete actor.base;
-    else actor.base = base as Draft<ActorBase>;
+    else actor.base = base;
     return;
   }
   const take = takeOf(s, pinned.takeId)!;
   const pins = pinned[side];
   if (pins.length === 0) delete take.pins;
-  else take.pins = pins as Draft<Pin[]>;
+  else take.pins = pins;
 }
 
 const pinStep = (actorId: string, pinned: PinChange): Draft<SceneStep> =>
@@ -1330,14 +1339,7 @@ function recast(
   const own = isGuest ? (s.guestName ?? name) : name;
   const from: Part = { name: own, libraryId };
   const part = { from, to: { ...from, ...change } as Part };
-  const { typed } = s.scene;
-  const next = typedAs(s, { actorId, part }, "to");
-  doStep(s, {
-    ...{ kind, actorId, changes: [], part },
-    ...(typed !== undefined &&
-      next !== undefined &&
-      next !== typed && { typed: { from: typed, to: next } }),
-  });
+  doStep(s, { kind, actorId, changes: [], part });
 }
 
 /** Whether nothing beside who plays, or did, is in the play: no take, name or

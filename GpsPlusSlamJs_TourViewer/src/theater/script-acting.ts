@@ -9,7 +9,7 @@ import { keptTakes, type TheaterScene } from "../theater-document";
 import type { ScriptLine, SpokenLine } from "./play-script";
 import { BREATH_S, createRun, lengthOf, type ScriptRun } from "./script-turns";
 import { secondsByLine, voicesOf } from "./script-voices";
-import type { SpeechBlocks } from "./speech-lanes";
+import { piecesOf, type SpeechBlock, type SpeechBlocks } from "./speech-lanes";
 
 type TheaterTake = TheaterScene["takes"][number];
 
@@ -84,6 +84,18 @@ export interface Improvised {
   } | null;
 }
 
+/** The speeches of a recording that are still heard in `take`: one that was
+ *  cut away or silenced says no line. */
+const heardIn = (
+  take: TheaterTake,
+  speeches: readonly SpeechBlock[],
+): readonly SpeechBlock[] =>
+  speeches.filter((one) =>
+    piecesOf({ ...take, shownS: take.lengthS }, [one]).some(
+      (piece) => piece.isShown,
+    ),
+  );
+
 /** Who was improvised and has lines now. `speeches` are those that were found
  *  in each recording. Only one single take can be matched: nobody knows which
  *  of several says what. */
@@ -99,7 +111,7 @@ export function improvisedIn(
     const lines = linesOf(scene).filter((line) => line.actorId === id);
     if (takes.some(hasLines) || lines.length === 0) return [];
     const [take] = takes;
-    const said = speeches[take!.takeId] ?? [];
+    const said = heardIn(take!, speeches[take!.takeId] ?? []);
     const isMatch = takes.length === 1 && said.length === lines.length;
     if (!isMatch) return [{ actorId: id, match: null }];
     const matched = lines.map(({ id: lineId, text: words }, i): SpokenLine => {

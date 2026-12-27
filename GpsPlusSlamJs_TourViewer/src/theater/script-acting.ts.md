@@ -18,7 +18,7 @@ How the text of a play is acted by one actor: whether they have a line in it, wh
 - Only the text that was taken over counts. What is still written (`scene.typed`) is not acted.
 - Heard are kept takes with lines, of actors in the play. Lines of an actor who was taken out, or of nobody, pass by estimate.
 - An own older take is not heard: nobody acts beside themselves.
-- A take without lines is neither moved nor changed here. With exactly as many speeches as its actor has lines, and only when it is their only take, the two are put together in order. That is an offer. It counts only after somebody has looked at it (`linesMatched` of the document).
+- A take without lines is neither moved nor changed here. With exactly as many speeches that are still heard in it as its actor has lines, and only when it is their only take, the two are put together in order. That is an offer. It counts only after somebody has looked at it (`linesMatched` of the document).
 
 ## Example
 
