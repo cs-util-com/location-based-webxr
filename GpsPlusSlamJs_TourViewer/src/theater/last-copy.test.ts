@@ -13,6 +13,7 @@ const TAKE: NewTake = {
   againId: null,
 };
 const SCENE = withTake(NEW_SCENE, TAKE);
+const OTHER: NewTake = { ...TAKE, takeId: "b" };
 
 describe("the mark of what a copy holds", () => {
   it("is another one after every change that a copy would hold", () => {
@@ -21,7 +22,12 @@ describe("the mark of what a copy holds", () => {
     const marks = [
       contentMark(NEW_SCENE, []),
       contentMark(SCENE, []),
-      contentMark(SCENE, ["b"]),
+      contentMark(SCENE, [OTHER]),
+      contentMark(SCENE, [{ ...OTHER, startS: 1 }]),
+      contentMark(SCENE, [{ ...OTHER, fromS: 1 }]),
+      contentMark(SCENE, [
+        { ...OTHER, pauses: [{ fromS: 1, toS: 2, lengthS: 0.5 }] },
+      ]),
       contentMark({ ...SCENE, name: "The nut" }, []),
       contentMark(withTake(NEW_SCENE, { ...TAKE, lengthS: 2 }), []),
       contentMark(withTake(SCENE, { ...TAKE, takeId: "b" }), []),
@@ -43,9 +49,20 @@ describe("the mark of what a copy holds", () => {
         Object.fromEntries(Object.entries(take).reverse()),
       ),
     } as unknown as typeof SCENE;
-    expect(contentMark(turned, ["c", "b"])).toBe(
-      contentMark(SCENE, ["b", "c"]),
+    const third = { ...OTHER, takeId: "c" };
+    expect(contentMark(turned, [third, OTHER])).toBe(
+      contentMark(SCENE, [{ ...OTHER, fromS: 0 }, third]),
     );
+  });
+
+  // Why this test matters: a second that was stored as the end of a clip comes
+  // back with another last digit. That is no change after the copy.
+  it("does not hear of the last digits of a sum", () => {
+    const at = (lengthS: number) => ({ ...TAKE, lengthS });
+    expect(0.1 + 0.2).not.toBe(0.3);
+    expect(
+      contentMark(withTake(NEW_SCENE, at(0.1 + 0.2)), [at(0.1 + 0.2)]),
+    ).toBe(contentMark(withTake(NEW_SCENE, at(0.3)), [at(0.3)]));
   });
 });
 
