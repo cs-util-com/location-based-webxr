@@ -29,7 +29,11 @@ import {
 } from "osm-h3";
 
 import { DemoPipeline } from "./demo-pipeline.js";
-import { DEM_URL_TEMPLATES, createDemProvider } from "./dem-provider.js";
+import {
+  DEM_URL_TEMPLATES,
+  PREFERRED_DEM_ZOOM,
+  createDemProvider,
+} from "./dem-provider.js";
 import { TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField } from "osm-h3";
 import { terrainWindowFor } from "osm-h3";
@@ -102,16 +106,14 @@ const DEM_REFERENCE_TIMEOUT_MS = 30_000;
 
 /** The library's plan with OsmDemo's heights: both arms of its race. */
 function demoPlanFor(position: LatLng) {
-  const plan = cityDataPlan(position, {
-    heights: {
-      urlTemplates: [DEM_URL_TEMPLATES.preferred, DEM_URL_TEMPLATES.fast],
-      zoom: DEFAULT_TERRARIUM_ZOOM,
-    },
-  });
+  const planOf = (urlTemplate: string, zoom: number) =>
+    cityDataPlan(position, { heights: { urlTemplates: [urlTemplate], zoom } });
+  const preferred = planOf(DEM_URL_TEMPLATES.preferred, PREFERRED_DEM_ZOOM);
+  const fast = planOf(DEM_URL_TEMPLATES.fast, DEFAULT_TERRARIUM_ZOOM);
   return {
     position,
-    overpassTiles: plan.overpassTiles,
-    demUrls: plan.heightUrls,
+    overpassTiles: preferred.overpassTiles,
+    demUrls: [...preferred.heightUrls, ...fast.heightUrls],
   };
 }
 
