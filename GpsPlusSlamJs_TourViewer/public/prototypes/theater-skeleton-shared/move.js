@@ -96,6 +96,20 @@ export function createMotion({ sizeM, headM }) {
   };
 }
 
+/** `m`, a moment of a motion, held still by hand instead: `pose` turns single
+ *  parts about their joints, radians, to the left as the picture is seen.
+ *  @param {{ head?: number, armR?: number, armL?: number, legR?: number,
+ *    legL?: number }} pose what it leaves out hangs as it was drawn */
+export const withPose = (m, pose) => ({
+  ...m,
+  lift: 0,
+  hop: 0,
+  rock: 0,
+  breath: 0,
+  headRoll: -(pose.head ?? 0),
+  limbs: Object.fromEntries(Object.keys(m.limbs).map((limb) => [limb, { swing: pose[limb] ?? 0, bend: 0, lift: 0 }])),
+});
+
 /** A pose of a head: yaw turns to its left from -z, pitch up, roll to its left. */
 export function headPose([x, y, z], yaw, pitch = 0, roll = 0) {
   return { position: [x, y, z], rotation: new Quaternion().setFromEuler(new Euler(pitch, yaw, roll, "YXZ")).toArray() };

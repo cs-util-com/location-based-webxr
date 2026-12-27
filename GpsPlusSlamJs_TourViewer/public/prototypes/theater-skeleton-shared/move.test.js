@@ -3,7 +3,7 @@
 // figure crosses the stage, are the first thing anybody sees.
 import { describe, expect, it } from "vitest";
 
-import { createMotion, DEMO_AT, DEMO_S, demoAt, headPose, MOVES } from "./move.js";
+import { createMotion, DEMO_AT, DEMO_S, demoAt, headPose, MOVES, withPose } from "./move.js";
 
 const SIZE = { sizeM: 1.7, headM: 1.5 };
 const walk = (speed, seconds, size = SIZE) => {
@@ -61,5 +61,19 @@ describe("the demo path", () => {
     const x = (t) => demoAt(t, SIZE).head.position[0];
     expect(x(DEMO_AT.walk + 0.1)).toBeGreaterThan(x(DEMO_AT.walk));
     expect(demoAt(DEMO_AT.stand, SIZE).loudness).toBe(0);
+  });
+});
+
+// A page where a person pulls at single parts: nothing else may move, or the
+// part does not feel as if it were held.
+describe("a pose by hand", () => {
+  it("turns only the parts it names and stops the walk", () => {
+    const moving = walk(1, 2).at(-1);
+    const held = withPose(moving, { armR: 0.4, head: 0.3 });
+    expect(held.limbs.armR).toEqual({ swing: 0.4, bend: 0, lift: 0 });
+    for (const limb of ["armL", "legR", "legL"]) expect(held.limbs[limb]).toEqual({ swing: 0, bend: 0, lift: 0 });
+    expect(held.headRoll).toBe(-0.3);
+    expect([held.hop, held.rock, held.lift, held.breath]).toEqual([0, 0, 0, 0]);
+    expect(moving.limbs.legR.swing).not.toBe(0);
   });
 });

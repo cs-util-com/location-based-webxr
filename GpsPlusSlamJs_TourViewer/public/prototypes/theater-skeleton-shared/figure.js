@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { createBend } from "./bend.js";
 import { canvasOf, penOf, pixelsOf } from "./figures.js";
 import { groundOf, ROWS, spread, toCell } from "./ground.js";
-import { createMotion } from "./move.js";
+import { createMotion, withPose } from "./move.js";
 import { HEAD_ORDER, partsOf, UNDER } from "./parts.js";
 import { paintBackOver, paintFigure } from "./real/theater.js";
 import { LIMBS, pointsOf } from "./skeleton.js";
@@ -115,9 +115,9 @@ function behindOf(ground, parts, front, pad, figureH) {
  * @param skeleton of `guess.js` or a person
  * @param {{ blend?: number, triangles?: number, rows?: number }} [mesh]
  * @returns {{ object: THREE.Group, triangles: number, layers: string[],
- *   update(head, dt, { viewer, loudness?, moves? }): void, jump(): void,
+ *   update(head, dt, { viewer, loudness?, moves?, pose? }): void, jump(): void,
  *   dispose(): void }} `update`: the head's pose in the space `object` stands
- *   in; the feet come under it
+ *   in; the feet come under it. `pose` holds the parts by hand, see `withPose`
  */
 export function createFigure(look, skeleton, mesh = {}) {
   const { blend, triangles, rows: fine } = { ...MESH, ...mesh };
@@ -307,15 +307,16 @@ export function createFigure(look, skeleton, mesh = {}) {
     object,
     triangles: index.length / 3,
     layers: parts.layers.map(({ name }) => name),
-    update(head, dt, { viewer, loudness = 0, moves }) {
+    update(head, dt, { viewer, loudness = 0, moves, pose }) {
       const [x, , z] = head.position;
       const toViewer = Math.atan2(viewer.x - x, viewer.z - z);
       time += dt;
-      const m = motion(head, dt, { toViewer, loudness, moves });
+      const moving = motion(head, dt, { toViewer, loudness, moves });
+      const m = pose ? withPose(moving, pose) : moving;
       m.time = time;
       object.position.set(x, 0, z);
       picture.rotation.y = toViewer;
-      picture.position.y = m.lift + m.hop - hangs(m.limbs);
+      picture.position.y = m.lift + m.hop - (pose ? 0 : hangs(m.limbs));
       const { isAway } = bend(m, toViewer, (i, px, py) => corners.setXY(i, px, py), mouths === null);
       if (isAway !== wasAway) {
         // Seen from behind, what was in front of the body is behind it.

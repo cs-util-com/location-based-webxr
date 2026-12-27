@@ -38,6 +38,7 @@ The page's import map must name `three`.
   - `change(n, skeleton)` swaps the skeleton while the figure goes on moving.
   - `seek(second)` with `DEMO_AT` of `move.js` jumps to one movement.
 - **Without the stage:** `createFigure(look, skeleton).update(head, dt, { viewer, loudness })` takes any path of a head.
+  - `update(head, dt, { viewer, pose: { armR: 0.4, head: -0.2 } })` holds single parts by hand, in radians. The feet then stay where they are.
 
 `real/theater.js` is bundled from the theater's own code. After a change there,
 run `node real/build.mjs <path to esbuild/lib/main.js>`.
