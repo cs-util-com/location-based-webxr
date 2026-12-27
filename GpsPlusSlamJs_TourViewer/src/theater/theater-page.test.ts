@@ -731,19 +731,23 @@ describe("the sheet of a character", () => {
     // A tap that closes the sheet, or stops the scene, takes the ear away.
     await open();
     $(".over").getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
-    const jump = (clientX: number): void => {
+    phone.run(0.1);
+    const jump = async (clientX: number): Promise<void> => {
       settle();
       const at = { clientX, bubbles: true };
       $(".desk .block").dispatchEvent(new MouseEvent("click", at));
-      phone.run(0.1);
+      await vi.waitFor(() => {
+        phone.run(0.1);
+        expect(named("Pause")).toBeDefined();
+      });
     };
-    // The strip shows 20 s; his take lasts 3.
+    // The strip shows his take, which lasts 3 s, on 376 px.
     for (const [x, second] of [
-      [40, "0:02"],
-      [22, "0:01"],
-      [42, "0:02"],
+      [263, "0:02"],
+      [138, "0:01"],
+      [275, "0:02"],
     ] as const) {
-      jump(x);
+      await jump(x);
       expect($(".head b").textContent).toBe(second);
       expect(named("Pause")).toBeDefined();
       expect(sheet().hidden).toBe(false);

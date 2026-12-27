@@ -11,6 +11,13 @@
  * the test's output, to be looked at side by side. AR's picture is not in
  * them: the page has none here.
  *
+ * The open strip is not that of this prototype as soon as there is a take: in
+ * it speeches are moved and cropped, for which it has a zoomed view, the whole
+ * play above that and its own row of what there is to do, after another
+ * prototype (`public/prototypes/theater-timeline-2/`). It is higher, so in
+ * these states its lower edge and both sides are compared, and the main button
+ * by how far it stands above the strip.
+ *
  * What the page says and the prototype does not, that the browser may clear
  * the recordings, is looked at in the page alone. That a figure can be moved
  * it says in most states: its words may need a line more.
@@ -87,7 +94,9 @@ async function walk(page, root, see) {
   await expect(async () => {
     const retake = page.getByRole("button", { name: "Retake", exact: true });
     if (!(await retake.isVisible())) {
-      await page.locator(".strip .block").first().click({ timeout: 1000 });
+      // In the middle of it lies what is said: the second tap means the take.
+      const block = page.locator(".strip .block").first();
+      await block.click({ timeout: 1000, force: true });
     }
     await expect(retake).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 15_000 });
@@ -171,22 +180,24 @@ const DIFFERS = {
    *  main one is then lower.
    * @type {readonly string[]} */
   mayNeedFewerRows: ["takes", "picked"],
-  /** The lane of whoever has a take has a mute button, which is as high as a
-   *  finger needs it. On a phone held sideways the prototype's lanes are lower,
-   *  40 px; everything above that one lane moves up by the difference.
+  /** The strip is open and has a take in it: it is the one in which speeches
+   *  are moved, and higher.
    * @type {readonly string[]} */
-  higherSideways: ["choosing-second", "takes", "picked"],
-  higherPx: 4,
+  otherStrip: ["choosing-second", "takes", "picked"],
 };
 
 /** The words of the two may differ, and with them the width of a button.
  * @param {string} state
  * @param {Look} page
- * @param {Look} prototype
- * @param {boolean} isSideways */
-function expectAsInPrototype(state, page, prototype, isSideways) {
-  const isHigher = isSideways && DIFFERS.higherSideways.includes(state);
-  const upPx = isHigher ? DIFFERS.higherPx : 0;
+ * @param {Look} prototype */
+function expectAsInPrototype(state, page, prototype) {
+  const isOther = DIFFERS.otherStrip.includes(state);
+  const tops = [page.strip?.top ?? 0, prototype.strip?.top ?? 0];
+  // It is never lower, and everything above it stands as much further up.
+  const upPx = isOther ? (tops[1] ?? 0) - (tops[0] ?? 0) : 0;
+  check(upPx, `${state}: how much higher the strip is`).toBeGreaterThanOrEqual(
+    0,
+  );
   const edges = (/** @type {Box | null | undefined} */ box) =>
     box && { top: Math.round(box.top), bottom: Math.round(box.bottom) };
   const { strip, mains } = page;
@@ -271,7 +282,6 @@ for (const size of SIZES) {
           state,
           look,
           /** @type {Look} */ (theirs.get(state)),
-          size.height <= 480,
         );
       });
     }

@@ -97,8 +97,12 @@ export function startTheaterPage(
     playPause: () => director.playPause(),
     goTo: onTap(hand.goTo),
     mute: onTap((actorId: string) => director.mute(actorId)),
+    hold: () => director.hold(),
+    play: (s) => director.playAt(s),
+    speech: director.speech,
   };
   const strip = createStrip(stripBox, asks, director.loudnessOf);
+  director.speech.onReplay(strip.showReplay);
   const roomBox = $(".room");
   signal.addEventListener("abort", room.listen(roomBox));
   // A finger that rests there asks the browser for its menu, and one that taps
