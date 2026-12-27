@@ -197,8 +197,7 @@ for (const size of [
       await isIn("placing", 2000);
     }).toPass({ timeout: 15_000 });
     await tapInAr("Put the stage here", "choosing");
-    // The strip says it with an article, for whoever cannot see it.
-    await tapInAr("Add the Ada", "ready");
+    await tapInAr("Add Ada", "ready");
     await tapInAr("Record Ada", "countdown");
     await expect(page.locator(".count")).toContainText(
       "You are Ada. Ada will stand where you are.",

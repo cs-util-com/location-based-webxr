@@ -5,6 +5,7 @@
  * Sidecar: `speech-spots.ts.md`.
  */
 
+import { called, calledFirst } from "./actor-words";
 import {
   pauseOf,
   ROOM_S,
@@ -122,14 +123,14 @@ export function spotWords(
   const number = secondsText(Math.abs(pauseS));
   const say = (words: string): SpotWords => ({ number, words, isAtOnce });
   if (stop !== null) {
-    const who = nameOf(stop.by);
+    const who = calledFirst(nameOf(stop.by));
     return say(
       stop.passes
-        ? `The ${who} began first and stays first`
-        : `The ${who} has no pause left here`,
+        ? `${who} began first and stays first`
+        : `${who} has no pause left here`,
     );
   }
-  if (after === null) return say(`before the ${own} begins`);
+  if (after === null) return say(`before ${called(own)} begins`);
   const last = nameOf(actorOf(after));
   const isOwn = last === own;
   if (isAtOnce) return say(isOwn ? "at once" : `${last} and ${own} at once`);

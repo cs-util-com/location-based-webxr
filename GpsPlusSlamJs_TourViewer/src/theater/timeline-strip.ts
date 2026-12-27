@@ -6,6 +6,7 @@
  */
 
 import { SAME_MOMENT_S, type NewTake } from "../theater-document";
+import { called } from "./actor-words";
 import { sceneSecond, takeSecond, takeSecondAfter } from "./clip-time";
 import type { ShortPause } from "./pause-tidy";
 import { restAt } from "./rest-motion";
@@ -399,7 +400,7 @@ export function createStrip(
 
   function dotOf(dot: StripDot, name: string): HTMLElement {
     const { n, sceneS } = dot;
-    const label = `Pin ${n} of the ${name}, ${clock(sceneS)}`;
+    const label = `Pin ${n} of ${called(name)}, ${clock(sceneS)}`;
     // A finger is heard by the lanes, which know of the pins around it.
     const shown = button(String(n), label, () => undefined);
     shown.className = dot.isPicked ? "pin picked" : "pin";
@@ -570,7 +571,9 @@ export function createStrip(
       return plain;
     }
     const verb = { add: "Add", play: "Play", select: "Select" }[tap];
-    const label = button(name, `${verb} the ${name}`, () => on.pick(actorId));
+    const label = button(name, `${verb} ${called(name)}`, () =>
+      on.pick(actorId),
+    );
     if (look !== "open") label.tabIndex = -1;
     return label;
   }

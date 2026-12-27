@@ -107,10 +107,11 @@ describe("what is said of a place", () => {
 
   it("says who stops a pull", () => {
     const spot = { takeId: "j", index: 0 };
-    const stopped = (passes: boolean) =>
-      spotWords(LANES, spot, nameOf, { by: "king", passes })!.words;
+    const stopped = (passes: boolean, name = nameOf) =>
+      spotWords(LANES, spot, name, { by: "king", passes })!.words;
     expect(stopped(true)).toBe("The King began first and stays first");
     expect(stopped(false)).toBe("The King has no pause left here");
+    expect(stopped(false, () => "Ada")).toBe("Ada has no pause left here");
   });
 
   it("says how much is left of a speech that is cropped", () => {
