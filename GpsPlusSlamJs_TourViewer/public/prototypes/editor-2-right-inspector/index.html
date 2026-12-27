@@ -1184,7 +1184,7 @@
     <script>
       "use strict";
 
-      /* ---------------- Fake data around Marktplatz, Tuebingen ---------------- */
+      /* ---------------- Fake data around a market square ---------------- */
       const WALK = [
         [48.5208, 9.0566],
         [48.52072, 9.0562],
@@ -1248,7 +1248,7 @@
           lat: 48.52029,
           lng: 9.05374,
           alt: 341.1,
-          text: "Marktplatz, on the fountain railing",
+          text: "Market square, on the fountain railing",
         },
         {
           id: "c3",
@@ -1265,7 +1265,7 @@
           lat: 48.52088,
           lng: 9.0562,
           alt: 339.0,
-          text: "Stiftskirche. Step inside: the choir holds the tombs of the dukes.",
+          text: "Collegiate church. Step inside: the choir holds the tombs of the dukes.",
         },
         {
           id: "p2",
@@ -1281,7 +1281,7 @@
           lat: 48.52037,
           lng: 9.05352,
           alt: 341.9,
-          text: "Rathaus. Look up at the painted facade and the clock.",
+          text: "Town hall. Look up at the painted facade and the clock.",
         },
         {
           id: "p4",
@@ -1357,7 +1357,7 @@
         listCollapsed: false,
         sessionEdits: [], // { id, what }
         version: 3,
-        fileName: "altstadt-tuebingen.zip",
+        fileName: "old-town-walk.zip",
         scans: 0,
         save: "idle", // idle | editing | saving | saved | error | nowrite | downloaded
         savedAt: null,
@@ -2314,10 +2314,10 @@
         loadTour(folder + ".zip", 1);
       });
       $("openBtn").addEventListener("click", () =>
-        loadTour(chosenName || "altstadt-tuebingen.zip", state.scans),
+        loadTour(chosenName || "old-town-walk.zip", state.scans),
       );
       $("useSample").addEventListener("click", () =>
-        loadTour("altstadt-tuebingen.zip", 1),
+        loadTour("old-town-walk.zip", 1),
       );
 
       function showOpen(show) {
@@ -2337,7 +2337,7 @@
         state.scans = scans || 0;
         state.draftEdits = 0;
         state.loaded = true;
-        $("tourName").value = "Altstadt Tübingen";
+        $("tourName").value = "Old town walk";
         $("noWrite").checked = !hasWriteApi;
         showOpen(false);
         $("inspector").hidden = false;
@@ -2365,7 +2365,7 @@
 
       /* Pre-load the sample through the URL (?sample) for screenshots. */
       if (new URLSearchParams(location.search).has("sample"))
-        loadTour("altstadt-tuebingen.zip", 1);
+        loadTour("old-town-walk.zip", 1);
     </script>
   </body>
 </html>

@@ -104,9 +104,6 @@ import {
   createSceneMenu,
   type GroundPlace,
   type SceneMenuOffer,
-  placeShellIcons,
-  shellIcon,
-  type ShellIcon,
   createNestDrag,
   createTreeDrag,
   movedTo,
@@ -115,6 +112,11 @@ import {
   treeClickPlan,
   type TreeClickMemory,
 } from "gps-plus-slam-editor-kit/chrome";
+import {
+  placeShellIcons,
+  shellIcon,
+  type ShellIcon,
+} from "../../shell-icons.js";
 import {
   ALIGNED_DEG,
   barActions,
@@ -329,7 +331,7 @@ export interface ShellEditCommands {
   readonly voiceMaxBytes?: number;
   /** Makes `image` (a frame the inspector's video preview took) the free
    *  video `itemId`'s poster: one step, a refusal said by the page; none:
-   *  the preview's "Use current frame" is refused. */
+   *  the preview has no "Use current frame". */
   poster?(itemId: string, image: Blob): Promise<TypedEditOutcome>;
 }
 
@@ -806,7 +808,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       store.dispatch(editorViewActions.modelFocused({ focus }));
     },
     lookFrom: (selection) => view?.lookFrom(selection) ?? false,
-  });
+  } satisfies Required<Parameters<typeof createKindPanels>[0]>);
   const said = byId("shell-said");
   const ground = createSceneMenu({
     box: viewBox,
@@ -2335,6 +2337,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   };
   createNestDrag({
     body: tree.body,
+    refusedIcon: () => shellIcon("ban"),
     grip: "[data-move]",
     rows: ".head, .folder, .kid, .emptyrow",
     scope: ".card[data-station]",

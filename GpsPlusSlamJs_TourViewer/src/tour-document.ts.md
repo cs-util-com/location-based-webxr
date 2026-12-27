@@ -164,7 +164,10 @@ afterHome?, joinStation? })`
     or changes to `joinStation`, the creator's answer to the question of
     `move-question.ts`. A spot past that station's reach
     (`objectFits`, the format's bound) or a `joinStation` the document
-    lacks changes nothing: the caller refuses and says so. Only
+    lacks changes nothing: the caller refuses and says so. A change of
+    station (`joinStation` and `newStation` alike) keeps an item's
+    viewpoint and aim point at their spot in the world
+    (`station-points.ts`): their numbers are in the station's frame. Only
     `newStation: true`, "Move to a new station", starts one. A radius
     lowered under its objects moves none of them: they stay in the
     station, outside the circle, until moved. An object outside its circle
@@ -329,7 +332,8 @@ largeTour?, cannotSave? })`.
     same step, the item standing at that station's centre, a whole story
     keeping its entries' offsets; an automatic station it empties goes, as
     `withoutEmptied` says), one history entry. A free item that stays free
-    keeps its own record, with its new station and world place. Counted
+    keeps its own record, with its new station and world place, and its
+    viewpoint or aim point as the move left it. Counted
     by `changeCount` as the frames and records it changed: a free item
     onto another station is one change (its record), a story two (both
     frames). The rule is

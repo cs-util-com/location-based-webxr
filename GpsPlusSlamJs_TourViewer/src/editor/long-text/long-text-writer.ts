@@ -45,7 +45,7 @@ import {
   type WriterEdit,
 } from "./writer-edits.js";
 import { readMinutes, wordCount } from "../../long-text-sheet.js";
-import { shellIcon, type ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon, type ShellIcon } from "../../shell-icons.js";
 import type { InspectorLongText } from "../editor-shell/inspector-model.js";
 import type { DraftEditGate } from "../../draft-edit-gate.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
@@ -95,7 +95,7 @@ export interface LongTextWriterDeps {
   /** Writes the text's view into the tour. */
   readonly writeView: (blockId: string, view: string) => TypedEditOutcome;
   /** The text's narration, read and changed: the Narration section (none
-   *  given: the section says a narration cannot be added here). */
+   *  given: no section, none offered, and no line points to one). */
   readonly narration?: Pick<
     NarrationSectionDeps,
     "read" | "edit" | "durationOf" | "voiceMaxBytes"
@@ -452,15 +452,13 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
             deps.onShow?.(from, to, plain);
           },
         });
-  narrBody.append(
-    narration?.node ??
-      el("div", "note", "A narration cannot be added on this page."),
-  );
+  if (narration !== null) narrBody.append(narration.node);
   nsec.append(narrHead, narrBody);
 
   const node = el("div", "lw-ed");
   node.dataset["testid"] = "long-text-editor";
-  node.append(viewSec, wsec, nsec);
+  node.append(viewSec, wsec);
+  if (narration !== null) node.append(nsec);
 
   // --- state -----------------------------------------------------------------
   let model: InspectorLongText | null = null;
@@ -518,6 +516,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
       view: model.view,
       hasNarration: model.hasNarration,
       asked,
+      narrationHere: narration !== null,
     });
     const pressed = picker.segments.find((s) => s.pressed)?.id ?? null;
     for (const s of picker.segments) {
@@ -538,7 +537,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
       vdesc.append(" ", button("", "add-narration", "", "Add a narration"));
     }
     // The section says more once it has read the narration.
-    if (narration === null || narrSum.childNodes.length === 0) {
+    if (narrSum.childNodes.length === 0) {
       narrSum.replaceChildren(
         el("i"),
         model.hasNarration ? "Has a voice" : "No voice yet",

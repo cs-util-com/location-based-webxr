@@ -9,12 +9,12 @@ troubleshooting recording's record of each placement. Split out of
 
 ## Public API
 
-- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, stationOf?, stationNameOf?, settleInputs?, render }): CreatorPlacement`
+- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, settleLate, stationOf?, stationNameOf?, settleInputs?, render }): CreatorPlacement`
   - `codeVoted()` (optional, default false): a code the tour stores voted
     in this visit (`creator-setup.ts`: `ctx.viewerVotedLocks > 0`).
   - `dom` (`CreatorPlacementDom`): `pinButton`, `pinLabel`, `pinSave`,
     `pinCancel`, `photoButton`, `newStationButton?` ("New station
-    here", D8, below), whose clicks this module handles; `pinLabelCount?`,
+    here", below), whose clicks this module handles; `pinLabelCount?`,
     the pin text's "12 / 40" beside the field (`pin-text.ts`), counted as
     it is typed, marked `data-over` past the limit, shown and hidden with
     the field and recounted when the page clears it; `pinDescription?` and
@@ -27,14 +27,17 @@ troubleshooting recording's record of each placement. Split out of
     in), `encodeFrameJpeg` (the photo's bytes).
   - `settledVisit(visit)` - the settle record of a visit that already
     settled; `lateArrival(visit, photo)` logs a photo minted through it as
-    that settle's late arrival (`creator-settle.ts` owns the settle).
+    that settle's late arrival; `settleLate(visit, id)` settles an item
+    that waited for the draft question and landed after its visit's settle;
+    told of every item placed, it does nothing while the visit runs
+    (`creator-settle.ts` owns the settle).
   - `stationOf(id)` (optional, tour editor plan 2026-10-17-1816 W3 "AR
     authoring") - where the just-placed object went among the stations,
     as `creator-stations.ts` words it ("it starts Station 2", "in
     Station 1"), or null. The pin's and the photo's note carry it after
     "placed" (`Pin "Gate" placed - in Station 1 · ...`); absent or null,
     the note names no station.
-  - `stationNameOf(id)` (optional, D8) - the name of the station the
+  - `stationNameOf(id)` (optional) - the name of the station the
     object is in ("Station 2", `creator-stations.ts` `nameOf`), for a
     "New station here" placement's note.
 - `CreatorPlacement`:
@@ -54,7 +57,17 @@ troubleshooting recording's record of each placement. Split out of
 - A placement that waits for the draft question (`held`,
   `draft-edit-gate.ts`) is `"held"` from `placeInTour`, with no refusal
   note: the question on screen says why, and the placement lands after
-  the answer. It keeps the "New station here" arm it took while it waits
+  the answer. Landed, it is a placement like any other: logged, said, and
+  its text cleared from the field (unless the creator typed on), all by
+  the one callback `placeInTour` runs once an object is in. The log's raw
+  inputs are read at the tap (`placementLog`), because at the landing the
+  phone is elsewhere and the visit may be over (`authoring-settle.test.ts`,
+  "a placement that waited, once it lands"). In AR the question is
+  answered after the visit, so its settle ran without the item: it is
+  settled as it lands (`settleLate`, which leaves a photo minted through
+  its settled visit alone), or it would keep the position of the
+  tap for good. It keeps the "New station
+  here" arm it took while it waits
   and when it lands (it lands with that station). Dropped instead
   (Restore, "Not now": `DocumentChange.landed` answers false), it was
   never placed, so the arm comes back as for any placement that did not
@@ -141,12 +154,16 @@ troubleshooting recording's record of each placement. Split out of
 - **A photo whose visit settled while it encoded** (its session ended, or
   a Finish ran) is minted through that visit's recorded alignment and zero,
   not the store's, which may already belong to no visit; it is then
-  settled, and logged as the settle's late arrival. Its pick opens at the
-  capture, not when the encode lands (D33).
+  settled, and logged as the settle's late arrival. One whose visit is over
+  without a record (its settle threw) is minted through the alignment of
+  its tap: the store's may be another visit's by then, and would put it
+  tens of metres off. `settleLate` then says that it is not corrected. Its
+  pick opens at the capture, not when the encode lands: by then the
+  alignment may be a later moment's.
 - **The troubleshooting recording's record** (`tourAuthoring/objectPlaced`):
-  dispatched from the tap's own handler, with the object as the document
-  took it (naming its own station after "New station here", D8) and the
-  raw inputs - the reticle
+  dispatched once the document took the object, with the object as the
+  document took it (naming its own station after "New station here") and the
+  raw inputs as the tap (a photo: its encode's end) saw them - the reticle
   in the world group's frame for a pin, the frame's capture pose for a
   photo, the store's alignment, the group's matrix, the code last in view
   (read with `last`, never re-evaluated) and its printed size.

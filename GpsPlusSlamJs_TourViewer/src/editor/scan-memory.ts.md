@@ -53,10 +53,13 @@ it as the first add did.
     "The scan <name> was not shown again: another scan is being added. Wait
     until it is done.", `keepOffer` true; nothing read or added and the
     button never goes busy (the older scan could land after the newer one).
-  - `deps.current()` false once the scan is read again (the offer was
-    withdrawn meanwhile: a newer scan was added while the read waited, on
-    the browser's prompt for one): `done`, nothing added or said, so the
-    older scan never replaces the newer one.
+  - `deps.current()` false once the read ended, however it ended (the
+    offer was withdrawn meanwhile: a newer scan was added while the read
+    waited, on the browser's prompt for one): `done`, nothing added,
+    forgotten or said, so the older scan never replaces the newer one nor
+    makes this browser forget it.
+  - `busy` and `current` are required: a page that leaves one out does not
+    compile.
   - `done` - added, or `add` gave null (the tour changed meanwhile; the
     offer went with the old tour's toasts).
   - `failed` with `line` and `keepOffer`:
@@ -91,6 +94,8 @@ if (kept !== null) {
     reopen: () => reopenScan(kept),
     add: (file) => addScan(file),
     forget: () => void memory.forget(tourId),
+    busy: () => adding,
+    current: () => slot.holds(offer),
   });
 }
 ```
@@ -104,7 +109,8 @@ if (kept !== null) {
   `runShowScanAgain` (busy state seen by its deps on success and on every
   failure path, back to idle on every end, the lines, forget only when
   gone, a click while another add runs refused without a read, a click
-  whose offer was withdrawn while it read adds nothing), and
+  whose offer was withdrawn while it read adds, forgets and says nothing
+  however the read ended), and
   `createScanOfferSlot` (withdrawn once, replaced by a second offer,
   `holds` after each).
 - `scan-memory.test.ts`, `indexedDbHandleStore` - the adapter on a small

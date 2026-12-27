@@ -32,6 +32,7 @@ import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { PoiHostAnchor } from "./poi-hosts.js";
 import { GROUND_ALIGNED_KINDS } from "./poi-models.js";
 import { stablePoiScale, stableRotationY } from "./stable-jitter.js";
+import { groundFor, type GroundHeights } from "./ground-for.js";
 
 /**
  * The tag keys that make a node a place worth marking, in PRECEDENCE ORDER.
@@ -113,6 +114,8 @@ export interface PoiMarker {
 export interface BuildPoiOptions {
   readonly frame: EnuFrame;
   readonly groundHeightM?: (position: LatLng) => number;
+  /** The height of what a bridge carries (`ground-for.ts`). */
+  readonly heightFor?: GroundHeights["heightFor"];
 }
 
 /**
@@ -166,7 +169,7 @@ export function buildPoiMarkers(
       position: options.frame.toEnu(feature.position),
       // Not NaN when unsampled: NaN propagates into the instance transform and
       // removes the object from the scene with nothing reported.
-      groundHeightM: options.groundHeightM?.(feature.position) ?? 0,
+      groundHeightM: groundFor(feature, options)?.(feature.position) ?? 0,
       kind,
       // The VALUE rather than the whole `key=value` — a marker labelled
       // "amenity=cafe" reads as debug output rather than as a place.

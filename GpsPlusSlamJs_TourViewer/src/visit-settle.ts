@@ -69,7 +69,6 @@ import type { LatLong } from "gps-plus-slam-app-framework/core";
 import { visitHeadingSigmaDeg } from "./code-visit-combine.js";
 import { objectPoseNue } from "./content-placement.js";
 import { carryCodeSpots } from "./level-spots.js";
-import { turnsWithPose } from "./placement/placement-rows.js";
 import { stationKey } from "./station-key.js";
 import {
   carryPrintedText,
@@ -105,6 +104,12 @@ export interface VisitPlacement {
    *  drawn at it, its rotation included, whatever `facing` says. */
   readonly local: NuePose;
   readonly facing: FacingSource;
+  /** What the item keeps in its station's frame (a viewpoint, an aim
+   *  point) was there before this visit first placed the item: measured in
+   *  stored coordinates, so the visit's correction says nothing about it.
+   *  Absent: whatever it has was made in this visit, from where the item
+   *  stood in it, and is corrected with the item. */
+  readonly pointsStay?: true;
 }
 
 /** The code measurement a mint made in this page, with its raw input. */
@@ -772,13 +777,11 @@ function codeCorrectionOf(
 
 /**
  * An object's record with its geo recomputed from its odometry-NUE pose
- * through `alignment`. The placement rows say whether its own turn shows
- * (`turnsWithPose`): a turning view (a pin, a sign, a photo's
- * plane, a model) gets its local pose's rotation through the alignment,
- * or keeps its own rotation and heading exactly when its facing is the
- * document's ({@link FacingSource}); a facing view, whose drawing faces
- * the camera or the viewer whatever its pose, and a view the rows do not
- * know get the identity.
+ * through `alignment`: its local pose's rotation through the alignment, or
+ * its own rotation and heading exactly when its facing is the document's
+ * ({@link FacingSource}). The view does not matter: whether one shows a
+ * heading is its drawing's matter, and an item switched to a view that
+ * shows none can be switched back.
  *
  * @returns null when the pose cannot be minted (the caller keeps the old).
  */
@@ -790,7 +793,6 @@ function settledObject(
 ): TourObject | null {
   const world = throughAlignment(local, alignment);
   if (world === null) return null;
-  const turns = turnsWithPose(object);
   try {
     const geo = mintQrGeoPose({
       worldNuePosition: {
@@ -798,11 +800,10 @@ function settledObject(
         y: world.position[1],
         z: world.position[2],
       },
-      worldNueRotation:
-        turns && facing === "room" ? [...world.rotation] : [0, 0, 0, 1],
+      worldNueRotation: [...world.rotation],
       zero,
     });
-    if (turns && facing === "geo") {
+    if (facing === "geo") {
       const { lat, lon, alt } = geo;
       return { ...object, geo: { ...object.geo, lat, lon, alt } };
     }
