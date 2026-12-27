@@ -6,8 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openLast, startOf, theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
-import { MOST_ACTORS, MOST_TYPED } from "../theater-document";
+import { MOST_ACTORS } from "../theater-document";
 import { castView } from "./cast-view";
+import { MOST_TYPED } from "./play-script";
 import {
   createTheaterDirector,
   type TheaterDirector,
@@ -270,7 +271,7 @@ describe("what is typed", () => {
 
   it("of which there is too much is kept, and it says so", () => {
     type("King: Oh.\n".repeat(2001));
-    const why = "This text has 2,002 lines. A play can have 2,000.";
+    const why = "This text has 2,001 lines. A play can have 2,000.";
     expect(view().text?.status).toBe(why);
     director.cast.back();
     expect(view().said).toEqual({ text: why, isBad: true });

@@ -5,7 +5,14 @@
  * Sidecar: `script-text.ts.md`.
  */
 
-import { MOST_CHARACTERS, MOST_LINES, type ScriptLine } from "./play-script";
+import {
+  MOST_CHARACTERS,
+  MOST_LINES,
+  MOST_TYPED,
+  tooMuchIn,
+  type ScriptLine,
+  type TooMuch,
+} from "./play-script";
 
 export { MOST_CHARACTERS, MOST_LINES };
 
@@ -27,12 +34,7 @@ export interface ReadPart {
 }
 
 export type ScriptReading =
-  | {
-      readonly kind: "refused";
-      readonly tooMany: "lines" | "characters";
-      readonly has: number;
-      readonly most: number;
-    }
+  | ({ readonly kind: "refused" } & TooMuch)
   | {
       readonly kind: "read";
       /** None is empty. */
@@ -364,15 +366,11 @@ export function scriptIn(
   text: string,
   cast: readonly Speaker[],
 ): ScriptReading {
-  if (text.length > MOST_CHARACTERS) {
+  if (text.length > MOST_TYPED) {
     const [has, most] = [text.length, MOST_CHARACTERS];
     return { kind: "refused", tooMany: "characters", has, most };
   }
   const rows = text.split(LINE_END);
-  if (rows.length > MOST_LINES) {
-    const [has, most] = [rows.length, MOST_LINES];
-    return { kind: "refused", tooMany: "lines", has, most };
-  }
   const names = namesOf(cast);
   /** The parts, each line with the rows that go on with it: joined at the end,
    *  since each joining reads all words anew. */
@@ -415,14 +413,17 @@ export function scriptIn(
     else parts.at(-1)!.push(one);
     isNewPart = false;
   }
+  const read = parts.map((lines) => ({
+    lines: lines.map(({ one, rows: all }) => ({ ...one, text: all.join(" ") })),
+  }));
+  const loose = [before, ...nobody.map((one) => one.rows)]
+    .filter((one) => one.length > 0)
+    .map((one) => ({ text: one.join(" ") }));
+  const tooMuch = tooMuchIn([...read.flatMap(({ lines }) => lines), ...loose]);
+  if (tooMuch) return { kind: "refused", ...tooMuch };
   return {
     kind: "read",
-    parts: parts.map((lines) => ({
-      lines: lines.map(({ one, rows: all }) => ({
-        ...one,
-        text: all.join(" "),
-      })),
-    })),
+    parts: read,
     unknown: [...unknown.values()],
     before: before.join(" "),
     nobody: nobody.map((one) => one.rows.join(" ")),

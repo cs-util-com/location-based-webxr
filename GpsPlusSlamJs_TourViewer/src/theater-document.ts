@@ -37,13 +37,15 @@ import {
   type OwnFigure,
 } from "./theater/own-figure";
 import {
+  MOST_TYPED,
   partsIn,
+  tooMuchIn,
   spokenLinesIn,
   type ScriptPart,
   type SpokenLine,
 } from "./theater/play-script";
 import { tidyOf, withMark } from "./theater/pause-tidy";
-import { MOST_CHARACTERS, MOST_LINES, renamedIn } from "./theater/script-text";
+import { renamedIn } from "./theater/script-text";
 import type { EditedTake, SpeechBlocks } from "./theater/speech-lanes";
 import {
   cropOf,
@@ -303,10 +305,6 @@ export interface TheaterDocumentState {
  *  this page paints in 8 MB: `MOST_FIGURES` of the play's own and as many
  *  others are 270 MB. No phone was asked how much it has. */
 export const MOST_ACTORS = 24;
-
-/** The most letters that are kept of what is typed and is no script yet: more
- *  than a script may have, so that what is too long can be made shorter. */
-export const MOST_TYPED = 5 * MOST_CHARACTERS;
 
 /** A scene without takes, its actors the figures the app draws itself. */
 export const NEW_SCENE: TheaterScene = {
@@ -1304,14 +1302,12 @@ function isScript(
   coming: readonly RemovedActor[],
 ): boolean {
   const lines = parts.flatMap((part) => part.lines);
-  const letters = lines.reduce((sum, { text }) => sum + text.length, 0);
   const ids = new Set(lines.map(({ id }) => id));
   const isSaid = ({ actorId }: ScriptPart["lines"][number]): boolean =>
     isKnownActor(scene, actorId) ||
     coming.some((one) => one.actorId === actorId);
   return (
-    lines.length <= MOST_LINES &&
-    letters <= MOST_CHARACTERS &&
+    tooMuchIn(lines) === null &&
     ids.size === lines.length &&
     !ids.has("") &&
     lines.every(isSaid)

@@ -35,6 +35,29 @@ export interface ScriptPart {
  *  change. */
 export const MOST_LINES = 2000;
 export const MOST_CHARACTERS = 200_000;
+/** A longer text is not even read, nor kept beside a play: more than any
+ *  script is with its names, so that what is too long can be made shorter. */
+export const MOST_TYPED = 5 * MOST_CHARACTERS;
+
+export interface TooMuch {
+  readonly tooMany: "lines" | "characters";
+  readonly has: number;
+  readonly most: number;
+}
+type Words = Pick<ScriptLine, "text" | "note">;
+const lettersOf = ({ text, note = "" }: Words): number =>
+  text.length + note.length;
+
+/** What `lines` have more of than a script may; `null` when they are one. */
+export function tooMuchIn(lines: readonly Words[]): TooMuch | null {
+  if (lines.length > MOST_LINES) {
+    return { tooMany: "lines", has: lines.length, most: MOST_LINES };
+  }
+  const has = lines.reduce((sum, line) => sum + lettersOf(line), 0);
+  return has > MOST_CHARACTERS
+    ? { tooMany: "characters", has, most: MOST_CHARACTERS }
+    : null;
+}
 
 const SPOKEN_BY = ["voice", "tap", "hand"] as const;
 
@@ -104,7 +127,7 @@ export function partsIn(
         leftOut(where, "words");
         continue;
       }
-      characters += line.text.length + (line.note?.length ?? 0);
+      characters += lettersOf(line);
       if (known.size === MOST_LINES || characters > MOST_CHARACTERS) {
         leftOut(`${where} and all behind it`, "words");
         return parts;

@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import {
   castInUse,
   MOST_ACTORS,
-  MOST_TYPED,
   NEW_SCENE,
   parseTheaterScene,
   theaterDocumentActions as doc,
@@ -17,9 +16,13 @@ import {
 } from "./theater-document";
 import { contentMark } from "./theater/last-copy";
 import { playIn, playText } from "./theater/play-file";
-import type { ScriptPart } from "./theater/play-script";
+import {
+  MOST_CHARACTERS,
+  MOST_LINES,
+  MOST_TYPED,
+  type ScriptPart,
+} from "./theater/play-script";
 import { hasCastOrScript } from "./theater/scene-list";
-import { MOST_CHARACTERS, MOST_LINES } from "./theater/script-text";
 
 type Action = Parameters<typeof theaterDocumentReducer>[1];
 const after = (
@@ -125,6 +128,15 @@ describe("the text of a play", () => {
     for (const payload of [
       { parts: many(MOST_LINES + 1) },
       { parts: many(3, "x".repeat(MOST_CHARACTERS / 2)) },
+      {
+        parts: [
+          {
+            lines: [
+              { ...line("1", "king"), note: "x".repeat(MOST_CHARACTERS) },
+            ],
+          },
+        ],
+      },
       { parts: ADAS },
       { parts: ADAS, cast: [ada] },
       { parts: ADAS, cast: [ada, { ...bob, name: " " }] },

@@ -12,6 +12,7 @@ import {
   type TheaterDocumentState,
   type TheaterScene,
 } from "../theater-document";
+import { MOST_CHARACTERS, MOST_LINES, partsIn } from "./play-script";
 import { nameKey, renamedIn, scriptIn, type Speaker } from "./script-text";
 import {
   NOBODY,
@@ -39,6 +40,47 @@ function used(scene: TheaterScene, text: string, answers: Answers = {}) {
 }
 const named = (s: TheaterDocumentState | null) =>
   s?.scene.actors.map(({ name, libraryId }) => [name, libraryId]);
+
+describe("the text of a play that is as long as one can be", () => {
+  // Why this test matters: what a play may hold and what the page reads are the
+  // same, or somebody could never change a text again that is in their play.
+  const lines = (n: number, line: object) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...{ id: `${i}`, actorId: "king", text: "Oh.", ...line },
+    }));
+  const half = "x".repeat(MOST_CHARACTERS / MOST_LINES / 2);
+  const long = lines(MOST_LINES, { text: half, note: half });
+  it.each([
+    ["a part for each line", long.map((line) => ({ lines: [line] }))],
+    ["one part", [{ lines: long }]],
+  ])("can be changed: %s", (_, given) => {
+    const parts = partsIn(given, () => true, String)!;
+    expect(parts).toEqual(given);
+    const read = readTyped(
+      { ...STAGE, parts },
+      textOfScene({ ...STAGE, parts }),
+    );
+    expect(read).toMatchObject({ kind: "read", lines: MOST_LINES });
+    const more = `${textOfScene({ ...STAGE, parts })}\nKing:`;
+    expect(readTyped(STAGE, more)).toEqual({
+      ...{ kind: "refused", tooMany: "lines" },
+      ...{ has: MOST_LINES + 1, most: MOST_LINES },
+    });
+    const wider = more.replace(/\nKing:$/, "x");
+    expect(readTyped(STAGE, wider)).toEqual({
+      ...{ kind: "refused", tooMany: "characters" },
+      ...{ has: MOST_CHARACTERS + 1, most: MOST_CHARACTERS },
+    });
+  });
+
+  it("counts what nobody says yet, since somebody may get it", () => {
+    const rows = "King: Oh.\n".repeat(MOST_LINES - 1);
+    expect(readTyped(STAGE, `Title\n${rows}`).kind).toBe("read");
+    for (const text of [`Title\n${rows}\nEnd.`, `${rows}\nOne.\n\nTwo.`]) {
+      expect(readTyped(STAGE, text)).toMatchObject({ has: MOST_LINES + 1 });
+    }
+  });
+});
 
 describe("a typed text", () => {
   it("of those who play is used as it is", () => {

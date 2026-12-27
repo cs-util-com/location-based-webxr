@@ -7,7 +7,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 ## Public API
 
 - `scriptIn(text, cast) -> ScriptReading` - never throws.
-  - `kind: "refused"` - `tooMany` (`lines` or `characters`), `has`, `most`. Nothing was read.
+  - `kind: "refused"` - `tooMany` (`lines` or `characters`), `has`, `most`.
   - `kind: "read"` - `parts`; `unknown`, each name that nobody has with its number of lines; and what a page has to show, since it is in no line or may be in a wrong one:
     - `before` - what stands before the first name.
     - `nobody` - what stands alone behind it, one text for each: a heading, a stage direction, a message of the chat itself.
@@ -45,7 +45,8 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 - A note with unequal brackets is read back up to 300 characters; a longer one only when its brackets match. One with a colon outside of its own brackets, `a) b: (c`, is not read back: such a note comes only from a file made by hand.
 - Where a stored note would make the name of somebody else, `textOf` writes spaces within its brackets: `King ( old ): `.
 - Not known: exports that write the name and the time on a row of their own, and marks such as `~` before a name.
-- The limits are above any play that is acted with a phone; `play-script.ts` holds a file to the same ones. Texts at both limits, made of 34 patterns of brackets, colons, marks, bullets and words in 1 to 1999 rows, took at most about 60 ms to read on a desktop PC, also with 60 figures of which one has a name of 240 characters.
+- **What a play may hold can be read,** or nobody could change it any more: `tooMuchIn` of `play-script.ts` counts lines and their words here as it does in a file and in the play. Names, signs and empty rows count for nothing. What nobody says counts as a line, since somebody may get it. Only a text above `MOST_TYPED` is not read at all.
+- The limits are above any play that is acted with a phone. Texts at both limits, made of 34 patterns of brackets, colons, marks, bullets and words in 1 to 1999 rows, took at most about 60 ms to read on a desktop PC, also with 60 figures of which one has a name of 240 characters.
 
 ## Example
 
