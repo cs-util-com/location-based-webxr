@@ -210,6 +210,28 @@ describe("a second figure", () => {
     expect(kept()).toEqual([king]);
   });
 
+  // Why this test matters: a text begins at the beginning. A take that says
+  // another second comes back there after a crash, behind the older one, and is
+  // kept as its end instead of in its place.
+  it("is offered from the first second on, wherever the play head was", async () => {
+    const { takeId: olderId } = keptOf("king");
+    director.toggle();
+    director.select(olderId);
+    director.seek(2);
+    director.act("continue");
+    expect(session()).toMatchObject({ headS: 2, continuesId: olderId });
+    director.act("record");
+    await until("countdown");
+    phone.run(3);
+    act(2);
+    const { takeId } = session();
+    await settled();
+    await crash();
+    await vi.waitFor(() => expect(draft()?.takeId).toBe(takeId));
+    expect(draft()!.startS).toBe(0);
+    expect(draft()).not.toHaveProperty("continuesId");
+  });
+
   // Why this test matters: with a full disk the take cannot be kept, and then
   // nobody may have moved for it.
   it("moves nobody when it cannot be stored", async () => {

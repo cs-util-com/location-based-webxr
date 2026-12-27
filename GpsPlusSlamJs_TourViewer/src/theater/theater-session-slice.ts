@@ -344,20 +344,27 @@ const choose: Steps["choose"] = (s, { actorId, headS }) => {
   });
 };
 
+/** Where a take of the one who is at hand begins with the play head at
+ *  `headS`, and what it goes on from. Its files say the same from the first
+ *  second on, so both ask here. */
+export function takeFrom(
+  { document: { scene }, session }: TheaterState,
+  headS: number,
+): Pick<TheaterSession, "headS" | "continuesId" | "script"> {
+  const script = runFor(scene, session.actorId);
+  // A text is acted from its first line on.
+  if (script !== null) return { headS: 0, continuesId: null, script };
+  // The play head may have been moved since.
+  return {
+    headS: Math.max(0, headS),
+    continuesId: goesOnFrom(scene, session.continuesId, headS),
+  };
+}
+
 const record: Steps["record"] = (s, { headS }) => {
   if (!s.session.micOpen) return DEAF;
   if (!Number.isFinite(headS)) return "the play head is nowhere";
-  const { continuesId, actorId } = s.session;
-  const script = runFor(s.document.scene, actorId);
-  // A text is acted from its first line on.
-  if (script !== null) {
-    return go(s, "countdown", { headS: 0, continuesId: null, script });
-  }
-  // The play head may have been moved since.
-  return go(s, "countdown", {
-    headS: Math.max(0, headS),
-    continuesId: goesOnFrom(s.document.scene, continuesId, headS),
-  });
+  return go(s, "countdown", takeFrom(s, headS));
 };
 
 const beginTake: Steps["countdown end"] = (s, { takeId, joint = null }) => {

@@ -24,6 +24,7 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
 - `goesOnFrom(scene, takeId, headS) -> takeId | null` - that take, if one from `headS` can go on from it: it is in the scene and `headS` is inside it or at its end, with at least 0.3 s of it left.
+- `takeFrom(state, headS) -> { headS, continuesId, script? }` - where a take of the actor at hand begins with the play head there, and what it goes on from: with a text at 0 and from nothing. `record` goes there, and the files of the take say the same, or a take comes back at another second after a crash.
 - `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo`, `redo` and `open bin` are refused in every state.
 - `session`
   - `state` - `not-in-ar`, `placing`, `choosing`, `ready`, `retake`, `countdown`, `recording`, `recovering`, `reviewing`, `saving`, `kept`, `takes`, `exporting`, `exported`.

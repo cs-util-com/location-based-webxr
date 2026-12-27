@@ -41,7 +41,7 @@ import {
 import type { TheaterDevice } from "./theater-device";
 import { createTheaterLog, errorFields } from "./theater-log";
 import {
-  goesOnFrom,
+  takeFrom,
   scriptStepped,
   stepTheater,
   theaterReducer,
@@ -281,9 +281,8 @@ export function createTheaterDirector(
     session: () => theater().session,
     sizeOf,
     goesOnFrom(startS) {
-      const { document, session } = theater();
-      const { scene } = document;
-      const continuesId = goesOnFrom(scene, session.continuesId, startS);
+      const { continuesId } = takeFrom(theater(), startS);
+      const { scene } = theater().document;
       const older = keptTakes(scene).find((o) => o.takeId === continuesId);
       if (older === undefined) return null;
       return { continuesId: older.takeId, leftAtS: takeSecond(older, startS) };
@@ -604,7 +603,7 @@ export function createTheaterDirector(
     place: () => stage?.place() && step({ type: "place" }),
     "move stage": moveStage,
     "leave stage": () => step({ type: "back" }) && stage?.stay(),
-    record: () => maker.record(headS()),
+    record: () => maker.record(takeFrom(theater(), headS()).headS),
     "bring back": () => step({ type: "undo" }),
     watch: () => step({ type: "recover" }),
     discard: () => step({ type: "discard" }),
