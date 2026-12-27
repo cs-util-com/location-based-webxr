@@ -15,11 +15,15 @@ import type { Answer, Answers } from "./text-speakers";
 /** What of an open figure is shown and can be changed. */
 export type CastTab = "picture" | "head" | "height";
 
-/** Whom somebody is to look like. The file itself is held by the page. */
+/** How many poses a sheet has that somebody was cut from. */
+export type Poses = 4 | 8;
+
+/** Whom somebody is to look like. The file itself is held by the page. With
+ *  `poses` the figure was cut from a sheet of them. */
 export type Chosen =
   | { readonly is: "painted"; readonly libraryId: string }
   | { readonly is: "saved"; readonly id: string }
-  | { readonly is: "file" };
+  | { readonly is: "file"; readonly poses?: Poses };
 
 /** What came up from the lower edge.
  *  - `add`: whom to choose, for a new one or, with `actorId`, for one who
@@ -47,13 +51,6 @@ type CastBusy =
   | "opening"
   | "copying";
 
-/** A figure that was cut from a sheet of poses. */
-interface CutFrom {
-  readonly poses: 4 | 8;
-  /** `null` while it has no name and is not in the play. */
-  readonly figureId: string | null;
-}
-
 type Library =
   | { readonly is: "reading" }
   | { readonly is: "ready"; readonly all: readonly SavedCharacter[] }
@@ -80,8 +77,9 @@ export interface CastState {
   readonly busy: CastBusy | null;
   /** What came of the last step. */
   readonly said: { readonly text: string; readonly isBad: boolean } | null;
-  /** The last one of those. The page still has the whole picture of it. */
-  readonly cutFrom: CutFrom | null;
+  /** The figures that were cut from a sheet, by their ids. The page still has
+   *  the whole picture of each. */
+  readonly cuts: Readonly<Record<string, Poses>>;
   readonly library: Library;
   /** What is behind the figures whose pictures were looked at, by their ids. */
   readonly behind: Readonly<Record<string, Behind>>;
@@ -105,7 +103,7 @@ const initialState: CastState = {
   sheet: null,
   busy: null,
   said: null,
-  cutFrom: null,
+  cuts: {},
   library: { is: "reading" },
   behind: {},
   proofs: 0,
@@ -221,20 +219,17 @@ const castSlice = createSlice({
         readonly behind: Behind;
       }>,
     ): CastState => ({ ...s, behind: { ...s.behind, [figureId]: behind } }),
-    cutSeen: (s, { payload }: PayloadAction<CutFrom | null>): CastState => ({
-      ...s,
-      cutFrom: payload,
-    }),
+    cutSeen: (
+      s,
+      {
+        payload: { figureId, poses },
+      }: PayloadAction<{ readonly figureId: string; readonly poses: Poses }>,
+    ): CastState => ({ ...s, cuts: { ...s.cuts, [figureId]: poses } }),
     proofAsked: (s): CastState => ({ ...s, proofs: s.proofs + 1 }),
     /** Closes what is on top: a name goes back to whom to choose. */
     layerClosed: (s): CastState => {
       if (s.sheet?.is === "name") {
-        const isLeft = s.cutFrom?.figureId === null;
-        return {
-          ...s,
-          ...{ sheet: { is: "add", actorId: null }, said: null },
-          cutFrom: isLeft ? null : s.cutFrom,
-        };
+        return { ...s, sheet: { is: "add", actorId: null }, said: null };
       }
       if (s.sheet !== null) return { ...s, sheet: null, said: null };
       if (s.isText) {

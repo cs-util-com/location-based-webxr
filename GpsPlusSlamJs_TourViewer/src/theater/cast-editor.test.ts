@@ -512,6 +512,44 @@ describe("a sheet of poses that is chosen as a picture", () => {
     expect(cutLine()).toBeNull();
   });
 
+  // Why this test matters: the first one is still what it was. Its way back
+  // must not go with a second sheet that nobody was made of.
+  it("keeps its way back when a second sheet is not taken", async () => {
+    const first = new Blob(["the first sheet"]);
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: first });
+    director.cast.type("Ada");
+    await director.cast.add();
+    const { actorId } = scene().actors[0]!;
+    director.cast.back();
+    ofSheet().mockResolvedValueOnce(poses(4));
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: sheet });
+    expect(cutLine()?.text).toBe("Cut from a sheet of 4 poses.");
+    director.cast.back();
+    director.cast.back();
+    director.cast.show(actorId);
+    expect(cutLine()?.text).toBe("Cut from a sheet of 8 poses.");
+    await director.cast.useWhole();
+    expect(make()).toHaveBeenCalledExactlyOnceWith({ picture: first });
+  });
+
+  it("has its way back again when a second sheet is undone", async () => {
+    const first = new Blob(["the first sheet"]);
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: first });
+    director.cast.type("Ada");
+    await director.cast.add();
+    ofSheet().mockResolvedValueOnce(poses(4));
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: sheet });
+    expect(cutLine()?.text).toBe("Cut from a sheet of 4 poses.");
+    director.cast.undo();
+    expect(cutLine()?.text).toBe("Cut from a sheet of 8 poses.");
+    await director.cast.useWhole();
+    expect(make()).toHaveBeenCalledExactlyOnceWith({ picture: first });
+  });
+
   it("is not looked for in a picture whose background was taken away", async () => {
     ofSheet().mockReset().mockResolvedValue(null);
     await addAda();
@@ -543,7 +581,7 @@ describe("a sheet of poses that is chosen as a picture", () => {
     done(poses());
     await picking;
     expect(cast()).toMatchObject({
-      ...{ sheet: null, busy: null, said: null, cutFrom: null, isOpen: true },
+      ...{ sheet: null, busy: null, said: null, cuts: {}, isOpen: true },
     });
     expect(make()).not.toHaveBeenCalled();
   });

@@ -18,6 +18,7 @@ import {
   type CastRootState,
   type CastState,
   type CastTab,
+  type Poses,
 } from "./cast-slice";
 import { isCastStep, undoWords } from "./cast-words";
 import { isPainted, sizeIn } from "./characters";
@@ -237,15 +238,17 @@ const READS: Partial<Record<NonNullable<CastState["busy"]>, string>> = {
   changing: READING,
 };
 
-/** `figureId`: of the figure it is about; `null` for one without a name. */
-function cutLine(s: CastRootState, figureId: string | null): CutLine | null {
-  const { cutFrom } = s.cast;
-  if (cutFrom === null || cutFrom.figureId !== figureId) return null;
-  const isNew = figureId === null;
+/** `isNew`: about one who has no name yet. */
+function cutLine(
+  s: CastRootState,
+  poses: Poses | undefined,
+  isNew: boolean,
+): CutLine | null {
+  if (poses === undefined) return null;
   const is = isNew ? "reading" : "changing";
   const fits = isNew || fullOf(s.theater.document, s.cast.actorId) === null;
   return {
-    text: `Cut from a sheet of ${cutFrom.poses} poses.`,
+    text: `Cut from a sheet of ${poses} poses.`,
     whole: button(s, "Use the whole picture", { is, label: READING }, fits),
   };
 }
@@ -280,7 +283,7 @@ function figureView(
     notice: noticeOf(s, figure),
     says: `Hello, I am ${called(one.name)}.`,
     beside: tab === "height" ? [...beside(), { ...one, note: "\u00a0" }] : [],
-    cutFrom: figure && cutLine(s, figure.figureId),
+    cutFrom: figure && cutLine(s, s.cast.cuts[figure.figureId], false),
     another: button(s, "Another picture"),
     remove: button(s, `Remove ${called(one.name)}`),
   };
@@ -296,7 +299,10 @@ function sheetView(s: CastRootState): SheetView | null {
   if (sheet.is === "name") {
     return {
       ...{ is: "name", title: "What is the name?", name: sheet.name },
-      cutFrom: sheet.chosen.is === "file" ? cutLine(s, null) : null,
+      cutFrom:
+        sheet.chosen.is === "file"
+          ? cutLine(s, sheet.chosen.poses, true)
+          : null,
       add: button(
         s,
         "Put on the stage",
