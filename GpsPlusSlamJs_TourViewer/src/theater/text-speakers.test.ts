@@ -176,6 +176,45 @@ describe("a typed text", () => {
   });
 });
 
+describe("a line that a take has spoken", () => {
+  const ids = (s: TheaterDocumentState) =>
+    s.scene.parts!.flatMap(({ lines }) => lines.map(({ id }) => id));
+  const spoken = (words: string, lineId: string, actorId = "king") => ({
+    ...{ takeId: `t-${lineId}`, actorId, startS: 0, lengthS: 1, againId: null },
+    status: "kept" as const,
+    lines: [{ lineId, fromS: 0, toS: 1, words, by: "tap" as const }],
+  });
+
+  it("gets its id back when it is in the text again", () => {
+    // Why this test matters: a text that was taken out for a while comes back
+    // from another app. With new ids no recording belongs to a line any more.
+    const takes = [
+      ...[spoken("Who took it?", "a"), spoken("Oh.", "b")],
+      ...[spoken("Oh.", "c"), spoken("Me.", "d", "jester")],
+    ];
+    const text =
+      "King: who took it\nJester: Oh.\nKing: Oh.\nJester: Me.\nKing: Oh!";
+    const [a, jesters, b, d, c] = ids(used({ ...STAGE, takes }, text)!);
+    expect([a, b, c, d]).toEqual(["a", "b", "c", "d"]);
+    expect(jesters).toMatch(/^id-/);
+  });
+
+  it("is not another one with other words, nor one that is there twice", () => {
+    const takes = [spoken("Who took it?", "a")];
+    const s = used({ ...STAGE, takes }, "King: Who has it?")!;
+    expect(ids(s)[0]).toMatch(/^id-/);
+    const parts = [
+      { lines: [{ id: "a", actorId: "king", text: "Who took my crown?" }] },
+    ];
+    const both = used(
+      { ...STAGE, takes, parts },
+      "King: Who took it?\nKing: Who took my crown?",
+    )!;
+    expect(new Set(ids(both)).size).toBe(2);
+    expect(ids(both)[1]).toBe("a");
+  });
+});
+
 it("loses no word of any text once all is answered", () => {
   // Why this test matters: whatever is pasted, each word has to be in the
   // play, and the text has to be one that asks nothing any more.

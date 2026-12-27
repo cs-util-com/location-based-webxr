@@ -336,6 +336,65 @@ describe("names that nobody has", () => {
   });
 });
 
+describe("the ids of the lines", () => {
+  const ids = () =>
+    scene().parts?.flatMap(({ lines }) => lines.map(({ id }) => id));
+  const TWO = "King: One.\nJester: Two.";
+  beforeEach(() => {
+    type(TWO);
+    director.cast.back();
+  });
+
+  it("are the same after the page was hidden while some of them were cut out", () => {
+    // Why this test matters: somebody cuts a line, looks something up in
+    // another app and pastes it elsewhere. Another id for it, and the voice
+    // that says it belongs to no line.
+    const [one, two] = ids()!;
+    type("Jester: Two.");
+    director.left();
+    director.returned();
+    text().type("Jester: Two!\nKing: One.");
+    director.cast.back();
+    expect(ids()).toEqual([two, one]);
+  });
+
+  it("are the same after the text was taken out and pasted again", () => {
+    const before = ids();
+    text().open();
+    text().takeOut();
+    text().type(`${TWO}\nKing: Three.`);
+    director.cast.back();
+    expect(ids()?.slice(0, 2)).toEqual(before);
+  });
+
+  it("are those of the text to which an undo on the page has led", () => {
+    const first = ids();
+    type("King: Quite another thing.");
+    director.cast.back();
+    text().open();
+    director.cast.undo();
+    text().type("Jester: Two.\nKing: One.");
+    director.cast.back();
+    expect(ids()).toEqual([...first!].reverse());
+  });
+
+  it("stay when an emptied paper is only hidden", async () => {
+    // Why this test matters: who fetches another text from an app empties the
+    // paper first. A page that ends meanwhile has nobody say that the text is
+    // to go, and the undo is gone with the page.
+    const before = ids();
+    type("");
+    director.left();
+    expect(ids()).toEqual(before);
+    await reload();
+    expect(ids()).toEqual(before);
+    director.cast.open();
+    type("");
+    director.cast.back();
+    expect(ids()).toBeUndefined();
+  });
+});
+
 describe("somebody with lines who is taken out", () => {
   beforeEach(() => {
     type("King: One.\nJester: Two.\nKing: Three.");

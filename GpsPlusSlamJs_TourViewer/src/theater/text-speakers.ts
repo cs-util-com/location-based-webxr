@@ -10,10 +10,12 @@ import {
   cleanName,
   NEW_SCENE,
   type Coming,
+  type NewTake,
   type TheaterScene,
 } from "../theater-document";
 import { NO_FIGURE } from "./play-file";
 import type { ScriptPart } from "./play-script";
+import { withSpokenIds } from "./script-changes";
 import { withIds } from "./script-ids";
 import {
   nameKey,
@@ -132,13 +134,12 @@ function comingAs(
   };
 }
 
-/** The lines of the play as the text shows them: whoever was taken out has
- *  lost them to one on the stage who has the same name. */
-function shownParts({
-  actors,
-  removed = [],
-  parts = [],
-}: TheaterScene): readonly ScriptPart[] {
+/** The lines of `parts` as the text shows them: whoever was taken out has lost
+ *  them to one on the stage who has the same name. */
+function shownParts(
+  { actors, removed = [] }: TheaterScene,
+  parts: readonly ScriptPart[],
+): readonly ScriptPart[] {
   const heirs = new Map(
     removed.map(({ actorId, name }) => [
       actorId,
@@ -198,12 +199,21 @@ function looseIn(scene: TheaterScene, read: Read, answers: Answers) {
 }
 
 /** What the play gets of `read` with these answers, for `textSet` of the
- *  document; `null` while one is missing. */
+ *  document; `null` while one is missing. A line keeps the id that it has in
+ *  `old`, the script before the text was changed at all, or that it was spoken
+ *  with in a take of the scene or in one of `waiting`. */
 export function textWith(
   scene: TheaterScene,
   read: Read,
   answers: Answers,
   newId: () => string,
+  {
+    old = scene.parts ?? [],
+    waiting = [],
+  }: {
+    readonly old?: readonly ScriptPart[];
+    readonly waiting?: readonly NewTake[];
+  } = {},
 ): {
   readonly parts: readonly ScriptPart[];
   readonly cast: Coming[];
@@ -233,8 +243,18 @@ export function textWith(
     all[at.part]!.lines.splice(at.line, 0, { actorId: by, text });
   }
   const speaking = [...scene.actors, ...cast, ...(scene.removed ?? [])];
+  const now = shownParts(scene, scene.parts ?? []);
+  const isSame = textOf(now, speaking) === textOf(all, speaking);
+  const known = new Set(old.flatMap(({ lines }) => lines.map(({ id }) => id)));
+  const parts = isSame
+    ? now
+    : withSpokenIds(
+        withIds(shownParts(scene, old), all, speaking, newId),
+        known,
+        [...scene.takes, ...waiting],
+      );
   return {
-    parts: withIds(shownParts(scene), all, speaking, newId),
+    parts,
     ...{ cast, isLess: loose.some(({ by }) => by === null) },
   };
 }

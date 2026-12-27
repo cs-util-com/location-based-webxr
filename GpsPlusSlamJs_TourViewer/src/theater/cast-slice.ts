@@ -6,6 +6,7 @@
  */
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { TheaterScene } from "../theater-document";
 import type { PageRootState } from "./page-slice";
 import type { Behind } from "./picture-background";
 import type { SavedCharacter } from "./saved-characters";
@@ -61,6 +62,9 @@ export interface CastState {
   readonly isText: boolean;
   /** The text as far as it is typed; `null` while nothing of it was. */
   readonly textDraft: string | null;
+  /** The script, and what waited beside it, as they were when the page of the
+   *  text was opened. */
+  readonly textBefore: Pick<TheaterScene, "parts" | "typed">;
   readonly sheet: CastSheet | null;
   readonly busy: CastBusy | null;
   /** What came of the last step. */
@@ -83,6 +87,7 @@ const initialState: CastState = {
   nameDraft: null,
   isText: false,
   textDraft: null,
+  textBefore: {},
   sheet: null,
   busy: null,
   said: null,
@@ -114,7 +119,7 @@ const castSlice = createSlice({
     ): CastState => ({
       ...s,
       ...{ actorId, tab, sheet: null, said: null },
-      ...{ isText: false, textDraft: null },
+      ...{ isText: false, textDraft: null, textBefore: {} },
       nameDraft: actorId === s.actorId ? s.nameDraft : null,
       proofs: actorId === null ? 0 : s.proofs + 1,
     }),
@@ -124,10 +129,13 @@ const castSlice = createSlice({
       nameDraft: payload,
     }),
     /** The page of the text, as it is in the play. */
-    textOpened: (s): CastState => ({
+    textOpened: (
+      s,
+      { payload }: PayloadAction<CastState["textBefore"]>,
+    ): CastState => ({
       ...s,
       ...{ actorId: null, tab: "picture", nameDraft: null, sheet: null },
-      ...{ isText: true, textDraft: null, said: null },
+      ...{ isText: true, textDraft: null, textBefore: payload, said: null },
     }),
     /** The text as far as it is typed, or nothing of it is. */
     textWritten: (s, { payload }: PayloadAction<string | null>): CastState => ({
@@ -199,7 +207,8 @@ const castSlice = createSlice({
       }
       if (s.sheet !== null) return { ...s, sheet: null, said: null };
       if (s.isText) {
-        return { ...s, isText: false, textDraft: null, said: null };
+        const { isText, textDraft, textBefore } = initialState;
+        return { ...s, isText, textDraft, textBefore, said: null };
       }
       if (s.actorId !== null) {
         const { tab, nameDraft } = initialState;

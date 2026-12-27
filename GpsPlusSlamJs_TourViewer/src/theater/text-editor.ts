@@ -44,6 +44,7 @@ interface TextOptions {
 
 /** Nothing here rejects: what went wrong is said on the page. */
 export interface TextEditor {
+  /** The page of the text, or that page anew once the play has another text. */
   open(): void;
   /** The text as far as it is typed. */
   type(text: string): void;
@@ -60,6 +61,9 @@ export interface TextEditor {
   /** What is typed becomes the text of the play. Gives why not, in words;
    *  then it waits beside the play. `null`: nothing is left to do. */
   settle(): { readonly text: string; readonly isBad: boolean } | null;
+  /** The page may be gone in a moment: as `settle`, but an empty paper takes
+   *  nothing out of the play. Nobody has left it so yet. */
+  store(): void;
   /** Nobody waits any more for what was copied or for a file. */
   callOff(): void;
 }
@@ -96,6 +100,16 @@ export function createTextEditor({
   let asked = 0;
 
   const read = () => typedOf(state());
+  /** What the play gets of `typed`. */
+  function madeOf(typed: Parameters<typeof textWith>[1], answers: Answers) {
+    const { isText, textBefore } = cast();
+    const { page, theater } = state();
+    const { draft } = theater.document;
+    return textWith(scene(), typed, answers, newId, {
+      ...(isText && { old: textBefore.parts ?? [] }),
+      waiting: [...(draft ? [draft] : []), ...page.waiting],
+    });
+  }
 
   /** Stores what is typed beside the play. */
   function keepTyped(): void {
@@ -117,7 +131,7 @@ export function createTextEditor({
       keepTyped();
       return { text: tooLongWords(typed), isBad: true };
     }
-    const made = textWith(scene(), typed, {}, newId);
+    const made = madeOf(typed, {});
     if (made === null) {
       keepTyped();
       // Whoever goes back did nothing wrong.
@@ -154,7 +168,14 @@ export function createTextEditor({
 
   return {
     open() {
-      if (cast().busy === null) dispatch(textOpened());
+      const { parts, typed } = scene();
+      if (cast().busy !== null) return;
+      dispatch(
+        textOpened({
+          ...(parts && { parts }),
+          ...(typed !== undefined && { typed }),
+        }),
+      );
     },
     type(text) {
       if (cast().busy !== null || !cast().isText) return;
@@ -206,7 +227,7 @@ export function createTextEditor({
       if (typed.kind === "refused" || !mayBeUsed(state())) return;
       const { answers }: { readonly answers: Answers } = sheet;
       const before = scene().actors;
-      const made = textWith(scene(), typed, answers, newId);
+      const made = madeOf(typed, answers);
       if (made === null) return;
       keepTyped();
       if (!change(textSet(made))) {
@@ -231,6 +252,10 @@ export function createTextEditor({
       );
     },
     settle,
+    store() {
+      if (cast().textDraft?.trim() === "") clearTimeout(later);
+      else settle();
+    },
     callOff: () => void (asked += 1),
   };
 }

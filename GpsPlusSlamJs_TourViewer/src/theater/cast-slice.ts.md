@@ -14,7 +14,7 @@ Where a person is on the page on which they put together who plays: which layers
 
 - A new step clears what was said about the last one. `castSaid` and `castEnded` end what runs.
 - The file that a person chose is not here: `cast-editor.ts` holds it, for it is no value.
-- `textDraft` is the text as far as it is typed since its page was opened; the sheet `speakers` holds who was chosen for its names. A figure and the text are never open together.
+- `textDraft` is the text as far as it is typed since its page was opened, and `textBefore` what the play had then; an undo on the page opens it anew. the sheet `speakers` holds who was chosen for its names. A figure and the text are never open together.
 - `nameDraft` belongs to the open figure and goes when another one is opened or none is.
 - `behind` is by the id of a figure, whose picture never changes, so it is never wrong later.
 - What the library holds is kept when the page closes, to be shown at once the next time.

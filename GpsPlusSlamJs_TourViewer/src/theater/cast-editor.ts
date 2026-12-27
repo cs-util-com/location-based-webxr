@@ -108,7 +108,7 @@ export interface CastEditor {
   /** Reads anew which characters are saved. */
   readLibrary(): Promise<void>;
   /** What they say. */
-  readonly text: Omit<TextEditor, "settle" | "callOff">;
+  readonly text: Omit<TextEditor, "settle" | "store" | "callOff">;
   /** How this actor looks. */
   lookOf(actorId: string): Promise<Character>;
 }
@@ -469,7 +469,7 @@ export function createCastEditor({
     history(type);
     if (scene() === before)
       return void say(document().draft ? WAITS : NOT_NOW, true);
-    if (cast().isText) dispatch(castActions.textWritten(null));
+    if (cast().isText) text.open();
     // The one that was open may never have come, or have come back.
     const { actorId, tab } = cast();
     if (actorId !== null && !hasActor(scene(), actorId)) show(null);
@@ -574,7 +574,7 @@ export function createCastEditor({
     },
     storeWritten() {
       takeName();
-      if (cast().isText) text.settle();
+      if (cast().isText) text.store();
     },
     setHeight: (heightM) => reshape({ heightM }),
     setNeck: (neck, neckX) => reshape({ neck, neckX }),
