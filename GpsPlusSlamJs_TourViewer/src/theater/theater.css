@@ -1209,6 +1209,8 @@ html:has(#start-page:not([hidden])) {
 /* Above them the whole play, below them what there is to do. */
 .timed {
   --lane: 50px;
+  --marks: 44px;
+  --pull: 20px;
 
   grid-template: auto auto auto / 44px minmax(0, 1fr) auto 44px;
   gap: 0 4px;
@@ -1243,7 +1245,7 @@ html:has(#start-page:not([hidden])) {
 /* The edge of the screen belongs to the phone's back gesture: the strip lies
    8 px from it, and the lanes end 10 px before that. */
 .timed .lanes {
-  grid-template: 44px auto / var(--names) minmax(0, 1fr);
+  grid-template: var(--marks) auto / var(--names) minmax(0, 1fr);
   align-content: stretch;
   margin-right: 10px;
   padding: 0;
@@ -1266,10 +1268,6 @@ html:has(#start-page:not([hidden])) {
 .timed .lane.unused {
   --lane: 44px;
 }
-/* The settings above it need their room, too. */
-.desk .rows {
-  max-height: max(105px, 20dvh);
-}
 .stack {
   position: relative;
 }
@@ -1288,7 +1286,7 @@ html:has(#start-page:not([hidden])) {
 .timed .head::before {
   content: "";
   position: absolute;
-  top: 32px;
+  top: calc(var(--marks) - 12px);
   left: -4px;
   width: 10px;
   height: 10px;
@@ -1300,7 +1298,10 @@ html:has(#start-page:not([hidden])) {
 /* The room is what counts while a figure is at hand: the lane of that one is
    seen, and that there are others. What there is to do stands beside the whole
    play. */
-[data-hand]:not([data-sheet]) .timed {
+[data-hand] .timed {
+  --marks: 32px;
+  --pull: 16px;
+
   grid-template: auto auto / 44px minmax(0, 1fr) auto 44px;
   padding-bottom: 8px;
 
@@ -1322,6 +1323,18 @@ html:has(#start-page:not([hidden])) {
   & .rows {
     max-height: 78px;
   }
+}
+[data-sheet] .timed {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+
+  & .rows {
+    max-height: max(105px, 20dvh);
+  }
+}
+/* It gives way by what the strip is higher than a mere lane: the figure is
+   seen above both. */
+[data-sheet] .deck:has(.timed) .sheet {
+  max-height: calc(48dvh - 72px);
 }
 
 /* The numbers are placed one by one; the small marks are a pattern. */
@@ -1345,7 +1358,7 @@ html:has(#start-page:not([hidden])) {
 }
 .ruler i {
   position: absolute;
-  top: 14px;
+  bottom: 14px;
   left: 0;
   color: var(--theater-dim);
   font-size: 12px;
@@ -1501,11 +1514,11 @@ html:has(#start-page:not([hidden])) {
   top: 2px;
   left: 0;
   z-index: 1;
-  padding: 5px 12px;
+  padding: 0.25em 0.6em;
   border-radius: 16px;
   background: var(--ink);
   color: var(--theater-on-head);
-  font-size: 20px;
+  font-size: var(--pull);
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   white-space: nowrap;
@@ -1918,13 +1931,12 @@ html:has(#start-page:not([hidden])) {
     margin-right: calc(21.5rem + 8px);
   }
   /* What there is to do stands beside the whole play. */
-  .timed,
-  .desk.timed {
+  .timed {
+    --marks: 32px;
+    --pull: 16px;
+
     grid-template: auto auto / 44px minmax(0, 1fr) 12.5rem auto 44px;
     padding-bottom: 8px;
-  }
-  .desk.timed {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
   }
   .timed > .overview {
     grid-area: 1 / 2;
@@ -1935,36 +1947,20 @@ html:has(#start-page:not([hidden])) {
   .timed > .says {
     grid-area: 1 / 3;
   }
-  .desk > .says {
-    display: none;
-  }
   .timed > .whole {
     grid-area: 1 / 4;
   }
-  .desk > .whole {
-    grid-area: 1 / 3;
-  }
   .timed > .toggle {
     grid-area: 1 / 5;
-  }
-  .timed .lanes {
-    grid-template-rows: 32px auto;
-  }
-  .ruler i {
-    top: 4px;
-  }
-  .timed .head::before {
-    top: 20px;
-  }
-  .pull {
-    padding: 2px 10px;
-    font-size: 16px;
   }
   /* The second one is cut a little: so one sees that there are more. */
   .timed .rows {
     max-height: 98px;
   }
-  .desk.timed .rows {
+  [data-sheet] .deck:has(.timed) .sheet {
+    max-height: calc(100dvh - 16px);
+  }
+  [data-sheet] .timed .rows {
     max-height: calc(100dvh * 2 / 3 - 92px);
   }
   .pad {
