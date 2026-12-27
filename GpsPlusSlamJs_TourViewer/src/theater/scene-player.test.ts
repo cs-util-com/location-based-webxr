@@ -146,9 +146,9 @@ async function playerOf(
   };
 }
 
-// Why this test matters: a rest that was made longer is silence. The voice
-// that plays on through it says everything after it too early.
-it("is silent in a rest that is longer than it was recorded", async () => {
+// Why this test matters: a voice that plays on through a rest that was made
+// longer says everything after it too early.
+it("says what comes after a longer rest that much later", async () => {
   const { player, context, take, reduce } = await playerOf(false);
   const pauses = [{ fromS: 0.5, toS: 1, lengthS: 3 }];
   const paused = { ...take, lengthS: 4.5, pauses };
@@ -162,6 +162,8 @@ it("is silent in a rest that is longer than it was recorded", async () => {
   expect(before).toMatchObject({ offset: 0, duration: 0.5 });
   expect(after).toMatchObject({ offset: 1, duration: 1 });
   expect(after!.when - before!.when).toBeCloseTo(3.5, 6);
+  // Both are heard from the one place of their figure.
+  expect(context.panners).toHaveLength(1);
 });
 
 // Why this test matters: before a take is read nobody knows where in it is

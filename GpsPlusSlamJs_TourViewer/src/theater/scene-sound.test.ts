@@ -94,13 +94,17 @@ describe("playing a scene", () => {
   });
 });
 
-describe("a stretch of a take", () => {
+describe("a piece of a take", () => {
+  const pieceOf = (atS: number, lengthS: number, voiceS: number) => ({
+    ...{ atS, lengthS, voiceS },
+  });
+
   // Why this test matters: what is said after a rest lies further on in the
   // recording than in the scene. Taken from the wrong second a word is cut off
   // or heard twice.
   it("is heard from its own second of the voice on", () => {
     const { context, sound } = bed();
-    const stretch = { ...part(10, 2, 7), voiceS: 4 };
+    const stretch = { ...part(10, 2, 7), pieces: [pieceOf(0, 2, 4)] };
     sound.play([stretch], 10.5, 20, EARS);
     expect(context.started[0]).toMatchObject({ offset: 4.5, duration: 1.5 });
     // The recording is over a second after 4: nothing is there behind it.
@@ -113,7 +117,8 @@ describe("a stretch of a take", () => {
   it("goes on at the same second in another voice", () => {
     const { context, sound } = bed();
     let voice = recorded(7);
-    const stretch = { ...part(0, 2, 7), voiceS: 4, voice: () => voice };
+    const pieces = [pieceOf(0, 2, 4)];
+    const stretch = { ...part(0, 2, 7), pieces, voice: () => voice };
     sound.play([stretch], 0, 2, EARS);
     const { when } = context.started[0]!;
     context.currentTime = when + 1;
@@ -122,6 +127,65 @@ describe("a stretch of a take", () => {
     const next = context.started[1]!;
     expect(next.offset).toBeCloseTo(4 + next.when - when, 6);
     expect(next.duration).toBeCloseTo(2 - (next.when - when), 6);
+  });
+
+  it("starts at its own moment, in one place with the others", () => {
+    const { context, sound, begins } = bed();
+    const pieces = [pieceOf(0, 1, 0), pieceOf(3, 1, 1), pieceOf(5, 9, 2)];
+    const whole = { ...part(10, 6, 20), pieces };
+    sound.play([whole], 10, 15.5, EARS);
+    const at = context.started.map((o) => [
+      o.when - begins(),
+      ...[o.offset, o.duration],
+    ]);
+    [
+      [0, 0, 1],
+      [3, 1, 1],
+      // The scene is over before it is.
+      [5, 2, 0.5],
+    ].forEach((of, i) =>
+      of.forEach((v, k) => expect(at[i]![k]).toBeCloseTo(v, 9)),
+    );
+    expect(context.panners).toHaveLength(1);
+    // What is over by then is not begun, and what is on begins in its middle.
+    context.started.length = 0;
+    sound.play([whole], 13.25, 20, EARS);
+    expect(context.started).toHaveLength(2);
+    expect(context.started[0]).toMatchObject({ offset: 1.25, duration: 0.75 });
+  });
+
+  // Why this test matters: two pieces that meet are one sound, however the
+  // scene is entered. What the one loses the other has to gain, or it clicks.
+  it.each([0, 0.5, 0.97, 0.98, 1.01])(
+    "goes over into the next one softly, heard from second %s on",
+    (fromS) => {
+      const { context, sound } = bed();
+      const pieces = [
+        { ...pieceOf(0, 1.02, 0), fadeOutS: 0.04 },
+        { ...pieceOf(0.98, 2, 4), fadeInS: 0.04 },
+      ];
+      const whole = part(0, 2.98, 7);
+      sound.play([{ ...whole, pieces }, whole], fromS, 9, EARS);
+      // The same take beside it, in one piece.
+      const other = context.started.pop()!.level();
+      const begin = context.currentTime + 0.05;
+      for (let s = fromS; s < 1.4; s += 0.003) {
+        const at = begin + s - fromS;
+        const heard = context.started
+          .filter((o) => o.when <= at && at < o.when + o.duration)
+          .map((o) => o.level(at));
+        const sum = heard.reduce((all, one) => all + one, 0);
+        expect(sum / other).toBeCloseTo(1, 6);
+      }
+    },
+  );
+
+  it("stops with all the others", () => {
+    const { context, sound } = bed();
+    const pieces = [pieceOf(0, 1, 0), pieceOf(3, 1, 1)];
+    sound.play([{ ...part(0, 4, 7), pieces }], 0, 4, EARS);
+    sound.pause();
+    expect(context.started.every((o) => o.stoppedAt !== null)).toBe(true);
   });
 });
 

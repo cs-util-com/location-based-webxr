@@ -27,7 +27,7 @@ import {
 } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
 import { characterOf, isOffered } from "./characters";
-import { stretchesOf, takeSecondAfter } from "./clip-time";
+import { takeSecondAfter } from "./clip-time";
 import {
   placeFigure,
   startPoint,
@@ -46,6 +46,8 @@ import {
 import { isActedAtBase, type OtherAt } from "./pins";
 import { isMuted } from "./mutes";
 import { pinAt, pinsOf } from "./pin-edit";
+import { restAt } from "./rest-motion";
+import { heardPieces } from "./rest-sound";
 import { createPinGuides, type Guides } from "./pin-guides";
 import type { StageColours } from "./stage-colours";
 import { selectedOf, sheetOf } from "./pin-view";
@@ -194,7 +196,7 @@ const wasActedAt = (
   base: ActorBase | null,
   take: Parameters<typeof recordingOf>[0],
 ): boolean => {
-  const first = base && recordingOf(take)(0);
+  const first = base && recordingOf(take)(take.fromS ?? 0);
   return first !== null && isActedAtBase(base!, first.feet);
 };
 
@@ -368,11 +370,10 @@ export function createScenePlayer({
     state().theater.document.draft?.takeId !== takeId &&
     isMuted(state(), actorId);
 
-  /** Those of `takes` that can be played. Nothing is heard in a rest that
-   *  lasts another time than it was recorded with. */
+  /** Those of `takes` that can be played. */
   const partsOf = (takes: readonly NewTake[]): VoicePart[] =>
     takes.flatMap((take) => {
-      const { takeId, actorId, lengthS } = take;
+      const { takeId, actorId, startS, lengthS } = take;
       const media = shelf.get(takeId);
       if (media === null) return [];
       const isSeen = media.placedAt(0) !== null;
@@ -383,15 +384,16 @@ export function createScenePlayer({
         const now = path?.at(sceneS, othersAt(sceneS));
         return voicePlace((isSeen && now?.placed) || null);
       };
-      const voice = () => heardOf(take, media);
-      return stretchesOf(take, lengthS).map(({ atS, untilS, takeS }) => {
-        const startS = take.startS + atS;
-        return {
-          ...{ startS, lengthS: untilS - atS, voiceS: takeS, voice },
+      const { speeches, recordedS } = media;
+      return [
+        {
+          ...{ startS, lengthS },
+          pieces: heardPieces(take, lengthS, speeches, recordedS),
+          voice: () => heardOf(take, media),
           isMuted: () => isSilent(take),
           placeAt: (t: number) => placeAt(startS + t),
-        };
-      });
+        },
+      ];
     });
 
   /** The takes of the scene and the one that waits, with the ones they go on
@@ -691,9 +693,11 @@ export function createScenePlayer({
       const now = path.at(startS + t);
       return now === null ? [] : [now.placed.feet];
     });
-    const isMoved = way.some((feet, i) =>
-      feet.some((v, axis) => Math.abs(v - recorded[i]![axis]!) > SAME_M),
-    );
+    const isMoved = way.some((feet, i) => {
+      // In a long rest it sways where it stands.
+      if (restAt(pauses, takeSecondAfter(recording, times[i]!))) return false;
+      return feet.some((v, axis) => Math.abs(v - recorded[i]![axis]!) > SAME_M);
+    });
     const acted = isMoved ? recorded : [];
     ways = { of, way, acted, times, recorded, from };
     return ways;
