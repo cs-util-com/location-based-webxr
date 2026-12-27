@@ -468,8 +468,9 @@ export function openRecorder({ lines: LINES, createTextView, pitches, canCutIn =
   /** From an own line that was said: it, and all behind it, once more. */
   function back(index) {
     if (page.flow !== "recording") return;
+    const voice = isMine() ? voiceNow(now()) : null;
     speaker.hush();
-    act({ type: "back", index });
+    act({ type: "back", index, voice });
     navigator.vibrate?.(TAP_BUZZ_MS);
   }
 

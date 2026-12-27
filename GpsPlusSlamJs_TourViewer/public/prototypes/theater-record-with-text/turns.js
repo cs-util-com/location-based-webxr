@@ -82,6 +82,14 @@ function finish(run, endS, voice) {
  *  voice it lies over. */
 const startOf = (index, cutS) => ((cutS ?? null) === null ? index : index - 1);
 
+/** What was said so far of the own line at hand, kept in reserve. */
+function withHalf(run, now, voice) {
+  if (!isOwnTurn(run) || !voice || has(run.spare, run.at)) return run;
+  const half = { index: run.at, role: "own", beganS: run.beganS, endS: now, ...voice, isHeard: true };
+  if (run.cutS !== null) half.cutS = run.cutS;
+  return { ...run, spare: [...run.spare, half] };
+}
+
 /** Goes back to line `index`; what was said from there on is kept in reserve. */
 function backTo(run, index, now) {
   const later = run.said.filter((e) => e.index >= index && e.role === "own");
@@ -121,7 +129,7 @@ export function reduce(run, { type, now, voice = null, hasSpoken = false, index 
     }
     case "back": {
       const entry = run.said.find((e) => e.index === index && e.role === "own");
-      return run.phase === "line" && entry ? backTo(run, startOf(index, entry.cutS), now) : run;
+      return run.phase === "line" && entry ? backTo(withHalf(run, now, voice), startOf(index, entry.cutS), now) : run;
     }
     case "again": {
       if (run.phase !== "line") return run;
@@ -134,9 +142,6 @@ export function reduce(run, { type, now, voice = null, hasSpoken = false, index 
     }
     case "pause": {
       if (run.phase !== "line") return run;
-      const half = isOwnTurn(run) && voice && !has(run.spare, run.at);
-      const entry = { index: run.at, role: "own", beganS: run.beganS, endS: now, ...voice, isHeard: true };
-      if (run.cutS !== null) entry.cutS = run.cutS;
       const at = startOf(run.at, run.cutS);
       return {
         ...run,
@@ -146,7 +151,7 @@ export function reduce(run, { type, now, voice = null, hasSpoken = false, index 
         cutS: null,
         over: null,
         said: run.said.filter((e) => e.index < at),
-        spare: half ? [...run.spare, entry] : run.spare,
+        spare: withHalf(run, now, voice).spare,
       };
     }
     case "resume":

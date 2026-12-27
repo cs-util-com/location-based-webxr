@@ -235,6 +235,15 @@ describe("going back to a line", () => {
     expect(ownKept(renewed).map((e) => e.fromS)).toEqual([24, 19.5]);
   });
 
+  // Why this test matters: the tap may come in the middle of an own line, also
+  // by mistake. What was said of it is nowhere else.
+  it("keeps the half of the line that was being said", () => {
+    const back = reduce(afterFirst(), { type: "tick", now: 19 });
+    expect(back).toMatchObject({ phase: "line", at: 2 });
+    const run = reduce(back, { type: "back", index: 0, now: 21, voice: heard(19.5, 20.5) });
+    expect(ownKept(run)).toMatchObject([{ index: 0 }, { index: 2, fromS: 19.5, toS: 20.5 }]);
+  });
+
   // Why this test matters: a tap on a line of others, or on one still to come,
   // is a finger that wanted to scroll.
   it("goes to no line that was not said, and to none of the others", () => {
