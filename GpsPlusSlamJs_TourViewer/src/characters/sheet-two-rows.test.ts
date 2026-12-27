@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+
+import { CUT_SETTINGS } from "./cut-settings.js";
+import type { RgbaImage } from "./rgba-image.js";
+import { analyzeSheet } from "./sheet-analyze.js";
+import { extents } from "./sheet-check.js";
+import {
+  DRAWING_RED,
+  rowSheet,
+  type RowSheetSpec,
+} from "./test-support/row-sheet.js";
+
+const S = CUT_SETTINGS;
+const cut = (spec: RowSheetSpec) => analyzeSheet(rowSheet(spec).image, S);
+/** With small frames, where only what is in them counts. */
+const quick = (spec: RowSheetSpec) =>
+  analyzeSheet(rowSheet(spec).image, { ...S, cellW: 128, cellH: 256 });
+/** The drawings (1-8) of which `frame` has clearly solid pixels. */
+function drawingsIn(frame: RgbaImage): number[] {
+  const counts = DRAWING_RED.map(() => 0);
+  for (let p = 0; p < frame.data.length; p += 4) {
+    if (frame.data[p + 3]! < 250) continue;
+    const k = DRAWING_RED.findIndex((r) => Math.abs(frame.data[p]! - r) <= 3);
+    if (k >= 0) counts[k]! += 1;
+  }
+  return counts.flatMap((n, k) => (n > 20 ? [k + 1] : []));
+}
+const drawings = (r: ReturnType<typeof quick>) =>
+  [...r.frames, ...(r.bottom?.frames ?? [])].flatMap(drawingsIn);
+const EIGHT = [1, 2, 3, 4, 5, 6, 7, 8];
+const heightOf = (frame: RgbaImage): number => {
+  const { top, bottom } = extents(frame);
+  return bottom - top + 1;
+};
+
+const BUILDS: readonly (readonly [string, RowSheetSpec])[] = [
+  ["a person", {}],
+  ["a large head", { headPart: 0.45, headWide: 1.1 }],
+  ["a robe under a flat hat", { isRobed: true, hasFlatHat: true }],
+  ["empty hands", { hasStaff: false }],
+  // Round above, straight below: its outline tells least of all.
+  [
+    "a ghost",
+    { ...{ isRobed: true, headPart: 0.5, headWide: 0.6 }, hasStaff: false },
+  ],
+];
+
+// Why these tests matter: an image AI is asked for two rows, and a pose that
+// lands in the wrong place or holds a piece of its neighbour is a figure that
+// turns into somebody else.
+describe("a sheet of two rows", () => {
+  it.each(BUILDS)("gives all eight in their order: %s", (_, build) => {
+    // The raised staff stands higher than the feet of the row above.
+    for (const spec of [{ rowGap: 0.08, raisedBy: 0.12 }, { rowGap: 0.2 }]) {
+      expect(drawings(quick({ ...build, ...spec }))).toEqual(EIGHT);
+    }
+  });
+
+  it("may have a lower row that is drawn smaller", () => {
+    for (const [, build] of BUILDS) {
+      const spec = { ...build, lowerSize: 0.8, raisedBy: 0.05 };
+      expect(drawings(quick(spec))).toEqual(EIGHT);
+    }
+  });
+
+  it.each([
+    ["3:2", 960, 640],
+    ["4:3", 880, 660],
+    ["16:9", 1066, 600],
+  ])("may be %s, transparent or on one colour", (_, width, height) => {
+    const spec = { width, height, raisedBy: 0.1 };
+    expect(drawings(quick(spec))).toEqual(EIGHT);
+    const background = [250, 250, 250] as const;
+    expect(quick({ ...spec, background }).bottom?.frames).toHaveLength(4);
+  });
+
+  // Why this test matters: a light belt goes with the background, and then
+  // each figure is two pieces, one above the other, just as two rows are.
+  it.each(BUILDS.slice(0, 4))("is not one whose belts are gone: %s", (_, b) => {
+    for (const belt of [0.02, 0.08]) {
+      const one = quick({ ...b, rows: 1, belt });
+      expect(one.bottom).toBeUndefined();
+      expect(drawings(one)).toEqual([1, 2, 3, 4]);
+    }
+    expect(drawings(quick({ ...b, belt: 0.04, raisedBy: 0.1 }))).toEqual(EIGHT);
+    const some = quick({ ...b, rows: 1, belt: 0.04, beltless: [2, 3] });
+    expect(drawings(some)).toEqual([1, 2, 3, 4]);
+  });
+
+  // Why this test matters: a large round head without its collar is nearly
+  // as tall as the body under it. The space alone would take it for a row.
+  it("is not one of heads that came off", () => {
+    const heads = { headPart: 0.45, headWide: 1.1, belt: 0.05, beltAt: 0.4 };
+    const one = quick({ ...heads, rows: 1 });
+    expect(drawings(one)).toEqual([1, 2, 3, 4]);
+  });
+
+  it.each([
+    [[7], "Found 4 above and 3 below instead of 4 and 4"],
+    [[2, 7, 8], "Found 3 above and 2 below instead of 4 and 4"],
+    [[6, 7, 8], "Found 4 above and 1 below instead of 4 and 4"],
+  ])("without the drawings %s says what is there", (without, words) => {
+    expect(() => quick({ without, raisedBy: 0.1 })).toThrow(words);
+  });
+
+  it("whose rows touch is refused with these words", () => {
+    // The staff of the raised arm runs into the one held above it.
+    expect(() => quick({ rowGap: 0.04, raisedBy: 0.3 })).toThrow(
+      "the two rows touch",
+    );
+  });
+});
+
+// Why these tests matter: a raised weapon must not make the figure small, and
+// a back that is not as tall as the front jumps when somebody turns round.
+describe("the frames of the lower row", () => {
+  const spec = { rowGap: 0.35, raisedBy: 0.3 };
+  const both = cut(spec);
+
+  it("leave the upper row as large as it is alone", () => {
+    const figureShare = rowSheet(spec).tall / 640;
+    const alone = cut({ rows: 1, figureShare });
+    for (const [i, frame] of both.frames.entries()) {
+      expect(heightOf(frame)).toBeCloseTo(heightOf(alone.frames[i]!), -1);
+    }
+  });
+
+  it("have a figure as tall as the first pose, on the same line", () => {
+    for (const lowerSize of [0.85, 1, 1.1]) {
+      const { frames, bottom } = cut({ rowGap: 0.35, lowerSize, raisedBy: 0 });
+      const wanted = extents(frames[0]!);
+      for (const i of [0, 1, 3]) {
+        const got = extents(bottom!.frames[i]!);
+        expect(Math.abs(got.bottom - wanted.bottom)).toBeLessThanOrEqual(1);
+        expect(Math.abs(got.top - wanted.top)).toBeLessThanOrEqual(14);
+      }
+      expect(bottom!.sizes).toEqual([1, 1, 1, 1]);
+    }
+  });
+
+  it("make only the one smaller of which too much sticks out, and say it", () => {
+    const tall = cut({ rowGap: 0.5, raisedBy: 0.45 });
+    const { frames, sizes } = tall.bottom!;
+    expect([sizes[0], sizes[1], sizes[3]]).toEqual([1, 1, 1]);
+    expect(sizes[2]).toBeLessThan(1);
+    const { top } = extents(frames[2]!);
+    expect(top).toBeGreaterThan(0);
+    // Drawn larger again it is as tall as the first.
+    const whole = heightOf(frames[2]!) / sizes[2]! / 1.45;
+    expect(whole / heightOf(tall.frames[0]!)).toBeCloseTo(1, 1);
+  });
+
+  // Why this test matters: held against a large head a weapon is taken for its
+  // crown, and the figure under it would be made small.
+  it("are as tall when the weapon touches the head", () => {
+    const head = { headPart: 0.45, headWide: 1.1, rowGap: 0.35 };
+    const { frames, bottom } = cut({ ...head, raisedBy: 0.2 });
+    const whole = heightOf(bottom!.frames[2]!) / bottom!.sizes[2]! / 1.2;
+    expect(whole / heightOf(frames[0]!)).toBeCloseTo(1, 1);
+  });
+
+  it("say when the back holds its staff in the wrong hand", () => {
+    expect(both.bottom!.isBackTheWrongWay).toBe(false);
+    const wrong = cut({ ...spec, isBackUnmirrored: true });
+    expect(wrong.bottom!.isBackTheWrongWay).toBe(true);
+    // Nothing tells the sides of this one apart.
+    const even = cut({ ...spec, hasStaff: false, isBackUnmirrored: true });
+    expect(even.bottom!.isBackTheWrongWay).toBe(false);
+  });
+});

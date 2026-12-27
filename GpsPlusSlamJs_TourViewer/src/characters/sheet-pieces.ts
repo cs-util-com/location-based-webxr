@@ -27,7 +27,8 @@ export interface FigureShape extends FigureRun {
   readonly cx: number;
 }
 
-interface Piece extends FigureRun {
+/** A connected piece of solid pixels. */
+export interface Piece extends FigureRun {
   /** Sum of the columns of its pixels. */
   sumX: number;
   /** The shape it belongs to (1-based), 0 while it is loose. */
@@ -36,7 +37,7 @@ interface Piece extends FigureRun {
 
 /** The solid pixels as row runs `[row, first column, last column, piece]`,
  *  top to bottom, with the pieces they form (8-connected). */
-interface Pieces {
+export interface Pieces {
   readonly runs: Int32Array;
   readonly pieces: Piece[];
 }
@@ -161,19 +162,28 @@ function stacked(a: FigureRun, b: FigureRun): boolean {
   );
 }
 
+/** Over half of the narrower one's columns shared: enough within one row of a
+ *  sheet of two, where a staff in the hand can reach as low as the legs that
+ *  a belt cut off. Neighbours share the columns of a weapon only. */
+const inOneColumn = (a: FigureRun, b: FigureRun): boolean =>
+  shared(a.x0, a.x1, b.x0, b.x1) > 0.5;
+
 /** From more large pieces than this none is joined with another. That takes
  *  a comparison of each with each, and a picture of dots has hundreds of
  *  thousands; so many are not four poses, joined or not. */
-const MOST_JOINED = 64;
+export const MOST_JOINED = 64;
 
-/** The pieces in groups, a piece with those that it stands above or below. */
-function stacks(pieces: readonly Piece[]): Piece[][] {
+/** The pieces in groups, a piece with those that `belong` to it. */
+function stacks(
+  pieces: readonly Piece[],
+  belong: (a: FigureRun, b: FigureRun) => boolean,
+): Piece[][] {
   if (pieces.length > MOST_JOINED) {
     return pieces.map((p) => [p]);
   }
   let groups: Piece[][] = [];
   for (const p of pieces) {
-    const isOver = (g: readonly Piece[]) => g.some((q) => stacked(p, q));
+    const isOver = (g: readonly Piece[]) => g.some((q) => belong(p, q));
     const joined = [p, ...groups.filter(isOver).flat()];
     groups = [...groups.filter((g) => !isOver(g)), joined];
   }
@@ -201,16 +211,40 @@ export function figureShapes(
   pieces: readonly Piece[],
   s: CutSettings,
 ): FigureShape[] {
+  return shapesIn(largePieces(pieces, s), stacked).map(
+    ({ group, shape }, i) => {
+      for (const p of group) {
+        p.shape = i + 1;
+      }
+      return shape;
+    },
+  );
+}
+
+/** The pieces that are no loose ones. */
+export function largePieces(pieces: readonly Piece[], s: CutSettings): Piece[] {
   const largest = pieces.reduce((m, p) => Math.max(m, p.mass), 0);
-  const big = pieces.filter((p) => p.mass >= s.looseFrac * largest);
-  const shapes = stacks(big).map((group) => ({ group, shape: shapeOf(group) }));
-  shapes.sort((a, b) => a.shape.cx - b.shape.cx);
-  return shapes.map(({ group, shape }, i) => {
-    for (const p of group) {
-      p.shape = i + 1;
-    }
-    return shape;
-  });
+  return pieces.filter((p) => p.mass >= s.looseFrac * largest);
+}
+
+/** A shape and the pieces it is made of. */
+export interface PieceGroup {
+  readonly group: readonly Piece[];
+  readonly shape: FigureShape;
+}
+
+/** The pieces of one row of a sheet of two as shapes, left to right. Marks
+ *  nothing. */
+export const shapesInRow = (pieces: readonly Piece[]): PieceGroup[] =>
+  shapesIn(pieces, inOneColumn);
+
+function shapesIn(
+  pieces: readonly Piece[],
+  belong: (a: FigureRun, b: FigureRun) => boolean,
+): PieceGroup[] {
+  return stacks(pieces, belong)
+    .map((group) => ({ group, shape: shapeOf(group) }))
+    .sort((a, b) => a.shape.cx - b.shape.cx);
 }
 
 /** Steps of the distance spread: 3 per row or column, 4 per diagonal. */
