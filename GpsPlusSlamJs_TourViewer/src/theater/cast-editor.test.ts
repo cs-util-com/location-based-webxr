@@ -207,13 +207,50 @@ describe("a stage that was emptied", () => {
     expect(names()).toEqual(["Ada"]);
   });
 
-  it("does not drop who can be had back in a play with others", async () => {
+  it.each([
+    ["added", addAda],
+    [
+      "renamed",
+      () => {
+        director.cast.show("king");
+        director.cast.rename("Bea");
+      },
+    ],
+  ])(
+    "is what New play shows after somebody was %s and that undone",
+    async (_, change) => {
+      // Why this test matters: whoever taps "New play" saw three strangers on
+      // a stage of that name, only because something had been tried before.
+      director.cast.open();
+      await change();
+      director.cast.undo();
+      director.cast.back();
+      expect(names()).toEqual(["King", "Jester", "Squirrel"]);
+      await director.cast.begin();
+      const isOff = { isDisabled: true };
+      expect(view()).toMatchObject({
+        ...{ title: "New play", stage: [], undo: isOff, redo: isOff },
+      });
+      // Left alone it counts as a new one again.
+      director.cast.back();
+      expect(scene()).toEqual(NEW_SCENE);
+      await settled();
+      phone.page.die();
+      await openPage();
+      expect(director.getState().page.scenes).toEqual([]);
+    },
+  );
+
+  it("is a new one beside a play that somebody is in", async () => {
     director.cast.open();
     await addAda();
-    director.cast.undo();
+    await settled();
+    const id = sceneId();
     director.cast.back();
     await director.cast.begin();
-    director.cast.redo();
+    expect(sceneId()).not.toBe(id);
+    expect(view().stage).toEqual([]);
+    await director.cards.open(id);
     expect(names()).toContain("Ada");
   });
 });

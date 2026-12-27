@@ -1920,16 +1920,29 @@ describe("the stage of a new play", () => {
     expect(added.future).toHaveLength(1);
   });
 
-  it("is emptied only where nothing was done", () => {
+  it("is emptied with all that only led back to nothing", () => {
     for (const steps of [
+      [ada, act.undone()],
+      [act.actorRenamed({ actorId: "king", name: "Ada" }), act.undone()],
+      [act.actorRemoved({ actorId: "king" }), act.undone()],
+      [act.sceneOpened({ ...NEW_SCENE, removed: [gone], figures: [figure] })],
+    ]) {
+      const s = run([...steps, act.castEmptied()]);
+      expect(s).toEqual(run([act.castEmptied()]));
+    }
+  });
+
+  it("is not emptied where somebody or something is in it", () => {
+    const line = { id: "l1", actorId: "king", text: "Who?" };
+    for (const steps of [
+      [act.castEmptied(), ada, act.undone()],
+      dropped(take("c")),
+      [act.sceneOpened({ ...NEW_SCENE, parts: [{ lines: [line] }] })],
       [act.sceneNamed("Later")],
       [act.actorRenamed({ actorId: "king", name: "Ada" })],
       [ada],
       kept(take("a")),
       [act.takeRecorded(take("b"))],
-      [ada, act.undone()],
-      [act.sceneOpened({ ...NEW_SCENE, removed: [gone] })],
-      [act.sceneOpened({ ...NEW_SCENE, figures: [figure] })],
     ]) {
       const s = run(steps);
       expect(reduce(s, act.castEmptied())).toBe(s);
