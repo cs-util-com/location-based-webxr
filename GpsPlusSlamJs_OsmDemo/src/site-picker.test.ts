@@ -152,6 +152,28 @@ describe("attachSitePicker", () => {
     expect(select.value).toBe(target.id);
   });
 
+  // Why this test matters: a walk reports every step, and rewriting an entry
+  // each time could redraw or close a list the user has open.
+  it("touches nothing when the view moves again", () => {
+    const select = pickerElement();
+    const picker = attachSitePicker({
+      select,
+      onChoose: () => {},
+      near: "Cologne",
+    });
+    const observer = new MutationObserver(() => {});
+    observer.observe(select, {
+      childList: true,
+      attributes: true,
+      subtree: true,
+    });
+    picker.leaveCity();
+    expect(observer.takeRecords()).not.toEqual([]);
+    picker.leaveCity();
+    expect(observer.takeRecords()).toEqual([]);
+    observer.disconnect();
+  });
+
   it("stops reporting after dispose", () => {
     const select = pickerElement();
     const onChoose = vi.fn();
