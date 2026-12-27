@@ -18,6 +18,15 @@ export interface Cut {
   readonly toS: number;
 }
 
+/** A cut whose place fades out too, however far that is. */
+export interface FadingCut extends Cut {
+  /** So long nobody speaks behind it, seconds: a long way may take
+   *  `PEAK` times as long, and no longer. */
+  readonly quietS: number;
+  /** By this second of the recording all is over. */
+  readonly untilS?: number | undefined;
+}
+
 /** A stretch of a recording in which nobody speaks, in its seconds. */
 export interface Silence {
   readonly fromS: number;
@@ -37,6 +46,8 @@ interface SoftCutSettings {
   /** So much of a difference of place fades out, a part of the height of the
    *  head; by the rest all that follows is moved. */
   readonly slidePart: number;
+  /** The same for a way that fades out whole, metres a second. */
+  readonly wayRate: number;
   /** Speeds are taken over this time, seconds. */
   readonly speedS: number;
   /** Faster than this nobody is: the phone found its place again just then.
@@ -50,6 +61,7 @@ const SOFT_CUT: SoftCutSettings = Object.freeze({
   turnRate: 4,
   longestS: 1.2,
   slidePart: 0.07,
+  wayRate: 1.2,
   speedS: 0.1,
   mostSpeed: 3,
   mostTurn: 12,
@@ -151,7 +163,8 @@ interface Crossing {
   readonly first: Difference;
   /** What `first` changes by in a second. */
   readonly speed: Difference;
-  /** How long the turn takes, seconds. */
+  /** How long the way and the turn take, seconds. */
+  readonly wayS: number;
   readonly turnS: number;
 }
 
@@ -181,10 +194,12 @@ function crossingOf(
     turnRate,
     longestS,
     slidePart,
+    wayRate,
     speedS,
     mostSpeed,
     mostTurn,
   }: SoftCutSettings,
+  fading?: FadingCut,
 ): Crossing {
   const [before, now, after] = [0, 1, 2].map((i) =>
     differenceOf(from[i]!, to[i]!),
@@ -198,8 +213,11 @@ function crossingOf(
     yawRate = 0;
     tilt = tilt.map(() => 0);
   }
+  const { quietS = 0, untilS = Infinity, toS = 0 } = fading ?? {};
+  const mostS = untilS - toS;
   const turnTime = (yaw: number): number =>
     Math.min(
+      mostS,
       longestS,
       Math.max(
         blendS,
@@ -212,10 +230,13 @@ function crossingOf(
   const yaw = costs(other) < costs(now.yaw) ? other : now.yaw;
 
   const [x, , z] = now.place as [number, number, number];
-  const mostM = slidePart * headM;
+  const mostM = fading ? Infinity : slidePart * headM;
   const farM = Math.hypot(x, z);
   const moved = farM > mostM ? 1 - mostM / farM : 0;
   const shift = [moved * x, moved * z] as const;
+  // Within the quiet and half as long again it is no faster than all that
+  // was left out would be when it was hurried through instead.
+  const wayTime = PEAK * Math.min(quietS, lengthOf(now.place) / wayRate);
   return {
     shift,
     first: {
@@ -226,6 +247,7 @@ function crossingOf(
       ),
     },
     speed: { place, yaw: yawRate, tilt },
+    wayS: Math.min(mostS, Math.max(blendS, wayTime)),
     turnS: turnTime(yaw),
   };
 }
@@ -233,11 +255,12 @@ function crossingOf(
 /**
  * `placedAt` with its `cuts`: the same recorded seconds, to be asked for all
  * but those that are left out. Each cut begins behind the one before.
- * Without any it is `placedAt` itself.
+ * Without any it is `placedAt` itself. Behind a `FadingCut` nothing is moved
+ * for good.
  */
 export function softCuts(
   placedAt: PlacedAt,
-  cuts: readonly Cut[],
+  cuts: readonly (Cut | FadingCut)[],
   headM: number,
   settings: Partial<SoftCutSettings> = {},
 ): PlacedAt {
@@ -252,16 +275,14 @@ export function softCuts(
     const figure = placedAt(t);
     const last = made[count - 1];
     if (figure === null || !last?.crossing) return figure;
-    const { shift, first, speed, turnS } = last.crossing;
+    const { shift, first, speed, wayS, turnS } = last.crossing;
     const s = Math.max(0, t - last.toS);
-    if (s >= Math.max(how.blendS, turnS)) {
+    if (s >= Math.max(wayS, turnS)) {
       if (shift[0] === 0 && shift[1] === 0) return figure;
       const [x, y, z] = figure.feet;
       return { ...figure, feet: [x + shift[0], y, z + shift[1]] };
     }
-    const place = first.place.map((v, i) =>
-      faded(v, speed.place[i]!, how.blendS, s),
-    );
+    const place = first.place.map((v, i) => faded(v, speed.place[i]!, wayS, s));
     place[0]! += shift[0];
     place[2]! += shift[1];
     return withDifference(figure, {
@@ -271,10 +292,12 @@ export function softCuts(
     });
   }
 
-  for (const [i, { fromS, toS }] of real.entries()) {
+  for (const [i, cut] of real.entries()) {
+    const { fromS, toS } = cut;
+    const fading = "quietS" in cut ? cut : undefined;
     const from = around((t) => seenBehind(i, t), fromS, how.speedS);
     const to = around(placedAt, toS, how.speedS);
-    const crossing = from && to && crossingOf(from, to, headM, how);
+    const crossing = from && to && crossingOf(from, to, headM, how, fading);
     made.push({ toS, crossing });
   }
   return (t) => {
