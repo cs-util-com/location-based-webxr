@@ -43,6 +43,12 @@ it("says that cropped words are in the file, only when there are any", () => {
     speeches: [{ fromS: 0.5, toS: 1.6 }],
   });
   expect(note(longer, read)).not.toBe("");
+  // One that waits behind the take asked about is in the file as well.
+  const waits = pageActions.sceneChanged({
+    ...{ scene: { is: "open" }, unusable: [] },
+    waiting: [takeOf("b"), takeOf("c", { pauses })],
+  });
+  expect(note({}, waits)).not.toBe("");
 });
 
 describe("the page before AR", () => {

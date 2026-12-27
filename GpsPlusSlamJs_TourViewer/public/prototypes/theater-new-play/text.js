@@ -17,7 +17,7 @@ export const WRONG = Object.freeze({
 const oneLine = (s) => s.normalize("NFC").replace(/\s+/gu, " ").trim();
 
 /** A name as it can stand before the colon. */
-export const cleanName = (name) => oneLine(name.replace(/[:：()*_`]/gu, " ")).slice(0, LONGEST_NAME).trim();
+export const cleanName = (name) => oneLine(name.normalize("NFC").replace(/[:：()*_`]/gu, " ")).slice(0, LONGEST_NAME).trim();
 /** A note as it can stand in brackets. */
 export const cleanNote = (note) => oneLine(note.replace(/[()]/gu, " "));
 export const cleanWords = oneLine;

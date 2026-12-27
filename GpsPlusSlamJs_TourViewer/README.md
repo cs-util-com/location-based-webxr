@@ -362,8 +362,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   of a scene and `theater/scene-import.ts` a new scene of such a file.
   Who speaks when is found in the loudness of a take
   (`theater/speech-blocks.ts`). A speech can be moved with all that comes
-  after it, or cropped (`theater/speech-moves.ts`, on the lanes of
-  `theater/speech-lanes.ts`): only the clips change, never a recording. A rest
+  after it or only with its own character, or cropped (`theater/speech-moves.ts`, on the lanes of
+  `theater/speech-lanes.ts`): only the clips change, never a recording. One
+  tap makes all pauses short that are too long (`theater/pause-tidy.ts`). A rest
   that lasts another time is filled with the quiet of its own take
   (`theater/rest-sound.ts`), and its figure stands still in it
   (`theater/rest-motion.ts`). A finger does that on the open strip
@@ -389,7 +390,10 @@ Every module has a sidecar `.md` next to it. In `src/`:
   a person sees how a character of this device looks and moves in the theater,
   with a finger, with the phone or in a small play. Its `NOTES.md` compares the
   three.
-  `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
+- `checks/theater-puppet/`: `theater-puppet.html`
+  (`/tour/theater-puppet.html`, linked from nothing), a page to feel how it is
+  to lead a small figure through the room like a puppet.
+- `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
   `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
   judged by eye.
 - `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a

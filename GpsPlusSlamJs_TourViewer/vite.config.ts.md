@@ -24,6 +24,8 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   (`splat-view-check.html.md`);
   `theater.html`, a small play that one person acts in AR
   (`theater.html.md`);
+  `theater-puppet.html`, a small figure led through the room like a puppet
+  (`theater-puppet.html.md`);
   `soft-cut.html`, a figure that goes over three cuts, to be judged by eye
   (`soft-cut.html.md`);
   `two-phones-check.html`, whether two phones connect without internet

@@ -18,8 +18,9 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
   - `open` - lanes with names; speeches, takes and names can be tapped.
   - `still` - shows, but takes no touch.
   - `line` - while a take is made.
-  - `desk` - below an open sheet: as `open`, but no tap takes a take or a character at hand.
+  - `desk` - below an open sheet, or while tidied pauses are shown: as `open`, but no tap takes a take or a character at hand.
 - `StripModel.canEdit` - whether speeches may be moved and cropped now.
+- `StripModel.tidied` - the pauses that are shown shorter than they are (`strip-pauses.ts`), `null` for none. No grip is drawn then.
 - `laneColour(place)` - the colour of the lane in that place, 0-based, as a value for CSS.
 - `StripModel.lanes[].tap` - what a tap on the name does (`add`, `play`, `select`): its button is called that.
 - `LANE_COLOURS` - how many colours the style sheet has for lanes.
@@ -29,7 +30,7 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
 
 ### The open strip: `open` and `desk`, once there is a take
 
-It is made after variant B of the prototype `public/prototypes/theater-timeline-2/`. Without a take it is only a list of names.
+Without a take it is only a list of names.
 
 - **It has a view of its own** (`strip-camera.ts`), from the whole play to 2 s across: two fingers zoom, one slides the lanes, "Whole play" shows all and "Back" returns. Above the lanes is the whole play (`strip-overview.ts`).
 - **What a tap means**, in this order:
@@ -41,6 +42,7 @@ It is made after variant B of the prototype `public/prototypes/theater-timeline-
   - below a sheet a take is no more than its place, and a speech is played by every tap. A tap near the end of a take stays within it, since behind it there is nothing to hear.
   - where speeches cannot be changed they are as their take.
 - **A finger that slides** pulls a speech, its grip or a handle, moves the play head on the time marks, and moves the lanes anywhere else (`strip-fingers.ts`, `strip-targets.ts`). Below 12 px a second it moves no speech.
+- **Who comes along when a speech is moved** says a switch above the names, in place of the time, while a speech has handles or is held: "Everyone after it", or "Only this character". It is off again when another speech is chosen, or none, so nobody pulls a voice out of its talk by a choice made long ago. While a finger holds the speech it cannot be changed: the speech would jump.
 - **Nothing plays while a finger is down**, and what played goes on after it; not when the phone took the finger away. A button does not stop it.
 - **After a change it plays from 2 s before the gap**, and that comes into sight. The words below the lanes say which gap it is; a tap on them plays it again.
 - The lanes end 18 px before the edge of the screen, which is the phone's; names and mute buttons stand at the left.
@@ -74,6 +76,6 @@ strip.frame(12.5, true); // every frame
 
 ## Tests
 
-- `timeline-strip.test.ts` - tap against slide in every look, a slide under which it is drawn anew, the thin and the open strip, blocks and speeches in their places, a take that grows, a missing one, names, play and pause, pins and which of them is meant, the sound, mute buttons, taps under a sheet, pulls, crops, zoom, lanes that go up and down, and what plays on after a finger.
+- `timeline-strip.test.ts` - tap against slide in every look, a slide under which it is drawn anew, the thin and the open strip, blocks and speeches in their places, a take that grows, a missing one, names, play and pause, pins and which of them is meant, the sound, mute buttons, taps under a sheet, pulls, who comes along, crops, zoom, lanes that go up and down, the old and the new length of tidied pauses, and what plays on after a finger.
 - `theater-speeches.test.ts` - in the real page, down to the file.
-- `playwright-tests/theater-desk.spec.js` - in Chromium, at four sizes with one, three and six lanes: that they, the sheet and the room fit, and that the browser leaves a finger to the strip. `theater-speeches.spec.js` - a speech that is moved by touch.
+- `playwright-tests/theater-desk.spec.js` - in Chromium, at four sizes with one lane and with six: that they, the sheet and the room fit, and that the browser leaves a finger to the strip. `theater-speeches.spec.js` - a speech that is moved, and pauses that are tidied, by touch.

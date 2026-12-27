@@ -10,6 +10,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
 - `canEditSpeeches(state)` - whether speeches may be moved and cropped now: in the states of `MAY_EDIT`, while nothing is written or deleted, once every take was read, and while no takes wait behind the one being asked about. One that cannot be read (`page.unread`) does not forbid it, or a single broken file would lock the whole play: such a take keeps the second at which it began.
+- `tidyOffer(state)` - what tidying up would change now (`pause-tidy.ts`); `null` for nothing, and wherever the open strip does not have the play as it is: while a take waits or is picked, and where speeches may not be changed. It is worked out once for each scene. `tidyingOf(state)` - the same while it is shown.
 - `heldBackView(state) -> { text, again } | null` - what is not on the disk, told in AR; `again` is `null` while a take is made.
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. The one it goes on from is as short as keeping it would leave it, here and on the strip. While a take is made: the kept ones of all others.
 - `undecided(state)` - how many takes wait for a decision.
@@ -28,6 +29,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
   - None of them can be used while files are being deleted.
 - That a small figure stands on the floor, since no surface was seen below it, is said once.
 - While a place for the stage is looked for the words say what is seen at the ring: the scene, or only the ring. "Move the stage" stands beside the takes and beside the question who plays next, but not while a take is picked or a figure is at hand; it has a way back, "Leave it where it was".
+- **"Tidy up 3 pauses"** stands beside the takes and beside the question who plays next, only where at least one would change. What it shows has the dock to itself: how many get shorter and by how much, "Keep" and "Leave it as it was". The strip is a `desk` then, no figure can be touched, and the undo of it is "Undo tidying up", since it is about everybody.
 - **Where a figure may be touched the words say that it can be moved**: when a take was kept, while the next one waits, with the takes open and with a take picked, as soon as there is a figure.
 - What a finger in the room was told (`note`) stands in place of the words of the state until something else happens; an error comes before both.
 - There is at most one main button. The takes themselves are never listed as buttons: they are blocks on the strip.
@@ -53,4 +55,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, whose sound is known and who is muted, the stage that is looked for or moved, and when speeches may be changed.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, whose sound is known and who is muted, the stage that is looked for or moved, pauses that are tidied, and when speeches may be changed.
