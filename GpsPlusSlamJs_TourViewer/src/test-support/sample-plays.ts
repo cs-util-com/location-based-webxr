@@ -285,7 +285,12 @@ export async function watched(
       jump: () => undefined,
       showPicture: () => undefined,
       takeFront: () => undefined,
-      ghost: () => ({ object: new Group(), stand: () => undefined }),
+      ghost: () => ({
+        object: new Group(),
+        stand: () => undefined,
+        dispose: () => undefined,
+      }),
+      dispose: () => undefined,
     }),
     colours: PLAIN,
     state: () => state,

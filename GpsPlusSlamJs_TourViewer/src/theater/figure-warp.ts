@@ -10,6 +10,7 @@
 import { MathUtils } from "three";
 import type { OutlineRow } from "./figure-picture";
 import type { createHeadBodyMap } from "./head-body-map";
+import { SILENT, type Talk } from "./talk-motion";
 
 type Channels = ReturnType<ReturnType<typeof createHeadBodyMap>>;
 
@@ -75,12 +76,14 @@ interface WarpOptions {
 /**
  * Bends the grid for a figure that moves by `channels` and is seen from
  * `toViewer`, the yaw of the way to the viewer. `set` gets each point's place;
- * the result says whether the figure shows its back.
+ * the result says whether the figure shows its back. `talk` is what a voice
+ * does to a figure without mouths; nothing unless given.
  */
 export type FigureWarp = (
   channels: Channels,
   toViewer: number,
   set: (i: number, x: number, y: number) => void,
+  talk?: Talk,
 ) => { readonly isAway: boolean };
 
 export function createFigureWarp({
@@ -121,7 +124,7 @@ export function createFigureWarp({
   });
   let isAway = false;
 
-  return (m, toViewer, set) => {
+  return (m, toViewer, set, talk = SILENT) => {
     // Against the viewer: 0 looks at them, + looks to the picture's right.
     const headTurn = m.headYaw - toViewer - Math.PI;
     const bodyTurn = m.bodyYaw - toViewer - Math.PI;
@@ -136,7 +139,7 @@ export function createFigureWarp({
 
     // A nod or a lean is a turn in the picture as far as it happens across
     // the viewer's line of sight, and a squash as far as it happens along.
-    const headTilt = m.headPitch * headSide - m.headRoll * headFace;
+    const headTilt = m.headPitch * headSide - m.headRoll * headFace + talk.lean;
     const bodyTilt = m.bodyPitch * bodySide - m.bodyRoll * bodyFace;
     const towards = -m.headPitch * headFace - m.headRoll * headSide;
     const { squash: nodSquash } = m.headPitch > 0 ? NOD.up : NOD.down;
@@ -144,8 +147,10 @@ export function createFigureWarp({
     // changes, the way is 0, so a head that trembles about level never jumps.
     const { slide: nodSlide } = towards < 0 ? NOD.up : NOD.down;
     const nod = clamp(nodSlide * towards, -NOD.mostSlide, NOD.mostSlide);
-    const headTall = 1 - nodSquash * Math.abs(m.headPitch * headFace);
+    const headTall =
+      (1 - nodSquash * Math.abs(m.headPitch * headFace)) * (1 + talk.stretch);
     const tall =
+      (1 + talk.rise) *
       (1 + m.bob / sizeM) *
       (1 + NOD.bodySquash * m.bodyPitch * Math.abs(bodyFace));
     const wide = 1 - (BOB_NARROWS * m.bob) / sizeM;

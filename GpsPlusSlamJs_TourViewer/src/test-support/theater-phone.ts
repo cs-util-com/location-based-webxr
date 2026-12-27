@@ -46,6 +46,7 @@ interface PhoneFigure {
   readonly showPicture: Mock<TheaterFigure["showPicture"]>;
   readonly takeFront: Mock<TheaterFigure["takeFront"]>;
   readonly ghost: Mock<TheaterFigure["ghost"]>;
+  readonly dispose: Mock<TheaterFigure["dispose"]>;
 }
 
 const phoneAt = (x: number): Pose => ({
@@ -74,7 +75,12 @@ export function theaterPhone(page: TheaterPage) {
       jump: vi.fn(),
       showPicture: vi.fn(),
       takeFront: vi.fn(),
-      ghost: vi.fn(() => ({ object: new Group(), stand: vi.fn() })),
+      ghost: vi.fn(() => ({
+        object: new Group(),
+        stand: vi.fn(),
+        dispose: vi.fn(),
+      })),
+      dispose: vi.fn(),
     };
     figures.set(libraryId, figure);
     return figure;

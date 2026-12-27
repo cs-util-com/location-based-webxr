@@ -24,7 +24,9 @@ function fakeFigure() {
     ghost: vi.fn(() => ({
       object: new Group(),
       stand: vi.fn<FigureGhost["stand"]>(),
+      dispose: vi.fn<FigureGhost["dispose"]>(),
     })),
+    dispose: vi.fn<TheaterFigure["dispose"]>(),
   };
 }
 const made = new Map<string, ReturnType<typeof fakeFigure>>();

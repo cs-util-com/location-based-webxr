@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paintFigure } from "../character-canvas";
 import type { Mouth } from "./voice-loudness";
 import { paintKingSheet } from "./king-sheet";
+import { LOUDEST } from "./talk-motion";
 import { createTheaterFigure, type TheaterFigure } from "./theater-figure";
 
 vi.mock("../character-canvas");
@@ -78,6 +79,7 @@ function show(
     viewer = new Vector3(0, 1.5, -3),
     dt = 0,
     headY = HEAD_M,
+    talk,
   }: {
     yaw?: number;
     mouth?: Mouth;
@@ -85,6 +87,7 @@ function show(
     viewer?: Vector3;
     dt?: number;
     headY?: number;
+    talk?: typeof LOUDEST;
   } = {},
 ): void {
   figure.update(
@@ -98,6 +101,7 @@ function show(
     dt,
     mouth,
     viewer,
+    talk,
   );
 }
 function boundsOf(figure: TheaterFigure): { low: number; high: number } {
@@ -208,6 +212,76 @@ describe("the figure of a take", () => {
     figure.showPicture(false);
     expect(pictureOf(figure).visible).toBe(false);
     expect(figure.object.children.filter((o) => o.visible)).toHaveLength(1);
+  });
+});
+
+/** One picture and no other, as a single photo gives. */
+function drawing(): TheaterFigure {
+  const { pictures, layout } = paintKingSheet();
+  return createTheaterFigure(
+    { pictures: { idle: pictures.idle }, layout },
+    { sizeM: SIZE_M, headM: HEAD_M },
+  );
+}
+
+describe("a figure without mouths", () => {
+  it("has a front and a back, and speaks with its head", () => {
+    const figure = drawing();
+    const maps = (["idle", "talk-a", "talk-b"] as const).map((mouth) => {
+      show(figure, { mouth });
+      return pictureOf(figure).material.map;
+    });
+    expect(new Set(maps).size).toBe(1);
+    expect(shown.size).toBe(2);
+    const silent = boundsOf(figure);
+    show(figure, { mouth: "talk-a", talk: LOUDEST });
+    const loud = boundsOf(figure);
+    expect(loud.high).toBeGreaterThan(silent.high + 0.05);
+    // Its head, a third of it, leans as well: one upper corner rises.
+    expect(loud.high).toBeLessThan(silent.high * 1.07);
+    expect(loud.low).toBeCloseTo(silent.low, 2);
+  });
+
+  // Why this test matters: a figure that opens its mouth and stretches as
+  // well does twice what the voice does once.
+  it("is the only one that stretches", () => {
+    const figure = king();
+    show(figure);
+    const silent = boundsOf(figure);
+    show(figure, { mouth: "talk-a", talk: LOUDEST });
+    expect(boundsOf(figure)).toEqual(silent);
+  });
+});
+
+// Why this test matters: a figure is made anew when its picture or its size
+// is changed. What stays behind stays on the graphics chip of the phone until
+// the page ends.
+describe("a figure that is not needed any more", () => {
+  it.each([
+    ["with mouths", king, 4],
+    ["without", drawing, 2],
+  ])("%s lets go of each picture and shape once", (_, make, pictures) => {
+    const figure = make();
+    const gone = vi.fn();
+    const own: { addEventListener(type: "dispose", f: () => void): void }[] = [
+      ...shown.keys(),
+    ];
+    expect(own).toHaveLength(pictures);
+    figure.object.traverse((o) => {
+      const { geometry, material } = o as Mesh;
+      if (geometry) own.push(geometry, material as MeshBasicMaterial);
+    });
+    own.forEach((one) => one.addEventListener("dispose", gone));
+    figure.dispose();
+    expect(gone).toHaveBeenCalledTimes(own.length);
+  });
+
+  it("keeps its pictures when only a ghost of it goes", () => {
+    const figure = king();
+    const gone = vi.fn();
+    for (const map of shown.keys()) map.addEventListener("dispose", gone);
+    figure.ghost().dispose();
+    expect(gone).not.toHaveBeenCalled();
   });
 });
 

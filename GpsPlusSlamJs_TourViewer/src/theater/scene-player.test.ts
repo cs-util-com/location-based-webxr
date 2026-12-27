@@ -65,7 +65,7 @@ async function playerOf(
   const context = new FakeAudioContext();
   /** Where each pale figure stands. */
   const stand = vi.fn<FigureGhost["stand"]>();
-  const ghost = vi.fn(() => ({ object: new Group(), stand }));
+  const ghost = vi.fn(() => ({ object: new Group(), stand, dispose: vi.fn() }));
   const createFigure = vi.fn((_libraryId: string) => ({
     object: new Group(),
     update,
@@ -73,6 +73,7 @@ async function playerOf(
     showPicture: vi.fn(),
     takeFront,
     ghost,
+    dispose: vi.fn(),
   }));
   const update = vi.fn<TheaterFigure["update"]>();
   const takeFront = vi.fn<TheaterFigure["takeFront"]>();

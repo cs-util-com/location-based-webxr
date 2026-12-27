@@ -19,8 +19,8 @@ export interface OwnFigure {
   /** Shares of the picture's height, from its top. */
   readonly crownTop: number;
   readonly neck: number;
-  /** How far the neck is beside the middle, as a share of the picture's
-   *  width. */
+  /** How far the neck is to the right of the picture's middle, as a share of
+   *  its height. */
   readonly neckX?: number;
   /** The file has three pictures side by side: at rest, the mouth half open
    *  and wide open. Otherwise it has the one at rest. */
