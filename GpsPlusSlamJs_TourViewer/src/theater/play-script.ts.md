@@ -6,7 +6,7 @@ The text of a play as data: what each figure has to say, and which line was spok
 
 ## Public API
 
-- `ScriptPart` - `lines`, a stretch without a choice. A line has `id`, `actorId`, `text` and perhaps `to`, `note`, `pauseS`.
+- `ScriptPart` - `lines`, a stretch without a choice. A `ScriptLine` has `id`, `actorId`, `text` and perhaps `to`, `note`, `pauseS`.
 - `SpokenLine` - `lineId`, `fromS` and `toS` in seconds of the recording, `words`, `by` (`voice`, `tap` or `hand`).
 - `partsIn(value, isActor, leftOut)` - the parts in a parsed file, `null` without any.
 - `spokenLinesIn(value, takeId, leftOut)` - the lines of one take, empty without any.
