@@ -300,6 +300,16 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   document, so a change then would be in neither the zip nor the list.
 - Edit text trims the text; an empty text changes nothing and says so.
 
+## Known gaps
+
+- A visit's own settle that waits for the draft question with the changes
+  before it still counts as a later change: a delete that lands before it
+  has its "Deleting …" note cleared, but its outcome is not said and no Undo
+  offered. Only the settle of a single item that landed late is passed over;
+  a visit's settle also corrects codes and has an Undo of its own.
+- An error in what follows a waiting PLACEMENT that landed
+  (`creator-placement.ts`) is not caught, and skips its late settle.
+
 ## Examples
 
 ```ts
