@@ -103,7 +103,7 @@ cloudCoverShareAt(20_000); // 1
   sides are the globe's; 0 inside it; the low share where the veil was; 1 from the far end on; an unknown
   height; the law's heights in order.
 - `world-cloud-veil.property.test.ts`: at any height in its range, falling only
-  up to the deck and rising only from it, no jump, and and between two
+  up to the deck and rising only from it, no jump, and between two
   steps of the wheel at most 0.13 of change from the deck to 3.6 km and 0.06
   from there on (0.2 and 0.11 where the trial doubles the step, beyond 4 km from
   the place). And the drawn opacity under a closed
