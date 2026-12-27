@@ -482,6 +482,24 @@ const isFar = (a: EnuPoint, b: EnuPoint, p: EnuPoint, reach: number) =>
  */
 const EQUALLY_NEAR_M = 1e-6;
 
+interface Candidate {
+  readonly away: number;
+  readonly on: OnSegment;
+}
+
+/** The highest of the points that are as near as the `nearest` one. */
+function highestOfNearest(
+  close: readonly Candidate[],
+  nearest: number,
+): OnSegment | undefined {
+  let found: OnSegment | undefined;
+  for (const { away, on } of close) {
+    if (away > nearest + EQUALLY_NEAR_M) continue;
+    if (!found || heightOn(on) > heightOn(found)) found = on;
+  }
+  return found;
+}
+
 /**
  * The nearest point of `lines` to `p`; THE HIGHER of those equally near, so
  * neither their order nor the rounding of the frame decides.
@@ -493,7 +511,7 @@ export function nearestOn(
 ): OnSegment | undefined {
   let nearest = Infinity;
   // Every point that was equally near or nearer when its turn came.
-  const close: { away: number; on: OnSegment }[] = [];
+  const close: Candidate[] = [];
   for (const line of lines) {
     if (!isNear(line, p, Math.min(reach, nearest + EQUALLY_NEAR_M))) continue;
     for (const segment of line.segments) {
@@ -515,10 +533,5 @@ export function nearestOn(
       close.push({ away, on: { p: { x, y }, segment, t } });
     }
   }
-  let found: OnSegment | undefined;
-  for (const { away, on } of close) {
-    if (away > nearest + EQUALLY_NEAR_M) continue;
-    if (!found || heightOn(on) > heightOn(found)) found = on;
-  }
-  return found;
+  return highestOfNearest(close, nearest);
 }
