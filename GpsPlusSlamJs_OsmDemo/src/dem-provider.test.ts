@@ -24,6 +24,7 @@ import {
   MemoryBlobStore,
   TERRAIN_EXTENT_M,
   decodeTerrarium,
+  toTilePixel,
   type DecodedImage,
   type LatLng,
 } from "osm-h3";
@@ -34,6 +35,7 @@ import {
   DEM_URL_TEMPLATES,
   FAST_DEM_SOURCE_ID,
   PREFERRED_DEM_SOURCE_ID,
+  PREFERRED_DEM_ZOOM,
   FALLBACK_DEM_TIMEOUT_MS,
   PRIMARY_DEM_TIMEOUT_MS,
   PUBLISH_DEADLINE_MS,
@@ -75,6 +77,8 @@ function fakeDecodePng(bytes: ArrayBuffer): Promise<DecodedImage> {
 function fakeNetwork(
   options: {
     mapterhornStatus?: number;
+    /** Mapterhorn answers 404 above this zoom, as outside national models. */
+    mapterhornMaxZoom?: number;
     /**
      * Mapterhorn accepts the request and then never answers.
      *
@@ -135,7 +139,9 @@ function fakeNetwork(
           );
         });
       }
-      const status = options.mapterhornStatus ?? 200;
+      const zoom = Number(/\/(\d+)\/\d+\/\d+\./.exec(url)?.[1]);
+      const missing = zoom > (options.mapterhornMaxZoom ?? Infinity);
+      const status = missing ? 404 : (options.mapterhornStatus ?? 200);
       const response =
         status === 200
           ? new Response(new Uint8Array([MAPTERHORN_BODY]), { status })
@@ -227,6 +233,24 @@ describe("createDemProvider", () => {
     expect(height).toBe(AWS_HEIGHT);
     expect(urls.some((url) => url.includes("tiles.mapterhorn.com"))).toBe(true);
     expect(urls.some((url) => url.includes("s3.amazonaws.com"))).toBe(true);
+  });
+
+  // Why this test matters: Mapterhorn has zooms above 12 only under national
+  // models. Asked for a finer one, it answered 404 over whole countries, and
+  // the AWS tiles stayed the only ground there. Over Reykjavik they hold blobs
+  // of pixels hundreds of metres off, drawn as spikes between the houses.
+  it("reads Mapterhorn's heights where it has no zoom above 12", async () => {
+    const provider = createDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      fetchImpl: fakeNetwork({ mapterhornMaxZoom: 12 }).fetchImpl,
+    });
+
+    await provider.elevationAt([COLOGNE]);
+    await provider.awaitUpgrades();
+
+    expect(provider.stats.servedBy).toBe(PREFERRED_DEM_SOURCE_ID);
+    expect(await provider.elevationAt([COLOGNE])).toEqual([MAPTERHORN_HEIGHT]);
   });
 
   it("serves a repeat query from the injected store, not the network", async () => {
@@ -449,6 +473,18 @@ describe("the decoded height tiles createDemProvider keeps", () => {
     };
   };
 
+  /** The tiles both sources read for `positions`, each at its own zoom. */
+  const tilesOf = (positions: readonly LatLng[]) => {
+    const tiles = new Set<string>();
+    for (const zoom of [DEFAULT_TERRARIUM_ZOOM, PREFERRED_DEM_ZOOM]) {
+      for (const position of positions) {
+        const { x, y } = toTilePixel(position, zoom);
+        tiles.add(`${zoom}/${x}/${y}`);
+      }
+    }
+    return tiles;
+  };
+
   /** Points in every tile of a window whose corner is just inside a tile. */
   function worstWindow(lat: number, firstColumn: number): LatLng[] {
     const { side, row } = windowAt(lat);
@@ -484,7 +520,7 @@ describe("the decoded height tiles createDemProvider keeps", () => {
     const read = countingProvider();
     const window = worstWindow(lat, 4000);
     expect(window).toHaveLength(n);
-    expect(await read(window)).toBe(2 * n);
+    expect(await read(window)).toBe(tilesOf(window).size);
     expect(await read(window)).toBe(0);
   });
 
@@ -492,8 +528,12 @@ describe("the decoded height tiles createDemProvider keeps", () => {
     const read = countingProvider();
     const window = worstWindow(65, 4000);
     await read(window);
-    // One tile further east: a new column of four, the other twelve kept.
-    expect(await read(worstWindow(65, 4001))).toBe(2 * 4);
+    // One tile further east: only the new column, the other twelve kept.
+    const next = worstWindow(65, 4001);
+    const kept = tilesOf(window);
+    const fresh = [...tilesOf(next)].filter((tile) => !kept.has(tile));
+    expect(fresh.length).toBeGreaterThanOrEqual(4);
+    expect(await read(next)).toBe(fresh.length);
     expect(await read(window)).toBe(0);
   });
 
@@ -501,10 +541,10 @@ describe("the decoded height tiles createDemProvider keeps", () => {
     const read = countingProvider();
     const first = worstWindow(47, 4000);
     await read(first);
-    await read(worstWindow(47, 4100));
-    await read(worstWindow(47, 4200));
-    await read(worstWindow(47, 4300));
-    expect(await read(first)).toBe(2 * first.length);
+    for (let column = 4100; column <= 4600; column += 100) {
+      await read(worstWindow(47, column));
+    }
+    expect(await read(first)).toBe(tilesOf(first).size);
   });
 });
 

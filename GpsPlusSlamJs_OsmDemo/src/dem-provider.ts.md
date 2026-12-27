@@ -57,6 +57,8 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` â
   this provider actually requests (the globe's former arrival prefetch warmed
   them before city data loading moved into the library).
 
+- `PREFERRED_DEM_ZOOM` (12): the zoom Mapterhorn is read at for the near ground;
+  AWS stays at 13. See "Mapterhorn at zoom 12".
 - `DEM_SOURCE_ID` â€” `"mapterhorn+terrarium"`, the composed provider's
   `sourceId`. The worker reports it with every terrain result
   (`TerrainResult.demSourceId`) and the AR readout renders it on the terrain
@@ -73,6 +75,21 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` â
     The composed `DEM_ATTRIBUTION` constant that used to live here is gone â€”
     nothing rendered it once the line took entries, and an exported string
     with only a test for a reader is a dead export.
+
+## Mapterhorn at zoom 12
+
+Mapterhorn has zooms above 12 only under national models. At 13 it answered 404
+over whole countries (Iceland, Kenya, Brazil, Hong Kong among them), so the AWS
+tiles were the only near ground there, and their broken pixels were drawn:
+over Reykjavik -1224 to 913 m where the land is -4 to 58 m, as spikes between
+the houses. They are broad blobs, so no small filter takes them out.
+
+- **Zoom 12 is there everywhere on land,** and its 512 px tiles have the pixels
+  of a 256 px tile at 13, the lattice the terrain field samples. Where both
+  exist, a pixel at 12 is the mean of the four at 13 within 0.25 m (eight
+  cities).
+- **AWS still comes first where it answers first,** so its spikes can stand
+  until Mapterhorn's answer replaces them, and stay while Mapterhorn is down.
 
 ## Why the deadlines exist, and what each one bounds
 
@@ -194,13 +211,14 @@ const terrainField = createTerrainField({ provider });
 ## Tests
 
 `dem-provider.test.ts` â€” primary-first (no AWS request while Mapterhorn
-answers), fallback on a primary 404, a repeat query served from the injected
+answers), fallback on a primary 404, Mapterhorn's heights where it has no zoom
+above 12, a repeat query served from the injected
 store with **zero** network fetches (a second provider instance models a
 reload), the serving stats (primary-served against fell-back), and the
 `DEM_SOURCE_ID`/`DEM_ATTRIBUTION_ENTRIES` identities, and the rim provider:
 none without the globe, zoom-14 tiles beside it. The kept tiles: the largest
-window at 0, 47 and 65 degrees (9, 9 and 16 tiles, counted from the real tile
-arithmetic) is not decoded twice, nor after one step on, and tiles left behind
+window at 0, 47 and 65 degrees (9, 9 and 16 AWS tiles, and Mapterhorn's at its own
+zoom, counted from the real tile arithmetic) is not decoded twice, nor after one step on, and tiles left behind
 are let go.
 
 Two cases carry the deadline and are the ones to keep if anything here is ever

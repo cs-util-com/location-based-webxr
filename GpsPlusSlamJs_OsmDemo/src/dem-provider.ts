@@ -199,10 +199,19 @@ const OUTER_TILES_KEPT: Readonly<Record<OuterDemZoom, number>> = {
 };
 
 /**
+ * The zoom Mapterhorn is read at for the near ground. Finer ones exist only
+ * under national models: elsewhere they are 404 over whole countries, and the
+ * AWS tiles with their broken pixels stayed the only ground. Nothing is lost:
+ * its tiles are 512 px wide, so at 12 its pixels are those of a 256 px tile
+ * at 13, which is what the terrain field samples.
+ */
+export const PREFERRED_DEM_ZOOM = 12;
+
+/**
  * Decoded tiles each of the two near sources keeps: 256 KB each from AWS, 1 MB
- * from Mapterhorn, so 25 MB together. The square of one terrain window touches
- * at most 9 tiles up to 47 degrees of latitude and 16 at 65; four more hold
- * the row a walk adds. Nearer to a pole a new window decodes some of its tiles
+ * from Mapterhorn, so 25 MB together at most. The square of one terrain window
+ * touches at most 9 AWS tiles up to 47 degrees of latitude and 16 at 65, and
+ * fewer of Mapterhorn's; four more hold the row a walk adds. Nearer to a pole a new window decodes some of its tiles
  * again, from the browser's store. A first value.
  */
 const NEAR_TILES_KEPT = 20;
@@ -281,6 +290,7 @@ export function createDemProvider(
     new TerrariumProvider({
       ...shared,
       urlTemplate: DEM_URL_TEMPLATES.preferred,
+      zoom: PREFERRED_DEM_ZOOM,
       requestTimeoutMs: options.primaryTimeoutMs ?? PRIMARY_DEM_TIMEOUT_MS,
       sourceId: PREFERRED_DEM_SOURCE_ID,
     }),
