@@ -420,7 +420,9 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     writing.delete(action);
     const { text, failed, undo = null } = outcome(ok);
     if (failed || noteBy === action || noteBy === null) {
-      say(text, undo);
+      // One that stands is another action's delete; `render` lets it go once
+      // that is not the last step.
+      say(text, undo ?? undoable);
     } else if (undo !== null) say(note, undo);
     else render();
     // An outcome said is held, and the report follows that hold.

@@ -207,11 +207,14 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   every action's outcome goes through: a text, a pose edit, a change of
   station, a delete, the undo of either or of a settle). It is said only while the note is
   the one its own action left: a hint said meanwhile is what the creator
-  needs now. An action that starts takes the note over, so of two under way
+  needs now. The exception is a change that waited for the question about
+  unsaved work: it says its outcome when it lands, over whatever the note
+  says, because the answer was the creator's newest act. An action that starts takes the note over, so of two under way
   the newer one's outcome is the last word; a tap that only selects says
   nothing newer. A backup that failed is always said. The Undo that comes
   with a delete's outcome is offered beside the newer note, whose hold
-  starts again with it: on the page it is the only way back. An action
+  starts again with it, and stays beside an older action's failed backup said
+  after it: on the page it is the only way back. An action
   whose change is not the last one any more has nothing to say, and its own
   note ("Deleting …") goes.
 - **A late settle is no later change** (`creator-document.ts`
@@ -328,6 +331,8 @@ editing.render(); // from the panel's render
   "wireObjectEditing report": a report keeps a held Undo and is said
   when the hold ends, an action without words included; one that waited
   through an Undo is worded then, and says nothing once nothing is missing;
+  a delete's Undo stays beside an older action's failed backup, not after a
+  later change;
   it waits for the outcome of a delete, an edit and an Undo being written,
   and is said after a write without one; an older one is never said after a
   newer one; a reset drops it.
