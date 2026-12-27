@@ -30,11 +30,13 @@ import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
 import { createSceneRemoval } from "./scene-removal";
+import { reduce } from "./script-turns";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { createTheaterLog, errorFields } from "./theater-log";
 import {
   goesOnFrom,
+  scriptStepped,
   stepTheater,
   theaterReducer,
   theaterStepped,
@@ -98,7 +100,15 @@ export interface TheaterDirector {
   /** The count and the thumb. */
   readonly take: Pick<
     TakeMaker,
-    "cancel" | "press" | "release" | "leftS" | "ranS" | "held"
+    | "cancel"
+    | "press"
+    | "release"
+    | "leftS"
+    | "ranS"
+    | "held"
+    | "tap"
+    | "stop"
+    | "hears"
   >;
   // Outside of AR.
   saveZip(): Promise<void>;
@@ -283,6 +293,14 @@ export function createTheaterDirector(
     ended: (reason) => dispatch(ended(reason === undefined ? {} : { reason })),
     cutOff: (reason) => dispatch(cutOff(reason)),
     muted: (takeId) => dispatch(muted(takeId)),
+    inText(action) {
+      const { script } = theater().session;
+      // Asked first: a page draws with every dispatch, and most ticks change
+      // nothing.
+      if (script && reduce(script, action) !== script) {
+        dispatch(scriptStepped(action));
+      }
+    },
   });
   const keeper = createSceneKeeper({
     device,
@@ -475,6 +493,7 @@ export function createTheaterDirector(
         const speeches = player?.speeches()[takeId] ?? null;
         dispatch(pageActions.takeRead({ takeId, status, speeches, ...length }));
       },
+      ranS: () => maker.ranS(),
       openWorkshop: device.openWorkshop,
       onMaking: (actorIds) => dispatch(pageActions.makingVoices(actorIds)),
       onVoiceFailed: (...failed) => sheet.failed(...failed),
