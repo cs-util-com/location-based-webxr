@@ -638,9 +638,11 @@ notice), plus the draft e2e specs.
   codes of a move did not land or a read failed; which printed size a draft
   keeps: undecided, typed, typed back, set by the page, or an emptied field,
   that one also once the draft is decided.
-  - Its last test is a property over any order of opening, closing,
-    answering, editing (written by hand and by the document's listener, as
-    Restore does), moving and reopening the saved file, with reads and
+  - Its bed, a page over the fake disk and the model of what the draft may
+    hold, is `test-support/creator-draft-run.ts`.
+- `creator-draft-claims.property.test.ts`: the same in any order.
+  - A property over any order of opening, closing, answering, editing
+    (written by hand and by the document's listener, as Restore does), moving and reopening the saved file, with reads and
     writes that fail once or for good, and with and without a draft in the
     saved file's folder. It compares what the next open finds with what the
     creator was told: work said to be saved is there, every code of it;

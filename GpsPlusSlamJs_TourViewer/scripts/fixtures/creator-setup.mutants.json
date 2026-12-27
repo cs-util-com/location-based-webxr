@@ -3,6 +3,7 @@
     "src/authoring-settle.test.ts",
     "src/creator-finish.test.ts",
     "src/creator-setup.test.ts",
+    "src/creator-draft-claims.property.test.ts",
     "src/creator-draft-claims.test.ts",
     "src/creator-draft-follow.test.ts",
     "src/fused-pose-wiring.test.ts",
