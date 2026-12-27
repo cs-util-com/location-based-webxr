@@ -595,14 +595,30 @@ export function createStrip(
     spot = null;
   }
 
+  /** What stands for it once all is made anew. In a lane that is looked for
+   *  only there: two actors may be called alike. */
+  function whatHasFocus(): (() => HTMLElement | null | undefined) | null {
+    const { activeElement } = document;
+    if (activeElement === null || !root.contains(activeElement)) return null;
+    const label = activeElement.getAttribute("aria-label");
+    const laneOf = (one: Element) => one.closest<HTMLElement>(".lane");
+    const actorId = laneOf(activeElement)?.dataset["actorId"];
+    // These two are there once, and are called otherwise after a rename.
+    const part = [".name", ".mute"].find((one) => activeElement.matches(one));
+    return () =>
+      [...root.querySelectorAll<HTMLElement>(part ?? "[aria-label]")].find(
+        (one) =>
+          laneOf(one)?.dataset["actorId"] === actorId &&
+          (part !== undefined || one.getAttribute("aria-label") === label),
+      );
+  }
+
   function render(model: StripModel): void {
     const isOpen = model.look === "open";
     // All in it is made anew: what the person had scrolled to and what had
     // the focus is not to be lost.
     const scrolled = root.querySelector(".rows")?.scrollTop ?? 0;
-    const focused = root.contains(document.activeElement)
-      ? document.activeElement?.getAttribute("aria-label")
-      : null;
+    const focused = whatHasFocus();
     const isAnother = drawn?.model.look !== model.look;
     const timed = isTimedIn(model);
     if (isAnother || timed !== isTimed()) forget();
@@ -639,6 +655,7 @@ export function createStrip(
         classes.filter(Boolean).join(" "),
         ...[...mute, label, div("track", run)],
       );
+      row.dataset["actorId"] = actorId;
       row.style.setProperty("--colour", laneColour(lane.n));
       return row;
     });
@@ -689,12 +706,7 @@ export function createStrip(
     if (isAnother || isOther)
       rows.querySelector(".now")?.scrollIntoView?.(NEAREST);
     else rows.scrollTop = scrolled;
-    if (focused) {
-      const again = [...root.querySelectorAll<HTMLElement>("[aria-label]")];
-      again
-        .find((one) => one.getAttribute("aria-label") === focused)
-        ?.focus({ preventScroll: true });
-    }
+    focused?.()?.focus({ preventScroll: true });
     if (timed && isAnother) isNewlyOpen = true;
   }
 

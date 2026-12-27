@@ -19,4 +19,5 @@ export function called(name: string): string {
 
 /** The same where the sentence begins. */
 export const calledFirst = (name: string): string =>
-  called(name).replace(/^the /, "The ");
+  // Only an article that is no part of the name.
+  called(name) === name ? name : called(name).replace(/^the /, "The ");

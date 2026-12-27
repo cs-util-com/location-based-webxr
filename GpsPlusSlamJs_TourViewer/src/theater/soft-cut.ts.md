@@ -6,8 +6,10 @@ Lets a figure go over a cut in its recording so softly that nobody sees it, and 
 
 ## Public API
 
-- `softCuts(placedAt, cuts, headM, settings?) -> placedAt` - the figure at each second of the **recording**, as before; only what comes after a cut is changed. Never throws.
+- `softCuts(placedAt, cuts, headM, settings?) -> (t, clockS?) => placed` - the figure at each second of the **recording**, as before; only what comes after a cut is changed. Never throws.
   - `cuts` are `{ fromS, toS }` in their order: the last recorded second seen before the cut and the first one behind it.
+  - A `FadingCut` has `quietS` too, how long nobody speaks behind it, and may have `atS` and `untilS`, the seconds at which it begins to fade and by which all is over. Its place fades out whole, and nothing is moved for good.
+  - `clockS` is for a recording that does not play evenly (`rest-motion.ts`): the figure is that of `t`, and what fades does so by this clock. `atS` and `untilS` are seconds of it. Without it the recording is the clock.
   - Without a cut it returns the very function it was given. A cut that leaves nothing out is none.
 - `chooseCut(placedAt, before, after, headM, settings?) -> Cut | null` - `before` is the silence after the last sentence that is kept, `after` the one before the sentence that is said again. `null` when a silence ends before it begins.
 - `silenceAround(loudnessAt, t, { mostS?, nearS? }?) -> Silence | null` - for those two silences. `null` when somebody speaks at `t`.
@@ -19,6 +21,8 @@ Lets a figure go over a cut in its recording so softly that nobody sees it, and 
 - **Place: a small part fades, the rest is joined.** Up to 7 percent of the height of the head (9.5 cm for the king, 1.7 cm for the squirrel) fades out. By what is beyond that, everything that follows is moved, as `joint.ts` does. At the next cut it is measured anew against where the actor really stood, so nothing adds up, and each cut brings the figure up to 9.5 cm back.
 - **Turn, tilt and height always fade, and are never joined.** A figure that stays turned by 90 degrees speaks to the wall for the rest of the scene, and all its later ways lead elsewhere.
 - **0.4 s, longer for large turns:** 0.59 s for 90 degrees, 1.18 s for 180.
+
+- **A `FadingCut` moves nothing:** `rest-motion.ts` uses it where a rest was made shorter. A way takes 0.4 s, or longer at the pace of a walk (`wayRate`), but no longer than 1.5 times `quietS`. In that time its fastest moment is as fast as an even walk over all of it that is hurried through within `quietS`. With `untilS` it may be faster by half.
 
 ## What the player has to do
 
@@ -78,6 +82,8 @@ The turn is fastest in its middle, 1.5 times its mean: 3.75 degrees a second for
 - `turnRate` 4 rad/s: 2 to 6 stay near what the actor does. 8 passes the fastest nod for 90 degrees and more.
 - `longestS` 1.2: with 0.8 a half turn is as fast as 355 degrees a second and still below the fastest nod. 1.6 changes nothing.
 - `slidePart` 0.07: 0 would never bring a figure back, 0.1 is faster than the lean (0.51 m/s). 1 lets the feet glide by 50 cm. The choice rests on the lean: against a walk (1.2 m/s) it could be 0.23.
+- `wayRate` 1.2 m/s, only for a `FadingCut`: from 0.4 to 1.6 the steps are about the same (a rest of 3 s in 1.2 s: 2.1 to 3.6 cm in the middle case, 5.2 at worst). 2.4 gives 4.9 and 6.4 cm. Without it, so with 0.4 s for each way, it is 5.0 and 16 cm.
+- The other times for a `FadingCut` (rests of 3 and 8 s, of which 0.4 to 1.2 s are left): `blendS` from 0.2 to 0.8 changes the largest turn between two pictures by 1 degree or less in most cases, and 0.4 goes on into the speech for less than more would. `longestS` from 0.8 to 1.6 changes hardly anything.
 - `speedS` 0.1: 0.02 to 0.2 give the same in the middle case, also with a hand that shakes (1.5 mm, 0.4 degrees). At 0.2 the hardest push grows by a tenth.
 - `mostSpeed` 3 m/s, `mostTurn` 12 rad/s: a phone that finds its place just before the cut jumps. Without the limits the feet are thrown up to 82 cm, with them 27; half of both would take a fast nod for a jump.
 - `turnPart` 0.17, `stepS` 0.02: 0.05 to 0.6 and 0.01 to 0.08 change hardly anything.
@@ -85,6 +91,7 @@ The turn is fastest in its middle, 1.5 times its mean: 3.75 degrees a second for
 
 ## Invariants & assumptions
 
+- **Behind a `FadingCut` that is over it is what was recorded, to the last bit,** place included.
 - **One take without a cut is what was recorded, to the last bit.** So is everything before the first cut, and turn and tilt once a cut is over.
 - It depends on the second alone: a moment looks the same however one comes to it.
 - A cut may follow while the one before is still fading.
@@ -109,6 +116,6 @@ const placedAt = softCuts(media.placedAt, [cut], headM);
 
 ## Tests
 
-- `soft-cut.test.ts` - no jump for differences up to 1 m and 180 degrees, the other two ways, gliding feet for a large and a small figure, the time of a turn and its way round, cuts that follow at once, many cuts, a phone that jumps, an unknown place; where to cut, and silences.
-- `soft-cut.property.test.ts` - the same function and the same bits without a cut, nothing changed before one, no jump at it, never outside of the silences.
+- `soft-cut.test.ts` - no jump for differences up to 1 m and 180 degrees, the other two ways, gliding feet for a large and a small figure, the time of a turn and its way round, cuts that follow at once, many cuts, ways that fade out whole and in which time, a phone that jumps, an unknown place; where to cut, and silences.
+- `soft-cut.property.test.ts` - the same function and the same bits without a cut, nothing changed before one, no jump at it, nothing moved behind one that fades out whole, never outside of the silences.
 - `src/test-support/cut-measure.ts` measures for both. `soft-cut.html` shows it.

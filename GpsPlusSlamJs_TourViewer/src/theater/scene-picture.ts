@@ -29,12 +29,15 @@ export type PictureOf = (libraryId: string, own?: OwnPart) => Promise<Picture>;
  *  come leaves the figure's spot on the floor. */
 export function createPictures(pictureOf: PictureOf): ShowPicture {
   const known = new Map<string, Promise<Picture>>();
+  /** What each image is to show by now. */
+  const wanted = new WeakMap<HTMLImageElement, string>();
   return async (image, { libraryId, own }) => {
     const key = JSON.stringify([libraryId, own]);
     const asked = known.get(key) ?? pictureOf(libraryId, own);
     known.set(key, asked);
+    wanted.set(image, key);
     const picture = await asked.catch(() => null);
-    if (picture !== null) image.src = picture.src;
+    if (picture !== null && wanted.get(image) === key) image.src = picture.src;
     const isRight = picture?.isOutline === false;
     if (!isRight && known.get(key) === asked) known.delete(key);
     return isRight;

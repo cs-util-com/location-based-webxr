@@ -78,6 +78,35 @@ describe("softCuts", () => {
   });
 });
 
+describe("softCuts with places that fade out whole", () => {
+  // Why this matters: a figure that stays beside its marks, by however little,
+  // is beside them at each cut anew.
+  it("ends to the last bit where it was acted, or at the second it must", () => {
+    fc.assert(
+      fc.property(
+        ...([motion, motion, size, second, second] as const),
+        fc.double({ min: 0, max: 5, noNaN: true }),
+        fc.double({ min: 0.01, max: 4, noNaN: true }),
+        fc.option(fc.double({ min: 0.01, max: 2, noNaN: true })),
+        (x, y, by, a, b, awayM, quietS, mostS) => {
+          const after = putBeside(acted(y, by), b, acted(x, by)(a), awayM, 100);
+          const all = spliced(acted(x, by), after);
+          const toS = BEHIND_S + b;
+          const untilS = mostS === null ? undefined : toS + mostS;
+          const seen = softCuts(
+            all,
+            [{ fromS: a, toS, quietS, untilS }],
+            by.headM,
+          );
+          const over = untilS ?? toS + Math.max(1.2, 1.5 * quietS) + 1e-9;
+          expect(seen(over)).toStrictEqual(all(over));
+          expect(seen(over + 1)).toStrictEqual(all(over + 1));
+        },
+      ),
+    );
+  });
+});
+
 describe("chooseCut", () => {
   it("never leaves the silences it was given", () => {
     const silence = fc.record({

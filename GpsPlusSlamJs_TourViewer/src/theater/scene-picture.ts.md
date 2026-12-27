@@ -6,7 +6,7 @@ A scene as a small picture: who plays, as they would stand in the room, and belo
 
 ## Public API
 
-- `createPictures(pictureOf) -> ShowPicture` - gives an image its character. Each is asked for once, an own figure once for every scene, name and shape it has. One that did not come, or for which an outline stands, is asked for again by the next call; the promise it gives says whether the right one came.
+- `createPictures(pictureOf) -> ShowPicture` - gives an image its character. Each is asked for once, an own figure once for every scene, name and shape it has. One that did not come, or for which an outline stands, is asked for again by the next call; the promise it gives says whether the right one came. An image shows what it was asked to show last, whichever comes last.
 - `PictureOf` - `(libraryId, own?) -> Promise<{ src, isOutline }>`.
 - `drawScene(doc, play, show) -> HTMLElement[]` - the stage and the strip below it; nothing for `null`, and no strip when nobody has a take.
 - None throws.
@@ -28,4 +28,4 @@ card.replaceChildren(...drawScene(document, view.card.play, show));
 
 ## Tests
 
-- `theater-page.test.ts` - who stands on a card and a tile. `scene-cards.test.ts` - own figures. `playwright-tests/theater.spec.js` - the painted figures.
+- `scene-picture.test.ts` - a picture that comes too late. `theater-page.test.ts` - who stands on a card and a tile. `scene-cards.test.ts` - own figures. `playwright-tests/theater.spec.js` - the painted figures.

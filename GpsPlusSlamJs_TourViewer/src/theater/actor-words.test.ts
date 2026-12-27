@@ -13,6 +13,7 @@ describe("how somebody is called in a sentence", () => {
     ["King 2", "King 2", "King 2"],
     ["ada", "ada", "ada"],
     ["theo", "theo", "theo"],
+    ["the artist", "the artist", "the artist"],
     ["", "the character", "The character"],
   ])("%s", (name, within, first) => {
     expect(called(name)).toBe(within);

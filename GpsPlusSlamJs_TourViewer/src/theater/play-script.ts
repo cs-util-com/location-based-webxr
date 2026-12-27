@@ -12,7 +12,7 @@ import {
 } from "gps-plus-slam-app-framework/utils/json-guards";
 
 /** What one figure has to say. */
-interface ScriptLine {
+export interface ScriptLine {
   /** Whoever wrote the script knows what it means; it is never taken apart. */
   readonly id: string;
   readonly actorId: string;
@@ -29,6 +29,12 @@ interface ScriptLine {
 export interface ScriptPart {
   readonly lines: readonly ScriptLine[];
 }
+
+/** What a script may hold at most, words and notes counted: more than any play
+ *  that is acted with a phone, and little enough to be read again with every
+ *  change. */
+export const MOST_LINES = 2000;
+export const MOST_CHARACTERS = 200_000;
 
 const SPOKEN_BY = ["voice", "tap", "hand"] as const;
 
@@ -68,7 +74,7 @@ function lineIn(
 
 /** The parts in `value`, `null` without any. A line that is none, that
  *  nobody of the cast says, or whose id was there before is left out, and
- *  `leftOut` hears of it. */
+ *  `leftOut` hears of it. A script that is too long ends where it is full. */
 export function partsIn(
   value: unknown,
   isActor: (actorId: string) => boolean,
@@ -80,23 +86,32 @@ export function partsIn(
     return null;
   }
   const known = new Set<string>();
-  const parts = value.flatMap((part: unknown, i): ScriptPart[] => {
+  let characters = 0;
+  const parts: ScriptPart[] = [];
+  for (const [i, part] of (value as readonly unknown[]).entries()) {
     const lines = isJsonObject(part) ? part["lines"] : null;
     if (!Array.isArray(lines)) {
       leftOut(`part ${i + 1} of the script`, "words");
-      return [];
+      continue;
     }
-    const usable = lines.flatMap((one: unknown, n): ScriptLine[] => {
+    const usable: ScriptLine[] = [];
+    parts.push({ lines: usable });
+    for (const [n, one] of (lines as readonly unknown[]).entries()) {
+      const where = `line ${n + 1} of part ${i + 1} of the script`;
       const line = lineIn(one, isActor);
       if (line === null || known.has(line.id)) {
-        leftOut(`line ${n + 1} of part ${i + 1} of the script`, "words");
-        return [];
+        leftOut(where, "words");
+        continue;
+      }
+      characters += line.text.length + (line.note?.length ?? 0);
+      if (known.size === MOST_LINES || characters > MOST_CHARACTERS) {
+        leftOut(`${where} and all behind it`, "words");
+        return parts;
       }
       known.add(line.id);
-      return [line];
-    });
-    return [{ lines: usable }];
-  });
+      usable.push(line);
+    }
+  }
   return parts.length === 0 ? null : parts;
 }
 
