@@ -13,7 +13,7 @@ Which lines of a script have other words now than they were spoken with, since t
 
 - Only takes that play count. When two of them say a line, one with other words is enough.
 - Signs, capitals and spaces alone are no difference, since nobody hears them.
-- No id is there twice: of several lines with the same words each spoken one goes to one of them, in the order of the takes.
+- No id is there twice: of several lines with the same words each spoken one goes to one of them, in the order of the takes. A line that several takes spoke with different words is found by any of them (`text-speakers.test.ts`).
 - A line that was spoken and is not in the script any more is not named: there is nothing to mark.
 
 ## Example
