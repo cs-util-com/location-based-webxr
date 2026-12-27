@@ -41,17 +41,19 @@ function fakeTour() {
 
 /** The button and its label, as the strip's DOM gives them. */
 function fakeDom() {
-  let onClick: ((event?: unknown) => void) | null = null;
+  const on = new Map<string, (event?: unknown) => void>();
   return {
     button: {
       disabled: false,
       hidden: false,
       addEventListener: (type: string, fn: (event?: unknown) => void) => {
-        if (type === "click") onClick = fn;
+        on.set(type, fn);
       },
     },
     label: { textContent: "" },
-    tap: () => onClick?.(),
+    /** The finger goes down on it; the click comes with `tap`. */
+    press: () => on.get("pointerdown")?.(),
+    tap: () => on.get("click")?.(),
   };
 }
 
@@ -138,6 +140,26 @@ describe("the Undo chip's words", () => {
 });
 
 describe("the strip's Undo", () => {
+  it("takes nothing back when another step came while the finger was on it", () => {
+    // Why this test matters: in the sheet the chip stands beside the fields.
+    // A press on it leaves the field being typed in, which saves its text
+    // before the click comes: the tap would throw away the text just typed,
+    // under a chip that named something else.
+    const { at, dom, undo } = wired();
+    const view = counted('the view of "The arch"');
+    undo.offer(view.offer);
+    dom.press();
+    at.revision += 1;
+    const title = counted('the title of "The arch"');
+    undo.offer(title.offer);
+    dom.tap();
+    expect([view.runs.count, title.runs.count]).toEqual([0, 0]);
+    expect(dom.label.textContent).toBe('Undo: the title of "The arch"');
+    dom.press();
+    dom.tap();
+    expect(title.runs.count).toBe(1);
+  });
+
   it("is disabled and says Undo before anything was offered", () => {
     const { dom, undo } = wired();
     undo.render();

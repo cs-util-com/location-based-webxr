@@ -168,6 +168,11 @@ finishesWritten })` ->
   settle's per-code records go with it (`creator-settle.ts`
   `settleUndone`), so the Finish's result line does not report an
   improvement the creator took back.
+- **A tap takes back what the chip named as the finger went down.** In the
+  sheet the chip stands beside the fields: the press leaves the field being
+  typed in, whose text is saved as a step of its own before the click comes.
+  The tap then takes nothing back; the chip has its new name, and the next
+  tap decides.
 - **Async-UI rule:** "Undoing…" (disabled) until the tap's draft writes
   settle, then "Undo"; a write that did not land is said in the note.
 

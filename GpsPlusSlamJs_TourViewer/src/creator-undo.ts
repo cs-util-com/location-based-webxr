@@ -240,6 +240,15 @@ export interface CreatorUndo {
   reset(): void;
 }
 
+/** An offer, with where the document stood as it was made. */
+interface Offered {
+  readonly generation: number;
+  readonly revision: number;
+  readonly offer: UndoOffer;
+  /** The Finishes so far: one more by the tap means the zip has it. */
+  readonly finishes: number;
+}
+
 export function wireCreatorUndo(deps: {
   /** The page's tour document: where it stands in its history. */
   readonly tour: Pick<CreatorDocument, "state">;
@@ -254,15 +263,12 @@ export function wireCreatorUndo(deps: {
   finishesWritten(): number;
 }): CreatorUndo {
   const { tour, dom } = deps;
-  let offered: {
-    readonly generation: number;
-    readonly revision: number;
-    readonly offer: UndoOffer;
-    /** The Finishes so far: one more by the tap means the zip has it. */
-    readonly finishes: number;
-  } | null = null;
+  let offered: Offered | null = null;
   /** A tap's draft writes are running. */
   let busy = false;
+  /** What was offered as the finger went down on the chip; undefined
+   *  without a press (a key). */
+  let pressed: Offered | null | undefined;
 
   /** The offer goes, untaken. */
   function letGo(): void {
@@ -302,8 +308,15 @@ export function wireCreatorUndo(deps: {
     if (dom.button.hidden !== hidden) dom.button.hidden = hidden;
   }
 
+  dom.button.addEventListener("pointerdown", () => {
+    pressed = offered;
+  });
   dom.button.addEventListener("click", () => {
-    if (busy || deps.locked()) return;
+    // The press left a field, whose text became a newer step: the chip named
+    // another one, so its new name is read first.
+    const another = pressed !== undefined && pressed !== offered;
+    pressed = undefined;
+    if (another || busy || deps.locked()) return;
     // Checked again at the tap: a change that rendered nothing may have
     // landed since the chip was drawn.
     const standing = offered;
