@@ -109,6 +109,18 @@ Split out of `creator-setup.ts` unchanged.
       later writes treat them as unread (below) from the switch on, until the
       moved ones land over them - for good where the old folder has none or
       the copy breaks off, even before its first file.
+      - "The moved version counts" assumes that it is the newer one. Nothing
+        compares times. A code does carry one: `qr.mintQuality.mintedAtIso`
+        in its stored level, the phone's clock when the code was measured or
+        settled. The field is optional, the clock can be wrong or set back,
+        and neither the draft nor `moveCodes` reads it.
+      - So when the new folder's version was measured LATER, it is replaced
+        by the older one and is lost: it is not offered, not re-stated, and
+        the old folder never had it. The creator is not told. It takes a
+        saved file that was opened and measured in, and then the first file
+        opened again and finished into the same saved file. The objects and
+        the settings of such a move have the same rule, and most of them
+        carry no time to compare.
     - True once the draft is under `tourUrl` (or none is open), also when
       another move took it there while this one waited, and also when the
       tour closed after the switch: the copy is in the saved tour's folder.
