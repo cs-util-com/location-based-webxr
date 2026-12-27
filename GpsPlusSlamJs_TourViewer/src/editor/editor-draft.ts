@@ -1448,6 +1448,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         const blob = await bytesAt(`${ASSET_PREFIX}${asset.id}`);
         if (mine !== generation) return none;
         if (blob !== undefined && (await ownAtPath(blob))) continue;
+        // The comparison waits too: `files` may be another tour's by now.
+        if (mine !== generation) return none;
         if (blob === undefined) {
           // Bytes gone while the file on disk holds an entry at the
           // record's path: an open's tidy removed them as the file's own

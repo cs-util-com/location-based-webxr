@@ -419,7 +419,7 @@ waits for its meta write, in place and into another file, when the write
 then fails (the draft is offered whole at the next open) and when it lands
 (nothing is offered, in the old file or the new one); a closed
 tour's late write dropped; the hold kept until the queued writes landed; `letGo()` ending only once they
-landed and the lock was let go, and a close leaving an undecided offer whole;
+landed and the lock was let go, after a key move those of both files, and also for a draft that could not be read; a file of the tour opened before never offered with the next one's draft; a close leaving an undecided offer whole;
 the stations through the real draft (`editor-session-stations.test.ts`:
 renamed, added, copied, deleted and reordered stations, and a copied
 photo's picture, back after a reload as the save had them; an added
