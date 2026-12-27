@@ -33,7 +33,7 @@ import { isCarried } from "./figure-place";
 import { count } from "./scene-words";
 import { ownOf, type PageRootState, type TakeStatus } from "./page-slice";
 import { LONGEST_TAKE_S } from "./take-maker";
-import { goesOnFrom, type FlowState } from "./theater-session-slice";
+import { goesOnFrom, MAY_EDIT, type FlowState } from "./theater-session-slice";
 import { clock, endOf } from "./timeline";
 import type { StripModel } from "./timeline-strip";
 
@@ -491,6 +491,23 @@ const STILL: readonly FlowState[] = [
 ];
 const CAN_OPEN: readonly FlowState[] = ["ready", "retake", "kept"];
 
+/** Whether speeches may be moved and cropped now: nothing is recorded, written
+ *  or deleted, and every take was read. Before that nobody knows who speaks in
+ *  it, and it would be moved as a whole. Nor while takes wait behind the one
+ *  being asked about: they would not move with the play. */
+export function canEditSpeeches(s: PageRootState): boolean {
+  const { document, session } = s.theater;
+  const { draft } = document;
+  const takes = [...keptTakes(document.scene), ...(draft ? [draft] : [])];
+  const isRead = takes.every((take) => {
+    const status = statusOf(s, take.takeId);
+    return status !== null && status !== "reading";
+  });
+  const isFree =
+    !session.isPurging && s.page.busy === null && s.page.waiting.length === 0;
+  return MAY_EDIT.includes(session.state) && isFree && isRead;
+}
+
 /** The takes that are seen and heard, the one that waits at the end: it
  *  plays with the scene it would be kept in. While a take is made those of the
  *  others: nobody acts beside themselves. */
@@ -591,6 +608,7 @@ export function stripModel(s: PageRootState): StripModel {
     dots,
     live:
       state === "recording" ? { actorId: actorId ?? "", startS: headS } : null,
+    canEdit: canEditSpeeches(s),
     // Nothing to close before somebody is chosen; a take that waits for its
     // decision comes first.
     canOpen: isBehind

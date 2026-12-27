@@ -10,6 +10,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { WaitingTake } from "../theater-document";
 import type { LastCopy } from "./last-copy";
 import type { ListedScene } from "./scene-list";
+import type { SpeechBlocks } from "./speech-lanes";
 import type { TheaterState } from "./theater-session-slice";
 import type { VoiceWay } from "./voice/voice-settings";
 
@@ -26,7 +27,15 @@ export type Deletes = "bin" | "lost" | "scene";
 
 /** One thing at a time, each started by a tap. */
 type BusyWith =
-  "starting" | "microphone" | "zip" | "log" | "writes" | "scenes" | Deletes;
+  | "starting"
+  | "microphone"
+  | "zip"
+  | "log"
+  | "writes"
+  | "scenes"
+  /** A scene of the list is deleted. */
+  | "listed"
+  | Deletes;
 
 /** What the page is on its way to: a scene, a new one, or what is in a file.
  *  `isCalledOff`: the person does not want the file any more. `isTaken`: its
@@ -90,6 +99,9 @@ interface PageState {
   readonly nameDraft: string | null;
   /** What the person is asked whether to delete. */
   readonly asking: Deletes | null;
+  /** The scene of the list, made by another version of this page, about which
+   *  the person is asked that. */
+  readonly askingId: string | null;
   /** Why something is not on the disk; `null` when everything is. */
   readonly trouble: string | null;
   /** The browser may clear the recordings, and nobody has been told. */
@@ -97,6 +109,9 @@ interface PageState {
   readonly takes: Readonly<Record<string, TakeStatus>>;
   /** How long the recordings of those that were read are, seconds. */
   readonly lengths: Readonly<Record<string, number>>;
+  /** What is said in those that can be heard: outside of AR no voice is read,
+   *  and nothing else tells whether words were cropped. */
+  readonly speeches: SpeechBlocks;
   /** Takes for a part of which the microphone gave silence. */
   readonly silent: readonly string[];
   /** The first take of a small figure under which no surface was seen. It
@@ -173,10 +188,12 @@ const initialState: PageState = {
   hasMore: false,
   nameDraft: null,
   asking: null,
+  askingId: null,
   trouble: null,
   mayBeCleared: false,
   takes: {},
   lengths: {},
+  speeches: {},
   silent: [],
   onFloor: null,
   hasSurface: false,
@@ -260,6 +277,7 @@ const pageSlice = createSlice({
       ...s,
       hasMore: payload,
       asking: null,
+      askingId: null,
       ...(payload && { reason: null, isCutOff: false, said: null }),
     }),
     /** The name as far as it is written, or none is written any more. */
@@ -307,6 +325,17 @@ const pageSlice = createSlice({
     asked: (s, { payload }: PayloadAction<Deletes | null>) => ({
       ...s,
       asking: payload,
+      askingId: null,
+      hasMore: false,
+      reason: null,
+      isCutOff: false,
+      said: null,
+    }),
+    /** Asks whether to delete this scene of the list. */
+    askedOfListed: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      asking: null,
+      askingId: payload,
       hasMore: false,
       reason: null,
       isCutOff: false,
@@ -361,15 +390,19 @@ const pageSlice = createSlice({
     takeRead: (
       s,
       {
-        payload: { takeId, status, recordedS },
+        payload: { takeId, status, recordedS, speeches },
       }: PayloadAction<{
         takeId: string;
         status: TakeStatus;
         recordedS?: number;
+        speeches?: SpeechBlocks[string];
       }>,
     ) => ({
       ...s,
       takes: { ...s.takes, [takeId]: status },
+      ...(speeches && {
+        speeches: { ...s.speeches, [takeId]: speeches },
+      }),
       ...(recordedS !== undefined && {
         lengths: { ...s.lengths, [takeId]: recordedS },
       }),

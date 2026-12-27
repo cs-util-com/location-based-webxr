@@ -574,7 +574,11 @@ const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
 /** Where speeches can be moved and cropped: there, and while a take waits,
  *  which moves along. */
-const MAY_EDIT: readonly FlowState[] = [...MAY_PIN, "recovering", "reviewing"];
+export const MAY_EDIT: readonly FlowState[] = [
+  ...MAY_PIN,
+  "recovering",
+  "reviewing",
+];
 
 const { sceneOpened, sceneDeleted, sceneLeft, sceneNamed, takesPurged } =
   theaterDocumentActions;

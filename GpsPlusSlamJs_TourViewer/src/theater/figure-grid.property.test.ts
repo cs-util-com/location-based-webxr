@@ -185,8 +185,8 @@ describe("a figure with a raised arm", () => {
     );
   });
 
-  // Why the named poses: a nod and a lean at once once folded a large chin, a
-  // hat and a shoulder, and random poses found that in one run out of four.
+  // Why the named poses: a nod and a lean at once add up, and fold a large
+  // chin, a hat or a shoulder first. Random poses alone often miss these.
   it("never folds what is seen of it", () => {
     fc.assert(
       fc.property(

@@ -9,6 +9,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - `dockView(state, headS, isPlaying = false) -> { text, isBad, acts }` - the dock in AR.
 - `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
+- `canEditSpeeches(state)` - whether speeches may be moved and cropped now: in the states of `MAY_EDIT`, while nothing is written or deleted, once every take was read, and while no takes wait behind the one being asked about. One that cannot be read (`page.unread`) does not forbid it, or a single broken file would lock the whole play: such a take keeps the second at which it began.
 - `heldBackView(state) -> { text, again } | null` - what is not on the disk, told in AR; `again` is `null` while a take is made.
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. The one it goes on from is as short as keeping it would leave it, here and on the strip. While a take is made: the kept ones of all others.
 - `undecided(state)` - how many takes wait for a decision.
@@ -52,4 +53,4 @@ const { text, acts } = dockView(store.getState(), headS);
 
 ## Tests
 
-- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, whose sound is known and who is muted, the stage that is looked for or moved.
+- `page-view.test.ts` - words and buttons of each state, missing and silent takes, what fades and who plays while a take is made, the next character, undo and redo, the count, going on from a take and its rest, where it is said that figures can be moved, a figure at hand and its pins, whose sound is known and who is muted, the stage that is looked for or moved, and when speeches may be changed.

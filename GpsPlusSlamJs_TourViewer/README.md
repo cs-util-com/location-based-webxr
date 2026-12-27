@@ -366,7 +366,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   `theater/speech-lanes.ts`): only the clips change, never a recording. A rest
   that lasts another time is filled with the quiet of its own take
   (`theater/rest-sound.ts`), and its figure stands still in it
-  (`theater/rest-motion.ts`).
+  (`theater/rest-motion.ts`). A finger does that on the open strip
+  (`theater/timeline-strip.ts`, `theater/speech-editor.ts`), which has a zoomed
+  view of its own (`theater/strip-view.ts`), and hears each change at once.
   `theater/start-page.ts` shows the scenes and goes from one to another
   (`theater/scene-cards.ts`). A figure stays on the stage from its first take to the
   end of the scene (`theater/actor-path.ts`). A person can put it elsewhere

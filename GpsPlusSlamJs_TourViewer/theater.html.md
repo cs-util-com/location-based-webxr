@@ -10,6 +10,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
   - "Start AR" stays at the lower edge, the only filled button. Below it the page asks for headphones once somebody plays along: without them the microphone hears those takes, and the first voice is in the second one's take as well.
   - The card draws who plays and when, and says whether there is a copy of the scene and whether something changed since. "Save a copy" is beside that.
   - "New scene" and "Open a file" are above the tiles. A file becomes a new scene beside the others and is open at once.
+  - A scene that another version of this page made cannot be opened. It can be deleted from the list, after one question.
   - Behind the three dots: the name, what a copy holds, the log, and what can be deleted.
   - The first time there is nothing but what the page is for and the ways to begin. When the scenes on the phone cannot be read, it says so and offers another try.
 - In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.
@@ -17,6 +18,8 @@ Act out a scene with a phone: one person plays a character with their voice and 
 - A take ends by resting a thumb on the screen, after 3 minutes, or when anything interrupts it.
 - A take that was interrupted, also by a crash, is there the next time and waits for a decision.
 - A figure that stood in the wrong place is put elsewhere by hand: open the takes or pause, touch the figure, and drag it to the floor, the table or the chair where it belongs. Two fingers size and turn it. That sets a pin at the play head, a numbered dot on the strip; the first one moves the whole way along, and between two pins the figure goes over by itself.
+- When each voice speaks can be changed on the open strip: two fingers zoom, a finger moves a speech with all that comes after it, and a tap on one gives it two handles that crop it. Every change is heard at once.
+  - What is cropped stays in the recording and in a saved file, which the page says.
 - At a pin the figure can look at another one or tilt its head, and the pin can be removed. Each change is saved at once and can be undone.
 - A take that is deleted can be brought back until the page is closed or the bin is emptied.
 
