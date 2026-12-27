@@ -236,6 +236,7 @@ describe("a bridge over a river", () => {
   });
 
   it("ends on a square as on a road", () => {
+    // WHY: a square is no road, so a bridge onto one would hang above it.
     const square = way({ highway: "pedestrian", area: "yes" }, [
       [100, 0],
       [140, 30],
@@ -246,6 +247,7 @@ describe("a bridge over a river", () => {
   });
 
   it("settles a deck of a thousand nodes", () => {
+    // WHY: a solver that stops early leaves a hump, and nothing says so.
     const long = way(
       BRIDGE,
       Array.from({ length: 1001 }, (_, i) => [-100 + i / 5, 0] as const),
@@ -363,6 +365,7 @@ describe("what lies on a bridge", () => {
   });
 
   it("does not touch what is far from it or below the surface", () => {
+    // WHY: one bridge in a city must not reshape walls a kilometre away.
     const slope = (p: LatLng): number => river(p) + frame.toEnu(p).y / 10;
     const wall = way({ barrier: "wall", layer: "1" }, [
       [0, 1000],
@@ -389,13 +392,16 @@ describe("what lies on a bridge", () => {
         [-100, y],
         [length, y],
       ]);
-    // Level at 10 m: its far end is free. The other falls to 6 m.
+    // WHY: the same place would differ from one download to the next. One deck
+    // falls to the far bank (7 m here), the other, held by its own ends, to the
+    // river (2 m). The higher one counts.
     const pair = [west, deck(0, 100), east, deck(10, 90)];
     const lamp = node({ highway: "street_lamp", layer: "1" }, 50, 5);
     const [one, two] = [pair, [...pair].reverse()].map(
       (all) => heights(lamp, all, [[50, 5]])[0]!,
     );
     expect(one).toBe(two);
+    expectNear([one!], [7]);
   });
 
   it("leaves a zebra under the bridge on its road", () => {
@@ -461,6 +467,7 @@ describe("a bridge between two downloads", () => {
 
 describe("a bridge split at a piece without the tag", () => {
   it("finds the far bank through the raised piece", () => {
+    // WHY: missed, this half would be held at the water and never repaired.
     const a = way(BRIDGE, [
       [-100, 0],
       [-20, 0],

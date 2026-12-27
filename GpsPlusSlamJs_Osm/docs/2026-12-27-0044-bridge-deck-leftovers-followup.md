@@ -22,6 +22,8 @@ follow yet.
   `layer`: the data does not say whether they stand on the ramp or under it.
 - **Railways are not drawn**, so a railway bridge shows its footways, walls and
   plate only.
+- **A square mapped as a relation does not hold a bridge** that ends on it,
+  only one mapped as a way does. How often that occurs is not measured.
 - **A zebra on a bridge exactly above a road on land** is painted on the road
   below. The paint asks for a height by position (`roadsGround` in
   [`city.ts`](../src/mesh/city.ts)), and the road on land goes first so a zebra

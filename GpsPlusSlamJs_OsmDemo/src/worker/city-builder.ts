@@ -157,13 +157,18 @@ function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
   return [...byKey.values()];
 }
 
-/** A way and where it runs, short: another course is another stamp. */
+/** What of a way decides how a deck lies, short: its course and these tags. */
 function lineStamp(way: Extract<OsmFeature, { type: "way" }>): string {
   const course = way.geometry.reduce(
     (sum, { lat, lng }) => (sum * 31 + (lat * 1e7 + lng * 1e7 * 7)) % 2 ** 32,
     0,
   );
-  return `${featureKey(way)}:${Math.round(course)}`;
+  const { highway, railway, bridge, layer, area } = way.tags;
+  return JSON.stringify([
+    featureKey(way),
+    Math.round(course),
+    [highway, railway, bridge, layer, area],
+  ]);
 }
 
 export function createCityBuilder(sources: CitySources): CityBuilder {

@@ -629,7 +629,7 @@ describe("a bridge between two cells", () => {
     expect(world.settle()).not.toContain(own);
   });
 
-  it("has another key when the same ways run elsewhere", () => {
+  it("has another key when the same ways run elsewhere or turn to stairs", () => {
     // WHY: a newer file of the far cell can move the far bank and keep every
     // id. With the ids alone in the key, this side would keep the old deck.
     const { all, known } = bridgeCity();
@@ -645,7 +645,11 @@ describe("a bridge between two cells", () => {
           }
         : feature,
     );
-    const keys = [all, moved].map((city) => {
+    // Stairs do not hold a deck, a road does.
+    const stairs = all.map((feature) =>
+      feature === all[3] ? { ...feature, tags: { highway: "steps" } } : feature,
+    );
+    const keys = [all, moved, stairs].map((city) => {
       const world = cityWorld();
       world.startUpdate();
       world.finishUpdate(known);
@@ -655,7 +659,7 @@ describe("a bridge between two cells", () => {
       return drawnKeys(world.held())?.parts[own];
     });
     expect(keys[0]).toBeDefined();
-    expect(keys[1]).not.toBe(keys[0]);
+    expect(new Set(keys).size).toBe(3);
   });
 });
 

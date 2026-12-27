@@ -23,6 +23,7 @@ import {
 import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
+import { isPedestrianArea } from "./ground-tint.js";
 import { isRoad } from "./roads.js";
 import { waterBankLines } from "./water.js";
 
@@ -83,8 +84,7 @@ function isSquare(feature: OsmFeature): feature is Way {
   const { type, tags } = feature;
   return (
     type === "way" &&
-    tags["highway"] !== undefined &&
-    tags["area"] === "yes" &&
+    isPedestrianArea(tags) &&
     !isBridgeTag(tags["bridge"]) &&
     !isRaised(tags) &&
     !isBelowSurface(feature)
