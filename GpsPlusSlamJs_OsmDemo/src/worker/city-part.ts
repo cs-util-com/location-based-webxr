@@ -21,6 +21,7 @@ import {
   poiModelFor,
   stablePoiScale,
   stableRotationY,
+  withBridgeDecks,
   type AreaPlate,
   type BuildingVolume,
   type CityGround,
@@ -53,6 +54,11 @@ export interface CityPartJob {
    * their surface is left out here, and nothing else of them.
    */
   readonly skipSquares?: Skip;
+  /**
+   * Ways outside `features` that belong to their bridges: read for the
+   * height of a deck whose far bank another cell holds, and not drawn.
+   */
+  readonly bridgeWays?: readonly OsmFeature[];
 }
 
 type Skip = NonNullable<CityOptions["skip"]>;
@@ -66,6 +72,12 @@ export interface BuiltCityPart {
 /** Builds the scene geometry of `job.features` on `job.ground`. */
 export function buildCityPart(job: CityPartJob): BuiltCityPart {
   const all = [...job.features];
+  // ONE GROUND for the city, the areas and the markers, so what is mapped as
+  // lying on a bridge lies on the deck that is drawn.
+  const ground = withBridgeDecks(job.ground, [
+    ...all,
+    ...(job.bridgeWays ?? []),
+  ]);
   // THE CITY (buildings, the barriers drawn with them, trees, roads) is the
   // library's `buildCity`, so the globe draws the same one. Barriers are
   // drawn because `nav/obstacles.ts` blocks agents with them: dodging
@@ -73,7 +85,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   const { skip, skipSquares } = job;
   const notDrawn: Skip = (key) =>
     skip?.(key) === true || skipSquares?.(key) === true;
-  const city = buildCity(all, job.ground, {
+  const city = buildCity(all, ground, {
     ...demoCityOptions(job.choices),
     skip: notDrawn,
   });
@@ -81,7 +93,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size
   // and an area's size is unbounded: one administrative boundary of 25 001
   // points took 2 657 ms of a 2 881 ms build. Buildings and roads are small.
-  const knownPlates = buildAreaPlates(all, { ...job.ground, clipTo: job.clip });
+  const knownPlates = buildAreaPlates(all, { ...ground, clipTo: job.clip });
   const plates =
     skip === undefined
       ? knownPlates
@@ -97,7 +109,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
         (plate) => meshCentroidEnu(plate.mesh),
       ),
       plateCount: plates.length,
-      poi: cityMarkers(all, job.ground, city.knownVolumes, knownPlates, skip),
+      poi: cityMarkers(all, ground, city.knownVolumes, knownPlates, skip),
       roads: city.roads,
       roadCount: city.roadCount,
       volumes: volumes.length,

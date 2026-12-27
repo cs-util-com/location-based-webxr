@@ -8,7 +8,8 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 
 ## Public API
 
-- `buildCityPart({ features, ground, clip, choices, skip?, skipSquares? }) -> { geometry, groundTint? }`
+- `buildCityPart({ features, ground, clip, choices, skip?, skipSquares?,
+bridgeWays? }) -> { geometry, groundTint? }`
   - `ground`: the frame and the heights everything stands on.
   - `clip`: the drawn ground. Only areas are cut to it.
   - `choices`: `DemoCityChoices` (`city-options.ts`).
@@ -17,11 +18,15 @@ line. Outside `demo-worker.ts`, which a test cannot import.
   - `skipSquares(key)`: true for a pedestrian square whose surface is built
     apart ([`open-squares.ts`](open-squares.ts.md)). Only its surface is left
     out.
+  - `bridgeWays`: ways of other cells that belong to this one's bridges. Read
+    for the height of the decks, never drawn.
 
 ## Invariants & assumptions
 
 - **Only areas are clipped.** Ear clipping is quadratic in a ring's size, and
   one boundary of 25 001 points took 2 657 ms of a 2 881 ms build.
+- **One set of bridge decks** (`withBridgeDecks` of `osm-h3`) serves the city,
+  the areas and the markers.
 - Markers get their hosts from what was BUILT: an area cut away at the edge of
   the drawn ground hides no marker. Buildings come before areas, because the
   first enabled host wins.

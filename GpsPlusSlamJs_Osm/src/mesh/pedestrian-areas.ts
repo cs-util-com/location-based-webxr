@@ -26,6 +26,7 @@ import { ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
 import { isPedestrianArea } from "./ground-tint.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { pedestrianAreaLiftM } from "./roads.js";
+import { groundFor, type GroundHeights, type HeightAt } from "./ground-for.js";
 import { triangulate } from "./triangulate.js";
 import { minMaxOf } from "../utils/min-max.js";
 
@@ -43,6 +44,8 @@ export interface BuildPedestrianAreasOptions {
   readonly frame: EnuFrame;
   /** Ground elevation at a position, metres. Absent: flat at 0. */
   readonly groundHeightM?: (position: LatLng) => number;
+  /** The height of what a bridge carries (`ground-for.ts`). */
+  readonly heightFor?: GroundHeights["heightFor"];
   /** The fetched bbox: nothing is drawn outside it. */
   readonly window: Bbox;
   /** Grid cell size the surface is cut at. Default the terrain's posts. */
@@ -74,7 +77,10 @@ export function buildPedestrianAreas(
     if (feature.type === "node" || !isPedestrianArea(feature.tags)) continue;
     if (isBelowSurface(feature)) continue;
     const polygons = polygonsOf(feature, options.frame, options.window);
-    const mesh = areaMesh(polygons, spacingM, liftM, options);
+    const mesh = areaMesh(polygons, spacingM, liftM, {
+      frame: options.frame,
+      sample: groundFor(feature, options),
+    });
     if (mesh.triangleCount > 0) {
       out.push({ feature: featureKey(feature), mesh });
     }
@@ -121,10 +127,12 @@ function areaMesh(
   polygons: readonly EnuPoint[][][],
   spacingM: number,
   liftM: number,
-  options: BuildPedestrianAreasOptions,
+  {
+    frame,
+    sample,
+  }: { readonly frame: EnuFrame; readonly sample: HeightAt | undefined },
 ): MeshData {
   const builder = new MeshBuilder();
-  const sample = options.groundHeightM;
   // Pieces of neighbouring triangles share their cut points: one vertex each.
   const vertices = new Map<string, number>();
   // Where each vertex is drawn: the first point of its key, as float32.
@@ -134,8 +142,7 @@ function areaMesh(
     const key = `${p.x.toFixed(4)},${p.y.toFixed(4)}`;
     let index = vertices.get(key);
     if (index === undefined) {
-      const height =
-        sample === undefined ? 0 : sample(options.frame.toLatLng(p));
+      const height = sample === undefined ? 0 : sample(frame.toLatLng(p));
       index = builder.vertex(
         p.x,
         (Number.isFinite(height) ? height : 0) + liftM,

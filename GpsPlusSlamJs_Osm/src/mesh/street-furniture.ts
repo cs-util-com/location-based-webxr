@@ -28,6 +28,7 @@ import type { Bbox } from "../spatial/clip.js";
 import { parseLengthMetres } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { stableRotationY } from "./stable-jitter.js";
+import { groundFor, type GroundHeights } from "./ground-for.js";
 
 /** The kinds a consumer can ask for (`CityOptions.furniture`). */
 export type FurnitureKind = "lamp" | "bollard" | "bench" | "bin";
@@ -87,6 +88,8 @@ export interface FurniturePlacement {
 export interface BuildStreetFurnitureOptions {
   readonly frame: EnuFrame;
   readonly groundHeightM?: (position: LatLng) => number;
+  /** The height of what a bridge carries (`ground-for.ts`). */
+  readonly heightFor?: GroundHeights["heightFor"];
   /** The fetched data's box; nothing is placed outside it. Required. */
   readonly window: Bbox;
   /** The kinds to build. Default every kind; empty builds none. */
@@ -175,7 +178,9 @@ function placementOf(
     kind,
     model,
     position: options.frame.toEnu(feature.position),
-    groundHeightM: finiteOrZero(options.groundHeightM?.(feature.position)),
+    groundHeightM: finiteOrZero(
+      groundFor(feature, options)?.(feature.position),
+    ),
     // The shared seeded yaw, so a bench drawn as a POI marker and as
     // furniture faces the same way.
     yawRad: mappedYaw ?? stableRotationY(key),

@@ -122,7 +122,11 @@ mitreLimit? }`:
   and the lowest road ground. A ribbon is a chord between its own vertices,
   so on curved ground the raw ground parted from it by metres (the paint
   under the road, a square over a road crossing it). Off every road both
-  take the ground. Flat ground skips the index: the two agree there.
+  take the ground. Flat ground skips the index: the two agree there. Zebras ask
+  the roads on land first, so one under a bridge stays on its road.
+- **Bridges**: `buildCity` settles their decks once
+  ([`withBridgeDecks`](bridge-decks.ts.md)) and gives every builder the same
+  ground. A `ground` that has `heightFor` already is taken as it is.
 - `buildCity(features, ground, { palette })` picks the colours of a
   building without colour tags:
   `"seeded"` (default) the warm palette of `building-palette.ts`, picked from

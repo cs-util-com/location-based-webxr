@@ -44,6 +44,7 @@ import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
 import { parseLengthMetres } from "./building-heights.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
+import { groundFor, type GroundHeights, type HeightAt } from "./ground-for.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 
 /**
@@ -261,6 +262,8 @@ export function isRoad(feature: OsmFeature): boolean {
 export interface BuildRoadsOptions {
   readonly frame: EnuFrame;
   readonly groundHeightM?: (position: LatLng) => number;
+  /** The height of a way on a bridge (`ground-for.ts`). */
+  readonly heightFor?: GroundHeights["heightFor"];
   /**
    * The largest ratio of a mitre's length to the half width before the outer
    * side is bevelled, `1 / cos(t / 2)` at a turn of t. Default
@@ -395,7 +398,8 @@ export function buildRoads(
         points,
         half: widthM / 2,
         liftM,
-        options,
+        frame: options.frame,
+        sample: groundFor(feature, options),
       }),
     });
   }
@@ -567,17 +571,16 @@ function ribbonMesh(
     readonly points: readonly EnuPoint[];
     readonly half: number;
     readonly liftM: number;
-    readonly options: BuildRoadsOptions;
+    readonly frame: EnuFrame;
+    readonly sample: HeightAt | undefined;
   },
 ): MeshData {
-  const { points, half, liftM, options } = input;
+  const { points, half, liftM, frame, sample } = input;
   const builder = new MeshBuilder();
-  const sample = options.groundHeightM;
 
   /** Adds one vertex, sampling the ground under it. Normal is straight up. */
   const vertex = (x: number, y: number): number => {
-    const height =
-      sample === undefined ? 0 : sample(options.frame.toLatLng({ x, y }));
+    const height = sample === undefined ? 0 : sample(frame.toLatLng({ x, y }));
     return builder.vertex(
       x,
       (Number.isFinite(height) ? height : 0) + liftM,

@@ -38,7 +38,7 @@ repaint of the ground and the squares at the cells' edges.
   move the build window, which is in every key too
   ([`measure-height-steps.mjs`](../../scripts/measure-height-steps.mjs.md)).
 - **A part's key** is made of the cell and its file's version, each earlier cell
-  and version, the build window, the box areas are cut to, the frame's origin, the stamp of the height
+  and version, the ways other cells hold of its bridges with their course and the tags that decide a deck, the build window, the box areas are cut to, the frame's origin, the stamp of the height
   grid and the choices. A version is the file's source and download time.
 - **An item is drawn by the first cell in the order whose data holds it**
   (`cell-order.ts`); a later cell skips it by its key. Nothing is stored as
@@ -83,6 +83,13 @@ repaint of the ground and the squares at the cells' edges.
   - Their key holds every planned cell's version, so any arrival builds them
     again. Without any, or with the markings off, the key is `"none"`.
   - A failure is named once and tried again by a refresh, like the paint's.
+- **What other cells know of a bridge is kept** until a cell or a version
+  changes, for every request makes a plan. Found again each time it took 0.4 to
+  1.2 s for thirteen dense cells; kept, a plan takes under 1 ms, and an arrival
+  30 to 140 ms once.
+- **A bridge between two cells is settled from both.** A cell gets the bridge
+  ways the planned cells know of its bridges (`bridgeWaysBeyond`), so the deck
+  is level while the far bank is missing and is built again when it arrives.
 - The planned cells' features are kept by key until the cell leaves the plan or
   its file changes.
 
