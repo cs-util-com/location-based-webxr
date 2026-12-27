@@ -217,6 +217,42 @@ it("plays a speech that was pulled into the end of another actor's", async () =>
   expect((await played())[0]).toBeCloseTo(3, 6);
 });
 
+describe("playing from an exact second", () => {
+  // Why this test matters: a speech behind the take that waits was moved. What
+  // is played is the take instead, and the person hears nothing of the change.
+  it("goes on to the end of the scene, also behind a take that waits", async () => {
+    const { player, take, held, keep, reduce, context } = await playerOf(false);
+    keep(await record(held, 2, { actorId: "jester", startS: 6 }));
+    const waits = await record(held, 2, { actorId: "squirrel", startS: 1 });
+    reduce(theaterDocumentActions.takeRecorded(waits));
+    player.sync();
+    await player.ready();
+    player.playAt(7);
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    expect(player.headS()).toBe(7);
+    const [voice] = context.started;
+    expect(voice!.offset).toBeCloseTo(1, 6);
+    expect(take.startS).toBe(0);
+  });
+
+  // Why this test matters: a finger that comes while the takes are still read
+  // would be told that nothing plays, and the scene stay silent after it.
+  it("stands still for a finger, and says whether it was on", async () => {
+    const { player, context } = await playerOf(false);
+    expect(player.hold()).toBe(false);
+    player.playAt(0.5);
+    expect(player.hold()).toBe(true);
+    await player.ready();
+    await Promise.resolve();
+    expect(context.started).toHaveLength(0);
+    player.playAt(0.5);
+    await vi.waitFor(() => expect(player.isPlaying()).toBe(true));
+    expect(player.hold()).toBe(true);
+    expect(player.isPlaying()).toBe(false);
+    expect(player.headS()).toBe(0.5);
+  });
+});
+
 const moved: ActorBase = {
   atS: 0,
   shift: [3, 0.45, 0],
