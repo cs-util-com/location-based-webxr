@@ -707,9 +707,10 @@ describe("what the inspector draws in AR", () => {
     }
   });
 
-  it("nothing at all of a story, its parts, a code or no selection", () => {
+  it("nothing at all of a story, its parts, a folder, a code or no selection", () => {
     // Why: a story is edited at the desk; half of one drawn here would
-    // write its blocks' places through the station.
+    // write its blocks' places through the station. A folder and a code
+    // are edited there too.
     const tour = inspectorTour();
     for (const id of [
       "story:story",
@@ -720,6 +721,31 @@ describe("what the inspector draws in AR", () => {
       // The control: the desktop's inspector shows it.
       expect(model, id).not.toBeNull();
       expect(arInspectorModel(model), id).toBeNull();
+    }
+    const benches = {
+      id: "benches",
+      kind: "folder",
+      title: "Benches",
+      pose: { position: [1, 0, 2], rotation: [0, 0, 0, 1] },
+      scale: 1,
+      children: [],
+    } as unknown as TourManifest["stations"][number]["children"][number];
+    const input = {
+      stations: tour.stations.map((s, n) =>
+        n === 0 ? { ...s, children: [...s.children, benches] } : s,
+      ),
+      assets: tour.assets,
+      codes: [
+        { id: "qr", title: "Code 1", meta: "", geo: null, printSizeM: null },
+      ],
+    };
+    for (const [selected, kind] of [
+      ["folder:benches", "folder"],
+      ["qr", "code"],
+    ] as const) {
+      const model = buildInspector({ ...input, selected });
+      expect(model?.kind).toBe(kind);
+      expect(arInspectorModel(model), kind).toBeNull();
     }
     expect(arInspectorModel(null)).toBeNull();
   });
