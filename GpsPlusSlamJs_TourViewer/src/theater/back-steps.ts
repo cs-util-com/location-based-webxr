@@ -33,31 +33,32 @@ export function createBackSteps(
   /** Where the browser is. After a reload that can be within the layers of the
    *  page before. */
   let at = layerOf(history.state);
-  /** The browser is on its way and has not said where it is. */
-  let isGoing = false;
+  /** Where the browser is sent; null when it is not on its way. */
+  let goal: number | null = null;
   /** Layers are being closed, of which the page tells step by step. */
   let isClosing = false;
 
   function settle(): void {
-    if (isGoing || isClosing) return;
+    if (goal !== null || isClosing) return;
     while (at < open) {
       at += 1;
       history.pushState({ [KEY]: at }, "");
     }
     if (at === open) return;
-    isGoing = true;
+    goal = open;
     history.go(open - at);
   }
 
   page.addEventListener(
     "popstate",
     (event) => {
-      const wasGoing = isGoing;
-      isGoing = false;
       at = layerOf(event.state);
+      // What lies below the goal is a gesture that joined on the way.
+      const gone = Math.min((goal ?? open) - at, open);
+      goal = null;
       isClosing = true;
       try {
-        for (let n = open - at; !wasGoing && n > 0; n--) back();
+        for (let n = gone; n > 0; n--) back();
       } finally {
         isClosing = false;
       }

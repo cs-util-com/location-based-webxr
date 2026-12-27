@@ -42,6 +42,12 @@ function browser() {
       waiting.push(by);
       arrive();
     },
+    /** A person swipes while the browser is on its way: it tells of both as
+     *  of one step. */
+    join() {
+      waiting = [waiting.reduce((sum, by) => sum + by, -1)];
+      arrive();
+    },
     /** How many steps back leave the page. */
     left: () => at,
   };
@@ -107,6 +113,25 @@ describe("the back gesture", () => {
     tab.arrive();
     expect(open).toBe(2);
     expect(tab.left()).toBe(3);
+  });
+
+  it("closes one more when a gesture joins the page on its own way back", () => {
+    // Why this test matters: a sheet that is put away takes its entry with it
+    // a moment later. A swipe within it arrived as one long step, which was
+    // taken for the page's own, and the layer stayed.
+    show(2);
+    show(1);
+    tab.join();
+    expect(open).toBe(0);
+    expect(tab.left()).toBe(1);
+    // Nor does it close one that has opened in the meantime and one more.
+    show(2);
+    show(1);
+    show(2);
+    tab.join();
+    tab.arrive();
+    expect(open).toBe(1);
+    expect(tab.left()).toBe(2);
   });
 
   it("does not close what cannot be closed now", () => {

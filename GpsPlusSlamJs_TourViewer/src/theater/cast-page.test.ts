@@ -65,6 +65,8 @@ async function addAda(called = "Ada"): Promise<void> {
   name.dispatchEvent(new Event("input"));
   $("form").dispatchEvent(new Event("submit", { cancelable: true }));
   await vi.waitFor(() => expect(page().dataset["layer"]).toBe("figure"));
+  // The browser is there as well: jsdom loses a gesture that comes before.
+  await vi.waitFor(() => expect(history.state).toEqual({ theaterLayer: 2 }));
 }
 
 async function openNewPlay(): Promise<void> {
