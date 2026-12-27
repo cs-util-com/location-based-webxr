@@ -57,7 +57,7 @@ interface CastOptions {
   readonly history: (type: "undo" | "redo") => void;
   readonly pictures: CastPictures;
   readonly decode: PictureSource["decode"];
-  readonly characters: Pick<SavedCharacters, "list" | "framesOf">;
+  readonly characters: Pick<SavedCharacters, "list" | "picturesOf">;
   readonly log: Pick<TheaterLog, "add">;
 }
 
@@ -208,7 +208,7 @@ export function createCastEditor({
   const sourceOf = async (source: Source): Promise<FigureSource | null> => {
     if (source.is === "painted") return null;
     if (source.is === "file") return { picture: source.file };
-    return { frames: await characters.framesOf(source.id) };
+    return characters.picturesOf(source.id);
   };
   const nameOfSource = (source: Source): string => {
     if (source.is === "painted") return paintedName(source.libraryId);

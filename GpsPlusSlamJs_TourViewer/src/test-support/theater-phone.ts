@@ -225,8 +225,8 @@ export function theaterPhone(page: TheaterPage) {
       },
       characters: {
         list: vi.fn<SavedCharacters["list"]>(() => Promise.resolve([])),
-        framesOf: vi.fn<SavedCharacters["framesOf"]>((id) =>
-          Promise.resolve(new Blob([`frames of ${id}`])),
+        picturesOf: vi.fn<SavedCharacters["picturesOf"]>((id) =>
+          Promise.resolve({ frames: new Blob([`frames of ${id}`]) }),
         ),
         paintFace: vi.fn<SavedCharacters["paintFace"]>(() => Promise.resolve()),
       },

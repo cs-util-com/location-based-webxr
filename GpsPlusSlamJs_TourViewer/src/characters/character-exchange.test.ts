@@ -8,7 +8,14 @@ import {
   inspectExchange,
   TEXT_KEY,
 } from "./character-exchange.js";
-import { crc32, readChunks, readTextChunk } from "./png-text.js";
+import type { CharacterRecord } from "./character-record.js";
+import {
+  crc32,
+  readChunks,
+  readTextChunk,
+  withDataChunk,
+  withTextChunk,
+} from "./png-text.js";
 import { blankImage, type RgbaImage } from "./rgba-image.js";
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
@@ -159,6 +166,15 @@ describe("character-exchange", () => {
       ).not.toThrow();
     });
 
+    // Why: a drawing that was left out is an empty cell, and only that.
+    it("lets the cells be empty that are said to be", () => {
+      const three = sheet(
+        (k, img) => k !== 2 && box(img, k * 512 + 180, 300, k * 512 + 330, 980),
+      );
+      expect(() => checkSheetPixels(three, (k) => k !== 2)).not.toThrow();
+      expect(() => checkSheetPixels(three, (k) => k !== 1)).toThrow();
+    });
+
     // Why: an opaque sheet (a flattened copy saved as PNG) lost its
     // transparency even though its header still says alpha.
     it("refuses a fully opaque sheet", () => {
@@ -218,6 +234,66 @@ describe("character-exchange", () => {
       expect(inspectExchange(out, "image/png")).toMatchObject({
         name: "Grüne Füchsin",
         steady: true,
+      });
+    });
+
+    // Why: a character that is sent on would lose its back, and nobody would
+    // see it before a play turns the figure round.
+    describe("with a lower row", () => {
+      const record: CharacterRecord = {
+        ...{ format: 1, libraryId: "c1", name: "Pip", autoName: false },
+        ...{ createdAtIso: "2026-11-10T08:00:00.000Z", steady: false },
+        ...{ describedAs: "", tool: "character maker" },
+        bottomRow: [1, null, 0.8, 1],
+      };
+      const lower = png(2048, 1024, 6, [chunk("teSt", new Uint8Array(5))]);
+
+      it("carries it, and gives it back byte for byte", () => {
+        const out = exchangeBytes(png(2048, 1024), record, lower);
+        const { bottom, name, note } = inspectExchange(out, "image/png");
+        expect([name, note, bottom?.sizes]).toEqual([
+          "Pip",
+          "",
+          [1, null, 0.8, 1],
+        ]);
+        expect([...bottom!.png]).toEqual([...lower]);
+        // A page that does not know of lower rows takes the four poses.
+        const chunks = readChunks(out).map((c) => c.type);
+        expect(chunks).toEqual(["IHDR", "tEXt", "gpLr", "IEND"]);
+      });
+
+      it("says when it did not come along", () => {
+        const { bottomRow, ...alone } = record;
+        const text = JSON.stringify({ ...alone, bottomRow });
+        const stripped = withTextChunk(png(2048, 1024), TEXT_KEY, text);
+        const read = inspectExchange(stripped, "image/png");
+        expect(read.bottom).toBeUndefined();
+        expect(read.note).toContain("back");
+        // None is promised where the picture is missing already.
+        const without = exchangeBytes(png(2048, 1024), record);
+        expect(inspectExchange(without, "image/png").note).toBe("");
+      });
+
+      it("refuses one that is broken or no such row", () => {
+        for (const bad of [
+          new Uint8Array([1, 2, 3]),
+          lower.subarray(0, 40),
+          png(50_000, 50_000),
+          png(2048, 1024, 2),
+        ]) {
+          const out = exchangeBytes(png(2048, 1024), record, bad);
+          expect(refusal(() => inspectExchange(out, "image/png")).title).toBe(
+            "This file is damaged",
+          );
+        }
+      });
+
+      it("replaces an earlier one", () => {
+        const once = exchangeBytes(png(2048, 1024), record, new Uint8Array(3));
+        const twice = exchangeBytes(once, record, lower);
+        const kept = readChunks(twice).filter((c) => c.type === "gpLr");
+        expect(kept).toHaveLength(1);
+        expect(() => withDataChunk(once, "IDAT", lower)).toThrow(RangeError);
       });
     });
 

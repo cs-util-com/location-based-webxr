@@ -9,7 +9,8 @@
 
 import type { CutSettings } from "./cut-settings.js";
 import type { RgbaImage } from "./rgba-image.js";
-import { alignFrames } from "./sheet-align.js";
+import { isBackTheWrongWay } from "./back-check.js";
+import { alignFrames, type BottomRow } from "./sheet-align.js";
 import { checkFrames, steadyBody, type FrameCheck } from "./sheet-check.js";
 import {
   countError,
@@ -23,7 +24,7 @@ import {
 export const CUT_PHASES: readonly { id: CutPhase; label: string }[] = [
   { id: "read", label: "Reading the picture" },
   { id: "background", label: "Removing the background" },
-  { id: "poses", label: "Finding the four poses" },
+  { id: "poses", label: "Finding the poses" },
   { id: "align", label: "Lining them up on one ground line" },
   { id: "check", label: "Checking the talking poses" },
 ];
@@ -48,6 +49,12 @@ export interface SheetAnalysis {
   /** Loose specks the island filter cleaned away (0 for a transparent
    *  picture), for the "Adjust the cut" status line. */
   readonly specks: number;
+  /** The lower row, when the sheet has one. */
+  readonly bottom?: BottomRow & {
+    /** What the figure holds is probably in the wrong hand in the drawing
+     *  from behind. */
+    readonly isBackTheWrongWay: boolean;
+  };
 }
 
 /** Refuses a picture too big for the device or too small for four poses. */
@@ -111,22 +118,29 @@ export function analyzeSheet(
     listener,
     () => {
       const f = findFigures(cut.alpha, w, h, s);
-      if (f.runs.length !== 4) {
+      const isWhole =
+        f.rows === undefined
+          ? f.runs.length === 4
+          : f.rows.every((n) => n === 4);
+      if (!isWhole) {
         throw countError(f, w, h);
       }
       return f;
     },
     (f) =>
-      f.owner === undefined
-        ? `gaps of ${f.gaps.join(", ")} px`
-        : "four separate shapes that share columns",
+      f.rows !== undefined
+        ? "two rows of four"
+        : f.owner === undefined
+          ? `gaps of ${f.gaps.join(", ")} px`
+          : "four separate shapes that share columns",
   );
   const aligned = phase(
     "align",
     listener,
     () => alignFrames(cut, w, h, found.runs, s, found.owner),
-    () => `4 frames of ${s.cellW} x ${s.cellH}`,
+    ({ bottom }) => `${bottom ? 8 : 4} frames of ${s.cellW} x ${s.cellH}`,
   );
+  const { bottom } = aligned;
   const check = phase(
     "check",
     listener,
@@ -141,5 +155,14 @@ export function analyzeSheet(
     gaps: found.gaps,
     size: { w, h },
     specks: cut.specks,
+    ...(bottom && {
+      bottom: {
+        ...bottom,
+        isBackTheWrongWay: isBackTheWrongWay(
+          aligned.frames[0]!,
+          bottom.frames[0]!,
+        ),
+      },
+    }),
   };
 }

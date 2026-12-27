@@ -1,13 +1,18 @@
 /**
  * The character exchange file: the cut sheet as a PNG with the record in a
  * `tEXt` chunk, so one ordinary picture file carries a character between
- * devices. Reading one checks, in this order, that it is a picture, a
+ * devices. The lower row is a PNG of its own in a private chunk: who does not
+ * know it, a viewer or an older page, sees the four poses as ever. Reading one checks, in this order, that it is a picture, a
  * PNG, undamaged, see-through, the sheet's size, and that its record is
  * not from a newer version; each refusal has a title and plain words.
  * `checkSheetPixels` then checks the decoded pixels.
  */
 
-import { type CharacterRecord, importedRecordOf } from "./character-record.js";
+import {
+  type BottomSizes,
+  type CharacterRecord,
+  importedRecordOf,
+} from "./character-record.js";
 import { CUT_SETTINGS } from "./cut-settings.js";
 import {
   asciiJson,
@@ -17,11 +22,15 @@ import {
   PngDamaged,
   readChunks,
   readTextChunk,
+  type PngChunk,
+  withDataChunk,
   withTextChunk,
 } from "./png-text.js";
 import type { RgbaImage } from "./rgba-image.js";
 
 export const TEXT_KEY = "gps-plus-slam-character";
+/** The chunk with the lower row's PNG. */
+const BOTTOM_CHUNK = "gpLr";
 
 const SHEET_W = CUT_SETTINGS.cellW * 4;
 const SHEET_H = CUT_SETTINGS.cellH;
@@ -43,6 +52,8 @@ export interface InspectedExchange {
   readonly describedAs: string;
   /** A sentence for the author when the record did not read, else "". */
   readonly note: string;
+  /** The lower row, as a PNG whose pixels are still to be looked at. */
+  readonly bottom?: { readonly sizes: BottomSizes; readonly png: Uint8Array };
 }
 
 const LOST_ALPHA = (): ImportRefusal =>
@@ -57,6 +68,31 @@ const DAMAGED = (): ImportRefusal =>
     "This file is damaged",
     "Part of it is missing or broken, probably from an interrupted download. Get the file again.",
   );
+
+const NO_BOTTOM = "Its lower row, with the back, did not come with it.";
+
+/** The lower row in `chunks`: a PNG as the sheet is one. */
+function bottomIn(
+  chunks: readonly PngChunk[],
+  sizes: BottomSizes | undefined,
+): Pick<InspectedExchange, "bottom" | "note"> {
+  if (sizes === undefined) return { note: "" };
+  const png = chunks.find((c) => c.type === BOTTOM_CHUNK)?.data;
+  if (png === undefined) return { note: NO_BOTTOM };
+  let header;
+  try {
+    header = pngHeader(readChunks(png));
+  } catch (e) {
+    if (e instanceof PngDamaged) throw DAMAGED();
+    throw e;
+  }
+  const isSheet =
+    header?.hasAlpha === true &&
+    header.width === SHEET_W &&
+    header.height === SHEET_H;
+  if (!isSheet) throw DAMAGED();
+  return { note: "", bottom: { sizes, png } };
+}
 
 /** Checks a file's bytes before any pixel is decoded; throws `ImportRefusal`. */
 export function inspectExchange(
@@ -75,8 +111,9 @@ export function inspectExchange(
   }
   let header;
   let text: string | null;
+  let chunks: PngChunk[];
   try {
-    const chunks = readChunks(bytes);
+    chunks = readChunks(bytes);
     header = pngHeader(chunks);
     text = readTextChunk(chunks, TEXT_KEY);
   } catch (e) {
@@ -114,7 +151,7 @@ export function inspectExchange(
     name: rec.name,
     steady: rec.steady,
     describedAs: rec.describedAs,
-    note: "",
+    ...bottomIn(chunks, rec.bottomRow),
   };
 }
 
@@ -125,10 +162,13 @@ const RIM_MAX = 40;
 
 /**
  * Checks the decoded sheet: some see-through pixels, and in each of the
- * four cells one figure (enough solid samples) clear of the side edges of its cell.
+ * four cells that `isDrawn` one figure (enough solid samples) clear of the side edges of its cell.
  * Sampled every 4 pixels; throws `ImportRefusal`.
  */
-export function checkSheetPixels(img: RgbaImage): void {
+export function checkSheetPixels(
+  img: RgbaImage,
+  isDrawn: (cell: number) => boolean = () => true,
+): void {
   const alphaAt = (x: number, y: number): number =>
     img.data[(y * img.width + x) * 4 + 3]!;
   let seeThrough = false;
@@ -143,6 +183,7 @@ export function checkSheetPixels(img: RgbaImage): void {
   if (!seeThrough) throw LOST_ALPHA();
   const cellW = Math.floor(img.width / 4);
   for (let k = 0; k < 4; k++) {
+    if (!isDrawn(k)) continue;
     let figure = 0;
     let rim = 0;
     for (let y = 0; y < img.height; y += STEP) {
@@ -162,13 +203,22 @@ export function checkSheetPixels(img: RgbaImage): void {
   }
 }
 
-/** The sheet's PNG with the record inside, without its device-local id. */
+/** The sheet's PNG with the record inside, without its device-local id, and
+ *  with the PNG of the lower row that the record tells of. */
 export function exchangeBytes(
   sheetPng: Uint8Array,
   record: CharacterRecord,
+  bottomPng?: Uint8Array,
 ): Uint8Array {
-  const { libraryId: _local, ...shared } = record;
-  return withTextChunk(sheetPng, TEXT_KEY, asciiJson(shared));
+  const { libraryId: _local, bottomRow, ...shared } = record;
+  if (bottomRow === undefined || bottomPng === undefined) {
+    return withTextChunk(sheetPng, TEXT_KEY, asciiJson(shared));
+  }
+  return withDataChunk(
+    withTextChunk(sheetPng, TEXT_KEY, asciiJson({ ...shared, bottomRow })),
+    BOTTOM_CHUNK,
+    bottomPng,
+  );
 }
 
 /** A file name from the character's name: letters, digits, spaces, dashes. */

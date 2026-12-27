@@ -141,8 +141,8 @@
             </li>
             <li>
               <span
-                ><b>Wait for the picture</b>It should show four figures of your
-                character in a row.</span
+                ><b>Wait for the picture</b>It should show eight figures of your
+                character, in two rows of four.</span
               >
             </li>
             <li>
@@ -159,8 +159,8 @@
           <div class="greet" data-greet hidden></div>
           <h2>Bring the picture back</h2>
           <p class="lead">
-            Choose or paste the picture your image AI made. This page cuts it
-            into the four poses right away, on this device.
+            Choose or paste the picture your image AI made. This page cuts its
+            poses out right away, on this device.
           </p>
           <div class="drop" id="drop">
             <div class="row">
@@ -204,9 +204,15 @@
             </figure>
             <figure class="frames-fig">
               <div class="frames" id="framesStrip"></div>
-              <figcaption>The four poses as they will be saved</figcaption>
+              <figcaption>The poses as they will be saved</figcaption>
             </figure>
           </div>
+          <p class="tip" id="backHint" role="status" hidden>
+            <b>Look at the back:</b> what your character holds seems to be in
+            the wrong hand. From behind it has to be on the other side. If it is
+            wrong, leave the back out, or ask for a new picture.
+          </p>
+          <p class="small dim" id="bottomNote"></p>
           <details class="more" id="cutBox">
             <summary>Adjust the cut</summary>
             <div class="cut-grid">

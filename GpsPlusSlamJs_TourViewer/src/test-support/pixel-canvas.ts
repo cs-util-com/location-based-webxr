@@ -53,6 +53,10 @@ export function pixelCanvases() {
       }
     },
     getImageData: () => of(canvas),
+    putImageData: (pixels: Pixels): void => {
+      const { data } = of(canvas);
+      if (pixels.data !== data) data.set(pixels.data);
+    },
   });
   const decode = vi.fn(async (file: Blob) => {
     const [, number] = /#(\d+)$/.exec(await file.text()) ?? [];

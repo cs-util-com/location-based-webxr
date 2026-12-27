@@ -9,6 +9,7 @@ import { imageInfoOfBlob } from "gps-plus-slam-app-framework/utils/image-header"
 import { CUT_SETTINGS } from "../characters/cut-settings";
 import { pngOf } from "../characters/maker-preview";
 import {
+  backOf,
   canvasOf,
   cutOut,
   isEmpty,
@@ -17,6 +18,7 @@ import {
   pixelsOf,
   planSheet,
   type Box,
+  type SavedPictures,
   type SheetPlan,
 } from "./library-sheet";
 import type { OwnFigure } from "./own-figure";
@@ -27,30 +29,36 @@ import type { FigureSheet } from "./sheet-paint";
  *  any of it, for one that is broken, and for one in which nobody is. */
 export async function readFigure(
   file: Blob,
-  figure: Pick<OwnFigure, "hasMouths">,
+  figure: Pick<OwnFigure, "hasMouths" | "hasBack">,
 ): Promise<FigureSheet["pictures"]> {
   const why = await whyNoPicture(file, figure);
   if (why !== null) throw new Error(why);
   const many = picturesIn(figure);
-  const [idle, half, wide] = await cutOut(file, (width, h) => {
+  const all = await cutOut(file, (width, h) => {
     const w = width / many;
     return Array.from({ length: many }, (_, i) => ({ x: i * w, y: 0, w, h }));
   });
-  if (isEmpty(pixelsOf(idle!))) throw new Error("the picture is empty");
-  return half && wide
-    ? { idle: idle!, "talk-a": half, "talk-b": wide }
-    : { idle: idle! };
+  const idle = all[0]!;
+  if (isEmpty(pixelsOf(idle))) throw new Error("the picture is empty");
+  const [, half, wide] = all;
+  return {
+    idle,
+    ...(figure.hasMouths && { "talk-a": half!, "talk-b": wide! }),
+    ...(figure.hasBack && { back: all.at(-1)! }),
+  };
 }
 
 /** What an own figure is made of: a picture with one figure in it, or the
- *  `frames` of a character that the character maker saved. */
-export type FigureSource =
-  { readonly picture: Blob } | { readonly frames: Blob };
+ *  pictures of a character that the character maker saved. */
+export type FigureSource = { readonly picture: Blob } | SavedPictures;
 
 export interface MadePicture {
   readonly file: Blob;
   /** What the play says of it. */
-  readonly look: Pick<OwnFigure, "crownTop" | "neck" | "neckX" | "hasMouths">;
+  readonly look: Pick<
+    OwnFigure,
+    "crownTop" | "neck" | "neckX" | "hasMouths" | "hasBack"
+  >;
   /** How the neck was found. */
   readonly sure: SheetPlan["sure"];
 }
@@ -99,8 +107,11 @@ function sideBySide(
   return canvas;
 }
 
-/** The pictures in `source`, as large as they are. */
-async function picturesOf(source: FigureSource): Promise<HTMLCanvasElement[]> {
+/** The pictures in `source`, as large as they are, that from behind apart. */
+async function picturesOf(source: FigureSource): Promise<{
+  readonly front: readonly HTMLCanvasElement[];
+  readonly back?: HTMLCanvasElement | undefined;
+}> {
   const isSaved = "frames" in source;
   const file = isSaved ? source.frames : source.picture;
   const info = await imageInfoOfBlob(file);
@@ -110,8 +121,8 @@ async function picturesOf(source: FigureSource): Promise<HTMLCanvasElement[]> {
   try {
     if (info === null) throw new Error("no kind of picture that is known");
     return isSaved
-      ? await mouthsOf(file)
-      : await cutOut(file, (w, h) => [{ x: 0, y: 0, w, h }]);
+      ? { front: await mouthsOf(file), back: await backOf(source) }
+      : { front: await cutOut(file, (w, h) => [{ x: 0, y: 0, w, h }]) };
   } catch (cause) {
     const words = "This picture could not be opened. PNG, JPEG and WebP work.";
     throw new Error(words, { cause });
@@ -120,13 +131,15 @@ async function picturesOf(source: FigureSource): Promise<HTMLCanvasElement[]> {
 
 /** Rejects, with words to show, when no figure can be made of `source`. */
 export async function makePicture(source: FigureSource): Promise<MadePicture> {
-  const pictures = (await picturesOf(source)).map(shrunk);
+  const { front, back } = await picturesOf(source);
+  const pictures = [...front, ...(back ? [back] : [])].map(shrunk);
   const plan = planSheet(pictures.map(pixelsOf));
   if (plan === null) throw new Error("There is nobody in this picture.");
   const file = await pngOf(sideBySide(pictures, plan.box));
   const look = {
     ...plan.layout,
     ...("frames" in source && { hasMouths: true as const }),
+    ...(back && { hasBack: true as const }),
   };
   return { file, look, sure: plan.sure };
 }

@@ -91,6 +91,28 @@ describe("character-record", () => {
       });
     });
 
+    // Why: a lower row that is promised wrongly is a figure whose back is a
+    // hole; without it the character is whole.
+    it("tells of a lower row only where it reads", () => {
+      const of = (bottomRow: unknown) => {
+        const r = importedRecordOf({ format: 1, name: "Pip", bottomRow });
+        return r.kind === "ok" ? r.bottomRow : r.kind;
+      };
+      expect(of([1, null, 0.5, 1])).toEqual([1, null, 0.5, 1]);
+      for (const bad of [
+        undefined,
+        "all",
+        [1, 1, 1],
+        [1, 1, 1, "1"],
+        [1, 1, 0, 1],
+        [1, 1, 1.5, 1],
+        [1, 1, Number.NaN, 1],
+        [null, null, null, null],
+      ]) {
+        expect(of(bad)).toBeUndefined();
+      }
+    });
+
     // Why: a name longer than the field's cap is shortened, not refused.
     it("caps the name at 40", () => {
       const r = importedRecordOf({ format: 1, name: "y".repeat(60) });

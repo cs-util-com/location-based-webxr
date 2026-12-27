@@ -46,7 +46,9 @@ export function tryOutDevice(): TryOutDevice {
   return {
     saved: () => characters.list(),
     performer: async (id) =>
-      isPainted(id) ? painted(id) : performerOf(await characters.framesOf(id)),
+      isPainted(id)
+        ? painted(id)
+        : performerOf(await characters.picturesOf(id)),
     paintFace: (id, face) => characters.paintFace(id, face),
     stage: createTryOutStage,
     sensor: createPhoneSensor,

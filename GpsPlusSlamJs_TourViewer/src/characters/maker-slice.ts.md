@@ -4,7 +4,7 @@
 
 ## State
 
-- `draft`: the `MakerDraft` of `maker-draft.ts` (step, furthest step, description, copy time, failure, talk choice, backdrop, cut settings, name, saved id and name, time the page was hidden).
+- `draft`: the `MakerDraft` of `maker-draft.ts` (step, furthest step, description, copy time, failure, talk choice, backdrop, cut settings, which drawings of the lower row are left out, name, saved id and name, time the page was hidden).
 - `cut`: `none | cutting | ready`. `ready` exactly while the page holds a cut picture; the page dispatches whenever it sets or drops one.
 - `version`: moves on every finished cut, re-cut and talk choice, so the previews and the talk-style block redraw.
 - `generation`: moves whenever another draft takes the current one's place (`startedAnother`, `restored`, a `cutStarted` that is taken), so a save started from an earlier draft cannot land on a later one. Not stored; it counts within one page session.
@@ -19,9 +19,10 @@
   - `reached(i)`: Next on steps 1-3 and the return from the image AI: raises the furthest step to `min(i, 3)` first, then goes as `went` does (so step 5 or 6 still needs a cut).
   - `descChanged(text)`: cut to `DESC_MAX` (2000) characters, as `draftOf` reads a stored one back; a different text clears the copy time; the same text is a no-op.
   - `copied(at)` (a finite time >= 0, else ignored), `copyRefused()`.
-  - `cutStarted()`: ignored while a cut runs; otherwise clears the failure, the talk choice and the saved id, goes to step 4, sets `cutting` and moves the generation.
+  - `cutStarted()`: ignored while a cut runs; otherwise clears the failure, the talk choice, what was left out and the saved id, goes to step 4, sets `cutting` and moves the generation.
   - `cutFinished()` (`ready`, version + 1), `cutFailed(message)` (only while a cut runs: `none`, the failure kept to `TEXT_MAX` characters, an empty message becoming "Something went wrong"; with no cut running it is ignored, so a stale failure never drops the cut on screen, which would lose the author's picture and leave the check step showing without a cut), `cutAborted()` (`cutting` becomes `none`, else nothing), `cutReplaced()` (version + 1, only with a cut).
   - `talkChosen("drawn" | "steady")` (version + 1; anything else ignored), `groundChosen(id)` (an unknown backdrop ignored), `cutChanged(choice)` (through `cutChoiceOf`: a value outside its slider's range takes its default), `cutReset()`.
+  - `bottomToggled(i)`: drawing `i` of the lower row (0 back, 1 step, 2 raised, 3 hurt) is left out, or taken in again; any other number ignored. It does not move the version: the previews show the upper row.
   - `named(name)`: kept to `TEXT_MAX` (200) characters, as `draftOf` reads a stored name back.
   - `saved({ id, name, generation })`: the library saved the draft of `generation`; ignored when the generation has moved since (that draft was replaced while it was written) or for a non-string id or name; id and name kept to `TEXT_MAX`.
   - `saveStarted()`, `saveEnded()`: a save runs between the two, whether it worked or not; neither changes the draft.
@@ -52,4 +53,4 @@ store.getState().characterMaker.draft.step; // 1
 
 ## Tests
 
-`maker-slice.test.ts` (boot rules, step rules, description and copy, the cut lifecycle, version moves, slider ranges and backdrops, start another and Undo, name, save and leaving, a save landing only on its own draft, the saving flag, the name and failure caps, the storage listener); `maker-slice.property.test.ts` (step ranges and the cut rule over any action sequence, the generation moving exactly when another draft takes the place, the storage round trip with names, failures and saves generated past their cap, Undo of any earlier draft); the page end to end in `playwright-tests/character-maker.spec.js`.
+`maker-slice.test.ts` (boot rules, drawings left out, step rules, description and copy, the cut lifecycle, version moves, slider ranges and backdrops, start another and Undo, name, save and leaving, a save landing only on its own draft, the saving flag, the name and failure caps, the storage listener); `maker-slice.property.test.ts` (step ranges and the cut rule over any action sequence, the generation moving exactly when another draft takes the place, the storage round trip with names, failures and saves generated past their cap, Undo of any earlier draft); the page end to end in `playwright-tests/character-maker.spec.js`.

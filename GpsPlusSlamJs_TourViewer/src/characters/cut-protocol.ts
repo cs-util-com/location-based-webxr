@@ -109,6 +109,26 @@ function isFrames(v: unknown): v is RgbaImage[] {
   return v.every((f) => isImage(f, width, height));
 }
 
+/** No lower row, or a whole one. */
+function isBottom(v: unknown): boolean {
+  if (v === undefined) {
+    return true;
+  }
+  if (typeof v !== "object" || v === null) {
+    return false;
+  }
+  const { frames, sizes, isBackTheWrongWay } = v as Partial<
+    Record<string, unknown>
+  >;
+  return (
+    isFrames(frames) &&
+    Array.isArray(sizes) &&
+    sizes.length === 4 &&
+    sizes.every((n) => typeof n === "number" && n > 0 && n <= 1) &&
+    typeof isBackTheWrongWay === "boolean"
+  );
+}
+
 function isResult(v: unknown): v is SheetAnalysis {
   if (typeof v !== "object" || v === null) {
     return false;
@@ -117,6 +137,7 @@ function isResult(v: unknown): v is SheetAnalysis {
   return (
     isFrames(r.frames) &&
     isFrames(r.steadyFrames) &&
+    isBottom(r.bottom) &&
     typeof r.check === "object" &&
     r.check !== null &&
     (r.mode === "alpha" || r.mode === "white") &&
@@ -180,7 +201,8 @@ export function answerOf(data: unknown): CutAnswer | null {
 /** The buffers of a result, each once, for the transfer list. */
 export function transferOf(result: SheetAnalysis): ArrayBuffer[] {
   const buffers = new Set<ArrayBuffer>();
-  for (const f of [...result.frames, ...result.steadyFrames]) {
+  const { frames, steadyFrames, bottom } = result;
+  for (const f of [...frames, ...steadyFrames, ...(bottom?.frames ?? [])]) {
     buffers.add(f.data.buffer as ArrayBuffer);
   }
   return [...buffers];

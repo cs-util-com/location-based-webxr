@@ -10,18 +10,26 @@ describe("maker-prompt", () => {
     expect(promptText(" ")).toContain(PROMPT_EMPTY);
   });
 
-  // Why: the cut needs four poses on transparency or flat white, in this
-  // order; the prompt is what asks the image AI for that.
-  it("asks for the four poses the cut expects", () => {
+  // Why: the cut needs two rows of four poses on transparency or flat white,
+  // in this order; the prompt is what asks the image AI for that.
+  it("asks for the eight poses the cut expects, in their order", () => {
     const p = promptText("x");
+    let before = 0;
     for (const pose of [
       "1. IDLE",
       "2. TALKING A",
       "3. TALKING B",
       "4. POINTING",
+      "5. BACK",
+      "6. STEP",
+      "7. RAISED",
+      "8. HURT",
     ]) {
-      expect(p).toContain(pose);
+      expect(p.indexOf(pose)).toBeGreaterThan(before);
+      before = p.indexOf(pose);
     }
+    expect(p).toContain("two rows of four");
+    expect(p).toContain("one flat, pure white background");
     expect(p).toContain("Transparent background");
   });
 });
