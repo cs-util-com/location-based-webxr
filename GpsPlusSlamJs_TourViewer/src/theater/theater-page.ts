@@ -237,7 +237,7 @@ export function startTheaterPage(
     const { asking, pinAsk, hasSheet, hasMore, sceneId, isTidying } = s.page;
     const { cast } = s;
     const about = [
-      ...[cast.isOpen, cast.actorId, cast.sheet?.is, cast.busy],
+      ...[cast.isOpen, cast.actorId, cast.sheet?.is, cast.busy, cast.isText],
       ...[document.draft?.takeId, session.pickedId, asking],
       ...[selectedId, pinAsk, hasSheet, hasMore, sceneId, isTidying],
     ];

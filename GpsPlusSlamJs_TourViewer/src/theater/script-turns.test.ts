@@ -67,8 +67,9 @@ const cutIn = () => reduce(afterFirst(), { type: "cut", now: 16.35 });
 
 const step = fc.record({
   type: fc.constantFrom(
-    ...(["tick", "tick", "said", "said", "cut", "again", "back"] as const),
-    ...(["pause", "resume"] as const),
+    // More of what goes on: else few walks come to the end.
+    ...(["tick", "tick", "said", "said", "said", "cut", "cut"] as const),
+    ...(["again", "back", "pause", "resume"] as const),
   ),
   // Whole tenths: any double would nearly always be next to nothing.
   afterS: fc.integer({ min: 0, max: 60 }).map((tenths) => tenths / 10),
@@ -102,6 +103,12 @@ describe("any way through a play", () => {
           turns["createRun"]!({ lines, who: "ada", voiceS }),
           { type: "start", now },
         );
+        // Compared at the end, all at once: each comparison takes far longer
+        // than a step.
+        const mine: unknown[] = [];
+        const its: unknown[] = [];
+        /** The most that the two differ in the time until the own turn. */
+        let apartS = 0;
         for (const { afterS, ...what } of all) {
           now += afterS;
           const isOwn =
@@ -113,7 +120,7 @@ describe("any way through a play", () => {
           here = reduce(here, action);
           const next = turns["reduce"]!(was, action);
           // What changes nothing gives the same object here too.
-          expect(here === before).toBe(next === was);
+          const isSame = [here === before, next === was];
           was = next;
           const plain = (run: unknown) => {
             const { phase, at, beganS, said, spare, cutS, over } =
@@ -125,32 +132,44 @@ describe("any way through a play", () => {
           };
           // Only here a half try is marked, and a newer one takes its place.
           const halves = [...before.spare, ...here.spare, ...here.said]
-            .filter((one) => "isHalf" in one)
+            .filter((one) => one.role === "own" && one.isHalf)
             .map(({ index }) => index);
+          // So is a voice that did not come to its end.
           const plainly = (list: readonly { readonly index: number }[]) =>
-            list.map((one) =>
-              halves.includes(one.index) ? { index: one.index } : { ...one },
-            );
+            list.map((one) => {
+              if (halves.includes(one.index)) return { index: one.index };
+              const { isHalf: _, ...rest } = one as OwnSaid;
+              return rest;
+            });
           seen.halves += halves.length;
-          expect(plain(here)).toEqual(plain(was));
-          expect(canCut(here)).toBe(turns["canCut"]!(was));
-          expect(soundingAt(here, now)?.index).toBe(
-            (turns["soundingAt"]!(was, now) as { index: number } | null)?.index,
-          );
-          expect(plainly(ownKept(here))).toEqual(
-            plainly(turns["ownKept"]!(was) as OwnSaid[]),
-          );
-          const until = turns["untilOwn"]!(was, now) as number | null;
-          const ownS = untilOwn(here, now);
-          expect(ownS === null).toBe(until === null);
-          expect(ownS ?? 0).toBeCloseTo(until ?? 0, 9);
-          expect(lineAt(here, now)).toBe(page["lineAt"]!(was, now));
+          const mineS = untilOwn(here, now);
+          const itsS = turns["untilOwn"]!(was, now) as number | null;
+          apartS = Math.max(apartS, Math.abs((mineS ?? 0) - (itsS ?? 0)));
+          mine.push({
+            ...{ isSame: isSame[0], run: plain(here), canCut: canCut(here) },
+            sounding: soundingAt(here, now)?.index,
+            kept: plainly(ownKept(here)),
+            hasTurn: mineS !== null,
+            line: lineAt(here, now),
+          });
+          its.push({
+            ...{ isSame: isSame[1], run: plain(was) },
+            canCut: turns["canCut"]!(was),
+            sounding: (
+              turns["soundingAt"]!(was, now) as { index: number } | null
+            )?.index,
+            kept: plainly(turns["ownKept"]!(was) as OwnSaid[]),
+            hasTurn: itsS !== null,
+            line: page["lineAt"]!(was, now),
+          });
           seen.cuts += here.cutS === null ? 0 : 1;
           seen.spare += here.spare.length;
           seen.done += here.phase === "done" ? 1 : 0;
         }
+        expect(mine).toEqual(its);
+        expect(apartS).toBeCloseTo(0, 9);
       }),
-      { numRuns: 300 },
+      { numRuns: 200 },
     );
     // The comparison says something only where these were met.
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(50);
@@ -244,6 +263,36 @@ describe("cutting in and saying it again", () => {
       voice: heard(16.4, 16.9),
     });
     expect(said.beganS).toBeCloseTo(18.35 + BREATH_S);
+  });
+
+  // Why this test matters: the mouth that moves and the sound that plays are
+  // asked of this. The figure whose line only comes next must not speak in the
+  // breath before it, nor instead of the one that still speaks.
+  it("tells the voice that sounds, not the one that comes next", () => {
+    const king = afterFirst();
+    expect(soundingAt(king, 14.1)).toBeNull();
+    expect(soundingAt(king, 14.35)?.index).toBe(1);
+    // The own line is over while the voice below it goes on, and whoever is
+    // next has a recording too, or none.
+    for (const next of ["king", "squirrel"]) {
+      const lines = [
+        line("0", "ada", "Good morning."),
+        line("1", "king", "Who has taken my crown?"),
+        line("2", "ada", "Me."),
+        // Only the king has a voice for his.
+        line(next === "king" ? "4" : "3", next, "Oh."),
+      ];
+      const own = createRun({ parts: [{ lines }], actorId: "ada", voiceS });
+      let run = reduce(own, { type: "start", now: 10 });
+      run = reduce(run, { type: "said", now: 14 });
+      run = reduce(run, { type: "cut", now: 16.35 });
+      run = reduce(run, { type: "said", now: 17 });
+      expect(run.at).toBe(3);
+      expect(soundingAt(run, 17.1)).toMatchObject({ index: 1, beganS: 14.35 });
+      expect(soundingAt(run, 18.5)).toBeNull();
+      const at = soundingAt(run, 18.8);
+      expect(at?.index).toBe(next === "king" ? 3 : undefined);
+    }
   });
 
   it("is begun again together with the voice it cut into", () => {

@@ -9,30 +9,53 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ImportRefusal } from "./character-exchange.js";
+import {
+  exchangeBytes,
+  ImportRefusal,
+  inspectExchange,
+} from "./character-exchange.js";
 import {
   createImportFlow,
   IMPORT_MAX_BYTES,
   readCharacterFile,
-  type ReadCharacter,
+  type AcceptedCharacter,
 } from "./character-import.js";
-import { ImportRefusal as Refusal } from "./character-exchange.js";
+import { readChunks } from "./png-text.js";
+import { blankImage } from "./rgba-image.js";
+import { chunk, png } from "./test-support/png-file.js";
+
+// jsdom decodes no picture and draws none: every PNG here is a good sheet.
+vi.mock("./decode-picture.js", () => ({
+  decodePicture: () => {
+    const sheet = blankImage(2048, 1024);
+    for (let i = 3; i < sheet.data.length; i += 4) {
+      const x = ((i - 3) / 4) % 512;
+      if (x > 100 && x < 400) sheet.data[i] = 255;
+    }
+    return Promise.resolve(sheet);
+  },
+}));
+vi.mock("./maker-preview.js", () => ({
+  canvasOf: () => null,
+  pngOf: () => Promise.resolve(new Blob()),
+}));
+HTMLCanvasElement.prototype.getContext = () => null;
 
 Element.prototype.scrollIntoView = function () {};
 URL.createObjectURL = () => "blob:x";
 URL.revokeObjectURL = () => {};
 
-const png = () => new Blob([new Uint8Array(8)], { type: "image/png" });
-const character = (name: string): ReadCharacter => ({
+const picture = () => new Blob([new Uint8Array(8)], { type: "image/png" });
+const character = (name: string): AcceptedCharacter => ({
   name,
   steady: true,
   describedAs: "",
   note: "",
-  framesBlob: png(),
-  imageBlob: png(),
+  framesBlob: picture(),
+  imageBlob: picture(),
 });
 
-function setup(read: (file: Blob) => Promise<ReadCharacter>) {
+function setup(read: (file: Blob) => Promise<AcceptedCharacter>) {
   document.body.innerHTML =
     '<div id="e" hidden></div><div id="a" hidden></div>';
   const errBox = document.getElementById("e") as HTMLElement;
@@ -64,7 +87,7 @@ describe("createImportFlow", () => {
     const s = setup(() =>
       Promise.reject(new ImportRefusal("This is not a character", "No poses.")),
     );
-    expect(await s.flow(png())).toBeNull();
+    expect(await s.flow(picture())).toBeNull();
     expect(s.errBox.hidden).toBe(false);
     expect(s.errBox.textContent).toContain("This is not a character");
     expect(s.errBox.textContent).toContain("No poses.");
@@ -80,7 +103,7 @@ describe("createImportFlow", () => {
 
   it("an unexpected error is still refused in words", async () => {
     const s = setup(() => Promise.reject(new Error("boom")));
-    expect(await s.flow(png())).toBeNull();
+    expect(await s.flow(picture())).toBeNull();
     expect(s.errBox.textContent).toContain("This file did not work");
   });
 
@@ -88,19 +111,19 @@ describe("createImportFlow", () => {
     const s = setup(() =>
       Promise.reject(new ImportRefusal("<b>x</b>", "<i>y</i>")),
     );
-    await s.flow(png());
+    await s.flow(picture());
     expect(s.errBox.querySelector("b, i")).toBeNull();
   });
 
   it("a named file is accepted at once", async () => {
     const s = setup(() => Promise.resolve(character("Rita")));
-    expect((await s.flow(png()))?.name).toBe("Rita");
+    expect((await s.flow(picture()))?.name).toBe("Rita");
     expect(s.askBox.hidden).toBe(true);
   });
 
   it("a file without a name asks for one, refuses an empty name, keeps the given one", async () => {
     const s = setup(() => Promise.resolve(character("")));
-    const out = s.flow(png());
+    const out = s.flow(picture());
     await tick();
     expect(s.askBox.hidden).toBe(false);
     const input = s.askBox.querySelector<HTMLInputElement>("[data-name]");
@@ -115,9 +138,26 @@ describe("createImportFlow", () => {
     expect(s.askBox.hidden).toBe(true);
   });
 
+  // Why this test matters: said after somebody typed the name, "its name could
+  // not be read" sounds as if that name were lost. The lower row is.
+  it("says of a file without a name what is missing, each in its place", async () => {
+    const whyNameless = "Its name could not be read.";
+    const note = "Its lower row did not come with it.";
+    const s = setup(() =>
+      Promise.resolve({ ...character(""), whyNameless, note }),
+    );
+    const out = s.flow(picture());
+    await tick();
+    expect(s.askBox.textContent).toContain(whyNameless);
+    expect(s.askBox.textContent).not.toContain(note);
+    s.askBox.querySelector<HTMLInputElement>("[data-name]")!.value = "Max";
+    s.askBox.querySelector<HTMLButtonElement>("[data-keep]")?.click();
+    expect(await out).toMatchObject({ name: "Max", note });
+  });
+
   it("Cancel imports nothing and says so", async () => {
     const s = setup(() => Promise.resolve(character("")));
-    const out = s.flow(png());
+    const out = s.flow(picture());
     await tick();
     s.askBox.querySelector<HTMLButtonElement>("[data-cancel]")?.click();
     expect(await out).toBeNull();
@@ -126,9 +166,9 @@ describe("createImportFlow", () => {
 
   it("a second file cancels the open question", async () => {
     const s = setup(() => Promise.resolve(character("")));
-    const first = s.flow(png());
+    const first = s.flow(picture());
     await tick();
-    void s.flow(png());
+    void s.flow(picture());
     expect(await first).toBeNull();
   });
 });
@@ -139,7 +179,7 @@ describe("the name question's own state", () => {
   // waiting for the author. The question is a phase of its own.
   it("reading and asking are separate phases, in that order", async () => {
     const s = setup(() => Promise.resolve(character("")));
-    const out = s.flow(png());
+    const out = s.flow(picture());
     await tick();
     expect(s.phases).toEqual(["reading start", "reading end", "asking start"]);
     s.askBox.querySelector<HTMLInputElement>("[data-name]")!.value = "Rita";
@@ -151,7 +191,7 @@ describe("the name question's own state", () => {
   // Why: a named file asks nothing, so no asking phase may show.
   it("a named file has only the reading phase", async () => {
     const s = setup(() => Promise.resolve(character("Max")));
-    await s.flow(png());
+    await s.flow(picture());
     expect(s.phases).toEqual(["reading start", "reading end"]);
   });
 
@@ -160,7 +200,7 @@ describe("the name question's own state", () => {
   // disabled for good.
   it("cancel settles an open question with nothing, quietly", async () => {
     const s = setup(() => Promise.resolve(character("")));
-    const out = s.flow(png());
+    const out = s.flow(picture());
     await tick();
     s.flow.cancel();
     expect(await out).toBeNull();
@@ -183,8 +223,39 @@ describe("readCharacterFile", () => {
       type: "image/png",
       arrayBuffer,
     } as unknown as Blob;
-    await expect(readCharacterFile(big)).rejects.toBeInstanceOf(Refusal);
+    await expect(readCharacterFile(big)).rejects.toBeInstanceOf(ImportRefusal);
     expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: a tour is made with the four poses, and whoever
+  // loads it would get a second row of drawings that nothing there reads.
+  it("takes the lower row out of the four poses", async () => {
+    const sheet = png(2048, 1024, 6, [chunk("IDAT", new Uint8Array(3))]);
+    const record = {
+      ...{ format: 1, libraryId: "c1", name: "Pip", autoName: false },
+      ...{ createdAtIso: "2026-11-10T08:00:00.000Z", steady: false },
+      ...{ describedAs: "", tool: "character maker" },
+    };
+    const bytesOf = async (blob: Blob) =>
+      new Uint8Array(await blob.arrayBuffer());
+    const taken = (bytes: Uint8Array) =>
+      readCharacterFile(
+        new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+      );
+
+    const row = { ...record, bottomRow: [1, 1, 1, 1] };
+    const { bottom, framesBlob } = await taken(
+      exchangeBytes(sheet, row, sheet),
+    );
+    const frames = await bytesOf(framesBlob);
+    expect(readChunks(frames).map((c) => c.type)).toEqual([
+      ...["IHDR", "IDAT", "tEXt", "IEND"],
+    ]);
+    expect(inspectExchange(frames, "image/png").name).toBe("Pip");
+    expect(await bytesOf(bottom!.picture)).toEqual(sheet);
+    // A file without one stays as it is.
+    const plain = exchangeBytes(sheet, record);
+    expect(await bytesOf((await taken(plain)).framesBlob)).toEqual(plain);
   });
 
   // Why: the cap must leave room for any real exchange file.

@@ -18,9 +18,15 @@ const WORDS: Partial<
   figure: (who) => `the picture of ${who}`,
   height: (who) => `the height of ${who}`,
   neck: (who) => `the neck of ${who}`,
+  text: (_, { words }) => {
+    if (words?.to.parts === undefined) return "taking out the text";
+    return words.from.parts === undefined
+      ? "adding the text"
+      : "changing the text";
+  },
 };
 
-/** Whether `step` is about who plays: any other one belongs to AR, where it
+/** Whether `step` is about who plays or what they say: any other one belongs to AR, where it
  *  is seen. */
 export const isCastStep = ({ kind }: SceneStep): boolean =>
   WORDS[kind] !== undefined;

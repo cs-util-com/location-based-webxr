@@ -287,7 +287,7 @@ describe("the file of a play", () => {
   // it aside, and whoever takes it for a whole one writes over what a later
   // page knows and this one does not.
   it.each<[string, unknown]>([
-    ["of a later version", { version: 4 }],
+    ["of a later version", { version: 99 }],
     [
       "in which one take plays twice",
       with_({
@@ -317,11 +317,54 @@ describe("the file of a play", () => {
     expect(versionOf({ ...NEW_SCENE, figures: [ADA] })).toBe(3);
   });
 
-  // Why this test matters: a play without own figures is the same in both
+  // Why this test matters: a page that knows figures and no back would take
+  // such a play and store it without the word of the back. Then the picture
+  // file is one that does not fit, and the figure an outline for good.
+  it("says a higher one only where a figure is drawn from behind", () => {
+    const back = { ...ADA, figureId: "b2", hasBack: true } as const;
+    const scene = { ...NEW_SCENE, figures: [ADA, back] };
+    const text = playText(scene, NOTHING);
+    expect(JSON.parse(text)).toMatchObject({ version: 5 });
+    expect(playIn(JSON.parse(text), loud).scene).toEqual(scene);
+    // Without it every page that knows figures can open the play again.
+    const front = playText({ ...scene, figures: [ADA] }, NOTHING);
+    expect(JSON.parse(front)).toMatchObject({ version: 3 });
+  });
+
+  // Why this test matters: a page of before leaves out what it does not know,
+  // and stores the play without it. What somebody typed is nowhere else.
+  it("says one that no page of before reads while a text waits", () => {
+    const written = (scene: TheaterScene) =>
+      JSON.parse(playText(scene, NOTHING)) as { version: unknown };
+    const typed = "Ada: Me.";
+    for (const more of [{}, { figures: [ADA] }]) {
+      const scene = { ...NEW_SCENE, ...more, typed };
+      expect(written(scene).version).toBe(4);
+      expect(playIn(written(scene), loud).scene).toEqual(scene);
+    }
+    // Once it is used or gone, any page can have the play again.
+    const { scene } = playIn(written({ ...NEW_SCENE, typed }), loud);
+    const { typed: _, ...used } = scene;
+    expect(written(used).version).toBe(2);
+  });
+
+  // Why this test matters: a page that knows a text that waits and no back
+  // takes version 4, and would store such a play without the back.
+  it("says the one of the back for a play that has a text as well", () => {
+    const back = { ...ADA, hasBack: true } as const;
+    const scene = { ...NEW_SCENE, figures: [back], typed: "Ada: Me." };
+    const text = playText(scene, NOTHING);
+    expect(JSON.parse(text)).toMatchObject({ version: 5 });
+    expect(playIn(JSON.parse(text), loud).scene).toEqual(scene);
+  });
+
+  // Why this test matters: a play without own figures is the same in all
   // versions. Refused, it would take its recordings along.
-  it("is read with either version while it has no own figures", () => {
-    const { scene } = playIn(with_({ version: 3 }), loud);
-    expect(scene).toEqual(playIn(PLAY, loud).scene);
+  it("is read with any version while it has no own figures", () => {
+    for (const version of [3, 4, 5]) {
+      const { scene } = playIn(with_({ version }), loud);
+      expect(scene).toEqual(playIn(PLAY, loud).scene);
+    }
   });
 
   // Why this test matters: whoever has such a scene has to hear that it is no
@@ -345,7 +388,7 @@ describe("the file of a play", () => {
           { takeId: "lone", actorId: "ada", againId: null },
         ],
         clips: [PLAY.clips[0]],
-        parts: [{ lines: [{ id: "l1", actorId: "nobody", text: "Hm" }] }],
+        parts: [{ lines: [{ id: "l1", actorId: "ada", text: 4 }] }],
       }),
       (where) => told.push(where),
     );

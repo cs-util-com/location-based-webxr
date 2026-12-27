@@ -1259,13 +1259,17 @@ describe("theaterReducer", () => {
   it("lets the actors be changed only where nobody acts or decides", () => {
     const { actorAdded, actorRemoved, actorRenamed, actorRecast } =
       theaterDocumentActions;
-    const { figureChanged } = theaterDocumentActions;
+    const { figureChanged, textSet, textTyped } = theaterDocumentActions;
     const figure = { figureId: "f", heightM: 1, crownTop: 0, neck: 0.3 };
     const added = actorAdded({ actorId: "ada", name: "Ada", figure });
     const actions = [
       added,
       actorRenamed({ actorId: "king", name: "Bob" }),
       actorRecast({ actorId: "king", libraryId: "builtin:jester" }),
+      textSet({
+        parts: [{ lines: [{ id: "1", actorId: "king", text: "Oh." }] }],
+      }),
+      textTyped("Ada: Oh."),
       actorRemoved({ actorId: "king" }),
     ];
     const free = [[...KEPT, AR_ENDED], KEPT, [...KEPT, NEXT], PICKED];

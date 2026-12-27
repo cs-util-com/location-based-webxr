@@ -21,6 +21,7 @@ import {
 } from "./page-elements";
 import type { StartButton } from "./page-button";
 import { createPictures, type PictureOf } from "./scene-picture";
+import { createTextPage } from "./text-page";
 import type { TheaterDevice } from "./theater-device";
 
 type View = NonNullable<ReturnType<typeof castView>>;
@@ -45,7 +46,9 @@ const NECK = { belowCrown: 0.03, lowest: 0.85 } as const;
 const NECK_STEP = 0.01;
 
 /** What puts a sheet away. */
-const CLOSES = { add: "Cancel", name: "Back", remove: "Keep" } as const;
+const CLOSES = {
+  ...{ add: "Cancel", name: "Back", remove: "Keep", speakers: "Cancel" },
+} as const;
 
 const TABS: readonly CastTab[] = ["picture", "head", "height"];
 
@@ -84,6 +87,7 @@ export function createCastPage(
     else start();
   });
   hear(elementIn(trouble, "button"), writeAgain);
+  const textPage = createTextPage(main, { editor, hear });
 
   /** Only a picture: what it does is said to whoever does not see it. */
   function drawStep(button: HTMLButtonElement, step: StartButton): void {
@@ -98,6 +102,23 @@ export function createCastPage(
   const neck = $(".neck");
   const speech = $(".hello");
   const notice = $(".notice");
+  const cutLines = [...main.querySelectorAll<HTMLElement>(".cut-from")];
+  for (const line of cutLines) {
+    hear(elementIn(line, "button"), () => void editor.useWhole());
+  }
+  /** One of them is at the figure, one where its name is asked. */
+  function drawCutFrom(view: View): void {
+    const { figure, sheet } = view;
+    const inSheet = sheet?.is === "name" ? sheet.cutFrom : null;
+    for (const line of cutLines) {
+      const isInSheet = line.closest("dialog") !== null;
+      const cut = isInSheet ? inSheet : (figure?.cutFrom ?? null);
+      line.hidden = cut === null;
+      if (cut === null) continue;
+      setText(elementIn(line, "p"), cut.text);
+      setButton(elementIn(line, "button"), cut.whole);
+    }
+  }
   const height = $<HTMLInputElement>(".slider");
   Object.assign(height, {
     min: `${HEIGHTS.least}`,
@@ -235,7 +256,8 @@ export function createCastPage(
     editor.tab(view.tabs[goTo]!.is);
   });
   function drawFigure(view: FigureView | null, all: View): void {
-    main.dataset["layer"] = view === null ? "stage" : "figure";
+    const under = all.text === null ? "stage" : "text";
+    main.dataset["layer"] = view === null ? under : "figure";
     if (view === null) {
       if (moving !== null) closeShow();
       return;
@@ -436,7 +458,7 @@ export function createCastPage(
     saved,
     hasRoom,
     trouble: why,
-    isReading,
+    reads,
   }: Extract<SheetView, { is: "add" }>): void {
     const all = [
       ...saved.map(({ id, name: called }) => ({
@@ -464,7 +486,7 @@ export function createCastPage(
     });
     const builtIn = painted.map(({ libraryId }) => faces.get(libraryId));
     for (const tile of tiles.querySelectorAll("button")) {
-      tile.disabled = isReading || !(hasRoom || builtIn.includes(tile));
+      tile.disabled = reads !== "" || !(hasRoom || builtIn.includes(tile));
     }
     // One that is made there would not fit either.
     last.toggleAttribute("inert", !hasRoom);
@@ -482,21 +504,23 @@ export function createCastPage(
     setText(asks, view.title);
     setText(close, CLOSES[view.is]);
     close.disabled = !mayClose;
-    const isReading = view.is === "add" && view.isReading;
+    const reads = view.is === "add" ? view.reads : "";
+    const isReading = reads !== "";
     const line = elementIn(dialog, ":scope > .said");
-    setLine(line, isReading ? "Reading the picture" : (said?.text ?? ""));
+    setLine(line, reads || (said?.text ?? ""));
     line.setAttribute("aria-busy", String(isReading));
     line.classList.toggle("bad", !isReading && said?.isBad === true);
     if (isNew && view.is === "add") faceless.forEach(paintFace);
     if (view.is === "add") drawChoices(view);
     if (view.is === "name") {
       if (newName.value !== view.name) newName.value = view.name;
-      setButton(elementIn(parts.get("name")!, "button"), view.add);
+      setButton(elementIn(parts.get("name")!, '[type="submit"]'), view.add);
     }
     if (view.is === "remove") {
       setText(elementIn(parts.get("remove")!, "p"), view.text);
       setButton(elementIn(parts.get("remove")!, "button"), view.yes);
     }
+    if (view.is === "speakers") textPage.renderSpeakers(view);
     if (!isNew) return;
     if (!dialog.open) dialog.showModal();
     // A keyboard comes only where there is no name to be taken as it is.
@@ -544,7 +568,9 @@ export function createCastPage(
     const { actorId } = to.figure ?? {};
     const was = from?.figure?.actorId;
     const isLost = from?.sheet && doc.activeElement === doc.body;
-    const isSame = from !== null && actorId === was;
+    const isText = to.text !== null;
+    const wasText = from !== null && from.text !== null;
+    const isSame = from !== null && actorId === was && isText === wasText;
     if (to.sheet !== null || (isSame && !isLost)) return;
     // Those stay where they are, to be tapped again.
     const steps: (Element | null)[] = [undo, redo].filter((o) => !o.disabled);
@@ -553,6 +579,7 @@ export function createCastPage(
       return large.parentElement!.focus({ preventScroll: true });
     }
     if (was !== undefined && stage.focus(was)) return;
+    if (wasText && !isText) return textPage.focusEntry();
     $("h1").focus({ preventScroll: true });
   }
   const render = whenChanged((view: View | null) => {
@@ -565,7 +592,7 @@ export function createCastPage(
       return;
     }
     const { figure, sheet, said } = view;
-    setText($("h1"), view.title);
+    setText($("h1"), view.text === null ? view.title : "The text");
     back.disabled = !view.mayClose;
     drawStep(undo, view.undo);
     drawStep(redo, view.redo);
@@ -579,16 +606,18 @@ export function createCastPage(
     setText(elementIn(more, "span"), view.more.label);
     setButton(mainButton, view.main);
     const isUnder = sheet !== null;
-    const isOnStage = figure === null && !isUnder;
+    const isOnStage = figure === null && view.text === null && !isUnder;
     drawSaid($("footer .said"), isOnStage ? said : null);
     setLine($(".hint"), isOnStage && said !== null ? "" : view.hint);
     drawSaid($(".panel .said"), figure !== null && !isUnder ? said : null);
     drawFigure(figure, view);
+    textPage.render(view);
     // Now it has its place.
     if (figure === null) {
       if (before === null || hadFigure !== null) stage.retry();
       stage.draw(view.stage);
     }
+    drawCutFrom(view);
     drawSheet(view);
     moveFocus(view, before);
     if (figure?.actorId !== hadFigure?.actorId && figure !== null) {

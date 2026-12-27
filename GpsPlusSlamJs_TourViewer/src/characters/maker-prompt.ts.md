@@ -8,7 +8,7 @@
 
 ## Invariants
 
-- The layout part asks for what the cut expects: four poses in one row of a 3:2 picture, feet on one line, a transparent or flat white background, no ground shadow, no text.
+- The layout part asks for what the cut expects: two rows of four poses in a 3:2 picture as large as the image AI can make it, the feet of a row on one line, space between the rows, a transparent or flat white background, no ground shadow, no text.
 
 ## Tests
 

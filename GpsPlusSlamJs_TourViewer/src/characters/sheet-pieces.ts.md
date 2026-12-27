@@ -7,7 +7,8 @@
 - `SOLID` (128): the alpha from which a pixel is solid figure. Only solid pixels connect; a glow or a faint shadow does not.
 - `FigureRun`: a pose's columns, rows and mass. `FigureShape` adds `cx`, its mean column.
 - `findPieces(alpha, w, h)`: the 8-connected pieces of solid pixels, as row runs with a piece index and each piece's box and mass.
-- `figureShapes(pieces, s)`: every piece of at least `looseFrac` of the largest one's pixels, left to right by mean column. Two pieces that stand one above the other (over a quarter of the narrower one's columns shared, under half of the shorter one's rows) are one shape: the halves of a figure whose light belt was cut away. The same rule makes a sheet of two rows count as two shapes, so it is refused rather than put in a wrong order. Marks the pieces. Of more than 64 such pieces none is joined: the picture is one of dots, with hundreds of thousands of them, and comparing each with each would not end.
+- `figureShapes(pieces, s)`: every piece of at least `looseFrac` of the largest one's pixels, left to right by mean column. Two pieces that stand one above the other (over a quarter of the narrower one's columns shared, under half of the shorter one's rows) are one shape: the halves of a figure whose light belt was cut away. Whether they are two rows of drawings is asked before (`sheet-rows.ts`). Marks the pieces. Of more than 64 such pieces none is joined: the picture is one of dots, with hundreds of thousands of them, and comparing each with each would not end.
+- `largePieces(pieces, s)`: those that are not loose. `shapesInRow(pieces)`: the pieces of one row of a sheet of two as `PieceGroup`s (a shape and its pieces), left to right, unmarked. There two pieces are one shape when they share over half of the narrower one's columns, whatever their rows: a staff in the hand reaches as low as the legs that a belt cut off.
 - `ownPixels(alpha, w, found, reach)`: the shape each pixel belongs to (1-based, 0 for none). A loose piece goes whole to the nearest shape within `reach` pixels, and may follow another loose piece (a spark above a detached flame); a glow pixel goes to the nearest owned piece. A piece left at `shape` 0 was too far.
 
 None of them throws; an empty picture gives no pieces and no shapes.
@@ -26,7 +27,7 @@ if (shapes.length === 4) {
 ## Invariants
 
 - A connected piece is never split, and never shared between two shapes.
-- `ownPixels` holds at most 255 shapes; `findFigures` calls it with four.
+- `ownPixels` holds at most 255 shapes; `findFigures` calls it with four or eight.
 - Distances are within 6 % of the true one (steps of 3 and 4 thirds of a pixel).
 - Memory: the row runs follow the outline's length; `ownPixels` adds 3 bytes per pixel, only for a sheet whose columns overlap.
 

@@ -50,6 +50,11 @@ html {
   --theater-line: rgb(255 255 255 / 22%);
   --theater-dim: #b4b8c6;
 
+  /* The paper of a text. */
+  --theater-page: #fbf7ec;
+  --theater-on-page: #1b1712;
+  --theater-page-dim: #665d50;
+
   --theater-record: var(--danger);
   --theater-on-record: var(--ink-on-danger);
 }
