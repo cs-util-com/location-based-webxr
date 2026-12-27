@@ -35,7 +35,10 @@ import {
   finishFailed,
   finishRunning,
 } from "./finish-status.js";
-import { memoryDraftStore } from "./test-support/memory-draft-stores.js";
+import {
+  memoryDraftOps,
+  memoryDraftStore,
+} from "./test-support/memory-draft-stores.js";
 import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
 import fc from "fast-check";
@@ -336,8 +339,19 @@ function el() {
   };
 }
 
+/**
+ * Let what was started run on until no memory store is asked for anything
+ * more: a write reads the draft's meta before it lands, so a fixed number
+ * of turns would measure the length of that chain. Turns only, no timer:
+ * some tests here hold the clock. A write a test holds ends the wait.
+ */
 async function flush(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  for (let round = 0; round < 50; round += 1) {
+    const before = memoryDraftOps();
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    if (memoryDraftOps() === before) return;
+  }
+  throw new Error("the draft store never came to rest");
 }
 
 /**
@@ -370,7 +384,9 @@ function slowDraftStore() {
     mode,
     /** Land every write held so far, and what they set off. */
     release: async (): Promise<void> => {
-      for (let round = 0; round < 5; round += 1) {
+      // One at a time per draft: a landed write lets the next one start.
+      await flush();
+      while (held.length > 0) {
         for (const land of held.splice(0)) land();
         await flush();
       }
@@ -4499,6 +4515,67 @@ describe(
         expect(waited.late).toEqual([waited.geo]);
         expect(waited.note).toMatch(/^Moved "Gate" to the ring - /);
       });
+
+      // Why: "Delete it" may be answered after the visit. The change that
+      // waited lands then, behind the deletion, and its late settle writes
+      // the same item once more. The draft must end with that last position:
+      // the deletion taking either write, or the first write landing last,
+      // would bring the item back wrong, or not at all, after a reload.
+      it.each(["a move of an item the old draft has", "a new pin"])(
+        "%s, waiting for Delete it, is in the draft where its late settle put it",
+        async (what) => {
+          const store = memoryDraftStore();
+          const file = [
+            hostedPin("h1", "Gate"),
+            hostedPin("h2", "Mill", 40, 30),
+          ];
+          const before = await withHostedTour(file, store);
+          before.dom.objectList.listHandlers!.editText("h1", "Old draft");
+          await flush();
+          before.endVisit();
+
+          const a = await withHostedTour(file, store);
+          expect(a.ctx.store.draftGate.holding()).toBe(true);
+          a.setAlignment(yawAlignment(7, [2, 400, -1]));
+          const known = new Set(
+            a.ctx.tourDocument.objects().map((o) => o.object.id),
+          );
+          if (what === "a new pin") {
+            await a.placePin("New", [9, 0, 4]);
+          } else {
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move("h1");
+            await flush();
+          }
+          const tapped = a.ctx.tourDocument.objects().map((o) => o.object.geo);
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          a.endVisit();
+          await flush();
+          expect(a.ctx.store.draftGate.waiting()).toBe(true);
+          a.dom.draftDiscard.click();
+          await flush();
+          await flush();
+          expect(a.ctx.store.draftGate.holding()).toBe(false);
+
+          const id =
+            what === "a new pin"
+              ? a.ctx.tourDocument
+                  .objects()
+                  .map((o) => o.object.id)
+                  .find((o) => !known.has(o))!
+              : "h1";
+          const stands = byId(a, id).object;
+          expect(tapped).not.toContainEqual(stands.geo);
+          expect(
+            a.settledLogs().filter((l) => l.payload.trigger === "late-arrival"),
+          ).toHaveLength(1);
+          const draft = (await readDraft(store))?.draft;
+          expect(draft?.objects.map((o) => [o.id, o.geo])).toEqual([
+            [id, stands.geo],
+          ]);
+          expect(JSON.stringify(draft?.objects)).not.toContain("Old draft");
+        },
+      );
 
       // Why: the visit's end settles what stands then, so an item deleted
       // before it keeps the position of the tap, from 20 m of GPS. An Undo

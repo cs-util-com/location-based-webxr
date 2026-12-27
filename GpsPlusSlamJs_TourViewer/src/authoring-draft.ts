@@ -106,6 +106,19 @@ export function withBaseKey(
   };
 }
 
+/** `base` with every key of `more` added; the same object when all are
+ *  already there. */
+export function mergeBases(
+  base: DraftBase | undefined,
+  more: DraftBase,
+): DraftBase | undefined {
+  let merged = base;
+  for (const list of ["seen", "written"] as const) {
+    for (const key of more[list]) merged = withBaseKey(merged, list, key);
+  }
+  return merged;
+}
+
 /**
  * The storage key for a tour.
  *

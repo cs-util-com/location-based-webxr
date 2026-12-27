@@ -142,7 +142,8 @@ async function bytesOf(
   const folders = new Map<string, number>();
   let all = 0;
   for (const key of keys) {
-    const size = (await store.getBlob(key))?.size ?? 0;
+    const file = await store.read(key);
+    const size = typeof file === "object" ? file.size : 0;
     all += size;
     const stretchKey = parseStretchFile(key)?.stretchKey;
     if (stretchKey !== undefined) {
