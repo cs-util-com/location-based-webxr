@@ -39,6 +39,7 @@ import { Vector3, type Object3D } from "three";
 import type { CreatorObject, DocumentChange } from "./creator-document.js";
 import {
   creatorSelectionActions,
+  selectCreatorBusy,
   selectCreatorSelected,
   selectCreatorSelectionHeld,
 } from "./creator-selection-slice.js";
@@ -279,10 +280,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   /** The last delete, while it can be undone: offered beside its note
    *  until the hold ends, the note changes, or the document moves on. */
   let undoable: Undoable | null = null;
-  /** What runs now, the newest last. Two of one item can overlap: a finger
-   *  edits an item whose edit before is still being backed up. Its row shows
-   *  the newest, and is locked until all of them ended. */
-  let running: readonly { readonly id: string; readonly label: string }[] = [];
+  /** The actions started so far, each one's key in the store's `busy`. */
+  let started = 0;
   let asking: AskedMove | null = null;
 
   function objects(): AuthoringObject[] {
@@ -335,7 +334,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         codes: deps.codes(),
         inAr: deps.sessionLive(),
         selectedId: selectedNow(),
-        busy: new Map(running.map(({ id, label }) => [id, label])),
+        busy: selectCreatorBusy(ctx.store.getState()),
         locked: finishRunning(ctx.tourDocument.state()),
         note,
         // In AR the strip's persistent Undo is the one Undo: the
@@ -428,10 +427,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   /** Mark `id` busy with `label`; the returned function ends that, and
    *  nothing else that runs for the same item. */
   function startBusy(id: string, label: string): () => void {
-    const own = { id, label };
-    running = [...running, own];
+    started += 1;
+    const key = started;
+    ctx.store.dispatch(creatorSelectionActions.busyStarted({ key, id, label }));
     return () => {
-      running = running.filter((entry) => entry !== own);
+      ctx.store.dispatch(creatorSelectionActions.busyEnded({ key }));
     };
   }
 
@@ -1197,7 +1197,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     note = "";
     undoable = null;
     stopHold();
-    running = [];
+    ctx.store.dispatch(creatorSelectionActions.busyCleared());
     reading.clear();
     render();
     // `selectionChanged` is not told: the page renders its whole readout
