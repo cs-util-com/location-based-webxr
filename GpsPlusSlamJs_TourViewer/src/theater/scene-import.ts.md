@@ -18,6 +18,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
     - `"nothing in it"` - a scene without a kept or an undecided take, without a name, a script and a scene file that was put aside, and with the cast of a new scene.
     - `"missing"` with `what` (`"voice"`, `"movement"`, `"voice and movement"`), `actorName` (as `cleanName` gives it, empty for one without a name) and `takeId` - a kept take is not all there. The first one that is found.
     - `"too large"` - more than the limits below.
+    - `"too many actors"` - more than a phone could show, see the limits below.
     - `"damaged"` - cut off, changed on its way, a name twice, or a scene, a take or a clip that contradicts itself. A broken clip of the bin is left out instead.
     - `"newer"` - a later version of the page wrote it, or its play is one that this page cannot hold (`OtherVersion` in `play-file.ts`).
     - `"older"` - a version before made it: it has a `scene.json`, files of takes and no `play.json`, or a `play.json` of a lower version.
@@ -45,6 +46,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
   - 1 MiB for the file with the play. It bounds a list of about ten thousand takes, which holds a desktop up for about a second.
   - For a take 2 000 files, 8 MiB of movement and 16 MiB for each slice of its voice; 64 KiB for its beginning and its end. A larger log or scene file that was put aside is skipped.
   - A take of 16 and a half minutes would have the 2 000 files. The longest one that this page records has 362: it ends after three minutes (`LONGEST_TAKE_S`).
+  - 48 actors, with those who were taken out and are still needed: each is a figure in the memory of the phone in AR. That is twice `MOST_ACTORS`, for the page does not count somebody who is out and of whom only a take waits, and no copy of its own may be refused.
   - 13 MiB and 1024 x 1024 dots a picture for each of 12 figures.
 - Every file is compared with its check sum: a wrong bit in a voice would be a crack that nobody can explain.
 - Nothing of the file but the scene's own names comes into a message.

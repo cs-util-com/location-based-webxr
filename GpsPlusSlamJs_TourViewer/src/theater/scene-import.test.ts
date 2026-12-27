@@ -22,12 +22,13 @@ import {
 } from "../test-support/theater-bed";
 import { pngBlob } from "../test-support/png-blob";
 import { rawZip } from "../test-support/raw-zip";
-import { NEW_SCENE, type TheaterScene } from "../theater-document";
+import { MOST_ACTORS, NEW_SCENE, type TheaterScene } from "../theater-document";
 import { MOST_FIGURES } from "./own-figure";
 import { LARGEST_PICTURE } from "./picture-file";
 import { exportScene } from "./scene-export";
 import type { ImportOutcome } from "./scene-import";
 import type { HeldScene } from "./scene-store";
+import { refusalWords } from "./scene-words";
 import { sampleHeadMotion } from "./synthetic-head-motion";
 import { makeSpeech } from "./voice/test-support/made-speech";
 
@@ -1139,6 +1140,35 @@ describe("a file that means harm", () => {
       because: "too large",
     });
   }, 30_000);
+
+  // Why this test matters: each actor is a figure in the memory of a phone in
+  // AR. A file of a few kilobytes could name thousands. One that this page
+  // wrote is never refused for it.
+  it("is refused with more actors than a play has", async () => {
+    const actors = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => ({
+        ...{ actorId: `a${from + i}`, name: "A" },
+      }));
+    const n = 2 * MOST_ACTORS;
+    const removed = actors(n - 1, n + 1).map((one) => ({ ...one, place: 0 }));
+    const lines = removed.map(({ actorId }) => ({
+      ...{ id: actorId, actorId, text: "Hi" },
+    }));
+    const play = (says: number) => ({
+      ...{ ...PLAY, version: 3, removed },
+      cast: [KING, ...actors(1, n - 1)],
+      parts: [{ lines: lines.slice(0, says) }],
+    });
+    const of = (says: number) => rawZip(filesWith({ "play.json": play(says) }));
+    const because = "too many actors" as const;
+    expect(await refusalOf(of(2))).toEqual({ because });
+    expect(refusalWords({ is: "refused", because })).toBe(
+      "More characters play in this file than this page can hold. Nothing was opened.",
+    );
+    // One who was taken out and whom nothing needs stays at home.
+    const { outcome } = await outcomeOf(of(1));
+    expect(outcome).toMatchObject({ is: "imported" });
+  });
 
   it("is refused above a gigabyte without a look into it", async () => {
     const huge = new Proxy(rawZip(filesWith()), {

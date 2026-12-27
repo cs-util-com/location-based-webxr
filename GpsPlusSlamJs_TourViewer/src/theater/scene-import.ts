@@ -27,6 +27,7 @@ import {
   castInUse,
   cleanName,
   keptTakes,
+  MOST_ACTORS,
   withoutBin,
   type TheaterScene,
   type WaitingTake,
@@ -58,6 +59,7 @@ import {
  *    a script.
  *  - `missing`: a take of the scene is not all there.
  *  - `too large`: more than this page unpacks.
+ *  - `too many actors`: more than a phone could show.
  *  - `damaged`: it is cut off or was changed.
  *  - `newer`, `older`: another version of this page made it.
  *  - `disk full`: there is no room for it.
@@ -68,6 +70,7 @@ type Refusal =
         | "no scene"
         | "nothing in it"
         | "too large"
+        | "too many actors"
         | "damaged"
         | "newer"
         | "older"
@@ -107,6 +110,10 @@ const LARGEST_VOICE = 16 * MIB;
 /** How a take begins and ends. */
 const LARGEST_NOTE = MIB / 16;
 const LARGEST_LOG = 8 * MIB;
+/** Who plays and who is out and still needed. Twice as many as this page makes:
+ *  it does not count somebody who is out and of whom only a take waits, and no
+ *  copy of its own may be refused. */
+const MOST_ACTORS_IN_A_FILE = 2 * MOST_ACTORS;
 /** A slice of voice and one of movement for each second: more than a quarter
  *  of an hour, where no take is longer than `LONGEST_TAKE_S`. */
 const MOST_FILES_OF_A_TAKE = 2000;
@@ -378,6 +385,10 @@ export async function importScene(
   async function planOf(entries: readonly Entry[]): Promise<Plan> {
     const { play, others, pictures, takes, skipped } = contentsOf(entries);
     const { scene: whole, playId, waiting } = await readPlayFile(play);
+    const { actors, removed = [] } = castInUse(withoutBin(whole), waiting);
+    if (actors.length + removed.length > MOST_ACTORS_IN_A_FILE) {
+      throw refuse("too many actors");
+    }
     const names = new Map(whole.actors.map((one) => [one.actorId, one.name]));
     const kept = keptTakes(whole).map(({ takeId, actorId }) => ({
       takeId,
