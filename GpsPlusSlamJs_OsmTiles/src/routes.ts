@@ -103,6 +103,7 @@ const TILE_PATH = new RegExp(
   `^/${literal(TILE_PREFIX)}([^/]+)${literal(TILE_FILE_SUFFIX)}$`,
 );
 const REPORT_PATH = new RegExp(`^/${literal(REPORT_PREFIX)}([^/]+)$`);
+const APP_ORIGIN = /^https:\/\/[a-z0-9-]+\.csutil\.com$/;
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.csutil\.workers\.dev$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 
@@ -122,13 +123,15 @@ https://github.com/cs-util-com/location-based-webxr (GpsPlusSlamJs_OsmTiles).
 `;
 
 /**
- * The origins whose requests may queue work. A hotlink guard only: an `Origin`
+ * The origins whose requests may queue work: every app one label under
+ * csutil.com, the branch previews and localhost. No app is named, so a new
+ * one needs no change here. A hotlink guard only: an `Origin`
  * header is free for any script, so the real bounds are the per-IP limit
  * and the daily cap.
  */
 export function isAllowedFillOrigin(origin: string): boolean {
   return (
-    origin === "https://gps.csutil.com" ||
+    APP_ORIGIN.test(origin) ||
     PREVIEW_ORIGIN.test(origin) ||
     LOCAL_ORIGIN.test(origin)
   );
