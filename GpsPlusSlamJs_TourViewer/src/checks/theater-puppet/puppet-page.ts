@@ -239,6 +239,8 @@ export function startPuppetPage(root: Document, search: string): void {
         onRoom: takeRoom,
         onReset() {
           room = EMPTY_ROOM;
+          // The net from before stands in the wrong place, and would hide.
+          stage?.showRoom({ positions: [], indices: [] }, EMPTY_ROOM);
           startAnew();
           dispatch(pageActions.placeLost());
         },
