@@ -56,7 +56,11 @@ function fakeDom() {
 }
 
 function wired(
-  options: { locked?: () => boolean; hidden?: () => boolean } = {},
+  options: {
+    locked?: () => boolean;
+    hidden?: () => boolean;
+    finishesWritten?: () => number;
+  } = {},
 ) {
   const { at, tour } = fakeTour();
   const dom = fakeDom();
@@ -65,6 +69,7 @@ function wired(
     dom,
     locked: options.locked ?? (() => false),
     hidden: options.hidden ?? (() => false),
+    finishesWritten: options.finishesWritten ?? (() => 0),
   });
   return { at, dom, undo };
 }
@@ -167,6 +172,33 @@ describe("the strip's Undo", () => {
     expect(dom.button.disabled).toBe(true);
     expect(undo.target()).toBeNull();
   });
+
+  // Why: the zip a Finish wrote after the step still has it, and the undo's
+  // words say so. One written before the step has it not: the next Finish is
+  // then no news, and the sentence would send the creator to save twice.
+  it.each([
+    ["before the step", 1, 0, false],
+    ["after the step", 0, 1, true],
+    ["before and after it", 2, 1, true],
+    ["never", 0, 0, false],
+  ])(
+    "tells the undo whether a Finish wrote its step (one %s)",
+    (_when, before, after, written) => {
+      let finishes = before;
+      const { dom, undo } = wired({ finishesWritten: () => finishes });
+      const told: boolean[] = [];
+      undo.offer({
+        target: 'delete "Gate"',
+        run: (has) => {
+          told.push(has);
+          return Promise.resolve(true);
+        },
+      });
+      finishes += after;
+      dom.tap();
+      expect(told).toEqual([written]);
+    },
+  );
 
   // Why: a move's offer keeps the pick its undo would put back. Once the
   // step can no longer be taken back here, nobody else would let it go.

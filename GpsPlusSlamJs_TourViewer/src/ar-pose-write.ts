@@ -35,10 +35,11 @@ import {
   throughAlignment,
   type NuePose,
 } from "./visit-anchoring.js";
+import { drawnInVisit } from "./visit-drawn-pose.js";
 import {
   planMove,
   settleAlignment,
-  type FacingSource,
+  type PoseSource,
   type SettleAlignmentInput,
   type SettleChoice,
   type VisitPlacement,
@@ -56,9 +57,8 @@ export type ArPoseChange =
 /** An edit's two halves, written together. */
 export interface ArPoseWrite {
   readonly object: TourObject;
-  /** The placement to keep with it; null when the item has none in this
-   *  visit and the edit gives it none (a turn or a lift of a hosted item,
-   *  which stands at its geo). */
+  /** The placement to give it; null when the edit changes the geo alone, of
+   *  an item that stands there: it keeps the placement it has, if any. */
   readonly placement: VisitPlacement | null;
   /** What the geo went through; null for an edit of the geo itself. */
   readonly choice: SettleChoice | null;
@@ -110,8 +110,11 @@ function drawnFacing(
  * - A turn is made by eye against the room, so it makes the facing the
  *   room's: the facing as drawn now, turned.
  * - A lift changes the height only.
- * - A turn or a lift of an item without a placement in this visit edits
- *   its geo and gives it none.
+ * - An item that stands at its geo is lifted there, by the difference. A
+ *   turn leaves it at its geo as well, but is made against the room: drawn
+ *   plainly, the item gets a placement of its heading alone, which the
+ *   settle turns with the room. In a code's frame it is drawn in the tour's
+ *   own coordinates, and the turn changes its geo.
  *
  * @returns null when nothing can be written: a view the world does not
  *   show, a turn of an item whose turn does not show, a change that is no finite
@@ -122,6 +125,9 @@ export function writeArPose(
   input: SettleAlignmentInput & {
     readonly object: TourObject;
     readonly placement?: VisitPlacement | undefined;
+    /** The code's frame it hangs in while it stands at its geo
+     *  (`DrawnItemInput`); absent or null: none, it is drawn plainly. */
+    readonly drawnThrough?: readonly number[] | null;
     readonly change: ArPoseChange;
   },
 ): ArPoseWrite | null {
@@ -136,11 +142,8 @@ export function writeArPose(
   const pointsStay =
     placement === undefined ? hasStationPoints(object) : placement.pointsStay;
 
-  const written = (
-    local: NuePose,
-    facing: FacingSource,
-  ): ArPoseWrite | null => {
-    const planned = planMove({ ...input, object, local, facing });
+  const written = (local: NuePose, source: PoseSource): ArPoseWrite | null => {
+    const planned = planMove({ ...input, object, local, ...source });
     if (planned === null) return null;
     const { object: after, ...choice } = planned;
     return {
@@ -148,7 +151,7 @@ export function writeArPose(
       placement: {
         visit,
         local,
-        facing,
+        ...source,
         ...(pointsStay === true ? { pointsStay } : {}),
       },
       choice,
@@ -159,7 +162,7 @@ export function writeArPose(
     const { position } = change.to;
     if (placement?.facing === "room") {
       const { rotation } = placement.local;
-      return written({ position, rotation }, "room");
+      return written({ position, rotation }, { facing: "room" });
     }
     const choice = settleAlignment(input);
     if (choice === null) return null;
@@ -170,30 +173,34 @@ export function writeArPose(
     const facing =
       geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
     const rotation = drawnFacing(facing, position, choice.alignment);
-    return written({ position, rotation }, "geo");
+    return written({ position, rotation }, { facing: "geo" });
   }
   if ("turnDeg" in change) {
     const { turnDeg } = change;
     if (!Number.isFinite(turnDeg) || !turnsWithPose(object)) return null;
-    if (placement === undefined) {
+    if (placement === undefined && (input.drawnThrough ?? null) !== null) {
       const geo = turnedGeo(object.geo, turnDeg);
       return { object: { ...object, geo }, placement: null, choice: null };
     }
-    const { position, rotation } = placement.local;
+    const drawn = drawnInVisit(input);
+    if (drawn === null) return null;
+    const { position, rotation } = drawn;
     return written(
       { position, rotation: turnedAboutUp(rotation, turnDeg) },
-      "room",
+      placement === undefined || placement.place === "geo"
+        ? { facing: "room", place: "geo" }
+        : { facing: "room" },
     );
   }
   const { liftM } = change;
   if (!Number.isFinite(liftM)) return null;
-  if (placement === undefined) {
+  if (placement === undefined || placement.place === "geo") {
     const geo = liftedGeo(object.geo, liftM);
     return { object: { ...object, geo }, placement: null, choice: null };
   }
   const [north, up, east] = placement.local.position;
   return written(
     { ...placement.local, position: [north, up + liftM, east] },
-    placement.facing,
+    { facing: placement.facing },
   );
 }

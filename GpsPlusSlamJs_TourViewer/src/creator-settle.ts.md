@@ -38,6 +38,9 @@ the book, not only the one in hand.
     (`visitCodeList`): each code's choice through the CURRENT alignment,
     the line for the code seen last, one frame per code whose correction
     was accepted.
+  - `sightingForEdits()` - the sighting an edit made now goes through: the
+    code in hand's, or null for one at a second print of it. Taken as it is
+    it wrote a move up to the bound off until the visit's end put it right.
   - `positionSentence()` / `afterFinish()` - the result screen's line
     about the codes' positions, over the settles since the last Finish:
     one sentence per code, named by `codes.numbering()` ("Code 2: ...")
@@ -53,8 +56,8 @@ the book, not only the one in hand.
     outcomes (the result line), move boundaries and applied decisions go,
     so the Finish's result does not report a change the creator took back.
   - `finishesWritten()` - how many Finishes wrote the tour since it
-    opened (`afterFinish` counts them, `reset` clears): a settle's undo
-    compares it with the count at its offer to say that the next Finish
+    opened (`afterFinish` counts them, `reset` clears): the strip's Undo
+    compares it with the count at the offer to say that the next Finish
     saves the undo.
 - `offerUndo(target, visit, items)` (optional dep) - told right after a
   settle's step when it changed a stored code automatically, with the
@@ -311,8 +314,11 @@ the book, not only the one in hand.
       level). An improved
       code takes along the objects that belong to it: every code's pose
       is snapshotted BEFORE the settle re-mints any (`poseBefore`), and an
-      object goes with one code at most (`claimed`) - two improved codes
-      used to move one object twice (M5 design review #7). Drawing
+      object goes with one code at most (`claimed`): two improved codes
+      would else move one object twice. This visit's own objects do not go
+      along, their spots came through the improved code already. One that the
+      visit only turned (`place: "geo"`, `visit-settle.ts`) does: its place
+      is the tour's, its heading the visit's, so it moves and is not turned. Drawing
       during a visit (nearest SIGHTED code, any distance) and moving with
       an improved code (nearest of ALL the tour's codes, 40 m) are
       different rules on purpose: see the plan's M5c design notes.
@@ -418,7 +424,8 @@ settle"):
 - a second print changing nothing;
 - a frame change judging nothing;
 - only this visit's fixes fitted;
-- no correction through a second print 22 m away (inside the bound).
+- no correction through a second print 22 m away (inside the bound), nor of
+  a move made there (`sightingForEdits`).
 
 Seven hand mutations of the wiring were each caught.
 

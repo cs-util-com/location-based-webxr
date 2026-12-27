@@ -4096,6 +4096,50 @@ test("a code hung far from its saved spot is ignored after a minute of walking: 
   await expect(status).toContainText("seems to have been moved");
 });
 
+test("the stand-in mesh shows nothing until a spec says what, and then by the screen point", async ({
+  page,
+}) => {
+  // Why: a finger's drag along a surface is tested against this stand-in. An
+  // answer that did not depend on the finger would let a drag that goes
+  // nowhere pass.
+  await page.goto("/");
+  const picks = await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    const mesh = w.__tourViewerSeams.startMeshSurface();
+    const before = mesh.pick({ x: 0.5, y: -0.5 });
+    w.__tourViewerTest.meshPointAt = (
+      /** @type {{ x: number, y: number }} */ { x, y },
+    ) => (y > 0 ? null : { position: [3 - y, 400, 2 * x] });
+    const seen = (/** @type {any} */ at) => {
+      const hit = mesh.pick(at);
+      return hit && [hit.position.clone().toArray(), hit.normal.toArray()];
+    };
+    return {
+      before,
+      right: seen({ x: 0.5, y: -0.5 }),
+      left: seen({ x: -0.5, y: -0.5 }),
+      sky: seen({ x: 0.5, y: 0.5 }),
+      centre: seen(undefined),
+    };
+  });
+  expect(picks).toEqual({
+    before: null,
+    right: [
+      [3.5, 400, 1],
+      [0, 1, 0],
+    ],
+    left: [
+      [3.5, 400, -1],
+      [0, 1, 0],
+    ],
+    sky: null,
+    centre: [
+      [3, 400, 0],
+      [0, 1, 0],
+    ],
+  });
+});
+
 test("a creator's ring follows a mesh by default: depth at the mesh density, one mesh per session, none with ?mesh=0 (polish round M5)", async ({
   page,
 }) => {

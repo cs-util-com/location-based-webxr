@@ -45,7 +45,23 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
     item, and for a photo whose picture is at hand. What an
     edit made elsewhere (`ar-edit/ar-edit-commands.ts`) asks before it says
     "Saved".
-  - `reset()` - a visit ended or a tour closed: selection and note go.
+  - `shownObjects()` - the objects as the AR scene shows them: while a
+    finger's move waits for the answer to its question, its item stands at
+    the new place. What the previews draw and what the next finger takes;
+    everything else reads `objects()`.
+  - `editPose(id, change, kind)` - write a finger's `move`, `turn` or
+    `lift` of an item, the way "Move to the ring" is written. `"written"`;
+    `"asking"` (a move into another station's circle: nothing is written
+    until the list's question is answered); `"refused"`, said in the note.
+    Whether the item can do it is the caller's to know
+    (`ar-edit/ar-item.ts`).
+  - `refusesGesture(id, kind)` - whether a finger's edit is refused now,
+    said in the note: a Finish runs, the draft question is open, a move
+    waits for its answer, the item is gone, or the AR setup does not run
+    (for a `size`: no session).
+  - `reset()` - a tour closed: selection and note go.
+  - `endVisit()` - a visit ended: the same, but a move still waiting for its
+    answer is said to be not made ("The photo was not moved.").
   - `announce(text)` - show `text` as the list's outcome, held as an
     action's is: what the AR strip's Undo of a settle undid
     (`creator-undo.ts`).
@@ -125,22 +141,46 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   a newer note stands. When another change followed the Move, the note that
   it "could not be backed up" goes instead. A picture that cannot be read leaves it
   without one, though the Finish still writes it.
+- **One flow writes every pose edit in AR** (`editPoseOf`, `writeEdit`,
+  `undoEdit`): the list's "Move to the ring" is one caller, whose target
+  is the ring. The sentences are the kind's (`pose-edit-words.ts`).
+- **A finger's edit is refused, not held, while the draft question is
+  open.** It was made against what is drawn now, and the question is out of
+  sight in AR. The ring's Move waits for it, as before.
+- **A finger's turn or lift is written as `ar-pose-write.ts` decides**: with
+  a placement it is one like a move's, logged as `objectMoved` with `edit`
+  and settled at its own moment; without one (a lift of an item at its geo, a
+  turn in a code's frame) it is an edit of the geo (`objectEdited`), and no
+  settle touches it.
+- **A finger's move that asks is shown where the finger put it** until the
+  answer. Withdrawn (a selection, a change of the tour, the draft question,
+  the visit's end), the item is drawn at its stored place again.
+- **One question at a time.** While one is open, a finger's edit and the
+  list's Move are both refused with "Answer the question about … first.": a
+  second one would take its place, and an item shown at its new place would
+  stay there though the tour never got the move.
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a
   stored code, so
   an item moved in a later visit lands where the code says. The entry keeps
   the new odometry pose and this visit, so the preview is rigid in AR and
   the visit's own settle recomputes it with the rest at the end.
-- **A move has an Undo, in the AR strip only** (`creator-undo.ts`): the
-  document's undo puts back the pose and the AR placement the move
+- **A pose edit has an Undo, in the AR strip only** (`creator-undo.ts`): the
+  document's undo puts back the pose and the AR placement the edit
   replaced, and the parked pick returns with them, so the visit settles
-  exactly as if the item had never been moved. That holds in the visit of
-  the Move only, so it is offered in that visit only (`ofVisit`): for an
+  exactly as if the item had never been touched. That holds in the visit of
+  the edit only, so it is offered in that visit only (`ofVisit`): for an
   item placed in the same visit the undo puts back a pose from before the
   visit's settle, and nothing settles it once the visit is over. Logged
-  `tourAuthoring/objectMoveUndone`; "<Name> is back where it stood." or the
+  `tourAuthoring/objectMoveUndone`; "<Name> is back where it stood." (a turn
+  and a lift have their own words, `pose-edit-words.ts`) or the
   not-backed-up wording. The parked pick goes as soon as the move is no
   longer the document's last step. No redo.
+- **A row is locked until everything that runs for its item has ended**, and
+  shows the newest. A finger can edit an item whose edit before is still being
+  backed up (it is not refused: the gesture is made already), so each action
+  ends only its own busy label, never the one of a later edit or of an open
+  question.
 - **A row whose change waits for the draft question is locked** until the
   answer, whichever change it is: a waiting text or Move is busy like one
   being saved, and a waiting delete keeps its row, busy with "Deleting…".
@@ -168,9 +208,12 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   heading, bit for bit through the move and the settle, unless it already
   faces the room of this visit (a photo taken in it, an item turned in it),
   whose facing stays the room's.
+- **A turn of an item the visit did not move goes through `tour.move` too**:
+  it gets a placement of its heading alone (`ar-pose-write.ts`), a settle
+  moment and one Undo for all of it. Its log says `keptPlace`.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
-  `tourAuthoring/objectMoved` (before, after, the reticle in odometry, the
-  basis, the visit and used alignments, the sighting, a refused correction,
+  `tourAuthoring/objectMoved` (before, after, `edit` for a turn or a lift,
+  where the item stands in odometry, the basis, the visit and used alignments, the sighting, a refused correction,
   the zero), `tourAuthoring/objectDeleted` (the object, whether hosted,
   surface).
 - **Async-UI rule** (CLAUDE.md): the edited or moved row shows its busy
@@ -211,7 +254,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   `undoDelete` under the same revision rule, so they cannot take back two
   different things. Refused in words while a Finish
   writes (`canStep`) and for a photo whose picture this device no longer
-  holds. "Restoring ..." then "Restored ..." or the not-backed-up wording.
+  holds. "Restoring ..." then "Restored ..." or the not-backed-up wording,
+  with "The next Finish saves this in the zip." when a Finish wrote the
+  delete meanwhile.
   A delete's own outcome ("Deleted ...") is said only while the delete
   is still the document's last step: the strip's Undo may take it back
   before its draft write lands, and its note must not be overwritten.
@@ -275,5 +320,12 @@ editing.render(); // from the panel's render
   throwing) writes, an outcome held through a selecting tap, and the
   Close letting the selection go with the place buttons back
   (`authoring-settle.test.ts`).
+- `authoring-settle.test.ts` "a finger's edit of an item" - through the
+  composed setup: the item given to the finger where the scene draws it;
+  each edit written, read back and settled; the settle after one Undo equal
+  to the settle without the edit; the settle at the edit's own moment; the
+  Undo gone with the visit; the words, the log, the refusals; the row locked
+  while a second edit runs or asks after the first one was backed up; a move that
+  asks, answered and withdrawn.
 - `playwright-tests/object-editing.spec.js` - the page's Undo button and
   its withdrawal when the hold timer fires.

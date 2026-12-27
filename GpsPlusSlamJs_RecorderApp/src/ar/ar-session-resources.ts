@@ -74,6 +74,12 @@ export interface ArSessionResources {
    * memory, and switching them off drops what was cached.
    */
   liveFrameBlobs: FrameBlobCache | null;
+  /**
+   * Stops loading official boundary points (only with `?surveyPoints=1`). A
+   * slot, because the end of the session must stop a request at once, and
+   * the scope is disposed only at the next Enter AR.
+   */
+  stopSurveyPointLoading: (() => void) | null;
 }
 
 /** A record with every slot empty — one per app, reused across sessions. */
@@ -89,5 +95,6 @@ export function createArSessionResources(): ArSessionResources {
     refPointViews: null,
     revisitCorrection: null,
     liveFrameBlobs: null,
+    stopSurveyPointLoading: null,
   };
 }
