@@ -8,11 +8,14 @@
 import type { Pixels } from "./figure-picture";
 import type { FigureLayout } from "./figure-warp";
 
+type Sureness = "neck" | "shoulders" | "guess";
+
 export interface FoundHead {
   readonly layout: FigureLayout;
   /** `neck`: a narrow place was seen. `shoulders`: none, but the figure
-   *  widens there. `guess`: neither, so it is a third of the figure. */
-  readonly sure: "neck" | "shoulders" | "guess";
+   *  widens there. `guess`: neither, so it is a third of the figure, or a
+   *  narrow place that can as well be the waist. */
+  readonly sure: Sureness;
 }
 
 const SOLID = 127;
@@ -41,6 +44,17 @@ const AS_NARROW = 1.04;
 /** The bend is high on the neck: what the head keeps of it would swing out
  *  beside the body. */
 const UP_THE_NECK = 0.35;
+
+/** Shoulders right at the chin: the figure gets this many times wider than the
+ *  head, within so short a way, and stays it for so long. A head is at least so
+ *  tall and wide. `waist`: this many times wider than the head, the narrow
+ *  place below is surely no neck; if it is less, what is smaller than `crown`
+ *  is a crown or an ear. All but `wider` and `waist` are parts of the figure's
+ *  height. */
+const CHIN = {
+  ...{ wider: 1.5, within: 0.035, stays: 0.12 },
+  ...{ head: 0.06, waist: 1.3, crown: 0.09 },
+};
 
 /** One stretch of opaque pixels of a row, with what hangs above it. */
 interface Run {
@@ -163,10 +177,12 @@ interface Box {
 
 /** The narrowest place under a head: narrow against what hangs above it and
  *  against what comes below it. */
-function pinched(rows: readonly Run[][], box: Box): Run | null {
-  const { top, tall, area } = box;
+function pinched(
+  rows: readonly Run[][],
+  trunk: ReadonlySet<Run>,
+  { top, tall, area }: Box,
+): Run | null {
   const reach = Math.round(SHOULDERS * tall);
-  const trunk = trunkOf(rows);
   const places = rows
     .slice(top, Math.round(top + LOWEST * tall))
     .flat()
@@ -194,6 +210,48 @@ function pinched(rows: readonly Run[][], box: Box): Run | null {
   return places
     .filter((p) => p.run.y < first + 0.1 * tall)
     .reduce((a, b) => (b.score > a.score ? b : a)).run;
+}
+
+interface Chin {
+  /** The last row of the head, and the first of the shoulders' full width. */
+  readonly head: Run;
+  readonly shoulders: Run;
+  /** The narrow place below is wider than a neck of this head can be. */
+  readonly isWaistBelow: boolean;
+}
+
+/** What looks like shoulders right under a chin, above the place `narrow`. A
+ *  tall narrow hat on a wide head looks like that too. */
+function chinAbove(
+  trunk: ReadonlySet<Run>,
+  narrow: Run,
+  box: Box,
+): Chin | null {
+  const down = [...trunk].reverse().filter((r) => r.y <= narrow.y);
+  // From the head's own top: a raised torch makes no larger shoulders.
+  const tall = box.top + box.tall - down[0]!.y;
+  const wide = down.map((r) => r.wide);
+  const [within, stays, head] = [CHIN.within, CHIN.stays, CHIN.head].map(
+    (part) => Math.max(1, Math.round(part * tall)),
+  ) as [number, number, number];
+  let best: number | null = null;
+  let most = CHIN.wider;
+  let isWaistBelow = false;
+  for (let i = head; i + within + stays <= wide.length; i++) {
+    // Of its last rows, not of one: a chin is pointed.
+    const own = Math.max(...wide.slice(i - head, i + 1));
+    if (own < head) continue;
+    const below = wide.slice(i + within, i + within + stays);
+    const by = Math.min(...below) / own;
+    if (by <= most) continue;
+    const isWaist = narrow.wide > CHIN.waist * own;
+    if (!isWaist && Math.min(i, own) < CHIN.crown * tall) continue;
+    // Further down, the slope of the shoulders counts to the head's width.
+    isWaistBelow ||= isWaist;
+    [best, most] = [i, by];
+  }
+  if (best === null) return null;
+  return { head: down[best]!, shoulders: down[best + within]!, isWaistBelow };
 }
 
 /** From the narrowest row to where the figure bends. */
@@ -233,17 +291,22 @@ export function findHead(picture: Pixels): FoundHead | null {
   const tall = rows.filter((r) => r.length > 0).at(-1)![0]!.y + 1 - top;
   const box = { top, tall, area };
 
-  const narrowest = pinched(rows, box);
+  const trunk = trunkOf(rows);
+  const narrowest = pinched(rows, trunk, box);
   if (narrowest !== null) {
-    return {
-      sure: "neck",
-      // A hand that is raised higher than the head is not its crown.
-      layout: {
-        crownTop: narrowest.top / height,
-        neck: bendOf(narrowest) / height,
-        neckX: (narrowest.from + narrowest.to - picture.width) / 2 / height,
-      },
-    };
+    const chin = chinAbove(trunk, narrowest, box);
+    // A hand that is raised higher than the head is not its crown.
+    const at = ({ top: crown, from, to }: Run, neck: number): FigureLayout => ({
+      crownTop: crown / height,
+      neck: neck / height,
+      neckX: (from + to - picture.width) / 2 / height,
+    });
+    return chin?.isWaistBelow
+      ? { sure: "shoulders", layout: at(chin.head, chin.shoulders.y) }
+      : {
+          sure: chin === null ? "neck" : "guess",
+          layout: at(narrowest, bendOf(narrowest)),
+        };
   }
   const shoulders = widening(rows, box);
   return {
