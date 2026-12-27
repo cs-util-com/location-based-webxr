@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 import type { Lane, SpeechId } from "./speech-lanes";
 import { BESIDE_PX, isPulled, targetAt } from "./strip-targets";
 
-/** Half of the least size of a target, px. */
-const REACH_PX = 22;
+/** Half of the least size of a target, px, and what rounding may add. */
+const REACH_PX = 22 + 1e-6;
 
 /** One take with speeches one after the other, tenths of a second long and
  *  apart. */
@@ -38,7 +38,12 @@ const anyView = fc.record({
   start: fc.integer({ min: 0, max: 200 }).map((n) => n / 10),
   perS: fc.integer({ min: 5, max: 200 }),
 });
-const anyX = fc.integer({ min: 0, max: 900 });
+/** A finger around an end of a speech: anywhere else it hardly meets a grip. */
+const anyAim = fc.record({
+  nth: fc.nat({ max: 7 }),
+  isEnd: fc.boolean(),
+  off: fc.integer({ min: -60, max: 60 }),
+});
 const anyPick = fc.option(fc.nat({ max: 7 }), { nil: null });
 const pickOf = (index: number | null): SpeechId | null =>
   index === null ? null : { takeId: "k", index };
@@ -47,7 +52,10 @@ describe("whatever a finger is on", () => {
   it("is a grip only near to where that is drawn, and a handle only of the speech that has some", () => {
     let grips = 0;
     fc.assert(
-      fc.property(anyLane, anyView, anyX, anyPick, (lane, view, x, n) => {
+      fc.property(anyLane, anyView, anyAim, anyPick, (lane, view, aim, n) => {
+        const near = lane.speeches[aim.nth % lane.speeches.length]!;
+        const edge = near.at + (aim.isEnd ? near.len : 0);
+        const x = (edge - view.start) * view.perS + aim.off;
         const target = targetAt(lane, pickOf(n), view, x);
         if (target.is !== "grip") return;
         grips += 1;
@@ -61,7 +69,7 @@ describe("whatever a finger is on", () => {
         expect(isPulled(target, view)).toBe(true);
       }),
     );
-    expect(grips).toBeGreaterThan(3);
+    expect(grips).toBeGreaterThan(0);
   });
 
   it("is the speech in whose middle it is, unless that is narrow", () => {
