@@ -235,6 +235,23 @@ describe("going over a cut", () => {
     }
   });
 
+  // A figure without a number for its turn is not drawn at all.
+  it("has a turn also where the difference is next to nothing", () => {
+    const at = (x: number) => ({
+      feet: [0, 0, 0] as const,
+      head: { position: [0, 1, 0] as const, rotation: [x, 0, 0, 1] as const },
+    });
+    const seen = softCuts(
+      (t) => at(t < 5 ? 1e-310 : 0),
+      [{ fromS: 1, toS: 10 }],
+      KING.headM,
+    );
+    expect(seen(10.1)!.head.rotation).toEqual([
+      ...[expect.closeTo(0, 12), 0, 0],
+      1,
+    ]);
+  });
+
   // Nothing is known on one side: it plays on as it was recorded.
   it("leaves what it cannot see as it is", () => {
     const figure = acted("look", KING)(0);
@@ -245,6 +262,57 @@ describe("going over a cut", () => {
     );
     expect(seen(0)).toBeNull();
     expect(seen(10)).toBe(figure);
+  });
+});
+
+// Why these tests matter: in a rest that was made shorter the actor went on to
+// another place. Moved to where it was before, all that follows would be played
+// beside the marks it was acted at.
+describe("a cut whose place fades out whole", () => {
+  const [A, B] = [acted("look", KING), acted("lean", KING)];
+  const far = (awayM: number, turnDeg: number) =>
+    spliced(A, putBeside(B, 1, A(1), awayM, turnDeg));
+  const cut = { fromS: 1, toS: BEHIND_S + 1 };
+  const isOverAt = (all: Moving, more: { quietS: number; untilS?: number }) => {
+    const seen = softCuts(all, [{ ...cut, ...more }], KING.headM);
+    let s = 0;
+    // To the last bit: it is the very figure that was recorded.
+    while (
+      s < 9 &&
+      JSON.stringify(seen(cut.toS + s)) !== JSON.stringify(all(cut.toS + s))
+    )
+      s += 0.01;
+    return s;
+  };
+
+  it("moves nothing once it is over", () => {
+    const all = far(3, 0);
+    expect(isOverAt(all, { quietS: 0.2 })).toBeCloseTo(0.4, 1);
+    const seen = softCuts(all, [{ ...cut, quietS: 0.2 }], KING.headM);
+    expect(seen(cut.toS)!.feet[0]).toBeCloseTo(all(1).feet[0], 9);
+    expect(seen(cut.toS + 5)).toStrictEqual(all(cut.toS + 5));
+  });
+
+  // At the pace of a walk where there is time for it, and else no longer than
+  // half as long again as nobody speaks.
+  it.each([
+    [0.1, 5, 0.4],
+    [1, 5, 1.25],
+    [3, 5, 3.75],
+    [3, 1, 1.5],
+    [9, 0.4, 0.6],
+  ])("takes for %d m in %d quiet seconds %d s", (awayM, quietS, lengthS) => {
+    expect(isOverAt(far(awayM, 0), { quietS })).toBeCloseTo(lengthS, 1);
+  });
+
+  it("is over at the second it is told, also when that comes early", () => {
+    for (const lengthS of [0.05, 0.3, 1]) {
+      const untilS = cut.toS + lengthS;
+      const all = far(9, 170);
+      const seen = softCuts(all, [{ ...cut, quietS: 5, untilS }], KING.headM);
+      expect(seen(untilS)).toStrictEqual(all(untilS));
+      expect(seen(untilS - 0.01)).not.toStrictEqual(all(untilS - 0.01));
+    }
   });
 });
 

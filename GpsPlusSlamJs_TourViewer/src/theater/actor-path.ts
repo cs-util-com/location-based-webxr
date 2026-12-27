@@ -37,7 +37,7 @@ import {
   unpinned,
 } from "./pins";
 import { MOST_STRETCHES } from "./quiet-stretches";
-import { restAt } from "./rest-motion";
+import { inRests, restAt } from "./rest-motion";
 import type { TakeMedia } from "./take-media";
 import { talkAt, type Talk } from "./talk-motion";
 import { endOf, type Span } from "./timeline";
@@ -75,8 +75,8 @@ function standingAfter(take: PathTake, pins: readonly Pin[]): PathTake {
   const { startS, lengthS, media } = take;
   const endS = endSecond(take);
   const marks = pins.map(({ atS }) => atS);
-  const seenS = restAt(take.pauses, endS, marks)?.takeS ?? endS;
-  const placedAt = (): PlacedFigure | null => media.placedAt(seenS);
+  const { placed } = inRests(media.placedAt, take, marks)(endS);
+  const placedAt = (): PlacedFigure | null => placed;
   return {
     ...{ takeId: "", isDraft: false, lengthS: 0 },
     startS: startS + lengthS,
@@ -210,10 +210,10 @@ export function createActorPath(
     const marks = own.map(({ atS }) => atS);
     const standing = (acted: PlacedFigure, t: number, k: number) =>
       mixPlaced(acted, idleFrom(acted, idle(sceneSecond(take, t))), k);
+    const resting = inRests(recording, take, marks);
     const within = (t: number): PlacedFigure => {
-      const rest = restAt(pauses, t, marks);
-      const acted = recording(rest?.takeS ?? t)!;
-      return rest && rest.still > 0 ? standing(acted, t, rest.still) : acted;
+      const { placed, still } = resting(t);
+      return still > 0 ? standing(placed!, t, still) : placed!;
     };
     const first = within(fromS);
     const last = within(endS);
