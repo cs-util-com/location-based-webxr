@@ -420,6 +420,168 @@ describe("somebody new", () => {
   });
 });
 
+describe("a sheet of poses that is chosen as a picture", () => {
+  /** What was made of the sheet, and of a whole picture. */
+  const cutFile = new Blob(["the figure alone"]);
+  const poses = (n: 4 | 8 = 8) => ({
+    ...{ poses: n },
+    made: {
+      ...{ file: cutFile, sure: "neck" as const },
+      look: { crownTop: 0, neck: 0.25, hasMouths: true as const },
+    },
+  });
+  const ofSheet = () => phone.device.castPictures.ofSheet;
+  const make = () => phone.device.castPictures.make;
+  const cutLine = () => {
+    const { sheet, figure } = view();
+    return sheet?.is === "name" ? sheet.cutFrom : figure?.cutFrom;
+  };
+  const isCut = () => scene().figures?.at(-1)?.hasMouths === true;
+  const sheet = file();
+
+  beforeEach(async () => {
+    await director.cast.begin();
+    ofSheet().mockResolvedValueOnce(poses());
+  });
+
+  it("is one figure with mouths, and is said to be cut", async () => {
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: sheet });
+    expect(cutLine()).toMatchObject({
+      text: "Cut from a sheet of 8 poses.",
+      whole: { label: "Use the whole picture", isDisabled: false },
+    });
+    expect(make()).not.toHaveBeenCalled();
+    director.cast.type("Ada");
+    await director.cast.add();
+    expect(isCut()).toBe(true);
+    expect(cutLine()?.text).toBe("Cut from a sheet of 8 poses.");
+    // Nobody but the play has it.
+    expect(phone.device.characters.list).toHaveBeenCalledTimes(1);
+    expect(view().figure?.notice).toBeNull();
+  });
+
+  it("can be taken whole before it has a name, which stays", async () => {
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: sheet });
+    director.cast.type("All four");
+    await director.cast.useWhole();
+    expect(make()).toHaveBeenCalledExactlyOnceWith({ picture: sheet });
+    expect(view().sheet).toMatchObject({ name: "All four", cutFrom: null });
+    await director.cast.add();
+    expect(isCut()).toBe(false);
+    expect(cutLine()).toBeNull();
+  });
+
+  it("can be taken whole later, by one step that can be undone", async () => {
+    await addAda();
+    const cut = scene().actors;
+    await director.cast.useWhole();
+    expect(isCut()).toBe(false);
+    expect(cutLine()).toBeNull();
+    director.cast.undo();
+    expect(scene().actors).toEqual(cut);
+    expect(cutLine()).not.toBeNull();
+  });
+
+  it("is cut for another picture as well", async () => {
+    ofSheet().mockReset().mockResolvedValueOnce(null);
+    ofSheet().mockResolvedValueOnce(poses(4));
+    await addAda();
+    expect(cutLine()).toBeNull();
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: sheet });
+    expect(isCut()).toBe(true);
+    expect(cutLine()?.text).toBe("Cut from a sheet of 4 poses.");
+  });
+
+  it("is spoken of only where it is about that figure", async () => {
+    await addAda();
+    director.cast.back();
+    await addAda("Bob");
+    expect(cutLine()).toBeNull();
+    director.cast.back();
+    director.cast.show(scene().actors[0]!.actorId);
+    expect(cutLine()).not.toBeNull();
+    // Nor of somebody for whom it was only tried.
+    ofSheet().mockResolvedValueOnce(poses());
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: sheet });
+    director.cast.back();
+    await director.cast.pick({ is: "painted", libraryId: "builtin:king" });
+    expect(cutLine()).toBeNull();
+  });
+
+  it("is not looked for in a picture whose background was taken away", async () => {
+    ofSheet().mockReset().mockResolvedValue(null);
+    await addAda();
+    ofSheet().mockClear();
+    await director.cast.takeBehindAway();
+    expect(ofSheet()).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: the cut runs for seconds on a phone. A figure that
+  // comes after the person has left takes the place of what they chose since.
+  it("is called off by going back while it is cut", async () => {
+    let done: (made: ReturnType<typeof poses>) => void = () => undefined;
+    let signal: AbortSignal | undefined;
+    ofSheet()
+      .mockReset()
+      .mockImplementationOnce((_, of) => {
+        ({ signal } = of);
+        of.onFound();
+        return new Promise((resolve) => (done = resolve));
+      });
+    director.cast.ask("new");
+    const picking = director.cast.pick({ is: "file", file: sheet });
+    expect(view()).toMatchObject({
+      ...{ mayClose: true, sheet: { reads: "Cutting the poses" } },
+    });
+    expect(signal?.aborted).toBe(false);
+    director.cast.back();
+    expect(signal?.aborted).toBe(true);
+    done(poses());
+    await picking;
+    expect(cast()).toMatchObject({
+      ...{ sheet: null, busy: null, said: null, cutFrom: null, isOpen: true },
+    });
+    expect(make()).not.toHaveBeenCalled();
+  });
+
+  it("does not speak of a cut that the person has left", () => {
+    let found: () => void = () => undefined;
+    ofSheet()
+      .mockReset()
+      .mockImplementationOnce((_, of) => {
+        found = of.onFound;
+        return new Promise(() => undefined);
+      });
+    director.cast.ask("new");
+    void director.cast.pick({ is: "file", file: sheet });
+    director.cast.close();
+    found();
+    expect(cast().busy).toBeNull();
+  });
+
+  it("stays a whole picture where nothing can be cut", async () => {
+    ofSheet().mockReset().mockRejectedValueOnce(new Error("no worker"));
+    await addAda();
+    expect(names()).toEqual(["Ada"]);
+    expect(isCut()).toBe(false);
+    expect(make()).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays cut when the whole picture cannot be kept", async () => {
+    await addAda();
+    const before = scene();
+    make().mockRejectedValueOnce(new Error("No room."));
+    await director.cast.useWhole();
+    expect(cast().said).toEqual({ text: "No room.", isBad: true });
+    expect(scene()).toBe(before);
+    expect(cutLine()?.whole.isDisabled).toBe(false);
+  });
+});
+
 describe("one who plays", () => {
   beforeEach(async () => {
     await director.cast.begin();

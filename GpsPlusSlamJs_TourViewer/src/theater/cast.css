@@ -375,7 +375,8 @@
   color: var(--theater-dim);
   font-size: var(--size-body);
 }
-.remove {
+.remove,
+.cut-from button {
   justify-self: start;
   min-height: var(--tap);
   padding: 0 2px;
@@ -387,8 +388,17 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.remove:disabled {
+.remove:disabled,
+.cut-from button:disabled {
   opacity: 0.6;
+}
+.cut-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  color: var(--theater-dim);
+  font-size: var(--size-body);
 }
 
 /* What comes up from the lower edge. */

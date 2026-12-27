@@ -29,9 +29,20 @@ type CastSheet =
   | { readonly is: "name"; readonly chosen: Chosen; readonly name: string }
   | { readonly is: "remove"; readonly actorId: string };
 
-/** One thing at a time: a picture is read, somebody is put on the stage, gets
- *  another picture, or loses what is behind them. */
-type CastBusy = "reading" | "adding" | "changing" | "cutting";
+/** One thing at a time: a picture is read, the poses of a sheet are cut out,
+ *  somebody is put on the stage, gets another picture, or loses what is behind
+ *  them. */
+type CastBusy = "reading" | "posing" | "adding" | "changing" | "cutting";
+/** Nothing is written yet, so that going back can call it off. */
+export const canCallOff = (busy: CastBusy | null): boolean =>
+  busy === "reading" || busy === "posing";
+
+/** A figure that was cut from a sheet of poses. */
+interface CutFrom {
+  readonly poses: 4 | 8;
+  /** `null` while it has no name and is not in the play. */
+  readonly figureId: string | null;
+}
 
 type Library =
   | { readonly is: "reading" }
@@ -50,6 +61,8 @@ export interface CastState {
   readonly busy: CastBusy | null;
   /** What came of the last step. */
   readonly said: { readonly text: string; readonly isBad: boolean } | null;
+  /** The last one of those. The page still has the whole picture of it. */
+  readonly cutFrom: CutFrom | null;
   readonly library: Library;
   /** What is behind the figures whose pictures were looked at, by their ids. */
   readonly behind: Readonly<Record<string, Behind>>;
@@ -69,6 +82,7 @@ const initialState: CastState = {
   sheet: null,
   busy: null,
   said: null,
+  cutFrom: null,
   library: { is: "reading" },
   behind: {},
   proofs: 0,
@@ -146,11 +160,20 @@ const castSlice = createSlice({
         readonly behind: Behind;
       }>,
     ): CastState => ({ ...s, behind: { ...s.behind, [figureId]: behind } }),
+    cutSeen: (s, { payload }: PayloadAction<CutFrom | null>): CastState => ({
+      ...s,
+      cutFrom: payload,
+    }),
     proofAsked: (s): CastState => ({ ...s, proofs: s.proofs + 1 }),
     /** Closes what is on top: a name goes back to whom to choose. */
     layerClosed: (s): CastState => {
       if (s.sheet?.is === "name") {
-        return { ...s, sheet: { is: "add", actorId: null }, said: null };
+        const isLeft = s.cutFrom?.figureId === null;
+        return {
+          ...s,
+          ...{ sheet: { is: "add", actorId: null }, said: null },
+          cutFrom: isLeft ? null : s.cutFrom,
+        };
       }
       if (s.sheet !== null) return { ...s, sheet: null, said: null };
       if (s.actorId !== null) {

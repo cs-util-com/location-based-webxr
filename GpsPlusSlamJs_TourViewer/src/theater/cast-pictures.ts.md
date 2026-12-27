@@ -8,14 +8,15 @@ What the cast page asks of the pictures that somebody chooses, on the canvases o
 
 - `castPictures: CastPictures`
   - `make(source) -> Promise<MadePicture>` - `makePicture` of `own-picture.ts`.
+  - `ofSheet(file, { signal, onFound }) -> Promise<{ made, poses } | null>` - `figureOfSheet` of `sheet-figure.ts` with the real Worker: the figure of a picture that is surely a sheet of poses.
   - `behind(file) -> Promise<"none" | "plain" | "busy">` - for the file of a figure with one picture.
   - `withoutBehind(file) -> Promise<Blob>` - a PNG without the even colour.
-  - The first and the last reject with words to show; `behind` rejects when the file cannot be read.
+  - `make` and `withoutBehind` reject with words to show; `behind` rejects when the file cannot be read, `ofSheet` when the page cannot cut.
 
 ## Invariants & assumptions
 
 - The slow ones wait for a moment first, so that the page can show that it works.
-- The rules are in `picture-background.ts` and `own-picture.ts`; here is only what needs a browser.
+- The rules are in `picture-background.ts`, `own-picture.ts` and `sheet-figure.ts`; here is only what needs a browser.
 
 ## Example
 

@@ -98,6 +98,23 @@ export function createCastPage(
   const neck = $(".neck");
   const speech = $(".hello");
   const notice = $(".notice");
+  const cutLines = [...main.querySelectorAll<HTMLElement>(".cut-from")];
+  for (const line of cutLines) {
+    hear(elementIn(line, "button"), () => void editor.useWhole());
+  }
+  /** One of them is at the figure, one where its name is asked. */
+  function drawCutFrom(view: View): void {
+    const { figure, sheet } = view;
+    const inSheet = sheet?.is === "name" ? sheet.cutFrom : null;
+    for (const line of cutLines) {
+      const isInSheet = line.closest("dialog") !== null;
+      const cut = isInSheet ? inSheet : (figure?.cutFrom ?? null);
+      line.hidden = cut === null;
+      if (cut === null) continue;
+      setText(elementIn(line, "p"), cut.text);
+      setButton(elementIn(line, "button"), cut.whole);
+    }
+  }
   const height = $<HTMLInputElement>(".slider");
   Object.assign(height, {
     min: `${HEIGHTS.least}`,
@@ -436,7 +453,7 @@ export function createCastPage(
     saved,
     hasRoom,
     trouble: why,
-    isReading,
+    reads,
   }: Extract<SheetView, { is: "add" }>): void {
     const all = [
       ...saved.map(({ id, name: called }) => ({
@@ -464,7 +481,7 @@ export function createCastPage(
     });
     const builtIn = painted.map(({ libraryId }) => faces.get(libraryId));
     for (const tile of tiles.querySelectorAll("button")) {
-      tile.disabled = isReading || !(hasRoom || builtIn.includes(tile));
+      tile.disabled = reads !== "" || !(hasRoom || builtIn.includes(tile));
     }
     // One that is made there would not fit either.
     last.toggleAttribute("inert", !hasRoom);
@@ -482,16 +499,17 @@ export function createCastPage(
     setText(asks, view.title);
     setText(close, CLOSES[view.is]);
     close.disabled = !mayClose;
-    const isReading = view.is === "add" && view.isReading;
+    const reads = view.is === "add" ? view.reads : "";
+    const isReading = reads !== "";
     const line = elementIn(dialog, ":scope > .said");
-    setLine(line, isReading ? "Reading the picture" : (said?.text ?? ""));
+    setLine(line, reads || (said?.text ?? ""));
     line.setAttribute("aria-busy", String(isReading));
     line.classList.toggle("bad", !isReading && said?.isBad === true);
     if (isNew && view.is === "add") faceless.forEach(paintFace);
     if (view.is === "add") drawChoices(view);
     if (view.is === "name") {
       if (newName.value !== view.name) newName.value = view.name;
-      setButton(elementIn(parts.get("name")!, "button"), view.add);
+      setButton(elementIn(parts.get("name")!, '[type="submit"]'), view.add);
     }
     if (view.is === "remove") {
       setText(elementIn(parts.get("remove")!, "p"), view.text);
@@ -589,6 +607,7 @@ export function createCastPage(
       if (before === null || hadFigure !== null) stage.retry();
       stage.draw(view.stage);
     }
+    drawCutFrom(view);
     drawSheet(view);
     moveFocus(view, before);
     if (figure?.actorId !== hadFigure?.actorId && figure !== null) {
