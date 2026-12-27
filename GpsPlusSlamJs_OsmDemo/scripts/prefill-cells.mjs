@@ -19,7 +19,10 @@ import {
 } from "osm-h3/source/osm-tiles-routes";
 import { PICKER_PLACES } from "../src/picker-places.ts";
 
-/** An origin the store fills for (`isAllowedFillOrigin` of the Worker). */
+/**
+ * One of the origins the store fills for: any `https://<name>.csutil.com` is
+ * (`isAllowedFillOrigin` of the Worker).
+ */
 const APP_ORIGIN = "https://gps.csutil.com";
 
 /** The resolution of one stored file (`FETCH_RES` of the Osm package). */
