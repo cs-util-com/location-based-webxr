@@ -78,4 +78,4 @@ strip.frame(12.5, true); // every frame
 
 - `timeline-strip.test.ts` - tap against slide in every look, a slide under which it is drawn anew, the thin and the open strip, blocks and speeches in their places, a take that grows, a missing one, names, play and pause, pins and which of them is meant, the sound, mute buttons, taps under a sheet, pulls, who comes along, crops, zoom, lanes that go up and down, the old and the new length of tidied pauses, and what plays on after a finger.
 - `theater-speeches.test.ts` - in the real page, down to the file.
-- `playwright-tests/theater-desk.spec.js` - in Chromium, at four sizes with one, three and six lanes: that they, the sheet and the room fit, and that the browser leaves a finger to the strip. `theater-speeches.spec.js` - a speech that is moved, and pauses that are tidied, by touch.
+- `playwright-tests/theater-desk.spec.js` - in Chromium, at four sizes with one lane and with six: that they, the sheet and the room fit, and that the browser leaves a finger to the strip. `theater-speeches.spec.js` - a speech that is moved, and pauses that are tidied, by touch.
