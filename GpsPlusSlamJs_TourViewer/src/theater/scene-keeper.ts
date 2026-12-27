@@ -156,24 +156,30 @@ interface Saved {
   readonly isCopy: boolean;
 }
 
+type Lacks = Pick<
+  Awaited<ReturnType<typeof exportScene>>,
+  "notWhole" | "unreadable" | "pictureless"
+>;
+
 /** What is wrong with a file; empty for nothing. */
-function warningOf(notWhole: readonly string[], unreadable: number): string {
+function warningOf({ notWhole, unreadable, pictureless }: Lacks): string {
   if (notWhole.length > 0) {
     const whose = inWords.format(notWhole.map((one) => `the ${one}`));
     return ` Not every take of ${whose} is whole, so this file cannot be opened again.`;
   }
-  if (unreadable === 0) return "";
-  const what = count(unreadable, "recording", "recordings");
+  const recordings = count(unreadable, "recording", "recordings");
   const they = unreadable === 1 ? "that" : "they";
-  return ` It holds what is there of ${what} that cannot be read here, but ${they} cannot be opened from it.`;
+  const ofTakes = ` It holds what is there of ${recordings} that cannot be read here, but ${they} cannot be opened from it.`;
+  const figures = count(pictureless, "figure", "figures");
+  const ofPictures =
+    pictureless === 1
+      ? ` The picture of ${figures} is not in it, for it is missing or cannot be read here.`
+      : ` The pictures of ${figures} are not in it, for they are missing or cannot be read here.`;
+  return `${unreadable > 0 ? ofTakes : ""}${pictureless > 0 ? ofPictures : ""}`;
 }
 
-function savedAs(
-  name: string,
-  notWhole: readonly string[] = [],
-  unreadable = 0,
-): Saved {
-  const warning = warningOf(notWhole, unreadable);
+function savedAs(name: string, lacks?: Lacks): Saved {
+  const warning = lacks ? warningOf(lacks) : "";
   return {
     words: `Saved as ${name}.${warning}`,
     name,
@@ -443,17 +449,17 @@ export function createSceneKeeper({
     const of = markNow(state());
     const { unusable, unread } = state().page;
     const waiting = [...undecidedTakes(state()), ...unread];
-    const { notWhole, unreadable, ...file } = await exportScene(
+    const { name, blob, ...lacks } = await exportScene(
       from,
       sceneToStore(document()),
       log.text(),
       now,
       { unusable, waiting },
     );
-    if (!(await device.handOver(file, ZIP_FILE_TYPE))) {
+    if (!(await device.handOver({ name, blob }, ZIP_FILE_TYPE))) {
       throw new Said(NOT_SAVED);
     }
-    const saved = savedAs(file.name, notWhole, unreadable);
+    const saved = savedAs(name, lacks);
     if (saved.isCopy) {
       const copy = { atMs: now.getTime(), of };
       if (held === from) dispatch(pageActions.copySaved(copy));

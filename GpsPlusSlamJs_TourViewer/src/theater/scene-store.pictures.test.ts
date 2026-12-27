@@ -177,7 +177,10 @@ describe("the picture of a figure", () => {
       "drawn ada",
     );
     expect(await scene.readPicture("bob")).toBeNull();
-    const files = await scene.pictureFiles([figureOf("ada"), figureOf("bob")]);
+    const { files, lacking } = await scene.pictureFiles([
+      ...[figureOf("ada"), figureOf("bob")],
+    ]);
+    expect(lacking).toBe(1);
     expect(files.map((file) => file.path)).toEqual(["figure-ada.png"]);
     expect(await bytesOf(files[0]!.data)).toEqual(
       await bytesOf(pictureOf("ada")),

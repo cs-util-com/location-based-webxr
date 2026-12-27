@@ -5,6 +5,7 @@
  */
 import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
 import { describe, expect, it } from "vitest";
+import { pngBlob } from "../test-support/png-blob";
 import {
   bytesOf,
   openLast,
@@ -14,6 +15,7 @@ import {
   voiceOf,
   withTake,
 } from "../test-support/theater-bed";
+import { MOST_DOTS } from "./picture-file";
 import { exportLog, exportScene } from "./scene-export";
 import { playOf } from "./scene-folder";
 import type { HeldScene } from "./scene-store";
@@ -367,13 +369,53 @@ describe("the pictures in the zip of a scene", () => {
 
   // Why this test matters: this is how recordings get out of a phone that is
   // broken. A drawing that it does not give must not keep them in.
+  // The file says that it lacks one, or it would count as a whole copy.
   it("keep nothing from leaving when the disk does not give them", async () => {
-    const { page, store, scene } = await drawn();
+    const { page, store, scene, waits } = await drawn();
+    const undecided = { waiting: [waits] };
+    const whole = await exportScene(store, scene, "", NOW, undecided);
+    expect(whole.pictureless).toBe(0);
     page.unreadable = /figure-ada/;
-    const { blob } = await exportScene(store, scene, "", NOW);
-    const files = await filesIn(blob);
-    expect(picturesIn(files)).toEqual([]);
+    const one = await exportScene(store, scene, "", NOW, undecided);
+    const files = await filesIn(one.blob);
+    expect(picturesIn(files)).toEqual(["figure-eve.png"]);
     expect(files.has("play.json")).toBe(true);
+    expect(one.pictureless).toBe(1);
+    await page.files.remove(`${store.sceneId}/figure-eve.png`);
+    const none = await exportScene(store, scene, "", NOW, undecided);
+    expect(none.pictureless).toBe(2);
+    // One that only the bin needs is not missed.
+    const { pictureless } = await exportScene(store, scene, "", NOW);
+    expect(pictureless).toBe(1);
+  });
+
+  // Why this test matters: what was put aside may be the only thing that says
+  // whose picture this is. Whoever repairs it by hand needs the pictures too.
+  it("are all that are there beside a scene file that was put aside", async () => {
+    const bed = theaterBed();
+    const first = bed.page();
+    const before = await openLast(first);
+    const { sceneId } = before;
+    await before.savePicture("ada", pngBlob(60, 40));
+    await before.savePicture("bob", pngBlob(MOST_DOTS, MOST_DOTS));
+    first.die();
+    await bed.disk.write(`${sceneId}/play.json`, "no scene");
+    const page = bed.page();
+    const store = await openLast(page);
+    const made = await exportScene(store, store.scene, "", NOW);
+    const { blob, pictureless } = made;
+    const both = ["figure-ada.png", "figure-bob.png"];
+    expect(picturesIn(await filesIn(blob))).toEqual(both);
+    expect(pictureless).toBe(0);
+    const other = theaterBed().page();
+    const outcome = await other.store.importFile(blob);
+    expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+    const there = await openLast(other);
+    const { files } = await other.files.list(there.sceneId);
+    expect(files.filter((name) => name.startsWith("figure-"))).toEqual(both);
+    page.unreadable = /figure-bob/;
+    const torn = await exportScene(store, store.scene, "", NOW);
+    expect(torn.pictureless).toBe(1);
   });
 });
 

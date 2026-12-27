@@ -1056,6 +1056,45 @@ describe("the file of a scene", () => {
     expect(dock().text).not.toMatch(words);
   });
 
+  // Why this test matters: the question before a scene is deleted asks for no
+  // copy once there is one. A drawing cannot be made again either.
+  it("is no copy when a picture is not in it, which is told", async () => {
+    const sceneId = s().page.sceneId!;
+    phone.page.die();
+    const actorOf = (id: string) => ({
+      ...{ actorId: id, libraryId: `own:${id}`, name: id },
+    });
+    const figureOf = (figureId: string) => ({
+      ...{ figureId, heightM: 1, crownTop: 0, neck: 0.3 },
+    });
+    const drawn = async (...ids: string[]) => {
+      await writeScene(bed.disk, sceneId, {
+        ...{ takes: [], actors: ids.map(actorOf) },
+        figures: ids.map(figureOf),
+      });
+      await openPage();
+      await director.saveZip();
+      return s().page;
+    };
+    const one = await drawn("ada");
+    expect(one.said).toMatch(
+      / The picture of 1 figure is not in it, for it is missing or cannot be read here\.$/,
+    );
+    expect(one.copy).toBeNull();
+    phone.page.die();
+    const two = await drawn("ada", "bob");
+    expect(two.said).toMatch(
+      / The pictures of 2 figures are not in it, for they are missing or cannot be read here\.$/,
+    );
+    phone.page.die();
+    for (const id of ["ada", "bob"]) {
+      await bed.disk.write(`${sceneId}/figure-${id}.png`, "drawn");
+    }
+    const whole = await drawn("ada", "bob");
+    expect(whole.said).not.toContain("picture");
+    expect(whole.copy).not.toBeNull();
+  });
+
   // Why this test matters: the recorder gives its last second after AR has
   // ended, and the button is there at once.
   it("has the end of a take that AR cut off", async () => {

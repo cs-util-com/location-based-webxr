@@ -36,6 +36,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
 - **A picture never keeps a recording out.** One that is missing, damaged, no PNG, too heavy, of too many dots or of another number of pictures than its figure has (`whyNoPicture` in `picture-file.ts`) is not written. Its figure stays in the play and is drawn as an outline; the person hears that a part was left out.
   - Its size in dots is read from its beginning before it is written, and nothing here decodes it.
   - Only those of figures that an actor of the play, a kept take or one that waits needs are looked at, the first `MOST_FIGURES` of them. A picture that no figure of the play has is counted as left out, one that only the bin needed is not.
+  - Beside a scene file that was put aside all of them are written that can be one of a figure: that file may say whose they are.
 - **`importedFrom`** is the one that the file names, else the new scene's own id: only a file from before the export wrote it has none.
 - **Memory.** One file of it is in memory at a time, up to 16 MiB, and the scene. The zip itself is read from where it is, in pieces.
 - **Limits**, all of them of the unpacked size as the file says it, and again while it is unpacked:
@@ -57,5 +58,5 @@ if (outcome.is === "imported") await store.open(outcome.sceneId, held);
 
 ## Tests
 
-- `scene-import.test.ts` - everything handed over is there, made speech and movement byte for byte; the page ended, the disk refusing and the person calling it off at every single step; another tab; every refusal; pictures that are missing or no good, and only those that are needed; and files that mean harm: names with a way out, one name twice, a million names, a few bytes that unpack to gigabytes with an honest and with a false size, wrong types anywhere.
+- `scene-import.test.ts` - everything handed over is there, made speech and movement byte for byte; the page ended, the disk refusing and the person calling it off at every single step; another tab; every refusal; pictures that are missing or no good, only those that are needed, and all of them beside a scene file that was put aside; and files that mean harm: names with a way out, one name twice, a million names, a few bytes that unpack to gigabytes with an honest and with a false size, wrong types anywhere.
 - `scene-import.property.test.ts` - a made-up evening with own figures, exported and imported twice, is the same scene with the same takes.

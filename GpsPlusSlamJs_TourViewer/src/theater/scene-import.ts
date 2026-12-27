@@ -264,6 +264,9 @@ interface Plan extends Pick<Play, "scene" | "playId" | "waiting"> {
   readonly skipped: number;
 }
 const NO_FILES: TakeEntries = new Map();
+/** Whether a scene file that was put aside is among those beside the takes. */
+const hasAside = (others: readonly FileEntry[]): boolean =>
+  others.some((entry) => entry.filename !== LOG_FILE);
 
 /** A file that is cut off still begins like one; any other is none at all. */
 async function looksLikeZip(file: Blob): Promise<void> {
@@ -411,7 +414,11 @@ export async function importScene(
     const own = (whole.figures ?? []).map((one) => figureFile(one.figureId));
     const strange = [...pictures.keys()].filter((name) => !own.includes(name));
     const unused =
-      filesIn - taken + others.length - beside.length + strange.length;
+      filesIn -
+      taken +
+      others.length -
+      beside.length +
+      (hasAside(beside) ? 0 : strange.length);
     return {
       playId,
       // The file has none of the voices in the bin, and a take that is brought
@@ -449,6 +456,28 @@ export async function importScene(
       }
       leftOut(`picture of figure ${figure.figureId}: ${why}`);
       left += 1;
+    }
+    return left;
+  }
+
+  /** Writes the pictures that no figure of `names` has, for what was put
+   *  aside may; gives how many of them are none. */
+  async function writeOtherPictures(
+    folder: string,
+    names: readonly string[],
+    pictures: Plan["pictures"],
+  ): Promise<number> {
+    let left = 0;
+    for (const [name, entry] of pictures) {
+      if (names.includes(name)) continue;
+      const picture = await pictureIn(entry);
+      const isOne =
+        picture !== undefined &&
+        ((await whyNoPicture(picture, {})) === null ||
+          (await whyNoPicture(picture, { hasMouths: true })) === null);
+      goOn();
+      if (isOne) await files.write(`${folder}/${name}`, picture);
+      else left += 1;
     }
     return left;
   }
@@ -506,13 +535,17 @@ export async function importScene(
     }
     const scene = castInUse(plan.scene, waiting);
     const isEmpty = scene.name === undefined && !hasCastOrScript(scene);
-    const refused = others.filter((entry) => entry.filename !== LOG_FILE);
-    if (kept.length + waiting.length + refused.length === 0 && isEmpty) {
+    const isNothing = kept.length + waiting.length === 0 && isEmpty;
+    if (isNothing && !hasAside(others)) {
       throw refuse(left > 0 ? "damaged" : "nothing in it");
     }
     // After the takes: no picture may use up what they need to be unpacked.
     const figures = scene.figures ?? [];
     left += await writePictures(folder, figures, pictures);
+    if (hasAside(others)) {
+      const names = figures.map((figure) => figureFile(figure.figureId));
+      left += await writeOtherPictures(folder, names, pictures);
+    }
     return { left, recorded, waiting, scene };
   }
 

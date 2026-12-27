@@ -409,6 +409,23 @@ describe("the pictures of a file", () => {
     );
   });
 
+  // Why this test matters: a scene file that was put aside says whose pictures
+  // these are, and only somebody who repairs it can read that.
+  it("are all written that are any, beside a file that was put aside", async () => {
+    const { outcome, scene } = await takenWith({
+      "scene-refused-1.json": encode("{"),
+      "figure-ada.png": await bytes(DRAWN.picture),
+      "figure-bob.png": await bytes(pngBlob(40, 40)),
+      "figure-eve.png": await bytes(DRAWN.picture),
+      "figure-tim.png": encode("<svg/>"),
+    });
+    expect(outcome).toMatchObject({ skipped: 1 });
+    for (const id of ["ada", "bob", "eve"]) {
+      expect(await scene.readPicture(id), id).not.toBeNull();
+    }
+    expect(await scene.readPicture("tim")).toBeNull();
+  });
+
   it("are no more than a play can have", async () => {
     const ids = Array.from({ length: MOST_FIGURES + 3 }, (_, i) => `f${i}`);
     const picture = await bytes(DRAWN.picture);
