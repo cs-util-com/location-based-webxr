@@ -47,8 +47,8 @@ import {
   CONTAINER_PLACEMENT,
   STATION_PLACEMENT,
   blockPlacement,
-  type ExtentSpec,
-  type ViewPlacement,
+  extentOf,
+  type PlaceExtent,
 } from "./placement-rows.js";
 
 /** What the document can name and write a placement back to: one arm
@@ -61,9 +61,6 @@ export type PlaceRef =
   | { readonly kind: "folder"; readonly id: string }
   | { readonly kind: "station"; readonly id: string }
   | { readonly kind: "viewpoint"; readonly id: string };
-
-/** A placeable's dots: what they change, and the value now. */
-export type PlaceExtent = ExtentSpec & { readonly value: number };
 
 export interface Placeable {
   readonly ref: PlaceRef;
@@ -107,18 +104,6 @@ export interface Placeable {
 export interface PlaceScope {
   /** Whether a station's pose is locked (the page's view state). */
   readonly stationLocked?: (stationId: string) => boolean;
-}
-
-/** `row`'s dots read from `holder` (a block, a station); null with no
- *  dots, or a value the holder lacks. */
-function extentOf(row: ViewPlacement, holder: object): PlaceExtent | null {
-  const spec = row.extent;
-  if (spec === undefined) return null;
-  const value: unknown = (holder as Readonly<Record<string, unknown>>)[
-    spec.field
-  ];
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return { ...spec, value };
 }
 
 /** A bending block's bend as written: 0 for none or one not finite (the

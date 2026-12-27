@@ -4,7 +4,8 @@
 
 The persistent Undo of the creator's AR action strip: one chip, `#setup-undo`, that takes back the
 tour document's last step when that step is one the page offered - a
-delete, a Move to the ring, or a settle that changed a stored code
+delete, a Move to the ring, a finger's edit in the scene (move, turn,
+height, size), or a settle that changed a stored code
 automatically, together with the stations and objects it moved (one step).
 It says what it will take back.
 
@@ -13,12 +14,14 @@ It says what it will take back.
 - `UNDO_IDLE` ("Undo"), `UNDO_BUSY` ("Undoing…") - the chip's words with
   nothing to take back, and while a tap's draft writes run.
 - `UndoOffer` - `{ target, run, ofVisit?, dropped? }`: `target` is what a tap takes
-  back in words (`delete "Gate"`, `move "Gate"`, "the code's improvement");
-  `ofVisit` - only the visit it was taken in can take it back (a Move, a
-  delete of an item placed or moved in that visit);
+  back in words (`delete "Gate"`, `move "Gate"`, `turn "Gate"`,
+  `change the height of "Gate"`, `change the size of "Gate"`, "the code's
+  improvement");
+  `ofVisit` - only the visit it was taken in can take it back (a Move, a turn, a
+  change of height, a delete of an item placed or moved in that visit);
   `dropped()` is told once when the offer goes untaken (a later step,
   another offer, a withdrawal, its visit's end, a tour's close), so what its undo needed can
-  go too; `run()` takes it back
+  go too; `run(written)` takes it back
   and returns a promise that settles once its draft writes did (true: all
   landed), or null when it took nothing back (refused - `run` says why in
   words itself).
@@ -46,21 +49,27 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
     changed since), "... - the stations and objects it moved are back, but
     the code changed since and keeps its newer position.";
   - the not-backed-up wording when a draft write did not land;
-  - "The items placed in that visit went back too: they stand where they
-    were placed, uncorrected." added when one of `settledItems` went back.
+  - "The items placed, moved or turned in that visit lost their correction
+    too: they are as you left them." added when one of `settledItems` went
+    back: words that hold for an item that got a place and for one that
+    was only turned.
     The settle corrects the code and the visit's own items in one step, so
     the Undo of the code's change takes that correction along;
-  - "The next Finish saves this in the zip." added when `written()` - a
+  - "The next Finish saves this in the zip." added when `written` - a
     Finish wrote the tour since the settle, so the saved zip still has
     the change.
   - A refusal (a Finish rebuilds, a photo's picture is gone) is said and
     returns null.
-- `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden })` ->
+- `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden,
+finishesWritten })` ->
   `{ offer, target, render, withdraw, endVisit, reset }`:
   - `offer(o)` - a step was just taken; the offer stands while the
     document's `generation` and `revision` stay what they were now, and
     every code the document's last step sets still holds the text it set.
-    Replaces any earlier offer.
+    Replaces any earlier offer. A tap tells its `run` whether a Finish
+    wrote the tour since (`finishesWritten` counts them): the saved zip then
+    still has the step, and the outcome says that the next Finish saves the
+    undo.
   - `target()` - what a tap would take back now, or null.
   - `render()` - the chip's label, `disabled` and `hidden` (the readout's
     render calls it).
@@ -73,8 +82,8 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
 
 ## Decisions, and why
 
-- **What it undoes: a delete, a Move to the ring, or a settle's automatic
-  code change - not every step.** The phone's other steps stay out on
+- **What it undoes: a delete, a Move to the ring, a finger's edit in the
+  scene, or a settle's automatic code change - not every step.** The phone's other steps stay out on
   purpose: a placement, an edit and a draft restore have their own
   controls (Delete, Edit, "Delete it").
   A move in AR keeps the visit's odometry placement and its moment beside
@@ -131,6 +140,10 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
   the document refused keeps the offer: the chip stays as it was, and the
   note says why.
 
+- **One gesture, one step.** A finger's turn and change of height keep the
+  same three things as a Move and are put back with them. A size touches
+  none of them, so its offer is no `ofVisit`
+  (`ar-edit/ar-edit-commands.ts`).
 - **Hidden in object mode.** While a selected object's actions replace
   the strip the chip is hidden, like
   the strip's other chips: object mode gives the bottom of the screen to
@@ -194,8 +207,12 @@ const undo = wireCreatorUndo({
   dom: { button: element("setup-undo"), label: element("setup-undo-label") },
   locked: () => finishRunning(ctx.tourDocument.state()),
   hidden: () => editing.selected() !== null,
+  finishesWritten: () => settle.finishesWritten(),
 });
-undo.offer({ target: 'delete "Gate"', run: () => undoDelete(deleted) });
+undo.offer({
+  target: 'delete "Gate"',
+  run: (written) => undoDelete(deleted, written),
+});
 ```
 
 ## Tests

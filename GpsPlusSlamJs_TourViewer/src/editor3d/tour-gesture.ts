@@ -17,11 +17,8 @@ import type { GroundPlace } from "gps-plus-slam-editor-kit/chrome";
 import { FOLDER_PREFIX } from "../editor/editor-model.js";
 import { editorViewActions, STATION_LOCKED } from "../editor/editor-view.js";
 import type { PlaceEdit } from "../placement/place-edits.js";
-import type {
-  Placeable,
-  PlaceExtent,
-  PlaceRef,
-} from "../placement/placeables.js";
+import type { Placeable, PlaceRef } from "../placement/placeables.js";
+import type { PlaceExtent } from "../placement/placement-rows.js";
 import type { InputPage } from "./editor3d-input.js";
 import type { GestureEdit, GestureTarget, PoseSpace } from "./gesture.js";
 import type { ScreenPoint, WorldPoint } from "./gizmo-maths.js";

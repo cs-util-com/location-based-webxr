@@ -42,6 +42,13 @@ No page wires it yet.
   - `changed()` - the tour changed: redraw previews and panel;
   - `pictureKept(id)` - `ObjectEditing.pictureKept`: whether the draft can
     read back a record of the item. A rejection counts as no.
+  - `offerUndo(offer)` - optional: a size was just written, and the AR
+    strip's Undo (`../creator-undo.ts`) can take it back, as
+    `change the size of <name>`. Its `run` reports "Putting back the size
+    of …", then "The size of … is back as it was." or that it has no backup
+    copy, and "The next Finish saves this in the zip." when a Finish wrote
+    the size before it was taken back; refused (a Finish runs, a picture is gone) it says why and gives
+    null.
 - `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
   1, so outcomes of edits made close together are told apart. `kind`:
   - `saving` at once, then one of `saved` or `not-backed-up`, or neither
@@ -59,6 +66,10 @@ No page wires it yet.
   first viewpoint from where the item stands then. The settle of the visit
   the item was placed in corrects that viewpoint with the item
   (`../station-points.ts.md`).
+- **Only a size has an Undo.** It is set by a finger in the scene, where
+  nothing on the screen shows the old value. The other edits are typed in
+  the sheet, which still shows them. It outlives the visit: a size goes
+  through no alignment.
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one
   undo step.
 - **Refused while a Finish rebuilds the zip** (`refusedByFinish`,
@@ -91,6 +102,7 @@ const commands = createArEditCommands({
   report: ({ text }) => say(text),
   changed: syncPreviews,
   pictureKept: editing.pictureKept,
+  offerUndo: undo.offer,
 });
 commands.block("wall", "title", "The tower"); // "written"
 // report: Saving the title of "The tower"…
@@ -103,7 +115,8 @@ commands.block("wall", "title", "The tower"); // "written"
   refused during a Finish and while the draft question is open; unchanged and refused edits with their words; the pose
   edits refused; the log; two edits
   whose backups end in the other order; an edit undone, or its item gone,
-  before its backup ended.
+  before its backup ended; the Undo of a size: offered for a size alone,
+  its words with and without a backup and after a Finish, its log, refused during a Finish.
 - `ar-inspector-model.property.test.ts` - each button and field the AR
   inspector draws is taken by its command here.
 - `../tour-document-parity.test.ts` - against the desktop editor's

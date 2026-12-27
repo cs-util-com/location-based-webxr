@@ -75,7 +75,11 @@ import type { CreatorDraft } from "./creator-draft.js";
 import type { CreatorCodes } from "./creator-codes.js";
 import type { CreatorPreviews } from "./creator-previews.js";
 import { moveStationsWithCode } from "./station-code-move.js";
-import type { DocumentChange, SettleBatch } from "./creator-document.js";
+import type {
+  CreatorObject,
+  DocumentChange,
+  SettleBatch,
+} from "./creator-document.js";
 import { correctionRefusedLine } from "./qr-author-mode.js";
 import type { TourViewerSeams } from "./seams.js";
 import { buildSummaryModel, codeLabel } from "./summary-model.js";
@@ -322,6 +326,10 @@ export interface CreatorSettle {
   judgeOnNewFix(): void;
   /** Draw the earlier visits' objects through the codes this visit saw. */
   placeEarlierObjects(): void;
+  /** The visit's sighting of the code in hand as an edit made now goes
+   *  through it: null for one at a second print of the code, which
+   *  corrects nothing, as at the visit's end. */
+  sightingForEdits(): CodeSighting | null;
   /** The result screen's line about the codes' positions (per code). */
   positionSentence(): string;
   /** A Finish wrote the tour: its line was said. */
@@ -340,6 +348,13 @@ export interface CreatorSettle {
   /** How many Finishes wrote the tour since it opened: a settle's undo
    *  compares it with the count at its offer (the zip has the change). */
   finishesWritten(): number;
+}
+
+/** `entry` stands at a spot of `visit`, not at its geo: the settle put it
+ *  there. */
+function standsInVisit(entry: CreatorObject, visit: number): boolean {
+  const placement = entry.placed?.placement;
+  return placement?.visit === visit && placement.place !== "geo";
 }
 
 /** The frame `object`'s station has in `batch` now. */
@@ -673,6 +688,19 @@ export function wireCreatorSettle(deps: {
       }
     }
     return out;
+  }
+
+  function sightingForEdits(): CodeSighting | null {
+    const sighting = deps.codes.sighting();
+    if (sighting === null) return null;
+    const state = arStore.getState();
+    const second = secondPrintSightings(
+      deps.alignmentPicks.picks(),
+      ctx.arSessionGeneration,
+      selectAlignmentMatrix(state),
+      selectZeroReference(state),
+    );
+    return second.has(sighting) ? null : sighting;
   }
 
   /** `s` lies, as `end` sees it, at a known spot of its code other than
@@ -1823,7 +1851,7 @@ export function wireCreatorSettle(deps: {
       batch.objects().map((o) => [o.object.id, o.object.geo]),
     );
     for (const entry of entries) {
-      if (entry.placed?.placement?.visit === visit) continue;
+      if (standsInVisit(entry, visit)) continue;
       if (claimed.has(entry.object.id)) continue;
       const home = entry.object.station;
       if (home === undefined || !homes.has(home)) continue;
@@ -1843,7 +1871,8 @@ export function wireCreatorSettle(deps: {
    * (D17, `stationMoved`: each frame moves, its items rigidly with it):
    * the ids of those moved. This visit's own
    * objects in a moved station stay where they are: their spots came from
-   * this visit's settle, through the improved code already.
+   * this visit's settle, through the improved code already. One it only
+   * turned goes along and keeps its heading, which came from there too.
    */
   function moveStationsAlong(
     batch: SettleBatch,
@@ -1872,7 +1901,7 @@ export function wireCreatorSettle(deps: {
     });
     if (result.moved.length === 0) return none;
     const movedIds = new Set(result.moved);
-    const stay = batch
+    const own = batch
       .objects()
       .filter(
         (o) =>
@@ -1885,7 +1914,15 @@ export function wireCreatorSettle(deps: {
       batch.moveStation(station.id, station.geo);
       claimed.add(stationKey(station.id));
     }
-    for (const o of stay) {
+    const movedNow = new Map(
+      batch.objects().map((o) => [o.object.id, o.object.geo]),
+    );
+    for (const o of own) {
+      if (!standsInVisit(o, visit)) {
+        const { lat, lon, alt } = movedNow.get(o.object.id) ?? o.object.geo;
+        batch.move({ ...o.object, geo: { ...o.object.geo, lat, lon, alt } });
+        continue;
+      }
       // Points measured before the visit are the station's and move with
       // it; those made from the item stay with the item.
       if (o.placed?.placement?.pointsStay === true) batch.move(o.object);
@@ -2136,6 +2173,7 @@ export function wireCreatorSettle(deps: {
       judgeRefusal();
     },
     placeEarlierObjects,
+    sightingForEdits,
     positionSentence,
     afterFinish: () => {
       codePositionOutcomes = [];
