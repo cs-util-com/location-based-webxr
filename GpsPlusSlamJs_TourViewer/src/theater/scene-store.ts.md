@@ -77,6 +77,7 @@ if (opened !== "busy")
 ## Tests
 
 - `scene-refused.test.ts` - a file that is spoilt or lacks something, with the page ended and the disk refusing at every single step; plays of other versions, and that a whole file is never refused.
+- `scene-store.pictures.test.ts` - the pictures of a play's own figures (`open-scene.ts.md`), over the same disks.
 - `scene-store.several.test.ts` - going from one scene to another and to a new one, ended at every single step and refused at every single step; another tab that has it or deletes it; which scene opens at the start; what the log takes along.
 - `scene-list.test.ts` - the list.
 - `scene-import.test.ts`, `scene-import.property.test.ts` - a scene out of a file.

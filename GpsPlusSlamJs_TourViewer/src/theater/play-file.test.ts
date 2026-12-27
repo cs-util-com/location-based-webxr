@@ -65,7 +65,9 @@ const PLAY = {
 };
 type Play = typeof PLAY;
 type Fields = Readonly<Record<string, unknown>>;
-const with_ = (over: Partial<Record<keyof Play, unknown>>) => ({
+const with_ = (
+  over: Partial<Record<keyof Play | "figures" | "removed", unknown>>,
+) => ({
   ...PLAY,
   ...over,
 });

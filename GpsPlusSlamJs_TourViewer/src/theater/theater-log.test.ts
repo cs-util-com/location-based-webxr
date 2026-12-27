@@ -60,6 +60,7 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "voice decoded": ["takeId", "voiceLengthS", "poseSpanS", "driftS"],
   "clock broken": ["takeId", "lengthS"],
   "take found": ["takeId", "isWhole", "lengthS", "voiceChunks", "poseChunks"],
+  "picture deleted": ["file"],
   "take unusable": ["takeId", "reason", "detail"],
   "takes purged": ["asked", "gone", "failed"],
   "scene deleted": ["isAllGone"],

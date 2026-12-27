@@ -27,6 +27,7 @@ import {
   PLAY_FILE,
   playInFolder,
 } from "./scene-folder";
+import { FIGURE_FILE } from "./own-figure";
 import type { SceneFiles } from "./scene-files";
 import { isVoiceFile } from "./take-files";
 import { sceneLengthS } from "./timeline";
@@ -117,10 +118,13 @@ export const isPrepared = (scene: TheaterScene): boolean =>
     [base, voice, movement].some((one) => one !== undefined),
   );
 
-/** Whether a file beside the takes is one that this page writes itself. A
- *  later version may have others. */
+/** Whether a file beside the takes is one that this page writes itself: the
+ *  picture of a figure is in the scene when the play names it. A later version
+ *  may have others. */
 const isOwn = (name: string): boolean =>
-  [PLAY_FILE, LOG_FILE, COPY_FILE].includes(name) || name.endsWith(SWAP);
+  [PLAY_FILE, LOG_FILE, COPY_FILE].includes(name) ||
+  FIGURE_FILE.test(name) ||
+  name.endsWith(SWAP);
 
 type Found = NewTake | "nothing" | "unusable";
 
