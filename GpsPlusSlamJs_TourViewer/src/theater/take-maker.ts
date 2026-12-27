@@ -22,7 +22,14 @@ import {
 } from "./take-recording";
 import type { TakeStart } from "./take-files";
 import { errorFields, type TheaterLog } from "./theater-log";
-import type { FlowEvent, TheaterState } from "./theater-session-slice";
+import { roleOf } from "./script-turns";
+import type {
+  FlowEvent,
+  RunAction,
+  TheaterState,
+} from "./theater-session-slice";
+import { createVoiceMeter, type VoiceMeter } from "./voice-meter";
+import type { VoiceSpan } from "./voice-span";
 
 /** Time to walk to the mark. */
 const COUNT_S = 3;
@@ -84,7 +91,12 @@ interface MakerOptions {
   readonly cutOff: (reason: string) => void;
   /** The microphone gave silence for at least part of this take. */
   readonly muted: (takeId: string) => void;
+  /** What happens in the text of a take that is acted with it. */
+  readonly inText?: (action: RunAction) => void;
 }
+
+/** What a tap does to the text. */
+export type TextTap = "said" | "again" | "cut" | { readonly backTo: number };
 
 export interface TakeMaker {
   /** Asks for the microphone and counts, for a take that starts at the
@@ -98,6 +110,12 @@ export interface TakeMaker {
   press(): void;
   /** ... or not any more. */
   release(): void;
+  /** A tap in the text of a take that is acted with it. */
+  tap(tap: TextTap): void;
+  /** Ends a take that is acted with the text. */
+  stop(): void;
+  /** Whether the microphone hears a voice; only while the text is acted. */
+  hears(): boolean;
   /** Ends a take or its count at once, without waiting for anything. */
   interrupt(reason: string): void;
   /** The same, as AR ends. */
@@ -154,6 +172,8 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   /** Runs from the end of the count on. */
   let track: TrackRecorder | null = null;
   let live: TakeRecording | null = null;
+  /** Only while the text is acted. */
+  let meter: VoiceMeter | null = null;
   let liveSinceMs = 0;
   let press: { readonly atMs: number; readonly reached: Reached } | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -214,10 +234,51 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     ends += 1;
     live = track = press = null;
     clearInterval(timer);
+    meter?.read(take.elapsedS());
     const recordedS = take.end(at);
     finished = take.finish().then(closeMic);
-    step({ type, recordedS });
+    const text = type === "timeout" ? {} : { voice: voiceAtHand(recordedS) };
+    meter?.close();
+    meter = null;
+    step({ type, recordedS, ...(o.session().script && text) });
     tellMutes(take.takeId);
+  }
+
+  /** Where the voice lies in the own line at hand, that is over at `now`;
+   *  `null` when nothing was heard, and in the line of another one. */
+  function voiceAtHand(now: number): VoiceSpan | null {
+    const { script } = o.session();
+    if (!script || script.beganS === null) return null;
+    const { at, beganS, cutS } = script;
+    if (roleOf(script, at) !== "own") return null;
+    // Nobody can tell: all of it may be the voice.
+    if (meter === null) return { fromS: beganS, toS: now };
+    const isAfterVoice =
+      cutS !== null || (at > 0 && roleOf(script, at - 1) === "voiced");
+    return meter.voiceIn({ beganS, tapS: now, isAfterVoice });
+  }
+
+  function lookAtText(): void {
+    const { script } = o.session();
+    if (live === null || script === undefined) return;
+    o.inText?.({ type: "tick", now: live.elapsedS() });
+    if (o.session().script?.phase === "done") endTake("stop");
+  }
+
+  function tapText(tap: TextTap): void {
+    if (live === null || o.session().script === undefined) return;
+    const now = live.elapsedS();
+    meter?.read(now);
+    // The clock may be past the line that is still shown.
+    o.inText?.({ type: "tick", now });
+    const voice = voiceAtHand(now);
+    if (typeof tap === "object") {
+      o.inText?.({ type: "back", index: tap.backTo, now, voice });
+    } else if (tap === "again") {
+      o.inText?.({ type: tap, now, hasSpoken: voice !== null });
+    } else if (tap === "said") o.inText?.({ type: tap, now, voice });
+    else o.inText?.({ type: tap, now });
+    lookAtText();
   }
 
   function lost(isMic: boolean): void {
@@ -335,6 +396,9 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       count = null;
       live = take;
       liveSinceMs = performance.now();
+      if (o.session().script) {
+        meter = createVoiceMeter(o.context(), mic!.stream);
+      }
       timer = setInterval(tick, TICK_MS);
       tellSurface(take.takeId, isSmall, surfaceY !== null);
     } catch (e) {
@@ -346,6 +410,8 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
 
   function tick(): void {
     if (live === null) return;
+    // AR may draw nothing for a while, and what is not read in time is lost.
+    meter?.read(live.elapsedS());
     if (press !== null && performance.now() - press.atMs >= HOLD_MS) {
       endTake("stop", press.reached);
       return;
@@ -354,10 +420,16 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (overS < 0) return;
     const { trackS } = live.reached();
     // The frame that finds it may come late: both go back by as much.
+    const isText = o.session().script !== undefined;
     endTake("timeout", {
       recordedS: LONGEST_TAKE_S,
       trackS: trackS === null ? null : trackS - overS,
     });
+    if (isText) {
+      o.cutOff(
+        "A take is 3 minutes at most. It ends with your last line that was done.",
+      );
+    }
   }
 
   /** The sound of the others takes a moment to come out: until then it
@@ -408,7 +480,13 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       track?.add(timeMs, pose);
       countOn(timeMs, pose);
       tick();
+      lookAtText();
     },
+    tap: tapText,
+    stop: () => {
+      if (live !== null) endTake("stop");
+    },
+    hears: () => meter?.hears() ?? false,
     cancel: () => void endCount({ type: "back" }),
     press() {
       if (live === null) return;

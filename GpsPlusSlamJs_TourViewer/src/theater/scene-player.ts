@@ -62,6 +62,10 @@ import {
 import { actorOf, movementOf, voiceOf } from "./actor-settings";
 import type { FloorPoint } from "./stage-aim";
 import type { StoredMovement, StoredTake } from "./take-files";
+import { heardTakes } from "./script-acting";
+import { cueOf, type Cue } from "./script-stage";
+import { soundingAt } from "./script-turns";
+import { voicesOf } from "./script-voices";
 import type { SpeechBlocks } from "./speech-lanes";
 import { voicePlace, type Recording } from "./take-media";
 import { createTakeShelf } from "./take-shelf";
@@ -90,6 +94,9 @@ interface PlayerOptions {
     status: TakeStatus,
     recordedS?: number,
   ) => void;
+  /** The second of the recording that is made, asked for while somebody acts
+   *  with the text. */
+  readonly ranS?: () => number;
   /** Called only when somebody's voice is changed. */
   readonly openWorkshop: () => VoiceWorkshop;
   /** Whose voices are being made now. */
@@ -226,6 +233,7 @@ export function createScenePlayer({
   readMovement,
   log,
   onStatus,
+  ranS = () => 0,
   openWorkshop,
   onMaking,
   onVoiceFailed,
@@ -514,6 +522,8 @@ export function createScenePlayer({
 
   function runUp(headS: number, leadS: number): number | null {
     wake();
+    // With the text the others wait for the first line.
+    if (actingOf() !== null) return null;
     const parts = partsOf(playedTakes(seen()));
     if (parts.length === 0) return null;
     ask();
@@ -524,6 +534,68 @@ export function createScenePlayer({
 
   const headS = (): number => Math.max(0, sound.timeS());
 
+  /** While somebody acts with the text: how far that is, and who says what. */
+  function actingOf() {
+    const { document, session } = seen().theater;
+    const { script, actorId } = session;
+    if (script === undefined || actorId === null) return null;
+    const { scene } = document;
+    if (heardBy?.scene !== scene || heardBy.actorId !== actorId) {
+      const voices = voicesOf(heardTakes(scene, actorId));
+      heardBy = { scene, actorId, voices };
+    }
+    const now = session.state === "recording" ? ranS() : 0;
+    return { run: script, voices: heardBy.voices, now, scene };
+  }
+  let heardBy: {
+    readonly scene: PageRootState["theater"]["document"]["scene"];
+    readonly actorId: string;
+    readonly voices: ReturnType<typeof voicesOf<NewTake>>;
+  } | null = null;
+
+  /** Where the figure of `actorId` is while somebody acts with the text. */
+  function cueNow(actorId: string): Cue | null {
+    const acting = actingOf();
+    if (acting === null) return null;
+    const { run, voices, now, scene } = acting;
+    const takes = keptTakes(scene).filter((take) => take.actorId === actorId);
+    return cueOf(run, voices, { actorId, takes }, now);
+  }
+  /** The second of the scene at which each actor is seen now. */
+  const secondOf = (actorId: string): number =>
+    cueNow(actorId)?.sceneS ?? headS();
+
+  /** The voice that was given to the sound last, and when it is over. */
+  let voiced: { readonly which: string; readonly untilS: number } | null = null;
+  /** The voice of a line begins when the text comes to it, and nothing else is
+   *  heard. One that has begun runs to its end. */
+  function speakLines(): void {
+    const acting = actingOf();
+    if (acting === null) {
+      if (voiced !== null) sound.pause();
+      voiced = null;
+      return;
+    }
+    const { run, voices, now } = acting;
+    const on = soundingAt(run, now);
+    const which = on && `${on.index} ${on.beganS}`;
+    if (which === (voiced?.which ?? null)) return;
+    const wasCutOff = voiced !== null && now < voiced.untilS;
+    voiced = null;
+    const voice = on && voices.get(run.lines[on.index]!.id);
+    const parts = voice ? partsOf([voice.take]) : [];
+    if (!on || !which || !voice || parts.length === 0) {
+      // It comes out of the speaker a moment later than it was asked for: at
+      // its end it is left to end by itself.
+      if (wasCutOff) sound.pause();
+      return;
+    }
+    voiced = { which, untilS: on.beganS + voice.lengthS };
+    const endS = voice.atS + voice.lengthS;
+    const fromS = Math.min(endS, voice.atS + now - on.beganS);
+    sound.play(parts, fromS, endS, ears);
+  }
+
   /** Where an actor is at a second of the scene. */
   const othersAt =
     (sceneS: number, of?: ReadonlyMap<string, ActorPath>): OtherAt =>
@@ -533,6 +605,10 @@ export function createScenePlayer({
       if (!path || !then) return null;
       return { feet: then.placed.feet, sinceS: sceneS - agoS - path.fromS };
     };
+
+  /** The same while each of them is at another second. */
+  const othersNow: OtherAt = (actorId, agoS) =>
+    othersAt(secondOf(actorId))(actorId, agoS);
 
   let paths: ReadonlyMap<string, ActorPath> = new Map();
   /** What `paths` were made of. */
@@ -683,11 +759,12 @@ export function createScenePlayer({
       // Whoever goes on stands there already.
       const isYou =
         session.state === "countdown" && actorId === session.actorId;
-      const nowS = isYou ? session.headS : headS();
-      const isStill = !sound.isPlaying();
-      const now = path.at(nowS, othersAt(nowS), isStill);
+      const cue = isYou ? null : cueNow(actorId);
+      const nowS = isYou ? session.headS : (cue?.sceneS ?? headS());
+      const isStill = cue?.isStill ?? !sound.isPlaying();
+      const now = path.at(nowS, cue ? othersNow : othersAt(nowS), isStill);
       if (now === null) continue;
-      const speaks = !isStill && !isYou;
+      const speaks = cue?.isSpeaking ?? (!isStill && !isYou);
       shown.push({
         ...drawnAs(actorNamed(actorId)),
         actorId,
@@ -921,6 +998,7 @@ export function createScenePlayer({
       ears = pose ?? ears;
       askForVoices();
       if (sound.hasEnded() && sheetOf(state()) !== null) void play();
+      speakLines();
       sound.hear(ears);
       const viewer = new Vector3(...ears.position);
       last = figures(pose, surfaceY);

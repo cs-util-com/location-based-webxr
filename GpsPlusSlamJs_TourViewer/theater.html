@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="./design.css" />
     <link rel="stylesheet" href="./src/theater/theater.css" />
     <link rel="stylesheet" href="./src/theater/cast.css" />
+    <link rel="stylesheet" href="./src/theater/acting.css" />
   </head>
   <body>
     <main id="start-page">
@@ -396,6 +397,38 @@
       <button type="button" class="zone" hidden>
         <i class="ring"></i><span></span>
       </button>
+      <div class="acting" hidden>
+        <section
+          class="play-text"
+          aria-label="The text of the play"
+          tabindex="0"
+        ></section>
+        <p class="spoken" role="status" data-unseen></p>
+        <div class="aside">
+          <button class="btn btn--prose say-again" type="button">
+            Say it again
+          </button>
+          <div class="taping">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+            </svg>
+            <span></span>
+          </div>
+          <button class="btn btn--prose stop" type="button">Stop</button>
+        </div>
+        <button class="thumb" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.5 12.5l5 5 10-11" />
+          </svg>
+          <b></b><span></span>
+        </button>
+      </div>
+      <section
+        class="pairs"
+        aria-label="What was recorded, and the lines it could be"
+        hidden
+      ></section>
       <div class="deck">
         <div class="dock">
           <p role="status"></p>

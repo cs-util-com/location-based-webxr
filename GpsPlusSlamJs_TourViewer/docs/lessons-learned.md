@@ -252,3 +252,11 @@ add after a surprise.
   figure on a phone held sideways and the voice sheet over it upright.
 - Rule: after a change of a height at the lower edge, run all of the
   `theater*.spec.js`, also those of the parts that were not touched.
+
+## A tap that comes too early is left out, that of a test too
+
+- While somebody acts with a text, a tap within 0.3 s after a line came is
+  left out: it was meant for the line before. A browser test that taps
+  "Done" once and then waits for the next line hangs when its tap is quick.
+- Rule: a test taps until the state has changed (`toPass`), and asserts the
+  state, not the tap.

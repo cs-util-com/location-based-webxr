@@ -417,8 +417,11 @@ Every module has a sidecar `.md` next to it. In `src/`:
   lost is an outline with its name (`theater/own-looks.ts`).
   A play can have a text, which is typed or pasted on that same page
   (`theater/text-page.ts`, `theater/text-editor.ts`); names that nobody has are
-  settled by `theater/text-speakers.ts`. A take does not follow it yet: the
-  rules for that are there without a page.
+  settled by `theater/text-speakers.ts`. A take runs along with it on a page of
+  the script (`theater/script-page.ts`). The others speak when their line comes
+  (`theater/script-voices.ts`, `theater/script-stage.ts`), and keeping the take
+  moves them to those times (`theater/script-times.ts`). Who was recorded
+  before the text came is told before the take (`theater/script-ready.ts`).
   `theater/script-text.ts` reads the text, `theater/script-ids.ts` keeps the
   lines' ids over an edit, `theater/script-turns.ts` says whose turn it is
   (with `theater/script-pace.ts`, `theater/script-follow.ts` and

@@ -21,6 +21,8 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 - Buttons are made anew only when they change: words that follow the play head do not take a button from under a finger.
 - A hidden page and `pagehide` end a take at once. Leaving is warned of (`beforeunload`) while a take runs, while anything of the scene is on its way to the disk, and while something is held that could not be written.
 - What could not be written is told in AR in a band at the top, with the button to write it again. While a take is made the band has no button.
+- While a take is made with the text of the play `.acting` (`script-page.ts`) takes the place of the dock, the strip, the sign of the recording and the place that a thumb holds (`data-text` on the overlay). Without a text it is never seen.
+  - `script=glass` in the address lets the room be seen through the page of the script.
 - The place that a thumb holds gets a click after every touch. It calls off a count and does nothing to a take.
 - Errors nobody expected go into the log of the scene, which the person can hand over. Error reporting starts first; what a report may carry is the framework's rule, and no take data is put into one.
 - The page records nothing of its own use.
@@ -37,6 +39,7 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 ## Tests
 
 - `theater-speeches.test.ts` - the same page with a scene of two on the disk: a speech is moved, cropped and undone by a finger, stored and played, and nothing is changed while a file is written.
+- `theater-page-text.test.ts` - the same page with the text of a play: nothing of it without one, a whole take with one, one that is stopped, the recording of somebody who was acted before.
 - `theater-page.test.ts` - the real `theater.html` in jsdom with a fake phone: a take from start to kept with one hand, the count, the hold, interrupts, the strip, a figure that is dragged and sized in the room and its pin, trouble with the disk; and of the start page the scenes and their tiles, names, files, saving, and deleting only by an answer.
 - `playwright-tests/theater.spec.js` - in Chromium with real files and a real recorder: a reload in the middle of a take, the take that is there afterwards, a second take while the first plays, a disk without them after the scene is deleted, a scene that is saved, opened again and played, and fifteen scenes on a phone held either way. A reload tells the page that it goes, a crash does not; that one is tested in `theater-director.test.ts`.
 - `playwright-tests/theater-pins.spec.js`, `playwright-tests/theater-voice.spec.js`, `playwright-tests/theater-desk.spec.js` - a finger on a figure, its sheet, and the strip below that.
