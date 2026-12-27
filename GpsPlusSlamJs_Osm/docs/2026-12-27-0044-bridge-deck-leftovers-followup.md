@@ -22,3 +22,7 @@ follow yet.
   `layer`: the data does not say whether they stand on the ramp or under it.
 - **Railways are not drawn**, so a railway bridge shows its footways, walls and
   plate only.
+- **A zebra on a bridge exactly above a road on land** is painted on the road
+  below. The paint asks for a height by position (`roadsGround` in
+  [`city.ts`](../src/mesh/city.ts)), and the road on land goes first so a zebra
+  under a bridge stays down. A fix hands the crossing's own road to the paint.

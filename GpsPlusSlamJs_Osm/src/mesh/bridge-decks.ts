@@ -46,8 +46,9 @@ const TRACKS: ReadonlySet<string> = new Set([
 ]);
 
 /** The solver stops once no node moves more than this in a round, metres. */
-const SETTLED_M = 1e-4;
-const MAX_ROUNDS = 5000;
+const SETTLED_M = 1e-5;
+/** Enough for a thousand nodes in a row; the largest measured deck has 437. */
+const MAX_ROUNDS = 50_000;
 /** Over-relaxation of the solver, between 1 and 2; 1.9 to 1.98 cost the same. */
 const RELAXATION = 1.95;
 
@@ -72,6 +73,22 @@ function isTravelled(feature: OsmFeature): feature is Way {
 /** Whether the way itself is tagged as (part of) a bridge. */
 export function isBridgeWay(feature: OsmFeature): feature is Way {
   return isTravelled(feature) && isBridgeTag(feature.tags["bridge"]);
+}
+
+/**
+ * An open square at ground level. It holds a bridge that ends on it as a road
+ * does, and is never a deck itself.
+ */
+function isSquare(feature: OsmFeature): feature is Way {
+  const { type, tags } = feature;
+  return (
+    type === "way" &&
+    tags["highway"] !== undefined &&
+    tags["area"] === "yes" &&
+    !isBridgeTag(tags["bridge"]) &&
+    !isRaised(tags) &&
+    !isBelowSurface(feature)
+  );
 }
 
 const nodeKey = (p: LatLng): string => `${p.lat},${p.lng}`;
@@ -111,12 +128,12 @@ export function withBridgeDecks<T extends Ground>(
   const inWater = waterAmong(all);
 
   /**
-   * Whether a barrier is the wall or railing of a bridge that nobody tagged as
-   * one: more than a kink of it runs along a deck over mapped water. A quay
-   * wall passes under the bridge crosswise, the wall of a ramp stays on land,
-   * a retaining wall holds earth.
+   * Whether a barrier is the wall or railing of a bridge. A raised one is, where
+   * it is near a deck. Many carry no such tag: there more than a kink of it has
+   * to run along a deck over mapped water. A quay wall passes under the bridge
+   * crosswise, the wall of a ramp stays on land, a retaining wall holds earth.
    */
-  const runsAlongOverWater = (feature: OsmFeature): boolean => {
+  const isBridgeWall = (feature: OsmFeature): boolean => {
     const barrier = feature.tags["barrier"];
     if (
       feature.type !== "way" ||
@@ -131,6 +148,7 @@ export function withBridgeDecks<T extends Ground>(
       const middle = { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
       const near = nearestOn(segments, frame.toEnu(middle), DECK_REACH_M);
       if (near === undefined) continue;
+      if (isRaised(feature.tags)) return true;
       const [from, to] = [frame.toEnu(a), frame.toEnu(b)];
       const [c, d] = near.segment;
       const [x, y] = [to.x - from.x, to.y - from.y];
@@ -148,7 +166,7 @@ export function withBridgeDecks<T extends Ground>(
     if (
       line === undefined &&
       !mayLieOnBridge(feature) &&
-      !runsAlongOverWater(feature)
+      !isBridgeWall(feature)
     ) {
       return undefined;
     }
@@ -243,7 +261,9 @@ function bridgeNodes(ways: readonly Way[]): Set<string> {
  * all that decides how their decks lie.
  */
 export function waysAtBridges(features: Iterable<OsmFeature>): Way[] {
-  const ways = [...features].filter(isTravelled);
+  const ways = [...features].filter(
+    (feature): feature is Way => isTravelled(feature) || isSquare(feature),
+  );
   const onBridge = bridgeNodes(ways);
   return ways.filter((way) =>
     way.geometry.some((position) => onBridge.has(nodeKey(position))),
@@ -252,14 +272,18 @@ export function waysAtBridges(features: Iterable<OsmFeature>): Way[] {
 
 /**
  * Those of `others` that belong to a bridge of `own`, also through one
- * another, and that `own` lacks. Both as `waysAtBridges` gives them.
+ * another, and that `own` lacks. Both as `waysAtBridges` gives them. It goes
+ * on through raised ways too: one can turn out to join two bridges.
  */
 export function bridgeWaysBeyond(
   own: readonly Way[],
   others: readonly Way[],
 ): Way[] {
   const known = new Set(own.map(featureKey));
-  const reached = bridgeNodes(own);
+  const carries = (way: Way): boolean => isRaised(way.tags) || isBridgeWay(way);
+  const reached = new Set(
+    own.filter(carries).flatMap((way) => way.geometry.map(nodeKey)),
+  );
   const beyond: Way[] = [];
   let left = others.filter((way) => !known.has(featureKey(way)));
   for (let grown = true; grown;) {
@@ -269,7 +293,7 @@ export function bridgeWaysBeyond(
       if (!way.geometry.some((p) => reached.has(nodeKey(p)))) return true;
       known.add(featureKey(way));
       beyond.push(way);
-      if (isBridgeWay(way)) {
+      if (carries(way)) {
         for (const position of way.geometry) reached.add(nodeKey(position));
         grown = true;
       }
@@ -286,6 +310,7 @@ export function bridgeWaysBeyond(
 function joinsDecks(way: Way, onBridge: ReadonlySet<string>): boolean {
   return (
     isRaised(way.tags) &&
+    isTravelled(way) &&
     [way.geometry[0], way.geometry.at(-1)].every(
       (end) => end !== undefined && onBridge.has(nodeKey(end)),
     )
@@ -296,13 +321,13 @@ function joinsDecks(way: Way, onBridge: ReadonlySet<string>): boolean {
  * What a map says lies on a bridge without being one of its ways. A NODE is
  * only asked for: most say nothing, and one may stand under the bridge.
  */
-function mayLieOnBridge({ type, tags }: OsmFeature): boolean {
+function mayLieOnBridge(feature: OsmFeature): boolean {
+  const { type, tags } = feature;
   return (
-    type === "node" ||
+    (type === "node" && !isBelowSurface(feature)) ||
     tags["man_made"] === "bridge" ||
     tags["location"] === "bridge" ||
-    isBridgeTag(tags["bridge"]) ||
-    (tags["barrier"] !== undefined && isRaised(tags))
+    isBridgeTag(tags["bridge"])
   );
 }
 
@@ -394,8 +419,8 @@ function nearestOn(
   for (const segment of segments) {
     const [a, b] = segment;
     if (
-      Math.min(a.p.x, b.p.x) - p.x >= nearest ||
-      p.x - Math.max(a.p.x, b.p.x) >= nearest
+      Math.min(a.p.x, b.p.x) - p.x > nearest ||
+      p.x - Math.max(a.p.x, b.p.x) > nearest
     ) {
       continue;
     }
@@ -406,9 +431,14 @@ function nearestOn(
       square === 0 ? 0 : ((p.x - a.p.x) * dx + (p.y - a.p.y) * dy) / square;
     const t = Math.min(1, Math.max(0, along));
     const away = Math.hypot(a.p.x + dx * t - p.x, a.p.y + dy * t - p.y);
-    if (away >= nearest) continue;
+    if (away > nearest) continue;
+    const height = a.height + (b.height - a.height) * t;
+    // THE HIGHER of two equally near, so their order does not decide.
+    if (away === nearest && found !== undefined && found.height >= height) {
+      continue;
+    }
     nearest = away;
-    found = { height: a.height + (b.height - a.height) * t, segment };
+    found = { height, segment };
   }
   return found;
 }

@@ -157,6 +157,15 @@ function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
   return [...byKey.values()];
 }
 
+/** A way and where it runs, short: another course is another stamp. */
+function lineStamp(way: Extract<OsmFeature, { type: "way" }>): string {
+  const course = way.geometry.reduce(
+    (sum, { lat, lng }) => (sum * 31 + (lat * 1e7 + lng * 1e7 * 7)) % 2 ** 32,
+    0,
+  );
+  return `${featureKey(way)}:${Math.round(course)}`;
+}
+
 export function createCityBuilder(sources: CitySources): CityBuilder {
   const build = sources.build ?? buildCityPart;
   const paint = sources.paint ?? buildCityGroundTint;
@@ -259,7 +268,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
             versions[i],
             versions.slice(0, i),
             // A BRIDGE SETTLES when its far bank arrives, whoever drew first.
-            bridgeWaysOf(cell, order).map(featureKey).sort(),
+            bridgeWaysOf(cell, order).map(lineStamp).sort(),
             ...inputs,
           ]),
         ]),

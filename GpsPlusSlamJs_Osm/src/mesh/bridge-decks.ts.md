@@ -16,7 +16,7 @@ ground's height where it leaves the land and runs straight in between.
 - `waysAtBridges(features)` - the bridge ways and every way that shares a node
   with one: all that decides how the decks lie.
 - `bridgeWaysBeyond(own, others)` - those of `others` that belong to a bridge
-  of `own`. For a caller that builds cell by cell: the far bank can be in
+  of `own`, also through raised ways without the tag. For a caller that builds cell by cell: the far bank can be in
   another cell.
 - `isBridgeWay(feature)` - a road or track at or above the surface with a
   `bridge` tag other than `no`.
@@ -30,7 +30,7 @@ ground's height where it leaves the land and runs straight in between.
    with `layer` above 0 and both ends on bridges counts too, also without the
    tag: the roadway through the towers of a bascule bridge.
 2. **It is held** at the ground at every node where another road or track
-   joins. Stairs do not hold it: they climb to it from the quay.
+   joins, or a square at ground level. Stairs do not hold it: they climb to it from the quay.
 3. **Every other node** takes the height a straight line between its
    neighbours has there, or the ground's where that is higher: a string pulled
    tight over the ground.
@@ -42,7 +42,7 @@ ground's height where it leaves the land and runs straight in between.
 - Ways of the deck, and zebras on them. A zebra is painted on a road on land
   before a deck above it.
 - Plates (`man_made=bridge`), and what says `location=bridge` or `bridge=*`.
-- Barriers with `layer` above 0, and barriers of which more than `DECK_REACH_M`
+- Barriers with `layer` above 0 near a deck, and barriers of which more than `DECK_REACH_M`
   runs along a deck over mapped water: many bridge walls carry no tag at all. A
   quay railing passes under the bridge crosswise; its kinks measured at most
   10 m, untagged bridge railings 19 m and more. A `retaining_wall` holds earth.
@@ -51,7 +51,8 @@ ground's height where it leaves the land and runs straight in between.
 
 What does not: buildings and bridges mapped as building parts, trees, stairs,
 points on land without a `layer` (they may stand under the bridge), and
-walking people. See the
+walking people. A zebra on a bridge exactly above a road on land is painted on
+that road. See the
 [follow-up](../../docs/2026-12-27-0044-bridge-deck-leftovers-followup.md).
 
 ## Invariants & assumptions
@@ -73,6 +74,8 @@ Measured on stored map data around ten river and city bridges.
   stands beside a bridge.
 - The same 15 m as the least stretch of an untagged barrier: 11 to 18 m give
   the same barriers.
+- `MAX_ROUNDS`: the largest of the measured decks has 437 nodes; one of 1001
+  in a row settles within 0.1 m.
 - `RELAXATION`: 1.9 to 1.98 cost the same. Tying it to the number of nodes was
   ten times slower on a large deck.
 - **Looking back along the approach road was tried and dropped.** The bank is

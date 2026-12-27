@@ -11,7 +11,7 @@ import {
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
-import { wholeCityPart, type HeldCity } from "../held-city.js";
+import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
@@ -627,6 +627,35 @@ describe("a bridge between two cells", () => {
 
     for (const cell of rest) world.arrive(fileOf(cell, []));
     expect(world.settle()).not.toContain(own);
+  });
+
+  it("has another key when the same ways run elsewhere", () => {
+    // WHY: a newer file of the far cell can move the far bank and keep every
+    // id. With the ids alone in the key, this side would keep the old deck.
+    const { all, known } = bridgeCity();
+    // The joint of the bridge and the road behind it, 20 m farther out.
+    const joint = at(edge + 80, 0);
+    const moved = all.map((feature) =>
+      feature.type === "way"
+        ? {
+            ...feature,
+            geometry: feature.geometry.map((p) =>
+              p.lng === joint.lng ? at(edge + 100, 0) : p,
+            ),
+          }
+        : feature,
+    );
+    const keys = [all, moved].map((city) => {
+      const world = cityWorld();
+      world.startUpdate();
+      world.finishUpdate(known);
+      const [far] = nearestFirst(world.wanted(), at(edge + 100, 0));
+      world.arrive(fileOf(far!, city));
+      world.settle();
+      return drawnKeys(world.held())?.parts[own];
+    });
+    expect(keys[0]).toBeDefined();
+    expect(keys[1]).not.toBe(keys[0]);
   });
 });
 
