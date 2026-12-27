@@ -59,6 +59,8 @@ import {
 } from "./draft-persistence.js";
 import "./test-support/tour-of.js";
 import { createCreatorDocument } from "./creator-document.js";
+import { draftObjectsSuperseded } from "./authoring-draft.js";
+import { tourOf } from "./test-support/tour-of.js";
 import { manifestToWrite } from "./tour-document.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
 import type { VisitLogEntry } from "./visit-log.js";
@@ -927,6 +929,43 @@ describe("writeDraftEdit (M6 E2p)", () => {
     await writeDraftMeta(store, META);
     expect(await writeDraftEdit(store, pin("a"), undefined, "k")).toBe(true);
   });
+
+  // Why: the browser's store swallows a refused removal. An older base left
+  // beside the new record calls it replaced at the next open, so the edit is
+  // not offered: "saved" would then be a lie.
+  it.each([
+    ["cannot be read", true],
+    ["cannot be updated", false],
+  ])(
+    "does not say the edit is saved beside an older base that %s and does not go",
+    async (_what, unread) => {
+      const inner = memoryDraftStore();
+      const hosted = pin("a");
+      await writeDraftMeta(inner, META);
+      await addDraftBaseKey(inner, "a", "seen", "an older version");
+      const stuck: DraftFileStore = {
+        ...(unread ? readsFail(inner, "base:a") : inner),
+        put: (key, data) =>
+          key.startsWith("base:")
+            ? Promise.resolve(false)
+            : inner.put(key, data),
+        remove: (key) =>
+          key.startsWith("base:") ? Promise.resolve() : inner.remove(key),
+      };
+      const said = await writeDraftEdit(
+        stuck,
+        withCaption(hosted, "edited"),
+        undefined,
+        objectContentKey(hosted),
+      );
+      const { draft } = (await readDraft(inner))!;
+      expect(
+        draftObjectsSuperseded(draft, tourOf([hosted])).map((o) => o.id),
+        "the next open leaves it out",
+      ).toEqual(["a"]);
+      expect(said).toBe(false);
+    },
+  );
 });
 
 describe("writeDraftLiveRecord", () => {
@@ -1183,8 +1222,8 @@ describe("copyDraftEntry", () => {
           };
           const landed = await copyDraftEntry(from, refusing, "x", files);
           const after = await read(to);
-          if (landed) expect(after, stuck).toEqual(copied);
-          if (stuck.startsWith("base:")) expect(after, stuck).toEqual(own);
+          expect(landed ? after : copied, stuck).toEqual(copied);
+          expect(stuck.startsWith("base:") ? after : own, stuck).toEqual(own);
           refusals.push(landed);
         }
         expect(refusals, "the base at least").toContain(false);

@@ -280,7 +280,9 @@ export async function copyDraftEntry(
  * Record a placement or an edit, and - when `seen` is given - that this
  * device saw that version of the object hosted (M6 E2p): the tour as the
  * page opened it. The result is the record's write: a base that did not
- * land is removed, which falls back to the behaviour before E2p. Both writes
+ * land is removed, which falls back to the behaviour before E2p. One that
+ * does not go either makes it false: an older base beside the new record
+ * calls it replaced, and the next open leaves the edit out. Both writes
  * run at once; callers queue an id's writes, so the base's read and write
  * are not raced.
  */
@@ -290,13 +292,13 @@ export async function writeDraftEdit(
   blob: Blob | undefined,
   seen: string | undefined,
 ): Promise<boolean> {
-  const [wrote] = await Promise.all([
+  const [wrote, based] = await Promise.all([
     writeDraftObject(store, object, blob),
     seen === undefined
       ? Promise.resolve(true)
       : addDraftBaseKey(store, object.id, "seen", seen),
   ]);
-  return wrote;
+  return wrote && (based || removeAndCheck(store, [baseKey(object.id)]));
 }
 
 /**
