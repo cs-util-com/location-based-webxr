@@ -5212,7 +5212,8 @@ describe(
               await flush();
               await slow.release();
               const { geo } = byId(a, "h1").object;
-              return { note: a.dom.objectList.lastModel?.note, geo };
+              const undo = a.dom.undoLabel.textContent;
+              return { note: a.dom.objectList.lastModel?.note, geo, undo };
             };
             const broken = await ended(true);
             expect(broken.note).toMatch(said);

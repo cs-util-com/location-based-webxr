@@ -439,14 +439,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   /**
    * Show `text` as the list's note, held for {@link OUTCOME_HOLD_MS}
    * against a tap that only selects (in AR every tap on the scene is one),
-   * and with `undo` offered beside it for as long. Any later note replaces
+   * and with `undo` offered beside it for as long, beside no note too. Any later note replaces
    * both.
    */
   function say(text: string, undo: Undoable | null = null): void {
     noteIs(text);
     undoable = undo;
     stopHold();
-    if (text !== "") {
+    if (text !== "" || undo !== null) {
       held = true;
       cancelHold = deps.schedule(() => {
         cancelHold = null;
@@ -892,9 +892,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         placed !== null && visit === ctx.arSessionGeneration
           ? deps.noteMoved?.(id)
           : undefined;
-      logEdit(planned, atMs);
-      deps.syncPreviews();
-      deps.renderAuthorReadout();
+      follow(() => {
+        logEdit(planned, atMs);
+        deps.syncPreviews();
+        deps.renderAuthorReadout();
+      });
       // A turn or a lift is no move, though the visit's alignment of now
       // can give the item other coordinates than it had.
       if (kind === "ring" || kind === "move") {
@@ -933,11 +935,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       pictured = true;
       // The outcome was said without it, and is still the last word.
       if (note === unsaved && isLast()) say(doneNote());
-      else if (note === unsavedBefore) {
-        // Not `say`: a delete's Undo beside it stands until its hold ends.
-        noteIs("");
-        render();
-      }
+      else if (note === unsavedBefore) say("", undoable);
     });
     follow(taken.held === true ? deps.syncPreviews : took);
     void withBusy(

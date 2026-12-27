@@ -196,7 +196,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   "<Name> was not deleted.".
 - **An error in what follows a change** (the log, the scene, the readout), at
   the tap or as it lands, is logged and not thrown on (`follow`): the tour has the change, so
-  its row is freed, its outcome said, and a Move still settled.
+  its row is freed, its outcome said, its Undo offered, and a Move still settled.
 - **A move that waits for the draft question** (`held`,
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not
