@@ -39,6 +39,9 @@ export interface TrainRequest {
   /** How many times the first version's steps this run trains: 1 for the
    *  first version itself. */
   readonly stepGain: number;
+  /** How long this run should take by what was measured on this device,
+   *  seconds; null or absent when nothing was. */
+  readonly expectedS?: number | null;
   readonly inputs: SplatInputs;
   /** The recording file the inputs were read from (its photos). */
   readonly recording: Blob;

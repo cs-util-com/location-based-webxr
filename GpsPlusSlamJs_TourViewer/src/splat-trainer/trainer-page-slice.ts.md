@@ -92,7 +92,9 @@ savedCount, download, left }`; `download` is true when the last save only
 
 `sharpenable`, `undecidedVersions`, `sharpeningSeconds(windows)` and
 `secondsLeftInSharpening` are those of the sharper versions; the counts of
-verdicts are of the versions that are kept.
+verdicts are of the versions that are kept. `wouldBeLost` is true while a run
+goes on or something finished is in no save; the page then lets the browser
+ask before it closes.
 
 `currentWindow`, `finishedWindows`, `windowsInFile` (good, weak, and poor
 kept marked), `undecidedWindows` (poor with no decision), `verdictCounts`,

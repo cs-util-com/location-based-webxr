@@ -33,6 +33,8 @@ export interface SharperVersion extends VersionResult {
   readonly stage: TrainStage | null;
   /** Why there is none to choose, in a sentence. */
   readonly why: string | null;
+  /** True when another run may end better than the one that failed. */
+  readonly retryHelps: boolean;
   /** The version the person chose; null while they have not. */
   readonly choice: VersionName | null;
 }
@@ -57,16 +59,19 @@ export const askedVersion = (): SharperVersion => ({
   judgement: null,
   trainingS: null,
   why: null,
+  retryHelps: false,
   choice: null,
 });
 
 /** A finished stretch that did not come out poor is offered one sharper
- *  version, when that has more steps than the first. */
+ *  version, when that has more steps than the first, and another try when
+ *  the first try failed for a cause that can pass. */
 export const canSharpen = (w: TwoVersions): boolean =>
   w.status === "done" &&
   w.judgement !== null &&
   w.judgement.verdict !== "poor" &&
-  w.sharper === null &&
+  (w.sharper === null ||
+    (w.sharper.status === "failed" && w.sharper.retryHelps)) &&
   w.stepGain > 1;
 
 /** Both versions are there to be compared. */
@@ -116,3 +121,13 @@ export function whyNoVersion(
     ? `It did not come out well enough. ${judgement.say}`
     : null;
 }
+
+/** Whether another sharper run may end better: after a lost card, too little
+ *  memory or an error, unless the error said no. More of the same time or
+ *  steps would give the same again. */
+export const sharperRetryHelps = (
+  outcome: TrainOutcome,
+  judgement: WindowJudgement,
+): boolean =>
+  (outcome === "gpu-lost" || outcome === "failed") &&
+  judgement.retryHelps !== false;

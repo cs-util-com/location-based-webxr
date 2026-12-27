@@ -25,6 +25,7 @@ import type {
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { closePicture, type KeptLook } from "./kept-look.js";
 import { buildPackage, packageFileName } from "./save-package.js";
+import { sharperSeconds } from "./sharper-version.js";
 import {
   failedJudgement,
   type TrainerAdapter,
@@ -395,6 +396,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
         timeScale: attemptTimeScale(w.attempt),
         version,
         stepGain: version === "sharper" ? w.stepGain : 1,
+        expectedS: version === "sharper" ? sharperSeconds(w) : null,
         inputs,
         recording: file,
       };

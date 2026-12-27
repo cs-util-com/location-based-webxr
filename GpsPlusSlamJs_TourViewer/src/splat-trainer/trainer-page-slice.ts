@@ -31,6 +31,7 @@ import {
   canSharpen,
   keptResult,
   keptVersion,
+  sharperRetryHelps,
   sharperSeconds,
   type SharperVersion,
   whyNoVersion,
@@ -594,6 +595,7 @@ const trainerPageSlice = createSlice({
       if (v === undefined || v === null) return;
       v.why = whyNoVersion(p.outcome, p.judgement);
       v.status = v.why === null ? "ready" : "failed";
+      v.retryHelps = sharperRetryHelps(p.outcome, p.judgement);
       v.stage = null;
       v.secondsLeft = null;
       if (v.status === "ready") {
@@ -621,6 +623,7 @@ const trainerPageSlice = createSlice({
       if (w === undefined || w.sharper === null || !canCompare(w)) return;
       const before = keptVersion(w);
       w.sharper.choice = a.payload.version;
+      s.sharpen.stopped = false;
       if (keptVersion(w) !== before) markUnsaved(s);
     },
     saveStarted(s) {
@@ -724,6 +727,14 @@ export function secondsLeftInSharpening(s: TrainerPageState): number | null {
   const rest = waiting.length === 0 ? 0 : sharpeningSeconds(waiting);
   return left === null || rest === null ? null : left + rest;
 }
+
+/** Whether closing the page would lose something: a run, a finished stretch
+ *  or a chosen version that no save holds. */
+export const wouldBeLost = (s: TrainerPageState): boolean =>
+  s.phase === "training" ||
+  s.sharpen.current !== null ||
+  (finishedWindows(s).some((w) => w.decision !== "discard") &&
+    s.save.status !== "saved");
 
 export function verdictCounts(s: TrainerPageState): Record<Verdict, number> {
   const c: Record<Verdict, number> = { good: 0, weak: 0, poor: 0 };

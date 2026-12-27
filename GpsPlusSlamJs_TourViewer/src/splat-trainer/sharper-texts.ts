@@ -26,7 +26,7 @@ import {
 
 /** What only the open page keeps going. */
 export const KEEP_OPEN =
-  "Keep this page open and the screen on, or the sharper version is lost.";
+  "Keep this page open and the screen on. What is not saved is lost when it closes.";
 
 /** The minutes `windows` take together, or "" when nothing measured them. */
 const minutesFor = (windows: readonly WindowState[]): string => {
@@ -45,7 +45,13 @@ export interface NextCard {
 /** The card of a done run that has something ready or to offer. */
 function readyCard(s: TrainerPageState): NextCard | null {
   const open = sharpenable(s);
-  if (open.length === 0) return null;
+  const failed = s.windows.filter((w) => w.sharper?.status === "failed");
+  const none =
+    failed.length === 0
+      ? ""
+      : `There is no sharper version of ${stretchesText(failed)}. Your first version is unchanged.`;
+  if (open.length === 0)
+    return none === "" ? null : { head: null, text: none, offer: null };
   const { stopped } = s.sharpen;
   const head =
     undecidedWindows(s).length > 0
@@ -54,9 +60,11 @@ function readyCard(s: TrainerPageState): NextCard | null {
   const some = s.windows.some((w) => w.sharper !== null);
   const text = stopped
     ? "Stopped. Your first version is unchanged."
-    : some
-      ? `You can still have ${stretchesText(open)} made sharper. The version you have stays until you have compared.`
-      : "If you like it, save it. If it looks soft, the page can try for a sharper version. This one stays until you have compared.";
+    : none !== ""
+      ? none
+      : some
+        ? `You can still have ${stretchesText(open)} made sharper. The version you have stays until you have compared.`
+        : "If you like it, save it. If it looks soft, the page can try for a sharper version. This one stays until you have compared.";
   const time = minutesFor(open);
   const all = open.length > 1 ? ` for ${countText(open.length)}` : "";
   return { head, text, offer: time === "" ? "" : `${time}${all}` };
@@ -118,7 +126,7 @@ export function sharperBarText(s: TrainerPageState): [string, string] | null {
   if (undecidedVersions(s).length === 0 || saved !== "") return null;
   return [
     "Which one do you keep?",
-    "Nothing is replaced until you choose. Until then the first version is saved.",
+    "Nothing is replaced until you choose. Until then the file gets the first version.",
   ];
 }
 

@@ -62,6 +62,7 @@ import {
   undecidedVersions,
   undecidedWindows,
   verdictCounts,
+  wouldBeLost,
   type WindowState,
   windowsInFile,
 } from "./trainer-page-slice.js";
@@ -523,6 +524,7 @@ export interface MountedTrainerPage {
 
 type Modal =
   | { readonly kind: "stop" }
+  | { readonly kind: "stopSharper" }
   | { readonly kind: "save" }
   | { readonly kind: "loupe"; readonly id: string }
   /** `off`: the stretches whose box is not ticked. */
@@ -1043,6 +1045,26 @@ export function mountSplatTrainerPage(
     if (text !== null) setText(text, stopDialogText(s));
   }
 
+  function renderStopSharperModal(s: TrainerPageState): void {
+    if (s.sharpen.current === null) {
+      // It ended by itself: nothing left to stop.
+      hideModal();
+      return;
+    }
+    if (modalBuiltFor === "stopSharper") return;
+    modalBuiltFor = "stopSharper";
+    els.modal.dataset.wide = "false";
+    els.modal.innerHTML = `
+        <h2 id="splat-modal-head">Stop making it sharper?</h2>
+        <p class="prose">What it has done so far is lost. Your first version stays.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn--quiet" data-act="close" data-focus>Keep going</button>
+          <button type="button" class="btn" data-act="stopSharper">Stop</button>
+        </div>`;
+    els.veil.hidden = false;
+    focusFirst();
+  }
+
   function renderSaveModal(s: TrainerPageState): void {
     if (modalBuiltFor !== "save") {
       modalBuiltFor = "save";
@@ -1284,7 +1306,7 @@ export function mountSplatTrainerPage(
         <p class="prose">The page trains ${open.length === 1 ? "it" : "a stretch"} again from the start, with more steps. The result can look clearer, and it can also look much the same.</p>
         <p class="prose">What you have now stays until you have compared the two.</p>
         ${open.length === 1 ? "" : `<fieldset class="picks"><legend>Which stretch?</legend>${boxes}</fieldset>`}
-        <p class="hint hint--dim">${KEEP_OPEN}</p>
+        <p class="hint hint--dim">${KEEP_OPEN}${s.save.status === "saved" ? "" : " Your first version is not saved yet."}</p>
         <div class="modal-actions">
           <button type="button" class="btn btn--quiet" data-act="close">Not now</button>
           <button type="button" class="btn btn--accent" data-act="sharpen" data-focus></button>
@@ -1526,6 +1548,7 @@ export function mountSplatTrainerPage(
     );
 
     if (modal?.kind === "stop") renderStopModal(s);
+    else if (modal?.kind === "stopSharper") renderStopSharperModal(s);
     else if (modal?.kind === "save") {
       if (s.save.status === "saved") closeModal();
       else renderSaveModal(s);
@@ -1581,7 +1604,7 @@ export function mountSplatTrainerPage(
   });
   on(els.stopBtn, "click", () => {
     if (store.getState().sharpen.current !== null) {
-      store.dispatch(A.sharperStopped());
+      openModal({ kind: "stopSharper" });
       return;
     }
     store.dispatch(A.stopAsked());
@@ -1656,6 +1679,10 @@ export function mountSplatTrainerPage(
       hideModal();
       if (id !== null) store.dispatch(A.stopConfirmed({ id }));
       render();
+    } else if (act === "stopSharper") {
+      hideModal();
+      store.dispatch(A.sharperStopped());
+      render();
     } else if (act === "save") {
       // The save dialog is asked for here, in the click, before any await.
       const pick = pickSaveFile(
@@ -1696,6 +1723,11 @@ export function mountSplatTrainerPage(
     if (e.key === "Escape" && modal !== null) closeModal();
   });
 
+  const askBeforeLeaving = (e: BeforeUnloadEvent): void => {
+    if (wouldBeLost(store.getState())) e.preventDefault();
+  };
+  env.win.addEventListener("beforeunload", askBeforeLeaving);
+
   const unsubscribe = store.subscribe(render);
   render();
 
@@ -1703,6 +1735,7 @@ export function mountSplatTrainerPage(
     dispose() {
       releaseSharp();
       unsubscribe();
+      env.win.removeEventListener("beforeunload", askBeforeLeaving);
       for (const off of disposers) off();
       for (const t of flashTimers) env.win.clearTimeout(t);
       root.textContent = "";

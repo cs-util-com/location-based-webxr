@@ -8,6 +8,7 @@ no number: the gain is small and may not be visible.
 ## Public API
 
 - `nextCard(state)` - the card above the prints of a done run, or null.
+  It names a failed sharper version, and says what is not saved is lost.
 - `sharperBarText(state)` - the bar while one trains or waits for a choice.
 - `startText(picked, open)`, `offerText(w)` - the buttons, with the minutes
   when they are known.

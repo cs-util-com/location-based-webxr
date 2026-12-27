@@ -69,6 +69,20 @@ describe("the time limit", () => {
     expect(limit(phoneWith(500), 100)).toBe(3200);
   });
 
+  // Why: a phone whose first version ran out of time is offered a sharper
+  // one by its own slow steps; under the usual limit that one is cut off too,
+  // after most of an hour, and gives nothing.
+  it("grows with what the first version took on a slow device", () => {
+    const limit = (expectedS: number | null) =>
+      runSettings(
+        { window: stretch(100), version: "sharper", expectedS },
+        phoneWith(3000),
+      ).deadlineS;
+    expect(limit(4800)).toBe(9600);
+    expect(limit(1000)).toBe(3200);
+    expect(limit(null)).toBe(3200);
+  });
+
   it("leaves a first version's settings alone", () => {
     expect(
       runSettings({ window: stretch(100), version: "first" }, computer),

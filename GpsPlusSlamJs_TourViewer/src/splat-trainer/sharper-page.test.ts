@@ -149,7 +149,7 @@ describe("the offer", () => {
 
 describe("while a sharper version trains", () => {
   it("the first one can be looked at and saved, and Stop leaves it", () => {
-    const { store, controller, ref, root } = mount();
+    const { store, controller, ref, root, act } = mount();
     controller.sides.splats.set("w0", new Blob(["first"]));
     store.dispatch(A.sharperAsked({ ids: ["w0"] }));
     const [print] = prints(root);
@@ -163,10 +163,49 @@ describe("while a sharper version trains", () => {
     expect(ref("barSub").textContent).toContain("Saved. ");
     ref("stopBtn").focus();
     ref("stopBtn").click();
+    // Why: one slip of a finger would throw away most of an hour.
+    expect(store.getState().sharpen.current).toBe("w0");
+    act("close").click();
+    expect(store.getState().sharpen.current).toBe("w0");
+    ref("stopBtn").click();
+    act("stopSharper").click();
     expect(store.getState().sharpen.current).toBeNull();
+    expect(ref("veil").hidden).toBe(true);
     expect(store.getState().windows[0]?.status).toBe("done");
     expect(ref("nextText").textContent).toContain("unchanged");
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("the question to stop goes away when there is nothing left to stop", () => {
+    const { store, ref } = mount(sharperStoreAt(1));
+    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    ref("stopBtn").click();
+    expect(ref("veil").hidden).toBe(false);
+    finishSharper(store);
+    expect(ref("veil").hidden).toBe(true);
+  });
+
+  // Why: after most of an hour the only news would stand under a print that
+  // may be off the screen.
+  it("the card names a failed one", () => {
+    const { store, ref } = mount(sharperStoreAt(1));
+    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    finishSharper(store, { outcome: "deadline", judgement: judged("weak") });
+    expect(ref("next").hidden).toBe(false);
+    expect(ref("nextText").textContent).toBe(
+      "There is no sharper version of stretch 1. Your first version is unchanged.",
+    );
+  });
+
+  // Why: "Your first version is unchanged" beside a sharper one that was just
+  // kept is wrong.
+  it("the word about a stop goes when a version is chosen", () => {
+    const { store, ref } = mount();
+    store.dispatch(A.sharperAsked({ ids: ["w0", "w1"] }));
+    finishSharper(store);
+    store.dispatch(A.sharperStopped());
+    store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
+    expect(ref("nextText").textContent).not.toContain("Stopped");
   });
 
   it("a failed one says why and that the first is unchanged", () => {
@@ -176,6 +215,56 @@ describe("while a sharper version trains", () => {
     const say = prints(root)[0]?.querySelector(".print-say")?.textContent;
     expect(say).toContain("Your first version is unchanged.");
     expect(say).toContain("ran out of time");
+  });
+});
+
+// Why: every version lives in the open page alone until it is saved. A visitor
+// who believes otherwise closes the tab and loses the whole walk.
+describe("what is not saved", () => {
+  const leave = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  it("is named before the long run and never called saved", () => {
+    const { store, ref, q } = mount();
+    ref("sharperBtn").click();
+    expect(q(".modal").textContent).toContain(
+      "Your first version is not saved yet.",
+    );
+    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    expect(ref("nextText").textContent).toContain("not saved");
+    finishSharper(store);
+    expect(ref("barSub").textContent).toBe(
+      "Nothing is replaced until you choose. Until then the file gets the first version.",
+    );
+  });
+
+  it("is no worry once it is saved", () => {
+    const { store, ref, q } = mount();
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 2 }));
+    ref("sharperBtn").click();
+    expect(q(".modal").textContent).not.toContain("not saved yet");
+  });
+
+  it("makes the browser ask before the page closes, and only then", () => {
+    const store = storeAt(1);
+    mount(store);
+    expect(leave()).toBe(false);
+    store.dispatch(A.trainingStarted());
+    expect(leave()).toBe(true);
+    finishCurrent(store);
+    expect(leave()).toBe(true);
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 1 }));
+    expect(leave()).toBe(false);
+    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    expect(leave()).toBe(true);
+    mounted?.dispose();
+    mounted = null;
+    expect(leave()).toBe(false);
   });
 });
 

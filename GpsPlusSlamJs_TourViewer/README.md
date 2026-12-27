@@ -312,7 +312,7 @@ looking where the camera looked. It runs on phones and computers.
 - **The splat trainer page links to it** ("Look at it") for each finished
   stretch and for the saved walk. The walk is handed over between the two tabs
   without a file and without a copy, for as long as the trainer page is open.
-- **From a comparison** each version opens in the viewer by itself
+- **From a comparison** each version opens in the viewer, in its place in the walk
   (`&version=first` or `&version=sharper` in the link).
 - **`/splat/view/?stretches=N`** holds at most N stretches at once instead
   of 2 on a phone and 5 on a computer. How many a phone can hold was not

@@ -20,6 +20,10 @@ const SHARPER_STEPS = 8000;
 /** Most steps of a sharper version on a computer. */
 const SHARPER_STEPS_MOST = 30_000;
 
+/** How many times its expected time a sharper version may take: its later
+ *  steps can train more splats than any step that was measured. */
+const EXPECTED_TIME_MARGIN = 2;
+
 /** The settings of a stretch's two versions. */
 export interface VersionSettings {
   readonly first: TrainerSettings;
@@ -46,17 +50,21 @@ export const stepGainOf = (w: PlannedWindow, v: VersionSettings): number =>
   stepsOf(w, v.sharper) / stepsOf(w, v.first);
 
 /** The settings `request` trains with. A sharper version gets the time per
- *  step that the first version's plain steps get. */
+ *  step that the first version's plain steps get, and more on a device whose
+ *  own steps were slower. */
 export function runSettings(
-  request: Pick<TrainRequest, "window" | "version">,
+  request: Pick<TrainRequest, "window" | "version" | "expectedS">,
   v: VersionSettings,
 ): TrainerSettings {
   if (request.version === "first") return v.first;
   return {
     ...v.sharper,
     deadlineS: Math.ceil(
-      (TRAINER_DEFAULTS.deadlineS * stepsOf(request.window, v.sharper)) /
-        FIRST_STEPS,
+      Math.max(
+        (TRAINER_DEFAULTS.deadlineS * stepsOf(request.window, v.sharper)) /
+          FIRST_STEPS,
+        (request.expectedS ?? 0) * EXPECTED_TIME_MARGIN,
+      ),
     ),
   };
 }

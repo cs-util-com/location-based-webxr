@@ -83,15 +83,19 @@ describe("the first version stays as it was", () => {
     expect(sharpenable(s).map((w) => w.id)).toEqual(["w0", "w1"]);
   });
 
+  const noRetry = { ...judged("poor"), retryHelps: false as const };
+  // The last column: only a cause that can pass is worth the same minutes
+  // again; a second run ends the same way for the others.
   it.each([
-    ["the graphics card is lost", "gpu-lost", judged("poor"), "A sentence."],
-    ["it fails", "failed", judged("poor"), "A sentence."],
-    ["memory runs out", "failed", MEMORY_RAN_OUT, "ran out of memory"],
-    ["time runs out", "deadline", judged("weak"), "ran out of time"],
-    ["it comes out poor", "finished", judged("poor"), "A sentence."],
+    ["the card is lost", "gpu-lost", judged("poor"), "A sentence.", true],
+    ["it fails", "failed", judged("poor"), "A sentence.", true],
+    ["memory runs out", "failed", MEMORY_RAN_OUT, "ran out of memory", true],
+    ["it can never run", "failed", noRetry, "A sentence.", false],
+    ["time runs out", "deadline", judged("weak"), "ran out of time", false],
+    ["it comes out poor", "finished", judged("poor"), "A sentence.", false],
   ] as const)(
     "when %s, saying why and never offering a choice",
-    (_name, outcome, judgement, why) => {
+    (_name, outcome, judgement, why, again) => {
       const store = sharperStoreAt(1);
       const before = store.getState();
       store.dispatch(A.sharperAsked({ ids: ["w0"] }));
@@ -103,8 +107,9 @@ describe("the first version stays as it was", () => {
       store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
       expect(keptVersion(first(store.getState()))).toBe("first");
       expect(undecidedVersions(s)).toEqual([]);
-      // Offered once: nothing but the same would come of a second run.
-      expect(canSharpen(first(s))).toBe(false);
+      expect(canSharpen(first(s))).toBe(again);
+      store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+      expect(store.getState().sharpen.current).toBe(again ? "w0" : null);
     },
   );
 
@@ -220,7 +225,11 @@ describe("what is offered", () => {
       current: null,
       queue: [],
     });
-    expect(sharpenable(store.getState()).map((w) => w.id)).toEqual(["w1"]);
+    // The one that failed for a cause that can pass is offered again.
+    expect(sharpenable(store.getState()).map((w) => w.id)).toEqual([
+      "w0",
+      "w1",
+    ]);
   });
 });
 
