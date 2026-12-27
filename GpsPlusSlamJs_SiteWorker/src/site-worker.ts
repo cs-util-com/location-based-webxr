@@ -4,7 +4,8 @@
  * worker for EVERY request that matches no static asset — not only the
  * routes we mean to handle — so the dispatcher's first duty is delegating
  * everything outside `/api/` to the assets binding, byte-identical to the
- * assets-only deployment it replaced.
+ * assets-only deployment it replaced, but for the addresses a page has left,
+ * which it forwards.
  *
  * The `/api/` prefix is reserved for worker routes (`wrangler.toml`
  * `run_worker_first`): the Drive proxy, the model mirror and the
@@ -23,12 +24,24 @@ export interface SiteWorkerEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
+/** An old address of the splat pages: `/tour/splat/` and `/tour/splat/view/`,
+ *  with or without the last slash or `index.html`. */
+const OLD_SPLAT_PAGE = /^\/tour(\/splat(?:\/view)?)(?:\/|\/index\.html)?$/;
+
+/** Where an old address leads now, on the same origin with its query; null for
+ *  any other address. The browser keeps the fragment by itself. */
+function movedTo(url: URL): string | null {
+  const page = OLD_SPLAT_PAGE.exec(url.pathname)?.[1];
+  return page === undefined ? null : `${url.origin}${page}/${url.search}`;
+}
+
 export function routeRequest(
   request: Request,
   env: SiteWorkerEnv,
   fetchImpl: FetchLike = (url, init) => fetch(url, init),
 ): Promise<Response> {
-  const { pathname } = new URL(request.url);
+  const url = new URL(request.url);
+  const { pathname } = url;
   if (pathname === "/api/drive-proxy") {
     return handleDriveProxy(request, { fetchImpl });
   }
@@ -51,6 +64,10 @@ export function routeRequest(
       ),
     );
   }
+  const moved = movedTo(url);
+  // Temporary: a browser keeps a permanent redirect for good, which would
+  // block any later use of the address.
+  if (moved !== null) return Promise.resolve(Response.redirect(moved, 302));
   return env.ASSETS.fetch(request);
 }
 

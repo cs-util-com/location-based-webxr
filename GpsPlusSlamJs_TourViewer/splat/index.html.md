@@ -10,7 +10,9 @@ smaller settings; `?trainer=phone` gives them to any device
 (`trainer-choice.ts`).
 
 It is a Vite build entry (`vite.config.ts`), so it is built and reachable
-on a deployed branch preview at `/tour/splat/`; nothing links to it yet. It links to the viewer page
+on the site and on a branch preview at `/splat/`
+(`scripts/splat-pages-deploy.mjs` puts it there; its scripts stay under
+`/tour/`); nothing links to it yet. It links to the viewer page
 (`splat/view/index.html.md`), which has a policy of its own: this one does not
 allow the splat renderer.
 The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
@@ -41,7 +43,8 @@ The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
 - `referrer: no-referrer`, load-bearing: the policy limits where requests
   go, not what they carry; this keeps the page's address out of the CDN's
   request for Splat.js.
-- `robots: noindex`, `color-scheme: light dark`, an empty icon (no
+- A `description`, and no `robots` tag: the page is in the site's sitemap.
+- `color-scheme: light dark`, an empty icon (no
   favicon request), title "Make a splat".
 
 ## Tests

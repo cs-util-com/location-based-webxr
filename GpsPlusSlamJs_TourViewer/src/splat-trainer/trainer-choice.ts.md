@@ -39,15 +39,15 @@ with.
 
 ## Examples
 
-- `/tour/splat/` - the real trainer on the graphics card, with a phone's
+- `/splat/` - the real trainer on the graphics card, with a phone's
   settings on a phone.
-- `/tour/splat/?trainer=practice&pace=20` - a practice run, twenty times
+- `/splat/?trainer=practice&pace=20` - a practice run, twenty times
   faster than its normal pace.
-- `/tour/splat/?trainer=practice&gpu=integrated` - the built-in graphics
+- `/splat/?trainer=practice&gpu=integrated` - the built-in graphics
   warning.
-- `/tour/splat/?trainer=phone` - the real trainer with a phone's settings, on
+- `/splat/?trainer=phone` - the real trainer with a phone's settings, on
   a computer too.
-- `/tour/splat/?trainer=phone&steps=8000&splats=150000` - the same with
+- `/splat/?trainer=phone&steps=8000&splats=150000` - the same with
   more steps and fewer splats.
 
 ## Tests

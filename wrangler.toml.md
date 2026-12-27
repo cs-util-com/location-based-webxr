@@ -26,7 +26,9 @@ Not applicable — declarative config consumed by Cloudflare's build pipeline.
   alone is not enough — without the dashboard change the `dist-site` directory
   would be empty and the deploy fails fast.
 - The deployed URL map is: `/` → landing page, `/recorder/` → RecorderApp,
-  `/starter/` → AnchorStarter, `/tour/` → TourViewer, `/minimal/` →
+  `/starter/` → AnchorStarter, `/tour/` → TourViewer,
+  `/splat/` → two pages of the TourViewer build (`/tour/splat/` is forwarded
+  there by the worker), `/minimal/` →
   MinimalExample, `/qr-demo/` → QrTrackingDemo, `/physics/` → PhysicsDemo,
   `/wayfinding/` → WayfindingHudDemo, `/osm/` → OsmDemo, `/blog/` → the wiki
   blog, `/lookdev/` → the design system's look-dev page, and `/api/*` → the
