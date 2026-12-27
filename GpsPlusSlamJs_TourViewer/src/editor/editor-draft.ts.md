@@ -278,8 +278,13 @@ editor's own namespace, one tab at a time.
   removes anything (`readSpace`); when a read fails, nothing is offered, the
   creator is told (`unreadDraft`, and `noBackup("storage")`), and this visit
   writes no backup, which would land over what was not read. The next open
-  that reads offers the draft whole. The price: while one file stays
-  unreadable, that tour has no backup in this browser.
+  of this file that reads offers the draft whole. The price: while one file
+  stays unreadable, that tour has no backup in this browser.
+  - Known limit: the draft stays under the key of the file as it was opened.
+    A tour without an id has a key made from its bytes, so a save in place
+    changes it. The unread draft does not go along (this visit holds nothing
+    of it), and the saved file offers nothing. A copy of the file as it was
+    before the save still offers it.
 - **The settings record.** One file,
   `settings`, in the editor's namespace (`SETTINGS_KEY` and its reader
   `parseSettingsRecord` are `tour-document-draft.ts`'s, shared with the

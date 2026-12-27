@@ -1746,7 +1746,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       } catch {
         // A file of the draft is there and could not be read. This visit
         // leaves the draft alone, so it writes no backup either: the next
-        // open that reads offers it whole.
+        // open of this file that reads offers it whole. LIMIT: the draft
+        // stays under this file's key. After a save in place that changes
+        // the key (one made from the file's bytes), the saved file does not
+        // reach it any more; only a copy of the file as it was does.
         if (mine !== generation) return none;
         s.refused = "storage";
         s.store = Promise.resolve(undefined);

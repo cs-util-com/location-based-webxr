@@ -122,6 +122,18 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
     which a later restore would apply again - the r880 milestone review
     HIGH-1). For a new object that is a removal of a key that is not
     there.
+- **Known limit: a step is not one write.** Each object and the settings are
+  separate files, written one after the other. A tab closed between them
+  leaves the step half done, and the next open offers what landed. Per
+  object, its text and its place are each the one before the step or the one
+  after it, and never older. No work is lost but in the second case. Pinned as
+  expected failures at the end of `draft-shared-behaviour.test.ts`:
+  - a station's move (both pages): an object can come back where it stood
+    while its station moved;
+  - an undo of the deletion of a moved station's last pin (both pages): the
+    station comes back at the file's place, and its move is lost;
+  - an undo of a Restore (the desktop editor): an object can come back with
+    the text from after the undo at the place from before it.
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.
