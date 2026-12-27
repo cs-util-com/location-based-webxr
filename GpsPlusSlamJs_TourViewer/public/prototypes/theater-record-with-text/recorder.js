@@ -44,6 +44,8 @@ export function openRecorder({ lines: LINES, createTextView, pitches, canCutIn =
     isOpen: false,
     headS: 0,
     trouble: null,
+    /** The microphone of this take is gone: nothing more can be said in it. */
+    isMicLost: false,
     busy: null,
   };
   /** Devices, and what is open of them. */
@@ -226,11 +228,15 @@ export function openRecorder({ lines: LINES, createTextView, pitches, canCutIn =
       return {
         text: `Stopped. ${n} of ${count(MINE, "line")} ${n === 1 ? "is" : "are"} recorded.`,
         acts: [
-          {
-            label: isOwn ? "Go on with your line" : `Go on with the ${nameOf(LINES[page.run.at].who)}`,
-            look: "main",
-            run: goOn,
-          },
+          ...(page.isMicLost
+            ? []
+            : [
+                {
+                  label: isOwn ? "Go on with your line" : `Go on with the ${nameOf(LINES[page.run.at].who)}`,
+                  look: "main",
+                  run: goOn,
+                },
+              ]),
           ...(n > 0 ? [{ label: "End here", run: end }] : []),
           { label: "Throw away", run: throwAway },
         ],
@@ -423,6 +429,7 @@ export function openRecorder({ lines: LINES, createTextView, pitches, canCutIn =
       return;
     }
     mic.record();
+    page.isMicLost = false;
     page.take = null;
     awake.hold();
     page.run = emptyRun();
@@ -432,6 +439,7 @@ export function openRecorder({ lines: LINES, createTextView, pitches, canCutIn =
 
   function loseMic() {
     if (page.flow === "recording") pause();
+    page.isMicLost = true;
     page.trouble = "The microphone was taken away. What you said until then is there: end here to keep it.";
     draw();
   }
@@ -474,7 +482,7 @@ export function openRecorder({ lines: LINES, createTextView, pitches, canCutIn =
   }
 
   function goOn() {
-    if (!mic) return;
+    if (!mic || page.isMicLost) return;
     // A call may have stopped the sound.
     audio();
     awake.hold();
