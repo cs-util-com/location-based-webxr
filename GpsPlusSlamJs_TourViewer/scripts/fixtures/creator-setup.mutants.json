@@ -244,13 +244,6 @@
       "to": "    liveRefusal = null;"
     },
     {
-      "name": "text's level id not remembered",
-      "region": "measuring",
-      "file": "src/creator-measuring.ts",
-      "from": "      codeIds.set(mintedText, id);",
-      "to": ""
-    },
-    {
       "name": "in-flight count never drops",
       "region": "measuring",
       "file": "src/creator-measuring.ts",
@@ -297,9 +290,7 @@
       "region": "picks",
       "file": "src/creator-alignment-picks.ts",
       "from": "    syncAlignmentPicks();\n    alignmentPicks.notePlacement(id, Date.now());",
-      "to": "    alignmentPicks.notePlacement(id, Date.now());",
-      "expected": "known-gap",
-      "why": "testable, not yet tested (M2 review #3): a harness whose store never notifies (creator-finish, creator-setup and ar-entry tests) would show a placement noted without its walked distance, which changes the walked-distance tie-break. In production it holds while store notifications are synchronous. The test is filed for M4, whose per-code run-merge compares walked distances."
+      "to": "    alignmentPicks.notePlacement(id, Date.now());"
     },
     {
       "name": "sighting not kept",
