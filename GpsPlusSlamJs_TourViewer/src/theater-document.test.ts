@@ -1783,6 +1783,24 @@ describe("who plays", () => {
     });
   });
 
+  // Why this test matters: a name is stored in the middle of a word when the
+  // page is put away. An undo that stops at half a name leads nowhere.
+  it("goes on with the last name as one step", () => {
+    const named = (name: string | null, actorId = "king") =>
+      act.actorRenamed({ actorId, name: name ?? "", goesOn: true });
+    const half = run([act.actorRenamed({ actorId: "king", name: "Be" })]);
+    const s = run([named("Bea")], half);
+    expect(s.past).toHaveLength(1);
+    expect(run([act.undone()], s).scene).toEqual(NEW_SCENE);
+    const back = run([named("King")], s);
+    expect(back).toMatchObject({ scene: NEW_SCENE, past: [], future: [] });
+    refuses(s, named(" "), named("Bob", "nobody"));
+    // Only with the last step, and only for the same actor.
+    expect(run([named("Bob", "jester")], half).past).toHaveLength(2);
+    const later = run([act.actorRemoved({ actorId: "jester" })], half);
+    expect(run([named("Bea")], later).past).toHaveLength(3);
+  });
+
   it("changes the name and the figure of an actor, each as one step", () => {
     const s = run([
       act.actorRenamed({ actorId: "king", name: " Ada " }),

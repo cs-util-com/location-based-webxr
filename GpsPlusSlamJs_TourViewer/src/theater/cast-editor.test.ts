@@ -431,6 +431,58 @@ describe("one who plays", () => {
     expect(names()).toEqual(["Cleo"]);
   });
 
+  it("is renamed by one step, however often the page is put away", async () => {
+    // Why this test matters: a phone puts a page away in the middle of a word.
+    // Half a name was a step of its own then, and Escape led back to it.
+    const ada = scene().actors[0]!.actorId;
+    const steps = doc().past.length;
+    const stored = async () => {
+      await settled();
+      return (await storedScene(bed.disk, sceneId())).actors[0]!.name;
+    };
+    for (const name of ["Be", "Bea"]) {
+      director.cast.write(name);
+      director.left();
+      director.left();
+      expect(await stored()).toBe(name);
+    }
+    expect(doc().past).toHaveLength(steps + 1);
+    director.cast.write("Beate");
+    director.cast.back();
+    expect(doc().past).toHaveLength(steps + 1);
+    expect(view().undo.label).toBe("Undo the name Beate for Ada");
+    director.cast.undo();
+    expect(names()).toEqual(["Ada"]);
+    director.cast.redo();
+    expect(names()).toEqual(["Beate"]);
+
+    // Escape means the name from before all of that, and leaves no step.
+    director.cast.show(ada);
+    director.cast.write("Cl");
+    director.left();
+    director.cast.write(null);
+    expect(view().figure?.name).toBe("Beate");
+    expect(await stored()).toBe("Beate");
+    expect(doc().past).toHaveLength(steps + 1);
+    // So does a name that cannot be had.
+    director.cast.write("Cl");
+    director.left();
+    director.cast.write(" ");
+    director.cast.back();
+    expect(cast().said?.isBad).toBe(true);
+    expect(names()).toEqual(["Beate"]);
+    // And one that is written back by hand. The next is a step of its own.
+    director.cast.show(ada);
+    director.cast.write("Cl");
+    director.left();
+    director.cast.write("Beate");
+    director.left();
+    expect(doc().past).toHaveLength(steps + 1);
+    director.cast.write("Cleo");
+    director.cast.back();
+    expect(doc().past).toHaveLength(steps + 2);
+  });
+
   it("has it before anything else is done with the figure", () => {
     const [ada] = scene().actors;
     for (const [i, next] of [

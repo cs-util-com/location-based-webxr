@@ -1560,13 +1560,24 @@ const theaterDocumentSlice = createSlice({
         })),
       });
     },
+    /** With `goesOn` the name is written further: when the last step named the
+     *  same actor, both are one step, or none when the first name is back. */
     actorRenamed(
       s,
       {
-        payload: { actorId, name },
-      }: PayloadAction<Pick<TheaterActor, "actorId" | "name">>,
+        payload: { actorId, name: text, goesOn },
+      }: PayloadAction<
+        Pick<TheaterActor, "actorId" | "name"> & { readonly goesOn?: true }
+      >,
     ) {
-      recast(s, "rename", actorId, { name: cleanName(name) });
+      const name = cleanName(text);
+      if (name === null) return;
+      const last = s.past.at(-1);
+      if (goesOn && last?.kind === "rename" && last.actorId === actorId) {
+        s.past.pop();
+        setSide(s, last, "from");
+      }
+      recast(s, "rename", actorId, { name });
     },
     /** Another figure for an actor. Its takes stay as they are. */
     actorRecast(
