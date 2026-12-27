@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { CUT_SETTINGS } from "./cut-settings.js";
-import { drawn, oval, rect } from "../test-support/figure-pixels.js";
+import {
+  broadFigure,
+  drawn,
+  oval,
+  rect,
+} from "../test-support/figure-pixels.js";
 import type { RgbaImage } from "./rgba-image.js";
 import { analyzeSheet } from "./sheet-analyze.js";
 import { extents } from "./sheet-check.js";
@@ -196,6 +201,47 @@ describe("the frames of the lower row", () => {
     const legs = widthAt(frames[0]!, 0.05);
     const raised = widthAt(bottom!.frames[2]!, 0.05) / bottom!.sizes[2]!;
     expect(Math.abs(raised / legs - 1)).toBeLessThan(0.03);
+  });
+
+  // Why this test matters: someone broad has the head between the shoulders.
+  // There is no neck then, and a weapon at the head was taken for the crown.
+  it.each([
+    ["the shoulders are seen", { headPart: 0.12, waist: 1.6 }],
+    [
+      "the shoulders are seen but in the raised one",
+      { headPart: 0.15, waist: 1.45 },
+    ],
+    ["a waist can be the neck", { headPart: 0.15, waist: 1 }],
+  ])("are as tall when the figure has no neck and %s", (_, build) => {
+    const [wide, high] = [420, 520];
+    const { picture, crownTop } = broadFigure({
+      ...{ ...build, shoulders: 2.4, hasTorch: false },
+    });
+    const { data, width, height } = picture;
+    const tall = 0.8 * height;
+    const headAt = width / 2 + 0.5 * build.headPart * tall;
+    for (const over of [0.06, 0.2]) {
+      const weapon = rect(
+        ...([headAt - 4, crownTop * height - over * tall] as const),
+        ...([14, (over + build.headPart + 0.1) * tall] as const),
+      );
+      const shapes = [0, 1, 2, 3, 4, 5, 6, 7].map(
+        (k) => (atX: number, atY: number) => {
+          const x = atX - (k % 4) * wide - 30;
+          const y = atY - (k < 4 ? 0 : high);
+          const isBody =
+            [x >= 0, x < width, y >= 0, y < height].every(Boolean) &&
+            data[(y * width + x) * 4 + 3]! > 0;
+          return isBody || (k === 6 && weapon(x, y));
+        },
+      );
+      const sheet = drawn(4 * wide, 2 * high, shapes);
+      const image = { ...sheet, data: new Uint8ClampedArray(sheet.data) };
+      const { frames, bottom } = analyzeSheet(image, S);
+      const whole = heightOf(bottom!.frames[2]!) / bottom!.sizes[2]!;
+      const against = whole / (1 + over) / heightOf(frames[0]!);
+      expect(Math.abs(against - 1), `${over}`).toBeLessThan(0.03);
+    }
   });
 
   it("say when the back holds its staff in the wrong hand", () => {

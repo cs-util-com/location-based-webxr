@@ -9,7 +9,7 @@
  */
 
 import type { CutSettings } from "./cut-settings.js";
-import { findHead } from "../theater/head-finder.js";
+import { findHead, type FoundHead } from "../theater/head-finder.js";
 import {
   blankImage,
   drawScaled,
@@ -121,8 +121,10 @@ interface Body {
   /** From the feet to the crown, pixels: what is held above the head does not
    *  count, unless it touches it. */
   readonly tall: number;
-  /** From the feet to the neck; `null` where no neck was seen. */
-  readonly neck: number | null;
+  /** From the feet to where the head ends, and by what that was seen: by a
+   *  neck, by the shoulders where the head sits on them, or not at all. */
+  readonly neck: number;
+  readonly seenBy: FoundHead["sure"];
 }
 
 function bodyOf(
@@ -147,19 +149,18 @@ function bodyOf(
   });
   return {
     tall: height * (1 - (head?.layout.crownTop ?? 0)),
-    neck: head?.sure === "neck" ? height * (1 - head.layout.neck) : null,
+    neck: height * (1 - (head?.layout.neck ?? 0)),
+    seenBy: head?.sure ?? "guess",
   };
 }
 
 /** How many times larger `first` is drawn than `other`. A weapon that touches
- *  the head is taken for its crown, but the neck is seen: it decides where the
- *  two disagree. */
+ *  the head is taken for its crown, but where the head ends is seen: that
+ *  decides where the two disagree, if it was seen in both by the same. */
 function largerBy(first: Body, other: Body): number {
   const crowns = first.tall / other.tall;
-  const necks =
-    first.neck === null || other.neck === null
-      ? crowns
-      : first.neck / other.neck;
+  const isSame = first.seenBy === other.seenBy && first.seenBy !== "guess";
+  const necks = isSame ? first.neck / other.neck : crowns;
   const larger = Math.abs(crowns / necks - 1) > DISAGREE ? necks : crowns;
   return larger < MOST_RESIZED && larger > 1 / MOST_RESIZED ? larger : 1;
 }
@@ -224,8 +225,12 @@ export function alignFrames(
   const lower = runs.slice(4).map((r, n) => {
     const i = n + 4;
     const body = bodies[n]!;
-    // An arm before the neck: then its crown may be the weapon's.
-    const isSeen = body.neck !== null || first.neck === null;
+    // The crown may be the weapon's where an arm hides the neck, and where no
+    // drawing has one and this is the tallest.
+    const isSeen =
+      body.seenBy === first.seenBy &&
+      (body.seenBy !== "guess" ||
+        body.tall <= bodies[0]!.tall * (1 + DISAGREE));
     const wanted = scale * (isSeen ? largerBy(first, body) : ofRow);
     const by = Math.min(
       wanted,
