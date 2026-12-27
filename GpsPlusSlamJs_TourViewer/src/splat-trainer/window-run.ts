@@ -25,11 +25,12 @@ import type {
   SplatTrainerLike,
 } from "./splat-js.js";
 import { shellCrop } from "./splat-ownership.js";
-import type {
-  RunNote,
-  TrainOutcome,
-  TrainStage,
-  WindowMetrics,
+import {
+  saysMemoryRanOut,
+  type RunNote,
+  type TrainOutcome,
+  type TrainStage,
+  type WindowMetrics,
 } from "./trainer-adapter.js";
 import { liveEta } from "./training-budget.js";
 
@@ -103,7 +104,7 @@ export interface RunResult {
   readonly detail?: string;
   /** False when training again cannot fix the failure. */
   readonly retryHelps?: false;
-  /** Something said that the graphics memory ran out; absent otherwise. */
+  /** Something said that memory ran out; absent otherwise. */
   readonly memoryRanOut?: true;
 }
 
@@ -156,7 +157,7 @@ export async function runWindow<P = unknown>(
   const t0 = clock.now();
   let memoryRanOut = false;
   const hear = (said: string): void => {
-    memoryRanOut ||= OUT_OF_MEMORY.test(said);
+    memoryRanOut ||= saysMemoryRanOut(said);
   };
   const end = (
     outcome: TrainOutcome,
@@ -416,10 +417,6 @@ const LOOP_ENDED = "frame loop:";
  *  waits this long for the announcement, which names the cause (ms).
  *  Picked, not measured. */
 const LOST_DEVICE_WAIT_MS = 1000;
-/** How the card, its driver and the browser say that its memory ran out:
- *  "out of memory", `GPUOutOfMemoryError`, `VK_ERROR_OUT_OF_DEVICE_MEMORY`,
- *  `E_OUTOFMEMORY`. */
-const OUT_OF_MEMORY = /out[ _-]?of[ _-]?(?:\w+[ _-])?memory/i;
 /** The most of a graphics card's error text that is told (characters). */
 const ERROR_TEXT_MAX = 300;
 

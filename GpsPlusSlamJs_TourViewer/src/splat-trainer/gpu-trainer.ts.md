@@ -67,7 +67,10 @@ false`), then one fresh worker per stretch, sent
   Splat.js that stopped requesting the limits (the WebGPU defaults are
   128 MiB per binding) would change this; see `SPLAT_JS_COMMIT`.
 - A poor result whose run says `memoryRanOut` is judged `MEMORY_RAN_OUT`,
-  whatever else it says: a lost card or a blurred splat follows from it.
+  whatever else it says: a lost card or a blurred splat follows from it. A
+  weak one stays weak and says it next to its own words.
+- Memory that ran out is also named, with another try offered, when the
+  worker crashes on it or the photos cannot be read for it.
 - **What is refused beforehand and what is not:** only `cardFit` refuses, from
   what the card allows in one buffer and one binding. How much graphics memory
   is free no browser tells, so running out of it shows only once it happens,
@@ -104,4 +107,5 @@ and one on a card of unknown limits sent none,
 closed, after the stop and after the end, a late look whose close throws
 passed over; the photos' time and the worker's notes passed on until a stop;
 and the judge's thresholds and
-failure words, memory that ran out among them.
+failure words, memory that ran out among them (poor and weak results, a
+crashed worker, photos that could not be read).

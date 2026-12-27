@@ -237,6 +237,7 @@ function recordStretch(
           `at the camera ${r.metrics.atCameraDb.toFixed(1)} dB`,
         );
       }
+      if (r.memoryRanOut === true) parts.push("memory ran out");
       const why = r.detail ?? lostWhy;
       if (why !== null) parts.push(`reason: ${plain(why)}`);
       log.line(parts.join(", "));
