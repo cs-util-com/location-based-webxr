@@ -4,7 +4,12 @@
  * lead back, or a failure that changes half of it costs them that work.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { storedScene, theaterBed } from "../test-support/theater-bed";
+import {
+  openLast,
+  startOf,
+  storedScene,
+  theaterBed,
+} from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { MOST_ACTORS, NEW_SCENE } from "../theater-document";
 import { castView } from "./cast-view";
@@ -418,6 +423,52 @@ describe("one who plays", () => {
       said: { text: "There is already somebody called ada.", isBad: true },
     });
     expect(names()).toEqual(["Ada", "King"]);
+  });
+
+  it("keeps it in the field while takes are being deleted", async () => {
+    // Why this test matters: no name is taken in that moment. It was gone from
+    // the field without a word.
+    await settled();
+    phone.page.die();
+    // It ended before anybody spoke.
+    const other = bed.page();
+    await (await openLast(other)).begin(startOf());
+    other.die();
+    phone = theaterPhone(bed.page());
+    phone.page.holdOf = /remove/;
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    const isPurging = () => director.getState().theater.session.isPurging;
+    await vi.waitFor(() => expect(isPurging()).toBe(true));
+    const said = {
+      text: "That cannot be changed right now. Try again.",
+      isBad: true,
+    };
+    director.cast.open();
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.write("Bea");
+    director.cast.back();
+    expect(view()).toMatchObject({ said, figure: { name: "Bea" } });
+    director.cast.rename("Cleo");
+    director.left();
+    expect(view()).toMatchObject({ said, figure: { name: "Cleo" } });
+    // Nor does a slider go back without a word.
+    director.cast.tab("height");
+    director.cast.setHeight(1.2);
+    expect(view()).toMatchObject({ said, figure: { name: "Cleo" } });
+    // A field that was not changed holds nobody up.
+    director.cast.write("Ada");
+    director.cast.back();
+    expect(view()).toMatchObject({ said: null, figure: null });
+
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.write("Cleo");
+    director.cast.back();
+    phone.page.release();
+    await vi.waitFor(() => expect(isPurging()).toBe(false));
+    director.cast.back();
+    expect(view()).toMatchObject({ said: null, figure: null });
+    expect(names()).toEqual(["Cleo"]);
   });
 
   it("keeps a name that is written while a picture is changed", async () => {

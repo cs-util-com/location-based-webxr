@@ -38,6 +38,7 @@ import type { HeldScene } from "./scene-store";
 import { count } from "./scene-words";
 import { diskWords } from "./take-maker";
 import { errorFields, type TheaterLog } from "./theater-log";
+import { mayCast } from "./theater-session-slice";
 
 /** Whom somebody is to look like, as it is tapped. */
 type Source =
@@ -336,15 +337,17 @@ export function createCastEditor({
     const name = cleanName(nameDraft);
     if (name === null) return NO_NAME;
     if (isTaken(name, actorId)) return takenWords(name);
-    change(theaterDocumentActions.actorRenamed({ actorId, name }));
-    return null;
+    if (name === actorOf(actorId)?.name) return null;
+    const action = theaterDocumentActions.actorRenamed({ actorId, name });
+    return change(action) ? null : NOT_NOW;
   }
-  /** The same for good: what cannot be had is gone from the field. */
+  /** The same for good: what cannot be had is gone from the field, but for a
+   *  name that can be had in a moment. */
   function endName(): string | null {
     // It stays in the field while something runs.
     if (cast().busy !== null || cast().nameDraft === null) return null;
     const why = takeName();
-    dispatch(nameWritten(null));
+    if (why !== NOT_NOW) dispatch(nameWritten(null));
     return why;
   }
 
@@ -355,7 +358,8 @@ export function createCastEditor({
     if (actorId === null || busy !== null) return;
     endName();
     const { figureChanged } = theaterDocumentActions;
-    change(figureChanged({ actorId, change: of }));
+    const isChanged = change(figureChanged({ actorId, change: of }));
+    if (!isChanged && !mayCast(state().theater)) say(NOT_NOW, true);
   }
 
   async function takeBehindAway(): Promise<void> {
@@ -458,6 +462,8 @@ export function createCastEditor({
       picks += 1;
       dispatch(castEnded());
       const why = endName();
+      // The name would be gone with the figure.
+      if (why === NOT_NOW && cast().sheet === null) return void say(why, true);
       dispatch(castActions.layerClosed());
       if (why !== null) say(why, true);
       if (cast().isOpen) return;
