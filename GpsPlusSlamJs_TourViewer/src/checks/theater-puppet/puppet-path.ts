@@ -7,7 +7,7 @@
 import { mixStates, type PuppetState } from "./puppet-walk";
 
 /** So much of it is kept, seconds. */
-export const KEPT_S = 10;
+const KEPT_S = 10;
 /** A longer time between two moments is a pause and is left out, seconds. */
 const PAUSE_S = 0.25;
 /** What stands for a pause. */

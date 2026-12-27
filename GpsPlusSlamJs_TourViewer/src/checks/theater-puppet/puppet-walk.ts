@@ -6,6 +6,7 @@
  */
 
 import { wrapAngle } from "../../angle-easing";
+import { clamp01 } from "../../landing/clamp01";
 import { stringsOf, type PuppetSettings } from "./puppet-settings";
 import { EMPTY_ROOM, type Point, type Room } from "./room-mesh";
 
@@ -16,7 +17,7 @@ export interface Hand {
   readonly yaw: number;
 }
 
-export type Doing = "carried" | "standing" | "ducked" | "flying";
+type Doing = "carried" | "standing" | "ducked" | "flying";
 
 export interface PuppetState {
   readonly feet: Point;
@@ -107,7 +108,6 @@ const LOOK = {
   turnS: 0.1,
 } as const;
 
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** The part of the way that is gone in one step with this softness. */
 const partOf = (softS: number): number =>
   softS > 0 ? 1 - Math.exp(-H / softS) : 1;

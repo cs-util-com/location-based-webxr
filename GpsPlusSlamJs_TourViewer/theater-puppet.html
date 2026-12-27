@@ -179,9 +179,11 @@
       </div>
     </div>
     <script type="module">
+      import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
       import { startPuppetPage } from "./src/checks/theater-puppet/puppet-page.ts";
 
       startPuppetPage(document, location.search);
+      guardSlidersIn(document);
     </script>
   </body>
 </html>

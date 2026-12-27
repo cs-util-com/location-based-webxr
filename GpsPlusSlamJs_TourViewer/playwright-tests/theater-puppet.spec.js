@@ -31,7 +31,7 @@ const lead = (page, from, to, ms) =>
     }
   }, /** @type {const} */ ([from, to, ms]));
 
-test("@pr leads over the floor, ducks, jumps onto the chair and replays", async ({
+test("leads over the floor, ducks, jumps onto the chair and replays @pr", async ({
   page,
 }) => {
   /** @type {string[]} */
@@ -69,13 +69,13 @@ test("@pr leads over the floor, ducks, jumps onto the chair and replays", async 
     const { state } = /** @type {any} */ (window).__puppet;
     /** @type {string[]} */
     const seen = [];
-    for (const start = performance.now(); performance.now() - start < 25_000;) {
+    // The time limit of the test ends it.
+    while (seen.filter((one) => one === "on the chair").length < 2) {
       await new Promise(requestAnimationFrame);
       const { doing, feet } = state();
       const now =
         doing === "standing" && feet[1] > 0.4 ? "on the chair" : doing;
       if (seen.at(-1) !== now) seen.push(now);
-      if (seen.filter((one) => one === "on the chair").length === 2) break;
     }
     return seen.filter((one) => one !== "carried");
   });
