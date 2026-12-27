@@ -12,7 +12,7 @@ import {
 } from "gps-plus-slam-app-framework/utils/json-guards";
 
 /** What one figure has to say. */
-interface ScriptLine {
+export interface ScriptLine {
   /** Whoever wrote the script knows what it means; it is never taken apart. */
   readonly id: string;
   readonly actorId: string;
