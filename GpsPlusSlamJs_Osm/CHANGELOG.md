@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`metresPerDegreeAt(latDeg)`** (`spatial`, also as
+  `osm-h3/spatial/metres-per-degree`): metres per degree of latitude and of
+  longitude on the WGS84 ellipsoid.
+
 ### Fixed
 
+- **`metresToDegrees` never gives too small a margin** (`spatial`): its latitude
+  was up to 0.7 % short, and is now up to 1 % generous.
 - **A tile asked for again right after its last caller left is fetched anew**
   (`source`): `InFlightRequests.join` handed out a request every caller had
   just cancelled, so the new caller ended at once with that abort, and a

@@ -16,11 +16,10 @@ import {
   type GlobeViewSettings,
 } from "gps-plus-slam-globe/view";
 import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
+import { metresPerDegreeAt } from "osm-h3/spatial/metres-per-degree";
 
 import { crowdedPins, screenSizePx, sizeShown } from "./globe-visibility.js";
 
-/** Metres per degree of latitude (the mean; for the stand-back only). */
-const M_PER_DEG_LAT = 111_320;
 const DEG = Math.PI / 180;
 
 export const GLOBE_EDITOR_LOOK = Object.freeze({
@@ -121,7 +120,7 @@ export function streetView(
   }
   const { backM, eyeM } = GLOBE_EDITOR_LOOK;
   return {
-    lat: lat - backM / M_PER_DEG_LAT,
+    lat: lat - backM / metresPerDegreeAt(lat).north,
     lng,
     altitudeKm: (groundM + eyeM) / 1000,
     headingDeg: 0,
@@ -217,7 +216,7 @@ export function aimView(
   const distanceM = Math.max(backM, aimRadii * radiusM);
   const down = -aimPitchDeg * DEG;
   return {
-    lat: lat - (distanceM * Math.cos(down)) / M_PER_DEG_LAT,
+    lat: lat - (distanceM * Math.cos(down)) / metresPerDegreeAt(lat).north,
     lng,
     altitudeKm: (heightM + distanceM * Math.sin(down)) / 1000,
     headingDeg: 0,
@@ -246,8 +245,9 @@ export function lookFromView(
       `a view from a viewpoint needs finite places, got ${JSON.stringify([at, ahead])}`,
     );
   }
-  const north = (ahead.lat - at.lat) * M_PER_DEG_LAT;
-  const east = (ahead.lng - at.lng) * M_PER_DEG_LAT * Math.cos(at.lat * DEG);
+  const perDegree = metresPerDegreeAt(at.lat);
+  const north = (ahead.lat - at.lat) * perDegree.north;
+  const east = (ahead.lng - at.lng) * perDegree.east;
   const ground = Math.hypot(north, east);
   const heading = ground < 1e-9 ? 0 : Math.atan2(east, north) / DEG;
   return {
@@ -288,12 +288,16 @@ export function steppedView(
   const stepM =
     Math.max(moveMinM, moveShare * aboveGroundM) * (key === "ArrowUp" ? 1 : -1);
   const h = pose.headingDeg * DEG;
+  const perDegree = metresPerDegreeAt(pose.lat);
   return {
     ...pose,
-    lat: pose.lat + (stepM * Math.cos(h)) / M_PER_DEG_LAT,
+    lat: pose.lat + (stepM * Math.cos(h)) / perDegree.north,
+    // Within metres of a pole a degree of longitude has no useful length, and
+    // dividing by it would give an arbitrary direction: the longitude stays.
     lng:
-      pose.lng +
-      (stepM * Math.sin(h)) / (M_PER_DEG_LAT * Math.cos(pose.lat * DEG)),
+      perDegree.east < 1
+        ? pose.lng
+        : pose.lng + (stepM * Math.sin(h)) / perDegree.east,
   };
 }
 

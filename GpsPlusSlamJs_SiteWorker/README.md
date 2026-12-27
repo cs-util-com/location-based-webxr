@@ -11,6 +11,9 @@ deploys on merge). It routes by path:
 - **`/api/model/<name>`** mirrors an allowlist of pinned model files whose
   host sends no CORS headers. It is not a static asset because Cloudflare
   limits those to 25 MiB per file. See `src/model-mirror.ts.md`.
+- **`/api/visitor-city`** answers the larger city nearest to the visitor,
+  from what the edge knows of the connection, for a page that opens without
+  a place. See `src/visitor-city.ts.md`.
 - **Any other `/api/*`** gets a JSON 404, never the site's HTML one.
 - **Everything else** is delegated verbatim to the static assets, so the
   site, its 404s included, behaves as if no worker were there.

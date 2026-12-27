@@ -4,6 +4,8 @@
 
 ### Added
 
+- **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a
+  page that must not load `h3-js`. `geo/h3-proximity` still exports it.
 - **`checkedVeilRiseDeg`** (`visualization/atmosphere/horizon-veil`, a deep
   import): the range check of a veil's rise (0 to 90 degrees) that
   `horizonVeilRise` makes, for an app that must refuse a bad rise before it
