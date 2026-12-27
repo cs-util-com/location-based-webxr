@@ -33,7 +33,7 @@ There is no stick figure and no list of questions: the figure itself is the tool
   - Arms were tried at 1.3 and at 0.55 radians. Chosen: 0.55. At 1.3 the body shows large torn pieces, at 0.55 still small ones. The walk needs only 0.17.
   - Legs 0.6, and half of that for a robe, whose hem tears at the side beyond.
 - **A drag from a pin always moves the pin,** without a wait. A pin takes the finger within 24 px.
-- **While a pin moves, a rough figure is built** (420 px, 100 rows), and the finer one (800 px, 120 rows) 0.9 s after the last touch.
+- **While a pin moves, a rough figure is built** (300 px, 80 rows), and the finer one (800 px, 120 rows) 0.9 s after the last touch.
 
 ## Weak spots
 
@@ -42,4 +42,4 @@ There is no stick figure and no list of questions: the figure itself is the tool
 - Elbows and knees cannot be marked: they follow from the two ends.
 - A figure of one piece, such as a ghost, still gets five pins.
 - An arm in front of the body shows ragged filling when it is pulled far, although it looks fine in the walk.
-- The finer build stops the page for a moment. No phone was measured.
+- **The page stutters while a pin is dragged,** as the figure is built again and again: single stops of 0.08 to 0.18 s on a desktop, 0.24 to 0.49 s with the processor slowed four times. After the last touch the finer build stops the page once, up to 0.26 s, or 1.1 s slowed. Two pictures measured, no phone.

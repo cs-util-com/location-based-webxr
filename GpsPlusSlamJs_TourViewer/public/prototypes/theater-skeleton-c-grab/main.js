@@ -23,7 +23,7 @@ const SWAY = { most: 0.24, speed: 5.5 };
 const ROBE = 0.5;
 /** The figure as it lies there, and one quick enough to build under a finger. */
 const FINE = { px: 800, mesh: { rows: 120 } };
-const QUICK = { px: 420, mesh: { rows: 100, triangles: 500 } };
+const QUICK = { px: 300, mesh: { rows: 80, triangles: 500 } };
 /** The fine figure is built when the finger has rested so long. */
 const REST_MS = 900;
 const SAY = {
