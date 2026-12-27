@@ -184,6 +184,14 @@ const ALL_EDITS = editsOf(
   simple("offer the bin", "open", "open", "delete the scene", "name it"),
 );
 
+const TWO_MORE: Edit[] = [
+  { do: "add", pick: 0, to: 0 },
+  { do: "add", pick: 0, to: 0 },
+];
+const TYPED: Edit = { do: "type", pick: 0, to: 1 };
+const OUT: Edit = { do: "remove", pick: 0, to: 0 };
+const NAMED: Edit = { do: "rename", pick: 3, to: 2 };
+
 /** Two takes of the king, and pins, taken away as often as they are set. */
 const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
   .array(
@@ -532,6 +540,13 @@ describe("the scene, whatever is done to it", () => {
           expect(older?.lengthS).toBe(cut?.to);
         }
       }),
+      {
+        examples: [
+          // Somebody gets the name that a waiting text has of one taken out.
+          [[...TWO_MORE, TYPED, OUT, NAMED]],
+          [[...TWO_MORE, OUT, NAMED, { ...TYPED, pick: 2 }]],
+        ],
+      },
     );
   });
 
