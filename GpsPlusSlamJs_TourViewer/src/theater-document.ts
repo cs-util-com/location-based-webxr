@@ -46,6 +46,7 @@ import {
 } from "./theater/play-script";
 import { tidyOf, withMark } from "./theater/pause-tidy";
 import { renamedIn } from "./theater/script-text";
+import { timesBeside } from "./theater/script-times";
 import type { EditedTake, SpeechBlocks } from "./theater/speech-lanes";
 import {
   cropOf,
@@ -459,6 +460,47 @@ export function cutBy(scene: TheaterScene, take: Arriving): Cut | null {
   return { takeId, from, to };
 }
 
+/** The other times that the others get when the waiting take is kept: one that
+ *  was acted with the text has them speak when their lines come. */
+export function timesForDraft({
+  scene,
+  draft,
+}: Pick<TheaterDocumentState, "scene" | "draft">): readonly Retimed[] {
+  if (!draft?.lines || !scene.parts) return [];
+  const replaced = takesReplacedBy(scene, draft);
+  const cut = cutBy(scene, draft);
+  const others = keptTakes(scene)
+    .filter((take) => !replaced.includes(take))
+    .map((o) => (o.takeId === cut?.takeId ? { ...o, lengthS: cut.to } : o));
+  return timesBeside(scene.parts, draft, others);
+}
+
+/** By the take that waits: a page asks with every picture. */
+const beside = new WeakMap<
+  WaitingTake,
+  { readonly of: TheaterScene; readonly takes: readonly TheaterTake[] }
+>();
+
+/** The kept takes, those of the others at the times that they get when the
+ *  waiting take is kept. */
+export function takesBeside({
+  scene,
+  draft,
+}: Pick<TheaterDocumentState, "scene" | "draft">): readonly TheaterTake[] {
+  if (!draft?.lines) return keptTakes(scene);
+  const known = beside.get(draft);
+  if (known?.of === scene) return known.takes;
+  const times = timesForDraft({ scene, draft });
+  const takes = keptTakes(scene).map((take) => {
+    const to = times.find(({ takeId }) => takeId === take.takeId)?.to;
+    if (to === undefined) return take;
+    const { pauses: _pauses, pulledAtS: _pulled, ...rest } = take;
+    return { ...rest, ...to };
+  });
+  beside.set(draft, { of: scene, takes });
+  return takes;
+}
+
 /** The takes that are seen and heard now, each with how much of it: while one
  *  waits, as if it were kept. What `lanesOf` and the moves of a speech ask
  *  for. */
@@ -466,15 +508,16 @@ export function takesToEdit({
   scene,
   draft,
 }: Pick<TheaterDocumentState, "scene" | "draft">): EditedTake[] {
-  const kept = keptTakes(scene);
+  const kept = takesBeside({ scene, draft });
   if (draft === null) {
     return kept.map((take) => ({ ...take, shownS: take.lengthS }));
   }
   const replaced = takesReplacedBy(scene, draft);
   const cut = cutBy(scene, draft);
   const cutsId = olderOf(scene, draft)?.takeId ?? null;
+  const goneIds = replaced.map(({ takeId }) => takeId);
   const shownOf = (take: TheaterTake): number => {
-    if (replaced.includes(take)) return 0;
+    if (goneIds.includes(take.takeId)) return 0;
     const toS = take.takeId === cut?.takeId ? cut.to : Infinity;
     return Math.min(take.lengthS, toS);
   };
@@ -1471,6 +1514,7 @@ const theaterDocumentSlice = createSlice({
       const older = olderOf(s.scene, s.draft);
       const replaced = takesReplacedBy(s.scene, s.draft);
       const cut = cutBy(s.scene, s.draft);
+      const times = timesForDraft(s);
       const isAsActed = older ? older.asActed : payload.asActed;
       for (const take of s.scene.takes) {
         if (take.status === "dropped") take.status = "deleted";
@@ -1497,6 +1541,7 @@ const theaterDocumentSlice = createSlice({
           ...leaving(replaced),
         ],
         ...(cut && { cut }),
+        ...(times.length > 0 && { times: times as Draft<Retimed[]> }),
       });
     },
     /** A take of the scene goes on again up to the end of its recording, which

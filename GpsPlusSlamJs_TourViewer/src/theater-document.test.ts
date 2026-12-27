@@ -2067,6 +2067,8 @@ it("reaches no module of a tour, of AR or of a page", () => {
   const beside = [
     ...["actor-names", "clip-time", "own-figure", "pause-tidy"],
     ...["play-script", "script-text", "speech-lanes", "speech-moves"],
+    ...["script-pace", "script-times", "script-turns", "script-voices"],
+    ...["voice-span"],
   ].map((name) =>
     fileURLToPath(new URL(`theater/${name}.ts`, import.meta.url)),
   );

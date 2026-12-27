@@ -172,7 +172,7 @@ const isAsRecorded = ({ fromS, toS, lengthS }: Gap): boolean =>
 /** The rests of a take with `gap` in place of `was`, which begins or ends with
  *  it. It is no pulled rest when it lasts as long as it was recorded and
  *  nothing is said in it. */
-function withGap(
+export function withGap(
   pauses: readonly Pause[],
   was: Gap,
   gap: Gap,

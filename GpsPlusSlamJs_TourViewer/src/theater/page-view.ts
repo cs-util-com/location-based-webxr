@@ -13,6 +13,7 @@ import {
   lastDropped,
   SAME_MOMENT_S,
   takesReplacedBy,
+  takesBeside,
   takesToEdit,
   type NewTake,
   type TheaterScene,
@@ -570,7 +571,10 @@ export function canEditSpeeches(s: PageRootState): boolean {
   });
   const isFree =
     !session.isPurging && s.page.busy === null && s.page.waiting.length === 0;
-  return MAY_EDIT.includes(session.state) && isFree && isRead;
+  // Beside a take with the text the others speak when their lines come: what is
+  // moved before it is kept would be placed anew.
+  const isPlaced = draft?.lines !== undefined;
+  return MAY_EDIT.includes(session.state) && isFree && isRead && !isPlaced;
 }
 
 /** The takes that are seen and heard, the one that waits at the end: it
@@ -602,8 +606,9 @@ function coming({ theater }: PageRootState) {
 /** The takes of the scene, the one that the new take goes on from as short as
  *  that would leave it. */
 function cutForNew(s: PageRootState): readonly NewTake[] {
-  const { scene } = s.theater.document;
-  const kept = keptTakes(scene);
+  const { document } = s.theater;
+  const { scene } = document;
+  const kept = takesBeside(document);
   const next = coming(s);
   const cut = next && cutBy(scene, next);
   if (cut === null) return kept;
