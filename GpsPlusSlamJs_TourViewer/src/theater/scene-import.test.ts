@@ -204,6 +204,39 @@ describe("a scene out of a file", () => {
     });
   });
 
+  // Why this test matters: a file is the only copy of a play there is. Words of
+  // somebody who was taken out, or that are not used yet, are easily thought
+  // of as rests.
+  it("has its text, also what nobody says and what waits", async () => {
+    const from = await openLast(theaterBed().page());
+    const lines = [
+      { id: "1", actorId: "king", text: "Who?", note: "low", pauseS: 2 },
+      { id: "2", actorId: "bob", text: "Me.", to: "king" },
+    ];
+    const bob = { actorId: "bob", name: "Bob", libraryId: "none:name" };
+    const scene: TheaterScene = {
+      ...{ ...from.scene, parts: [{ lines }], typed: "Zed: Not yet.\n\nEnd" },
+      removed: [{ ...bob, place: 3 }],
+    };
+    await from.saveScene(scene);
+    const { blob } = await exportScene(from, scene, "", NOW);
+    const elsewhere = theaterBed().page();
+    const id = idOf(await elsewhere.store.importFile(blob));
+    const copy = await opened(elsewhere.store.open(id));
+    const { parts, typed, removed } = copy.scene;
+    expect({ parts, typed, removed }).toEqual({
+      ...{ parts: scene.parts, typed: scene.typed, removed: scene.removed },
+    });
+    // What waits alone is a play as well.
+    const alone = { ...NEW_SCENE, typed: "Zed: Not yet." };
+    await from.saveScene(alone);
+    const only = await exportScene(from, alone, "", NOW);
+    const second = idOf(await elsewhere.store.importFile(only.blob));
+    expect((await opened(elsewhere.store.open(second))).scene.typed).toBe(
+      alone.typed,
+    );
+  });
+
   // Why this test matters: a real voice is thousands of bytes with any value,
   // and a real movement is no straight line.
   it("has the voice and the movement byte for byte", async () => {

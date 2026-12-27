@@ -575,6 +575,36 @@ describe("somebody with lines who is taken out", () => {
   });
 });
 
+describe("a text that waits", () => {
+  // Why this test matters: it is still waiting while the stage is changed, and
+  // each of its lines hangs on a name of that stage.
+  it("says the same after somebody got another name, or was taken out", async () => {
+    type("King: Who?\nZed: Me.");
+    director.cast.back();
+    director.cast.show("king");
+    director.cast.rename("Karl");
+    director.cast.back();
+    text().open();
+    expect(view().text).toMatchObject({
+      ...{ text: "Karl: Who?\nZed: Me.", status: "Zed is new here." },
+    });
+    director.cast.back();
+    director.cast.show("king");
+    director.cast.remove();
+    await reload();
+    director.cast.open();
+    text().open();
+    expect(view().text).toMatchObject({
+      text: "Karl: Who?\nZed: Me.",
+      status: "Karl and Zed are new here.",
+    });
+    text().ask();
+    text().use();
+    expect(names()).toEqual(["Jester", "Squirrel", "Karl", "Zed"]);
+    expect(words()).toEqual(["Who?", "Me."]);
+  });
+});
+
 describe("a text from outside", () => {
   it("is pasted with one tap, or it says how else", async () => {
     text().open();

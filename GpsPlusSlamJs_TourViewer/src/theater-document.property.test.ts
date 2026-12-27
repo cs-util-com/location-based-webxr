@@ -363,8 +363,11 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
         ...(isNew && { cast: [one] }),
       });
     }
-    case "type":
-      return act.textTyped(edit.to === 0 ? null : `Typed ${id}`);
+    case "type": {
+      const name = s.scene.actors[edit.pick]?.name ?? "Nobody";
+      const typed = `${name}: Typed ${id}`;
+      return act.textTyped(edit.to === 0 ? null : typed);
+    }
     case "withdraw":
       return act.settingsWithdrawn(edit);
     case "purge":
@@ -556,6 +559,31 @@ describe("the scene, whatever is done to it", () => {
           expect(what(scene)).toEqual({ ...was, ...(isBack && { typed }) });
         });
       }),
+    );
+  });
+
+  // Why this test matters: what is typed is in no other place. Whoever records,
+  // casts, or goes back a step meanwhile has not asked for its end.
+  it("loses nothing that was typed but by a text, and an undo has that", () => {
+    const ends: readonly string[] = ["open", "delete the scene", "type"];
+    const mark = ({ scene }: TheaterDocumentState) =>
+      /Typed take-\d+$/.exec(scene.typed ?? "")?.[0];
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const states = through(edits);
+        edits.forEach((edit, i) => {
+          const [before, after] = [states[i]!, states[i + 1]!];
+          const was = mark(before);
+          if (was === undefined || ends.includes(edit.do)) return;
+          // It became the text.
+          const isUsed = edit.do === "write" && after.scene.parts !== undefined;
+          if (isUsed || mark(after) === was) return;
+          expect(["write", "undo", "redo"]).toContain(edit.do);
+          const back = edit.do === "undo" ? act.redone() : act.undone();
+          expect(mark(reduce(after, back))).toBe(was);
+        });
+      }),
+      { numRuns: 300 },
     );
   });
 

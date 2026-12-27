@@ -38,4 +38,4 @@ editor.back(); // the text of the play
 
 ## Tests
 
-- `text-editor.test.ts` - on the files of a scene: leaving, also when nothing can be stored, hiding and reloading the page, undo, names, no room, the ids of lines that were gone for a while, somebody with lines who is taken out, the clipboard and files.
+- `text-editor.test.ts` - on the files of a scene: leaving, also when nothing can be stored, hiding and reloading the page, undo, names, no room, a long text, a stage that changes while a text waits, the ids of lines that were gone for a while, somebody with lines who is taken out, the clipboard and files.
