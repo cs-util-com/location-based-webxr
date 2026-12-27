@@ -35,7 +35,8 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   is in none of them, so a restore over a file changed on another device
   keeps that file's version of it, and its pose.
 - `TourDocumentDraft` - `DraftObjectWrites` (`draft-actions.ts`) plus
-  `saveSettings(record)` (the record whole), the optional
+  `saveSettings(record, after?)` (the record whole; `after` as for the
+  objects' writes), the optional
   `settingsUnsaved()` (true while the last settings write of the open
   tour did not land; absent reads as false), and `saveCodes(codes)` for
   a page that keeps a
@@ -89,9 +90,10 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   in the document's order) only once `stationsRecorded`, the frames, the
   order and the stations gone only once `framesRecorded`
   (`recordedFrames`, `recordedOrder`, `stationsGoneSinceOpen`).
-- `followDocument(draft, before, after, pictureOf, hands?)` - issues, in
-  order, each id's writes for its change of standing against the written
-  file (an entry, a tombstone, or nothing), then the settings record when
+- `followDocument(draft, before, after, pictureOf, hands?)` - issues each
+  id's writes for its change of standing against the written file (an
+  entry, a tombstone, or nothing) and, in the order the invariants below
+  name, the settings record when
   it changed or when the draft says its last write did not land
   (`settingsUnsaved`): a refused write is written again by the next edit
   of any kind, so a station only the record holds (one a placement
@@ -100,38 +102,56 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   `saveCodes` and `hands`, the code in hand before and after). Writes
   nothing when `before` and `after` belong to different opens
   (`generation`).
+- `forgetStoryCopies(draft, offered, restored)` - after a Restore of the
+  records `offered`: those of items the restored document holds in a story
+  are forgotten. A tab closed inside a move into or out of a story leaves the
+  item twice; `restored` (`tour-document.ts`) keeps the story's copy, and a
+  free record left on the disk would come back once the creator deletes the
+  item from the story. An item with a tombstone is left out: that write took
+  the record away already, and it hides the file's free copy.
 
 ## Invariants & assumptions
 
 - **The gestures' own writes, from the state** (`draft-actions.ts`):
   - now deleted, was not: `saveDeletion` (a tombstone removes the record);
-  - now nothing: a tombstone goes (`forgetDeletion`), or a record only this
-    page had goes (`forgetObject`) - unless the written file lacks the id
-    and the OPENED file holds it: that is a delete a save wrote, taken
+  - now nothing: the record goes (`forgetObject`), and after a deletion the
+    tombstone too (`forgetDeletion`). That note is back as the file has it,
+    but its record is not always gone: a disk that refused the deletion keeps
+    the one an earlier station's move wrote. The exception: when the written file lacks the id
+    and the OPENED file holds it, that is a delete a save wrote, taken
     again (a redo after the undo across that save), and the draft keeps it
     as a tombstone (`saveDeletion`), since a reload may open a file that
-    still holds the object (a download is not in place; the r880 fix
-    re-review, L1);
+    still holds the object (a download is not in place);
   - now an entry: its record (`saveObject`, with the page's picture for a
     photo, `pictureOf`) unless the content is the same, THEN a tombstone
     goes - the record first, so an undo cut short leaves the object
-    deleted rather than half restored (M4 review #5). The tombstone goes
+    deleted rather than half restored. The tombstone goes
     when it was deleted here, AND when it was nothing and the written file
     lacks it: an undo across a save that wrote its delete (the save took
     the id out of the document's deletions but not the draft's tombstone,
-    which a later restore would apply again - the r880 milestone review
-    HIGH-1). For a new object that is a removal of a key that is not
+    which a later restore would apply again). For a new object that is a removal of a key that is not
     there.
+- **The order of an item and the settings.** An item in a story stands in the
+  settings record, a free one in its own, so a tab closed between the two
+  writes must find the item at the place it came from or the one it went to:
+  - first the items that leave a story;
+  - then the settings, when an item enters a story (by hand or by an undo) or
+    an undo brings a station back, whose pose the record had lost;
+  - then every other item. In a step with none of these the settings are last:
+    a new item at a new station comes back without its station (the station
+    rule seats it), a station without its item does not.
+  - Each write is issued now and names the writes of this step it waits for
+    (`after`), so no write waits for one issued later. The phone runs a tour's
+    writes in one queue and needs no `after`.
 - **Known limit: a step is not one write.** Each object and the settings are
   separate files, written one after the other. A tab closed between them
   leaves the step half done, and the next open offers what landed. Per
   object, its text and its place are each the one before the step or the one
-  after it, and never older. No work is lost but in the second case. Pinned as
-  expected failures at the end of `draft-shared-behaviour.test.ts`:
+  after it, and never older; an item that moved into or out of a story comes
+  back once, at one of the two. No work is lost. What can come back mixed,
+  pinned as expected failures at the end of `draft-shared-behaviour.test.ts`:
   - a station's move (both pages): an object can come back where it stood
     while its station moved;
-  - an undo of the deletion of a moved station's last pin (both pages): the
-    station comes back at the file's place, and its move is lost;
   - an undo of a Restore (the desktop editor): an object can come back with
     the text from after the undo at the place from before it;
   - later work on a note whose station's move was half undone that way (both
@@ -140,13 +160,14 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
     next open then puts the note at its moved station, not where the creator
     last saw it. For a note without an edit the same rule is what brings the
     state before the undo back whole.
-- **Known limit: an undone deletion takes its tombstone away, not a record.**
-  When a note equal to the file's entry comes back, only `forgetDeletion`
-  runs. Had the disk refused the deletion (the page said so), the record from
-  an earlier station's move is still there, and the desktop editor offers it
-  after that move is undone too: the note stands at the place the creator
-  undid. Only the place is wrong. Pinned as an expected failure in the same
-  test file.
+- **Known limit: a refused settings write.** The page says that no backup is
+  kept, and the item's own write lands all the same. The next change of any
+  kind writes the settings again (`settingsUnsaved`) and closes the gap. When
+  the tab closes before that, or that write is refused too:
+  - an item moved into a story comes back in neither place;
+  - an item moved out of a story comes back in the story, and with the text it
+    had there even if it was edited since: nothing on the disk says which copy
+    is newer.
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.
@@ -173,8 +194,10 @@ const stop = store.listenToDocument({
   written object's tombstone and a new one's forgotten record, an undo of
   an edited object's delete (record before tombstone), an undo across a
   save that wrote the delete (its tombstone forgotten after the record),
-  a redo of that delete (its tombstone written again, L1), a new object's
-  undo (no tombstone), a photo's picture,
+  a redo of that delete (its tombstone written again), a new object's
+  undo (no tombstone), a photo's picture, the order of an item's writes and
+  the settings for each kind of step that has one, a note back as the file has
+  it losing record and tombstone,
   the settings record with and without details, the station poses once a
   station moved, the record written again by an edit that
   leaves it unchanged while `settingsUnsaved` says its last write did not
@@ -188,6 +211,10 @@ const stop = store.listenToDocument({
   codes record written when a code's
   text or the hand changes, not for the same codes, and never for a
   draft without `saveCodes`.
+- `draft-shared-behaviour.test.ts` - what a tab closed after any write of a
+  step leaves, on both pages: eleven kinds of step that write an item and the
+  settings, an item left twice and then deleted from the story, a refused
+  settings write, and random steps with crashes.
 - `tour-document-stations-draft.test.ts` - the stations through the
   record and a restore: renamed, added, deleted,
   reordered, an item copied; only the edited frames recorded, an order

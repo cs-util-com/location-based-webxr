@@ -481,7 +481,10 @@ interface EditorDraftOpened {
 interface DraftSettingsWrites {
   /** The tour's settings as they stand now: kept while the file does not
    *  carry them, the record removed once it does. */
-  saveSettings(settings: EditorTourSettings): Promise<boolean>;
+  saveSettings(
+    settings: EditorTourSettings,
+    after?: Promise<unknown>,
+  ): Promise<boolean>;
   /** Whether the last settings write of the open tour did not land. */
   settingsUnsaved(): boolean;
 }
@@ -1041,17 +1044,21 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
    * Run `task` for object `id` in `s`'s queue. An id the meta rejects is
    * CLAIMED first - its files removed, the meta rewritten without it - so
    * the change is newer than the rejection and the next read sees it (the
-   * phone's `creator-draft.ts` rule).
+   * phone's `creator-draft.ts` rule). `after`: a write of the same step in
+   * another queue that comes first. Always one issued before this one, never
+   * looked up when the task runs: so no two queues wait for each other.
    */
   function inQueue(
     s: Space,
     id: string,
     task: (store: DraftFileStore) => Promise<boolean>,
+    after?: Promise<unknown>,
   ): Promise<boolean> {
     s.ids.add(id);
     return inSpace(
       s,
       chain.run(objectChain(s, id), async () => {
+        await after;
         const store = await s.store;
         if (store === undefined) return false;
         let claimed = true;
@@ -1070,8 +1077,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     s: Space,
     id: string,
     task: (store: DraftFileStore) => Promise<boolean>,
+    after?: Promise<unknown>,
   ): Promise<boolean> {
-    return inQueue(s, id, task).then((ok) => {
+    return inQueue(s, id, task, after).then((ok) => {
       if (!ok) say(s, s.refused ?? "storage");
       return ok;
     });
@@ -1082,9 +1090,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   function write(
     id: string,
     task: (store: DraftFileStore) => Promise<boolean>,
+    after?: Promise<unknown>,
   ): Promise<boolean> {
     const s = space;
-    return s === null ? Promise.resolve(true) : writeIn(s, id, task);
+    return s === null ? Promise.resolve(true) : writeIn(s, id, task, after);
   }
 
   function removeIn(s: Space, id: string): void {
@@ -1779,16 +1788,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       const mine = generation;
       const live = (): boolean => mine === generation;
       return {
-        saveObject: (object, blob) =>
-          live() ? api.saveObject(object, blob) : Promise.resolve(true),
-        saveDeletion: (id) =>
-          live() ? api.saveDeletion(id) : Promise.resolve(true),
-        forgetDeletion: (id) =>
-          live() ? api.forgetDeletion(id) : Promise.resolve(true),
-        forgetObject: (id) =>
-          live() ? api.forgetObject(id) : Promise.resolve(),
-        saveSettings: (settings) =>
-          live() ? api.saveSettings(settings) : Promise.resolve(true),
+        saveObject: (object, blob, after) =>
+          live() ? api.saveObject(object, blob, after) : Promise.resolve(true),
+        saveDeletion: (id, after) =>
+          live() ? api.saveDeletion(id, after) : Promise.resolve(true),
+        forgetDeletion: (id, after) =>
+          live() ? api.forgetDeletion(id, after) : Promise.resolve(true),
+        forgetObject: (id, after) =>
+          live() ? api.forgetObject(id, after) : Promise.resolve(),
+        saveSettings: (settings, after) =>
+          live() ? api.saveSettings(settings, after) : Promise.resolve(true),
         settingsUnsaved: () => live() && api.settingsUnsaved(),
         saveAsset: (asset, blob) =>
           live() ? api.saveAsset(asset, blob) : Promise.resolve(true),
@@ -1924,7 +1933,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       });
     },
 
-    saveObject(object, blob) {
+    saveObject(object, blob, after) {
       const id = object.id;
       pending.set(id, object);
       if (blob === undefined) pendingPictures.delete(id);
@@ -1940,17 +1949,19 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       // so did a note of a build that did not land. Without the versions this
       // browser wrote, a reload after that save lands does not offer it.
       const base = bases.get(id);
-      return write(id, (store) =>
-        writeDraftLiveRecord(store, object, blob, seen, base),
+      return write(
+        id,
+        (store) => writeDraftLiveRecord(store, object, blob, seen, base),
+        after,
       );
     },
-    saveDeletion(id) {
+    saveDeletion(id, after) {
       pending.set(id, null);
-      return write(id, (store) => writeDraftDeletion(store, id));
+      return write(id, (store) => writeDraftDeletion(store, id), after);
     },
-    forgetDeletion(id) {
+    forgetDeletion(id, after) {
       if (pending.get(id) === null) pending.delete(id);
-      return write(id, (store) => removeDraftDeletion(store, id));
+      return write(id, (store) => removeDraftDeletion(store, id), after);
     },
     saveAsset(asset, blob) {
       const file = { asset, blob };
@@ -2014,7 +2025,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       );
     },
     holdsOriginal: (id) => files.get(id)?.original?.blob !== undefined,
-    saveSettings(settings) {
+    saveSettings(settings, after) {
       settingsWanted = settings;
       // Kept while the file on disk differs, or a build wrote other values
       // (THE SETTINGS); else the record goes.
@@ -2022,13 +2033,15 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       const s = space;
       return s === null
         ? Promise.resolve(true)
-        : writeSettingsIn(s, settingsPending);
+        : writeSettingsIn(s, settingsPending, after);
     },
     settingsUnsaved: () => settingsUnsaved,
-    forgetObject(id) {
+    forgetObject(id, after) {
       pending.delete(id);
-      return write(id, (store) =>
-        removeDraftObject(store, id).then(() => true),
+      return write(
+        id,
+        (store) => removeDraftObject(store, id).then(() => true),
+        after,
       ).then(() => undefined);
     },
   };

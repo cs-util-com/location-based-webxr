@@ -47,7 +47,7 @@ editor's own namespace, one tab at a time.
     edit
     (`draft-shared-behaviour.test.ts`, "a refused settings write is
     written again by the next change ...").
-  - `saveSettings(settings)` - the tour's settings
+  - `saveSettings(settings, after?)` - the tour's settings
     (`EditorTourSettings`: `{ needsNoGps, details?, stations? }`, including
     the tour's details and the station poses) as they
     stand now: the
@@ -280,6 +280,12 @@ editor's own namespace, one tab at a time.
   against the meta ON DISK (`rejectedOnDisk`, every id it rejects, as the
   phone does): a pruning write that did not land - said, like any write
   that did not land - no longer hides the next edit of such an id.
+- **A write can wait for a write in another queue** (`after`, given by
+  `followDocument` for one step's item and settings). What it waits for is
+  given when it is issued, never looked up when it runs, and is always older,
+  so no two queues can wait for each other. While a key move still copies
+  a large file, the settings wait for it, and with them the items of a step
+  that moved one into a story; an edit of any other item lands at once.
 - **A file that is there and cannot be read leaves the draft alone.** Every
   file an open reads and does not offer is removed, so an unread one must not
   pass for a missing one. `open` reads everything before it writes or
@@ -453,7 +459,10 @@ a draft with one unreadable file (settings, file list, a file brought in,
 meta, a note, a picture) left as it is and offered by the next open that reads;
 an edit claimed against the meta on disk when the pruning write was refused;
 a close right after "Delete it" holding until its meta write
-landed; a refused first meta write said, and the backup no
+landed; a chain of steps into and out of a story with an undo, a key move, a
+refused write and "Delete it" that ends and lets the lock go; an edit that
+lands while a key move still copies a large file; an edit of the deleted id
+before "Delete it" is done; a refused first meta write said, and the backup no
 longer claimed; the pre-save file reopened in this tab right
 after a key move, not "another tab". A
 scoped mutation pass (12 mutants of the rules above) killed all 12. The page's walks are in

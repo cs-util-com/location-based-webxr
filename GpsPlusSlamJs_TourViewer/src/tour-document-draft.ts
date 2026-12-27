@@ -37,6 +37,7 @@ import {
   type StationPose,
   stationsGoneSinceOpen,
   type TourDocumentState,
+  storyItemIds,
 } from "./tour-document.js";
 import { sameJson } from "./same-json.js";
 import type { TourCharacter } from "gps-plus-slam-app-framework/ar/tour-characters";
@@ -326,7 +327,11 @@ function codesRecord(
  *  the settings record, and the codes record (a page that measures codes:
  *  the phone's). */
 export interface TourDocumentDraft extends DraftObjectWrites {
-  saveSettings(settings: TourSettingsRecord): Promise<boolean>;
+  /** `after`: as for the objects' writes. */
+  saveSettings(
+    settings: TourSettingsRecord,
+    after?: Promise<unknown>,
+  ): Promise<boolean>;
   /** Whether the last settings write of the open tour did not land: the
    *  next edit then writes the record again, changed or not (absent:
    *  never). */
@@ -482,8 +487,9 @@ export function withFiledNarration(
     : rest;
 }
 
-/** One id's draft writes for a change from `was` to `now`; `kept` gives
- *  an object as the draft can keep it (`draftableObject`). */
+/** One id's draft writes for a change from `was` to `now`, each issued
+ *  now; `kept` gives an object as the draft can keep it
+ *  (`draftableObject`), `after` is what they wait for. */
 function followId(
   draft: TourDocumentDraft,
   id: string,
@@ -492,22 +498,29 @@ function followId(
   pictureOf: (id: string) => Blob | undefined,
   holds: Holders,
   kept: (object: TourObject) => TourObject | null,
-): void {
+  after: Promise<unknown> | undefined,
+): Promise<unknown>[] {
   if (now === "deleted") {
-    if (was !== "deleted") void draft.saveDeletion(id);
-    return;
+    return was === "deleted" ? [] : [draft.saveDeletion(id, after)];
   }
   if (now === null) {
-    if (was === "deleted") void draft.forgetDeletion(id);
+    if (was === null) return [];
     // Gone, and the written file lacks it, while the opened file holds
     // it: a delete a save wrote, taken again (a redo after the undo
     // across that save). A reload opens a file that may still hold it (a
     // download is not in place), so the draft keeps the delete - as its
-    // tombstone, not a forgotten record (the r880 fix re-review, L1).
-    else if (was !== null && !holds.written(id) && holds.opened(id)) {
-      void draft.saveDeletion(id);
-    } else if (was !== null) void draft.forgetObject(id);
-    return;
+    // tombstone, not a forgotten record.
+    if (was !== "deleted" && !holds.written(id) && holds.opened(id)) {
+      return [draft.saveDeletion(id, after)];
+    }
+    const forgotten = draft.forgetObject(id, after);
+    // Back as the file has it: a record the disk kept when it refused the
+    // deletion (from an earlier move of its station) goes with the
+    // tombstone. That removal reports nothing, so the tombstone's own is
+    // asked too.
+    return was === "deleted"
+      ? [forgotten, draft.forgetDeletion(id, after)]
+      : [forgotten];
   }
   const same =
     was !== null &&
@@ -516,14 +529,16 @@ function followId(
   // A record the draft cannot keep (`draftableObject` null) is not
   // written: the draft keeps what it had for the id.
   const keep = same ? null : kept(now.object);
-  if (keep !== null) void draft.saveObject(keep, pictureOf(id));
-  // An object back that the written file lacks may be a delete a save
-  // already wrote (and took out of the document's deletions, not the
-  // draft's tombstone): an undo across that save. Its tombstone goes too,
-  // after the record, or a later restore deletes it again.
-  if (was === "deleted" || (was === null && !holds.written(id))) {
-    void draft.forgetDeletion(id);
-  }
+  return [
+    ...(keep === null ? [] : [draft.saveObject(keep, pictureOf(id), after)]),
+    // An object back that the written file lacks may be a delete a save
+    // already wrote (and took out of the document's deletions, not the
+    // draft's tombstone): an undo across that save. Its tombstone goes too,
+    // after the record, or a later restore deletes it again.
+    ...(was === "deleted" || (was === null && !holds.written(id))
+      ? [draft.forgetDeletion(id, after)]
+      : []),
+  ];
 }
 
 /** Whether `manifest` holds an object of an id, its ids read once, when
@@ -538,6 +553,18 @@ function holderOf(manifest: TourManifest | null): (id: string) => boolean {
   };
 }
 
+/** Whether a step back shows a station that the document lacked: the draft's
+ *  record lacks it too, and with it the pose the creator gave it. A step
+ *  forward never does: its new station stands where its item does. */
+function stationCameBack(
+  before: TourDocumentState,
+  after: TourDocumentState,
+): boolean {
+  if (after.position >= before.position) return false;
+  const had = new Set(before.stations.map((s) => s.id));
+  return after.stations.some((s) => !had.has(s.id));
+}
+
 /**
  * The draft follows the document from `before` to `after`: every write is
  * issued now, in order (each resolves on its own; the draft says its own
@@ -545,6 +572,14 @@ function holderOf(manifest: TourManifest | null): (id: string) => boolean {
  * tour's draft is not the old one's. The codes record follows too when
  * the draft keeps one and `hands` names the code in hand before and after
  * (the hand is the page's, not the document's).
+ *
+ * The order is what a tab closed between two writes leaves. An item in a
+ * story stands in the settings record alone, a free one in its own, so the
+ * place it moves to is written before the one it leaves: the items that
+ * leave a story, then the settings, then the items that enter one. An item
+ * in both places is one the restore puts right (`restored`); one in neither
+ * is lost. A station that comes back needs its pose before its items. In
+ * every other step the settings are last.
  */
 export function followDocument(
   draft: TourDocumentDraft,
@@ -557,42 +592,87 @@ export function followDocument(
   },
 ): void {
   if (before.generation !== after.generation) return;
-  const ids = new Set([
-    ...before.placed.map((p) => p.object.id),
-    ...before.deleted,
-    ...after.placed.map((p) => p.object.id),
-    ...after.deleted,
-  ]);
+  const ids = [
+    ...new Set([
+      ...before.placed.map((p) => p.object.id),
+      ...before.deleted,
+      ...after.placed.map((p) => p.object.id),
+      ...after.deleted,
+    ]),
+  ];
   const holds: Holders = {
     written: holderOf(before.written),
     opened: holderOf(before.opened),
   };
-  for (const id of ids) {
-    followId(
-      draft,
-      id,
-      standing(before, id),
-      standing(after, id),
-      pictureOf,
-      holds,
-      (object) =>
-        draftableObject(
-          object,
-          after,
-          (asset) => draft.holdsFile?.(asset) ?? true,
-        ),
+  const follow = (
+    some: readonly string[],
+    waitFor?: Promise<unknown>,
+  ): Promise<unknown>[] =>
+    some.flatMap((id) =>
+      followId(
+        draft,
+        id,
+        standing(before, id),
+        standing(after, id),
+        pictureOf,
+        holds,
+        (object) =>
+          draftableObject(
+            object,
+            after,
+            (asset) => draft.holdsFile?.(asset) ?? true,
+          ),
+        waitFor,
+      ),
     );
-  }
-  const was = settingsRecord(before);
+  const told = storyItemIds(before);
+  const telling = storyItemIds(after);
+  const leaves = (id: string): boolean => told.has(id) && !telling.has(id);
+  const left = follow(ids.filter(leaves));
+  const rest = ids.filter((id) => !leaves(id));
   const now = settingsRecord(after);
   // A record whose last write did not land is written again by the next
   // edit, or a station a refused write held stays missing on disk while
   // later objects name it.
-  if (!sameJson(was, now) || draft.settingsUnsaved?.() === true) {
-    void draft.saveSettings(now);
+  const due =
+    !sameJson(settingsRecord(before), now) ||
+    draft.settingsUnsaved?.() === true;
+  const saveSettings = (): Promise<unknown> | undefined =>
+    due
+      ? draft.saveSettings(
+          now,
+          left.length === 0 ? undefined : Promise.allSettled(left),
+        )
+      : undefined;
+  if (
+    stationCameBack(before, after) ||
+    [...telling].some((id) => !told.has(id))
+  ) {
+    follow(rest, saveSettings());
+  } else {
+    follow(rest);
+    void saveSettings();
   }
   if (draft.saveCodes === undefined || hands === undefined) return;
   const codesWere = codesRecord(before, hands.before);
   const codesNow = codesRecord(after, hands.after);
   if (!sameJson(codesWere, codesNow)) void draft.saveCodes(codesNow);
+}
+
+/** After a restore of `offered`, their records of items the restored tour
+ *  holds in a story go (`restored`): each would be offered again, and come
+ *  back as a free item once the creator deletes it from the story. One with
+ *  a tombstone keeps it: that hides the file's free one, and its writing
+ *  took the record away. */
+export function forgetStoryCopies(
+  draft: Pick<DraftObjectWrites, "forgetObject">,
+  offered: readonly TourObject[],
+  restored: TourDocumentState,
+): void {
+  const inStories = storyItemIds(restored);
+  for (const { id } of offered) {
+    if (inStories.has(id) && !restored.deleted.includes(id)) {
+      void draft.forgetObject(id);
+    }
+  }
 }

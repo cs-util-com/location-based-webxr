@@ -42,9 +42,19 @@ import {
   type MemoryDraftStores,
 } from "../test-support/memory-draft-stores.js";
 import { settle } from "../test-support/settle.js";
-import { captionOf, tourOf } from "../test-support/tour-of.js";
+import { captionOf, stationIdOf, tourOf } from "../test-support/tour-of.js";
 import { hostedObjects } from "../authoring-draft.js";
-import { parseSettingsRecord, SETTINGS_KEY } from "../tour-document-draft.js";
+import {
+  followDocument,
+  parseSettingsRecord,
+  SETTINGS_KEY,
+} from "../tour-document-draft.js";
+import {
+  initialTourDocumentState,
+  storyItemIds,
+  tourDocumentActions as act,
+  tourDocumentReducer as reduce,
+} from "../tour-document.js";
 import { stationContent, storyOf } from "../test-support/station-content.js";
 
 /** A lock manager for one browser: one holder per key. */
@@ -2240,6 +2250,164 @@ describe("createEditorDraft, the stations the page created", () => {
  * seen, and an open that rejects shows no tour at all. The visit goes
  * without a backup instead, said, and the next open that reads offers it.
  */
+/**
+ * Why these tests matter: one step can write an item and the settings record,
+ * in two queues, and the second must wait for the first (`followDocument`). A
+ * wait between queues can lock them up: the tab's hold is then never let go,
+ * every later write of the item is lost without a word, and the tour reads as
+ * open in another tab until the browser is closed.
+ */
+describe("createEditorDraft, writes that wait for a write in another queue", () => {
+  const ORIGINAL = tour(pin("a"), pin("b", "far"));
+  const TALE = act.storyAdded({
+    stationId: stationIdOf("a"),
+    id: "tale",
+    title: "The tale",
+    what: "the story",
+  });
+  const into = (id: string) =>
+    act.childMoved({
+      id,
+      to: { place: "story", story: "tale", index: 0 },
+      what: "in",
+    });
+  const free = (id: string) =>
+    act.childMoved({ id, to: { place: "free" }, what: "out" });
+  const bBesideA = act.childMoved({
+    id: "b",
+    to: { place: "station", station: stationIdOf("a") },
+    what: "to the story's station",
+  });
+  const edited = (id: string, text: string) =>
+    act.edited({
+      object: { ...pin(id, text), station: stationIdOf(id) },
+      what: "e",
+    });
+
+  /** The document over `ORIGINAL`, each step followed by `draft`. */
+  function followed(draft: EditorDraft) {
+    const writes = draft.writes();
+    let state = reduce(
+      initialTourDocumentState,
+      act.opened({ manifest: ORIGINAL }),
+    );
+    return {
+      state: () => state,
+      step: (...actions: Parameters<typeof reduce>[1][]) => {
+        for (const action of actions) {
+          const next = reduce(state, action);
+          followDocument(writes, state, next, () => undefined);
+          state = next;
+        }
+      },
+    };
+  }
+
+  // Why: "Delete it", moves in and out of a story, an undo, a move to another
+  // key and a write the disk refuses, none waited for: whatever order the
+  // queues run in, they must all end. Seen red with a write that looks up
+  // what to wait for when it runs.
+  it("a chain of steps into and out of a story with an undo, a key move, a refused write and Delete it ends, and the lock is let go", async () => {
+    const b = memoryDraftStores();
+    const hold = locks();
+    const earlier = draftIn(b, hold);
+    await earlier.open(K1, ORIGINAL);
+    void earlier.saveObject(pin("a", "offered"));
+    void earlier.saveSettings({ needsNoGps: true });
+    earlier.close();
+    await earlier.letGo();
+
+    const draft = draftIn(b, hold);
+    expect((await draft.open(K1, ORIGINAL)).offer).not.toBeNull();
+    b.failPutsOf = /^deleted:b$/;
+    const discarded = draft.discard();
+    const page = followed(draft);
+    page.step(TALE, bBesideA, into("a"), free("a"), act.undone(), into("b"));
+    draft.writes().moved(K2);
+    page.step(act.undone(), free("a"), into("a"), into("b"), act.undone());
+    page.step(act.redone(), free("a"), edited("a", "The gate"));
+    expect(await discarded).toBe(true);
+    await draft.idle();
+    expect(draft.said, "the refused write is said").toEqual(["storage"]);
+    draft.close();
+    await draft.letGo();
+
+    b.failPutsOf = null;
+    for (const key of [K1, K2]) {
+      const next = draftIn(b, hold);
+      const { backedUp, offer } = await next.open(key, ORIGINAL);
+      expect(backedUp, `${key} is not held any more`).toBe(true);
+      if (key === K2) {
+        // b's own record stayed with its refused deletion; a restore keeps
+        // the story's (`restored`).
+        expect(offer?.objects.map(captionOf)).toEqual(["The gate", "far"]);
+        expect([
+          ...storyItemIds({ stations: offer?.settings?.frames ?? [] }),
+        ]).toEqual(["b"]);
+      }
+      next.close();
+      await next.letGo();
+    }
+  });
+
+  // Why: a key move copies every brought-in file, which takes seconds for a
+  // large one, and the settings wait for it. An item's step into a story then
+  // waits too, but an edit of an item no story step touches must reach the
+  // new key at once: the tab may close before the file has landed.
+  it("a file still copied to a new key holds no edit back of an item no story step touches", async () => {
+    const statue: TourAsset = {
+      id: "s".repeat(64),
+      path: `content/${"s".repeat(64)}.glb`,
+      kind: "model",
+    };
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    await draft.open(K1, ORIGINAL);
+    await draft.saveAsset(statue, new Blob(["glTF-statue"]));
+    const page = followed(draft);
+    page.step(TALE);
+    await draft.idle();
+    b.holdPutsOf = /^asset:/;
+    draft.writes().moved(K2);
+    page.step(into("a"), edited("b", "The well"));
+    await settled();
+    const landed = b.spaces.get(editorDraftKey(K2))!;
+    expect(landed.get(objectKey("b"))).toContain("The well");
+    // The item's own step has written nothing yet, so it is not lost either.
+    expect([...landed.keys()].filter((k) => k.endsWith(":a"))).toEqual([]);
+    b.releasePuts();
+    await draft.idle();
+    draft.close();
+    const { offer } = await draftIn(b).open(K2, ORIGINAL);
+    expect(offer?.objects.map(captionOf)).toEqual(["The well"]);
+    expect([
+      ...storyItemIds({ stations: offer?.settings?.frames ?? [] }),
+    ]).toEqual(["a"]);
+  });
+
+  // Why: an edit right after "Delete it" claims the id the rejection names,
+  // in the queue the discard's own removal of it uses. Both must end, the
+  // edit kept.
+  it("Delete it, then an edit of the same id before it is done: both end, and the edit is kept", async () => {
+    const b = memoryDraftStores();
+    const earlier = draftIn(b);
+    await earlier.open(K1, ORIGINAL);
+    void earlier.saveObject(pin("a", "offered"));
+    await earlier.idle();
+    earlier.close();
+    const draft = draftIn(b);
+    await draft.open(K1, ORIGINAL);
+    const discarded = draft.discard();
+    const edit = draft.saveObject(pin("a", "live"));
+    expect(await discarded).toBe(true);
+    expect(await edit).toBe(true);
+    await draft.idle();
+    draft.close();
+    const { offer } = await draftIn(b).open(K1, ORIGINAL);
+    expect(offer?.objects.map(captionOf)).toEqual(["live"]);
+  });
+});
+
 describe("a draft whose files cannot be read", () => {
   const VOICE: TourAsset = {
     id: "c".repeat(64),

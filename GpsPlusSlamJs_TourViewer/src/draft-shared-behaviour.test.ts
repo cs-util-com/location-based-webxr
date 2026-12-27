@@ -41,6 +41,7 @@ import {
   type TourPicture,
   type TourPin,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 
@@ -154,11 +155,28 @@ function flush(page?: { getState(): unknown }): Promise<void> {
 
 // --- what a page shows ------------------------------------------------------
 
-/** The document a page holds: every object's content and every station's
- *  pose, order-free. Two pages holding the same tour compare equal. */
+/** The document a page holds: every object's content, every station's pose
+ *  and every item in a story (`toldItems`), order-free. Two pages holding the
+ *  same tour compare equal. */
 interface DocumentShape {
   readonly objects: readonly string[];
   readonly stations: readonly string[];
+  readonly told: readonly string[];
+}
+
+/** Every item in a story of a tour: its id, its station and its text. */
+function toldItems(tour: TourManifest | null): string[] {
+  return (tour?.stations ?? []).flatMap((station) =>
+    tourStories(station).flatMap((story) =>
+      story.children.map((item) =>
+        JSON.stringify({
+          id: item.id,
+          told: station.id,
+          text: "caption" in item ? item.caption : null,
+        }),
+      ),
+    ),
+  );
 }
 
 function shapeOf(store: ReturnType<typeof editorStore>): DocumentShape {
@@ -170,6 +188,7 @@ function shapeOf(store: ReturnType<typeof editorStore>): DocumentShape {
     stations: (manifestToWrite(state)?.stations ?? [])
       .map((s) => JSON.stringify({ id: s.id, geo: s.geo }))
       .sort(),
+    told: toldItems(manifestToWrite(state)).sort(),
   };
 }
 
@@ -230,6 +249,8 @@ interface DraftPage {
   shape(): DocumentShape;
   /** The document's details, station order and titles, and characters. */
   extras(): string;
+  /** The tour as the page's next save writes it. */
+  written(): TourManifest | null;
   /** Whether the draft is undecided (offered, or put off with "Not
    *  now"): an edit is then not made before the answer. */
   undecided(): boolean;
@@ -421,6 +442,7 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
     said: () => said,
     shape: () => shapeOf(store),
     extras: () => extrasOf(store),
+    written: () => manifestToWrite(selectTourDocument(store.getState())),
     undecided: () => store.draftGate.holding(),
     question: () => selectTourDraft(store.getState()),
     saidNotKept: () => warned,
@@ -703,9 +725,15 @@ const openPhone: OpenPage = async (browser) => {
       );
       await idle();
     },
-    act: (action) => {
+    act: async (action) => {
+      last = "other";
+      const refused = browser.refused.length;
       store.dispatch(action);
-      return idle();
+      await idle();
+      // The phone's controls each read whether their change landed and say
+      // a false (`DocumentChange.backedUp`). A step no control makes has no
+      // reader, so the adapter is it.
+      if (browser.refused.length > refused) warned = true;
     },
     offer: () => (dom.draftOffer.hidden ? "" : dom.draftOfferText.textContent),
     restore: () => answer(dom.draftRestore),
@@ -714,6 +742,7 @@ const openPhone: OpenPage = async (browser) => {
     said: () => ctx.placementNote ?? "",
     shape: () => shapeOf(store),
     extras: () => extrasOf(store),
+    written: () => manifestToWrite(selectTourDocument(store.getState())),
     undecided: () => store.draftGate.holding(),
     question: () => selectTourDraft(store.getState()),
     saidNotKept: () => warned,
@@ -1542,6 +1571,313 @@ function captionIn(shape: DocumentShape, id: string): string | undefined {
     .find((o) => o.id === id)?.caption;
 }
 
+// --- items that move into or out of a story ---------------------------------
+
+/** A story at pin a's station. */
+const TALE = tourDocumentActions.storyAdded({
+  stationId: "st-a",
+  id: "tale",
+  title: "The tale",
+  what: "the story",
+});
+const UNDONE = tourDocumentActions.undone();
+
+type MoveTarget = Parameters<typeof tourDocumentActions.childMoved>[0]["to"];
+const itemMoved = (id: string, to: MoveTarget) =>
+  tourDocumentActions.childMoved({ id, to, what: "the move" });
+const intoTale = (id: string) =>
+  itemMoved(id, { place: "story", story: "tale", index: 0 });
+const atStation = (id: string, station: string) =>
+  itemMoved(id, { place: "station", station });
+
+/**
+ * Every place an item stands in the tour a page's next save writes, by the
+ * item's id: its station (one the page made by its pose, since a restore may
+ * mint it again), whether in a story, and its text. An item in two places has
+ * two entries. Throws when no save can write the tour.
+ */
+function standsAt(page: DraftPage): Map<string, string[]> {
+  const tour = page.written();
+  const at = new Map<string, string[]>();
+  if (tour === null) return at;
+  serializeTourManifest(tour);
+  const note = (item: { id: string; caption?: string }, where: string) => {
+    at.set(item.id, [
+      ...(at.get(item.id) ?? []),
+      `${where} "${item.caption ?? ""}"`,
+    ]);
+  };
+  for (const station of tour.stations) {
+    const pose = JSON.stringify(station.geo);
+    const where = FILE_STATIONS.has(station.id) ? station.id + pose : pose;
+    for (const child of station.children) note(child, where);
+    for (const story of tourStories(station)) {
+      for (const item of story.children) note(item, `a story of ${where}`);
+    }
+  }
+  return at;
+}
+
+/** A new pin at pin a's station, which has a story; its id. */
+async function newPinBesideTale(page: DraftPage): Promise<string> {
+  const id = await page.place(0);
+  await page.act(TALE);
+  await page.act(atStation(id, "st-a"));
+  return id;
+}
+
+/** A pin of the file in the story at its station. */
+async function fileItemInTale(page: DraftPage): Promise<string> {
+  await page.act(TALE);
+  await page.act(intoTale("a"));
+  return "a";
+}
+
+/** The items a crash inside their move into a story leaves twice. */
+const BESIDE_TALE: readonly (readonly [
+  string,
+  (page: DraftPage) => Promise<string>,
+])[] = [
+  ["a new pin", newPinBesideTale],
+  [
+    "a pin of the file",
+    async (p) => {
+      await p.act(TALE);
+      return "a";
+    },
+  ],
+  [
+    "an edited pin of the file",
+    async (p) => {
+      await p.edit("a", "The gate");
+      await p.act(TALE);
+      return "a";
+    },
+  ],
+];
+
+/** The steps that write an item and the settings record so that the order
+ *  counts: what comes before (its answer: the item's id) and the step. */
+const STORY_STEPS: readonly (readonly [
+  string,
+  (page: DraftPage) => Promise<string>,
+  (page: DraftPage, id: string) => Promise<unknown>,
+])[] = [
+  [
+    "a new pin moved into a story",
+    newPinBesideTale,
+    (p, id) => p.act(intoTale(id)),
+  ],
+  [
+    "a new pin's move into a story undone",
+    async (p) => {
+      const id = await newPinBesideTale(p);
+      await p.act(intoTale(id));
+      return id;
+    },
+    (p) => p.act(UNDONE),
+  ],
+  [
+    "a pin of the file moved into a story",
+    async (p) => {
+      await p.act(TALE);
+      return "a";
+    },
+    (p, id) => p.act(intoTale(id)),
+  ],
+  [
+    "a pin of the file's move into a story undone",
+    fileItemInTale,
+    (p) => p.act(UNDONE),
+  ],
+  [
+    "a pin of the file moved out of a story again",
+    fileItemInTale,
+    (p, id) => p.act(itemMoved(id, { place: "free" })),
+  ],
+  [
+    "a pin of the file's move out of a story undone",
+    async (p) => {
+      const id = await fileItemInTale(p);
+      await p.act(itemMoved(id, { place: "free" }));
+      return id;
+    },
+    (p) => p.act(UNDONE),
+  ],
+  [
+    "a pin of the file moved out of a story to another station",
+    fileItemInTale,
+    (p, id) => p.act(atStation(id, "st-b")),
+  ],
+  [
+    "a pin of the file's move out of a story to another station undone",
+    async (p) => {
+      const id = await fileItemInTale(p);
+      await p.act(atStation(id, "st-b"));
+      return id;
+    },
+    (p) => p.act(UNDONE),
+  ],
+  ["a new pin at a new station", () => Promise.resolve(""), (p) => p.place(0)],
+  [
+    "a new pin alone at its own moved station, deleted, undone",
+    async (p) => {
+      const id = await p.place(0);
+      const own = p
+        .shape()
+        .stations.map((st) => (JSON.parse(st) as { id: string }).id)
+        .find((st) => !FILE_STATIONS.has(st));
+      await p.moveStation(own ?? "", { ...MOVED, lat: NORTH + 0.004 });
+      await p.remove(id);
+      return id;
+    },
+    (p) => p.act(UNDONE),
+  ],
+  [
+    "a Restore undone that moved a pin into a story and deleted a station's last pin",
+    async (p) => {
+      const id = await fileItemInTale(p);
+      await p.remove("b");
+      return id;
+    },
+    (p) => p.act(UNDONE),
+  ],
+];
+
+describe.each(PAGES)(
+  "the %s page's draft, items and stories",
+  (_name, open) => {
+    // Why: an item in a story stands in the settings record, a free one in its
+    // own, so a move between the two writes both. A tab closed between those
+    // writes must leave the item where it was or where it went: gone from both
+    // it is the creator's work lost without a word, and in both no save can
+    // write the tour (`serializeTourManifest` refuses an id twice). A station
+    // that comes back must bring its pose along the same way. The crash comes
+    // after every single write in turn.
+    it.each(STORY_STEPS)(
+      "%s: a tab closed after any write leaves every item before or after the step",
+      async (title, setUp, step) => {
+        let whole = false;
+        for (let landed = 0; !whole; landed += 1) {
+          const { browser, page: first } = await freshPage(open);
+          let page = first;
+          const id = await setUp(page);
+          if (title.startsWith("a Restore")) {
+            page = await reopen(open, browser, page);
+            await page.restore();
+          }
+          const before = standsAt(page);
+          const from = browser.log.length;
+          browser.crashAfter = landed;
+          await step(page, id);
+          const after = standsAt(page);
+          whole = browser.log.length - from < landed;
+          const next = await reopen(open, browser, page);
+          if (next.offer() !== "") await next.restore();
+          const got = standsAt(next);
+          for (const item of new Set([
+            ...before.keys(),
+            ...after.keys(),
+            ...got.keys(),
+          ])) {
+            expect(
+              [before.get(item), after.get(item)],
+              `${item} after ${String(landed)} write(s)`,
+            ).toContainEqual(got.get(item));
+          }
+        }
+      },
+      120_000,
+    );
+
+    // Why: a Restore that found an item both in a story and free keeps the
+    // story's. The free copy must go for good: left on the disk, or left
+    // without a deletion when the file has the item free, it comes back at the
+    // next open once the creator deletes the item from the story.
+    it.each(BESIDE_TALE)(
+      "%s left in a story and free, kept in the story by Restore and deleted there, does not come back free",
+      async (_what, setUp) => {
+        const { browser, page } = await freshPage(open);
+        const id = await setUp(page);
+        browser.crashAfter = 1;
+        await page.act(intoTale(id));
+        const next = await reopen(open, browser, page);
+        await next.restore();
+        expect(standsAt(next).get(id)).toEqual([
+          expect.stringMatching(/^a story of st-a/),
+        ]);
+        await next.act(
+          tourDocumentActions.storyChildDeleted({ child: id, what: "deleted" }),
+        );
+        expect(standsAt(next).has(id)).toBe(false);
+        const last = await reopen(open, browser, next);
+        if (last.offer() !== "") await last.restore();
+        expect(standsAt(last).has(id)).toBe(false);
+      },
+      60_000,
+    );
+
+    // Why: the settings write of a move into a story can be refused. The item's
+    // own record goes all the same, so until the next change writes the settings
+    // again the item is in neither place on the disk. The page has said that no
+    // backup is kept; the next change of anything must close the gap.
+    it("an item whose move into a story lost the settings write: said, and the next change backs it up", async () => {
+      for (const changedAgain of [false, true]) {
+        const { browser, page } = await freshPage(open);
+        await page.act(TALE);
+        browser.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+        await page.act(intoTale("a"));
+        browser.failPutsOf = null;
+        expect(page.saidNotKept()).toBe(true);
+        if (changedAgain) await page.edit("b", "The well");
+        const left = standsAt(page);
+        const next = await reopen(open, browser, page);
+        await next.restore();
+        if (changedAgain) expect(standsAt(next)).toEqual(left);
+        else expect(standsAt(next).has("a")).toBe(false);
+      }
+    }, 60_000);
+
+    // Why: the settings write of a move out of a story can be refused (the
+    // page says that no backup is kept). The record on the disk then still has
+    // the item in the story, and a Restore keeps that copy. The next change
+    // writes the settings again, so an edit made after the refusal wins.
+    it("an item edited after its move out of a story lost the settings write comes back as edited", async () => {
+      const { browser, page } = await freshPage(open);
+      await fileItemInTale(page);
+      browser.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+      await page.act(itemMoved("a", { place: "free" }));
+      browser.failPutsOf = null;
+      expect(page.saidNotKept()).toBe(true);
+      await page.edit("a", "The gate");
+      const left = standsAt(page);
+      const next = await reopen(open, browser, page);
+      await next.restore();
+      expect(standsAt(next)).toEqual(left);
+    }, 60_000);
+
+    // Why: refused again with that edit, the settings on the disk still have
+    // the item in the story with its older text, and the edited record stands
+    // beside it. Nothing on the disk says which is newer; the story's stays.
+    // Accepted because the page said that no backup is kept. This pins what a
+    // creator then gets: the item once, its older text, a tour that saves.
+    it("with every settings write refused, the story's older copy of the edited item stays, and the page said so", async () => {
+      const { browser, page } = await freshPage(open);
+      await fileItemInTale(page);
+      browser.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+      await page.act(itemMoved("a", { place: "free" }));
+      await page.edit("a", "The gate");
+      browser.failPutsOf = null;
+      expect(page.saidNotKept()).toBe(true);
+      const next = await reopen(open, browser, page);
+      await next.restore();
+      expect(standsAt(next).get("a")).toEqual([
+        expect.stringMatching(/^a story of st-a.*"pin a"$/),
+      ]);
+    }, 60_000);
+  },
+);
+
 // --- the property -----------------------------------------------------------
 
 type Answer = "restore" | "decline" | "discard";
@@ -1552,6 +1888,9 @@ type Op =
   | { readonly kind: "undo" }
   | { readonly kind: "place"; readonly at: number }
   | { readonly kind: "moveStation"; readonly id: "st-a" | "st-b" }
+  /** The item into the story of its station, or out of it again; a station
+   *  without a story gets one first, as a step of its own. */
+  | { readonly kind: "tell"; readonly id: "a" | "b" }
   /** The tab closed and the tour opened again, its offer answered - or,
    *  `later`, left standing while the steps after it work on the page. */
   | { readonly kind: "reopen"; readonly answer: Answer | "later" }
@@ -1588,6 +1927,13 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
     kind: fc.constant("moveStation" as const),
     id: fc.constantFrom("st-a" as const, "st-b" as const),
   }),
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant("tell" as const),
+      id: fc.constantFrom("a" as const, "b" as const),
+    }),
+  },
   fc.record({
     kind: fc.constant("reopen" as const),
     answer: fc.constantFrom<Answer | "later">(
@@ -1725,11 +2071,18 @@ const SEEDED_PAIRS: (readonly [Op, Fault])[][] = [
   ],
 ];
 
-/** The sequences every run tries first: the ones above, each question an
+/** The sequences every run tries first: an item moved into a story, out of it
+ *  and back in, each cut by a crash after its first write; the ones above, each question an
  *  edit asks answered with Restore; an edit at a declined station
  *  answered with "Delete it"; a placement left offered, then a delete
  *  put off and an edit restored, both with a refused meta write. */
 const SEEDED: Step[][] = [
+  [
+    [{ kind: "tell", id: "a" }, { kind: "none" }, "restore"],
+    [{ kind: "tell", id: "a" }, { kind: "crash", after: 1 }, "restore"],
+    [{ kind: "tell", id: "a" }, { kind: "crash", after: 1 }, "restore"],
+    [{ kind: "undo" }, { kind: "crash", after: 1 }, "restore"],
+  ],
   ...SEEDED_PAIRS.map((steps) =>
     steps.map(([op, fault]): Step => [op, fault, "restore"]),
   ),
@@ -1746,6 +2099,27 @@ const SEEDED: Step[][] = [
   ],
 ];
 
+/** What the op `tell` does to item `id` as it stands now; a move of an item
+ *  that is gone changes nothing. */
+function told(page: DraftPage, id: string): UnknownAction {
+  for (const station of page.written()?.stations ?? []) {
+    const [story] = tourStories(station);
+    if (story?.children.some((c) => c.id === id) === true) {
+      return itemMoved(id, { place: "free" });
+    }
+    if (!station.children.some((c) => c.id === id)) continue;
+    return story === undefined
+      ? tourDocumentActions.storyAdded({
+          stationId: station.id,
+          id: `tale-${station.id}`,
+          title: "The tale",
+          what: "the story",
+        })
+      : itemMoved(id, { place: "story", story: story.id, index: 0 });
+  }
+  return itemMoved(id, { place: "free" });
+}
+
 async function apply(
   page: DraftPage,
   op: Exclude<Op, { kind: "reopen" | "answer" }>,
@@ -1761,6 +2135,8 @@ async function apply(
     case "place":
       await page.place(op.at);
       return;
+    case "tell":
+      return page.act(told(page, op.id));
     case "moveStation":
       return page.moveStation(op.id, {
         ...MOVED,
@@ -1831,8 +2207,8 @@ function stationsByKey(shape: DocumentShape): Map<string, string> {
 
 /**
  * Everything the draft must bring back, by key: `object:<id>` for each
- * object (as `objectsById` compares it) and each station's pose (as
- * `stationsByKey` keys it).
+ * object (as `objectsById` compares it), `told:<id>` for each item in a story
+ * and each station's pose (as `stationsByKey` keys it).
  */
 function entriesOf(
   shape: DocumentShape,
@@ -1841,6 +2217,10 @@ function entriesOf(
   return new Map([
     ...[...objectsById(shape, absolute)].map(
       ([id, c]) => [`object:${id}`, c] as const,
+    ),
+    ...shape.told.map(
+      (item) =>
+        [`told:${(JSON.parse(item) as { id: string }).id}`, item] as const,
     ),
     ...stationsByKey(shape),
   ]);
@@ -2080,6 +2460,30 @@ function withoutPlace(
   return JSON.stringify(rest);
 }
 
+/** After a crash in a step, an item that was there before it and after it is
+ *  there once, free or in a story: a move between the two is two writes, and
+ *  an item in neither is lost, one in both makes a tour no save can write. An
+ *  item a refused write left behind is not held to it. */
+function oncePerItem(
+  expected: Expected,
+  after: DocumentShape,
+  shape: DocumentShape,
+): void {
+  const places = (entries: ReadonlyMap<string, string>, id: string) =>
+    [`object:${id}`, `told:${id}`].filter((key) => entries.has(key)).length;
+  const now = entriesOf(after);
+  const got = entriesOf(shape);
+  for (const id of ["a", "b"]) {
+    if (["object", "told"].some((k) => expected.tainted.has(`${k}:${id}`))) {
+      continue;
+    }
+    const kept = places(expected.entries, id) > 0 && places(now, id) > 0;
+    if (kept) {
+      expect(places(got, id), `after a crash: the places of ${id}`).toBe(1);
+    }
+  }
+}
+
 /** After a crash in a step, each key comes back as it was before the step
  *  or as the step left it, never as anything else: a change cut short is
  *  never half applied, and an older version never outranks a newer one (a
@@ -2092,41 +2496,19 @@ function withoutPlace(
  *  while undoing a Restore brings back all of it or nothing"). Its place is
  *  that before the step or that after it, never one it stood at earlier.
  *  This loosening is for the step the crash interrupted alone, and goes when
- *  those rows turn green. `undo` names one more exception, a station that
- *  an undo brings back: until the settings land it may stand at the
- *  file's pose (the known gap "a crash while undoing the last pin's
- *  deletion keeps its station's move"); it goes when that row turns
- *  green. A step that is two changes ("Delete it", then an edit that
- *  waited for it) may also stop between them: `between` is that state,
- *  the file. */
+ *  those rows turn green. A
+ *  step that is two changes ("Delete it", then an edit that waited for it)
+ *  may also stop between them: `between` is that state, the file. */
 function beforeOrAfter(
   expected: Expected,
   stepAfter: DocumentShape,
   shape: DocumentShape,
   file: Expected,
-  undo?: { before: DocumentShape; opened: DocumentShape },
   between?: DocumentShape,
 ): void {
   const got = entriesOf(shape);
   const after = entriesOf(stepAfter);
-  const before = new Map(expected.entries);
-  const placesAtFile = new Map<string, string>();
-  if (undo !== undefined) {
-    // Deleting the last pin drops its station from settings. Undo can
-    // clear the tombstone before it writes settings, so a returning
-    // station's pre-write pose is the file's, and its pin stands where the
-    // file has it. Stations that were visible before the undo get no
-    // exception.
-    const visible = stationsByKey(undo.before);
-    for (const [key, pose] of stationsByKey(undo.opened)) {
-      if (!visible.has(key) && after.has(key)) before.set(key, pose);
-    }
-    for (const [key, place] of placesOf(undo.opened)) {
-      const station = stationKeyOf(undo.opened, key);
-      if (station !== undefined && !visible.has(station))
-        placesAtFile.set(key, place);
-    }
-  }
+  const before = expected.entries;
   const mid = between === undefined ? undefined : entriesOf(between);
   const sides = [before, after, ...(mid === undefined ? [] : [mid])];
   for (const key of comparedKeys(sides, got)) {
@@ -2139,7 +2521,6 @@ function beforeOrAfter(
   const places = [
     expected.places,
     placesOf(stepAfter),
-    placesAtFile,
     ...(between === undefined ? [] : [placesOf(between)]),
   ];
   const states = [expected, expectedOf(stepAfter)];
@@ -2214,7 +2595,6 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
   ): Promise<void> => {
     const before = page.shape();
     const refusedBefore = browser.refused.length;
-    const landedBefore = browser.log.length;
     browser.failPutsOf = fault.kind === "refuse" ? fault.keys : null;
     browser.failMetaPuts = fault.kind === "meta" ? 1 : 0;
     browser.crashAfter = fault.kind === "crash" ? fault.after : null;
@@ -2229,21 +2609,17 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
     const after = page.shape();
     saw(after);
     if (fault.kind === "crash") {
-      // Once the settings landed, a station an undo brought back is moved.
-      const settingsLanded = browser.log
-        .slice(landedBefore)
-        .includes(`put ${SETTINGS_KEY}`);
       // The tab closed midway: whatever landed is what the next load
       // finds, and its Restore brings it back.
       const loaded = await next();
       if (loaded.offer() !== "") await loaded.restore();
       const restored = loaded.shape();
+      oncePerItem(expected, after, restored);
       beforeOrAfter(
         expected,
         after,
         restored,
         file,
-        op?.kind === "undo" && !settingsLanded ? { before, opened } : undefined,
         answer === "discard" ? opened : undefined,
       );
       crashed = true;
@@ -2474,8 +2850,8 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
 
   // Why: undo can bring back the only pin of a moved station just as
   // the tab closes: the pin's record returns before the settings do.
-  // What the station comes back as is the known gap at the end of this
-  // file; everything else must hold here.
+  // The station's move is pinned at the end of this file; everything else
+  // must hold here.
   it("a crash while undoing the last pin's deletion brings back nothing else wrong", async () => {
     expect.hasAssertions();
     await runSteps(open, [
@@ -2573,7 +2949,9 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
     // the page must then have said; a crash leaves each as it was before
     // the step or after it (an object's text and its place each on its own);
     // and nothing else comes back the creator never saw. What a half-done
-    // station move may bring back later: `followsCutMove`.
+    // station move may bring back later: `followsCutMove`. An item moved
+    // into or out of a story is in one of the two after a crash, never in
+    // both or neither (`oncePerItem`).
     expect.hasAssertions();
     await fc.assert(
       fc.asyncProperty(
@@ -2756,31 +3134,30 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
   );
 
   // Why: deleting a moved station's only pin drops the station from the
-  // settings record, so its move lives on only in the undo history. Undo
-  // removes the pin's tombstone before the settings land: a tab closed
-  // between the two brings the pin back with its station at the file's
-  // pose, and the creator's move is gone without a word. A known gap,
-  // pinned so it is not forgotten: this turns red (an unexpected pass)
-  // once the settings land first, and then `beforeOrAfter` needs no
-  // exception for an undo.
-  it.fails(
-    "known gap: a crash while undoing the last pin's deletion keeps its station's move",
-    async () => {
+  // settings record, so its move lives on only in the undo history. An undo
+  // that took the pin's tombstone away before the settings land would, for a
+  // tab closed between the two, bring the pin back with its station at the
+  // file's pose, the creator's move gone without a word.
+  it("a crash while undoing the last pin's deletion keeps its station's move", async () => {
+    let whole = false;
+    for (let landed = 0; !whole; landed += 1) {
       const { browser, page } = await freshPage(open);
       await page.moveStation("st-a", { ...MOVED, lat: NORTH + 0.004 });
       const moved = stationsByKey(page.shape()).get("station:st-a");
       await page.remove("a");
-      browser.crashAfter = 1;
-      await page.undo();
+      const from = browser.log.length;
+      browser.crashAfter = landed;
+      await page.act(UNDONE);
+      whole = browser.log.length - from < landed;
       const next = await reopen(open, browser, page);
       if (next.offer() !== "") await next.restore();
       // Before the undo the station is not there, after it as it was moved.
-      expect([undefined, moved]).toContain(
-        stationsByKey(next.shape()).get("station:st-a"),
-      );
-    },
-    60_000,
-  );
+      expect(
+        whole ? [moved] : [undefined, moved],
+        `after ${String(landed)} write(s)`,
+      ).toContain(stationsByKey(next.shape()).get("station:st-a"));
+    }
+  }, 60_000);
 
   // Why this test matters: a creator restores an edited note of a moved
   // station, undoes the Restore, and the tab closes midway. The next open
@@ -2847,32 +3224,22 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
   );
 
   // Why this test matters: a station was moved, and the deletion of its note
-  // was refused by the disk (the page said so). Both steps are then undone,
-  // and those writes land. The note's record from the move is still on the
-  // disk, since only its deletion would have removed it, and an undo that
-  // leaves the note as the file has it takes away the tombstone alone. The
-  // next open shows the station back at its old place and the note at the
-  // place the creator undid. Nothing but the place is wrong. A known gap of
-  // the desktop editor (the phone undoes a station's move only directly after
-  // it settled; here another step came after it, so there it holds), pinned so
-  // it is not forgotten: this turns red (an unexpected pass) once such an undo
-  // takes the record away too.
-  heldOnThePhone(
-    "known gap: a note whose refused deletion was undone follows the undo of its station's move",
-    async () => {
-      const { browser, page } = await freshPage(open);
-      await page.moveStation("st-b", { ...MOVED, lat: NORTH + 0.004 });
-      browser.failPutsOf = /^deleted:/;
-      await page.remove("b");
-      browser.failPutsOf = null;
-      expect(page.saidNotKept()).toBe(true);
-      await page.undo();
-      await page.undo();
-      const seen = placesOf(page.shape()).get("object:b");
-      const last = await reopen(open, browser, page);
-      if (last.offer() !== "") await last.restore();
-      expect(placesOf(last.shape()).get("object:b")).toBe(seen);
-    },
-    60_000,
-  );
+  // was refused by the disk (the page said so), so the note's record from the
+  // move stays there. Both steps are then undone. An undo that took only the
+  // tombstone away would leave that record, and the next open would show the
+  // station back at its old place and the note at the place the creator undid.
+  it("a note whose refused deletion was undone follows the undo of its station's move", async () => {
+    const { browser, page } = await freshPage(open);
+    await page.moveStation("st-b", { ...MOVED, lat: NORTH + 0.004 });
+    browser.failPutsOf = /^deleted:/;
+    await page.remove("b");
+    browser.failPutsOf = null;
+    expect(page.saidNotKept()).toBe(true);
+    await page.undo();
+    await page.undo();
+    const seen = placesOf(page.shape()).get("object:b");
+    const last = await reopen(open, browser, page);
+    if (last.offer() !== "") await last.restore();
+    expect(placesOf(last.shape()).get("object:b")).toBe(seen);
+  }, 60_000);
 });
