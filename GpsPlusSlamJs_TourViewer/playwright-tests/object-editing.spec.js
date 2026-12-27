@@ -209,7 +209,7 @@ test("a deleted photo leaves the zip with its jpg, and a deleted hosted pin leav
   expect(second.names).not.toContain(jpg);
 });
 
-test("a tap in AR selects the object under the ring, a tap on the panel does not, and Move takes the pin to the ring", async ({
+test("a tap in AR selects the object under the ring, a tap on the panel does not, and the menu behind More takes the pin to the ring", async ({
   page,
 }) => {
   await openTour(page);
@@ -237,7 +237,11 @@ test("a tap in AR selects the object under the ring, a tap on the panel does not
     '[data-testid="object-row"][data-selected="true"]',
   );
   await expect(selected.getByTestId("object-title")).toHaveText("Fixture pin");
-  await expect(selected.getByTestId("object-move")).toBeVisible();
+  // One main action; the others wait behind "More".
+  await expect(selected.getByTestId("object-edit")).toHaveText("Edit");
+  await expect(selected.getByTestId("object-delete")).toHaveCount(0);
+  await selected.getByTestId("object-more").click();
+  await expect(selected.getByTestId("object-delete")).toBeVisible();
 
   // THE GUARD: a tap on Delete in the overlay is a DOM click AND an XR
   // select; the select must not also pick what stands behind the button.
@@ -265,6 +269,7 @@ test("a tap in AR selects the object under the ring, a tap on the panel does not
     },
     [TEST_KEY, FIXTURE_PIN],
   );
+  await selected.getByRole("button", { name: "More", exact: true }).click();
   await selected
     .getByRole("button", { name: "Move to the ring", exact: true })
     .click();
@@ -328,10 +333,11 @@ test("in AR a delete is taken back by the strip's persistent Undo, which names i
     },
     [TEST_KEY, FIXTURE_PIN],
   );
-  await page
-    .locator('[data-testid="object-row"][data-selected="true"]')
-    .getByTestId("object-delete")
-    .click();
+  const selected = page.locator(
+    '[data-testid="object-row"][data-selected="true"]',
+  );
+  await selected.getByTestId("object-more").click();
+  await selected.getByTestId("object-delete").click();
   await expect(page.getByTestId("object-list-note")).toHaveText(
     /Deleted "Fixture pin"/,
   );
@@ -359,11 +365,20 @@ test("in AR a delete is taken back by the strip's persistent Undo, which names i
     },
     [TEST_KEY, FIXTURE_PIN],
   );
-  await expect(
-    page
-      .locator('[data-testid="object-row"][data-selected="true"]')
-      .getByTestId("object-title"),
-  ).toHaveText("Fixture pin");
+  await expect(selected.getByTestId("object-title")).toHaveText("Fixture pin");
+
+  // The sheet's own Delete is the same one: the sheet goes with its item,
+  // and the Undo is back on the strip.
+  await selected.getByTestId("object-edit").click();
+  const sheet = page.getByTestId("ar-sheet");
+  await sheet.locator('[data-act="delete"]').click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId("setup-panel")).toBeVisible();
+  await expect(chip).toHaveText('Undo: delete "Fixture pin"');
+  await chip.click();
+  await expect(page.getByTestId("object-list-note")).toHaveText(
+    /Restored "Fixture pin"/,
+  );
 });
 
 /** The stations tour whose gate stands a pin, two plane pictures, a model
@@ -441,6 +456,7 @@ test("a picture moved to the ring in AR and taken back with the strip's Undo sta
   const selected = page.locator(
     '[data-testid="object-row"][data-selected="true"]',
   );
+  await selected.getByTestId("object-more").click();
   await selected.getByTestId("object-move").click();
   const note = page.getByTestId("object-list-note");
   await expect(note).toHaveText(/Moved the photo to the ring/);
@@ -517,6 +533,7 @@ test("in AR the creator sees the pin, pictures, model and characters drawn, a ta
     '[data-testid="object-row"][data-selected="true"]',
   );
   await expect(selected).toHaveCount(1);
+  await selected.getByTestId("object-more").click();
   await selected.getByTestId("object-delete").click();
   await expect
     .poll(async () => (await drawnIds(page)).includes("gate-arch"), {
@@ -531,4 +548,114 @@ test("in AR the creator sees the pin, pictures, model and characters drawn, a ta
       timeout: 10000,
     })
     .toBe(true);
+});
+
+test("in AR Edit opens the item's sheet: its size and view change, one of them is taken back with the item still selected, and Done writes the rest", async ({
+  page,
+}) => {
+  // Why this test matters: the sheet is code of its own that comes late,
+  // over the page's one store, draft and Undo. Only the composed page shows
+  // that the creator sees it coming, that what they change in it is what the
+  // file holds, and that a text still in its field when they tap Done is
+  // not lost.
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 360, height: 640 });
+  /** @type {() => void} */
+  let arrive = () => undefined;
+  const held = new Promise((done) => {
+    arrive = () => done(undefined);
+  });
+  await page.route("**/src/ar-edit/index.ts*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openBlocksTour(page);
+  await enterArAndMeasure(page);
+  await page.evaluate(
+    ([key, id]) => {
+      /** @type {any} */ (window)[key].pickId = id;
+      /** @type {any} */ (window)[key].tapXr();
+    },
+    [TEST_KEY, "gate-arch"],
+  );
+  const selected = page.locator(
+    '[data-testid="object-row"][data-selected="true"]',
+  );
+  const edit = selected.getByTestId("object-edit");
+  const sheet = page.getByTestId("ar-sheet");
+  await edit.click();
+  await expect(edit).toHaveText("Opening…");
+  await expect(edit).toBeDisabled();
+  arrive();
+  await expect(sheet).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("setup-panel")).toBeHidden();
+  await expect(sheet.locator('[data-field="title"]')).toHaveValue("The arch");
+
+  const note = sheet.getByTestId("object-list-note");
+  const chip = sheet.getByTestId("setup-undo");
+  await sheet.locator('[data-field="size"]').fill("3");
+  await sheet.locator('[data-field="size"]').blur();
+  await expect(note).toHaveText(/^Saved the size of "The arch"/);
+  await expect(chip).toHaveText('Undo: the size of "The arch"');
+  await sheet.locator('[data-act="view:toy"]').click();
+  await expect(chip).toHaveText('Undo: the view of "The arch"');
+  await chip.click();
+  await expect(note).toHaveText(/^Undone: the view of "The arch"/);
+  const placed = sheet.locator('[data-act="view:placed"]');
+  await expect(placed).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.locator('[data-field="size"]')).toHaveValue("3.00");
+
+  // X goes back to the card of the same item, and the outcome with it.
+  await sheet.locator('[data-act="close"]').click();
+  await expect(sheet).toBeHidden();
+  await expect(selected.getByTestId("object-title")).toHaveText("The arch");
+  await expect(page.getByTestId("object-list-note")).toHaveText(/^Undone/);
+
+  await edit.click();
+  await sheet.locator('[data-field="title"]').fill("The great arch");
+  await finishAndDownload(page, 0);
+  await expect(sheet).toBeHidden();
+  const zip = await downloadedZip(page, 0);
+  expect(zip.manifest.objects.find((o) => o.id === "gate-arch")).toMatchObject({
+    title: "The great arch",
+    sizeM: 3,
+    view: "placed",
+  });
+});
+
+test("in AR a sheet whose code does not come is said on the card, and Edit opens it once the connection is back", async ({
+  page,
+}) => {
+  // Why this test matters: Edit is tapped outdoors. The browser keeps a
+  // failed import for the page's life, so a page that asked for the code in
+  // a dead spot could not open the sheet again before a reload, which ends
+  // the visit; only a browser shows that.
+  let reachable = false;
+  await page.route("**/src/ar-edit-loader.ts*", (route) =>
+    route.request().method() === "HEAD" && !reachable
+      ? route.abort()
+      : route.continue(),
+  );
+  await openTour(page);
+  await enterArAndMeasure(page);
+  await page.evaluate(
+    ([key, id]) => {
+      /** @type {any} */ (window)[key].pickId = id;
+      /** @type {any} */ (window)[key].tapXr();
+    },
+    [TEST_KEY, FIXTURE_PIN],
+  );
+  const edit = page
+    .locator('[data-testid="object-row"][data-selected="true"]')
+    .getByTestId("object-edit");
+  await edit.click();
+  await expect(page.getByTestId("object-list-note")).toHaveText(
+    "The editing did not load. Check the connection, then tap Edit again.",
+  );
+  await expect(page.getByTestId("ar-sheet")).toHaveCount(0);
+  await expect(edit).toBeEnabled();
+
+  reachable = true;
+  await edit.click();
+  await expect(page.getByTestId("ar-sheet")).toBeVisible({ timeout: 20_000 });
 });

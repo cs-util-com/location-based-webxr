@@ -2,7 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { buildBuildings, type BuildingVolume } from "./buildings.js";
-import { ENU_METRES_PER_DEG_LAT, enuFrameAt } from "./enu.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
+import { enuFrameAt } from "./enu.js";
 import type { MeshData } from "./mesh-data.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 
@@ -28,7 +29,10 @@ import type { OsmFeature } from "../model/osm-feature.js";
  */
 
 const FRAME = enuFrameAt({ lat: 0, lng: 0 });
-const DEG_PER_METRE = 1 / ENU_METRES_PER_DEG_LAT;
+/** Degrees a metre is at the frame's origin, by the frame's own ruler. */
+const PER_DEGREE = metresPerDegreeAt(0);
+const DEG_PER_METRE_NORTH = 1 / PER_DEGREE.north;
+const DEG_PER_METRE_EAST = 1 / PER_DEGREE.east;
 
 /** A closed way from `(east, north)` metres around the frame's origin. */
 function wayFrom(
@@ -41,8 +45,8 @@ function wayFrom(
     id: 1,
     tags: { building: "yes", ...tags },
     geometry: closed.map(([east, north]) => ({
-      lat: north * DEG_PER_METRE,
-      lng: east * DEG_PER_METRE,
+      lat: north * DEG_PER_METRE_NORTH,
+      lng: east * DEG_PER_METRE_EAST,
     })),
   };
 }

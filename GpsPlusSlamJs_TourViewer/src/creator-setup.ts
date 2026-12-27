@@ -85,7 +85,9 @@ import { draftObjectWrites } from "./draft-actions.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
+import type { ArEditLoader } from "./ar-edit-loader.js";
 import type { ArGestureWriteHost, SurfaceAt } from "./ar-gesture-host.js";
+import { wireCreatorArEdit } from "./creator-ar-edit.js";
 import { selectCreatorSelected } from "./creator-selection-slice.js";
 import { createSelectionMark } from "./selection-mark.js";
 import type { ObjectListView } from "./object-list.js";
@@ -135,6 +137,11 @@ import {
  *  save then starts by itself (r837 review #2). */
 const DONE_WAITS_FOR_MEASURING =
   "A code is being measured - the tour saves as soon as it is measured.";
+
+/** Said when AR ends, or Done is tapped, over a text that was refused. The
+ *  item it belongs to may not be the selected one. */
+const TYPED_NOT_SAVED =
+  "A text you typed is not saved. It is still in its field: in AR, tap the item, then Edit.";
 
 /**
  * Whether an AR session is live, from the controller's status.
@@ -369,6 +376,14 @@ export function wireCreatorSetup(deps: {
   /** The previews' world door and stands (`creator-previews.ts`); the
    *  page's own unless a node test injects them (node has no canvas). */
   previewDrawings?: CreatorPreviewDrawings;
+  /** The sheet that edits the selected item in AR (`creator-ar-edit.ts`):
+   *  its code, and where it stands on the page. Absent in the node tests
+   *  that do not need it: "Edit" then opens nothing. */
+  arEdit?: {
+    loader: ArEditLoader;
+    root: HTMLElement;
+    outcome: readonly HTMLElement[];
+  };
 }): CreatorSetup {
   const { ctx, mode, arStore, arController, seams, wizard, dom } = deps;
   /** The creator's AR selection, from the store (`creator-selection-slice.ts`):
@@ -498,6 +513,10 @@ export function wireCreatorSetup(deps: {
   /** The object list and its actions (authoring plan 2026-09-28-0953
    *  §3.4, M4): edit, move and delete over the same in-memory state the
    *  placement fills, and the selection a tap in AR makes. */
+  const loadPicture = (path: string): Promise<Blob> =>
+    ctx.session === null
+      ? Promise.reject(new Error("no tour is open"))
+      : ctx.session.loadContentEntry(path);
   const editing = wireObjectEditing({
     // Object mode moves the place buttons aside (polish round M3).
     selectionChanged: () => {
@@ -518,10 +537,7 @@ export function wireCreatorSetup(deps: {
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
     // Finish wrote the delete needs it).
-    loadPicture: (image) =>
-      ctx.session === null
-        ? Promise.reject(new Error("no tour is open"))
-        : ctx.session.loadContentEntry(image),
+    loadPicture,
     schedule: (fn, ms) => seams.schedule(fn, ms),
     syncPreviews: () => {
       previews.sync();
@@ -532,16 +548,76 @@ export function wireCreatorSetup(deps: {
     offerUndo: (offer) => {
       undo.offer(offer);
     },
+    openSheet: () => {
+      // Back at the text, the next Done tells of it again.
+      typedTextSaid = false;
+      arEdit?.open();
+    },
   });
 
-  /** The strip's persistent Undo: a delete, a move or a settle's automatic
-   *  code change, while it is the document's last step. */
+  /** The tour changed: the previews and the panel follow. */
+  function tourEdited(): void {
+    previews.sync();
+    renderAuthorReadout();
+  }
+
+  /** The sheet about the selected item (`creator-ar-edit.ts`). */
+  const arEdit =
+    deps.arEdit === undefined
+      ? null
+      : wireCreatorArEdit({
+          loader: deps.arEdit.loader,
+          host: {
+            ctx,
+            root: deps.arEdit.root,
+            outcome: deps.arEdit.outcome,
+            log: (action) => {
+              arStore.dispatch(action);
+            },
+            say: (text) => {
+              editing.announce(text);
+            },
+            sayWritten: (writes, outcome) =>
+              editing.announceWritten(writes, outcome),
+            changed: tourEdited,
+            pictureKept: (id) => editing.pictureKept(id),
+            offerUndo: (offer) => {
+              undo.offer(offer);
+            },
+            loadPicture,
+            remove: (id) => {
+              editing.remove(id);
+            },
+          },
+        });
+
+  /** Whether a Done has told of the refused text in this visit, and the
+   *  sheet was not opened since. */
+  let typedTextSaid = false;
+  /** Whether the sheet, open or closed, keeps a typed text that was
+   *  refused. */
+  const holdsTypedText = () => arEdit?.holdsText() === true;
+  /** Closes the sheet before a Finish, which reads the tour and refuses
+   *  every edit. True when a typed text was refused: it is said, and the
+   *  creator stays, once. */
+  function typedTextWaits(): boolean {
+    arEdit?.close();
+    if (typedTextSaid || !holdsTypedText()) return false;
+    typedTextSaid = true;
+    editing.announce(TYPED_NOT_SAVED);
+    return true;
+  }
+
+  /** The strip's persistent Undo: a delete, a move, an item's edit in the
+   *  sheet or a settle's automatic code change, while it is the document's
+   *  last step. */
   const undo = wireCreatorUndo({
     tour: ctx.tourDocument,
     dom: undoChip(dom),
     locked: () => finishRunning(ctx.tourDocument.state()),
-    // Object mode: the selected object's actions take the strip's place.
-    hidden: () => selectedInAr() !== null,
+    // Object mode: the selected item's card takes the strip's place. What
+    // was just done to the item can still be taken back.
+    aside: () => selectedInAr() !== null,
     finishesWritten: () => settle.finishesWritten(),
   });
   /** The last settle's offer, by its visit: a failed Finish that forgets
@@ -750,6 +826,7 @@ export function wireCreatorSetup(deps: {
     // earlier objects' frame).
     settle.judgeOnNewFix();
     editing.render();
+    arEdit?.follow();
     undo.render();
     renderSelectionMark();
     // F11: the AR controls belong to the AR session. On the setup page they
@@ -932,7 +1009,12 @@ export function wireCreatorSetup(deps: {
   function measuringSettled(): void {
     if (doneWaits() && !measuring.inFlight()) {
       ctx.tourDocument.finishWaits(false);
-      if (sessionLive() && changedSinceFinish(guardInput()) && finish.start()) {
+      if (
+        !typedTextWaits() &&
+        sessionLive() &&
+        changedSinceFinish(guardInput()) &&
+        finish.start()
+      ) {
         return;
       }
     }
@@ -1051,6 +1133,8 @@ export function wireCreatorSetup(deps: {
             say: (text) => {
               editing.announce(text);
             },
+            sayWritten: (writes, outcome) =>
+              editing.announceWritten(writes, outcome),
           }),
       };
       settleOffer = { visit: settledVisit, offer };
@@ -1089,6 +1173,7 @@ export function wireCreatorSetup(deps: {
       draftPersists: ctx.session !== null && draft.persists(),
       finishFailed: finishFailed(ctx.tourDocument.state()),
       editWaits: ctx.store.draftGate.waiting(),
+      textWaits: holdsTypedText(),
     };
   }
 
@@ -1161,6 +1246,7 @@ export function wireCreatorSetup(deps: {
     // Only with something to write (M3 review #4): a visit that only
     // looked at the code leaves instead of saving the same tour again.
     finishNow: () => {
+      if (typedTextWaits()) return true;
       if (!changedSinceFinish(guardInput())) return false;
       // A finish waits for a measurement in flight (a moment). Leaving
       // would end the visit with its changes unsaved and nothing said in
@@ -1212,13 +1298,18 @@ export function wireCreatorSetup(deps: {
       previews.beginVisit(scene);
       settle.placeEarlierObjects();
       editing.render();
+      arEdit?.ahead();
       // The summary describes the visits up to the last Finish; this visit
       // makes it stale, and the next Finish shows it again (M3b).
       deps.summary?.hide();
     },
     endAuthorVisit: () => {
       if (!creator) return;
-      // First: the settle's own changes render the readout already.
+      // Before the settle, which reads the tour: what is being typed is in
+      // it.
+      arEdit?.close();
+      typedTextSaid = false;
+      // The settle's own changes render the readout already.
       measuring.endVisit();
       try {
         settle.settleVisit("visit-end");
@@ -1243,6 +1334,7 @@ export function wireCreatorSetup(deps: {
         undo.endVisit();
         // An AR selection means nothing on the page.
         editing.endVisit();
+        if (holdsTypedText()) editing.announce(TYPED_NOT_SAVED);
       }
     },
     resetFinishStep: () => {
@@ -1290,6 +1382,8 @@ export function wireCreatorSetup(deps: {
       editing.render();
       // Then its draft: offered, swept as spent, or started.
       draft.present(tourUrl);
+      // Often the last moment with a good connection before the walk.
+      if (guardInput().arAvailable) arEdit?.ahead();
     },
     gestures: {
       drawn: (id) => {
@@ -1318,10 +1412,7 @@ export function wireCreatorSetup(deps: {
       },
       refuses: (id, kind) => editing.refusesGesture(id, kind),
       editPose: (id, change, kind) => editing.editPose(id, change, kind),
-      changed: () => {
-        previews.sync();
-        renderAuthorReadout();
-      },
+      changed: tourEdited,
       pictureKept: (id) => editing.pictureKept(id),
       offerUndo: (offer) => {
         undo.offer(offer);
@@ -1333,6 +1424,9 @@ export function wireCreatorSetup(deps: {
         [...ctx.placedPreviews].map(([id, preview]) => [id, preview.root]),
       );
       editing.select(seams.pickObjectInView(targets, tap));
+      // An "Edit" may be next, and an earlier try may have found no
+      // connection.
+      if (selectedInAr() !== null) arEdit?.ahead();
     },
   };
 }

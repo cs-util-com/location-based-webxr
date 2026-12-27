@@ -17,12 +17,25 @@ import type {
   GpuProbe,
   TrainOutcome,
   TrainStage,
+  TrainTiming,
   Verdict,
+  VersionName,
   WindowJudgement,
   WindowMetrics,
 } from "./trainer-adapter.js";
 import type { ReadRefusalCode } from "./recording-reader.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
+import {
+  askedVersion,
+  canCompare,
+  canSharpen,
+  keptResult,
+  keptVersion,
+  sharperRetryHelps,
+  sharperSeconds,
+  type SharperVersion,
+  whyNoVersion,
+} from "./sharper-version.js";
 import type { StretchSummary } from "./window-plan.js";
 
 type Phase =
@@ -46,6 +59,10 @@ interface CensusSummary {
   readonly depthSamples: number;
 }
 
+/** A planned stretch, with how many times the first version's steps a
+ *  sharper one of it trains. */
+export type NewStretch = StretchSummary & { readonly stepGain: number };
+
 export interface WindowState {
   readonly id: string;
   readonly index: number;
@@ -68,7 +85,13 @@ export interface WindowState {
   readonly metrics: WindowMetrics | null;
   readonly judgement: WindowJudgement | null;
   readonly trainingS: number | null;
+  /** Where those seconds went, for the time a sharper version will take. */
+  readonly timing: TrainTiming | null;
   readonly decision: Decision | null;
+  readonly stepGain: number;
+  /** The sharper version, once one was asked for. Everything above is the
+   *  first version's, whatever becomes of this one. */
+  readonly sharper: SharperVersion | null;
 }
 
 type GpuStatus = "probing" | GpuProbe["kind"];
@@ -118,11 +141,28 @@ export interface TrainerPageState {
   readonly stopDialog: string | null;
   readonly held: boolean;
   readonly banner: string | null;
+  /**
+   * The sharper versions being made, while the phase stays `done`: the run
+   * of the first ones is over and what it made stays usable.
+   */
+  readonly sharpen: {
+    /** The stretch whose sharper version trains now, or null. */
+    readonly current: string | null;
+    readonly queue: readonly string[];
+    /** Counts the runs, so that the late answer of a stopped one is told
+     *  from the run that follows it. */
+    readonly run: number;
+    /** The last ones ended because the person stopped them. */
+    readonly stopped: boolean;
+  };
   readonly save: {
     readonly status: "idle" | "saving" | "saved" | "failed";
     readonly error: string | null;
     /** How many stretches the last successful save wrote. */
     readonly savedCount: number | null;
+    /** The last successful save only started a download: whether the
+     *  browser kept the file, no page is told. */
+    readonly download: boolean;
     /** After a failed save, what became of the file the person picked
      *  (`releaseUnusedPick`'s sentence), or null when none was picked. */
     readonly left: string | null;
@@ -144,13 +184,20 @@ export const initialTrainerPageState = (
   stopDialog: null,
   held: false,
   banner: null,
-  save: { status: "idle", error: null, savedCount: null, left: null },
+  sharpen: { current: null, queue: [], run: 0, stopped: false },
+  save: {
+    status: "idle",
+    error: null,
+    savedCount: null,
+    download: false,
+    left: null,
+  },
 });
 
 /** Stretch numbers as people count them. */
 export const stretchNo = (w: Pick<WindowState, "index">): number => w.index + 1;
 
-function freshWindow(p: StretchSummary): WindowState {
+function freshWindow(p: NewStretch): WindowState {
   return {
     id: p.id,
     index: p.index,
@@ -168,7 +215,10 @@ function freshWindow(p: StretchSummary): WindowState {
     metrics: null,
     judgement: null,
     trainingS: null,
+    timing: null,
     decision: null,
+    stepGain: p.stepGain,
+    sharper: null,
   };
 }
 
@@ -207,14 +257,26 @@ function startNext(s: S): void {
   w.previews = 0;
 }
 
+/** Takes the next stretch whose sharper version was asked for, if any. */
+function startNextSharper(s: S): void {
+  const id = s.sharpen.queue.shift() ?? null;
+  s.sharpen.current = id;
+  const next = id === null ? undefined : windowOf(s, id)?.sharper;
+  if (next === undefined || next === null) return;
+  s.sharpen.run += 1;
+  next.status = "training";
+  next.stage = "loading";
+}
+
+/** The sharper version that run `run` of stretch `id` trains now. */
+const sharpening = (s: S, id: string, run: number) =>
+  s.sharpen.current === id && s.sharpen.run === run
+    ? windowOf(s, id)?.sharper
+    : undefined;
+
 function markUnsaved(s: S): void {
   if (s.save.status === "saved") {
-    s.save = {
-      status: "idle",
-      error: null,
-      savedCount: s.save.savedCount,
-      left: null,
-    };
+    s.save = { ...s.save, status: "idle", error: null, left: null };
   }
 }
 
@@ -285,7 +347,7 @@ const trainerPageSlice = createSlice({
         id: string;
         census: CensusSummary;
         line: WalkedLine;
-        windows: readonly StretchSummary[];
+        windows: readonly NewStretch[];
       }>,
     ) {
       if (s.phase !== "reading" || s.recording?.id !== a.payload.id) return;
@@ -371,6 +433,7 @@ const trainerPageSlice = createSlice({
         metrics: WindowMetrics | null;
         judgement: WindowJudgement;
         trainingS: number;
+        timing?: TrainTiming;
       }>,
     ) {
       const p = a.payload;
@@ -386,6 +449,9 @@ const trainerPageSlice = createSlice({
       w.metrics = p.metrics;
       w.judgement = { ...p.judgement, reasons: [...p.judgement.reasons] };
       w.trainingS = Number.isFinite(p.trainingS) ? p.trainingS : null;
+      w.timing =
+        p.timing ??
+        (w.trainingS === null ? null : { stepsS: w.trainingS, otherS: 0 });
       w.decision = null;
       // A stretch finished after a save is not in that file.
       markUnsaved(s);
@@ -447,6 +513,9 @@ const trainerPageSlice = createSlice({
       if (w === undefined || !canTrainAgain(w)) return;
       if (s.phase !== "done" && s.phase !== "training" && s.phase !== "stopped")
         return;
+      // One training at a time: a device holds no two.
+      if (s.sharpen.current !== null) return;
+      s.sharpen.stopped = false;
       w.attempt += 1;
       w.status = "queued";
       w.stage = null;
@@ -456,6 +525,7 @@ const trainerPageSlice = createSlice({
       w.metrics = null;
       w.judgement = null;
       w.trainingS = null;
+      w.timing = null;
       w.decision = null;
       s.queue.push(w.id);
       markUnsaved(s);
@@ -473,14 +543,98 @@ const trainerPageSlice = createSlice({
       w.decision = a.payload.decision;
       markUnsaved(s);
     },
+    /** Asks for a sharper version of each of `ids` that is offered one;
+     *  they are made one after the other in the walk's order. */
+    sharperAsked(s, a: PayloadAction<{ ids: readonly string[] }>) {
+      if (s.phase !== "done" || !canTrain(s)) return;
+      const asked = s.windows.filter(
+        (w) => a.payload.ids.includes(w.id) && canSharpen(w),
+      );
+      if (asked.length === 0) return;
+      for (const w of asked) {
+        w.sharper = askedVersion() as Draft<SharperVersion>;
+        s.sharpen.queue.push(w.id);
+      }
+      s.sharpen.stopped = false;
+      if (s.sharpen.current === null) startNextSharper(s);
+    },
+    sharperProgressed(
+      s,
+      a: PayloadAction<{
+        id: string;
+        run: number;
+        fraction: number;
+        secondsLeft: number | null;
+        stage: TrainStage;
+      }>,
+    ) {
+      const p = a.payload;
+      const v = sharpening(s, p.id, p.run);
+      if (v === undefined || v === null) return;
+      if (STAGES.includes(p.stage)) v.stage = p.stage;
+      const fraction = finite01(p.fraction);
+      if (fraction === null) return;
+      v.progress = Math.max(v.progress, fraction);
+      v.secondsLeft = finiteOrNull(p.secondsLeft);
+    },
+    /** Ends the sharper version that trains, with one to choose or with why
+     *  there is none, and starts the next. */
+    sharperFinished(
+      s,
+      a: PayloadAction<{
+        id: string;
+        run: number;
+        outcome: TrainOutcome;
+        metrics: WindowMetrics | null;
+        judgement: WindowJudgement;
+        trainingS: number;
+      }>,
+    ) {
+      const p = a.payload;
+      const v = sharpening(s, p.id, p.run);
+      if (v === undefined || v === null) return;
+      v.why = whyNoVersion(p.outcome, p.judgement);
+      v.status = v.why === null ? "ready" : "failed";
+      v.retryHelps = sharperRetryHelps(p.outcome, p.judgement);
+      v.stage = null;
+      v.secondsLeft = null;
+      if (v.status === "ready") {
+        v.progress = 1;
+        v.metrics = p.metrics;
+        v.judgement = { ...p.judgement, reasons: [...p.judgement.reasons] };
+        v.trainingS = finiteOrNull(p.trainingS);
+      }
+      startNextSharper(s);
+    },
+    /** Lets go of the sharper versions that are not finished, and of nothing
+     *  else. */
+    sharperStopped(s) {
+      if (s.sharpen.current === null) return;
+      for (const id of [s.sharpen.current, ...s.sharpen.queue]) {
+        const w = windowOf(s, id);
+        if (w !== undefined) w.sharper = null;
+      }
+      s.sharpen.current = null;
+      s.sharpen.queue = [];
+      s.sharpen.stopped = true;
+    },
+    versionChosen(s, a: PayloadAction<{ id: string; version: VersionName }>) {
+      const w = windowOf(s, a.payload.id);
+      if (w === undefined || w.sharper === null || !canCompare(w)) return;
+      const before = keptVersion(w);
+      w.sharper.choice = a.payload.version;
+      s.sharpen.stopped = false;
+      if (keptVersion(w) !== before) markUnsaved(s);
+    },
     saveStarted(s) {
       s.save = { ...s.save, status: "saving", error: null, left: null };
     },
-    saveSucceeded(s, a: PayloadAction<{ count: number }>) {
+    saveSucceeded(s, a: PayloadAction<{ count: number; download?: boolean }>) {
       s.save = {
         status: "saved",
         error: null,
         savedCount: a.payload.count,
+        download: a.payload.download === true,
         left: null,
       };
     },
@@ -498,17 +652,17 @@ const trainerPageSlice = createSlice({
   },
 });
 
-/** Poor stretches may always train again; weak ones once. */
+/** Poor stretches may always train again; any other is offered a sharper
+ *  version instead (`canSharpen`), so there is one way per case. */
 export function canTrainAgain(
-  w: Pick<WindowState, "status" | "judgement" | "attempt">,
+  w: Pick<WindowState, "status" | "judgement">,
 ): boolean {
-  if (w.status !== "done" || w.judgement === null) return false;
   // A cause a second try cannot change (a library that will not load, a
   // broken photo, a stretch too large for the card) is not offered again.
-  if (w.judgement.retryHelps === false) return false;
   return (
-    w.judgement.verdict === "poor" ||
-    (w.judgement.verdict === "weak" && w.attempt === 1)
+    w.status === "done" &&
+    w.judgement?.verdict === "poor" &&
+    w.judgement.retryHelps !== false
   );
 }
 
@@ -537,10 +691,58 @@ export const undecidedWindows = (s: TrainerPageState): WindowState[] =>
     (w) => w.judgement?.verdict === "poor" && w.decision === null,
   );
 
+/** The stretches that are offered a sharper version now. */
+export const sharpenable = (s: TrainerPageState): WindowState[] =>
+  s.phase === "done" ? s.windows.filter(canSharpen) : [];
+
+/** Finished sharper versions nobody chose about: the first one counts. */
+export const undecidedVersions = (s: TrainerPageState): WindowState[] =>
+  s.windows.filter((w) => canCompare(w) && w.sharper?.choice === null);
+
+/** Seconds the sharper versions of `windows` take together, or null when
+ *  one of them is not known. */
+export function sharpeningSeconds(
+  windows: readonly WindowState[],
+): number | null {
+  let sum = 0;
+  for (const w of windows) {
+    const s = sharperSeconds(w);
+    if (s === null) return null;
+    sum += s;
+  }
+  return windows.length === 0 ? null : sum;
+}
+
+/** Seconds until the sharper versions asked for are done: the trainer's own
+ *  estimate for the one that trains once it has one, this device's time for
+ *  the first versions otherwise. Null when none trains or none is known. */
+export function secondsLeftInSharpening(s: TrainerPageState): number | null {
+  const cur = s.windows.find((w) => w.id === s.sharpen.current);
+  if (cur === undefined) return null;
+  const whole = sharperSeconds(cur);
+  const left =
+    cur.sharper?.secondsLeft ??
+    (whole === null ? null : whole * (1 - (cur.sharper?.progress ?? 0)));
+  const waiting = s.windows.filter((w) => s.sharpen.queue.includes(w.id));
+  const rest = waiting.length === 0 ? 0 : sharpeningSeconds(waiting);
+  return left === null || rest === null ? null : left + rest;
+}
+
+/** Whether closing the page would lose something: a run, a finished stretch
+ *  or a chosen version that no save holds, or a sharper version nobody chose
+ *  about (a save made before holds the first one). */
+export const wouldBeLost = (s: TrainerPageState): boolean =>
+  s.phase === "training" ||
+  s.sharpen.current !== null ||
+  undecidedVersions(s).length > 0 ||
+  (finishedWindows(s).some((w) => w.decision !== "discard") &&
+    s.save.status !== "saved");
+
 export function verdictCounts(s: TrainerPageState): Record<Verdict, number> {
   const c: Record<Verdict, number> = { good: 0, weak: 0, poor: 0 };
   for (const w of finishedWindows(s)) {
-    if (w.judgement !== null) c[w.judgement.verdict] += 1;
+    const { judgement } = keptResult(w);
+    if (judgement !== null) c[judgement.verdict] += 1;
   }
   return c;
 }

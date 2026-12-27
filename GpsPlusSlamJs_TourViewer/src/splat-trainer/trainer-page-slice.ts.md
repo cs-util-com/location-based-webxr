@@ -39,8 +39,14 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
 - `stopDialog`: the id the stop dialog was opened for, or null; `held`:
   true while a stretch finished under the open dialog and the next start
   waits for the person's answer.
+- Each window also has `timing` (`{ stepsS, otherS }` of the first version),
+  `stepGain` and `sharper` (`sharper-version.ts`, null until asked for).
+- `sharpen`: `{ current, queue, run, stopped }`, the sharper versions being
+  made. The phase stays `done` meanwhile, so the first ones stay savable.
+  `run` tells a stopped run's late answer from the next run.
 - `banner`, and `save`: `{ status: idle | saving | saved | failed, error,
-savedCount, left }`; `left` is the sentence about a picked file a failed
+savedCount, download, left }`; `download` is true when the last save only
+  started a download, whose end no page is told; `left` is the sentence about a picked file a failed
   save did not write (it may now be empty), or null.
 
 ## Actions
@@ -68,15 +74,27 @@ savedCount, left }`; `left` is the sentence about a picked file a failed
   `stopConfirmed({ id })` (acts only when `id` is the dialog's stretch; a
   stretch still training becomes `stopped`, loses its progress and goes to
   the front of the queue).
-- `continued`, `trainAgainAsked({ id })` (poor any time, weak on its first
-  attempt; attempt n gets `attemptTimeScale(n)` = 2 to the power n - 1 of
+- `continued`, `trainAgainAsked({ id })` (poor only, any time but while a
+  sharper version trains; attempt n gets `attemptTimeScale(n)` = 2 to the power n - 1 of
   the first try's time), `decided({ id, decision
 })` (only on a finished poor stretch; null undoes).
-- Save: `saveStarted`, `saveSucceeded({ count })`, `saveFailed({ message, left? })`,
+- Sharper versions: `sharperAsked({ ids })` (only when the run is done, only
+  those `canSharpen` allows, in the walk's order), `sharperProgressed`,
+  `sharperFinished` (`ready` or `failed` with `why`, then the next),
+  `sharperStopped` (forgets the unfinished ones, nothing else),
+  `versionChosen({ id, version })` (makes a saved run unsaved only when the
+  file would hold another version). None changes a first version's field.
+- Save: `saveStarted`, `saveSucceeded({ count, download? })`, `saveFailed({ message, left? })`,
   `saveCancelled`. Any change to what goes into the file makes a saved run
   unsaved again.
 
 ## Selectors
+
+`sharpenable`, `undecidedVersions`, `sharpeningSeconds(windows)` and
+`secondsLeftInSharpening` are those of the sharper versions; the counts of
+verdicts are of the versions that are kept. `wouldBeLost` is true while a run
+goes on, something finished is in no save, or a sharper version waits for a
+choice; the page then lets the browser ask before it closes.
 
 `currentWindow`, `finishedWindows`, `windowsInFile` (good, weak, and poor
 kept marked), `undecidedWindows` (poor with no decision), `verdictCounts`,
@@ -86,13 +104,15 @@ the average time per attempt so far, each scaled by
 and for a total that is not finite - a stand-in until the trainer's own
 time estimates arrive), `attemptTimeScale(attempt)` (the one time rule
 the store and the estimate share), `canTrainAgain` (poor stretches
-always, weak ones once, never one whose judgement says `retryHelps:
+always, others never, and never one whose judgement says `retryHelps:
 false`), `stretchNo`.
 
 ## Invariants (held by the property test)
 
 - At most one stretch trains, and it is `current`; `current` is never in
   the queue; the queue holds no duplicates and no finished stretch.
+- A first version and a sharper one never train at once, and no action on a
+  sharper version changes a first one or, but for `versionChosen`, the file.
 - `done` means no current stretch and an empty queue.
 - Progress stays within 0..1; decisions exist only on poor stretches.
 - A finished stretch becomes unfinished only by "train again" for it.

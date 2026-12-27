@@ -15,11 +15,16 @@ const CHANNEL = "splat-viewer.hand-over";
 const WAIT_MS = 10_000;
 const ASK_EVERY_MS = 2000;
 
+/** Which of a stretch's two versions to show. */
+export type AskedVersion = "first" | "sharper";
+
 /** What the viewer asks for: the walk of this page, and the stretch it is
  *  opened at, null for all of the walk as it would be saved. */
 export interface HandOverAsk {
   readonly from: string;
   readonly stretch: number | null;
+  /** The version of that stretch; absent, the one that would be saved. */
+  readonly version?: AskedVersion;
 }
 
 interface Question extends HandOverAsk {
@@ -35,12 +40,16 @@ interface Answer {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 
+export const isAskedVersion = (v: unknown): v is AskedVersion =>
+  v === "first" || v === "sharper";
+
 const isQuestion = (v: unknown): v is Question =>
   isObject(v) &&
   v.kind === "ask" &&
   typeof v.nonce === "string" &&
   typeof v.from === "string" &&
-  (v.stretch === null || Number.isInteger(v.stretch));
+  (v.stretch === null || Number.isInteger(v.stretch)) &&
+  (v.version === undefined || isAskedVersion(v.version));
 
 /** The manifest is checked where it is opened. */
 const isAnswer = (v: unknown): v is Answer =>
@@ -66,27 +75,37 @@ export const pageName = (): string =>
 
 /** The address of the viewer for a walk of the page `from`, as seen from the
  *  trainer page. */
-export const viewerLink = ({ from, stretch }: HandOverAsk): string =>
-  `view/?from=${from}${stretch === null ? "" : `&stretch=${String(stretch)}`}`;
+export const viewerLink = ({ from, stretch, version }: HandOverAsk): string =>
+  `view/?from=${from}${stretch === null ? "" : `&stretch=${String(stretch)}`}${version === undefined ? "" : `&version=${version}`}`;
 
 /** The links the page `from` offers to its walk, by stretch; none where two tabs
  *  cannot hand it over. */
 export const viewerLinks = (
   from: string,
-): ((stretch: number | null) => string) | undefined =>
-  canHandOver() ? (stretch) => viewerLink({ from, stretch }) : undefined;
+): ((stretch: number | null, version?: AskedVersion) => string) | undefined =>
+  canHandOver()
+    ? (stretch, version) =>
+        viewerLink({
+          from,
+          stretch,
+          ...(version === undefined ? {} : { version }),
+        })
+    : undefined;
 
 /** Answers viewers that ask for the walk of the page `from`, until the
  *  result is called. `parts` gives null when there is nothing to show. */
 export function offerWalk(
   from: string,
-  parts: (stretch: number | null) => SplatParts | null,
+  parts: (
+    stretch: number | null,
+    version: AskedVersion | undefined,
+  ) => SplatParts | null,
 ): () => void {
   if (!canHandOver()) return () => {};
   const channel = new BroadcastChannel(CHANNEL);
   channel.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
     if (!isQuestion(data) || data.from !== from) return;
-    const found = parts(data.stretch);
+    const found = parts(data.stretch, data.version);
     if (found === null) return;
     const answer: Answer = {
       kind: "answer",

@@ -50,6 +50,9 @@ with.
 - `/splat/?trainer=phone&steps=8000&splats=150000` - the same with
   more steps and fewer splats.
 
+`runProfile(...).settings` holds the settings of both versions
+(`sharper-settings.ts`); the address's values set the first one's.
+
 ## Tests
 
 `trainer-choice.test.ts`: the GPU trainer by default and for every value

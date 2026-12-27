@@ -194,12 +194,16 @@ describe("figures the page cannot tell apart", () => {
     data.set(one.data);
     data.set(one.data, one.data.length);
     const grid = { width: 400, height: 600, data };
-    expect(() => analyzeSheet(grid, S)).toThrow("Found only 2 poses");
+    expect(() => analyzeSheet(grid, S)).toThrow(
+      "Found 2 above and 2 below instead of 4 and 4",
+    );
   });
 
   it("counts one pose in the singular", () => {
     const sheet = crowdedSheet({ width: 400, count: 1 });
-    expect(() => analyzeSheet(sheet.image, S)).toThrow(/Found only 1 pose$/);
+    expect(() => analyzeSheet(sheet.image, S)).toThrow(
+      /Found only 1 pose instead/,
+    );
   });
 });
 

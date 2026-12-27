@@ -44,9 +44,10 @@ export interface TrainerSettings {
   /** A window keeps splats within this fraction of the background shell's
    *  distance from one of its cameras. Swept 0.5 / 0.8 / 1.0. */
   readonly keepFraction: number;
-  /** Training steps per training capture. Measured against 300: double
-   *  the steps improved only the training views, held-out quality stayed
-   *  flat. */
+  /** Training steps per training capture, where `minIterations` and
+   *  `maxIterations` leave room: in a computer's sharper version. Measured
+   *  against 300: double the steps improved only the training views,
+   *  held-out quality stayed flat. */
   readonly itersPerFrame: number;
   /** Fewest training steps for a window. */
   readonly minIterations: number;
@@ -119,6 +120,11 @@ export interface TrainerSettings {
   readonly weakHeldOutDb: number;
 }
 
+/** Training steps of a stretch's first version, on any device: something to
+ *  look at soon. A sharper version is made on request, with more
+ *  (`sharper-settings.ts`). */
+export const FIRST_STEPS = 3000;
+
 /** The provisional defaults (see the module comment). */
 export const TRAINER_DEFAULTS: TrainerSettings = Object.freeze({
   jumpSpeedMPerS: 3,
@@ -131,8 +137,8 @@ export const TRAINER_DEFAULTS: TrainerSettings = Object.freeze({
   ownRangeM: 40,
   keepFraction: 0.8,
   itersPerFrame: 150,
-  minIterations: 4000,
-  maxIterations: 30000,
+  minIterations: FIRST_STEPS,
+  maxIterations: FIRST_STEPS,
   targetMemoryBytes: 700e6,
   bytesPerPixel: 12,
   gpuBytesPerPixel: 4,
@@ -167,7 +173,7 @@ export interface PhoneValues {
 /** The phone's values without any in the address. PROVISIONAL: picked for
  *  the first trials, none measured on a recording. */
 export const PHONE_VALUES: PhoneValues = Object.freeze({
-  steps: 3000,
+  steps: FIRST_STEPS,
   splats: 250_000,
   photomb: 400,
   metres: TRAINER_DEFAULTS.windowM,

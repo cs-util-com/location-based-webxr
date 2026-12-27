@@ -333,17 +333,17 @@ describe("verdicts and decisions", () => {
   it("queues a retry behind the others during a run", () => {
     const store = storeAt(3);
     store.dispatch(A.trainingStarted());
-    finishCurrent(store, "weak");
+    finishCurrent(store, "poor");
     store.dispatch(A.trainAgainAsked({ id: "w0" }));
     const s = store.getState();
     expect(s.queue).toEqual(["w2", "w0"]);
     expect(s.windows[0]?.status).toBe("queued");
   });
 
-  it("lets a weak stretch train again once, a poor one any number of times", () => {
+  // Why: a weak stretch is offered a sharper version, which keeps the one it
+  // has; training it again would throw that one away first.
+  it("lets a poor stretch train again any number of times, a weak one never", () => {
     const store = doneWith(["weak"]);
-    store.dispatch(A.trainAgainAsked({ id: "w0" }));
-    finishCurrent(store, "weak");
     store.dispatch(A.trainAgainAsked({ id: "w0" }));
     expect(store.getState().phase).toBe("done");
     const poor = doneWith(["poor"]);

@@ -255,22 +255,24 @@ describe("neighbourhoodPriors, as properties", () => {
     );
   });
 
-  // Why this matters: the invented-roof planner measures east-west in frame
+  // Why this matters: the invented-roof planner measures in frame
   // metres, which are longer or shorter than true ones away from the frame's
-  // latitude. `xScale` is what keeps the neighbourhood a ground distance, so
+  // latitude. `xScale` and `yScale` are what keeps the neighbourhood a ground distance, so
   // the prior (and the roof it decides) does not move with the frame.
-  it("finds the same neighbours when east-west is stretched and xScale undoes it", () => {
+  it("finds the same neighbours when both axes are stretched and the scales undo it", () => {
     fc.assert(
       fc.property(
         // Dense enough that most houses have votes near the radius.
         fc.array(denseArb, { minLength: 1, maxLength: 60 }),
         fc.double({ min: 0.6, max: 1.6, noNaN: true }),
-        (rows, stretch) => {
+        fc.double({ min: 0.6, max: 1.6, noNaN: true }),
+        (rows, stretch, north) => {
           const entries = toEntries(rows);
           const stretched = entries.map((e) => ({
             ...e,
-            at: { x: e.at.x * stretch, y: e.at.y },
+            at: { x: e.at.x * stretch, y: e.at.y * north },
             xScale: 1 / stretch,
+            yScale: 1 / north,
           }));
           const one = neighbourhoodPriors(entries, P);
           const two = neighbourhoodPriors(stretched, P);

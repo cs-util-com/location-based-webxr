@@ -10,6 +10,7 @@
  * @see globe-detail-region.js.md
  */
 import { enuFrameAt } from "/osm-lib/mesh/enu.js";
+import { metresPerDegreeAt } from "/osm-lib/spatial/metres-per-degree.js";
 import { toWorldPixel } from "/osm-lib/elevation/terrarium.js";
 import { detailRatioGrid } from "../terrain/terrain-detail-grid.js";
 import { regionTiles } from "../terrain/terrain-mosaic.js";
@@ -103,7 +104,9 @@ export function createDetailRegion({ terrain, urlTemplate }) {
           latDeg: place.centre.lat,
           detail,
         });
-        terrain.setDetail(grid, place.centre);
+        // The ruler of `frame`, which placed the posts.
+        const metresPerDegree = metresPerDegreeAt(place.centre.lat);
+        terrain.setDetail({ ...grid, metresPerDegree }, place.centre);
         const changed = grid.ratio.filter((v) => v !== 1).length;
         current = {
           state: "ready",

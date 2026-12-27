@@ -25,6 +25,8 @@ export interface OwnFigure {
   /** The file has three pictures side by side: at rest, the mouth half open
    *  and wide open. Otherwise it has the one at rest. */
   readonly hasMouths?: true;
+  /** The last picture in the file is the figure from behind, as it is seen. */
+  readonly hasBack?: true;
 }
 
 /** What of it can be set. */
@@ -40,8 +42,8 @@ export const figureFile = (figureId: string): string =>
   `figure-${figureId}.png`;
 
 /** How many a play can have at once. In AR a phone holds all of them, each with
- *  three pictures in 6 MB and 8 MB more as textures: together 170 MB, beside
- *  the camera and the takes. No phone was asked how much it has. */
+ *  up to four pictures in 8 MB and 11 MB more as textures: together 230 MB,
+ *  beside the camera and the takes. No phone was asked how much it has. */
 export const MOST_FIGURES = 12;
 
 /** From a mouse on the table to a giant that fills a square, metres. */
@@ -65,7 +67,8 @@ export const figureNamed = (
 /** The figure in `value`, or `null`: it is none. */
 export function figureIn(value: unknown): OwnFigure | null {
   if (!isJsonObject(value)) return null;
-  const { figureId, heightM, crownTop, neck, neckX, hasMouths } = value;
+  const { figureId, heightM, crownTop, neck, neckX, hasMouths, hasBack } =
+    value;
   if (typeof figureId !== "string" || !FIGURE_ID.test(figureId)) return null;
   if (!isFiniteNumber(heightM) || !isFiniteNumber(crownTop)) return null;
   if (heightM < HEIGHT_M.least || heightM > HEIGHT_M.most) return null;
@@ -76,6 +79,7 @@ export function figureIn(value: unknown): OwnFigure | null {
     ...{ figureId, heightM, crownTop, neck },
     ...(isAside && { neckX }),
     ...(hasMouths === true && { hasMouths }),
+    ...(hasBack === true && { hasBack }),
   };
 }
 

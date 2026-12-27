@@ -181,6 +181,7 @@ export const SPECS = {
   "story-picker.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "streaming.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "summary.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "theater-acting.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater-cast.spec.js": { project: "webgl", area: "viewer", lane: 3 },
   "theater-desk.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-layout.spec.js": { project: "webgl", area: "viewer", lane: 4 },
@@ -188,6 +189,7 @@ export const SPECS = {
   "theater-puppet.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-room.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-speeches.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "theater-text.spec.js": { project: "webgl", area: "viewer", lane: 3 },
   "theater-voice.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "theater.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "then-now-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
@@ -297,12 +299,89 @@ const SHARED_IN_VIEWER_FOLDERS = new Set([
 ]);
 
 /**
- * The 3D view's ring, which the gesture page draws in AR as well
- * (`src/checks/ar-gestures/gesture-stage.ts`).
+ * What the sheet that edits an item in AR (`src/ar-edit/`) brings along of
+ * the editor's inspector and of what that needs, by folder under
+ * `src/editor/`. The repo-config test names a missing one and one that is
+ * no longer reached.
  */
-const SHARED_IN_EDITOR_FOLDERS = new Set([
+const IN_THE_AR_SHEET = {
+  "asset-shelf": ["shelf-panel-model.ts", "video-size.ts"],
+  "": [
+    "block-fields.ts",
+    "editor-model.ts",
+    "file-drop.ts",
+    "folder-commands.ts",
+    "inspector-write-rules.ts",
+    "look-only.ts",
+    "model-edits.ts",
+    "picture-viewpoint.ts",
+    "story-step-edits.ts",
+    "story-steps.ts",
+    "tour-origin.ts",
+    "video-poster.ts",
+  ],
+  "editor-shell": [
+    "extent-slider.ts",
+    "field-sliders.ts",
+    "inspector-contents.ts",
+    "inspector-edits.ts",
+    "inspector-fields.ts",
+    "inspector-file.ts",
+    "inspector-host.ts",
+    "inspector-model.ts",
+    "inspector.css",
+    "kept-rows.ts",
+    "phone-layout.ts",
+    "radius-slider.ts",
+    "range-slider.ts",
+    "shell-inspector.ts",
+    "story-cards.ts",
+    "tour-problems.ts",
+    "tree-model.ts",
+  ],
+  "kind-panels": [
+    "kind-panels.ts",
+    "model-panel.ts",
+    "picture-panel.ts",
+    "short-text-panel.ts",
+    "video-panel.ts",
+    "video-preview.ts",
+    "viewpoint-part.ts",
+  ],
+  "long-text": [
+    "kept-store.ts",
+    "long-text-dock.ts",
+    "long-text-editor.css",
+    "long-text-panel.ts",
+    "long-text-preview.ts",
+    "long-text-writer.ts",
+    "mirror-marks.ts",
+    "typed-parts.ts",
+    "view-picker.ts",
+    "writer-edits.ts",
+  ],
+  narration: [
+    "narration-section.ts",
+    "narration-status.ts",
+    "re-anchor.ts",
+    "timing-file.ts",
+    "timing-import.ts",
+    "word-diff.ts",
+  ],
+};
+
+/**
+ * The 3D view's ring, which the gesture page draws in AR as well
+ * (`src/checks/ar-gestures/gesture-stage.ts`), and the AR sheet's parts.
+ */
+export const SHARED_IN_EDITOR_FOLDERS = new Set([
   `${PKG}src/editor3d/editor3d-gizmo.ts`,
   `${PKG}src/editor3d/gizmo-maths.ts`,
+  ...Object.entries(IN_THE_AR_SHEET).flatMap(([folder, names]) =>
+    names.map((name) =>
+      [`${PKG}src/editor`, folder, name].filter((p) => p !== "").join("/"),
+    ),
+  ),
 ]);
 
 /**

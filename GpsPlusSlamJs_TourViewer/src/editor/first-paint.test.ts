@@ -22,6 +22,15 @@ const sheets = [
   ...page.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
 ].map((link) => link.getAttribute("href") ?? "");
 
+/** The stylesheet at `path`, with those it imports in their place, as the
+ *  build joins them (jsdom leaves an `@import` out). */
+function cssOf(path: string): string {
+  return readFileSync(path, "utf8").replace(
+    /@import "(\.[^"]+)";/g,
+    (_, imported: string) => cssOf(resolve(dirname(path), imported)),
+  );
+}
+
 const byId = (id: string): HTMLElement => {
   const found = document.getElementById(id);
   if (found === null) throw new Error(`no #${id}`);
@@ -66,10 +75,7 @@ beforeEach(() => {
   document.head.replaceChildren(
     ...sheets.map((href) => {
       const style = document.createElement("style");
-      style.textContent = readFileSync(
-        resolve(packageRoot, `.${href}`),
-        "utf8",
-      );
+      style.textContent = cssOf(resolve(packageRoot, `.${href}`));
       return style;
     }),
   );

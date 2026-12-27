@@ -12,15 +12,21 @@ import {
   trainerPageReducer,
   type TrainerPageState,
 } from "../splat-trainer/trainer-page-slice.js";
+import type { NewStretch } from "../splat-trainer/trainer-page-slice.js";
 import type { PlannedWindow } from "../splat-trainer/window-plan.js";
 
-export const plan = (n: number): PlannedWindow[] =>
+/** `stepGain`: how many times the first version's steps a sharper one gets. */
+export const plan = (
+  n: number,
+  stepGain = 2.5,
+): (PlannedWindow & NewStretch)[] =>
   Array.from({ length: n }, (_, i) => ({
     id: `w${i}`,
     index: i,
     fromM: i * 30,
     toM: (i + 1) * 30,
     frames: 5,
+    stepGain,
     window: {
       segment: 0,
       core: [0, 1, 2, 3, 4].map((f) => i * 5 + f),
@@ -53,6 +59,7 @@ export const judged = (
 export function storeAt(
   n = 4,
   trainer: TrainerPageState["trainer"] = "practice",
+  stepGain?: number,
 ) {
   const store = configureStore({
     reducer: trainerPageReducer,
@@ -61,7 +68,12 @@ export function storeAt(
   store.dispatch(A.probeFinished("ready"));
   store.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
   store.dispatch(
-    A.readFinished({ id: "r1", census: CENSUS, line: [], windows: plan(n) }),
+    A.readFinished({
+      id: "r1",
+      census: CENSUS,
+      line: [],
+      windows: plan(n, stepGain),
+    }),
   );
   return store;
 }
@@ -82,6 +94,32 @@ export function finishCurrent(
       metrics: { atCameraDb: 29, heldOutDb: 23, photosUsed: cur.frames },
       judgement: judged(verdict),
       trainingS: 60 * cur.attempt,
+    }),
+  );
+}
+
+/** A store whose run is done, every stretch good. */
+export function sharperStoreAt(n: number, stepGain?: number) {
+  const store = storeAt(n, "practice", stepGain);
+  store.dispatch(A.trainingStarted());
+  for (let i = 0; i < n; i++) finishCurrent(store);
+  return store;
+}
+
+type SharperEnd = Parameters<typeof A.sharperFinished>[0];
+
+/** Ends the sharper version that trains, well unless `over` says otherwise. */
+export function finishSharper(store: Store, over: Partial<SharperEnd> = {}) {
+  const { current, run } = store.getState().sharpen;
+  store.dispatch(
+    A.sharperFinished({
+      id: current ?? "w0",
+      run,
+      outcome: "finished",
+      metrics: { atCameraDb: 29.4, heldOutDb: 23.3, photosUsed: 5 },
+      judgement: judged("good"),
+      trainingS: 150,
+      ...over,
     }),
   );
 }

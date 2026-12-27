@@ -115,4 +115,24 @@ it("names a page so that no two share a walk, and links to it", () => {
   expect(viewerLink({ from: "ab", stretch: 3 })).toBe(
     "view/?from=ab&stretch=3",
   );
+  expect(viewerLink({ from: "ab", stretch: 3, version: "sharper" })).toBe(
+    "view/?from=ab&stretch=3&version=sharper",
+  );
+});
+
+// Why: two links side by side open the two versions of one stretch; an ask
+// that lost its version would show the same splat twice and call it a choice.
+it("hands over the version of the stretch that is asked for", async () => {
+  offer("a", (_stretch, version) => walk(String(version)));
+  const of = async (version?: "first" | "sharper") =>
+    (
+      await askForWalk({
+        from: "a",
+        stretch: 2,
+        ...(version === undefined ? {} : { version }),
+      })
+    )?.manifest;
+  expect(await of("sharper")).toEqual({ name: "sharper" });
+  expect(await of("first")).toEqual({ name: "first" });
+  expect(await of()).toEqual({ name: "undefined" });
 });

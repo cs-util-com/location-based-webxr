@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { containsPoint } from "../spatial/point-in-ring.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
 import {
@@ -25,9 +26,11 @@ import {
 
 const centre = { lat: 47.0, lng: 8.0 };
 const frame = enuFrameAt(centre);
-const M_LAT = 1 / 111_320;
-const M_LNG = 1 / (111_320 * Math.cos((47 * Math.PI) / 180));
-const HALF = 40;
+const PER_DEGREE = metresPerDegreeAt(47);
+const M_LAT = 1 / PER_DEGREE.north;
+const M_LNG = 1 / PER_DEGREE.east;
+/** No multiple of a texel: there, rounding decides whether a row is added. */
+const HALF = 39.9;
 const window = {
   south: centre.lat - HALF * M_LAT,
   west: centre.lng - HALF * M_LNG,
@@ -506,14 +509,15 @@ describe("buildGroundTint with parcels, properties", () => {
   // less than the 8e-4 scale between two frames 5 km apart, so an axis
   // chosen by lengths in the build frame turns 90 degrees from one window to
   // the next and every parcel in the overlap changes. Here the east-west
-  // edges are about 0.07 m longer in this frame (the test's degree sizes
-  // differ a little from the frame's), but 0.8 m shorter in the far one.
+  // edges are 0.40 m longer than the north-south ones in this frame (1000.10
+  // against 999.70 m), but 0.45 m shorter in the far one (999.26 against
+  // 999.71 m).
   it("cuts a near-square field the same in overlapping windows with frames 5 km apart", () => {
     const { compared, differ } = overlapDiffer([
-      { x: -500, y: -501.7 },
-      { x: 500.1, y: -501.7 },
-      { x: 500.1, y: 501.7 },
-      { x: -500, y: 501.7 },
+      { x: -500, y: -499.85 },
+      { x: 500.1, y: -499.85 },
+      { x: 500.1, y: 499.85 },
+      { x: -500, y: 499.85 },
     ]);
     expect(compared).toBeGreaterThan(5000);
     expect(differ).toBe(0);

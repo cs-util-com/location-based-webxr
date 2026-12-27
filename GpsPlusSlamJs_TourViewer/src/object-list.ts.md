@@ -2,9 +2,10 @@
 
 ## Purpose
 
-The creator's list of the tour's objects: every object the tour will
-carry - the hosted zip's and this device's - with **Edit text**, **Move to
-the ring** and **Delete**. A pure model half and a DOM half.
+The creator's list of the tour's objects. On the page: every object the
+tour will carry - the hosted zip's and this device's - with **Edit text**
+and **Delete**. In AR: the card of the item a tap selected, with one main
+action, **Edit**. A pure model half and a DOM half.
 
 ## Public API
 
@@ -25,31 +26,38 @@ the ring** and **Delete**. A pure model half and a DOM half.
     buttons, `object-question-yes` ("Change station") and
     `object-question-no` ("Keep its station"); hidden when absent. Drawn
     in an `aria-live` line that persists across redraws.
-  - `state.undo` - the last delete can still be undone (M4 review #5): the
-    model's `undo` puts an **Undo** button on the note's line, on the page
-    and in AR, and keeps the list shown though the delete emptied it.
-- `ObjectRowModel` - `title` (`object-describe.ts` `objectTitle`: a pin's text, a photo's caption or "Photo"),
-  `detail` ("Pin · in the zip · 4 m from the code"), `selected`, `busy`,
-  `canEditText` (pins only), `canMove` (every item whose drawing follows its pose, in AR only),
-  `canDeselect` (the selected row in AR: Close), `enabled`.
+  - `state.undo` - the last delete can still be undone: the model's `undo`
+    puts an **Undo** button on the note's line and keeps the list shown
+    though the delete emptied it.
+  - `state.opening` - in AR: "Edit" was pressed and the sheet's code is on
+    its way. The card's main action then reads "Opening…" and is off.
+- `ObjectRowModel` - `title` (`object-describe.ts` `objectTitle`: a pin's
+  text, a photo's caption or "Photo"), `detail` ("Pin · in the zip · 4 m
+  from the code"; in AR only the distance), `selected`, `busy`, `enabled`,
+  and which actions it has:
+  - `main` - in AR the card's one main action, `{ label, enabled }`; null
+    on the page.
+  - `canEditText` - on the page, pins only.
+  - `canMove` - in AR, every item whose drawing follows its pose.
 - `SELECT_HINT` - the AR hint while nothing is selected ("Tap an item to
   select it.": every kind is drawn and pickable in AR).
-- `createObjectListView(container, doc): ObjectListView` - the DOM view over
-  `#object-list`: `bind(handlers)` once, `render(model)` any time.
-- `ObjectListHandlers` - `editText(id, text)`, `move(id)`, `remove(id)`,
-  `undo()`, `deselect()` (the row's Close), `answer(yes)` (the question).
-- `ObjectRowModel.compact` - in AR: the row is drawn as ONE line of text
-  (title and distance - `detail` holds only the distance in AR) over ONE
-  line of buttons with short labels: Edit, Move, Delete, Close (accessible
-  names "Edit text", "Move to the ring", "Delete", "Close this object's
-  actions"; test ids
-  `object-edit`, `object-move`, `object-delete`, `object-close` - "Close",
-  not "Done": the AR button's Done leaves AR, polish round M3).
-- **No Previous / Next** (polish round M3, the owner's Q-HUD, B2): an
-  object is selected by a tap on it, and left by Close or a tap on empty
-  scene. Until 2026-10-13 a chooser stepped through every object (M4
-  review #4) so that a far, occluded or overlapping one could still be
-  reached; without it such an object is reached by walking closer.
+- `createObjectListView(container, doc)` - the DOM view over
+  `#object-list`, an `ObjectListView`: `bind(handlers)` once,
+  `render(model)` any time. Its `note` is the live region with the last
+  outcome, always the same element: the open editing sheet holds it
+  meanwhile (`ar-edit/ar-sheet.ts`).
+- `ObjectListHandlers` - `edit()` (the card's "Edit": open the sheet),
+  `editText(id, text)`, `move(id)`, `remove(id)`, `undo()`, `deselect()`
+  (the card's X), `answer(yes)` (the question).
+- **The card** (`li.object-card`), with its test ids:
+  - `object-title`, and under it `object-detail` or, while an action runs,
+    `object-busy` in its place, so the card keeps its size;
+  - `object-edit` - "Edit" or "Opening…";
+  - `object-more` - "More", with `aria-expanded`; it opens a short menu
+    with `object-move` ("Move to the ring", only with `canMove`) and
+    `object-delete`. The menu closes on a choice, on a second press, and
+    when the item goes, becomes busy or is locked;
+  - `object-close` - X, named "Close".
 
 ## Invariants & assumptions
 
@@ -66,12 +74,13 @@ the ring** and **Delete**. A pure model half and a DOM half.
   Move of either would say "Moved" and show nothing. The page has no ring,
   so its hint says where moving happens instead of offering a button that
   can only fail.
-- **The selected state is ONE line of buttons in AR** (2026-10-01): the
-  labels are short and the row's text is one line, so every control fits
-  the first screen of a 360x640 phone with the code's re-measure offered
-  (`ar-layout.spec.js` covers the selected state). The compact row's
-  buttons use tighter padding (`.object-row-compact`, the tap minimum
-  kept). Since polish round M3 the line is Edit / Move / Delete / Close.
+- **The card has exactly one main action**, for every kind and every state
+  (busy, locked, asking, opening). Everything else is behind "More", so
+  there is never a row of equal buttons to read over the camera.
+- **X always works**, also while the item is busy: it only lets the
+  selection go.
+- **An item is selected only by a tap on it.** A far or hidden one is
+  reached by walking closer.
 - **Edit text is for pins only**: a photo's optional caption is shown
   nowhere in the viewer, so editing it would change nothing a visitor sees.
 - **The view redraws only when the model changed** (JSON key), and the
@@ -91,7 +100,7 @@ the ring** and **Delete**. A pure model half and a DOM half.
 
 ```ts
 const view = createObjectListView(element("object-list"), document);
-view.bind({ editText, move, remove, undo, step });
+view.bind({ edit, editText, move, remove, undo, deselect, answer });
 view.render(
   objectListModel({
     entries,
@@ -101,14 +110,21 @@ view.render(
     busy: new Map(),
     locked: false,
     note: "",
+    undo: false,
+    opening: false,
   }),
 );
 ```
 
 ## Tests
 
-- `object-list.test.ts` - no chooser (tap-to-select only), Close on the selected AR row, the page list and the AR selection, the words per row, the
-  nearest code, hidden when empty, busy and locked rows, and a property
-  that the page lists every object once and AR at most the selected one.
-- The DOM view: `playwright-tests/object-editing.spec.js` (edit, delete,
-  move, the selected row, the overlay-tap guard).
+- `object-list.test.ts` - the model: the page list and the AR selection, the
+  words per row, the nearest code, hidden when empty, busy and locked rows,
+  one main action for every kind and state, and a property that the page
+  lists every object once and AR at most the selected one.
+- `object-list-view.test.ts` - the drawn list: the card, its menu and what
+  closes it, "Opening…", the busy line, the page's inline editor.
+- `placement/list-rows.contract.test.ts` - a document of every kind and view
+  gets a row for each item.
+- In a browser: `playwright-tests/object-editing.spec.js` (edit, delete,
+  move, the card, the overlay-tap guard) and `ar-layout.spec.js` (it fits).

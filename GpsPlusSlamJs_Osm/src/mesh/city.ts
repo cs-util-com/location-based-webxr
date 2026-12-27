@@ -741,8 +741,7 @@ const NO_ROADS: CityRoads = {
  * per vertex (class and surface, `roadColour`), and with `markings` the
  * pedestrian areas (their class colour) and zebra stripes (the scheme's
  * `markings`), and with `tracks` the railway tracks, in the same chunks: one
- * draw. OsmDemo's worker did this
- * inline until the globe needed the same.
+ * draw.
  */
 function cityRoads(
   all: readonly OsmFeature[],

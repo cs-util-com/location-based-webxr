@@ -11,6 +11,7 @@
  */
 import { expect, test } from "@playwright/test";
 
+import { metresPerDegreeAt } from "../../../GpsPlusSlamJs_Osm/src/spatial/metres-per-degree.ts";
 import {
   applyHash,
   bootGlobe,
@@ -18,13 +19,15 @@ import {
 } from "./globe-smoke-helpers.mjs";
 
 const BERN = { lat: 46.948, lng: 7.4474 };
+/** The ruler of the Osm library's frame at the target, metres a degree. */
+const RULER = metresPerDegreeAt(BERN.lat);
 const ORIGIN = `http://127.0.0.1:${process.env.DS_E2E_PORT ?? "5198"}`;
 const BASE = `spinMs=0&turnMs=0&time=2026-10-05T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&relief=1&reliefHeights=synthetic&detail=0&cloudShell=0&cloudVolume=0&at=${BERN.lat},${BERN.lng}`;
 
 /**
  * The fixture's grid cells: a 5 x 5 grid 200 m apart, and one building far
- * out (1.6 km north, 1.8 km west), where a missing ruler correction would
- * be about 3 m (R2) while the grid's 280 m corner would show only 0.4 m.
+ * out (1.6 km north, 1.8 km west), where a ruler 0.2 % off would be about
+ * 5 m while the grid's 280 m corner would show only 0.4 m.
  */
 const CELLS = [
   ...[-2, -1, 0, 1, 2].flatMap((i) => [-2, -1, 0, 1, 2].map((j) => [i, j])),
@@ -34,8 +37,8 @@ const CELLS = [
 /** The cells as 30 m square, 20 m tall buildings. */
 function overpassFixture() {
   const elements = [];
-  const mLat = 1 / 110_946;
-  const mLng = 1 / (111_319.49 * Math.cos((BERN.lat * Math.PI) / 180));
+  const mLat = 1 / RULER.north;
+  const mLng = 1 / RULER.east;
   let id = 1;
   for (const [i, j] of CELLS) {
     {
@@ -64,13 +67,10 @@ function overpassFixture() {
 const routeCity = (context, page) =>
   routeCityFixture(context, page, overpassFixture());
 
-/** The ruler of the Osm library's frame (the AR core's), metres a degree. */
-const RULER = { north: 39_940_652.7422 / 360, east: 40_075_016.6856 / 360 };
-
 /** A fixture building's four corners: grid cell (i, j), 15 m half size. */
 function corners(i, j) {
   const mLat = 1 / RULER.north;
-  const mLng = 1 / (RULER.east * Math.cos((BERN.lat * Math.PI) / 180));
+  const mLng = 1 / RULER.east;
   const lat = BERN.lat + i * 200 * mLat;
   const lng = BERN.lng + j * 200 * mLng;
   return [
@@ -192,7 +192,7 @@ test("the city builds at Bern from a link, through the Osm library, where its la
           ...ring.map((c) => lab.reliefHeightAt(c.lat, c.lng) ?? Infinity),
         );
         const c = ring[0];
-        const dLat = QUARTER_PIXEL_M / 110_946;
+        const dLat = QUARTER_PIXEL_M / 111_000;
         const dLng = dLat / Math.cos((c.lat * Math.PI) / 180);
         const rise = (a, b) => Math.abs((a ?? NaN) - (b ?? NaN));
         const allowed =

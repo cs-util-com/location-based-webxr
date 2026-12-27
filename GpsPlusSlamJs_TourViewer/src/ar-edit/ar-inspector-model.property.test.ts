@@ -301,6 +301,7 @@ function open(tour: TourManifest, selected: string): Page {
     ctx,
     log: () => undefined,
     report: () => undefined,
+    written: (writes) => writes,
     changed: () => undefined,
     pictureKept: () => Promise.resolve(true),
   });

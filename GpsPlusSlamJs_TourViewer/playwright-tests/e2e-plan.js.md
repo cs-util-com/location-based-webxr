@@ -277,7 +277,10 @@ sound sliders 3.0); by the second run's 27.2, 30.0, 18.0, 16.3 and
 **The ring is shared since the gesture page.** `editor3d-gizmo.ts` and
 `gizmo-maths.ts` lie in the editor's folder and are drawn by
 `ar-gestures.html` as well, so a change to them runs every spec
-(`SHARED_IN_EDITOR_FOLDERS`).
+(`SHARED_IN_EDITOR_FOLDERS`). So does a change to what the sheet that edits
+an item in AR brings along of the editor's inspector (`IN_THE_AR_SHEET`, by
+folder): the repo-config test names a file missing there, and one no page
+but the editor's reaches any more. It follows no import of types alone.
 
 ## Examples
 

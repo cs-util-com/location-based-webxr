@@ -40,6 +40,7 @@ import { createRunRecorder, settingsText } from "./run-recorder.js";
 import type { GpuLike } from "./trainer-adapter.js";
 import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
 import { isHandheld } from "./trainer-device.js";
+import { stepGainOf } from "./sharper-settings.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
@@ -131,9 +132,10 @@ if (root !== null) {
     guard: (hooks) => guardRun({ doc: document, wakeLock, ...hooks }),
     hasWakeLock: wakeLock !== undefined,
   });
+  const first = settings.first;
   const read = (file: Blob, onProgress: ReadProgress) =>
     readSplatInputs(file, { onProgress });
-  const plan = windowPlanner(settings);
+  const plan = windowPlanner(first);
   // The practice trainer trains nothing: it keeps no log and no screen on.
   const real = choice.trainer !== "practice";
   const controller = createTrainerPageStore({
@@ -141,7 +143,8 @@ if (root !== null) {
     handheld,
     read: real ? recorder.reader(read) : read,
     plan: real ? recorder.planner(plan) : plan,
-    line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
+    stepGain: (stretch) => stepGainOf(stretch, settings),
+    line: (captures) => walkedLine(captures, first.jumpSpeedMPerS),
     write: (handle, blob) => writeFileOrAbort(handle, blob),
     download: (blob, name) => downloadBlob(blob, name, ZIP_FILE_TYPE),
     keepLook: lookKeeper(browserLookTools),
@@ -150,11 +153,12 @@ if (root !== null) {
   // The finished stretches are shown by the viewer page in a tab of its own.
   const from = pageName();
   const viewer = viewerLinks(from);
-  const stopOffering = offerWalk(from, (stretch) =>
+  const stopOffering = offerWalk(from, (stretch, version) =>
     partsToLookAt(
       controller.store.getState(),
-      controller.sides.splats,
+      controller.sides,
       stretch,
+      version,
     ),
   );
   const page = mountSplatTrainerPage(root, controller, {

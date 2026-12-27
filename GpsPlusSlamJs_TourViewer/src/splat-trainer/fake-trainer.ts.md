@@ -35,6 +35,9 @@ lostStretch? }`. `timer` is `{ now, set, clear }` (the internal
   `cancelled` and clears its timers; `judge` maps the scripted ending to a
   verdict, and a lost graphics card or failure to not good enough.
 
+A sharper version takes `stepGain` times as long, always ends well, and its
+picture is a little sharper than the first one's.
+
 ## Tests
 
 `fake-trainer.test.ts`: timing at pace 1 and faster, previews, the

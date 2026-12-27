@@ -18,11 +18,11 @@ the plain frame puts them once around the world apart.
 - **Good for a few kilometres.** At 3,000 m, the longest distance two kinds can
   keep, there are two errors (the test holds the numbers):
   - Two planes disagree, because each takes the length of a degree at its own
-    origin: up to 0.65 m at 50 degrees and 1.5 m at 70. It grows with the
+    origin: up to 0.65 m at 50 degrees and 1.49 m at 70. It grows with the
     square of the distance, so at 300 m it is below 1 cm and 2 cm.
-  - Both are off the real earth, because a degree to the north has one length
-    for all latitudes here: up to 0.3 % at 50 degrees (8 m) and 0.6 % at 70
-    (17 m). All devices are off alike, so they still agree with each other.
+  - Each is off the real earth by half of that, because it is flat: up to
+    0.33 m at 50 degrees and 0.75 m at 70. All devices are off alike, so they
+    still agree with each other.
 
 ## Examples
 

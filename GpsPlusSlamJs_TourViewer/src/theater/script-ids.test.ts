@@ -314,6 +314,13 @@ describe("a line of an edited script", () => {
     expect(idsOf(now)).toEqual(["1", "2", "3", "4", "5"]);
   });
 
+  // Why this test matters: a figure without a name stands in the text with its
+  // id. Read without that figure the same text has a line that nobody says.
+  it("has to have a speaker, also where the text is the same", () => {
+    const old = [{ lines: [{ id: "1", actorId: "Zed", text: "Hi." }] }];
+    expect(() => edit(old, textOf(old, []), [])).toThrow("no speaker");
+  });
+
   it("never shares its id, whatever is edited", () => {
     const row = fc.record({
       actorId: fc.constantFrom("a", "k"),

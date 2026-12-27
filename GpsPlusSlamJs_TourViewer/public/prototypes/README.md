@@ -575,6 +575,12 @@ wired into its logic: every interaction is faked.
   a theater script that scrolls by itself, one's own lines marked all through
   it. A tap on an own line goes back to it, and one's own line can cut into a
   recorded voice. `?v=a|b` prints it on paper or on glass.
+- `splat-sharper-1-before/`, `splat-sharper-2-afterwards/`,
+  `splat-sharper-3-timer/` - when a visitor of the splat trainer page chooses a
+  sharper result that takes longer: before the start, afterwards with a slider
+  to compare, or by the time they have. The app took the second, with one
+  sharper version instead of two and more training steps as the only means. The
+  test result their texts quote is about another means and says nothing about it.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

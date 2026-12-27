@@ -73,6 +73,7 @@ function state(overrides: Partial<ObjectListState>): ObjectListState {
     locked: false,
     note: "",
     undo: false,
+    opening: false,
     ...overrides,
   };
 }
@@ -177,7 +178,7 @@ describe("objectListModel on the page", () => {
     expect(objectListModel(state({ note: "Deleted." })).hidden).toBe(false);
   });
 
-  it("offers Undo beside the note while a delete can still be undone, on the page and in AR (M4 review #5)", () => {
+  it("offers Undo beside the note while a delete can still be undone, on the page and in AR", () => {
     // Why: a delete had no confirm and no undo, so one mis-tap lost a
     // hosted note. The Undo lives with the outcome it undoes, and keeps the
     // list shown even when the delete emptied it.
@@ -295,10 +296,12 @@ describe("objectListModel in AR", () => {
 
   it("says on the page how an item is moved, whatever its kind", () => {
     const model = objectListModel(state({ entries: [entry(photo("p"))] }));
-    expect(model.hint).toMatch(/^To move an item, /);
+    expect(model.hint).toBe(
+      'To move an item, start the AR setup, select it, point the ring at its new place, then choose "Move to the ring" under "More".',
+    );
   });
 
-  it("shows ONLY the selected object, with Move - nothing else over the camera", () => {
+  it("shows ONLY the selected object - nothing else over the camera", () => {
     // Why: the DOM overlay IS the screen and cannot be scrolled; a closed
     // disclosure of every object still laid its buttons out below the
     // first screen on a small phone (ar-layout.spec.js, 360x640). The page
@@ -317,42 +320,38 @@ describe("objectListModel in AR", () => {
     expect(model.hint).toBe("");
   });
 
-  it("has no Previous / Next: an object is selected by a tap on it (polish round M3, Q-HUD)", () => {
-    // Why: the owner found cycling through the objects with left/right
-    // and then acting made little sense (B2) and chose tap-to-select only
-    // (Q-HUD). The model carries no chooser any more, in AR or on the page.
-    const entries = [entry(pin("a")), entry(pin("b")), entry(photo("p"))];
-    for (const model of [
-      objectListModel(state({ inAr: true, selectedId: "b", entries })),
-      objectListModel(state({ inAr: true, entries })),
-      objectListModel(state({ entries })),
-    ]) {
-      expect(model).not.toHaveProperty("chooser");
-    }
-  });
-
-  it("puts the selected object's controls on ONE line in AR, with Close to let it go (360x640, ar-layout.spec.js)", () => {
-    // Why: the selected state is one line of buttons under one line of
-    // text so every control fits the first screen of a 360x640 phone (the
-    // layout e2e, 2026-10-01). With Previous and Next gone, Close is
-    // on that line (H1's object bar): object mode is left by a tap on it
-    // or on empty scene.
+  // Why: the card over the camera has room for one main action. "Edit"
+  // opens the sheet; while its code loads the card says so, and it is the
+  // item's one way in, so it is there in every state and merely off.
+  it("gives the selected item one main action, Edit, and the page none", () => {
     const codes = [pin("code", 47.5001).geo];
     const entries = [entry(pin("a")), entry(pin("b")), entry(photo("p"))];
-    const model = objectListModel(
+    const inAr = (more: Partial<ObjectListState> = {}) =>
+      objectListModel(
+        state({ inAr: true, selectedId: "b", entries, codes, ...more }),
+      ).rows.map((r) => r.main);
+    expect(inAr()).toEqual([{ label: "Edit", enabled: true }]);
+    expect(inAr({ opening: true })).toEqual([
+      { label: "Opening…", enabled: false },
+    ]);
+    expect(inAr({ locked: true })).toEqual([{ label: "Edit", enabled: false }]);
+    expect(inAr({ busy: new Map([["b", "Saving…"]]) })).toEqual([
+      { label: "Edit", enabled: false },
+    ]);
+    // Another item's action does not lock this one.
+    expect(inAr({ busy: new Map([["a", "Saving…"]]) })).toEqual([
+      { label: "Edit", enabled: true },
+    ]);
+    const page = objectListModel(state({ selectedId: "b", entries, codes }));
+    expect(page.rows.map((r) => r.main)).toEqual([null, null, null]);
+    // Kind and standing are the page's; in AR only how far it is.
+    expect(page.rows[1]?.detail).toBe("Pin · in the zip · 11 m from the code");
+    const card = objectListModel(
       state({ inAr: true, selectedId: "b", entries, codes }),
     );
-    expect(model.rows).toHaveLength(1);
-    expect(model.rows[0]).toMatchObject({
-      compact: true,
-      canDeselect: true,
-      // Kind and standing are the page's; in AR only how far it is.
-      detail: "11 m from the code",
-    });
-    // The page keeps full rows, and nothing to let go of.
-    const page = objectListModel(state({ selectedId: "b", entries, codes }));
-    expect(page.rows.every((r) => !r.compact && !r.canDeselect)).toBe(true);
-    expect(page.rows[1]?.detail).toBe("Pin · in the zip · 11 m from the code");
+    expect(card.rows[0]?.detail).toBe("11 m from the code");
+    // The text is written in the sheet, not in the page's row field.
+    expect(card.rows[0]?.canEditText).toBe(false);
   });
 
   it("says how to select while nothing is selected", () => {

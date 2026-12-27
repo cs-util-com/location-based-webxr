@@ -28,6 +28,11 @@ import {
   type WindowJudgement,
   type WindowTrainResult,
 } from "./trainer-adapter.js";
+import {
+  runSettings,
+  sharperSettings,
+  type VersionSettings,
+} from "./sharper-settings.js";
 import { TRAINER_DEFAULTS, type TrainerSettings } from "./trainer-defaults.js";
 import {
   memoryBudgetBytes,
@@ -55,7 +60,7 @@ export interface GpuTrainerDeps {
   /** A fresh trainer worker; one per window. */
   readonly spawn: () => WorkerLike;
   readonly timer: { now(): number };
-  readonly settings?: TrainerSettings;
+  readonly settings?: VersionSettings;
 }
 
 const errorText = (err: unknown): string =>
@@ -111,7 +116,10 @@ function cardFit(
 }
 
 export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
-  const settings = deps.settings ?? TRAINER_DEFAULTS;
+  const versions = deps.settings ?? {
+    first: TRAINER_DEFAULTS,
+    sharper: sharperSettings("computer", TRAINER_DEFAULTS),
+  };
   /** The newest probe; the window check reads the card's limits from it. */
   let probed: GpuProbe | null = null;
 
@@ -147,6 +155,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
       secondsLeft: null,
       previewEveryS: null,
     });
+    const settings = runSettings(request, versions);
     const planned = planWindowJob(
       request.inputs,
       request.window,
@@ -199,6 +208,9 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
       seconds: (deps.timer.now() - readFrom) / 1000,
     });
 
+    /** The steps' own time, for all of them, once the training ended. */
+    let steps: { readonly stepsS: number; readonly tookS: number } | null =
+      null;
     const worker = deps.spawn();
     let onAbort = (): void => {};
     try {
@@ -216,13 +228,31 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
             if (signal.aborted) closePicture(data.picture);
             else events.onPreview(data.picture);
           } else if (data.type === "note") {
-            if (!signal.aborted) events.onNote?.(data.note);
+            const { note } = data;
+            if (note.kind === "trained" && note.done > 0) {
+              steps = {
+                stepsS: (note.seconds * note.planned) / note.done,
+                tookS: note.seconds,
+              };
+            }
+            if (!signal.aborted) events.onNote?.(note);
           } else {
             const r = data.result;
             resolve({
               outcome: r.outcome,
               metrics: r.metrics,
               trainingS: r.trainingS,
+              ...(steps === null
+                ? {}
+                : {
+                    timing: {
+                      stepsS: steps.stepsS,
+                      otherS: Math.max(
+                        0,
+                        (deps.timer.now() - t0) / 1000 - steps.tookS,
+                      ),
+                    },
+                  }),
               ply: r.ply,
               ...(r.detail === undefined ? {} : { detail: r.detail }),
               ...(r.retryHelps === false ? { retryHelps: false as const } : {}),
@@ -277,7 +307,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
     kind: "gpu",
     probe,
     trainWindow,
-    judge: (_request, result) => judgeGpuRun(result, settings),
+    judge: (_request, result) => judgeGpuRun(result, versions.first),
   };
 }
 

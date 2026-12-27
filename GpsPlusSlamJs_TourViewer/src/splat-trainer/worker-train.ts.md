@@ -28,7 +28,8 @@ result }`.
   the worker's message handler: trains the first message's stretch only,
   posts its progress and result, and turns a rejected training into a
   `failed` result, "The trainer stopped unexpectedly (...)", so the page
-  never waits on a worker that will not answer.
+  never waits on a worker that will not answer; it carries `memoryRanOut`
+  when the error says that memory ran out.
 
 ## Behaviour
 
@@ -73,5 +74,6 @@ a decode failure in words, a mismatched photo list, a cancel
 while seeding, the splat limit reaching the library with the seeds thinned
 under it, `lowMem` reaching it, `loading` said before the library arrives, and the
 preview passed on to the run; `serveTrainer` posting a failed result for
-a rejected training and training only the first message; the notes in order,
+a rejected training, saying whether memory ran out, and training only the
+first message; the notes in order,
 and posted as messages.

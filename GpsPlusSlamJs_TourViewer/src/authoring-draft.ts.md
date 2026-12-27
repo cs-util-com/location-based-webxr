@@ -23,7 +23,8 @@ asked. Pure - the OPFS mechanics are the framework's
   `DRAFT_BASE_MAX_KEYS` = 32 per list). A record is SUPERSEDED when the
   hosted version is in neither list, or the object is gone though a
   version of it was SEEN hosted (a written-only placement may simply not
-  be uploaded): not offered, not keeping the draft alive
+  be uploaded) and no file of this device was written without it
+  (`WRITTEN_AWAY` in `written`, which only the desktop editor adds): not offered, not keeping the draft alive
   (`draftObjectsSuperseded`); the page says so (`supersededLine(count,
 where)`, owner question Q-E2-2's default; `where` is the phone's "on this
   phone" by default, the desktop editor's "in this browser", M6 E2c). `draftObjectsPublished` names the records

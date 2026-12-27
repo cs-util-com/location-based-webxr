@@ -167,6 +167,8 @@ export interface PriorEntry {
    * not vote in one frame and not in another.
    */
   readonly xScale?: number;
+  /** True metres per frame metre north at this building (default 1). */
+  readonly yScale?: number;
 }
 
 /**
@@ -335,6 +337,7 @@ interface PriorPoint {
   readonly key: string;
   readonly at: EnuPoint;
   readonly xScale: number;
+  readonly yScale: number;
   roof: string | undefined;
   readonly outline: boolean;
   readonly height: number | undefined;
@@ -383,6 +386,7 @@ function priorPointsOf(entries: readonly PriorEntry[]): PriorPoint[] {
       key: entry.key,
       at: entry.at,
       xScale: validScale(entry.xScale),
+      yScale: validScale(entry.yScale),
       roof: entry.tags["roof:shape"],
       outline: entry.tags["building"] !== undefined && !part,
       height: part ? undefined : taggedHeightM(entry.tags),
@@ -404,7 +408,7 @@ function priorPointsOf(entries: readonly PriorEntry[]): PriorPoint[] {
  * roofs are invented. The neighbourhood is every centre within
  * `priorRadiusM` (plus a micrometre, so float noise from a stretched frame
  * never moves a neighbour exactly at the radius out of it), found through a
- * grid of that cell size times the largest east-west stretch, so the cost
+ * grid of that cell size times the largest stretch, so the cost
  * grows with the density, not with the square of the count. The answer does not
  * depend on the order of `entries`.
  */
@@ -416,9 +420,11 @@ export function neighbourhoodPriors(
 
   const reach = params.priorRadiusM + PRIOR_EDGE_SLACK_M;
   // Cells wide enough that the 3 x 3 block around a point holds every point
-  // within reach ON THE GROUND, however a frame stretches east-west.
+  // within reach ON THE GROUND, however a frame stretches it.
   let stretch = 1;
-  for (const p of points) stretch = Math.max(stretch, 1 / p.xScale);
+  for (const p of points) {
+    stretch = Math.max(stretch, 1 / p.xScale, 1 / p.yScale);
+  }
   const cellOf = (v: number) => Math.floor(v / (reach * stretch));
   const grid = new Map<string, PriorPoint[]>();
   for (const p of points) {
@@ -450,7 +456,7 @@ export function neighbourhoodPriors(
     };
     for (const other of candidates(self.at)) {
       const dx = (other.at.x - self.at.x) * self.xScale;
-      const dy = other.at.y - self.at.y;
+      const dy = (other.at.y - self.at.y) * self.yScale;
       if (dx * dx + dy * dy <= reach * reach) {
         countNeighbour(tally, other, params);
       }

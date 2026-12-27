@@ -29,12 +29,12 @@ import {
 import {
   barText,
   loupeWord,
-  minutesText,
   mountSplatTrainerPage,
   type MountedTrainerPage,
   type PageController,
   type PageEnvironment,
 } from "./trainer-page.js";
+import { minutesText } from "./trainer-words.js";
 
 let mounted: MountedTrainerPage | null = null;
 
@@ -59,7 +59,16 @@ function mount(
   document.body.append(root);
   const controller: PageController = {
     store,
-    sides: { previews: new Map(), sharpLooks: new Map(), splats: new Map() },
+    sides: {
+      previews: new Map(),
+      sharpLooks: new Map(),
+      splats: new Map(),
+      sharper: {
+        previews: new Map(),
+        sharpLooks: new Map(),
+        splats: new Map(),
+      },
+    },
     chooseRecording: vi.fn(),
     save: vi.fn(() => Promise.resolve()),
   };
@@ -362,7 +371,7 @@ describe("keyboard focus across re-renders", () => {
   it("does not rebuild unchanged buttons, so a focused button survives a progress tick", () => {
     const { root, store } = mount(storeAt(3));
     store.dispatch(A.trainingStarted());
-    finishCurrent(store, "weak");
+    finishCurrent(store, "poor");
     const again = printOf(root, 1)?.querySelector<HTMLButtonElement>(
       '[data-act="again"]',
     );
@@ -584,6 +593,32 @@ describe("bar texts", () => {
     expect(barText(store.getState())?.[1]).toBe(
       "Saved: 1 stretch is in the file. Continue starts at stretch 2.",
     );
+  });
+
+  // Why: a browser without a save dialog only takes the download; whether it
+  // was kept no page hears, so "Saved" would claim what nobody knows.
+  it("says that a download was started where nothing says it was saved", () => {
+    const store = storeAt(2);
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store);
+    store.dispatch(A.stopAsked());
+    store.dispatch(A.stopConfirmed({ id: "w1" }));
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 1, download: true }));
+    expect(barText(store.getState())?.[1]).toContain(
+      "Download started: 1 stretch is in the file.",
+    );
+    store.dispatch(A.continued());
+    finishCurrent(store);
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 2, download: true }));
+    expect(barText(store.getState())?.[0]).toBe(
+      "Download started. 2 stretches are in the file.",
+    );
+    // The next save, into a picked file, says "Saved" again.
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 2 }));
+    expect(barText(store.getState())?.[0]).toMatch(/^Saved\. /);
   });
 });
 

@@ -10,6 +10,7 @@ The flow of recording a scene: in which state the person is, which event leads w
   - Possible: the new state, `refusal` is `null`.
   - Not possible: the same state object, and `refusal` says why, for the log.
 - `theaterStepped(event)` - the same as an action. The page asks `stepTheater` when it wants to log the refusal.
+- `scriptStepped(action)` - what happens in the text while it is acted: a tick of the clock or a tap, with the second of the recording as `now`. It leads to no other state, and changes nothing outside of `recording` or without a text.
 - `theaterReducer` - state `TheaterState`, `{ document, session }`; `document` is that of `../theater-document.ts`. Its actions from outside the flow:
   - `sceneOpened` - only before the stage is placed, and not while a take waits.
   - `takeRecorded` - an interrupted take that was found. Before the stage is placed it waits for `place`; in `choosing`, `kept`, `takes` and `retake` it leads to `recovering` at once. Not while another take waits.
@@ -17,11 +18,13 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `sceneNamed` - only in `not-in-ar`.
   - `pinSet`, `pinRemoved`, `baseSet`, `settingsSet` - in `choosing`, `kept` and `takes`, and not during a purge: while a take is made or decided about its figures stay where they are.
   - `speechMoved`, `speechCropped` - there too, and in `recovering` and `reviewing`: the take that waits moves along, and `headS` with it. In those two an `undo` means another take, so such a step is undone after the decision. `MAY_EDIT` names all of these states, for whoever shows such a change before it is made.
+  - `linesMatched` - in `ready` and `retake`: somebody has looked at which lines an improvised take says.
   - `actorAdded`, `actorRemoved`, `actorRenamed`, `actorRecast`, `figureChanged` - in `not-in-ar`, `choosing`, `kept` and `takes`, and not during a purge: `mayCast(state)` says whether it is so. Whoever is played or picked and is not there any more is let go of.
   - `settingsWithdrawn` - at any time: that a voice cannot be made is known late.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
 - `goesOnFrom(scene, takeId, headS) -> takeId | null` - that take, if one from `headS` can go on from it: it is in the scene and `headS` is inside it or at its end, with at least 0.3 s of it left.
+- `takeFrom(state, headS) -> { headS, continuesId, script? }` - where a take of the actor at hand begins with the play head there, and what it goes on from: with a text at 0 and from nothing. `record` goes there, and the files of the take say the same, or a take comes back at another second after a crash.
 - `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo`, `redo` and `open bin` are refused in every state.
 - `session`
   - `state` - `not-in-ar`, `placing`, `choosing`, `ready`, `retake`, `countdown`, `recording`, `recovering`, `reviewing`, `saving`, `kept`, `takes`, `exporting`, `exported`.
@@ -76,6 +79,9 @@ The flow of recording a scene: in which state the person is, which event leads w
 - One take can wait. A page that finds several interrupted ones brings the next with `takeRecorded` as soon as the first is decided and the state is `kept`, `choosing`, `takes` or `retake`: after a `discard` before the person sees anything else, or they would be asked for another try and never learn of it. It never puts the others into the scene as `dropped`: the next keep would delete them.
 
 - A purge runs in the order `purgeBegun`, delete the files, `takesPurged` with those that are gone, also when there are none. Without the first a take could come back whose voice is being deleted; without the last none ever could.
+- **A take with the text.** `record` of an actor who has a line in the script puts a run in `session.script` and starts at second 0, whatever the play head says: a text is acted from its first line on. The run starts with `countdown end`. Every end of the recording ends the run too, and the take that waits gets its own lines, its rests and its length from it. An own line that was not finished counts with the `voice` that the event brings; `timeout` drops it, so that a take that is too long ends with a whole line.
+- When no own line was said, the take is the whole recording without lines, as any other. For an actor without a line there is no `script` in the session at all, and nothing differs from a play without a text.
+- The others keep their times until the take is kept (`theater-document.ts`).
 
 ## Examples
 
@@ -90,4 +96,5 @@ if (refusal !== null) log(`record refused: ${refusal}`);
   - Each step from a state that a person can reach; every other event in every state is refused.
   - The steps equal those of the prototype page, which runs in the test.
   - A stage that is moved, a retake that is cut off, what a new take replaces, when a recording may begin, a microphone that closes, AR that ends, interrupted takes one after the other, late answers, the picked take, the take of somebody who was taken out, a take that goes on from another and the rest it cut off, no way back while files are deleted, what the reducer lets in from outside.
+- `theater-session-script.test.ts` - a take with the text: where it begins, its run, and that every way it can end keeps the lines that were said and moves nobody.
 - `theater-session-slice.property.test.ts` - whatever happens in whatever order: no take is lost, a take waits only where the person is asked, somebody is played wherever a take begins or is decided about, only a decision changes the scene, and the scene can always be read back.

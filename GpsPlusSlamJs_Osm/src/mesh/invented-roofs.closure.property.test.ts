@@ -208,7 +208,7 @@ function expectDrawnAsStitched(
   expect(triangles.length / 3).toBe(fresh.triangleCount);
   expect(triangles).toEqual([...fresh.indices]);
 
-  const { x, y, xScale } = plan.place;
+  const { x, y, xScale, yScale } = plan.place;
   let worst = 0;
   for (let v = 0; v < count; v++) {
     const at = (k: number): number =>
@@ -218,7 +218,7 @@ function expectDrawnAsStitched(
       worst,
       Math.abs(at(0) - (want(0) * xScale + x)),
       Math.abs(at(1) - (want(1) + eaveM)),
-      Math.abs(at(2) - (want(2) - y)),
+      Math.abs(at(2) - (want(2) * yScale - y)),
     );
   }
   expect(worst).toBeLessThan(SLACK_M);
@@ -369,7 +369,7 @@ describe("the pinned houses, planned in two frames", () => {
     expect(b?.kind).toBe(a?.kind);
     if (a?.kind !== "roof" || b?.kind !== "roof") return;
     expect(b.style).toBe(a.style);
-    // Within a centimetre, as the site frames test: the latitude scale of a
+    // Within a centimetre, as the site frames test: the scales of a
     // building's own coordinates moves with the frame by a hair.
     expect(Math.abs(inventedTotalM(b) - inventedTotalM(a))).toBeLessThan(0.01);
   });

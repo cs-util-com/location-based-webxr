@@ -30,6 +30,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene.
 
 - `options.pictures` - `{ read, decode }`, where the pictures of the play's own figures come from (`own-looks.ts`).
+- `options.ranS()` - the second of the recording that runs; asked for only while somebody acts with the text.
 - `options.openWorkshop`, `onMaking(actorIds)`, `onVoiceFailed(actorId, voice, error)` - for the changed voices (`voice-cast.ts`).
 
 ## Invariants & assumptions
@@ -62,6 +63,9 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - **A take begins at the second that is heard.** `runUp` counts in how long the sound needs to come out, and the recorder waits for `heardS()`. Without that every voice would lie as much too late against those it answers.
 - The voices that play along come out of the loudspeaker while the microphone listens. What of them gets into the take is up to the browser's echo cancellation or to headphones.
 - **During the count the person's figure stands where it will play.** One that goes on from a take stands where that one is cut, as its pins put it, wherever the person is. Any other stands where it would if the take began in this frame, put to where the base of its actor puts it; not when the person stands nearer to that place than to where the figure was first recorded: there the take will stay as it is acted. A take that waits for its decision is shown by the same rule. While the take runs it is not shown: the person is it.
+- **While somebody acts with the text of the play** (`session.script`) there is no common play head. Each other figure is at its own second (`script-stage.ts`), and a voice begins when the text comes to its line (`script-voices.ts`). `runUp` gives `null`, as nobody plays along before the first line.
+  - A voice that has begun runs to its end, also after "Cut in", and is stopped only when the text goes back or the take ends.
+  - What takes without lines say is not heard then. Their figures stand where they begin.
 - A take that waits for its decision is seen also before its start, so that there is something to look at.
 - The takes that others go on from are held too, also out of the bin: their recordings and pins still say where the later ones stand.
 - While a take waits that goes on from another, that one is heard and seen as short as it would become, and what the new one replaces not at all.
@@ -86,4 +90,5 @@ player.play();
 ## Tests
 
 - `scene-player.test.ts` - playing from an exact second, and standing still for a finger; what is said after a longer rest; a speech pulled into the end of another actor's, and that undone; how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet and jumps in it, who is muted, the two ways, the ghosts of a scene whose stage is not placed, a corrected movement, and own figures: read, missing, exchanged, made taller; a figure of the play's own: its height, a picture that is lost, late, comes in a recording or of which none can be made, and that all go when AR is left.
+- `theater-director-text.test.ts` - a recorded line is heard, and only that one, in a take that is acted with the text.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.
