@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Find the cuts</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./design.css" />
+    <link rel="stylesheet" href="./src/theater/theater.css" />
+    <style>
+      main {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        max-width: 34rem;
+        height: 100dvh;
+        margin: 0 auto;
+        font-size: var(--size-read);
+        -webkit-tap-highlight-color: transparent;
+      }
+      header {
+        padding: calc(12px + env(safe-area-inset-top)) 16px 0;
+      }
+      h1 {
+        font-size: 1.375rem;
+        font-weight: inherit;
+        line-height: 1.2;
+      }
+      header p {
+        margin-top: 4px;
+        color: var(--theater-dim);
+        font-size: var(--size-body);
+      }
+      #room {
+        position: relative;
+        min-height: 0;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        touch-action: none;
+      }
+      #stage:focus-visible {
+        outline-offset: -4px;
+      }
+      #stage canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #mark {
+        position: absolute;
+        top: 12px;
+        right: 16px;
+        padding: 4px 12px;
+        border-radius: var(--radius-pill);
+        background: var(--theater-panel);
+        color: var(--theater-dim);
+        font-size: var(--size-body);
+        pointer-events: none;
+      }
+      #mark.lit {
+        background: var(--accent);
+        color: var(--ink-on-accent);
+      }
+      #choices {
+        display: grid;
+        gap: 10px;
+        padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+        border-top: 1px solid var(--theater-line);
+      }
+      fieldset {
+        display: grid;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        min-width: 0;
+        padding: 3px;
+        border: 0;
+        border-radius: var(--radius);
+        background: var(--theater-track);
+      }
+      fieldset:disabled {
+        opacity: 0.4;
+      }
+      .pick {
+        position: relative;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        min-height: var(--tap);
+        padding: 2px 4px;
+        border-radius: var(--radius-small);
+        line-height: 1.15;
+        text-align: center;
+        cursor: pointer;
+      }
+      .pick small {
+        color: var(--theater-dim);
+        font-size: var(--size-hint);
+      }
+      .pick input {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .pick:has(:checked) {
+        background: var(--theater-track-now);
+      }
+      .pick:has(:focus-visible) {
+        outline: var(--line-strong) solid var(--ink);
+        outline-offset: 2px;
+      }
+      #going .pick:has(:checked) {
+        background: var(--accent);
+        color: var(--ink-on-accent);
+      }
+      #going .pick:has(:checked) small {
+        color: inherit;
+      }
+      #show {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        min-height: var(--tap);
+        padding: 0 4px;
+        cursor: pointer;
+      }
+      #show input {
+        width: 24px;
+        height: 24px;
+        accent-color: var(--accent);
+      }
+
+      @media (height <= 480px) and (width >= 640px) {
+        main {
+          grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+          max-width: none;
+        }
+        #room {
+          grid-area: 1 / 1 / -1;
+        }
+        #choices {
+          align-content: start;
+          border: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Find the cuts</h1>
+        <p>
+          The figure acts 12 seconds with three cuts. Tap it to play again, drag
+          to look from another side.
+        </p>
+      </header>
+      <div id="room">
+        <button id="stage" type="button" aria-label="Play again">
+          <canvas></canvas>
+        </button>
+        <span id="mark" hidden>Cut</span>
+      </div>
+      <form id="choices">
+        <fieldset id="going" aria-label="How it goes over a cut">
+          <label class="pick"
+            ><input type="radio" name="way" value="hard" /><span>Hard cut</span>
+          </label>
+          <label class="pick"
+            ><input type="radio" name="way" value="soft" /><span>Soft cut</span>
+          </label>
+          <label class="pick"
+            ><input type="radio" name="way" value="none" /><span>No cut</span>
+            <small>one take</small>
+          </label>
+        </fieldset>
+        <fieldset id="amounts" aria-label="How different the poses are">
+          <label class="pick"
+            ><input type="radio" name="amount" value="little" /><span
+              >A little</span
+            >
+          </label>
+          <label class="pick"
+            ><input type="radio" name="amount" value="clearly" /><span
+              >Clearly</span
+            >
+          </label>
+          <label class="pick"
+            ><input type="radio" name="amount" value="away" /><span
+              >Turned away</span
+            >
+          </label>
+        </fieldset>
+        <fieldset aria-label="Who acts">
+          <label class="pick"
+            ><input type="radio" name="figure" value="king" /><span>King</span>
+          </label>
+          <label class="pick"
+            ><input type="radio" name="figure" value="jester" /><span
+              >Jester</span
+            >
+          </label>
+          <label class="pick"
+            ><input type="radio" name="figure" value="squirrel" /><span
+              >Squirrel</span
+            >
+          </label>
+        </fieldset>
+        <label id="show"
+          ><span>Show the cuts</span> <input type="checkbox" name="cuts" />
+        </label>
+      </form>
+    </main>
+    <script type="module">
+      import { startSoftCutPage } from "./src/checks/soft-cut/soft-cut-page.ts";
+
+      startSoftCutPage(document);
+    </script>
+  </body>
+</html>

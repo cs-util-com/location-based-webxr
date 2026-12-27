@@ -26,6 +26,8 @@ Measures how much of a building outline its `building:part`s cover, so
   (the `cos(lat)` between lat/lng and ENU metres) or a shift moves the samples
   with the shape. That is why `buildBuildings` (ENU) and
   `solidBuildingFootprints` (lat/lng) share it and agree.
+- **In plan only.** The height a part starts at is not looked at, so raised
+  parts can hide the whole shaft; `floating-parts.ts` brings those down.
 - **Parts outside the outline count only where they overlap it**; overlapping
   parts count once.
 - **A degenerate outline** (no area, or nothing inside its own grid) returns 1,

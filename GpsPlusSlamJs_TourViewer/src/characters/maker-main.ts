@@ -718,7 +718,7 @@ const EXPLAIN: Readonly<Record<string, string>> = {
   joined:
     "The image AI drew two poses so close together that they touch. This page needs a little empty space between all four poses.",
   missing:
-    "The image AI drew fewer than four figures. Your character needs exactly four: resting, two talking, and pointing.",
+    "This page could not tell four figures apart in this picture. If you see fewer than four (resting, two talking, and pointing), ask the image AI for a new picture. If you see all four, ask for more empty space between them, so that no hand or tool touches the next figure.",
   extra:
     "There are more than four separate shapes. Often that is text, a label or a small extra drawing.",
   checkerboard:

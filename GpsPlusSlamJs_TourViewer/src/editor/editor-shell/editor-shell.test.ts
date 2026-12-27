@@ -152,12 +152,14 @@ function fakeDocking() {
     active: DockPanelId;
     visible: boolean;
     folded: boolean;
+    resting: boolean;
   }
   const group = (ids: readonly DockPanelId[], visible = true): Group => ({
     ids,
     active: ids[0] ?? "view",
     visible,
     folded: false,
+    resting: false,
   });
   let groups: Group[] = [];
   let onChange = () => undefined as void;
@@ -172,18 +174,27 @@ function fakeDocking() {
   };
   const host = {
     reveal: vi.fn((id: DockPanelId) => {
-      set(id, { visible: true, folded: false, active: id });
+      set(id, { visible: true, folded: false, resting: false, active: id });
     }),
     hidePane: vi.fn((id: DockPanelId) => {
       set(id, { visible: false });
     }),
-    conceal: vi.fn(),
-    groupShown: (id: DockPanelId) => of(id).visible && !of(id).folded,
+    conceal: vi.fn((id: DockPanelId, instead?: DockPanelId) => {
+      if (of(id).active === id) set(id, { active: instead ?? id });
+    }),
+    groupShown: (id: DockPanelId) =>
+      of(id).visible && !of(id).folded && !of(id).resting,
     activeIn: (id: DockPanelId) => of(id).active,
     fold: vi.fn((id: DockPanelId, folded: boolean) => {
       if (of(id).folded !== folded) set(id, { folded });
     }),
     folded: (id: DockPanelId) => of(id).folded,
+    rest: vi.fn((id: DockPanelId, resting: boolean) => {
+      const at = of(id);
+      if (resting && (at.folded || at.active !== id)) return;
+      if (resting && at.ids.includes("list")) return;
+      if (at.resting !== resting) set(id, { resting });
+    }),
     badge: vi.fn(),
     restored: () => false,
     content: () => document.createElement("div"),
@@ -2937,6 +2948,7 @@ describe("docked folds and counts", () => {
         onChange();
       }),
       folded: () => shut,
+      rest: vi.fn(),
       reveal: vi.fn(() => {
         if (!shut) return;
         shut = false;
@@ -3133,6 +3145,91 @@ describe("docked folds and counts", () => {
   });
 });
 
+describe("details with nothing to show", () => {
+  // Why: with nothing selected the column says only that something can be
+  // selected; on a wide phone that is a third of the screen. It
+  // opens with the first selection and goes with the last, and none of
+  // that is a fold of the creator's.
+  it("stand on their rail until something is selected, and again after", async () => {
+    const { store, select, shell, host } = await setUp();
+    const mine = () => store.getState().editorView.foldedDocks.inspector;
+    expect(host.groupShown("details")).toBe(false);
+    select("station:a");
+    expect(host.groupShown("details")).toBe(true);
+    expect(host.activeIn("details")).toBe("details");
+    select("station:b");
+    expect(host.groupShown("details")).toBe(true);
+    expect(mine()).toBe(false);
+    select(null);
+    expect(host.groupShown("details")).toBe(false);
+    expect(mine()).toBe(false);
+    shell.hide();
+  });
+
+  // Why: a creator who wants the room folds the column over a selection;
+  // the next selection must not open it again.
+  it("stay shut over a selection once the creator folded them", async () => {
+    const { store, select, shell, host } = await setUp();
+    select("station:a");
+    document
+      .querySelector<HTMLElement>('#inspector-head [data-act="fold"]')
+      ?.click();
+    select(null);
+    select("station:b");
+    expect(store.getState().editorView.foldedDocks.inspector).toBe(true);
+    expect(host.groupShown("details")).toBe(false);
+    shell.hide();
+  });
+
+  // Why: the readout draws several times a second; a column opened from
+  // its rail with nothing selected must not shut under the pointer.
+  it("stay open where the creator opened them with nothing selected", async () => {
+    const { shell, host } = await setUp();
+    shell.reveal("details");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(host.groupShown("details")).toBe(true);
+    shell.hide();
+  });
+
+  // Why: the shelf put away leaves the details in its place, empty when
+  // nothing is selected.
+  it("rest when the files in front of them are put away", async () => {
+    const { select, shell, host } = await setUp();
+    shell.reveal("files");
+    expect(host.groupShown("files")).toBe(true);
+    shell.conceal("files", "details");
+    expect(host.groupShown("details")).toBe(false);
+    select("station:a");
+    shell.reveal("files");
+    shell.conceal("files", "details");
+    expect(host.groupShown("details")).toBe(true);
+    shell.hide();
+  });
+
+  // Why: Problems can be dragged into the details' column. Put away there
+  // it uncovers the details; put away anywhere else it says nothing about
+  // a column the creator holds open.
+  it("rest behind Problems put away in their column, and not otherwise", async () => {
+    const { shell, host } = await setUp();
+    const problems = document.querySelector<HTMLElement>(
+      '#shell-toggles [data-tab="problems"]',
+    );
+    shell.reveal("details");
+    problems?.click();
+    problems?.click();
+    expect(host.hidePane).toHaveBeenCalledWith("problems");
+    expect(host.groupShown("details")).toBe(true);
+    problems?.click();
+    shell.reveal("files");
+    host.hidePane.mockImplementation(() => {
+      host.conceal("files", "details");
+    });
+    problems?.click();
+    expect(host.groupShown("details")).toBe(false);
+    shell.hide();
+  });
+});
+
 describe("panels that cannot be docked", () => {
   /** The shell shown again with a docking that ends as `load` does. */
   async function shownWith(load: NonNullable<EditorShellDeps["dock"]>) {
@@ -3274,6 +3371,46 @@ describe("panels that cannot be docked", () => {
       editorViewActions.dockFolded({ dock: "tree", folded: false }),
     );
     expect(placeLeft()).toBe("210px");
+    shell.hide();
+  });
+
+  // Why: the details' column rests while nothing is selected, so the view
+  // stands against its rail from the start. A phone's one group holds the
+  // list and stays open: its place is the whole group's.
+  it("keep only a rail free for a desk's details with nothing selected", async () => {
+    const place = (side: string) =>
+      document
+        .getElementById("view3d")
+        ?.style.getPropertyValue(`--s-place-${side}`);
+    const { shell, select } = await shownWith(
+      () => new Promise(() => undefined),
+    );
+    expect(place("right")).toBe("34px");
+    select("station:a");
+    expect(place("right")).not.toBe("34px");
+    select(null);
+    expect(place("right")).toBe("34px");
+    vi.stubGlobal("innerWidth", 390);
+    window.dispatchEvent(new Event("resize"));
+    expect(place("bottom")).not.toBe("34px");
+    shell.hide();
+  });
+
+  // Why: details asked for before there is a panel are opened as after the
+  // load, although nothing is selected.
+  it("open the details asked for while they loaded", async () => {
+    const { host, load } = fakeDocking();
+    let arrive = () => undefined as void;
+    const { shell } = await shownWith(async () => {
+      await new Promise<void>((then) => {
+        arrive = then;
+      });
+      return load();
+    });
+    shell.reveal("details");
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.groupShown("details")).toBe(true);
     shell.hide();
   });
 

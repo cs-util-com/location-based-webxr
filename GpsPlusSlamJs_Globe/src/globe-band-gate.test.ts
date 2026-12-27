@@ -1,14 +1,14 @@
 /**
  * The band's hand-over gated by readiness.
  *
- * Why this test matters: the owner saw the whole Earth turn blue at the
- * switch between the globe and the relief, zooming in and zooming out. The
- * share of pixels each carrier draws followed the altitude alone, so the
- * relief took pixels before it had any tile there, and the globe gave its
- * pixels away after its tiles had been released. These tests pin the rule
- * that removes the holes: a carrier takes pixels only once it is ready, the
- * other keeps them until then, and the share moves at a bounded rate so a
- * carrier becoming ready never pops.
+ * Why this test matters: the whole Earth once turned blue at the switch
+ * between the globe and the relief, zooming in and zooming out. The share of
+ * pixels each carrier draws followed the altitude alone, so the relief took
+ * pixels before it had any tile there, and the globe gave its pixels away
+ * after its tiles had been released. These tests pin the rule that removes
+ * the holes: a carrier takes pixels only once it is ready, the other keeps
+ * them until then, and the share moves at a bounded rate so a carrier
+ * becoming ready never pops.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";

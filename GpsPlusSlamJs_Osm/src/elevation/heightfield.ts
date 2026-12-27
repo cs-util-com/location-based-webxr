@@ -120,11 +120,11 @@ export interface HeightfieldData {
   /**
    * Relief within {@link NEAR_FIELD_M} of {@link centreEnu}, metres.
    *
-   * REPORTED SEPARATELY BECAUSE THE FIELD GREW (DEC-R2-22). Over a 2.8 km square
-   * `reliefM` can be tens of metres while the ground under the user is flat, so on
-   * its own it stopped describing the user's surroundings. And near-field alone can
-   * read 0 for a field that loaded perfectly, which resurrects the exact ambiguity
-   * the number exists to kill. Both are needed; the status line shows both.
+   * REPORTED SEPARATELY BECAUSE THE FIELD GREW. Over a 2.8 km square `reliefM` can
+   * be tens of metres while the ground under the user is flat, so on its own it
+   * stopped describing the user's surroundings. And near-field alone can read 0 for
+   * a field that loaded perfectly, which resurrects the exact ambiguity the number
+   * exists to kill. Both are needed; the status line shows both.
    */
   readonly nearReliefM: number;
 }
@@ -140,8 +140,7 @@ export const NEAR_FIELD_M = 300;
  * than a coincidence. Without the ring the ground ends here, and a default view
  * that sees further looks past the edge of the world, with buildings standing on
  * nothing. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so
- * the two cannot be edited apart. **This overrides DEC-15's 600 m** (DEC-R2-8)
- * and the 1400 m that replaced it.
+ * the two cannot be edited apart. **It was 600 m and then 1400 m.**
  *
  * WHY IT HAD TO GROW, TWICE.
  *
@@ -149,21 +148,20 @@ export const NEAR_FIELD_M = 300;
  *   everything in the res-7 fetch tile, 2.81 km across — so a 600 m terrain
  *   square sat under ~2.8 km of city, and the buildings outside it were not left
  *   flat: `bilinear`'s per-axis CLAMP extruded the edge profile outward as
- *   stripes. That is fabricated height presented as data (finding R2-9), and
- *   sizing the field to the geometry makes it unrepresentable rather than merely
- *   unlikely.
- * - **1400 -> 2400:** the far plane doubled to 2400 (R5-4), and the ground has to
+ *   stripes. That is fabricated height presented as data, and sizing the field
+ *   to the geometry makes it unrepresentable rather than merely unlikely.
+ * - **1400 -> 2400:** the far plane doubled to 2400, and the ground has to
  *   reach at least as far as the camera can see. 2400 rather than 2800 is the
  *   SMALLEST value satisfying that — corner reach is still 3394 m, so the
- *   diagonal keeps margin, and the accepted cost is ~3x the ground vertices
- *   (54 756 -> 160 801) rather than ~4x.
+ *   diagonal keeps margin, and the accepted cost is ~3x the ground vertices (54
+ *   756 -> 160 801) rather than ~4x.
  *
- * WHY THE COST OBJECTION DID NOT HOLD. DEC-15 costed this in Terrarium tiles,
- * and a z13 tile is ~3.1 km of ground at Cologne — so covering the whole
- * rendered city is the 1–4 tiles already being fetched. What genuinely scales is
- * the post count, and that is handled by `terrain-field.ts`: posts are cached
- * across positions, so the larger area is paid for once rather than on every
- * step.
+ * WHY THE COST OBJECTION DID NOT HOLD. The first size was costed in Terrarium
+ * tiles, and a z13 tile is ~3.1 km of ground at Cologne — so covering the whole
+ * rendered city is the 1–4 tiles already being fetched. What genuinely scales
+ * is the post count, and that is handled by `terrain-field.ts`: posts are
+ * cached across positions, so the larger area is paid for once rather than on
+ * every step.
  *
  * MOVED HERE from `building-view.ts` on 2026-07-31, because it gained a second
  * consumer that must not import three.js: the worker clips ground plates to this
@@ -239,7 +237,7 @@ export function heightfieldFrom(data: HeightfieldData): Heightfield {
  * `heightfieldFrom` is cheap but not free — an object spread plus a closure —
  * and the worker's per-vertex samplers used to call it INSIDE the sampler, so
  * the affordance grid paid for one throwaway `Heightfield` per sampled vertex
- * (~931 cells' worth, per rebuild). PR #239 caught it.
+ * (~931 cells' worth, per rebuild).
  *
  * Keyed on OBJECT IDENTITY, not on contents: `HeightfieldData` is replaced
  * wholesale when the terrain is reloaded, never mutated in place, so identity is
@@ -290,9 +288,9 @@ function fillPosts(
     }
     heights[i] = value;
     const enu = enuOf(i);
-    // AROUND THE WINDOW'S CENTRE (DEC-R11-10), which is where the user is —
-    // the status line says "relief around you" and measuring it around a scene
-    // anchor they walked away from makes that sentence false.
+    // AROUND THE WINDOW'S CENTRE, which is where the user is — the status line
+    // says "relief around you" and measuring it around a scene anchor they
+    // walked away from makes that sentence false.
     if (
       Math.abs(enu.x - centreEnu.x) <= NEAR_FIELD_M &&
       Math.abs(enu.y - centreEnu.y) <= NEAR_FIELD_M
@@ -381,13 +379,13 @@ export async function buildHeightfieldData(
     // A fold has no limit and is not measurably slower, so this removes a
     // fragility rather than fixing a live bug. See `worker-round-trip.test.ts`.
     reliefM: peakToTrough(known),
-    // DEC-R2-22's SECOND number, and it has to be a different one. This read
+    // The SECOND relief number, and it has to be a different one. This read
     // `peakToTrough(known)` — byte-identical to `reliefM` — so the status line
     // showed one value twice and could not tell "this place is hilly" from
-    // "somewhere in view is". `NEAR_FIELD_M` was not referenced anywhere in this
-    // file outside its own declaration. Raised in review on PR #231; the live
-    // path (`terrain-field.ts`'s `sampleGrid`) always restricted correctly, so
-    // this was a trap for the next consumer rather than a shipped defect.
+    // "somewhere in view is". `NEAR_FIELD_M` was not referenced anywhere in
+    // this file outside its own declaration. The live path
+    // (`terrain-field.ts`'s `sampleGrid`) always restricted correctly, so this
+    // was a trap for the next consumer rather than a shipped defect.
     //
     // Falls back to the whole field when the extent is smaller than the near
     // field: reporting 0 there would read as flat ground rather than as a grid
@@ -480,17 +478,16 @@ export function gridOffsets(grid: Omit<HeightGrid, "heights">): Float64Array {
  * triangle instead of reporting anything. The edge value is the least-bad answer
  * available — "this is the last thing we know".
  *
- * **CORRECTED per DEC-R2-9. This comment used to end "and the caller sizes the
- * plane to the extent anyway", and that clause was false — it was the whole of
- * the R2-9 bug.** It was true of the ground plane and false of the buildings,
- * which are the larger consumer and reached ~2.8 km while the field was 600 m.
- * `x` and `y` clamp INDEPENDENTLY, so every building outside the square was
- * given the height of the nearest edge at its own cross-axis offset — the edge
- * profile extruded outward as stripes, which looks like terrain data and is not.
+ * **It is NOT enough that "the caller sizes the plane to the extent anyway".**
+ * That is true of the ground plane and was false of the buildings, which are
+ * the larger consumer and reached ~2.8 km while the field was 600 m. `x` and
+ * `y` clamp INDEPENDENTLY, so every building outside the square was given the
+ * height of the nearest edge at its own cross-axis offset — the edge profile
+ * extruded outward as stripes, which looks like terrain data and is not.
  *
  * The guarantee that replaced the false claim is structural, not a comment: the
  * sampled field is sized from the extent actually being rendered, so a query
- * outside it cannot arise in normal operation (DEC-R2-9). Reaching this clamp in
+ * outside it cannot arise in normal operation. Reaching this clamp in
  * production means that sizing has been broken somewhere upstream.
  */
 function surfaceSampler({

@@ -3,9 +3,8 @@
 ## Purpose
 
 Turns solid OSM barriers into extruded volumes so the demo can **draw** them.
-This is the half of DEC-R11-2 that had never shipped: `barriers.ts` knew how
-tall a wall was and `nav/obstacles.ts` blocked agents with that answer, but
-nothing put the wall on screen.
+`barriers.ts` says how tall a wall is and `nav/obstacles.ts` blocks agents
+with that answer; this puts the wall on screen.
 
 ## Public API
 
@@ -30,15 +29,14 @@ cost itself and nothing else.
 - **The centreline comes from `barrierCentrelines` in `barriers.ts`.** That
   function is shared with `nav/obstacles.ts` precisely so the drawn wall and the
   indexed wall cannot drift. Do not re-derive it here — the rules about which
-  rings of which geometry kinds count took three review rounds (#259, #260,
-  #263) to settle.
+  rings of which geometry kinds count are easy to get wrong.
 - **The GATES come from the same feature list, and that is what keeps the gap
-  drawn as well as indexed** (DEC-R12-1). `buildBarriers` calls `gateOpenings`
-  over the features it was handed, exactly as `buildObstacleIndex` does over the
-  ones it was handed; both then pass the result into `barrierCentrelines`, whose
-  `gates` parameter is required rather than optional so neither can forget. A gap
-  drawn but not indexed is an agent detouring through a visible opening; a gap
-  indexed but not drawn is an agent walking through a visible wall.
+  drawn as well as indexed**. `buildBarriers` calls `gateOpenings` over the
+  features it was handed, exactly as `buildObstacleIndex` does over the ones it
+  was handed; both then pass the result into `barrierCentrelines`, whose `gates`
+  parameter is required rather than optional so neither can forget. A gap drawn
+  but not indexed is an agent detouring through a visible opening; a gap indexed
+  but not drawn is an agent walking through a visible wall.
   `site-barriers.test.ts` asserts the drawn set and the indexed set are equal on
   real data at all eight sites.
 - **`heightM` on the volume is the same number the index records.** A pinned
@@ -46,7 +44,7 @@ cost itself and nothing else.
 - **One extrusion per segment, one ground sample per segment.** Falls out of
   `barrierFootprints` emitting per-segment quads, and it is what makes a wall
   follow a hillside. One sample per feature is the artefact `buildings.ts`
-  records (W5, R3-1) as having torn Cologne Cathedral's spires off the model.
+  records as having torn Cologne Cathedral's spires off the model.
 - **A non-finite ground sample falls back to 0** rather than propagating. `NaN`
   vertices reach three.js, which draws nothing and reports no error.
 - **Roof shape is always `flat`.** A 0.5 m-wide quad has no roof form worth
@@ -62,8 +60,8 @@ const volumes = buildBarriers(features, {
   frame,
   groundHeightM: (p) => field.heightAt(frame.toEnu(p)),
 });
-// Drawn with the buildings, no toggle (DEC-R11-11); coloured per kind by
-// `barrierColour` since the owner's O1 choice (2026-11-07):
+// Drawn with the buildings, no toggle; coloured per kind by
+// `barrierColour`:
 const drawn = [...buildingVolumes, ...volumes];
 ```
 
@@ -74,8 +72,8 @@ const drawn = [...buildingVolumes, ...volumes];
   paths, and the carried feature key.
 - `barrier-volumes.property.test.ts` — over arbitrary ways and tags: **drawn iff
   indexed**, **drawn height equals indexed height**, and every vertex inside
-  `[ground, ground + heightM]`. These carry the inspectability DEC-R11-11 gave
-  up by declining a separate layer.
+  `[ground, ground + heightM]`. These carry the inspectability that drawing
+  without a separate layer gives up.
 - `barriers.test.ts` covers `barrierCentrelines` and the tag resolution it
   depends on; `barrier-shape.test.ts` and `barrier-shape.property.test.ts` cover
   the quad geometry.

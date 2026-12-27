@@ -31,22 +31,20 @@ cannot drift apart.
   untested while the table still looked complete. Asserted in `sites.test.ts` —
   both the count and the exact trait list, so growing the table is a decision
   rather than an edit.
-- **The two Londons were added by DEC-R12-9, and the reason is worth keeping.**
-  The eighth testing session was run at London, which the demo's picker offered
-  and the corpus did not cover — so every number measured for that session's
-  barrier findings came from six other places. The notes did not say WHICH
-  London, and the two picker entries are different shapes, so both were captured
-  rather than one guessed. That forced two new traits, since reusing
-  `messy-tagging` is impossible under the uniqueness rule above:
+- **Why there are two Londons.** The demo's picker offers London, and without it
+  in the corpus every number for the barriers seen there came from other places.
+  The two picker entries are different shapes, so both were captured. That
+  forced two new traits, since reusing `messy-tagging` is impossible under the
+  uniqueness rule above:
   - `bridge-structure` (Tower Bridge) — a way CARRIED BY masonry: 55 road-versus-
     building crossings in plan, 38 of them tagged `bridge`, `tunnel` or `layer`.
-    The hazard DEC-R12-1 refuses to cut gaps on.
+    The hazard `barrier-gates.ts` refuses to cut gaps on.
   - `gated-perimeter` (Westminster) — a landmark enclosed by mapped barriers
     carrying gates: 73 solid barriers with 13 gate/entrance nodes sitting exactly
-    on them, the most of any site after Cologne. The case DEC-R12-1 does cut on.
+    on them, the most of any site after Cologne. The case it does cut on.
 - **`cologne-cathedral` must stay.** It is the only site that can reproduce the
-  open R3-1/R4-7 finding; removing it silently makes that finding
-  irreproducible. Asserted by name.
+  flat-topped towers; removing it silently makes that defect irreproducible.
+  Asserted by name.
 - **`captureRes` is per site, and every site is currently res 9 (~348 m).** It
   started as "res 10 like the existing four fixtures, res 9 for the cathedral
   because its 144 x 86 m footprint does not fit a ~114 m cell" — and the first
@@ -60,9 +58,9 @@ cannot drift apart.
     `scripts/capture-fixtures.mjs`): the unfiltered res-9 cathedral capture is
     ~35 MB, of which 97 % is international train-route relations the package
     turns into no geometry at all. Filtered, the whole six-site corpus is 4.5 MB.
-- **Coordinates are the plan's call, traits are the owner's.** DEC-R4-2 fixed
-  _what kinds of place_; which coastline and which high-rise city is taste and
-  may be changed without reopening the decision.
+- **Traits are fixed, coordinates are not.** The traits say _what kinds of
+  place_; which coastline and which high-rise city is taste and may be changed
+  without reopening the decision.
 - **No validation at load.** The table is a literal in this file, so a bad entry
   is a compile-time or test-time failure, not a runtime one. Nothing here parses
   untrusted input; `siteById` is the only lookup and it is total.

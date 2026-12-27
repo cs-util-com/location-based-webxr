@@ -16,12 +16,11 @@
  * the whole point of committing it was that the analysis could be re-run
  * offline whenever the constant is edited.
  *
- * WHERE IT LIVES, since DEC-T10 said `location-based-webxr/tests/repo-config/`.
- * It moved here, and the decision's own reasoning is why: it asked for the test
- * to sit "beside the artefact and inside a gate that actually runs it". The
- * artefact is in THIS package's `docs/`, and the constant it guards is one
- * directory away — so this location satisfies both clauses that the repo-config
- * directory only satisfied one of, and it needs no cross-package import.
+ * WHERE IT LIVES, and not in `tests/repo-config/`: the test must sit beside the
+ * artefact and inside a gate that actually runs it. The artefact is in THIS
+ * package's `docs/`, and the constant it guards is one directory away — so this
+ * location satisfies both clauses that the repo-config directory only satisfied
+ * one of, and it needs no cross-package import.
  */
 
 import { readFileSync } from "node:fs";
@@ -47,9 +46,9 @@ const ARTEFACT = "docs/overpass-sweep-2026-08-19-arealonly-res78.json";
  *
  * Guarded here because the first version of this file guarded only the weights
  * artefact — the weaker conclusion — and left this one unguarded, even though
- * it is the artefact that cancelled a planned milestone (F2e, the cold-start
- * micro-fetch) and settled `FETCH_RES`. The stronger the claim a file supports,
- * the more it needs its form pinned.
+ * it is the artefact that ruled out a cold-start micro-fetch and settled
+ * `FETCH_RES`. The stronger the claim a file supports, the more it needs its
+ * form pinned.
  */
 const SMALL_BBOX_ARTEFACT =
   "docs/overpass-sweep-2026-08-19-arealonly-res910.json";
@@ -206,7 +205,7 @@ describe("the small-bbox artefact behind the fixed-cost finding", () => {
     // The finding is "a 343x smaller area is not faster". It only means that if
     // the run actually used a much smaller area AND the query production sends.
     // A run of the retired `nwr` form would answer a different question, and
-    // the conclusion built on it cancelled a milestone.
+    // the conclusion built on it ruled out a feature.
     expect(new Set(smallBbox.results.map((c) => c.form))).toEqual(
       new Set(["areal-only"]),
     );

@@ -21,9 +21,9 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   amenity, landuse, man_made, place; a pitch with a hard `surface` is a
   court; any `highway=*` + `area=yes` is a square (`isPedestrianArea`,
   exported: the pedestrian-area mesh reads the same predicate, so tint and
-  mesh never disagree; widened from `highway=pedestrian` alone in M4b to the
-  set the chosen O3 lab drew, a deliberate change of tint). Value tables are
-  `Map`s, so `landuse=constructor` finds nothing inherited.
+  mesh never disagree; widened from `highway=pedestrian` alone to the set the
+  chosen O3 lab drew, a deliberate change of tint). Value tables are `Map`s,
+  so `landuse=constructor` finds nothing inherited.
 - `paintOrder(entries)` - tier ascending, then area descending, then
   feature key: the last painted wins.
 - `polygonAreaM2(rings)` - shoelace, outer minus holes.
@@ -72,7 +72,7 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
 - `shares` count every byte to its class: a parcel tone and the farmland
   boundary to farmland, a meadow tone and the meadow boundary to meadow.
 - Every default class colour has a chroma (max minus min channel) under 45
-  (DEC-R4-5: the heat ramp stays the loudest colour).
+  (the heat ramp stays the loudest colour).
 
 ## The spike (RGBA8 with mipmaps against an R8 class index)
 

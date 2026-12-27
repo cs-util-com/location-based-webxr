@@ -22,10 +22,10 @@ import {
  * where a building happens to exist, and empties every station concourse of its
  * benches on one where it does not.
  *
- * The layer cases are the other half. `plates` is OFF by default (DEC-R7b-5), so
- * a rule that suppressed against undrawn geometry would make a swimming pool
- * invisible under the shipped settings — which reads as a rendering bug rather
- * than a decision, and is exactly what DEC-S1 was written to prevent.
+ * The layer cases are the other half. `plates` is OFF by default, so a rule
+ * that suppressed against undrawn geometry would make a swimming pool invisible
+ * under the shipped settings — which reads as a rendering bug rather than a
+ * decision, and is exactly what the layer-aware rule prevents.
  */
 
 const layers = (...on: PoiHostLayer[]): ReadonlySet<PoiHostLayer> =>
@@ -73,8 +73,8 @@ describe("resolvePoiPlacement", () => {
   });
 
   it("SUPPRESSES an area kind whose own area is drawn", () => {
-    // A pool marker over a drawn pool is the same fact twice — "das wäre ja
-    // quasi doppelt". The area IS the thing, so nothing is added above it.
+    // A pool marker over a drawn pool is the same fact twice. The area IS the
+    // thing, so nothing is added above it.
     const placement = resolvePoiPlacement(
       { kind: "leisure=swimming_pool", hosts: [host("plates")] },
       layers("plates"),
@@ -83,10 +83,10 @@ describe("resolvePoiPlacement", () => {
   });
 
   it("KEEPS that same marker when its layer is switched off", () => {
-    // THE ASSERTION DEC-S1 EXISTS FOR, and the reason the rule is layer-aware at
-    // all. `plates` is off by default, so suppressing on the DATA rather than on
-    // what is DRAWN would make a swimming pool invisible under the shipped
-    // settings — a data loss that looks like a rendering bug.
+    // THE CENTRAL ASSERTION, and the reason the rule is layer-aware at all.
+    // `plates` is off by default, so suppressing on the DATA rather than on what
+    // is DRAWN would make a swimming pool invisible under the shipped settings —
+    // a data loss that looks like a rendering bug.
     const marker = {
       kind: "leisure=swimming_pool",
       hosts: [host("plates")],
@@ -109,7 +109,7 @@ describe("resolvePoiPlacement", () => {
   });
 
   it("does not let a building host an AREA kind", () => {
-    // The asymmetry, from the other side (DEC-S7). A pool node inside a building
+    // The asymmetry, from the other side. A pool node inside a building
     // footprint is an indoor pool — the building is not the pool, and putting a
     // pool symbol on its roof would be a claim about the whole building.
     const placement = resolvePoiPlacement(
@@ -353,7 +353,7 @@ describe("annotatePoiHosts", () => {
   it("skips a candidate whose layer cannot host that kind", () => {
     // The asymmetry applied at annotation time as well, so a building never even
     // becomes a candidate host for a pool. Cheaper, and it keeps the two halves
-    // of DEC-S7 from drifting apart.
+    // of the kind rule from drifting apart.
     const [annotated] = annotatePoiHosts(
       [{ kind: "leisure=swimming_pool", position: { x: 0, y: 0 } }],
       [
@@ -442,7 +442,7 @@ describe("annotatePoiHosts", () => {
   });
 });
 
-describe("way-derived markers (stage 2)", () => {
+describe("way-derived markers", () => {
   const square = (size: number, cx = 0, cy = 0): { x: number; y: number }[] => {
     const h = size / 2;
     return [
@@ -456,10 +456,10 @@ describe("way-derived markers (stage 2)", () => {
     ["amenity=restaurant", "amenity=cafe", "amenity=hospital"].includes(kind);
 
   it("gives a building tagged as a place its own symbol", () => {
-    // THE OWNER'S HEADLINE CASE, and the one stage 1 cannot reach: a restaurant
-    // mapped ONLY as a building way has no node, so nothing exists to re-anchor.
-    // Tagging the building without a separate node is ordinary practice, so
-    // this is most of the case rather than an edge of it.
+    // THE HEADLINE CASE, and the one re-anchoring cannot reach: a restaurant
+    // mapped ONLY as a building way has no node, so nothing exists to
+    // re-anchor. Tagging the building without a separate node is ordinary
+    // practice, so this is most of the case rather than an edge of it.
     const derived = hostDerivedMarkers(
       [
         {

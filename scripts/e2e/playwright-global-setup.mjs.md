@@ -59,5 +59,5 @@ four-line adapter whose only logic is *which* arguments reach
 `assertDevServerFresh`. The behaviour it delegates to is covered by
 [`dev-server-freshness.test.mjs`](dev-server-freshness.mjs.md); the wiring is
 covered by the fact that all seven suites fail loudly if the path is wrong.
-Nothing in the `pnpm test` cascade enforces sidecar existence, so this file went
-without one until the PR #316 review asked for it.
+Nothing in the `pnpm test` cascade enforces sidecar existence, so a missing
+one is only seen by a reader.

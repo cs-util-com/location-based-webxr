@@ -194,8 +194,8 @@ describe("skeletonRoof on a rectangle", () => {
   });
 
   it("stops at maxT and closes the rest with a flat cap", () => {
-    // For invented roofs (a later milestone): a wide hall must not grow a roof
-    // of invented metres. The tagged path never passes maxT.
+    // For invented roofs: a wide hall must not grow a roof of invented metres.
+    // The tagged path never passes maxT.
     const roof = skeletonRoof([RECT], { maxT: 2 });
     expect(roof.ridgeT).toBe(2);
     expect(roof.caps).toHaveLength(1);
@@ -370,10 +370,10 @@ describe("wingEnds of a finished roof", () => {
 });
 
 describe("skeletonRoof over a caller-given eave ring (invented roofs)", () => {
-  // An invented roof (a later milestone) reaches 0.32 m past its walls, so it
-  // runs over the offset ring. The soundness check and the eave snap must use
-  // THAT ring: against the footprint the area would be 9 % off and the run
-  // would be refused.
+  // An invented roof reaches 0.32 m past its walls, so it runs over the
+  // offset ring. The soundness check and the eave snap must use THAT ring:
+  // against the footprint the area would be 9 % off and the run would be
+  // refused.
   const offset = ring([
     [-0.32, -0.32],
     [12.32, -0.32],
@@ -491,9 +491,9 @@ describe("skeletonRoof expectRefused what it cannot roof soundly", () => {
 describe("skeletonRoof is the same roof wherever the frame puts it", () => {
   // Why: the corner nudge was keyed on absolute ENU coordinates, and the ENU
   // origin is each app's own choice, so the same building could get other
-  // gables in two apps (M2 review finding 4: 6 to 9 corpus roofs changed with
-  // the origin). Keyed on coordinates relative to the ring's lowest corner,
-  // a translated footprint gets the same roof, translated.
+  // gables in two apps (6 to 9 corpus roofs changed with the origin). Keyed
+  // on coordinates relative to the ring's lowest corner, a translated
+  // footprint gets the same roof, translated.
   const STAR = ring([
     [21.05, 0],
     [6.593, 2.385],
@@ -577,13 +577,13 @@ describe("skeletonRoof is the same roof wherever the frame puts it", () => {
       }
     });
 
-    // Why (delta review MINOR 1, 2026-11-08): a north-south move of the ENU
-    // origin rescales x by cos(originLat), so a house's corners move by
-    // millimetres relative to each other. Keyed on those coordinates the
-    // nudge changed with them (2-7 of 508 corpus roofs). Keyed on the corner's
-    // index, a similar footprint gets the same nudges: scaled by 1 + 1e-4
-    // about its lowest corner, the roof is the scaled roof to well under the
-    // 0.1 mm a different nudge moves the inner points.
+    // Why: a north-south move of the ENU origin rescales x by cos(originLat),
+    // so a house's corners move by millimetres relative to each other. Keyed
+    // on those coordinates the nudge changed with them (2-7 of 508 corpus
+    // roofs). Keyed on the corner's index, a similar footprint gets the same
+    // nudges: scaled by 1 + 1e-4 about its lowest corner, the roof is the
+    // scaled roof to well under the 0.1 mm a different nudge moves the inner
+    // points.
     it(`scaled by 1 + 1e-4, ${name} keeps its nudges`, () => {
       const s = 1 + 1e-4;
       const o = footprint.reduce((best, p) =>

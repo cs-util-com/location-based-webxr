@@ -64,8 +64,6 @@ const QUERY_KNOBS = [
   "world",
   "zoomrun",
   "cloudshadow",
-  "farland",
-  "farhaze",
   "cityShadows",
   "clouds",
   "weather",
@@ -220,6 +218,8 @@ export interface LoadMarks {
   readonly ring: boolean;
   /** The frame that first drew the centre cell. */
   readonly centreDrawnAtMs?: number;
+  /** The first frame with a building of the city in it. */
+  readonly firstBuildingAtMs?: number;
   /** The first frame's cost after the centre drew. */
   readonly centreDrawCost?: DrawCost;
   /** The frame that drew the ring once every wanted cell was held or failed. */
@@ -281,6 +281,9 @@ export function loadPerfSection(
       marks.centreDrawnAtMs === undefined
         ? "centre not drawn yet"
         : `centre drawn at ${tenthMs(marks.centreDrawnAtMs)} ms · ${costLine(marks.centreDrawCost)}`,
+      marks.firstBuildingAtMs === undefined
+        ? "no building drawn yet"
+        : `first building drawn at ${tenthMs(marks.firstBuildingAtMs)} ms`,
       ringLine(marks),
       `page JS heap ${heapText(pageHeap)} (performance.memory: this thread's JS heap only, no GPU)`,
       worker === undefined
@@ -389,6 +392,9 @@ function definedMarks(marks: LoadMarks): Record<string, unknown> {
   if (marks.centreDrawnAtMs !== undefined) {
     json["centreDrawnAtMs"] = tenthMs(marks.centreDrawnAtMs);
   }
+  if (marks.firstBuildingAtMs !== undefined) {
+    json["firstBuildingAtMs"] = tenthMs(marks.firstBuildingAtMs);
+  }
   if (marks.centreDrawCost !== undefined) {
     json["centreDrawCost"] = marks.centreDrawCost;
   }
@@ -415,8 +421,8 @@ export interface GroundInUse {
     readonly sunWeight: number;
   };
   /**
-   * Whether the ambient occlusion pass runs (`data-ao`): on by default, off
-   * with `ao=off` or the light dialog's box.
+   * Whether the ambient occlusion pass runs: off while the globe draws the
+   * frames, else on by default and off with `ao=off` or the light dialog's box.
    */
   readonly ao: "on" | "off";
   /** The renderer's pixel ratio now, after the cap. */

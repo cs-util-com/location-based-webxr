@@ -70,7 +70,7 @@ export interface ExtrudedBuilding extends MeshData {
   /** True when the ROOF was approximated rather than generated exactly. */
   readonly roofIsApproximate: boolean;
   /**
-   * The vertices the roof builder emitted, `[start, end)` (review finding 3).
+   * The vertices the roof builder emitted, `[start, end)`.
    *
    * The roof's surfaces are ONE contiguous block between the walls and the
    * floor, followed by any vertical walls the roof brings (gables, a prism's
@@ -82,7 +82,7 @@ export interface ExtrudedBuilding extends MeshData {
   /**
    * The ladder step that drew the roof (`RoofMesh.method`). A pitched tag can
    * still be drawn as a flat lid ("flat", "prism"), and the seeded palette
-   * colours the roof that was drawn, not the one tagged (M7 review MINOR 4).
+   * colours the roof that was drawn, not the one tagged.
    */
   readonly roofMethod: RoofMethod;
 }

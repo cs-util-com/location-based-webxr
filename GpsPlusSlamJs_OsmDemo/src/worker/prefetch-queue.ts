@@ -34,10 +34,8 @@
  */
 
 /**
- * How many tiles may wait: the cell the user stands in and its six
- * neighbours, the longest list a caller has (the neighbour ring states the
- * user's own cell too while the index does not hold it). One fewer cut the
- * farthest neighbour off that list, and nothing asked for it again.
+ * How many tiles may wait: a cell and its six neighbours, so that no list a
+ * caller states is ever cut. A tile cut off would never be asked for.
  */
 const MAX_PENDING = 7;
 

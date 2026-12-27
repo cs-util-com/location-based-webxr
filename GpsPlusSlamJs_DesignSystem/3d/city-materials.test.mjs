@@ -42,8 +42,8 @@ describe("cityMaterialPool", () => {
       assert.match(e.material.type, /^Mesh(Standard|Physical)Material$/);
     }
     // The old white and gold ramp is a sky-judging reference, not a
-    // building material, and its gold nearly duplicates the standard gold
-    // (round-3 review, finding 5): left out.
+    // building material, and its gold nearly duplicates the standard gold:
+    // left out.
     assert.ok(pool.every((e) => !e.id.startsWith("ramp-")));
     assert.ok(CATALOG.some((e) => e.id.startsWith("ramp-")));
     // Every classic and toon entry is left out.

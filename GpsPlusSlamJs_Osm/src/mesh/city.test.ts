@@ -444,7 +444,7 @@ describe("buildCity with roads", () => {
     expect(triangles({})).toBe(triangles(true));
   });
 
-  // WHY: zebras and squares are a look decision the owner can switch, and
+  // WHY: zebras and squares are a look decision a page can switch, and
   // buildCity is the one way every app builds roads. On by default with the
   // roads, they land in the road chunks in the scheme colour (one draw);
   // markings: false must give exactly the roads without them.
@@ -599,10 +599,9 @@ describe("buildCity with roads", () => {
     });
   });
 
-  // WHY (r1164 delta review NIT 4): `roads` comes from a consumer's options
-  // object, often parsed JSON, where an absent value is easily `null`. Read
-  // as an object it threw a TypeError from the destructuring; it means "no
-  // roads", as false does.
+  // WHY: `roads` comes from a consumer's options object, often parsed JSON,
+  // where an absent value is easily `null`. Read as an object it threw a
+  // TypeError from the destructuring; it means "no roads", as false does.
   it("treats roads: null like false", () => {
     const city = buildCity(
       [ROAD],
@@ -678,10 +677,10 @@ describe("buildCity's seeded palette", () => {
   });
 
   it("gives a pitched-tagged roof the ladder drew as a flat lid a flat grey", () => {
-    // Why (M7 review MINOR 4): the colour follows the DRAWN roof, not the
-    // tag. An L above the skeleton's corner cap whose rectangle would span
-    // its yard is drawn as a prism (a flat lid at the ridge); clay on a flat
-    // lid reads as a red flat roof, which V2 never drew.
+    // Why: the colour follows the DRAWN roof, not the tag. An L above the
+    // skeleton's corner cap whose rectangle would span its yard is drawn as a
+    // prism (a flat lid at the ridge); clay on a flat lid reads as a red flat
+    // roof, which V2 never drew.
     const corners: { x: number; y: number }[] = [];
     for (let i = 0; i < 300; i++) corners.push({ x: (20 * i) / 300, y: 0 });
     const ring = [
@@ -725,7 +724,7 @@ describe("buildCity's seeded palette", () => {
     ).toEqual(new Set([key(expected.wall), key(expected.roof)]));
   });
 
-  it("ignores building:material (owner Q3), and keeps the class colours behind palette: class", () => {
+  it("ignores building:material, and keeps the class colours behind palette: class", () => {
     const plain = { building: "house" };
     const brick = { building: "house", "building:material": "brick" };
     expect(
@@ -821,7 +820,7 @@ describe("buildCity's seeded palette", () => {
 });
 
 /**
- * WHY: the corpus is what the owner looks at. Heidelberg's roof-tagged
+ * WHY: the corpus is what the look is judged on. Heidelberg's roof-tagged
  * buildings are the ones V2's clay roofscape was chosen on; each must take a
  * palette roof unless a mapper coloured it, and no class colour may survive
  * anywhere in the default city.
@@ -842,12 +841,12 @@ describe("Heidelberg under the seeded palette", () => {
   const tagsByKey = new Map(features.map((f) => [featureKey(f), f.tags]));
 
   /**
-   * The seeded roof of every colourless roof-tagged volume, written out
-   * (r1158 review NIT 8): deriving "drawn pitched" in the test copied
-   * `drawsPitchedRoof`'s predicate, so the test agreed with the code by
-   * construction. Measured from the build in r1162 (2026-11-09); the flat
-   * greys are the three volumes the ladder drew as a flat lid (r1155). A
-   * change here changes what the owner sees, so make it on purpose.
+   * The seeded roof of every colourless roof-tagged volume, written out:
+   * deriving "drawn pitched" in the test copied `drawsPitchedRoof`'s
+   * predicate, so the test agreed with the code by construction. Measured
+   * from the build (2026-11-09); the flat greys are the three volumes the
+   * ladder drew as a flat lid. A change here changes what every viewer sees,
+   * so make it on purpose.
    */
   const EXPECTED_ROOF: Readonly<Record<string, number>> = {
     "way/1186132976": 0x86604f,
@@ -983,7 +982,7 @@ describe("Heidelberg under the seeded palette", () => {
     // Counted in VOLUMES (parts count singly): 150 pitched volumes of 93
     // buildings; 81 volumes (24 buildings) carry a roof:colour, 69 volumes
     // (69 buildings) take the palette (2026-11-08); 3 of those 69 the ladder
-    // drew as a flat lid, so they take a flat grey (r1155).
+    // drew as a flat lid, so they take a flat grey.
     expect({ pitched, tagged, palette, flatLid }).toEqual({
       pitched: 150,
       tagged: 81,

@@ -763,7 +763,7 @@ test.describe("on a DPR-2 screen", () => {
   });
 });
 
-// WHY (the async-feedback rule, M4 review): on a phone the plate spans
+// WHY (an error must stay visible): on a phone the plate spans
 // nearly the whole width, so it must not cover the loading and error lines
 // that report the imagery. Checked at a phone's size with an error showing.
 test.describe("on a phone-width screen", () => {

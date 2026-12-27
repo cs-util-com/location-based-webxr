@@ -1,5 +1,5 @@
 /**
- * Tests for parseCaptureSizeParam — the WS-C on-device sweep enabler.
+ * Tests for parseCaptureSizeParam — the on-device sweep enabler.
  *
  * Why this matters: the detection-resolution sweep is device-manual (no headless
  * BarcodeDetector), so the demo lets a tester pick the RGB capture size from the

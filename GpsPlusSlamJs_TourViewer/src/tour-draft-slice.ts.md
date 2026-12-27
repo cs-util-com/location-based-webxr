@@ -35,9 +35,10 @@ rules, whichever page asks it.
     - "Delete it" runs; landed, the question ends in `none`; not landed,
       the offer stays with every answer on again and `failed`
       `"delete"`, until the next answer.
-  - `restoreFailed({ generation })` - Restore broke off: the offer stays,
-    `failed` is `"restore"`. From `offered` only, not while "Delete it"
-    runs.
+  - `restoreFailed({ generation })` - Restore broke off: the question is
+    `broken` and `failed` is `"restore"`. The offer stays, but no answer
+    moves it any more: only `readStarted`, `questionEnded` or a close. From
+    `offered` only, not while "Delete it" runs. Only the desktop sends it.
   - `editsWaitingChanged({ count })` - the edit gate's count of waiting
     edits (`draft-edit-gate.ts` dispatches it). A first waiting edit
     shows a put-off offer again.
@@ -52,7 +53,7 @@ rules, whichever page asks it.
     being read (the page says `DRAFT_BEING_READ`).
 - `TourDraftState` - `{ status, generation, text, deleting,
 failed, editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
-  `declined` or `restored`.
+  `declined`, `restored` or `broken`.
 
 ## Invariants & assumptions
 
@@ -62,8 +63,12 @@ failed, editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
   `readStarted`, `questionEnded` and `tourDocument/closed` move it, by
   one. `tourDocument/opened` does not: the desktop reads the draft
   before its session dispatches `opened`.
-- `text` is set exactly while the draft is undecided; `deleting` only
-  while `offered`.
+- `text` is set exactly while the draft is undecided or `broken`; `deleting`
+  only while `offered`.
+- **`broken` is an end, not a pause.** A part of the draft may stand in the
+  tour then, so an answer given on top of it could lose the draft or write
+  the half tour. The page is reloaded, and the next open offers the draft
+  again.
 - **A draft that cannot be kept is no state of the question.** No
   storage, another tab or a refused write is said by each page in its own
   words (the phone's placement note, the desktop's no-backup toast), and
@@ -116,7 +121,8 @@ selectDraftOffer(store.getState()); // { text, waits: false, deleting: false, fa
 ## Tests
 
 - `tour-draft-slice.test.ts` - each answer's path, the reopen and close
-  guards, "Delete it"'s progress and failure, malformed payloads, the note while a read runs, and
+  guards, "Delete it"'s progress and failure, a failed Restore that no answer
+  moves on, malformed payloads, the note while a read runs, and
   `tourDocument/opened` keeping the question.
 - `tour-draft-slice.property.test.ts` - random read, found, restore,
   decline, re-show, delete, reopen and close sequences with late

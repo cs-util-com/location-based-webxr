@@ -180,8 +180,8 @@ let treeResources:
 /**
  * The crown-only profiles, `[y, radius]` at unit height and a unit DIAMETER
  * (radius at most 0.5), so `crownDiameterM` is the horizontal scale. The
- * crown tapers to the ground: no trunk (the owner's default; the trunk form
- * is the option in `trunk-trees.ts`).
+ * crown tapers to the ground: no trunk (the default; the trunk form is the
+ * option in `trunk-trees.ts`).
  */
 const CROWN_SIDES = 5;
 const CROWN_PROFILES = {
@@ -202,8 +202,8 @@ const CROWN_PROFILES = {
  *
  * Unit crowns scaled per instance: a broad hull for broadleaved, a cone for
  * needleleaved, and a narrower plain egg, the neutral form, for an unknown
- * leaf type (DEC-R4-10: never a confident wrong shape such as a fir). 20, 10
- * and 20 triangles: this is an AR overlay before it is a desktop scene, so a
+ * leaf type (never a confident wrong shape such as a fir). 20, 10 and 20
+ * triangles: this is an AR overlay before it is a desktop scene, so a
  * thousand trees stay affordable, and the flat-shaded low-polygon look is the
  * house style. The material is WHITE with vertex colours: the per-instance
  * colour carries the class, the per-vertex grey the foot-to-top shade.
@@ -282,9 +282,9 @@ function treeColourAt(colours: Float32Array, i: number): THREE.Color {
 }
 
 /**
- * How a tree is drawn: `crown` (the default, the owner's crown-only look)
- * or `trunk` (the option: a crown lifted onto a trunk, two levels by
- * distance, `trunk-trees.ts`).
+ * How a tree is drawn: `crown` (the default, the crown-only look) or `trunk`
+ * (the option: a crown lifted onto a trunk, two levels by distance,
+ * `trunk-trees.ts`).
  */
 export type TreeForm = "crown" | "trunk";
 

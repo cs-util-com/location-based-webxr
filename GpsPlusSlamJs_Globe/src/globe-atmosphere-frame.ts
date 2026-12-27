@@ -25,10 +25,10 @@
  *   drawn (1-10), its steps weighted so a ray keeps the real air's
  *   optical depth (`grazingCompensation`), so the colours stay and only
  *   the band and the halo widen. 1 = the real 100 km. 6 by
- *   default (owner decision DEC-GL4-11: as wide as the reference image,
- *   the slider back down to physical): a 600 km shell, about the depth of
- *   the reference's bright inner band (10 % of the radius); the halo then
- *   fades to 12 levels by 300 km out, against 0 by 150 km at 1.
+ *   default (as wide as the reference image, the slider back down to
+ *   physical): a 600 km shell, about the depth of the reference's bright
+ *   inner band (10 % of the radius); the halo then fades to 12 levels by 300
+ *   km out, against 0 by 150 km at 1.
  * - `visibilityKm`: the air's clarity for the aerosol density, the
  *   framework's own default (60 km).
  */

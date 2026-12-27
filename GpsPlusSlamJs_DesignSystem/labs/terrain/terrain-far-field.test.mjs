@@ -214,7 +214,7 @@ describe("farFieldGrid and farFieldAt", () => {
   });
 });
 
-describe("the tone mapping (three's Neutral, finding 12)", () => {
+describe("the tone mapping (three's Neutral)", () => {
   it("round-trips the sRGB curves", () => {
     for (const v of [0, 0.002, 0.04, 0.2, 0.5, 0.9, 1]) {
       close(srgbToLinear(linearToSrgb(v)), v, 2e-4, `${v}`);

@@ -1,25 +1,23 @@
 # `mesh/poi-variants-hybrid.ts`
 
-> **Pruned to the winners (DEC-R7b-2a, round 8).** This file was one of
-> seven candidate sets the owner compared in the gallery. They chose, the winners
-> were adopted into `POI_MODELS`, and every kind in this file that LOST was
-> deleted. What remains is the geometry the demo actually renders, so this is now
-> a model source rather than a variant source. The registry that used to consume
-> it (`poi-variants.ts`) is gone; `poi-models.ts` imports the map directly.
+> **Pruned to the winners.** This file was one of seven candidate sets compared
+> in the gallery. The winners were adopted into `POI_MODELS`, and every kind in
+> this file that LOST was deleted. What remains is the geometry the demo
+> actually renders, so this is now a model source rather than a variant source.
+> The registry that used to consume it (`poi-variants.ts`) is gone;
+> `poi-models.ts` imports the map directly.
 
 ## Purpose
 
-Models the owner asked to be **combined** from two prototypes, rather than picked
-from one. Source letter `H`.
+Models **combined** from two prototypes, rather than picked from one. Source
+letter `H`.
 
-One entry so far — `leisure=park`: _"Bei dem Park ist die Variante D am besten.
-Am besten die Variante D mit dem, mit der Bank von Variante P."_ D's grass, path
-and trees, with P's bench instead of D's.
+One entry so far — `leisure=park`: D's grass, path and trees, with P's bench
+instead of D's.
 
 See [`poi-models.ts.md`](./poi-models.ts.md) for how this builder reaches the
 scene — the `poi-variants.ts` registry that used to assemble it was deleted with
-the losing models (DEC-R7b-2a) — and
-[`poi-variants-d.ts.md`](./poi-variants-d.ts.md) /
+the losing models — and [`poi-variants-d.ts.md`](./poi-variants-d.ts.md) /
 [`poi-variants-p.ts.md`](./poi-variants-p.ts.md) for the two parents.
 
 ## Public API

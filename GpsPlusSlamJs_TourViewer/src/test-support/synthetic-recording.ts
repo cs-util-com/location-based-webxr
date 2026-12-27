@@ -37,6 +37,9 @@ export interface SyntheticRecordingOptions {
   readonly frames?: number;
   /** Metres between consecutive captures (default 0.5). */
   readonly spacingM?: number;
+  /** Where the capture at `index` is taken, in place of the straight walk
+   *  `spacingM` makes; it looks towards the same side as there. */
+  readonly eyeAt?: (index: number) => Vector3;
   /** Milliseconds between consecutive captures (default 1000); a negative
    *  value makes the capture times run against the recorded order. */
   readonly intervalMs?: number;
@@ -143,8 +146,11 @@ export async function buildSyntheticRecording(
   const depthSamples: DepthSample[] = [];
 
   for (let i = 0; i < frames; i++) {
-    const eye: [number, number, number] = [i * spacingM, 1.5, 0];
-    const pose = lookAtPose(eye, [eye[0] + 0.3 * i, 1, -3]);
+    const eye = options.eyeAt?.(i) ?? ([i * spacingM, 1.5, 0] as const);
+    const pose = lookAtPose(
+      [...eye],
+      [eye[0] + 0.3 * i, eye[1] - 0.5, eye[2] - 3],
+    );
     const position = pose.position;
     const rotation = pose.rotation;
     const time = SYNTHETIC_T0_MS + i * intervalMs;

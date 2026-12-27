@@ -156,16 +156,16 @@ describe("an outline only partly covered by its parts", () => {
 });
 
 describe("a man_made=tower area over its own modelled parts", () => {
-  // BUG, introduced by the F34 fix. Why this test matters: Cologne's Südturm
-  // `way/645732603` has no `building` tag, so F34 extrudes it as a flat 157 m
-  // prism. But the Südturm is MODELLED: its spire is `building:part`s from 71 m
-  // to 155 m (`way/416846388` and the pinnacles around it), all inside that
+  // BUG, introduced by drawing tall structures. Why this test matters: Cologne's
+  // Südturm `way/645732603` has no `building` tag, so it is extruded as a flat
+  // 157 m prism. But the Südturm is MODELLED: its spire is `building:part`s from
+  // 71 m to 155 m (`way/416846388` and the pinnacles around it), all inside that
   // area. So the cathedral now has one detailed spire and one grey box with the
-  // other spire's tip poking out. The F34 header says the parts reach "70.95 m";
-  // that is the five `Sockel` parts only. The same S3DB rule that suppresses an
-  // outline with parts applies. NOTE: `nested-outlines.test.ts` "is extruded, at
-  // roughly its tagged height" pinned the old behaviour and was changed with
-  // the fix.
+  // other spire's tip poking out. `tall-structures.ts` says the parts reach
+  // "70.95 m"; that is the five `Sockel` parts only. The same S3DB rule that
+  // suppresses an outline with parts applies. NOTE: `nested-outlines.test.ts`
+  // "is extruded, at roughly its tagged height" pinned the old behaviour and was
+  // changed with the fix.
   const { volumes } = site("cologne-cathedral");
 
   it("is not drawn as a prism through the spire", () => {
@@ -178,7 +178,7 @@ describe("a man_made=tower area over its own modelled parts", () => {
   });
 });
 
-describe("a man_made=tower area with one small part inside (review finding 9)", () => {
+describe("a man_made=tower area with one small part inside", () => {
   // Why this test matters: the tower rule hid a tower the moment ANY part's
   // representative point lay inside it. A shaft with one small canopy part
   // mapped at its foot is not modelled by that part; hiding it erases a
@@ -212,12 +212,12 @@ describe("a man_made=tower area with one small part inside (review finding 9)", 
   });
 });
 
-describe("a nested outline counts toward its enclosing outline (review finding 2)", () => {
+describe("a nested outline counts toward its enclosing outline", () => {
   // Why these tests matter: parts go to the SMALLEST containing outline, so a
   // cathedral whose tower is mapped as its own nested outline (with the
   // tower's parts inside it) saw only the nave part when its own coverage was
   // measured. At a nave share under 90 % the 157 m cathedral outline was drawn
-  // as a box through the whole model: the reviewer's synthetic cathedral. The
+  // as a box through the whole model: as a synthetic cathedral shows. The
   // enclosing outline now counts every nested outline's polygon, and their
   // parts, as covered ground.
   const cathedral = (towerWidthM: number): OsmFeature[] => [
@@ -236,7 +236,7 @@ describe("a nested outline counts toward its enclosing outline (review finding 2
     box(4, { "building:part": "yes", height: "45" }, [towerWidthM, 0, 100, 40]),
   ];
 
-  it("draws no 157 m box over the reviewer's cathedral (tower 15 %)", () => {
+  it("draws no 157 m box over a synthetic cathedral (tower 15 %)", () => {
     const drawn = buildBuildings(cathedral(15), { frame: FRAME });
     expect(drawn.map((v) => v.feature).sort()).toEqual(["way/3", "way/4"]);
   });
@@ -282,11 +282,11 @@ describe("a nested outline counts toward its enclosing outline (review finding 2
 
   it("PIN: the accepted loss - a lower parts-less nested outline under a taller enclosing one", () => {
     // Why this test matters: counting a parts-less nested outline by its own
-    // polygon is a judgement call kept after the M1 review (both alternatives
-    // were identical on all 13 fixtures and each failed a synthetic case
-    // closer to the S3DB pattern). Its stated cost is this case: the 30 m
-    // outline goes, so over the nested 10 m outline only 10 m is drawn. Pinned
-    // so a change to the rule shows up here as a decision, not by accident.
+    // polygon is a judgement call (both alternatives were identical on all 13
+    // fixtures and each failed a synthetic case closer to the S3DB pattern).
+    // Its stated cost is this case: the 30 m outline goes, so over the nested
+    // 10 m outline only 10 m is drawn. Pinned so a change to the rule shows up
+    // here as a decision, not by accident.
     const drawn = buildBuildings(
       [
         box(1, { building: "yes", height: "30" }, [0, 0, 100, 40]),
@@ -495,7 +495,7 @@ describe("colour of a building:part", () => {
     );
   });
 
-  describe("the roof is the roof block, not the upward faces (review finding 3)", () => {
+  describe("the roof is the roof block, not the upward faces", () => {
     // Why these tests matter: a vertex was roof-coloured when its normal
     // pointed up. An onion swells out past the eave ring and draws in again,
     // so its lower half faces DOWN and was painted in the wall colour: half
@@ -599,7 +599,7 @@ describe("colour of a building:part", () => {
       expect(colours(all.filter((v) => v.ny <= 1e-3))).toEqual(new Set([GREY]));
     });
 
-    it("paints both wings of a two-outer multipolygon by their own roof ranges (M1 review finding 5)", () => {
+    it("paints both wings of a two-outer multipolygon by their own roof ranges", () => {
       // Why this test matters: `volumeFor` merges one mesh per polygon, so the
       // second wing's roof range must move by the first wing's vertex count.
       // An offset left out paints the first wing's walls red and the second

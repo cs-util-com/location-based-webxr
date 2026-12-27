@@ -1,6 +1,6 @@
 # demo-controller.ts
 
-**Purpose:** The orchestration brain of the demo (Note 4). Per throttled/coalesced
+**Purpose:** The orchestration brain of the demo. Per throttled/coalesced
 frame: detect a QR → measure size from depth (`createQrSizeMeasurer` → per-marker
 running median) → once a size EXISTS, solve the full pose with the framework's
 pure-JS PnP (`solveQrPose` + `PlanarPnpSquare`, position AND rotation from the
@@ -25,7 +25,7 @@ axis + cube. Geo-less: never casts a GPS vote.
   build via `createQrSizeDepthContext`) `+ { projectionMatrix }`.
   `projectionMatrix` is the detector frame's view projection — PnP intrinsics come
   from `intrinsicsFromProjection(projectionMatrix, image.width, image.height)`.
-  There is no `cameraPose` field any more (M4): the pose comes with each captured
+  There is no `cameraPose` field: the pose comes with each captured
   frame, not with the 250 ms depth sample.
 
 ## Invariants
@@ -37,7 +37,7 @@ axis + cube. Geo-less: never casts a GPS vote.
 intrinsics, cameraPose })`. Rotation no longer inherits per-corner depth noise.
   `cameraPose` is the FRAME's capture pose (`frame.cameraPose`), used for the solve
   and the recorded event alike - not the depth sample's, which can be up to 250 ms
-  (plus one decode) away from the pixels (M4). The event also carries the
+  (plus one decode) away from the pixels. The event also carries the
   detector buffer's `intrinsics` (required on `QrDetectionEvent`), so the
   fused QR window can re-solve the corners jointly, and the front end's
   `orderSource` when it says (without it the fused window could not ignore a
@@ -55,7 +55,7 @@ intrinsics, cameraPose })`. Rotation no longer inherits per-corner depth noise.
   fallback), a `null` size, a `null` solve, or no detection → treated as a miss
   (no record, no scene update). `validateQuad` mirrors `solveQrPose`'s guard; it
   does NOT reorder corners (the detector's order carries the reading orientation).
-- **Persistence (Note 3):** a miss does NOT clear the scene (objects keep their
+- **Persistence:** a miss does NOT clear the scene (objects keep their
   last pose). `qrPoseInCamera` and `reprojectionErrorPx` come straight from the
   PnP solution.
 - **Stable-pose overlay (sliding-window stabilization):** on a lock the scene is
@@ -73,14 +73,13 @@ context: lock records detection + size + the PnP scene update with a converged
 while the size is unknown (non-planar depth); a `null` solve, no depth,
 no-corner-depth, no detection, and a degenerate quad all stay scanning without
 recording; `resolveStablePose` overrides the rendered pose; `reset` → idle;
-`isBusy()` exactly while a detect is in flight (M3); the solve uses the frame's
-capture pose, not the depth sample's (M4).
+`isBusy()` exactly while a detect is in flight; the solve uses the frame's
+capture pose, not the depth sample's.
 
-## Why a separate controller (O-D1 — thin-demo audit, WS-D)
+## Why a separate controller
 
 This controller deliberately parallels the framework's `createQrTrackingController`
-(both: detect → solve pose → emit → status machine → scheduler). An audit
-of both confirmed that **every
+(both: detect → solve pose → emit → status machine → scheduler). **Every
 non-trivial piece is already framework code** — `createDetectionScheduler`,
 `createQrSizeMeasurer`, `solveQrPose` + `PlanarPnpSquare`, `intrinsicsFromProjection`,
 `validateQuad`. What remains here is **pure wiring** plus one demo-specific policy:
@@ -90,8 +89,8 @@ which is intentionally NOT the framework's strict `estimated` GPS-vote gate.
 The demo cannot reuse `createQrTrackingController` as-is because that controller is
 **level/geo-centric** (`fetchLevel` → `QrLevel`, GPS votes) and delegates size to a
 `resolveSizeM(text, level)` callback that does **not** receive the per-frame
-corners/image/depth the depth→size measurement needs. Unifying them (**O-D1 option
-D-X**: make the framework controller level-optional + add a size-from-depth hook,
+corners/image/depth the depth→size measurement needs. Unifying them (make
+the framework controller level-optional + add a size-from-depth hook,
 then delete this file) is the right end state, but it is **deferred until the
 Recorder's live-QR path exists** — generalising shared, well-tested code for a
 single consumer is premature; the second consumer should drive the abstraction.

@@ -12,8 +12,8 @@
  * that produced them. So the claim the decision rests on is asserted against the
  * committed artefact rather than trusted to a document nobody re-runs.
  *
- * IT NEVER TOUCHES THE NETWORK (DEC-T10): measurement I/O lives in the `.mjs`
- * scripts, this reads a file, and it sits beside the artefact inside a gate that
+ * IT NEVER TOUCHES THE NETWORK: measurement I/O lives in the `.mjs` scripts,
+ * this reads a file, and it sits beside the artefact inside a gate that
  * actually runs it.
  */
 
@@ -110,11 +110,11 @@ describe("the key-count curve's artefact still supports the decision", () => {
   });
 
   it("puts EIGHT keys nearer the full query than to a cheap request", () => {
-    // The decision's actual question, asserted directly. DEC-V4 framed it as
-    // "8 s or 25 s"; the answer is ~15 s, which is what makes a half-now
-    // half-later split not worth building. If a later run moved 8 keys below
-    // half the full query's cost, that conclusion would need revisiting — which
-    // is exactly when this should fail.
+    // The decision's actual question, asserted directly. Is it 8 s or 25 s? The
+    // answer is ~15 s, which is what makes a half-now half-later split not
+    // worth building. If a later run moved 8 keys below half the full query's
+    // cost, that conclusion would need revisiting — which is exactly when this
+    // should fail.
     const eight = median(totalsAt(8));
     const full = median(totalsAt(32));
     expect(eight / full).toBeGreaterThan(0.5);

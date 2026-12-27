@@ -85,6 +85,8 @@ export interface MapViewOptions {
    * "Credits". Optional so a map without a page around it still renders.
    */
   readonly legalLink?: HTMLAnchorElement;
+  /** Credits owed for the page's whole life, listed in the Credits view. */
+  readonly credits?: readonly AttributionEntry[];
 }
 
 export class MapView {
@@ -105,6 +107,7 @@ export class MapView {
    * so an expander could not survive inside it.
    */
   private readonly attribution = new AttributionView();
+  private readonly pageCredits: readonly AttributionEntry[];
   /** The elevation sources' credits (`setTerrainAttribution`). */
   private terrainCredits: readonly AttributionEntry[] = [];
   /** The live weather's credit (`setWeatherAttribution`). */
@@ -238,7 +241,8 @@ export class MapView {
     if (options.legalLink !== undefined) {
       this.attribution.adoptLegalLink(options.legalLink);
     }
-    this.attribution.setEntries([OSM_ENTRY]);
+    this.pageCredits = options.credits ?? [];
+    this.showCredits();
 
     // NO `attribution` OPTION HERE ANY MORE. It fed Leaflet's control, which is
     // switched off above, so leaving it would be a credit that looks declared
@@ -356,6 +360,7 @@ export class MapView {
   private showCredits(): void {
     this.attribution.setEntries([
       OSM_ENTRY,
+      ...this.pageCredits,
       ...this.terrainCredits,
       ...this.weatherCredits,
     ]);

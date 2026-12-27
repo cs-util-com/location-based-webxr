@@ -8,7 +8,7 @@ import { loadSite } from "../test-utils/load-fixtures.js";
 import { CORPUS_SITES } from "../places/sites.js";
 
 /**
- * NESTED building outlines (R5-7, DEC-R5-2).
+ * NESTED building outlines.
  *
  * WHY THESE TESTS MATTER. `buildings.ts` already implements the Simple 3D
  * Buildings rule for the FLAT case — an outline with parts is not extruded,
@@ -27,8 +27,8 @@ import { CORPUS_SITES } from "../places/sites.js";
  * The asymmetry in the report is the confirming detail: `way/645732603`
  * ("Südturm") carries `man_made=tower` with NO `building` tag, so `isBuilding`
  * is false and it is not extruded at all. One tower boxed, one tower missing,
- * from the same cause — see the follow-up on `man_made` (N4/DEC-R5-13) for the
- * missing half, which is deliberately NOT fixed here.
+ * from the same cause — see the follow-up on `man_made` for the missing half,
+ * which is deliberately NOT fixed here.
  *
  * ONE RULE COVERS IT, and finding that out cost a wrong turn worth recording. A
  * second rule — "suppress any outline nested inside a larger outline that owns
@@ -251,15 +251,14 @@ describe("nested outlines, synthetic", () => {
  * The suite above deliberately left this half open: `way/645732603` ("Südturm")
  * carries `man_made=tower` with NO `building` tag, so `isBuilding` is false and
  * a 157 m landmark was extruded as nothing. One tower boxed and one tower
- * missing, from two different causes; the first was fixed in round 5 and this is
- * the second.
+ * missing, from two different causes; this is the second.
  *
  * **Checked against streets-gl before building it, and the reference does NOT
  * help here** — its `OSMAreaQualifierFactory` has no `man_made` branch either,
  * so its Südturm is missing too. That is why these assertions are ours to get
  * right and why the negative ones outnumber the positive one.
  */
-describe("the Südturm — `man_made=tower` with no `building` tag (F34)", () => {
+describe("the Südturm — `man_made=tower` with no `building` tag", () => {
   /** `man_made=tower`, height 157, name "Südturm", NO `building` tag. */
   const SÜDTURM_KEY = "way/645732603";
 
@@ -281,10 +280,10 @@ describe("the Südturm — `man_made=tower` with no `building` tag (F34)", () =>
   });
 
   it("PIN: a partless man_made=tower is still extruded, at its tagged height, not guessed", () => {
-    // What F34 fixed and the change above must keep: a tower area with NO
-    // parts inside it is the only geometry there is, so it is drawn. And
-    // `height=157` is tagged, so it must not count as guessed, or the status
-    // line's "N guessed building heights" over-counts.
+    // What the tall-structure pass fixed and the change above must keep: a
+    // tower area with NO parts inside it is the only geometry there is, so it
+    // is drawn. And `height=157` is tagged, so it must not count as guessed,
+    // or the status line's "N guessed building heights" over-counts.
     const tower: OsmFeature = {
       type: "way",
       id: 7,
@@ -313,7 +312,7 @@ describe("the Südturm — `man_made=tower` with no `building` tag (F34)", () =>
     // and by then the cause is several commits back.
     //
     // It is currently drawn ZERO times as an outline, because it owns a part
-    // that suppresses it (the round-5 fix above). What must not happen is the
+    // that suppresses it (the fix above). What must not happen is the
     // tall-structure path reviving it.
     const asOutline = volumes.filter(
       (volume) =>

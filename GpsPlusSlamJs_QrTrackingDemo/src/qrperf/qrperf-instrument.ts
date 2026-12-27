@@ -61,7 +61,7 @@ export interface QrPerfInstrumentOptions extends QrPerfParams {
 export interface QrPerfInstrument {
   onCaptureTiming(timing: CaptureTiming): void;
   onXrFrame(dtSec: number): void;
-  /** Baseline (pre-fix) runs only: the per-decode pixel copy that M3 removed. */
+  /** Baseline (pre-fix) runs only: the per-decode pixel copy the default path no longer makes. */
   onPixelCopy(ms: number): void;
   wrapDetect(
     detect: (image: RgbaImage) => Promise<QrDetection | null>,

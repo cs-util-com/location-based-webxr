@@ -39,9 +39,6 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
     gives none.
   - A DEM outage stores `undefined`, deliberately, so a later mesh build cannot
     silently stand on the **previous** position's relief.
-- **`farLand` is built from the held grid**, so its inner edge is the ground the
-  page draws. A request for another frame's origin answers `undefined`. Its
-  height source asks for no tile until the first call.
 - **OPFS works here, and is better here.** `navigator.storage.getDirectory()` is
   available in workers, and OPFS offers synchronous access handles only off the
   main thread. The tile cache moved with the fetching rather than staying behind.
@@ -72,6 +69,13 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
     "Building the map…" for local work and name a download only for a real one.
     It is posted for any foreground OSM fetch through that source, a geo-event
     fetch included, not only `update`'s.
+- **Every start asks the rule sheet, and `init` waits for the answer** (at most
+  the loader's 8 s), because nothing can be scored without the table. The map
+  cell of `startAt` is fetched meanwhile
+  ([`early-cell.ts`](./early-cell.ts.md)) and handed to the first `update`. It
+  is not stored before that update holds the writes, and its
+  `downloadStarted` is posted when the update takes it: before, the page has
+  no refresh to announce.
 - **The DEM provider is composed in [`dem-provider.ts`](../dem-provider.ts.md)**
   (Mapterhorn primary, AWS Terrarium fallback, one shared caching fetch), not
   inline in `init` — `init` needs `navigator.storage` and `OffscreenCanvas`, so
@@ -189,7 +193,7 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
   - the busy flag (`forest-hold.ts`): a count of running `update` and
     `terrain` handlers, kept in the message listener; when it returns to
     zero the listener calls `resume()`. `terrainUpgrade` is not counted: it
-    idles in the DEM race (up to its 30 s deadline) and then describes the
+    idles in the DEM race (up to its 45 s deadline) and then describes the
     held field in one synchronous turn.
 - The provider starts at the library's default density; an `init` carrying
   `forestDensityPerHa` (the page's `forestdensity` knob) replaces it with
@@ -280,8 +284,9 @@ colour buffers move to the page with the geometry
 ## The neighbour ring
 
 - **Built when `init` says `ring: true`**, which the page sends unless the
-  link says `ring=off`; otherwise `state.ring` is undefined and only the
-  index is drawn.
+  link says `ring=off` or the data saver is on; otherwise `state.ring` is
+  undefined and only the index is drawn. The plain prefetch still warms the
+  neighbours then, unless `init` says `skipNeighbours` (the data saver).
 - **Filled from the prefetch, never a second fetch.** The prefetch queue's
   `fetchTile` still goes through the caching source with `speculative: true`;
   with the ring the queue is `createRingPrefetch`'s (`ring-prefetch.ts`),
@@ -296,14 +301,20 @@ colour buffers move to the page with the geometry
 - **A refused cell is asked for again** after 30, 60 and 120 s without a
   move, through the same queue. A pause that ends while an update runs waits
   for its end (the dispatch's `finally` calls `updatesDone()` once none runs).
+- **The user's own cell is asked for again too**, with or without a ring, by
+  [`own-cell-retry.ts`](own-cell-retry.ts.md): each `update` calls
+  `follow(cells)` before its fetch, with the cells the widest scoring at the
+  position needs, and the dispatch's `finally` calls `updatesDone()`. With
+  `skipNeighbours` the update also reports its `missingTiles` (`missed`), so a
+  neighbour needed near the border is asked for again as well. When the cell comes, the notice `ownCellArrived` makes the
+  page refresh, which reads it from the cache.
 - **Moves before the fetch.** Each `update` first calls `leaveBehind`, which
   moves the ring to the new position and then `prefetch.retain`s its
   neighbours, so a request the move aborted is not taken for a wanted cell
   while the user's own fetch runs.
-- **Follows the target.** After the visible work, each `update` calls `ring.follow(position, ...)`,
+- **Follows the target.** After the visible work, each `update` calls `ring.follow(position, ...)` (through `prefetchList`),
   which re-centres, releases the cells that left the ring (or that the index
-  took in) and returns the centre when the index lacks it, then the cells
-  still to fetch, nearest first; that list,
+  took in) and returns the cells still to fetch, nearest first; that list,
   not `neighbourTilesFor`, goes to `prefetch.replace`, which aborts a tile
   in flight that is no longer wanted.
 - **What it draws.** The city's builder chooses its cells from `drawnTiles` (the

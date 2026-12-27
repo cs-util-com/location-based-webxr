@@ -1,16 +1,16 @@
 # Road drape chord error inverts the class order on curved ground (follow-up)
 
-**Status: filed, NOT fixed (found in r1171 while measuring the end-disc
-change).** On a curved hill the per-vertex drape of a road ribbon leaves the
-ground by decimetres between vertices, which is about a hundred times the
-5 mm class step, so the class order (a carriageway over a footway) holds in
-only about half of every overlap there. The error predates the class order and
-the r1171 change; no step value fixes it.
+**Status: filed, NOT fixed (found while measuring the end-disc change).** On a
+curved hill the per-vertex drape of a road ribbon leaves the ground by
+decimetres between vertices, which is about a hundred times the 5 mm class
+step, so the class order (a carriageway over a footway) holds in only about
+half of every overlap there. The error predates the class order and the
+end-disc change; no step value fixes it.
 
 **Related docs**
 
 - The builder: [`../src/mesh/roads.ts.md`](../src/mesh/roads.ts.md), "The
-  decision and its numbers on the real code (r1171)", the drape bullet.
+  decision and its numbers on the real code", the drape bullet.
 - [`2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md`](2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md)
   - the other way the class order is wrong today.
 - The depth rule this builds on: a 5 mm step per class, discs at their
@@ -27,7 +27,7 @@ over the footway, the footway's end disc under the service way, two strips
 crossing). Ground models:
 
 - flat, and planes of 10 % and 25 %: the order holds everywhere; the smallest
-  gap is the builder's own (3.2 mm at 5 mm after r1171).
+  gap is the builder's own (3.2 mm at 5 mm).
 - a hill (an 80 m Gaussian, sigma 150 m, on the 12 m grid): 22-57 % of the
   overlap samples, by case, have the lower way's surface above the upper
   way's, at every step (cross case 51.7 / 49.8 / 46.8 % at 3 / 5 / 8 mm), with the worst

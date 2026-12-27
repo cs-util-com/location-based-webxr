@@ -9,7 +9,7 @@
     - `{ mode: 'files', files, argv }`: the rewritten command as an argv
       (`[tool, ...options, ...files]`), which the stage runs without a
       shell, so a file name with a `$`, a backtick or a `"` reaches the tool
-      verbatim (r1139); `files` sorted and deduplicated;
+      verbatim; `files` sorted and deduplicated;
     - `{ mode: 'skip', reason }`: no changed file is in the stage;
     - `{ mode: 'full', reason }`: run the command unchanged.
   - `splitCommand(command)`: words, a double-quoted word kept whole.

@@ -3,12 +3,15 @@
 ## Purpose
 
 The splat trainer page: a desktop page that turns a recording from the
-recorder app into a splat, on this computer, nothing uploaded. It trains
+recorder app into a splat, on the device it is opened on, nothing uploaded. It trains
 on the graphics card in a worker; `?trainer=practice` runs the whole flow
-with a scripted practice trainer that draws pictures instead.
+with a scripted practice trainer that draws pictures instead. `?trainer=phone`
+opens it to a phone, with smaller settings (`trainer-choice.ts`).
 
 It is a Vite build entry (`vite.config.ts`), so it is built and reachable
-on a deployed branch preview at `/tour/splat/`; nothing links to it yet.
+on a deployed branch preview at `/tour/splat/`; nothing links to it yet. It links to the viewer page
+(`splat/view/index.html.md`), which has a policy of its own: this one does not
+allow the splat renderer.
 The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
 `trainer-page.ts`).
 

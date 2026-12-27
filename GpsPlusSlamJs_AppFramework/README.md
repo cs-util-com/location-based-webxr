@@ -342,7 +342,7 @@ Each heading below matches an import subpath (`gps-plus-slam-app-framework/<name
 WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy reconstruction, and replay scene management. Re-exports everything from [`ar/qr`](#arqr-qr-detection-pose--geo-voting).
 
 - **Session lifecycle**
-  - `initAR(container, isolationOptions?, features?, callbacks?)`: Start a WebXR AR session with Three.js rendering. `features.requestHitTest` opts the session into the WebXR `hit-test` feature. `callbacks` (`ArSessionCallbacks`) carries ALL per-session host callbacks: `imageCapture`, `tracking` (store + callbacks together), `depth`, `cameraFrame`, `onFrame`, `onSessionEnd`. Pass it again with each session (cleared at session end).
+  - `initAR(container, isolationOptions?, features?, callbacks?)`: Start a WebXR AR session with Three.js rendering. `features.requestHitTest` opts the session into the WebXR `hit-test` feature. `callbacks` (`ArSessionCallbacks`) carries ALL per-session host callbacks: `imageCapture`, `tracking` (store + callbacks together), `depth`, `cameraFrame`, `onFrame`, `onRenderError` (the session's first failed render, for a message to the user; the session goes on), `onSessionEnd`. Pass it again with each session (cleared at session end).
   - `endARSession()`: End the active XR session.
   - `rebindTrackingStore(store)`: Points the session's tracking at another store. An app that records every session on one store and resets it with `resetSlamAppState()` does not need it.
   - `createEnableGpsArController()`: Headless "Enable GPS AR" orchestration (support check + permission bundling + sensor watches + `initAR`) with observable state; the app renders its own button over it.
@@ -574,6 +574,7 @@ A curated surface over `gps-plus-slam-js`, so apps need only **one** direct npm 
 - `formatFileSize(bytes)` / `listFormatter.format(items)`: Human-readable sizes and comma/and lists.
 - `validateOptionFields(options, defaults, specs)`: Validation for persisted option groups; a missing or bad value falls back to its default.
 - `runAllThenThrow(steps)` (deep import `…/utils/run-all-then-throw`): Run every teardown step, then rethrow the first error.
+- `undoAll(undo, what)` (deep import `…/utils/undo-all`): Run a list of clean-up steps last first; one that throws is warned about and the rest still run.
 - `driveProxyBaseUrl(hostname)` (deep import `…/utils/drive-proxy-url`): The Drive CORS proxy a page calls, its own `/api/drive-proxy` on every deployment and production's on a dev host.
 
 ### `types/`: Shared Type Definitions

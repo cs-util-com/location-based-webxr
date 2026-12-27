@@ -1,21 +1,21 @@
 # `mesh/poi-variants-d.ts`
 
-> **Pruned to the winners (DEC-R7b-2a, round 8).** This file was one of
-> seven candidate sets the owner compared in the gallery. They chose, the winners
-> were adopted into `POI_MODELS`, and every kind in this file that LOST was
-> deleted. What remains is the geometry the demo actually renders, so this is now
-> a model source rather than a variant source. The registry that used to consume
-> it (`poi-variants.ts`) is gone; `poi-models.ts` imports the map directly.
+> **Pruned to the winners.** This file was one of seven candidate sets compared
+> in the gallery. The winners were adopted into `POI_MODELS`, and every kind in
+> this file that LOST was deleted. What remains is the geometry the demo
+> actually renders, so this is now a model source rather than a variant source.
+> The registry that used to consume it (`poi-variants.ts`) is gone;
+> `poi-models.ts` imports the map directly.
 
 ## Purpose
 
-The eighteen POI models the owner liked in `poi-markers-diorama (1)`, rebuilt on
-our primitive vocabulary — more than any other source contributes.
+The eighteen POI models liked in `poi-markers-diorama (1)`, rebuilt on our
+primitive vocabulary — more than any other source contributes.
 
 See [`poi-models.ts.md`](./poi-models.ts.md) for how these builders reach the
 scene: `poi-models.ts` imports the map directly and `adopted()` grounds and
 scales each mesh. The old `poi-variants.ts` registry that used to do that was
-deleted with the losing models (DEC-R7b-2a).
+deleted with the losing models.
 
 ## Public API
 
@@ -35,10 +35,10 @@ deleted with the losing models (DEC-R7b-2a).
 radiusBottom, …)` — where our `prism` takes bottom first. `cylD` swaps them
   once. A bin that tapers the wrong way is still a bin, so **no assertion
   catches this**.
-- **Two entries are not in the owner's liked list for D**: `amenity=post_box`
-  (liked from B) and `amenity=waste_basket` (liked from G). Both are kept
-  deliberately — for both kinds the shipped model is one the owner has not
-  endorsed, so a second opinion is worth having in the row.
+- **Two entries were not liked from D**: `amenity=post_box` (liked from B) and
+  `amenity=waste_basket` (liked from G). Both are kept deliberately — for both
+  kinds the shipped model has not been endorsed, so a second opinion is worth
+  having in the row.
 
 ### Known approximations
 
@@ -76,8 +76,7 @@ stripped.
 The plate's top is at `0.05` in builder coordinates, which is where anything
 standing in this park belongs.
 
-It exists because the owner's verdict on `leisure=park` was D's model _"mit der
-Bank von Variante P"_, so the ground has two consumers and the bench has none in
-common. Splitting exactly at that seam keeps
-[`poi-variants-hybrid.ts`](./poi-variants-hybrid.ts.md) from becoming a second
-copy of the park that could drift from this one.
+It exists because the chosen `leisure=park` is D's model with P's bench, so the
+ground has two consumers and the bench has none in common. Splitting exactly at
+that seam keeps [`poi-variants-hybrid.ts`](./poi-variants-hybrid.ts.md) from
+becoming a second copy of the park that could drift from this one.

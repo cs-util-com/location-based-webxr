@@ -50,10 +50,53 @@ export interface TrainProgress {
   readonly previewEveryS: number | null;
 }
 
+/**
+ * Something a training run did, for the run's log. Sent as it happens, so
+ * that the log of a tab that dies holds everything up to that moment.
+ */
+export type RunNote =
+  /** The stretch's photos were read from the recording. */
+  | { readonly kind: "photos-read"; readonly seconds: number }
+  /** The trainer library was loaded. */
+  | { readonly kind: "library"; readonly seconds: number }
+  /** The starting points were made from depth readings and background. */
+  | { readonly kind: "seeds"; readonly seconds: number; readonly count: number }
+  /** The graphics card holds the photos, at this size (null: unknown), and
+   *  the first splats, this many (null: unknown); training starts. */
+  | {
+      readonly kind: "prepared";
+      readonly seconds: number;
+      readonly photo: {
+        readonly width: number;
+        readonly height: number;
+      } | null;
+      readonly splats: number | null;
+    }
+  /** The steps done so far, and once more when the training ended. */
+  | StepsNote
+  | (Omit<StepsNote, "kind"> & {
+      readonly kind: "trained";
+      readonly seconds: number;
+    })
+  /** The first error the graphics card reported to nobody in particular
+   *  (out of memory, a refused command). The training goes on. */
+  | { readonly kind: "gpu-error"; readonly reason: string }
+  /** Why the graphics card was lost, in the library's words. */
+  | { readonly kind: "gpu-lost"; readonly reason: string };
+
+interface StepsNote {
+  readonly kind: "steps";
+  readonly done: number;
+  readonly planned: number;
+  readonly splats: number | null;
+}
+
 interface TrainEvents {
   onProgress(progress: TrainProgress): void;
   /** A newer look of the stretch, drawn to be shown as it is. */
   onPreview(picture: CanvasImageSource): void;
+  /** Something the run did, for its log. */
+  onNote?(note: RunNote): void;
 }
 
 /**

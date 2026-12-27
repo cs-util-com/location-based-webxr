@@ -21,7 +21,8 @@ state, which is why it is a class and not store state.
     drawn under it.
   - `setGroundColours(ground, slope, water)`: the ground material colour (sRGB
     `0xrrggbb`), slope colours (linear) and the water (sRGB).
-  - `expectGround(ground)`: the ground's colour until the first city (sRGB).
+  - `expectGround(ground, water)`: the ground's and the water's colour until the
+    first city (sRGB).
   - `setLandUseLookWeights(weights | undefined)`: the land-use tint's weights.
 - `mix` - the shared `LookMix` every look material of a time-of-day build reads.
 - `lookWeights` - the weights last set, undefined while a fixed scheme is drawn.
@@ -50,7 +51,9 @@ state, which is why it is a class and not store state.
   `city-parts.ts`: a part is on the mix only when it was built as the blend AND
   weights are held, new trees mixed then; the plates in the held colour; the
   neutral surfaces at the held gain times trim. Returns `{added, stats}`.
-- `clear()` - removes and disposes the drawn city.
+- `clear()` - removes and disposes the drawn city and what `city-parts.ts`
+  keeps for the next one. A city that comes back is emptied by a `draw` of no
+  parts instead.
   The context omits `plateColour` and `looks`: this module decides both, so a
   caller cannot pass a plate colour that disagrees with the mesh.
 
@@ -90,7 +93,7 @@ state, which is why it is a class and not store state.
 const look = new CityLook({
   root: group,
   setGroundColours: (g, s) => view.setGroundColours(g, s),
-  expectGround: (g) => landUse.expectGround(g),
+  expectGround: (g, w) => landUse.expectGround(g, w),
   setLandUseLookWeights: (w) => landUse.setLookWeights(w),
 });
 look.followScheme(mesh.colourScheme, weights);

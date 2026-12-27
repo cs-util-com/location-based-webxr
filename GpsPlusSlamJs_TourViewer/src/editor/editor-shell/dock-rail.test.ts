@@ -42,6 +42,17 @@ describe("which way a group folds", () => {
     expect(foldAxis({ width: 300, height: 457 }, LAYOUT)).toBe("height");
   });
 
+  // Why: a rail along the side is the column's width, for the group below
+  // too.
+  it("folds the height of a group that shares its column, however tall", () => {
+    expect(foldAxis({ width: 300, height: 700 }, LAYOUT, true)).toBe("height");
+    expect(
+      foldedAt(new Map(), "a", { width: 300, height: 700 }, LAYOUT, true).get(
+        "a",
+      ),
+    ).toEqual({ axis: "height", prevPx: 700 });
+  });
+
   // Why: a phone held upright docks its group across the window's whole
   // width, under the 3D view; dragged taller than 55 %, folding its width
   // squeezed the 3D view to a sliver beside a tall rail. A group as wide as

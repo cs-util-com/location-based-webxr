@@ -242,7 +242,7 @@ export function wireArScene({
   // (visualization/frame-tile-stack.ts). The frame-blob cache they read is
   // created here and published in `resources.liveFrameBlobs`, which
   // handleImageCaptured fills; skipping the tiles therefore skips the cache
-  // and never affects capture. maxTiles is the LIVE-ONLY FIFO cap; the
+  // and never affects capture. maxTiles is the cap on tiles; the
   // divisor is read once at Enter-AR with the other viz settings.
   scope.wire('Frame tile visualizer', viz.frameTiles, () => {
     const blobs = new FrameBlobCache({
@@ -254,6 +254,7 @@ export function wireArScene({
       blobSource: (imageFile) => Promise.resolve(blobs.get(imageFile) ?? null),
       divisor: options.frameTileDisplay.divisor,
       maxTiles: options.frameTileDisplay.maxTiles,
+      keep: 'newest',
       ...(tilePlaced ? { onPlaced: tilePlaced } : {}),
     });
     resources.liveFrameBlobs = blobs;

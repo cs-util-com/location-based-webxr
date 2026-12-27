@@ -19,12 +19,12 @@ import type { LatLng } from "../model/osm-feature.js";
 /**
  * The spatial index's two open numbers, measured together.
  *
- * WHY THIS EXISTS. Every figure in the plan docs so far is about BUILDING an
- * index, while the requirement is *"queries answer in microseconds against the
- * resident structure"*. Query cost had never been measured at all, and the one
- * build number that was taken turned out to time geometry conversion rather than
- * the bbox pass it claimed. This is the harness for both, checked in — the last
- * one was thrown away, which is precisely why none of its conclusions were
+ * WHY THIS EXISTS. Every other figure is about BUILDING an index, while the
+ * requirement is *"queries answer in microseconds against the resident
+ * structure"*. Query cost had never been measured at all, and the one build
+ * number that was taken turned out to time geometry conversion rather than the
+ * bbox pass it claimed. This is the harness for both, checked in — the last one
+ * was thrown away, which is precisely why none of its conclusions were
  * falsifiable.
  *
  * WHAT `flatbush` IS DOING HERE. It is a **devDependency**, the pattern `earcut`
@@ -329,10 +329,10 @@ describe("narrow phase — the cost of a YES against the cost of a NO", () => {
  * THE MISSING TWO THIRDS: points and lines.
  *
  * Everything above prices AREAL features, because until `geometry-overlap.ts`
- * landed there was no predicate for anything else. That made every figure in the
- * plan a LOWER BOUND on a real query rather than an estimate of one — over the
- * corpus, 3 316 of 10 335 elements are nodes and most of the 6 777 ways are open,
- * so the kinds that had never been measured are the majority of the map.
+ * landed there was no predicate for anything else. That made every earlier figure
+ * a LOWER BOUND on a real query rather than an estimate of one — over the corpus,
+ * 3 316 of 10 335 elements are nodes and most of the 6 777 ways are open, so the
+ * kinds that had never been measured are the majority of the map.
  *
  * The question this answers is not "are points fast" — a point test is one ray
  * cast and obviously is. It is whether the REJECTION asymmetry found above
@@ -455,9 +455,9 @@ describe("narrow phase by KIND — the two thirds never priced", () => {
  *   positives, and a rejection costs 37x a hit.
  *
  * **A win on the BOX query would mean this harness is wrong**, not that the
- * optimisation beat expectations. That is section 13.3's lesson applied before
- * the fact instead of after: every earlier measurement in this plan's history
- * that agreed with its own hypothesis turned out to be measuring something else.
+ * optimisation beat expectations. That is said before the fact because every
+ * earlier measurement here that agreed with its own hypothesis turned out to be
+ * measuring something else.
  *
  * The guard rides `flatbush`'s own `search(..., filterFn)` hook, which hands over
  * each candidate's stored bounding box — so nothing is allocated and no parallel

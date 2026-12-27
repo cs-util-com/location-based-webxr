@@ -54,8 +54,8 @@ export interface TreePlacement {
   readonly rotationY: number;
   /**
    * The form: broadleaved, needleleaved, or `unknown`, which the renderer
-   * draws in the neutral form (DEC-R4-10). A `mixed` class is `unknown` here:
-   * one tree has one form.
+   * draws in the neutral form. A `mixed` class is `unknown` here: one tree
+   * has one form.
    */
   readonly variant: TreeVariant;
   /** The crown's colour, packed `0xRRGGBB`, sRGB (`treeColour`). */
@@ -110,9 +110,9 @@ export const TREE_COLOUR_JITTER = 0.16;
  * `wood` is the older key and is still widely tagged; OSM2World reads both
  * (`TreeModule.LEAF_TYPE_KEYS`) and treats `deciduous` as an alias for
  * broadleaved. Including it matters because the class is the ONLY thing that
- * stops every tree being drawn alike (W6), and `leaf_type` alone leaves a
- * large share of trees at "unknown". `mixed` is kept as its own class: for a
- * wood it is a claim, not an unknown. `wood=yes` says nothing and is absent.
+ * stops every tree being drawn alike, and `leaf_type` alone leaves a large
+ * share of trees at "unknown". `mixed` is kept as its own class: for a wood
+ * it is a claim, not an unknown. `wood=yes` says nothing and is absent.
  *
  * Maps, not plain objects, here and below: on a plain object
  * `leaf_type=constructor` found an inherited function and the tree was

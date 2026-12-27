@@ -116,15 +116,19 @@ describe("buildUndergroundLines", () => {
   it("returns undefined when there is nothing below the surface", () => {
     // The common case for most corpora. Adding a zero-vertex object to the
     // scene on every refresh would be pure waste.
-    expect(buildUndergroundLines([])).toBeUndefined();
-    expect(buildUndergroundLines([new Float32Array([])])).toBeUndefined();
+    const ink = undergroundMaterial();
+    expect(buildUndergroundLines([], ink)).toBeUndefined();
+    expect(buildUndergroundLines([new Float32Array([])], ink)).toBeUndefined();
   });
 
   it("carries the render-order rung and the packed vertices", () => {
-    const lines = buildUndergroundLines([new Float32Array([0, 0, 1, 1])])!;
+    const ink = undergroundMaterial();
+    const lines = buildUndergroundLines([new Float32Array([0, 0, 1, 1])], ink)!;
 
     expect(lines).toBeInstanceOf(THREE.LineSegments);
     expect(lines.renderOrder).toBe(RENDER_ORDER.underground);
+    // The caller's own: a fresh one per draw would link its program again.
+    expect(lines.material).toBe(ink);
     expect(lines.geometry.getAttribute("position").count).toBe(2);
   });
 });

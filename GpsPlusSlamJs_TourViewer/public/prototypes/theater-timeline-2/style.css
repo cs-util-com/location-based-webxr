@@ -1,0 +1,490 @@
+/* What this page has beside the look of `../theater-pauses/style.css`. */
+html,
+body,
+main {
+  touch-action: none;
+  overflow: hidden;
+}
+#deck {
+  gap: 6px;
+  /* The edge of the screen belongs to the phone's back gesture. */
+  padding-right: calc(18px + env(safe-area-inset-right));
+}
+
+/* ---- the switch between the variants ---- */
+#variants {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  right: calc(4px + env(safe-area-inset-right));
+  display: flex;
+}
+#variants button {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  background: none;
+  color: var(--dim);
+}
+#variants span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 13px;
+}
+#variants [aria-pressed="true"] span {
+  background: var(--track-now);
+  color: var(--ink);
+}
+
+/* ---- what the last change did; a tap plays it again ---- */
+#top {
+  display: flex;
+  gap: 4px;
+}
+#says {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  height: var(--tap);
+  border-radius: var(--radius-small);
+  background: none;
+  text-align: left;
+}
+#says:not(:disabled) {
+  background: var(--track);
+}
+#says:disabled {
+  color: inherit;
+  cursor: default;
+}
+#number:empty + #words {
+  grid-column: 1 / 3;
+}
+#number.stopped {
+  color: #ff8f8f;
+}
+#again-sign {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#says:disabled #again-sign {
+  display: none;
+}
+
+/* ---- the lanes ---- */
+#lanes {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+.tl-names {
+  display: grid;
+  grid-template-rows: 39px;
+  grid-auto-rows: 50px;
+  row-gap: 5px;
+}
+.clock {
+  align-self: center;
+  padding-left: 4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tl-mute {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  height: 50px;
+  padding: 0 0 0 6px;
+  border-left: 4px solid var(--colour);
+  background: none;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.tl-mute svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--colour);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.tl-mute .body {
+  fill: var(--colour);
+}
+.tl-mute[aria-pressed="false"] .off,
+.tl-mute[aria-pressed="true"] .on {
+  display: none;
+}
+.tl-mute[aria-pressed="true"] {
+  color: var(--dim);
+}
+.tl-area {
+  position: relative;
+  height: 204px;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: grab;
+}
+.ruler {
+  display: block;
+  width: 100%;
+  height: 44px;
+}
+.tl-sheet {
+  position: absolute;
+  top: 44px;
+  left: 0;
+}
+.tl-lane {
+  position: relative;
+  height: 50px;
+  margin-bottom: 5px;
+}
+/* The lane itself is as wide as the screen, wherever the sheet is. */
+.tl-area::before {
+  content: "";
+  position: absolute;
+  inset: 44px 0 0;
+  background: repeating-linear-gradient(transparent 0 13px, var(--track) 13px 37px, transparent 37px 55px);
+}
+.tl-lane > * {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+.block {
+  position: absolute;
+  top: 0;
+  height: 50px;
+}
+.block .recorded {
+  position: absolute;
+  inset-block: 0;
+}
+.block .words {
+  inset-inline: 7px 4px;
+}
+.muted .block,
+.overview .muted i {
+  opacity: 0.45;
+}
+.block.picked {
+  z-index: 2;
+  overflow: visible;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.block.picked .recorded {
+  clip-path: inset(0);
+}
+/* The two ends that crop. They stand beside the block, so that a short one
+   can still be taken in its middle. */
+.block.picked::before,
+.block.picked::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 18px;
+  background:
+    linear-gradient(var(--paper), var(--paper)) center / 2px 18px no-repeat,
+    var(--ink);
+}
+.block.picked::before {
+  right: calc(100% + 1px);
+  border-radius: 8px 0 0 8px;
+}
+.block.picked::after {
+  left: calc(100% + 1px);
+  border-radius: 0 8px 8px 0;
+}
+.pulls .block {
+  opacity: 0.45;
+}
+.pulls .block.moves {
+  opacity: 1;
+}
+.block.stops {
+  outline: 2px solid var(--danger);
+}
+.tl-grip {
+  z-index: 1;
+  width: 14px;
+  margin-left: -7px;
+}
+.tl-grip::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 7px;
+  background:
+    linear-gradient(var(--paper), var(--paper)) 5px center / 1.5px 14px no-repeat,
+    linear-gradient(var(--paper), var(--paper)) 8px center / 1.5px 14px no-repeat,
+    var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.tl-grip.now::before {
+  background-color: var(--accent);
+}
+/* The silence from one voice to the next, over all lanes. */
+.band {
+  position: absolute;
+  top: 0;
+  height: 160px;
+  border-inline: 1.5px solid var(--line);
+  background: rgb(255 255 255 / 6%);
+  pointer-events: none;
+}
+.band.held {
+  border-color: var(--ink);
+  background: rgb(255 255 255 / 14%);
+}
+.band.overlaps {
+  z-index: 3;
+  background: repeating-linear-gradient(135deg, rgb(239 68 68 / 45%) 0 3px, transparent 3px 8px);
+}
+/* What was recorded and is cropped away. */
+.ghost {
+  position: absolute;
+  height: 50px;
+  border-radius: 7px;
+  background: var(--colour);
+  opacity: 0.32;
+  overflow: hidden;
+}
+.ghost svg {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 46%;
+}
+.tl-head {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 4;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(16 19 28 / 60%);
+  pointer-events: none;
+}
+.tl-head::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% - 44px);
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50% 50% 50% 0;
+  background: var(--ink);
+  rotate: -45deg;
+}
+.badge {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  z-index: 5;
+  padding: 5px 12px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--on-lane);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.badge.natural {
+  background: var(--accent);
+}
+.badge.stopped {
+  background: var(--danger);
+}
+
+/* ---- the whole play, and the window that the lanes show ---- */
+.overview {
+  grid-column: 1 / -1;
+  position: relative;
+  height: var(--tap);
+  padding: 11px 26px;
+  cursor: pointer;
+}
+.overview .rows {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+.overview .row {
+  position: relative;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--track);
+}
+.overview .row i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--colour);
+}
+.overview .window {
+  position: absolute;
+  inset: 5px auto 5px 26px;
+  border: solid var(--ink);
+  border-width: 1.5px 0;
+  background: rgb(255 255 255 / 10%);
+  pointer-events: none;
+}
+.overview .window i {
+  position: absolute;
+  inset: -1.5px auto;
+  right: 100%;
+  width: 12px;
+  border-radius: 6px 0 0 6px;
+  background:
+    linear-gradient(var(--paper), var(--paper)) center / 2px 12px no-repeat,
+    var(--ink);
+}
+.overview .window i + i {
+  right: auto;
+  left: 100%;
+  border-radius: 0 6px 6px 0;
+}
+.overview .map-head {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+
+/* ---- one gap, large ---- */
+#work {
+  display: grid;
+}
+#lanes,
+#desk {
+  grid-area: 1 / 1;
+}
+#work.has-gap #lanes {
+  visibility: hidden;
+}
+#desk {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+}
+.desk-picture {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 5px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.desk-picture .band {
+  height: 100%;
+}
+.desk-row {
+  position: relative;
+  background: var(--track);
+}
+.desk-row .block {
+  height: 100%;
+}
+.desk-row .words {
+  left: calc(8px + var(--in, 0px));
+  font-size: 14px;
+}
+.desk-row .who {
+  position: absolute;
+  bottom: 4px;
+  left: 8px;
+  z-index: 2;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: rgb(16 19 28 / 75%);
+  font-size: 12px;
+}
+.desk-slider {
+  position: relative;
+  height: 60px;
+  border-radius: var(--radius-small);
+  cursor: ew-resize;
+}
+.desk-slider > * {
+  position: absolute;
+  pointer-events: none;
+}
+.desk-slider .groove,
+.desk-slider .fill {
+  top: 24px;
+  height: 12px;
+  border-radius: 6px;
+}
+.desk-slider .groove {
+  inset-inline: 16px;
+  background: var(--track-now);
+}
+.desk-slider .fill {
+  background: var(--accent);
+}
+.desk-slider .natural-mark {
+  top: 14px;
+  width: 2px;
+  height: 32px;
+  margin-left: -1px;
+  background: var(--dim);
+}
+.desk-slider .thumb {
+  top: 8px;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--ink);
+}
+.desk-slider .thumb.natural {
+  background: var(--accent);
+}
+.desk-slider .thumb.stopped {
+  background: var(--danger);
+}
+
+.block.narrow .words {
+  display: none;
+}
+#place {
+  align-self: center;
+  min-width: 34px;
+  margin-inline: -6px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.btn.quiet {
+  background: none;
+  box-shadow: none;
+}
+#whole {
+  padding: 0 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+@media (max-height: 480px) {
+  main {
+    grid-template: minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+/* Its middle is that of the screen, not that of the lanes. */
+#bar {
+  margin-right: -10px;
+}

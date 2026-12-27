@@ -2,17 +2,16 @@
  * Barrier tags — which ones are solid, and how tall and thick they are.
  *
  * The navigation design's motivating complaint is an agent walking up the
- * Tower's curtain wall, and DEC-R7b-14 records that the obstacle set is wider
- * than `BuildingVolume`: barriers count, and they must be **drawn**, because an
- * NPC pathing around geometry the viewer cannot see demonstrates nothing.
+ * Tower's curtain wall, and the obstacle set is wider than `BuildingVolume`:
+ * barriers count, and they must be **drawn**, because an NPC pathing around
+ * geometry the viewer cannot see demonstrates nothing.
  *
  * **The numbers here are decisions, not lookups.** OSM does not tell you how
- * tall an untagged wall is, and the owner settled it (DEC-R11-2): 2 m, hedges
- * solid, thickness from `width` falling back to a constant. The rejected
- * alternative was obstructing only where a height is explicitly tagged —
- * honest, but most walls are untagged, so the curtain wall would have stayed
- * passable and the demo would have shown nothing at the one place the session
- * complained about.
+ * tall an untagged wall is, so it is set here: 2 m, hedges solid, thickness
+ * from `width` falling back to a constant. The rejected alternative was
+ * obstructing only where a height is explicitly tagged — honest, but most
+ * walls are untagged, so the curtain wall would have stayed passable and the
+ * demo would have shown nothing at the one place that matters.
  *
  * @see barriers.ts.md
  */
@@ -30,8 +29,8 @@ import { parseLengthMetres } from "./building-heights.js";
  * a set leaves the wall walkable, too wide a one turns every gate into an
  * obstacle — which reads as broken pathfinding rather than as a tagging call.
  *
- * `wall` and `hedge` are the owner's (DEC-R11-2). The wall variants and `fence`
- * follow from the same question, since you cannot walk through any of them.
+ * The wall variants and `fence` are solid for the same reason as `wall` and
+ * `hedge`: you cannot walk through any of them.
  */
 const SOLID_BARRIERS = new Set([
   "wall",
@@ -42,7 +41,7 @@ const SOLID_BARRIERS = new Set([
 ]);
 
 /**
- * Height of a solid barrier with no `height` tag, metres (DEC-R11-2).
+ * Height of a solid barrier with no `height` tag, metres.
  *
  * Well clear of `STEP_THRESHOLD_M`, so a default-height barrier is an obstacle
  * rather than a step — which is the entire point of having a default at all.
@@ -59,12 +58,11 @@ export const DEFAULT_BARRIER_HEIGHT_M = 2;
 export const DEFAULT_CITY_WALL_HEIGHT_M = 6;
 
 /**
- * Thickness of a barrier with no `width` tag, metres (DEC-R11-2).
+ * Thickness of a barrier with no `width` tag, metres.
  *
  * A brick wall is ~0.3 m and a curtain wall several times that; this sits in
  * between. It exists mostly so the drawn geometry has an extent — a zero-width
- * quad is invisible edge-on, and an obstacle you cannot see is the thing
- * DEC-R7b-14 rules out.
+ * quad is invisible edge-on, and an obstacle you cannot see is not acceptable.
  */
 export const DEFAULT_BARRIER_THICKNESS_M = 0.5;
 
@@ -119,15 +117,14 @@ export type BarrierKind =
  * The untagged size of each kind, metres. THE ONE SOURCE: navigation and drawing both read it through
  * `resolveBarrier`, so a fence is never drawn 1.2 m tall and indexed as 2 m.
  *
- * - wall and hedge 2 m: the owner's (DEC-R11-2); fence 1.2 m: the owner's;
+ * - wall and hedge 2 m, fence 1.2 m;
  * - city wall 6 m: `DEFAULT_CITY_WALL_HEIGHT_M`;
- * - retaining wall 1 m (session): it holds a slope rather than standing free,
- *   and 1 m is still an obstacle above `STEP_THRESHOLD_M` (0.5 m); this
- *   lowers DEC-R11-2's 2 m for it in navigation too;
- * - every thickness (session, the O1 lab's guesses): hedge 0.8, wall and
- *   retaining wall 0.4, city wall 1.2, fence 0.12. The navigation veto is a
- *   segment crossing, blind to thickness, so thickness moves the drawing and
- *   the cells a barrier covers only.
+ * - retaining wall 1 m: it holds a slope rather than standing free, and 1 m
+ *   is still an obstacle above `STEP_THRESHOLD_M` (0.5 m), in navigation too;
+ * - every thickness (the O1 lab's guesses): hedge 0.8, wall and retaining
+ *   wall 0.4, city wall 1.2, fence 0.12. The navigation veto is a segment
+ *   crossing, blind to thickness, so thickness moves the drawing and the
+ *   cells a barrier covers only.
  *
  * A `Map`, so a prototype name as a `barrier` value finds nothing.
  */
@@ -198,19 +195,19 @@ function positiveOr(value: number | undefined, fallback: number): number {
  * bugs a reader would diagnose in the wrong file, so the geometry decision lives
  * here rather than in either of them.
  *
- * **`gates` IS REQUIRED, AND THAT IS THE POINT** (DEC-R12-1). A gap cut in the
- * drawn band but not in the index is an agent detouring through a visible
- * opening; a gap cut in the index but not in the band is an agent walking
- * through a visible wall. Making the argument optional would let one consumer
- * quietly omit it — the exact drift this function exists to prevent — so a
- * caller with no feature list passes {@link NO_GATES} explicitly and says so.
+ * **`gates` IS REQUIRED, AND THAT IS THE POINT**. A gap cut in the drawn band
+ * but not in the index is an agent detouring through a visible opening; a gap
+ * cut in the index but not in the band is an agent walking through a visible
+ * wall. Making the argument optional would let one consumer quietly omit it —
+ * the exact drift this function exists to prevent — so a caller with no
+ * feature list passes {@link NO_GATES} explicitly and says so.
  *
  * **A LIST, because a multipolygon has PARTS.** An earlier version took
  * `polygons[0][0]`: the inner index correctly ignores holes, but the outer one
  * silently discarded `polygons[1..]` — disjoint parts of the same barrier, not
  * holes. One part was indexed and the other was invisible, which is precisely
  * the "a barrier the index simply did not see" failure the multipolygon branch
- * was added to remove. Raised in review on #260.
+ * was added to remove.
  *
  * Empty when nothing usable is there — a one-node way and an empty way are both
  * ordinary Overpass output rather than errors.
@@ -223,10 +220,10 @@ export function barrierCentrelines(
   if (!result.ok) return [];
 
   const geometry = result.geometry;
-  // MULTIPOLYGON IS HANDLED, not silently dropped (#259). A `barrier=wall`
-  // mapped as a multipolygon relation is rare, but it is neither "not a
-  // barrier" nor "unusable geometry" — it would have been a barrier the index
-  // simply did not see, which is the one skip reason with no stated rationale.
+  // MULTIPOLYGON IS HANDLED, not silently dropped. A `barrier=wall` mapped as
+  // a multipolygon relation is rare, but it is neither "not a barrier" nor
+  // "unusable geometry" — it would have been a barrier the index simply did
+  // not see, which is the one skip reason with no stated rationale.
   //
   // OUTER RINGS ONLY, and ALL of them — but NOT because holes must stay closed.
   // Every ring here is a CENTRELINE: `barrierFootprints` emits one
@@ -235,20 +232,20 @@ export function barrierCentrelines(
   // rings are read. An area-mapped barrier is therefore treated as a wall along
   // its OUTLINE, not as a filled region.
   //
-  // What that costs, stated rather than implied (#263): an area-mapped
-  // `barrier=city_wall` is normally outer = outer face, inner = inner face, with
-  // the wall material between them. This puts a default-thickness band on the
-  // outer face and ignores the inner one. Disjoint outers are all used — those
-  // are PARTS of one barrier, not holes (#260).
+  // What that costs, stated rather than implied: an area-mapped
+  // `barrier=city_wall` is normally outer = outer face, inner = inner face,
+  // with the wall material between them. This puts a default-thickness band on
+  // the outer face and ignores the inner one. Disjoint outers are all used —
+  // those are PARTS of one barrier, not holes.
   //
   // `multilinestring` is deliberately absent. `toGeometry` never produces one —
   // only `clip.ts` does, and clipping is not in this path — so a branch for it
-  // would be code no test could ever cover (#260). The `[0]` assertions below
-  // are there for the same reason the `multilinestring` branch is not: both
+  // would be code no test could ever cover. The `[0]` assertions below are
+  // there for the same reason the `multilinestring` branch is not: both
   // `wayToGeometry` (`rings: [way.geometry]`) and `relationToGeometry`
   // (`polygons[0]!`, seeded `[outer]` by `groupRingsIntoPolygons`) always
   // produce an outer ring, so a `?? []` fallback would be a branch no test can
-  // cover and no mutant can be killed on (#263).
+  // cover and no mutant can be killed on.
   const lines: readonly (readonly LatLng[])[] =
     geometry.kind === "linestring"
       ? [geometry.positions]

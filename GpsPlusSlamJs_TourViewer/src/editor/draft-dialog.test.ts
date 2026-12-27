@@ -33,10 +33,13 @@ const VIEW: DraftOfferView = {
   text: "Unsaved work is still on this device: 2 changes.",
   deleting: false,
   failed: null,
+  reloadOnly: false,
 };
 
 let dialog: DraftDialog;
 let given: string[];
+/** Ends the reload that was pressed: the page was asked to go. */
+let reloadAsked: () => void;
 const show = (view: DraftOfferView | null) => {
   dialog.render(view, () => ({
     restore: () => void given.push("restore"),
@@ -44,6 +47,12 @@ const show = (view: DraftOfferView | null) => {
     deleteIt: () => {
       given.push("delete");
       return Promise.resolve();
+    },
+    reload: () => {
+      given.push("reload");
+      return new Promise<void>((resolve) => {
+        reloadAsked = resolve;
+      });
     },
   }));
 };
@@ -62,6 +71,8 @@ beforeEach(() => {
     restore: byId("draft-restore"),
     look: byId("draft-look"),
     remove: byId("draft-delete"),
+    explain: byId("draft-explain"),
+    reload: byId("draft-reload"),
   });
 });
 
@@ -124,5 +135,87 @@ describe("the draft dialog", () => {
     expect(document.activeElement?.id).toBe("draft-delete");
     show(VIEW);
     expect(byId("draft-error").hidden).toBe(true);
+  });
+
+  describe("after a Restore that broke off", () => {
+    const BROKEN: DraftOfferView = {
+      ...VIEW,
+      failed: "It could not be restored.",
+      reloadOnly: true,
+    };
+    const ANSWERS = ["draft-restore", "draft-look", "draft-delete"];
+
+    // Why: an answer given now would work on a tour that holds a part of
+    // the earlier work. The one way on is the reload, so it is the one
+    // button there is, and neither the question nor what the answers do is
+    // shown or read out any more.
+    it("offers the reload alone, with the reason", () => {
+      show(VIEW);
+      expect(byId("draft-reload").hidden).toBe(true);
+      show(BROKEN);
+      expect(byId("draft-error").hidden).toBe(false);
+      expect(byId("draft-error").textContent).toBe(BROKEN.failed);
+      expect(byId("draft-text").hidden).toBe(true);
+      expect(byId("draft-explain").hidden).toBe(true);
+      expect(byId("draft-box").getAttribute("aria-describedby")).toBe(
+        "draft-error",
+      );
+      for (const id of ANSWERS) expect(byId(id).hidden, id).toBe(true);
+      expect(byId("draft-reload").hidden).toBe(false);
+      expect(byId("draft-reload").disabled).toBe(false);
+      expect(byId("draft-reload").textContent?.trim()).toBe("Reload the page");
+    });
+
+    // Why: Restore, which had the focus, is gone. Lost to the body, the
+    // focus would leave a keyboard user outside a page that takes no key.
+    it("puts the focus on the reload, the page behind still held", () => {
+      show(VIEW);
+      show(BROKEN);
+      expect(document.activeElement?.id).toBe("draft-reload");
+      expect(byId("topbar").inert).toBe(true);
+      expect(dialog.isOpen()).toBe(true);
+    });
+
+    // Why: Escape is "Just look" otherwise, and would hand the page back
+    // with a half restored tour in it.
+    it("Escape and the hidden answers do nothing", () => {
+      show(VIEW);
+      show(BROKEN);
+      dialog.escape();
+      for (const id of ANSWERS) byId(id).click();
+      expect(given).toEqual([]);
+      expect(dialog.isOpen()).toBe(true);
+    });
+
+    // Why (async UI): the reload may wait for a save that still runs. It
+    // must show that it was taken, and a second press must not start it
+    // again.
+    it("the reload shows that it runs, once", () => {
+      show(VIEW);
+      show(BROKEN);
+      byId("draft-reload").click();
+      byId("draft-reload").click();
+      expect(given).toEqual(["reload"]);
+      expect(byId("draft-reload").disabled).toBe(true);
+      expect(byId("draft-reload").textContent).toBe("Reloading...");
+    });
+
+    // Why (async UI): with a save still running the browser asks before the
+    // page goes, and the creator may stay. A button that reads
+    // "Reloading..." for good would leave no way on at all.
+    it("the reload is offered again when the page stayed, and runs again", async () => {
+      show(VIEW);
+      show(BROKEN);
+      byId("draft-reload").click();
+      reloadAsked();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(byId("draft-reload").disabled).toBe(false);
+      expect(byId("draft-reload").textContent).toBe("Reload the page");
+      expect(document.activeElement?.id).toBe("draft-reload");
+      byId("draft-reload").click();
+      expect(given).toEqual(["reload", "reload"]);
+      expect(byId("draft-reload").disabled).toBe(true);
+    });
   });
 });

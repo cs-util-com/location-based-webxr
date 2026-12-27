@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compileAndCheckPrograms,
   firstUnlinkedProgram,
+  hasOwnProgramCheck,
   type CheckedRenderer,
 } from './program-compile-check.js';
 
@@ -86,6 +87,37 @@ const withMeshes = (scene: THREE.Scene, count: number) => {
 const camera = new THREE.PerspectiveCamera();
 
 describe('compileAndCheckPrograms', () => {
+  // Why: a second watcher on the same renderer (the map demo's globe, which
+  // fails as a whole on a program that did not link) must be able to leave
+  // a program to the caller that checks it and has its own way out.
+  it('marks the materials of a caller that owns their failure before the compile starts', async () => {
+    const { r, scene } = fakeRenderer((self) => program(() => self, 'ok'));
+    withMeshes(scene, 1);
+    const [mesh] = scene.children as THREE.Mesh[];
+    const material = mesh!.material as THREE.Material;
+    expect(hasOwnProgramCheck(material)).toBe(false);
+    let during: boolean | undefined;
+    const compileAsync = r.compileAsync.bind(r);
+    const watched = {
+      debug: r.debug,
+      properties: r.properties,
+      compileAsync: (s: THREE.Object3D, c: THREE.Camera) => {
+        during = hasOwnProgramCheck(material);
+        return compileAsync(s, c);
+      },
+    };
+    // The city's shadow switch checks its whole scene too, but answers for
+    // that one switch only: its materials stay everybody's business.
+    await compileAndCheckPrograms(watched, scene, camera);
+    expect(during).toBe(false);
+    expect(hasOwnProgramCheck(material)).toBe(false);
+    await compileAndCheckPrograms(watched, scene, camera, {
+      ownsFailure: true,
+    });
+    expect(during).toBe(true);
+    expect(hasOwnProgramCheck(new THREE.Material())).toBe(false);
+  });
+
   // Why: three's compileAsync only ever resolves, even for a program that
   // failed to link, so the switch can only learn of a failure from the
   // programs' diagnostics; a clean compile must read as success.

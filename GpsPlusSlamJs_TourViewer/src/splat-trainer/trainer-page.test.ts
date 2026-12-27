@@ -19,6 +19,7 @@ import {
   plan,
   storeAt,
 } from "../test-support/splat-trainer-fixtures.js";
+import { viewerLinks } from "../splat-viewer/hand-over.js";
 import type { TrainProgress } from "./trainer-adapter.js";
 import {
   initialTrainerPageState,
@@ -32,6 +33,7 @@ import {
   mountSplatTrainerPage,
   type MountedTrainerPage,
   type PageController,
+  type PageEnvironment,
 } from "./trainer-page.js";
 
 let mounted: MountedTrainerPage | null = null;
@@ -43,18 +45,21 @@ afterEach(() => {
   // A canvas spy restored here, not at the end of its test, cannot leak
   // into the next test when an assertion fails first.
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function mount(
   store = storeAt(4),
   isPhone = false,
   decode?: (blob: Blob) => Promise<CanvasImageSource>,
+  log?: PageEnvironment["log"],
+  viewer?: PageEnvironment["viewer"],
 ) {
   const root = document.createElement("div");
   document.body.append(root);
   const controller: PageController = {
     store,
-    sides: { previews: new Map(), sharpLooks: new Map() },
+    sides: { previews: new Map(), sharpLooks: new Map(), splats: new Map() },
     chooseRecording: vi.fn(),
     save: vi.fn(() => Promise.resolve()),
   };
@@ -62,6 +67,8 @@ function mount(
     win: window,
     isPhone,
     ...(decode === undefined ? {} : { decode }),
+    ...(log === undefined ? {} : { log }),
+    ...(viewer === undefined ? {} : { viewer }),
   });
   const q = <T extends HTMLElement = HTMLElement>(sel: string): T => {
     const el = root.querySelector<T>(sel);
@@ -73,6 +80,81 @@ function mount(
 
 const printOf = (root: HTMLElement, n: number) =>
   root.querySelector<HTMLElement>(`.print[data-id="w${n - 1}"]`);
+
+describe("looking at what was made", () => {
+  // Why: a poor stretch is worth a look before somebody trains it for another
+  // half hour or throws it away; a stretch without a splat has nothing to
+  // show, and a link to it would open an empty viewer.
+  it("links each finished stretch that has a splat to the viewer", () => {
+    const store = storeAt(3, "gpu");
+    const { root, controller } = mount(
+      store,
+      false,
+      undefined,
+      undefined,
+      (n) => `view/?n=${String(n)}`,
+    );
+    const link = (n: number) =>
+      printOf(root, n)?.querySelector<HTMLAnchorElement>(".print-look");
+    store.dispatch(A.trainingStarted());
+    expect(link(1)?.hidden).toBe(true);
+    controller.sides.splats.set("w0", new Blob(["a"]));
+    finishCurrent(store, "poor");
+    finishCurrent(store);
+    expect(link(1)?.hidden).toBe(false);
+    expect(link(1)?.getAttribute("href")).toBe("view/?n=1");
+    expect(link(2)?.hidden).toBe(true);
+    store.dispatch(A.decided({ id: "w0", decision: "discard" }));
+    expect(link(1)?.hidden).toBe(true);
+  });
+
+  // Why: where the browser has no channel between tabs the viewer would wait for
+  // a walk that never comes. No link is better than one that leads there.
+  it.each([true, false])(
+    "links to the viewer only where a walk can be handed over: %s",
+    (channel) => {
+      vi.stubGlobal("BroadcastChannel", channel ? class {} : undefined);
+      const store = storeAt(2, "gpu");
+      const { root, q, controller } = mount(
+        store,
+        ...([false, undefined, undefined] as const),
+        viewerLinks("ab"),
+      );
+      store.dispatch(A.trainingStarted());
+      controller.sides.splats.set("w0", new Blob(["a"]));
+      finishCurrent(store);
+      finishCurrent(store);
+      store.dispatch(A.saveStarted());
+      store.dispatch(A.saveSucceeded({ count: 2 }));
+      const link = printOf(root, 1)?.querySelector<HTMLElement>(".print-look");
+      expect(link?.hidden).toBe(!channel);
+      expect(link?.getAttribute("href")).toBe(
+        channel ? "view/?from=ab&stretch=1" : null,
+      );
+      expect(q('[data-ref="lookLink"]').hidden).toBe(!channel);
+    },
+  );
+
+  it("links the whole walk once it is saved", () => {
+    const store = storeAt(1, "gpu");
+    const { q, controller } = mount(
+      store,
+      false,
+      undefined,
+      undefined,
+      (n) => `view/?n=${String(n)}`,
+    );
+    const link = q<HTMLAnchorElement>('[data-ref="lookLink"]');
+    store.dispatch(A.trainingStarted());
+    controller.sides.splats.set("w0", new Blob(["a"]));
+    finishCurrent(store);
+    expect(link.hidden).toBe(true);
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 1 }));
+    expect(link.hidden).toBe(false);
+    expect(link.getAttribute("href")).toBe("view/?n=null");
+  });
+});
 
 describe("census and the trainer", () => {
   it("offers the practice run only with the practice trainer", () => {
@@ -101,6 +183,7 @@ describe("census and the trainer", () => {
         A.readFinished({
           id: "r2",
           census: { ...CENSUS, skippedFrames, otherSizeFrames },
+          line: [],
           windows: plan(1),
         }),
       );
@@ -131,10 +214,45 @@ describe("census and the trainer", () => {
     // Why: tablets are refused by the same words, so they must be true
     // for a tablet too.
     expect(q('[data-ref="refusalBody"]').textContent).toContain(
-      "A phone or tablet cannot do that",
+      "A phone, tablet or headset cannot do that",
     );
     expect(q('[data-ref="refusalBody"]').textContent).not.toContain(
       "from your phone",
+    );
+  });
+});
+
+describe("words that hold on a phone and on a computer", () => {
+  // Why: the page also runs on a phone, where "on this computer" is false
+  // and a recording was not saved "on your phone" but on this one.
+  it("name neither device", () => {
+    const { root, store } = mount(storeAt(2, "gpu"));
+    const said = () => root.textContent ?? "";
+    expect(said()).toContain("Everything happens on this device.");
+    expect(said()).not.toMatch(/on this computer|your phone/);
+    store.dispatch(A.trainingStarted());
+    store.dispatch(
+      A.progressed({
+        id: "w0",
+        attempt: 1,
+        stage: "training",
+        fraction: 0,
+        secondsLeft: null,
+        previewEveryS: null,
+      }),
+    );
+    expect(said()).toContain("Measuring how fast this device is...");
+    root.querySelector<HTMLElement>('[data-ref="stopBtn"]')?.click();
+    expect(said()).toContain("finished stretches stay on this device.");
+    expect(said()).not.toMatch(/on this computer|this computer is/);
+  });
+
+  // Why: Windows and some file managers call a zip by its older type name;
+  // the picker then greys the recording out.
+  it("offers a zip under both of its type names", () => {
+    const { q } = mount();
+    expect(q<HTMLInputElement>('[data-ref="fileInput"]').accept).toBe(
+      ".zip,application/zip,application/x-zip-compressed",
     );
   });
 });
@@ -458,6 +576,17 @@ describe("saving", () => {
     return h;
   }
 
+  it("says that the file holds the place and the way walked", () => {
+    // Why: the walked line shows where somebody went. Who gives the file on
+    // must know that before saving, not find it out from the receiver.
+    const { q } = atSave();
+    const said = q(".modal .modal-privacy").textContent;
+    expect(said).toContain(
+      "The file contains where it was recorded and the way that was walked.",
+    );
+    expect(said).toContain("Anyone you give it to can see both.");
+  });
+
   it("cannot be cancelled while it saves", () => {
     // Why: closing the dialog mid-save left the page with no sign of the
     // save still running, and a second Save could start beside it.
@@ -577,14 +706,12 @@ describe("reading a recording, as the page shows it", () => {
     expect(bar.value).toBe(0);
     expect(choose.disabled).toBe(true);
     expect(choose.dataset.busy).toBe("true");
-    expect(line.textContent).toBe("Reading the recording on this computer...");
+    expect(line.textContent).toBe("Reading the recording on this device...");
     store.dispatch(A.readProgressed({ id: "r1", done: 30, total: 120 }));
     expect(bar.value).toBeCloseTo(0.25);
-    expect(line.textContent).toBe(
-      "Reading the recording on this computer: 25 %",
-    );
+    expect(line.textContent).toBe("Reading the recording on this device: 25 %");
     store.dispatch(
-      A.readFinished({ id: "r1", census: CENSUS, windows: plan(2) }),
+      A.readFinished({ id: "r1", census: CENSUS, line: [], windows: plan(2) }),
     );
     expect(bar.hidden).toBe(true);
     expect(q('[data-ref="census"]').hidden).toBe(false);
@@ -703,5 +830,103 @@ describe("what each print says while its stretch runs", () => {
     mounted?.dispose();
     const real = mount(storeAt(3, "gpu"));
     expect(real.root.querySelectorAll(".print-practice")).toHaveLength(0);
+  });
+});
+
+/**
+ * Why these tests matter: the log is what the person sends back after a
+ * trial. It must be reachable while it trains and after a failure, and the
+ * log of a run whose tab died must be offered before a new run replaces it.
+ */
+describe("the run's log", () => {
+  const LOG = '[data-ref="logBtn"]';
+  const LAST = '[data-ref="lastLogBtn"]';
+  const clipboard = () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    return writeText;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  const RAN = { hasRun: () => true };
+
+  it("is not offered without a log, nor before there is a run", () => {
+    const { q } = mount(storeAt(2, "gpu"));
+    expect(q(LOG).hidden).toBe(true);
+    expect(q(LAST).hidden).toBe(true);
+    mounted?.dispose();
+    const fresh = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
+    });
+    const start = mount(fresh, false, undefined, {
+      text: () => "0:00 a fact",
+      previous: null,
+      hasRun: () => false,
+    });
+    expect(start.q(LOG).hidden).toBe(true);
+    fresh.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
+    expect(start.q(LOG).hidden).toBe(false);
+  });
+
+  it("is copied as it is at the tap, and says so", async () => {
+    const writeText = clipboard();
+    let text = "0:00 reading";
+    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
+      text: () => text,
+      previous: null,
+    });
+    text = "0:00 reading\n1:00 stretch 1";
+    q(LOG).click();
+    expect(q(LOG).textContent).toBe("Copying...");
+    await vi.waitFor(() => expect(q(LOG).textContent).toBe("Log copied"));
+    expect(writeText).toHaveBeenCalledWith(text);
+  });
+
+  // Why: a run is over when the next recording is chosen, and its log was
+  // out of reach from then on until that recording was read, which empties
+  // the log.
+  it("stays offered while another recording is chosen", () => {
+    const { q, store } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
+      text: () => "0:00 stretch 1 failed",
+      previous: null,
+    });
+    store.dispatch(A.anotherRecordingChosen());
+    expect(store.getState().phase).toBe("start");
+    expect(q(LOG).hidden).toBe(false);
+  });
+
+  it("offers the last run's log beside it", async () => {
+    const writeText = clipboard();
+    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
+      text: () => "now",
+      previous: "0:00 the run that died",
+    });
+    expect(q(LAST).hidden).toBe(false);
+    expect(q(LAST).textContent).toBe("Copy the last run's log");
+    q(LAST).click();
+    await vi.waitFor(() => expect(q(LAST).textContent).toBe("Log copied"));
+    expect(writeText).toHaveBeenCalledWith("0:00 the run that died");
+  });
+
+  it("is offered where the browser has no WebGPU, not on a refused phone", () => {
+    const log = {
+      text: () => "a fact",
+      previous: "old",
+      hasRun: () => false,
+    };
+    const noGpu = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
+    });
+    noGpu.dispatch(A.probeFinished("no-webgpu"));
+    expect(mount(noGpu, false, undefined, log).q(LOG).hidden).toBe(false);
+    mounted?.dispose();
+    const phone = mount(storeAt(2, "gpu"), true, undefined, log);
+    expect(phone.q(LOG).hidden).toBe(true);
+    expect(phone.q(LAST).hidden).toBe(true);
   });
 });

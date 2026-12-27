@@ -22,6 +22,7 @@ import type {
   WindowMetrics,
 } from "./trainer-adapter.js";
 import type { ReadRefusalCode } from "./recording-reader.js";
+import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import type { StretchSummary } from "./window-plan.js";
 
 type Phase =
@@ -99,6 +100,9 @@ export interface TrainerPageState {
     readonly id: string;
     readonly name: string;
     readonly census: CensusSummary | null;
+    /** Where the recording was walked; null until it is read. It goes into
+     *  the saved file. */
+    readonly line: WalkedLine | null;
   } | null;
   readonly windows: readonly WindowState[];
   /** The stretch training now, or null. */
@@ -251,7 +255,8 @@ const trainerPageSlice = createSlice({
     readingStarted(s, a: PayloadAction<{ id: string; name: string }>) {
       if (s.phase !== "start" && s.phase !== "census") return;
       s.phase = "reading";
-      s.recording = { id: a.payload.id, name: a.payload.name, census: null };
+      const { id, name } = a.payload;
+      s.recording = { id, name, census: null, line: null };
       s.read = { done: 0, total: 0 };
       s.windows = [];
     },
@@ -273,6 +278,7 @@ const trainerPageSlice = createSlice({
       a: PayloadAction<{
         id: string;
         census: CensusSummary;
+        line: WalkedLine;
         windows: readonly StretchSummary[];
       }>,
     ) {
@@ -287,6 +293,7 @@ const trainerPageSlice = createSlice({
         return;
       }
       s.recording.census = a.payload.census;
+      s.recording.line = a.payload.line as Draft<WalkedLine>;
       s.windows = a.payload.windows.map(freshWindow) as WindowDraft[];
       s.phase = "census";
     },

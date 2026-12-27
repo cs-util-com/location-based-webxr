@@ -1,19 +1,18 @@
 /**
  * `barrier-gates.ts` — where a mapped gate opens a wall.
  *
- * Why this test matters:
- * The eighth testing session reported ways crossing barriers with no opening,
- * and offered a hypothesis the code ruled out: the OSM way really is continuous
- * there. So the question stopped being "are we drawing it wrong" and became
- * "when may we cut". DEC-R12-1 answers it as narrowly as possible — ONLY where
- * OSM explicitly maps a gate or entrance node on the barrier's own way — because
- * the measured alternative (cut at any way crossing) would invent openings, and
- * an invented opening lets an agent walk through a wall that is really there.
+ * Why this test matters: Ways cross barriers with no opening in the data
+ * itself: the OSM way really is continuous there. So the question stopped being
+ * "are we drawing it wrong" and became "when may we cut". The rule answers it
+ * as narrowly as possible — ONLY where OSM explicitly maps a gate or entrance
+ * node on the barrier's own way — because the measured alternative (cut at any
+ * way crossing) would invent openings, and an invented opening lets an agent
+ * walk through a wall that is really there.
  *
  * The assertions below are therefore mostly about what does NOT open: a gate
  * near a wall, a gate on a different way, a gate mapped as a way rather than a
- * node, and a bollard (excluded by DEC-R12-7 for buying one opening across the
- * whole corpus while being the one value that could invent a hole).
+ * node, and a bollard (excluded for buying one opening across the whole corpus
+ * while being the one value that could invent a hole).
  *
  * @see barrier-gates.ts.md
  */
@@ -62,7 +61,7 @@ function lengthM(line: readonly LatLng[]): number {
 }
 
 describe("gateOpenings", () => {
-  it("collects the node tags DEC-R12-7 accepts", () => {
+  it("collects the node tags that open a barrier", () => {
     const openings = gateOpenings([
       node(1, north(0), { barrier: "gate" }),
       node(2, north(10), { barrier: "lift_gate" }),
@@ -83,7 +82,7 @@ describe("gateOpenings", () => {
     }
   });
 
-  it("does NOT accept a bollard (DEC-R12-7)", () => {
+  it("does NOT accept a bollard", () => {
     // Measured: including it bought exactly one extra opening across the whole
     // six-site corpus, and it is the one accepted-set candidate that is street
     // furniture rather than a way through — so it is the one value that could
@@ -144,7 +143,7 @@ describe("splitAtGates", () => {
   );
 
   it("leaves a wall with no gate exactly as it was", () => {
-    // The default must be "solid": DEC-R12-1 fails towards an unbroken barrier,
+    // The default must be "solid": the rule fails towards an unbroken barrier,
     // which reads as OSM tagging rather than as a pathfinding defect.
     expect(splitAtGates(wall, NO_GATES, DEFAULT_BARRIER_THICKNESS_M)).toEqual([
       wall,
@@ -170,7 +169,7 @@ describe("splitAtGates", () => {
     // vertex of that way, because that is how ways are built. A node merely
     // sitting on the line between two vertices belongs to something else, and
     // opening the wall for it would require a distance test — an epsilon, which
-    // is exactly the proximity match DEC-R12-1 rejected. The same 50 m gate cuts
+    // is exactly the proximity match this rule rejects. The same 50 m gate cuts
     // the vertexed wall above and leaves this one whole.
     const gates = gateOpenings([node(1, north(50), { barrier: "gate" })]);
     const coarse: readonly LatLng[] = [north(0), north(100)];
@@ -180,7 +179,7 @@ describe("splitAtGates", () => {
   });
 
   /**
-   * A gate the mapper attached to the PATH instead of to the wall (DEC-A2).
+   * A gate the mapper attached to the PATH instead of to the wall.
    *
    * Why these tests matter:
    * At the Tower of London a footpath runs through the curtain wall and the demo
@@ -192,15 +191,15 @@ describe("splitAtGates", () => {
    * footways, one of which crosses the wall **0.17 m from the gate node** — so
    * the gate IS the crossing point, just attached to the wrong way.
    *
-   * DEC-A2 opens the wall only where the data says TWO independent things: there
-   * is an opening here (a gate node), AND a route passes through here (a way
-   * through that node that actually crosses the barrier). Each half alone is a
-   * rule this package already rejected — proximity is DEC-R12-7's "a gate NEAR a
-   * wall it is not part of", and a bare crossing is DEC-R12-1's measured-and-
-   * rejected "cut wherever a way crosses". The three negative cases below are
-   * therefore the load-bearing ones.
+   * The beside-the-wall rule opens the wall only where the data says TWO
+   * independent things: there is an opening here (a gate node), AND a route
+   * passes through here (a way through that node that actually crosses the
+   * barrier). Each half alone is a rule this package already rejected —
+   * proximity is "a gate NEAR a wall it is not part of", and a bare crossing is
+   * the measured and rejected "cut wherever a way crosses". The three negative
+   * cases below are therefore the load-bearing ones.
    */
-  describe("a gate NEAR the wall, on a way that crosses it (DEC-A2)", () => {
+  describe("a gate NEAR the wall, on a way that crosses it", () => {
     /**
      * A path running east-west across the wall, WITH `at` as a vertex.
      *
@@ -248,7 +247,7 @@ describe("splitAtGates", () => {
       expect(lengthM(parts[0]!)).toBeCloseTo(50 - GATE_GAP_M / 2, 0);
     });
 
-    it("does NOT open it without a crossing way — proximity alone is DEC-R12-7's rejection", () => {
+    it("does NOT open it without a crossing way — proximity alone is rejected", () => {
       const gate = gateNear(50, 0.2);
       const gates = gateOpenings([node(1, gate.position, { barrier: "gate" })]);
       expect(splitAtGates(wall, gates, DEFAULT_BARRIER_THICKNESS_M)).toEqual([
@@ -256,7 +255,7 @@ describe("splitAtGates", () => {
       ]);
     });
 
-    it("does NOT open it without a gate node — a crossing alone is DEC-R12-1's rejection", () => {
+    it("does NOT open it without a gate node — a crossing alone is rejected", () => {
       // The measured reason that rule was thrown out: `retaining_wall` is the
       // most-crossed kind, and a road crossing one in plan normally runs above
       // or below the embankment it holds up.
@@ -268,8 +267,8 @@ describe("splitAtGates", () => {
 
     it("does NOT open it for a gate too far from the wall, however real its path", () => {
       // A gate genuinely belonging to a different fence is metres away, not
-      // centimetres — which is what keeps the tolerance from becoming the
-      // epsilon DEC-R12-7 rejected.
+      // centimetres — which is what keeps the tolerance from becoming a
+      // proximity match.
       const gate = gateNear(50, GATE_ON_BARRIER_M * 4);
       const gates = gateOpenings([
         node(1, gate.position, { barrier: "gate" }),
@@ -300,14 +299,13 @@ describe("splitAtGates", () => {
     });
 
     /**
-     * FOUND BY THE CORPUS MEASUREMENT, not by reasoning — which is why DEC-A2
-     * required one before adoption. The rule's first version added a second
-     * opening at Cologne, on `way/160630326` (`barrier=retaining_wall`, the very
-     * kind DEC-R12-1 named when it rejected a bare crossing rule). The cause was
-     * node 1591065517 — `entrance=yes` **`layer=-1`**, "Zugang Südturm" — an
-     * underground access sitting on a retaining wall. A person walking at ground
-     * level cannot pass through it, so cutting the wall there was an invented
-     * opening.
+     * FOUND BY THE CORPUS MEASUREMENT, not by reasoning. The rule's first
+     * version added a second opening at Cologne, on `way/160630326`
+     * (`barrier=retaining_wall`, the very kind a bare crossing rule fails on).
+     * The cause was node 1591065517 — `entrance=yes` **`layer=-1`**, "Zugang
+     * Südturm" — an underground access sitting on a retaining wall. A person
+     * walking at ground level cannot pass through it, so cutting the wall there
+     * was an invented opening.
      */
     it("does NOT open it for a gate that is below the surface", () => {
       const gate = gateNear(50, 0.2);
@@ -486,7 +484,7 @@ describe("splitAtGates", () => {
      * Westminster's — pinned PER VALUE by `site-barriers.test.ts`, because a
      * count written only in prose is a claim a fixture refresh can falsify
      * silently, and a count that sums the two values is a pin the claim can
-     * slip past (it did, on #285).
+     * slip past.
      */
     it("does NOT open it for a highway that is not built yet", () => {
       const gate = gateNear(50, 0.2);
@@ -510,7 +508,7 @@ describe("splitAtGates", () => {
      * AND THE VETO IS SYMMETRIC. A below-surface gate
      * node was already refused; a below-surface WAY through a surface gate is
      * the same argument — a tunnel passing under a wall is not a way through it,
-     * which is DEC-R12-1's rejected failure mode arriving from the other side.
+     * which is the bare crossing's failure mode arriving from the other side.
      */
     it("does NOT open it when the crossing way is below the surface", () => {
       const gate = gateNear(50, 0.2);
@@ -529,8 +527,8 @@ describe("splitAtGates", () => {
     });
 
     it("still refuses a gate mapped as a WAY, even where a path crosses", () => {
-      // DEC-R12-1's exclusion is unchanged: a `barrier=gate` way is a gate drawn
-      // as a line, an obstacle-shaped thing in its own right.
+      // A `barrier=gate` way is a gate drawn as a line, an obstacle-shaped
+      // thing in its own right.
       const gates = gateOpenings([
         {
           type: "way",

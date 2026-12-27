@@ -1,11 +1,9 @@
 /**
  * Ground plates — flat areas that are neither buildings nor roads.
  *
- * WHY THEY EXIST. The feedback: _"Genauso alles an Flächen, die so existieren,
- * sowas wie ich Parkplatzfläche oder sowas, die sind ja auch wirkliche Geometrien.
- * Das finde ich, sollte man auch alles wirklich als echte 3D-Geometrien rendern, so
- * dass da die als flache Platten quasi im 3D-Raum hängen."_ Car parks, pitches,
- * landuse — every polygon the scorer already reads, currently invisible in 3D.
+ * WHY THEY EXIST. Mapped areas are real geometry too and lie in the scene as flat
+ * plates. Car parks, pitches, landuse — every polygon the scorer already reads,
+ * currently invisible in 3D.
  *
  * WHY THIS IS A THIN BUILDER. `toGeometry` already classifies these (including the
  * non-obvious rule that a closed way carrying `highway` is a LineString, not an
@@ -102,9 +100,8 @@ describe("buildAreaPlates", () => {
   });
 
   it("winds every triangle so its face normal points UP", () => {
-    // THE BUG THIS WAS WRITTEN FOR, and it is very likely what the sixth
-    // testing session reported as "riesige schwarze Polygone" on the Heidelberg
-    // hills.
+    // THE BUG THIS WAS WRITTEN FOR, very likely the huge black polygons once
+    // seen on the Heidelberg hills.
     //
     // `flatShading: true` makes three recompute the face normal from the
     // WINDING and ignore the per-vertex normals entirely — so `plates.ts`
@@ -166,9 +163,10 @@ describe("buildAreaPlates", () => {
   });
 
   it("follows terrain PER VERTEX, unlike a building", () => {
-    // The difference that made this need new machinery (DEC-R2-19's other half).
-    // A building takes one sample and sits at the minimum; a 30 m plate must
-    // drape, or it cuts into the ground at one end and floats at the other.
+    // The difference that made this need new machinery (the other half of the
+    // ground rule). A building takes one sample and sits at the minimum; a 30 m
+    // plate must drape, or it cuts into the ground at one end and floats at the
+    // other.
     const [plate] = buildAreaPlates([square(1, { amenity: "parking" })], {
       frame: FRAME,
       groundHeightM: (position) =>
@@ -374,7 +372,7 @@ describe("clipTo — bounding the quadratic (2026-07-31 perf loop)", () => {
   });
 });
 
-describe("clipTo — a hole that swallows the clip box (PR #236 review)", () => {
+describe("clipTo — a hole that swallows the clip box", () => {
   /**
    * Why this test matters: clipping outer and inner rings INDEPENDENTLY is
    * correct for h3 coverage — the only previous consumer — and wrong for
@@ -442,9 +440,8 @@ describe("clipTo — the clip preserves area, it does not fabricate or lose it",
    * pass just as happily if `clipToBbox` returned the box rectangle for every
    * feature — so none of them can tell "the clip worked" from "the clip
    * replaced the geometry". That is the one risk clipping-before-triangulating
-   * introduces, and it is exactly the claim the PR body makes. Raised on
-   * PR #236; the hole-swallows-the-box bug above is what happens when nothing
-   * checks it.
+   * introduces, and the hole-swallows-the-box bug above is what happens when
+   * nothing checks it.
    *
    * The measure is the triangulated AREA in ENU metres, which `triangulatedArea`
    * already computes for the triangulator's own tests.

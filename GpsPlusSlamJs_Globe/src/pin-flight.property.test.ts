@@ -4,8 +4,8 @@
  * requires a property test for every component). Over random starts,
  * targets, landings, fix times and data (steady progress or all at once),
  * simulated at 30 Hz:
- * - DEC-CF-3b: the camera never goes below the commit altitude before its
- *   data is ready, unless the 60 s cap opened the gate (DEC-CF-5);
+ * - The camera never goes below the commit altitude before its data is ready,
+ *   unless the 60 s cap opened the gate;
  * - it never goes below its landing;
  * - it always lands, exactly at its landing.
  */

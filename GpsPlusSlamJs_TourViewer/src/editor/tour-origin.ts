@@ -98,16 +98,13 @@ export function eastNorthOf(
   };
 }
 
-/** Metres per degree of latitude and of longitude at `latDeg` on the
- *  ellipsoid (the meridian's and the parallel's radii of curvature). */
-function metresPerDegree(latDeg: number): { lat: number; lon: number } {
-  const s = Math.sin(latDeg * DEG);
-  const w = Math.sqrt(1 - WGS84_E2 * s * s);
-  const meridian = (WGS84_A * (1 - WGS84_E2)) / (w * w * w);
-  const normal = WGS84_A / w;
+/** About how many metres a degree of latitude and of longitude has at
+ *  `latDeg`. Only the step size of the iteration below, which measures
+ *  what is still missing after each step: a round number is enough. */
+function roughMetresPerDegree(latDeg: number): { lat: number; lon: number } {
   return {
-    lat: meridian * DEG,
-    lon: Math.max(1e-9, normal * Math.cos(latDeg * DEG) * DEG),
+    lat: 111_320,
+    lon: Math.max(1e-9, 111_320 * Math.cos(latDeg * DEG)),
   };
 }
 
@@ -136,7 +133,7 @@ export function placeAtEastNorth(
     const missE = at.eastM - now.eastM;
     const missN = at.northM - now.northM;
     if (Math.abs(missE) < 1e-6 && Math.abs(missN) < 1e-6) break;
-    const scale = metresPerDegree(place.lat);
+    const scale = roughMetresPerDegree(place.lat);
     place = {
       lat: place.lat + missN / scale.lat,
       lon: place.lon + missE / scale.lon,

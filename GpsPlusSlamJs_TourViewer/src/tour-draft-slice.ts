@@ -26,13 +26,16 @@ import { tourDocumentActions } from "./tour-document.js";
  * - `offered`: a draft waits for an answer, and its offer shows.
  * - `declined`: put off with "Not now": still undecided, the offer hidden.
  * - `restored`: the draft came back into the tour.
+ * - `broken`: Restore broke off, so a part of the draft may stand in the
+ *   tour. No answer is taken any more: the page is reloaded.
  *
  * A draft that cannot be kept (no storage, another tab, a refused write)
  * is no state of the question: each page says so in its own words, and a
  * report of it during the read must never turn away a draft the read
  * finds.
  */
-type TourDraftStatus = "none" | "reading" | "offered" | "declined" | "restored";
+type TourDraftStatus =
+  "none" | "reading" | "offered" | "declined" | "restored" | "broken";
 
 /** An answer that can fail: Restore broke off, "Delete it" did not land. */
 type DraftAnswerFailed = "restore" | "delete";
@@ -42,12 +45,12 @@ export interface TourDraftState {
   /** The question: moves on every read and every end of a question. */
   readonly generation: number;
   /** The offer's words; set exactly while the draft is undecided
-   *  (`offered` or `declined`). */
+   *  (`offered` or `declined`) or `broken`. */
   readonly text: string | null;
   /** "Delete it" runs (only while `offered`). */
   readonly deleting: boolean;
-  /** The answer that last failed, on a question still open: the draft is
-   *  still there, and the desktop's dialog says so. */
+  /** The answer that last failed: the draft is still there, and the
+   *  desktop's dialog says so. "restore" exactly while `broken`. */
   readonly failed: DraftAnswerFailed | null;
   /** Edits waiting in the gate for the answer (the gate's count). */
   readonly editsWaiting: number;
@@ -128,12 +131,14 @@ const tourDraftSlice = createSlice({
       state.text = null;
       state.failed = null;
     },
-    /** Restore broke off: the draft still waits, its offer showing. */
+    /** Restore broke off: the end of the question. The draft is offered
+     *  again by the next open. */
     restoreFailed(state, action: PayloadAction<Question>) {
       if (!current(state, action.payload) || state.status !== "offered") {
         return;
       }
       if (state.deleting) return;
+      state.status = "broken";
       state.failed = "restore";
     },
     /** "Not now": undecided still, the offer hidden. */
@@ -214,7 +219,7 @@ export function selectDraftUndecided(state: WithTourDraft): boolean {
 
 /** What the offer shows, or null while it is hidden: its words, whether
  *  an edit waits for the answer (the phone's), whether "Delete it" runs,
- *  and which answer failed last. */
+ *  and which answer failed last ("restore": none is taken any more). */
 export interface DraftOfferShown {
   readonly text: string;
   readonly waits: boolean;
@@ -224,7 +229,8 @@ export interface DraftOfferShown {
 
 export function selectDraftOffer(state: WithTourDraft): DraftOfferShown | null {
   const draft = state.tourDraft;
-  if (draft.status !== "offered" || draft.text === null) return null;
+  const shows = draft.status === "offered" || draft.status === "broken";
+  if (!shows || draft.text === null) return null;
   return {
     text: draft.text,
     waits: draft.editsWaiting > 0,

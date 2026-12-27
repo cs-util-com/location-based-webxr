@@ -1,5 +1,5 @@
 /**
- * God rays for the look-dev page (round-3 look-dev programme, stream G):
+ * God rays for the look-dev page:
  * radial screen-space light shafts. The bright SKY around the sun (pixels
  * at the cleared depth, so buildings, terrain and the floating parts
  * block it, and clouds block it through the darker sky they draw) is

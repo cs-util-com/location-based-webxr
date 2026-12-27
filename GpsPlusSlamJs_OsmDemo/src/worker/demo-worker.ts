@@ -42,9 +42,10 @@ import {
   type CachingSource,
   type CityGround,
   explainCell,
+  fetchTilesForScoreWorkingSet,
+  toFetchTile,
   loadRuleTable,
   isPedestrianPath,
-  type ElevationProvider,
   type LatLng,
   type OsmFeature,
   type RuleTable,
@@ -57,7 +58,6 @@ import {
   createDemProvider,
   createOuterDemProvider,
   createRimDemProvider,
-  FAR_LAND_DEM_ZOOM,
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
 } from "../dem-provider.js";
 import { createOsmTileSource, openOsmStore } from "../osm-tile-cache.js";
@@ -82,15 +82,18 @@ import { createForestProvider } from "osm-h3";
 import { createObstacleIndexCache } from "./obstacle-index-cache.js";
 import { osmStoreWarn } from "./osm-store-warn.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
+import { createOwnCellRetry, type OwnCellRetry } from "./own-cell-retry.js";
 import { createRingPrefetch, type RingPrefetch } from "./ring-prefetch.js";
 import {
   createRingCells,
   drawnTiles,
   ringAwareWorld,
   leaveBehind,
+  prefetchList,
   type RingCells,
 } from "./ring-cells.js";
-import { readFarLand } from "./far-land.js";
+import { userFirst } from "./cell-order.js";
+import { startEarlyCell } from "./early-cell.js";
 import { readHeapMemory } from "../forest-perf.js";
 import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
 import { createTerrainLoads, type TerrainLoads } from "./terrain-loads.js";
@@ -130,19 +133,24 @@ interface WorkerState {
   readonly prefetch: PrefetchQueue;
   /**
    * The neighbour ring (`ring-cells.ts`), filled by the prefetch above;
-   * undefined with `ring=off`, and then only the index is drawn.
+   * undefined without a ring, and then only the index is drawn.
    */
   readonly ring: RingCells | undefined;
   /** The prefetch above with the ring's further tries; undefined without it. */
   readonly ringPrefetch: RingPrefetch | undefined;
+  /** Asks again for the cells the user's place needs while they are missing. */
+  readonly ownCell: OwnCellRetry;
+  /**
+   * The data saver is on: no neighbour is fetched but one the scoring needs
+   * near the border.
+   */
+  readonly skipNeighbours: boolean;
   /**
    * The terrain loads on the two height sources (`terrain-loads.ts`), built
    * once: a post fetched for one position is reused for every later one
    * nearby, so walking costs only the new edge.
    */
   readonly terrainLoads: TerrainLoads;
-  /** The heights out to the horizon; asks for nothing until `farLand`. */
-  readonly farLandProvider: ElevationProvider;
 }
 
 let state: WorkerState | undefined;
@@ -491,14 +499,8 @@ async function handle<K extends WorkerCallKind>(
 ): Promise<unknown> {
   switch (kind) {
     case "init": {
-      // ONE STORE, AND THE RULE TABLE GETS IT TOO. This was
-      // `loadRuleTable({})` — no store — which quietly disabled two things the
-      // loader documents as load-bearing: `readCache` returns `undefined`
-      // immediately, so the TTL short-circuit never fires and every boot went to
-      // the network; and `checkDrift` has no baseline to compare against, since
-      // drift is comparative and the shipped snapshot is explicitly the wrong
-      // baseline (the loader's own header says so). The guard existed and was
-      // inert in its only consumer. Raised in review on #233.
+      // ONE STORE, AND THE RULE TABLE GETS IT TOO: the last sheet it read is
+      // what a start without the sheet falls back to.
       //
       // The same OPFS store serves both because the keys are namespaced —
       // `rules/v1/table.csv` against `osm/v{n}/{tile}` — and a second store would
@@ -510,21 +512,23 @@ async function handle<K extends WorkerCallKind>(
       // itself; whether they reach an error report depends on whether the
       // app starts error reporting.
       const store = await openOsmStore({ warn: osmStoreWarn });
-      const loaded = await loadRuleTable({ store });
       // The static tile host only on an explicit true (main reads `tiles=off`).
       const {
         staticTiles,
         forestDensityPerHa,
         ring: ringKey,
         besideGlobe,
+        skipNeighbours,
+        startAt,
       } = payload as WorkerCalls["init"]["request"];
-      // THE NEIGHBOUR RING, unless the link says `ring=off`: the page holds
-      // that default and sends an explicit true.
+      // THE NEIGHBOUR RING, unless the link says `ring=off` or the data saver
+      // is on: the page holds that default and sends an explicit true.
       const ring = ringKey === true ? createRingCells() : undefined;
       // The `forestdensity` sweep: a new provider, before any tile is asked.
       if (forestDensityPerHa !== undefined) {
         forests = makeForests({ woodDensityPerHa: forestDensityPerHa });
       }
+      let earlyDownload = false;
       const source = createOsmTileSource(store, {
         staticTiles: staticTiles === true,
         writeTurn: cellWriteHold.turn,
@@ -532,10 +536,31 @@ async function handle<K extends WorkerCallKind>(
         // work and the overlay says so; only a fetch that went past the cache
         // (never a ring warm) is a download worth naming.
         onForegroundDownload: () => {
-          postToMain({ notice: "downloadStarted" } satisfies WorkerNotice);
+          // Before the page is ready for it, see `startEarlyCell` below.
+          if (state === undefined) earlyDownload = true;
+          else postToMain({ notice: "downloadStarted" } satisfies WorkerNotice);
         },
       });
-      const pipeline = new DemoPipeline({ source, table: loaded.table });
+      // THE START WAITS FOR THE SHEET, and the user's own cell is fetched
+      // meanwhile. It is not stored before the first picture either: the
+      // hold goes over to the first update's own.
+      const releaseEarlyWrite = cellWriteHold.hold();
+      const cells = startEarlyCell(
+        source,
+        toFetchTile(DemoPipeline.chunkFor(startAt)),
+        (running) => {
+          releaseEarlyWrite();
+          if (running && earlyDownload) {
+            postToMain({ notice: "downloadStarted" } satisfies WorkerNotice);
+          }
+        },
+      );
+      // Every start asks the sheet, so an edit shows on the next load.
+      const loaded = await loadRuleTable({ store });
+      const pipeline = new DemoPipeline({
+        source: cells,
+        table: loaded.table,
+      });
       // WHERE THE PREFETCH'S EXEMPTION IS DECLARED. Everything the queue
       // below fetches is a background ring warm nobody is waiting on, so the
       // flag belongs to the WIRING rather than inside the queue - the queue
@@ -605,6 +630,15 @@ async function handle<K extends WorkerCallKind>(
           createPrefetchQueue({ fetchTile: speculative, isLoaded: hasTile }),
         ring,
         ringPrefetch,
+        ownCell: createOwnCellRetry({
+          fetchTile: speculative,
+          hasTile,
+          updating: () => updatesInFlight > 0,
+          arrived: () => {
+            postToMain({ notice: "ownCellArrived" } satisfies WorkerNotice);
+          },
+        }),
+        skipNeighbours: skipNeighbours === true,
         terrainLoads: createTerrainLoads({
           terrainField,
           demProvider,
@@ -624,11 +658,6 @@ async function handle<K extends WorkerCallKind>(
           held: heldTerrain,
           updatesInFlight: () => updatesInFlight,
           loaded: (times) => workerTimes.terrainLoaded(times),
-        }),
-        farLandProvider: createOuterDemProvider({
-          store,
-          decodePng,
-          zoom: FAR_LAND_DEM_ZOOM,
         }),
       };
       return {
@@ -651,7 +680,14 @@ async function handle<K extends WorkerCallKind>(
         geoidUndulationM,
         reportMemory,
       } = payload as WorkerCalls["update"]["request"];
-      const { pipeline, prefetch, ring, terrainLoads } = requireState();
+      const {
+        pipeline,
+        prefetch,
+        ring,
+        terrainLoads,
+        ownCell,
+        skipNeighbours,
+      } = requireState();
       // REFUSED BEFORE ANY WORK when the scheme is unknown.
       const cityRequest = cityRequestOf(
         payload as WorkerCalls["update"]["request"],
@@ -690,6 +726,13 @@ async function handle<K extends WorkerCallKind>(
       // discarding a 15-90 s background fetch on every click would mean it never
       // finishes.
       leaveBehind(position, prefetch, ring, pipeline);
+      // At the widest circle the page scores, so near a border the next cell.
+      ownCell.follow(
+        userFirst(
+          fetchTilesForScoreWorkingSet(DemoPipeline.chunkFor(position)),
+          position,
+        ),
+      );
       const snapshot = await pipeline.update(
         position,
         category,
@@ -700,6 +743,10 @@ async function handle<K extends WorkerCallKind>(
           includeUnderground: includeUnderground === true,
         },
       );
+      // ONLY WHERE NOTHING ELSE FETCHES THE NEIGHBOURS. Without the data saver
+      // the prefetch asks for a refused one, and two askers would double the
+      // requests to servers that are refusing already.
+      if (skipNeighbours) ownCell.missed(snapshot.missingTiles);
       // THE JOIN (W3). The fetch and the scoring above ran while the DEM grid
       // for this position was still being sampled — that concurrency is the
       // whole item — so the mesh must not be built until the terrain UNDER THIS
@@ -753,14 +800,7 @@ async function handle<K extends WorkerCallKind>(
       // lands in the residual. Naming it now costs one clock and avoids
       // chasing stray milliseconds later.
       const prefetchStart = nowMs();
-      // WITH THE RING: the same six cells, nearest first, minus those the
-      // ring holds or saw fail; following the new centre releases the
-      // cells a move left behind.
-      prefetch.replace(
-        ring === undefined
-          ? pipeline.neighbourTilesFor(position)
-          : ring.follow(position, (tile) => pipeline.hasTile(tile)),
-      );
+      prefetch.replace(prefetchList(position, ring, pipeline, skipNeighbours));
       const prefetchMs = Math.max(0, nowMs() - prefetchStart);
       // Legitimately near zero on a pass that has nothing to build, which is
       // why every timing line is tagged with its ring.
@@ -846,22 +886,6 @@ async function handle<K extends WorkerCallKind>(
         payload as WorkerCalls["terrainUpgrade"]["request"],
         signal,
       );
-
-    case "farLand": {
-      const { frameOrigin } = payload as WorkerCalls["farLand"]["request"];
-      const { terrainLoads, farLandProvider } = requireState();
-      const held = terrainLoads.frameOrigin;
-      // Ground of another frame means other places by the same metres.
-      if (held?.lat !== frameOrigin.lat || held.lng !== frameOrigin.lng) {
-        return undefined;
-      }
-      return readFarLand(
-        farLandProvider,
-        enuFrameAt(frameOrigin),
-        heldTerrain.grid,
-        signal,
-      );
-    }
 
     case "cellMesh": {
       const request = payload as WorkerCalls["cellMesh"]["request"];
@@ -1091,8 +1115,14 @@ self.addEventListener("message", (event: MessageEvent) => {
       // rebuild for the rest of the session — a failure that looks exactly like
       // the bug it was added to fix.
       if (kind === "update") updatesInFlight -= 1;
-      // A neighbour cell's next try that came due meanwhile.
-      if (updatesInFlight === 0) state?.ringPrefetch?.updatesDone();
+      // A neighbour cell's next try that came due meanwhile, and the wait for
+      // the cells the update could not load. AFTER the reply was posted: the
+      // page counts on a pass's reply reaching it before the notice of a cell
+      // that came meanwhile (`refresh-cycle.ts.md`).
+      if (updatesInFlight === 0) {
+        state?.ringPrefetch?.updatesDone();
+        state?.ownCell.updatesDone();
+      }
       releaseForests();
       releaseCellWrites?.();
       inFlight.delete(id);

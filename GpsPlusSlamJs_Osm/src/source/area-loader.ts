@@ -2,12 +2,12 @@
  * The one code path that loads tiles — for both the explicit prefetch API and
  * the movement trigger.
  *
- * The plan states that "download this area for offline use" and "the user
- * walked into a new chunk" must share a code path, and the reason is not
- * tidiness: they are the two callers most likely to ask for the same tile at
- * the same moment, and two separate implementations would each need their own
- * de-duplication, their own rate-limit handling and their own abort plumbing.
- * One of them would get it wrong.
+ * "Download this area for offline use" and "the user walked into a new chunk"
+ * must share a code path, and the reason is not tidiness: they are the two
+ * callers most likely to ask for the same tile at the same moment, and two
+ * separate implementations would each need their own de-duplication, their
+ * own rate-limit handling and their own abort plumbing. One of them would get
+ * it wrong.
  *
  * What differs between the two is **policy, not mechanism**, so the difference
  * is a flag rather than a fork:
@@ -100,11 +100,11 @@ export function ensureAreaLoaded(
  * rather than from a fixed ring, so coverage is exact rather than
  * estimated: 1 tile in a fetch cell's interior, 2 near an edge, 3 near a vertex.
  *
- * COVERS THE WIDEST SCORED DISK (W4), because this API has no notion of
- * progressive passes — it is "make this area usable", not "score this ring". A
- * consumer that does score ring by ring should call
- * {@link fetchTilesForScoreWorkingSet} with its own radius instead, so the first
- * ring is not made to wait for a tile only the outer ones need.
+ * COVERS THE WIDEST SCORED DISK, because this API has no notion of progressive
+ * passes — it is "make this area usable", not "score this ring". A consumer
+ * that does score ring by ring should call {@link fetchTilesForScoreWorkingSet}
+ * with its own radius instead, so the first ring is not made to wait for a tile
+ * only the outer ones need.
  */
 export function ensureWorkingSetLoaded(
   source: OsmDataSource,

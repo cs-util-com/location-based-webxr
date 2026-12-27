@@ -9,8 +9,8 @@ back is what that page would save.
 
 ## Public API
 
-- `TinySplat` - `{ position, colour, radiusM, scale?, turn? }`: one splat,
-  colour 0 to 1 per channel, opacity 0.95. It is round, unless `scale`
+- `TinySplat` - `{ position, colour, radiusM, scale?, turn?, opacity? }`: one splat,
+  colour 0 to 1 per channel, `opacity` 0.95 if absent. It is round, unless `scale`
   multiplies `radiusM` along its own x, y and z; `turn` is a unit
   quaternion in the PLY's order, w, x, y, z.
 - `SPLAT_PROPERTIES` - the 14 float properties of a trained splat's PLY, in
@@ -18,9 +18,9 @@ back is what that page would save.
 - `plyOf(splats, properties = SPLAT_PROPERTIES) -> ArrayBuffer` - a binary
   little-endian PLY; leaving properties out makes a file that must be
   refused.
-- `tinyPackage(plys, trainer = "gpu") -> Promise<Blob>` - one finished,
+- `tinyPackage(plys, trainer = "gpu", line = null) -> Promise<Blob>` - one finished,
   good stretch per entry, 30 m each; `null` is a stretch without a splat,
-  and `"practice"` makes the placeholder file.
+  `"practice"` makes the placeholder file, and `line` is the walked line.
 
 ## Invariants & assumptions
 

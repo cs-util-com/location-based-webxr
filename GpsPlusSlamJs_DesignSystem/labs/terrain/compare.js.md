@@ -38,7 +38,7 @@ height), sunIntensity)`: flat ground under the globe's sun. That is
       atmosphere veil (aerial perspective over 150 km of air, which lifts
       and blues the globe's dark ground) and the GGX specular of its
       MeshStandardMaterial (roughness 0.9; estimated 15-20 % of the
-      diffuse for dark Alpine albedo by the review, not measured). Both
+      diffuse for dark Alpine albedo, not measured). Both
       make the real globe pixel lighter than the model, so the imagery
       styles, which draw the model, would read darker than the real globe.
   - the local contrast, read from the rendered pixels: the luminance

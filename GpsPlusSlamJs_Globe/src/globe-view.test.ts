@@ -1,8 +1,7 @@
 /**
  * Why this test matters: the view core moved out of the globe lab as a pure
- * refactor (the owner: afterwards everything must look and perform exactly
- * as before), so what the lab's frame did, in its order, is now this
- * module's contract:
+ * refactor (afterwards everything must look and perform exactly as before),
+ * so what the lab's frame did, in its order, is now this module's contract:
  * - one frame fits the drawing buffer only when the canvas size changed,
  *   steps the sun and the clouds by the clock, lets the page drive the
  *   camera and update its layers, then clears, draws the sky pass (the
@@ -138,6 +137,34 @@ describe("createGlobeView: dispose", () => {
     expect(sky).toHaveBeenCalledTimes(1);
     expect(log.at(-1)).toBe("renderer dispose");
     expect(view.scene.children).not.toContain(view.globe.group);
+  });
+
+  // Why this test matters: the map demo draws the globe with its own
+  // renderer. Disposed with the globe, it would lose its programs and its
+  // lists under the city it goes on drawing.
+  it("frees its own parts and leaves a borrowed renderer to its lender", () => {
+    const log: string[] = [];
+    const lent = fakeRenderer(log);
+    const own = lent.dispose;
+    const makeOne = vi.fn();
+    const { view } = makeView({}, {}, undefined, {
+      borrowedRenderer: lent as unknown as THREE.WebGLRenderer,
+      createRenderer: makeOne,
+    });
+    expect(view.renderer).toBe(lent);
+    expect(makeOne).not.toHaveBeenCalled();
+    const globe = vi.spyOn(view.globe, "dispose");
+    const sky = vi.spyOn(view.sky, "dispose");
+    view.dispose();
+    expect(globe).toHaveBeenCalledTimes(1);
+    expect(sky).toHaveBeenCalledTimes(1);
+    expect(log).not.toContain("renderer dispose");
+    // The lender's own dispose is still there, and it draws on.
+    expect(lent.dispose).toBe(own);
+    const city = new THREE.Scene();
+    city.userData.role = "city";
+    view.renderer.render(city, new THREE.PerspectiveCamera());
+    expect(log.at(-1)).toBe("render city");
   });
 
   // Why: an editor that unmounts twice (a route change during a teardown)
@@ -493,6 +520,42 @@ describe("createGlobeView: the live clouds", () => {
   });
 });
 
+describe("createGlobeView: the clouds' large pictures", () => {
+  // Why: the page's hold passes through the view and the surface to the
+  // cloud map, and it is optional on the way: dropped anywhere, everything
+  // still compiles and the pictures take the line from the page's own data.
+  it("wait while the page holds them, and are asked for after", () => {
+    const asked: string[] = [];
+    let previewIn = () => {};
+    const mapLoader: GlobeSurfaceLoader = {
+      loadTexture: (source, onLoad) => {
+        asked.push(source.path);
+        if (source.path.includes("/clouds-1024")) previewIn = onLoad;
+        return new THREE.Texture();
+      },
+    };
+    const large = () => asked.filter((path) => path.includes("/clouds-8192-"));
+    let hold = true;
+    const { view } = makeView({}, {}, undefined, {
+      mapLoader,
+      holdFullClouds: () => hold,
+      createRenderer: () =>
+        ({
+          ...fakeRenderer([]),
+          capabilities: { maxTextureSize: 16_384 },
+        }) as unknown as THREE.WebGLRenderer,
+    });
+    previewIn();
+    view.globe.updateClouds(view.renderer);
+    view.globe.updateClouds(view.renderer);
+    expect(large()).toEqual([]);
+    hold = false;
+    view.globe.updateClouds(view.renderer);
+    expect(large().length).toBeGreaterThan(0);
+    view.dispose();
+  });
+});
+
 describe("createGlobeView: the world frame", () => {
   const ecefOf = (view: ReturnType<typeof makeView>["view"]) => {
     const p = view.ecefCamera();
@@ -548,8 +611,8 @@ describe("createGlobeView: the world frame", () => {
     expect(view.globe.group.matrix.equals(new THREE.Matrix4())).toBe(true);
   });
 
-  // Why: a frame move releases the controls, which ended the owner's drags
-  // a second in (r785); the recentre waits while a gesture runs.
+  // Why: a frame move releases the controls, which ended a drag a second in;
+  // the recentre waits while a gesture runs.
   it("recentres under a camera flown far from the origin, never under a gesture", () => {
     let busy = true;
     const { view } = makeView({}, { gestureBusy: () => busy });
@@ -608,8 +671,8 @@ describe("createGlobeView: the world frame", () => {
 });
 
 describe("viewPoseEcef", () => {
-  // Why: the Debug export's pose is how a smoke stands where the owner
-  // stood; a heading or pitch read the other way round points elsewhere.
+  // Why: the Debug export's pose is how a smoke stands where the view was
+  // exported; a heading or pitch read the other way round points elsewhere.
   it("stands at the altitude and looks along the heading and pitch", () => {
     const { view } = makeView();
     const ellipsoid = view.globe.tiles.ellipsoid;
@@ -645,10 +708,10 @@ describe("viewPoseEcef", () => {
   // falls from space) is where `lookAt` has no up to cross with: its
   // right axis came out of rounding noise, different for each place, so a
   // camera flying straight down spun and tipped (up to 180 degrees) from
-  // one frame to the next - the flicker the owner saw (2026-11-02). At
-  // every pitch, the poles of the view included, the camera must look
-  // along the heading and pitch and keep its right axis level, turned by
-  // the heading: straight down, the heading is the turn about the view.
+  // one frame to the next - a visible flicker. At every pitch, the poles of
+  // the view included, the camera must look along the heading and pitch and
+  // keep its right axis level, turned by the heading: straight down, the
+  // heading is the turn about the view.
   it("is exact straight down and up: the heading turns the view about its axis", () => {
     const { view } = makeView();
     const ellipsoid = view.globe.tiles.ellipsoid;

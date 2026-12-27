@@ -2,8 +2,8 @@
  * Geometry-conversion tests.
  *
  * Why these tests matter:
- * These pin the OSM-element -> geometry rules, which the plan calls "subtle and
- * hard-won". Two things are being defended at once:
+ * These pin the OSM-element -> geometry rules, which are subtle and hard-won.
+ * Two things are being defended at once:
  *
  *  1. The C# reference's behaviour, where it is right — above all the closed
  *     way-with-`highway` case (way 449879297), which is the single least
@@ -94,7 +94,7 @@ describe("ways", () => {
     expect(result.ok && result.geometry.kind).toBe("polygon");
   });
 
-  // The two cases the plan calls out as C# getting wrong.
+  // The two cases the C# reference gets wrong.
   it("a closed `barrier=fence` is NOT an area (C# would have made it one)", () => {
     expect(isAreaWay(way(SQUARE, { barrier: "fence" }))).toBe(false);
   });
@@ -202,7 +202,7 @@ describe("multipolygon relations", () => {
     expect(ring[0]).toEqual(ring[ring.length - 1]);
   });
 
-  // The C# reference throws NotImplementedException here. The plan says fix it.
+  // The C# reference throws NotImplementedException here. It is fixed here.
   it("handles multiple outer rings AND holes (C# throws on this)", () => {
     const first = SQUARE;
     const firstHole: LatLng[] = [

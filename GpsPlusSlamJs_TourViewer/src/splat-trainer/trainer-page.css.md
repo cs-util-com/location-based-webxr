@@ -33,4 +33,8 @@ with the prototype's own state switcher removed. Imported by
 - The sheet keeps 16 px gaps and its columns at 1024, 1280 and 1440 px
   wide; the bar stays at the bottom of the viewport. The layout e2e
   (`playwright-tests/splat-trainer.spec.js`) pins these.
+- **In a window at most 700 px wide the bar wraps**: the strip takes a row,
+  the words and the buttons the next ones, and the buttons wrap too. With the
+  phone's address the whole page runs there, not only the refusal; in one
+  row the buttons left the screen. The same e2e checks it at 412 x 915.
 - Any change is checked side by side against the prototype.

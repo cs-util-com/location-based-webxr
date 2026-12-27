@@ -13,6 +13,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { thirdPartyLicences } from "../../../scripts/third-party-licences.mjs";
+
 /**
  * @typedef {object} DesignedPage
  * @property {string} slug the post this folder designs
@@ -336,6 +338,8 @@ export async function bundlePageScript(page, outDir) {
     base,
     publicDir: false,
     customLogger,
+    // The licences of the bundled libraries, beside the script.
+    plugins: [thirdPartyLicences()],
     build: {
       outDir,
       emptyOutDir: false,

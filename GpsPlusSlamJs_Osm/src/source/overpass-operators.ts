@@ -5,9 +5,9 @@
  * WHY THIS IS NOT A DETAIL. `DEFAULT_OVERPASS_ENDPOINTS` has five entries and
  * reads like five chances. It is **three operators**: `overpass-api.de`, `lz4.`
  * and `z.` are all FOSSGIS. `overpass-source.ts`'s own header has said so in
- * prose since 2026-07-28, and the twelfth testing session confirmed it from the
- * servers themselves — all three answered `/api/status` with one connection id
- * (`1354461648`), one rate limit, and two of them naming the same backend.
+ * prose since 2026-07-28, and the servers themselves confirm it — all three
+ * answered `/api/status` with one connection id (`1354461648`), one rate limit,
+ * and two of them naming the same backend.
  *
  * So a 429 from entry 0 is not bad luck that a retry might dodge; it is the
  * FOSSGIS quota being spent, and entries 2 and 4 will say the same thing. Any

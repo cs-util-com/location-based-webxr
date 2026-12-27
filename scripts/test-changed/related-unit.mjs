@@ -103,11 +103,11 @@ if (!('files' in plan) || related === null) {
 }
 if (plan.files.length === 0) {
   console.log(
-    'related-unit: no unit test can read this change, so none runs (the full suite runs at the milestone and in CI)'
+    'related-unit: no unit test can read this change, so none runs (the full suite runs in the browser run and in CI)'
   );
   process.exit(0);
 }
 console.log(
-  `related-unit: only the tests related to ${plan.files.length} changed or reading file(s) (the full suite runs at the milestone and in CI)`
+  `related-unit: only the tests related to ${plan.files.length} changed or reading file(s) (the full suite runs in the browser run and in CI)`
 );
 process.exit(runVitest(related));

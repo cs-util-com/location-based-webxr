@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Walk it again</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="viewer.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/",
+          "@sparkjsdev/spark": "https://unpkg.com/@sparkjsdev/spark@2.4.0/dist/spark.module.js"
+        }
+      }
+    </script>
+    <script type="module" src="viewer.js"></script>
+  </head>
+  <body data-phase="empty">
+    <div id="view" aria-hidden="true"></div>
+    <div id="edges" aria-hidden="true"></div>
+    <div id="ring" aria-hidden="true" hidden></div>
+
+    <div id="veil">
+      <p id="veil-words" role="status"></p>
+      <div id="veil-bar" hidden></div>
+    </div>
+
+    <main id="open" class="page">
+      <h1>Walk it again</h1>
+      <p>Open a walk you saved, and go along it once more.</p>
+      <button class="main" id="choose" type="button">Open a saved walk</button>
+      <p class="quiet" id="drop-hint">or drop the file anywhere here</p>
+      <button class="text" id="example" type="button">Try a drawn example</button>
+    </main>
+
+    <section id="refusal" class="page" role="alert" hidden>
+      <p class="quiet" id="refusal-file"></p>
+      <h1 id="refusal-title"></h1>
+      <p id="refusal-text"></p>
+      <button class="main" id="refusal-action" type="button"></button>
+    </section>
+
+    <div id="hud">
+      <button class="main" id="act" type="button"></button>
+      <p id="say" role="status"></p>
+      <div id="foot">
+        <div id="row">
+          <button id="here" type="button" aria-expanded="false" aria-controls="card"></button>
+          <p id="metres"></p>
+        </div>
+        <div
+          id="line"
+          role="slider"
+          tabindex="0"
+          aria-label="Where you are on the walk"
+          aria-valuemin="0"
+        >
+          <div id="stretches" aria-hidden="true"></div>
+          <div id="dot" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+
+    <section id="card" aria-label="About this stretch" hidden>
+      <button id="card-close" type="button" aria-label="Close">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
+      </button>
+      <h2 id="card-title"></h2>
+      <p id="card-long"></p>
+      <p id="card-why"></p>
+      <p id="card-tip"></p>
+      <details id="card-more">
+        <summary>Numbers</summary>
+        <dl id="card-numbers"></dl>
+      </details>
+      <p class="quiet" id="card-guess" hidden>
+        This file does not say where you walked. The way through it is a guess.
+      </p>
+      <button class="text" id="card-other" type="button">Open another walk</button>
+    </section>
+
+    <div id="drop" hidden><p>Drop it to open it</p></div>
+    <input id="file" type="file" accept=".zip,application/zip" hidden />
+
+    <details id="proto">
+      <summary>Prototype</summary>
+      <div id="proto-body"></div>
+    </details>
+  </body>
+</html>

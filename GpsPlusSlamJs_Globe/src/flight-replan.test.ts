@@ -223,13 +223,12 @@ describe("retargetFlight", () => {
     }
   });
 
-  // WHY: the owner's "never stops in between" must survive the replans
-  // the design makes (DEC-CF-4b: the target is known before the camera
-  // leaves about 2,000 km, so a NEW PLACE comes only up there; a NEW
-  // LANDING, the target's height tile arriving, comes at any altitude).
-  // Measured on the camera, from the first path's ramp to the replanned
-  // path's settle, at 10, 60 and 120 Hz, all three tolerances. A new place
-  // low down is the documented limit (the next test).
+  // WHY: a flight that never stops in between must survive its replans (the
+  // target is known before the camera leaves about 2,000 km, so a NEW PLACE
+  // comes only up there; a NEW LANDING, the target's height tile arriving,
+  // comes at any altitude). Measured on the camera, from the first path's
+  // ramp to the replanned path's settle, at 10, 60 and 120 Hz, all three
+  // tolerances. A new place low down is the documented limit (the next test).
   it("keeps the criterion across the replans the design makes", () => {
     // A new place at three altitudes above the band (6,000, 4,000 and
     // 2,500 km), found on the flight itself rather than at fixed times, so
@@ -261,16 +260,15 @@ describe("retargetFlight", () => {
     expect(bad).toEqual([]);
   });
 
-  // WHY (the documented limit, continuous-flight plan CF2): a new PLACE
-  // low down (a new link mid-flight; the design's own fix comes above the
-  // band) turns the course, or the descent into a climb (the van Wijk
-  // arch). The join corrects the velocity, so a moderate turn dips but
-  // never stalls (measured 2026-10-07: 0.79 from Zurich at 79 km, 0.81
-  // from Rome at 609 km), while a full REVERSAL (Rome from 10 km: a fast
-  // descent becomes a climb to 345 km) passes through a near-stop, 0.03 of
-  // its speed for about 0.2 s, as any velocity blend must; only a turn at
-  // a constant speed avoids it, the filed follow-up should such replans
-  // become part of the design. Both land exactly.
+  // WHY (the documented limit): a new PLACE low down (a new link mid-flight;
+  // a pin's own fix comes above the band) turns the course, or the descent
+  // into a climb (the van Wijk arch). The join corrects the velocity, so a
+  // moderate turn dips but never stalls (measured 2026-10-07: 0.79 from
+  // Zurich at 79 km, 0.81 from Rome at 609 km), while a full REVERSAL (Rome
+  // from 10 km: a fast descent becomes a climb to 345 km) passes through a
+  // near-stop, 0.03 of its speed for about 0.2 s, as any velocity blend must;
+  // only a turn at a constant speed avoids it, the filed follow-up should
+  // such replans become part of the design. Both land exactly.
   it("bends to a new place low down: moderate turns never stall, a reversal passes a near-stop, none climbs, all land exactly", () => {
     const cases = [
       { to: ZURICH, atMs: 8_000, reversal: false },
@@ -1421,8 +1419,8 @@ describe("clearedLandingM", () => {
   it("raises only for ground the landing can clear", () => {
     const zurich = orbitPose(WGS84_ELLIPSOID, ZURICH).direction;
     // The plateau stands the clearance under 2,100 m, so the need is 2,100 m
-    // whatever the clearance (1,800 m at the 300 m clearance before round 4;
-    // at 100 m a 1,800 m plateau needs nothing over a 2 km landing).
+    // whatever the clearance (1,800 m at a 300 m clearance; at 100 m a 1,800
+    // m plateau needs nothing over a 2 km landing).
     const plateau = 2_100 - FLIGHT_REPLAN.clearanceM;
     const ridge = (d: THREE.Vector3) =>
       d.angleTo(zurich) * R < 5 * KM ? 9_800 : plateau;

@@ -23,8 +23,8 @@
  *
  * WHY THE MEMBER LISTS ARE EMPTIED. This header used to estimate the dropped
  * relations at "a few hundred kB". It wrote 24.9 MB, and prettier committed
- * 41.4 MB across 1 128 493 lines — two thirds of PR #249's entire diff. The
- * bulk is `out geom` printing 590 061 member positions for international route
+ * 41.4 MB across 1 128 493 lines — two thirds of the entire change. The bulk is
+ * `out geom` printing 590 061 member positions for international route
  * relations passing Köln Hbf, and NOTHING downstream reads one of them:
  * `relationToGeometry` checks `isArealRelation` before it ever calls
  * `memberGeometries`, so all 85 are rejected as `unsupported-relation-type`

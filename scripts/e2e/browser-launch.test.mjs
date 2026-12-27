@@ -9,7 +9,7 @@
 // 3-18 timeouts per run without.
 //
 // These tests pin that every Playwright config gets the flag exactly when
-// run-stage says the stage really runs lowered (review finding 3): never by
+// run-stage says the stage really runs lowered: never by
 // platform alone, so a refused lowering or an opt-out never changes the
 // renderer model for nothing.
 import { describe, it, expect } from 'vitest';
@@ -34,8 +34,8 @@ describe('browserLaunchArgs', () => {
 });
 
 describe('every Playwright config uses it', () => {
-  // Review finding 1: the flag reached only the design system's config, so
-  // OsmDemo, PhysicsDemo, WayfindingHudDemo and the other WebGL apps kept an
+  // A flag that reaches only the design system's config leaves
+  // OsmDemo, PhysicsDemo, WayfindingHudDemo and the other WebGL apps with an
   // AboveNormal GPU process under a lowered stage: the slower-for-nothing case.
   // Enumerated from the tracked-file list, so a new package's config is
   // covered the day it is added.

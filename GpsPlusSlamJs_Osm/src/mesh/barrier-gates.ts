@@ -1,13 +1,13 @@
 /**
- * Where a mapped gate opens a barrier (DEC-R12-1, DEC-R12-7).
+ * Where a mapped gate opens a barrier.
  *
- * WHY THIS EXISTS. The eighth testing session reported ways and roads crossing
- * barriers with the barrier drawn straight through, and offered a hypothesis:
- * maybe the OSM way really ends and a new one begins after the path. Reading the
- * code ruled that out — each barrier is drawn from its own geometry and nothing
- * joins one way to another, so two ways with a real gap between them already
- * produce two bands with a real gap between them. Where the demo shows an
- * unbroken barrier across a way, OSM says the barrier is continuous there.
+ * WHY THIS EXISTS. Ways and roads cross barriers with the barrier drawn
+ * straight through. One explanation would be that the OSM way really ends and a
+ * new one begins after the path. The code rules that out — each barrier is
+ * drawn from its own geometry and nothing joins one way to another, so two ways
+ * with a real gap between them already produce two bands with a real gap
+ * between them. Where the demo shows an unbroken barrier across a way, OSM says
+ * the barrier is continuous there.
  *
  * SO THE QUESTION IS WHEN WE MAY CUT, AND THE ANSWER IS AS NARROW AS POSSIBLE.
  * Cutting wherever a way crosses was measured and rejected: `retaining_wall` is
@@ -33,7 +33,7 @@
  * walls in places; the rule fails towards a solid barrier, which reads as OSM
  * tagging rather than as a pathfinding defect.
  *
- * AND ONE NARROW EXTENSION, DEC-A2: a gate node BESIDE a barrier opens it when a
+ * AND ONE NARROW EXTENSION: a gate node BESIDE a barrier opens it when a
  * routable, surface-level way through that node also crosses it. The Tower of
  * London is the case — the gate ("Groups Entrance to the Tower") sits 0.17 m off
  * the curtain wall and belongs to the footways, not to the wall, so the exact
@@ -57,7 +57,7 @@ import { enuFrameAt, type EnuFrame, type EnuPoint } from "./enu.js";
 import { isRoad } from "./roads.js";
 
 /**
- * `barrier` values on a NODE that open the barrier they sit on (DEC-R12-7).
+ * `barrier` values on a NODE that open the barrier they sit on.
  *
  * EVERY VALUE IS SOMETHING A PERSON WALKS THROUGH. `barrier=bollard` is
  * deliberately absent: it is street furniture that happens to share a vertex,
@@ -101,10 +101,10 @@ const UNBUILT_HIGHWAYS = new Set(["construction", "proposed"]);
  * How much barrier a gate removes, metres, centred on the node.
  *
  * A DECISION BOUNDED BY A MEASUREMENT. OSM does not say how wide a gate is, any
- * more than it says how tall a wall is (DEC-R11-2 settled that one the same way)
- * — but the LOWER bound is not a matter of taste. Blocking is a property of the
- * STEP between two res-13 cell centres, so a gap narrower than their spacing is
- * one the pathfinder can miss: drawn, visible, and walked around.
+ * more than it says how tall a wall is (`barriers.ts` settles that one the same
+ * way) — but the LOWER bound is not a matter of taste. Blocking is a property
+ * of the STEP between two res-13 cell centres, so a gap narrower than their
+ * spacing is one the pathfinder can miss: drawn, visible, and walked around.
  *
  * THE BOUND IS THE LARGEST SPACING, NOT THE TYPICAL ONE. When a wall runs along
  * a lattice axis just beside a row of cell centres, every step across it crosses
@@ -126,14 +126,14 @@ const UNBUILT_HIGHWAYS = new Set(["construction", "proposed"]);
 export const GATE_GAP_M = 8;
 
 /**
- * How far off a barrier a gate node may sit and still open it (DEC-A2).
+ * How far off a barrier a gate node may sit and still open it.
  *
  * THE TOLERANCE THAT IS NOT AN EPSILON, and the distinction is the whole reason
  * this constant is defensible where the header above rejects proximity matching.
  * On its own, "a gate within a metre of a wall" IS the plausible-but-wrong match
- * DEC-R12-7 threw out. It is used here only in CONJUNCTION with a way through
- * that gate node crossing the barrier — so the data has said two independent
- * things, and neither is inferred from the other.
+ * rejected there. It is used here only in CONJUNCTION with a way through that
+ * gate node crossing the barrier — so the data has said two independent things,
+ * and neither is inferred from the other.
  *
  * ONE METRE, sized from the case that motivated it rather than from taste. At
  * the Tower of London the gate node ("Groups Entrance to the Tower") sits
@@ -146,7 +146,7 @@ export const GATE_GAP_M = 8;
 export const GATE_ON_BARRIER_M = 1;
 
 /**
- * A gate node with the routable ways running through it (DEC-A2).
+ * A gate node with the routable ways running through it.
  *
  * **EVERY such gate, INCLUDING ones that are exact vertices of a barrier.**
  * Nothing here tests barrier membership — it cannot, because a gate is
@@ -157,9 +157,10 @@ export const GATE_ON_BARRIER_M = 1;
  *
  * The consequence is worth stating rather than hiding: for a gate that IS a
  * vertex of the barrier being split, that barrier is not in `throughWays` (it is
- * not a `highway`), so the DEC-A2 path finds no corroboration and contributes
- * nothing — the exact rule in `opensAt` has already cut there. The two rules
- * therefore do not double-count, and they do not depend on each other.
+ * not a `highway`), so the beside-the-barrier rule finds no corroboration and
+ * contributes nothing — the exact rule in `opensAt` has already cut there. The
+ * two rules therefore do not double-count, and they do not depend on each
+ * other.
  *
  * Only gates with at least one through-way are collected: the conjunction
  * cannot be satisfied without one, and pruning here keeps the per-barrier scan
@@ -178,7 +179,7 @@ export interface GateOpenings {
   /** How many openings were found — for tests and diagnostics. */
   readonly size: number;
   /**
-   * Every gate node that has a routable way through it (DEC-A2).
+   * Every gate node that has a routable way through it.
    *
    * NOT "gates beside a barrier" — nothing here knows which barrier is being
    * split, so membership cannot be tested at collection time. See
@@ -202,7 +203,7 @@ function key(position: LatLng): string {
   return `${position.lat},${position.lng}`;
 }
 
-/** No gates. The behaviour before DEC-R12-1: every barrier is continuous. */
+/** No gates. Every barrier is continuous. */
 export const NO_GATES: GateOpenings = {
   opensAt: () => false,
   size: 0,
@@ -210,7 +211,8 @@ export const NO_GATES: GateOpenings = {
 };
 
 /**
- * Whether this way may act as the "a route passes through here" half of DEC-A2.
+ * Whether this way may act as the "a route passes through here" half of the
+ * beside-the-barrier rule.
  *
  * **A ROUTE, NOT ANY LINE.** Indexing every way lets a building outline, a
  * `landuse` edge, a waterway or another wall corroborate a gate. That is a real false-positive shape and not a contrived one: `entrance=*`
@@ -288,7 +290,7 @@ function indexWayVertices(
   }
 }
 
-/** Whether this feature's tags mark it as a gate or an entrance (DEC-R12-7). */
+/** Whether this feature's tags mark it as a gate or an entrance. */
 function isGateNode(tags: Readonly<Record<string, string>>): boolean {
   const barrier = tags["barrier"];
   const entrance = tags["entrance"];
@@ -324,16 +326,16 @@ export function gateOpenings(features: Iterable<OsmFeature>): GateOpenings {
     if (!isGateNode(feature.tags)) continue;
     positions.add(key(feature.position));
     // A GATE THAT IS NOT ON THE WALKING SURFACE OPENS NOTHING BESIDE IT.
-    // Found by the DEC-A2 corpus measurement rather than reasoned: the one new
-    // opening at Cologne came from node 1591065517, `entrance=yes` **`layer=-1`**
+    // Found by the corpus measurement rather than reasoned: the one new opening
+    // at Cologne came from node 1591065517, `entrance=yes` **`layer=-1`**
     // ("Zugang Südturm"), an underground access sitting on a retaining wall. A
     // person walking at ground level cannot pass through it, so cutting the wall
     // there is exactly the invented opening this module exists to avoid.
     //
-    // APPLIED ONLY TO THE OFF-BARRIER RULE, not to `opensAt`. The exact rule is
-    // DEC-R12-1's and is not being revisited here — a gate that IS a vertex of
-    // the barrier is a much stronger statement, and changing its meaning would
-    // move counts this measurement is the baseline for.
+    // APPLIED ONLY TO THE OFF-BARRIER RULE, not to `opensAt`. The exact rule
+    // keeps its meaning — a gate that IS a vertex of the barrier is a much
+    // stronger statement, and changing its meaning would move counts this
+    // measurement is the baseline for.
     if (!isBelowSurface(feature)) gateNodes.push(feature.position);
   }
 
@@ -457,17 +459,17 @@ function mergedCuts(
     if (!gates.opensAt(line[i]!)) continue;
     raw.push([along[i]! - half, along[i]! + half]);
   }
-  // AND THE GATES BESIDE THE LINE (DEC-A2), which need corroboration the exact
-  // matches above do not. Additive on purpose: every opening the original rule
-  // produced is produced identically, so the corpus can only gain openings and
-  // the before/after comparison means something.
-  // THE BROAD PHASE, and without it this loop is the barrier build's whole cost.
-  // `gates.offBarrier` is every gate and entrance node in the WHOLE merged tile
-  // set — tens of thousands in a city, and the `gates.size === 0` early-out in
-  // `splitAtGates` therefore never fires there. Each one used to walk this
-  // line's every segment (`nearestOnLine`) before the `> GATE_ON_BARRIER_M`
-  // test at the bottom of `offBarrierCut` rejected it, so a gate 6 km away cost
-  // exactly as much as one standing in the wall.
+  // AND THE GATES BESIDE THE LINE, which need corroboration the exact matches
+  // above do not. Additive on purpose: every opening the original rule produced
+  // is produced identically, so the corpus can only gain openings and the
+  // before/after comparison means something. THE BROAD PHASE, and without it
+  // this loop is the barrier build's whole cost. `gates.offBarrier` is every
+  // gate and entrance node in the WHOLE merged tile set — tens of thousands in
+  // a city, and the `gates.size === 0` early-out in `splitAtGates` therefore
+  // never fires there. Each one used to walk this line's every segment
+  // (`nearestOnLine`) before the `> GATE_ON_BARRIER_M` test at the bottom of
+  // `offBarrierCut` rejected it, so a gate 6 km away cost exactly as much as
+  // one standing in the wall.
   //
   // The box is the line's own extent grown by the same 1 m the distance test
   // uses, so it is CONSERVATIVE by construction: a gate outside it is more than
@@ -548,8 +550,9 @@ function withinBounds(
 /**
  * Where `gate` opens this line, as a distance along it, or `undefined`.
  *
- * BOTH HALVES OF DEC-A2 ARE TESTED HERE, and the order is cheapest-first: the
- * projection is arithmetic, the crossing scan walks another way's segments.
+ * BOTH HALVES OF THE RULE ARE TESTED HERE, and the order is cheapest-first:
+ * the projection is arithmetic, the crossing scan walks another way's
+ * segments.
  */
 function offBarrierCut(
   gate: OffBarrierGate,
@@ -649,14 +652,14 @@ function segmentCrossing(
   if (denominator === 0) return undefined;
   const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denominator;
   const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denominator;
-  // TOUCHING COUNTS, AND THAT IS A DECISION RATHER THAN AN OVERSIGHT (raised in
-  // review on #277). The bounds are INCLUSIVE, so a way that merely ENDS on the
-  // barrier corroborates a gate there. A footway that terminates at a gate in a
-  // wall is a gateway — mapping it as a dead end at the wall rather than as a
-  // line through it is a stylistic choice of the mapper, not a statement that
-  // the wall is solid. Tightening these to strict inequalities would silently
-  // close that class; `barrier-gates.test.ts` pins the T-junction shape so the
-  // change cannot be made by accident.
+  // TOUCHING COUNTS, AND THAT IS A DECISION RATHER THAN AN OVERSIGHT. The
+  // bounds are INCLUSIVE, so a way that merely ENDS on the barrier corroborates
+  // a gate there. A footway that terminates at a gate in a wall is a gateway —
+  // mapping it as a dead end at the wall rather than as a line through it is a
+  // stylistic choice of the mapper, not a statement that the wall is solid.
+  // Tightening these to strict inequalities would silently close that class;
+  // `barrier-gates.test.ts` pins the T-junction shape so the change cannot be
+  // made by accident.
   if (t < 0 || t > 1 || u < 0 || u > 1) return undefined;
   return { x: a.x + rx * t, y: a.y + ry * t };
 }

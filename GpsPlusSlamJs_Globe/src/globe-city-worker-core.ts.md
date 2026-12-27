@@ -40,7 +40,10 @@ filed follow-up.
     and plans on `deepZoom` only when every one answers 200: the relief
     draws a missing deep tile from its global zoom, so the city reads the
     global zoom everywhere rather than stand on a patchwork. The lab's
-    no-build copy sends no `deepZoom` and reads the load's zoom;
+    no-build copy sends no `deepZoom` and reads the load's zoom. The
+    city's first map tile is asked for beside that probe, not after it
+    (the tiles are the same at every height zoom), and the load reads that
+    same answer;
   - `{ kind: "abort", id }`: stops that load, if it is the current one;
   - anything else is ignored.
 - Replies, each with the load's `id`:
@@ -68,6 +71,12 @@ filed follow-up.
   after the writes, and keeps every cell it was asked for. How old a cell may
   get and how much room all may take are the library's limits, so the shells
   say nothing about them.
+- The first tile asked for ahead is the load's own first try, moved
+  forward: the load's first ask of it gets that request, also when it
+  failed, and every later ask (a retry, another tile) is the source's. So
+  no file is downloaded twice and the Overpass servers get no request more.
+  Stopping the load aborts it, before the hand-over and after it. Only the
+  first tile: the load itself asks for one tile at a time.
 - One tile source for the worker's life: it holds the tiles whose write has
   not ended, so the next load does not download them again, and what it has
   learned about the tile host (down, asked again after 10 minutes) stays.
@@ -114,7 +123,9 @@ self.onmessage = (event) => core.handle(event.data);
   the dropped late replies; the store opened once; an abort of the named
   load only; a load superseded while the store opened; the deep zoom read
   where every deep tile answers, the global one where one is missing (404)
-  or fails (first or last), the probe called off on abort, a deep zoom at
+  or fails (first or last), the first tile asked for beside the probe,
+  once, its failure handed to the load as its first try, and called off
+  with the load; the probe called off on abort, a deep zoom at
   the global one asking nothing and one above 15 refused; a load without a
   city saying why; a bad target, a bad zoom and a throwing load answered;
   other messages ignored.

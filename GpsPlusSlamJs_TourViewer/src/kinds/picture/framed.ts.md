@@ -54,7 +54,9 @@ smoothstep(0.3, 1, a)`: it comes up first, then develops. NaN: arrived.
   shader after `map_fragment` through `onBeforeCompile` (the paper colour
   `(0.84, 0.77, 0.62)` gives way to the picture's darks first); its
   uniform is one object, so a frame's write needs no recompile, and its
-  program cache key keeps it apart from plain basic materials. It stays a
+  program cache key keeps it apart from plain basic materials. A chunk
+  that three.js no longer has throws at the first compile, naming it
+  (`insertAfterAnchor`). It stays a
   `MeshBasicMaterial`, so the station's fade still writes its opacity.
 - The arrival writes no opacity: the station's own content fade
   (`content-fade.ts`, 0.4 s) fades the look and its shadow in, where the
@@ -67,5 +69,6 @@ smoothstep(0.3, 1, a)`: it comes up first, then develops. NaN: arrived.
 
 `world.test.ts` (parts, layout, scale, the ground shadow, out of the tap
 target's bounds and level under a pitched or rolled part, the arrival in
-play and its absence in the editor, `framedRise` / `framedDevelop`) and
+play and its absence in the editor, the error for a chunk three's basic
+shader no longer has, `framedRise` / `framedDevelop`) and
 the placement contract test.

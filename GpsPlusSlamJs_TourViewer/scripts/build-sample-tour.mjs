@@ -20,6 +20,7 @@ import {
   parseTourManifest,
   serializeTourManifest,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { metresPerDegreeAt } from "osm-h3/spatial/metres-per-degree";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = join(here, "..", "public", "samples", "marienplatz-tour.zip");
@@ -373,7 +374,7 @@ export function glbOf(gltf, bin) {
 // --- The tour. Marienplatz, Munich: the Mariensaeule (the column) and two
 // spots about 30 m from it.
 const COLUMN = { lat: 48.137393, lon: 11.575493 };
-const M_PER_DEG = 111_320;
+const PER_DEG = metresPerDegreeAt(COLUMN.lat);
 // Each station's `alt` is ELLIPSOIDAL, as a phone's GPS reports it: the
 // ground there (orthometric, about 516 m above sea level) plus the geoid's
 // undulation N (EGM96, 45.68 m here). The ground was read from Mapterhorn's
@@ -383,9 +384,8 @@ const M_PER_DEG = 111_320;
 // stands on the ground it draws (src/sample-tour.test.ts holds it).
 export function geoAt(northM, eastM, altM) {
   return {
-    lat: COLUMN.lat + northM / M_PER_DEG,
-    lon:
-      COLUMN.lon + eastM / (M_PER_DEG * Math.cos((COLUMN.lat * Math.PI) / 180)),
+    lat: COLUMN.lat + northM / PER_DEG.north,
+    lon: COLUMN.lon + eastM / PER_DEG.east,
     alt: altM,
     headingDeg: 0,
   };

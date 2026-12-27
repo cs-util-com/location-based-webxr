@@ -34,19 +34,19 @@ shellHeightM, view, maxAheadM, mixed })` → `{ share, radiusM }`
     `CLOUD_NOISE_PERIOD_TILES`, where the hex-tiled field repeats), which
     anchors the noise to the ground, plus the shift carried across every
     frame recentre since (`cloudVolumeRecentreShift`, so a ground point
-    keeps its noise when the frame moves; the owner’s clouds jumped when he
-    zoomed out and back in, 2026-10-08), with the map’s drift read
-    unwrapped (`unwrapDriftRad`; it wraps every 16 minutes and jumped the
-    noise by tiles): with the frame centred on the target, a fixed offset put
-    the same clear patch under every place (2026-10-06). The slab's reach
-    (`setCloudReach`) follows the disc, at least the default 21 km, so the
-    volume reaches toward the horizon (the default ends it 21 km from the
-    camera); disabling restores it. With `view` (`{ position, direction }`) and
-    `maxAheadM`, the disc is centred where the view meets the deck
-    (`cloudVolumeDiscCentre`; around the camera it missed where the viewer
-    looked), for the slab and its shadow, and the reach runs to the disc's far
-    side; the lab passes `maxAheadM` 0 in variant 1, where the shell's hole is
-    around the camera. `mixed`: the spherical volume mixes the slab by its share
+    keeps its noise when the frame moves; without it the clouds jumped on
+    zooming out and back in), with the map’s drift read unwrapped
+    (`unwrapDriftRad`; it wraps every 16 minutes and jumped the noise by tiles):
+    with the frame centred on the target, a fixed offset put the same clear
+    patch under every place (2026-10-06). The slab's reach (`setCloudReach`)
+    follows the disc, at least the default 21 km, so the volume reaches toward
+    the horizon (the default ends it 21 km from the camera); disabling restores
+    it. With `view` (`{ position, direction }`) and `maxAheadM`, the disc is
+    centred where the view meets the deck (`cloudVolumeDiscCentre`; around the
+    camera it missed where the viewer looked), for the slab and its shadow, and
+    the reach runs to the disc's far side; the lab passes `maxAheadM` 0 in
+    variant 1, where the shell's hole is around the camera. `mixed`: the
+    spherical volume mixes the slab by its share
     (`globe-cloud-shell-volume-pass.ts`), so the slab's cover and disc are drawn
     whole wherever its share is above 0 (its fade would apply twice).
   - `render(camera, relief, extra = [], { composite = true })` (`extra`:
@@ -71,11 +71,11 @@ cloudNoiseFineGain })`); idempotent; the shadow shares the amplitudes.
     `cloudVolumeAnchorDrift`) and hands it to the ground sky
     (`setCloudNoiseAnchor`) in every mode, so a switch to live mid-flight
     starts on the ground.
-  - `patchShadow(tiles)` and `setShadow(on)` (C3): the volume's shadow on
-    the relief, the framework's `CloudShadow` with the same coverage chunk
-    and uniforms, the disc and the lift (`configureMap`), so it falls from
-    the clouds the volume draws; patched before the haze (which is applied
-    last); on only while the volume draws.
+  - `patchShadow(tiles)` and `setShadow(on)`: the volume's shadow on the
+    relief, the framework's `CloudShadow` with the same coverage chunk and
+    uniforms, the disc and the lift (`configureMap`), so it falls from the
+    clouds the volume draws; patched before the haze (which is applied last);
+    on only while the volume draws.
   - `rows(bands)` (debug, a synchronous read-back): the last volume frame
     by `bands` horizontal bands from the bottom, each its mean alpha and
     its share of pixels over 0.5; null before the first frame. The lab
@@ -112,9 +112,8 @@ maxAlpha }`, the share of the last volume frame's pixels its clouds
   clearance, 2.77 km at the 12 km hold), and the deck can be far nearer
   than the ground (3 km below the camera there): with it every view down
   clipped the deck away, and only grazing distant views kept any cloud
-  (found 2026-10-06 after the owner saw no volume clouds on r777). The two
-  passes share the projection because the slab reads the depth back
-  through its own inverse projection.
+  (found when no volume clouds showed). The two passes share the projection
+  because the slab reads the depth back through its own inverse projection.
 - **The ground sky draws its sky without the slab** (it hides the slab in
   its own pass), so the clouds are drawn once, after the Earth.
 - **The composite**: the slab's target holds premultiplied colour (three's
@@ -123,10 +122,10 @@ maxAlpha }`, the share of the last volume frame's pixels its clouds
   direct draw to the canvas would.
 - **Variant 1**: the shell's hole (`setHole`) has the disc's radius, both
   scaled by the share, so the clouds are drawn once at every altitude.
-  **Variant 2** (the lab's default since the owner's choice of 2026-10-05)
-  keeps the whole shell and draws the volume over it.
-- Only in the target's local frame (F2a), with the relief, below the
-  ceiling, where the ground sky is supported.
+  **Variant 2** (the lab's default) keeps the whole shell and draws the volume
+  over it.
+- Only in the target's local frame, with the relief, below the ceiling, where
+  the ground sky is supported.
 - **Imports**: the framework's cloud modules by bare subpath
   (`gps-plus-slam-app-framework/visualization/atmosphere/cloud-layer`,
   `-hex`, `-slab`, `-shadow`; `cloud-live-noise` and `sky-atmosphere`

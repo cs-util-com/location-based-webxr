@@ -1,13 +1,12 @@
 /**
  * The column model as a searchable state space.
  *
- * Why these tests matter:
- * Review on #257 found that the first pass A "collapses the column model back
- * to 2D" — its visited set was keyed by cell, so the wall foot and the wall top
- * could not both exist in one search, and its predicate saw only cell strings,
- * so it had to resolve one height per cell. The test that claimed to wire the
- * two together proved only that `columnsAdjacent` TYPE-CHECKS as a step
- * predicate.
+ * Why these tests matter: The first cell-keyed search collapsed the column
+ * model back to 2D — its visited set was keyed by cell, so the wall foot and
+ * the wall top could not both exist in one search, and its predicate saw only
+ * cell strings, so it had to resolve one height per cell. The test that claimed
+ * to wire the two together proved only that `columnsAdjacent` TYPE-CHECKS as a
+ * step predicate.
  *
  * These are the tests that would have caught that. The load-bearing one is
  * "holds the wall foot and the wall top at once": under the old composition it
@@ -91,9 +90,9 @@ describe("the column state space", () => {
 
   it("generates a state for EVERY level of a cell, not just the first", () => {
     // MUTATION TESTING FOUND THIS GAP. Truncating `levelsAt` to its first
-    // entry — collapsing the space back to a heightfield, the exact #257
-    // defect in its other form — left the test above passing, because it only
-    // ever asserted about the reachable level. Nothing checked that the second
+    // entry — collapsing the space back to a heightfield, the same defect in
+    // its other form — left the test above passing, because it only ever
+    // asserted about the reachable level. Nothing checked that the second
     // state was generated at all.
     const wallCell = [...WALL][0]!;
     const neighbour = gridDisk(wallCell, 1).find(

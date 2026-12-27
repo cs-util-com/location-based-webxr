@@ -49,3 +49,85 @@ describe("trainerChoiceFrom", () => {
     }
   });
 });
+
+/**
+ * Why these tests matter: the phone's address is the one way past the
+ * page's refusal, and it is typed by hand, so it must open for its exact
+ * word only, and a mistyped number must run the default, never NaN steps
+ * or a splat count the phone cannot hold.
+ */
+describe("trainerChoiceFrom with the phone's address", () => {
+  const DEFAULTS = {
+    steps: 3000,
+    splats: 250_000,
+    photomb: 400,
+    metres: 30,
+    photos: 100,
+  };
+
+  it("runs the phone settings only for exactly trainer=phone", () => {
+    const c = trainerChoiceFrom("?trainer=phone");
+    expect(c.trainer).toBe("phone");
+    expect(c.phone).toEqual(DEFAULTS);
+    expect(trainerChoiceFrom("?trainer=PHONE").trainer).toBe("gpu");
+    expect(trainerChoiceFrom("?trainer=phones").trainer).toBe("gpu");
+  });
+
+  it("reads the five values, their limits included", () => {
+    expect(
+      trainerChoiceFrom(
+        "?trainer=phone&steps=500&splats=50000&photomb=100&metres=10&photos=40",
+      ).phone,
+    ).toEqual({
+      steps: 500,
+      splats: 50_000,
+      photomb: 100,
+      metres: 10,
+      photos: 40,
+    });
+    expect(
+      trainerChoiceFrom(
+        "?trainer=phone&steps=30000&splats=400000&photomb=700&metres=30&photos=300",
+      ).phone,
+    ).toEqual({
+      steps: 30_000,
+      splats: 400_000,
+      photomb: 700,
+      metres: 30,
+      photos: 300,
+    });
+  });
+
+  it.each([
+    ["steps", 500, 30_000],
+    ["splats", 50_000, 400_000],
+    ["photomb", 100, 700],
+    ["metres", 10, 30],
+    ["photos", 40, 300],
+  ] as const)("falls back to the default for a bad %s", (key, min, max) => {
+    const bad = [
+      String(min - 1),
+      String(max + 1),
+      `${String(min)}.5`,
+      `-${String(min)}`,
+      "",
+      "many",
+      "1e3",
+      "NaN",
+      "Infinity",
+      "0x200",
+    ];
+    for (const raw of bad) {
+      const q = `?trainer=phone&${key}=${encodeURIComponent(raw)}`;
+      expect(trainerChoiceFrom(q).phone, `${key}=${raw}`).toEqual(DEFAULTS);
+    }
+  });
+
+  // Why: the values are for the phone trial; read anywhere else they would
+  // change what a computer trains without anyone seeing it.
+  it("reads the values only together with trainer=phone", () => {
+    const q = "steps=500&splats=50000&photomb=100&metres=10&photos=40";
+    expect(trainerChoiceFrom(`?${q}`).phone).toBeUndefined();
+    expect(trainerChoiceFrom(`?trainer=practice&${q}`).phone).toBeUndefined();
+  });
+});

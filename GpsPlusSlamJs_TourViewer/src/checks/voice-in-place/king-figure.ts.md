@@ -15,7 +15,7 @@ The figure that stands for a speaker: a king cut out of card, whose head turns, 
 
 - The mouth is exactly at the phone's place, since that is where the voice sounds from. The real mouth was about a forearm behind it.
 - The feet are 1.5 m below the mouth: a short person's king floats a little, a tall person's stands a little in the ground.
-- The head follows the phone, the voice stays level (`placeOf` in `voice-sound.ts`). Whoever holds the phone flat and speaks into its lower edge gets a king who stares at the floor while his voice goes ahead. That is chosen: a nod is to be seen as it was made. If it disturbs, limit the head's pitch in `pose`.
+- The head follows the phone, the voice stays level (`placeOf` in `src/theater/voice-sound.ts`). Whoever holds the phone flat and speaks into its lower edge gets a king who stares at the floor while his voice goes ahead. That is chosen: a nod is to be seen as it was made. If it disturbs, limit the head's pitch in `pose`.
 - Head and body are each two slotted cards, one with front and back, one with the profile: a single card is a line when seen from its edge.
 - Cards that cross have no drawing order, so they are cut out (`alphaTest`), not faded.
 - The head lies in the plane of the body and is drawn before it by a depth offset.

@@ -98,7 +98,7 @@ export function createRefPointHandlers(
   // truth).
   let markRefPointInProgress = false;
 
-  /** Per-H3-cell cooldown to prevent accidental duplicate re-observations (Aachen audit Issue 3). */
+  /** Per-H3-cell cooldown to prevent accidental duplicate re-observations (a second tap 1.5 s later). */
   const RE_OBSERVATION_COOLDOWN_MS = 10_000;
   const lastReObservationTimestamp = new Map<string, number>();
 
@@ -320,7 +320,7 @@ export function createRefPointHandlers(
         refPointId = nearbyMatch.h3Index;
         refPointName = nearbyMatch.displayName ?? nearbyMatch.h3Index;
 
-        // Per-cell cooldown: reject rapid duplicate taps (Aachen audit Issue 3)
+        // Per-cell cooldown: reject rapid duplicate taps
         const lastMark = lastReObservationTimestamp.get(nearbyMatch.h3Index);
         if (
           lastMark !== undefined &&
@@ -466,7 +466,7 @@ export function createRefPointHandlers(
         );
       }
 
-      // Record re-observation timestamp for cooldown (Aachen audit Issue 3)
+      // Record re-observation timestamp for cooldown
       if (nearbyMatch) {
         lastReObservationTimestamp.set(nearbyMatch.h3Index, Date.now());
       }

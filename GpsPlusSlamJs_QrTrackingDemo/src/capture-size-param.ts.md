@@ -3,7 +3,7 @@
 ## Purpose
 
 Parse an optional `?capture=<px>` override from the page URL so a device tester
-can run the **WS-C detection-resolution sweep** (does a larger RGB blit decode a
+can run the **detection-resolution sweep** (does a larger RGB blit decode a
 small/blurry QR more reliably?) without rebuilding per resolution. The value is
 forwarded to `startCameraFrameCapture({ captureSize })` (the longer-edge blit
 budget the `BarcodeDetector` sees).

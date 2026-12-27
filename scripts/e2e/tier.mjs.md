@@ -52,7 +52,7 @@
     selects no test may pass: a developer's filter, or a tier run cut to the
     changed area by `test:changed` (its specs may hold no tagged test).
   - `playwrightGrep(configUrl, { env, argv, io })`: a config's `grep`.
-    The changed specs are diffed against `GATE_CHANGED_REF` (the milestone
+    The changed specs are diffed against `GATE_CHANGED_REF` (the
     browser run, `test:changed --ref`) or else `E2E_TIER_BASE` (CI: the pull
     request's base commit); with neither, only the tag. `undefined` in the
     full set or for a developer's selection. Throws when the base cannot be

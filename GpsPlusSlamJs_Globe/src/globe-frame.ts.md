@@ -30,18 +30,17 @@
   - `ecefPoseOf(camera, worldFromEcef)`: the camera's ECEF pose (fresh
     vectors), the one way it is read.
   - `GLOBE_FRAME` and `frameRecentreTarget(ellipsoid, frame, nadir,
-altitudeM)`: where the frame
-    should move, the camera's ground point `nadir` once it is further than
-    `recentreDriftM` (20 km: 31 m off the curved ground and 0.18 degrees
-    off its vertical) from the frame's origin and the camera is below
-    `recentreBelowM` (150 km), else null (and null without a frame). The
-    distance is the chord between the two ground points, within metres of
-    the arc at this range. RangeError for a non-finite position or
+altitudeM)`: where the frame should move, the camera's ground point `nadir`
+    once it is further than `recentreDriftM` (20 km: 31 m off the curved
+    ground and 0.18 degrees off its vertical) from the frame's origin and the
+    camera is below `recentreBelowM` (150 km), else null (and null without a
+    frame). The distance is the chord between the two ground points, within
+    metres of the arc at this range. RangeError for a non-finite position or
     altitude.
 - Invariants & assumptions:
   - The frame is a rigid transform (rotation and translation, no scale).
   - The identity frame is ECEF: before any target the page's world equals
-    ECEF, as before F2a.
+    ECEF.
   - The library's own controls (`GlobeControls.setEllipsoid(ellipsoid,
 group)`) and the tiles read the group's world matrix, so they follow
     the frame without a conversion.

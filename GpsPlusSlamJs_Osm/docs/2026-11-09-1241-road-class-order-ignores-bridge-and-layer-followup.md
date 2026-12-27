@@ -15,19 +15,19 @@ primary road is now drawn UNDER the primary where the two overlap in plan view.
 
 ## What happens
 
-M4a stacks the road classes by a small vertical lift (`roadRank`: paths 0,
-service and track 1, residential 2, everything else 3; `rankStepM` 5 mm a
-rank), so a carriageway covers a footway that crosses it at grade. The rank
-reads only `highway`. A `highway=footway bridge=yes layer=1` crossing a
+`buildRoads` stacks the road classes by a small vertical lift (`roadRank`:
+paths 0, service and track 1, residential 2, everything else 3; `rankStepM` 5
+mm a rank), so a carriageway covers a footway that crosses it at grade. The
+rank reads only `highway`. A `highway=footway bridge=yes layer=1` crossing a
 `highway=primary` is ranked 0 against 3, so where the two ribbons overlap the
 primary is drawn on top and the bridge appears to stop at the kerb on both
 sides.
 
-Before M4a every road sat at one height and the overlap z-fought, so the
-picture was wrong then too (a flickering mix of both colours). M4a made it
-stably wrong in the other direction.
+Before that every road sat at one height and the overlap z-fought, so the
+picture was wrong then too (a flickering mix of both colours). The order made
+it stably wrong in the other direction.
 
-## Why it is not fixed in r1164
+## Why it is not fixed yet
 
 - **The honest fix is the bridge deck itself**: a `layer > 0` / `bridge=*` way raised to a deck height. That moves the
   bridge above the road by metres and makes the class order irrelevant there.
@@ -35,17 +35,15 @@ stably wrong in the other direction.
 - **A cheaper interim rule needs a decision**: let `layer` (and `bridge`)
   dominate the rank, e.g. `rank + 4 * clamp(layer, 0, 2)`. At the 5 mm step
   a `layer=2` footbridge becomes rank 8: its strip and its discs at 8 to 8.4
-  steps, 4.0 to 4.2 cm (since r1171 a way's discs sit at its strip's own
-  height; before, the strip sat half a step above them, 4.25 to 4.45 cm), at
-  or past OsmDemo's 4 cm rung for the areas above the roads, so the ladder
-  would have to widen (the same trade the
-  parked 17 mm step decision weighs). Negative layers (`layer=-1` under a
-  bridge) would need the opposite clamp.
+  steps, 4.0 to 4.2 cm (a way's discs sit at its strip's own height), at or
+  past OsmDemo's 4 cm rung for the areas above the roads, so the ladder would
+  have to widen (the same trade the parked 17 mm step decision weighs).
+  Negative layers (`layer=-1` under a bridge) would need the opposite clamp.
 - **How often it shows is unmeasured.** First step for whoever picks this up:
   count, in the captured site fixtures, the `bridge=*` or `layer>0` ways whose
   ribbon overlaps a higher-ranked ribbon in plan view. A count near zero on the
-  three O3 scenes would argue for waiting on the deck; a footbridge per scene
-  would argue for the interim rule.
+  three captured scenes would argue for waiting on the deck; a footbridge per
+  scene would argue for the interim rule.
 
 ## Acceptance for a fix
 

@@ -1,0 +1,52 @@
+# take-maker.ts
+
+## Purpose
+
+One take from the tap that asks for it to its last slice: the microphone, the count, the recording, and every way it can end.
+
+## Public API
+
+- `createTakeMaker(options) -> TakeMaker`
+  - `record(headS)` - asks for the microphone, makes the take's files, then counts. Never rejects: `ended(reason)` tells why there is no take.
+  - `frame(frame)` - every frame of AR.
+  - `cancel()` - ends the count. Does nothing to a take that runs: every touch on the screen ends with a click, which comes here.
+  - `press()`, `release()`, `held()` - the thumb that ends a take, 0 to 1.
+  - `interrupt(reason)`, `arEnded()` - end a take or its count at once.
+  - `leftS()`, `ranS()` - the count and the time of the take.
+  - `finished()` - resolves when the recorder has given the last slice.
+  - Of the options `surfaceY()` is the height of the surface below a small figure, `null` where none is seen, and `floored(takeId)` hears of a take that stands on the floor for that reason. `ready()`, `runUp(headS, leadS)` and `heardS()` are those of `scene-player.ts`. `goesOnFrom(headS)` gives the take that one from there goes on from and the second of its recording at which it leaves it, and `jointAt(pose, stand)` how it is joined to that one: both are in the files of the take from its first second on. `hush()` silences the others, back at the second the take is meant for.
+  - `cutOff(reason)` hears why a take or its count ended without the person, and `muted(takeId)` that the microphone gave silence for at least part of a take.
+- `LONGEST_TAKE_S` - 180.
+- `micWords(error)`, `diskWords(error, otherwise)` - what the person is told.
+
+## Invariants & assumptions
+
+- **A take begins when the count ends**, at the first frame in which the phone knows its place. Where the figure stands is fixed there, not where the person stood as they tapped.
+- **A small figure stands on the surface that is seen below it as the count ends.** Its height is stored with the take, so the take is played there also when another surface is seen later. Where none is seen it stands on the stage's floor; the log says which (`surface`).
+- **No voice is stored beside the second it was meant for.** The microphone is open and the take's files are on the disk before the count, so nothing slow lies between the count and the recorder. Those who play along start with the count, up to three seconds before the take, and the recorder starts at the first frame in which its second is heard. It counts again, and logs that (`counted again`), when
+  - that frame comes more than 0.15 s late: a page that hung;
+  - the sound's clock has stood still for 0.5 s, as in a call;
+  - the phone does not know its place then: it waits for that, and counts once it is back.
+- So a take that is stored for a second begins 0 to 0.15 s after it, and its voice lies up to that much too early beside those it answers. Mostly that is the wait for one frame, 0.03 s on a phone that draws 30 a second.
+- Where nobody plays along there is no second to miss: the take waits for the phone's place and begins.
+- How far beside its second the recorder really began is still logged (`recorder started`).
+- The others are read before the microphone opens, so the count is not followed by a wait for them.
+- **Every end asks the recording for its length first** and puts that into the flow, whether by the thumb, the longest time, an interrupt, the end of AR or a microphone that is taken away.
+- Whatever ends it, the microphone closes and a take that had begun waits for its decision. A count that is cut off leaves nothing behind.
+- A thumb rests 600 ms to end a take, and the take is as long as it was when the thumb came down: the rest of the hold is no part of it. The clock is compared with the movement as both were at that moment, so a slow frame during the hold is no broken clock (tested for a frame that comes 400 to 1200 ms after the thumb). The longest take is compared the same way.
+- What answers late, after the end, is called off: a microphone that opens too late is closed, a take that begins too late is deleted.
+- A take also ends while AR draws nothing, as time is looked at every 250 ms.
+- A microphone that is muted, as by a call, does not end a take. How often it was, and whether it was at the end, is read before it closes and logged (`take mutes`). Only mutes of 300 ms and more count (`mic-recorder.ts.md`). It is known to the page that recorded, not to a later one.
+- A microphone that ends when no take and no count runs changes nothing: the next take may be opening its own.
+
+## Example
+
+```ts
+await maker.record(headS);
+zone.onpointerdown = () => maker.press();
+```
+
+## Tests
+
+- `take-maker.property.test.ts` - any frame times, lost places and stalls of the sound: a take begins 0 to 0.15 s after its second, or not at all.
+- `take-maker.test.ts` - with a fake phone: a slow disk before the count, a place lost at its end, a count that is called off, the count, where the figure stands, a small one on a bench, on a step below the stage and where nothing is seen, a recorder that waits for the others and by how much it was off, each way to end and the length it gives, answers that come too late, a tap during a take, a frame that comes late, a muted microphone, a full disk, a microphone that is refused.

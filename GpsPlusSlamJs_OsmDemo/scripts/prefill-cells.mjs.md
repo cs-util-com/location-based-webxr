@@ -10,6 +10,7 @@ and a few more), so their first visitor already finds them. Run by hand.
 ```bash
 pnpm run prefill          # lists each cell as stored or missing; asks nothing
 pnpm run prefill --fill   # then asks for the missing ones, one a minute
+pnpm run prefill --print-cells  # the example cells in one line; asks nothing
 ```
 
 - `--max=<n>` (100) - the most cells one run asks for. With 117 missing
@@ -18,6 +19,8 @@ pnpm run prefill --fill   # then asks for the missing ones, one a minute
 
 ## Public API
 
+- `--print-cells` feeds `--cells` of the tile store's `tiles:repack`. It says
+  nothing about what is stored.
 - `EXAMPLE_PLACES` - the picker's places and four more.
 - `cellsOf(places)` - their cells and six neighbours each, every cell once, all
   centres first.
@@ -45,7 +48,7 @@ pnpm run prefill --fill   # then asks for the missing ones, one a minute
 
 ## Tests
 
-`prefill-cells.test.mjs`: the order and uniqueness of the cells, and runs
+`prefill-cells.test.mjs`: the line of `--print-cells`, the order and uniqueness of the cells, and runs
 against a small local server: listing only, and asking with an app's origin,
 the pause after each ask and the maximum, and a run that goes on after
 failed requests and lists them before the summary. `prefill-summary.test.mjs` checks

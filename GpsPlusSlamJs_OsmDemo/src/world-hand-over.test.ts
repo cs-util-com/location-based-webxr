@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  firstLevel,
+  globeReady,
+  nextLevel,
   clipRangeM,
   cloudShadowShares,
   cloudShadowHeightM,
@@ -15,23 +18,57 @@ import {
   lookAtCentreShare,
   nearSceneShown,
   skirtPositions,
-  wantsGlobe,
   WORLD_HAND_OVER as RULE,
   zoomRunDistanceM,
-  zoomRunReachesAtS,
   WORLD_HAND_OVER,
 } from "./world-hand-over.js";
 
-describe("wantsGlobe", () => {
-  it("shows the globe beyond 2 km and keeps it until the way back under 1.5 km", () => {
-    expect(wantsGlobe("zoom", 2000, false)).toBe(false);
-    expect(wantsGlobe("zoom", 2001, false)).toBe(true);
-    expect(wantsGlobe("zoom", 1600, true)).toBe(true);
-    expect(wantsGlobe("zoom", 1499, true)).toBe(false);
+// Why: these decide what may be seen before all has loaded. From far out the
+// globe's own coarse picture is enough; near the ground it is one blurred
+// colour; and houses before the land they stand on float over the bare globe.
+describe("the levels the world is built up in", () => {
+  const none = { baseIn: false, landIn: false, landDrawn: false };
+  const near = { ...none, distanceM: 700, cityIn: false, late: false };
+
+  it("starts far out with the globe's own picture and near the ground with the land", () => {
+    expect(firstLevel(30_000)).toBe(0);
+    expect(firstLevel(RULE.blendToM)).toBe(1);
   });
 
-  it("shows it at every distance with `on`", () => {
-    expect(wantsGlobe("on", 5, false)).toBe(true);
+  it("adds the land once it is in, and the city only on land that is drawn", () => {
+    expect(nextLevel(0, near)).toBe(0);
+    expect(nextLevel(0, { ...near, landIn: true })).toBe(1);
+    expect(nextLevel(0, { ...near, cityIn: true })).toBe(0);
+    const inLand = { ...near, landIn: true, cityIn: true };
+    expect(nextLevel(1, inLand)).toBe(1);
+    expect(nextLevel(1, { ...inLand, landDrawn: true })).toBe(2);
+    expect(nextLevel(2, near)).toBe(2);
+  });
+
+  it("does not hold the city back for ever when the land does not come", () => {
+    const late = { ...near, cityIn: true, late: true };
+    expect(nextLevel(0, late)).toBe(2);
+    expect(nextLevel(0, { ...late, cityIn: false })).toBe(0);
+  });
+
+  it("adds no city that is too small to see", () => {
+    const far = { ...near, cityIn: true, late: true, landDrawn: true };
+    const distanceM = RULE.hideNearM + 1;
+    expect(nextLevel(1, { ...far, distanceM })).toBe(1);
+  });
+
+  // Why: frames that only compile leave the ground sky's tables empty. Shown
+  // before they are drawn again, the land would stand under a black sky.
+  it("may be shown without a hole, and not while the ground sky is drawn again", () => {
+    const base = { ...none, baseIn: true, skyPending: false };
+    const all = { ...base, landIn: true, landDrawn: true };
+    expect(globeReady(0, base)).toBe(true);
+    expect(globeReady(1, base)).toBe(false);
+    expect(globeReady(1, { ...base, landIn: true })).toBe(false);
+    expect(globeReady(2, all)).toBe(true);
+    for (const level of [0, 1, 2] as const) {
+      expect(globeReady(level, { ...all, skyPending: true })).toBe(false);
+    }
   });
 });
 
@@ -90,7 +127,7 @@ describe("lookAtCentreShare and nearSceneShown", () => {
   });
 
   it("draws the city until it is a few pixels, and the hole closes with it", () => {
-    expect(nearSceneShown(50_000)).toBe(true);
+    expect(nearSceneShown(30_000)).toBe(true);
     expect(nearSceneShown(RULE.hideNearM + 1)).toBe(false);
   });
 });
@@ -101,16 +138,6 @@ describe("zoomRunDistanceM", () => {
     expect(zoomRunDistanceM(run, 0)).toBeCloseTo(500, 6);
     expect(zoomRunDistanceM(run, 30)).toBeCloseTo(2e7, 0);
     expect(zoomRunDistanceM(run, 60)).toBeCloseTo(500, 6);
-  });
-
-  it("tells when the way out reaches a distance", () => {
-    for (const m of [500, 2500, 1e6, 2e7]) {
-      expect(zoomRunDistanceM(run, zoomRunReachesAtS(run, m)) / m).toBeCloseTo(
-        1,
-        6,
-      );
-    }
-    expect(zoomRunReachesAtS(run, 100)).toBe(0);
   });
 
   it("goes by equal factors, so each height gets its share of frames", () => {
@@ -131,7 +158,7 @@ describe("skirtPositions", () => {
     datum: 1,
   };
   it("hangs a closed wall down from the outer heights", () => {
-    const { positions, index } = skirtPositions(field, 120);
+    const { positions, tops, index } = skirtPositions(field, 120);
     // 8 edge points, each with a top and a foot.
     expect(positions.length).toBe(8 * 2 * 3);
     expect(index.length).toBe(8 * 6);
@@ -141,6 +168,9 @@ describe("skirtPositions", () => {
       expect(foot[0]).toBe(top[0]);
       expect(foot[1]).toBe(top[1]);
       expect(top[2]! - foot[2]!).toBe(120);
+      // The ground's colour goes by its height: without the edge's own the
+      // wall was a bar of land across a river, and of water across land.
+      expect([...tops.slice(i * 2, i * 2 + 2)]).toEqual([top[2], top[2]]);
       expect(Math.max(Math.abs(top[0]!), Math.abs(top[1]!))).toBe(10);
     }
     // South west corner: the first height, above the datum.
@@ -231,5 +261,11 @@ describe("the globe's layer update", () => {
   it("orders the near scene and the clouds by the height over the sea", () => {
     expect(SOURCE).toContain("nearOverClouds(altitudeM)");
     expect(SOURCE).not.toMatch(/nearOverClouds\(heightM\)/);
+  });
+
+  it("tells the rule that the ground sky is still to be drawn again", () => {
+    expect(SOURCE).toMatch(
+      /ready: \(at\) =>\s*globeReady\(at, \{\s*\.\.\.loaded\(\),\s*skyPending: mountedAir\.state\(\)\.groundSky\["rebuildPending"\] === true,/,
+    );
   });
 });

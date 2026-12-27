@@ -58,6 +58,7 @@ import type { ViewerMode } from "./mode.js";
 import { describeOpenError } from "./open-errors.js";
 import type { QrPerfReport } from "./qr-perf-report.js";
 import { debugReadoutLines, visitorFusedHint } from "./qr-debug-readout.js";
+import { CONTENT_NOT_DRAWN } from "./qr-viewer-mode.js";
 import type { TourViewerSeams } from "./seams.js";
 import { contentStatus } from "./station-content.js";
 import {
@@ -654,6 +655,18 @@ export function wireArEntry(deps: {
     renderArStatus();
   }
 
+  /** Said over the camera, where each mode looks in AR: the error box is
+   *  outside the AR overlay. */
+  function onRenderError(): void {
+    if (authorMode) {
+      ctx.contentNotDrawn = true;
+      hooks.renderAuthorReadout();
+      return;
+    }
+    deps.walk?.toast.say([CONTENT_NOT_DRAWN]);
+    deps.walk?.toast.announce(CONTENT_NOT_DRAWN);
+  }
+
   /** The creator's visit ends, then the session is torn down - also when
    *  the visit's end throws: a visit's number not raised would let the next
    *  visit settle this one's items through its own alignment. */
@@ -682,6 +695,7 @@ export function wireArEntry(deps: {
     ctx.lastDetectedText = null;
     ctx.printSizeCheck?.reset();
     ctx.authorErrorText = null;
+    ctx.contentNotDrawn = false;
     // The measured level SURVIVES the session end on purpose: finishing
     // ends the session itself (the download is a page-side tap). A new
     // measurement replaces it (mintGeneration).
@@ -968,6 +982,7 @@ export function wireArEntry(deps: {
           }
         },
         onSessionEnd,
+        onRenderError,
         onGpsPosition: (position) => {
           gpsHandler(position);
         },

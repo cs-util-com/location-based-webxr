@@ -7,7 +7,10 @@
  * @see globe-sources.ts.md
  */
 
-/** The same shape as OsmDemo's attribution entries (phase 5 hands it over). */
+/**
+ * The same shape as OsmDemo's attribution entries (so an app can hand it over
+ * unchanged).
+ */
 export interface GlobeCredit {
   readonly short: string;
   readonly full: string;
@@ -104,8 +107,8 @@ export const GLOBE_SOURCES: readonly GlobeSource[] = [
     },
   },
   {
-    // The imagery tiles' alpha, cut to the same tiles (DEC-GL4-6): 1 on
-    // land, 0 on water. Lossless, and exactly where the imagery's coasts are.
+    // The imagery tiles' alpha, cut to the same tiles: 1 on land, 0 on water.
+    // Lossless, and exactly where the imagery's coasts are.
     id: "water-mask",
     kind: "alpha",
     path: "/globe-assets/blue-marble-4326/{z}/{x}/{y}.webp",

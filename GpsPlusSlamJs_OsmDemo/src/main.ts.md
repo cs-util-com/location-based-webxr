@@ -15,6 +15,9 @@ None. Entry point only, loaded by `index.html`.
   any slider (the page's own, the light dialog's and the AR compass control's,
   built at runtime) scrolls instead of editing it (owner report 2026-09-30).
   Held to it by the root `tests/repo-config/slider-pages-load-the-guard.test.js`.
+- Before anything reads the address, `main()` awaits `visitorCity`
+  (`visitor-start.ts`, at most 1.5 s) and writes the city into the address
+  when that names no place.
 - **Deliberately thin.** Everything that can be wrong in an interesting way is
   in `demo-pipeline.ts` (data), `refresh-cycle.ts` (the async cycle and its two
   failure kinds), `osm-store.ts` (shared state) and `heat-colours.ts`, all pure
@@ -117,7 +120,10 @@ None. Entry point only, loaded by `index.html`.
   frame and rebuilds nothing. **`?ao=off`** seeds the store off at boot: a
   read-only boot override like `?roofs=off`, never written back, and not
   part of `?light=`. The AR session never draws through it (its own
-  renderer; `BuildingView` is suspended).
+  renderer; `BuildingView` is suspended), and neither do the globe's frames.
+  So `index.html` hides the box, and the render-distance slider with it, while
+  `data-world` says that the globe loads or draws; both are there when it
+  failed and with `world=off`.
 - **The building shadows** are off by default. **`?cityShadows=`** seeds
   the store's choice at boot (`parseCityShadows`: `1` or `on` for `auto`,
   or a tier; an unknown value warns once and stays off).
@@ -338,7 +344,10 @@ None. Entry point only, loaded by `index.html`.
     [`error-notices.ts`](error-notices.ts.md): a view or a grid that fails at
     every pass of a run is told once, and once the worker died its message is
     the only one. A failed terrain upgrade says that the finer ground is
-    missing, because the ground on screen stays.
+    missing, because the ground on screen stays. Ground heights that did not
+    come after the last further try are told once
+    (`HEIGHTS_MISSING_NOTICE`), during an AR session in its own toast too, as
+    the page's is not visible there.
   - **AR always builds its own scheme**: the refresh cycle's
     `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
@@ -427,12 +436,16 @@ and the failure message it shows when a tile cannot be fetched.
 
 - `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
   `ring=off` every ring path below is skipped.
+- With the browser's data saver on a link without the `ring` key has no ring
+  either, init sends `skipNeighbours: true` so the worker fetches no neighbour
+  except one the scoring near the border needs, and the status line says that only this part of the map is
+  loaded.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
   the refresh's busy state, so a ring cell waits for the refresh in flight
   instead of aborting it, and a failed cell asks for nothing. It then wakes the
-  city loop. Only when no place is shown, or the cell the user stands in is
-  among the snapshot's missing tiles, does it start an ordinary refresh,
-  because then the map lacks that data too. `setRefreshBusy` is `busyThen`,
+  city loop. Only when no place is shown does it start an ordinary refresh.
+  A missing cell the place needs is the worker's to ask for again, after a wait; its
+  notice `ownCellArrived` starts a refresh unless one runs. `setRefreshBusy` is `busyThen`,
   which tells the followers after the busy marks, so a refresh one of them
   starts is the one left showing.
 - `showRing` (after each drawn reply, and at once for a failed cell) writes `data-ring`, `data-ring-cells` and
@@ -445,22 +458,17 @@ and the failure message it shows when a tile cannot be fetched.
   that draws it stamps the time, and passes
   `reportMemory` so the worker's memory and step times reach the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
-- **`?farland=on`.** `createFarLandCycle` asks the worker for the land out to
-  20 km once the city's first part has come, follows every
-  `setTerrain`, and is told when AR starts and ends. With the browser's data
-  saver on, or without the key, it is not made.
-- **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
-  `world-trial.ts`, beside the worker's start; when that file does not
-  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted, at
-  once with `world=on` or a `zoomrun`; the view's
+- **The globe around the city** (`worldShownAtBoot`: always, but for the browser suite's `world=off`). Its
+  controller, `world-trial.ts`, is part of the page's own code, so no slow file
+  can leave the city alone. The controller imports the globe at
+  once, after `fetchGlobeAhead` has fetched the globe's code already beside the worker's start; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
   zoom finer, and the view's haze is built able to take the mean air density
-  along the line of sight (`hazeAlongView`, `building-view.ts`). Without it
-  no further file is asked for. With `world=on` the
+  along the line of sight (`hazeAlongView`, `building-view.ts`). With
+  `world=off` no further file is asked for. The
   orbit starts once the globe is drawn, so its frames are the globe's. When the
   globe fails, or its code does not arrive in time, the orbit still runs, with
-  the city's own frames: the log's `world` section then ends in `failed`, or is
-  missing.
+  the city's own frames: the log's `world` section then ends in `failed`.
 - **Why the ring's status is not store state.** It is a diagnostic, not app
   state a user acts on: the ring shows no state of its own on the page, no
   control reads it and nothing in the store depends on it. Its three readers are the scene

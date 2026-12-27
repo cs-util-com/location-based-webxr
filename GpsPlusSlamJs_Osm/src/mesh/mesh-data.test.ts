@@ -301,11 +301,11 @@ describe("MeshBuilder colours", () => {
 });
 
 /**
- * WHY THESE TESTS MATTER (2026-08-22 perf loop, OSM iteration 10). The builder's
- * accumulators became growable typed arrays doubled in place, replacing
- * `number[]` with `push`. That removed the largest single cost in the demo's
- * mesh build — but it introduced a failure mode the old design could not have:
- * a buffer whose written prefix and whose capacity disagree.
+ * WHY THESE TESTS MATTER (2026-08-22). The builder's accumulators became
+ * growable typed arrays doubled in place, replacing `number[]` with `push`.
+ * That removed the largest single cost in the demo's mesh build — but it
+ * introduced a failure mode the old design could not have: a buffer whose
+ * written prefix and whose capacity disagree.
  *
  * Every case below crosses at least one growth boundary (`INITIAL_CAPACITY` is
  * 96 floats, i.e. 32 vertices), which is the ONLY place the new arithmetic can
@@ -441,8 +441,7 @@ describe("MeshBuilder buffer growth", () => {
     // writes its RGB at the wrong offset, and `build()` returns a colours
     // buffer three.js reads as a short/long attribute rather than an error,
     // painting the wrong faces. The reasoning that rejects mismatched normals
-    // at the boundary applies unchanged; only the guard was missing. Found by
-    // claude[bot] review on PR #339.
+    // at the boundary applies unchanged; only the guard was missing.
     const target = new MeshBuilder();
     expect(() =>
       target.append({

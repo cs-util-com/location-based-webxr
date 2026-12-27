@@ -14,4 +14,4 @@ The phone's model, system and browser versions and the page's own build, for the
 
 ## Tests
 
-- `theater/check-runs.test.ts`: a refused model.
+- `device-facts.test.ts`: a refused model.

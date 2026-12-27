@@ -10,22 +10,21 @@ It builds on `flight-path.ts`.
 
 At the press, the flight's target and landing are often not final:
 
-- the device's fix arrives after the press (DEC-CF-4b holds the flight
-  above about 2,000 km until then);
+- the device's fix arrives after the press (the pin holds the flight above
+  about 2,000 km until then);
 - the landing rises once the target's height tile loads;
 - a link can name a new place.
 
-A replan that jumped or bent with a kink would be exactly the "odd
-transition" the owner reported.
+A replan that jumped or bent with a kink would read as an odd transition in
+the flight.
 
 ## Public API
 
 - `FLIGHT_REPLAN`: `joinMs` 1,500, `clearanceM` (`GLOBE_FLIGHT.clearanceM`,
-  100 since round 4, DEC-R4-1; 300 before), `minDurationMs`
-  2,000, `maxDurationMs` 60,000 (one replanned path's length, as DEC-CF-5's
-  cap),
-  `clearanceRounds` 6, `clearanceSamples` 960 (at 240 a ridge 2 km wide
-  was cleared by 275 m, not 300).
+  100), `minDurationMs` 2,000, `maxDurationMs` 60,000 (one replanned path's
+  length, the pin flight's safety cap), `clearanceRounds` 6,
+  `clearanceSamples` 960 (at 240 a ridge 2 km wide was cleared by 275 m, not
+  300).
 - `Flight` is `{ ellipsoid, path, startedAtMs, endsAtMs, join }`.
   - A replanned flight answers from its replan on and keeps no history: the
     old flight is never evaluated again.
@@ -70,7 +69,7 @@ spanMs, lnAltitudePerMs, floorM, axis, radiansPerMs }`.
 
 ## How it works
 
-### The join (DEC-CF-1b's Hermite join, as built)
+### The join (a Hermite join)
 
 The new path's first velocity differs from the camera's. The join adds the
 difference back and lets it die out over `spanMs`, which is `joinMs` or the
@@ -110,13 +109,13 @@ The join moves the CAMERA, not the view:
   it never acts on a climb.
 - The view is then built from the moved camera with `viewFromCamera`.
 - Moving the view instead, and placing the camera behind it at the corrected
-  altitude, slid the camera sideways (found while building CF3).
+  altitude, slid the camera sideways.
 
 Its size follows the velocity MISMATCH. That is small in the design's own
 replans: a slow hold that becomes a fast flight, or the same course with a
-new landing. The first CF2 cross-faded the two flights, so its error grew
-with how far they drifted apart, and it dipped the speed 14-26 % when a fix
-arrived during the hold.
+new landing. A cross-fade of the two flights had an error that grew with how
+far they drifted apart, and dipped the speed 14-26 % when a fix arrived during
+the hold.
 
 ### The timing
 
@@ -197,12 +196,11 @@ divided by how much the camera there rises with the landing.
   level pan over a 1.8 km plateau to 3,752 m). A window on the final
   approach instead (the dive's own track) missed ridges just before the
   dive and left the camera 4-19 m inside them.
-- Measured (at the 300 m clearance, before round 4): a ridge 100 m under
-  the planned path, anywhere from 5 to 40 km
-  out of the landing point, from a 5 or 10 km start, is cleared by at least
-  280 m; the 10 km start over a ridge under itself gets 2,100 m; a level
-  pan over the plateau gets the 2,205 m that lifts its second half (the
-  part the landing governs) clear.
+- Measured (at a 300 m clearance): a ridge 100 m under the planned path,
+  anywhere from 5 to 40 km out of the landing point, from a 5 or 10 km start,
+  is cleared by at least 280 m; the 10 km start over a ridge under itself gets
+  2,100 m; a level pan over the plateau gets the 2,205 m that lifts its second
+  half (the part the landing governs) clear.
 - The join's floor (above) may lie below the new path, down to the old
   path's start in a climb from a landed camera: a height the camera held
   and the old flight cleared. Nothing checks a join against the ground

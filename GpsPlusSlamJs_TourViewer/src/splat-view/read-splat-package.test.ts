@@ -18,11 +18,11 @@ import {
   tinyPackage,
 } from "../checks/splat-view/tiny-package.js";
 import {
+  openSplatParts,
   readSplatPackage,
   type SplatPackageRead,
 } from "./read-splat-package.js";
-import type * as PackageFormat from "./splat-package-format.js";
-import type { PackageManifest } from "./splat-package-format.js";
+import type { PackageManifest, WalkedLine } from "./splat-package-format.js";
 
 const splatAt = (x: number, y: number, z: number): TinySplat => ({
   position: [x, y, z],
@@ -95,7 +95,7 @@ describe("reading a package the trainer page saved", () => {
     const pkg = await opened(await tinyPackage([PLY_A, PLY_B]));
     expect(pkg.manifest).toMatchObject({
       format: "splat-package",
-      version: 0,
+      version: 1,
       trainer: "gpu",
       placeholder: false,
     });
@@ -108,6 +108,8 @@ describe("reading a package the trainer page saved", () => {
     expect(new Uint8Array(second.bytes)).toEqual(new Uint8Array(PLY_B));
     expect(second.splats).toBe(1);
     expect(second.bounds).toEqual({ min: [-5, 0, 7], max: [-5, 0, 7] });
+    // What a tap on the picture can point at.
+    expect(second.solid).toEqual([[-5, 0, 7]]);
   });
 
   // Why: a package holds up to hundreds of MB; opening it must not inflate
@@ -139,10 +141,76 @@ describe("reading a package the trainer page saved", () => {
   });
 });
 
+describe("the walked line", () => {
+  const LINE: WalkedLine = [
+    [
+      { atM: 0, position: [0, 1.5, 0], look: [0, 0, -1] },
+      { atM: 1.02, position: [1.02, 1.5, 0], look: [0.71, 0, -0.71] },
+    ],
+    [{ atM: 9.4, position: [9, 1.5, 3], look: [1, 0, 0] }],
+  ];
+  const withLine = async (line: unknown) =>
+    opened(await zipOf({ ...(await goodManifest()), line }));
+
+  // Why: a gap between two pieces is a place where nobody knows how the
+  // walk went on; joined, a camera would be led through a wall.
+  it("is handed out in its pieces, without what the format does not name", async () => {
+    const pkg = await withLine(
+      LINE.map((piece) => piece.map((point) => ({ ...point, more: 1 }))),
+    );
+    expect(pkg.manifest.line).toEqual(LINE);
+    expect(pkg.lineDamaged).toBe(false);
+  });
+
+  // Why: a walk of no known positions is a file without a line, not a
+  // damaged one.
+  it.each([[null], [[]]])("may be missing: %j", async (line) => {
+    const pkg = await withLine(line);
+    expect(pkg.manifest.line).toEqual(line);
+    expect(pkg.lineDamaged).toBe(false);
+  });
+
+  // Why: the splats are the hour of training, the line is only a help to
+  // look at them. A damaged line must cost the line and not the file, and a
+  // half-read one would lead a camera off the walk.
+  it.each<[string, unknown]>([
+    ["missing", undefined],
+    ["text", "far"],
+    ["a list of points without pieces", LINE[0]],
+    ["an empty piece", [[]]],
+    ["a point without a metre", [[{ ...LINE[0]![0], atM: undefined }]]],
+    ["a metre below zero", [[{ ...LINE[0]![0], atM: -1 }]]],
+    ["a position of two numbers", [[{ ...LINE[0]![0], position: [1, 2] }]]],
+    [
+      "a position that is no number",
+      [[{ ...LINE[0]![0], position: [1, 2, null] }]],
+    ],
+    ["no direction", [[{ ...LINE[0]![0], look: null }]]],
+    ["a direction of no length", [[{ ...LINE[0]![0], look: [0, 0, 0] }]]],
+    ["a direction of length 5", [[{ ...LINE[0]![0], look: [5, 0, 0] }]]],
+    ["metres that run backwards", [[LINE[0]![1], LINE[0]![0]]]],
+    ["one bad point among good ones", [...LINE, [{ atM: 12 }]]],
+  ])("costs only the line when it is damaged: %s", async (_what, line) => {
+    const pkg = await withLine(line);
+    expect(pkg.manifest.line).toBeNull();
+    expect(pkg.lineDamaged).toBe(true);
+    expect((await pkg.readStretch(1)).kind).toBe("read");
+  });
+});
+
 describe("refusing a file whole", () => {
   it("refuses a file that is no zip", async () => {
     expect((await refusalOf(new Blob(["hello"]))).kind).toBe("not-a-zip");
     expect((await refusalOf(new Blob([]))).kind).toBe("not-a-zip");
+  });
+
+  // Why: a file that was not copied to its end has lost the list of what is
+  // in it, which stands at the end. "Not a splat file" would send the person
+  // looking for another one; what helps is to copy this one again.
+  it.each([0.6, 0.99])("tells a zip that was cut off: %d", async (share) => {
+    const file = await tinyPackage([PLY_A, PLY_B]);
+    const cut = file.slice(0, Math.floor(file.size * share));
+    expect((await refusalOf(cut)).kind).toBe("cut-off");
   });
 
   it("refuses a zip without the manifest", async () => {
@@ -172,7 +240,10 @@ describe("refusing a file whole", () => {
     ["stretches[0]", (m) => (m.stretches = [null])],
     ["stretches[0].number", (_, s) => (s.number = 0)],
     ["stretches[0].number", (_, s) => (s.number = 1.5)],
-    ["stretches[1].number", (_, s) => (s.number = 2)],
+    [
+      "stretches[1].number",
+      (_, s) => Object.assign(s, { number: 2, splat: "stretches/02.ply" }),
+    ],
     ["stretches[0].fromM", (_, s) => (s.fromM = "0")],
     ["stretches[0].toM", (_, s) => (s.toM = -3)],
     ["stretches[0].photos", (_, s) => (s.photos = 2.5)],
@@ -194,6 +265,29 @@ describe("refusing a file whole", () => {
       field,
     });
   });
+
+  // Why: the path comes from the file. Followed as written, it could point a
+  // stretch at another entry, or at another stretch's splat: two stretches
+  // would then show one place, or have changed places, and nothing would
+  // look wrong. The writer's path for the stretch's number is the only one.
+  it.each([
+    "stretches/02.ply",
+    "stretches/1.ply",
+    "splat-package.json",
+    "stretches/a.ply",
+    "stretches/../01.ply",
+    "stretches/01.ply\n",
+    "x/stretches/01.ply",
+    "stretches/٠١.ply",
+  ])("refuses a manifest whose stretch 1 points at %j", async (splat) => {
+    const manifest = await goodManifest();
+    const [first, second] = manifest.stretches;
+    const stretches = [{ ...first, splat }, second];
+    expect(
+      await refusalOf(await zipOf({ ...manifest, stretches })),
+    ).toMatchObject({ kind: "bad-manifest", field: "stretches[0].splat" });
+  });
+
   const WALK = { photos: 9, lengthM: 60, photoWidth: 640, photoHeight: 480 };
 
   it("accepts a walk, a note, and a stretch nobody judged", async () => {
@@ -225,34 +319,27 @@ describe("refusing a file whole", () => {
   // before the rest: the person needs "update", not "damaged".
   it("refuses a newer version as newer, whatever else it holds", async () => {
     expect(
-      (await refusalOf(await zipOf({ format: "splat-package", version: 1 })))
+      (await refusalOf(await zipOf({ format: "splat-package", version: 2 })))
         .kind,
     ).toBe("newer-version");
   });
 
   // Why: raising the version must not turn every file saved before into one
-  // from "a newer version", which no update of the page would ever open.
-  it("does not call an older version newer", async () => {
-    const older = await zipOf({ format: "splat-package", version: 0 });
-    vi.resetModules();
-    vi.doMock("./splat-package-format.js", async (original) => ({
-      ...(await original<typeof PackageFormat>()),
-      PACKAGE_VERSION: 1,
-    }));
-    try {
-      const later = await import("./read-splat-package.js");
-      const kindOf = async (file: Blob) => {
-        const read = await later.readSplatPackage(file);
-        return read.kind === "refused" ? read.refusal.kind : read.kind;
-      };
-      // Judged by its fields, of which this one has none.
-      expect(await kindOf(older)).toBe("bad-manifest");
-      const newer = await zipOf({ format: "splat-package", version: 2 });
-      expect(await kindOf(newer)).toBe("newer-version");
-    } finally {
-      vi.doUnmock("./splat-package-format.js");
-      vi.resetModules();
-    }
+  // from "a newer version", which no update of the page would ever open. A
+  // page that is told the page's own version instead of the file's could not
+  // say that this file is from before the line was saved.
+  it("opens an older version, says which, and that it has no line", async () => {
+    const { line: _line, ...older } = await goodManifest();
+    const pkg = await opened(await zipOf({ ...older, version: 0 }));
+    expect(pkg.manifest.version).toBe(0);
+    expect(pkg.manifest.line).toBeNull();
+    expect(pkg.lineDamaged).toBe(false);
+    expect((await pkg.readStretch(2)).kind).toBe("read");
+    // Its fields are judged like any other file's.
+    expect(
+      (await refusalOf(await zipOf({ format: "splat-package", version: 0 })))
+        .kind,
+    ).toBe("bad-manifest");
   });
 
   // Why: two manifests can say two things, and which one is read would be
@@ -326,6 +413,48 @@ describe("refusing a file whole", () => {
       throw new DOMException("gone", "NotReadableError");
     });
     expect((await refusalOf(file)).kind).toBe("unreadable");
+  });
+});
+
+describe("a package that was never packed", () => {
+  const partsOf = async (splats: [number, ArrayBuffer][]) => ({
+    manifest: await goodManifest(),
+    splats: new Map(splats.map(([n, ply]) => [n, new Blob([ply])])),
+  });
+
+  // Why: the trainer page has the stretches already. Packing them for a look
+  // would hold a walk of 300 MB twice; the rules of a file still apply.
+  it("reads like the file", async () => {
+    const pkg = openSplatParts(
+      await partsOf([
+        [1, PLY_A],
+        [2, PLY_B],
+      ]),
+    );
+    if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+    expect(pkg.manifest).toEqual(await goodManifest());
+    const second = await pkg.readStretch(2);
+    if (second.kind === "refused") throw new Error(second.refusal.sentence);
+    expect(new Uint8Array(second.bytes)).toEqual(new Uint8Array(PLY_B));
+    await expect(pkg.readStretch(7)).rejects.toThrow(RangeError);
+  });
+
+  it("is refused like the file", async () => {
+    const parts = await partsOf([[1, PLY_A.slice(0, -4)]]);
+    const pkg = openSplatParts(parts);
+    if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+    expect(await pkg.readStretch(1)).toMatchObject({
+      refusal: { kind: "stretch-unreadable" },
+    });
+    expect(await pkg.readStretch(2)).toMatchObject({
+      refusal: { kind: "stretch-missing" },
+    });
+    expect(openSplatParts({ ...parts, splats: new Map() })).toMatchObject({
+      refusal: { kind: "no-splat" },
+    });
+    expect(openSplatParts({ ...parts, manifest: "no" })).toMatchObject({
+      refusal: { kind: "bad-manifest" },
+    });
   });
 });
 
@@ -421,19 +550,6 @@ describe("refusing one stretch only", () => {
           "Stretch 1 cannot be opened: there is not enough memory for it.",
       },
     });
-  });
-
-  // Why: the path comes from the file; only the shape the writer uses is
-  // followed, so a manifest cannot point a viewer at another entry.
-  it.each([
-    "splat-package.json",
-    "stretches/a.ply",
-    "stretches/../01.ply",
-    "stretches/01.ply\n",
-    "x/stretches/01.ply",
-    "stretches/٠١.ply",
-  ])("refuses a stretch whose path is %j", async (splat) => {
-    expect(await only({ splat })).toBe("stretch-path");
   });
 
   it("refuses a stretch whose file is no splat", async () => {

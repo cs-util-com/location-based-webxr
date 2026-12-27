@@ -97,8 +97,8 @@ describe('the fast gate on a real workspace', () => {
     git(['checkout', '-q', '--', 'Fw/src/a.ts']);
   });
 
-  // Why: the r1125 review found that a coupling only tsc sees (a declaration
-  // file's import, a tsconfig that compiles another package's file) reached
+  // Why: a coupling only tsc sees (a declaration
+  // file's import, a tsconfig that compiles another package's file) once reached
   // no dependent, so that dependent's typecheck never ran in the fast gate.
   it('runs the dependents that only the type checker couples to the change', () => {
     write('Fw/src/b.ts', 'export const b = 2;\n');
@@ -151,7 +151,7 @@ describe('the impact cache the fast gate hands to each unit stage', () => {
   // Why: the ref and root alone do not pin the reached set. A file edited
   // while the gate runs (or a cache file reused by a later run on the same
   // ref) has another change set, and its stale impact would select the wrong
-  // tests; a reader must rebuild instead (PR #877 review).
+  // tests; a reader must rebuild instead.
   it('is refused for another set of changed files', () => {
     const file = path.join(root, 'impact.json');
     const impact = { tests: [], packages: ['Tour'], fullSuite: [] };

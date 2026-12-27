@@ -79,7 +79,14 @@ sub-build fails or any post-build assertion fails.
 8. Assert the combined tree contains the required files (`assertSiteTree`),
    among them `sitemap.xml`, `robots.txt`, `llms.txt` and `favicon.ico`:
    a crawler file lost from `public/` or a sitemap step that did not run
-   fails the deploy instead of 404-ing.
+   fails the deploy instead of 404-ing. Also the `third-party-licenses/NOTICE.txt`
+   of every app it built (`LICENCE_SERVING_APPS`): the licences of the bundled
+   libraries, written by each app's own Vite build
+   (`scripts/third-party-licences.mjs`), at the root for the Landing and under
+   `/<app>/` for the others.
+   Then assert that every package on that plugin's hand-kept list of code
+   inside packages is still bundled by some page
+   (`assertEmbeddedCodeListCurrent`); an entry nobody needs fails the build.
 9. Assert, as the last step, that `sitemap.xml` still matches the tree
    (`assertSitemapCurrent`): a step added after the sitemap would ship a
    page the sitemap leaves out.
@@ -164,6 +171,10 @@ crawler expects.
 out, a missing or empty source refused) and the guard (red for a chunk naming
 the folder without it, or with it empty; green with it, or with no chunk
 naming it), on temp folders.
+
+`tests/repo-config/third-party-licences-everywhere.test.js` - the script asks
+every app it builds for its licence files and calls the check of the hand-kept
+list of code inside packages.
 
 `tests/repo-config/build-site-wiring.test.js` — **a wiring test, not a build**
 It pins the six things that exist only in this script and fail only in

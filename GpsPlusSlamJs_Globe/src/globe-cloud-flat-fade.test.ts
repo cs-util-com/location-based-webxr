@@ -1,11 +1,10 @@
 /**
- * Why this test matters: the owner (2026-10-07, on r793, flying into the
- * Alps): the flat cloud layer over the Earth "is still too visible at
- * 1,000 km and at 100 km; it should weaken much earlier and be gone at the
- * latest when the volumetric clouds are fully in". And the recorded
- * invariant (`globe-cloud-volume.ts`): no altitude draws the clouds twice or
- * not at all, so the layer hands over to the volume through the volume's own
- * fade.
+ * Why this test matters: the flat cloud layer over the Earth, drawn at full
+ * strength, is still too visible at 1,000 km and at 100 km; it weakens early
+ * and is gone at the latest when the volumetric clouds are fully in. And the
+ * recorded invariant (`globe-cloud-volume.ts`): no altitude draws the clouds
+ * twice or not at all, so the layer hands over to the volume through the
+ * volume's own fade.
  */
 
 import { describe, expect, it } from "vitest";
@@ -25,7 +24,7 @@ describe("flatCloudShare", () => {
     expect(flatCloudShare(2 * KM, LAB)).toBe(0);
   });
 
-  // The owner's 1,000 km and 100 km: clearly weaker than at the top.
+  // 1,000 km and 100 km: clearly weaker than at the top.
   it("is clearly weaker at 1,000 km and weak by 100 km", () => {
     expect(flatCloudShare(1_000 * KM, LAB)).toBeLessThan(0.75);
     expect(flatCloudShare(100 * KM, LAB)).toBeCloseTo(
@@ -43,8 +42,8 @@ describe("flatCloudShare", () => {
     }
   });
 
-  // C2: the volume takes over exactly what the layer gives up below its
-  // ceiling, so the clouds never vanish between the two.
+  // The volume takes over exactly what the layer gives up below its ceiling,
+  // so the clouds never vanish between the two.
   it("hands over to the volume through the volume's own fade", () => {
     for (let h = 40 * KM; h >= 15 * KM; h -= 0.5 * KM) {
       const volume = cloudVolumeShare(h / KM, LAB);
@@ -79,7 +78,7 @@ describe("flatCloudShare", () => {
 // drawers (flat, shell, slab) share 1 at every altitude
 // (`cloudShellVolumeShares`), the flat layer keeps its own weakening on its
 // share, and without the shell nothing changes.
-describe("flatCloudShare with the spherical volume (R4d)", () => {
+describe("flatCloudShare with the spherical volume", () => {
   const SHELL = { ...LAB, shellTopKm: 700, shellBandKm: 300 };
 
   it("is unchanged without the shell", () => {
@@ -125,7 +124,7 @@ describe("flatCloudShare with the spherical volume (R4d)", () => {
 // its own fade band (900 to 700 km by default) instead of giving up exactly
 // what the shell takes: for a stretch both draw (on purpose), and never
 // neither.
-describe("flatCloudShare overlapping the spherical volume (round 5, C5)", () => {
+describe("flatCloudShare overlapping the spherical volume", () => {
   const ceiling = { ceilingKm: 40, fadeKm: 25 };
   const shell = { shellTopKm: 800, shellBandKm: 250 };
   const flatOut = { fromKm: 900, toKm: 700 };

@@ -9,6 +9,7 @@
  * @see read-splat-package.ts.md
  */
 
+import type { Vector3 } from "gps-plus-slam-app-framework/core";
 import {
   ArchiveLimitError,
   DEFAULT_ARCHIVE_LIMITS,
@@ -18,19 +19,22 @@ import { type PlyView, readPly } from "../splat-trainer/ply-crop.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
 import { type SplatBounds, splatBounds } from "./splat-bounds.js";
 import {
-  isStretchPath,
+  isWalkedLine,
   PACKAGE_FORMAT,
   PACKAGE_MANIFEST,
   PACKAGE_VERDICTS,
   PACKAGE_VERSION,
   type PackageManifest,
   type PackageStretch,
+  stretchPath,
+  type WalkedLine,
 } from "./splat-package-format.js";
 
 /** Why the file is refused whole. */
 type PackageRefusalKind =
   | "unreadable"
   | "not-a-zip"
+  | "cut-off"
   | "no-manifest"
   | "bad-manifest"
   | "newer-version"
@@ -41,7 +45,6 @@ type PackageRefusalKind =
 /** Why one stretch is refused; the others still read. */
 type StretchRefusalKind =
   | "stretch-missing"
-  | "stretch-path"
   | "stretch-unreadable"
   | "too-large"
   | "no-memory"
@@ -55,12 +58,20 @@ interface SplatRefusal<Kind extends string = string> {
   readonly field?: string;
 }
 
+/** The most places of solid splats a stretch hands out. */
+const MOST_SOLID = 60_000;
+/** Less opaque than this is haze, not a thing. */
+const SOLID = 0.31;
+
 /** A stretch's splat, ready to draw. */
 export interface StretchSplat {
   /** The PLY, as the package holds it. */
   readonly bytes: ArrayBuffer;
   readonly splats: number;
   readonly bounds: SplatBounds;
+  /** Where solid splats are, a sample of at most {@link MOST_SOLID}: what a
+   *  tap on the picture can point at. */
+  readonly solid: readonly Vector3[];
 }
 
 type StretchRead =
@@ -74,6 +85,9 @@ export type SplatPackageRead =
   | {
       readonly kind: "read";
       readonly manifest: PackageManifest;
+      /** The file should tell where the walk went and cannot: its `line` is
+       *  null for that, not because there is none. */
+      readonly lineDamaged: boolean;
       /** Reads the stretch with this number. Rejects with a RangeError for
        *  a number the manifest does not list, and for nothing else. */
       readonly readStretch: (number: number) => Promise<StretchRead>;
@@ -101,6 +115,17 @@ const UNREADABLE = {
   kind: "unreadable",
   sentence:
     "The browser could not read this file: it may have been moved or changed since you picked it.",
+} as const;
+
+const NOT_A_ZIP = {
+  kind: "not-a-zip",
+  sentence: "This file is not a splat file.",
+} as const;
+
+/** A zip whose end is missing, and with it the list of what is in it. */
+const CUT_OFF = {
+  kind: "cut-off",
+  sentence: "This splat file is damaged: it was not copied to its end.",
 } as const;
 
 const refuse = (kind: PackageRefusalKind, sentence: string): never => {
@@ -137,7 +162,6 @@ const isCount = (v: unknown): v is number =>
 const isFromOne = (v: unknown): v is number => isCount(v) && v >= 1;
 const isDecibels = (v: unknown): v is number | null =>
   v === null || Number.isFinite(v);
-const isPath = (v: unknown): v is string | null => v === null || isString(v);
 const isVerdict = (v: unknown): v is PackageStretch["verdict"] =>
   v === null || PACKAGE_VERDICTS.some((verdict) => verdict === v);
 
@@ -145,8 +169,12 @@ function stretchOf(value: unknown, at: string): PackageStretch {
   const s = fieldsOf(value, at);
   const fromM = checked(s.fromM, isMetres, `${at}.fromM`);
   const pastStart = (v: unknown): v is number => isMetres(v) && v >= fromM;
+  const number = checked(s.number, isFromOne, `${at}.number`);
+  // The stretch's own file or none: any other would show another place.
+  const isOwnFile = (v: unknown): v is string | null =>
+    v === null || v === stretchPath(number);
   return {
-    number: checked(s.number, isFromOne, `${at}.number`),
+    number,
     fromM,
     toM: checked(s.toM, pastStart, `${at}.toM`),
     photos: checked(s.photos, isCount, `${at}.photos`),
@@ -156,7 +184,7 @@ function stretchOf(value: unknown, at: string): PackageStretch {
     reasons: checked(s.reasons, isTexts, `${at}.reasons`),
     atCameraDb: checked(s.atCameraDb, isDecibels, `${at}.atCameraDb`),
     heldOutDb: checked(s.heldOutDb, isDecibels, `${at}.heldOutDb`),
-    splat: checked(s.splat, isPath, `${at}.splat`),
+    splat: checked(s.splat, isOwnFile, `${at}.splat`),
   };
 }
 
@@ -187,16 +215,40 @@ function stretchesOf(value: unknown): PackageStretch[] {
   return stretches;
 }
 
+type Line = Pick<Package, "lineDamaged"> & { readonly line: WalkedLine | null };
+
+/** The line of a file of this version. A damaged one is left out whole and
+ *  does not refuse the file: the splats, hours of training, are good. */
+function lineOf(value: unknown, version: number): Line {
+  // Version 0 had none.
+  if (version === 0 || value === null)
+    return { line: null, lineDamaged: false };
+  if (!isWalkedLine(value)) return { line: null, lineDamaged: true };
+  const line = value.map((piece) =>
+    piece.map(({ atM, position, look }) => ({ atM, position, look })),
+  );
+  return { line, lineDamaged: false };
+}
+
+type Package = Pick<
+  Extract<SplatPackageRead, { kind: "read" }>,
+  "manifest" | "lineDamaged"
+>;
+
+/** Whether this page reads files of `version`. */
+const isKnown = (version: number): version is PackageManifest["version"] =>
+  version <= PACKAGE_VERSION;
+
 /** The manifest, every field checked. Throws a {@link FieldError}, or a
  *  {@link PackageRefused} for a file that is whole but not for a viewer. */
-function manifestOf(value: unknown): PackageManifest {
+function packageOf(value: unknown): Package {
   const m = fieldsOf(value, "manifest");
   if (m.format !== PACKAGE_FORMAT) throw new FieldError("format");
   // Judged first: a later version may have changed any other field. An
   // earlier one is not "newer": the fields below judge it.
   const version = checked(m.version, isCount, "version");
-  if (version > PACKAGE_VERSION) {
-    refuse(
+  if (!isKnown(version)) {
+    return refuse(
       "newer-version",
       "This splat file was saved by a newer version of the splat trainer than this page can read.",
     );
@@ -208,17 +260,20 @@ function manifestOf(value: unknown): PackageManifest {
       "This file comes from a practice run, so there is no splat in it.",
     );
   }
-  return {
+  const { line, lineDamaged } = lineOf(m.line, version);
+  const manifest: PackageManifest = {
     format: PACKAGE_FORMAT,
-    version: PACKAGE_VERSION,
+    version,
     trainer: "gpu",
     placeholder: false,
     ...(m.note === undefined
       ? {}
       : { note: checked(m.note, isString, "note") }),
     walk: walkOf(m.walk),
+    line,
     stretches: stretchesOf(m.stretches),
   };
+  return { manifest, lineDamaged };
 }
 
 const parsed = (text: string): unknown => {
@@ -234,9 +289,20 @@ const parsed = (text: string): unknown => {
 const isAmbiguous = (names: readonly string[], name: string): boolean =>
   names.indexOf(name) !== names.lastIndexOf(name);
 
+/** Refuses a package of which no stretch has a splat that `holds` finds. */
+function refuseWithoutSplat(
+  { manifest }: Package,
+  holds: (stretch: PackageStretch & { readonly splat: string }) => boolean,
+): void {
+  const any = manifest.stretches.some(
+    ({ splat, ...rest }) => splat !== null && holds({ ...rest, splat }),
+  );
+  if (!any) refuse("no-splat", "This file has no finished splat in it.");
+}
+
 /** The manifest of the zip in `file`, with at least one stretch whose
  *  splat the zip holds. */
-function openManifest(file: Blob): Promise<PackageManifest> {
+function openManifest(file: Blob): Promise<Package> {
   return withZipBlobDirectory(file, async (zip) => {
     if (!zip.names.includes(PACKAGE_MANIFEST)) {
       refuse(
@@ -254,16 +320,9 @@ function openManifest(file: Blob): Promise<PackageManifest> {
         // The zip lists it, but its bytes do not unpack.
         throw new FieldError("manifest");
       });
-    const manifest = manifestOf(parsed(await blob.text()));
-    if (
-      !manifest.stretches.some(
-        ({ splat }) =>
-          splat !== null && isStretchPath(splat) && zip.names.includes(splat),
-      )
-    ) {
-      refuse("no-splat", "This file has no finished splat in it.");
-    }
-    return manifest;
+    const found = packageOf(parsed(await blob.text()));
+    refuseWithoutSplat(found, ({ splat }) => zip.names.includes(splat));
+    return found;
   });
 }
 
@@ -285,7 +344,7 @@ function refusalFor(error: unknown): SplatRefusal<PackageRefusalKind> {
     return { kind: "too-large", sentence: error.message };
   }
   if (error instanceof DOMException) return UNREADABLE;
-  return { kind: "not-a-zip", sentence: "This file is not a splat file." };
+  return NOT_A_ZIP;
 }
 
 /** What a splat needs beside `readPly`'s own four: colour, size and turn. */
@@ -299,24 +358,60 @@ const holdsSplats = (view: PlyView): boolean => {
   return SPLAT_FIELDS.every((name) => lines.includes(`property float ${name}`));
 };
 
+const solidOf = ({ count, positions, opacities }: PlyView): Vector3[] => {
+  const step = Math.max(1, Math.ceil(count / MOST_SOLID));
+  return positions.filter(
+    (p, i) =>
+      i % step === 0 && (opacities[i] ?? 0) > SOLID && p.every(Number.isFinite),
+  );
+};
+
+/** The splat in `ply`. Throws for one that is not what the format says. */
+function splatOf(ply: ArrayBuffer): StretchRead {
+  const view = readPly(ply);
+  const bounds = splatBounds(view.positions);
+  if (bounds === null || !holdsSplats(view)) {
+    throw new Error("The PLY holds no splat to draw.");
+  }
+  const splat = { bytes: ply, splats: view.count, bounds };
+  return { kind: "read", ...splat, solid: solidOf(view) };
+}
+
+type StretchFault = [kind: StretchRefusalKind, what: string];
+const NO_SPLAT: StretchFault = [
+  "stretch-missing",
+  "has no splat in this file.",
+];
+const NO_MEMORY: StretchFault = [
+  "no-memory",
+  "cannot be opened: there is not enough memory for it.",
+];
+const NOT_READABLE: StretchFault = [
+  "stretch-unreadable",
+  "is damaged and cannot be read.",
+];
+
+const refusedStretch = (
+  number: number,
+  ...[kind, what]: StretchFault
+): StretchRead => ({
+  kind: "refused",
+  refusal: { kind, sentence: `Stretch ${String(number)} ${what}` },
+});
+
 async function readStretchOf(
   file: Blob,
   { number, splat }: PackageStretch,
 ): Promise<StretchRead> {
-  const refused = (kind: StretchRefusalKind, what: string): StretchRead => ({
-    kind: "refused",
-    refusal: { kind, sentence: `Stretch ${String(number)} ${what}` },
-  });
+  const refused = (...fault: StretchFault): StretchRead =>
+    refusedStretch(number, ...fault);
   if (splat === null) {
-    return refused("stretch-missing", "has no splat in this file.");
-  }
-  if (!isStretchPath(splat)) {
-    return refused("stretch-path", "points to a file that is not a stretch.");
+    return refused(...NO_SPLAT);
   }
   try {
     return await withZipBlobDirectory(file, async (zip) => {
       if (!zip.names.includes(splat)) {
-        return refused("stretch-missing", "has no splat in this file.");
+        return refused(...NO_SPLAT);
       }
       if (isAmbiguous(zip.names, splat)) {
         return refused(
@@ -328,17 +423,9 @@ async function readStretchOf(
       // Whole and unpacked by now, so what can still fail is making room.
       const bytes = await unpacked.arrayBuffer().catch(() => null);
       if (bytes === null) {
-        return refused(
-          "no-memory",
-          "cannot be opened: there is not enough memory for it.",
-        );
+        return refused(...NO_MEMORY);
       }
-      const view = readPly(bytes);
-      const bounds = splatBounds(view.positions);
-      if (bounds === null || !holdsSplats(view)) {
-        return refused("stretch-unreadable", "is damaged and cannot be read.");
-      }
-      return { kind: "read", bytes, splats: view.count, bounds };
+      return splatOf(bytes);
     });
   } catch (error) {
     if (error instanceof DOMException) {
@@ -346,27 +433,78 @@ async function readStretchOf(
     }
     return error instanceof ArchiveLimitError
       ? refused("too-large", "is too large to open here.")
-      : refused("stretch-unreadable", "is damaged and cannot be read.");
+      : refused(...NOT_READABLE);
   }
 }
 
 /** Opens `file`. Never rejects: what is wrong with it is the refusal. */
 export async function readSplatPackage(file: Blob): Promise<SplatPackageRead> {
-  let manifest: PackageManifest;
+  let found: Package;
   try {
-    manifest = await openManifest(file);
+    found = await openManifest(file);
+  } catch (error) {
+    const refusal = refusalFor(error);
+    return {
+      kind: "refused",
+      refusal:
+        refusal === NOT_A_ZIP && (await startsAsZip(file)) ? CUT_OFF : refusal,
+    };
+  }
+  return openedPackage(found, (stretch) => readStretchOf(file, stretch));
+}
+
+/** Whether the file begins with a zip's first entry. */
+async function startsAsZip(file: Blob): Promise<boolean> {
+  const head = await file
+    .slice(0, 4)
+    .text()
+    .catch(() => "");
+  return head === "PK\u0003\u0004";
+}
+
+const openedPackage = (
+  found: Package,
+  read: (stretch: PackageStretch) => Promise<StretchRead>,
+): SplatPackageRead => ({
+  kind: "read",
+  ...found,
+  readStretch: async (number) => {
+    const stretch = found.manifest.stretches.find((s) => s.number === number);
+    if (stretch === undefined) {
+      throw new RangeError(`The package has no stretch ${String(number)}`);
+    }
+    return read(stretch);
+  },
+});
+
+/** A package's parts, as a page that made them has them. */
+export interface SplatParts {
+  /** What `splat-package.json` would say; not trusted. */
+  readonly manifest: unknown;
+  /** Each stretch's PLY, by the stretch's number. */
+  readonly splats: ReadonlyMap<number, Blob>;
+}
+
+/** Opens a package that was never packed, under the rules of a file: a zip
+ *  would be a second copy of every stretch. */
+export function openSplatParts(parts: SplatParts): SplatPackageRead {
+  const { splats } = parts;
+  let found: Package;
+  try {
+    found = packageOf(parts.manifest);
+    refuseWithoutSplat(found, ({ number }) => splats.has(number));
   } catch (error) {
     return { kind: "refused", refusal: refusalFor(error) };
   }
-  return {
-    kind: "read",
-    manifest,
-    readStretch: async (number) => {
-      const stretch = manifest.stretches.find((s) => s.number === number);
-      if (stretch === undefined) {
-        throw new RangeError(`The package has no stretch ${String(number)}`);
-      }
-      return readStretchOf(file, stretch);
-    },
-  };
+  return openedPackage(found, async ({ number, splat }) => {
+    const ply = splat === null ? undefined : splats.get(number);
+    if (ply === undefined) return refusedStretch(number, ...NO_SPLAT);
+    const bytes = await ply.arrayBuffer().catch(() => null);
+    if (bytes === null) return refusedStretch(number, ...NO_MEMORY);
+    try {
+      return splatOf(bytes);
+    } catch {
+      return refusedStretch(number, ...NOT_READABLE);
+    }
+  });
 }

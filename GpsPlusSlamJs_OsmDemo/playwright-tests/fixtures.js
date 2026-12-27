@@ -52,8 +52,8 @@ export const SUITE_SCHEME = "today";
 
 /**
  * The token a spec of the app's DEFAULT look adds (`look=app`): the fixture
- * removes it and adds neither look pin, so the page boots whatever the app
- * defaults to. It never reaches the app.
+ * removes it and adds no look pin, `world=off` included, so the page boots
+ * whatever the app defaults to. It never reaches the app.
  */
 export const APP_LOOK_TOKEN = "look=app";
 
@@ -68,8 +68,14 @@ let schemePinAdded = false;
 /**
  * An app URL with the suite's pins, each unless the URL already names it:
  * the sun date, the forests off (`forests=off`), the ground mode
- * (`ground=cpu-slope`) and the colour scheme (`scheme=today`). Under
- * `look=app` the token goes and neither look pin is added.
+ * (`ground=cpu-slope`), the city without the globe (`world=off`) and the
+ * colour scheme (`scheme=today`). Under `look=app` the token goes and none of
+ * the last three is added.
+ *
+ * THE GLOBE IS OFF BY DEFAULT IN THE SUITE: most specs measure the city's own
+ * frame, and the software renderer needs seconds for one frame of air and
+ * clouds. What a visitor gets, the city in the globe, is tested where a spec
+ * asks for it (`look=app`, or its own `world` key).
  *
  * THE FORESTS ARE OFF BY DEFAULT IN THE SUITE: their trees stand in the
  * pixels, draw counts and light readings most specs measure, and their tiles
@@ -88,7 +94,7 @@ export function withPinnedSunDate(url) {
   const params = parsed.searchParams;
   const appLook = takeAppLookToken(params);
   schemePinAdded = false;
-  const pinned = ["date", "forests", "ground", "scheme"];
+  const pinned = ["date", "forests", "ground", "world", "scheme"];
   if (!appLook && pinned.every((key) => params.has(key))) return url;
   if (!params.has("date")) params.set("date", SUN_PIN_DATE);
   if (!params.has("forests")) params.set("forests", "off");
@@ -119,6 +125,7 @@ function takeAppLookToken(params) {
  */
 function addLookPins(params) {
   if (!params.has("ground")) params.set("ground", SUITE_GROUND);
+  if (!params.has("world")) params.set("world", "off");
   if (params.has("scheme")) return;
   params.set("scheme", SUITE_SCHEME);
   schemePinAdded = true;
@@ -127,8 +134,8 @@ function addLookPins(params) {
 /**
  * A page URL's query WITHOUT the suite's pins, for assertions about the
  * app's own URL keys (`url-state.ts` keeps parameters it does not own, so
- * the pins survive every write): the sun date, the forests default and the
- * ground mode always (the app never writes `ground`), and `scheme=today`
+ * the pins survive every write): the sun date, the forests default, the
+ * ground mode and `world` always (the app never writes them), and `scheme=today`
  * only when the fixture added it, never under `look=app`: the app writes
  * that name itself when the Today colours are chosen, and an assertion must
  * see it then.
@@ -141,6 +148,7 @@ export function appSearch(url) {
   params.delete("date");
   params.delete("forests");
   params.delete("ground");
+  params.delete("world");
   if (schemePinAdded && params.get("scheme") === SUITE_SCHEME) {
     params.delete("scheme");
   }
@@ -360,7 +368,7 @@ const isBasemap = (url) =>
  * quietly refetching on every redraw.
  *
  * @param {import('@playwright/test').Page} page
- * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean }} [options]
+ * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean, refuseOverpass?: boolean }} [options]
  * `distinctIdsPerQuery` gives each Overpass answer its own element ids (the
  * first answer keeps the fixture's): the same park, but features no other
  * tile shares. Without it every tile carries the same features, so merging
@@ -372,12 +380,17 @@ const isBasemap = (url) =>
  * the first neighbour stays in flight.
  *
  * `refuseOtherTiles` answers every query for another tile than the first one
- * asked with a 400: the page boots on its own tile and no neighbour arrives.
+ * asked with a 400 until `acceptOverpass()`: the page boots on its own tile
+ * and no neighbour arrives.
+ *
+ * `refuseOverpass` answers every query with a 400 until `acceptOverpass()`.
  */
 export async function stubNetwork(page, options = {}) {
   const counts = {
     overpassStatus: 0,
     overpassQuery: 0,
+    /** The queries' bodies, one per tile: operators race with the same one. */
+    tilesQueried: /** @type {Set<string>} */ (new Set()),
     /** Requests to the static tile host, every one aborted. */
     staticTiles: 0,
     /**
@@ -412,6 +425,11 @@ export async function stubNetwork(page, options = {}) {
       releaseOverpass();
       overpassHeld = undefined;
     },
+    /** Ends `refuseOverpass` and `refuseOtherTiles`: all later queries are answered. */
+    acceptOverpass: () => {
+      overpassRefused = false;
+      otherTilesRefused = false;
+    },
   };
   const payload = JSON.stringify(parkPayload());
   /** Resolved by `counts.releaseTerrain()`; see the `holdTerrain` option. */
@@ -422,6 +440,8 @@ export async function stubNetwork(page, options = {}) {
   /** Pending only between `holdOverpass()` and `releaseOverpass()`. */
   let overpassHeld;
   let releaseOverpass = () => undefined;
+  let overpassRefused = options.refuseOverpass === true;
+  let otherTilesRefused = options.refuseOtherTiles === true;
   if (options.holdOtherTiles === true) counts.holdOverpass();
   /** The first query's body: two operators race it, with the same one. */
   let firstQuery;
@@ -456,12 +476,13 @@ export async function stubNetwork(page, options = {}) {
     // Counted BEFORE the hold, so a test can see the request was issued while
     // still deciding when it may answer.
     const body = route.request().postData() ?? route.request().url();
+    counts.tilesQueried.add(body);
     firstQuery ??= body;
     const ownTile = body === firstQuery;
     const exempt = options.holdOtherTiles === true && ownTile;
     if (overpassHeld !== undefined && !exempt) await overpassHeld;
 
-    const refused = options.refuseOtherTiles === true && !ownTile;
+    const refused = overpassRefused || (otherTilesRefused && !ownTile);
     const status = refused ? 400 : (options.overpassStatus ?? 200);
     if (status !== 200) {
       // 400 rather than 503 on purpose: a non-retryable status escapes the
@@ -493,17 +514,20 @@ export async function stubNetwork(page, options = {}) {
   // deterministic AND the tier the status bar reports, so the test can assert
   // which table it is judging.
   //
-  // `ruleSheetCsv` serves a real table instead, so the LIVE and CACHE tiers can
-  // be exercised at all — without it every test runs on the snapshot and the
+  // `ruleSheetCsv` (the text, or a function that gives it, late if it likes)
+  // serves a real table instead, so the LIVE tier can be exercised at all; without it every test runs on the snapshot and the
   // cache path has no coverage, which is how a loader whose cache was disabled in
   // its only consumer went unnoticed (#233).
-  await page.route(isRuleSheet, (route) => {
+  await page.route(isRuleSheet, async (route) => {
     counts.ruleSheet++;
     if (options.ruleSheetCsv === undefined) return route.abort();
     return route.fulfill({
       status: 200,
       contentType: "text/csv",
-      body: options.ruleSheetCsv,
+      body:
+        typeof options.ruleSheetCsv === "function"
+          ? await options.ruleSheetCsv()
+          : options.ruleSheetCsv,
     });
   });
 
@@ -576,6 +600,62 @@ export async function stubNetwork(page, options = {}) {
   });
 
   return counts;
+}
+
+/**
+ * Records every shader program the page links, by its source text. Call it
+ * BEFORE `page.goto`. Returns a reader of the links so far: how many different
+ * texts there are, and the texts one context linked more than once, each named
+ * by three's shader name and its two lengths.
+ *
+ * A repeated text means that the last material of a program was disposed
+ * before its successor was compiled: three deletes the program then, and the
+ * page waits for the same link again.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<() => Promise<{ texts: number, repeated: string[] }>>}
+ */
+export async function recordProgramLinks(page) {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const { shaderSource, attachShader, linkProgram } = gl;
+    /** @type {WeakMap<WebGLShader, string>} */
+    const sources = new WeakMap();
+    /** @type {WeakMap<WebGLProgram, string[]>} */
+    const texts = new WeakMap();
+    /** @type {Map<WebGL2RenderingContext, Map<string, number>>} */
+    const links = new Map();
+    gl.shaderSource = function (shader, source) {
+      sources.set(shader, source);
+      return shaderSource.call(this, shader, source);
+    };
+    gl.attachShader = function (program, shader) {
+      const text = sources.get(shader) ?? "";
+      texts.set(program, [...(texts.get(program) ?? []), text]);
+      return attachShader.call(this, program, shader);
+    };
+    gl.linkProgram = function (program) {
+      const own = links.get(this) ?? new Map();
+      links.set(this, own);
+      const text = (texts.get(program) ?? []).join("\u0000");
+      own.set(text, (own.get(text) ?? 0) + 1);
+      return linkProgram.call(this, program);
+    };
+    window.__e2eProgramLinks = () => {
+      const all = [...links.values()].flatMap((own) => [...own]);
+      return {
+        texts: all.length,
+        repeated: all
+          .filter(([, count]) => count > 1)
+          .map(([text, count]) => {
+            const name = /#define SHADER_NAME (\S+)/.exec(text)?.[1];
+            const sizes = text.split("\u0000").map((part) => part.length);
+            return `${count}x ${name ?? "unnamed"} ${sizes.join("/")}`;
+          }),
+      };
+    };
+  });
+  return () => page.evaluate(() => window.__e2eProgramLinks());
 }
 
 /**
@@ -939,6 +1019,73 @@ export async function holdWorkerCalls(page) {
         state.kind = undefined;
         for (const post of state.calls.splice(0)) post();
       }),
+  };
+}
+
+/**
+ * Puts the demo worker's `setTimeout` on a clock the test can move forward.
+ * Playwright's own `page.clock` reaches the page only, not its workers.
+ * Call it before `goto`; `ready` resolves once the worker is on the clock.
+ * Timers set before that keep the real one, so hold back what starts the timer
+ * in question until then.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {{
+ *   ready: Promise<void>,
+ *   waits: () => Promise<number[]>,
+ *   advance: (ms: number) => Promise<void>,
+ * }} `waits` lists the lengths of the timers that run, `advance` moves the
+ *   clock and runs what came due.
+ */
+export function workerClock(page) {
+  const worker = page.waitForEvent("worker", (w) =>
+    w.url().includes("demo-worker"),
+  );
+  const ready = worker.then((w) =>
+    w.evaluate(() => {
+      const start = self.setTimeout.bind(self);
+      const end = self.clearTimeout.bind(self);
+      /** @type {Map<number, { ms: number, at: number, real: any, run: () => void }>} */
+      const timers = new Map();
+      // Far from the browser's own ids, which `clearTimeout` still takes.
+      let id = 1e9;
+      /** @type {any} */ (self).setTimeout = (run, ms = 0, ...args) => {
+        const mine = ++id;
+        const fire = () => {
+          timers.delete(mine);
+          run(...args);
+        };
+        const at = performance.now() + ms;
+        timers.set(mine, { ms, at, real: start(fire, ms), run: fire });
+        return mine;
+      };
+      /** @type {any} */ (self).clearTimeout = (which) => {
+        end(timers.get(which)?.real ?? which);
+        timers.delete(which);
+      };
+      /** @type {any} */ (self).__clock = {
+        waits: () => [...timers.values()].map(({ ms }) => ms),
+        advance: (/** @type {number} */ by) => {
+          for (const timer of [...timers.values()]) {
+            end(timer.real);
+            timer.at -= by;
+            const left = timer.at - performance.now();
+            if (left <= 0) timer.run();
+            else timer.real = start(timer.run, left);
+          }
+        },
+      };
+    }),
+  );
+  return {
+    ready,
+    waits: async () =>
+      (await worker).evaluate(() => /** @type {any} */ (self).__clock.waits()),
+    advance: async (ms) =>
+      (await worker).evaluate(
+        (by) => /** @type {any} */ (self).__clock.advance(by),
+        ms,
+      ),
   };
 }
 

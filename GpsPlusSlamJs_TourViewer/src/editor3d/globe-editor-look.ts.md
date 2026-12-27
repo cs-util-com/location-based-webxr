@@ -54,8 +54,9 @@ and a camera pose read back as a view.
 
 ## Invariants & assumptions
 
-- The stand-back uses a mean metres-per-degree of latitude; fine for tens
-  of metres to kilometres.
+- Metres turn into degrees with the ellipsoid's own factors at the view's
+  latitude (`metresPerDegreeAt` of `osm-h3`), the ground taken as flat: fine
+  for tens of metres to kilometres.
 - The carrier thresholds are a look to tune on screen, not a measurement.
 
 ## Example

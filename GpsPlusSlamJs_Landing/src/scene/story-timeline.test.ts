@@ -52,7 +52,7 @@ describe("buildStoryTimeline", () => {
     stage = makeStage();
   });
 
-  // Why this test matters: a review once claimed the QR
+  // Why this test matters: it is easy to believe the QR
   // accuracy ring stays invisible because "opacity" is tweened on the Mesh
   // rather than its material. Empirically the in-project anime.js timeline
   // DOES drive the material (0.85 at the beat's peak, no dead expando on the
@@ -67,7 +67,7 @@ describe("buildStoryTimeline", () => {
     const material = ringMesh.material as MeshStandardMaterial;
     // The renderer reads the MATERIAL's opacity — that is what must animate.
     expect(material.opacity).toBeGreaterThan(0.5);
-    // No dead expando on the mesh (the failure mode the review predicted).
+    // No dead expando on the mesh (the failure mode feared above).
     expect(ringMesh.opacity).toBeUndefined();
     // And the ring is mid-collapse (scale tween live at this seek).
     expect(snapRing.scale.x).toBeLessThan(3);

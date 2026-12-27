@@ -16,8 +16,8 @@ The landing page's one `clamp01`: clamps a number into `[0, 1]`.
   The two copies this replaces (`scroll-color.ts`, `scroll-story.ts`) were
   `v < 0 ? 0 : v > 1 ? 1 : v`, which lets `NaN` through.
   - An earlier version of this file said a zero pixel span made `NaN` reachable
-    and that it "used to land in a colour interpolation". **A review traced both
-    callers and that is false**: `scroll-color.ts` returns early for every
+    and that it "used to land in a colour interpolation". **Traced through both
+    callers, that is false**: `scroll-color.ts` returns early for every
     non-finite input and for both ends of its band before it divides, and
     `scroll-story.ts` is guarded by `height > 0` and by a non-empty section
     list. The correction is recorded rather than quietly removed, because the

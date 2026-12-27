@@ -52,6 +52,25 @@ describe("the splat view's state", () => {
     ).toEqual({ id: "b", status: "reading", refusal: null });
   });
 
+  // Why: a phone holds few stretches at once, so one that is far behind is
+  // given back and loaded again when the walk returns to it.
+  it("lets a loaded stretch go, and only a loaded one", () => {
+    const loaded = after(
+      ...OPEN,
+      A.stretchLoading({ file: "a", number: 1 }),
+      A.stretchLoaded({ file: "a", number: 1 }),
+      A.stretchLoading({ file: "a", number: 2 }),
+    );
+    const letGo = [1, 2].reduce(
+      (s, number) => splatViewReducer(s, A.stretchLetGo({ file: "a", number })),
+      loaded,
+    );
+    expect(letGo.stretches.map((s) => s.status)).toEqual([
+      "waiting",
+      "loading",
+    ]);
+  });
+
   // Why: loading takes seconds, and a person may open a second file
   // meanwhile. A late step of the first must not mark the second's stretch
   // of the same number.
@@ -67,6 +86,7 @@ describe("the splat view's state", () => {
       A.fileOpened({ file: "a", stretches: [7] }),
       A.stretchLoading({ file: "a", number: 1 }),
       A.stretchLoaded({ file: "a", number: 1 }),
+      A.stretchLetGo({ file: "a", number: 1 }),
       A.stretchRefused({ file: "a", number: 1, sentence: "No." }),
       A.stretchShown({ file: "a", number: 1, shown: false }),
     ]) {

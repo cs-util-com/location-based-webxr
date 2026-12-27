@@ -39,7 +39,7 @@ test("the speed dust draws nothing by default, nor for a held view", async ({
 // along its travel, so the streaks must pour out of the screen's centre:
 // the focus of expansion (where the measured velocity points) near the
 // centre is the independent check (that each streak runs away from the
-// focus holds by construction for any velocity, the milestone review, so
+// focus holds by construction for any velocity, so
 // it is only a drawing check). Low and slow, and after a jump back out,
 // nothing.
 test("during a flight the streaks pour outward from where the camera heads, and stop with it", async ({
@@ -124,8 +124,8 @@ test("the streaks' knobs reach the pass, live", async ({ page }) => {
   expect(errors).toEqual([]);
   // The owner's pick (DEC-R3-17): 2,500 by default.
   expect(before.count).toBe(2500);
-  // Every knob the panel names reaches the pass (the milestone review: the
-  // first version asserted the count only).
+  // Every knob the panel names reaches the pass (the count
+  // alone would miss a knob that is never handed on).
   expect(after).toMatchObject({
     count: 700,
     gain: 2,

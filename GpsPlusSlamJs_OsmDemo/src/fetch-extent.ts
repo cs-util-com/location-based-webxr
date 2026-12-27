@@ -41,9 +41,7 @@
  */
 
 import { cellArea, cellToBoundary } from "h3-js";
-
-/** Metres per degree of latitude. Constant to well within this purpose. */
-const METRES_PER_DEG_LAT = 111_320;
+import { metresPerDegreeAt } from "osm-h3";
 
 export interface Bounds {
   readonly south: number;
@@ -118,7 +116,7 @@ export interface ExtentSummary {
 /**
  * Measures one fetch tile.
  *
- * Equirectangular, with longitude scaled by the mid-latitude cosine. At a
+ * Equirectangular, with both axes scaled at the mid-latitude. At a
  * ~2.8 km hexagon the error is far below anything this display is used for, and
  * the alternative — a geodesic area — would imply a precision the picture does
  * not have. The HEX area is exact regardless: it comes from H3 itself rather
@@ -126,13 +124,9 @@ export interface ExtentSummary {
  */
 export function summariseExtent(tile: string): ExtentSummary {
   const bounds = tileBounds(tile);
-  const midLat = (bounds.south + bounds.north) / 2;
-  const heightKm = ((bounds.north - bounds.south) * METRES_PER_DEG_LAT) / 1000;
-  const widthKm =
-    ((bounds.east - bounds.west) *
-      METRES_PER_DEG_LAT *
-      Math.cos((midLat * Math.PI) / 180)) /
-    1000;
+  const perDegree = metresPerDegreeAt((bounds.south + bounds.north) / 2);
+  const heightKm = ((bounds.north - bounds.south) * perDegree.north) / 1000;
+  const widthKm = ((bounds.east - bounds.west) * perDegree.east) / 1000;
   const boxAreaKm2 = widthKm * heightKm;
   const hexAreaKm2 = cellArea(tile, "km2");
   return {

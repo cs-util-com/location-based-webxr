@@ -8,8 +8,8 @@
  * (the multiplicative identity) that looks like "no rules matched" rather than
  * like a bug.
  *
- * **The plan's prose says `key=value`; the real sheet and the C# reference both
- * use `key_value`.** The sheet wins — it is the actual data. Verified against
+ * **Not `key=value`: the real sheet and the C# reference both use
+ * `key_value`.** The sheet decides — it is the actual data. Verified against
  * the live sheet on 2026-07-28: 721 of 729 rows carry separator `_`.
  *
  * @see osm-tags.ts.md

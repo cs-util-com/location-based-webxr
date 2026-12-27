@@ -1,14 +1,14 @@
 /**
  * Keeping the relief's decoded heights past their tiles.
  *
- * Why this test matters: the owner zoomed out and back in and saw the
- * elevation load again. Leaving the band drains the relief's tiles, and the
- * library frees a decoded height grid as soon as its last tile is gone, so
- * a return fetched and decoded every height tile anew. The keeper holds one
- * extra lock on each released grid, newest first, within a byte budget, so
- * a return finds the grid in the library's own cache. These tests pin the
- * locks it takes and gives back (a leak would hold memory forever; a missed
- * lock would change nothing) and the library members it relies on.
+ * Why this test matters: zooming out and back in loaded the elevation again.
+ * Leaving the band drains the relief's tiles, and the library frees a decoded
+ * height grid as soon as its last tile is gone, so a return fetched and
+ * decoded every height tile anew. The keeper holds one extra lock on each
+ * released grid, newest first, within a byte budget, so a return finds the
+ * grid in the library's own cache. These tests pin the locks it takes and
+ * gives back (a leak would hold memory forever; a missed lock would change
+ * nothing) and the library members it relies on.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

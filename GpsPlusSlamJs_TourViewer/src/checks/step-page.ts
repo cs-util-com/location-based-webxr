@@ -1,5 +1,5 @@
 /**
- * What the check pages that go step by step share: results kept in the
+ * What a check page that goes step by step needs: results kept in the
  * browser, attempts that failed, and one file that leaves the page.
  *
  * Sidecar: `step-page.ts.md`.
@@ -81,7 +81,7 @@ export function browserStorage(doc: Document): PageStorage {
 /** A thousandth is finer than anything these pages measure. */
 export function roundNumbers(_key: string, value: unknown): unknown {
   if (typeof value !== "number" || Number.isInteger(value)) return value;
-  // The limits of "silent" are smaller than that and stay as they are.
+  // Smaller ones would turn into 0 and stay as they are.
   return Math.abs(value) < 0.001 ? value : Math.round(value * 1000) / 1000;
 }
 
