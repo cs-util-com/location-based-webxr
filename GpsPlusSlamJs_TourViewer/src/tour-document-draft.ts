@@ -648,9 +648,9 @@ export function followDocument(
     stationCameBack(before, after) ||
     [...telling].some((id) => !told.has(id))
   ) {
-    follow(rest, saveSettings());
+    void follow(rest, saveSettings());
   } else {
-    follow(rest);
+    void follow(rest);
     void saveSettings();
   }
   if (draft.saveCodes === undefined || hands === undefined) return;

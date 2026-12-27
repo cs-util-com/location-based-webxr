@@ -2244,13 +2244,6 @@ describe("createEditorDraft, the stations the page created", () => {
 });
 
 /**
- * Why these tests matter: a file of the draft that is there and cannot be
- * read is not a file that is missing. Everything an open reads and does not
- * offer is removed, so taking the one for the other deletes work nobody has
- * seen, and an open that rejects shows no tour at all. The visit goes
- * without a backup instead, said, and the next open that reads offers it.
- */
-/**
  * Why these tests matter: one step can write an item and the settings record,
  * in two queues, and the second must wait for the first (`followDocument`). A
  * wait between queues can lock them up: the tab's hold is then never let go,
@@ -2333,21 +2326,17 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     await draft.letGo();
 
     b.failPutsOf = null;
-    for (const key of [K1, K2]) {
-      const next = draftIn(b, hold);
-      const { backedUp, offer } = await next.open(key, ORIGINAL);
-      expect(backedUp, `${key} is not held any more`).toBe(true);
-      if (key === K2) {
-        // b's own record stayed with its refused deletion; a restore keeps
-        // the story's (`restored`).
-        expect(offer?.objects.map(captionOf)).toEqual(["The gate", "far"]);
-        expect([
-          ...storyItemIds({ stations: offer?.settings?.frames ?? [] }),
-        ]).toEqual(["b"]);
-      }
-      next.close();
-      await next.letGo();
-    }
+    const old = draftIn(b, hold);
+    expect((await old.open(K1, ORIGINAL)).backedUp, "K1 is free").toBe(true);
+    const next = draftIn(b, hold);
+    const { backedUp, offer } = await next.open(K2, ORIGINAL);
+    expect(backedUp, "K2 is free").toBe(true);
+    // b's own record stayed with its refused deletion; a restore keeps the
+    // story's (`restored`).
+    expect(offer?.objects.map(captionOf)).toEqual(["The gate", "far"]);
+    expect([
+      ...storyItemIds({ stations: offer?.settings?.frames ?? [] }),
+    ]).toEqual(["b"]);
   });
 
   // Why: a key move copies every brought-in file, which takes seconds for a
@@ -2586,6 +2575,13 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
   });
 });
 
+/**
+ * Why these tests matter: a file of the draft that is there and cannot be
+ * read is not a file that is missing. Everything an open reads and does not
+ * offer is removed, so taking the one for the other deletes work nobody has
+ * seen, and an open that rejects shows no tour at all. The visit goes
+ * without a backup instead, said, and the next open that reads offers it.
+ */
 describe("a draft whose files cannot be read", () => {
   const VOICE: TourAsset = {
     id: "c".repeat(64),

@@ -1833,8 +1833,10 @@ describe.each(PAGES)(
         const left = standsAt(page);
         const next = await reopen(open, browser, page);
         await next.restore();
-        if (changedAgain) expect(standsAt(next)).toEqual(left);
-        else expect(standsAt(next).has("a")).toBe(false);
+        const back = standsAt(next);
+        expect(changedAgain ? back : back.has("a")).toEqual(
+          changedAgain ? left : false,
+        );
       }
     }, 60_000);
 
