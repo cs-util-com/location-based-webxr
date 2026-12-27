@@ -14,6 +14,10 @@ import { LIMBS, pointsOf } from "./skeleton.js";
  *  height. `triangles`: about so many. `rows`: how fine the grid is that finds
  *  the parts; half of it builds in a quarter of the time. */
 export const MESH = Object.freeze({ blend: 0.04, triangles: 900, rows: ROWS });
+/** A foot drawn more than this above the other one is raised on purpose. */
+const HIGHER = 0.06;
+/** As the theater's figure has it: parts of the height, and metres. */
+const SHADOW = { radius: 0.17, opacity: 0.25, liftM: 0.006 };
 /** A leg is longer than a neck: over so many times that way it goes over. */
 const LEG_BLEND = 2;
 /** It cannot step out of its robe: so much of each movement is left. */
@@ -287,16 +291,29 @@ export function createFigure(look, skeleton, mesh = {}) {
   const picture = new THREE.Mesh(geometry, materials);
   picture.frustumCulled = false;
   const object = new THREE.Group();
-  object.add(picture);
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(SHADOW.radius * sizeM, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: "black", transparent: true, opacity: SHADOW.opacity, depthWrite: false }),
+  );
+  shadow.position.y = SHADOW.liftM;
+  object.add(picture, shadow);
 
+  /** How much higher each foot is drawn than the lower one: it stands further
+   *  back, and comes down to the same ground when it walks. */
+  const legs = ["legR", "legL"];
+  const soles = legs.map((leg) => (parts.robe ? h : Math.floor(parts.winner.findLastIndex((n, i) => ground.solid[i] === 1 && parts.regions[n] === leg) / w)));
+  const higher = soles.map((sole) => (Math.min(HIGHER * h, Math.max(...soles) - sole) / h) * sizeM);
   /** How far the lower foot hangs above the ground: legs apart are shorter. */
-  function hangs({ legR, legL }) {
+  function hangs(limbs) {
     const part = parts.robe ? ROBE : FREE;
-    const rise = ([a, b, c], { swing, bend, lift }) => {
-      const turned = (from, to, angle) => (to[0] - from[0]) * Math.sin(angle) + (to[1] - from[1]) * (Math.cos(angle) - 1);
-      return turned(a, b, swing * part.swing) + turned(b, c, swing * part.swing + bend * part.bend) + lift * part.lift;
-    };
-    return Math.min(rise(joints.legR, legR), rise(joints.legL, legL));
+    const turned = (from, to, angle) => (to[0] - from[0]) * Math.sin(angle) + (to[1] - from[1]) * (Math.cos(angle) - 1);
+    return Math.min(
+      ...legs.map((leg, n) => {
+        const [a, b, c] = joints[leg];
+        const { swing, bend, lift } = limbs[leg];
+        return higher[n] + turned(a, b, swing * part.swing) + turned(b, c, swing * part.swing + bend * part.bend) + lift * part.lift;
+      }),
+    );
   }
   const corners = geometry.getAttribute("position");
   const bend = createBend({ sizeM, neck, headH, joints, points: grid });
@@ -314,6 +331,7 @@ export function createFigure(look, skeleton, mesh = {}) {
       const moving = motion(head, dt, { toViewer, loudness, moves });
       const m = pose ? withPose(moving, pose) : moving;
       m.time = time;
+      legs.forEach((leg, n) => (m.limbs[leg].lift -= higher[n] * m.walks));
       object.position.set(x, 0, z);
       picture.rotation.y = toViewer;
       picture.position.y = m.lift + m.hop - (pose ? 0 : hangs(m.limbs));
@@ -332,6 +350,8 @@ export function createFigure(look, skeleton, mesh = {}) {
     },
     dispose() {
       geometry.dispose();
+      shadow.geometry.dispose();
+      shadow.material.dispose();
       for (const material of materials) material.dispose();
       for (const map of maps) for (const texture of Object.values(map)) texture.dispose();
     },

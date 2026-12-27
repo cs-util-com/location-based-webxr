@@ -51,7 +51,7 @@ run `node real/build.mjs <path to esbuild/lib/main.js>`.
 - **What an arm uncovers.** The colour of the body goes on for 7 % of the height behind it. Around the shoulder the body keeps its own picture.
 - **An arm that stays** is part of the body and slides as a whole in a turn. A torch stays straight and beside the head.
 - **A robe** has no legs. Its hem follows the two feet with about half of the movement.
-- **The ground.** Legs that are apart are shorter, so the figure sinks until its lower foot stands.
+- **The ground.** Legs that are apart are shorter, so the figure sinks until its lower foot stands. A foot drawn a little higher than the other comes down to the same ground while it walks. The shadow stays on the floor, so the hop shows.
 - **The nod** is softer than the theater's. A head that ends at its own chin is short, and the theater's nod pushed the mouth into the neck.
 
 ## Ranges that were tried
