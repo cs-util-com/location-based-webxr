@@ -14,6 +14,8 @@ Which part of a play the open strip shows, and what two fingers, a slide and a c
 - `ticks(perS) -> { stepS, minorS }` - which time marks fit.
 - `glide(speed, dt) -> { way, speed }` - a slide after the finger has gone.
 - `showBoth(view, from, to, room)` - moves as little as needed to show both seconds; if both do not fit, `to`.
+- `windowView(from, to, isLeft, room)` - the view of these seconds, never less than 2 s: what pulling one end of the overview's window asks for.
+- `EDIT_PX` - 12 px: where a second is narrower, a finger only looks around. `nearS(view)` - how near a pull is drawn to the natural gap: 9 px, at most 0.12 s.
 - None throws. `room.totalS` and `room.wide` have to be above 0: `timeline-strip.ts` sees to that.
 
 ## Invariants & assumptions
@@ -31,4 +33,4 @@ view = pinch(view, { x: 90, apart: 100 }, { x: 95, apart: 180 }, room);
 
 ## Tests
 
-- `strip-view.property.test.ts` - zoom about a point, the limits, time marks for a play of up to an hour, sliding on, and what is moved to show a gap.
+- `strip-view.property.test.ts` - zoom about a point, the limits, time marks for a play of up to an hour, sliding on, what is moved to show a gap, the overview's window, and how near a pull is drawn.

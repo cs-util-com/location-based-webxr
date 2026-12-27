@@ -128,3 +128,28 @@ export function showBoth(
   if (to > start + last) start = to - last;
   return start === view.start ? view : clampView({ start, perS }, room);
 }
+
+/** The view that shows `from` to `to`, seconds, as the window of the overview
+ *  is pulled by one of its ends; `isLeft`: by the left one, which gives way at
+ *  the largest size. */
+export function windowView(
+  from: number,
+  to: number,
+  isLeft: boolean,
+  room: Room,
+): View {
+  const leastS = room.wide / limitsOf(room).most;
+  const start = isLeft ? Math.max(0, Math.min(from, to - leastS)) : from;
+  const wideS = Math.max(leastS, to - start);
+  return { start, perS: room.wide / wideS };
+}
+
+/** Where a second is narrower than this, px, one finger only looks around: a
+ *  tremble would move a speech by a tenth of a second. */
+export const EDIT_PX = 12;
+/** So near the natural gap a pull is drawn to it: px, and never over more
+ *  seconds. */
+const DRAW_PX = 9;
+const DRAW_S = 0.12;
+export const nearS = ({ perS }: View): number =>
+  Math.min(DRAW_S, DRAW_PX / perS);

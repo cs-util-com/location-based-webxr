@@ -10,10 +10,12 @@ import {
   glide,
   limitsOf,
   MOST_S,
+  nearS,
   pinch,
   showBoth,
   ticks,
   wholeView,
+  windowView,
   type Room,
   type View,
 } from "./strip-view";
@@ -181,4 +183,29 @@ describe("a gap that is heard", () => {
     const view = { start: 10, perS: 30 };
     expect(showBoth(view, 12, 16, LANES)).toBe(view);
   });
+});
+
+describe("the window of the overview", () => {
+  // Why: the end that nobody pulls has to stay, or it runs from the finger.
+  it("keeps the other end, down to 2 s", () => {
+    const at = fc.double({ min: 0, max: 42, noNaN: true });
+    fc.assert(
+      fc.property(at, at, fc.boolean(), (from, to, isLeft) => {
+        const view = windowView(from, to, isLeft, LANES);
+        const seenS = LANES.wide / view.perS;
+        expect(seenS).toBeGreaterThanOrEqual(MOST_S - 1e-9);
+        const [stays, wanted] = isLeft
+          ? [view.start + seenS, Math.max(MOST_S, to)]
+          : [view.start, from];
+        expect(stays).toBeCloseTo(wanted, 9);
+      }),
+    );
+  });
+});
+
+// Why this test matters: far out nine pixels are half a second. A pull would
+// jump over everything between two words.
+it("draws a pull to the natural gap over 9 px, and never over 0.12 s", () => {
+  expect(nearS({ start: 0, perS: 90 })).toBeCloseTo(0.1, 9);
+  expect(nearS({ start: 0, perS: 20 })).toBe(0.12);
 });
