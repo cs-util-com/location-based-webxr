@@ -18,12 +18,7 @@ import type { PictureOf } from "./scene-picture";
 import { createCastEditor, type CastEditor } from "./cast-editor";
 import { castReducer, type CastRootState } from "./cast-slice";
 import { soundSettingOf } from "./hearing";
-import {
-  ownOf,
-  pageActions,
-  pageReducer,
-  type Deletes,
-} from "./page-slice";
+import { ownOf, pageActions, pageReducer, type Deletes } from "./page-slice";
 import type { ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";

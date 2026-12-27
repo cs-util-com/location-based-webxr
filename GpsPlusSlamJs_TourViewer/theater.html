@@ -354,8 +354,11 @@
       </div>
     </div>
     <script type="module">
+      import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
       import { startTheaterPage } from "./src/theater/theater-page.ts";
 
+      // A finger that scrolls past a slider changes nothing.
+      guardSlidersIn(document);
       startTheaterPage(document);
     </script>
   </body>

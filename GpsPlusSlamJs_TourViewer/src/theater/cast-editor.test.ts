@@ -224,6 +224,15 @@ describe("somebody new", () => {
     await addAda();
     expect(view().figure?.tab).toBe("head");
     expect(view().said?.text).toMatch(/^No neck can be seen/);
+    // Of a photo with its wall that would be said of a rectangle.
+    phone.device.castPictures.behind.mockResolvedValueOnce("plain");
+    phone.device.castPictures.make.mockResolvedValueOnce({
+      ...{ file: file(), sure: "guess" },
+      look: { crownTop: 0, neck: 0.3 },
+    });
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    expect(view()).toMatchObject({ said: null, figure: { tab: "picture" } });
   });
 });
 

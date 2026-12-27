@@ -66,14 +66,7 @@ async function addAda(): Promise<void> {
   await vi.waitFor(() => expect(page().dataset["layer"]).toBe("figure"));
 }
 
-beforeEach(async () => {
-  // Those of jsdom cannot be read.
-  vi.stubGlobal("Blob", NodeBlob);
-  history.replaceState(null, "");
-  document.body.innerHTML = BODY!;
-  phone = theaterPhone(theaterBed().page());
-  stopped = new AbortController();
-  startTheaterPage(document, phone.device, "", stopped.signal);
+async function openNewPlay(): Promise<void> {
   const begin = document.querySelector<HTMLButtonElement>("#begin")!;
   await vi.waitFor(() => expect(begin.disabled).toBe(false));
   await vi.waitFor(() =>
@@ -84,6 +77,17 @@ beforeEach(async () => {
   );
   click(begin);
   await vi.waitFor(() => expect(page().hidden).toBe(false));
+}
+
+beforeEach(async () => {
+  // Those of jsdom cannot be read.
+  vi.stubGlobal("Blob", NodeBlob);
+  history.replaceState(null, "");
+  document.body.innerHTML = BODY!;
+  phone = theaterPhone(theaterBed().page());
+  stopped = new AbortController();
+  startTheaterPage(document, phone.device, "", stopped.signal);
+  await openNewPlay();
 });
 afterEach(() => {
   phone.leaveAr();

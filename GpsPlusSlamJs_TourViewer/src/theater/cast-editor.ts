@@ -196,26 +196,26 @@ export function createCastEditor({
       : "";
   };
 
-  /** The one who is open looks like `made`, or like one that the page paints.
+  /** The one who is open looks like `like`, a picture or one that the page paints.
    *  Throws with words to show. */
   async function recast(
     actorId: string,
-    made: MadePicture | string,
+    like: MadePicture | string,
   ): Promise<void> {
     const actor = actorOf(actorId);
     const here = held();
     if (actor === undefined) throw new Error(NOT_NOW);
     let looks: { libraryId: string } | { figure: OwnFigure };
-    if (typeof made === "string") looks = { libraryId: made };
+    if (typeof like === "string") looks = { libraryId: like };
     else {
       const { figures } = scene();
       const heightM =
         figureNamed(figures, actor.libraryId)?.heightM ??
         sizeIn(figures, actor.libraryId).sizeM;
       const figureId = newLibraryId(Date.now(), Math.random);
-      const figure = figureIn({ figureId, heightM, ...made.look });
+      const figure = figureIn({ figureId, heightM, ...like.look });
       if (figure === null) throw new Error("There is nobody in this picture.");
-      await here.savePicture(figureId, made.file);
+      await here.savePicture(figureId, like.file);
       if (held() !== here) throw new Error(NOT_NOW);
       looks = { figure };
     }
@@ -224,11 +224,18 @@ export function createCastEditor({
     if (!change(action) && !isSame) throw new Error(NOT_NOW);
   }
   /** Opens somebody who has just got this picture. A guess at the neck is to
-   *  be looked at. */
-  function showMade(actorId: string, picture: MadePicture | null): void {
+   *  be looked at, unless it is that of a whole photo. */
+  async function showMade(
+    actorId: string,
+    picture: MadePicture | null,
+  ): Promise<void> {
     if (picture?.sure !== "guess") return show(actorId);
-    show(actorId, "head");
-    say(NO_NECK);
+    dispatch(figureOpened({ actorId, tab: "head" }));
+    await lookBehind(actorId);
+    const { behind, busy, said, tab, ...now } = cast();
+    const isThere = now.actorId === actorId && tab === "head";
+    const isCut = behind[figureOf(actorId)?.figureId ?? ""] === "none";
+    if (isThere && isCut && busy === null && said === null) say(NO_NECK);
   }
 
   async function pick(source: Source): Promise<void> {
@@ -261,7 +268,7 @@ export function createCastEditor({
         source.is === "painted" ? source.libraryId : picture!,
       );
       dispatch(castEnded());
-      showMade(actorId, picture);
+      await showMade(actorId, picture);
     } catch (e) {
       if (!isCalledOff()) failed("pick a picture", e, NOT_READ);
     }
@@ -294,7 +301,7 @@ export function createCastEditor({
       }
       made = null;
       dispatch(castEnded());
-      showMade(actorId, picture);
+      await showMade(actorId, picture);
     } catch (e) {
       failed("add somebody", e, NOT_KEPT);
     }
@@ -332,7 +339,7 @@ export function createCastEditor({
       const cut = await pictures.make({ picture });
       await recast(actorId, cut);
       dispatch(castEnded());
-      showMade(actorId, cut);
+      await showMade(actorId, cut);
     } catch (e) {
       failed("take the background away", e, NOT_KEPT);
     }
