@@ -3,7 +3,7 @@
 ## Purpose
 
 A value typed or a ground command pressed in the 3D view's inspector, as
-the one edit of the tour it writes, pure. The shell (`editor-shell.ts`)
+the one edit of the tour it writes, pure. The inspector's host (`inspector-host.ts`)
 hands the edit to the page (`edit-main.ts`), which writes it through the
 editor session as one undo step.
 

@@ -63,7 +63,7 @@ level up, editor-wide (`act` "back": a story's step to its story, the
 story or a free item to its station, an item in a plain folder to its
 folder, the station to the list - `showList`: the selection goes, the
 list's tab shows); the crumb over the details (`nav:<selection>`) goes to
-any level above at once. Both read `inspectorCrumb`, built only while a
+any level above at once. Both read `inspectorCrumb` (in `inspector-host.ts`), built only while a
 selection shows (nothing selected builds no tour). `#studio-list` in a
 phone's top bar shows the list as well. Turned to a width over 700 px, a
 phone's folded list unfolds. The on-screen keyboard
@@ -109,14 +109,14 @@ pin's text; an item's offset, height and heading; a model's size)
 becomes one edit (`inspector-edits.ts`) and one page command
 (`deps.edits`), one undo step per field; so do Put on the ground, Put
 items on the ground, the card's picture, and a story
-character's view and advance chips (`characterChipEdit`: his station's
+character's view and advance chips (`inspector-host.ts`: his station's
 `StationEdit.character`; the chip already pressed writes nothing).
 
 A story's choice or quiz is edited in its inspector: each control writes
 the whole step through `deps.edits.storyStep(step)` - a typed field on
 focusout or Enter (`inspector-edits.ts`), the jump picker on `change`
 (`stepWithGoto`), Add, Remove and the right answer on a click
-(`stepActEdit`, `../story-step-edits.ts`) - one undo step each. The story
+(`inspector-host.ts`, `../story-step-edits.ts`) - one undo step each. The story
 menu's Choice and Quiz call `deps.edits.addStepToStory(storyId, kind)`.
 A story's "Preview the story" (`preview-story`) calls
 `deps.previewStory(storyId, button)`, which plays it in the visitor's
@@ -131,8 +131,8 @@ the story staying selected (the open set is the shell's, passed as
 `openCards`), and a jump chip (`card-show:<id>`) opens the step it
 names and moves the focus to its head; at 700 px or less both select the
 step (drill in, as the tree's row does) and Back comes up to the story.
-Every control inside an open card answers for its step (`answersFor`:
-the nearest `data-card`): typed fields commit to it, its Delete deletes
+Every control inside an open card answers for its step
+(`inspector-host.ts`: the nearest `data-card`): typed fields commit to it, its Delete deletes
 it without moving the focus to the list. The loop warning's fix
 (`card-fix:<id>`) writes the choice with its last answer ending the
 story (`stepWithGoto` to `END_TARGET`), one undo step.
@@ -316,7 +316,7 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   its `select-items` picks its items as the tree's rows would, and the radius slider
   (`radius-slider.ts`) previews through `view.previewRadius` and is
   cancelled when the selection goes or the shell hides. A block's number
-  sliders (`field-sliders.ts`) write through `commitField`, as the number
+  sliders (`field-sliders.ts`) write as a typed field does, as the number
   typed, so one drag is one undo step; they have no 3D preview and are
   cancelled with the radius slider.
 
@@ -489,74 +489,25 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
     mark shown) in a wide platform face (Verdana, with DejaVu Sans'
     metrics), would no longer hold every control with the name at its
     floor; measured, every state fits from 320 px up.
-- **A typed field commits on leaving it** (blur) **and, a line, on
-  Enter** (in the description's text area Enter starts a new line), only
-  when its text differs from the tour's (`defaultValue`): one edit, one
-  undo step per field. The field is set back to the tour's value before
-  the edit is written, so the redraw shows what the tour now holds (a
-  value that is no number is said, and the tour's value stays). A text
-  or a number the page refuses (over the format's cap, or to be chosen
-  first; every command here returns `TypedEditOutcome`, `"refused"`, and
-  the view's `turn` false) is said by the
-  page and put back in the field, so the typing is kept to be shortened.
-  The same text in the same field of the same selection is not sent again
-  until it or the tour changes, or Escape gives it up (the shell remembers
-  the last refusal, so a draw in between does not forget it): Enter and
-  then leaving the field say the refusal once.
 - **While the draft question is open nothing is changed from here:** the
   tree's add menu, the menus, a drag in the tree, an armed pick and every
   `data-act` that edits ask `draftGate.mayEdit()` first; the fields are held
   by the page (`../edit-lock.ts`) and the commands by their tables
   (`../edit-entrances.ts`).
-- **A text that is not in the tour says so:** a field that shows a refused
-  text carries "Not saved" (`markNotSaved`), the words of the long
-  text's writer, until the text is entered, typed back or given up.
-  `unsaved()` is true while such a text exists, shown or kept for an item
-  that is not selected, the writer's included, or while a field is typed in;
-  the page asks before leaving then. `dirty()` stays "typed in now": it
-  holds the autosave, which must not wait for a text no save can take.
-- **A refused pick goes back:** nothing is drawn again after a refusal, so
-  a choice's jump picker and a quiz's right-answer radio, which keep what
-  was picked, are put back to the tour's value.
-- **A refused text stays through the next draws** of the same selection and
-  field (an autosave's status, a look at another item), until it is
-  entered, Escape takes it off or the tour's value there changes. A text
-  typed just before the draft question came up stays through its answer,
-  whatever that changes there. A text typed for a
-  model's note or section goes with that note or section
-  (`kept-rows.ts`), whatever its place in the list is by then, also over
-  edits made while the view was closed; when it is gone, that is said and
-  the text is given up, never shown in another row. A refusal when the
-  field is left lets the focus go where it was going. When the field was
-  left for another selection, the text is only kept, and not put into the
-  field that the next item's draw takes over. Escape in a changed field puts the tour's value back and goes
-  no further (the page's Escape would deselect). Text still typed when
-  the selection changes, the page saves or the view hides is committed to
-  the selection it was typed for: in a story's open card that is the card's
-  step (`cardOf`), not the story, which has no such field. A text whose
-  field the tour does not have (`inspectorEdit`'s `nowhere`) is said and kept
-  like a refused one, never taken for a written one.
-- **A draw is not "leaving" a field.** Chromium fires `focusout` on a
-  focused field a draw takes out of the page, synchronously, in the
-  middle of the draw; the focusout handler commits only while no draw
-  runs (`inspectorDrawing`; the tree's folder name field likewise,
-  `drawingTree`, so a redraw never writes a half-typed name), and the draw carries the typed text and the
-  focus over to the field drawn again. Without that, a draw while typing
-  (the readout's tick as the ground loads, a change made elsewhere)
-  committed the half-typed text as its own undo step and, through the
-  store change, drew the inspector again inside the draw and left it
-  stale.
-- **Leaving a field keeps the focus moving.** The commit draws the
-  inspector at once, inside the `focusout`, which takes the control the
-  focus is moving to (`relatedTarget`) out of the page too, and Chromium
-  then drops the focus to the page: Tab lost the creator's place, and the
-  next plain key was the page's (T toggled the top view). The handler
-  finds that control by its name before the commit (`controlName`) and
-  focuses the one drawn again under it after (`focusControl`).
-- **A typed height is the item's altitude alone** (`groundItems` with one
-  item): its place and turn stay bit for bit, so a height never moves an
-  item sideways (a pose through the station's frame and back would, by
-  its float32 rounding).
+- **The inspector is run by `inspector-host.ts`**: its draw from the store,
+  the commit of its typed fields, the texts the tour did not take, its
+  sliders and its buttons. This file makes the host and answers what only
+  the desktop has:
+  - after the host's draw, the docked panel is shown or put to rest
+    (`drawInspectorNow`, `restDetails`);
+  - on another selection (`selectionLeft`, ahead of the typing's commit) the
+    object menu closes and a wait for the ground is called off;
+  - every button the host does not know (`fallback`): the story cards, the
+    way back to the list, the position's lock, the add menus, the preview,
+    the story's pill, the orders and moves, the ground, Replace, Delete, the
+    folder's commands and the fold;
+  - the picker of another station (`data-move-station`) and the drag of the
+    story cards are listened for here.
 - With nothing selected the inspector's model is not built (no tour is
   built for it on the readout's tick, five times a second).
 - **Put on the ground waits for the ground:** where the ground under
@@ -735,7 +686,7 @@ position, Move to a new station). Its parts' own tests:
 
 ## Narration
 
-`ShellEditCommands.narration` and `.editNarration` reach the session; the dock passes them, with `.voiceMaxBytes` (the page's autosave cap), to the writer's Narration section. A stamp per state of the tour's `timings` (`timingsStampOf`) goes into `buildInspector`, so the section re-reads when a timing changes without the narration record changing.
+`ShellEditCommands.narration` and `.editNarration` reach the session; the dock passes them, with `.voiceMaxBytes` (the page's autosave cap), to the writer's Narration section. A stamp per state of the tour's `timings` (`inspector-host.ts`) goes into `buildInspector`, so the section re-reads when a timing changes without the narration record changing.
 
 ## An item's file
 
