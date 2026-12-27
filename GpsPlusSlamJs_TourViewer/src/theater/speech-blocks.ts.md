@@ -25,7 +25,7 @@ Tried with made-up speech (vowels, hisses, a short burst; rests of 0.25 s within
 
 - Quiet of 0.2, 0.25, 0.3, 0.4 and 0.5 s: no word is cut by more than one step, and no two phrases are joined. At 0.2 s every phrase falls into three. From 0.3 s on one stays whole, except for soft or noisy ones, whose first or last sounds are too soft to bridge the rest.
 - The two thresholds at half: the same. At twice as much, whole vowels of a line that is a tenth as loud as the others are lost.
-- They were 0.1 and three times at first, as in the first trial of this way of cutting. There a line at a tenth of the loudness of the others was lost (0.6 s at the worst place), and one at 0.3 lost 0.06 s over a fan.
+- With 0.1 of the loud moments and three times the quiet ones, a line at a tenth of the loudness of the others is lost (0.6 s at the worst place), and one at 0.3 loses 0.06 s over a fan.
 - What is not found: a line that is hardly louder than the room, 1.5 times and less.
 
 The room noise is even here. In a real room steps, chairs and breath stand out, and will make blocks of their own.
