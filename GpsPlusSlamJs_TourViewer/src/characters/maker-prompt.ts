@@ -4,7 +4,7 @@
  */
 
 export const PROMPT_HEAD =
-  "Create a character sprite sheet for an outdoor walking-tour app.\n\nCharacter: ";
+  "Paint one character in eight poses, all in one picture.\n\nCharacter: ";
 
 export const PROMPT_EMPTY =
   "[DESCRIBE YOUR CHARACTER HERE - who they are, rough age, clothing, colours and drawing style.]";
@@ -16,7 +16,7 @@ Layout - follow it exactly:
 - Eight full-body drawings of the SAME character in two rows of four. Each drawing sits in the middle of its own equal cell, with clear empty space between neighbours and between the two rows. Nothing touches or overlaps a neighbour, nothing is cut off.
 - Same face, proportions, clothes, colours, held items and size in all eight. The feet of each row stand on one invisible line.
 - Top row, seen from the front, from left to right:
-  1. IDLE - standing relaxed, facing the viewer, arms slightly away from the body, mouth closed, friendly expression.
+  1. IDLE - standing relaxed, facing the viewer, arms slightly away from the body, mouth closed, calm face.
   2. TALKING A - exactly like drawing 1, only the mouth half open.
   3. TALKING B - exactly like drawing 1, only the mouth wide open, as if saying "ah".
   4. POINTING - same stance as drawing 1, one arm stretched out towards the viewer's RIGHT with an open hand; mouth closed.
@@ -27,10 +27,14 @@ Layout - follow it exactly:
   8. HURT - seen from the front, leaning back as if hit, a pained face, both feet on the ground.
 - No motion lines and no effects.
 
-Background and style:
-- Transparent background (PNG with alpha). If you cannot produce real transparency, use one flat, pure white background instead.
-- Give the figure a thin dark outline so it separates cleanly from the background.
-- No shadow on the ground, no text, no labels, no frames.
+Background and edges:
+- Isolated on a transparent background, a PNG with an alpha channel. Everything outside the character is fully transparent.
+- Keep fine hair, fur and loose threads with natural partial transparency, so that they blend with whatever is put behind them.
+- No outline around the figure, no rim, no halo, no glow. No shadow on the ground, no scenery, no text, no labels, no frames.
+
+Style:
+- Unless the description names another style: a traditional oil painting, like the cover of a classic fantasy novel. Realistic proportions, weathered materials, visible brushwork, muted earthy colours, light from the upper left.
+- The same style and the same light in all eight drawings.
 - An original character, suitable for all ages - not a copy of an existing character, brand or real person.`;
 
 export const IDEAS = [
