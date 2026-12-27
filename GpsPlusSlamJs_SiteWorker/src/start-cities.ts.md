@@ -23,7 +23,7 @@ The cities `visitor-city.ts` chooses from.
 ## Example
 
 ```ts
-START_CITIES[0]; // ["Tokyo", "JP", ...]
+START_CITIES.find(([name]) => name === "Tokyo"); // ["Tokyo", "JP", ...]
 ```
 
 ## Tests

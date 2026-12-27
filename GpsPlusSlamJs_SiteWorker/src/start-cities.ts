@@ -17,7 +17,7 @@ export type StartCity = readonly [
 
 export const START_CITIES: readonly StartCity[] = [
   ["São Paulo", "BR", -23.5475, -46.6361, "America/Sao_Paulo"],
-  ["New Delhi", "IN", 28.6519, 77.2315, "Asia/Kolkata"],
+  ["Delhi", "IN", 28.6519, 77.2315, "Asia/Kolkata"],
   ["Tokyo", "JP", 35.6896, 139.7006, "Asia/Tokyo"],
   ["London", "GB", 51.5055, -0.0754, "Europe/London"],
   ["New York", "US", 40.7677, -73.9807, "America/New_York"],
