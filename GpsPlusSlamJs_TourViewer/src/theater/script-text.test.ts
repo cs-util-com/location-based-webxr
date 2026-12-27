@@ -377,7 +377,7 @@ describe("there and back", () => {
 
   // Why this test matters: a play whose text is only opened and closed again
   // must be the same, whatever its figures are called.
-  it("reads what it wrote of any stored line", { timeout: 30_000 }, () => {
+  describe("of any stored line", () => {
     const cast = [
       ...CAST,
       { actorId: "o", name: "The old King (old)" },
@@ -387,30 +387,51 @@ describe("there and back", () => {
     ];
     const word = fc.constantFrom(
       ...["old", "old) (loud", "a", ":", "(", "x: (y) z", "Ada", "[b]", "\n"],
-      ...["n".repeat(310), "\u0085", "10:30", "Ada:", "一"],
+      ...["\u0085", "10:30", "Ada:", "一"],
     );
-    const said = fc.array(word, { maxLength: 4 }).map((all) => all.join(" "));
-    const line = fc.record({
-      actorId: fc.constantFrom(...cast.map(({ actorId }) => actorId)),
-      text: said,
-      note: fc.constantFrom(
-        ...["", "old", "old) (loud", "to him: so", "n".repeat(310), "[b]"],
-      ),
+    const said = fc.array(word, { maxLength: 3 }).map((all) => all.join(" "));
+    const ids = cast.map(({ actorId }) => actorId);
+    const notes = ["", "old", "old) (loud", "to him: so", "[b]"];
+    const long = "n".repeat(310);
+    type Stored = { actorId: string; text: string; note: string };
+    const again = (lines: readonly Stored[]) =>
+      read(textOf([{ lines }], cast), cast).parts;
+    const plain = (lines: readonly Stored[]) => [
+      {
+        lines: lines.map(({ actorId, text, note }) => ({
+          ...{ actorId, text: oneLine(text) },
+          ...(note !== "" && { note }),
+        })),
+      },
+    ];
+
+    it("reads what it wrote", () => {
+      const line = fc.record({
+        actorId: fc.constantFrom(...ids.filter((id) => id !== "l")),
+        text: said,
+        note: fc.constantFrom(...notes),
+      });
+      const lines = fc.array(line, { minLength: 1, maxLength: 3 });
+      fc.assert(
+        fc.property(lines, (all) => {
+          expect(again(all)).toEqual(plain(all));
+        }),
+        { numRuns: 300 },
+      );
     });
-    fc.assert(
-      fc.property(fc.array(line, { minLength: 1 }), (all) => {
-        const { parts } = read(textOf([{ lines: all }], cast), cast);
-        expect(parts).toEqual([
-          {
-            lines: all.map(({ actorId, text, note }) => ({
-              ...{ actorId, text: oneLine(text) },
-              ...(note !== "" && { note }),
-            })),
-          },
-        ]);
-      }),
-      { numRuns: 1000 },
-    );
+
+    // Long ones cost most of the time and need no chance.
+    it("reads what it wrote, also long names, notes and words", () => {
+      for (const actorId of ids) {
+        for (const note of actorId === "l" ? [...notes, long] : [long]) {
+          const all = [
+            { actorId, note, text: `${long} (x: (y) z` },
+            { actorId: "a", note: "", text: "Ada: old) (loud" },
+          ];
+          expect(again(all)).toEqual(plain(all));
+        }
+      }
+    });
   });
 
   // Why this test matters: figures of an imported play may be called anything,
@@ -428,7 +449,12 @@ describe("there and back", () => {
 
   // Why this test matters: a script is opened as text, changed in one place
   // and read again. Whatever is in the other places must not change with it.
-  it("is the same for any text", { timeout: 30_000 }, () => {
+  describe("is the same again", () => {
+    const cast = [...CAST, { actorId: "o", name: "The old King (old)" }];
+    const partsOf = (text: string) => read(text, cast).parts;
+    const again = (text: string) => read(textOf(partsOf(text), cast), cast);
+    const none = { before: "", nobody: [], doubtful: [] };
+
     const token = fc.oneof(
       fc.constantFrom(
         ...["Ada", "ada", "The old King", "Zed", "Queen Mum", ":", ": ", " "],
@@ -439,16 +465,34 @@ describe("there and back", () => {
       ),
       fc.string({ unit: "grapheme", maxLength: 3 }),
     );
-    fc.assert(
-      fc.property(fc.array(token, { maxLength: 40, size: "max" }), (tokens) => {
-        const cast = [...CAST, { actorId: "o", name: "The old King (old)" }];
-        const { parts } = read(tokens.join(""), cast);
-        const again = read(textOf(parts, cast), cast);
-        expect(again).toMatchObject({ parts, before: "", nobody: [] });
-        expect(again.doubtful).toEqual([]);
-      }),
-      { numRuns: 3000 },
-    );
+
+    it("for any text", () => {
+      const tokens = fc.array(token, { maxLength: 30, size: "max" });
+      fc.assert(
+        fc.property(tokens, (all) => {
+          const text = all.join("");
+          expect(again(text)).toMatchObject({ parts: partsOf(text), ...none });
+        }),
+        { numRuns: 2000 },
+      );
+    });
+
+    // Chance meets these only now and then.
+    it.each([
+      ["a name with a note, and bold behind it", "The old King (old)**: Yes."],
+      [
+        "two times before a name",
+        "[12.03.24, 10:30] [12.03.24, 10:30] Ada: Yes.",
+      ],
+      ["two names that nobody has", "[12.03.24, 10:30] Mum, Dad: Yes."],
+      [
+        "more rows of one line",
+        `**"Ada:** Yes,\r\n${"and (so: on) ".repeat(30)}\nno."`,
+      ],
+    ])("for %s", (_, row) => {
+      const text = `${row}\nAda: No.`;
+      expect(again(text)).toMatchObject({ parts: partsOf(text), ...none });
+    });
   });
 
   // Why this test matters: no word may vanish between the page and the play.

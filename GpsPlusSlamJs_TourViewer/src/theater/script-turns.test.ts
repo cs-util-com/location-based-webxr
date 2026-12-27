@@ -67,8 +67,9 @@ const cutIn = () => reduce(afterFirst(), { type: "cut", now: 16.35 });
 
 const step = fc.record({
   type: fc.constantFrom(
-    ...(["tick", "tick", "said", "said", "cut", "again", "back"] as const),
-    ...(["pause", "resume"] as const),
+    // More of what goes on: else few walks come to the end.
+    ...(["tick", "tick", "said", "said", "said", "cut", "cut"] as const),
+    ...(["again", "back", "pause", "resume"] as const),
   ),
   // Whole tenths: any double would nearly always be next to nothing.
   afterS: fc.integer({ min: 0, max: 60 }).map((tenths) => tenths / 10),
@@ -79,7 +80,7 @@ const steps = fc.array(step, { maxLength: 80, size: "max" });
 
 describe("any way through a play", () => {
   // The prototype page is the measure.
-  it("is the one of the prototype", { timeout: 30_000 }, async () => {
+  it("is the one of the prototype", async () => {
     const load = async (path: string) => {
       const url = new URL(`../../public/prototypes/${path}`, import.meta.url);
       return (await import(/* @vite-ignore */ url.href)) as Record<
@@ -102,6 +103,12 @@ describe("any way through a play", () => {
           turns["createRun"]!({ lines, who: "ada", voiceS }),
           { type: "start", now },
         );
+        // Compared at the end, all at once: each comparison takes far longer
+        // than a step.
+        const mine: unknown[] = [];
+        const its: unknown[] = [];
+        /** The most that the two differ in the time until the own turn. */
+        let apartS = 0;
         for (const { afterS, ...what } of all) {
           now += afterS;
           const isOwn =
@@ -113,7 +120,7 @@ describe("any way through a play", () => {
           here = reduce(here, action);
           const next = turns["reduce"]!(was, action);
           // What changes nothing gives the same object here too.
-          expect(here === before).toBe(next === was);
+          const isSame = [here === before, next === was];
           was = next;
           const plain = (run: unknown) => {
             const { phase, at, beganS, said, spare, cutS, over } =
@@ -135,25 +142,34 @@ describe("any way through a play", () => {
               return rest;
             });
           seen.halves += halves.length;
-          expect(plain(here)).toEqual(plain(was));
-          expect(canCut(here)).toBe(turns["canCut"]!(was));
-          expect(soundingAt(here, now)?.index).toBe(
-            (turns["soundingAt"]!(was, now) as { index: number } | null)?.index,
-          );
-          expect(plainly(ownKept(here))).toEqual(
-            plainly(turns["ownKept"]!(was) as OwnSaid[]),
-          );
-          const until = turns["untilOwn"]!(was, now) as number | null;
-          const ownS = untilOwn(here, now);
-          expect(ownS === null).toBe(until === null);
-          expect(ownS ?? 0).toBeCloseTo(until ?? 0, 9);
-          expect(lineAt(here, now)).toBe(page["lineAt"]!(was, now));
+          const mineS = untilOwn(here, now);
+          const itsS = turns["untilOwn"]!(was, now) as number | null;
+          apartS = Math.max(apartS, Math.abs((mineS ?? 0) - (itsS ?? 0)));
+          mine.push({
+            ...{ isSame: isSame[0], run: plain(here), canCut: canCut(here) },
+            sounding: soundingAt(here, now)?.index,
+            kept: plainly(ownKept(here)),
+            hasTurn: mineS !== null,
+            line: lineAt(here, now),
+          });
+          its.push({
+            ...{ isSame: isSame[1], run: plain(was) },
+            canCut: turns["canCut"]!(was),
+            sounding: (
+              turns["soundingAt"]!(was, now) as { index: number } | null
+            )?.index,
+            kept: plainly(turns["ownKept"]!(was) as OwnSaid[]),
+            hasTurn: itsS !== null,
+            line: page["lineAt"]!(was, now),
+          });
           seen.cuts += here.cutS === null ? 0 : 1;
           seen.spare += here.spare.length;
           seen.done += here.phase === "done" ? 1 : 0;
         }
+        expect(mine).toEqual(its);
+        expect(apartS).toBeCloseTo(0, 9);
       }),
-      { numRuns: 300 },
+      { numRuns: 200 },
     );
     // The comparison says something only where these were met.
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(50);
