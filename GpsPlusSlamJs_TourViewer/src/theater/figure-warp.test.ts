@@ -105,6 +105,26 @@ describe("a figure that nods and leans", () => {
     expect(points[FEET]).toEqual({ x: 0, y: 0 });
   });
 
+  // Why this test matters: a face that got longer as it looked up was the
+  // first thing to be seen, from 25 degrees on. The features have to rise,
+  // the head has to get shorter as when it looks down, and no row of it may
+  // pass the one above.
+  it.each([10, 25, 35])("raises its face and gets no longer at %d", (deg) => {
+    const { points } = bent({ headPitch: (deg * Math.PI) / 180 });
+    const top = points[row(ROWS - 1) + MIDDLE]!.y;
+    expect(top).toBeLessThan(SIZE_M);
+    expect(top).toBeGreaterThan(SIZE_M - 0.2 * (SIZE_M - NECK_Y));
+    const placeOf = (y: number, high: number) => (y - NECK_Y) / (high - NECK_Y);
+    expect(placeOf(points[FACE]!.y, top)).toBeGreaterThan(
+      placeOf(POINTS[FACE]!.y, SIZE_M) + 0.03,
+    );
+    for (let r = 1; r < ROWS; r++) {
+      expect(points[row(r) + MIDDLE]!.y).toBeGreaterThan(
+        points[row(r - 1) + MIDDLE]!.y,
+      );
+    }
+  });
+
   it("tilts its head about the neck", () => {
     const { points } = bent({ headRoll: 0.4 });
     const top = points[row(ROWS - 1) + MIDDLE]!;

@@ -10,8 +10,10 @@ import * as THREE from "three";
 import { paintFigure } from "../character-canvas";
 import { canvasTexture } from "../world-part";
 import type { PlacedFigure } from "./figure-place";
-import { outlineOf, paintBackOver } from "./figure-picture";
+import { outlineOf, paintBackOver, type OutlineRow } from "./figure-picture";
+import { createFigureGrid } from "./figure-grid";
 import { createFigureWarp } from "./figure-warp";
+import { headCutOf } from "./head-cut";
 import { createHeadBodyMap, type FigureSize } from "./head-body-map";
 import type { FigureSheet } from "./sheet-paint";
 import type { Mouth } from "./voice-loudness";
@@ -82,34 +84,48 @@ export function createTheaterFigure(
   size: FigureSize,
 ): TheaterFigure {
   const { sizeM } = size;
-  const textureOf = (cut: HTMLCanvasElement): THREE.Texture =>
-    canvasTexture(cut, { anisotropy: ANISOTROPY });
-  const cut = (picture: HTMLCanvasElement): THREE.Texture =>
+  const textureOf = (canvas: HTMLCanvasElement): THREE.Texture =>
+    canvasTexture(canvas, { anisotropy: ANISOTROPY });
+  const pictureOf = (picture: HTMLCanvasElement): THREE.Texture =>
     textureOf(paintFigure(picture).front);
   const { width, height } = pictures.idle;
   // The painter may make a picture smaller, and puts a rim around it.
   const { front, figureH, pad } = paintFigure(pictures.idle);
   const maps: Readonly<Record<Mouth | "back", THREE.Texture>> = {
     idle: textureOf(front),
-    "talk-a": cut(pictures["talk-a"]),
-    "talk-b": cut(pictures["talk-b"]),
-    back: cut(backOf(pictures.idle)),
+    "talk-a": pictureOf(pictures["talk-a"]),
+    "talk-b": pictureOf(pictures["talk-b"]),
+    back: pictureOf(backOf(pictures.idle)),
   };
 
+  const pixelsOf = (picture: HTMLCanvasElement) =>
+    picture.getContext("2d")!.getImageData(0, 0, width, height);
+  const idle = pixelsOf(pictures.idle);
+  const cut = headCutOf(
+    [idle, pixelsOf(pictures["talk-a"]), pixelsOf(pictures["talk-b"])],
+    layout,
+  );
   const perPx = sizeM / figureH;
-  const flat = new THREE.PlaneGeometry(
-    front.width * perPx,
-    front.height * perPx,
-    COLUMNS,
-    ROWS,
-  );
-  flat.translate(0, (front.height / 2 - pad) * perPx, 0);
-  const points = flat.getAttribute("position");
-
-  const outline = outlineOf(
-    pictures.idle.getContext("2d")!.getImageData(0, 0, width, height),
-  );
   const perRow = sizeM / height;
+  const { plane: flat, shares } = createFigureGrid(
+    {
+      width: front.width * perPx,
+      height: front.height * perPx,
+      bottom: -pad * perPx,
+      columns: COLUMNS,
+      rows: ROWS,
+    },
+    cut,
+    { width, height, metresPerPx: perRow },
+  );
+  const points = flat.getAttribute("position");
+  const metresOf =
+    (outline: (y: number) => OutlineRow) =>
+    (y: number): OutlineRow => {
+      const { mid, half } = outline(height - y / perRow);
+      return { mid: mid * perRow, half: half * perRow };
+    };
+  const outlineAt = metresOf(outlineOf(idle));
   const warping: Parameters<typeof createFigureWarp>[0] = {
     sizeM,
     layout,
@@ -117,10 +133,9 @@ export function createTheaterFigure(
       x: points.getX(i),
       y: points.getY(i),
     })),
-    outlineAt(y) {
-      const { mid, half } = outline(height - y / perRow);
-      return { mid: mid * perRow, half: half * perRow };
-    },
+    shares,
+    outlineAt,
+    headOutlineAt: cut === null ? outlineAt : metresOf(cut.outline),
   };
 
   /** The picture on a plane of its own, bent as the figure moves. */

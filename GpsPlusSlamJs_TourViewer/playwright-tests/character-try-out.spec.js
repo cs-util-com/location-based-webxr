@@ -145,11 +145,18 @@ for (const viewport of PHONES) {
         const y = at.y + (rest.top + 0.1) * at.height;
         await page.mouse.move(x, y);
         await page.mouse.down();
-        await page.mouse.move(x, y - 170);
-        // It looks up: taller than at rest.
+        // It looks down: its head is clearly lower.
+        await page.mouse.move(x, y + 170);
         await expect
           .poll(async () => (await drawnBox(page)).top)
-          .toBeLessThan(rest.top - 0.03);
+          .toBeGreaterThan(rest.top + 0.03);
+        await expectInside(page);
+        // It looks up: as high as at rest again, but no longer than that.
+        await page.mouse.move(x, y - 170);
+        await expect
+          .poll(async () => (await drawnBox(page)).top)
+          .toBeLessThan(rest.top + 0.02);
+        expect((await drawnBox(page)).top).toBeGreaterThan(rest.top - 0.01);
         await expectInside(page);
         // Up and to the side: its head leans back.
         await page.mouse.move(x + 170, y - 170);

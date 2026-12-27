@@ -56,3 +56,68 @@ export function person({
     neck: (top + headH + neckH / 2) / h,
   };
 }
+
+/** Someone broad with one arm raised beside the head and a torch in the hand,
+ *  shoulders and all in one row of shapes. Lengths are parts of the figure's
+ *  height. */
+export interface RaisedArm {
+  readonly headPart: number;
+  /** 1: on the picture's right, -1: on its left. */
+  readonly side: 1 | -1;
+  /** Between the head's widest place and the arm. */
+  readonly gap: number;
+  /** How far the torch reaches over the crown; less than 0: below it. */
+  readonly over: number;
+  /** How far a hat's brim reaches over the head on both sides. */
+  readonly brim?: number;
+}
+
+export function torchBearer({
+  headPart,
+  side,
+  gap,
+  over,
+  brim = 0,
+}: RaisedArm): {
+  readonly picture: Pixels;
+  readonly layout: { readonly crownTop: number; readonly neck: number };
+  /** What moves with the head, above the neck. */
+  readonly head: Shape;
+  /** What rises from the body beside it. */
+  readonly arm: Shape;
+} {
+  const [w, h] = [320, 400];
+  const tall = 0.8 * h;
+  const crown = 0.16 * h;
+  const headH = headPart * tall;
+  const neckH = 0.05 * tall;
+  const shoulders = crown + headH + neckH;
+  const feet = crown + tall;
+  const half = 0.45 * headH;
+  const face = oval(w / 2, crown + headH / 2, half, headH / 2);
+  const hat = rect(
+    w / 2 - half - brim * tall,
+    crown + 0.25 * headH,
+    2 * (half + brim * tall),
+    0.03 * tall,
+  );
+  const thick = 0.06 * tall;
+  const inner = half + gap * tall;
+  const armTop = crown - over * tall;
+  const arm = rect(
+    w / 2 + (side > 0 ? inner : -inner - thick),
+    armTop,
+    thick,
+    shoulders + 0.2 * tall - armTop,
+  );
+  const neck = rect(w / 2 - 0.035 * tall, crown + headH - 3, 0.07 * tall, 30);
+  const wide = Math.max(0.17 * tall, inner + thick);
+  const body = rect(w / 2 - wide, shoulders, 2 * wide, feet - shoulders);
+  const head: Shape = (x, y) => face(x, y) || (brim > 0 && hat(x, y));
+  return {
+    picture: drawn(w, h, [head, arm, neck, body]),
+    layout: { crownTop: crown / h, neck: (shoulders - 0.6 * neckH) / h },
+    head,
+    arm,
+  };
+}

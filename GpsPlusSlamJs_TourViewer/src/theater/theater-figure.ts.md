@@ -19,6 +19,7 @@ One figure on the stage: its picture on a bent grid, its shadow, and its movemen
 
 - Making one takes a moment, as its pictures are copied for the back and sent to the graphics chip. It is made before it is needed.
 - The picture turns about the vertical axis to the viewer. Where the figure itself looks is drawn into it by `figure-warp.ts`.
+- What rises beside the head stays with the body (`head-cut.ts`, `figure-grid.ts`). The three pictures of the mouth share one grid.
 - `placed.size` makes all of it larger about its feet, the shadow too.
 - A pixel is either there or not, so figures need no order of drawing. One that took the front is drawn last, without a look at the depth of the others.
 

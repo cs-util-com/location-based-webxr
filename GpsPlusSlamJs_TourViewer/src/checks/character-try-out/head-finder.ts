@@ -32,6 +32,10 @@ const APART = 0.4;
 /** The uppermost place that is this good beside the best is the neck: below
  *  it come the waist and the gaps between arms and body. */
 const GOOD_ENOUGH = 0.6;
+/** What stands at the very end of the shoulders counts this many times less
+ *  than in their middle: a raised arm with what it holds can be larger than a
+ *  small head. */
+const AT_THE_END = 6;
 /** Rows as narrow as the neck, but for this, are the neck too. */
 const AS_NARROW = 1.04;
 /** The bend is high on the neck: what the head keeps of it would swing out
@@ -129,6 +133,28 @@ function widestBelow(run: Run, reach: number): number {
   return widest;
 }
 
+/** The way from the legs up to the head: past an arm that is raised beside
+ *  it, whose wrist, and the stick in its hand, are narrow too. */
+function trunkOf(rows: readonly Run[][]): ReadonlySet<Run> {
+  const trunk = new Set<Run>();
+  let at: Run | undefined = rows
+    .flat()
+    .reduce((a, b) => (b.area > a.area ? b : a));
+  while (at !== undefined) {
+    trunk.add(at);
+    const { from, wide, over }: Run = at;
+    const weight = (r: Run): number => {
+      const off = Math.abs((r.from + r.to) / 2 - from - wide / 2) / (wide / 2);
+      return r.area / (1 + (AT_THE_END - 1) * Math.min(1, off));
+    };
+    at =
+      over.length === 0
+        ? undefined
+        : over.reduce((a, b) => (weight(b) > weight(a) ? b : a));
+  }
+  return trunk;
+}
+
 interface Box {
   readonly top: number;
   readonly tall: number;
@@ -140,11 +166,15 @@ interface Box {
 function pinched(rows: readonly Run[][], box: Box): Run | null {
   const { top, tall, area } = box;
   const reach = Math.round(SHOULDERS * tall);
+  const trunk = trunkOf(rows);
   const places = rows
     .slice(top, Math.round(top + LOWEST * tall))
     .flat()
     .filter(
-      (run) => run.area >= HEAD_AREA * area && run.wide <= PINCH * run.widest,
+      (run) =>
+        trunk.has(run) &&
+        run.area >= HEAD_AREA * area &&
+        run.wide <= PINCH * run.widest,
     )
     .map((run) => {
       const pinch = run.wide / Math.min(run.widest, widestBelow(run, reach));
@@ -211,6 +241,7 @@ export function findHead(picture: Pixels): FoundHead | null {
       layout: {
         crownTop: narrowest.top / height,
         neck: bendOf(narrowest) / height,
+        neckX: (narrowest.from + narrowest.to - picture.width) / 2 / height,
       },
     };
   }
