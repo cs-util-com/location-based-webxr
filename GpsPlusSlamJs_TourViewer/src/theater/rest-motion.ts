@@ -7,7 +7,7 @@
  * Sidecar: `rest-motion.ts.md`.
  */
 
-import type { ClipTime, Pause } from "./clip-time";
+import { clipSecond, type ClipTime, type Pause } from "./clip-time";
 import type { PlacedFigure } from "./figure-place";
 import { softCuts, type FadingCut } from "./soft-cut";
 
@@ -79,7 +79,9 @@ export function restAt(
   return { ...seen, takeS: fromS + seen.takeS };
 }
 
-/** What `restAt` leaves out of `pauses`. At each of `marks` all is over. */
+/** What `restAt` leaves out of `pauses`. At each of `marks` all is over. It
+ *  fades by the seconds of the scene: a longer rest soon behind it would
+ *  otherwise hold the figure between the two. */
 function cutsIn(
   pauses: readonly Pause[],
   marks: readonly number[],
@@ -94,7 +96,11 @@ function cutsIn(
       const beginS = ends[i - 1] ?? fromS;
       const quietS = part * (endS - beginS);
       const untilS = sorted.find((mark) => mark >= endS);
-      return { fromS: beginS, toS: endS - quietS, quietS, untilS };
+      return {
+        ...{ fromS: beginS, toS: endS - quietS, quietS },
+        atS: clipSecond({ pauses }, beginS),
+        untilS: untilS === undefined ? untilS : clipSecond({ pauses }, untilS),
+      };
     });
   });
 }
@@ -125,9 +131,11 @@ export function inRests(
 } {
   const pauses = seenOf(clip);
   // The height of the head only matters for places that are moved for good.
-  const soft = softCuts(placedAt, cutsIn(pauses, marks), 1);
+  const cuts = cutsIn(pauses, marks);
+  const soft = softCuts(placedAt, cuts, 1);
   return (t) => {
     const { takeS, still } = restAt(pauses, t, marks) ?? { takeS: t, still: 0 };
-    return { placed: soft(takeS), still };
+    const sceneS = cuts.length === 0 ? t : clipSecond({ pauses }, t);
+    return { placed: soft(takeS, sceneS), still };
   };
 }

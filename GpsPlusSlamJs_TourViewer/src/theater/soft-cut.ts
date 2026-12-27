@@ -23,7 +23,10 @@ export interface FadingCut extends Cut {
   /** So long nobody speaks behind it, seconds: a long way may take
    *  `PEAK` times as long, and no longer. */
   readonly quietS: number;
-  /** By this second of the recording all is over. */
+  /** When it begins to fade, by the clock with which the figure is asked for;
+   *  `toS` unless given. */
+  readonly atS?: number | undefined;
+  /** By this second of that clock all is over. */
   readonly untilS?: number | undefined;
 }
 
@@ -34,6 +37,10 @@ export interface Silence {
 }
 
 type PlacedAt = (t: number) => PlacedFigure | null;
+/** The figure at the recorded second `t`. What fades does so by `clockS`,
+ *  which goes on where the recording is held or slowed down; it is `t` unless
+ *  given. */
+type SeenAt = (t: number, clockS?: number) => PlacedFigure | null;
 
 interface SoftCutSettings {
   /** The difference fades out within this, seconds. */
@@ -213,8 +220,8 @@ function crossingOf(
     yawRate = 0;
     tilt = tilt.map(() => 0);
   }
-  const { quietS = 0, untilS = Infinity, toS = 0 } = fading ?? {};
-  const mostS = untilS - toS;
+  const { quietS = 0, untilS = Infinity, toS = 0, atS = toS } = fading ?? {};
+  const mostS = untilS - atS;
   const turnTime = (yaw: number): number =>
     Math.min(
       mostS,
@@ -254,7 +261,8 @@ function crossingOf(
 
 /**
  * `placedAt` with its `cuts`: the same recorded seconds, to be asked for all
- * but those that are left out. Each cut begins behind the one before.
+ * but those that are left out, with the clock beside them when that is another
+ * one. Each cut begins behind the one before.
  * Without any it is `placedAt` itself. Behind a `FadingCut` nothing is moved
  * for good.
  */
@@ -263,20 +271,27 @@ export function softCuts(
   cuts: readonly (Cut | FadingCut)[],
   headM: number,
   settings: Partial<SoftCutSettings> = {},
-): PlacedAt {
+): SeenAt {
   const how = { ...SOFT_CUT, ...settings };
   const real = cuts.filter(({ fromS, toS }) => toS > fromS);
   if (real.length === 0) return placedAt;
-  const made: { readonly toS: number; readonly crossing: Crossing | null }[] =
-    [];
+  const made: {
+    readonly toS: number;
+    readonly atS: number;
+    readonly crossing: Crossing | null;
+  }[] = [];
 
   /** The figure at `t`, behind the first `count` cuts. */
-  function seenBehind(count: number, t: number): PlacedFigure | null {
+  function seenBehind(
+    count: number,
+    t: number,
+    clockS: number,
+  ): PlacedFigure | null {
     const figure = placedAt(t);
     const last = made[count - 1];
     if (figure === null || !last?.crossing) return figure;
     const { shift, first, speed, wayS, turnS } = last.crossing;
-    const s = Math.max(0, t - last.toS);
+    const s = Math.max(0, clockS - last.atS);
     if (s >= Math.max(wayS, turnS)) {
       if (shift[0] === 0 && shift[1] === 0) return figure;
       const [x, y, z] = figure.feet;
@@ -295,15 +310,18 @@ export function softCuts(
   for (const [i, cut] of real.entries()) {
     const { fromS, toS } = cut;
     const fading = "quietS" in cut ? cut : undefined;
-    const from = around((t) => seenBehind(i, t), fromS, how.speedS);
+    const atS = fading?.atS ?? toS;
+    // What the clock is ahead of the recording at `fromS`.
+    const aheadS = fading?.atS === undefined ? 0 : atS - fromS;
+    const from = around((t) => seenBehind(i, t, t + aheadS), fromS, how.speedS);
     const to = around(placedAt, toS, how.speedS);
     const crossing = from && to && crossingOf(from, to, headM, how, fading);
-    made.push({ toS, crossing });
+    made.push({ toS, atS, crossing });
   }
-  return (t) => {
+  return (t, clockS = t) => {
     let count = 0;
     while (count < made.length && t >= made[count]!.toS) count += 1;
-    return seenBehind(count, t);
+    return seenBehind(count, t, clockS);
   };
 }
 

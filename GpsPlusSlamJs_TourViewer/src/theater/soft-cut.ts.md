@@ -6,9 +6,10 @@ Lets a figure go over a cut in its recording so softly that nobody sees it, and 
 
 ## Public API
 
-- `softCuts(placedAt, cuts, headM, settings?) -> placedAt` - the figure at each second of the **recording**, as before; only what comes after a cut is changed. Never throws.
+- `softCuts(placedAt, cuts, headM, settings?) -> (t, clockS?) => placed` - the figure at each second of the **recording**, as before; only what comes after a cut is changed. Never throws.
   - `cuts` are `{ fromS, toS }` in their order: the last recorded second seen before the cut and the first one behind it.
-  - A `FadingCut` has `quietS` too, how long nobody speaks behind it, and may have `untilS`, the second by which all is over. Its place fades out whole, and nothing is moved for good.
+  - A `FadingCut` has `quietS` too, how long nobody speaks behind it, and may have `atS` and `untilS`, the seconds at which it begins to fade and by which all is over. Its place fades out whole, and nothing is moved for good.
+  - `clockS` is for a recording that does not play evenly (`rest-motion.ts`): the figure is that of `t`, and what fades does so by this clock. `atS` and `untilS` are seconds of it. Without it the recording is the clock.
   - Without a cut it returns the very function it was given. A cut that leaves nothing out is none.
 - `chooseCut(placedAt, before, after, headM, settings?) -> Cut | null` - `before` is the silence after the last sentence that is kept, `after` the one before the sentence that is said again. `null` when a silence ends before it begins.
 - `silenceAround(loudnessAt, t, { mostS?, nearS? }?) -> Silence | null` - for those two silences. `null` when somebody speaks at `t`.

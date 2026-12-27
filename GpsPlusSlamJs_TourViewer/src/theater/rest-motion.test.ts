@@ -14,7 +14,7 @@ import {
   putBeside,
   type Moving,
 } from "../test-support/cut-measure";
-import { takeSecondAfter, type Pause } from "./clip-time";
+import { clipSecond, takeSecondAfter, type Pause } from "./clip-time";
 import type { PlacedFigure } from "./figure-place";
 import { inRests, restAt, stretched } from "./rest-motion";
 import { HEAD_MOTIONS } from "./synthetic-head-motion";
@@ -269,6 +269,51 @@ describe("a rest that is shorter than it was recorded", () => {
         },
       ),
     );
+  });
+
+  // Why this test matters: a pause that somebody pulls longer soon behind a
+  // shortened one must not hold the figure half turned for seconds.
+  it("is over in the time of the scene, whatever rests come behind it", () => {
+    let longer = 0;
+    fc.assert(
+      fc.property(motion, rests, n(0, 12), (all, pauses, more) => {
+        const begins = pauses.filter(
+          (one) => one.lengthS < one.toS - one.fromS,
+        );
+        const last = begins.at(-1);
+        if (last === undefined) return;
+        const at = clipSecond({ pauses }, last.fromS);
+        const s = at + Math.max(1.2, 1.5 * last.lengthS) + 1e-6 + more;
+        const t = takeSecondAfter({ pauses }, s);
+        const rest = restAt(pauses, t);
+        longer += rest ? 1 : 0;
+        expect(inRests(all, { pauses })(t).placed).toStrictEqual(
+          all(rest?.takeS ?? t),
+        );
+      }),
+      { numRuns: 500 },
+    );
+    expect(longer).toBeGreaterThan(20);
+  });
+
+  it("goes on fading in a longer rest as evenly as without it", () => {
+    const [short, long] = [
+      { fromS: 2, toS: 10, lengthS: 0.1 },
+      { fromS: 10.2, toS: 10.8, lengthS: 8 },
+    ];
+    const turning: Moving = (t) => {
+      const half =
+        ((170 * Math.PI) / 360) * Math.min(1, Math.max(0, (t - 4) / 4));
+      const rotation = [0, Math.sin(half), 0, Math.cos(half)] as const;
+      return { feet: [0, 0, 0], head: { position: [0, 1.4, 0], rotation } };
+    };
+    const [one, both] = [[short], [short, long]].map((pauses) => {
+      const seen = inRests(turning, { pauses });
+      return (s: number) => seen(takeSecondAfter({ pauses }, s)).placed!;
+    });
+    for (let s = 2; s < 7; s += 0.05)
+      expect(turnOf(one!(s), both!(s))).toBeLessThan(1e-4);
+    expect(both!(3.3)).toStrictEqual(turning(10.3));
   });
 
   // Whoever acts in one go, or only makes rests longer, gets what they had.
