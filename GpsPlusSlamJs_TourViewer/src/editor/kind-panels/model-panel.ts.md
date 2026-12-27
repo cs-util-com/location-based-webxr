@@ -13,7 +13,7 @@ A 3D model's panel in the item inspector. It draws the view chips, the clip, the
 - `createModelPanel(deps): KindPanel`:
   - `sync` returns null unless the item has model parts. The draw has no kept node, no title, no head buttons and `ownsFields` false. Its parts are `.mview`, `.manim`, `.mnotes`, `.msections`.
   - `act` handles `view:<v>`, `anim-autoplay`, `note:<i>`, `section:<i>`, `note-add`, `section-add`, `note-place:<i>`, `section-place:<i>`, `note-delete:<i>`, `section-delete:<i>` and `section-flip:<i>`. For any other act, and for one whose input the page does not give, it returns false.
-  - `flush` does nothing: its fields (`anim-name`, `note-title:<i>`, `note-text:<i>`, `section-name:<i>`) are committed by the shell through `inspector-edits.ts`.
+  - `flush` does nothing: its fields (`anim-name`, `note-title:<i>`, `note-text:<i>`, `section-name:<i>`) are committed by `../editor-shell/inspector-host.ts` through `inspector-edits.ts`.
 
 ## Invariants & assumptions
 

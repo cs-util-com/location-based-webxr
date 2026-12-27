@@ -16,7 +16,7 @@ keep the typed number alone.
   - `item()` - the selected item with an extent and its value now, or
     null (no drag starts);
   - `write(id, value)` - the one edit of a release that moved the value
-    (the shell writes it as the 3D view's dot drag does: an `extent` scene
+    (the host, `inspector-host.ts`, writes it as the 3D view's dot drag does: an `extent` scene
     edit, so the format's bounds are kept in one place);
   - `cancel()` - a drag cut off (the selection changed, the view closed):
     nothing written.
