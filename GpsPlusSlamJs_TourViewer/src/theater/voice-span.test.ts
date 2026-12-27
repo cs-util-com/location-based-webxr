@@ -44,6 +44,17 @@ describe("where the voice of a line lies", () => {
     expect(near.toS).toBeLessThan(3.12);
   });
 
+  // Why this test matters: this word is lost to the ear, and nothing in the
+  // loudness tells it from a finger. The limit may only move on purpose.
+  it("is without a last word that begins right before the tap", () => {
+    const upTo = (fromS: number) =>
+      find([[1, 3], [fromS, fromS + 0.14]], 4)!.toS; // prettier-ignore
+    expect(upTo(3.82)).toBeCloseTo(3 + AFTER_S, 1);
+    expect(upTo(3.76)).toBeGreaterThanOrEqual(3.9);
+    // Without quiet before it it is the end of the word.
+    expect(find([[1, 3.8], [3.84, 3.94]], 4)!.toS).toBeGreaterThan(3.9); // prettier-ignore
+  });
+
   it("is without knocks, but with a short last sound of the word", () => {
     expect(find([[0.5, 0.56], [3, 4]], 6)!.fromS).toBeGreaterThan(2.5); // prettier-ignore
     expect(find([[1, 3], [4, 4.06]], 6)!.toS).toBeLessThan(3.3); // prettier-ignore
