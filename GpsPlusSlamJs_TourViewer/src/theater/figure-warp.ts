@@ -44,6 +44,10 @@ const NOD = {
   down: { squash: 0.42, slide: 0.42 },
   up: { squash: 0.2, slide: 0.35 },
   bodySquash: 0.15,
+  /** A nod and a lean at once move the face further than either alone: the
+   *  slide ends here, clear of that quarter. A nod alone gets here at 27
+   *  degrees down and at 33 up. */
+  mostSlide: 0.2,
 } as const;
 /** The head bends off the body from here up to the neck, part of the height. */
 const BEND_BELOW_NECK = 0.06;
@@ -53,7 +57,7 @@ const BOB_NARROWS = 2;
  *  second, so a glance along the border does not flicker. */
 const AWAY_DEG = { on: 110, off: 95 } as const;
 
-const { lerp, smoothstep, degToRad } = MathUtils;
+const { clamp, lerp, smoothstep, degToRad } = MathUtils;
 
 interface WarpOptions {
   readonly sizeM: number;
@@ -140,6 +144,7 @@ export function createFigureWarp({
     // By the way the face goes, which a lean moves as well: where this
     // changes, the way is 0, so a head that trembles about level never jumps.
     const { slide: nodSlide } = towards < 0 ? NOD.up : NOD.down;
+    const nod = clamp(nodSlide * towards, -NOD.mostSlide, NOD.mostSlide);
     const headTall = 1 - nodSquash * Math.abs(m.headPitch * headFace);
     const tall =
       (1 + m.bob / sizeM) *
@@ -156,7 +161,7 @@ export function createFigureWarp({
       const x = slid * (1 - squash * Math.abs(side)) * wide;
       let y = p.y - neckY;
       if (y > 0) {
-        y -= nodSlide * towards * headH * p.inside * p.insideHead * p.head;
+        y -= nod * headH * p.inside * p.insideHead * p.head;
         y *= lerp(1, headTall, p.head);
       }
       // The head turns about the neck, the whole figure about its feet.
