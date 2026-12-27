@@ -15,8 +15,8 @@ It says what it will take back.
   nothing to take back, and while a tap's draft writes run.
 - `UndoOffer` - `{ target, run, ofVisit?, dropped? }`: `target` is what a tap takes
   back in words (`delete "Gate"`, `move "Gate"`, `turn "Gate"`,
-  `change the height of "Gate"`, `change the size of "Gate"`, "the code's
-  improvement");
+  `change the height of "Gate"`, an edit in the sheet as `the size of
+"Gate"`, "the code's improvement");
   `ofVisit` - only the visit it was taken in can take it back (a Move, a turn, a
   change of height, a delete of an item placed or moved in that visit);
   `dropped()` is told once when the offer goes untaken (a later step,

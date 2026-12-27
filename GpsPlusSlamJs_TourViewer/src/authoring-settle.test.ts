@@ -4179,6 +4179,72 @@ describe(
         );
       });
 
+      // Why: the sheet lets a creator switch a picture that has a viewpoint
+      // between its views, some of them seen from that viewpoint. Whether
+      // the settle leaves the viewpoint alone was decided when the item was
+      // put down; a switch before or after that must not undo it: the
+      // picture is corrected, the spot somebody measured stays.
+      it("leaves such a viewpoint where it is through switches of the view, a Move and the settle", async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            alignment,
+            alignment,
+            fc.constantFrom(...TOUR_PICTURE_VIEWPOINT_VIEWS),
+            fc.array(
+              fc.constantFrom("plane", ...TOUR_PICTURE_VIEWPOINT_VIEWS),
+              { maxLength: 3 },
+            ),
+            async (tap, end, first, later) => {
+              const a = await withHostedTour([
+                {
+                  ...hostedPhoto("photo"),
+                  view: first,
+                  viewpoint: VIEWPOINT,
+                } as TourObject,
+              ]);
+              (
+                a.ctx.session as unknown as {
+                  loadContentEntry: () => Promise<Blob>;
+                }
+              ).loadContentEntry = () => Promise.resolve(new Blob(["jpeg"]));
+              const commands = createArEditCommands({
+                ctx: a.ctx,
+                log: () => undefined,
+                report: () => undefined,
+                changed: a.setup.gestures.changed,
+                pictureKept: a.setup.gestures.pictureKept,
+              });
+              const stood = viewpointInWorld(a, "photo");
+              a.setAlignment(tap);
+              // Seen from its viewpoint the picture cannot be moved.
+              expect(commands.view("photo", "plane")).toBe("written");
+              a.setReticle([9, 0, 4]);
+              a.dom.objectList.listHandlers!.move("photo");
+              await flush();
+              const moved = worldOf(itemOf(a, "photo").geo);
+              for (const view of later) commands.view("photo", view);
+              expect(itemOf(a, "photo").view).toBe(later.at(-1) ?? "plane");
+              expect(worldOf(itemOf(a, "photo").geo)).toEqual(moved);
+              a.setAlignment(end);
+              a.endVisit();
+              await flush();
+              expect(gap(viewpointInWorld(a, "photo"), stood).m).toBe(0);
+              // The picture took the visit's correction.
+              expect(
+                worldOf(itemOf(a, "photo").geo).distanceTo(
+                  moved.applyMatrix4(
+                    new Matrix4()
+                      .fromArray(end)
+                      .multiply(new Matrix4().fromArray(tap).invert()),
+                  ),
+                ),
+              ).toBeLessThan(1e-2);
+            },
+          ),
+          { numRuns: 20 },
+        );
+      });
+
       // Why: the settle moves a station the visit started, and with it the
       // numbers of everything in its frame. An item that joined it with a
       // viewpoint from before the visit must not take that viewpoint along,
@@ -4839,7 +4905,7 @@ describe(
         move: "move the photo",
         turn: "turn the photo",
         lift: "change the height of the photo",
-        size: "change the size of the photo",
+        size: "the width of a photo",
       } as const;
 
       const align = (a: Authoring, metres: number, deg: number) => {
@@ -5141,7 +5207,7 @@ describe(
         ["move", "Undo"],
         ["turn", "Undo"],
         ["lift", "Undo"],
-        ["size", "Undo: change the size of the photo"],
+        ["size", "Undo: the width of a photo"],
       ] as const)(
         "the Undo of a %s in the next visit: %s",
         async (kind, label) => {
@@ -5259,9 +5325,7 @@ describe(
         });
         a.dom.undoButton.click();
         await vi.waitFor(() => {
-          expect(reports.at(-1)).toBe(
-            "The size of the photo is back as it was.",
-          );
+          expect(reports.at(-1)).toBe("Undone: the width of a photo.");
         });
         expect(entryOf(a, "photo").object).toMatchObject({ widthM: 1 });
       });
@@ -5309,7 +5373,7 @@ describe(
           const back =
             which === "a delete"
               ? 'Restored "Gate".'
-              : "The size of the photo is back as it was.";
+              : "Undone: the width of a photo.";
           await vi.waitFor(() => {
             expect(which === "a delete" ? note(a) : reports.at(-1)).toBe(
               finish ? `${back} The next Finish saves this in the zip.` : back,

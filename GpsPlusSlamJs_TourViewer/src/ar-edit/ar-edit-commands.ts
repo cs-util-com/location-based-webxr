@@ -12,8 +12,6 @@
  *
  * @see ar-edit-commands.ts.md
  */
-import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
-
 import type { DocumentChange } from "../creator-document.js";
 import type { UndoOffer } from "../creator-undo.js";
 import { refusedByDraft } from "../draft-edit-gate.js";
@@ -31,10 +29,10 @@ import {
   pinTextWrite,
   stationWrite,
   type InspectorWrite,
+  type ItemWrite,
 } from "../editor/inspector-write-rules.js";
 import { FINISH_RUNS_WAIT, refusedByFinish } from "../finish-status.js";
 import {
-  nameOf,
   NOT_BACKED_UP,
   SAVED_AT_NEXT_FINISH,
   SAVED_SUFFIX,
@@ -83,9 +81,8 @@ export interface ArEditCommandsDeps {
   /** Whether the draft can read back a record of this item
    *  (`ObjectEditing.pictureKept`: a captured photo needs its picture). */
   readonly pictureKept: (id: string) => Promise<boolean>;
-  /** A size was just written: the strip's Undo offers to take it back
-   *  (`creator-undo.ts`). Absent: no edit here has an Undo. The other
-   *  edits have none either way: their sheet still shows what they changed. */
+  /** An item's edit was just written: the page's one Undo offers to take
+   *  it back (`creator-undo.ts`). Absent: no edit here has an Undo. */
   readonly offerUndo?: (offer: UndoOffer) => void;
 }
 
@@ -109,7 +106,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
 
   /** One edit: refused while a Finish runs or the draft question is open,
    *  else what `rule` makes of it, written and said. */
-  function run(rule: () => InspectorWrite, undoable = false): TypedEditOutcome {
+  function run(rule: () => InspectorWrite): TypedEditOutcome {
     writes += 1;
     const write = writes;
     const refuse = (text: string): TypedEditOutcome => {
@@ -135,10 +132,10 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
         readable: () => deps.pictureKept(after.id),
         there: () => tour.objects().some((o) => o.object.id === after.id),
       });
-      if (undoable && tour.isLastStep(taken)) {
+      if (tour.isLastStep(taken)) {
         deps.offerUndo?.({
-          target: `change the size of ${nameOf(after)}`,
-          run: (written) => undoSize(after, written),
+          target: what,
+          run: (written) => undoEdit(made, written),
         });
       }
       return "written";
@@ -156,10 +153,10 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     return "written";
   }
 
-  /** The strip's Undo of a size: the document's undo, logged as the edit
-   *  back to what stood before. `written`: the saved zip has the size. */
-  function undoSize(
-    sized: TourObject,
+  /** The Undo of an item's edit: the document's undo, logged as the edit
+   *  back to what stood before. `written`: the saved zip has the edit. */
+  function undoEdit(
+    { after: edited, what }: ItemWrite,
     written: boolean,
   ): Promise<boolean> | null {
     writes += 1;
@@ -172,24 +169,19 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     if (finish !== null) return refuse(finish);
     const undone = tour.undo();
     if (undone.kind === "nothing") return null;
-    const name = nameOf(sized);
     if (undone.kind === "refused") {
       return refuse(
         undone.reason === "saving"
           ? FINISH_RUNS_WAIT
-          : `The size of ${name} cannot go back: a picture this needs is no longer on this device.`,
+          : `Could not undo ${what}: a picture this needs is no longer on this device.`,
       );
     }
-    report({
-      write,
-      kind: "saving",
-      text: `Putting back the size of ${name}…`,
-    });
-    const back = tour.objects().find((o) => o.object.id === sized.id)?.object;
+    report({ write, kind: "saving", text: `Undoing ${what}…` });
+    const back = tour.objects().find((o) => o.object.id === edited.id)?.object;
     if (back !== undefined) {
       deps.log(
         objectEdited({
-          before: sized,
+          before: edited,
           after: back,
           arVisitIndex: ctx.arSessionGeneration,
           atMs: Date.now(),
@@ -202,7 +194,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     return undone.backedUp
       .catch(() => false)
       .then((ok) => {
-        const done = `The size of ${name} is back as it was`;
+        const done = `Undone: ${what}`;
         const next = written ? ` ${SAVED_AT_NEXT_FINISH}` : "";
         const now = tour.state();
         // After another change the last word is that change's, but for a
@@ -288,12 +280,10 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     // the creator's: no note switches it.
     model: (id, edit) => run(() => modelWrite(tour.state(), id, edit, true)),
     scene: (edit) =>
-      run(
-        () =>
-          edit.kind === "extent" && edit.ref.kind === "block"
-            ? extentWrite(tour.state(), edit.ref.id, edit.value)
-            : refusal(ONLY_A_SIZE),
-        true,
+      run(() =>
+        edit.kind === "extent" && edit.ref.kind === "block"
+          ? extentWrite(tour.state(), edit.ref.id, edit.value)
+          : refusal(ONLY_A_SIZE),
       ),
   };
 }

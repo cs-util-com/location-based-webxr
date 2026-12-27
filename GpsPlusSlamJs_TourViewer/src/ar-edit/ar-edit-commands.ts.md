@@ -14,7 +14,7 @@ too. This file adds only what is the phone's: the write through the
 page's document handle (`../creator-document.ts`), the recording's log,
 and the outcome in words.
 
-No page wires it yet.
+`ar-sheet.ts` wires it to the AR sheet.
 
 ## Public API
 
@@ -42,13 +42,13 @@ No page wires it yet.
   - `changed()` - the tour changed: redraw previews and panel;
   - `pictureKept(id)` - `ObjectEditing.pictureKept`: whether the draft can
     read back a record of the item. A rejection counts as no.
-  - `offerUndo(offer)` - optional: a size was just written, and the AR
-    strip's Undo (`../creator-undo.ts`) can take it back, as
-    `change the size of <name>`. Its `run` reports "Putting back the size
-    of …", then "The size of … is back as it was." or that it has no backup
-    copy, and "The next Finish saves this in the zip." when a Finish wrote
-    the size before it was taken back; refused (a Finish runs, a picture is gone) it says why and gives
-    null.
+  - `offerUndo(offer)` - optional: an item's edit was just written, and
+    the page's Undo (`../creator-undo.ts`) can take it back, named as the
+    desktop's Undo names it (`the view of "Gate"`). Its `run` reports
+    "Undoing …", then "Undone: …" or that it has no backup copy, and "The
+    next Finish saves this in the zip." when a Finish wrote the edit before
+    it was taken back. Refused (a Finish runs, a picture is gone) it says
+    why and gives null.
 - `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
   1, so outcomes of edits made close together are told apart. `kind`:
   - `saving` at once, then one of `saved` or `not-backed-up`, or neither
@@ -66,10 +66,10 @@ No page wires it yet.
   first viewpoint from where the item stands then. The settle of the visit
   the item was placed in corrects that viewpoint with the item
   (`../station-points.ts.md`).
-- **Only a size has an Undo.** It is set by a finger in the scene, where
-  nothing on the screen shows the old value. The other edits are typed in
-  the sheet, which still shows them. It outlives the visit: a size goes
-  through no alignment.
+- **Every item's edit offers itself to the one Undo**, which takes back
+  the tour's last step only. It outlives the visit: no edit here goes
+  through an alignment. A station's edit offers none; no page edits a
+  station through here yet.
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one
   undo step.
 - **Refused while a Finish rebuilds the zip** (`refusedByFinish`,
@@ -115,8 +115,9 @@ commands.block("wall", "title", "The tower"); // "written"
   refused during a Finish and while the draft question is open; unchanged and refused edits with their words; the pose
   edits refused; the log; two edits
   whose backups end in the other order; an edit undone, or its item gone,
-  before its backup ended; the Undo of a size: offered for a size alone,
-  its words with and without a backup and after a Finish, its log, refused during a Finish.
+  before its backup ended; the Undo: offered for
+  every item's edit, each put back whole; its words with and without a
+  backup and after a Finish, its log, refused during a Finish.
 - `ar-inspector-model.property.test.ts` - each button and field the AR
   inspector draws is taken by its command here.
 - `../tour-document-parity.test.ts` - against the desktop editor's

@@ -190,17 +190,47 @@ describe("a written edit", () => {
   });
 });
 
-describe("the Undo of a size", () => {
-  // Why: a size is set by a finger in the scene, where nothing shows the old
-  // value. The strip can take back the tour's last step only, so an offer
-  // for an edit that is none of its own would take back something else.
-  it("is offered for a size, and for no other edit", () => {
-    for (const name of NAMES) {
+describe("the Undo of an edit", () => {
+  // Why: the sheet covers most of the scene, and a chip or a switch is hit
+  // by accident. Each edit of an item can be taken back, by the name the
+  // desktop's Undo gives it. A station's edit is not offered: no page
+  // edits one through here yet.
+  it("is offered for every edit of an item, and not for a station's", () => {
+    const targets = NAMES.map((name) => {
       const offers: UndoOffer[] = [];
       WRITES[name](harness({ offers }).commands);
-      expect(offers.map((o) => o.target)).toEqual(
-        name === "scene" ? ["change the size of the 3D model"] : [],
-      );
+      return [name, ...offers.map((o) => o.target)];
+    });
+    expect(targets).toEqual([
+      ["station"],
+      ["text", 'the text of "North gate"'],
+      ["block", 'the title of "The tower"'],
+      ["view", 'the view of "The wall"'],
+      ["pictureTag", "the tag of a photo"],
+      ["model", 'the view of "The arch"'],
+      ["scene", 'the size of "The arch"'],
+    ]);
+  });
+
+  // Why: one offer takes back one edit. Swept over every item edit, the item
+  // is again exactly what it was, and the log says so for a replay.
+  it("puts back each edit whole", async () => {
+    for (const name of NAMES.filter((n) => n !== "station")) {
+      const offers: UndoOffer[] = [];
+      const h = harness({ offers });
+      const before = h.tour.objects().map((o) => o.object);
+      WRITES[name](h.commands);
+      await settled();
+      await expect(offers[0]!.run(false)).resolves.toBe(true);
+      expect(
+        h.tour.objects().map((o) => o.object),
+        name,
+      ).toEqual(before);
+      expect(h.reports.at(-1)!.text).toBe(`Undone: ${offers[0]!.target}.`);
+      const { payload } = h.logged.at(-1)! as {
+        payload: { after: TourObject };
+      };
+      expect(before, name).toContainEqual(payload.after);
     }
   });
 
@@ -225,7 +255,7 @@ describe("the Undo of a size", () => {
       await settled();
       const sized = h.object("free-model");
       ok = lands;
-      await expect(offers[0]!.run(false)).resolves.toBe(lands);
+      await expect(offers.at(-1)!.run(false)).resolves.toBe(lands);
       expect(h.object("free-model")).toEqual(before);
       expect(h.logged.at(-1)).toMatchObject({
         type: "tourAuthoring/objectEdited",
@@ -233,19 +263,19 @@ describe("the Undo of a size", () => {
       });
       expect(h.changes()).toBe(3);
       expect(h.reports.slice(-2).map((r) => [r.kind, r.text])).toEqual([
-        ["saving", "Putting back the size of the 3D model…"],
+        ["saving", 'Undoing the size of "The arch"…'],
         lands
-          ? ["saved", "The size of the 3D model is back as it was."]
+          ? ["saved", 'Undone: the size of "The arch".']
           : [
               "not-backed-up",
-              `The size of the 3D model is back as it was, but ${NOT_BACKED_UP}`,
+              `Undone: the size of "The arch", but ${NOT_BACKED_UP}`,
             ],
       ]);
     });
   }
 
   // Why: the zip saved meanwhile has the size that was taken back. A creator
-  // who reads only "back as it was" would hand that zip out.
+  // who reads only "Undone" would hand that zip out.
   for (const lands of [true, false]) {
     it(`says that the next Finish has to save it, once one wrote the size (its backup ${lands ? "landed" : "failed"})`, async () => {
       const offers: UndoOffer[] = [];
@@ -255,9 +285,9 @@ describe("the Undo of a size", () => {
       WRITES.scene(h.commands);
       await settled();
       ok = lands;
-      await offers[0]!.run(true);
+      await offers.at(-1)!.run(true);
       expect(h.reports.at(-1)!.text).toBe(
-        `The size of the 3D model is back as it was${lands ? "." : `, but ${NOT_BACKED_UP}`} The next Finish saves this in the zip.`,
+        `Undone: the size of "The arch"${lands ? "." : `, but ${NOT_BACKED_UP}`} The next Finish saves this in the zip.`,
       );
     });
   }
