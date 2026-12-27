@@ -30,9 +30,10 @@ import {
   theaterDocumentActions,
   theaterDocumentReducer,
   type TheaterScene,
+  type WaitingTake,
 } from "../theater-document";
-import { LOG_FILE, offerOf, REFUSED_FILE } from "./open-scene";
-import { OtherVersion, playText, type Play } from "./play-file";
+import { LOG_FILE, offerOf, REFUSED_FILE, undecidedOf } from "./open-scene";
+import { OtherVersion, playText, type Play, type PlayFacts } from "./play-file";
 import type { SceneFiles } from "./scene-files";
 import { markIn, OLD_FILE, PLAY_FILE, playOf } from "./scene-folder";
 import { hasCastOrScript } from "./scene-list";
@@ -234,9 +235,7 @@ function missingOf(
   return hasMovement ? null : "movement";
 }
 
-interface Plan {
-  readonly playId: Play["playId"];
-  readonly scene: TheaterScene;
+interface Plan extends Pick<Play, "scene" | "playId" | "waiting"> {
   readonly kept: readonly {
     readonly takeId: string;
     readonly actorName: string;
@@ -366,7 +365,7 @@ export async function importScene(
   /** What is written, once the list and the scene look good. */
   async function planOf(entries: readonly Entry[]): Promise<Plan> {
     const { play, others, takes, skipped } = contentsOf(entries);
-    const { scene: whole, playId } = await readPlayFile(play);
+    const { scene: whole, playId, waiting } = await readPlayFile(play);
     const names = new Map(whole.actors.map((one) => [one.actorId, one.name]));
     const kept = keptTakes(whole).map(({ takeId, actorId }) => ({
       takeId,
@@ -378,14 +377,19 @@ export async function importScene(
       if (what === null) continue;
       throw new Refused({ because: "missing", what, actorName, takeId });
     }
-    const named = new Set(whole.takes.map((one) => one.takeId));
-    const undecided = [...takes].filter(([takeId]) => !named.has(takeId));
+    const known = { scene: whole, waiting };
+    const undecided = undecidedOf(known, [...takes.keys()]).map(
+      (takeId) => [takeId, takes.get(takeId) ?? NO_FILES] as const,
+    );
+    for (const { takeId } of waiting) {
+      if (!takes.has(takeId)) leftOut(`take ${takeId} without its files`);
+    }
     const wanted = [
       ...kept.map((one) => one.files),
       ...undecided.map(([, one]) => one),
     ];
-    const known = others.filter((one) => one.uncompressedSize <= LARGEST_LOG);
-    const size = [known, ...wanted.map((one) => one.values())]
+    const beside = others.filter((o) => o.uncompressedSize <= LARGEST_LOG);
+    const size = [beside, ...wanted.map((one) => one.values())]
       .map(sizeOf)
       .reduce((sum, one) => sum + one, 0);
     if (wanted.some(isTooLarge) || size > budget.maxTotalBytes) {
@@ -398,19 +402,21 @@ export async function importScene(
       // The file has none of the voices in the bin, and a take that is brought
       // back has to be there.
       scene: withoutBin(whole),
+      waiting,
       kept,
       undecided,
-      others: known,
-      skipped: skipped + filesIn - taken + others.length - known.length,
+      others: beside,
+      skipped: skipped + filesIn - taken + others.length - beside.length,
     };
   }
 
   /** Writes all of it but the play; gives how many files of it were left out
-   *  after all, and how long the recordings are that were written. */
+   *  after all, how long the recordings are that were written, and the takes
+   *  that wait for a decision. */
   async function writeAll(
     folder: string,
     plan: Plan,
-  ): Promise<{ left: number; recorded: Map<string, number> }> {
+  ): Promise<Required<Omit<PlayFacts, "playId">> & { left: number }> {
     const { scene, kept, undecided, others } = plan;
     for (const entry of others) {
       const data = await unpack(entry, LARGEST_LOG);
@@ -427,34 +433,38 @@ export async function importScene(
       recorded.set(takeId, take.recordedS);
     }
     let left = 0;
-    let taken = 0;
+    const waiting: WaitingTake[] = [];
     for (const [takeId, entries] of undecided) {
       const path = `${folder}/${takeId}`;
       const take = await writeTake(path, entries);
-      if (typeof offerOf(scene, takeId, take) === "string") {
+      const found = offerOf(plan, takeId, take);
+      if (typeof found === "string") {
         await files.remove(path);
         left += entries.size;
-      } else taken += 1;
+        continue;
+      }
+      waiting.push(found.offer);
+      if (found.facts.isWhole) recorded.set(takeId, found.facts.lengthS);
     }
     const isEmpty = scene.name === undefined && !hasCastOrScript(scene);
     const refused = others.filter((entry) => entry.filename !== LOG_FILE);
-    if (kept.length + taken + refused.length === 0 && isEmpty) {
+    if (kept.length + waiting.length + refused.length === 0 && isEmpty) {
       throw refuse(left > 0 ? "damaged" : "nothing in it");
     }
-    return { left, recorded };
+    return { left, recorded, waiting };
   }
 
   async function takeIn(entries: readonly Entry[]): Promise<ImportOutcome> {
     const plan = await planOf(entries);
     goOn();
     const sceneId = await begin();
-    const { left, recorded } = await writeAll(sceneId, plan);
+    const { left, ...facts } = await writeAll(sceneId, plan);
     goOn();
     // One that went through several files keeps the first name.
     const { importedFrom = sceneId } = plan.scene;
     const playId = plan.playId ?? importedFrom;
     const scene = { ...plan.scene, importedFrom };
-    const text = playText(scene, { playId, recorded });
+    const text = playText(scene, { playId, ...facts });
     await files.write(`${sceneId}/${PLAY_FILE}`, text);
     goOn();
     return { is: "imported", sceneId, skipped: plan.skipped + left };

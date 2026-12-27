@@ -33,6 +33,7 @@ The theater page without its looks: every step of the flow and what follows from
 - **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.
 - The surface below a small figure is looked for during the count. A hand on a figure asks for no surface.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
+- **Every step that changes the scene or the take that waits is followed by a write of the play**, but for a Keep, which writes for itself.
 - Whatever interrupts a take, a hidden page, the end of AR, a lost place, a microphone or recorder that ends, leaves it waiting for a decision.
 - **Going on from a take leaves it whole until the new one is kept.** Both change in the one write of the scene that keeps the new one. A disk that is full at any write, or a page that is gone at any moment, leaves the old take as it was, and a new one that was recorded waits as one that goes on from it.
   - A play head up to 0.05 s behind the picked take counts as its end.

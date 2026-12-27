@@ -202,8 +202,10 @@ export function createTheaterDirector(
 
   function follow(event: FlowEvent, before: TheaterState, to: FlowState): void {
     // A kept take is written before it counts as kept.
-    const { scene } = theater().document;
-    const isNew = scene !== before.document.scene && event.type !== "done";
+    const { scene, draft } = theater().document;
+    const isSame =
+      scene === before.document.scene && draft === before.document.draft;
+    const isNew = !isSame && event.type !== "done";
     if (isNew) keeper.saveScene();
     room.cancel();
     // An undo may give the character another voice.

@@ -1998,9 +1998,8 @@ describe("what is deleted for good", () => {
   });
 
   // Why this test matters: a page that ends between "Bring back" and "Keep"
-  // must leave the take where the person took it from. Offered from its files
-  // alone, as one that nobody decided about, it lost where it was put and where
-  // it was cut: only the scene knows that.
+  // must ask about the take again, as it was. Offered from its files alone it
+  // would lose where it was put and where it was cut: only the play knows that.
   it("is not lost by a crash while it is looked at again", async () => {
     await twoTakes();
     const { scene } = s().theater.document;
@@ -2013,18 +2012,16 @@ describe("what is deleted for good", () => {
     const old = { ...scene, takes: [first, scene.takes[1]!] };
     await writeScene(bed.disk, sceneId!, old);
     await openPage();
+    await enter();
+    director.act("place");
+    director.act("open bin");
     for (let time = 0; time < 2; time++) {
-      await enter();
-      director.act("place");
-      director.act("open bin");
       expect(draft()).toMatchObject({ takeId, ...look });
       await settled();
       crash();
       await openPage();
-      expect(draft()).toBeNull();
       const { takes } = s().theater.document.scene;
-      const same = takes.filter((take) => take.takeId === takeId);
-      expect(same).toMatchObject([{ ...look, status: "dropped" }]);
+      expect(takes.map((take) => take.takeId)).not.toContain(takeId);
       expect(await foldersOf()).toHaveLength(2);
     }
   });

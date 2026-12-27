@@ -7,7 +7,7 @@
  */
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { NewTake } from "../theater-document";
+import type { WaitingTake } from "../theater-document";
 import type { LastCopy } from "./last-copy";
 import type { ListedScene } from "./scene-list";
 import type { TheaterState } from "./theater-session-slice";
@@ -75,7 +75,7 @@ interface PageState {
   /** Something said once that is no failure. */
   readonly said: string | null;
   /** Takes that a page left behind and that were not offered yet. */
-  readonly waiting: readonly NewTake[];
+  readonly waiting: readonly WaitingTake[];
   /** Takes whose files are there and cannot be read. */
   readonly unusable: readonly string[];
   /** How many scene files were put aside because they hold no scene. */
@@ -128,6 +128,16 @@ interface PageState {
 /** `ids` with `id`, or without it where it is one of them. */
 const toggled = (ids: readonly string[], id: string): readonly string[] =>
   ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id];
+
+/** Every take nobody has decided about, in the order in which they are asked
+ *  about. */
+export function undecidedTakes({
+  theater,
+  page,
+}: PageRootState): readonly WaitingTake[] {
+  const { draft } = theater.document;
+  return draft === null ? page.waiting : [draft, ...page.waiting];
+}
 
 /** What is known of a take. Its id comes from a file and can be the name of
  *  something that every object has. */
@@ -200,7 +210,7 @@ const pageSlice = createSlice({
       }: PayloadAction<{
         scene: SceneStatus;
         sceneId?: string | null;
-        waiting?: readonly NewTake[];
+        waiting?: readonly WaitingTake[];
         unusable?: readonly string[];
         refused?: number;
         copy?: LastCopy | null;

@@ -37,18 +37,22 @@ import { theaterReducer } from "./theater-session-slice";
 const NOW = new Date(2026, 0, 2, 3, 4);
 
 /** Every number of a scene, as exact as a sum of seconds is. */
-const rounded = (scene: TheaterScene): unknown =>
+const rounded = (scene: unknown): unknown =>
   JSON.parse(
     JSON.stringify(scene, (_, v: unknown) =>
       typeof v === "number" ? Number(v.toFixed(6)) : v,
     ),
   );
 
-const again = (scene: TheaterScene): TheaterScene => {
-  const text = playText(scene, { playId: "p", recorded: new Map() });
-  return playIn(JSON.parse(text), (where) => {
+/** The scene and the take that waits, as the next page has them. */
+const again = ({ scene, draft }: TheaterDocumentState) => {
+  const waiting = draft === null ? [] : [draft];
+  const text = playText(scene, { playId: "p", recorded: new Map(), waiting });
+  const play = playIn(JSON.parse(text), (where) => {
     throw new Error(where);
-  }).scene;
+  });
+  const opened = reduce(undefined, act.sceneOpened(play.scene));
+  return play.waiting.map(act.takeRecorded).reduce(reduce, opened);
 };
 
 describe("a play with moved and cropped speeches", () => {
@@ -65,8 +69,10 @@ describe("a play with moved and cropped speeches", () => {
   // a little each time would drift away from the others.
   it("is the same however often it is stored and read", () => {
     let cropped = 0;
+    let waited = 0;
+    const plays = madePlays({ drafts: true });
     fc.assert(
-      fc.property(madePlays(), edits, ({ state, blocks }, all) => {
+      fc.property(plays, edits, ({ state, blocks }, all) => {
         let now = state;
         for (const { nth, byS, crop } of all) {
           const lanes = lanesOf(takesToEdit(now), blocks);
@@ -82,11 +88,12 @@ describe("a play with moved and cropped speeches", () => {
           );
           if (crop && now !== state) cropped += 1;
         }
-        let { scene } = now;
-        for (let n = 0; n < 5; n++) scene = again(scene);
-        expect(rounded(scene)).toEqual(rounded(now.scene));
+        let next = now;
+        for (let n = 0; n < 5; n++) next = again(next);
+        expect(rounded(next.scene)).toEqual(rounded(now.scene));
+        expect(rounded(next.draft)).toEqual(rounded(now.draft));
+        if (now.draft !== null && now !== state) waited += 1;
         // It is as good to work with as it was.
-        const next = reduce(undefined, act.sceneOpened(scene));
         const lanes = lanesOf(takesToEdit(now), blocks);
         const after = lanesOf(takesToEdit(next), blocks);
         expect(after.map((lane) => lane.speeches.length)).toEqual(
@@ -96,6 +103,7 @@ describe("a play with moved and cropped speeches", () => {
       { numRuns: 300 },
     );
     expect(cropped).toBeGreaterThan(50);
+    expect(waited).toBeGreaterThan(50);
   });
 });
 
@@ -397,96 +405,155 @@ async function keeperOn(page: TheaterPage) {
   };
 }
 
+// Why these tests matter: nobody rejected this take. Whatever happens to the
+// page, the person has to be asked about it, and about what they saw.
 describe("a take that nobody decided about and that was moved and cropped", () => {
-  /** The king and the jester, and behind them the king again: that one waits
-   *  for its decision, and no page has stored it. */
-  async function waiting() {
+  /** The king and the jester, and behind them the king again, or the king made
+   *  anew: that one waits for its decision, and no page has stored it. */
+  async function waiting(isAgain = false) {
     const two = await twoTakes();
-    const { bed, page, store, jester } = two;
-    const take = await record(store, 5, { startS: 10 });
+    const { bed, page, store, king, jester } = two;
+    const where = isAgain ? { startS: 0, againId: king } : { startS: 10 };
+    const take = await record(store, 5, where);
     await store.flush();
     page.die();
     const blocks = { ...two.blocks, [take.takeId]: two.blocks[jester]! };
     const speech = { takeId: take.takeId, index: 1 };
     const crop = act.speechCropped({ speech, end: "end", byS: -0.5, blocks });
-    // Up to where the jester cuts in on the king, and the last one with him.
+    // Up to where the jester cuts in on the king.
     const first = { takeId: jester, index: 0 };
     const pull = act.speechMoved({ speech: first, byS: -2.5, blocks });
     const { sceneId } = store;
     const before = await recordings(bed, sceneId);
     return { bed, sceneId, take, crop, pull, before };
   }
-  const partsOf = ({ scene, draft }: TheaterDocumentState) => {
-    const times = [...scene.takes, ...(draft === null ? [] : [draft])];
-    return times.map(({ startS, lengthS, pauses = [] }) => [
-      startS,
-      lengthS,
-      pauses.length,
-    ]);
+  const shownIn = ({ scene, draft }: TheaterDocumentState) =>
+    rounded({ scene, draft });
+  /** The scene after each answer that a person can give. */
+  const answersTo = (now: TheaterDocumentState) => {
+    const { takeId } = now.draft!;
+    return [act.takeKept({ takeId }), act.takeDropped()].map((answer) =>
+      rounded(reduce(now, answer).scene),
+    );
   };
-  const WAS = [
-    [0, 5, 0],
-    [5, 5, 0],
-    [10, 5, 0],
-  ];
 
-  // Why this test matters: the others that moved with it are stored where they
-  // are now. The take alone at its old second, whole again, would be another
-  // play than the one that was shown, and keeping it could replace others.
-  it("is found with the others as they all were or as they all are, wherever the page dies", async () => {
-    const found = { was: 0, is: 0 };
-    let steps = 0;
-    for (let step = 0; step <= steps; step++) {
-      const { bed, sceneId, take, crop, pull, before } = await waiting();
+  it.each([
+    ["behind the others", false],
+    ["in the place of another", true],
+  ])(
+    "is asked about as it was or as it is, wherever the page dies: %s",
+    async (_name, isAgain) => {
+      const found = { was: 0, is: 0 };
+      let steps = 0;
+      for (let step = 0; step <= steps; step++) {
+        const made = await waiting(isAgain);
+        const { bed, sceneId, take, crop, pull, before } = made;
+        const page = bed.page();
+        const { edit, now } = await keeperOn(page);
+        const was = now();
+        expect(was.draft).toMatchObject(take);
+        const first = page.steps.length;
+        // The first time to the end, to know how many steps there are.
+        if (step > 0) page.dieAt = first + step - 1;
+        await edit(crop, pull);
+        if (step === 0) steps = page.steps.length - first;
+        const is = now();
+        expect(is.draft?.pauses).toHaveLength(1);
+        page.die();
+
+        const next = (await keeperOn(bed.page())).now();
+        const isNew = next.draft?.pauses !== undefined;
+        found[isNew ? "is" : "was"] += 1;
+        const shown = isNew ? is : was;
+        expect(shownIn(next), `step ${step}`).toEqual(shownIn(shown));
+        const replaced = takesReplacedBy(is.scene, is.draft!);
+        expect(replaced).toHaveLength(isAgain ? 1 : 0);
+        expect(takesReplacedBy(next.scene, next.draft!)).toEqual(replaced);
+        expect(answersTo(next)).toEqual(answersTo(shown));
+        expect(await recordings(bed, sceneId)).toEqual(before);
+      }
+      expect(Math.min(...Object.values(found))).toBeGreaterThan(0);
+    },
+  );
+
+  it("is asked about as it is after each step back", async () => {
+    for (const steps of [1, 2]) {
+      const { bed, sceneId, crop, pull, before } = await waiting();
       const page = bed.page();
       const { edit, now } = await keeperOn(page);
-      expect(partsOf(now())).toEqual(WAS);
-      expect(now().draft?.takeId).toBe(take.takeId);
-      const first = page.steps.length;
-      // The first time to the end, to know how many steps there are.
-      if (step > 0) page.dieAt = first + step - 1;
-      await edit(crop, pull);
-      if (step === 0) steps = page.steps.length - first;
-      const shown = takesReplacedBy(now().scene, now().draft!);
-      const is = partsOf(now());
-      // Moved, and with a rest where its last word was cropped.
-      expect(is[2]).toEqual([7.5, 5, 1]);
+      const shown = [shownIn(now())];
+      await edit(crop);
+      shown.push(shownIn(now()));
+      await edit(pull);
+      for (let n = 0; n < steps; n++) await edit(act.undone());
       page.die();
-
-      const next = await keeperOn(bed.page());
-      const isInBin = next.now().draft === null;
-      found[isInBin ? "is" : "was"] += 1;
+      const next = (await keeperOn(bed.page())).now();
+      expect(shownIn(next)).toEqual(shown[2 - steps]);
       expect(await recordings(bed, sceneId)).toEqual(before);
-      expect(partsOf(next.now()), `step ${step}`).toEqual(isInBin ? is : WAS);
-      if (isInBin) {
-        await next.edit(act.takeBroughtBack());
-      }
-      expect(next.now().draft?.takeId).toBe(take.takeId);
-      expect(takesReplacedBy(next.now().scene, next.now().draft!)).toEqual(
-        shown,
-      );
     }
-    expect(Math.min(...Object.values(found))).toBeGreaterThan(0);
   });
 
-  it("waits again where it was recorded once the edits are undone", async () => {
-    const { bed, sceneId, take, crop, pull, before } = await waiting();
+  // Why this test matters: the play may be on the disk before all of the
+  // voice is. A take that plays on behind its recording would be silent there.
+  it("ends where its recording ends when not all of that was written", async () => {
+    const { bed, sceneId, take, crop, pull } = await waiting();
     const page = bed.page();
+    const { edit } = await keeperOn(page);
+    await edit(crop, pull);
+    page.die();
+    for (const name of ["take.json", "voice-3.webm", "voice-4.webm"]) {
+      await bed.disk.remove(`${sceneId}/${take.takeId}/${name}`);
+    }
+    const { draft } = (await keeperOn(bed.page())).now();
+    expect(draft).toMatchObject({ takeId: take.takeId, startS: 7.5 });
+    expect(endSecond(draft!)).toBeCloseTo(3, 6);
+  });
+
+  // Why this test matters: a disk that does not give a file once gives it the
+  // next time. The play is written meanwhile, by whatever else is changed.
+  it("is asked about as it is once it can be read again", async () => {
+    const { bed, sceneId, take, crop, pull, before } = await waiting();
+    let page = bed.page();
     const { edit, now } = await keeperOn(page);
     await edit(crop, pull);
-    await edit(act.undone());
-    expect(now().draft).toMatchObject({ takeId: take.takeId, startS: 10 });
-    const stored = await storedScene(bed.disk, sceneId);
-    expect(stored.takes.map((one) => one.status)).toEqual([
-      "kept",
-      "kept",
-      "dropped",
-    ]);
-    await edit(act.undone());
+    const shown = shownIn(now()) as { draft: unknown };
     page.die();
-    const next = await keeperOn(bed.page());
-    expect(partsOf(next.now())).toEqual(WAS);
-    expect(next.now().draft?.takeId).toBe(take.takeId);
+    page = bed.page();
+    page.unreadable = new RegExp(`${take.takeId}/voice-0`);
+    const other = await keeperOn(page);
+    expect(other.now().draft).toBeNull();
+    await other.edit(act.sceneNamed("The nut"));
+    page.die();
+    const next = (await keeperOn(bed.page())).now();
+    expect(next.scene.name).toBe("The nut");
+    expect(rounded(next.draft)).toEqual(shown.draft);
+    expect(await recordings(bed, sceneId)).toEqual(before);
+  });
+
+  it("goes along to another phone with its edits, and again from there", async () => {
+    const { bed, sceneId, crop, pull, before } = await waiting(true);
+    const from = await keeperOn(bed.page());
+    await from.edit(crop, pull);
+    let { keeper, now } = from;
+    const { takes } = now().scene;
+    const { draft } = now();
+    for (let n = 0; n < 2; n++) {
+      const undecided = { waiting: [now().draft!] };
+      const held = keeper.scene();
+      const file = await exportScene(held, now().scene, "", NOW, undecided);
+      const other = theaterBed();
+      const there = other.page();
+      const outcome = await there.store.importFile(file.blob);
+      expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+      ({ keeper, now } = await keeperOn(there));
+      expect(rounded(now().draft)).toEqual(rounded(draft));
+      expect(rounded(now().scene.takes)).toEqual(rounded(takes));
+      const files = await recordings(other, keeper.scene().sceneId);
+      const own = Object.entries(before).filter(([path]) =>
+        path.startsWith(draft!.takeId),
+      );
+      expect(files).toMatchObject(Object.fromEntries(own));
+    }
     expect(await recordings(bed, sceneId)).toEqual(before);
   });
 });

@@ -12,7 +12,14 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { COPY_FILE } from "./last-copy";
-import { LOG_FILE, REFUSED_FILE, SWAP, takeIn } from "./open-scene";
+import {
+  LOG_FILE,
+  REFUSED_FILE,
+  SWAP,
+  takeIn,
+  undecidedOf,
+  type Known,
+} from "./open-scene";
 import {
   isSceneId,
   madeAt,
@@ -122,7 +129,7 @@ type Found = NewTake | "nothing" | "unusable";
  *  cut off at once may have nothing in it. */
 async function foundIn(
   files: Pick<SceneFiles, "list" | "read">,
-  scene: TheaterScene,
+  play: Known,
   sceneId: string,
   takeId: string,
 ): Promise<Found> {
@@ -130,7 +137,7 @@ async function foundIn(
   try {
     const names = (await files.list(folder)).files;
     const isLong = names.filter(isVoiceFile).length > 1;
-    const found = await takeIn(scene, takeId, {
+    const found = await takeIn(play, takeId, {
       names: () => Promise.resolve(names),
       read(name) {
         if (!names.includes(name)) return Promise.resolve(null);
@@ -185,10 +192,10 @@ export async function contentOf(
   if (markIn(names) !== undefined) return null;
   const play = await playInFolder(files, sceneId, inSilence);
   const { scene } = play;
-  const named = new Set(scene.takes.map((take) => take.takeId));
-  const undecided = folders.filter((takeId) => !named.has(takeId));
   const found = await Promise.all(
-    undecided.map((takeId) => foundIn(files, scene, sceneId, takeId)),
+    undecidedOf(play, folders).map((takeId) =>
+      foundIn(files, play, sceneId, takeId),
+    ),
   );
   const waiting = found.filter((one) => typeof one !== "string");
   const refused =
@@ -196,7 +203,7 @@ export async function contentOf(
     (play.refused === null ? 0 : 1);
   const unusable = found.filter((one) => one === "unusable").length + refused;
   const { name = null, importedFrom = null } = scene;
-  const isEmpty = named.size + waiting.length + unusable === 0;
+  const isEmpty = scene.takes.length + waiting.length + unusable === 0;
   const isUntouched = name === null && !isPrepared(scene);
   if (isEmpty && isUntouched && names.every(isOwn)) return null;
   const kept = keptTakes(scene);

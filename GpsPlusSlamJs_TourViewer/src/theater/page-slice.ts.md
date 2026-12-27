@@ -33,7 +33,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `hasMore` - what else can be done with the open scene is on show. A question takes its place. `nameDraft` is the name while it is written, not cleaned yet.
 - `asking` is the question whether to delete something. It stays over the steps in between, such as saving the file, until it is answered or another scene is opened. A new question forgets what the last step said.
 - `unusable` names the takes whose files are there and cannot be read. Folders in which nobody ever spoke are not among them. `refused` counts the scene files that were put aside because they hold no scene.
-- `waiting` holds the takes a page left behind that were not offered yet. The one that is offered is the draft of the scene.
+- `waiting` holds the takes a page left behind that were not offered yet. The one that is offered is the draft of the scene; `undecidedTakes(state)` gives both, in the order in which they are asked about.
 
 - `selectedId` is the actor whose figure was taken by hand, `pinAsk` what is asked about its pin, `note` what came of the last change to it. Another figure ends the question and the note. Whether anybody is at hand at the moment says `selectedOf` (`pin-view.ts`).
 - `hasSurface` - the stage can be put down now. `hasGhosts` - the figures of the scene are seen where it would lie.

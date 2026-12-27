@@ -130,10 +130,10 @@ export interface NewTake extends ClipTime {
   readonly lines?: readonly SpokenLine[];
 }
 
-/** The take that waits. */
-interface WaitingTake extends NewTake {
+/** A take that waits for its decision. */
+export interface WaitingTake extends NewTake {
   /** What it replaces when it is kept, since something was moved: where the
-   *  takes lie no longer tells. It is not in the file. */
+   *  takes lie no longer tells. */
   readonly over?: readonly string[];
 }
 
@@ -213,7 +213,8 @@ export interface SceneStep {
 
 export interface TheaterDocumentState {
   readonly scene: TheaterScene;
-  /** The take that waits for its decision. It is not in the file yet. */
+  /** The take that waits for its decision. It is not in `scene`: whoever
+   *  stores that has to store this too. */
   readonly draft: WaitingTake | null;
   /** The last step at the end. */
   readonly past: readonly SceneStep[];
@@ -919,10 +920,11 @@ const theaterDocumentSlice = createSlice({
       if (name === null) delete s.scene.name;
       else s.scene.name = name;
     },
-    /** A take ended, or an interrupted one was found. It never takes the
+    /** A take ended, or one that waited before was found, with all that was
+     *  done to it. It never takes the
      *  place of another that waits. A take it was made for or goes on from is
      *  forgotten when the scene does not know it. */
-    takeRecorded(s, { payload }: PayloadAction<NewTake>) {
+    takeRecorded(s, { payload }: PayloadAction<WaitingTake>) {
       if (!isRecordable(s, payload)) return;
       const { continuesId, leftAtS, joint, asActed, ...take } = payload;
       const { againId, actorId } = take;
