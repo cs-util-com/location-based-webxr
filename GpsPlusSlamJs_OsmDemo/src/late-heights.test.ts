@@ -162,7 +162,7 @@ function openPage(
 
 const seconds = (s: number) => vi.advanceTimersByTimeAsync(s * 1000);
 
-/** The land beyond the near square is read at zoom 11, the near at 13. */
+/** The land beyond the near square is read at zoom 11, the near at 12 and 13. */
 const isFar = (url: string): boolean => url.includes("/11/");
 
 beforeEach(() => {
@@ -372,12 +372,27 @@ describe("height tiles that come late", () => {
  * the houses there float or sink.
  */
 describe("near tiles that do not come together", () => {
-  /** The corner where four near tiles (zoom 13) meet, inside one far tile. */
+  /**
+   * The corner where four near tiles meet, inside one far tile: these are its
+   * numbers at AWS's zoom 13, and at Mapterhorn's 12 it is a corner as well.
+   */
   const CORNER = { x: 4294, y: 2798 };
   const CROSSING = fromWorldPixel({ x: CORNER.x * 256, y: CORNER.y * 256 }, 13);
+  /** Which near tile at the crossing `url` is: NW 0, NE 1, SW 2, SE 3. */
+  const quarterOf = (url: string): number | undefined => {
+    const [zoom = 0, x = 0, y = 0] = (
+      /\/(1[23])\/(\d+)\/(\d+)\./.exec(url) ?? []
+    )
+      .slice(1)
+      .map(Number);
+    const scale = 2 ** (13 - zoom);
+    const east = x - CORNER.x / scale + 1;
+    const south = y - CORNER.y / scale + 1;
+    const near = [east, south].every((side) => side === 0 || side === 1);
+    return near ? south * 2 + east : undefined;
+  };
   /** The tile north-west of the crossing, the only one of another height. */
-  const inA = (url: string): boolean =>
-    url.includes(`/13/${CORNER.x - 1}/${CORNER.y - 1}.`);
+  const inA = (url: string): boolean => quarterOf(url) === 0;
 
   const A_M = 540;
   /** The heights in the middle of the north-west, NE, SW and SE quarter. */
@@ -426,8 +441,7 @@ describe("near tiles that do not come together", () => {
 
   const isAws = (url: string): boolean => url.includes("amazonaws");
   /** The tile south-east of the crossing. */
-  const inB = (url: string): boolean =>
-    url.includes(`/13/${CORNER.x}/${CORNER.y}.`);
+  const inB = (url: string): boolean => quarterOf(url) === 3;
 
   // Why this test matters: with no answer after 12 s the city stands on flat
   // ground. The near tiles then come together when the slowest one is cut off
@@ -525,12 +539,8 @@ describe("near tiles that do not come together", () => {
     [11, 13, 11, 13],
   ];
   /** The delay of a near tile in a course; A is its first. */
-  const delayIn = (course: readonly number[], url: string): number => {
-    const [x = 0, y = 0] = (/\/13\/(\d+)\/(\d+)\./.exec(url) ?? [])
-      .slice(1)
-      .map(Number);
-    return course[(y - CORNER.y + 1) * 2 + (x - CORNER.x + 1)] ?? NaN;
-  };
+  const delayIn = (course: readonly number[], url: string): number =>
+    course[quarterOf(url) ?? NaN] ?? NaN;
   for (const course of COURSES) {
     for (const aws of ["as late", "away"] as const) {
       // Why this test matters: tiles of one window seldom take the same time.

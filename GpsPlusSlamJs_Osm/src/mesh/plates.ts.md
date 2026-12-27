@@ -16,12 +16,14 @@ surfaces. The layer the feedback asked for as _"flache Platten quasi im 3D-Raum"
 
 ## Invariants & assumptions
 
-- **Two exclusions, both to stop two builders drawing the same thing.**
+- **Three exclusions, all to stop two builders drawing the same thing.**
   `building`/`building:part` belong to `buildings.ts` (a plate over a footprint
   sits inside the extruded volume and z-fights with its floor), and anything with
   `highway` belongs to the road builder. The second is the way-449879297 rule seen
   from the other side: a closed `highway` way is a LineString, so filling it would
-  put a blob where a ribbon belongs.
+  put a blob where a ribbon belongs. `man_made=bridge` is drawn with the roads it
+  carries (`city.ts`): not at all on flat ground, without a way in it, or with the
+  roads off, where it would be a plate over water that nothing leads to.
 - **Terrain is sampled PER VERTEX**, unlike a building. A building is a rigid box
   and takes one sample at the minimum under its footprint; a plate is a surface,
   so a 30 m car park sampled once would cut into the ground at one end and float

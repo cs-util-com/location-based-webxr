@@ -444,6 +444,18 @@ describe("buildCity with roads", () => {
     expect(triangles({})).toBe(triangles(true));
   });
 
+  /** Every colour in the road chunks. */
+  const colourKeys = (city: ReturnType<typeof buildCity>) => {
+    const keys = new Set<string>();
+    for (const chunk of city.roads) {
+      const c = chunk.colors ?? new Float32Array(0);
+      for (let i = 0; i < c.length; i += 3) {
+        keys.add(`${c[i]},${c[i + 1]},${c[i + 2]}`);
+      }
+    }
+    return keys;
+  };
+
   // WHY: zebras and squares are a look decision a page can switch, and
   // buildCity is the one way every app builds roads. On by default with the
   // roads, they land in the road chunks in the scheme colour (one draw);
@@ -466,16 +478,6 @@ describe("buildCity with roads", () => {
     const on = buildCity(features, { frame }, { window: W, roads: true });
     expect(on.zebraStripeCount).toBe(8);
     expect(on.pedestrianAreaCount).toBe(1);
-    const colourKeys = (city: ReturnType<typeof buildCity>) => {
-      const keys = new Set<string>();
-      for (const chunk of city.roads) {
-        const c = chunk.colors ?? new Float32Array(0);
-        for (let i = 0; i < c.length; i += 3) {
-          keys.add(`${c[i]},${c[i + 1]},${c[i + 2]}`);
-        }
-      }
-      return keys;
-    };
     expect(
       colourKeys(on).has(unpacked(DEFAULT_ROAD_COLOURS.markings).join(",")),
     ).toBe(true);
@@ -499,6 +501,45 @@ describe("buildCity with roads", () => {
       ),
     );
     expect(triangles(on)).toBeGreaterThanOrEqual(triangles(off) + 2 * 8 + 2);
+  });
+
+  // WHY: the tracks share the roads' draw call, so a page pays nothing extra
+  // for them, and a cell drawn by another build must not bring them again.
+  it("draws tracks in the road chunks, switchable off and skipped by key", () => {
+    const rail: OsmFeature = {
+      ...ROAD,
+      id: 77,
+      tags: { railway: "rail" },
+    };
+    const on = buildCity([ROAD, rail], { frame }, { window: W, roads: true });
+    expect(on.trackCount).toBe(1);
+    expect(on.roadCount).toBe(1);
+    expect(on.roads).toHaveLength(1);
+    const { trackBed, trackRail } = DEFAULT_ROAD_COLOURS;
+    for (const colour of [trackBed, trackRail]) {
+      expect(colourKeys(on).has(unpacked(colour).join(","))).toBe(true);
+    }
+    const without = buildCity([ROAD], { frame }, { window: W, roads: true });
+    for (const off of [
+      buildCity(
+        [ROAD, rail],
+        { frame },
+        { window: W, roads: { tracks: false } },
+      ),
+      buildCity(
+        [ROAD, rail],
+        { frame },
+        {
+          window: W,
+          roads: true,
+          skip: (key) => key === featureKey(rail),
+        },
+      ),
+    ]) {
+      expect(off.trackCount).toBe(0);
+      expect(off.roads).toEqual(without.roads);
+    }
+    expect(buildCity([rail], { frame }, { window: W }).trackCount).toBe(0);
   });
 
   // WHY THESE TWO MATTER: a road ribbon samples the ground only at its own
@@ -568,6 +609,91 @@ describe("buildCity with roads", () => {
       // The road's surface here is its chord: the ground at its ends (25 m)
       // plus its lift (at most 3.4 steps); the paint is above all of it.
       for (const v of onRoad) expect(v.up).toBeGreaterThan(25 + 3.4 * 0.005);
+    });
+
+    // WHY: the road here lies on its chord, over the ground. Rails that took
+    // the ground would sink under their street, and rails that took any road
+    // would climb to a bridge.
+    it("lays a tram's rails on its road, not on one far over it", () => {
+      const tram: OsmFeature = {
+        type: "way",
+        id: 44,
+        tags: { railway: "tram" },
+        geometry: [enu(-10, 0), enu(10, 0)],
+      };
+      const railHeights = (scale: number) =>
+        nearCrossing(
+          buildCity(
+            [road, tram],
+            { frame, groundHeightM: (p) => scale * parabola(1)(p) },
+            { window: W, roads: true },
+          ),
+          unpacked(DEFAULT_ROAD_COLOURS.trackRail),
+        ).map((v) => v.up);
+      // The ends of the road are at 0.25 m, the tram's own ground at 0.01 m.
+      const inRoad = railHeights(0.01);
+      expect(inRoad).toHaveLength(8);
+      for (const up of inRoad) expect(up).toBeCloseTo(0.25 + 0.035, 3);
+      // A road 25 m up is another level.
+      const underRoad = railHeights(1);
+      expect(underRoad.length).toBeGreaterThan(0);
+      for (const up of underRoad) expect(up).toBeLessThan(1.1);
+    });
+
+    // WHY: a flat height model lays a road bridge hardly over its track, and
+    // the rails climbed onto the bridge and ran across it.
+    it("leaves a track under a low road bridge", () => {
+      const span = { ...road, tags: { ...road.tags, bridge: "yes" } };
+      const across: OsmFeature = {
+        type: "way",
+        id: 45,
+        tags: { railway: "rail" },
+        geometry: [enu(0, -30), enu(0, 30)],
+      };
+      const highest = (track: OsmFeature): number =>
+        Math.max(
+          ...nearCrossing(
+            buildCity(
+              [span, track],
+              // The bridge from bank to bank at 0.3 m, the land under it at 0.
+              { frame, groundHeightM: (p) => 0.012 * parabola(1)(p) },
+              { window: W, roads: true },
+            ),
+            unpacked(DEFAULT_ROAD_COLOURS.trackRail),
+          ).map((v) => v.up),
+        );
+      expect(highest(across)).toBeCloseTo(0.08, 2);
+    });
+
+    // WHY: near its banks each way of a bridge goes back to its own height, and
+    // a tram's rails would sink into the road they share the bridge with.
+    it("lays a tram on the road of its bridge", () => {
+      const tram: OsmFeature = {
+        type: "way",
+        id: 46,
+        tags: { railway: "tram", bridge: "yes" },
+        geometry: [enu(-8, 1), enu(8, 1)],
+      };
+      const span = {
+        ...road,
+        tags: { ...road.tags, bridge: "yes" },
+        geometry: [enu(-8, 0), enu(8, 0)],
+      };
+      // The banks are 0.3 m higher at the road than at the tram.
+      const banks = (p: { lat: number; lng: number }): number => {
+        const { x, y } = frame.toEnu(p);
+        return Math.abs(x) > 7.9 && y < 0.2 ? 0.3 : 0;
+      };
+      const ends = nearCrossing(
+        buildCity(
+          [span, tram],
+          { frame, groundHeightM: banks },
+          { window: W, roads: true },
+        ),
+        unpacked(DEFAULT_ROAD_COLOURS.trackRail),
+      ).filter(({ x }) => Math.abs(x) > 7.9);
+      expect(ends).toHaveLength(8);
+      for (const { up } of ends) expect(up).toBeCloseTo(0.335, 2);
     });
 
     it("keeps a square under a road that crosses it", () => {

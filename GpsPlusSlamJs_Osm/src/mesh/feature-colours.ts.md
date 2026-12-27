@@ -30,6 +30,9 @@ shares `parseOsmColour` and `roofColour`.
   `DEFAULT_ROAD_COLOURS` (lighter than the O3 lab's `0xd6d3ca`, which sat
   5.5 L* from today's light motorway grey). Read by `buildCity`, not by
   `roadColour`.
+- `RoadColours.trackBed`, `trackRail` - the ballast of a railway track and its
+  rails, by default a brown darker than the streets and a rail dark enough to
+  read on it and on a street. Read by `buildCity`.
 - `parseOsmColour(raw): Rgb | undefined` — `#rgb`, `#rrggbb`, and the colour
   names the corpus uses.
 - `allBuildingColours()`, `allRoadColours()` — the palettes, for the tests.

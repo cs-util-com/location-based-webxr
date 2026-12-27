@@ -20,11 +20,39 @@ import {
   type OsmFeature,
   type OsmFeatureKey,
 } from "../model/osm-feature.js";
-import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
-import { inShortPieces } from "./barrier-volumes.js";
-import type { EnuFrame, EnuPoint } from "./enu.js";
+import { toGeometry } from "../model/osm-geometry.js";
+import {
+  bboxesIntersect,
+  boundsOf,
+  metresToDegrees,
+  type Bbox,
+} from "../spatial/clip.js";
+import type { PlanarPoint } from "../spatial/point-in-ring.js";
+import {
+  ALONG,
+  BRIDGE_REACH_M,
+  boxOf,
+  heightOn,
+  isInside,
+  isNear,
+  levelDecks,
+  nearestOn,
+  segmentsOf,
+  stripsOf,
+  type Deck,
+  type DeckLine,
+  type DeckPoint,
+  type Outline,
+} from "./bridge-surfaces.js";
+import {
+  inShortPieces,
+  ringToEnu,
+  type EnuFrame,
+  type EnuPoint,
+} from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
 import { isPedestrianArea } from "./ground-tint.js";
+import { isMonorail, isRailTrack, isTrackKind } from "./rail-tracks.js";
 import { isRoad } from "./roads.js";
 import { waterBankLines } from "./water.js";
 
@@ -35,27 +63,8 @@ import { waterBankLines } from "./water.js";
  */
 const DECK_REACH_M = 15;
 
-/**
- * Two decks whose distances differ by less than this are equally near, metres.
- * Far above the rounding of a frame (about 1e-9) and below one step of the
- * map's own coordinates (about 0.01).
- */
-const EQUALLY_NEAR_M = 1e-3;
-
-/** Runs along a deck, not across it: the cosine of 30 degrees. */
-const ALONG = Math.cos(Math.PI / 6);
-
 /** The least share of an untagged barrier that runs along a deck. */
 const ALONG_SHARE = 0.1;
-
-/** Rail tracks: not drawn, but they carry the plate of a railway bridge. */
-const TRACKS: ReadonlySet<string> = new Set([
-  "rail",
-  "light_rail",
-  "subway",
-  "tram",
-  "narrow_gauge",
-]);
 
 /** The solver stops once no node moves more than this in a round, metres. */
 const SETTLED_M = 1e-5;
@@ -82,7 +91,7 @@ function isTravelled(feature: OsmFeature): feature is Way {
     feature.type === "way" &&
     feature.geometry.length >= 2 &&
     feature.tags["highway"] !== "steps" &&
-    (isRoad(feature) || TRACKS.has(feature.tags["railway"] ?? "")) &&
+    (isRoad(feature) || isTrackKind(feature.tags)) &&
     !isBelowSurface(feature)
   );
 }
@@ -136,15 +145,24 @@ type Ground = GroundHeights & { readonly frame: EnuFrame };
 export function withBridgeDecks<T extends Ground>(
   ground: T,
   features: Iterable<OsmFeature>,
-): T & Pick<GroundHeights, "heightFor"> {
+): T & Pick<GroundHeights, "heightFor" | "surfaceFor"> {
   const { frame, groundHeightM } = ground;
   if (groundHeightM === undefined || ground.heightFor !== undefined) {
     return ground;
   }
   const all = [...features];
-  const lines = deckLines(all, frame, groundHeightM);
+  const areas = new Map<OsmFeatureKey, Outline>();
+  for (const feature of all.filter(isBridgeOutline)) {
+    const area = outlineOf(feature, frame);
+    if (area) areas.set(featureKey(feature), area);
+  }
+  const lines = deckLines(all, ground as Required<Ground>, [...areas.values()]);
   if (lines.size === 0) return ground;
-  const segments = [...lines.values()].flatMap(segmentsOf);
+  // NOT A MONORAIL'S: nothing lies on a beam.
+  const beams = new Set(all.filter(isMonorail).map(featureKey));
+  const decks = [...lines].flatMap(([key, deck]) =>
+    beams.has(key) ? [] : [deck],
+  );
   const inWater = waterAmong(all);
 
   /**
@@ -173,7 +191,7 @@ export function withBridgeDecks<T extends Ground>(
       const [from, to] = [frame.toEnu(a), frame.toEnu(b)];
       const length = Math.hypot(to.x - from.x, to.y - from.y);
       total += length;
-      const near = nearestOn(segments, frame.toEnu(middle), DECK_REACH_M);
+      const near = nearestOn(decks, frame.toEnu(middle), DECK_REACH_M);
       if (near === undefined) continue;
       if (isRaised(feature.tags)) return true;
       const [c, d] = near.segment;
@@ -186,20 +204,43 @@ export function withBridgeDecks<T extends Ground>(
     return along > Math.max(DECK_REACH_M, ALONG_SHARE * total);
   };
 
+  /** Kept: several builders ask for each outline. */
+  const within = new Map<OsmFeatureKey, readonly DeckLine[]>();
+  const linesOf = (feature: OsmFeature): readonly DeckLine[] => {
+    const key = featureKey(feature);
+    const area = areas.get(key);
+    const found =
+      within.get(key) ??
+      (area ? linesWithin(area, layerOf(feature), [...lines.values()]) : []);
+    within.set(key, found);
+    return found;
+  };
+
+  /** The deck pieces a feature lies on, when only certain ones carry it. */
+  const ownLines = (feature: OsmFeature): readonly DeckLine[] | undefined => {
+    if (isBridgeOutline(feature)) return linesOf(feature);
+    const deck = lines.get(featureKey(feature));
+    return deck && [deck];
+  };
+
   const heightFor = (feature: OsmFeature): HeightAt | undefined => {
-    const line = lines.get(featureKey(feature));
+    const own = ownLines(feature);
     if (
-      line === undefined &&
-      !mayLieOnBridge(feature) &&
-      !isBridgeWall(feature)
+      own?.length === 0 ||
+      (own === undefined && !mayLieOnBridge(feature) && !isBridgeWall(feature))
     ) {
       return undefined;
     }
-    const on = line === undefined ? segments : segmentsOf(line);
-    const reach = line === undefined ? DECK_REACH_M : Infinity;
+    const on = own ?? decks;
     return (position) => {
       const height = groundHeightM(position);
-      const deck = nearestOn(on, frame.toEnu(position), reach)?.height;
+      const p = frame.toEnu(position);
+      const near =
+        own === undefined
+          ? nearestOn(on, p, DECK_REACH_M)
+          : // NEAR ONES FIRST: a wide outline has many, and each is far quicker.
+            (nearestOn(on, p, DECK_REACH_M) ?? nearestOn(on, p, Infinity));
+      const deck = near && heightOn(near);
       // NEVER UNDER THE GROUND: beside its middle a deck may meet a bank.
       if (!Number.isFinite(deck) || height >= deck!) return height;
       return feature.type !== "node" ||
@@ -209,7 +250,87 @@ export function withBridgeDecks<T extends Ground>(
         : height;
     };
   };
-  return { ...ground, heightFor };
+  const surfaceFor = (feature: OsmFeature) => {
+    const deck = lines.get(featureKey(feature));
+    return deck === undefined ? [] : stripsOf(deck);
+  };
+  return { ...ground, heightFor, surfaceFor };
+}
+
+/**
+ * A bridge mapped by its outline. One that is also a building is drawn as
+ * that.
+ */
+export function isBridgeOutline(feature: OsmFeature): boolean {
+  const { type, tags } = feature;
+  return (
+    type !== "node" &&
+    tags["man_made"] === "bridge" &&
+    tags["highway"] === undefined &&
+    tags["building"] === undefined &&
+    tags["building:part"] === undefined &&
+    !isBelowSurface(feature)
+  );
+}
+
+const layerOf = ({ tags }: OsmFeature): number =>
+  Number.parseInt(tags["layer"] ?? "", 10);
+
+/** The rings of a bridge's outline, or undefined when it has no area. */
+function outlineOf(outline: OsmFeature, frame: EnuFrame): Outline | undefined {
+  const result = toGeometry(outline);
+  if (result.ok !== true) return undefined;
+  const area = result.geometry;
+  const polygons =
+    area.kind === "polygon"
+      ? [area.rings]
+      : area.kind === "multipolygon"
+        ? area.polygons
+        : [];
+  const rings = polygons.flat().map((ring) => ringToEnu(ring, frame));
+  return rings.length === 0 ? undefined : { rings, box: boxOf(rings.flat()) };
+}
+
+type Box = Outline["box"];
+
+function isOverlapping([a, b]: Box, [c, d]: Box): boolean {
+  return a.x <= d.x && b.x >= c.x && a.y <= d.y && b.y >= c.y;
+}
+
+/**
+ * The pieces of the decks inside a bridge's outline, on the layer it names, or
+ * where that has none, on the layer most of them have: another bridge can pass
+ * under it.
+ */
+function linesWithin(
+  outer: Outline,
+  named: number,
+  decks: readonly Deck[],
+): DeckLine[] {
+  const { rings } = outer;
+  const byLayer = new Map<number, DeckLine[]>();
+  for (const { layer, segments, box: around } of decks) {
+    if (!isOverlapping(around, outer.box)) continue;
+    const inside = segments.filter(([{ p: a }, { p: b }]) => {
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      return [middle, a, b].some(
+        (p) => isNear(outer, p, 0) && isInside(rings, p),
+      );
+    });
+    if (inside.length === 0) continue;
+    const there = byLayer.get(layer);
+    const line = { segments: inside, box: around };
+    if (there === undefined) byLayer.set(layer, [line]);
+    else there.push(line);
+  }
+  const own = byLayer.get(named);
+  if (own !== undefined) return own;
+  const count = (lines: readonly DeckLine[]) =>
+    lines.reduce((sum, { segments }) => sum + segments.length, 0);
+  const [most] = [...byLayer.entries()].sort(
+    ([a, one], [b, two]) => count(two) - count(one) || a - b,
+  );
+  return most?.[1] ?? [];
 }
 
 /** The nodes of decks by position, each made on first use, at the ground. */
@@ -230,6 +351,12 @@ function deckNodes(frame: EnuFrame, groundHeightM: HeightAt) {
   return { nodes, nodeAt };
 }
 
+const pointOf = ({ p, height, held }: DeckNode): DeckPoint => ({
+  p,
+  height,
+  isJoint: held,
+});
+
 /** Joins the nodes of one deck way, each to the next. */
 function joinAlong(line: readonly DeckNode[]): void {
   for (const [a, b] of segmentsOf(line)) {
@@ -240,16 +367,16 @@ function joinAlong(line: readonly DeckNode[]): void {
   }
 }
 
-/** The settled line of every deck way, by feature key. */
+/** Every deck way, settled and level with those beside it, by feature key. */
 function deckLines(
   features: Iterable<OsmFeature>,
-  frame: EnuFrame,
-  groundHeightM: HeightAt,
-): Map<OsmFeatureKey, readonly DeckNode[]> {
-  const ways = waysAtBridges(features);
+  { frame, groundHeightM }: Required<Pick<Ground, "frame" | "groundHeightM">>,
+  outlines: readonly Outline[],
+): Map<OsmFeatureKey, Deck> {
+  const ways = travelledAtBridges(features);
   const joining = raisedPieces(ways);
   const { nodes, nodeAt } = deckNodes(frame, groundHeightM);
-  const lines = new Map<OsmFeatureKey, readonly DeckNode[]>();
+  const lines: { way: Way; line: readonly DeckNode[] }[] = [];
   const others: Way[] = [];
   for (const way of ways) {
     if (!isBridgeWay(way) && !joining.has(way)) {
@@ -257,7 +384,7 @@ function deckLines(
       continue;
     }
     const line = way.geometry.map(nodeAt);
-    lines.set(featureKey(way), line);
+    lines.push({ way, line });
     joinAlong(line);
   }
   for (const way of others) {
@@ -267,17 +394,48 @@ function deckLines(
     }
   }
   for (const deck of connected(nodes.values())) settle(deck);
-  return lines;
+  const settled = lines.map(({ way, line }) => ({
+    way,
+    points: line.map(pointOf),
+  }));
+  // A MONORAIL IS NO PART of the bridge beside it: each beam by itself.
+  const groups = [
+    settled.filter(({ way }) => !isMonorail(way)),
+    ...settled.filter(({ way }) => isMonorail(way)).map((beam) => [beam]),
+  ];
+  return new Map(
+    groups.flatMap((group) => {
+      const level = levelDecks(group, outlines);
+      return group.map(({ way }, i) => [featureKey(way), level[i]!] as const);
+    }),
+  );
 }
 
 const nodesOf = (ways: readonly Way[]): Set<string> =>
   new Set(ways.flatMap((way) => way.geometry.map(nodeKey)));
 
+/** Whether a position is a node of one of these ways. */
+export function nodesAmong(ways: readonly Way[]): (p: LatLng) => boolean {
+  const nodes = nodesOf(ways);
+  // BY LATITUDE FIRST: nearly every node of a city is ruled out without a key.
+  const lats = new Set(ways.flatMap((way) => way.geometry.map((p) => p.lat)));
+  return (p) => lats.has(p.lat) && nodes.has(nodeKey(p));
+}
+
 /**
- * The bridge ways and raised ways among `features`, each once, and every way that shares
- * a node with one: all that decides how their decks lie.
+ * The bridge ways and raised ways among `features`, each once, every way that
+ * shares a node with one, and the bridges' outlines: all that decides how
+ * their decks lie.
  */
-export function waysAtBridges(features: Iterable<OsmFeature>): Way[] {
+export function waysAtBridges(features: Iterable<OsmFeature>): OsmFeature[] {
+  const all = [...features];
+  const outlines = new Map(
+    all.filter(isBridgeOutline).map((one) => [featureKey(one), one]),
+  );
+  return [...travelledAtBridges(all), ...outlines.values()];
+}
+
+function travelledAtBridges(features: Iterable<OsmFeature>): Way[] {
   // EACH ONCE: two downloads can both hold a way.
   const once = new Map<OsmFeatureKey, Way>();
   for (const feature of features) {
@@ -286,57 +444,164 @@ export function waysAtBridges(features: Iterable<OsmFeature>): Way[] {
     if (!once.has(key)) once.set(key, feature);
   }
   const ways = [...once.values()];
-  const carried = nodesOf(ways.filter(carries));
-  return ways.filter((way) =>
-    way.geometry.some((position) => carried.has(nodeKey(position))),
-  );
+  const isCarried = nodesAmong(ways.filter(carries));
+  return ways.filter((way) => way.geometry.some(isCarried));
 }
 
+/** What has a bridge's surface: a way that carries others, or an outline. */
+const isBridgePart = (feature: OsmFeature): boolean =>
+  isBridgeOutline(feature) || (feature.type === "way" && carries(feature));
+
 /**
- * Finds, for the ways one cell has at its bridges, those that only other cells
+ * Finds, for what one cell has at its bridges, that which only other cells
  * have, also through one another: the far bank decides how a deck lies on this
  * side. `cells` holds every cell's, each as `waysAtBridges` gives them. They
  * are read once here, so asking for every cell costs little.
  */
 export function bridgeWaysBeyond(
-  cells: Iterable<readonly Way[]>,
-): (own: readonly Way[]) => Way[] {
-  const ways = new Map<OsmFeatureKey, Way>();
-  for (const cell of cells) {
-    for (const way of cell) {
-      const key = featureKey(way);
-      if (!ways.has(key)) ways.set(key, way);
-    }
+  cells: Iterable<readonly OsmFeature[]>,
+): (own: readonly OsmFeature[]) => OsmFeature[] {
+  const once = new Map<OsmFeatureKey, OsmFeature>();
+  for (const feature of [...cells].flat()) {
+    const key = featureKey(feature);
+    if (!once.has(key)) once.set(key, feature);
   }
-  const at = new Map<string, Way[]>();
-  const nodes = new Map<Way, string[]>();
-  for (const way of ways.values()) {
-    const keys = way.geometry.map(nodeKey);
-    nodes.set(way, keys);
-    for (const key of keys) {
+  const at = new Map<string, OsmFeature[]>();
+  for (const feature of once.values()) {
+    for (const key of jointsOf(feature)) {
       const there = at.get(key);
-      if (there === undefined) at.set(key, [way]);
-      else there.push(way);
+      if (there === undefined) at.set(key, [feature]);
+      else there.push(feature);
     }
   }
+  const bridges = [...once.values()].filter(isBridgePart).map(boxed);
   return (own) => {
     const known = new Set(own.map(featureKey));
-    const beyond: Way[] = [];
-    const queue = own.filter(carries);
+    const beyond: OsmFeature[] = [];
+    const queue = own.filter(isBridgePart);
+    const add = (feature: OsmFeature) => {
+      if (known.has(featureKey(feature))) return;
+      known.add(featureKey(feature));
+      beyond.push(feature);
+      if (isBridgePart(feature)) queue.push(feature);
+    };
+    // ALSO THOSE BESIDE IT, whose surface joins it (`bridge-surfaces.ts`).
+    const near = queue.map(boxed);
+    for (const { feature, box } of bridges) {
+      if (near.some((one) => bboxesIntersect(one.box, box))) add(feature);
+    }
     // A `for ... of` over an array also visits what is pushed on the way.
-    for (const way of queue) {
-      for (const key of nodes.get(way) ?? way.geometry.map(nodeKey)) {
-        for (const other of at.get(key) ?? []) {
-          if (known.has(featureKey(other))) continue;
-          known.add(featureKey(other));
-          beyond.push(other);
-          if (carries(other)) queue.push(other);
-        }
-      }
+    for (const feature of queue) {
+      for (const key of jointsOf(feature)) at.get(key)?.forEach(add);
     }
     return beyond;
   };
 }
+
+/** The nodes by which a way holds another; an outline holds none. */
+const jointsOf = (feature: OsmFeature): string[] =>
+  feature.type === "way" && !isBridgeOutline(feature)
+    ? feature.geometry.map(nodeKey)
+    : [];
+
+/** The outer reach of a feature of a bridge, as positions. */
+const cornersOf = (feature: OsmFeature): readonly LatLng[] =>
+  feature.type === "way"
+    ? feature.geometry
+    : feature.type === "node"
+      ? [feature.position]
+      : feature.members.flatMap(({ geometry }) => geometry ?? []);
+
+interface Boxed<T extends OsmFeature = OsmFeature> {
+  readonly feature: T;
+  readonly box: Bbox;
+}
+
+/** A part of a bridge with its box, wide enough to meet that of each beside it. */
+function boxed(feature: OsmFeature): Boxed {
+  const { south, west, north, east } = boundsOf(cornersOf(feature)) ?? NOWHERE;
+  // WIDENED BY ONE REACH EACH: the way beside one takes its height from those
+  // beside itself, so two reaches decide.
+  const { lat, lng } = metresToDegrees(south, BRIDGE_REACH_M);
+  return {
+    feature,
+    box: {
+      south: south - lat,
+      west: west - lng,
+      north: north + lat,
+      east: east + lng,
+    },
+  };
+}
+
+/** The box of a relation without geometry: it meets no other. */
+const NOWHERE: Bbox = { south: 90, west: 180, north: -90, east: -180 };
+
+/** A road or track that the drawing builds, and that is on no bridge. */
+function isOnLand(feature: OsmFeature): feature is Way {
+  return (
+    feature.type === "way" &&
+    feature.geometry.length >= 2 &&
+    (isRoad(feature) || isRailTrack(feature)) &&
+    !isBridgeWay(feature)
+  );
+}
+
+/** The roads and tracks on land among `features`, for `streetsBeyond`. */
+export function streetsOf(features: Iterable<OsmFeature>): Boxed<Way>[] {
+  return [...features]
+    .filter(isOnLand)
+    .map((feature) => ({ feature, box: boundsOf(feature.geometry) as Bbox }));
+}
+
+/**
+ * Finds the streets and tracks that pass under a cell's bridges and only other cells have:
+ * a low bridge leaves them free (`CityOptions.streets`). `cells` holds every
+ * cell's `streetsOf`; `own` is the cell's `waysAtBridges`, `isKnown` says what
+ * else it has.
+ */
+export function streetsBeyond(
+  cells: readonly (readonly Boxed<Way>[])[],
+): (
+  own: readonly OsmFeature[],
+  isKnown: (key: OsmFeatureKey) => boolean,
+) => Way[] {
+  const lists = cells.map((streets) => ({
+    streets,
+    box: around(streets.map(({ box }) => box)),
+  }));
+  return (own, isKnown) => {
+    const bridges = own.filter(isBridgePart).map(boxed);
+    const all = around(bridges.map(({ box }) => box));
+    const found = new Map<OsmFeatureKey, Way>();
+    for (const { streets, box } of lists) {
+      if (!bboxesIntersect(all, box)) continue;
+      for (const { feature, box: street } of streets) {
+        if (
+          !bboxesIntersect(all, street) ||
+          !bridges.some((bridge) => bboxesIntersect(bridge.box, street))
+        ) {
+          continue;
+        }
+        const key = featureKey(feature);
+        if (!isKnown(key) && !found.has(key)) found.set(key, feature);
+      }
+    }
+    return [...found.values()];
+  };
+}
+
+/** The box around some boxes. */
+const around = (boxes: readonly Bbox[]): Bbox =>
+  boxes.reduce(
+    (a, b) => ({
+      south: Math.min(a.south, b.south),
+      west: Math.min(a.west, b.west),
+      north: Math.max(a.north, b.north),
+      east: Math.max(a.east, b.east),
+    }),
+    NOWHERE,
+  );
 
 /**
  * The raised ways that continue one bridge into another without the tag of
@@ -375,7 +640,6 @@ function mayLieOnBridge(feature: OsmFeature): boolean {
     !isBelowSurface(feature) &&
     tags["highway"] !== "steps" &&
     (type === "node" ||
-      tags["man_made"] === "bridge" ||
       tags["location"] === "bridge" ||
       isBridgeTag(tags["bridge"]))
   );
@@ -391,11 +655,7 @@ function waterAmong(
       .map((feature) => waterBankLines(feature))
       .filter((rings) => rings.length > 0);
     const at = { x: lng, y: lat };
-    // BY PARITY: a point in the hole of an island is in two rings.
-    return waters.some(
-      (rings) =>
-        rings.filter((ring) => containsPoint(ring, at)).length % 2 === 1,
-    );
+    return waters.some((rings) => isInside(rings, at));
   };
 }
 
@@ -452,51 +712,4 @@ function settle(deck: readonly DeckNode[]): void {
     }
     if (moved < SETTLED_M) return;
   }
-}
-
-type Segment = readonly [DeckNode, DeckNode];
-
-function segmentsOf(line: readonly DeckNode[]): Segment[] {
-  return line.slice(1).map((node, i): Segment => [line[i] as DeckNode, node]);
-}
-
-/**
- * The deck's height at the point of `segments` nearest to `p`, and where. THE
- * HIGHER of those equally near, so neither their order nor the rounding of the
- * frame decides.
- */
-function nearestOn(
-  segments: readonly Segment[],
-  p: EnuPoint,
-  reach: number,
-): { readonly height: number; readonly segment: Segment } | undefined {
-  let nearest = Infinity;
-  // Every segment that was equally near or nearer when its turn came.
-  const close: { away: number; height: number; segment: Segment }[] = [];
-  for (const segment of segments) {
-    const [a, b] = segment;
-    const limit = Math.min(reach, nearest + EQUALLY_NEAR_M);
-    if (
-      Math.min(a.p.x, b.p.x) - p.x > limit ||
-      p.x - Math.max(a.p.x, b.p.x) > limit
-    ) {
-      continue;
-    }
-    const dx = b.p.x - a.p.x;
-    const dy = b.p.y - a.p.y;
-    const square = dx * dx + dy * dy;
-    const along =
-      square === 0 ? 0 : ((p.x - a.p.x) * dx + (p.y - a.p.y) * dy) / square;
-    const t = Math.min(1, Math.max(0, along));
-    const away = Math.hypot(a.p.x + dx * t - p.x, a.p.y + dy * t - p.y);
-    if (away > limit) continue;
-    nearest = Math.min(nearest, away);
-    close.push({ away, height: a.height + (b.height - a.height) * t, segment });
-  }
-  let found: (typeof close)[number] | undefined;
-  for (const one of close) {
-    if (one.away > nearest + EQUALLY_NEAR_M) continue;
-    if (found === undefined || one.height > found.height) found = one;
-  }
-  return found;
 }

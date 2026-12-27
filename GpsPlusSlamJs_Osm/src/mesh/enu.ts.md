@@ -15,6 +15,9 @@ WGS84 degrees to local East-North-Up metres, anchored at one origin.
 - `nominalFrameAt(origin): EnuFrame` - a frame with those fixed lengths, for
   laying out invented orchards and tree rows only (not in the barrel).
 - `ringToEnu(ring, frame): EnuPoint[]`
+- `inShortPieces(line, frame): LatLng[]` - `line` with points added so that no
+  piece is longer than `BRIDGE_PIECE_M` (12 m): what lies on a bridge follows a
+  deck that bends between its own points.
 - `signedArea2(ring): number` — **positive means counter-clockwise**
 - `isCounterClockwise(ring): boolean`
 
