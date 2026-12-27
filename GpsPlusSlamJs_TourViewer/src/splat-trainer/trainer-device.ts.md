@@ -41,7 +41,8 @@ page's entry (`splat-main.ts`) reads the values from the browser.
   standard; it was not read on a device.
 - A Linux 2-in-1 used without its keyboard has touch and a coarse pointer,
   so it gets a phone's settings although it is a computer.
-- A Windows tablet reads as a Windows laptop.
+- A Windows tablet reads as a Windows laptop, and a ChromeOS tablet as a
+  computer.
 
 ## Examples
 

@@ -131,8 +131,8 @@ export interface WindowTrainResult {
    *  that will not download, a photo that will not read, a stretch too
    *  large for the card); absent when it might. */
   readonly retryHelps?: false;
-  /** The graphics card, the library or an error said that the graphics
-   *  memory ran out. Absent when nothing said so, which proves nothing. */
+  /** The graphics card, the library or an error said that memory ran
+   *  out. Absent when nothing said so, which proves nothing. */
   readonly memoryRanOut?: true;
 }
 
@@ -148,12 +148,22 @@ export interface WindowJudgement {
   readonly retryHelps?: false;
 }
 
-/** The judgement of a run that came to nothing because the graphics memory
- *  ran out. No limit a browser reports foretells it. */
+/** How the card, its driver and the browser say that memory ran out:
+ *  "out of memory", `GPUOutOfMemoryError`, `VK_ERROR_OUT_OF_DEVICE_MEMORY`,
+ *  `E_OUTOFMEMORY`, "Array buffer allocation failed". */
+const OUT_OF_MEMORY = /out[ _-]?of[ _-]?(?:\w+[ _-])?memory|allocation failed/i;
+
+/** True when `text` says that memory ran out, the card's or the page's. */
+export const saysMemoryRanOut = (text: string): boolean =>
+  OUT_OF_MEMORY.test(text);
+
+/** The judgement of a run that came to nothing because memory ran out, the
+ *  card's or the page's: what helps is the same, and a phone shares one
+ *  memory between them. No limit a browser reports foretells it. */
 export const MEMORY_RAN_OUT: WindowJudgement = Object.freeze({
   verdict: "poor",
-  reasons: ["graphics memory ran out"],
-  say: "This device ran out of graphics memory. Closing other apps and tabs frees some.",
+  reasons: ["memory ran out"],
+  say: "This device ran out of memory. Closing other apps and tabs frees some.",
 });
 
 /**

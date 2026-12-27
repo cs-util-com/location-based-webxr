@@ -331,6 +331,26 @@ describe("trainInWorker", () => {
     });
   });
 
+  // Why: a phone short of memory fails here with a photo that is fine;
+  // another try after closing apps can work, unlike with a broken photo.
+  it("names memory that ran out while a photo was decoded, and allows another try", async () => {
+    const r = await trainInWorker(
+      {
+        type: "train",
+        job: job([photo("a.jpg", { shell: true })]),
+        photos: [new Blob()],
+      },
+      () => {},
+      live(),
+      deps({
+        decode: () =>
+          Promise.reject(new RangeError("Array buffer allocation failed")),
+      }),
+    );
+    expect(r).toMatchObject({ outcome: "failed", memoryRanOut: true });
+    expect(r.retryHelps).toBeUndefined();
+  });
+
   // Why: the page's photo list and the job must match one to one, or a
   // camera trains on another camera's photo.
   it("refuses photos that do not match the job", async () => {

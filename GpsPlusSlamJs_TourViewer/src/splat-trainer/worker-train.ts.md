@@ -37,7 +37,8 @@ result }`.
   read (...)") ends as `failed` with the sentence in `detail`. A library
   of the wrong version (`SplatJsMismatchError`) and a photo that will not
   decode carry `retryHelps: false` (a second try meets the same library
-  and the same photo); a library that could not be downloaded leaves a
+  and the same photo), unless memory ran out while decoding: then
+  `memoryRanOut` is set and the retry stays. A library that could not be downloaded leaves a
   retry on offer, since the network may be back.
 - Known and accepted: some load failures that are just as permanent still
   offer a retry, because they arrive as the same plain error as a failed

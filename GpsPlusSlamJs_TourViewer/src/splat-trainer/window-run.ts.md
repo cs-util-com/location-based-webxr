@@ -84,7 +84,7 @@ Promise<RunResult>`; `note` is told each `RunNote`.
   comes just before the `device-lost` event that says nothing.
 - `memoryRanOut` is set, on any ending, when the graphics device's uncaught
   errors (each is heard, only the first is noted), Splat.js's line about a lost
-  device or an ended loop, or a thrown error says so (`OUT_OF_MEMORY`). An
+  device or an ended loop, or a thrown error says so (`saysMemoryRanOut`). An
   error of that kind ends nothing by itself.
 - The device is listened to from Splat.js's first log line after it has the
   device, before the photos are uploaded, and at the latest once seeded. An

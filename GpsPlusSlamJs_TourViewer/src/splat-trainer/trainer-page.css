@@ -171,6 +171,7 @@
       font-weight: var(--weight-body);
       line-height: 1.4;
       min-height: 100vh;
+      min-height: 100dvh;
     }
     h1 {
       font-size: 20px;
@@ -311,6 +312,7 @@
   .splat-page {
     .app {
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       flex-direction: column;
     }
@@ -986,6 +988,8 @@
       flex-direction: column;
       gap: var(--space-3);
       max-height: calc(100vh - 32px);
+      /* What a phone shows with its address bar, which 100vh leaves out. */
+      max-height: calc(100dvh - 32px);
       overflow: auto;
     }
     .modal[data-wide="true"] {

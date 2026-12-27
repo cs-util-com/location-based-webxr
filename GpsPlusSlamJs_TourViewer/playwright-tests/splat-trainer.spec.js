@@ -389,9 +389,8 @@ async function expectFits(page, state) {
   if (found.words > 0) expect(found.words, state).toBeGreaterThan(150);
 }
 
-// Why: the page runs on phones, upright and on their side. A state nobody
-// opened at these sizes pushed its buttons off the screen before: a finished
-// run could be neither saved nor continued.
+// Why: the page runs on phones, upright and on their side. A state whose
+// buttons lie outside the screen can be neither saved nor continued from.
 for (const [width, height] of [
   [360, 740],
   [412, 915],
@@ -436,7 +435,7 @@ for (const [width, height] of [
       { timeout: 30_000 },
     );
     await expectFits(page, "poor result");
-    // The practice note once covered the verdict it stands next to.
+    // The practice note and the verdict share a corner of the picture.
     const [note, mark] = await Promise.all(
       [".print-practice", ".print-mark"].map((part) =>
         page.locator(".print").nth(4).locator(part).boundingBox(),
@@ -453,11 +452,14 @@ for (const [width, height] of [
     await page.getByRole("button", { name: "Save to disk" }).click();
     await expect(bar(page)).toContainText("Saved.");
     await expectFits(page, "saved");
-    await page.goto("/splat/?trainer=practice&gpu=no-webgpu");
-    await expect(
-      page.getByRole("button", { name: "Copy this page's link" }),
-    ).toBeVisible();
-    await expectFits(page, "refusal");
+    for (const gpu of ["no-webgpu", "no-adapter"]) {
+      await page.goto(`/splat/?trainer=practice&gpu=${gpu}`);
+      await expect(
+        page.getByRole("button", { name: "Copy this page's link" }),
+        gpu,
+      ).toBeInViewport({ ratio: 1 });
+      await expectFits(page, `refusal ${gpu}`);
+    }
   });
 }
 

@@ -20,6 +20,7 @@ import {
   failedJudgement,
   probeWebGpu,
   MEMORY_RAN_OUT,
+  saysMemoryRanOut,
   type GpuLike,
   type GpuProbe,
   type TrainerAdapter,
@@ -128,7 +129,10 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
     const t0 = deps.timer.now();
     const ended = (
       outcome: WindowTrainResult["outcome"],
-      why: Pick<WindowTrainResult, "detail" | "retryHelps"> = {},
+      why: Pick<
+        WindowTrainResult,
+        "detail" | "retryHelps" | "memoryRanOut"
+      > = {},
     ): WindowTrainResult => ({
       outcome,
       metrics: null,
@@ -179,12 +183,15 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
         job.photos.map((p) => p.entry),
       );
     } catch (err) {
-      return signal.aborted
-        ? ended("cancelled")
-        : ended("failed", {
-            detail: `The stretch's photos could not be read from the recording (${errorText(err)}).`,
-            retryHelps: false,
-          });
+      if (signal.aborted) return ended("cancelled");
+      const why = errorText(err);
+      return ended("failed", {
+        detail: `The stretch's photos could not be read from the recording (${why}).`,
+        // The file is fine then, and another try may find more memory.
+        ...(saysMemoryRanOut(why)
+          ? { memoryRanOut: true as const }
+          : { retryHelps: false as const }),
+      });
     }
     if (signal.aborted) return ended("cancelled");
     events.onNote?.({
@@ -233,6 +240,9 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
                 typeof message === "string" && message !== ""
                   ? `The trainer stopped unexpectedly (${message}).`
                   : "The trainer stopped unexpectedly.",
+              ...(typeof message === "string" && saysMemoryRanOut(message)
+                ? { memoryRanOut: true as const }
+                : {}),
             }),
           );
         };
@@ -275,17 +285,22 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
  * The provisional judge: a lost device or a failed run is poor (a failed
  * one says why, when it knows); otherwise the held-out sharpness decides
  * against `goodHeldOutDb` and `weakHeldOutDb`, and a run that ran out of
- * time is at best weak. A poor run whose graphics memory ran out says that
- * instead: the rest follows from it.
+ * time is at best weak. A poor run whose memory ran out says that instead:
+ * the rest follows from it. A weak one is still a splat to keep, so it says
+ * it next to its own words.
  */
 export function judgeGpuRun(
   result: WindowTrainResult,
   settings: Pick<TrainerSettings, "goodHeldOutDb" | "weakHeldOutDb">,
 ): WindowJudgement {
   const j = judgeByMeasure(result, settings);
-  return j.verdict === "poor" && result.memoryRanOut === true
-    ? MEMORY_RAN_OUT
-    : j;
+  if (result.memoryRanOut !== true || j.verdict === "good") return j;
+  if (j.verdict === "poor") return MEMORY_RAN_OUT;
+  return {
+    ...j,
+    reasons: [...MEMORY_RAN_OUT.reasons, ...j.reasons],
+    say: `${j.say} ${MEMORY_RAN_OUT.say}`,
+  };
 }
 
 function judgeByMeasure(

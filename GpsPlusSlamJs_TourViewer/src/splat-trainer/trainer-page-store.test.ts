@@ -290,7 +290,7 @@ describe("a later stretch that fails", () => {
         "good",
         "poor",
       ]);
-      expect(s.windows[1]?.judgement?.say).toContain("graphics memory");
+      expect(s.windows[1]?.judgement?.say).toContain("out of memory");
       const shown = partsToLookAt(s, h.c.sides.splats, null);
       expect(await shown?.splats.get(1)?.text()).toBe("first");
       const handle = { name: "x.zip" } as FileSystemFileHandle;

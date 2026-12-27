@@ -280,6 +280,34 @@ describe("createGpuTrainer", () => {
     expect(b.worker.terminated).toBe(true);
   });
 
+  // Why: closing other apps helps against missing memory, so the page has
+  // to name it and offer another try, wherever the memory ran out.
+  it("names memory that ran out in the worker's crash and while reading", async () => {
+    const crashed = setup();
+    const running = crashed.trainer.trainWindow(
+      await request(),
+      crashed.events,
+      new AbortController().signal,
+    );
+    await settle();
+    crashed.worker.onerror?.({ message: "Uncaught RangeError: Out of memory" });
+    const reading = setup({
+      readPhotos: () =>
+        Promise.reject(new RangeError("Array buffer allocation failed")),
+    });
+    for (const r of [
+      await running,
+      await reading.trainer.trainWindow(
+        await request(),
+        reading.events,
+        new AbortController().signal,
+      ),
+    ]) {
+      expect(r).toMatchObject({ outcome: "failed", memoryRanOut: true });
+      expect(r.retryHelps).toBeUndefined();
+    }
+  });
+
   // Why: photos that cannot be read fail the window before any worker.
   it("ends as failed when the photos cannot be read", async () => {
     const s = setup({ readPhotos: () => Promise.reject(new Error("bad zip")) });
@@ -534,7 +562,7 @@ describe("judgeGpuRun", () => {
 
   // Why: "the graphics card stopped" or "blurry" sends nobody to the cause;
   // memory that ran out has a remedy, and a good splat needs no excuse.
-  it("says that the graphics memory ran out when that made it poor", () => {
+  it("says that the memory ran out when that made it poor", () => {
     const t = TRAINER_DEFAULTS;
     for (const r of [
       run("gpu-lost", null),
@@ -543,8 +571,8 @@ describe("judgeGpuRun", () => {
     ]) {
       const j = judgeGpuRun({ ...r, memoryRanOut: true }, t);
       expect(j.verdict).toBe("poor");
-      expect(j.reasons).toEqual(["graphics memory ran out"]);
-      expect(j.say).toContain("ran out of graphics memory");
+      expect(j.reasons).toEqual(["memory ran out"]);
+      expect(j.say).toContain("ran out of memory");
     }
     expect(
       judgeGpuRun(
@@ -552,6 +580,22 @@ describe("judgeGpuRun", () => {
         t,
       ).verdict,
     ).toBe("good");
+  });
+
+  // Why: a weak splat is saved by default. The card can report that its
+  // memory ran out and train on, so "a little blurry" alone hides the cause
+  // and what helps against it.
+  it("keeps a weak result weak and adds that the memory ran out", () => {
+    const t = TRAINER_DEFAULTS;
+    for (const db of [t.weakHeldOutDb, null]) {
+      const r = run("finished", db);
+      const without = judgeGpuRun(r, t);
+      const j = judgeGpuRun({ ...r, memoryRanOut: true }, t);
+      expect(j.verdict).toBe("weak");
+      expect(j.reasons).toEqual(["memory ran out", ...without.reasons]);
+      expect(j.say).toContain(without.say);
+      expect(j.say).toContain("ran out of memory");
+    }
   });
 });
 

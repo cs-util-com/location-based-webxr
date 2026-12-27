@@ -41,8 +41,8 @@ retryHelps? }`; `retryHelps: false` keeps "Train again" off the print.
 - `failedJudgement(result)` - poor, "the trainer stopped", saying
   "Training stopped: <detail>" (or "Training stopped with an error."
   without one) and passing `retryHelps: false` on.
-- `memoryRanOut` - the card, the library or an error said that the graphics
-  memory ran out. `MEMORY_RAN_OUT` is the judgement of a run that came to
+- `memoryRanOut` - the card, the library or an error said that memory ran
+  out, the card's or the page's (`saysMemoryRanOut(text)`). `MEMORY_RAN_OUT` is the judgement of a run that came to
   nothing for it; `failedJudgement` gives it for such a run.
 - `GpuProbe` - `ready` and `integrated` carry the adapter's `limits`
   (`maxStorageBufferBindingSize`, `maxBufferSize`) when it reports both as
