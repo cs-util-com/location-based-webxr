@@ -22,7 +22,7 @@ Lets a figure go over a cut in its recording so softly that nobody sees it, and 
 - **Turn, tilt and height always fade, and are never joined.** A figure that stays turned by 90 degrees speaks to the wall for the rest of the scene, and all its later ways lead elsewhere.
 - **0.4 s, longer for large turns:** 0.59 s for 90 degrees, 1.18 s for 180.
 
-- **A `FadingCut` moves nothing:** `rest-motion.ts` uses it where a rest was made shorter. A way takes 0.4 s, or longer at the pace of a walk (`wayRate`), but no longer than 1.5 times `quietS`. In that time its fastest moment is as fast as an even walk over all of it that is hurried through within `quietS`. With `untilS` it may be faster by half.
+- **A `FadingCut` moves nothing:** `rest-motion.ts` uses it where a rest was made shorter. A way takes 0.4 s (`blendS`), or longer at the pace of a walk (`wayRate`), but then no longer than 1.5 times `quietS`; so with little quiet it still takes 0.4 s. In that time its fastest moment is at most as fast as an even walk over all of it that is hurried through within `quietS`. Only `untilS` makes it shorter than all this, with no limit: when somebody speaks 0.05 s after the cut, all of the way is gone in 0.05 s.
 
 ## What the player has to do
 
