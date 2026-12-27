@@ -27,6 +27,7 @@ import {
   type TourPin,
   tourObjectRecord,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { META_KEY, objectKey, readDraft } from "../draft-persistence.js";
 import {
   createEditorDraft,
@@ -43,7 +44,8 @@ import {
 } from "../test-support/memory-draft-stores.js";
 import { settle } from "../test-support/settle.js";
 import { captionOf, stationIdOf, tourOf } from "../test-support/tour-of.js";
-import { hostedObjects } from "../authoring-draft.js";
+import { hostedObjects, manifestAsRead } from "../authoring-draft.js";
+import { restoreWithSettings } from "../settings-record-offer.js";
 import {
   followDocument,
   parseSettingsRecord,
@@ -51,6 +53,7 @@ import {
 } from "../tour-document-draft.js";
 import {
   initialTourDocumentState,
+  manifestToWrite,
   storyItemIds,
   tourDocumentActions as act,
   tourDocumentReducer as reduce,
@@ -2266,6 +2269,7 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     });
   const free = (id: string) =>
     act.childMoved({ id, to: { place: "free" }, what: "out" });
+  const gone = (id: string) => act.deleted({ id, what: "gone" });
   const bBesideA = act.childMoved({
     id: "b",
     to: { place: "station", station: stationIdOf("a") },
@@ -2277,15 +2281,64 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
       what: "e",
     });
 
-  /** The document over `ORIGINAL`, each step followed by `draft`. */
-  function followed(draft: EditorDraft) {
+  /** A large file brought in. */
+  const STATUE: TourAsset = {
+    id: "s".repeat(64),
+    path: `content/${"s".repeat(64)}.glb`,
+    kind: "model",
+  };
+  /** `ORIGINAL` with the story, which shows the statue. */
+  const NAMES_STATUE: TourManifest = {
+    ...ORIGINAL,
+    assets: [...ORIGINAL.assets, STATUE],
+    stations: ORIGINAL.stations.map((station) =>
+      station.id === stationIdOf("a")
+        ? {
+            ...station,
+            ...stationContent([
+              ...station.children,
+              storyOf("tale", [
+                {
+                  id: "statue-block",
+                  kind: "model",
+                  view: "hotspots",
+                  asset: STATUE.id,
+                  sizeM: 2,
+                  createdAtIso: "2026-11-07T00:00:00.000Z",
+                  pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+                },
+              ]),
+            ]),
+          }
+        : station,
+    ),
+  };
+  const renamed = (title: string) =>
+    act.storyRenamed({ story: "tale", title, what: "the story's name" });
+
+  /** The document over `manifest`, each step followed by `draft`. */
+  function followed(draft: EditorDraft, manifest = ORIGINAL) {
     const writes = draft.writes();
-    let state = reduce(
-      initialTourDocumentState,
-      act.opened({ manifest: ORIGINAL }),
-    );
+    let state = reduce(initialTourDocumentState, act.opened({ manifest }));
     return {
       state: () => state,
+      /** A download of the tour as it stands, its writes over: the draft
+       *  moves to K2. The file it made. */
+      download: () => {
+        const written = manifestToWrite(state)!;
+        writes.built(written);
+        state = reduce(
+          state,
+          act.saved({
+            written,
+            appliedDeletions: [...state.deleted],
+            stationsAtStart: state.stations,
+            generation: state.generation,
+          }),
+        );
+        writes.moved(K2);
+        return written;
+      },
       step: (...actions: Parameters<typeof reduce>[1][]) => {
         for (const action of actions) {
           const next = reduce(state, action);
@@ -2344,17 +2397,12 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
   // waits too, but an edit of an item no story step touches must reach the
   // new key at once: the tab may close before the file has landed.
   it("a file still copied to a new key holds no edit back of an item no story step touches", async () => {
-    const statue: TourAsset = {
-      id: "s".repeat(64),
-      path: `content/${"s".repeat(64)}.glb`,
-      kind: "model",
-    };
     const b = memoryDraftStores();
     const draft = draftIn(b);
-    await draft.open(K1, ORIGINAL);
-    await draft.saveAsset(statue, new Blob(["glTF-statue"]));
-    const page = followed(draft);
-    page.step(TALE);
+    await draft.open(K1, NAMES_STATUE);
+    await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
+    const page = followed(draft, NAMES_STATUE);
+    page.step(renamed("The new tale"));
     await draft.idle();
     b.holdPutsOf = /^asset:/;
     draft.writes().moved(K2);
@@ -2367,11 +2415,190 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     b.releasePuts();
     await draft.idle();
     draft.close();
-    const { offer } = await draftIn(b).open(K2, ORIGINAL);
+    const { offer } = await draftIn(b).open(K2, NAMES_STATUE);
     expect(offer?.objects.map(captionOf)).toEqual(["The well"]);
     expect([
       ...storyItemIds({ stations: offer?.settings?.frames ?? [] }),
-    ]).toEqual(["a"]);
+    ]).toEqual(["a", "statue-block"]);
+  });
+
+  /** The tab closed with what has landed: pin a in the tour `manifest` after
+   *  a Restore of the draft under K2, as `<where>: <text>`. */
+  async function afterRestore(
+    b: MemoryDraftStores,
+    draft: EditorDraft,
+    manifest: TourManifest,
+  ): Promise<string[]> {
+    b.crashAfter = 0;
+    b.holdPutsOf = null;
+    b.releasePuts();
+    await draft.idle();
+    draft.close();
+    b.crashAfter = null;
+    const { offer } = await draftIn(b).open(K2, manifest);
+    let state = reduce(
+      initialTourDocumentState,
+      act.opened({ manifest: manifestAsRead(manifest) }),
+    );
+    if (offer !== null) {
+      const base = {
+        objects: offer.objects,
+        deleted: offer.deleted,
+        assets: (offer.files ?? []).map((f) => f.asset),
+      };
+      const { work } = restoreWithSettings(state, base, offer.settings);
+      state = reduce(state, act.restored({ ...work, what: "the draft" }));
+    }
+    const words = (c: object): string =>
+      "caption" in c ? String(c.caption) : "";
+    return manifestToWrite(state)!.stations.flatMap((station) => [
+      ...station.children.flatMap((c) =>
+        c.id === "a" ? [`free: ${words(c)}`] : [],
+      ),
+      ...tourStories(station).flatMap((story) =>
+        story.children.flatMap((c) =>
+          c.id === "a" ? [`story: ${words(c)}`] : [],
+        ),
+      ),
+    ]);
+  }
+
+  // Why: the settings carried to a new key waited for every carried file, so
+  // the settings of the steps after it waited too. A tab closed during a long
+  // copy then left the item both in the story of the downloaded file and free
+  // with its new text, and Restore keeps the story's: the new text was gone.
+  it.each([
+    ["of the file's story", [TALE, into("a")], [renamed("The new tale")]],
+    ["moved into a story in this visit", [], [TALE, into("a")]],
+  ])(
+    "an item %s, moved out and edited while a large file is still copied to a new key, comes back as edited",
+    async (_what, inTheFile, here) => {
+      const manifest = manifestToWrite(
+        inTheFile.reduce(
+          reduce,
+          reduce(initialTourDocumentState, act.opened({ manifest: ORIGINAL })),
+        ),
+      )!;
+      const b = memoryDraftStores();
+      const draft = draftIn(b);
+      await draft.open(K1, manifest);
+      await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
+      const page = followed(draft, manifest);
+      page.step(...here);
+      await draft.idle();
+      b.holdPutsOf = /^asset:/;
+      const downloaded = page.download();
+      page.step(free("a"), edited("a", "The gate"));
+      await settled();
+      expect(await afterRestore(b, draft, downloaded)).toEqual([
+        "free: The gate",
+      ]);
+    },
+  );
+
+  // Why: the same for an item this browser itself took out of the file it
+  // downloads. The draft had seen it in the opened file, so its record read
+  // as deleted elsewhere in the downloaded one and went, though no copy was
+  // running: the item was in neither place. The same for a deletion undone.
+  it.each([
+    [
+      "moved into a story, downloaded and taken out again",
+      [TALE, into("a")],
+      free("a"),
+    ],
+    ["deleted, downloaded and brought back", [gone("a")], act.undone()],
+  ])("an item %s comes back", async (_what, first, back) => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    await draft.open(K1, ORIGINAL);
+    const page = followed(draft);
+    page.step(...first);
+    const downloaded = page.download();
+    page.step(back);
+    await draft.idle();
+    expect(await afterRestore(b, draft, downloaded)).toEqual(["free: a"]);
+  });
+
+  // Why: what is left of the case above. Settings that name the file wait for
+  // it, or a reopen could drop the station that shows it. The story's copy
+  // then comes back with its old text; the item is never lost.
+  it("known limit: with a story that shows the file still copied, the item comes back in the story with its old text", async () => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    await draft.open(K1, NAMES_STATUE);
+    await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
+    const page = followed(draft, NAMES_STATUE);
+    page.step(into("a"));
+    await draft.idle();
+    b.holdPutsOf = /^asset:/;
+    const downloaded = page.download();
+    page.step(free("a"), edited("a", "The gate"));
+    await settled();
+    expect(await afterRestore(b, draft, downloaded)).toEqual(["story: a"]);
+  });
+
+  // Why: a move into a story made while a save builds is not in the file that
+  // the save writes. The draft follows that file with the item's deletion and
+  // the settings that hold it in the story. The deletion alone, read over the
+  // saved file, takes the item out of the tour for good. The crash comes after
+  // every single write, for a draft of this visit and for an offered one the
+  // creator put off.
+  it.each([
+    ["a story without the file", "pending", ORIGINAL],
+    ["a story that shows the file still copied", "pending", NAMES_STATUE],
+    ["a story without the file", "offered", ORIGINAL],
+    ["a story that shows the file still copied", "offered", NAMES_STATUE],
+  ] as const)(
+    "an item moved into %s (%s) is never lost while the draft moves to the saved file",
+    async (_what, from, manifest) => {
+      let whole = false;
+      for (let landed = 0; !whole; landed += 1) {
+        const b = memoryDraftStores();
+        let draft = draftIn(b);
+        await draft.open(K1, manifest);
+        await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
+        const page = followed(draft, manifest);
+        if (manifest === ORIGINAL) page.step(TALE);
+        page.step(into("a"));
+        await draft.idle();
+        if (from === "offered") {
+          draft.close();
+          draft = draftIn(b);
+          // The file on disk has no entry with the statue's bytes yet.
+          await draft.open(K1, manifest, () => undefined);
+          await draft.idle();
+        }
+        const before = b.log.length;
+        b.holdPutsOf = /^asset:/;
+        b.crashAfter = landed;
+        draft.writes().built(manifest);
+        draft.writes().moved(K2);
+        await settled();
+        whole = b.log.length - before < landed;
+        expect(
+          await afterRestore(b, draft, manifest),
+          `after ${String(landed)} write(s)`,
+        ).toHaveLength(1);
+      }
+    },
+  );
+
+  // Why: the deletion waits for the settings, which the disk can refuse. It
+  // must then still end, or the draft's lock is never let go.
+  it("a refused write of the carried settings ends the move, and is said", async () => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    await draft.open(K1, ORIGINAL);
+    const page = followed(draft);
+    page.step(TALE, into("a"));
+    await draft.idle();
+    b.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+    draft.writes().moved(K2);
+    await draft.idle();
+    expect(b.spaces.get(editorDraftKey(K2))?.has("deleted:a")).toBe(true);
+    expect(draft.said).toEqual(["storage"]);
+    draft.close();
+    await draft.letGo();
   });
 
   // Why: an edit right after "Delete it" claims the id the rejection names,

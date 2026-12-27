@@ -136,7 +136,9 @@ editor's own namespace, one tab at a time.
   - `writes().built(written)` - a save was built: each pending record's version in
     the written manifest (as a reader parses it, `manifestAsRead`) joins its
     base's `written` list; the setting's keep is decided again against the
-    build's value. When neither the version nor the removal of an older base
+    build's value. A deleted item, or one moved into a story, that the written
+    manifest lacks adds `WRITTEN_AWAY`: brought back after a download, it is
+    then not read as deleted elsewhere in the downloaded file. When neither the version nor the removal of an older base
     lands (`noteDraftBuilt`), the backup notice is given: the built file
     would call an edit made during the build replaced.
   - `writes().landed(written, fileKey)` - an in-place write landed: pending changes
@@ -213,7 +215,8 @@ editor's own namespace, one tab at a time.
   newer edit made elsewhere since (named, not covered).
 - **The editor places and copies**: a record of an id
   the file does not carry is offered back as a copy made here (`made`)
-  when no file this browser opened showed the id (no `seen` base) and,
+  when no file this browser opened showed the id (no `seen` base), or when
+  this browser itself wrote the file without it (`WRITTEN_AWAY`), and,
   for a photo, the draft holds its bytes (a copy's picture is in no file
   yet: it is written with the record and offered in `pictures`). When
   the station it names is not in the file or the settings record (a tab
@@ -227,7 +230,7 @@ editor's own namespace, one tab at a time.
   its station, is now offered back with a new station instead of counted
   as replaced; an offer the user can decline ("Delete it") is worth more
   than a silent irreversible delete, and the phone already does this. A
-  picture record with no `seen` base and no bytes (including one whose
+  picture record offered so without its bytes (including one whose
   station is unknown) is reported as part of the draft that did not read
   (`unreadDraft`) instead of counted as replaced, and goes. Any other
   such record counts as given way (said with the replaced ones), as
@@ -286,9 +289,16 @@ editor's own namespace, one tab at a time.
 - **A write can wait for a write in another queue** (`after`, given by
   `followDocument` for one step's item and settings). What it waits for is
   given when it is issued, never looked up when it runs, and is always older,
-  so no two queues can wait for each other. While a key move still copies
-  a large file, the settings wait for it, and with them the items of a step
-  that moved one into a story; an edit of any other item lands at once.
+  so no two queues can wait for each other.
+- **What a key move lets wait** (`moveTo`): a record or the settings wait for
+  the carried files only when they name one, or a reopen would drop them. A
+  carried deletion waits for the carried settings: the item may stand in a
+  story there, and the deletion alone would take it out of the saved file. A
+  refused settings write ends that wait. Everything else lands at once.
+  - Known limit: while settings that name a large file wait for its copy, the
+    settings of later steps wait behind them, and with them the items these
+    steps moved into a story. What a tab closed then leaves is listed in
+    `../tour-document-draft.ts.md`.
 - **A file that is there and cannot be read leaves the draft alone.** Every
   file an open reads and does not offer is removed, so an unread one must not
   pass for a missing one. `open` reads everything before it writes or
@@ -464,7 +474,10 @@ an edit claimed against the meta on disk when the pruning write was refused;
 a close right after "Delete it" holding until its meta write
 landed; a chain of steps into and out of a story with an undo, a key move, a
 refused write and "Delete it" that ends and lets the lock go; an edit that
-lands while a key move still copies a large file; an edit of the deleted id
+lands while a key move still copies a large file; an item moved into or out of
+a story around a key move, with a crash (seen red: the item gone, or its old
+text back); an item deleted or moved into a story, downloaded and brought back
+(seen red: gone without any crash); an edit of the deleted id
 before "Delete it" is done; a refused first meta write said, and the backup no
 longer claimed; the pre-save file reopened in this tab right
 after a key move, not "another tab". A

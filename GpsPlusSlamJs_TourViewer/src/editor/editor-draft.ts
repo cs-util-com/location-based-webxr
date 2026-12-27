@@ -14,7 +14,9 @@
  * (Firefox and Safari always say so), and whether the creator ever puts
  * the copy in place is never known. A build adds its versions to each
  * record's `written` list instead, so the copy put in place and reopened
- * still offers what came after it.
+ * still offers what came after it. For an item the built file lacks (deleted,
+ * or moved into a story) it adds `WRITTEN_AWAY`: brought back later, the item
+ * is not one that was deleted elsewhere.
  *
  * WHY TWO BASE LISTS, NOT ONE. A
  * record is offered back only when the file's version of its object is
@@ -80,6 +82,7 @@ import {
   restoreOfferText,
   supersededLine,
   withBaseKey,
+  WRITTEN_AWAY,
   type DraftBase,
 } from "../authoring-draft.js";
 import type { DraftObjectWrites } from "../draft-actions.js";
@@ -1329,21 +1332,35 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // The files first: a record or a story frame naming a file the new
     // namespace lacks yet would, for a tab closed mid-move, be dropped by
     // the reopen. Each record still queues now, in its own chain, so a
-    // change made after the move lands after it. Only a record naming a
-    // carried file waits for them: one naming none reaches the new key at
-    // once. The settings always wait (a station's story may name one).
+    // change made after the move lands after it. Only what names a carried
+    // file waits for them: a record or settings naming none reach the new
+    // key at once.
     const filesCarried = [...files.values()].map((file) =>
       keepFile(next, file),
     );
     const filesIn = Promise.all(filesCarried);
+    const carried = [writeMeta(next), ...filesCarried];
+    // An undecided offer's, or this page's: never both, as for the objects.
+    const settings = settingsPending ?? offer?.settings;
+    let landing: Promise<boolean> | undefined;
+    if (settings !== undefined) {
+      const text = settingsRecordText(settings);
+      const names = [...files.keys()].some((asset) =>
+        text.includes(JSON.stringify(asset)),
+      );
+      landing = writeSettingsIn(next, settings, names ? filesIn : undefined);
+      carried.push(landing);
+    }
+    // A deletion waits for the settings: the item may stand in a story there,
+    // and the deletion alone would take it out of the saved file.
     const waitFor = (
       change: TourObject | null,
-    ): Promise<unknown> | undefined =>
-      change !== null &&
-      tourBlockAssetIds(change).some((asset) => files.has(asset))
+    ): Promise<unknown> | undefined => {
+      if (change === null) return landing;
+      return tourBlockAssetIds(change).some((asset) => files.has(asset))
         ? filesIn
         : undefined;
-    const carried = [writeMeta(next), ...filesCarried];
+    };
     for (const [id, change] of pending) {
       carried.push(
         carry(
@@ -1355,9 +1372,6 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           waitFor(change),
         ),
       );
-    }
-    if (settingsPending !== null) {
-      carried.push(writeSettingsIn(next, settingsPending, filesIn));
     }
     // An offer not yet answered (or put off with "Just look") moves too.
     if (offer !== null) {
@@ -1377,10 +1391,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         );
       }
       for (const id of offer.deleted) {
-        carried.push(carry(next, id, null, undefined, undefined));
-      }
-      if (offer.settings !== undefined) {
-        carried.push(writeSettingsIn(next, offer.settings, filesIn));
+        carried.push(
+          carry(next, id, null, undefined, undefined, waitFor(null)),
+        );
       }
     }
     // The old namespace goes only once the new one holds everything:
@@ -1675,16 +1688,12 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       ),
     ];
     // A record of an id the file does not carry is a placement or copy
-    // made here (no file this browser opened showed it: no `seen` base),
-    // offered with its picture; any other is a note deleted elsewhere,
-    // given way to like a replaced one. When its station is missing (a
+    // made here, or an item this browser took out of the file itself (one
+    // deleted elsewhere is replaced: `superseded`). It is offered with its
+    // picture. When its station is missing (a
     // tab closed or a write refused before the settings record landed),
     // restore seats it by the station rule as the phone does.
-    const madeHere = notHosted.filter(
-      (o) =>
-        hosted.key(o.id) === undefined &&
-        (stored.draft.bases?.get(o.id)?.seen.length ?? 0) === 0,
-    );
+    const madeHere = notHosted.filter((o) => hosted.key(o.id) === undefined);
     const made = madeHere.filter(
       (o) =>
         o.kind !== "picture" || o.image !== o.id || stored.photos.has(o.id),
@@ -1704,9 +1713,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       ...notHosted.filter((o) => hosted.key(o.id) !== undefined),
       ...made,
     ];
-    const replaced =
-      draftObjectsSuperseded(stored.draft, manifest).length +
-      (notHosted.length - offered.length - photoless);
+    const replaced = draftObjectsSuperseded(stored.draft, manifest).length;
     // A record naming a file neither the opened file nor this draft
     // holds is not offered as it is: a restore of it would make every
     // save fail (told: part of the draft did not read). A long text
@@ -1856,8 +1863,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       // the build now.
       if (redecideSettings()) void writeSettingsIn(s, settingsPending);
       for (const [id, change] of pending) {
-        if (change === null) continue;
-        const key = readObjects.key(id);
+        const key =
+          readObjects.key(id) ?? (change === null ? WRITTEN_AWAY : undefined);
         if (key === undefined) continue;
         bases.set(id, withBaseKey(bases.get(id), "written", key));
         // Said only when an older base stays: the built file would call an
