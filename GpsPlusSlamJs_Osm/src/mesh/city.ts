@@ -1031,7 +1031,9 @@ function roadsGround(
     }
   | undefined {
   const sample = ground.groundHeightM;
-  const isAsked = asking.markings || asking.tracks || bridges.size > 0;
+  // ALSO FOR AN OUTLINE whose ways are all in other cells.
+  const isAsked =
+    asking.markings || asking.tracks || ground.heightFor !== undefined;
   if (sample === undefined || !isAsked) return undefined;
   const index = roadGroundIndex(ribbons);
   const onLand =

@@ -42,8 +42,8 @@ Inside `mesh/` only.
    would leave a step to its road. Where two ways meet, both take the mean; where a
    way with none beside it leaves the bridge, it takes the height of the bridge.
 4. **The surface** of a way runs from its middle to its edge, and on to the near
-   edge of the next way. Each way brings its own part, so a map built cell by
-   cell has every part once.
+   edge of the next way. Both ways at a gap draw it,
+   so a map built cell by cell shows it whichever way it has.
 
 The outline of a bridge (`man_made=bridge`), where the map has one, is drawn
 too, at the height of the ways in it: see `bridge-decks.ts.md` and
@@ -52,7 +52,8 @@ free.
 
 ## Invariants & assumptions
 
-- **A bridge of one way does not change**, and neither does flat ground.
+- **A bridge of one way keeps its look**, and so does flat ground. It has more
+  triangles, for its ribbon is divided into the pieces of step 1.
 - **Nothing is invented**: no pier, no arch, no railing.
 - The result does not depend on the order of the features.
 - `levelDecks` sets the heights of its points once, all from the old ones.

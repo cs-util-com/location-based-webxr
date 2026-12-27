@@ -52,7 +52,7 @@ import {
 } from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
 import { isPedestrianArea } from "./ground-tint.js";
-import { isMonorail, isTrackKind } from "./rail-tracks.js";
+import { isMonorail, isRailTrack, isTrackKind } from "./rail-tracks.js";
 import { isRoad } from "./roads.js";
 import { waterBankLines } from "./water.js";
 
@@ -537,8 +537,14 @@ function boxed(feature: OsmFeature): Boxed {
 /** The box of a relation without geometry: it meets no other. */
 const NOWHERE: Bbox = { south: 90, west: 180, north: -90, east: -180 };
 
+/** A road or track that the drawing builds, and that is on no bridge. */
 function isOnLand(feature: OsmFeature): feature is Way {
-  return isTravelled(feature) && !isBridgeWay(feature);
+  return (
+    feature.type === "way" &&
+    feature.geometry.length >= 2 &&
+    (isRoad(feature) || isRailTrack(feature)) &&
+    !isBridgeWay(feature)
+  );
 }
 
 /** The roads and tracks on land among `features`, for `streetsBeyond`. */

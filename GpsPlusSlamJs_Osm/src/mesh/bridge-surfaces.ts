@@ -20,7 +20,7 @@ import { minMaxOf } from "../utils/min-max.js";
 
 /**
  * The widest gap between the edges of two ways that is still one bridge,
- * metres: up to here 99 % of what is filled lies inside the bridges a map
+ * metres: up to here 98 % of what is filled lies inside the bridges a map
  * outlines (`bridge-surfaces.ts.md`).
  */
 const MAX_GAP_M = 6;

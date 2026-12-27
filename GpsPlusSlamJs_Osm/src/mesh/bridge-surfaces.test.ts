@@ -529,6 +529,26 @@ describe("a bridge mapped by its outline", () => {
     }
   });
 
+  it("is drawn where its ways are in another build, without paint too", () => {
+    // WHY: with the zebra crossings off such an outline left a hole.
+    const settled = withBridgeDecks({ frame, groundHeightM: river }, [
+      across(ROAD, 0),
+      outline,
+    ]);
+    for (const markings of [true, false]) {
+      const { roads } = buildCity([outline], settled, {
+        window,
+        roads: { markings, tracks: false },
+      });
+      const [height] = heightsOver(
+        roads.map(({ mesh }) => mesh),
+        1,
+        5,
+      );
+      expect(height, `markings ${markings}`).toBeCloseTo(9.8, 2);
+    }
+  });
+
   it("takes the height of its own ways, not of a bridge that crosses it", () => {
     // WHY: the one below is nearer to most of the outline's corners.
     const low = way({ ...ROAD, layer: "-0" }, [

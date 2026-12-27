@@ -58,7 +58,7 @@ follow yet.
   the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
 - **An outline shorter than half a piece (6 m)** can miss the way that crosses it.
 - **Surfaces cost most where bridges are widest**: a map cell in New York takes
-  about a quarter more processor time than without them, Cologne the same, a
+  12 to 25 % more processor time than without them, Cologne 12 to 16 %, a
   town 5 to 10 %. What is left is the cutting of the outlines, the headroom over
   streets, and drawing 60 % more road triangles in New York.
 - **Only a road on land keeps a surface open.** A square under a low bridge, or
@@ -76,3 +76,18 @@ follow yet.
   below. The paint asks for a height by position (`roadsGround` in
   [`city.ts`](../src/mesh/city.ts)), and the road on land goes first so a zebra
   under a bridge stays down. A fix hands the crossing's own road to the paint.
+- **An approach road can open a surface for one piece**: the ways a bridge lands
+  on are found among the cell's own bridge ways, so a road that leads to a way
+  another cell holds counts as one that passes under it.
+- **Two close bridges are joined when only one of them has an outline.** The
+  rule that keeps bridges apart needs an outline around each.
+- **Cells with bridges are built more often while the seven cells arrive one by
+  one**: 16 to 18 builds in place of 13 or 14 in Cologne, 12 to 14 in place of 9
+  to 11 in New York, as many as before to two more in London, Hamburg and
+  Heidelberg. About half of it is a street of
+  another cell near a bridge, the rest a way beside one. Comparing the streets
+  with each piece of a bridge, not with its box, saved no build in five cities;
+  a reach of 20 m in place of 40 saved one in Cologne, and is too short for a
+  wide road beside a wide bridge.
+- **Four versions of one box test** (`isOverlapping`, `isNear`, `isBeside`,
+  `isFar`) could be one.

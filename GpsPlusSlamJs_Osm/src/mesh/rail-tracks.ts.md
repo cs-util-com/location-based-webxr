@@ -103,16 +103,18 @@ changes one value and keeps the others as built: 5 cm of ground over the bed,
 - **Dividing a piece where it misses most, not at its middle, was tried and
   dropped**: 9 % fewer triangles in Cologne, 3 % in New York, 8 % in Heidelberg
   and 18 % in Lucerne, for a second rule of where to divide.
-- Beds over the road at level crossings, share of the crossings' area, before
-  the bed kept to the road and since: Cologne 14 and 3 %, London 14 and 0 %, New
-  York 63 and 13 %, Heidelberg 47 and 0 %, Hamburg 43 and 18 %, Tokyo 16 and
-  14 %. Nearly all that is left are roads that lie under the ground there.
-- Beds on bridges under the bridges' closed surface: London, Tokyo, Heidelberg
-  and Hamburg at most 0.05 %, Cologne 2.7 %, near the banks. New York 20 %: a
-  subway on the lower deck, under a road on the upper one.
-- Time of `buildRailTracks`, fastest of nine: 32 ms (Heidelberg) to 214 ms
-  (London), New York 454 ms, where few tracks run far on long bridges and each
-  look asks the whole deck. That is 2 to 7 % of `buildCity`.
+- With the ground read from Mapterhorn at zoom 12, and closed bridge surfaces;
+  what stands above is from the tiles a zoom finer, which show the same (Cologne
+  7 % more triangles, rails under a bed 0.38 and 0.36 %):
+  - Beds over the road at level crossings, share of the crossings' area:
+    Cologne 5 %, London 1 %, New York 7 %, Heidelberg 5 %, Hamburg 17 %, Tokyo
+    12 %. Nearly all of that in Hamburg and Tokyo are roads that lie under the
+    ground there. Before the bed kept to the road it was 14 to 63 %.
+  - Beds on bridges under the bridges' closed surface: London, Tokyo,
+    Heidelberg and Hamburg at most 0.06 %, Cologne 2.8 %, near the banks. New
+    York 19 %: a subway on the lower deck, under a road on the upper one.
+  - Time of `buildRailTracks`, fastest of nine: 6 ms (Heidelberg) to 86 ms
+    (Cologne), at most 3 % of `buildCity`.
 - The widths, judged on pictures of a bridge from 420 m and a station from
   130 m. Rails 10 cm wide: gone at the bridge; 30 cm: they crowd the station.
   Bed 1.0 m wider than the gauge: thin lines at the bridge; 2.4 m: neighbours

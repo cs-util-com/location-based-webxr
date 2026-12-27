@@ -651,10 +651,15 @@ describe("the streets another download has under a bridge", () => {
       ]);
     const [own, under, far] = [road(-50), road(50), road(400)];
     const rail = road(55, { highway: "no", railway: "rail" });
+    // WHY these two: the streets of a cell itself have them.
+    const stairs = road(52, { highway: "steps" });
+    const sunken = road(57, { layer: "-1" });
     const others = [
       under,
       far,
       rail,
+      stairs,
+      sunken,
       road(60, { tunnel: "yes" }),
       road(70, BRIDGE),
     ];
@@ -662,8 +667,32 @@ describe("the streets another download has under a bridge", () => {
     const beyond = streetsBeyond(cells.map(streetsOf));
     const has = (key: string) =>
       [bridge, own].some((one) => featureKey(one) === key);
-    expect(beyond(waysAtBridges([bridge, own]), has)).toEqual([under, rail]);
+    expect(beyond(waysAtBridges([bridge, own]), has)).toEqual([
+      under,
+      rail,
+      stairs,
+      sunken,
+    ]);
     expect(beyond(waysAtBridges([own]), has)).toEqual([]);
+  });
+});
+
+describe("a street of another download", () => {
+  it("is one of its streets inside a mapped outline", () => {
+    // WHY: the surface covers the outline as a whole, not only its edge.
+    const plate = way({ man_made: "bridge" }, [
+      [-200, -200],
+      [200, -200],
+      [200, 200],
+      [-200, 200],
+      [-200, -200],
+    ]);
+    const inside = way(ROAD, [
+      [-10, 0],
+      [10, 0],
+    ]);
+    const beyond = streetsBeyond([[plate], [inside]].map(streetsOf));
+    expect(beyond(waysAtBridges([plate]), () => false)).toEqual([inside]);
   });
 });
 

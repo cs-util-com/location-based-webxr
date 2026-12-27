@@ -23,8 +23,8 @@ ground's height where it leaves the land and runs straight in between.
   each other share a height and a surface. For a caller that builds cell by cell: the
   far bank can be in another cell.
 - `streetsOf(features)`, `streetsBeyond(cells)` - the roads and tracks on land of each cell,
-  and `(own, isKnown) => ways`: those only other cells have that pass within 40 m
-  of a bridge of `own`. For `CityOptions.streets`.
+  and `(own, isKnown) => ways`: those only other cells have whose bounding
+  box meets that of a bridge way of `own`, widened by 40 m: more than pass under it. For `CityOptions.streets`.
 - `isBridgeOutline(feature)` - inside `mesh/` only: a `man_made=bridge` area at
   or above the surface that is no road and no building.
 - `isBridgeWay(feature)` - inside `mesh/` only: a road or railway track at or above the
