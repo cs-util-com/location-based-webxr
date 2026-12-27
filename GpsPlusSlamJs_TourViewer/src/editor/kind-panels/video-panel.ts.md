@@ -21,9 +21,10 @@ and "Use current frame", which makes the frame shown its poster.
 
 - `VideoPanelDeps` - `writeView(id, view)` and `writeChoice(id, field,
 value)`, each one undo step (the shell's `edits.view` and `edits.block`);
-  `load(path)` (a tour file, for the preview) and `writePoster(id, image)`
-  (the shell's `edits.poster`: one undo step, with a refusal shown as a toast);
-  optional `setViewpoint(id, viewpoint | null)` (the shell's
+  `load(path)` (a tour file, for the preview);
+  optional `writePoster(id, image)` (the shell's `edits.poster`: one undo
+  step, with a refusal shown as a toast; absent: the preview has no "Use
+  current frame"), `setViewpoint(id, viewpoint | null)` (the shell's
   `edits.pictureViewpoint`, which writes a video's too) and `lookFrom(id)`.
 - `VIDEO_VIEW_CHOICES` - the format's free video views with their labels
   (`standHere` is "Stand here").
@@ -48,6 +49,8 @@ value)`, each one undo step (the shell's `edits.view` and `edits.block`);
   stand-here) on a page that gives `setViewpoint`; its acts are refused
   in any other view. The draw's key is the viewpoint, so a typed value
   redraws the dock.
+- Without `setViewpoint`, stand-here is offered only to a video that has a
+  viewpoint or is in that view already (`viewsOffered`).
 
 ## Compared with the video prototype (`station-blocks-4-video`)
 
