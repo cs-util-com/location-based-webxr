@@ -59,6 +59,8 @@ const boundaryPointsUrl = (ids: readonly string[]): string =>
 async function getXml(url: string, io: SurveyPointIo): Promise<string> {
   // Not called as a method of `io`: a browser's fetch refuses that.
   const { fetchImpl, signal } = io;
+  // The next batch must not start once the load was given up.
+  signal.throwIfAborted();
   const response = await fetchImpl(url, { signal });
   if (response.status !== 200) {
     throw new SurveyPointAnswerError(`status ${response.status}`);

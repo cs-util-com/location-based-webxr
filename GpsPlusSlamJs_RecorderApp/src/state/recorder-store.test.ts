@@ -1312,6 +1312,55 @@ describe('Stop-phase support', () => {
   });
 
   /**
+   * Why this test matters: survey points load while isRecording is true.
+   * Persisted, they would put a state's data and the box around the user
+   * into every zip that is shared; kept on the reset, a second recording
+   * would inherit used-up attempts.
+   */
+  it('never persists surveyPoints actions, and a reset empties the slice', async () => {
+    const { writeAction } =
+      await import('gps-plus-slam-app-framework/storage/opfs-storage');
+    const {
+      areaUncovered,
+      loadAborted,
+      loadFailed,
+      loadStarted,
+      loadSucceeded,
+    } = await import('./survey-points-slice');
+    const s = createRecorderStore();
+    const empty = s.getState().surveyPoints;
+    s.dispatch(
+      startSession({
+        contextTag: 'Test',
+        sessionName: 'test-session',
+        startTime: Date.now(),
+      })
+    );
+    vi.mocked(writeAction).mockClear();
+
+    const cell = 'x/0/0';
+    const start = loadStarted({ sourceId: 'x', cell, at: 1 });
+    s.dispatch(start);
+    s.dispatch(loadAborted());
+    s.dispatch(areaUncovered());
+    s.dispatch(start);
+    s.dispatch(loadFailed({ cell }));
+    s.dispatch(start);
+    s.dispatch(
+      loadSucceeded({
+        cell,
+        points: [{ id: 'DEXX000000000G01', lat: 50, lon: 9, markCode: 1000 }],
+        incomplete: false,
+      })
+    );
+
+    expect(s.getState().surveyPoints.points).toHaveLength(1);
+    expect(writeAction).not.toHaveBeenCalled();
+    s.dispatch(resetSlamAppState());
+    expect(s.getState().surveyPoints).toEqual(empty);
+  });
+
+  /**
    * Why this test matters: the unfinished-zips sheet is setup-screen state
    * loaded from its own file; written into a recording it would leak other
    * sessions' names into it.
