@@ -167,6 +167,44 @@ describe("a cut", () => {
     expect(workers).toHaveLength(0);
   });
 
+  // Why this test matters: a Worker that is stopped by the phone says nothing.
+  // The page would read the picture for good, and can take it whole instead.
+  it("is given up when it does not answer", async () => {
+    const file = fileOf(peopleSheet([four({})]));
+    const { signal } = new AbortController();
+    const waits = () => Object.assign(spawn(), { postMessage: vi.fn() });
+    vi.useFakeTimers();
+    try {
+      const made = figureOfSheet(file, { spawn: waits, signal });
+      const isOver = vi.fn();
+      const over = made.catch(isOver);
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(workers).toHaveLength(1);
+      expect(workers[0]!.terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_500);
+      await over;
+      expect(isOver).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "The cut did not answer in 30 seconds.",
+        }),
+      );
+      expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves no clock behind", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      expect((await cut(peopleSheet([four({})])).made)?.poses).toBe(4);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Why this test matters: "no sheet" would hide that the page cannot cut at
   // all.
   it("says when it broke down", async () => {

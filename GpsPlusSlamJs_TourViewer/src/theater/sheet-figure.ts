@@ -22,6 +22,8 @@ import { makePicture, type MadePicture } from "./own-picture";
 
 /** So many dots are enough for eight poses as large as a figure is kept. */
 const MOST_CUT = 2048 * 2048;
+/** A Worker that says nothing for so long is not waited for any more. */
+const MOST_S = 30;
 
 interface Options {
   readonly spawn: () => CutWorker;
@@ -85,10 +87,16 @@ export async function figureOfSheet(
   const client = createCutClient(spawn);
   const end = (): void => client.close();
   signal.addEventListener("abort", end);
+  let isLate = false;
+  const clock = setTimeout(() => {
+    isLate = true;
+    end();
+  }, MOST_S * 1000);
   try {
     const cut = await client.cut(picture, {}, (phase, state) => {
       if (phase === "poses" && state === "done") onFound?.();
     });
+    clearTimeout(clock);
     if (!isOneCharacter(cut)) return null;
     const made = await makePicture(await savedOf(cut));
     return signal.aborted ? null : { made, poses: cut.bottom ? 8 : 4 };
@@ -96,8 +104,13 @@ export async function figureOfSheet(
     const isRefused =
       e instanceof CutFailed && !["failed", "crashed"].includes(e.code);
     if (signal.aborted || isRefused) return null;
+    if (isLate) {
+      const what = `The cut did not answer in ${MOST_S} seconds.`;
+      throw new Error(what, { cause: e });
+    }
     throw e;
   } finally {
+    clearTimeout(clock);
     signal.removeEventListener("abort", end);
     end();
   }
