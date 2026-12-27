@@ -89,6 +89,7 @@ export function createArSheet(host: ArSheetHost): ArSheet {
     report: ({ text }) => {
       say(text);
     },
+    written: host.sayWritten,
     changed: host.changed,
     pictureKept: host.pictureKept,
     offerUndo: host.offerUndo,

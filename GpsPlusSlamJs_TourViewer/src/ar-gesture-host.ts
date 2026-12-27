@@ -9,7 +9,11 @@
  */
 import type { ArPoseChange } from "./ar-pose-write.js";
 import type { UndoOffer } from "./creator-undo.js";
-import type { GesturePoseKind, PoseEditOutcome } from "./object-editing.js";
+import type {
+  GesturePoseKind,
+  ObjectEditing,
+  PoseEditOutcome,
+} from "./object-editing.js";
 import type { objectEdited, stationEdited } from "./tour-authoring-actions.js";
 import type { TourViewerSession } from "./tour-viewer-session.js";
 import type { DrawnItemInput } from "./visit-drawn-pose.js";
@@ -64,6 +68,9 @@ export interface ArSheetHost {
   ) => void;
   /** Says an outcome on that line. */
   readonly say: (text: string) => void;
+  /** Says there how an edit ended once its draft writes did: not over a
+   *  newer note, unless it has no backup copy. */
+  readonly sayWritten: ObjectEditing["announceWritten"];
   /** The tour changed: the previews and the panel follow. */
   readonly changed: () => void;
   /** Whether the draft can read back a record of this item. */

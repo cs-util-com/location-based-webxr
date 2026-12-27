@@ -34,9 +34,11 @@ export interface CreatorArEdit {
   ahead(): void;
   /** The page's store changed. */
   follow(): void;
-  /** Closes the sheet; what is still being typed is written first. True
-   *  when it was open and keeps a text that was refused. */
-  close(): boolean;
+  /** Closes the sheet; what is still being typed is written first. */
+  close(): void;
+  /** Whether the sheet, open or closed, keeps a typed text that the tour
+   *  refused: it stands in its field and nowhere else. */
+  holdsText(): boolean;
 }
 
 export function wireCreatorArEdit(deps: {
@@ -78,12 +80,11 @@ export function wireCreatorArEdit(deps: {
       sheet?.follow();
     },
     close: () => {
-      const was = state();
-      if (was === "closed") return false;
+      if (state() === "closed") return;
       store.dispatch(creatorSelectionActions.sheetClosed());
       // The page follows its store by itself; this holds without that.
       sheet?.follow();
-      return was === "open" && (sheet?.holdsText() ?? false);
     },
+    holdsText: () => sheet?.holdsText() ?? false,
   };
 }

@@ -68,7 +68,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   - `announce(text)` - show `text` as the list's note, held as an action's
     outcome is: why the AR strip's Undo of a settle was refused
     (`creator-undo.ts`).
-  - `announceWritten(writes, outcome)` - say how that Undo ended, as any
+  - `announceWritten(writes, outcome)` - say how that Undo, or an edit
+    in the AR sheet (`ar-edit/ar-edit-commands.ts`), ended, as any
     action's outcome (below); settles as `writes` does, false when it throws.
   - `report(text)` - the same, for a report the creator did not cause
     (`creator-previews.ts`'s items not shown in AR); `text` is a function

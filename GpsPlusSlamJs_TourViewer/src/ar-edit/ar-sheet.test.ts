@@ -37,6 +37,7 @@ function setUp() {
   ctx.arSessionGeneration = 1;
   const offers: UndoOffer[] = [];
   const say = vi.fn<(text: string) => void>();
+  const sayWritten = vi.fn<ArSheetHost["sayWritten"]>((writes) => writes);
   const remove = vi.fn<(id: string) => void>();
   const log = vi.fn<ArSheetHost["log"]>();
   const sheet = createArSheet({
@@ -47,6 +48,7 @@ function setUp() {
     ),
     log,
     say,
+    sayWritten,
     changed: () => undefined,
     pictureKept: () => Promise.resolve(true),
     offerUndo: (offer) => {
@@ -69,6 +71,7 @@ function setUp() {
     el,
     offers,
     say,
+    sayWritten,
     remove,
     log,
     select,
@@ -277,6 +280,37 @@ describe("every control of the AR sheet is answered", () => {
     expect(page.button("view:placed")?.getAttribute("aria-pressed")).toBe(
       "true",
     );
+  });
+});
+
+describe("what the AR sheet says of an edit", () => {
+  it("leaves how an edit and its Undo ended to the page's rule for late outcomes", async () => {
+    // Why this test matters: a backup takes seconds on a slow phone, and the
+    // sheet shows the page's one note. Said past that rule, "Saved ..." would
+    // cover the failure of what the creator did since.
+    const page = setUp();
+    page.open("free-model");
+    page.button("view:toy")?.click();
+    const said = page.say.mock.lastCall?.[0];
+    expect(said).toMatch(/^Saving the view of "The arch"/);
+    expect(page.sayWritten).toHaveBeenCalledTimes(1);
+    const [writes, outcome] = page.sayWritten.mock.lastCall!;
+    expect(await writes).toBe(true);
+    expect(outcome(true)).toMatchObject({ failed: false });
+    expect(outcome(true).text).toMatch(/^Saved the view of "The arch"/);
+    expect(outcome(false)).toMatchObject({ failed: true });
+    expect(page.say.mock.lastCall?.[0], "said by the page alone").toBe(said);
+
+    await page.offers.at(-1)?.run(false);
+    expect(page.sayWritten).toHaveBeenCalledTimes(2);
+    const undone = page.sayWritten.mock.lastCall![1];
+    expect(undone(false)).toMatchObject({ failed: true });
+    expect(undone(true)).toEqual({
+      text: 'Undone: the view of "The arch".',
+      failed: false,
+    });
+    // The edit is gone, so its own outcome has nothing to say.
+    expect(outcome(false)).toEqual({ text: "", failed: false });
   });
 });
 

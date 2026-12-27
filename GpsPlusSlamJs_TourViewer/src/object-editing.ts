@@ -178,9 +178,10 @@ export interface ObjectEditing {
   /** Show `text` as the list's note, held as an action's outcome is: why
    *  the strip's Undo of a settle was refused (`creator-undo.ts`). */
   announce(text: string): void;
-  /** Say how that Undo ended once its draft writes did, by the rule of
-   *  every action's outcome: not over a newer note unless it failed, and a
-   *  report waits for it. Settles as `writes` does, false when it throws. */
+  /** Say how that Undo, or an edit in the AR sheet, ended once its draft
+   *  writes did, by the rule of every action's outcome: not over a newer
+   *  note unless it failed, and a report waits for it. Settles as `writes`
+   *  does, false when it throws. */
   announceWritten(
     writes: Promise<boolean>,
     outcome: (ok: boolean) => WrittenOutcome,

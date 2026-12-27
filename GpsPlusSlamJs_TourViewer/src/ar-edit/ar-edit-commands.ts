@@ -36,6 +36,8 @@ import {
   NOT_BACKED_UP,
   SAVED_AT_NEXT_FINISH,
   SAVED_SUFFIX,
+  type ObjectEditing,
+  type WrittenOutcome,
 } from "../object-editing.js";
 import { objectEdited, stationEdited } from "../tour-authoring-actions.js";
 import type { StationEdit } from "../tour-document.js";
@@ -49,19 +51,14 @@ export type ArEditCommands = Required<
   >
 >;
 
-/** What became of one edit, in the creator's words. */
+/** What became of one edit at once, in the creator's words. */
 export interface ArEditReport {
-  /** The edit it is about, counted from 1: an edit made while an earlier
-   *  one is still being saved has its own outcome. */
-  readonly write: number;
   /**
-   * - `saving`: in the tour, its backup still being written; one of the
-   *   next two follows, or none once the edit was undone, its item deleted
-   *   or the tour closed meanwhile: then the last word is that change's;
-   * - `saved`, `not-backed-up`: in the tour, with or without a backup;
+   * - `saving`: in the tour, its backup still being written. How that ended
+   *   follows through `ArEditCommandsDeps.written`;
    * - `unchanged`, `refused`: nothing was written.
    */
-  readonly kind: "saving" | "saved" | "not-backed-up" | "unchanged" | "refused";
+  readonly kind: "saving" | "unchanged" | "refused";
   readonly text: string;
 }
 
@@ -74,8 +71,12 @@ export interface ArEditCommandsDeps {
   readonly log: (
     action: ReturnType<typeof objectEdited> | ReturnType<typeof stationEdited>,
   ) => void;
-  /** Says an outcome; called at once and again when the backup settled. */
+  /** Says what became of an edit at once. */
   readonly report: (report: ArEditReport) => void;
+  /** Says how the edit just reported as `saving` ended, once its draft
+   *  writes did (`ObjectEditing.announceWritten`, the one rule for late
+   *  outcomes). The words are empty for an edit that is gone by then. */
+  readonly written: ObjectEditing["announceWritten"];
   /** The tour changed: bring the previews and the panel in line. */
   readonly changed: () => void;
   /** Whether the draft can read back a record of this item
@@ -91,6 +92,9 @@ const ONLY_A_SIZE = "Only an item's size is set here.";
 /** Said for a station's edit that would change a story entry's pose. */
 const NO_STORY_POSE = "A story's entry is not moved or turned here.";
 const NOTHING_CHANGED = "Nothing changed.";
+/** The outcome of an edit that another change took away: that change has
+ *  the last word. */
+const NOTHING_TO_SAY: WrittenOutcome = { text: "", failed: false };
 
 /** Whether `edit` changes where a story's entry stands or faces. */
 function posesStoryEntry(edit: StationEdit): boolean {
@@ -102,19 +106,16 @@ function posesStoryEntry(edit: StationEdit): boolean {
 export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
   const { ctx, report } = deps;
   const tour = ctx.tourDocument;
-  let writes = 0;
 
   /** One edit: refused while a Finish runs or the draft question is open,
    *  else what `rule` makes of it, written and said. */
   function run(rule: () => InspectorWrite): TypedEditOutcome {
-    writes += 1;
-    const write = writes;
     const refuse = (text: string): TypedEditOutcome => {
-      report({ write, kind: "refused", text });
+      report({ kind: "refused", text });
       return "refused";
     };
     const unchanged = (): TypedEditOutcome => {
-      report({ write, kind: "unchanged", text: NOTHING_CHANGED });
+      report({ kind: "unchanged", text: NOTHING_CHANGED });
       return "written";
     };
     const notNow = refusedByFinish(tour.state()) ?? refusedByDraft(ctx.store);
@@ -127,7 +128,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       const taken = tour.edit(made.after, what);
       if (taken === null) return refuse(NOT_APPLIED);
       const { before, after } = made;
-      follow(write, what, taken, {
+      follow(what, taken, {
         log: (at) => objectEdited({ before, after, ...at }),
         readable: () => deps.pictureKept(after.id),
         there: () => tour.objects().some((o) => o.object.id === after.id),
@@ -145,7 +146,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     // The rule took it and the document did not: it would have left the
     // station with nothing of its own, which is no step there either.
     if (taken === null) return unchanged();
-    follow(write, what, taken, {
+    follow(what, taken, {
       log: (at) => stationEdited({ stationId, edit, ...at }),
       readable: () => Promise.resolve(true),
       there: () => tour.state().stations.some((s) => s.id === stationId),
@@ -159,10 +160,8 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     { after: edited, what }: ItemWrite,
     written: boolean,
   ): Promise<boolean> | null {
-    writes += 1;
-    const write = writes;
     const refuse = (text: string): null => {
-      report({ write, kind: "refused", text });
+      report({ kind: "refused", text });
       return null;
     };
     const finish = refusedByFinish(tour.state());
@@ -176,7 +175,21 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
           : `Could not undo ${what}: a picture this needs is no longer on this device.`,
       );
     }
-    report({ write, kind: "saving", text: `Undoing ${what}…` });
+    report({ kind: "saving", text: `Undoing ${what}…` });
+    const { generation, revision } = tour.state();
+    const ended = deps.written(undone.backedUp, (ok) => {
+      const now = tour.state();
+      // After another change the last word is that change's, but for a
+      // backup that failed.
+      if (now.generation !== generation || (ok && now.revision !== revision)) {
+        return NOTHING_TO_SAY;
+      }
+      const done = `Undone: ${what}`;
+      const next = written ? ` ${SAVED_AT_NEXT_FINISH}` : "";
+      return ok
+        ? { text: `${done}.${next}`, failed: false }
+        : { text: `${done}, but ${NOT_BACKED_UP}${next}`, failed: true };
+    });
     const back = tour.objects().find((o) => o.object.id === edited.id)?.object;
     if (back !== undefined) {
       deps.log(
@@ -190,36 +203,11 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       );
     }
     deps.changed();
-    const { generation, revision } = tour.state();
-    return undone.backedUp
-      .catch(() => false)
-      .then((ok) => {
-        const done = `Undone: ${what}`;
-        const next = written ? ` ${SAVED_AT_NEXT_FINISH}` : "";
-        const now = tour.state();
-        // After another change the last word is that change's, but for a
-        // backup that failed.
-        if (
-          now.generation === generation &&
-          (!ok || now.revision === revision)
-        ) {
-          report(
-            ok
-              ? { write, kind: "saved", text: `${done}.${next}` }
-              : {
-                  write,
-                  kind: "not-backed-up",
-                  text: `${done}, but ${NOT_BACKED_UP}${next}`,
-                },
-          );
-        }
-        return ok;
-      });
+    return ended;
   }
 
   /** Log an edit the tour took, and say how it ends. */
   function follow(
-    write: number,
     what: string,
     taken: DocumentChange,
     item: {
@@ -233,7 +221,20 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       readonly there: () => boolean;
     },
   ): void {
-    report({ write, kind: "saving", text: `Saving ${what}…` });
+    report({ kind: "saving", text: `Saving ${what}…` });
+    const kept = Promise.all([
+      taken.backedUp,
+      item.readable().catch(() => false),
+    ]);
+    void deps.written(
+      kept.then((all) => all.every(Boolean)),
+      (ok) => {
+        if (!tour.stands(taken) || !item.there()) return NOTHING_TO_SAY;
+        return ok
+          ? { text: `Saved ${what} - ${SAVED_SUFFIX}`, failed: false }
+          : { text: `Changed ${what}, but ${NOT_BACKED_UP}`, failed: true };
+      },
+    );
     deps.log(
       item.log({
         arVisitIndex: ctx.arSessionGeneration,
@@ -242,20 +243,6 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       }),
     );
     deps.changed();
-    void Promise.all([taken.backedUp, item.readable().catch(() => false)]).then(
-      (kept) => {
-        if (!tour.stands(taken) || !item.there()) return;
-        report(
-          kept.every(Boolean)
-            ? { write, kind: "saved", text: `Saved ${what} - ${SAVED_SUFFIX}` }
-            : {
-                write,
-                kind: "not-backed-up",
-                text: `Changed ${what}, but ${NOT_BACKED_UP}`,
-              },
-        );
-      },
-    );
   }
 
   const refusal = (reason: string): InspectorWrite => ({

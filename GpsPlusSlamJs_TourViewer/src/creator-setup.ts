@@ -138,9 +138,10 @@ import {
 const DONE_WAITS_FOR_MEASURING =
   "A code is being measured - the tour saves as soon as it is measured.";
 
-/** Said when AR ends, or Done is tapped, over a text that was refused. */
+/** Said when AR ends, or Done is tapped, over a text that was refused. The
+ *  item it belongs to may not be the selected one. */
 const TYPED_NOT_SAVED =
-  "The text you typed is not saved, because it is not allowed as it is.";
+  "A text you typed is not saved. It is still in its field: in AR, tap the item, then Edit.";
 
 /**
  * Whether an AR session is live, from the controller's status.
@@ -548,6 +549,8 @@ export function wireCreatorSetup(deps: {
       undo.offer(offer);
     },
     openSheet: () => {
+      // Back at the text, the next Done tells of it again.
+      typedTextSaid = false;
       arEdit?.open();
     },
   });
@@ -574,6 +577,8 @@ export function wireCreatorSetup(deps: {
             say: (text) => {
               editing.announce(text);
             },
+            sayWritten: (writes, outcome) =>
+              editing.announceWritten(writes, outcome),
             changed: tourEdited,
             pictureKept: (id) => editing.pictureKept(id),
             offerUndo: (offer) => {
@@ -586,12 +591,20 @@ export function wireCreatorSetup(deps: {
           },
         });
 
+  /** Whether a Done has told of the refused text in this visit, and the
+   *  sheet was not opened since. */
+  let typedTextSaid = false;
+  /** Whether the sheet, open or closed, keeps a typed text that was
+   *  refused. */
+  const holdsTypedText = () => arEdit?.holdsText() === true;
   /** Closes the sheet before a Finish, which reads the tour and refuses
    *  every edit. True when a typed text was refused: it is said, and the
    *  creator stays, once. */
   function typedTextWaits(): boolean {
-    if (arEdit?.close() !== true) return false;
-    editing.announce(`${TYPED_NOT_SAVED} Tap Edit to change it.`);
+    arEdit?.close();
+    if (typedTextSaid || !holdsTypedText()) return false;
+    typedTextSaid = true;
+    editing.announce(TYPED_NOT_SAVED);
     return true;
   }
 
@@ -1159,6 +1172,7 @@ export function wireCreatorSetup(deps: {
       draftPersists: ctx.session !== null && draft.persists(),
       finishFailed: finishFailed(ctx.tourDocument.state()),
       editWaits: ctx.store.draftGate.waiting(),
+      textWaits: holdsTypedText(),
     };
   }
 
@@ -1292,7 +1306,8 @@ export function wireCreatorSetup(deps: {
       if (!creator) return;
       // Before the settle, which reads the tour: what is being typed is in
       // it.
-      const refused = arEdit?.close() === true;
+      arEdit?.close();
+      typedTextSaid = false;
       // The settle's own changes render the readout already.
       measuring.endVisit();
       try {
@@ -1318,7 +1333,7 @@ export function wireCreatorSetup(deps: {
         undo.endVisit();
         // An AR selection means nothing on the page.
         editing.endVisit();
-        if (refused) editing.announce(TYPED_NOT_SAVED);
+        if (holdsTypedText()) editing.announce(TYPED_NOT_SAVED);
       }
     },
     resetFinishStep: () => {

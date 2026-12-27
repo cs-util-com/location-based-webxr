@@ -19,8 +19,9 @@ drives it. "Edit" on the item's card loads the late code
   - `ahead()` - an AR visit began: the code is loaded when idle.
   - `follow()` - the page's store changed.
   - `close()` - closes the sheet. What is still being typed is written by
-    the time it returns. True when the sheet was open and keeps a typed
-    text that was refused.
+    the time it returns.
+  - `holdsText()` - whether a typed text that was refused is kept in its
+    field, the sheet open or closed.
 - `SHEET_NOT_LOADED`, `SHEET_BROKEN` - what a failure says. The second asks
   for a reload of the page (`ar-edit-loader.ts` says why).
 
@@ -33,8 +34,13 @@ drives it. "Edit" on the item's card loads the late code
 - One sheet for the page's life, so it still has a refused text when it is
   opened again.
 - **Whoever reads the tour for good closes the sheet first**: a Done, and a
-  visit's end before its settle. `creator-setup.ts` does both. On a Done
-  over a refused text the creator stays once and reads why.
+  visit's end before its settle. `creator-setup.ts` does both.
+- **A refused text is never lost unsaid.** The sheet's X keeps it and nothing
+  on the card shows it, so whoever ends the visit asks `holdsText()`
+  whatever the sheet's state: a Done holds the creator once and says where
+  the text is (again after the sheet was opened, and in the next visit), the
+  end of the visit says it on the page, and leaving the page asks first
+  (`finish-guard.ts` `textWaits`).
 
 ## Examples
 
@@ -42,12 +48,13 @@ drives it. "Edit" on the item's card loads the late code
 const arEdit = wireCreatorArEdit({ loader: createArEditLoader(), host });
 store.subscribe(() => arEdit.follow());
 arEdit.open(); // "Edit"
-if (arEdit.close()) say("The text you typed is not saved …"); // Done
+arEdit.close(); // Done
+if (arEdit.holdsText()) say("A text you typed is not saved …");
 ```
 
 ## Tests
 
 - `creator-ar-edit.test.ts`: opening, each failed load and a second try, a
-  sheet given up, the close.
+  sheet given up, the close, a refused text told open and closed.
 - `authoring-settle.test.ts` ("the sheet that edits an item in AR, and what
   ends it"): in the creator's setup, with a Done and a visit's end.

@@ -157,7 +157,7 @@ were here. What stays is the Finish's side:
     review / F17, r837 review #1, #2, #6; in a session
     the panel's Finish is hidden, and comes back as the retry after a
     failed finish; it too closes the sheet first, and over a typed text that
-    was refused it keeps the session once and says so), and `selectInView` (M4: a tap in AR - an XR select
+    was refused, also one left behind in a closed sheet, it keeps the session once and says so), and `selectInView` (M4: a tap in AR - an XR select
     the overlay did not cancel - selects the object the `pickObjectInView`
     seam names among the rendered previews for the tap's target ray, or
     the screen centre when it is null; or clears the selection on a miss;
@@ -187,7 +187,8 @@ were here. What stays is the Finish's side:
     `readyForAr`, answered at once (always true on a visitor's page):
     false keeps AR unstarted and says why (read, deletion or question).
   - The leave guard's input carries `editWaits` (`draftGate.waiting()`):
-    an edit waiting for the draft question makes leaving ask first.
+    an edit waiting for the draft question makes leaving ask first. So does
+    `textWaits`: a text typed in AR that was refused and is in its field only.
   - `CreatorSetup.startAuthorPipeline(): boolean` - validates the printed
     size (opening step 2 when it is unusable), creates the author tracking
     controller into `ctx.qrController`; false keeps AR unstarted.

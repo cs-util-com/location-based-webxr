@@ -38,7 +38,12 @@ and the outcome in words.
 - `ArEditCommandsDeps`
   - `ctx` - the page's `store`, `tourDocument` and `arSessionGeneration`;
   - `log(action)` - each edit that landed, as an action for the recording;
-  - `report(report)` - the outcome in words, see below;
+  - `report(report)` - what became of an edit at once, see below;
+  - `written(writes, outcome)` - `ObjectEditing.announceWritten`: how an
+    edit reported as `saving`, or the Undo of one, ended once its draft
+    writes did. Called right after that report, so the page knows which note
+    is this edit's: "Saved …" never covers a newer note, "Changed …, but …"
+    without a backup copy is always said;
   - `changed()` - the tour changed: redraw previews and panel;
   - `pictureKept(id)` - `ObjectEditing.pictureKept`: whether the draft can
     read back a record of the item. A rejection counts as no.
@@ -49,11 +54,8 @@ and the outcome in words.
     next Finish saves this in the zip." when a Finish wrote the edit before
     it was taken back. Refused (a Finish runs, a picture is gone) it says
     why and gives null.
-- `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
-  1, so outcomes of edits made close together are told apart. `kind`:
-  - `saving` at once, then one of `saved` or `not-backed-up`, or neither
-    (below);
-  - `unchanged` ("Nothing changed.") or `refused` (why), alone.
+- `ArEditReport` - `{ kind, text }`. `kind` is `saving` (its end follows
+  through `written`), `unchanged` ("Nothing changed.") or `refused` (why).
 
 ## Invariants & assumptions
 
@@ -77,9 +79,9 @@ and the outcome in words.
 - **"Saved" means the draft can give it back**: every draft write of the
   edit landed, and a captured photo's picture is kept.
 - **Nothing is said of an edit that is gone.** Undone, its item or station
-  deleted, or the tour closed before its backup ended, an edit has no
-  second report, whether the backup landed or not: the change that took it
-  away has the last word. A page that shows `saving` replaces it then.
+  deleted, or the tour closed before its backup ended, an edit has empty
+  words as its outcome, whether the backup landed or not: the change that
+  took it away has the last word.
 - **No edit waits for the draft question.** While the draft of the tour is
   being read, undecided or being deleted, every edit is refused before its
   rule is asked, with what to do first (`refusedByDraft`,
@@ -99,7 +101,8 @@ and the outcome in words.
 const commands = createArEditCommands({
   ctx,
   log: (action) => arStore.dispatch(action),
-  report: ({ text }) => say(text),
+  report: ({ text }) => editing.announce(text),
+  written: editing.announceWritten,
   changed: syncPreviews,
   pictureKept: editing.pictureKept,
   offerUndo: undo.offer,

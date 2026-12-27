@@ -77,7 +77,7 @@ describe("editing the selected item in AR", () => {
       page.loads[i]?.land();
       await settled();
       expect(page.now()).toBe("open");
-      expect(page.edit.close()).toBe(false);
+      page.edit.close();
       expect(page.now()).toBe("closed");
     }
     expect(page.createArSheet.mock.calls).toEqual([[page.host]]);
@@ -157,22 +157,36 @@ describe("editing the selected item in AR", () => {
     expect(page.now()).toBe("closed");
   });
 
-  it("lets the sheet follow, and tells a refused text at its close", async () => {
-    // Why this test matters: the creator's Done asks this. A text that was
-    // refused would leave with the session without a word.
+  it("lets the sheet write what is typed before its close returns", async () => {
+    // Why this test matters: a Done reads the tour right after it.
     const page = setUp();
     page.edit.follow();
-    page.sheet.holdsText.mockReturnValue(true);
-    expect(page.edit.close()).toBe(false);
+    page.edit.close();
     page.select("free-model");
     page.edit.open();
     page.loads[0]?.land();
     await settled();
     page.edit.follow();
     expect(page.sheet.follow).toHaveBeenCalledTimes(1);
-    expect(page.edit.close()).toBe(true);
-    // Written before anybody goes on.
+    page.edit.close();
     expect(page.sheet.follow).toHaveBeenCalledTimes(2);
-    expect(page.edit.close()).toBe(false);
+    page.edit.close();
+    expect(page.sheet.follow).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells of a refused text, the sheet open or closed", async () => {
+    // Why this test matters: a Done, the end of AR and leaving the page ask
+    // this. After its X the sheet still has the text, and nothing shows it.
+    const page = setUp();
+    expect(page.edit.holdsText()).toBe(false);
+    page.select("free-model");
+    page.edit.open();
+    page.loads[0]?.land();
+    await settled();
+    expect(page.edit.holdsText()).toBe(false);
+    page.sheet.holdsText.mockReturnValue(true);
+    expect(page.edit.holdsText()).toBe(true);
+    page.edit.close();
+    expect(page.edit.holdsText()).toBe(true);
   });
 });

@@ -40,6 +40,12 @@ import {
   type ArEditReport,
 } from "./ar-edit-commands.js";
 
+/** What was said, the late outcomes by whether they failed. */
+interface Said {
+  readonly kind: ArEditReport["kind"] | "saved" | "not-backed-up";
+  readonly text: string;
+}
+
 /** A draft whose writes land or not, as told. */
 function draftOf(lands: () => Promise<boolean>): TourDocumentDraft {
   return {
@@ -65,7 +71,7 @@ function harness({
   ctx.tourDocument.open(inspectorTour());
   ctx.tourDocument.follow(draftOf(lands));
   ctx.arSessionGeneration = 3;
-  const reports: ArEditReport[] = [];
+  const reports: Said[] = [];
   const logged: { type: string; payload: unknown }[] = [];
   let changes = 0;
   const commands = createArEditCommands({
@@ -75,6 +81,14 @@ function harness({
     },
     report: (report) => {
       reports.push(report);
+    },
+    written: async (writes, outcome) => {
+      const ok = await writes.catch(() => false);
+      const { text, failed } = outcome(ok);
+      if (text !== "") {
+        reports.push({ kind: failed ? "not-backed-up" : "saved", text });
+      }
+      return ok;
     },
     changed: () => {
       changes += 1;
@@ -132,7 +146,6 @@ describe("a written edit", () => {
       expect(h.reports.map((r) => r.kind)).toEqual(["saving"]);
       await settled();
       expect(h.reports.map((r) => r.kind)).toEqual(["saving", "saved"]);
-      expect(h.reports[0]!.write).toBe(h.reports[1]!.write);
       expect(h.reports[1]!.text).toMatch(
         /^Saved .+ - it goes into the zip when you save the tour\.$/,
       );
@@ -541,7 +554,7 @@ describe("an edit while the draft question is open", () => {
 });
 
 describe("two edits at once", () => {
-  it("each outcome names its own write", async () => {
+  it("each outcome names its own edit", async () => {
     // Why: the second edit is made while the first is still being saved;
     // the first one's end must not be taken for the second's.
     const ends: ((ok: boolean) => void)[] = [];
@@ -557,11 +570,11 @@ describe("two edits at once", () => {
     await settled();
     ends[0]!(false);
     await settled();
-    expect(h.reports.map((r) => [r.write, r.kind])).toEqual([
-      [1, "saving"],
-      [2, "saving"],
-      [2, "saved"],
-      [1, "not-backed-up"],
+    expect(h.reports.map((r) => [r.kind, r.text.slice(0, 26)])).toEqual([
+      ["saving", 'Saving the title of "One"…'],
+      ["saving", 'Saving the title of "Two"…'],
+      ["saved", 'Saved the title of "Two" -'],
+      ["not-backed-up", 'Changed the title of "One"'],
     ]);
   });
 });

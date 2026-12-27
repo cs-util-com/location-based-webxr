@@ -76,7 +76,10 @@ import { writeSideM } from "./printed-side.js";
 import { SELECTION_MARK_NAME } from "./selection-mark.js";
 import type { ArEditPart, ArSheetHost } from "./ar-gesture-host.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "./creator-setup.js";
-import { selectCreatorSheet } from "./creator-selection-slice.js";
+import {
+  creatorSelectionActions,
+  selectCreatorSheet,
+} from "./creator-selection-slice.js";
 import type { ObjectListHandlers, ObjectListModel } from "./object-list.js";
 import type { TourViewerSeams } from "./seams.js";
 import {
@@ -4470,6 +4473,7 @@ describe(
                 ctx: a.ctx,
                 log: () => undefined,
                 report: () => undefined,
+                written: (writes) => writes,
                 changed: a.setup.gestures.changed,
                 pictureKept: a.setup.gestures.pictureKept,
               });
@@ -5465,6 +5469,12 @@ describe(
           },
           report: (r) => {
             reports.push(r.text);
+          },
+          written: async (writes, outcome) => {
+            const ok = await writes;
+            const { text } = outcome(ok);
+            if (text !== "") reports.push(text);
+            return ok;
           },
           changed: a.setup.gestures.changed,
           pictureKept: a.setup.gestures.pictureKept,
@@ -10263,7 +10273,10 @@ describe(
 
     /** A creator with a placed pin, its sheet open; `onClose` runs once
      *  when the store says it is closed, as the real one writes then. */
-    async function withOpenSheet(onClose: (host: ArSheetHost) => void) {
+    async function withOpenSheet(
+      onClose: (host: ArSheetHost) => void,
+      store?: DraftFileStore,
+    ) {
       const page = { holds: false };
       let shown = false;
       const part: ArEditPart = {
@@ -10281,8 +10294,11 @@ describe(
       const a = authoring({
         oneStore: true,
         arEditPart: Promise.resolve(part),
+        ...(store === undefined ? {} : { store }),
       });
       await openFinishableTour(a, { holdArchive: true });
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      await flush();
       await a.mint();
       await a.placePin("Gate", [2, 0, -1]);
       const { id } = a.ctx.tourDocument.entries().at(-1)!.object;
@@ -10301,6 +10317,11 @@ describe(
       selectCreatorSheet(a.ctx.store.getState());
     const note = (a: ReturnType<typeof authoring>) =>
       a.dom.objectList.lastModel?.note ?? "";
+    // True for a text over its limit and for one refused while the question
+    // about earlier work was open, and it names the way back to it: another
+    // item may be selected by then, or none.
+    const TYPED =
+      "A text you typed is not saved. It is still in its field: in AR, tap the item, then Edit.";
 
     it("says Opening on the card until the sheet is there", async () => {
       const { a } = await withOpenSheet(() => undefined);
@@ -10349,7 +10370,7 @@ describe(
       expect(a.setup.finishNow()).toBe(true);
       expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
       expect(sheetOf(a)).toBe("closed");
-      expect(note(a)).toMatch(/^The text you typed is not saved.*Tap Edit/);
+      expect(note(a)).toBe(TYPED);
       // Back in the sheet it asks again; from the card it goes.
       await openAgain();
       expect(a.setup.finishNow()).toBe(true);
@@ -10385,7 +10406,7 @@ describe(
           expect(sheetOf(a)).toBe("closed");
         });
         await flush();
-        expect(note(a)).toMatch(/^The text you typed is not saved.*Tap Edit/);
+        expect(note(a)).toBe(TYPED);
         expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
         expect(a.ctx.saves?.newest() ?? null).toBeNull();
       } finally {
@@ -10396,11 +10417,117 @@ describe(
       }
     });
 
+    it("leaves the failure of a newer action standing when an edit's backup ends late", async () => {
+      // Why this test matters: the note is the one place that says a change
+      // has no backup copy. "Saved ..." of the edit before would take that
+      // warning away unread.
+      let host: ArSheetHost | null = null;
+      const slow = slowDraftStore();
+      const a = authoring({
+        store: slow.store,
+        arEditPart: Promise.resolve({
+          createArSheet: (given) => {
+            host = given;
+            return { holdsText: () => false, follow: () => undefined };
+          },
+        }),
+      });
+      await openFinishableTour(a);
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      await slow.release();
+      await a.mint();
+      await slow.release();
+      await a.placePin("Gate", [2, 0, -1]);
+      await a.placePin("Mill", [6, 0, -1]);
+      await slow.release();
+      const [gate = "", mill = ""] = a.ctx.tourDocument
+        .entries()
+        .map((e) => e.object.id);
+      const list = a.dom.objectList;
+      a.pick.fn = () => gate;
+      a.setup.selectInView(null);
+      list.listHandlers!.edit();
+      await flush();
+      const { say, sayWritten, changed } = host!;
+      let kept: (ok: boolean) => void = () => undefined;
+      const commands = createArEditCommands({
+        ctx: a.ctx,
+        log: () => undefined,
+        report: ({ text }) => {
+          say(text);
+        },
+        written: sayWritten,
+        changed,
+        pictureKept: () =>
+          new Promise((resolve) => {
+            kept = resolve;
+          }),
+      });
+      expect(commands.text(gate, "North gate")).toBe("written");
+      expect(note(a)).toBe('Saving the text of "North gate"…');
+      await slow.release();
+
+      slow.mode.refuse = true;
+      a.pick.fn = () => mill;
+      a.setup.selectInView(null);
+      a.setReticle([4, 0, 2]);
+      list.listHandlers!.move(mill);
+      await flush();
+      await slow.release();
+      const failed = /^Moved "Mill", but this device could not save a backup/;
+      expect(note(a)).toMatch(failed);
+      kept(true);
+      await flush();
+      expect(note(a)).toMatch(failed);
+    });
+
     it("says on the page that a text typed in AR was refused", async () => {
       const { a, page } = await withOpenSheet(() => undefined);
       page.holds = true;
       a.endVisit();
-      expect(note(a)).toMatch(/^The text you typed is not saved/);
+      expect(note(a)).toBe(TYPED);
+    });
+
+    // Why these tests matter: X closes the sheet and keeps the refused text,
+    // which nothing on the card shows. Whoever forgets it there would leave
+    // AR, and the page, without a word about it.
+    async function withTextLeftBehind(store?: DraftFileStore) {
+      const set = await withOpenSheet(() => undefined, store);
+      set.page.holds = true;
+      set.a.ctx.store.dispatch(creatorSelectionActions.sheetClosed());
+      expect(sheetOf(set.a)).toBe("closed");
+      return set;
+    }
+
+    it("says it at the visit's end too when the sheet was closed before", async () => {
+      const { a } = await withTextLeftBehind();
+      a.endVisit();
+      expect(note(a)).toBe(TYPED);
+    });
+
+    it("keeps the creator once on a Done over it too, in each visit", async () => {
+      const { a, page } = await withTextLeftBehind();
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(note(a)).toBe(TYPED);
+      a.endVisit();
+      a.beginVisit();
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+      expect(page.holds).toBe(true);
+    });
+
+    it("asks before the page is left, while it is kept", async () => {
+      const { a, page } = await withTextLeftBehind(memoryDraftStore());
+      a.endVisit();
+      await flush();
+      expect(a.setup.leaveNeedsConfirm()).toBe(true);
+      expect(a.setup.leaveQuestion()).toMatch(/^A text you typed in AR/);
+      // The draft has everything else.
+      page.holds = false;
+      expect(a.setup.leaveNeedsConfirm()).toBe(false);
     });
   },
 );
