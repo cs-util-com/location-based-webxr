@@ -66,7 +66,7 @@ import type { SpeechBlocks } from "./speech-lanes";
 import { voicePlace, type Recording } from "./take-media";
 import { createTakeShelf } from "./take-shelf";
 import type { TheaterDevice } from "./theater-device";
-import type { TheaterLog } from "./theater-log";
+import { errorFields, type TheaterLog } from "./theater-log";
 import { endOf, sceneLengthS } from "./timeline";
 import { createVoiceCast } from "./voice-cast";
 import type { VoiceSettings } from "./voice/voice-settings";
@@ -231,7 +231,15 @@ export function createScenePlayer({
   onVoiceFailed,
 }: PlayerOptions): ScenePlayer {
   const sound = createSceneSound(context, setting);
-  const show = createStageShow(createFigure, colours);
+  const show = createStageShow((libraryId, own) => {
+    try {
+      return createFigure(libraryId, own);
+    } catch (e) {
+      if (own?.instead === undefined) throw e;
+      log.add("error", errorFields(`figure ${libraryId}`, e));
+      return createFigure(libraryId, own.instead);
+    }
+  }, colours);
   const guides = createPinGuides(colours);
   show.object.add(guides.object);
   const shelf = createTakeShelf({
@@ -356,6 +364,9 @@ export function createScenePlayer({
       looked += 1;
       prepare();
     },
+    // The frames that a figure takes to be made would be missing in the
+    // movement. `sync` follows every step.
+    isBusy: () => state().theater.session.state === "recording",
   });
   type Actor = TheaterDocumentState["scene"]["actors"][number];
   function drawnAs(actor: Actor): DrawnAs {
@@ -812,6 +823,7 @@ export function createScenePlayer({
       isIn = false;
       // The next scene can have others.
       looks.hold({ actors: [] });
+      show.prepare([]);
       holdMoves([]);
       shelf.hold([]);
       cast.clear();

@@ -8,7 +8,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 
 - `createScenePlayer(options) -> ScenePlayer`
   - `object` - to be put on the stage.
-  - `enter()`, `leave()` - AR begins and ends. `leave()` is silent and holds no take and no picture.
+  - `enter()`, `leave()` - AR begins and ends. `leave()` is silent and holds no take, no picture and no figure.
   - `sync()` - holds the takes the scene has now, and makes the figures of those who are in it; while a place for the stage is looked for only their movement.
   - `castMiddle() -> [x, z] | "reading" | "nobody"` - the mean of the places on the floor where the figures are first seen: what lies on the ring meanwhile.
   - `play()` - from the play head, or from the start when it is at the end, as soon as the takes are read.
@@ -39,7 +39,8 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - One whose files are gone is left out, and one whose own picture is missing is drawn as it will play. A take that waits for its decision is not among them.
   - The movement is held until the whole take is read, so that the figures are there at once after the stage is placed and their voices follow.
 
-- **An own figure is drawn at its height, by its own picture**, everywhere here: in play, during the count, as a ghost and at its pins. Its size comes from the play, so its takes play and its place is known before the picture is read; until then it is heard and not seen. One whose picture is missing or broken is an outline with its name.
+- **An own figure is drawn at its height, by its own picture**, everywhere here: in play, during the count, as a ghost and at its pins. Its size comes from the play, so its takes play and its place is known before the picture is read; until then it is heard and not seen. One whose picture is missing or broken is an outline with its name, and so is one of whose picture no figure can be made, which the log says.
+  - **None is made during a recording.** That takes several frames, which would be missing in the movement for good. A picture that comes then waits for the first `sync` after it.
   - A figure without mouths nods and stretches with the voice (`talk-motion.ts`), only while it is heard, and not during the count.
   - Another figure for an actor, or another height, is seen in the next frame. No recording is read again for it.
 - **A take is heard in the voice of its actor**: every take of it, cut and continued ones too, and one that is recorded later. The recording stays what it is, and the mouth follows the recording.
@@ -84,5 +85,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - playing from an exact second, and standing still for a finger; what is said after a longer rest; a speech pulled into the end of another actor's, and that undone; how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet and jumps in it, who is muted, the two ways, the ghosts of a scene whose stage is not placed, a corrected movement, and own figures: read, missing, exchanged, made taller.
+- `scene-player.test.ts` - playing from an exact second, and standing still for a finger; what is said after a longer rest; a speech pulled into the end of another actor's, and that undone; how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet and jumps in it, who is muted, the two ways, the ghosts of a scene whose stage is not placed, a corrected movement, and own figures: read, missing, exchanged, made taller; a figure of the play's own: its height, a picture that is lost, late, comes in a recording or of which none can be made, and that all go when AR is left.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.

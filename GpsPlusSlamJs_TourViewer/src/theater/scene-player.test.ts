@@ -9,6 +9,7 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { describe, expect, it, vi } from "vitest";
 import { FakeAudioContext } from "../test-support/theater-audio";
 import {
+  logged,
   openLast,
   record,
   theaterBed,
@@ -138,6 +139,7 @@ async function playerOf(
     steps,
     reduce,
     held,
+    log: page.log,
     take,
     onStatus,
     stand,
@@ -1104,9 +1106,59 @@ describe("a play with a figure of its own", () => {
   // and each time with another scene, whose figures have other pictures.
   it("lets go of its pictures when AR is left", async () => {
     const bed = await recast();
+    const made = bed.createFigure.mock.results.map(
+      ({ value }) => value as Pick<TheaterFigure, "dispose">,
+    );
+    expect(made.length).toBeGreaterThan(1);
     bed.player.leave();
+    for (const figure of made) expect(figure.dispose).toHaveBeenCalledOnce();
     bed.player.enter();
     await vi.waitFor(() => expect(bed.readPicture).toHaveBeenCalledTimes(2));
+  });
+
+  // Why this test matters: a figure takes several frames to be made. In a
+  // recording they would be missing in the movement for good.
+  it("is not made during a recording, but right after it", async () => {
+    const bed = await playerOf(false);
+    let give = (_: Blob): void => undefined;
+    bed.readPicture.mockReturnValue(new Promise((done) => (give = done)));
+    bed.reduce(actorRecast({ actorId: "king", figure: ADA }));
+    bed.steps({ type: "mic opened" }, { type: "enter ar" }, { type: "place" });
+    bed.player.enter();
+    bed.steps(
+      { type: "choose", actorId: "jester", headS: 0 },
+      { type: "record", headS: 0 },
+      { type: "countdown end", takeId: "b" },
+    );
+    const made = bed.createFigure.mock.calls.length;
+    give(new Blob(["drawn"]));
+    await new Promise((done) => setTimeout(done));
+    look(bed);
+    bed.player.sync();
+    expect(bed.createFigure).toHaveBeenCalledTimes(made);
+    bed.steps({ type: "stop", recordedS: 2 });
+    bed.player.sync();
+    expect(lookOf(bed)).toBeDefined();
+  });
+
+  // Why this test matters: a throw here would come again with every frame, and
+  // nothing would be seen of the others either.
+  it("is an outline when no figure can be made of its picture", async () => {
+    const bed = await playerOf(false);
+    const make = bed.createFigure.getMockImplementation()!;
+    bed.createFigure.mockImplementation((id, own) => {
+      if (own?.instead) throw new Error("no memory");
+      return make(id, own);
+    });
+    bed.reduce(actorRecast({ actorId: "king", figure: ADA }));
+    bed.steps({ type: "enter ar" }, { type: "place" });
+    bed.player.enter();
+    await vi.waitFor(() => expect(lookOf(bed)).toBeDefined());
+    expect(lookOf(bed)!.instead).toBeUndefined();
+    const [placed] = look(bed);
+    expect(placed.head.position[1]).toBeCloseTo(1.25 * 0.7, 6);
+    const errors = logged(bed, "error");
+    expect(errors).toMatchObject([{ where: "figure own:ada" }]);
   });
 });
 
