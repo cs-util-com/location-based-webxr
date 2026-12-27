@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The text of a play as data: what each figure has to say, and which line was spoken when in a take. It only reads and checks. No page shows a script yet.
+The text of a play as data: what each figure has to say, and which line was spoken when in a take. It only reads and checks. `text-page.ts` shows it and lets it be written.
 
 ## Public API
 
@@ -16,6 +16,7 @@ The text of a play as data: what each figure has to say, and which line was spok
 
 - A line's id is a text of whoever wrote the script. It is compared and never taken apart.
 - A script is never worth a recording: what is broken in it is left out line by line, and the play opens. `leftOut` hears that it was `"words"`, so that a copy of the file is made before it is written without them (`scene-store.ts`).
+- **A line of somebody whom the play does not know stays,** with the id it has: its words are somebody's work, and the page of the text asks who says them. Nobody can act it until then.
 - A line id is there once in the whole script. The second one is left out, or nobody could say which of them a take has spoken.
 - A spoken line may name a line that the script does not have any more: the voice stays.
 
@@ -31,5 +32,5 @@ partsIn(
 
 ## Tests
 
-- `play-script.test.ts` - a script comes back as it was, and each broken line costs only itself.
+- `play-script.test.ts` - a script comes back as it was, and each broken line costs only itself; the words of an unknown speaker stay.
 - `play-script.property.test.ts` - any JSON at all is read without an error, and what was read is read again with nothing left out; of good and broken lines in any order exactly the good ones stay, and each broken one is told once.

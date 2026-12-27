@@ -1200,7 +1200,7 @@ describe("a scene file", () => {
     const leftOut: string[] = [];
     const broken = {
       ...withTake({ lines: [spoken, { ...spoken, by: "guess" }] }),
-      parts: [{ lines: [line, { ...line, id: "l2", actorId: "nobody" }] }],
+      parts: [{ lines: [line, { ...line, id: "l2", text: null }] }],
     };
     const read = parseTheaterScene(broken, (where) => leftOut.push(where));
     expect(read).toEqual(good);
@@ -1987,7 +1987,7 @@ it("reaches no module of a tour, of AR or of a page", () => {
   // anything but the JSON guards.
   const beside = [
     ...["clip-time", "own-figure", "pause-tidy", "play-script"],
-    ...["speech-lanes", "speech-moves"],
+    ...["script-text", "speech-lanes", "speech-moves"],
   ].map((name) =>
     fileURLToPath(new URL(`theater/${name}.ts`, import.meta.url)),
   );

@@ -57,7 +57,7 @@ function lineIn(
   if (!isJsonObject(value)) return null;
   const { id, actorId, text, to, note, pauseS } = value;
   if (!isText(id) || typeof text !== "string") return null;
-  if (typeof actorId !== "string" || !isActor(actorId)) return null;
+  if (!isText(actorId)) return null;
   return {
     ...{ id, actorId, text },
     ...(typeof to === "string" && isActor(to) && { to }),
@@ -66,9 +66,9 @@ function lineIn(
   };
 }
 
-/** The parts in `value`, `null` without any. A line that is none, that
- *  nobody of the cast says, or whose id was there before is left out, and
- *  `leftOut` hears of it. */
+/** The parts in `value`, `null` without any. A line that is none, or whose id
+ *  was there before, is left out, and `leftOut` hears of it. One of somebody
+ *  whom the play does not know stays, for its words. */
 export function partsIn(
   value: unknown,
   isActor: (actorId: string) => boolean,

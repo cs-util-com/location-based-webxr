@@ -29,6 +29,7 @@ A play as it is stored: `play.json`. A **take** is a recording and what belongs 
   - `over` - of a clip that waits, once something was moved: the takes it replaces when it is kept. An empty list says that there are none; without a list that follows from where the takes lie.
   - `pauses: [{ fromS, toS, lengthS }]` - rests of the recording that last `lengthS` in the scene, in their order, none over another (`clip-time.ts`).
 - `parts?: [{ lines: [{ id, actorId, text, to?, note?, pauseS? }] }]` - the script (`play-script.ts`).
+- `typed?` - what somebody typed as the script and that cannot be used yet.
 
 ## Invariants & assumptions
 

@@ -29,13 +29,15 @@ const spokenOf = (value: unknown) =>
   reading((leftOut) => spokenLinesIn(value, "t", leftOut));
 
 const id = fc.string({ minLength: 1 });
+/** One that the play does not know has lines as well. */
+const speaker = fc.constantFrom(...CAST, "nobody");
 const actorId = fc.constantFrom(...CAST);
 const seconds = fc.double({ noNaN: true, noDefaultInfinity: true });
 
 type ScriptLine = ScriptPart["lines"][number];
 const line: fc.Arbitrary<ScriptLine> = fc.record(
   {
-    ...{ id, actorId, text: fc.string(), to: actorId },
+    ...{ id, actorId: speaker, text: fc.string(), to: actorId },
     ...{ note: fc.string({ minLength: 1 }), pauseS: seconds },
   },
   { requiredKeys: ["id", "actorId", "text"] },
@@ -113,7 +115,7 @@ const broken = <T extends object>(
 it("keeps exactly the good lines of a script, in their order", () => {
   const bad = broken(line, [
     ["id", [undefined, "", 3, null]],
-    ["actorId", [undefined, "nobody", 1, null]],
+    ["actorId", [undefined, "", 1, null]],
     ["text", [undefined, 4, null, ["Hm"]]],
   ]);
   const entry = fc.oneof(

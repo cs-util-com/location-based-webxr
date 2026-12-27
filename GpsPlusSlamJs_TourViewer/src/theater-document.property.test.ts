@@ -94,7 +94,8 @@ type Edit =
       readonly to: number;
     }
   | { readonly do: Simple };
-type Casting = "add" | "remove" | "rename" | "recast" | "resize";
+type Casting =
+  "add" | "remove" | "rename" | "recast" | "resize" | "write" | "type";
 
 const seconds = (max: number) =>
   fc.oneof(
@@ -144,7 +145,10 @@ const speaking: fc.Arbitrary<Edit> = fc.record({
   byS: fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
 });
 const casting: fc.Arbitrary<Edit> = fc.record({
-  do: fc.constantFrom("add", "remove", "remove", "rename", "recast", "resize"),
+  do: fc.constantFrom(
+    ...(["add", "remove", "remove", "rename", "recast", "resize"] as const),
+    ...(["write", "write", "type"] as const),
+  ),
   pick: fc.nat({ max: 5 }),
   to: fc.nat({ max: 3 }),
 });
@@ -341,6 +345,22 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
         edit.to > 1 ? { heightM: edit.to } : { neck: 0.3 + edit.to / 10 };
       return act.figureChanged({ actorId: who(edit.pick), change });
     }
+    case "write": {
+      // Of who plays, of somebody new, and of one who was taken out.
+      const isNew = edit.to > 0;
+      const back = s.scene.removed?.[edit.to - 1];
+      const libraryId = "none:name";
+      const one = back ?? { actorId: `of-${id}`, name: "A", libraryId };
+      const actorId = isNew ? one.actorId : who(0);
+      const line = { id, actorId, text: `Line ${id}` };
+      const isOut = edit.pick === 0;
+      return act.textSet({
+        parts: isOut ? [] : [{ lines: [line] }],
+        ...(isNew && { cast: [one] }),
+      });
+    }
+    case "type":
+      return act.textTyped(edit.to === 0 ? null : `Typed ${id}`);
     case "withdraw":
       return act.settingsWithdrawn(edit);
     case "purge":
@@ -376,7 +396,9 @@ const timesOf = ({ startS, lengthS, pauses }: NewTake) => ({
  *  that step is held up by it. */
 const unheld = (s: TheaterDocumentState): TheaterDocumentState =>
   [...s.past, ...s.future].some(
-    (step) => step.plays && step.actorId === s.draft?.actorId,
+    (step) =>
+      (step.plays && step.actorId === s.draft?.actorId) ||
+      step.words?.cast.some((one) => one.actorId === s.draft?.actorId),
   )
     ? reduce(s, act.takeDropped())
     : s;
@@ -511,7 +533,7 @@ describe("the scene, whatever is done to it", () => {
   // of it, and nobody in another place.
   it("is the same again after an undo of what was done to its actors", () => {
     const casts: readonly string[] = [
-      ...["add", "remove", "rename", "recast", "resize"],
+      ...["add", "remove", "rename", "recast", "resize", "write"],
     ];
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
@@ -521,9 +543,13 @@ describe("the scene, whatever is done to it", () => {
           if (!casts.includes(edit.do) || after === before) return;
           const { scene } = reduce(after, act.undone());
           // Only a redo can still find what was new.
-          const isNew = edit.do === "add" || edit.do === "recast";
+          const isNew = ["add", "recast", "write"].includes(edit.do);
           const what = isNew ? castInUse : (one: TheaterScene) => one;
-          expect(what(scene)).toEqual(what(before.scene));
+          // What was typed became the text, and an undo leads to the one before.
+          const isUsed = after.scene.parts !== undefined && edit.do === "write";
+          const { typed, ...was } = what(before.scene);
+          const isBack = !isUsed && typed !== undefined;
+          expect(what(scene)).toEqual({ ...was, ...(isBack && { typed }) });
         });
       }),
     );
