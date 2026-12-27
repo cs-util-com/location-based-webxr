@@ -29,7 +29,7 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
 
 ### The open strip: `open` and `desk`, once there is a take
 
-It is made after variant B of the prototype `public/prototypes/theater-timeline-2/`. Without a take it is only a list of names.
+Without a take it is only a list of names.
 
 - **It has a view of its own** (`strip-camera.ts`), from the whole play to 2 s across: two fingers zoom, one slides the lanes, "Whole play" shows all and "Back" returns. Above the lanes is the whole play (`strip-overview.ts`).
 - **What a tap means**, in this order:

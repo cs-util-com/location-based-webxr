@@ -428,7 +428,9 @@ export function createStrip(
     return targetAt(lane, picked, camera.view(), xOf(e));
   }
   const fingers = listenToFingers(area, {
-    ...{ camera, xOf, targetOf, isOn: isTimed },
+    ...{ camera, xOf, targetOf },
+    // A finger on the whole play moves the lanes: no other one may.
+    isOn: () => isTimed() && !overview.isDown(),
     rows: () => area.querySelector(".rows"),
     on: {
       down: holdOn,
@@ -444,10 +446,10 @@ export function createStrip(
   /** A tap in an open strip, or the press of a key on one of its buttons. */
   function clicked(e: MouseEvent): void {
     const last = fingers.tapped();
-    if (last === "slid") return;
-    if (last !== null) return meet(last.target, last.x);
     // A keyboard points nowhere.
     const isPointed = e.clientX !== 0 || e.clientY !== 0;
+    if (last === "slid" && isPointed) return;
+    if (last !== null && last !== "slid") return meet(last.target, last.x);
     const met = (e.target as Element).closest(".block");
     const { take } = drawn!.placed.find((one) => one.block === met) ?? {};
     if (isPointed || !take) meet(targetOf(e), isPointed ? xOf(e) : null);

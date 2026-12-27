@@ -119,10 +119,14 @@ export function createStripCamera(isCalm: () => boolean): StripCamera {
       const isSame = nextS === totalS && nextWide === wide;
       if (isSame || nextWide <= 0) return;
       // The same seconds are seen on another width.
-      const seenS = wide === 0 ? FIRST_S : wide / view.perS;
+      const by = wide === 0 ? null : nextWide / wide;
+      const wider = ({ start, perS }: View): View =>
+        clampView({ start, perS: by ? perS * by : nextWide / FIRST_S }, room());
       [totalS, wide] = [nextS, nextWide];
-      view = clampView({ start: view.start, perS: wide / seenS }, room());
-      if (moves !== null) moves.to = clampView(moves.to, room());
+      view = wider(view);
+      before &&= wider(before);
+      // From where it is now: it began on the other width.
+      if (moves !== null) moves = { from: view, to: wider(moves.to), u: 0 };
     },
     look,
     slide: (speed) =>

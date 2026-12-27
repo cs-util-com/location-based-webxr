@@ -21,8 +21,9 @@ The fingers on the lanes of the open strip: tells a tap from a pull, a slide, a 
   - On the time marks it moves the play head.
   - Up or down, when not all lanes fit, it moves those; `touch-action` is `none`, or the browser would take two fingers that zoom for such a slide.
   - Anywhere else it moves the lanes, which slide on when it was fast.
-- **A second finger zooms**, unless the first one is changing something. The one that stays goes on moving the lanes.
-- It is held from the start, but on a button: whatever is drawn anew under it, its end is heard.
+- **A second finger zooms**, unless the first one is changing something. The one that stays goes on moving the lanes. With the first one on a button both mean the lanes, and `down` is called then.
+- It is held from the start, but on a button: whatever is drawn anew under it, its end is heard. One that leaves a button and the lanes is forgotten.
+- A click after a pull or a slide is `slid`: of a mouse the browser tells one.
 - **A finger that the phone takes away** changes nothing, and its `rest` says so.
 - After a finger that rested long the browser tells of no click: `rest` comes 120 ms later then.
 - A finger that catches sliding lanes is no tap.

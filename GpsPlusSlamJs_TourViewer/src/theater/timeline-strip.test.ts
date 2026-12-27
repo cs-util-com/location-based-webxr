@@ -589,6 +589,25 @@ describe("the speeches of an open strip", () => {
       expect(on.speech.drop).toHaveBeenCalledOnce();
       finger("click", 305);
       expect(on.play).not.toHaveBeenCalled();
+      // A mouse is followed by a click, which would send the play head away
+      // from the place that is heard again.
+      expect(on.seek).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a thumb at the overview and a finger in the lanes
+    // would move them by turns, and one that is lifted start the play.
+    it("is not heard while another one is on the whole play", () => {
+      const whole = root.querySelector(".overview")!;
+      finger("pointerdown", 200, {}, whole);
+      const second = { pointerId: 2, isPrimary: false };
+      finger("pointerdown", 260, second, lane());
+      finger("pointermove", 300, second);
+      finger("pointerup", 300, second);
+      expect(on.speech.grab).not.toHaveBeenCalled();
+      expect(on.hold).toHaveBeenCalledOnce();
+      finger("pointerup", 200, {}, whole);
+      drag(260, 300);
+      expect(on.speech.grab).toHaveBeenCalledOnce();
     });
 
     it("goes on pulling when the strip is drawn anew under it", () => {
@@ -730,6 +749,27 @@ describe("the speeches of an open strip", () => {
       muteButton().click();
       expect(on.mute).toHaveBeenCalledOnce();
       expect(on.hold).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: the lanes would run on under two fingers that
+    // zoom, only because the first one happened to be on a button.
+    it("is silent under two fingers, the first of them on a button", () => {
+      finger("pointerdown", 20, {}, muteButton());
+      finger("pointerdown", 260, { pointerId: 2, isPrimary: false }, lane());
+      expect(on.hold).toHaveBeenCalledOnce();
+      finger("pointerup", 260, { pointerId: 2 });
+      expect(on.play).not.toHaveBeenCalled();
+      finger("pointerup", 20);
+      expect(on.play).toHaveBeenCalledOnce();
+    });
+
+    // Why this test matters: a mouse that is let go elsewhere is not told of,
+    // and the whole play would hear no finger any more.
+    it("forgets a mouse that leaves a button and the strip", () => {
+      finger("pointerdown", 20, {}, muteButton());
+      finger("pointerleave", 20);
+      finger("pointerdown", 200, {}, root.querySelector(".overview")!);
+      expect(on.hold).toHaveBeenCalledOnce();
     });
   });
 

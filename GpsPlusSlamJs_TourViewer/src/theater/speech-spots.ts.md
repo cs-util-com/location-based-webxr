@@ -27,4 +27,4 @@ player.playAt(replayOf(lanes, spot)!.from);
 
 ## Tests
 
-- `speech-spots.test.ts` - each place and its words, and for any move or crop of any play that the changed speech is found, on the way back too.
+- `speech-spots.test.ts` - each place and its words, that what is played again begins before the gap in any play, and for any move or crop of any play that the changed speech is found, on the way back too.

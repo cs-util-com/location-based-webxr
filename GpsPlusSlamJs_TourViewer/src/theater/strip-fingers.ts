@@ -56,7 +56,7 @@ interface FingerOptions {
   readonly targetOf: (e: MouseEvent) => Target;
   /** What goes up and down when not all lanes fit. */
   readonly rows: () => HTMLElement | null;
-  /** The lanes have a view of their own now. */
+  /** The lanes have a view of their own now, and may be touched. */
   readonly isOn: () => boolean;
   readonly on: FingerAsks;
 }
@@ -75,7 +75,7 @@ export interface StripFingers {
 interface Hand {
   /** Where each finger is, px. */
   readonly xs: Map<number, number>;
-  readonly target: Target;
+  target: Target;
   readonly y0: number;
   /** It caught lanes that were sliding: that is no tap. */
   readonly isCatch: boolean;
@@ -114,6 +114,11 @@ export function listenToFingers(
     if (h.is === "edit" || h.is === "head" || h.xs.size > 1) return;
     holds(e);
     h.xs.set(e.pointerId, x);
+    if (h.target.is === "button") {
+      // Together they mean the lanes, and not the button.
+      h.target = { is: "empty" };
+      on.down();
+    }
     Object.assign(h, { is: "pinch", was: pair(h), view0: camera.view() });
   }
   function down(e: PointerEvent): void {
@@ -197,6 +202,8 @@ export function listenToFingers(
       return;
     }
     hand = null;
+    // Of a mouse the browser tells a click after a pull as well.
+    last = "slid";
     if (h.is === "edit") return isDone ? on.drop() : on.letBe();
     if (h.is === "wait" && isDone && !h.isCatch) {
       last = { target: h.target, x: h.x0 };
@@ -204,7 +211,6 @@ export function listenToFingers(
       waits = setTimeout(settle, CLICK_MS);
       return;
     }
-    last = "slid";
     if (h.is === "head" && isDone) return on.scrub(h.x, false);
     if (h.is === "pan" && isDone) camera.slide(speedOf(h, e.timeStamp));
     if (h.target.is !== "button") on.rest(!isDone);
@@ -227,6 +233,10 @@ export function listenToFingers(
   area.addEventListener("pointermove", move);
   area.addEventListener("pointerup", (e) => up(e, true));
   area.addEventListener("pointercancel", (e) => up(e, false));
+  // A button does not hold its finger: a mouse may be let go anywhere.
+  area.addEventListener("pointerleave", () => {
+    if (hand?.is === "wait" && hand.target.is === "button") hand = null;
+  });
   // A finger that rests asks the browser for its menu.
   area.addEventListener("contextmenu", (e) => {
     if (isOn()) e.preventDefault();

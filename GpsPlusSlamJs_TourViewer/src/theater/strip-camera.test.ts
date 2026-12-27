@@ -46,6 +46,34 @@ it("counts from the left end to a second and back, within the play", () => {
   expect(camera.s(9999)).toBe(60);
 });
 
+describe("another width", () => {
+  // Why these tests matter: a phone that is turned must not show other
+  // seconds than the ones that were looked at.
+  it("leaves the way back to the same seconds", () => {
+    isCalm = true;
+    camera.look({ start: 20, perS: 30 });
+    camera.toggleWhole();
+    camera.fit(60, 600);
+    camera.toggleWhole();
+    expect(camera.view()).toEqual({ start: 20, perS: 60 });
+  });
+
+  it("changes nothing about where the lanes are going", () => {
+    camera.look({ start: 20, perS: 30 });
+    camera.toggleWhole();
+    run(1);
+    camera.toggleWhole();
+    run(0.1);
+    const before = seenS();
+    camera.fit(60, 600);
+    expect(seenS()).toBeCloseTo(before, 9);
+    camera.frame(0, 0, false, false);
+    expect(seenS()).toBeCloseTo(before, 9);
+    run(1);
+    expect(camera.view()).toEqual({ start: 20, perS: 60 });
+  });
+});
+
 describe("while it plays", () => {
   it("goes along once the head is behind the middle", () => {
     run(5, 0, true);

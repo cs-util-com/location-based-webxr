@@ -186,11 +186,17 @@ const DIFFERS = {
   otherStrip: ["choosing-second", "takes", "picked"],
 };
 
+/** What the zoomed view adds to the strip of this scene: the time marks, the
+ *  whole play and its row of what there is to do; sideways that row is beside
+ *  the whole play. Each px more pushes the dock further over the figure. */
+const HIGHER_PX = { upright: 131, sideways: 43 };
+
 /** The words of the two may differ, and with them the width of a button.
  * @param {string} state
  * @param {Look} page
- * @param {Look} prototype */
-function expectAsInPrototype(state, page, prototype) {
+ * @param {Look} prototype
+ * @param {number} higherPx how much higher the other strip may be */
+function expectAsInPrototype(state, page, prototype, higherPx) {
   const isOther = DIFFERS.otherStrip.includes(state);
   const tops = [page.strip?.top ?? 0, prototype.strip?.top ?? 0];
   // It is never lower, and everything above it stands as much further up.
@@ -198,6 +204,7 @@ function expectAsInPrototype(state, page, prototype) {
   check(upPx, `${state}: how much higher the strip is`).toBeGreaterThanOrEqual(
     0,
   );
+  check(upPx, `${state}: a strip too high`).toBeLessThanOrEqual(higherPx + 4);
   const edges = (/** @type {Box | null | undefined} */ box) =>
     box && { top: Math.round(box.top), bottom: Math.round(box.bottom) };
   const { strip, mains } = page;
@@ -282,6 +289,7 @@ for (const size of SIZES) {
           state,
           look,
           /** @type {Look} */ (theirs.get(state)),
+          size.height <= 480 ? HIGHER_PX.sideways : HIGHER_PX.upright,
         );
       });
     }
