@@ -9,18 +9,20 @@ ground's height where it leaves the land and runs straight in between.
 
 ## Public API
 
-- `withBridgeDecks(ground, features)` - `ground` with a `heightFor` and a
-  `surfaceFor` ([`ground-for.ts`](ground-for.ts.md)) for the bridges among `features`.
+- `withBridgeDecks(ground, features)` - `ground` with a `heightFor`, a
+  `surfaceFor` and a `wallsFor` ([`ground-for.ts`](ground-for.ts.md)) for the
+  bridges among `features` and the ways they raise.
   Returns `ground` itself when it is flat, has decks already, or there is no
   bridge.
 - `waysAtBridges(features)` - the bridge ways, the raised ways (`layer` above 0),
-  every way that shares a node with one, and the mapped outlines: all that
-  decides how the decks lie.
+  every way that shares a node with one or lies within 60 m behind it along the
+  ways, and the mapped outlines: all that decides how the decks lie.
 - `bridgeWaysBeyond(cells)` - reads every cell's `waysAtBridges` once and
-  returns `(own) => ways`: those of the other cells that belong to a bridge of
+  returns `(atOwn, isKnown?) => ways`: those of the other cells that belong to a bridge of
   `own`, also through raised ways, or that run within 80 m of one or of an
   outline: ways beside
-  each other share a height and a surface. For a caller that builds cell by cell: the
+  each other share a height and a surface. Also the bridges that can raise a way
+  of the cell (`isKnown` by its key), and what can rise behind them. For a caller that builds cell by cell: the
   far bank can be in another cell.
 - `streetsOf(features)`, `streetsBeyond(cells)` - the roads and tracks on land of each cell,
   and `(own, isKnown) => ways`: those only other cells have whose bounding
@@ -38,7 +40,9 @@ ground's height where it leaves the land and runs straight in between.
    bridges, or one is and the other meets a second such way: the roadway
    through the towers of a bascule bridge.
 2. **It is held** at the ground at every node where another road or track
-   joins, or a square at ground level. Stairs are never part of a
+   joins, or a square at ground level. At a joint with a way it is held higher
+   where the ways there prove the ground too low
+   ([`bridge-ramps.ts`](bridge-ramps.ts.md)). Stairs are never part of a
    deck and do not hold it, also with a `bridge` tag: they climb to it from the
    quay. They stay on the ground.
 3. **Every other node** takes the height a straight line between its
@@ -81,7 +85,8 @@ that road. See the
 - **Nothing is invented**: no pier, no arch, no clearance per `layer`. Two
   bridges over each other lie as their own ends say.
 - **Never under the ground**, so nothing is drawn lower than without a deck.
-- **A road that is no part of a deck does not change.**
+- **A road that is no part of a deck does not change**, but for the ways right
+  behind its ends (`bridge-ramps.ts`).
 - The result does not depend on the order of the features. A deck whose far
   bank is missing lies level and settles when it is there.
 

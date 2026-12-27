@@ -25,7 +25,8 @@ follow yet.
 - **A road that joins in the middle pulls the deck down** to the ground there,
   up to 3.8 m, at 22 joints in ten cities. Mostly ramps mapped without a
   `bridge` tag. Letting such a joint float would lift roads that are really on
-  land; it needs a sign in the data that tells the two apart.
+  land; it needs a sign in the data that tells the two apart. Only what its slope
+  proves is raised ([`bridge-ramps.ts.md`](../src/mesh/bridge-ramps.ts.md)).
   - A short ramp that has the `bridge` tag pulls the same way: it is part of
     the deck, and its foot is held where it meets the quay.
 - **Three or more raised pieces in a row between two bridges** stay on the
@@ -50,10 +51,27 @@ follow yet.
 - **The surface has creases near the banks**, where ways side by side end at
   different heights. Most on wide railway bridges: at the west bank of the
   Hohenzollern Bridge the terrain differs by 4 m from the first track to the
-  last, and the surface waves for its last 25 m.
+  last. The slope of the tracks now evens out most of it.
   - Holding the common height up to the end makes a step of up to 2 m to the
     tracks on land. A fix has to fade on the land, so it lifts or lowers roads
     and tracks that are no part of the bridge.
+- **A pale patch lies over the tracks** at the east end of Cologne's main
+  station, about 3 by 10 m, where a track way ends. It was there before the
+  ends were raised, and a build of the same cells outside the app does not show
+  it; the cause is not known.
+- **What stands beside a raised way behind a bridge stays down**: stairs that end
+  on it, squares it crosses, lamps, and barriers without a bridge near them.
+- **Ways side by side behind a bridge each keep their own slope.** In Cologne the
+  road beside the Deutz Bridge's tram lies about 1 m lower than its tracks, with
+  a creased strip between them. Holding them together raised far too much.
+- **A steep hill at a bridge can still be taken for an error**: the bridge over
+  the castle moat in Heidelberg rises by 4.7 m where its street is steeper than
+  15 %, and 17 footways in Hamburg by up to 4.1 m.
+- **Funiculars and monorails get no ramp**: their drops behind a bridge stay, 4.5
+  m in Heidelberg and 6.3 m in Prague.
+- **Drops a way of its kind can have stay**: roads and footways lose up to 5 m in
+  the first 30 m in Hamburg and Heidelberg. Nothing in the data tells them from
+  true ones.
 - **A corner of the surface can lie over a footway** where that bends away from
   the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
 - **An outline shorter than half a piece (6 m)** can miss the way that crosses it.
@@ -88,6 +106,7 @@ follow yet.
   another cell near a bridge, the rest a way beside one. Comparing the streets
   with each piece of a bridge, not with its box, saved no build in five cities;
   a reach of 20 m in place of 40 saved one in Cologne, and is too short for a
-  wide road beside a wide bridge.
+  wide road beside a wide bridge. The ways raised behind the ends add none to
+  three builds more.
 - **Four versions of one box test** (`isOverlapping`, `isNear`, `isBeside`,
   `isFar`) could be one.

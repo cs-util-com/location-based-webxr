@@ -77,6 +77,8 @@ export interface Deck extends DeckLine {
   readonly points: readonly DeckPoint[];
   readonly half: number;
   readonly layer: number;
+  /** A way on land behind a bridge (`bridge-ramps.ts`): it keeps its heights. */
+  readonly isRamp: boolean;
   /** For each point the ways of the same bridge beside it. */
   beside: readonly (readonly Neighbour[])[];
 }
@@ -114,13 +116,14 @@ export const segmentsOf = <T>(line: readonly T[]): (readonly [T, T])[] =>
 
 function deckOf(
   points: readonly DeckPoint[],
-  { half, layer }: Pick<Deck, "half" | "layer">,
+  { half, layer, isRamp }: Pick<Deck, "half" | "layer" | "isRamp">,
 ): Deck {
   return {
     points,
     segments: segmentsOf(points),
     half,
     layer,
+    isRamp,
     beside: [],
     box: boxOf(points.map(({ p }) => p)),
   };
@@ -174,7 +177,7 @@ function inPieces(points: readonly DeckPoint[]): DeckPoint[] {
 }
 
 /** The way's direction at a point of it, of length 1. */
-function directionAt({ points }: Deck, i: number): EnuPoint {
+export function directionAt({ points }: Deck, i: number): EnuPoint {
   const a = points[Math.max(0, i - 1)]!.p;
   const b = points[Math.min(points.length - 1, i + 1)]!.p;
   const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -314,14 +317,16 @@ export function levelDecks(
   ways: readonly {
     readonly way: OsmFeature;
     readonly points: readonly DeckPoint[];
+    readonly isRamp?: boolean;
   }[],
   outlines: readonly Outline[] = [],
 ): Deck[] {
-  const decks = ways.map(({ way, points }) =>
+  const decks = ways.map(({ way, points, isRamp = false }) =>
     deckOf(inPieces(points), {
       half: (isRoad(way) ? roadWidthM(way.tags) : TRACK_WIDTH_M) / 2,
       // WITHOUT THE TAG a bridge is one level up.
       layer: Number.parseInt(way.tags["layer"] ?? "1", 10) || 0,
+      isRamp,
     }),
   );
   for (const deck of decks) {
@@ -332,14 +337,15 @@ export function levelDecks(
     deck.beside = deck.points.map((_, i) => beside(deck, i, near, over));
   }
   const joints = new Map<number, EnuPoint[]>();
-  for (const { layer, points } of decks) {
+  for (const { layer, points, isRamp } of decks) {
+    if (isRamp) continue;
     const there = joints.get(layer) ?? [];
     joints.set(layer, there);
     for (const { isJoint, p } of points) if (isJoint) there.push(p);
   }
   // ALL FROM THE OLD HEIGHTS, or the order of the ways would decide.
   const level = decks.map((deck) =>
-    levelHeights(deck, joints.get(deck.layer)!),
+    levelHeights(deck, joints.get(deck.layer) ?? []),
   );
   // ONE HEIGHT WHERE TWO WAYS MEET, though other ways lie beside each, and that
   // of the deck where a lone way leaves it. By position: ways that only cross
@@ -369,7 +375,9 @@ export function levelDecks(
 function levelHeights(deck: Deck, joints: readonly EnuPoint[]): number[] {
   const near = joints.filter((p) => isNear(deck, p, FADE_M));
   return deck.points.map(({ p, height }, i) => {
-    const others = deck.beside[i]!;
+    const others = deck.isRamp
+      ? []
+      : deck.beside[i]!.filter((one) => !one.deck.isRamp);
     if (others.length === 0 || !Number.isFinite(height)) return height;
     const fade = near.reduce(
       (least, q) => Math.min(least, Math.hypot(q.x - p.x, q.y - p.y)),
@@ -393,10 +401,25 @@ export function stripsOf(deck: Deck): DeckCorner[][] {
   if (others.every((run) => run.length === 0)) return [];
   /** From the middle out: the middle, the edge, the edge of the next way. */
   const profile = (i: number, side: number): DeckCorner[] => {
-    const { p, height } = deck.points[i]!;
+    const { p, height: own } = deck.points[i]!;
     const u = directionAt(deck, i);
     const reach = side * deck.half;
-    const edge = { x: p.x - u.y * reach, y: p.y + u.x * reach, height };
+    // UNDER EVERY WAY that is there: near a joint two that meet at a switch
+    // can lie apart, and the surface of the one would cover the other.
+    const lowest = (from: number, high: number): number =>
+      others[i]!.reduce(
+        (least, one) =>
+          Math.abs(side * one.side * one.away - from) < one.half
+            ? Math.min(least, heightOn(one))
+            : least,
+        high,
+      );
+    const height = lowest(0, own);
+    const edge = {
+      x: p.x - u.y * reach,
+      y: p.y + u.x * reach,
+      height: lowest(deck.half, own),
+    };
     const next = others[i]!.find(
       (one) => one.side === side && one.away - one.half > deck.half,
     );
@@ -408,14 +431,15 @@ export function stripsOf(deck: Deck): DeckCorner[][] {
       {
         x: p.x + (next.p.x - p.x) * t,
         y: p.y + (next.p.y - p.y) * t,
-        height: heightOn(next),
+        height: lowest(next.away - next.half, heightOn(next)),
       },
     ];
   };
   return [1, -1].flatMap((side) =>
     segmentsOf(deck.points.map((_, i) => profile(i, side))).flatMap(
       ([from, to]) =>
-        [0, 1].flatMap((k) => [
+        // NOT UNDER A RAMP: nobody sees that, and it can cover a track beside it.
+        (deck.isRamp ? [1] : [0, 1]).flatMap((k) => [
           [from[k]!, to[k]!, to[k + 1]!],
           [from[k]!, to[k + 1]!, from[k + 1]!],
         ]),

@@ -722,6 +722,9 @@ describe("a bridge split at a piece without the tag", () => {
   });
 });
 
+/** NO RAMPS here: a funicular's slope says nothing (`bridge-ramps.ts`). */
+const CABLE = { railway: "funicular" };
+
 describe("any bridge on any ground", () => {
   it("holds its joints, is never under the ground and never sags freely", () => {
     fc.assert(
@@ -747,12 +750,12 @@ describe("any bridge on any ground", () => {
             });
             return nodes[best]!.ground;
           };
-          const deck = way(BRIDGE, points);
+          const deck = way({ ...CABLE, bridge: "yes" }, points);
           const last = points.at(-1)!;
           const all = [
-            way(ROAD, [[-50, 0], points[0]!]),
+            way(CABLE, [[-50, 0], points[0]!]),
             deck,
-            way(ROAD, [last, [last[0] + 50, 0]]),
+            way(CABLE, [last, [last[0] + 50, 0]]),
           ];
           const got = heights(deck, all, points, ground);
           expect(got[0]).toBeCloseTo(nodes[0]!.ground, 6);
@@ -800,7 +803,7 @@ describe("any branched bridge on any ground", () => {
           next[start]!.push({ to: nodes.length, length: long });
           next.push([{ to: start, length: long }]);
           nodes.push(to);
-          return way(BRIDGE, [
+          return way({ ...CABLE, bridge: "yes" }, [
             [x, y],
             [to.x, to.y],
           ]);
@@ -808,7 +811,7 @@ describe("any branched bridge on any ground", () => {
         const roads = nodes
           .filter((n) => n.road)
           .map((n) =>
-            way(ROAD, [
+            way(CABLE, [
               [n.x, n.y],
               [n.x - 5, n.y],
             ]),
