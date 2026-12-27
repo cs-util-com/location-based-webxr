@@ -52,7 +52,7 @@ describe("what a scene is called", () => {
     expect(titleOf([own], own, NOW)).toBe("The nut");
     expect(titleOf([scene("a")], scene("a"), NOW)).toBe("Today, 18:10");
     const empty = scene("a", { isNew: true });
-    expect(titleOf([empty], empty, NOW)).toBe("New scene");
+    expect(titleOf([empty], empty, NOW)).toBe("New play");
     const named = scene("a", { name: "The nut", isNew: true });
     expect(titleOf([named], named, NOW)).toBe("The nut");
   });

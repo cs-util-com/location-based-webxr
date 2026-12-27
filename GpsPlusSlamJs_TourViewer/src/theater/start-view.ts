@@ -615,7 +615,7 @@ function comingCard(
   const known =
     target === null
       ? {
-          title: s.page.goingTo?.is === "new" ? "New scene" : "Your scene",
+          title: s.page.goingTo?.is === "new" ? "New play" : "Your scene",
           notes: [startText(s)],
         }
       : {
@@ -734,7 +734,7 @@ function waysOf(
   const { scene, goingTo } = s.page;
   const isUsable = scene.is !== "opening";
   const isBusy = goingTo?.is === "new";
-  const begin = startButton(s, null, ["New scene", ""], isUsable);
+  const begin = startButton(s, null, ["New play", ""], isUsable);
   return {
     begin: isBare(s) && !isBusy ? null : { ...begin, isBusy },
     openFile: startButton(s, null, ["Open a file", ""], isUsable),
@@ -792,7 +792,7 @@ export function startView(
     more:
       hasMore && mine !== null
         ? {
-            title: card.is === "welcome" ? "New scene" : title,
+            title: card.is === "welcome" ? "New play" : title,
             name: nameDraft ?? mine.name ?? "",
             unnamed: dayAndTime(mine.madeAtMs, nowMs),
           }

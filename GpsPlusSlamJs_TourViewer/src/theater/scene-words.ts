@@ -66,7 +66,7 @@ export const copyNumberOf = (
 ): number => before(scenes, scene).length + 1;
 
 const baseTitle = (scene: NamedScene, nowMs: number): string =>
-  scene.name ?? (scene.isNew ? "New scene" : dayAndTime(scene.madeAtMs, nowMs));
+  scene.name ?? (scene.isNew ? "New play" : dayAndTime(scene.madeAtMs, nowMs));
 
 /** Its name, or day and time. A copy that is still called like one before it
  *  gets a number. */

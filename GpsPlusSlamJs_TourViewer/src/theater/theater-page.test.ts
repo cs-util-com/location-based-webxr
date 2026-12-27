@@ -843,9 +843,9 @@ describe("files", () => {
     // Why this test matters: a kept take that no tap leads to is lost.
     await perform();
     const before = title();
-    tap("New scene");
+    tap("New play");
     // The one that was left stands among the others at once.
-    expect(title()).toBe("New scene");
+    expect(title()).toBe("New play");
     expect(tiles()).toHaveLength(1);
     await arrived();
     expect($("#copy").hidden).toBe(true);
@@ -920,7 +920,7 @@ describe("files", () => {
     // Why this test matters: the dots are gone while the next one opens. What
     // has the focus then is where a keyboard and a screen reader go on.
     await perform();
-    tap("New scene");
+    tap("New play");
     await arrived();
     await perform();
     await arrived();
@@ -963,7 +963,7 @@ describe("a scene of another version in the list", () => {
   it("is the only one with such a button", async () => {
     await perform();
     await arrived();
-    tap("New scene");
+    tap("New play");
     await vi.waitFor(() => expect(tiles()).toHaveLength(1));
     expect(document.querySelectorAll("#tiles button")).toHaveLength(1);
   });
@@ -1020,7 +1020,7 @@ describe("the scenes on the page", () => {
     // Why this test matters: a tile that is tapped is gone the next moment.
     // Whoever uses a keyboard or a screen reader would be nowhere then.
     await perform();
-    tap("New scene");
+    tap("New play");
     await arrived();
     settle();
     const [tile] = tiles();

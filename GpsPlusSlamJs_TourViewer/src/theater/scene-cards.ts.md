@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The scenes as the start page has them: what a tap on a scene does, on "New scene" and on "Open a file", what the page says while that runs, and what came of it. `scene-keeper.ts` does each of these alone; here they are put together to what a person asks for.
+The scenes as the start page has them: what a tap on a scene does, on "New play" and on "Open a file", what the page says while that runs, and what came of it. `scene-keeper.ts` does each of these alone; here they are put together to what a person asks for.
 
 ## Public API
 

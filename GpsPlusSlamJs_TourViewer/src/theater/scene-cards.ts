@@ -1,6 +1,6 @@
 /**
  * The scenes as the start page has them: what a tap on one does, on "New
- * scene" and on a file, what is said while it runs and what came of it.
+ * play" and on a file, what is said while it runs and what came of it.
  *
  * Sidecar: `scene-cards.ts.md`.
  */

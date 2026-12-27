@@ -1805,6 +1805,59 @@ describe("who plays", () => {
   });
 });
 
+describe("the stage of a new play", () => {
+  // Why these tests matter: an empty stage is made by taking everybody away
+  // without a way back. Done to a play in which somebody acted or was
+  // prepared, that work would be gone.
+  const ada = act.actorAdded({
+    ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king" },
+  });
+
+  it("is empty, and nothing leads back from it", () => {
+    const s = run([act.castEmptied()]);
+    expect(s).toMatchObject({ scene: { actors: [] }, past: [], future: [] });
+    const added = run([ada, act.undone()], s);
+    expect(added.scene.actors).toEqual([]);
+    expect(added.future).toHaveLength(1);
+  });
+
+  it("is emptied only where nothing was done", () => {
+    for (const steps of [
+      [act.sceneNamed("Later")],
+      [act.actorRenamed({ actorId: "king", name: "Ada" })],
+      [ada],
+      kept(take("a")),
+      [act.takeRecorded(take("b"))],
+    ]) {
+      const s = run(steps);
+      expect(reduce(s, act.castEmptied())).toBe(s);
+    }
+  });
+
+  it("has those who can play in any when it is left empty", () => {
+    const s = run([act.castEmptied(), ada, act.undone(), act.castLeft()]);
+    expect(s).toMatchObject({ scene: NEW_SCENE, past: [], future: [] });
+    expect(s.scene.removed).toBeUndefined();
+  });
+
+  it("stays as it is when somebody or something is in it", () => {
+    const empty = act.castEmptied();
+    for (const steps of [
+      [empty, ada],
+      [empty, act.sceneNamed("Later")],
+      [
+        ...kept(take("a")),
+        ...["king", "jester", "squirrel"].map((actorId) =>
+          act.actorRemoved({ actorId }),
+        ),
+      ],
+    ]) {
+      const s = run(steps);
+      expect(reduce(s, act.castLeft())).toBe(s);
+    }
+  });
+});
+
 // Why this test matters: other hosts load a scene without the tour, AR and
 // the page. One import would bring all of it along, and nothing else would
 // notice.

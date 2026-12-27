@@ -393,7 +393,7 @@ describe("the scenes of the phone", () => {
       marks: [],
       isDisabled: false,
     });
-    expect(begin).toMatchObject({ label: "New scene", isDisabled: false });
+    expect(begin).toMatchObject({ label: "New play", isDisabled: false });
   });
 
   it("offers no new scene beside an empty one", () => {
@@ -401,7 +401,7 @@ describe("the scenes of the phone", () => {
     const empty = view(withOthers([other()], []));
     expect(empty.begin).toBeNull();
     expect(empty.card).toMatchObject({
-      title: "New scene",
+      title: "New play",
       notes: ["Nothing is recorded yet."],
       copy: null,
     });
@@ -443,7 +443,7 @@ describe("the scenes of the phone", () => {
     const ready = view({ ...prepared, theater: { ...theater, document } });
     expect(ready.begin).toMatchObject({ isDisabled: false });
     expect(ready.card.is).toBe("scene");
-    expect(ready.card).not.toMatchObject({ title: "New scene" });
+    expect(ready.card).not.toMatchObject({ title: "New play" });
     expect(ready.deletes.map(({ asks }) => asks)).toEqual(["scene"]);
     const left = view(withOthers([], [], { steps: [...steps, goes] }));
     expect(left.others.map((one) => one.sceneId)).toEqual([HERE]);
@@ -468,7 +468,7 @@ describe("the scenes of the phone", () => {
       return { ...state, page: { ...state.page, scenes: null } };
     };
     const failed = view(withoutList());
-    expect(failed.card).toMatchObject({ is: "scene", title: "New scene" });
+    expect(failed.card).toMatchObject({ is: "scene", title: "New play" });
     expect(failed.unlisted).toEqual({
       text: "The scenes on this phone cannot be read.",
       again: { label: "Try again", isBusy: false, isDisabled: false },
@@ -701,7 +701,7 @@ describe("the scenes of the phone", () => {
   it("says that a new one is on its way", () => {
     const steps = [pageActions.wentFor({ is: "new" })];
     const s = view(withOthers([other()], undefined, { steps }));
-    expect(s.card).toMatchObject({ is: "opening", title: "New scene" });
+    expect(s.card).toMatchObject({ is: "opening", title: "New play" });
     expect(s.begin).toMatchObject({ isBusy: true, isDisabled: true });
     expect(s.others.map((one) => one.sceneId)).toEqual([HERE, OLD]);
   });

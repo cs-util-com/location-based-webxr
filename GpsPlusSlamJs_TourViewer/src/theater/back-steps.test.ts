@@ -1,0 +1,134 @@
+/**
+ * Why these tests matter: the back gesture is how a phone's owner leaves
+ * anything. One that leaves the page instead of the sheet on top takes the
+ * play from under the finger, and one that is out of step needs two swipes,
+ * or closes two things at once.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import { createBackSteps, type BackSteps } from "./back-steps";
+
+/** A browser whose history says where it is only later. */
+function browser() {
+  const entries: unknown[] = ["the page before", null];
+  let at = 1;
+  let heard: (event: PopStateEvent) => void = () => undefined;
+  let waiting: number[] = [];
+  const arrive = (): void => {
+    const [by, ...later] = waiting;
+    waiting = later;
+    if (by === undefined) return;
+    at += by;
+    heard({ state: entries[at] } as PopStateEvent);
+    arrive();
+  };
+  return {
+    page: {
+      addEventListener: ((_: string, hear: typeof heard) =>
+        void (heard = hear)) as unknown as Window["addEventListener"],
+      history: {
+        get state() {
+          return entries[at];
+        },
+        pushState(state: unknown) {
+          at += 1;
+          entries.splice(at, Infinity, state);
+        },
+        go: (by = 0) => void waiting.push(by),
+      },
+    },
+    arrive,
+    /** A person swipes. */
+    swipe(by = -1) {
+      waiting.push(by);
+      arrive();
+    },
+    /** How many steps back leave the page. */
+    left: () => at,
+  };
+}
+
+let tab: ReturnType<typeof browser>;
+let open: number;
+let steps: BackSteps;
+let isStuck: boolean;
+const show = (layers: number): void => {
+  open = layers;
+  steps.follow(open);
+};
+beforeEach(() => {
+  tab = browser();
+  isStuck = false;
+  open = 0;
+  steps = createBackSteps(
+    tab.page,
+    () => {
+      if (!isStuck) show(open - 1);
+    },
+    new AbortController().signal,
+  );
+});
+
+describe("the back gesture", () => {
+  it("closes one layer after the other, and then leaves", () => {
+    show(1);
+    show(3);
+    expect(tab.left()).toBe(4);
+    for (const left of [2, 1, 0]) {
+      tab.swipe();
+      expect(open).toBe(left);
+    }
+    expect(tab.left()).toBe(1);
+  });
+
+  it("closes as many as a long one goes back", () => {
+    show(3);
+    tab.swipe(-2);
+    expect(open).toBe(1);
+  });
+
+  it("is in step after a button closed a layer", () => {
+    show(2);
+    show(1);
+    tab.arrive();
+    expect(tab.left()).toBe(2);
+    tab.swipe();
+    expect(open).toBe(0);
+  });
+
+  it("is in step when one closes and another opens at once", () => {
+    show(2);
+    show(1);
+    show(2);
+    // Only now the browser has gone back.
+    tab.arrive();
+    expect(open).toBe(2);
+    expect(tab.left()).toBe(3);
+  });
+
+  it("does not close what cannot be closed now", () => {
+    show(1);
+    isStuck = true;
+    tab.swipe();
+    expect(open).toBe(1);
+    expect(tab.left()).toBe(2);
+    isStuck = false;
+    tab.swipe();
+    expect(open).toBe(0);
+  });
+
+  it("goes to no layer that is closed by going forward", () => {
+    show(1);
+    tab.swipe();
+    tab.swipe(1);
+    expect(open).toBe(0);
+    expect(tab.left()).toBe(1);
+  });
+
+  it("begins at the page itself after a reload within a layer", () => {
+    show(2);
+    const { signal } = new AbortController();
+    steps = createBackSteps(tab.page, () => show(open - 1), signal);
+    tab.arrive();
+    expect(tab.left()).toBe(1);
+  });
+});

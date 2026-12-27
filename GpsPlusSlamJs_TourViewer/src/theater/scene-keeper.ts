@@ -384,6 +384,8 @@ export function createSceneKeeper({
   function adopt(opened: HeldScene): void {
     held = opened;
     dispatch(theaterDocumentActions.sceneOpened(opened.scene));
+    // Somebody was put on an empty stage and taken off again.
+    dispatch(theaterDocumentActions.castLeft());
     const lost = opened.unusable.filter((one) => one.reason !== "empty");
     dispatch(
       sceneChanged({

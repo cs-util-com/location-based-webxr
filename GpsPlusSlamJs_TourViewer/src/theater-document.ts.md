@@ -58,6 +58,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `speechCropped({ speech, end: "start" | "end", byS, blocks })` - moves one end of a speech; nothing else moves.
   - `pausesTidied({ blocks })` - makes every pause short that is too long and that nobody made by hand, in all lanes as one step (`theater/pause-tidy.ts`). Not while a take waits.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.
+  - `castEmptied()` - empties the stage of a play to which nothing was done; `castLeft()` - gives a play without a name in which nobody and nothing is those of a new one. Neither is a step, and both forget the history; anywhere else they change nothing.
   - `actorAdded({ actorId, name, libraryId | figure })` - one more actor, the last in the row. `figure` is a new `OwnFigure`, whose picture has to be on the disk by then; `libraryId` names a figure the app draws or one that the play has. Refused for an id that is known, a name of which `cleanName` leaves nothing, a figure that is broken or there already, and more than `MOST_FIGURES` in use.
   - `actorRemoved({ actorId })` - takes an actor out, and its takes in the scene into the bin. Not while a take waits. The last actor may go too.
   - `actorRenamed({ actorId, name })`, `actorRecast({ actorId, libraryId | figure })` - another name, another figure. The takes stay as they are.

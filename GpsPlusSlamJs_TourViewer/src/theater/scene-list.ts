@@ -102,15 +102,17 @@ const NOTHING: SceneContent = {
 
 const inSilence = (): void => undefined;
 
-/** Whether it has a script, or others play in it than in a new scene. */
+/** Whether it has a script, or others play in it than in a new scene. Where
+ *  nobody plays, nobody would miss it. */
 export const hasCastOrScript = ({ actors, parts }: TheaterScene): boolean =>
   parts !== undefined ||
-  actors.length !== NEW_SCENE.actors.length ||
-  NEW_SCENE.actors.some((one, i) =>
-    (["actorId", "libraryId", "name"] as const).some(
-      (key) => actors[i]?.[key] !== one[key],
-    ),
-  );
+  (actors.length > 0 &&
+    (actors.length !== NEW_SCENE.actors.length ||
+      NEW_SCENE.actors.some((one, i) =>
+        (["actorId", "libraryId", "name"] as const).some(
+          (key) => actors[i]?.[key] !== one[key],
+        ),
+      )));
 
 /** Whether somebody prepared something in it that is there without a take:
  *  who plays, how one of them sounds, moves or stands, or what they say. */
