@@ -99,6 +99,12 @@ This module is the entry point that runs on page load. It also exports the follo
   options, the scope and the resources record to `wireArScene`, which attaches
   every visualizer/grid/subscriber block. `main.ts` keeps only the session
   negotiation, the callbacks struct and the user-facing status/error paths.
+- **Survey points** (`?surveyPoints=1` only, read once at module load into
+  `surveyPointSources`, which is empty without the parameter): `main()` mounts
+  the note ([`ui/survey-points-note.ts`](ui/survey-points-note.ts.md)),
+  `enterAr` hands the sources to `wireArScene`, and `onSessionEnd` ends a
+  running request. Without the parameter there is no request, no symbol and
+  no note, pinned by `main.survey-points-wiring.test.ts`.
 - **The AR sun check** (`?debug=1` only, like the wheel):
   created at init by [`ar/recorder-sun-check.ts`](ar/recorder-sun-check.ts.md), switched by
   the wheel's `onSunCheckChange`, and attached after `wireArScene` with

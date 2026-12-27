@@ -30,7 +30,7 @@ exposes a _different_, nullable variant from `sensors/gps.ts` (see
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
 - `RecorderStoreOptions`: `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency?, enableCompassExperiment?, enableConsensusSolverComparison?, compassVoteWeight?, enableRevisitAlignment? }`, forwarded by name to `createSlamAppStore`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `recordingSize`, `unfinishedSheet`, `recordingCounter`, `replayNotes`.
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `recordingSize`, `unfinishedSheet`, `recordingCounter`, `replayNotes`, `surveyPoints`.
 - `RECORDER_KEEP_ON_RESET`: the slices a `resetSlamAppState` keeps:
   `scenario`, `routing`, `unfinishedSheet`, `qrDetected` (which
   clears its own markers on the reset and keeps its history cap) and
@@ -64,6 +64,9 @@ exposes a _different_, nullable variant from `sensors/gps.ts` (see
 - `unfinishedSheet` (the setup screen's sheet of recordings whose zip is
   incomplete) is NOT persisted either: it would write other sessions' names
   into a recording.
+- `surveyPoints` (official boundary points around the user, see
+  [survey-points-slice.ts](survey-points-slice.ts.md)) is NOT persisted: no
+  recording holds one.
 - `refPoints/*` and `qrDetected/*` actions are whitelisted for
   persistence via `persistedExtraPrefixes`, derived from the slices' own
   action types (never string literals).

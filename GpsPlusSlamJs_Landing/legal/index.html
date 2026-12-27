@@ -187,12 +187,14 @@
           <b>In short:</b> no accounts, no advertising, and the apps set no
           cookies. The camera, your location and the motion sensors are used on
           your device; the apps do not send the camera image or the sensor
-          readings anywhere, and your location leaves your device in three ways
+          readings anywhere, and your location leaves your device in four ways
           only, all described below: the map apps ask map services for map
           images and map data of the area you are in, the anchor starter writes
-          a placed marker's position into its link, and the map demo, only when
-          its link turns the live weather on, sends the scene's position,
-          rounded to about 11 km, to a weather service. What does leave your
+          a placed marker's position into its link, the map demo, only when its
+          link turns the live weather on, sends the scene's position, rounded to
+          about 11 km, to a weather service, and the Recorder, only when its
+          link turns survey points on, asks a state's land register for the
+          points in a box of about 300 m around you. What does leave your
           device: ordinary web requests, to this website and to the services
           named below, and, in the Recorder, the Tour Viewer and the map demo,
           error reports.
@@ -422,6 +424,21 @@
           <li>
             Its maps load map images from OpenStreetMap (OpenStreetMap
             Foundation), which receives your IP address and the map area shown.
+          </li>
+          <li data-testid="survey-points">
+            <b>Survey points,</b> only when its link turns them on (<code
+              >surveyPoints=1</code
+            >
+            in the address): while you record, the Recorder asks the land
+            register of North Rhine-Westphalia (www.wfs.nrw.de, a service of
+            Geobasis NRW) for the official boundary points around you. The
+            service receives your IP address, the address of this website and
+            the box asked for, about 300 m wide, which is the same wherever in
+            its middle 200 m you stand. As you walk out of a box, it asks for
+            the next one, so these requests show roughly where you walked. It
+            asks inside a rectangle around that state, which reaches up to about
+            110 km beyond the state's border; farther away it asks for nothing.
+            The points are not written into the recording.
           </li>
           <li data-testid="error-reports">
             <b>Error reports.</b> When the Recorder runs into an error or logs a
