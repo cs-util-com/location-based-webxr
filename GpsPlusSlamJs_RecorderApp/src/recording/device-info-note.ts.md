@@ -12,7 +12,7 @@ without `session.json` still name its build.
 - `DEVICE_INFO_KIND`: `'device-info'`.
 - `URL_PARAM_VALUE_ALLOW_LIST`: the parameters whose values are kept:
   `debug`, `anchors`, `mesh`, `mapSize`, `record`, `nocache`, `sentry-test`,
-  `devWorldJumpM`, `devWorldJumpDeg` (the flags the Recorder, the Tour Viewer
+  `devWorldJumpM`, `devWorldJumpDeg`, `surveyPoints` (the flags the Recorder, the Tour Viewer
   and the framework read).
 - `prefetchUaCh(navigator): UaChPrefetch`: starts the UA-CH
   `getHighEntropyValues(['model', 'platformVersion'])` read; `read()` is

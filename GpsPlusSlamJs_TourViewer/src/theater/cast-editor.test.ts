@@ -4,7 +4,12 @@
  * lead back, or a failure that changes half of it costs them that work.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { storedScene, theaterBed } from "../test-support/theater-bed";
+import {
+  openLast,
+  startOf,
+  storedScene,
+  theaterBed,
+} from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { MOST_ACTORS, NEW_SCENE } from "../theater-document";
 import { castView } from "./cast-view";
@@ -87,6 +92,8 @@ describe("a new play", () => {
     await perform();
     await director.cast.begin();
     expect(view()).toMatchObject({ title: "New play", stage: [], does: "add" });
+    // Whoever wants no text is told of none.
+    expect(view().hint).toBe("");
     const empty = sceneId();
     director.cast.back();
     await settled();
@@ -202,13 +209,50 @@ describe("a stage that was emptied", () => {
     expect(names()).toEqual(["Ada"]);
   });
 
-  it("does not drop who can be had back in a play with others", async () => {
+  it.each([
+    ["added", addAda],
+    [
+      "renamed",
+      () => {
+        director.cast.show("king");
+        director.cast.rename("Bea");
+      },
+    ],
+  ])(
+    "is what New play shows after somebody was %s and that undone",
+    async (_, change) => {
+      // Why this test matters: whoever taps "New play" saw three strangers on
+      // a stage of that name, only because something had been tried before.
+      director.cast.open();
+      await change();
+      director.cast.undo();
+      director.cast.back();
+      expect(names()).toEqual(["King", "Jester", "Squirrel"]);
+      await director.cast.begin();
+      const isOff = { isDisabled: true };
+      expect(view()).toMatchObject({
+        ...{ title: "New play", stage: [], undo: isOff, redo: isOff },
+      });
+      // Left alone it counts as a new one again.
+      director.cast.back();
+      expect(scene()).toEqual(NEW_SCENE);
+      await settled();
+      phone.page.die();
+      await openPage();
+      expect(director.getState().page.scenes).toEqual([]);
+    },
+  );
+
+  it("is a new one beside a play that somebody is in", async () => {
     director.cast.open();
     await addAda();
-    director.cast.undo();
+    await settled();
+    const id = sceneId();
     director.cast.back();
     await director.cast.begin();
-    director.cast.redo();
+    expect(sceneId()).not.toBe(id);
+    expect(view().stage).toEqual([]);
+    await director.cards.open(id);
     expect(names()).toContain("Ada");
   });
 });
@@ -389,6 +433,58 @@ describe("one who plays", () => {
     expect(names()).toEqual(["Cleo"]);
   });
 
+  it("is renamed by one step, however often the page is put away", async () => {
+    // Why this test matters: a phone puts a page away in the middle of a word.
+    // Half a name was a step of its own then, and Escape led back to it.
+    const ada = scene().actors[0]!.actorId;
+    const steps = doc().past.length;
+    const stored = async () => {
+      await settled();
+      return (await storedScene(bed.disk, sceneId())).actors[0]!.name;
+    };
+    for (const name of ["Be", "Bea"]) {
+      director.cast.write(name);
+      director.left();
+      director.left();
+      expect(await stored()).toBe(name);
+    }
+    expect(doc().past).toHaveLength(steps + 1);
+    director.cast.write("Beate");
+    director.cast.back();
+    expect(doc().past).toHaveLength(steps + 1);
+    expect(view().undo.label).toBe("Undo the name Beate for Ada");
+    director.cast.undo();
+    expect(names()).toEqual(["Ada"]);
+    director.cast.redo();
+    expect(names()).toEqual(["Beate"]);
+
+    // Escape means the name from before all of that, and leaves no step.
+    director.cast.show(ada);
+    director.cast.write("Cl");
+    director.left();
+    director.cast.write(null);
+    expect(view().figure?.name).toBe("Beate");
+    expect(await stored()).toBe("Beate");
+    expect(doc().past).toHaveLength(steps + 1);
+    // So does a name that cannot be had.
+    director.cast.write("Cl");
+    director.left();
+    director.cast.write(" ");
+    director.cast.back();
+    expect(cast().said?.isBad).toBe(true);
+    expect(names()).toEqual(["Beate"]);
+    // And one that is written back by hand. The next is a step of its own.
+    director.cast.show(ada);
+    director.cast.write("Cl");
+    director.left();
+    director.cast.write("Beate");
+    director.left();
+    expect(doc().past).toHaveLength(steps + 1);
+    director.cast.write("Cleo");
+    director.cast.back();
+    expect(doc().past).toHaveLength(steps + 2);
+  });
+
   it("has it before anything else is done with the figure", () => {
     const [ada] = scene().actors;
     for (const [i, next] of [
@@ -418,6 +514,52 @@ describe("one who plays", () => {
       said: { text: "There is already somebody called ada.", isBad: true },
     });
     expect(names()).toEqual(["Ada", "King"]);
+  });
+
+  it("keeps it in the field while takes are being deleted", async () => {
+    // Why this test matters: no name is taken in that moment. It was gone from
+    // the field without a word.
+    await settled();
+    phone.page.die();
+    // It ended before anybody spoke.
+    const other = bed.page();
+    await (await openLast(other)).begin(startOf());
+    other.die();
+    phone = theaterPhone(bed.page());
+    phone.page.holdOf = /remove/;
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    const isPurging = () => director.getState().theater.session.isPurging;
+    await vi.waitFor(() => expect(isPurging()).toBe(true));
+    const said = {
+      text: "That cannot be changed right now. Try again.",
+      isBad: true,
+    };
+    director.cast.open();
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.write("Bea");
+    director.cast.back();
+    expect(view()).toMatchObject({ said, figure: { name: "Bea" } });
+    director.cast.rename("Cleo");
+    director.left();
+    expect(view()).toMatchObject({ said, figure: { name: "Cleo" } });
+    // Nor does a slider go back without a word.
+    director.cast.tab("height");
+    director.cast.setHeight(1.2);
+    expect(view()).toMatchObject({ said, figure: { name: "Cleo" } });
+    // A field that was not changed holds nobody up.
+    director.cast.write("Ada");
+    director.cast.back();
+    expect(view()).toMatchObject({ said: null, figure: null });
+
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.write("Cleo");
+    director.cast.back();
+    phone.page.release();
+    await vi.waitFor(() => expect(isPurging()).toBe(false));
+    director.cast.back();
+    expect(view()).toMatchObject({ said: null, figure: null });
+    expect(names()).toEqual(["Cleo"]);
   });
 
   it("keeps a name that is written while a picture is changed", async () => {

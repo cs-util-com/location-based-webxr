@@ -25,7 +25,9 @@ since the flows plan M6.
     recorded asks for depth at `MESH_DEPTH` the
     same way (a recorded one keeps `RECORDING_DEPTH`: the recording's byte
     estimate assumes it), starts `seams.startMeshSurface` under the world
-    group, hands the reticle the framework surface's `pick()`, uses
+    group, hands the reticle the framework surface's `pick()` and the page
+    the same mesh under any screen point (`ctx.surfacePick`, null without a
+    mesh and once the session ended), uses
     `meshSurfaceLine` to show triangles and frame gaps (p50/p95/max in ms)
     in the `?debug=1` block, starts it again from nothing when tracking
     restarts at a new origin (`onTrackingRestarted`), and

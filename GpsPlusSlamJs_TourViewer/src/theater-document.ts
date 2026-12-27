@@ -1152,16 +1152,21 @@ function recast(
   doStep(s, { kind, actorId, changes: [], part: { from, to } });
 }
 
-/** Whether nothing beside its actors is or was in the play: no take, name or
- *  text, nobody who was taken out, and nothing to undo or redo. */
-function isUnused({ scene, draft, past, future }: Doc): boolean {
-  const { name, removed, figures, parts } = scene;
-  return (
-    [name, removed, figures, parts].every((one) => one === undefined) &&
-    scene.takes.length + past.length + future.length === 0 &&
-    draft === null
-  );
-}
+/** Whether nothing beside who plays, or did, is in the play: no take, name or
+ *  text. */
+const isUnacted = ({ scene, draft }: Doc): boolean =>
+  scene.name === undefined &&
+  scene.parts === undefined &&
+  scene.takes.length === 0 &&
+  draft === null;
+
+/** Whether nothing beside its actors was in it either: nobody who was taken
+ *  out, no figure, and nothing to undo or redo. */
+const isUnused = (s: Doc): boolean =>
+  isUnacted(s) &&
+  s.scene.removed === undefined &&
+  s.scene.figures === undefined &&
+  s.past.length + s.future.length === 0;
 
 const isSameFigure = (a: OwnFigure, b: OwnFigure): boolean =>
   a.heightM === b.heightM &&
@@ -1502,12 +1507,18 @@ const theaterDocumentSlice = createSlice({
       retime(s, "crop", speech, times);
     },
     /** The stage of a new play is empty: whoever plays is put there. Only for
-     *  one to which nothing was done; no step. The caller knows of no take
+     *  one with those of a new play and nothing else in it, whatever was tried
+     *  and undone: that is forgotten. No step. The caller knows of no take
      *  that is not in this state. */
     castEmptied(s) {
       const isNew =
         JSON.stringify(s.scene.actors) === JSON.stringify(NEW_SCENE.actors);
-      if (isNew && isUnused(s)) s.scene.actors = [];
+      if (!isNew || !isUnacted(s)) return;
+      s.scene.actors = [];
+      delete s.scene.removed;
+      delete s.scene.figures;
+      s.past = [];
+      s.future = [];
     },
     /** A play in which nobody and nothing is or was counts as a new one, with
      *  those who can play in any. No step. The same holds for its caller. */
@@ -1549,13 +1560,24 @@ const theaterDocumentSlice = createSlice({
         })),
       });
     },
+    /** With `goesOn` the name is written further: when the last step named the
+     *  same actor, both are one step, or none when the first name is back. */
     actorRenamed(
       s,
       {
-        payload: { actorId, name },
-      }: PayloadAction<Pick<TheaterActor, "actorId" | "name">>,
+        payload: { actorId, name: text, goesOn },
+      }: PayloadAction<
+        Pick<TheaterActor, "actorId" | "name"> & { readonly goesOn?: true }
+      >,
     ) {
-      recast(s, "rename", actorId, { name: cleanName(name) });
+      const name = cleanName(text);
+      if (name === null) return;
+      const last = s.past.at(-1);
+      if (goesOn && last?.kind === "rename" && last.actorId === actorId) {
+        s.past.pop();
+        setSide(s, last, "from");
+      }
+      recast(s, "rename", actorId, { name });
     },
     /** Another figure for an actor. Its takes stay as they are. */
     actorRecast(

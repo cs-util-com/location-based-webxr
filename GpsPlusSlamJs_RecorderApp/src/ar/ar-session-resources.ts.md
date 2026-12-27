@@ -7,7 +7,7 @@ code outside `main.ts` can create and tear them down.
 
 ## Public API
 
-- `ArSessionResources`: interface with ten nullable slots:
+- `ArSessionResources`: interface with eleven nullable slots:
   - `mapOverlay: LeafletMapOverlay | null` — lazily created on the first map
     toggle, so it can stay `null` for a whole session.
   - `cameraFollower: CameraFollower | null` — GPS-aligned anchor; the map and
@@ -32,6 +32,10 @@ code outside `main.ts` can create and tear them down.
   - `revisitCorrection: RevisitCorrectionWiring | null` - the revisit correction
     ([`wire-revisit-correction.ts`](wire-revisit-correction.ts.md)), set only
     while it is on; `main.ts` hands it each captured image and depth sample.
+  - `stopSurveyPointLoading: (() => void) | null`: stops loading
+    official boundary points ([`wire-survey-point-loading.ts`](../survey-points/wire-survey-point-loading.ts.md)),
+    set only with `?surveyPoints=1`. `main.ts` calls it when the AR session
+    ends, because the scope is disposed only at the next Enter AR.
 - `QrFrameSink` - the frame-consuming surface both QR controllers share:
   `offerFrame(frame: CapturedCameraFrame)` (pixels paired with their capture
   pose and time by the framework) and `reset()`.

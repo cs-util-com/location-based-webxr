@@ -38,6 +38,7 @@ import type { HeldScene } from "./scene-store";
 import { count } from "./scene-words";
 import { diskWords } from "./take-maker";
 import { errorFields, type TheaterLog } from "./theater-log";
+import { mayCast } from "./theater-session-slice";
 
 /** Whom somebody is to look like, as it is tapped. */
 type Source =
@@ -83,8 +84,9 @@ export interface CastEditor {
   /** Puts the one that was picked on the stage. */
   add(): Promise<void>;
   // The open figure.
-  /** Its name as far as it is written, or none is. It is taken when the figure
-   *  is left or anything else is done with it. */
+  /** Its name as far as it is written. It is taken when the figure is left or
+   *  anything else is done with it. With `null` the writing is given up: the
+   *  name from before it is back. */
   write(name: string | null): void;
   rename(name: string): void;
   /** Takes the name that is written, if it can be had, and leaves it in its
@@ -140,6 +142,10 @@ export function createCastEditor({
   let made: MadePicture | null = null;
   /** Another one was picked, or none any more. */
   let picks = 0;
+
+  /** What the open figure was called before a name was stored that is still
+   *  being written. */
+  let nameBefore: string | null = null;
 
   const say = (text: string, isBad = false): unknown =>
     dispatch(castSaid({ text, isBad }));
@@ -336,15 +342,40 @@ export function createCastEditor({
     const name = cleanName(nameDraft);
     if (name === null) return NO_NAME;
     if (isTaken(name, actorId)) return takenWords(name);
-    change(theaterDocumentActions.actorRenamed({ actorId, name }));
-    return null;
+    return callIt(actorId, name) ? null : NOT_NOW;
   }
-  /** The same for good: what cannot be had is gone from the field. */
+  /** One writing is one step, however often its name was stored. */
+  function callIt(actorId: string, name: string): boolean {
+    const was = actorOf(actorId)?.name;
+    if (was === undefined || was === name) return true;
+    const goesOn = nameBefore === null ? {} : { goesOn: true as const };
+    const { actorRenamed } = theaterDocumentActions;
+    if (!change(actorRenamed({ actorId, name, ...goesOn }))) return false;
+    nameBefore ??= was;
+    // There is no step then to go on with.
+    if (nameBefore === name) nameBefore = null;
+    return true;
+  }
+  /** The open figure is called as before the writing. Gives whether it is. */
+  function dropName(): boolean {
+    const { actorId } = cast();
+    const isBack =
+      nameBefore === null || actorId === null || callIt(actorId, nameBefore);
+    if (isBack) endWriting();
+    return isBack;
+  }
+  function endWriting(): void {
+    nameBefore = null;
+    dispatch(nameWritten(null));
+  }
+  /** Takes the name that is written for good: what cannot be had is gone from the field, but for a
+   *  name that can be had in a moment. */
   function endName(): string | null {
     // It stays in the field while something runs.
     if (cast().busy !== null || cast().nameDraft === null) return null;
     const why = takeName();
-    dispatch(nameWritten(null));
+    if (why === null) endWriting();
+    else if (why !== NOT_NOW && !dropName()) return NOT_NOW;
     return why;
   }
 
@@ -355,7 +386,8 @@ export function createCastEditor({
     if (actorId === null || busy !== null) return;
     endName();
     const { figureChanged } = theaterDocumentActions;
-    change(figureChanged({ actorId, change: of }));
+    const isChanged = change(figureChanged({ actorId, change: of }));
+    if (!isChanged && !mayCast(state().theater)) say(NOT_NOW, true);
   }
 
   async function takeBehindAway(): Promise<void> {
@@ -448,6 +480,7 @@ export function createCastEditor({
       if (!cast().isOpen) return;
       picks += 1;
       endName();
+      nameBefore = null;
       dispatch(castActions.castClosed());
       left();
     },
@@ -458,6 +491,8 @@ export function createCastEditor({
       picks += 1;
       dispatch(castEnded());
       const why = endName();
+      // The name would be gone with the figure.
+      if (why === NOT_NOW && cast().sheet === null) return void say(why, true);
       dispatch(castActions.layerClosed());
       if (why !== null) say(why, true);
       if (cast().isOpen) return;
@@ -487,7 +522,10 @@ export function createCastEditor({
     pick,
     type: (name) => void dispatch(castActions.nameTyped(name)),
     add,
-    write: (name) => void dispatch(nameWritten(name)),
+    write(name) {
+      if (name !== null) dispatch(nameWritten(name));
+      else if (!dropName()) say(NOT_NOW, true);
+    },
     rename(name) {
       dispatch(nameWritten(name));
       const why = endName();

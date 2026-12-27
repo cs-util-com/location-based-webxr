@@ -14,8 +14,8 @@
  *   created and added to the scene; items present only in the previous map
  *   are removed from the scene; items present in both have their position
  *   updated in place — the existing `THREE.Mesh` instance is preserved.
- * - **Shared GPU resources (`SphereGeometry`, `MeshBasicMaterial`) are
- *   cached at module scope** keyed by `"{color}|{radius}"`, allocated
+ * - **Shared GPU resources (geometry, `MeshBasicMaterial`) are
+ *   cached at module scope** keyed by `"{shape}|{color}|{radius}"`, allocated
  *   lazily on first use, and **never disposed**. They represent true
  *   external-resource ownership of a small, finite set of marker styles;
  *   the next caller with the same style reuses them.
@@ -36,39 +36,63 @@ export interface GpsAnchoredItem {
   readonly altitude?: number;
 }
 
+type MarkerShape = 'sphere' | 'cone';
+
 export interface SyncGpsAnchoredMeshesOptions {
   /** GPS origin used to project items into local meters via `calcRelativeCoordsInMeters`. */
   readonly zeroRef: LatLong;
   /** Hex color for the shared `MeshBasicMaterial` (e.g. `0x00ff00`). */
   readonly color: number;
-  /** Sphere radius in meters. Defaults to `0.1` (10 cm). */
+  /** Radius in meters. Defaults to `0.1` (10 cm). */
   readonly radius?: number;
+  /**
+   * `'sphere'` (default) is centered on the item. `'cone'` stands on its tip,
+   * with the tip at the item, `CONE_HEIGHT_M` high.
+   */
+  readonly shape?: MarkerShape;
   /** Mesh `name` prefix. Mesh names become `${namePrefix}-${item.id}`. */
   readonly namePrefix: string;
 }
 
 const DEFAULT_RADIUS = 0.1;
+const CONE_HEIGHT_M = 0.5;
 
-interface SharedSphereResources {
-  readonly geometry: THREE.SphereGeometry;
+interface SharedMarkerResources {
+  readonly geometry: THREE.BufferGeometry;
   readonly material: THREE.MeshBasicMaterial;
 }
 
-const sharedResourceCache = new Map<string, SharedSphereResources>();
+const sharedResourceCache = new Map<string, SharedMarkerResources>();
 
-function resourceKey(color: number, radius: number): string {
-  return `${color}|${radius}`;
+function resourceKey(
+  shape: MarkerShape,
+  color: number,
+  radius: number
+): string {
+  return `${shape}|${color}|${radius}`;
+}
+
+function createGeometry(
+  shape: MarkerShape,
+  radius: number
+): THREE.BufferGeometry {
+  if (shape === 'sphere') return new THREE.SphereGeometry(radius, 16, 16);
+  // three.js builds a cone around its middle with the tip up.
+  return new THREE.ConeGeometry(radius, CONE_HEIGHT_M, 16)
+    .rotateX(Math.PI)
+    .translate(0, CONE_HEIGHT_M / 2, 0);
 }
 
 function getSharedResources(
+  shape: MarkerShape,
   color: number,
   radius: number
-): SharedSphereResources {
-  const key = resourceKey(color, radius);
+): SharedMarkerResources {
+  const key = resourceKey(shape, color, radius);
   let entry = sharedResourceCache.get(key);
   if (!entry) {
     entry = {
-      geometry: new THREE.SphereGeometry(radius, 16, 16),
+      geometry: createGeometry(shape, radius),
       material: new THREE.MeshBasicMaterial({ color }),
     };
     sharedResourceCache.set(key, entry);
@@ -94,7 +118,11 @@ export function syncGpsAnchoredMeshes(
 ): Map<string, THREE.Mesh> {
   const { zeroRef, color, namePrefix } = options;
   const radius = options.radius ?? DEFAULT_RADIUS;
-  const { geometry, material } = getSharedResources(color, radius);
+  const { geometry, material } = getSharedResources(
+    options.shape ?? 'sphere',
+    color,
+    radius
+  );
 
   const next = new Map<string, THREE.Mesh>();
   const wantedIds = new Set<string>();
@@ -136,7 +164,7 @@ export function syncGpsAnchoredMeshes(
 
 /**
  * Test-only: drop the module-level shared-resource cache so each test
- * starts with a fresh `(geometry, material)` pair per `(color, radius)`.
+ * starts with a fresh `(geometry, material)` pair per style.
  * Production code never calls this; the cache is intentionally retained
  * for the lifetime of the page.
  */

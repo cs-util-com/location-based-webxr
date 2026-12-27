@@ -184,7 +184,7 @@ describe("wireObjectEditing delete", () => {
     editing.select("door");
     expect(editing.selected()).toBe("door");
     handlers!.remove("door");
-    await offers[0]!.run();
+    await offers[0]!.run(false);
     expect(ctx.tourDocument.objects().map((o) => o.object.id)).toEqual([
       "door",
     ]);

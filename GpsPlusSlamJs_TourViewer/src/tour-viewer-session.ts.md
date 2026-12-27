@@ -89,7 +89,8 @@ lives here.
     objects AND the hosted zip's in the running visit, so an edit, a move
     or a delete finds its preview and a tap in AR names what it hit, M4),
     `placementNote`, `contentNotDrawn` (a frame of this AR session could not
-    be drawn), `reticle`, `visitorSelect` (B2b),
+    be drawn), `reticle`, `surfacePick` (the scanned mesh under any screen
+    point, in a creator's session that has one), `visitorSelect` (B2b),
     `latestFrame` (a `CapturedCameraFrame | null`: the pixels the photo
     encodes plus the capture pose the photo is placed with);
   - the scan gate and the placed content (viewer-placement.ts, M5):
