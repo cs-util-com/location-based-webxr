@@ -738,6 +738,17 @@ export function documentFrames(state: TourDocumentState): StationFrame[] {
   return allFrames(state).filter((f) => carried.has(f.id));
 }
 
+/** The ids of every entry in a story of the document's stations. */
+export function storyItemIds(
+  state: Pick<TourDocumentState, "stations">,
+): Set<string> {
+  return new Set(
+    state.stations.flatMap((frame) =>
+      tourStories(frame).flatMap((story) => story.children.map((c) => c.id)),
+    ),
+  );
+}
+
 /** Whether two frames are alike in every field but their pose, whatever
  *  order a writer built their keys in (`sameJson`): no edit beyond a move
  *  tells them apart. */
@@ -6100,14 +6111,22 @@ const tourDocumentSlice = createSlice({
             placed: upsertPlaced(next.placed, { object: seated.object }),
           };
         }
-        for (const id of work.deleted) {
-          const found = documentObjects(next).find((o) => o.object.id === id);
-          if (found === undefined) continue;
-          left.push(found.object.station);
-          const gone = deleteObject(next, found);
-          next = { ...next, placed: gone.placed, deleted: gone.deleted };
-        }
+        const dropFree = (ids: Iterable<string>): void => {
+          for (const id of ids) {
+            const found = documentObjects(next).find((o) => o.object.id === id);
+            if (found === undefined) continue;
+            left.push(found.object.station);
+            const gone = deleteObject(next, found);
+            next = { ...next, placed: gone.placed, deleted: gone.deleted };
+          }
+        };
+        dropFree(work.deleted);
         next = restoredStations(next, work);
+        // A tab closed while an item moved into or out of a story can leave
+        // it in both places, and no file holds an id twice: the story keeps
+        // it, the free one goes like a deletion of the draft. Asked once the
+        // deleted stations are gone: a story of theirs keeps nothing.
+        dropFree(storyItemIds(next));
         return edited(
           plainBefore,
           {

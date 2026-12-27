@@ -87,6 +87,10 @@ export interface DraftBase {
   readonly written: readonly string[];
 }
 
+/** In `written`: this device wrote a file without the object (deleted, or
+ *  moved into a story), so a file that lacks it is no deletion elsewhere. */
+export const WRITTEN_AWAY = "";
+
 /** The most keys a base list keeps (the newest): one is added per page
  *  load and per Finish at most, so this is never reached in practice. */
 export const DRAFT_BASE_MAX_KEYS = 32;
@@ -248,7 +252,9 @@ function superseded(
   const base = draft.bases?.get(id);
   if (base === undefined) return false;
   const now = hosted.key(id);
-  if (now === undefined) return base.seen.length > 0;
+  if (now === undefined) {
+    return base.seen.length > 0 && !base.written.includes(WRITTEN_AWAY);
+  }
   return !base.seen.includes(now) && !base.written.includes(now);
 }
 

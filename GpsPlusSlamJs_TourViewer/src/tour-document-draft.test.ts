@@ -27,6 +27,7 @@ import {
   isDocumentEdit,
   manifestToWrite,
   selectTourDocument,
+  storyItemIds,
   tourDocumentActions as act,
   tourDocumentReducer as reduce,
   type TourDocumentState,
@@ -134,7 +135,7 @@ describe("followDocument", () => {
     ]);
   });
 
-  it("an undo of a delete a save already wrote forgets its tombstone after the record (review HIGH-1)", () => {
+  it("an undo of a delete a save already wrote forgets its tombstone after the record", () => {
     // Why: the save takes the id out of the document's deletions but not
     // the draft's tombstone, so the undo that brings it back must forget
     // it - or a later restore deletes the object again.
@@ -164,7 +165,7 @@ describe("followDocument", () => {
   });
 
   it("a redo of a delete a save already wrote writes its tombstone again", () => {
-    // Why (the r880 fix re-review, L1): a download leaves the draft
+    // Why: a download leaves the draft
     // standing (no in-place write landed), and the file a reload opens is
     // the OPENED one, which still holds the object. Delete, save, undo,
     // redo used to forget the undo's record and leave no tombstone, so the
@@ -288,6 +289,115 @@ describe("followDocument", () => {
   it("names the settings record's shape", () => {
     expect(settingsRecord(opened)).toEqual({ needsNoGps: false });
     expect(documentObjects(opened).map((o) => o.object.id)).toEqual(["a", "b"]);
+  });
+});
+
+/**
+ * Why these tests matter: an item in a story stands in the settings record, a
+ * free one in its own. The order the draft writes the two in is what a tab
+ * closed between them leaves on the disk: an item in neither is lost, one in
+ * both is put right by the restore. What each page brings back is pinned by
+ * `draft-shared-behaviour.test.ts`; here the order itself, for every kind of
+ * step that has one.
+ */
+describe("followDocument, the order of an item's writes and the settings", () => {
+  const stationOf = (at: number) => opened.stations[at]!.id;
+  const tale = act.storyAdded({
+    stationId: stationOf(0),
+    id: "tale",
+    title: "The tale",
+    what: "s",
+  });
+  const into = (id: string) =>
+    act.childMoved({
+      id,
+      to: { place: "story", story: "tale", index: 0 },
+      what: "in",
+    });
+  const free = (id: string) =>
+    act.childMoved({ id, to: { place: "free" }, what: "out" });
+  /** The writes' names, a settings record's text left out. */
+  const order = (before: TourDocumentState, action: Action) =>
+    writesFor(before, action).calls.map((c) => c.replace(/ \{.*/, ""));
+  type Action = Parameters<typeof reduce>[1];
+  const after = (...actions: Action[]) => actions.reduce(reduce, opened);
+
+  it("an item that enters a story: the settings before its free copy goes, by hand and by an undo", () => {
+    expect(order(after(tale), into("a"))).toEqual([
+      "saveSettings",
+      "saveDeletion a",
+    ]);
+    expect(order(after(tale, into("a"), free("a")), act.undone())).toEqual([
+      "saveSettings",
+      "saveDeletion a",
+    ]);
+  });
+
+  it("an item that leaves a story: its record before the settings, by hand and by an undo", () => {
+    expect(order(after(tale, into("a")), free("a")).at(-1)).toBe(
+      "saveSettings",
+    );
+    expect(order(after(tale, into("a")), act.undone())).toEqual([
+      "forgetObject a",
+      "forgetDeletion a",
+      "saveSettings",
+    ]);
+  });
+
+  it("a station an undo brings back: its pose before its item", () => {
+    const station = opened.stations[0]!;
+    const moved = act.stationMoved({
+      stationId: station.id,
+      geo: { ...station.geo, lat: station.geo.lat + 0.001 },
+      what: "m",
+    });
+    expect(
+      order(after(moved, act.deleted({ id: "a", what: "d" })), act.undone())[0],
+    ).toBe("saveSettings");
+  });
+
+  it("a new item at a new station: the item first, which a restore can seat without its station", () => {
+    const far = { ...pin("far"), geo: { ...pin("far").geo, lat: 48.53 } };
+    const calls = order(
+      opened,
+      act.placed({ object: far, what: "p", newStationId: "made" }),
+    );
+    expect(calls[0]).toBe("saveObject far");
+    expect(calls.at(-1)).toBe("saveSettings");
+  });
+
+  it("one step of both kinds: what leaves a story, the settings, then what comes with its station", () => {
+    // The undo of a restore that moved a pin into a story and deleted the
+    // last pin of another station.
+    const restored = reduce(
+      after(tale),
+      act.restored({
+        ...settingsRecord(after(tale, into("a"))),
+        objects: [],
+        deleted: ["b"],
+        what: "r",
+      }),
+    );
+    expect(storyItemIds(restored), "the restore put a in").toContain("a");
+    expect(order(restored, act.undone())).toEqual([
+      "forgetObject a",
+      "forgetDeletion a",
+      "saveSettings",
+      "forgetObject b",
+      "forgetDeletion b",
+    ]);
+  });
+
+  // Why: a disk that refused a deletion keeps the record from before it (the
+  // note's station had moved). An undo that brings the note back as the file
+  // has it must take that record away with the tombstone, or the next open
+  // puts the note at the place the creator undid.
+  it("a note that comes back as the file has it loses its record and its tombstone", () => {
+    expect(
+      order(after(act.deleted({ id: "a", what: "d" })), act.undone()).filter(
+        (c) => c !== "saveSettings",
+      ),
+    ).toEqual(["forgetObject a", "forgetDeletion a"]);
   });
 });
 

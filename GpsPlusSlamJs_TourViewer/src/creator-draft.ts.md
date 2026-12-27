@@ -459,7 +459,8 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
 - **Restore puts the whole draft back** (`restoreWork`): every edit
   waited for the answer, so the document holds nothing of this open's
   that the draft could outrank; the edits that waited are dropped, and
-  the note says to make them again.
+  the note says to make them again. A record of an item the draft also holds
+  in a story is forgotten after it (`forgetStoryCopies`).
   Its note counts what it put back: the draft's code position is claimed
   only when `restoreInHand` took it (a code measured here keeps its
   place), and visits only those whose ids the log did not hold already.

@@ -49,6 +49,7 @@ import {
   DRAFT_BASE_MAX_KEYS,
   mergeBases,
   withBaseKey,
+  WRITTEN_AWAY,
 } from "./authoring-draft.js";
 import { finishedManifest } from "./finish-rebuild.js";
 import { asHosted, tourOf, withCaption } from "./test-support/tour-of.js";
@@ -528,6 +529,21 @@ describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
     };
     expect(draftObjectsNotYetHosted(draft, manifestOf([]))).toEqual([]);
     expect(draftObjectsSuperseded(draft, manifestOf([]))).toHaveLength(1);
+  });
+
+  // Why: an object this device itself wrote out of the file (deleted, or
+  // moved into a story) and then brought back is its own work. Read as
+  // deleted elsewhere, it was dropped at the open of that very file.
+  it("offers an object this device wrote out of the file and brought back", () => {
+    const back = pin("p");
+    const draft: AuthoringDraft = {
+      ...draftOf([back]),
+      bases: new Map([["p", withBaseKey(seen(back), "written", WRITTEN_AWAY)]]),
+    };
+    expect(
+      draftObjectsNotYetHosted(draft, manifestOf([])).map((o) => o.id),
+    ).toEqual(["p"]);
+    expect(draftObjectsSuperseded(draft, manifestOf([]))).toEqual([]);
   });
 
   it("still offers an edit made on top of the hosted version it started from", () => {

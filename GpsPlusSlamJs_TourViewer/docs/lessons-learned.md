@@ -175,8 +175,12 @@ add after a surprise.
 
 - Deleting the last pin drops the station's pose from settings. Undo
   remembers the move, but clearing the deletion marker and writing
-  settings are separate changes. A crash between them leaves the file's
-  pose in effect.
+  settings are separate changes. A crash between them left the file's
+  pose in effect, until the settings were made to land first.
+- An item in a story has the same trap: it stands in the settings, a free
+  one in its own record. Write the place it goes to before the place it
+  leaves, so a crash leaves it twice, which a restore can put right, and
+  never nowhere.
 - When checking recovery, compare each record with what was on disk
   before the step and what the completed step would write. A hidden
   station's last visible pose can differ from both.

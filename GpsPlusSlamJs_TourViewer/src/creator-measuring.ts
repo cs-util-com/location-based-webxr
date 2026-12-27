@@ -165,7 +165,9 @@ export function wireCreatorMeasuring(deps: {
 }): CreatorMeasuring {
   const { ctx, arStore, seams, dom } = deps;
   /** Each decoded code text's level id (`qrCodeId`, a hash - async), so a
-   *  detection can be matched to the level in hand synchronously. */
+   *  detection can be matched to the level in hand synchronously. Only
+   *  `identify` fills it: a measurement needs a stable detection, and that
+   *  one started it. */
   const codeIds = new Map<string, string>();
   /** Measurements in flight: Finish waits for them (`measureCode`). */
   let inFlight = 0;
@@ -710,7 +712,6 @@ export function wireCreatorMeasuring(deps: {
           visit: measured.arVisitIndex,
         },
       });
-      codeIds.set(mintedText, id);
       if (measured.arVisitIndex === ctx.arSessionGeneration) {
         deps.alignmentPicks.setSighting({
           text: mintedText,
