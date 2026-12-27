@@ -324,19 +324,21 @@ function dropIslands(bgMask: Uint8Array, w: number, min: number): number {
   return removed;
 }
 
-function cutFlat(img: RgbaImage, s: CutSettings): Cut {
+function cutFlat(img: RgbaImage, s: CutSettings, known?: Rgb): Cut {
   const { width: w, height: h, data: d } = img;
   const n = w * h;
   const border = borderIndices(w, h);
   const channel = (c: number): number[] =>
     Array.from(border, (i) => d[i * 4 + c]!);
-  const bg: Rgb = [
+  const bg: Rgb = known ?? [
     lowerMedian(channel(0)),
     lowerMedian(channel(1)),
     lowerMedian(channel(2)),
   ];
   const tol = s.whiteTol;
-  checkFlatBorder(d, border, bg, tol);
+  if (known === undefined) {
+    checkFlatBorder(d, border, bg, tol);
+  }
   const bgMask = floodBackground(
     w,
     h,
@@ -361,9 +363,18 @@ function cutFlat(img: RgbaImage, s: CutSettings): Cut {
 /** Cuts the background away: real transparency where the picture has it
  *  (colour under alpha 0 is ignored), else a flat background flood-filled
  *  from the border. Throws `CutError` for a busy background, a painted
- *  checkerboard, or nothing (or nearly everything) left as figure. */
-export function cutBackground(img: RgbaImage, s: CutSettings): Cut {
-  return hasTransparency(img.data) ? cutByAlpha(img, s) : cutFlat(img, s);
+ *  checkerboard, or nothing (or nearly everything) left as figure.
+ *
+ *  `known` is the background's colour where the caller has found it: then
+ *  that is flood-filled, and neither the border nor the alpha is judged. */
+export function cutBackground(
+  img: RgbaImage,
+  s: CutSettings,
+  known?: readonly [number, number, number],
+): Cut {
+  return known === undefined && hasTransparency(img.data)
+    ? cutByAlpha(img, s)
+    : cutFlat(img, s, known);
 }
 
 export interface Figures {

@@ -17,6 +17,8 @@ export type Behind = "none" | "plain" | "busy";
 type Colour = readonly [number, number, number];
 
 const SOLID = 127;
+/** Nobody sees a pixel below this. */
+const SEEN = CUT_SETTINGS.alphaThr;
 /** Less of the edge than this is a hand or a hat that touches it. */
 const COVERED = 0.6;
 /** So much of the edge has one colour, but for so many steps of a channel. */
@@ -51,8 +53,18 @@ function look(picture: Pixels): { is: Behind; colour?: Colour } {
 
 export const behindOf = (picture: Pixels): Behind => look(picture).is;
 
+/** `picture` with `colour` wherever nobody sees anything in it. */
+function filled({ data }: Pixels, colour: Colour): Uint8ClampedArray {
+  const all = new Uint8ClampedArray(data);
+  for (let o = 0; o < all.length; o += 4) {
+    if (all[o + 3]! < SEEN) all.set(colour, o);
+  }
+  return all;
+}
+
 /** `picture` without the even colour behind the figure; the same colour
- *  inside the figure stays. Throws, with words to show, where there is no such
+ *  inside the figure stays, and so does what of the figure is see-through.
+ *  Throws, with words to show, where there is no such
  *  colour or no figure is left. */
 export function withoutBehind(picture: Pixels): Pixels {
   const { is, colour } = look(picture);
@@ -67,10 +79,15 @@ export function withoutBehind(picture: Pixels): Pixels {
     Math.max(...colour) - Math.min(...colour) <= shadowSpread;
   const { width, height } = picture;
   const { alpha, rgb } = cutBackground(
-    { width, height, data: new Uint8ClampedArray(picture.data) },
+    // From a corner that is gone already the wall is taken away too.
+    { width, height, data: filled(picture, colour) },
     { ...CUT_SETTINGS, shadowOn: isLightGrey },
+    colour,
   );
   const data = new Uint8ClampedArray(rgb);
-  alpha.forEach((value, i) => (data[i * 4 + 3] = value));
+  alpha.forEach((value, i) => {
+    const o = i * 4 + 3;
+    data[o] = Math.round((value * picture.data[o]!) / 255);
+  });
   return { width, height, data };
 }
