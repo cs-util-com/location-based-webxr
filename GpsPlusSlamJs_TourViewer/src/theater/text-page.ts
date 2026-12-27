@@ -74,9 +74,9 @@ export function createTextPage(
   hear(left, () => text.ask());
   hear(takeOut, () => text.takeOut());
   hear(done, () => {
-    const does = done.dataset["does"];
-    if (does === "paste") void text.paste();
-    else if (does === "ask") text.ask();
+    // What it says of a long text may be a moment old.
+    if (done.dataset["does"] === "paste") void text.paste();
+    else if (text.asks()) text.ask();
     else editor.back();
   });
   if (doc.defaultView !== null) watchKeyboard(doc.defaultView, page);

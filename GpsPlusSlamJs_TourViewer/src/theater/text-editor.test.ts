@@ -279,6 +279,63 @@ describe("what is typed", () => {
   });
 });
 
+describe("a long text", () => {
+  // Why these tests matter: a phone takes a while to read one, and with each
+  // key it would fall behind the typing. What was not read yet must not be
+  // taken for what is there.
+  const LONG = "King: Who is there now?\n".repeat(1500).trimEnd();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    type(LONG);
+  });
+
+  it("is read once nobody types for a moment, and at once when it is pasted", () => {
+    expect(view().text?.status).toBe("1500 lines.");
+    text().type(`${LONG}\nA`);
+    text().type(`${LONG}\nAda: Me.`);
+    expect(view().text).toMatchObject({
+      ...{ text: `${LONG}\nAda: Me.`, status: "1500 lines." },
+    });
+    vi.advanceTimersByTime(800);
+    expect(view().text?.status).toBe("Ada is new here.");
+    expect(scene().typed).toBe(`${LONG}\nAda: Me.`);
+    text().type(LONG.slice(0, -300));
+    expect(view().text?.status).not.toContain("Ada");
+  });
+
+  it("leaves what was said alone when it is read", async () => {
+    text().type(`${LONG}\nA`);
+    await text().copyPrompt();
+    vi.advanceTimersByTime(800);
+    expect(view().text?.said?.text).toContain("Copied");
+  });
+
+  it("is read before anything is done with it", () => {
+    text().type(`${LONG}\nAda: Me.`);
+    expect(text().asks()).toBe(true);
+    text().ask();
+    expect(view().sheet).toMatchObject({ rows: [{ name: "Ada" }] });
+    director.cast.back();
+    text().type(`${LONG}\nKing: Me.`);
+    text().ask();
+    expect(view().sheet).toBeNull();
+    expect(text().asks()).toBe(false);
+    text().type(`${LONG}\nBob: Me.`);
+    director.cast.back();
+    expect(view().said?.text).toBe("The text waits. Bob is new here.");
+    type(`${LONG}\nJester: Me.`);
+    text().type(`${LONG}\nJester: Me!`);
+    director.cast.back();
+    expect(words()?.at(-1)).toBe("Me!");
+  });
+
+  it("is taken as it was typed when the page is hidden", () => {
+    text().type(`${LONG}\nJester: Me.`);
+    director.left();
+    expect(words()?.at(-1)).toBe("Me.");
+  });
+});
+
 describe("names that nobody has", () => {
   it("are asked for on one sheet, and come with the text as one step", () => {
     type("King: Who?\nAda: Me.\nBob: No, me.\nAda: Oh.");

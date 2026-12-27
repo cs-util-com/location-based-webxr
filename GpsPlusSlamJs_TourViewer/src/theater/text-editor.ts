@@ -21,6 +21,7 @@ import {
   type Answers,
 } from "./text-speakers";
 import {
+  isAllKnown,
   isLeftTo,
   mayBeUsed,
   tooLongWords,
@@ -59,6 +60,8 @@ export interface TextEditor {
   openFile(file: Blob): Promise<void>;
   copyPrompt(): Promise<void>;
   takeOut(): void;
+  /** Whether somebody has to be asked about what is typed. */
+  asks(): boolean;
   /** Asks who says the lines of the names that nobody has. */
   ask(): void;
   answer(key: string, answer: Answer): void;
@@ -77,6 +80,11 @@ export interface TextEditor {
 /** So long after the last key what was typed is stored, ms: a page can end
  *  without a word. */
 const STORED_AFTER_MS = 700;
+/** A longer text is read when it is stored: at the most that a play can have,
+ *  a key would wait for the reading. */
+const READ_AT_ONCE = 20_000;
+/** More letters at once are pasted. */
+const PASTED = 200;
 
 const NOT_NOW = "The text cannot be changed right now. Try again.";
 const NO_PASTE =
@@ -97,6 +105,7 @@ export function createTextEditor({
   failed,
 }: TextOptions): TextEditor {
   const { textOpened, textWritten, sheetShown, castBegun } = castActions;
+  const { textGrown, textCaughtUp } = castActions;
   const { textSet, textTyped } = theaterDocumentActions;
   const cast = () => state().cast;
   const scene = () => state().theater.document.scene;
@@ -105,7 +114,12 @@ export function createTextEditor({
   /** Something else was asked for, or nothing any more. */
   let asked = 0;
 
-  const read = () => typedOf(state());
+  /** What all that is typed says. */
+  function read() {
+    const { textRead, textDraft } = cast();
+    if (textRead !== textDraft) dispatch(textCaughtUp());
+    return typedOf(state());
+  }
   /** What the play gets of `typed`. */
   function madeOf(typed: Parameters<typeof textWith>[1], answers: Answers) {
     const { isText, textBefore } = cast();
@@ -188,9 +202,15 @@ export function createTextEditor({
     },
     type(text) {
       if (cast().busy !== null || !cast().isText) return;
-      dispatch(textWritten(text));
+      const { length } = cast().textRead ?? "";
+      const isLater =
+        text.length > READ_AT_ONCE && Math.abs(text.length - length) < PASTED;
+      dispatch(isLater ? textGrown(text) : textWritten(text));
       clearTimeout(later);
-      later = setTimeout(keepTyped, STORED_AFTER_MS);
+      later = setTimeout(() => {
+        read();
+        keepTyped();
+      }, STORED_AFTER_MS);
     },
     paste: () => bring("pasting", clipboard.read, "paste a text", NO_PASTE),
     openFile: (file) =>
@@ -217,9 +237,14 @@ export function createTextEditor({
         say("The text is out of the play. Undo brings it back.");
       }
     },
+    asks() {
+      const typed = read();
+      return typed.kind === "read" && !isAllKnown(typed);
+    },
     ask() {
       const typed = read();
       if (cast().busy !== null || typed.kind === "refused") return;
+      if (isAllKnown(typed) && typed.asked.length === 0) return;
       keepTyped();
       let room = actorsLeft(state().theater.document) - typed.comes.length;
       // Mostly headings and what somebody does. It is seen before it is used.

@@ -80,12 +80,15 @@ function outWithLines({ removed = [], parts = [] }: TheaterScene) {
   return removed.filter((one) => speak.has(one.actorId));
 }
 
-/** The text of the play, also of those who were taken out. */
-export const textOfScene = ({
-  parts = [],
-  actors,
-  removed = [],
-}: TheaterScene): string => textOf(parts, [...actors, ...removed]);
+const texts = new WeakMap<TheaterScene, string>();
+/** The text of the play, also of those who were taken out; written once for
+ *  each state of the play. */
+export function textOfScene(scene: TheaterScene): string {
+  const { parts = [], actors, removed = [] } = scene;
+  const text = texts.get(scene) ?? textOf(parts, [...actors, ...removed]);
+  texts.set(scene, text);
+  return text;
+}
 
 /** What `text` says in this play. `room`: how many more can play in it. */
 export function readTyped(

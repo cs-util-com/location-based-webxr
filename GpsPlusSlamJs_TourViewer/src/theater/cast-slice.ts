@@ -62,6 +62,8 @@ export interface CastState {
   readonly isText: boolean;
   /** The text as far as it is typed; `null` while nothing of it was. */
   readonly textDraft: string | null;
+  /** The same as far as it was read: a long text is not read with each key. */
+  readonly textRead: string | null;
   /** The script, and what waited beside it, as they were when the page of the
    *  text was opened. */
   readonly textBefore: Pick<TheaterScene, "parts" | "typed">;
@@ -87,6 +89,7 @@ const initialState: CastState = {
   nameDraft: null,
   isText: false,
   textDraft: null,
+  textRead: null,
   textBefore: {},
   sheet: null,
   busy: null,
@@ -119,7 +122,7 @@ const castSlice = createSlice({
     ): CastState => ({
       ...s,
       ...{ actorId, tab, sheet: null, said: null },
-      ...{ isText: false, textDraft: null, textBefore: {} },
+      ...{ isText: false, textDraft: null, textRead: null, textBefore: {} },
       nameDraft: actorId === s.actorId ? s.nameDraft : null,
       proofs: actorId === null ? 0 : s.proofs + 1,
     }),
@@ -135,13 +138,20 @@ const castSlice = createSlice({
     ): CastState => ({
       ...s,
       ...{ actorId: null, tab: "picture", nameDraft: null, sheet: null },
-      ...{ isText: true, textDraft: null, textBefore: payload, said: null },
+      ...{ isText: true, textDraft: null, textRead: null, said: null },
+      textBefore: payload,
     }),
     /** The text as far as it is typed, or nothing of it is. */
     textWritten: (s, { payload }: PayloadAction<string | null>): CastState => ({
       ...s,
+      ...{ textDraft: payload, textRead: payload, said: null },
+    }),
+    /** The text as far as it is typed; it is read later. */
+    textGrown: (s, { payload }: PayloadAction<string>): CastState => ({
+      ...s,
       ...{ textDraft: payload, said: null },
     }),
+    textCaughtUp: (s): CastState => ({ ...s, textRead: s.textDraft }),
     /** Who says the lines of the name with this key. */
     speakerChosen: (
       s,
@@ -207,8 +217,8 @@ const castSlice = createSlice({
       }
       if (s.sheet !== null) return { ...s, sheet: null, said: null };
       if (s.isText) {
-        const { isText, textDraft, textBefore } = initialState;
-        return { ...s, isText, textDraft, textBefore, said: null };
+        const { isText, textDraft, textRead, textBefore } = initialState;
+        return { ...s, isText, textDraft, textRead, textBefore, said: null };
       }
       if (s.actorId !== null) {
         const { tab, nameDraft } = initialState;

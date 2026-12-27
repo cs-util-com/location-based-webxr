@@ -98,10 +98,11 @@ let last: {
   readonly room: number;
   readonly typed: TypedText;
 } | null = null;
-/** What the shown text says; read once for each change of it. */
+/** What the shown text says, as far as it was read; read once for each change
+ *  of that. */
 export function typedOf(s: CastRootState): TypedText {
   const scene = sceneOf(s);
-  const text = shownText(s);
+  const text = s.cast.textRead ?? scene.typed ?? textOfScene(scene);
   const room = actorsLeft(s.theater.document);
   const isLast =
     last?.scene === scene && last.text === text && last.room === room;
