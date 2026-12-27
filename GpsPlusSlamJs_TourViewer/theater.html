@@ -241,6 +241,10 @@
         </div>
         <div class="panel">
           <p class="said" role="status"></p>
+          <div class="cut-from" hidden>
+            <p role="status"></p>
+            <button type="button"></button>
+          </div>
           <div class="tabs" role="tablist" aria-label="What to change"></div>
           <div class="tab" id="cast-panel-picture" data-tab="picture">
             <div class="notice" role="alert" hidden>
@@ -274,7 +278,7 @@
             autocomplete="off"
             spellcheck="true"
           ></textarea>
-          <div class="ways">
+          <div class="paper-ways">
             <button class="open-file" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M7 3h7l4 4v14H7zM14 3v5h4M10 13h5M10 17h5" />
@@ -353,6 +357,10 @@
           <input id="cast-file" type="file" accept="image/*" hidden />
         </div>
         <form data-sheet="name">
+          <div class="cut-from" hidden>
+            <p role="status"></p>
+            <button type="button"></button>
+          </div>
           <label for="cast-name">Name</label>
           <input
             id="cast-name"

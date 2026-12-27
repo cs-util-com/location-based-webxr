@@ -11,6 +11,7 @@ Who says the lines of a text that somebody typed: what has to be asked before it
   - `parts`, `before`, `nobody` with `nobodyAt`, and `doubtful`, as `scriptIn` gives them; `lines`, how many there are;
   - `comes`, names of figures that the page paints and that are not on the stage;
   - `asked`, each other name that nobody on the stage has, once. `isNeeded`: the text cannot be used without an answer. `outId`: somebody of that name was taken out.
+- `outOf(scene, name)` - whoever of that name was taken out, first of all one with a take or lines.
 - `answerFor(answers, key) -> Answer` - the only way to look one up, empty where none is chosen: a name may be a word that every object knows, such as `constructor`.
 - `textWith(scene, read, answers, newId, { old?, waiting? }) -> { parts, cast, isLess } | null` - for `textSet` of `theater-document.ts`. `null` while an answer is missing. `answers` is by the `key` of a name, by `BEFORE` for what stands before the first one, and by `NOBODY` for all that stands alone further down:
   - `new` - somebody of that name comes: whoever was taken out with it, first of all one with a take or lines, or a new one without a picture;
@@ -19,7 +20,7 @@ Who says the lines of a text that somebody typed: what has to be asked before it
 
 ## Invariants & assumptions
 
-- **A painted figure comes by its name alone,** as long as there is room (`room`, `actorsLeft` of the document). Otherwise it is asked for like any other.
+- **A painted figure comes by its name alone,** as long as there is room (`room`, `actorsLeft` of the document) or they have a place already, as whoever was taken out and has a take or lines. Otherwise it is asked for like any other.
 - **Whoever was taken out keeps their lines** until somebody else gets them. They are asked for, but not needed: another line can be changed meanwhile.
 - When somebody on the stage has the name of one who was taken out, the lines go to them with the next change of the text: it is the name that the text shows.
 - **No word is left out unless somebody said so.** What has no name waits for an answer like a new name does. Said by one of the cast it is a line at the place where it stood.

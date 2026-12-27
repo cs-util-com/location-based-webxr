@@ -47,7 +47,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
 
 ## Code
 
-- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `start-page.ts` and `start-view.ts` are the page before and after AR and its words, `page-view.ts` holds the words in AR, `design.css` type, surfaces and buttons, `theater.css`, `cast.css` and `acting.css` where things are, `cast-page.ts` and `cast-view.ts` the page of who plays, `text-page.ts` and `text-view.ts` its text.
+- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `start-page.ts` and `start-view.ts` are the page before and after AR and its words, `page-view.ts` holds the words in AR, `design.css` type, surfaces and buttons, `theater.css`, `cast.css` and `acting.css` where things are (no class is styled at large in two of them: they dress one page), `cast-page.ts` and `cast-view.ts` the page of who plays, `text-page.ts` and `text-view.ts` its text.
 - **Colours for a host:** all that the page adds to `design.css` are the `--theater-*` variables in the first block of `theater.css`. A rule for `:root` sets others, wherever it stands. The lanes have six colours, by the place of a character in the scene.
 
 ## Tests

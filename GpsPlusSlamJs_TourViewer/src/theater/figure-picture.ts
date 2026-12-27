@@ -109,6 +109,15 @@ export function paintBackOver(picture: Pixels): void {
   });
 }
 
+/** Turns the picture the other way round, in place: what is on its left is on
+ *  its right. */
+export function mirror({ data, width, height }: Pixels): void {
+  const pixels = new Uint32Array(data.buffer, data.byteOffset, width * height);
+  for (let y = 0; y < height; y++) {
+    pixels.subarray(y * width, (y + 1) * width).reverse();
+  }
+}
+
 /** The outline at `y` pixels from the top; `half` is 0 where nothing is.
  *  `within` says which stretch of a row counts: all of it unless given. */
 export function outlineOf(

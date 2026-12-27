@@ -5,15 +5,27 @@
  * Sidecar: `cast-pictures.ts.md`.
  */
 
+import { spawnCutWorker } from "../characters/spawn-cut-worker";
 import { pngOf } from "../characters/maker-preview";
 import { canvasOf, cutOut, penOf, pixelsOf } from "./library-sheet";
 import type { FigureSource, MadePicture } from "./own-picture";
 import { makePicture } from "./own-picture";
+import { figureOfSheet, type SheetFigure } from "./sheet-figure";
 import { behindOf, withoutBehind, type Behind } from "./picture-background";
 
 export interface CastPictures {
   /** Rejects, with words to show, when no figure can be made of it. */
   make(source: FigureSource): Promise<MadePicture>;
+  /** The same of a picture that is surely a sheet of poses; `null` when it is
+   *  not, or was called off. Rejects when it cannot be cut at all. */
+  ofSheet(
+    file: Blob,
+    of: {
+      readonly signal: AbortSignal;
+      /** The poses were found and are being cut out. */
+      readonly onFound: () => void;
+    },
+  ): Promise<SheetFigure | null>;
   /** What is behind the figure in the file of a figure with one picture. */
   behind(file: Blob): Promise<Behind>;
   /** The same picture without its even colour. Rejects with words to show. */
@@ -33,6 +45,10 @@ export const castPictures: CastPictures = {
   async make(source) {
     await drawn();
     return makePicture(source);
+  },
+  async ofSheet(file, of) {
+    await drawn();
+    return figureOfSheet(file, { ...of, spawn: spawnCutWorker });
   },
   behind: async (file) => behindOf(await wholeOf(file)),
   async withoutBehind(file) {

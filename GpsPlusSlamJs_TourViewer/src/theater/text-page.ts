@@ -52,7 +52,7 @@ export function createTextPage(
 
   const page = $(".script");
   const paper = $<HTMLTextAreaElement>("#cast-text");
-  const ways = $(".ways");
+  const ways = $(".paper-ways");
   const file = $<HTMLInputElement>("#text-file");
   const [openFile, copyPrompt, left, done, takeOut] = [
     ...[".open-file", ".copy-prompt", ".left-lines", ".done", ".take-out"],

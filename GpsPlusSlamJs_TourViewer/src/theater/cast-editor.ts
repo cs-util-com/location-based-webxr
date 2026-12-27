@@ -26,6 +26,7 @@ import {
   type CastRootState,
   type CastTab,
   type Chosen,
+  type Poses,
 } from "./cast-slice";
 import type { CastPictures } from "./cast-pictures";
 import { isCastStep, undoWords } from "./cast-words";
@@ -34,6 +35,7 @@ import { figureIn, figureNamed, type OwnFigure } from "./own-figure";
 import { readLook, type PictureSource } from "./own-looks";
 import type { FigureSource, MadePicture } from "./own-picture";
 import { isAllInPlay, pageActions } from "./page-slice";
+import type { SheetFigure } from "./sheet-figure";
 import type { SavedCharacters } from "./saved-characters";
 import type { SceneCards } from "./scene-cards";
 import type { HeldScene } from "./scene-store";
@@ -61,7 +63,7 @@ interface CastOptions {
   readonly history: (type: "undo" | "redo") => void;
   readonly pictures: CastPictures;
   readonly decode: PictureSource["decode"];
-  readonly characters: Pick<SavedCharacters, "list" | "framesOf">;
+  readonly characters: Pick<SavedCharacters, "list" | "picturesOf">;
   readonly clipboard: TheaterDevice["clipboard"];
   readonly log: Pick<TheaterLog, "add">;
 }
@@ -85,6 +87,9 @@ export interface CastEditor {
   /** Asks for somebody new, or for another look of the open figure. */
   ask(whom: "new" | "open"): void;
   pick(source: Source): Promise<void>;
+  /** The one that was cut from a sheet of poses is the whole picture instead:
+   *  the one that waits for its name, or the open figure. */
+  useWhole(): Promise<void>;
   /** The name of the one that was picked, as far as it is written. */
   type(name: string): void;
   /** Puts the one that was picked on the stage. */
@@ -144,6 +149,7 @@ export function createCastEditor({
 }: CastOptions): CastEditor {
   const { castBegun, castEnded, castSaid, nameWritten } = castActions;
   const { figureOpened, sheetShown, behindSeen, libraryRead } = castActions;
+  const { cutSeen } = castActions;
   const document = () => state().theater.document;
   const scene = (): TheaterScene => document().scene;
   const cast = () => state().cast;
@@ -151,6 +157,21 @@ export function createCastEditor({
   let made: MadePicture | null = null;
   /** Another one was picked, or none any more. */
   let picks = 0;
+  let cutting: AbortController | null = null;
+  function callOff(): void {
+    picks += 1;
+    cutting?.abort();
+    text.callOff();
+  }
+  /** The picture that `made` was cut from. */
+  let wholeOfMade: Blob | null = null;
+  /** What the figures in `cuts` were cut from, by their ids. */
+  const wholes = new Map<string, Blob>();
+  /** `figureId` is cut from a sheet, and can be the whole picture again. */
+  function keepWhole(figureId: string, poses: Poses, picture: Blob): void {
+    wholes.set(figureId, picture);
+    dispatch(cutSeen({ figureId, poses }));
+  }
 
   /** What the open figure was called before a name was stored that is still
    *  being written. */
@@ -219,7 +240,7 @@ export function createCastEditor({
   const sourceOf = async (source: Source): Promise<FigureSource | null> => {
     if (source.is === "painted") return null;
     if (source.is === "file") return { picture: source.file };
-    return { frames: await characters.framesOf(source.id) };
+    return characters.picturesOf(source.id);
   };
   const nameOfSource = (source: Source): string => {
     if (source.is === "painted") return paintedName(source.libraryId);
@@ -281,6 +302,29 @@ export function createCastEditor({
     if (isThere && isCut && busy === null && said === null) say(NO_NECK);
   }
 
+  /** Of `file` when it is surely a sheet of poses. It is a whole picture where
+   *  the page cannot cut. */
+  async function cutSheet(
+    file: Blob,
+    isCalledOff: () => boolean,
+  ): Promise<SheetFigure | null> {
+    cutting = new AbortController();
+    const { signal } = cutting;
+    const run = (busy: "reading" | "posing"): void => {
+      if (!isCalledOff()) dispatch(castBegun(busy));
+    };
+    try {
+      return await pictures.ofSheet(file, {
+        ...{ signal, onFound: () => run("posing") },
+      });
+    } catch (e) {
+      log.add("error", errorFields("cut a sheet of poses", e));
+      return null;
+    } finally {
+      run("reading");
+    }
+  }
+
   async function pick(source: Source): Promise<void> {
     const { sheet, busy } = cast();
     if (busy !== null || sheet?.is !== "add") return;
@@ -293,17 +337,24 @@ export function createCastEditor({
     const isCalledOff = (): boolean => mine !== picks;
     dispatch(castBegun("reading"));
     try {
-      const from = await sourceOf(source);
-      const picture = from && (await pictures.make(from));
+      const file = source.is === "file" ? source.file : null;
+      const cut = file && (await cutSheet(file, isCalledOff));
+      if (isCalledOff()) return;
+      const from = cut ? null : await sourceOf(source);
+      const picture = cut?.made ?? (from && (await pictures.make(from)));
       if (isCalledOff()) return;
       if (actorId === null) {
         made = picture;
+        wholeOfMade = file;
         const name = nameOfSource(source);
         dispatch(castEnded());
         dispatch(
           sheetShown({
             is: "name",
-            chosen: source.is === "file" ? { is: "file" } : source,
+            chosen:
+              source.is === "file"
+                ? { is: "file", ...(cut && { poses: cut.poses }) }
+                : source,
             name:
               name === ""
                 ? ""
@@ -320,6 +371,8 @@ export function createCastEditor({
         actorId,
         source.is === "painted" ? source.libraryId : picture!,
       );
+      const figure = figureOf(actorId);
+      if (cut && file && figure) keepWhole(figure.figureId, cut.poses, file);
       dispatch(castEnded());
       await showMade(actorId, picture);
     } catch (e) {
@@ -336,6 +389,7 @@ export function createCastEditor({
     const taken = whyTaken(name);
     if (taken !== null) return void say(taken, true);
     const picture = made;
+    const whole = wholeOfMade;
     dispatch(castBegun("adding"));
     try {
       let actorId: string;
@@ -353,6 +407,9 @@ export function createCastEditor({
         const options = { state, dispatch, scene: held, changed, make };
         const added = await addActor(options, { name, picture: picture.file });
         actorId = added.actorId;
+        const poses = chosen.is === "file" ? chosen.poses : undefined;
+        const figure = figureOf(actorId);
+        if (poses && whole && figure) keepWhole(figure.figureId, poses, whole);
       }
       made = null;
       dispatch(castEnded());
@@ -419,24 +476,60 @@ export function createCastEditor({
     if (!isChanged && !mayCast(state().theater)) say(NOT_NOW, true);
   }
 
-  async function takeBehindAway(): Promise<void> {
+  /** The open figure gets the picture that `make` gives for its own. */
+  async function remake(
+    runs: "cutting" | "changing",
+    where: string,
+    make: (figureId: string) => Promise<MadePicture>,
+  ): Promise<void> {
     const { actorId, busy } = cast();
     const figure = figureOf(actorId);
     if (actorId === null || figure === undefined || busy !== null) return;
     endName();
     const why = whyNoFigure(state().theater, actorId);
     if (why !== null) return void say(why, true);
-    dispatch(castBegun("cutting"));
+    dispatch(castBegun(runs));
     try {
-      const file = await held().readPicture(figure.figureId);
-      if (file === null) throw new Error(NOT_READ);
-      const picture = await pictures.withoutBehind(file);
-      const cut = await pictures.make({ picture });
-      await recast(actorId, cut);
+      const picture = await make(figure.figureId);
+      await recast(actorId, picture);
       dispatch(castEnded());
-      await showMade(actorId, cut);
+      await showMade(actorId, picture);
     } catch (e) {
-      failed("take the background away", e, NOT_KEPT);
+      failed(where, e, NOT_KEPT);
+    }
+  }
+  const takeBehindAway = (): Promise<void> =>
+    remake("cutting", "take the background away", async (figureId) => {
+      const file = await held().readPicture(figureId);
+      if (file === null) throw new Error(NOT_READ);
+      return pictures.make({ picture: await pictures.withoutBehind(file) });
+    });
+
+  async function useWhole(): Promise<void> {
+    const { sheet, busy, actorId } = cast();
+    if (busy !== null) return;
+    if (sheet?.is !== "name") {
+      const picture = wholes.get(figureOf(actorId)?.figureId ?? "");
+      if (picture === undefined) return;
+      const make = () => pictures.make({ picture });
+      return remake("changing", "use the whole picture", make);
+    }
+    const { chosen } = sheet;
+    const picture = wholeOfMade;
+    if (chosen.is !== "file" || !chosen.poses || picture === null) return;
+    const mine = ++picks;
+    dispatch(castBegun("reading"));
+    try {
+      const read = await pictures.make({ picture });
+      if (mine !== picks) return;
+      made = read;
+      dispatch(castEnded());
+      // The name may have gone on in the meantime.
+      const now = cast().sheet;
+      if (now?.is !== "name") return;
+      dispatch(sheetShown({ ...now, chosen: { is: "file" } }));
+    } catch (e) {
+      if (mine === picks) failed("use the whole picture", e, NOT_READ);
     }
   }
 
@@ -495,6 +588,8 @@ export function createCastEditor({
   }
   /** An empty play counts as a new one. Nothing of it is on the disk. */
   function left(): void {
+    wholeOfMade = null;
+    wholes.clear();
     if (isAllInPlay(state())) dispatch(theaterDocumentActions.castLeft());
   }
 
@@ -522,8 +617,7 @@ export function createCastEditor({
     },
     close() {
       if (!cast().isOpen) return;
-      picks += 1;
-      text.callOff();
+      callOff();
       endName();
       nameBefore = null;
       text.settle();
@@ -534,8 +628,7 @@ export function createCastEditor({
       const { busy, isOpen } = cast();
       if (!isOpen || !mayCallOff(busy)) return;
       if (state().page.busy !== null) return;
-      picks += 1;
-      text.callOff();
+      callOff();
       dispatch(castEnded());
       const isLeft = cast().isText && cast().sheet === null;
       const why = endName();
@@ -571,6 +664,7 @@ export function createCastEditor({
       void readLibrary();
     },
     pick,
+    useWhole,
     type: (name) => void dispatch(castActions.nameTyped(name)),
     add,
     write(name) {

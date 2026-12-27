@@ -11,7 +11,11 @@ import { LANE_COLOURS } from "./timeline-strip";
 
 const read = (path: string): string =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-const css = read("./theater.css").replaceAll(/\/\*[\s\S]*?\*\//g, "");
+const rulesOf = (path: string): string =>
+  read(path).replaceAll(/\/\*[\s\S]*?\*\//g, "");
+const css = rulesOf("./theater.css");
+const cast = rulesOf("./cast.css");
+const acting = rulesOf("./acting.css");
 /** The first rule, and all behind it. */
 const [block = "", ...others] = css.split(/(?<=\})/);
 const rest = others.join("");
@@ -37,12 +41,8 @@ describe("the colours of the page", () => {
   });
 
   it("are all there, and none is there for nothing", () => {
-    const more = (read("./cast.css") + read("./acting.css")).replaceAll(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
-    expect(more.match(COLOUR)).toBeNull();
-    const all = usedIn(css + more);
+    expect((cast + acting).match(COLOUR)).toBeNull();
+    const all = usedIn(css + cast + acting);
     const used = new Set([...all, ...lanes, ...onStage]);
     expect([...setHere].sort()).toEqual([...used].sort());
   });
@@ -60,4 +60,22 @@ describe("the colours of the page", () => {
       ...["./src/theater/cast.css", "./src/theater/acting.css"],
     ]);
   });
+});
+
+/** The classes that `rules` dress wherever they are on the page. */
+const atLarge = (rules: string): string[] =>
+  [...rules.matchAll(/([^{};]+)\{/g)]
+    .flatMap(([, all]) => all!.split(","))
+    .flatMap((one) => /^\s*\.([\w-]+)/.exec(one)?.[1] ?? []);
+
+// Why this test matters: all files dress one page. A name that two of them use
+// at large lays a part of the one out as a part of the other: buttons of the
+// voice sheet lay over each other because of a name on the paper of the text.
+it("no name is dressed at large in two files of the page", () => {
+  const names = [css, cast, acting].map((one) => [...new Set(atLarge(one))]);
+  expect(names[0]).toContain("sheet");
+  expect(names[2]).toContain("verse");
+  const seen = names.flat();
+  const twice = seen.filter((name, i) => seen.indexOf(name) !== i);
+  expect(twice).toEqual([]);
 });

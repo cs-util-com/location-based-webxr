@@ -18,6 +18,7 @@ import {
   type CastRootState,
   type CastState,
   type CastTab,
+  type Poses,
 } from "./cast-slice";
 import { isCastStep, undoWords } from "./cast-words";
 import { isPainted, sizeIn } from "./characters";
@@ -61,6 +62,12 @@ interface Notice {
   readonly button: StartButton | null;
 }
 
+/** That a figure was cut from a sheet of poses, and the way back. */
+interface CutLine {
+  readonly text: string;
+  readonly whole: StartButton;
+}
+
 interface FigureView {
   readonly actorId: string;
   /** As it is being written. */
@@ -78,6 +85,7 @@ interface FigureView {
   /** With those who are as tall as they are. Its own height stands at the
    *  slider; the empty note keeps all feet on one line. */
   readonly beside: readonly CastFigure[];
+  readonly cutFrom: CutLine | null;
   readonly another: StartButton;
   readonly remove: StartButton;
 }
@@ -93,12 +101,14 @@ type SheetView =
       readonly hasRoom: boolean;
       /** Why some of them cannot be seen or chosen; empty for nothing. */
       readonly trouble: string;
-      readonly isReading: boolean;
+      /** What is done with the one that was chosen; empty for nothing. */
+      readonly reads: string;
     }
   | {
       readonly is: "name";
       readonly title: string;
       readonly name: string;
+      readonly cutFrom: CutLine | null;
       readonly add: StartButton;
     }
   | {
@@ -220,6 +230,29 @@ function noticeOf(s: CastRootState, figure: OwnFigure | null): Notice | null {
   return null;
 }
 
+/** The words while a picture is read, in the sheet and on a button. */
+const READING = "Reading the picture";
+const READS: Partial<Record<NonNullable<CastState["busy"]>, string>> = {
+  reading: READING,
+  posing: "Cutting the poses",
+  changing: READING,
+};
+
+/** `isNew`: about one who has no name yet. */
+function cutLine(
+  s: CastRootState,
+  poses: Poses | undefined,
+  isNew: boolean,
+): CutLine | null {
+  if (poses === undefined) return null;
+  const is = isNew ? "reading" : "changing";
+  const fits = isNew || fullOf(s.theater.document, s.cast.actorId) === null;
+  return {
+    text: `Cut from a sheet of ${poses} poses.`,
+    whole: button(s, "Use the whole picture", { is, label: READING }, fits),
+  };
+}
+
 function figureView(
   s: CastRootState,
   all: readonly CastFigure[],
@@ -250,6 +283,7 @@ function figureView(
     notice: noticeOf(s, figure),
     says: `Hello, I am ${called(one.name)}.`,
     beside: tab === "height" ? [...beside(), { ...one, note: "\u00a0" }] : [],
+    cutFrom: figure && cutLine(s, s.cast.cuts[figure.figureId], false),
     another: button(s, "Another picture"),
     remove: button(s, `Remove ${called(one.name)}`),
   };
@@ -265,6 +299,10 @@ function sheetView(s: CastRootState): SheetView | null {
   if (sheet.is === "name") {
     return {
       ...{ is: "name", title: "What is the name?", name: sheet.name },
+      cutFrom:
+        sheet.chosen.is === "file"
+          ? cutLine(s, sheet.chosen.poses, true)
+          : null,
       add: button(
         s,
         "Put on the stage",
@@ -289,7 +327,7 @@ function sheetView(s: CastRootState): SheetView | null {
       saved: library.is === "ready" ? library.all : [],
       hasRoom,
       trouble: trouble.filter(Boolean).join(" "),
-      isReading: s.cast.busy === "reading" || s.cast.busy === "changing",
+      reads: s.cast.busy === null ? "" : (READS[s.cast.busy] ?? ""),
     };
   }
   const who = called(

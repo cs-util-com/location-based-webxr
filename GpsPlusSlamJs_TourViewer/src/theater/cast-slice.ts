@@ -15,11 +15,15 @@ import type { Answer, Answers } from "./text-speakers";
 /** What of an open figure is shown and can be changed. */
 export type CastTab = "picture" | "head" | "height";
 
-/** Whom somebody is to look like. The file itself is held by the page. */
+/** How many poses a sheet has that somebody was cut from. */
+export type Poses = 4 | 8;
+
+/** Whom somebody is to look like. The file itself is held by the page. With
+ *  `poses` the figure was cut from a sheet of them. */
 export type Chosen =
   | { readonly is: "painted"; readonly libraryId: string }
   | { readonly is: "saved"; readonly id: string }
-  | { readonly is: "file" };
+  | { readonly is: "file"; readonly poses?: Poses };
 
 /** What came up from the lower edge.
  *  - `add`: whom to choose, for a new one or, with `actorId`, for one who
@@ -33,11 +37,13 @@ type CastSheet =
   | { readonly is: "remove"; readonly actorId: string }
   | { readonly is: "speakers"; readonly answers: Answers };
 
-/** One thing at a time: a picture is read, somebody is put on the stage, gets
- *  another picture, or loses what is behind them. Or a text comes from what
- *  was copied or out of a file, or a prompt is copied. */
+/** One thing at a time: a picture is read, the poses of a sheet are cut out,
+ *  somebody is put on the stage, gets another picture, or loses what is behind
+ *  them. Or a text comes from what was copied or out of a file, or a prompt is
+ *  copied. */
 type CastBusy =
   | "reading"
+  | "posing"
   | "adding"
   | "changing"
   | "cutting"
@@ -71,6 +77,9 @@ export interface CastState {
   readonly busy: CastBusy | null;
   /** What came of the last step. */
   readonly said: { readonly text: string; readonly isBad: boolean } | null;
+  /** The figures that were cut from a sheet, by their ids. The page still has
+   *  the whole picture of each. */
+  readonly cuts: Readonly<Record<string, Poses>>;
   readonly library: Library;
   /** What is behind the figures whose pictures were looked at, by their ids. */
   readonly behind: Readonly<Record<string, Behind>>;
@@ -94,6 +103,7 @@ const initialState: CastState = {
   sheet: null,
   busy: null,
   said: null,
+  cuts: {},
   library: { is: "reading" },
   behind: {},
   proofs: 0,
@@ -141,10 +151,17 @@ const castSlice = createSlice({
       ...{ isText: true, textDraft: null, textRead: null, said: null },
       textBefore: payload,
     }),
-    /** The text as far as it is typed, or nothing of it is. */
-    textWritten: (s, { payload }: PayloadAction<string | null>): CastState => ({
+    /** The text as far as it is typed. */
+    textWritten: (s, { payload }: PayloadAction<string>): CastState => ({
       ...s,
       ...{ textDraft: payload, textRead: payload, said: null },
+    }),
+    /** The text is out of the play, and nothing waits any more. The lines keep
+     *  their ids for a text that comes instead. */
+    textLeft: (s): CastState => ({
+      ...s,
+      ...{ textDraft: null, textRead: null, said: null },
+      textBefore: s.textBefore.parts ? { parts: s.textBefore.parts } : {},
     }),
     /** The text as far as it is typed; it is read later. */
     textGrown: (s, { payload }: PayloadAction<string>): CastState => ({
@@ -209,6 +226,12 @@ const castSlice = createSlice({
         readonly behind: Behind;
       }>,
     ): CastState => ({ ...s, behind: { ...s.behind, [figureId]: behind } }),
+    cutSeen: (
+      s,
+      {
+        payload: { figureId, poses },
+      }: PayloadAction<{ readonly figureId: string; readonly poses: Poses }>,
+    ): CastState => ({ ...s, cuts: { ...s.cuts, [figureId]: poses } }),
     proofAsked: (s): CastState => ({ ...s, proofs: s.proofs + 1 }),
     /** Closes what is on top: a name goes back to whom to choose. */
     layerClosed: (s): CastState => {

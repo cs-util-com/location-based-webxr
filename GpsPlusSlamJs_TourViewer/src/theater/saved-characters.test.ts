@@ -21,8 +21,21 @@ describe("the characters of this device", () => {
     const { made, libraryId } = await library();
     const saved = createSavedCharacters(() => Promise.resolve(made));
     expect(await saved.list()).toEqual([{ id: libraryId, name: "Ada" }]);
-    expect(await (await saved.framesOf(libraryId)).text()).toBe("frames");
-    await expect(saved.framesOf("c0")).rejects.toThrow();
+    const pictures = await saved.picturesOf(libraryId);
+    expect(await pictures.frames.text()).toBe("frames");
+    expect(pictures).not.toHaveProperty("bottom");
+    await expect(saved.picturesOf("c0")).rejects.toThrow();
+  });
+
+  // Why this test matters: a back that stays in the library is one that no
+  // play ever shows.
+  it("give their lower row, too", async () => {
+    const { made } = await library();
+    const bottom = { sizes: [1, null, 1, 1], picture: frames };
+    const request = { steady: true, describedAs: "", frames, image: frames };
+    const { libraryId } = await made.save({ ...request, name: "Bo", bottom });
+    const saved = createSavedCharacters(() => Promise.resolve(made));
+    expect((await saved.picturesOf(libraryId)).bottom).toEqual(bottom);
   });
 
   it("are asked for again after they could not be opened", async () => {

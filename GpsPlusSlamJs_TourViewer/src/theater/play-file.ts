@@ -20,16 +20,18 @@ import { clipSecond, endSecond, pausesIn, type Pause } from "./clip-time";
 import type { OwnFigure } from "./own-figure";
 import type { ScriptPart } from "./play-script";
 
-/** The version of a play's file goes by what is in it. A page of before still
- *  opens each play that it knows all of, and refuses every other one, which it
- *  would store without the rest. */
+/** The version of a play's file goes by what is in it: the lowest that has all
+ *  of it. A page of before still opens each play that it knows all of, and
+ *  refuses every other one, which it would store without the rest. */
 const PLAIN = 2;
 /** With figures of its own or removed actors. */
 const WITH_FIGURES = 3;
-/** With a text that waits, whatever else is in it; the highest that this page
- *  reads. */
+/** With a text that waits. */
 const WITH_TYPED = 4;
-const VERSIONS = [PLAIN, WITH_FIGURES, WITH_TYPED] as const;
+/** With a figure that is drawn from behind, whatever else is in it; the
+ *  highest that this page reads. */
+const WITH_BACK = 5;
+const VERSIONS = [PLAIN, WITH_FIGURES, WITH_TYPED, WITH_BACK] as const;
 type PlayVersion = (typeof VERSIONS)[number];
 
 type SceneTake = TheaterScene["takes"][number];
@@ -314,6 +316,7 @@ export function playIn(
 
 /** The lowest version that says all of the scene. */
 function versionOf({ removed, figures, typed }: TheaterScene): PlayVersion {
+  if (figures?.some((figure) => figure.hasBack)) return WITH_BACK;
   if (typed !== undefined) return WITH_TYPED;
   return removed?.length || figures?.length ? WITH_FIGURES : PLAIN;
 }

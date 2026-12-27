@@ -99,6 +99,28 @@ describe("a typed text", () => {
     ]);
   });
 
+  // Why this test matters: somebody with a take in the bin has kept their
+  // place. On a full stage they come back as they do on any other.
+  it("lets one of them come back who has a place already", () => {
+    const actors = STAGE.actors.slice(1);
+    const removed = [{ ...STAGE.actors[0]!, place: 0 }];
+    const take = {
+      ...{ takeId: "t", actorId: "king", startS: 0, lengthS: 1, againId: null },
+      status: "dropped" as const,
+    };
+    const text = "Squirrel: One.\nKing: Two.";
+    const scene = { actors, removed, takes: [take] };
+    expect(readTyped(scene, text, 1)).toMatchObject({
+      ...{ comes: ["Squirrel", "King"], asked: [] },
+    });
+    expect(readTyped(scene, text, 0)).toMatchObject({
+      ...{ comes: ["King"], asked: [{ name: "Squirrel" }] },
+    });
+    expect(readTyped({ ...scene, takes: [] }, text, 1)).toMatchObject({
+      ...{ comes: ["Squirrel"], asked: [{ name: "King" }] },
+    });
+  });
+
   it("asks for them too where nobody finds room any more", () => {
     // Why this test matters: a text that brings more than can play is refused
     // as a whole, and nobody could say why.

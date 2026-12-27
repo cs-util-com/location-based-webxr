@@ -6,7 +6,7 @@
  * Sidecar: `text-view.ts.md`.
  */
 
-import { actorsLeft, type TheaterScene } from "../theater-document";
+import { actorsLeft, castInUse, type TheaterScene } from "../theater-document";
 import { allCalledFirst, calledFirst } from "./actor-words";
 import { FULL } from "./add-actor";
 import type { CastRootState } from "./cast-slice";
@@ -18,6 +18,7 @@ import {
   BEFORE,
   NOBODY,
   answerFor,
+  outOf,
   readTyped,
   textOfScene,
   type Answer,
@@ -309,6 +310,27 @@ function looseRow(
   ];
 }
 
+/** How many more can play besides those who come by themselves, and whether
+ *  one that is asked for would take such a place: whoever was taken out and is
+ *  still needed has kept theirs. */
+export function placesIn(
+  s: CastRootState,
+  { comes }: Read,
+): {
+  readonly room: number;
+  readonly needsPlace: (outId: string | undefined) => boolean;
+} {
+  const { scene, draft } = s.theater.document;
+  const { removed = [] } = castInUse(scene, draft ? [draft] : []);
+  const kept = new Set(removed.map((one) => one.actorId));
+  const needsPlace = (outId: string | undefined): boolean =>
+    outId === undefined || !kept.has(outId);
+  const n = comes.filter((name) =>
+    needsPlace(outOf(scene, name)?.actorId),
+  ).length;
+  return { room: actorsLeft(s.theater.document) - n, needsPlace };
+}
+
 /** Whether every name that needs one has an answer, and all find room. */
 export function mayBeUsed(s: CastRootState): boolean {
   const view = speakersView(s, () => ({
@@ -333,18 +355,18 @@ export function speakersView(
   if (sheet?.is !== "speakers" || typed.kind === "refused") return null;
   const scene = sceneOf(s);
   const { answers } = sheet;
-  const { asked, before, nobody, comes } = typed;
+  const { asked, before, nobody } = typed;
   const first = before === "" ? [] : [before];
   const rows = [
     ...looseRow(scene, BEFORE, first, answerFor(answers, BEFORE)),
     ...looseRow(scene, NOBODY, nobody, answerFor(answers, NOBODY)),
     ...asked.map((one) => rowOf(scene, one, answerFor(answers, one.key))),
   ];
-  // Whoever was taken out and has lines has a place already.
+  const { room, needsPlace } = placesIn(s, typed);
   const n = asked.filter(
-    (o) => o.isNeeded && answerFor(answers, o.key) === "new",
+    (one) => answerFor(answers, one.key) === "new" && needsPlace(one.outId),
   ).length;
-  const isFull = n + comes.length > actorsLeft(s.theater.document);
+  const isFull = n > room;
   const trouble = isFull ? FULL.actors : "";
   const isReady = isAnswered(s, { rows }) && !isFull;
   return {

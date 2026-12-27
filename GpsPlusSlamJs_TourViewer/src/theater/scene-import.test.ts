@@ -366,6 +366,29 @@ describe("the pictures of a file", () => {
     return { outcome, page, scene };
   }
 
+  // Why this test matters: a back that is lost on the way to another phone, or
+  // in a copy of a copy, takes the whole drawing with it: the file has one
+  // picture more than the play says.
+  it("bring the back of a figure along, through one file after another", async () => {
+    const figure = { ...figureOf("ada"), hasBack: true };
+    const picture = await bytes(pngBlob(80, 40));
+    const play = { ...drawn(["ada"]), version: 5, figures: [figure] };
+    const first = await takenWith({ "figure-ada.png": picture }, play);
+    const { blob } = await exportScene(first.scene, first.scene.scene, "", NOW);
+    const { outcome, page } = await outcomeOf(blob);
+    expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+    const second = await opened(page.store.open(idOf(outcome)));
+    for (const [on, scene] of [
+      [first.page, first.scene],
+      [page, second],
+    ] as const) {
+      expect(scene.scene.figures).toEqual([figure]);
+      expect(await bytes((await scene.readPicture("ada"))!)).toEqual(picture);
+      const file = await on.files.read(`${scene.sceneId}/play.json`);
+      expect(JSON.parse(await file!.text())).toMatchObject({ version: 5 });
+    }
+  });
+
   it.each<[string, () => Promise<Record<string, Uint8Array>>]>([
     ["missing", () => Promise.resolve({})],
     [
