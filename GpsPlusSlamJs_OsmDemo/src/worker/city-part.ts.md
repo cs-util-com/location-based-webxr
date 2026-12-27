@@ -9,7 +9,7 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 ## Public API
 
 - `buildCityPart({ features, ground, clip, choices, skip?, skipSquares?,
-bridgeWays? }) -> { geometry, groundTint? }`
+bridgeWays?, streets? }) -> { geometry, groundTint? }`
   - `ground`: the frame and the heights everything stands on.
   - `clip`: the drawn ground. Only areas are cut to it.
   - `choices`: `DemoCityChoices` (`city-options.ts`).
@@ -20,6 +20,8 @@ bridgeWays? }) -> { geometry, groundTint? }`
     out.
   - `bridgeWays`: ways of other cells that belong to this one's bridges. Read
     for the height of the decks, never drawn.
+  - `streets`: roads of other cells that a low bridge of this one stays open
+    over (`CityOptions.streets`). Never drawn.
 
 ## Invariants & assumptions
 

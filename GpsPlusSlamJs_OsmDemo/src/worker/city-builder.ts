@@ -17,6 +17,8 @@ import {
   buildCityGroundTint,
   featureKey,
   mergeTiles,
+  streetsBeyond,
+  streetsOf,
   waysAtBridges,
   type CityGround,
   type GroundTint,
@@ -112,11 +114,14 @@ interface Features {
   readonly open: ReadonlyMap<string, OsmFeature>;
   /** Its bridges and the ways that meet them. */
   readonly atBridges: ReturnType<typeof waysAtBridges>;
+  readonly streets: ReturnType<typeof streetsOf>;
 }
 
 /** What other cells know of one cell's bridges, and its short form for a key. */
 interface CellBridges {
   readonly ways: readonly OsmFeature[];
+  /** The streets under them that only others have. */
+  readonly streets: readonly OsmFeature[];
   readonly stamps: readonly string[];
 }
 
@@ -164,18 +169,25 @@ function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
   return [...byKey.values()];
 }
 
-/** What of a way decides how a deck lies, short: its course and these tags. */
-function lineStamp(way: Extract<OsmFeature, { type: "way" }>): string {
+/** What of a line decides how a deck lies, short: its course and these tags. */
+function lineStamp(feature: OsmFeature): string {
+  // AN OUTLINE can be a relation; a node is never one of these.
+  const line =
+    feature.type === "way"
+      ? feature.geometry
+      : feature.type === "relation"
+        ? feature.members.flatMap(({ geometry }) => geometry ?? [])
+        : [];
   // MIXED, not added up: in a sum a move north can cancel one west.
   const mix = (hash: number, degrees: number): number =>
     Math.imul(hash ^ Math.round(degrees * 1e7), 16_777_619);
-  const course = way.geometry.reduce(
+  const course = line.reduce(
     (hash, { lat, lng }) => mix(mix(hash, lat), lng),
     0,
   );
-  const { highway, railway, bridge, layer, area, width, lanes } = way.tags;
+  const { highway, railway, bridge, layer, area, width, lanes } = feature.tags;
   return JSON.stringify([
-    featureKey(way),
+    featureKey(feature),
     course,
     [highway, railway, bridge, layer, area, width, lanes],
   ]);
@@ -215,7 +227,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       openSquares(cell, byKey.values()).map((one) => [featureKey(one), one]),
     );
     const atBridges = waysAtBridges(byKey.values());
-    const read = { version, byKey, open, atBridges };
+    const streets = streetsOf(byKey.values());
+    const read = { version, byKey, open, atBridges, streets };
     features.set(cell, read);
     return read;
   };
@@ -234,12 +247,16 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const bridgesOf = (cells: readonly string[], versions: readonly string[]) => {
     const of = JSON.stringify(versions);
     if (bridges.of !== of) {
-      const all = cells.map((cell) => featuresOf(cell).atBridges);
-      const beyond = bridgeWaysBeyond(all);
+      const all = cells.map(featuresOf);
+      const beyond = bridgeWaysBeyond(all.map(({ atBridges }) => atBridges));
+      const passing = streetsBeyond(all.map(({ streets }) => streets));
       const byCell = new Map(
         cells.map((cell, i) => {
-          const ways = beyond(all[i]!);
-          return [cell, { ways, stamps: ways.map(lineStamp).sort() }];
+          const { atBridges, byKey } = all[i]!;
+          const ways = beyond(atBridges);
+          const streets = passing(atBridges, (key) => byKey.has(key));
+          const stamps = [...ways, ...streets].map(lineStamp).sort();
+          return [cell, { ways, streets, stamps }];
         }),
       );
       bridges = { of, byCell };
@@ -318,7 +335,10 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     planned: Plan,
     cell: string,
     buildKey: string,
-    job: Pick<CityPartJob, "features" | "skip" | "skipSquares" | "bridgeWays">,
+    job: Pick<
+      CityPartJob,
+      "features" | "skip" | "skipSquares" | "bridgeWays" | "streets"
+    >,
   ): CityPart => {
     const { request, window, area } = planned;
     const { geometry } = build({
@@ -349,6 +369,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       skip: (key) => earlier.some((of) => of.byKey.has(key)),
       skipSquares: (key) => open.has(key),
       bridgeWays: planned.bridges.get(cell)!.ways,
+      streets: planned.bridges.get(cell)!.streets,
     });
   };
 

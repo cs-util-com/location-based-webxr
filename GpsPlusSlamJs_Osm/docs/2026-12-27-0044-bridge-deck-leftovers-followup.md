@@ -49,17 +49,22 @@ follow yet.
   different heights. Most on wide railway bridges: at the west bank of the
   Hohenzollern Bridge the terrain differs by 4 m from the first track to the
   last, and the surface waves for its last 25 m.
+  - Holding the common height up to the end makes a step of up to 2 m to the
+    tracks on land. A fix has to fade on the land, so it lifts or lowers roads
+    and tracks that are no part of the bridge.
 - **A corner of the surface can lie over a footway** where that bends away from
   the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
-- **An outline can be missing where cells meet.** The first cell that holds it
-  draws it, also one that holds none of the ways in it, which then finds no
-  height for it. The surfaces of the ways themselves are drawn all the same.
 - **An outline shorter than half a piece (6 m)** can miss the way that crosses it.
 - **Surfaces cost most where bridges are widest**: a map cell in New York takes
-  1.6 to 1.9 s of processor time more than without them, a small town 0.06 s. Half is
-  the outlines, a third the look for streets under them.
-- **A surface can cover a street that only another map cell holds**: the street is
-  not known where the bridge is drawn.
+  about a quarter more processor time than without them, Cologne the same, a
+  town 5 to 10 %. What is left is the cutting of the outlines, the headroom over
+  streets, and drawing 60 % more road triangles in New York.
+- **Only a road on land keeps a surface open.** A square under a low bridge, or
+  a road of another bridge under it, can be covered.
+- **Two bridges without outlines, less than 6 m apart, become one.** Pairs of
+  motorway bridges stand like that; none is among the ten measured cities. In
+  those, ways of two outlines with open ground between them are 0.2 % of all
+  that lie side by side.
 - **A lamp or wall whose own map cell lacks the bridge beside it** stays on the
   ground: a cell gets the ways of its own bridges and those beside them only. It takes a bridge that
   runs within 15 m of a cell's edge without touching the cell.

@@ -1,7 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import {
+  featureKey,
+  type LatLng,
+  type OsmFeature,
+} from "../model/osm-feature.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { containsPoint } from "../spatial/point-in-ring.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
@@ -9,6 +13,8 @@ import { buildBarriers } from "./barrier-volumes.js";
 import {
   bridgeWaysBeyond,
   isBridgeWay,
+  streetsBeyond,
+  streetsOf,
   waysAtBridges,
   withBridgeDecks,
 } from "./bridge-decks.js";
@@ -554,6 +560,54 @@ describe("a bridge whose ways lie in two downloads", () => {
       [20, 0],
     ]);
     expect(new Set(beyond([piece]))).toEqual(new Set([tram, bank]));
+  });
+});
+
+describe("a bridge's outline in another download than its ways", () => {
+  it("finds the ways, and the ways find the outline", () => {
+    // WHY: the first cell that has the outline draws it, also one that has no
+    // way in it. And the outline decides whether two ways are one bridge.
+    const outline = way({ man_made: "bridge", layer: "1" }, [
+      [-100, -9],
+      [100, -9],
+      [100, 9],
+      [-100, 9],
+      [-100, -9],
+    ]);
+    const bridge = way(BRIDGE, [
+      [-100, 0],
+      [100, 0],
+    ]);
+    const beyond = bridgeWaysBeyond([
+      waysAtBridges([outline]),
+      waysAtBridges([bridge, east]),
+    ]);
+    expect(new Set(beyond(waysAtBridges([outline])))).toEqual(
+      new Set([bridge, east]),
+    );
+    expect(beyond(waysAtBridges([bridge, east]))).toEqual([outline]);
+  });
+});
+
+describe("the streets another download has under a bridge", () => {
+  it("are the roads on land near its ways that this one lacks", () => {
+    const bridge = way(BRIDGE, [
+      [-100, 0],
+      [100, 0],
+    ]);
+    const road = (x: number, tags: Record<string, string> = {}) =>
+      way({ ...ROAD, ...tags }, [
+        [x, -80],
+        [x, 80],
+      ]);
+    const [own, under, far] = [road(-50), road(50), road(400)];
+    const others = [under, far, road(60, { tunnel: "yes" }), road(70, BRIDGE)];
+    const cells = [[bridge, own], [own, ...others], []];
+    const beyond = streetsBeyond(cells.map(streetsOf));
+    const has = (key: string) =>
+      [bridge, own].some((one) => featureKey(one) === key);
+    expect(beyond(waysAtBridges([bridge, own]), has)).toEqual([under]);
+    expect(beyond(waysAtBridges([own]), has)).toEqual([]);
   });
 });
 

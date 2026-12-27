@@ -13,13 +13,18 @@ ground's height where it leaves the land and runs straight in between.
   `surfaceFor` ([`ground-for.ts`](ground-for.ts.md)) for the bridges among `features`.
   Returns `ground` itself when it is flat, has decks already, or there is no
   bridge.
-- `waysAtBridges(features)` - the bridge ways, the raised ways (`layer` above 0) and every way that shares a node with one: all that decides how the decks
-  lie.
+- `waysAtBridges(features)` - the bridge ways, the raised ways (`layer` above 0),
+  every way that shares a node with one, and the mapped outlines: all that
+  decides how the decks lie.
 - `bridgeWaysBeyond(cells)` - reads every cell's `waysAtBridges` once and
   returns `(own) => ways`: those of the other cells that belong to a bridge of
-  `own`, also through raised ways, or that run within 80 m of one: ways beside
+  `own`, also through raised ways, or that run within 80 m of one or of an
+  outline: ways beside
   each other share a height and a surface. For a caller that builds cell by cell: the
   far bank can be in another cell.
+- `streetsOf(features)`, `streetsBeyond(cells)` - the roads on land of each cell,
+  and `(own, isKnown) => ways`: those only other cells have that pass within 40 m
+  of a bridge of `own`. For `CityOptions.streets`.
 - `isBridgeOutline(feature)` - inside `mesh/` only: a `man_made=bridge` area at
   or above the surface that is no road and no building.
 - `isBridgeWay(feature)` - inside `mesh/` only: a road or track at or above the
@@ -52,7 +57,8 @@ ground's height where it leaves the land and runs straight in between.
 - Ways of the deck, and zebras on them. A zebra is painted on a road on land
   before a deck above it.
 - A bridge's mapped outline: at the height of the ways whose pieces lie in it,
-  on the layer most of them have. No way in it, no height.
+  on its own `layer`, or where none of them has that, on the layer most have. No
+  way in it, no height.
 - What says `location=bridge` or `bridge=*`.
 - Barriers with `layer` above 0 near a deck, and barriers of which more than `DECK_REACH_M`
   and a tenth runs along a deck over mapped water: many bridge walls carry no tag at all. A

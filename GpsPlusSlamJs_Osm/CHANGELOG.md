@@ -12,8 +12,11 @@
   lanes, tracks and footways one looked down on the river. Ways side by side
   now share a height, and the ground between them is filled where the gap is at
   most 6 m; a mapped outline (`man_made=bridge`) is drawn at the height of its
-  ways and is no plate (`isPlateArea`) any more. `buildCity` draws both with
+  ways and is no plate (`isPlateArea`) any more. Two outlines with a gap between
+  them stay two bridges. `buildCity` draws both with
   the roads, over a sampled ground; `withBridgeDecks` also gives `surfaceFor`.
+  `streetsOf`, `streetsBeyond` and `CityOptions.streets` keep a low bridge open
+  over a street of another cell.
 
 ### Fixed
 

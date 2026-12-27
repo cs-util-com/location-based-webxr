@@ -10,7 +10,7 @@ take one height, and the ground between them is filled from edge to edge.
 
 Inside `mesh/` only.
 
-- `levelDecks(ways) -> Deck[]` - the settled lines of
+- `levelDecks(ways, outlines?) -> Deck[]` - the settled lines of
   [`bridge-decks.ts`](bridge-decks.ts.md), in pieces of at most 12 m, with one
   height across each bridge.
 - `stripsOf(deck) -> DeckCorner[][]` - the triangles of the surface that belong
@@ -28,13 +28,18 @@ Inside `mesh/` only.
    that runs along it (up to 30 degrees off) until the first gap between two
    edges that is wider than 6 m. Tracks count, 3 m wide: they are not drawn,
    but they lie on the bridge. A way that the map divides counts once.
+   - **Two mapped outlines are two bridges** when more than 0.5 m between them
+     is in neither. Outlines that touch or overlap are parts of one: a railway
+     bridge mapped in three parts keeps one surface.
 2. **Another `layer` is another bridge**, unless the heights say the opposite.
    A promenade mapped over the roadway but settled under it is one with it, or
-   the surface would hide it. A bridge without the tag counts as layer 1.
+   the surface would hide it. Less than 0.25 m says nothing. A bridge without
+   the tag counts as layer 1.
 3. **One height**: the mean of the ways beside each other, the wider counting
    more. Within 30 m of where the land holds a way of its
    layer each way goes back to its own height, or it
-   would leave a step to its road. Where two ways meet, both take the mean.
+   would leave a step to its road. Where two ways meet, both take the mean; where a
+   way with none beside it leaves the bridge, it takes the height of the bridge.
 4. **The surface** of a way runs from its middle to its edge, and on to the near
    edge of the next way. Each way brings its own part, so a map built cell by
    cell has every part once.
@@ -53,14 +58,25 @@ free.
 
 ## How the numbers were chosen
 
-Measured at ten river and city bridges (Cologne, Heidelberg, Hamburg, Prague,
-Budapest, Paris, London, New York, Tokyo, Lucerne), with the mapped outlines as
-the truth.
+All of them come from ten river and city bridges. A pair of motorway bridges
+without outlines, less than 6 m apart, is not among them and would be joined.
 
-- **The gap, 6 m**: covered share of the outlines, and the share of the filled
-  ground that lies inside one. 0 m: 58 %. 3 m: 66 and 99 %. 6 m: 71 and 99 %.
-  8 m: 73 and 97 %. 12 m: 74 and 94 %. 30 m: 75 and 83 %. 6 m is the last value
-  with 99 %. What stays uncovered is the rim: kerbs and railings.
+The places: Cologne, Heidelberg, Hamburg, Prague, Budapest, Paris, London, New
+York, Tokyo and Lucerne, with the mapped outlines as the truth.
+
+- **The gap, 6 m**: the share of the outlines that is covered, and the share of
+  the fill at an outline that lies inside it. The outlines were taken out of the
+  data first, so this is the guess alone. None: 59 %. 3 m: 67 and 99 %. 4 m: 69
+  and 98 %. 6 m: 73 and 98 %. 8 m: 74 and 96 %. 10 m: 75 and 94 %. 15 m: 75 and
+  91 %. After 6 m hardly more is covered. What stays open is the rim: kerbs and
+  railings.
+- **Two outlines, 0.5 m**: 559 of 640 points between ways of two outlines have
+  nothing open between them, 78 have more than half a metre. Those are 0.2 % of
+  all points with a way beside them, most in Hamburg.
+- **Denied layers, 0.25 m**: every limit from 0 to 2 m covers 73.3 to 73.4 %.
+  The heights of ways side by side on two layers differ by up to 0.25 m either
+  way about equally often (Tokyo 125 and 202 points, New York 363 and 339), so
+  that much is noise.
 - **The angle** from 10 to 45 degrees gives the same within 0.2 points.
 - **No limit on the height difference**: limits of 0.5 to 9 m cover 65 to 72 %
   and fill no less that is wrong, so a difference is no sign of two bridges.
@@ -86,7 +102,9 @@ underside, the ways above it between banks of two heights, one height in the
 middle and the old one at the banks, two bridges that stay two, layers the
 heights deny, a street without headroom, one way alone and flat ground, the
 order, a divided way, a bridge that ends beside, a wide way behind a narrow one,
-roads that lead onto it, a narrow path under it, two cells, the zebra crossings off, and mapped outlines (rim, crossing bridge, none without a
-way, none for a building). `bridge-surfaces.property.test.ts`: random ways side
+roads that lead onto it, a narrow path under it, two cells, a street of another
+cell, a steep bank, a branch that leaves, the zebra crossings off, and mapped
+outlines (rim, crossing bridge, own layer, twins, none without a way, none for a
+building). `bridge-surfaces.property.test.ts`: random ways side
 by side, on any layer, with unknown ground under some: finite vertices, the same
 in any order, and at the banks where they were.

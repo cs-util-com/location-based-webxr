@@ -15,6 +15,7 @@ import { BRIDGE_PIECE_M, type EnuPoint } from "./enu.js";
 import type { DeckCorner, GroundHeights } from "./ground-for.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { isRoad, roadWidthM } from "./roads.js";
+import { containsPoint } from "../spatial/point-in-ring.js";
 import { minMaxOf } from "../utils/min-max.js";
 
 /**
@@ -32,6 +33,15 @@ export const BRIDGE_REACH_M = 40;
 
 /** From a joint with the land on, a way comes to the common height in this. */
 const FADE_M = 30;
+
+/**
+ * Two outlines with more than this between them are two bridges, metres: those
+ * that touch are parts of one (`bridge-surfaces.ts.md`).
+ */
+const APART_M = 0.5;
+
+/** A way this far under one of a lower layer denies the layers, metres. */
+const DENIED_M = 0.25;
 
 /** Runs along, not across: the cosine of 30 degrees. */
 export const ALONG = Math.cos(Math.PI / 6);
@@ -87,6 +97,18 @@ interface OnSegment {
   readonly t: number;
 }
 
+/** A bridge's mapped area: its rings, and a box around them. */
+export interface Outline extends Pick<DeckLine, "box"> {
+  readonly rings: readonly (readonly EnuPoint[])[];
+}
+
+/** BY PARITY: a point in the hole of an island is in two rings. */
+export const isInside = (rings: Outline["rings"], at: EnuPoint): boolean =>
+  rings.filter((ring) => containsPoint(ring, at)).length % 2 === 1;
+
+const isIn = (outline: Outline, p: EnuPoint): boolean =>
+  isNear(outline, p, 0) && isInside(outline.rings, p);
+
 export const segmentsOf = <T>(line: readonly T[]): (readonly [T, T])[] =>
   line.slice(1).map((point, i) => [line[i] as T, point] as const);
 
@@ -124,7 +146,10 @@ export const isNear = (
   p.y >= min.y - reach &&
   p.y <= max.y + reach;
 
-const isBeside = ({ box: [min, max] }: Deck, { box: [low, high] }: Deck) =>
+const isBeside = (
+  { box: [min, max] }: Pick<DeckLine, "box">,
+  { box: [low, high] }: Pick<DeckLine, "box">,
+) =>
   low.x - max.x < BRIDGE_REACH_M &&
   low.y - max.y < BRIDGE_REACH_M &&
   min.x - high.x < BRIDGE_REACH_M &&
@@ -159,12 +184,35 @@ function directionAt({ points }: Deck, i: number): EnuPoint {
 export const heightOn = ({ segment: [a, b], t }: OnSegment): number =>
   a.height + (b.height - a.height) * t;
 
+/** Whether a way `v` away lies to the side of direction `u` and runs along it. */
+function isAlongside(
+  near: OnSegment,
+  v: EnuPoint,
+  away: number,
+  u: EnuPoint,
+): boolean {
+  const [a, b] = near.segment;
+  const w = { x: b.p.x - a.p.x, y: b.p.y - a.p.y };
+  return (
+    away >= 0.05 &&
+    Math.abs(v.x * u.x + v.y * u.y) <= AHEAD * away &&
+    Math.abs(w.x * u.x + w.y * u.y) >= ALONG * Math.hypot(w.x, w.y)
+  );
+}
+
 /**
  * The ways of the same bridge beside point `i` of `deck`, on each side from
- * the inside out until the first gap that is too wide.
+ * the inside out until the first gap that is too wide. Not one in another
+ * outline, with ground of neither between the two.
  */
-function beside(deck: Deck, i: number, decks: readonly Deck[]): Neighbour[] {
+function beside(
+  deck: Deck,
+  i: number,
+  decks: readonly Deck[],
+  outlines: readonly Outline[],
+): Neighbour[] {
   const { p, height } = deck.points[i]!;
+  const own = outlines.filter((outline) => isIn(outline, p));
   const u = directionAt(deck, i);
   const found: Neighbour[] = [];
   for (const other of decks) {
@@ -172,16 +220,18 @@ function beside(deck: Deck, i: number, decks: readonly Deck[]): Neighbour[] {
     if (near === undefined || !Number.isFinite(heightOn(near))) continue;
     // ANOTHER LEVEL, unless the heights say the opposite: a promenade mapped
     // over the roadway would else lie hidden under it.
-    const levels = other.layer - deck.layer;
-    if (levels !== 0 && levels * (heightOn(near) - height) >= 0) continue;
+    const levels = Math.sign(other.layer - deck.layer);
+    if (levels !== 0 && levels * (heightOn(near) - height) > -DENIED_M) {
+      continue;
+    }
     const v = { x: near.p.x - p.x, y: near.p.y - p.y };
     const away = Math.hypot(v.x, v.y);
-    const [a, b] = near.segment;
-    const w = { x: b.p.x - a.p.x, y: b.p.y - a.p.y };
+    if (!isAlongside(near, v, away, u)) continue;
     if (
-      away < 0.05 ||
-      Math.abs(v.x * u.x + v.y * u.y) > AHEAD * away ||
-      Math.abs(w.x * u.x + w.y * u.y) < ALONG * Math.hypot(w.x, w.y)
+      own.length > 0 &&
+      !own.some((outline) => isIn(outline, near.p)) &&
+      outlines.some((outline) => isIn(outline, near.p)) &&
+      isApart(p, near.p, outlines)
     ) {
       continue;
     }
@@ -200,6 +250,22 @@ function beside(deck: Deck, i: number, decks: readonly Deck[]): Neighbour[] {
       return !isOpen;
     });
   });
+}
+
+/** Whether more than a joint between two points is in no outline. */
+function isApart(
+  a: EnuPoint,
+  b: EnuPoint,
+  outlines: readonly Outline[],
+): boolean {
+  const steps = Math.ceil((2 * Math.hypot(b.x - a.x, b.y - a.y)) / APART_M);
+  let open = 0;
+  for (let k = 1; k < steps && open < 3; k += 1) {
+    const t = k / steps;
+    const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    if (!outlines.some((outline) => isIn(outline, p))) open += 1;
+  }
+  return open === 3;
 }
 
 /**
@@ -223,13 +289,15 @@ const isContinued = (one: Neighbour, found: readonly Neighbour[]): boolean =>
  * The ways of all bridges with one height across each bridge: the mean of
  * those beside each other, the wider counting more. Each was settled between
  * its own ends, so they lie apart by up to metres. At a joint a way keeps its
- * height, or it would leave a step to its road.
+ * height, or it would leave a step to its road. `outlines` tell bridges apart
+ * that stand close.
  */
 export function levelDecks(
   ways: readonly {
     readonly way: OsmFeature;
     readonly points: readonly DeckPoint[];
   }[],
+  outlines: readonly Outline[] = [],
 ): Deck[] {
   const decks = ways.map(({ way, points }) =>
     deckOf(inPieces(points), {
@@ -242,24 +310,36 @@ export function levelDecks(
     const near = decks.filter(
       (other) => other !== deck && isBeside(deck, other),
     );
-    deck.beside = deck.points.map((_, i) => beside(deck, i, near));
+    const over = outlines.filter((outline) => isBeside(deck, outline));
+    deck.beside = deck.points.map((_, i) => beside(deck, i, near, over));
+  }
+  const joints = new Map<number, EnuPoint[]>();
+  for (const { layer, points } of decks) {
+    const there = joints.get(layer) ?? [];
+    joints.set(layer, there);
+    for (const { isJoint, p } of points) if (isJoint) there.push(p);
   }
   // ALL FROM THE OLD HEIGHTS, or the order of the ways would decide.
-  const level = decks.map((deck) => levelHeights(deck, decks));
-  // ONE HEIGHT WHERE TWO WAYS MEET, though other ways lie beside each. By
-  // position: ways that only cross have no point in common to the last digit.
-  const meeting = new Map<string, number[]>();
+  const level = decks.map((deck) =>
+    levelHeights(deck, joints.get(deck.layer)!),
+  );
+  // ONE HEIGHT WHERE TWO WAYS MEET, though other ways lie beside each, and that
+  // of the deck where a lone way leaves it. By position: ways that only cross
+  // have no point in common to the last digit.
+  const meeting = new Map<string, { deck: number[]; lone: number[] }>();
   const keyOf = ({ p }: DeckPoint) => `${p.x},${p.y}`;
   decks.forEach(({ points }, d) => {
     points.forEach((point, i) => {
       const key = keyOf(point);
-      const there = meeting.get(key);
-      if (there === undefined) meeting.set(key, [level[d]![i]!]);
-      else there.push(level[d]![i]!);
+      const there = meeting.get(key) ?? { deck: [], lone: [] };
+      meeting.set(key, there);
+      const isLone = decks[d]!.beside[i]!.length === 0;
+      (isLone ? there.lone : there.deck).push(level[d]![i]!);
     });
   });
   for (const point of decks.flatMap(({ points }) => points)) {
-    const there = meeting.get(keyOf(point))!;
+    const { deck, lone } = meeting.get(keyOf(point))!;
+    const there = deck.length > 0 ? deck : lone;
     // SORTED: a sum depends on its order in the last digit.
     const sum = there.sort((a, b) => a - b).reduce((a, b) => a + b, 0);
     point.height = sum / there.length;
@@ -268,16 +348,13 @@ export function levelDecks(
 }
 
 /** The common height at each point of a way, its own where it runs alone. */
-function levelHeights(deck: Deck, decks: readonly Deck[]): number[] {
-  const near = decks
-    .filter(({ layer }) => layer === deck.layer)
-    .flatMap(({ points }) => points)
-    .filter(({ isJoint, p }) => isJoint && isNear(deck, p, FADE_M));
+function levelHeights(deck: Deck, joints: readonly EnuPoint[]): number[] {
+  const near = joints.filter((p) => isNear(deck, p, FADE_M));
   return deck.points.map(({ p, height }, i) => {
     const others = deck.beside[i]!;
     if (others.length === 0 || !Number.isFinite(height)) return height;
     const fade = near.reduce(
-      (least, { p: q }) => Math.min(least, Math.hypot(q.x - p.x, q.y - p.y)),
+      (least, q) => Math.min(least, Math.hypot(q.x - p.x, q.y - p.y)),
       FADE_M,
     );
     let [sum, weight] = [height * deck.half, deck.half];
@@ -345,6 +422,16 @@ export function buildBridgeSurfaces(
   const surfaces: BridgeSurface[] = [];
   for (const feature of features) {
     const builder = new MeshBuilder();
+    // EACH CORNER ONCE: four and more triangles share it.
+    const vertices = new Map<DeckCorner, number>();
+    const vertexAt = (corner: DeckCorner): number => {
+      const { x, y, height } = corner;
+      const there =
+        vertices.get(corner) ??
+        builder.vertex(x, height - SURFACE_DROP_M, y, 0, 1, 0);
+      vertices.set(corner, there);
+      return there;
+    };
     for (const triangle of surfaceFor?.(feature) ?? []) {
       const [a, b, c] = triangle as [DeckCorner, DeckCorner, DeckCorner];
       const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -352,9 +439,7 @@ export function buildBridgeSurfaces(
       const isKnown = Number.isFinite(a.height + b.height + c.height);
       if (!isKnown || Math.abs(area) < 1e-6) continue;
       const [first, second] = area > 0 ? [2, 1] : [1, 2];
-      const corners = triangle.map(({ x, y, height }) =>
-        builder.vertex(x, height - SURFACE_DROP_M, y, 0, 1, 0),
-      );
+      const corners = triangle.map(vertexAt);
       // Handed over clockwise: `MeshBuilder` reflects north onto -z.
       builder.triangle(corners[0]!, corners[first]!, corners[second]!);
     }
