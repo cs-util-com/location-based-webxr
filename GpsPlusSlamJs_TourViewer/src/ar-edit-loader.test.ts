@@ -6,7 +6,11 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { createArEditLoader, HostOutOfReach } from "./ar-edit-loader.js";
+import {
+  createArEditLoader,
+  HostOutOfReach,
+  LOADED_WITHIN_MS,
+} from "./ar-edit-loader.js";
 import type { ArEditPart } from "./ar-gesture-host.js";
 
 const reachHost = () => Promise.resolve();
@@ -38,6 +42,36 @@ describe("the loader of the AR editing code", () => {
     expect(fetchPart).not.toHaveBeenCalled();
     expect(await loader.load()).toBe(PART);
   });
+
+  it.each(["the host's answer", "the code"])(
+    "gives up when %s does not come, and takes it when it does",
+    async (stalled) => {
+      // Why this test matters: a weak signal lets a request hang instead of
+      // failing. The card would say "Opening…" for minutes, and each new try
+      // would wait for the same request.
+      vi.useFakeTimers();
+      try {
+        const hangs = <T>(value: T, on: string) =>
+          vi
+            .fn<() => Promise<T>>()
+            .mockImplementationOnce(() =>
+              on === stalled ? new Promise(() => {}) : Promise.resolve(value),
+            )
+            .mockImplementation(() => Promise.resolve(value));
+        const loader = createArEditLoader({
+          fetchPart: hangs(PART, "the code"),
+          reachHost: hangs<unknown>(undefined, "the host's answer"),
+        });
+        const first = loader.load().catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(LOADED_WITHIN_MS);
+        expect(await first).toBeInstanceOf(HostOutOfReach);
+        expect(await loader.load()).toBe(PART);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("hands on a failure of the code itself, and tries again", async () => {
     const lost = new Error("a file is gone");

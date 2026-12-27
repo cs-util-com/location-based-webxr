@@ -8,7 +8,7 @@
  */
 import type { ArEditPart } from "./ar-gesture-host.js";
 
-/** The page's host did not answer, so the code was not asked for. */
+/** The page's host did not answer, or the code did not come in time. */
 export class HostOutOfReach extends Error {}
 
 export interface ArEditLoader {
@@ -19,6 +19,10 @@ export interface ArEditLoader {
    *  `load` tries again. */
   ahead(): void;
 }
+
+/** Longest wait for the code (ms), so a request that hangs on a weak signal
+ *  is said. What was asked for goes on, and the next try takes it. */
+export const LOADED_WITHIN_MS = 20_000;
 
 /** Longest wait for an idle moment (ms): an AR session draws every frame,
  *  so one may not come by itself. */
@@ -60,8 +64,21 @@ export function createArEditLoader({
     }
     return fetchPart();
   }
+  async function fetchInTime(): Promise<ArEditPart> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new HostOutOfReach("the code did not come in time"));
+      }, LOADED_WITHIN_MS);
+    });
+    try {
+      return await Promise.race([fetchWhenReached(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   function load(): Promise<ArEditPart> {
-    part ??= fetchWhenReached().catch((error: unknown) => {
+    part ??= fetchInTime().catch((error: unknown) => {
       part = null;
       throw error;
     });
