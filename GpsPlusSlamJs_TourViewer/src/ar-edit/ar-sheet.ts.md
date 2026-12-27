@@ -14,6 +14,8 @@ item's card opens it, its X leads back to the card.
   - `follow()` - call it whenever the page's store changed. Opens, closes
     and draws the sheet as the store says; draws only when the tour or the
     selection changed.
+  - `holdsText()` - whether a typed text that a rule refused is kept for
+    an item of the open tour, the sheet open or not.
 
 `ArSheetHost` and `ArSheet` are types of `../ar-gesture-host.ts`.
 

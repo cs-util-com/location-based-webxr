@@ -2,9 +2,9 @@
  * The creator's AR selection in the page's store: what a tap in AR picked
  * (an item's id, or `station:<id>` for a station, the editor's selection
  * format as `buildInspector` takes it), whether the sheet about it is
- * open, and which items an action runs on. Every reader (the object list, the previews, the ring on the
- * selected object, the place buttons) reads it here, so each sees the
- * newest value.
+ * open, and which items an action runs on. Every reader (the object list,
+ * the sheet, the previews, the ring on the selected object, the place
+ * buttons) reads it here, so each sees the newest value.
  *
  * Not recorded: no `creatorSelection/*` action is among the page's
  * persisted prefixes (`tour-viewer-session.ts`), so a troubleshooting
@@ -17,11 +17,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { STATION_PREFIX } from "./station-key.js";
-import {
-  documentObjects,
-  tourDocumentActions,
-  type TourDocumentState,
-} from "./tour-document.js";
+import { documentObjects, type TourDocumentState } from "./tour-document.js";
 
 /** `opening`: "Edit" was pressed and the sheet's code is on its way. */
 export type CreatorSheet = "closed" | "opening" | "open";
@@ -85,13 +81,6 @@ const creatorSelectionSlice = createSlice({
     busyCleared(state) {
       if (state.busy.length > 0) state.busy = [];
     },
-  },
-  extraReducers: (builder) => {
-    // A Finish refuses every edit, and its progress, failure and retry
-    // stand in the panel that the open sheet covers.
-    builder.addCase(tourDocumentActions.saveClaimed, (state) => {
-      state.sheet = "closed";
-    });
   },
 });
 

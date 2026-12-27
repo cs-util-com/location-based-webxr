@@ -42,15 +42,14 @@ describe("the sheet's height", () => {
         ),
         (share) => {
           const rests = sheetRelease(share);
-          if (share < 0.2) return rests === null;
-          return (
-            rests !== null &&
-            rests >= 0.3 &&
-            rests <= 0.7 &&
-            // At rest it stays: a second release there changes nothing.
-            sheetRelease(rests) === rests &&
-            (share < 0.3 || share > 0.7 || rests === share)
-          );
+          expect(rests === null).toBe(share < 0.2);
+          const at = rests ?? 0.3;
+          expect(at).toBeGreaterThanOrEqual(0.3);
+          expect(at).toBeLessThanOrEqual(0.7);
+          // Where it may rest it stays, so a second release changes nothing.
+          expect(sheetRelease(at)).toBe(at);
+          const within = share >= 0.3 && share <= 0.7;
+          expect(within ? rests : share).toBe(share);
         },
       ),
     );

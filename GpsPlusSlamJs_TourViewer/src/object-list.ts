@@ -205,6 +205,12 @@ export interface ObjectListHandlers {
   answer(yes: boolean): void;
 }
 
+/** The DOM view, with its line that says how an action ended: the page's
+ *  one such line, which stands in the editing sheet while that is open. */
+interface ObjectListDomView extends ObjectListView {
+  readonly note: HTMLElement;
+}
+
 /** The list as the creator setup drives it. */
 export interface ObjectListView {
   bind(handlers: ObjectListHandlers): void;
@@ -218,7 +224,7 @@ export interface ObjectListView {
 export function createObjectListView(
   container: HTMLElement,
   doc: Document,
-): ObjectListView {
+): ObjectListDomView {
   let handlers: ObjectListHandlers | null = null;
   let lastKey = "";
   /** The row whose text is being edited, and its typed value. */
@@ -458,6 +464,7 @@ export function createObjectListView(
   }
 
   return {
+    note,
     bind(bound) {
       handlers = bound;
     },

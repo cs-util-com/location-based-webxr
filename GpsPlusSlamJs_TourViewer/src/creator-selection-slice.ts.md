@@ -3,10 +3,10 @@
 ## Purpose
 
 The creator's AR selection in the page's store: what a tap in AR picked,
-whether the sheet about it is open, and which items an action runs on. Every reader of the selection
-(the object list, the previews, the ring on the selected object, the
-place buttons) reads it here, so none keeps a copy that could fall
-behind.
+whether the sheet about it is open, and which items an action runs on.
+Every reader of the selection (the object list, the sheet, the previews,
+the ring on the selected object, the place buttons) reads it here, so none
+keeps a copy that could fall behind.
 
 ## Public API
 
@@ -46,9 +46,8 @@ busy }`.
 - The sheet is never open without a selection: clearing closes it, and
   opening it with none does nothing. Another item's selection leaves an
   open sheet open: it follows.
-- A Finish that starts closes the sheet (`saveClaimed` of the document's
-  slice): it refuses every edit, and its progress, failure and retry stand
-  in the panel that the sheet covers.
+- Nothing here closes the sheet for a Finish or a visit's end: what is
+  typed has to be written first (`creator-ar-edit.ts`).
 - An item is busy until all of its actions ended, whichever ended first.
 - Not recorded: no `creatorSelection/*` action is among the page's
   persisted prefixes, so the selection never enters a troubleshooting
@@ -72,9 +71,10 @@ store.dispatch(creatorSelectionActions.selected({ id: null })); // sheet closes 
 - `creator-selection-slice.test.ts`: nothing selected at the start;
   select, another, clear; a station in the editor's form; the sheet
   opened and closed, given up while its code loads, kept open for another
-  item, kept closed with nothing selected, closed by a clear and by a
-  Finish; two actions of one item, ended in either order; a deleted item and unknown ids read as none; no selection action
-  written into a recording (a persisted action as the control).
+  item, kept closed with nothing selected, closed by a clear;
+  two actions of one item, ended in either order; a deleted item and
+  unknown ids read as none; no selection action written into a recording
+  (a persisted action as the control).
 - `creator-selection-slice.property.test.ts`: random sequences of up to
   30 selects (items, stations, unknown ids, clears), deletes and undos
   over a five-item tour; after each step the selector names null or what

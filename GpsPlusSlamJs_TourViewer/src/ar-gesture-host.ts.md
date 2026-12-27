@@ -11,7 +11,7 @@ They have a file of their own because of the bundle: `ar-edit/` imports the desk
 - `SurfaceAt`: the scanned mesh under a screen point, in the gestures' coordinates. `ar-edit/ar-ground.ts` asks it.
 - `ArGestureWriteHost`: what `ar-edit/ar-gesture-write.ts` needs of the page: `drawn` (a `DrawnItemInput`, `visit-drawn-pose.ts`), `refuses`, `editPose`. `CreatorSetup.gestures` is one.
 - `ArSheetHost`: what `ar-edit/ar-sheet.ts` needs of the page: its session (`ctx`), the overlay to stand in (`root`), the outcome's line and its Undo (`outcome`), and calls to say an outcome, log an edit, offer its Undo, read a picture and delete an item.
-- `ArSheet`: the sheet as the page drives it: `follow()` after each change of the store.
+- `ArSheet`: the sheet as the page drives it: `follow()` after each change of the store, and `holdsText()`, whether it keeps a text that was refused.
 - `ArEditPart`: what `ar-edit/index.ts` exports, which is what `ar-edit-loader.ts` loads.
 
 ## Example

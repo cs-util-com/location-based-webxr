@@ -1,11 +1,12 @@
 /**
  * Why these tests matter: the creator's AR selection is read by more than
  * the object list - the previews, the ring on the selected object, the
- * place buttons and the sheet about it all follow it. It lives in the page's store so every reader sees the newest
- * value; these pin its transitions, that a cleared selection closes the
- * sheet (a sheet about nothing would stay open), and that its actions
- * never enter a troubleshooting recording's action log, which is about
- * the tour, not about which object a tap picked.
+ * place buttons and the sheet about it all follow it. It lives in the
+ * page's store so every reader sees the newest value; these pin its
+ * transitions, that a cleared selection closes the sheet (a sheet about
+ * nothing would stay open), and that its actions never enter a
+ * troubleshooting recording's action log, which is about the tour, not
+ * about which object a tap picked.
  */
 import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 import { describe, expect, it } from "vitest";
@@ -105,21 +106,6 @@ describe("the creator's selection in the store", () => {
     store.dispatch(creatorSelectionActions.selected({ id: "b" }));
     store.dispatch(creatorSelectionActions.sheetOpening());
     expect(selectCreatorSheet(store.getState())).toBe("open");
-  });
-
-  // Why: a Finish refuses every edit, and its progress, its failure and
-  // its retry stand in the panel that the open sheet covers.
-  it("closes the sheet when a Finish starts, keeping the selection", () => {
-    const { store, doc } = storeWith(["a"]);
-    for (const open of [false, true]) {
-      store.dispatch(creatorSelectionActions.selected({ id: "a" }));
-      store.dispatch(creatorSelectionActions.sheetOpening());
-      if (open) store.dispatch(creatorSelectionActions.sheetOpened());
-      doc.finishClaimed();
-      expect(selectCreatorSheet(store.getState())).toBe("closed");
-      expect(selectCreatorSelected(store.getState())).toBe("a");
-      doc.finishReleased();
-    }
   });
 
   it("keeps the sheet closed when nothing is selected", () => {

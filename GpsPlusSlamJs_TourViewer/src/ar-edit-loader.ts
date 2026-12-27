@@ -1,0 +1,78 @@
+/**
+ * The one way to the code that edits an item in AR (`ar-edit/`): by
+ * `import()`, on the creator's first "Edit" or ahead of it at an idle
+ * moment. It brings the desktop editor's inspector along, which no page
+ * loads at its start.
+ *
+ * @see ar-edit-loader.ts.md
+ */
+import type { ArEditPart } from "./ar-gesture-host.js";
+
+/** The page's host did not answer, so the code was not asked for. */
+export class HostOutOfReach extends Error {}
+
+export interface ArEditLoader {
+  /** The code; the same promise for every call until it failed. Rejects with
+   *  {@link HostOutOfReach} when asking again can help. */
+  load(): Promise<ArEditPart>;
+  /** Loads it once nothing else is to do. A failure is not said: the next
+   *  `load` tries again. */
+  ahead(): void;
+}
+
+/** Longest wait for an idle moment (ms): an AR session draws every frame,
+ *  so one may not come by itself. */
+const IDLE_WITHIN_MS = 10_000;
+
+function whenIdle(run: () => void): void {
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(run, { timeout: IDLE_WITHIN_MS });
+  } else {
+    setTimeout(run, IDLE_WITHIN_MS);
+  }
+}
+
+/** Whether the page's host answers, whatever it says: its own file, past
+ *  the browser's copy. */
+function askHost(): Promise<unknown> {
+  return fetch(import.meta.url, { method: "HEAD", cache: "no-store" });
+}
+
+export function createArEditLoader({
+  fetchPart = () => import("./ar-edit/index.js"),
+  reachHost = askHost,
+  idle = whenIdle,
+}: {
+  readonly fetchPart?: () => Promise<ArEditPart>;
+  readonly reachHost?: () => Promise<unknown>;
+  readonly idle?: (run: () => void) => void;
+} = {}): ArEditLoader {
+  let part: Promise<ArEditPart> | null = null;
+  /** The browser keeps a failed `import()` for the page's life, so in a dead
+   *  spot it must not be tried at all. */
+  async function fetchWhenReached(): Promise<ArEditPart> {
+    try {
+      await reachHost();
+    } catch (error) {
+      throw new HostOutOfReach("the page's host does not answer", {
+        cause: error,
+      });
+    }
+    return fetchPart();
+  }
+  function load(): Promise<ArEditPart> {
+    part ??= fetchWhenReached().catch((error: unknown) => {
+      part = null;
+      throw error;
+    });
+    return part;
+  }
+  return {
+    load,
+    ahead: () => {
+      idle(() => {
+        load().catch(() => undefined);
+      });
+    },
+  };
+}

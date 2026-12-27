@@ -80,6 +80,9 @@ export interface ArSheetHost {
 export interface ArSheet {
   /** The page's store changed: the sheet opens, closes and draws by it. */
   readonly follow: () => void;
+  /** Whether it keeps a typed text that the open tour does not hold (a
+   *  refused one), shown or not. */
+  readonly holdsText: () => boolean;
 }
 
 /** What the late part gives the page (`ar-edit/index.ts`). */

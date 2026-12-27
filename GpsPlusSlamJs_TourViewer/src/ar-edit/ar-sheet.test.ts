@@ -65,6 +65,7 @@ function setUp() {
   return {
     store,
     ctx,
+    sheet,
     el,
     offers,
     say,
@@ -366,10 +367,12 @@ describe("the text typed in the AR sheet", () => {
     type(body(page), TOO_LONG.repeat(20));
     page.close();
     expect(page.object("free-longText")["body"]).toBe("Old.");
+    expect(page.sheet.holdsText()).toBe(true);
     page.open("free-longText");
     expect(body(page).value).toBe(TOO_LONG.repeat(20));
 
     page.ctx.tourDocument.open(inspectorTour());
+    expect(page.sheet.holdsText()).toBe(false);
     page.open("free-longText");
     expect(body(page).value).toBe("Old.");
     page.open("free-model");

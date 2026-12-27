@@ -74,7 +74,9 @@ import { blockViewWrite } from "./editor/inspector-write-rules.js";
 import { worldPartOf } from "./play-kinds.js";
 import { writeSideM } from "./printed-side.js";
 import { SELECTION_MARK_NAME } from "./selection-mark.js";
+import type { ArEditPart, ArSheetHost } from "./ar-gesture-host.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "./creator-setup.js";
+import { selectCreatorSheet } from "./creator-selection-slice.js";
 import type { ObjectListHandlers, ObjectListModel } from "./object-list.js";
 import type { TourViewerSeams } from "./seams.js";
 import {
@@ -417,6 +419,8 @@ function authoring(
     /** The session's state lives in the AR store, as the page wires it:
      *  every change of it then renders the readout. */
     oneStore?: boolean;
+    /** The late code of the sheet that edits an item in AR. */
+    arEditPart?: Promise<ArEditPart>;
   } = {},
 ) {
   /** Whether the AR session is up, as the controller reports it. */
@@ -607,6 +611,18 @@ function authoring(
     openDraftStore: () =>
       (options.storeOpens ?? Promise.resolve()).then(() => options.store),
     ...(options.summary === undefined ? {} : { summary: options.summary }),
+    ...(options.arEditPart === undefined
+      ? {}
+      : {
+          arEdit: {
+            loader: {
+              load: () => options.arEditPart!,
+              ahead: () => undefined,
+            },
+            root: el() as unknown as HTMLElement,
+            outcome: [],
+          },
+        }),
   });
   // AFTER the wiring, which writes the page's default into the field (as
   // fused-pose-wiring.test.ts does): the creator typed this size.
@@ -9664,6 +9680,159 @@ describe(
       expect(a.dom.objectList.lastModel?.note).toBe(
         '"Broken" is not shown in AR: it could not be drawn.',
       );
+    });
+  },
+);
+
+describe(
+  "the sheet that edits an item in AR, and what ends it",
+  { timeout: SLOW_MS },
+  () => {
+    // Why these tests matter: the sheet writes the text still being typed
+    // when it closes. A Finish or a visit's end that read the tour first
+    // would save it without that text, and a text a rule refused would be
+    // gone with the session and nobody told.
+
+    /** A creator with a placed pin, its sheet open; `onClose` runs once
+     *  when the store says it is closed, as the real one writes then. */
+    async function withOpenSheet(onClose: (host: ArSheetHost) => void) {
+      const page = { holds: false };
+      let shown = false;
+      const part: ArEditPart = {
+        createArSheet: (host) => ({
+          holdsText: () => page.holds,
+          follow: () => {
+            const open =
+              selectCreatorSheet(host.ctx.store.getState()) === "open";
+            const closes = shown && !open;
+            shown = open;
+            if (closes) onClose(host);
+          },
+        }),
+      };
+      const a = authoring({
+        oneStore: true,
+        arEditPart: Promise.resolve(part),
+      });
+      await openFinishableTour(a, { holdArchive: true });
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      const { id } = a.ctx.tourDocument.entries().at(-1)!.object;
+      const openAgain = async () => {
+        a.setup.selectInView(null);
+        a.pick.fn = () => id;
+        a.setup.selectInView(null);
+        a.dom.objectList.listHandlers!.edit();
+        await flush();
+      };
+      await openAgain();
+      expect(sheetOf(a)).toBe("open");
+      return { a, id, page, openAgain };
+    }
+    const sheetOf = (a: ReturnType<typeof authoring>) =>
+      selectCreatorSheet(a.ctx.store.getState());
+    const note = (a: ReturnType<typeof authoring>) =>
+      a.dom.objectList.lastModel?.note ?? "";
+
+    it("says Opening on the card until the sheet is there", async () => {
+      const { a } = await withOpenSheet(() => undefined);
+      a.setup.selectInView(null);
+      a.dom.objectList.listHandlers!.deselect();
+      expect(sheetOf(a)).toBe("closed");
+      a.setup.selectInView(null);
+      a.dom.objectList.listHandlers!.edit();
+      expect(a.dom.objectList.lastModel?.rows[0]?.main).toEqual({
+        label: "Opening…",
+        enabled: false,
+      });
+      await flush();
+      expect(a.dom.objectList.lastModel?.rows[0]?.main?.label).toBe("Edit");
+    });
+
+    it("writes what is typed before a Done reads the tour", async () => {
+      const seen: boolean[] = [];
+      const { a, id } = await withOpenSheet((host) => {
+        seen.push(finishRunning(host.ctx.tourDocument.state()));
+        host.ctx.tourDocument.rename("Typed last");
+      });
+      expect(a.setup.finishNow()).toBe(true);
+      expect(seen).toEqual([false]);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+      expect(sheetOf(a)).toBe("closed");
+      expect(a.ctx.tourDocument.entries().map((e) => e.object.id)).toEqual([
+        id,
+      ]);
+    });
+
+    it("writes what is typed before the visit's end settles it", async () => {
+      const settles: number[] = [];
+      const { a } = await withOpenSheet(() => {
+        settles.push(a.settledLogs().length);
+      });
+      a.endVisit();
+      expect(settles).toEqual([0]);
+      expect(a.settledLogs()).toHaveLength(1);
+      expect(sheetOf(a)).toBe("closed");
+    });
+
+    it("keeps the creator once on a Done over a refused text, and says so", async () => {
+      const { a, page, openAgain } = await withOpenSheet(() => undefined);
+      page.holds = true;
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(sheetOf(a)).toBe("closed");
+      expect(note(a)).toMatch(/^The text you typed is not saved.*Tap Edit/);
+      // Back in the sheet it asks again; from the card it goes.
+      await openAgain();
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+    });
+
+    it("holds a save that waited for a code's measurement over a refused text", async () => {
+      // Why this test matters: this save starts by itself, seconds after the
+      // Done, when the creator may be back in the sheet.
+      const { a, page, openAgain } = await withOpenSheet(() => undefined);
+      let release: () => void = () => undefined;
+      idHold.pass = 1;
+      idHold.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        a.seeTheCode(
+          new Matrix4().makeTranslation(1, 0, 0),
+          "https://gps.csutil.com/tour/?qr=second",
+        );
+        await vi.waitFor(() => {
+          expect(idHold.held).toBeGreaterThan(0);
+        });
+        expect(a.setup.finishNow()).toBe(true);
+        await openAgain();
+        expect(sheetOf(a)).toBe("open");
+        page.holds = true;
+        idHold.gate = null;
+        release();
+        await vi.waitFor(() => {
+          expect(sheetOf(a)).toBe("closed");
+        });
+        await flush();
+        expect(note(a)).toMatch(/^The text you typed is not saved.*Tap Edit/);
+        expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+        expect(a.ctx.saves?.newest() ?? null).toBeNull();
+      } finally {
+        idHold.gate = null;
+        idHold.held = 0;
+        idHold.pass = 0;
+        release();
+      }
+    });
+
+    it("says on the page that a text typed in AR was refused", async () => {
+      const { a, page } = await withOpenSheet(() => undefined);
+      page.holds = true;
+      a.endVisit();
+      expect(note(a)).toMatch(/^The text you typed is not saved/);
     });
   },
 );

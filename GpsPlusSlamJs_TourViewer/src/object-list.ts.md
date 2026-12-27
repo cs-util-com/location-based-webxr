@@ -41,8 +41,11 @@ action, **Edit**. A pure model half and a DOM half.
   - `canMove` - in AR, every item whose drawing follows its pose.
 - `SELECT_HINT` - the AR hint while nothing is selected ("Tap an item to
   select it.": every kind is drawn and pickable in AR).
-- `createObjectListView(container, doc): ObjectListView` - the DOM view over
-  `#object-list`: `bind(handlers)` once, `render(model)` any time.
+- `createObjectListView(container, doc)` - the DOM view over
+  `#object-list`, an `ObjectListView`: `bind(handlers)` once,
+  `render(model)` any time. Its `note` is the live region with the last
+  outcome, always the same element: the open editing sheet holds it
+  meanwhile (`ar-edit/ar-sheet.ts`).
 - `ObjectListHandlers` - `edit()` (the card's "Edit": open the sheet),
   `editText(id, text)`, `move(id)`, `remove(id)`, `undo()`, `deselect()`
   (the card's X), `answer(yes)` (the question).

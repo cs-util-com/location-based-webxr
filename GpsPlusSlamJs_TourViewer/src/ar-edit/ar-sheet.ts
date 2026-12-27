@@ -269,7 +269,7 @@ export function createArSheet(host: ArSheetHost): ArSheet {
     endDrag(event, setShare);
   });
 
-  return { follow };
+  return { follow, holdsText: inspector.holdsText };
 }
 
 /** Keeps the field in use in sight inside `scroller` whenever that changes

@@ -68,6 +68,7 @@ import {
 } from "./sound-setting.js";
 import { wireArEntry } from "./ar-entry.js";
 import { createAuthoringRecording } from "./authoring-recording.js";
+import { createArEditLoader } from "./ar-edit-loader.js";
 import { arSessionLive, wireCreatorSetup } from "./creator-setup.js";
 import { createObjectListView } from "./object-list.js";
 import type { ScanOpen } from "./scan-open.js";
@@ -667,6 +668,7 @@ if (mode === "creator") {
   };
 }
 
+const objectList = createObjectListView(element("object-list"), document);
 const setup = wireCreatorSetup({
   ctx,
   mode,
@@ -747,7 +749,7 @@ const setup = wireCreatorSetup({
     sizeOfferUse: element("size-offer-use"),
     sizeOfferKeep: element("size-offer-keep"),
     // Editing placed objects (authoring plan 2026-09-28-0953 M4).
-    objectList: createObjectListView(element("object-list"), document),
+    objectList,
     stationChip: element("creator-station"),
     scanCard: {
       root: element("scan-card"),
@@ -759,6 +761,11 @@ const setup = wireCreatorSetup({
   // Crash-safe authoring (F13), in this origin's private file system - the
   // desktop editor's draft opens through the same wrapper (M6 E2c).
   openDraftStore: (key) => openDraftStore(navigator, key),
+  arEdit: {
+    loader: createArEditLoader(),
+    root: element("ar-root"),
+    outcome: [objectList.note, element("setup-undo")],
+  },
 });
 hooks.renderAuthorReadout = setup.renderAuthorReadout;
 hooks.startAuthorPipeline = setup.startAuthorPipeline;
