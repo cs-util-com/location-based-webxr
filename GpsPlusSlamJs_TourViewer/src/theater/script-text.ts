@@ -5,7 +5,9 @@
  * Sidecar: `script-text.ts.md`.
  */
 
-import type { ScriptLine } from "./play-script";
+import { MOST_CHARACTERS, MOST_LINES, type ScriptLine } from "./play-script";
+
+export { MOST_CHARACTERS, MOST_LINES };
 
 /** Whoever can speak. */
 export interface Speaker {
@@ -23,11 +25,6 @@ export type ReadLine = Pick<ScriptLine, "text" | "note"> &
 export interface ReadPart {
   readonly lines: readonly ReadLine[];
 }
-
-/** What a script may hold at most: more than any play that is acted with a
- *  phone, and little enough to be read again with every change. */
-export const MOST_LINES = 2000;
-export const MOST_CHARACTERS = 200_000;
 
 export type ScriptReading =
   | {
@@ -62,7 +59,7 @@ const LINE_END = /\r\n|[\n\r\u0085\u2028\u2029]/;
 /** Lines of only these part a script in Markdown. */
 const RULE = /^(?:[-*_=]\s*){3,}$/;
 /** What a chat puts before a line: marks of a quote, bullets, numbers. */
-const BULLETS = /^(?:>\s*|[-+*•·‣\u2013\u2014]\s+|\d{1,3}[.)]\s+)+/;
+const BULLETS = /(?:>\s*|[-+*•·‣\u2013\u2014]\s+|\d{1,3}[.)]\s+)+/y;
 const QUOTED = /^(?:>\s*)+/;
 const QUOTES = `"'“”„‟«»‘’‚‹›`;
 /** Bold and quotes around a name. */
@@ -75,42 +72,58 @@ export const oneLine = (text: string): string =>
 export const nameKey = (name: string): string =>
   oneLine(name).normalize("NFC").toLowerCase().normalize("NFC");
 
-function trimmedOf(text: string, marks: string): string {
-  let [from, to] = [0, text.length];
-  const isMark = (at: number): boolean =>
-    marks.includes(text[at]!) || /\s/.test(text[at]!);
-  while (from < to && isMark(from)) from++;
-  while (to > from && isMark(to - 1)) to--;
-  return text.slice(from, to);
+const isAround = (c: string | undefined): boolean =>
+  c !== undefined && (c === " " || AROUND.includes(c));
+
+/** Where `line` begins behind its bullets. */
+function behindBullets(line: string, from = 0): number {
+  BULLETS.lastIndex = from;
+  return from + (BULLETS.exec(line)?.[0].length ?? 0);
 }
 
-/** The name that is left of `written` without any marks around it, however
- *  they are mixed. */
-function bareName(written: string): string {
-  const name = oneLine(trimmedOf(written, AROUND)).replace(BULLETS, "");
-  return name === written ? name : bareName(name);
-}
-
-interface Head {
-  readonly name: string;
-  readonly note: string;
-}
-
-/** What `head`, the text before a colon, can be split into: all of it a name,
- *  or a name and a note in brackets behind it. */
-function headsOf(head: string): Head[] {
-  const heads: Head[] = [{ name: head, note: "" }];
-  const inner = trimmedOf(head, AROUND);
-  if (!inner.endsWith(")")) return heads;
-  for (let at = head.indexOf("("); at > 0; at = head.indexOf("(", at + 1)) {
-    const note = oneLine(head.slice(at + 1, head.lastIndexOf(")")));
-    heads.push({ name: head.slice(0, at), note });
+/** Where a name at the start of `line` begins without any marks around it,
+ *  however they are mixed. */
+function bareStart(line: string): number {
+  let at = 0;
+  for (let from = -1; from !== at;) {
+    from = at;
+    while (isAround(line[at])) at++;
+    at = behindBullets(line, at);
   }
-  return heads;
+  return at;
 }
 
-const colonsOf = (line: string): number[] =>
-  [...line.slice(0, LONGEST_HEAD).matchAll(/:/g)].map(({ index }) => index);
+/** Where what stands in `line` before `end` ends without marks behind it. */
+function bareEnd(line: string, end: number): number {
+  let to = end;
+  while (to > 0 && isAround(line[to - 1])) to--;
+  return to;
+}
+
+/** The bracket that ends a note right before the colon at `at`, or -1. */
+function noteEnd(line: string, at: number): number {
+  const end = bareEnd(line, at) - 1;
+  return line[end] === ")" ? end : -1;
+}
+
+/** The figures by their names. */
+interface Names {
+  readonly actorIds: ReadonlyMap<string, string>;
+  /** No name is longer, however its accents are written. */
+  readonly longest: number;
+}
+
+function namesOf(cast: readonly Speaker[]): Names {
+  const actorIds = new Map<string, string>();
+  let longest = 0;
+  for (const { actorId, name } of cast) {
+    const key = nameKey(name);
+    if (key === "" || actorIds.has(key)) continue;
+    actorIds.set(key, actorId);
+    longest = Math.max(longest, key.normalize("NFD").length);
+  }
+  return { actorIds, longest };
+}
 
 /** The first colon that is not within brackets. */
 function plainColon(line: string): number {
@@ -157,29 +170,59 @@ function wordsBehind(rest: string, head: string): string {
   return isWhole ? oneLine(words.slice(0, -1)) : words;
 }
 
-type Named = (name: string) => string | undefined;
+interface Known {
+  readonly actorId: string;
+  /** It is the name with nothing around it. */
+  readonly isPlain: boolean;
+}
+
+/** Whoever has the name that `line` begins with and that ends before `end`;
+ *  also without the marks around it when `bareFrom` says where it begins
+ *  then. */
+function knownBefore(
+  line: string,
+  bareFrom: number | null,
+  end: number,
+  { actorIds, longest }: Names,
+): Known | null {
+  const actorOf = (from: number, to: number): string | undefined =>
+    // A space may be left at the end.
+    to - from > longest + 1
+      ? undefined
+      : actorIds.get(nameKey(line.slice(from, to)));
+  const asIs = actorOf(0, end);
+  if (asIs !== undefined) return { actorId: asIs, isPlain: true };
+  if (bareFrom === null) return null;
+  const bare = actorOf(bareFrom, bareEnd(line, end));
+  return bare === undefined ? null : { actorId: bare, isPlain: false };
+}
 
 /** `line` when it begins with a name that somebody has; `isBare`: also with
  *  marks around the name. */
-function knownIn(
-  line: string,
-  actorOf: Named,
-  isBare: boolean,
-): ReadLine | null {
-  for (const at of colonsOf(line)) {
-    const head = line.slice(0, at);
-    for (const { name, note } of headsOf(head)) {
-      const asIs = actorOf(name);
-      const actorId =
-        asIs ??
-        (isBare
-          ? (actorOf(trimmedOf(name, AROUND)) ?? actorOf(bareName(name)))
-          : undefined);
-      if (actorId === undefined) continue;
-      const rest = line.slice(at + 1);
-      const text = asIs === undefined ? wordsBehind(rest, head) : oneLine(rest);
-      return { actorId, text, ...(note !== "" && { note }) };
+function knownIn(line: string, names: Names, isBare: boolean): ReadLine | null {
+  const bareFrom = isBare ? bareStart(line) : null;
+  /** The first bracket that has a name before it. */
+  let note: (Known & { readonly at: number }) | null = null;
+  const most = Math.min(line.length, LONGEST_HEAD);
+  for (let at = 0; at < most; at++) {
+    if (line[at] === "(" && note === null) {
+      const known = knownBefore(line, bareFrom, at, names);
+      if (known) note = { ...known, at };
     }
+    if (line[at] !== ":") continue;
+    const whole = knownBefore(line, bareFrom, at, names);
+    const end = whole || note === null ? -1 : noteEnd(line, at);
+    const known = whole ?? (end > 0 ? note : null);
+    if (known === null) continue;
+    const rest = line.slice(at + 1);
+    const words = whole || note === null ? "" : line.slice(note.at + 1, end);
+    return {
+      actorId: known.actorId,
+      text: known.isPlain
+        ? oneLine(rest)
+        : wordsBehind(rest, line.slice(0, at)),
+      ...(oneLine(words) !== "" && { note: oneLine(words) }),
+    };
   }
   return null;
 }
@@ -188,19 +231,20 @@ function knownIn(
 function unknownIn(line: string): ReadLine | null {
   const at = plainColon(line);
   if (at < 0) return null;
-  const head = line.slice(0, at);
-  const { name: written, note } = headsOf(head)[1] ?? headsOf(head)[0]!;
-  const name = bareName(written);
+  const end = noteEnd(line, at);
+  const open = end < 0 ? -1 : line.slice(0, end).indexOf("(", 1);
+  const name = line.slice(bareStart(line), bareEnd(line, open < 0 ? at : open));
   if (!looksLikeName(name, line, at)) return null;
-  const text = wordsBehind(line.slice(at + 1), head);
+  const text = wordsBehind(line.slice(at + 1), line.slice(0, at));
+  const note = open < 0 ? "" : oneLine(line.slice(open + 1, end));
   return { actorId: null, name, text, ...(note !== "" && { note }) };
 }
 
-function lineIn(line: string, actorOf: Named): ReadLine | null {
-  const plain = line.replace(BULLETS, "");
+function lineIn(line: string, names: Names): ReadLine | null {
+  const plain = line.slice(behindBullets(line));
   return (
-    knownIn(line, actorOf, false) ??
-    knownIn(plain, actorOf, true) ??
+    knownIn(line, names, false) ??
+    knownIn(plain, names, true) ??
     unknownIn(plain)
   );
 }
@@ -219,35 +263,24 @@ export function scriptIn(
     const [has, most] = [rows.length, MOST_LINES];
     return { kind: "refused", tooMany: "lines", has, most };
   }
-  const actorIds = new Map<string, string>();
-  for (const { actorId, name } of cast) {
-    const key = nameKey(name);
-    if (key !== "" && !actorIds.has(key)) actorIds.set(key, actorId);
-  }
-  const actorOf: Named = (name) => actorIds.get(nameKey(name));
-
-  const parts: { lines: ReadLine[] }[] = [];
+  const names = namesOf(cast);
+  /** The parts, each line with the rows that go on with it: joined at the end,
+   *  since each joining reads all words anew. */
+  const parts: { one: ReadLine; rows: string[] }[][] = [];
   const unknown = new Map<string, { name: string; lines: number }>();
-  let before = "";
+  const before: string[] = [];
   let isNewPart = true;
   for (const row of rows) {
-    const line = row.trim();
+    const line = oneLine(row);
     const words = oneLine(line.replace(QUOTED, ""));
     if (words === "" || RULE.test(words)) {
       isNewPart = true;
       continue;
     }
-    const read = lineIn(line, actorOf);
-    const last = parts.at(-1)?.lines;
+    const read = lineIn(line, names);
+    const last = parts.at(-1);
     if (read === null) {
-      if (last === undefined) before = oneLine(`${before} ${words}`);
-      else {
-        const one = last.at(-1)!;
-        last[last.length - 1] = {
-          ...one,
-          text: oneLine(`${one.text} ${words}`),
-        };
-      }
+      (last?.at(-1)?.rows ?? before).push(words);
       continue;
     }
     if (read.actorId === null) {
@@ -255,11 +288,22 @@ export function scriptIn(
       const { name, lines } = unknown.get(key) ?? { name: read.name, lines: 0 };
       unknown.set(key, { name, lines: lines + 1 });
     }
-    if (isNewPart || last === undefined) parts.push({ lines: [read] });
-    else last.push(read);
+    const said = { one: read, rows: read.text === "" ? [] : [read.text] };
+    if (isNewPart || last === undefined) parts.push([said]);
+    else last.push(said);
     isNewPart = false;
   }
-  return { kind: "read", parts, unknown: [...unknown.values()], before };
+  return {
+    kind: "read",
+    parts: parts.map((lines) => ({
+      lines: lines.map(({ one, rows: all }) => ({
+        ...one,
+        text: all.join(" "),
+      })),
+    })),
+    unknown: [...unknown.values()],
+    before: before.join(" "),
+  };
 }
 
 /** The parts as text. Whoever is not in the cast has the id for a name. */

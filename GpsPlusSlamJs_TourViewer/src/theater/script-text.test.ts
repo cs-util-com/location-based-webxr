@@ -181,6 +181,41 @@ describe("a script that is too long", () => {
   });
 });
 
+/** The time of the quickest of three tries: the machine may be busy. */
+const quickestMs = (run: () => unknown): number =>
+  Math.min(
+    ...[1, 2, 3].map(() => {
+      const beganMs = performance.now();
+      run();
+      return performance.now() - beganMs;
+    }),
+  );
+
+describe("a text at the limits", () => {
+  // Why this test matters: a script is read again with every change, and one
+  // that is pasted from anywhere must not freeze the page.
+  const fill = (row: string, rows: number): string =>
+    Array(rows)
+      .fill(row.repeat((MOST_CHARACTERS - 9) / rows / row.length - 0.5))
+      .join("\n");
+  it.each([
+    ["prose behind a line", `Ada: x\n${fill("wo ", MOST_LINES - 1)}`],
+    ["prose without a name", fill("wo ", MOST_LINES)],
+    ["signs in many rows", fill("*():", 200)],
+    ["signs in short rows", fill("*():", MOST_LINES)],
+    ["brackets", fill("(", 1)],
+    ["brackets that end", fill("(a):", 100)],
+    ["bullets", fill("> ", 1)],
+    ["bullets in quotes", fill('"1. ', 1)],
+    ["dashes", `${fill("- ", 1)}x`],
+    ["stars", `${fill("*", 1)}Ada: x`],
+    ["spaces", `Ada: x${fill(" ", 1)}y`],
+    ["colons", fill("a:", 1)],
+  ])("is read in no time: %s", (_, text) => {
+    expect(quickestMs(() => read(text))).toBeLessThan(400);
+  });
+});
+
 describe("there and back", () => {
   it("writes what it reads", () => {
     const text = "Ada (a pause): Who?\nThe old King:\n\nZed: Me: I.";

@@ -14,7 +14,7 @@ const PAUSE_S = 1;
 /** Nobody waits longer for a written pause, whatever its number, seconds. */
 const LONGEST_PAUSE_S = 60;
 
-const PIECE = /\([^)]*\)|[^\s(]+|\(/gu;
+const PIECE = /[^\s(]+|\(/gu;
 const PAUSE = /^\(pause(?:\s+(\d+(?:[.,]\d+)?))?\)$/i;
 const VOWELS = /[aeiouyäöüàáâèéêìíîòóôùúû]+/gi;
 
@@ -41,13 +41,31 @@ function secondsOfPiece(text: string, isNote: boolean, rate: number): number {
   return Math.max(1, groups) / rate;
 }
 
+/** The words and notes of `text`. A bracket that never ends is a piece of its
+ *  own. */
+function textsOf(text: string): readonly string[] {
+  const texts: string[] = [];
+  const lastEnd = text.lastIndexOf(")");
+  PIECE.lastIndex = 0;
+  for (let found = PIECE.exec(text); found; found = PIECE.exec(text)) {
+    let [piece] = found;
+    // Looked for only where there is one: else each would be, to the very end.
+    if (piece === "(" && found.index < lastEnd) {
+      piece = text.slice(found.index, text.indexOf(")", found.index) + 1);
+      PIECE.lastIndex = found.index + piece.length;
+    }
+    texts.push(piece);
+  }
+  return texts;
+}
+
 /** All of `text` in its order, end to end in time. */
 export function piecesOf(
   text: string,
   rate = SYLLABLES_PER_S,
 ): readonly ScriptPiece[] {
   let atS = 0;
-  return (text.match(PIECE) ?? []).map((piece) => {
+  return textsOf(text).map((piece) => {
     const isNote = piece.startsWith("(") && piece.endsWith(")");
     const fromS = atS;
     atS += secondsOfPiece(piece, isNote, rate);

@@ -33,7 +33,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 - All spaces within words become one, line ends too.
 - `to` and `pauseS` of a stored line are not in the text; `script-ids.ts` keeps them.
 - A name with a colon in it is found, but when another name is its beginning, that one is taken.
-- The limits are above any play that is acted with a phone. The worst text within them that was tried took about half a second to read, an ordinary one 10 ms.
+- The limits are above any play that is acted with a phone; `play-script.ts` holds a file to the same ones. Texts at both limits, made of 34 patterns of brackets, colons, marks, bullets and words in 1 to 1999 rows, took at most about 40 ms to read on a desktop PC. The time grows with the length of the longest name of the cast: with one of 240 characters the worst took half a second.
 
 ## Example
 

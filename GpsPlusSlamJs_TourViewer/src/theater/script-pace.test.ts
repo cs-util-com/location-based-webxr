@@ -48,6 +48,18 @@ describe("the time of a line", () => {
     expect(piecesOf("(bows) A")[0]).toMatchObject({ isNote: true, toS: 0 });
   });
 
+  // Why this test matters: every word of a page is timed, and a text may hold
+  // anything.
+  it("is quick with brackets that never end", () => {
+    const beganMs = performance.now();
+    expect(piecesOf("(".repeat(100_000))).toHaveLength(100_000);
+    expect(piecesOf(`${"(".repeat(50_000)})`)).toHaveLength(1);
+    expect(performance.now() - beganMs).toBeLessThan(500);
+    expect(piecesOf("a(b)c)d (e").map((one) => one.text)).toEqual([
+      ...["a", "(b)", "c)d", "(", "e"],
+    ]);
+  });
+
   // The prototype pages are the measure.
   it("says the same as the prototype", async () => {
     const pace = await prototype<{
