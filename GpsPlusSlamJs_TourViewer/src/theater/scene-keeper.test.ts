@@ -1117,6 +1117,70 @@ describe("the last copy of a scene", () => {
     expect(s().page.copy).not.toBeNull();
   });
 
+  // Why this test matters: this recording is in no copy, and deleting the scene
+  // is the end of it. That the disk did not give it once is no reason to be
+  // silent about it.
+  it.each([
+    ["is in the play", undefined],
+    ["no write of the scene has yet", /play/],
+  ])(
+    "is none of a take that cannot be read and that %s",
+    async (_name, failOf) => {
+      await perform(1);
+      await director.saveZip();
+      const takeId = await leaveUndecided(failOf);
+      const first = s().page.sceneId!;
+      const play = await bed.disk.read(`${first}/play.json`);
+      expect((await play!.text()).includes(takeId)).toBe(failOf === undefined);
+      phone.page.die();
+      phone = theaterPhone(bed.page());
+      phone.page.unreadable = new RegExp(`${takeId}/voice-0`);
+      director = createTheaterDirector(phone.device, "");
+      await director.open();
+      await listed();
+      expect(s().page.unusable).toEqual([takeId]);
+      expect(start().card.copy?.words).toMatch(/Changed since/);
+      director.ask("scene");
+      expect(start().question?.copied).toMatch(/Changed since/);
+      expect(start().question?.zip?.label).toBe("Save a copy first");
+
+      // It is no loss any more once the person has it deleted.
+      director.ask("lost");
+      await director.confirm();
+      expect(s().page.unusable).toEqual([]);
+      expect(isCurrent()).toBe(true);
+    },
+  );
+
+  it("does not miss a take without a voice that was cleared away", async () => {
+    await perform(1);
+    await director.saveZip();
+    const takeId = await leaveUndecided();
+    const folder = `${await hereId()}/${takeId}`;
+    phone.page.die();
+    await bed.disk.remove(`${folder}/voice-0.webm`);
+    await openPage();
+    await settled();
+    expect((await bed.disk.list(folder)).files).toEqual([]);
+    expect(isCurrent()).toBe(true);
+  });
+
+  it("is not measured by what cannot be read in another scene", async () => {
+    const takeId = await leaveUndecided();
+    phone.page.die();
+    phone = theaterPhone(bed.page());
+    phone.page.unreadable = new RegExp(`${takeId}/voice-0`);
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    await director.scenes.create();
+    const empty = markNow(s());
+    phone.page.die();
+    await openPage();
+    expect(s().page.unusable).toEqual([]);
+    expect(document().draft).toBeNull();
+    expect(markNow(s())).toBe(empty);
+  });
+
   // Why this test matters: the note is about this phone. In the file it would
   // say of a scene on another phone that there is a copy of it.
   it("is not in the file, and belongs to one scene", async () => {

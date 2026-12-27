@@ -5,7 +5,7 @@
  */
 import { configureStore, isAnyOf, type UnknownAction } from "@reduxjs/toolkit";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { madePlays } from "../test-support/made-plays";
 import {
   openLast,
@@ -25,6 +25,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { endSecond } from "./clip-time";
+import { COPY_FILE, markNow } from "./last-copy";
 import { pageActions, pageReducer } from "./page-slice";
 import { playIn, playText } from "./play-file";
 import { exportScene } from "./scene-export";
@@ -396,6 +397,9 @@ async function keeperOn(page: TheaterPage) {
     files,
     dispatch: store.dispatch,
     shows: () => store.getState().page,
+    /** Whether the last copy still holds all that is there. */
+    isCopied: () =>
+      store.getState().page.copy?.of === markNow(store.getState()),
     now: () => store.getState().theater.document,
     /** Does all of it, and stores it as the page does after each edit. */
     async edit(...edits: UnknownAction[]) {
@@ -566,6 +570,31 @@ describe("a take that nobody decided about and that was moved and cropped", () =
     });
     const { now } = await keeperOn(there);
     expect(rounded(now().draft)).toEqual(rounded(draft));
+  });
+
+  // Why this test matters: the copy holds the take as it was. What was done to
+  // it since is in no copy, also while the take cannot be read again.
+  it("is another one than in a copy once it was cropped after that", async () => {
+    const made = await unread();
+    const { page, keeper, bed, sceneId, take, crop, isCopied } = made;
+    page.unreadable = null;
+    await keeper.saveFile("zip");
+    expect(isCopied()).toBe(true);
+    await vi.waitFor(async () =>
+      expect((await bed.disk.list(sceneId)).files).toContain(COPY_FILE),
+    );
+    page.die();
+    const second = bed.page();
+    const readable = await keeperOn(second);
+    expect(readable.isCopied()).toBe(true);
+    await readable.edit(crop);
+    second.die();
+    const third = bed.page();
+    third.unreadable = new RegExp(`${take.takeId}/`);
+    const last = await keeperOn(third);
+    expect(last.now().draft).toBeNull();
+    expect(last.shows().copy).not.toBeNull();
+    expect(last.isCopied()).toBe(false);
   });
 
   // Why this test matters: a person deletes a scene once there is a copy.

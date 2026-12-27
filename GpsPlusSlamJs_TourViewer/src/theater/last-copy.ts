@@ -50,28 +50,37 @@ function markOf(text: string): string {
 /** A mark of what a copy of `scene` holds: how it is called, who plays and
  *  how, the takes that play, those nobody has decided about with where they
  *  lie, how they are cropped, their pins and what is spoken in them, and the
- *  script.
+ *  script. Of a take that cannot be read and of which nothing else is known,
+ *  its id is in `unreadIds`: whether the copy has it nobody can say.
  *  What lies in the bin is not in a copy and does not count. */
 export function contentMark(
   scene: TheaterScene,
   undecided: readonly WaitingTake[],
+  unreadIds: readonly string[] = [],
 ): string {
   // Only what a person can have changed: the rest is put together anew when
   // their files are read.
-  const waiting = undecided
-    .map(({ takeId, startS, lengthS, ...more }) => {
-      const { fromS = 0, pauses = [], pins = [], lines = [] } = more;
-      return inOrder({ takeId, startS, lengthS, fromS, pauses, pins, lines });
-    })
-    .sort();
+  const known = undecided.map(({ takeId, startS, lengthS, ...more }) => {
+    const { fromS = 0, pauses = [], pins = [], lines = [] } = more;
+    return inOrder({ takeId, startS, lengthS, fromS, pauses, pins, lines });
+  });
+  const waiting = [...known, ...unreadIds].sort();
   const { name = null, actors, parts } = scene;
   const kept = keptTakes(scene);
   return markOf(inOrder([name, actors, kept, waiting, parts ?? null]));
 }
 
-/** The same of the scene that is open, as it is now. */
-export const markNow = (s: PageRootState): string =>
-  contentMark(s.theater.document.scene, undecidedTakes(s));
+/** The same of the scene that is open, as it is now, with the takes that
+ *  cannot be read: they go when the scene is deleted. */
+export function markNow(s: PageRootState): string {
+  const { unread, unusable } = s.page;
+  const isKnown = new Set(unread.map((take) => take.takeId));
+  return contentMark(
+    s.theater.document.scene,
+    [...undecidedTakes(s), ...unread],
+    unusable.filter((takeId) => !isKnown.has(takeId)),
+  );
+}
 
 /** What a file says of the last copy; `null` when it says nothing. */
 export function lastCopyIn(text: string): LastCopy | null {

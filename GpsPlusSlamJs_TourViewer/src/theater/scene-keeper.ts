@@ -284,6 +284,7 @@ export function createSceneKeeper({
     } finally {
       const takeIds = purged.gone;
       dispatch(theaterDocumentActions.takesPurged({ takeIds }));
+      dispatch(pageActions.unusableGone(takeIds));
     }
     const { gone, failed: notGone } = purged;
     log.add("takes purged", {
@@ -312,7 +313,6 @@ export function createSceneKeeper({
     done: string,
   ): Promise<string> {
     const { gone, failed: notGone } = await purge(scene(), ids);
-    dispatch(pageActions.unusableGone(gone));
     const left = notGone.filter((takeId) => !gone.includes(takeId)).length;
     if (left > 0) {
       const what = left === 1 ? `1 ${one}` : `${left} ${many}`;
@@ -387,6 +387,7 @@ export function createSceneKeeper({
         sceneId: opened.sceneId,
         waiting: opened.found,
         unusable: lost.map((one) => one.takeId),
+        unread: opened.unread,
         refused: opened.refused,
         copy: opened.copy,
       }),
@@ -436,13 +437,14 @@ export function createSceneKeeper({
     const now = new Date();
     // What the file holds: the scene may change while it is on its way.
     const of = markNow(state());
-    const undecided = [...undecidedTakes(state()), ...from.unread()];
+    const { unusable, unread } = state().page;
+    const waiting = [...undecidedTakes(state()), ...unread];
     const { notWhole, unreadable, ...file } = await exportScene(
       from,
       document().scene,
       log.text(),
       now,
-      { unusable: state().page.unusable, waiting: undecided },
+      { unusable, waiting },
     );
     if (!(await device.handOver(file, ZIP_FILE_TYPE))) {
       throw new Said(NOT_SAVED);

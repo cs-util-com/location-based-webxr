@@ -78,6 +78,8 @@ interface PageState {
   readonly waiting: readonly WaitingTake[];
   /** Takes whose files are there and cannot be read. */
   readonly unusable: readonly string[];
+  /** Those of them that wait in the play, as they were left there. */
+  readonly unread: readonly WaitingTake[];
   /** How many scene files were put aside because they hold no scene. */
   readonly refused: number;
   /** The last copy that was saved of the scene. */
@@ -165,6 +167,7 @@ const initialState: PageState = {
   said: null,
   waiting: [],
   unusable: [],
+  unread: [],
   refused: 0,
   copy: null,
   hasMore: false,
@@ -204,6 +207,7 @@ const pageSlice = createSlice({
           sceneId = null,
           waiting = [],
           unusable = [],
+          unread = [],
           refused = 0,
           copy = null,
         },
@@ -212,6 +216,7 @@ const pageSlice = createSlice({
         sceneId?: string | null;
         waiting?: readonly WaitingTake[];
         unusable?: readonly string[];
+        unread?: readonly WaitingTake[];
         refused?: number;
         copy?: LastCopy | null;
       }>,
@@ -229,6 +234,7 @@ const pageSlice = createSlice({
       sceneId,
       waiting,
       unusable,
+      unread,
       refused,
       copy,
     }),
@@ -310,6 +316,7 @@ const pageSlice = createSlice({
     unusableGone: (s, { payload }: PayloadAction<readonly string[]>) => ({
       ...s,
       unusable: s.unusable.filter((takeId) => !payload.includes(takeId)),
+      unread: s.unread.filter(({ takeId }) => !payload.includes(takeId)),
     }),
     /** Something went wrong beside the step that runs, if one does. */
     warned: (s, { payload }: PayloadAction<string>) => ({

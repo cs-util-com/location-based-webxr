@@ -98,10 +98,10 @@ export interface OpenScene extends Pick<PlayFacts, "playId"> {
   readonly found: readonly WaitingTake[];
   /** Folders of takes that cannot be offered. They stay until a purge. */
   readonly unusable: readonly Unusable[];
-  /** Those of them that the play has as waiting, as they were left, without
-   *  what was purged since. `saveScene` stores them by itself; whoever hands
+  /** Those of them that the play has as waiting, as they were left.
+   *  `saveScene` stores them by itself until they are purged; whoever hands
    *  the scene over has to give them along: they may be readable by then. */
-  unread(): readonly WaitingTake[];
+  readonly unread: readonly WaitingTake[];
   /** How many scene files held no scene and were put aside. */
   readonly refused: number;
   /** The last copy that was saved of it, as far as anybody noted it. */
@@ -450,9 +450,10 @@ export async function openScene(
   const { folders, files: beside } = await files.list(sceneId);
   for (const takeId of undecidedOf(play, folders)) await find(takeId);
   /** Those that wait and cannot be read here: another time they may be. */
-  let unread = waiting.filter(({ takeId }) =>
+  const unread = waiting.filter(({ takeId }) =>
     unusable.some((one) => one.takeId === takeId),
   );
+  let stillUnread = unread;
   /** Every name a take of this scene ever had: none is given again. */
   const names = new Set(folders);
   for (const { takeId } of [...scene.takes, ...waiting]) names.add(takeId);
@@ -529,7 +530,7 @@ export async function openScene(
     scene,
     found,
     unusable,
-    unread: () => unread,
+    unread,
     refused: beside.filter((name) => REFUSED_FILE.test(name)).length,
     copy,
     async noteCopy(next) {
@@ -573,7 +574,7 @@ export async function openScene(
     read,
     readMovement: (takeId) => readMovement(fileOf(takeId)),
     saveScene(next, undecided = []) {
-      const all = [...undecided, ...unread];
+      const all = [...undecided, ...stillUnread];
       return playFile.save(playText(next, { playId, recorded, waiting: all }));
     },
     saveLog: (text) => logFile.save(text),
@@ -603,7 +604,7 @@ export async function openScene(
         if (purged?.isGone) gone.push(takeId);
         if (purged?.hasFailed) failed.push(takeId);
       }
-      unread = unread.filter(({ takeId }) => !gone.includes(takeId));
+      stillUnread = stillUnread.filter((one) => !gone.includes(one.takeId));
       return { gone, failed };
     },
     async flush() {
