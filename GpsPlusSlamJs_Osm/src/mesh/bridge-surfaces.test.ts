@@ -224,6 +224,23 @@ describe("the ways side by side on a bridge", () => {
     expect(heightsOver(drawn(pair, low), 50, 3)[0]).toBeCloseTo(0.9, 1);
   });
 
+  it("leave a narrow path free wherever it crosses", () => {
+    // WHY: a piece of the surface is 12 m long, a path 2 m wide.
+    const low = (p: LatLng): number => (river(p) > 0 ? 1 : 0);
+    const pair = [across(TRAM, 0), across(TRAM, 6)];
+    for (let x = 24; x < 38; x += 1) {
+      const path = way({ highway: "footway" }, [
+        [x, -80],
+        [x, 80],
+      ]);
+      const meshes = drawn([...pair, path], low);
+      for (const y of [-1, 1, 3, 5, 7]) {
+        const top = Math.max(...heightsOver(meshes, x, y));
+        expect(top, `at ${x}, ${y}`).toBeLessThan(0.1);
+      }
+    }
+  });
+
   it("change nothing of a bridge with one way, nor on flat ground", () => {
     const one = [across(ROAD, 0)];
     expect(triangles(drawn(one))).toBe(triangles(waysOnly(one)));

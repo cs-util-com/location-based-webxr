@@ -132,11 +132,14 @@ mitreLimit? }`:
     ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)) and its mapped outline, in
     the colour of a road without a class, with an underside. The outline lies
     20 cm and the parts 10 cm under the ways.
-  - **Open over a street it has no headroom for** (2.5 m). Railway viaducts in
+  - **Open over a street it has no headroom for** (2 m). Railway viaducts in
     a flat height model lie hardly over the streets they cross, and a surface
     there would cover them. Of what the surfaces have under them at ten places,
     between none and nine tenths is such a street. A street is known only where
     the cell that draws the bridge has it.
+  - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
+    Cologne open, and 2, 2, 3 and 7 % in Prague. 2 m is what a person needs, and
+    from 2.5 m on a quay path cut the Hohenzollern Bridge at its east bank.
 - `buildCity(features, ground, { palette })` picks the colours of a
   building without colour tags:
   `"seeded"` (default) the warm palette of `building-palette.ts`, picked from

@@ -802,7 +802,10 @@ function cityRoads(
 }
 
 /** The least a bridge's surface is over a street it covers, metres. */
-const HEADROOM_M = 2.5;
+const HEADROOM_M = 2;
+
+/** Streets are looked for this close under it: the narrowest is 2 m wide. */
+const LOOK_STEP_M = 2;
 
 /**
  * A bridge's surface with an underside, open over every street it has no
@@ -814,21 +817,27 @@ function bridgePlate(
   streetAt: (p: EnuPoint) => number | undefined,
 ): MeshData {
   const { positions, indices } = mesh;
-  // SEEN AT FOUR POINTS: the middle, and half way from it to each corner.
+  const cornerOf = (i: number) => ({
+    x: positions[3 * i]!,
+    height: positions[3 * i + 1]!,
+    y: -positions[3 * i + 2]!,
+  });
+  /** Looks at the triangle on a lattice along its two edges at `a`. */
   const isClear = (a: number, b: number, c: number): boolean => {
-    const mean = (axis: number, k: number): number => {
-      const [p, q, r] = [a, b, c].map((i) => positions[3 * i + axis]!) as [
-        number,
-        number,
-        number,
-      ];
-      const middle = (p + q + r) / 3;
-      return k === 3 ? middle : (middle + [p, q, r][k]!) / 2;
-    };
-    for (let k = 0; k < 4; k += 1) {
-      const street = streetAt({ x: mean(0, k), y: -mean(2, k) });
-      if (street !== undefined && mean(1, k) - street < HEADROOM_M)
-        return false;
+    const [p, q, r] = [cornerOf(a), cornerOf(b), cornerOf(c)];
+    const [m, n] = [q, r].map((to) =>
+      Math.max(1, Math.ceil(Math.hypot(to.x - p.x, to.y - p.y) / LOOK_STEP_M)),
+    ) as [number, number];
+    for (let i = 0; i <= m; i += 1) {
+      for (let j = 0; j / n <= 1 - i / m + 1e-9; j += 1) {
+        const [v, w] = [i / m, j / n];
+        const at = (axis: "x" | "y" | "height") =>
+          p[axis] + v * (q[axis] - p[axis]) + w * (r[axis] - p[axis]);
+        const street = streetAt({ x: at("x"), y: at("y") });
+        if (street !== undefined && at("height") - street < HEADROOM_M) {
+          return false;
+        }
+      }
     }
     return true;
   };
