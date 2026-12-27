@@ -3,8 +3,9 @@
 The root landing page of <https://gps.csutil.com>: a three.js + anime.js
 scroll-story that explains the Location-based WebXR framework to
 non-technical decision makers, and routes builders to the live demo apps
-(`/starter/`, `/qr-demo/`, `/physics/`, `/wayfinding/`, `/osm/`, `/tour/`,
-`/minimal/`, `/recorder/`).
+(`/starter/`, `/qr-demo/`, `/physics/`, `/wayfinding/`, `/osm/`,
+`/tour/edit?start=example`, `/tour/`, `/minimal/`, `/tour/splat/`,
+`/recorder/`).
 
 ## Development
 

@@ -169,6 +169,8 @@ function assertLandingHtml(htmlPath) {
     '/wayfinding/',
     '/osm/',
     '/tour/',
+    '/tour/edit?start=example',
+    '/tour/splat/',
     // Not a demo, but required for the same reason: this footer link is the
     // only inbound path a crawler has to /blog/, and the canonical-copy
     // argument (the blog should outrank the GitHub wiki copy of the same
