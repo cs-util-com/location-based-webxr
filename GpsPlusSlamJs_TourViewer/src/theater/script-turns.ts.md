@@ -1,0 +1,42 @@
+# script-turns.ts
+
+## Purpose
+
+Whose turn it is while somebody acts one figure of a play with its text, and what ends it. An own line ends by a tap and by nothing else. A recorded voice ends with its sound. A line that nobody has recorded passes at an estimated pace.
+
+## Public API
+
+- `createRun({ parts, actorId, voiceS }) -> ScriptRun` - `voiceS`: by line id, how many seconds its recorded voice lasts. The parts follow each other.
+- `reduce(run, action) -> ScriptRun` - the same object when nothing changes. Actions carry `now`, seconds:
+  - `start`; `tick`, with every picture; `resume`.
+  - `said` - the tap; `voice` is where `voice-span.ts` found the voice, `null` keeps the whole turn.
+  - `cut` - an own line begins while the recorded voice before it sounds.
+  - `again` - the line at hand anew when `hasSpoken`, else the last own one.
+  - `back` - to the said own line `index`; from there everything is said again.
+  - `pause` - `voice` is what was half said. `end` - keeps everything, also old tries.
+- `canCut`, `soundingAt`, `ownKept`, `untilOwn`, `roleOf`, `lengthOf`, `breathBefore` - what a page asks. An `index` counts the lines of all parts.
+- `BREATH_S` 0.35 - between a tap and the next voice, and between two lines of others.
+- None throws.
+
+## Invariants & assumptions
+
+- `now` never goes back. For `script-take.ts` it has to be the second of the tape, which runs on while the play is paused.
+- Taps within 0.3 s after an own line or a voice began do nothing.
+- An own line that was said once stays in `said` or `spare` until a new try replaces it. A half one never replaces a whole one.
+- A line that cut in is begun again together with the voice it cut into. Whoever comes next waits until both are over.
+- `tries` holds every try that was ever kept, also replaced ones, in the order of the clock. `script-take.ts` picks from it. Nothing else of the run differs from the prototype.
+- `pauseS` and `to` of a line are not looked at.
+- The length of a voice is above 0 and finite; the caller has checked it.
+
+## Example
+
+```ts
+let run = createRun({ parts, actorId: "ada", voiceS: { "a/2": 3.1 } });
+run = reduce(run, { type: "start", now: 0 });
+run = reduce(run, { type: "said", now: 4, voice: { fromS: 0.6, toS: 3.2 } });
+```
+
+## Tests
+
+- `script-turns.test.ts` - random runs beside the prototype, with cuts, ways back and stops: the same state and the same answers after each step; what `tries` holds; examples for each rule.
+- `script-take.test.ts` - whole runs to what is stored.
