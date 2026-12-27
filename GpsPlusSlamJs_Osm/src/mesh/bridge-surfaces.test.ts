@@ -316,6 +316,22 @@ describe("the ways side by side on a bridge", () => {
     }
   });
 
+  it("reach a bank with a road along it", () => {
+    const pair = [across(ROAD, 0), across(ROAD, 12)];
+    const quay = way({ highway: "residential" }, [
+      [-100, -40],
+      [-100, 0],
+      [-100, 12],
+      [-100, 40],
+    ]);
+    // The land goes on under the first metres of the bridge.
+    const land = (p: LatLng): number =>
+      Math.abs(frame.toEnu(p).x) >= 95.9 ? 10 : 0;
+    const meshes = drawn([...pair, quay], land);
+    expect(heightsOver(meshes, -96, 6)).not.toEqual([]);
+    expect(heightsOver(meshes, -92, 6)).not.toEqual([]);
+  });
+
   it("change nothing of a bridge with one way, nor on flat ground", () => {
     const one = [across(ROAD, 0)];
     expect(triangles(drawn(one))).toBe(triangles(waysOnly(one)));

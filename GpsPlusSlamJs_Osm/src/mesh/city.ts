@@ -811,7 +811,10 @@ function cityRoads(
 /** The least a bridge's surface is over a street it covers, metres. */
 const HEADROOM_M = 2;
 
-/** Streets are looked for this close under it: the narrowest is 2 m wide. */
+/**
+ * Streets are looked for this close under it: the narrowest is 2 m wide, but
+ * for a path that is tagged narrower.
+ */
 const LOOK_STEP_M = 2;
 
 /**
@@ -873,9 +876,9 @@ function bridgePlate(
         const at = (axis: "x" | "y" | "height") =>
           p[axis] + v * (q[axis] - p[axis]) + w * (r[axis] - p[axis]);
         const street = streetAt({ x: at("x"), y: at("y") });
-        if (street !== undefined && at("height") - street < HEADROOM_M) {
-          return false;
-        }
+        // NOT A ROAD OVER IT: one along the bank crosses the bridge's end.
+        const room = street === undefined ? Infinity : at("height") - street;
+        if (room > 0 && room < HEADROOM_M) return false;
       }
     }
     return true;
