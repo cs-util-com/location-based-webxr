@@ -558,11 +558,8 @@ describe("the scene, whatever is done to it", () => {
           if (after !== before) {
             if (edit.do === "keep") {
               const { takeId, actorId, againId, ...span } = before.draft!;
-              // The scene lets two takes touch by a rounding of a second, of
-              // which the prototype knew nothing.
-              const lengthS = span.lengthS - 1e-6;
               old.keep(
-                { id: takeId, character: actorId, ...span, lengthS },
+                { id: takeId, character: actorId, ...span },
                 againId,
                 "",
               );
