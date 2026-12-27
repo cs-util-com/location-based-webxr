@@ -376,6 +376,11 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     deleted code stays too: only the offered version leaves
     `DraftOpen.carried`. A version the page measured again went along with the
     move and still outranks the folder's.
+  - The stored poster size stays with what stays, unless somebody stated
+    another one since the open: the next open offers that work with the size
+    of the meta. A code's level can hold its own size
+    (`qr.physicalSizeM`, always written by a measurement); objects and
+    settings have only the meta's.
   - Cost: where such codes stay, the record is rewritten after the commit and
     not rejected in it, so a tab closed in between offers the deleted codes
     once more. After a move that broke off, settings or codes of that folder

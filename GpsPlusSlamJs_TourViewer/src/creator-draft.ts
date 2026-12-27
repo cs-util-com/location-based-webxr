@@ -47,6 +47,7 @@ import {
   readSettingsText,
   rejectedIdsOf,
   removeDraftEntry,
+  draftEntryOf,
   SETTINGS_REJECTED,
   storedMeta,
   addDraftBaseKey,
@@ -839,7 +840,8 @@ export function wireCreatorDraft(deps: {
    * applied: every meta write re-states them, or a rejected draft whose
    * files are still on disk would come back. A meta that cannot be read is
    * left alone and the write reads as not landed. `landed` runs before any
-   * later task of the folder.
+   * later task of the folder. A `keepSize` that depends on the folder is
+   * asked in the task, before `change`.
    *
    * @param tourUrl the CREATOR-FACING url, which is what the store is keyed
    *   by. `ctx.session.archive.url` is normalised - for a Drive tour it is
@@ -849,19 +851,43 @@ export function wireCreatorDraft(deps: {
   function recordMeta(
     store: DraftFileStore,
     tourUrl: string,
-    keepSize: boolean,
+    keepSize: boolean | ((rejected: readonly string[]) => Promise<boolean>),
     change: (rejected: readonly string[]) => readonly string[] = (r) => r,
     landed: () => void = () => undefined,
   ): Promise<boolean> {
     const fieldM = printedSizeM();
     return inFolder(tourUrl, async () => {
       const before = await storedMeta(store);
-      const rejected = change(rejectedIdsOf(before?.rejected));
-      const sizeM = (keepSize ? before?.sizeM : undefined) ?? fieldM;
+      const old = rejectedIdsOf(before?.rejected);
+      const keeps =
+        typeof keepSize === "boolean" ? keepSize : await keepSize(old);
+      const rejected = change(old);
+      const sizeM = (keeps ? before?.sizeM : undefined) ?? fieldM;
       const wrote = await writeDraftMeta(store, { tourUrl, sizeM, rejected });
       if (wrote) landed();
       return wrote;
     }).catch(() => false);
+  }
+
+  /** Whether the folder holds an entry this open did not read, but for those
+   *  `rejected`: a mark can name a whole record that a move might have found
+   *  and that is not there. A folder that cannot be listed may hold one. */
+  async function stillUnread(
+    store: DraftFileStore,
+    open: DraftOpen,
+    rejected: readonly string[],
+  ): Promise<boolean> {
+    if (open.unread.size === 0) return false;
+    const keys = await store.keys().catch(() => null);
+    return (
+      keys === null ||
+      keys.some((key) => {
+        const id = draftEntryOf(key);
+        return (
+          id !== undefined && open.unread.has(id) && !rejected.includes(id)
+        );
+      })
+    );
   }
 
   /**
@@ -886,6 +912,10 @@ export function wireCreatorDraft(deps: {
    * lose them in a crash before that rewrite). A crash in between offers the
    * deleted draft's codes again, beside them: visible, never lost.
    *
+   * THE STORED SIZE stays with what stays: the next open offers it with the
+   * size the meta states, and by then the field may show the page's default
+   * (`keepsDraftSize`, asked at the tap, while the field is this tour's).
+   *
    * Everything written from here on lands after the commit and claims what
    * it needs, so the sweep leaves it alone.
    */
@@ -902,6 +932,10 @@ export function wireCreatorDraft(deps: {
       ...offeredCodes.levels,
       ...(offeredCodes.level === null ? [] : [offeredCodes.level]),
     ];
+    const keepsSize = keepsDraftSize(open);
+    const leavesWork = async (rejected: readonly string[]): Promise<boolean> =>
+      holdsCodes(withoutCodes(open.codes, named)) ||
+      (await stillUnread(store, open, rejected));
     let keepsCodes = false;
     const rejects = (): string[] => {
       keepsCodes =
@@ -913,7 +947,7 @@ export function wireCreatorDraft(deps: {
     const committed = recordMeta(
       store,
       tourUrl,
-      false,
+      async (rejected) => keepsSize && (await leavesWork(rejected)),
       (rejected) => [...new Set([...rejected, ...rejects()])],
       () => {
         open.codes = withoutCodes(open.codes, named);

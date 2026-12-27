@@ -3248,6 +3248,60 @@ describe("the printed size of a draft nobody decided on", () => {
     expect(metaOf(disk, SAVED).sizeM).toBe(0.31);
   });
 
+  // Why this matters: what "Delete it" leaves was never offered, and the next
+  // open offers it with the size its meta states. The page's default would
+  // scale every pose of it.
+  it.each([
+    ["the codes", /^codes$/],
+    ["the settings", /^settings$/],
+    ["an object", /^object:hosted$/],
+  ])("stays what it was when Delete it leaves %s", async (_what, of) => {
+    const disk = await diskWithDraft();
+    const broken = failing(disk);
+    broken.faults.reads = { of, times: 1 };
+    const page = newPage(broken);
+    page.open(TOUR, FILE, "16");
+    await flush();
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(page.offers()).toBe(false);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.31);
+  });
+
+  it("stays what it was when Delete it leaves the saved file's codes", async () => {
+    const disk = await diskWithTwoDrafts();
+    const page = newPage(disk);
+    page.open(TOUR, FILE, "16");
+    await flush();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.31);
+  });
+
+  // Why this matters: with the whole draft gone the stored size is a deleted
+  // draft's. A record that the folder might have held, and does not, keeps
+  // nothing.
+  it.each([false, true])(
+    "goes with a draft that Delete it leaves nothing of (moved: %s)",
+    async (moves) => {
+      const disk = await diskWithDraft();
+      filesOf(disk, TOUR).delete(SETTINGS_KEY);
+      const page = newPage(disk);
+      page.open(TOUR, FILE, "16");
+      await flush();
+      const landed =
+        !moves || (await within(page.draft.follow(SAVED), "the move"));
+      expect(landed).toBe(true);
+      page.dom.draftDiscard.click();
+      await flush();
+      const url = moves ? SAVED : TOUR;
+      expect(metaOf(disk, url).sizeM).toBe(0.16);
+      expect(await page.draft.saveMeta()).toBe(true);
+      expect(metaOf(disk, url).sizeM).toBe(0.16);
+    },
+  );
+
   // Why this matters: a size the creator typed is theirs, whatever waits.
   it("gives way to a size typed since", async () => {
     const { disk, page } = await openedWithDefault();
