@@ -210,11 +210,12 @@ Split out of `creator-setup.ts` unchanged.
   - `write(id, write)` - one AWAITED write for the object list's actions.
   - `forgetObject(id)` - remove an id's files after any write issued
     before it.
-    Its base goes with them, so the versions this load's Finishes wrote
-    and its uploads noted are kept in memory per id, and a record written
-    again for a forgotten id (`writeObject`) gets them
-    back after its record: without them a reopen would call this device's
-    own saved work "replaced by a newer one". Cleared by `reset`.
+    Its base goes with them, so the versions the opened draft had noted, this
+    load's Finishes wrote and its uploads noted are kept in memory per id,
+    and every record (`writeObject`) is written with them: without them a
+    reopen would call this device's own saved work "replaced by a newer one".
+    The same holds after a note of a version that did not land, which takes
+    the base away. Cleared by `reset`.
   - `warnNoBackup()` / `persists()` - the once-only "not saving a backup
     copy" note. It is added after the note already standing, never in
     its place (only the "being read" status gives way): a refused write
@@ -628,6 +629,7 @@ notice), plus the draft e2e specs.
   (after a close, a move, a reopen), and the settings flag.
 - `creator-draft-claims.test.ts`: "Delete it" after a move beside another
   draft, and where a record did not read, leaving what was not offered;
+  an edit after a Finish that could not be noted;
   every kind of edit made after "Delete it"
   against every close, reopen, other tour, second "Delete it", failed meta
   write and Finish between the edit and its write, read as the next open

@@ -28,9 +28,12 @@ import {
   draftObjectsSuperseded,
   hostedObjects,
   manifestAsRead,
+  mergeBases,
   restoredText,
   supersededLine,
   restoreOfferText,
+  withBaseKey,
+  type DraftBase,
 } from "./authoring-draft.js";
 import {
   CODES_REJECTED,
@@ -513,46 +516,15 @@ export function wireCreatorDraft(deps: {
   /** The objects this load's Finishes wrote (F19): what a yes to "did you
    *  upload it?" can be about. */
   const finishedIds = new Set<string>();
-  /** The versions this load's Finishes wrote and its uploads noted, per
-   *  id: a forget removes the record WITH its base, so a record written
-   *  again afterwards gets them back - without them a reopen would call
-   *  this device's own saved work "replaced by a newer one". */
-  const knownKeys = new Map<
-    string,
-    { seen: Set<string>; written: Set<string> }
-  >();
-  /** Ids forgotten in this load whose base was removed with them. */
-  const forgottenIds = new Set<string>();
+  /** The versions the opened draft had noted, this load's Finishes wrote
+   *  and its uploads noted, per id. Every record written gets them: a
+   *  forget removes the record WITH its base, and a note that does not land
+   *  takes the base away. Without them a reopen would call this device's own
+   *  saved work "replaced by a newer one". */
+  const knownBases = new Map<string, DraftBase>();
 
-  function rememberKey(id: string, list: "seen" | "written", key: string) {
-    let known = knownKeys.get(id);
-    if (known === undefined) {
-      known = { seen: new Set(), written: new Set() };
-      knownKeys.set(id, known);
-    }
-    known[list].add(key);
-  }
-
-  /** Write a live record; for an id forgotten earlier in this load, put
-   *  back the base keys the forget removed (after the record, as any base
-   *  write). */
-  async function liveWrite(
-    s: DraftFileStore,
-    object: TourObject,
-    blob: Blob | undefined,
-    seen: string | undefined,
-  ): Promise<boolean> {
-    const wrote = await writeDraftLiveRecord(s, object, blob, seen);
-    if (!wrote || !forgottenIds.has(object.id)) return wrote;
-    forgottenIds.delete(object.id);
-    const known = knownKeys.get(object.id);
-    if (known === undefined) return wrote;
-    for (const list of ["seen", "written"] as const) {
-      for (const key of known[list]) {
-        await addDraftBaseKey(s, object.id, list, key);
-      }
-    }
-    return wrote;
+  function rememberKey(id: string, list: keyof DraftBase, key: string) {
+    knownBases.set(id, withBaseKey(knownBases.get(id), list, key));
   }
 
   /** The opened tour's version of an object, recorded as seen with each
@@ -1474,6 +1446,10 @@ export function wireCreatorDraft(deps: {
       // into this store.
       caughtUp = true;
       if (stored === undefined) return false;
+      for (const [id, base] of stored.draft.bases ?? []) {
+        const known = mergeBases(knownBases.get(id), base);
+        if (known !== undefined) knownBases.set(id, known);
+      }
       // A newer edit elsewhere wins: those records are not offered
       // back, and the page says so once.
       const superseded = draftObjectsSuperseded(stored.draft, opened);
@@ -1714,8 +1690,7 @@ export function wireCreatorDraft(deps: {
       gate.release();
       ctx.store.dispatch(tourDraftActions.questionEnded());
       finishedIds.clear();
-      knownKeys.clear();
-      forgottenIds.clear();
+      knownBases.clear();
       offered = null;
       draftStore = undefined;
       draftTourUrl = null;
@@ -1743,7 +1718,10 @@ export function wireCreatorDraft(deps: {
     write: objectWrite,
     writeObject: (object, blob) => {
       const seen = seenKey(object.id);
-      return objectWrite(object.id, (s) => liveWrite(s, object, blob, seen));
+      const known = knownBases.get(object.id);
+      return objectWrite(object.id, (s) =>
+        writeDraftLiveRecord(s, object, blob, seen, known),
+      );
     },
     finished: (ids, written) => {
       for (const id of ids) finishedIds.add(id);
@@ -1791,7 +1769,6 @@ export function wireCreatorDraft(deps: {
       return inFolder(tourUrl, async () => {
         if (await holdsUnread(store, id, open).catch(() => true)) return;
         await removeDraftEntry(store, id);
-        forgottenIds.add(id);
       });
     },
     follow,

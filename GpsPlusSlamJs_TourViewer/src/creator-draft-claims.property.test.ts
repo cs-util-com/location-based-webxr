@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 import { TOUR, anySteps, newRun } from "./test-support/creator-draft-run.js";
 
 describe("any order of opening, answering, editing, moving and failing", () => {
-  // Why this matters: the orders above are the ones somebody thought of. What
+  // Why this matters: the orders written out one by one (in
+  // `creator-draft-claims.test.ts`) are the ones somebody thought of. What
   // the creator was told is saved must be offered, what was told deleted must
   // not be, what was told failed must have changed nothing else, no record
   // nobody was offered may be replaced, and no order may leave a write

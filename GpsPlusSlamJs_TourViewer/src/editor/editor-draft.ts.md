@@ -25,11 +25,13 @@ editor's own namespace, one tab at a time.
     deletion (whose tombstone stays until "Delete it") is offered as the
     edit at the next open, never as deleted again. A key move's carried
     records go through it too: the new key's namespace may hold an older
-    session's tombstone for an id it carries. When the remembered base of
-    its id carries `written` versions, it writes that base again: a
-    forget (an undo back to what a running save writes) took the stored
-    base with it, and without the built versions a reload after that save
-    lands would not offer the record written again.
+    session's tombstone for an id it carries. It writes every version
+    the remembered base of its id carries, in one write: a forget (an undo back
+    to what a running save writes) took the stored base with it, and so did a
+    note of a build that did not land. Without the built versions a reload
+    after that save lands would not offer the record. A key move's records
+    carry them the same way, so an older session's base in the new key's
+    namespace is added to, or goes, and never stays alone beside the record.
   - `settingsUnsaved()` - true while the latest settings write issued
     for the open tour did not land (reset by a close; a write of an
     earlier open sets nothing; a count of the writes keeps an older write

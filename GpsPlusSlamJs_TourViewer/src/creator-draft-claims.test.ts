@@ -721,6 +721,57 @@ describe("a Finish after the tour closed", () => {
   });
 });
 
+describe("an edit after a Finish that could not be noted", () => {
+  const first = tourOf([pin("hosted", "first")]);
+
+  // Why this matters: a Finish notes the version it wrote beside the edit. When
+  // that one write failed, the next edit was noted without it: the page called
+  // it saved, and the finished file took it for one replaced elsewhere.
+  it("is offered on the finished file", async () => {
+    const disk = memoryDraftStores();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    await page.draft.writeObject(pin("hosted", "first"));
+    disk.failPutsOf = /^base:/;
+    page.draft.finished(["hosted"], first);
+    await flush();
+    disk.failPutsOf = null;
+    expect(await page.draft.writeObject(pin("hosted", "second"))).toBe(true);
+    await flush();
+    page.close();
+    expect((await nextOpen(disk, TOUR, first)).objects).toEqual({
+      hosted: "second",
+    });
+  });
+
+  it("is offered on a file finished at an earlier visit", async () => {
+    const disk = memoryDraftStores();
+    const before = newPage(disk);
+    before.open(TOUR);
+    await flush();
+    await before.draft.writeObject(pin("hosted", "first"));
+    before.draft.finished(["hosted"], first);
+    await flush();
+    before.close();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    disk.failPutsOf = /^base:/;
+    page.draft.finished(["hosted"], tourOf([pin("hosted", "second")]));
+    await flush();
+    disk.failPutsOf = null;
+    expect(await page.draft.writeObject(pin("hosted", "third"))).toBe(true);
+    await flush();
+    page.close();
+    expect((await nextOpen(disk, TOUR, first)).objects).toEqual({
+      hosted: "third",
+    });
+  });
+});
+
 describe("the tour's address and printed size", () => {
   // Why this matters: a claim rewrites the whole meta. The address is written
   // as the tour gave it, blanks included, and the size is the creator's own

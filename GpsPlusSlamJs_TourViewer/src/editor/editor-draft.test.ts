@@ -339,6 +339,67 @@ describe("createEditorDraft", () => {
     }
   });
 
+  // Why: a build that could not be noted beside the edit took the note away,
+  // and the next edit's own write of it can fail too. Whatever failed, an edit
+  // the page called saved is offered on the file and on the build.
+  it.each([1, 2, 3])(
+    "a build that could not be noted, then an edit whose write %d of the note fails: both files offer the edit",
+    async (nth) => {
+      const b = memoryDraftStores();
+      const draft = draftIn(b);
+      const original = tour(pin("a"));
+      await draft.open(K1, original);
+      void draft.saveObject(pin("a", "first"));
+      await settled();
+      b.failPutsOf = /^base:/;
+      const built = tour(pin("a", "first"));
+      draft.writes().built(built);
+      await settled();
+      let writes = 0;
+      b.failPutsOf = null;
+      b.beforePut = (key) => {
+        if (key.startsWith("base:")) writes += 1;
+        b.failPutsOf = writes === nth ? /^base:/ : null;
+        return Promise.resolve();
+      };
+      expect(await draft.saveObject(pin("a", "second"))).toBe(true);
+      b.beforePut = null;
+      b.failPutsOf = null;
+      draft.close();
+      for (const file of [original, built]) {
+        const opened = await draftIn(b).open(K1, file);
+        expect(opened.superseded).toBeNull();
+        expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
+      }
+    },
+  );
+
+  // Why: the folder a draft moves to may hold an older session's note of the
+  // versions it saw. Left beside the moved edit it hides it, and the old
+  // folder, emptied by then, no longer has it.
+  it("a move whose note of the versions does not land leaves no older one beside the edit", async () => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    await draft.open(K1, tour(pin("a")));
+    void draft.saveObject(pin("a", "first"));
+    const written = tour(pin("a", "first"));
+    draft.writes().built(written);
+    void draft.saveObject(pin("a", "second"));
+    await settled();
+    b.spaces.set(
+      editorDraftKey(K2),
+      new Map([["base:a", JSON.stringify({ seen: ["older"], written: [] })]]),
+    );
+    b.failPutsOf = /^base:/;
+    draft.writes().landed(written, K2);
+    await draft.idle();
+    b.failPutsOf = null;
+    draft.close();
+    const opened = await draftIn(b).open(K2, written);
+    expect(opened.superseded).toBeNull();
+    expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
+  });
+
   it("an object changed elsewhere since is not offered back, is said once, and its record goes", async () => {
     const b = memoryDraftStores();
     const first = draftIn(b);

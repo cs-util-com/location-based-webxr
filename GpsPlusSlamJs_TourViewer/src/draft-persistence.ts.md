@@ -30,14 +30,18 @@ are the framework's.
   With no codes file there are no codes: the code fields a meta written
   before M3b carried are not read (plan M3b, D5: no old drafts to carry
   over), so the codes have one source.
-- `writeDraftEdit(store, object, blob, seen)` (M6 E2p) - a placement or
-  an edit, and, when `seen` is given, that version added to the object's
-  base as seen hosted (`creator-draft.ts` passes the tour as opened). Both
+- `writeDraftEdit(store, object, blob, seen, known?)` (M6 E2p) - a placement
+  or an edit, and, when `seen` is given, that version added to the object's
+  base as seen hosted (`creator-draft.ts` passes the tour as opened).
+  `known`: every other version the page knows of, added with it in one write.
+  Both pages pass it with every edit: a note of a Finish or a build that did
+  not land took the base away, and one built from `seen` alone would call the
+  edit replaced by the very file this device wrote. Both
   writes run at once; the result is the record's write: a
   base that did not land is removed and costs nothing. One that does not go
   either makes it false, since an older base beside the new record calls it
   replaced. The page's object writes go through it.
-- `writeDraftLiveRecord(store, object, blob, seen) -> Promise<boolean>` -
+- `writeDraftLiveRecord(store, object, blob, seen, known?) -> Promise<boolean>` -
   a live record (`writeDraftEdit`), THEN, only once it landed, the id's
   tombstone removed (`removeDraftDeletion`): an older draft's tombstone
   outranks a record in `readDraft`, so an edit made over an offered
@@ -53,7 +57,7 @@ are the framework's.
   the desktop editor's (`editor/editor-draft.ts`: `saveObject` and a key
   move's carried records).
 - `writeDraftBase(store, id, base)` (M6 E2c) - a whole `base:<id>`
-  written at once: the desktop editor's draft moving a record to a new
+  written at once: the desktop editor's draft moving a deletion to a new
   namespace with the versions it knows (`editor/editor-draft.ts`).
 - `addDraftBaseKey(store, id, list, key)` - one key added to `base:<id>`
   (JSON `{ seen, written }`), read and written in place, nothing written

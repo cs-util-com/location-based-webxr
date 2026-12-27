@@ -30,6 +30,7 @@ import { isWritableQrLevelId } from "gps-plus-slam-app-framework/ar/qr/qr-level-
 import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 
 import {
+  mergeBases,
   withBaseKey,
   type AuthoringDraft,
   type DraftBase,
@@ -279,7 +280,10 @@ export async function copyDraftEntry(
 /**
  * Record a placement or an edit, and - when `seen` is given - that this
  * device saw that version of the object hosted (M6 E2p): the tour as the
- * page opened it. The result is the record's write: a base that did not
+ * page opened it. `known`: every other version the page knows of (what it
+ * built, what an earlier visit noted). They are added too, since a note of
+ * one that failed took the base away, and a base without it calls this edit
+ * replaced. The result is the record's write: a base that did not
  * land is removed, which falls back to the behaviour before E2p. One that
  * does not go either makes it false: an older base beside the new record
  * calls it replaced, and the next open leaves the edit out. Both writes
@@ -291,12 +295,15 @@ export async function writeDraftEdit(
   object: TourObject,
   blob: Blob | undefined,
   seen: string | undefined,
+  known?: DraftBase,
 ): Promise<boolean> {
+  const versions =
+    seen === undefined ? known : withBaseKey(known, "seen", seen);
   const [wrote, based] = await Promise.all([
     writeDraftObject(store, object, blob),
-    seen === undefined
+    versions === undefined
       ? Promise.resolve(true)
-      : addDraftBaseKey(store, object.id, "seen", seen),
+      : addDraftBaseKeys(store, object.id, versions),
   ]);
   return wrote && (based || removeAndCheck(store, [baseKey(object.id)]));
 }
@@ -317,8 +324,9 @@ export async function writeDraftLiveRecord(
   object: TourObject,
   blob: Blob | undefined,
   seen: string | undefined,
+  known?: DraftBase,
 ): Promise<boolean> {
-  const wrote = await writeDraftEdit(store, object, blob, seen);
+  const wrote = await writeDraftEdit(store, object, blob, seen, known);
   if (wrote) await removeDraftDeletion(store, object.id);
   return wrote;
 }
@@ -352,18 +360,27 @@ export async function writeDraftBase(
   return store.put(baseKey(id), JSON.stringify(base));
 }
 
-/** Add one key to an object's base (M6 E2p), read and written in place;
- *  a key already there writes nothing, and a base that cannot be read or
- *  written is removed. */
-export async function addDraftBaseKey(
+/** Add one key to an object's base (M6 E2p), as `addDraftBaseKeys`. */
+export function addDraftBaseKey(
   store: DraftFileStore,
   id: string,
   list: keyof DraftBase,
   key: string,
 ): Promise<boolean> {
+  return addDraftBaseKeys(store, id, withBaseKey(undefined, list, key));
+}
+
+/** Add `keys` to an object's base, read and written in place, in one
+ *  write; keys already there write nothing, and a base that cannot be read or
+ *  written is removed. */
+async function addDraftBaseKeys(
+  store: DraftFileStore,
+  id: string,
+  keys: DraftBase,
+): Promise<boolean> {
   try {
     const before = parseDraftBase(await store.getText(baseKey(id)));
-    const after = withBaseKey(before, list, key);
+    const after = mergeBases(before, keys);
     if (after === before) return true;
     if (await store.put(baseKey(id), JSON.stringify(after))) return true;
   } catch {
