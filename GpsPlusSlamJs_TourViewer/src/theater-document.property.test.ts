@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   binnedTakes,
   castInUse,
+  hasActor,
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
@@ -15,6 +16,7 @@ import {
   type TheaterDocumentState,
   type TheaterScene,
 } from "./theater-document";
+import { namedLike } from "./theater/actor-names";
 import { lanesOf } from "./theater/speech-lanes";
 
 interface OldTake {
@@ -244,6 +246,8 @@ function looksOf({ scene }: TheaterDocumentState, to: number, id: string) {
   return { figure: { figureId, heightM: 1, crownTop: 0.1, neck: 0.3 } };
 }
 
+/** Also those that somebody who was removed may come back with. */
+const NAMES = ["Name", "a", "King", "Jester 2"];
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
   const who = (pick: number): string =>
@@ -330,7 +334,7 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.actorRemoved({ actorId: who(edit.pick) });
     case "rename":
       return act.actorRenamed({
-        ...{ actorId: who(edit.pick), name: `Name ${edit.to}` },
+        ...{ actorId: who(edit.pick), name: NAMES[edit.to]! },
       });
     case "recast":
       return act.actorRecast({
@@ -542,6 +546,26 @@ describe("the scene, whatever is done to it", () => {
         expect(idsIn(scene)).toEqual(idsIn(NEW_SCENE));
         const stored = sceneToStore(end).actors;
         expect(stored).toEqual(reduce(end, act.takeDropped()).scene.actors);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  // Why this test matters: a person who reads "Record Ada" has to know which
+  // one. Who comes back with a take from the bin asked nobody for the name.
+  it("has nobody back under a name that somebody else has", () => {
+    fc.assert(
+      fc.property(GUEST_EDITS, (edits) => {
+        const states = through(edits);
+        states.slice(1).forEach(({ scene, draft }, i) => {
+          const actorId = draft?.actorId;
+          if (hasActor(states[i]!.scene, actorId ?? "")) return;
+          const guest = scene.actors.find((one) => one.actorId === actorId);
+          const same = scene.actors.filter(
+            (one) => guest && namedLike(one.name, guest.name),
+          );
+          expect(same.length).toBeLessThanOrEqual(1);
+        });
       }),
       { numRuns: 300 },
     );

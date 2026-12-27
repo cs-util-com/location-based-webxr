@@ -302,6 +302,36 @@ describe("somebody new", () => {
     expect(cast().sheet?.is).toBe("name");
   });
 
+  it("is not called like somebody whose take is in the bin", async () => {
+    // Why this test matters: the take brings its actor back. There are two of
+    // one name then, and no sentence tells whom it is about.
+    await addAda();
+    await perform();
+    director.cast.open();
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.remove();
+    director.cast.confirmRemove();
+    await addAda("ada");
+    expect(cast().said).toEqual({
+      text: "Ada is out of the play, but has a take in the bin. Choose another name.",
+      isBad: true,
+    });
+    expect(names()).toEqual([]);
+    director.cast.type("Bob");
+    await director.cast.add();
+    director.cast.rename("Ada");
+    expect(cast().said?.text).toMatch(/^Ada is out of the play, but has/);
+    expect(names()).toEqual(["Bob"]);
+  });
+
+  it("may be called like somebody who left without a take", async () => {
+    await addAda();
+    director.cast.remove();
+    await addAda();
+    expect(cast().said).toBeNull();
+    expect(names()).toEqual(["Ada"]);
+  });
+
   it("is not there when the picture cannot be read, which is said", async () => {
     phone.device.castPictures.make.mockRejectedValueOnce(
       new Error("There is nobody in this picture."),

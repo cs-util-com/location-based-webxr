@@ -22,7 +22,7 @@ Putting together who plays, outside of AR: a new play, somebody on its stage, an
 - What the start page said is over when this one opens, and the other way round when a person goes back. What came of AR is told on the start page.
 - Only the reading of a picture can be called off by going back. While something is written nothing closes and nothing else begins.
 - **A name that is being written is taken before anything else is done**: a back gesture and a page that is put away do not tell its field. However often it was stored by then, one writing is one step of the undo, and giving it up brings the name from before it back. One that cannot be had is said once the layer is closed. While something runs it stays in the field. So it does while takes are being deleted, when nobody can be changed: that is said, and the figure stays open until the name is taken.
-- Two who play never have one name; capitals do not tell them apart.
+- Two who play never have one name (`actor-names.ts`); capitals do not tell them apart. Nor has anybody the name of somebody who is out of the play with a take in the bin, which brings them back.
 - **What does not fit is said before anything is chosen, read or written.** A play has room for so many who play and so many figures of its own; those that the page paints cost no figure, and another picture takes the place of the one before it (`fullOf` of `theater-document.ts`).
 - Another picture keeps the height. A figure cut of its background is a new picture, so the undo brings the old one back.
 - Somebody with takes is asked about first. Nobody is removed while a take waits for its decision.
