@@ -128,6 +128,26 @@ function waysByNode(
   return at;
 }
 
+/** The places on land within `SOURCE_REACH_M` along the ways, and `ends`. */
+function placesNear(
+  ends: readonly Place[],
+  nextOf: (place: Place) => readonly Step[],
+): Place[] {
+  const away = new Map(ends.map((end) => [end, 0]));
+  // A `for ... of` over an array also visits what is pushed on the way.
+  const near = [...away.keys()];
+  for (const from of near) {
+    for (const { to, length, isDeck } of nextOf(from)) {
+      const reach = away.get(from)! + length;
+      if (isDeck || reach > SOURCE_REACH_M) continue;
+      if (reach >= (away.get(to) ?? Infinity)) continue;
+      away.set(to, reach);
+      near.push(to);
+    }
+  }
+  return [...away.keys()];
+}
+
 /**
  * The least height at the nodes of the ways round the `joints`, where bridges
  * meet the land, and the ways on land that it lifts over the ground.
@@ -204,21 +224,7 @@ export function rampsAt(
     return place.next;
   };
 
-  const away = new Map(joints.map((joint) => [nodeAt(joint), 0]));
-  // A `for ... of` over an array also visits what is pushed on the way.
-  const near = [...away.keys()];
-  for (const from of near) {
-    for (const { to, length, isDeck: over } of nextOf(from)) {
-      const reach = away.get(from)! + length;
-      if (over || reach > Math.min(SOURCE_REACH_M, away.get(to) ?? Infinity)) {
-        continue;
-      }
-      if (reach === away.get(to)) continue;
-      away.set(to, reach);
-      near.push(to);
-    }
-  }
-  const lifted = [...away.keys()];
+  const lifted = placesNear(joints.map(nodeAt), nextOf);
   for (const place of lifted) place.least = place.ground;
   for (const from of lifted) {
     for (const { to, length, slope } of nextOf(from)) {

@@ -56,7 +56,7 @@ Measured on stored map data and heights of Cologne, Budapest, Hamburg, London,
 New York, Tokyo, Heidelberg and Prague.
 
 - **Tracks, 4 %**: the most the German railway building rules allow on branch
-  lines ([EBO § 7](https://www.gesetze-im-internet.de/ebo/__7.html); 1.25 % on
+  lines ([EBO, section 7](https://www.gesetze-im-internet.de/ebo/__7.html); 1.25 % on
   main lines). 2.5, 4 and 6 % raise nearly the same bridge ends: in Cologne 113,
   110 and 104 by more than 1 m. Only the length of the ramps follows the limit:
   5.3, 3.1 and 2.4 km of track.
