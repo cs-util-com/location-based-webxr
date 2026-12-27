@@ -7,6 +7,7 @@
 
 import {
   keptTakes,
+  sceneToStore,
   type TheaterScene,
   type WaitingTake,
 } from "../theater-document";
@@ -81,7 +82,7 @@ export function markNow(s: PageRootState): string {
   const { unread, unusable } = s.page;
   const isKnown = new Set(unread.map((take) => take.takeId));
   return contentMark(
-    s.theater.document.scene,
+    sceneToStore(s.theater.document),
     [...undecidedTakes(s), ...unread],
     unusable.filter((takeId) => !isKnown.has(takeId)),
   );

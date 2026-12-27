@@ -14,6 +14,7 @@ import {
 import {
   binnedTakes,
   keptTakes,
+  sceneToStore,
   theaterDocumentActions,
   type TheaterDocumentState,
 } from "../theater-document";
@@ -229,7 +230,7 @@ export function createSceneKeeper({
   /** What the scene's file has when the page is in `s`: the scene, and the
    *  takes nobody has decided about, as they are now. */
   const toStore = (s: PageRootState): Parameters<HeldScene["saveScene"]> => [
-    s.theater.document.scene,
+    sceneToStore(s.theater.document),
     undecidedTakes(s),
   ];
   /** While a Keep runs its take is undecided here and may be kept on the disk
@@ -444,7 +445,7 @@ export function createSceneKeeper({
     const waiting = [...undecidedTakes(state()), ...unread];
     const { notWhole, unreadable, ...file } = await exportScene(
       from,
-      document().scene,
+      sceneToStore(document()),
       log.text(),
       now,
       { unusable, waiting },

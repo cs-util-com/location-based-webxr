@@ -769,6 +769,72 @@ describe("a take from the bin that is looked at again", () => {
   });
 });
 
+// Why these tests matter: somebody who was taken out comes back only by a take
+// that is kept. A page that ends while a person only looks at one, and a file
+// that is given away then, must not have decided that for them.
+describe("a take from the bin of somebody who was taken out", () => {
+  /** The king's only take is looked at again, and he is out. */
+  async function looksAtKing() {
+    await perform(1);
+    const sceneId = await hereId();
+    const { actors, takes, ...rest } = await storedScene(bed.disk, sceneId);
+    phone.page.die();
+    await writeScene(bed.disk, sceneId, {
+      ...rest,
+      actors: actors.filter((one) => one.actorId !== "king"),
+      removed: [{ ...actors[0]!, place: 0 }],
+      takes: takes.map((take) => ({ ...take, status: "deleted" })),
+    });
+    await openPage();
+    await enter();
+    expect(document().scene.actors.map((o) => o.actorId)).not.toContain("king");
+    director.act("open bin");
+    expect(state()).toBe("reviewing");
+    expect(document().scene.actors[0]?.actorId).toBe("king");
+    await settled();
+    return sceneId;
+  }
+  const OUT = { actors: [{ actorId: "jester" }, { actorId: "squirrel" }] };
+
+  it("leaves them out when the page ends, until it is kept", async () => {
+    const sceneId = await looksAtKing();
+    phone.page.die();
+    expect(await storedScene(bed.disk, sceneId)).toMatchObject({
+      ...OUT,
+      removed: [{ actorId: "king", place: 0 }],
+    });
+    await openPage();
+    await enter();
+    expect(state()).toBe("recovering");
+    director.act("discard");
+    expect(state()).toBe("choosing");
+    await settled();
+    expect(await storedScene(bed.disk, sceneId)).toMatchObject(OUT);
+    director.act("open bin");
+    director.act("keep");
+    await until("kept");
+    const { actors, removed } = await storedScene(bed.disk, sceneId);
+    expect(actors[0]?.actorId).toBe("king");
+    expect(removed).toBeUndefined();
+  });
+
+  it("leaves them out in a file that is handed over", async () => {
+    await looksAtKing();
+    phone.leaveAr();
+    await director.saveZip();
+    const other = theaterBed().page();
+    await other.store.importFile(phone.files[0]!.blob);
+    const { found, scene } = await openLast(other);
+    expect(scene).toMatchObject(OUT);
+    expect(found).toMatchObject([{ actorId: "king" }]);
+    // It is a copy of this scene, also for the next page.
+    const { copy } = s().page;
+    phone.page.die();
+    await openPage();
+    expect(markNow(s())).toBe(copy!.of);
+  });
+});
+
 describe("the list of the scenes", () => {
   it("says when it cannot be read, and is there the next time", async () => {
     phone.page.die();

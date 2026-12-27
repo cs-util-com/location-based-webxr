@@ -9,6 +9,7 @@
  */
 
 import {
+  createNextState,
   createSlice,
   current,
   type Draft,
@@ -1061,6 +1062,13 @@ function takeDraft(s: Doc): Draft<WaitingTake> | null {
   delete s.isGuest;
   return draft;
 }
+
+/** The scene as a file has it: an actor who is back only while a take of theirs
+ *  waits is out in it, for nobody has decided yet. */
+export const sceneToStore = (s: TheaterDocumentState): TheaterScene =>
+  s.isGuest && s.draft
+    ? createNextState(s, (doc) => removeActor(doc, s.draft!.actorId)).scene
+    : s.scene;
 
 /** Does `step` for the first time; what was undone before is gone. */
 function doStep(s: Doc, step: Draft<SceneStep>): void {

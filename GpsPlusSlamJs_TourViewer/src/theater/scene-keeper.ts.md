@@ -37,6 +37,7 @@ The scene of the page on its way to and from the disk: which one is open, going 
 - **Every take that waits is in the scene's file as one that waits**, where it was put and as it was cropped, and with what it replaces: the one that is asked about and those behind it (`undecidedTakes` in `page-slice.ts`). Every write of the scene has all of them. So a page that ends, or that turns to another scene, asks again about what was seen.
   - Whoever moves or crops something calls `saveScene()` afterwards, also when only the take that waits has changed.
   - A take that was brought back out of the bin waits like any other: the next page asks about it, and it is in the bin again once it is discarded.
+  - Whom only such a take brought back is out in the file, and in one that is handed over, until it is kept (`sceneToStore`).
   - A take that waits goes into the bin without having been rejected when another one is brought back while it waits: it changes places with that one, and can be brought back like any other there.
   - One that was recorded and that no write of the scene has yet is found by its files.
   - One whose files could not be read when the scene was opened stays in the file, too (`open-scene.ts`), until the person has it deleted. A zip has it with what was done to it, for it may be readable by then. If it is not, the zip is no copy, and the words after its name say so.
@@ -66,6 +67,6 @@ await keeper.saveFile("zip");
 
 ## Tests
 
-- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, a take from the bin with the page ended at every change of the disk until it is kept or deleted, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, a scene out of a file that has the same takes as the one that is open, and the note of the last copy.
+- `scene-keeper.test.ts` - through the page, over a disk in memory: from one scene to another and back, what waits, a take from the bin with the page ended at every change of the disk until it is kept or deleted, one of somebody who was taken out, what still runs, what is asked at the wrong time, a browser without Web Locks, a file whose take is not whole, a scene that cannot be had, a full disk, the list, the name, a scene out of a file that has the same takes as the one that is open, and the note of the last copy.
 - `edited-plays.test.ts` - a take that waits and was moved and cropped, with the page ended at every change of the disk while that is stored, with the edits undone, while it cannot be read, in a file that is handed over then, and deleted without having been read.
 - `theater-director.test.ts` - on the scene's real files over a disk in memory: opening, takes that were left behind, keeping and its failures, the zip's content, the log alone, and what is deleted for good, also when the disk refuses.

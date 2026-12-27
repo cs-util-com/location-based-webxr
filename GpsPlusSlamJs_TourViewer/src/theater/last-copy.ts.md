@@ -9,7 +9,7 @@ What the page remembers of the last copy that was saved of a scene: when, and of
 - `COPY_FILE` - `last-copy.json`, beside the scene in its folder.
 - `LastCopy` - `{ atMs, of }`: when the file was handed over, and `contentMark` of the scene at that moment.
 - `contentMark(scene, undecided, unreadIds?) -> string` - a short mark of what a copy holds: the name, those who play with their settings, the own figures they are drawn as, the takes that play, the takes nobody has decided about with where they lie, how they are cropped, their pins and what is spoken in them, the ids of takes that cannot be read and of which nothing else is known, and the script.
-- `markNow(state) -> string` - the same of the scene that is open, with the takes that could not be read when it was opened. The copy is current while `page.copy.of` equals it.
+- `markNow(state) -> string` - the same of the scene that is open, with the takes that could not be read when it was opened, and as its file has it (`sceneToStore`). The copy is current while `page.copy.of` equals it.
 - `lastCopyIn(text) -> LastCopy | null` - what a file says; `null` for anything else than a note. Never throws.
 
 ## Invariants & assumptions
