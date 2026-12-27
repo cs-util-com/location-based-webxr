@@ -10,7 +10,7 @@ import { wrapAngle } from "../angle-easing";
 import type { Joint, Pin } from "../theater-document";
 import { leftSecond, type ClipTime } from "./clip-time";
 import { headingOf, type PlacedFigure } from "./figure-place";
-import { restAt } from "./rest-motion";
+import { inRests } from "./rest-motion";
 import type { TakeMedia } from "./take-media";
 
 const UP = new Vector3(0, 1, 0);
@@ -105,12 +105,11 @@ export function recordedBy(take: JoinedTake): RecordingAt {
   };
 }
 
-/** The same as it is seen: in a long rest it moves no slower than a figure
- *  may, and stands. */
+/** The same as it is seen in its rests (`rest-motion.ts`). */
 export function recordingOf(take: JoinedTake): RecordingAt {
   const recorded = recordedBy(take);
-  const { pauses, pins } = take;
-  if (pauses === undefined) return recorded;
-  const marks = pins?.map(({ atS }) => atS);
-  return (t) => recorded(restAt(pauses, t, marks)?.takeS ?? t);
+  if (take.pauses === undefined) return recorded;
+  const marks = take.pins?.map(({ atS }) => atS);
+  const seen = inRests(recorded, take, marks);
+  return (t) => seen(t).placed;
 }

@@ -353,6 +353,33 @@ describe("the mute button of a lane", () => {
     draw({ lanes: [{ ...KING, isMuted: true }] });
     expect(document.activeElement).toBe(muteButton());
   });
+
+  it("keeps the focus on its own actor when another is called alike", () => {
+    // Why this test matters: the button of "the King" and that of somebody
+    // named "the King" say the same. The next key would mute the wrong voice.
+    const NAMED = { ...KING, actorId: "other", name: "the King", isNow: false };
+    const lanes = [KING, NAMED];
+    draw({ lanes });
+    for (const n of [0, 1]) {
+      const inLane = (selector: string) =>
+        root
+          .querySelectorAll(".lane")
+          [n]!.querySelector<HTMLButtonElement>(selector)!;
+      inLane(".name").focus();
+      draw({ lanes });
+      expect(document.activeElement).toBe(inLane(".name"));
+      inLane(".mute").focus();
+      draw({ lanes: [...lanes] });
+      expect(document.activeElement).toBe(inLane(".mute"));
+    }
+  });
+
+  it("keeps the focus on an actor who is renamed", () => {
+    draw();
+    named("Play the King").focus();
+    draw({ lanes: [{ ...KING, name: "Ada" }] });
+    expect(document.activeElement).toBe(named("Play Ada"));
+  });
 });
 
 describe("the strip under a sheet", () => {

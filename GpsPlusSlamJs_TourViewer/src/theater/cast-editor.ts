@@ -17,6 +17,7 @@ import {
   theaterDocumentActions,
   type TheaterScene,
 } from "../theater-document";
+import { freeName, namedLike } from "./actor-names";
 import { calledFirst } from "./actor-words";
 import { addActor, FULL, whyNoFigure } from "./add-actor";
 import {
@@ -26,7 +27,7 @@ import {
   type Chosen,
 } from "./cast-slice";
 import type { CastPictures } from "./cast-pictures";
-import { isCastStep, namedLike, undoWords } from "./cast-words";
+import { isCastStep, undoWords } from "./cast-words";
 import { characterOf, sizeIn, type Character } from "./characters";
 import { figureIn, figureNamed, type OwnFigure } from "./own-figure";
 import { readLook, type PictureSource } from "./own-looks";
@@ -165,14 +166,23 @@ export function createCastEditor({
     scene().actors.find((actor) => actor.actorId === actorId);
   const figureOf = (actorId: string | null): OwnFigure | undefined =>
     figureNamed(scene().figures, actorOf(actorId)?.libraryId ?? "");
-  const isTaken = (name: string, but?: string): boolean =>
-    scene().actors.some(
-      (one) => one.actorId !== but && namedLike(one.name, name),
-    );
-  function freeName(name: string): string {
-    let free = name;
-    for (let n = 2; isTaken(free); n++) free = `${name.slice(0, 36)} ${n}`;
-    return free;
+  /** Who is out of the play, and comes back with a take. */
+  const inBin = () => {
+    const all = [...scene().takes, ...state().page.waiting];
+    const ids = new Set(all.map((take) => take.actorId));
+    return (scene().removed ?? []).filter((one) => ids.has(one.actorId));
+  };
+  /** Why nobody but `but` can be called `name`; `null` when they can. */
+  function whyTaken(name: string, but?: string): string | null {
+    const hasIt = (one: { readonly actorId: string; readonly name: string }) =>
+      one.actorId !== but && namedLike(one.name, name);
+    if (scene().actors.some(hasIt)) {
+      return `There is already somebody called ${name}.`;
+    }
+    const out = inBin().find(hasIt);
+    return out === undefined
+      ? null
+      : `${calledFirst(out.name)} is out of the play, but has a take in the bin. Choose another name.`;
   }
 
   function show(actorId: string | null, tab: CastTab = "picture"): void {
@@ -283,7 +293,13 @@ export function createCastEditor({
           sheetShown({
             is: "name",
             chosen: source.is === "file" ? { is: "file" } : source,
-            name: name === "" ? "" : freeName(name),
+            name:
+              name === ""
+                ? ""
+                : freeName(
+                    name,
+                    [...scene().actors, ...inBin()].map((one) => one.name),
+                  ),
           }),
         );
         return;
@@ -306,7 +322,8 @@ export function createCastEditor({
     const { chosen, name: written } = sheet;
     const name = cleanName(written);
     if (name === null) return void say(NO_NAME, true);
-    if (isTaken(name)) return void say(takenWords(name), true);
+    const taken = whyTaken(name);
+    if (taken !== null) return void say(taken, true);
     const picture = made;
     dispatch(castBegun("adding"));
     try {
@@ -341,7 +358,8 @@ export function createCastEditor({
     if (nameDraft === null || actorId === null) return null;
     const name = cleanName(nameDraft);
     if (name === null) return NO_NAME;
-    if (isTaken(name, actorId)) return takenWords(name);
+    const taken = whyTaken(name, actorId);
+    if (taken !== null) return taken;
     return callIt(actorId, name) ? null : NOT_NOW;
   }
   /** One writing is one step, however often its name was stored. */
@@ -563,5 +581,3 @@ export function createCastEditor({
 
 const paintedName = (libraryId: string): string =>
   NEW_SCENE.actors.find((one) => one.libraryId === libraryId)?.name ?? "";
-const takenWords = (name: string): string =>
-  `There is already somebody called ${name}.`;

@@ -130,6 +130,25 @@ describe("a new play", () => {
   });
 });
 
+describe("the figures that a height is compared with", () => {
+  it("stand beside a king who has a picture of his own by now", async () => {
+    // Why this test matters: he stands there as he looks, next to the king of
+    // the page. Taken for one, there is nobody left to compare with.
+    director.cast.open();
+    director.cast.show("king");
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    director.cast.tab("height");
+    const { beside } = view().figure!;
+    expect(beside.map((one) => one.libraryId)).toEqual([
+      ...["builtin:king", "builtin:squirrel", expect.stringMatching(/^own:/)],
+    ]);
+    expect(new Set(beside.map((one) => one.actorId)).size).toBe(3);
+    // The slider moves the one that is open.
+    expect(beside.at(-1)!.actorId).toBe("king");
+  });
+});
+
 describe("a stage that was emptied", () => {
   // Why these tests matter: who is out of the play is what a take from its
   // bin, and an undo, lead back to. A stage that is empty and forgets them
@@ -300,6 +319,36 @@ describe("somebody new", () => {
     expect(cast().said?.isBad).toBe(true);
     expect(names()).toEqual(["Ada"]);
     expect(cast().sheet?.is).toBe("name");
+  });
+
+  it("is not called like somebody whose take is in the bin", async () => {
+    // Why this test matters: the take brings its actor back. There are two of
+    // one name then, and no sentence tells whom it is about.
+    await addAda();
+    await perform();
+    director.cast.open();
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.remove();
+    director.cast.confirmRemove();
+    await addAda("ada");
+    expect(cast().said).toEqual({
+      text: "Ada is out of the play, but has a take in the bin. Choose another name.",
+      isBad: true,
+    });
+    expect(names()).toEqual([]);
+    director.cast.type("Bob");
+    await director.cast.add();
+    director.cast.rename("Ada");
+    expect(cast().said?.text).toMatch(/^Ada is out of the play, but has/);
+    expect(names()).toEqual(["Bob"]);
+  });
+
+  it("may be called like somebody who left without a take", async () => {
+    await addAda();
+    director.cast.remove();
+    await addAda();
+    expect(cast().said).toBeNull();
+    expect(names()).toEqual(["Ada"]);
   });
 
   it("is not there when the picture cannot be read, which is said", async () => {
