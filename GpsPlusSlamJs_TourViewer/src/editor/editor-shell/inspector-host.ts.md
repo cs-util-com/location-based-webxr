@@ -145,6 +145,15 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   next plain key was the page's (T toggled the top view). The handler
   finds that control by its name before the commit (`controlName`) and
   focuses the one drawn again under it after (`focusControl`).
+- **A press that leaves a field still counts.** The button going down takes
+  the focus from the field, so the commit draws the inspector before the
+  button comes up; the browser sends a click only when both ends meet the
+  same element, so the first tap on the X (or any other control) after typing
+  did nothing. The host remembers the control's name and the selection when
+  the press begins and, where no click can come, presses the control drawn
+  under that name (`pressControl`). A press moved more than 10 px, or one
+  whose selection changed on the way, does nothing. Controls named by
+  `data-act` only: a field needs the focus alone, which it gets as above.
 - **A typed height is the item's altitude alone** (`groundItems` with one
   item): its place and turn stay bit for bit, so a height never moves an
   item sideways (a pose through the station's frame and back would, by
@@ -180,7 +189,9 @@ store.subscribe(() => {
 - `inspector-host.test.ts` - over AR's inputs and over the desktop's: one
   write for Enter and the blur after it, a refused text kept, marked and sent
   again only once changed, typing committed to the selection before, a text
-  not in the tour counted until it is written or given up, an unknown button
+  not in the tour counted until it is written or given up, a press that
+  begins while a text is typed carried out once, and not after it was moved
+  away or the selection changed, an unknown button
   given to the page. A page without `shown` can leave out no input but
   `fileNameOf` (held by the tests' type check). In AR, no field without a
   command, and a text without one said and kept; the way up from a picture in

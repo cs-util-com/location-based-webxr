@@ -64,6 +64,7 @@ import {
   drawInspector,
   focusControl,
   inspectorDrawing,
+  pressControl,
 } from "./shell-inspector.js";
 import type { ShellPictures } from "./shell-pictures.js";
 /** A stamp per read-along texts object of the tour document: the reducer
@@ -82,6 +83,9 @@ function timingsStampOf(timings: object): string {
 /** An inspector field to type in: a line (an input) or prose (a text
  *  area). */
 type TypedField = HTMLInputElement | HTMLTextAreaElement;
+
+/** How far a press may wander and still be one on the control it began on. */
+const PRESS_STAYS_PX = 10;
 
 function isTyped(target: EventTarget | null): target is TypedField {
   return (
@@ -860,6 +864,40 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     }
     if (editAct(act, ui)) return;
     fallback({ act, button, selected, inCard });
+  });
+
+  // A press takes the focus from the field being typed in, which commits it
+  // and draws the inspector again before the button comes up: the control
+  // under the finger is another element by then, or stands elsewhere, and
+  // the browser sends no click. The press then counts for the control drawn
+  // under the same name, unless it was moved away or the selection changed.
+  let release: ((up: MouseEvent) => void) | null = null;
+  inspector.root.addEventListener("mousedown", (down) => {
+    // One whose end never came (a long press the browser took) is over.
+    if (release !== null)
+      document.removeEventListener("mouseup", release, true);
+    release = null;
+    if (down.button !== 0 || !(down.target instanceof Element)) return;
+    const control = down.target.closest<HTMLElement>("[data-act]");
+    const name = controlName(inspector.root, control);
+    if (control === null || name === null) return;
+    const { selected } = state().editorView;
+    release = (up) => {
+      const stayed =
+        Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY) <=
+        PRESS_STAYS_PX;
+      const clicked =
+        up.target instanceof Node &&
+        control.isConnected &&
+        control.contains(up.target);
+      if (stayed && !clicked && state().editorView.selected === selected) {
+        pressControl(inspector.root, name);
+      }
+    };
+    document.addEventListener("mouseup", release, {
+      once: true,
+      capture: true,
+    });
   });
 
   // A field is committed when it is left (and a line on Enter). One a

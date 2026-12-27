@@ -349,6 +349,89 @@ describe.each(["AR", "desktop"] as const)("the inspector on %s", (page) => {
     shell.hide();
   });
 
+  describe("a press that begins while a text is typed", () => {
+    /** A press on `control` with the mouse or a finger as Chromium sends it,
+     *  let go at `to`: the button down takes the focus from the field, and a
+     *  click follows only on the element that went down, still in the page. */
+    const pressOn = (
+      control: HTMLElement,
+      { to = [100, 100], between = () => undefined as void } = {},
+    ) => {
+      const { act } = control.dataset;
+      const at = (type: string, [clientX, clientY]: number[]) =>
+        new MouseEvent(type, { bubbles: true, clientX, clientY });
+      control.dispatchEvent(at("mousedown", [100, 100]));
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      between();
+      const now = button(act ?? "");
+      now.dispatchEvent(at("mouseup", to));
+      if (now === control) now.dispatchEvent(at("click", to));
+    };
+    const button = (act: string): HTMLElement => {
+      const found = document.querySelector<HTMLElement>(
+        `#shell-inspector [data-act="${act}"]`,
+      );
+      if (found === null) throw new Error(`no button ${act}`);
+      return found;
+    };
+    /** The station `a` open, each of its edits written to the tour. */
+    const typing = () => {
+      const set = setUp(page);
+      set.edits.station.mockImplementation(
+        (stationId: string, edit: object) => {
+          set.store.dispatch(
+            tourDocumentActions.stationEdited({ stationId, edit, what: "x" }),
+          );
+          return "written";
+        },
+      );
+      set.select("station:a");
+      return set;
+    };
+
+    it("counts for the control drawn again under it, once the text is written", () => {
+      // Why this test matters: the press leaves the field, the text is
+      // written and the inspector drawn again, all before the button comes
+      // up. The browser then sends no click, so the first tap on the X
+      // after typing did nothing.
+      const { store, edits, shell } = typing();
+      typeInto("title", "The gate");
+      const close = button("close");
+      pressOn(close);
+      expect(close.isConnected).toBe(false);
+      expect(edits.station.mock.calls).toEqual([["a", { title: "The gate" }]]);
+      expect(store.getState().editorView.selected).toBeNull();
+      shell.hide();
+    });
+
+    it("counts once for a control no draw replaced", () => {
+      // Why this test matters: the browser sends the click itself there. A
+      // second one folds again what the first unfolded.
+      const { fallback, shell } = typing();
+      const mystery = document.createElement("button");
+      mystery.dataset["act"] = "mystery";
+      document.getElementById("shell-inspector")?.append(mystery);
+      pressOn(mystery);
+      expect(fallback).toHaveBeenCalledTimes(1);
+      shell.hide();
+    });
+
+    it("does nothing once it was moved away or another selection is shown", () => {
+      // Why this test matters: a press dragged off a button is taken back,
+      // and one that began for one place must never act on another.
+      const { store, select, shell } = typing();
+      typeInto("title", "The gate");
+      pressOn(button("close"), { to: [100, 140] });
+      expect(store.getState().editorView.selected).toBe("station:a");
+      typeInto("title", "The arch");
+      pressOn(button("close"), { between: () => select("station:b") });
+      expect(store.getState().editorView.selected).toBe("station:b");
+      shell.hide();
+    });
+  });
+
   it("counts a text that is not in the tour until it is written or given up", () => {
     // Why this test matters: the page asks before it is left on this answer
     // alone. Without it the text is gone with the page and no word is said.
