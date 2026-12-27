@@ -110,7 +110,7 @@ import {
   type ShelfDetail,
   shelfDetailOf,
 } from "./asset-shelf/asset-shelf-slice.js";
-import { objectAssetsHeld } from "../tour-document.js";
+import { objectAssetsHeld, storyItemIds } from "../tour-document.js";
 import { sameJson } from "../same-json.js";
 import {
   parseSettingsRecord,
@@ -1340,61 +1340,50 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     );
     const filesIn = Promise.all(filesCarried);
     const carried = [writeMeta(next), ...filesCarried];
-    // An undecided offer's, or this page's: never both, as for the objects.
+    // The order of a step (`followDocument`), read over the saved file: the
+    // items that leave a story of it, the settings, then the deletions, whose
+    // items may stand in a story of the settings.
+    const inStories = storyItemIds(built.at(-1) ?? { stations: [] });
+    const left: Promise<unknown>[] = [];
+    const bring = (
+      id: string,
+      change: TourObject | null,
+      picture?: Blob,
+      after?: Promise<unknown>,
+    ): void => {
+      const landing = carry(next, id, change, bases.get(id), picture, after);
+      carried.push(landing);
+      if (inStories.has(id)) left.push(landing);
+    };
+    // An offer not yet answered (or put off with "Just look") moves too.
+    // Nothing of the same ids is pending: no edit is taken while the offer
+    // is undecided (`draft-edit-gate.ts`), and a Restore writes only once
+    // all of it came through.
+    const pictures = new Map([...pendingPictures, ...(offer?.pictures ?? [])]);
+    for (const object of [...pending.values(), ...(offer?.objects ?? [])]) {
+      if (object === null) continue;
+      const names = tourBlockAssetIds(object).some((id) => files.has(id));
+      bring(
+        object.id,
+        object,
+        pictures.get(object.id),
+        names ? filesIn : undefined,
+      );
+    }
     const settings = settingsPending ?? offer?.settings;
     let landing: Promise<boolean> | undefined;
     if (settings !== undefined) {
       const text = settingsRecordText(settings);
-      const names = [...files.keys()].some((asset) =>
-        text.includes(JSON.stringify(asset)),
+      const names = [...files.keys()].some((id) =>
+        text.includes(JSON.stringify(id)),
       );
-      landing = writeSettingsIn(next, settings, names ? filesIn : undefined);
+      if (names) left.push(filesIn);
+      landing = writeSettingsIn(next, settings, Promise.all(left));
       carried.push(landing);
     }
-    // A deletion waits for the settings: the item may stand in a story there,
-    // and the deletion alone would take it out of the saved file.
-    const waitFor = (
-      change: TourObject | null,
-    ): Promise<unknown> | undefined => {
-      if (change === null) return landing;
-      return tourBlockAssetIds(change).some((asset) => files.has(asset))
-        ? filesIn
-        : undefined;
-    };
-    for (const [id, change] of pending) {
-      carried.push(
-        carry(
-          next,
-          id,
-          change,
-          bases.get(id),
-          pendingPictures.get(id),
-          waitFor(change),
-        ),
-      );
-    }
-    // An offer not yet answered (or put off with "Just look") moves too.
-    if (offer !== null) {
-      // Nothing of the same ids is pending: no edit is taken while the offer
-      // is undecided (`draft-edit-gate.ts`), and a Restore writes only once
-      // all of it came through.
-      for (const object of offer.objects) {
-        carried.push(
-          carry(
-            next,
-            object.id,
-            object,
-            bases.get(object.id),
-            offer.pictures?.get(object.id),
-            waitFor(object),
-          ),
-        );
-      }
-      for (const id of offer.deleted) {
-        carried.push(
-          carry(next, id, null, undefined, undefined, waitFor(null)),
-        );
-      }
+    const gone = [...pending].flatMap(([id, to]) => (to === null ? [id] : []));
+    for (const id of [...gone, ...(offer?.deleted ?? [])]) {
+      bring(id, null, undefined, landing);
     }
     // The old namespace goes only once the new one holds everything:
     // a tab closed right after "Saved to" - nothing

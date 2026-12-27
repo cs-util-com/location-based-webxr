@@ -291,10 +291,13 @@ editor's own namespace, one tab at a time.
   given when it is issued, never looked up when it runs, and is always older,
   so no two queues can wait for each other.
 - **What a key move lets wait** (`moveTo`): a record or the settings wait for
-  the carried files only when they name one, or a reopen would drop them. A
-  carried deletion waits for the carried settings: the item may stand in a
-  story there, and the deletion alone would take it out of the saved file. A
-  refused settings write ends that wait. Everything else lands at once.
+  the carried files only when they name one, or a reopen would drop them. The
+  rest is the order of a step, read over the saved file (the last build):
+  - the settings wait for the record of an item that stands in a story of that
+    file: they take the story's copy away;
+  - a deletion waits for the settings: the item may stand in a story there, and
+    the deletion alone would take it out of the saved file.
+  - A refused write ends each wait. Everything else lands at once.
   - Known limit: while settings that name a large file wait for its copy, the
     settings of later steps wait behind them, and with them the items these
     steps moved into a story. What a tab closed then leaves is listed in

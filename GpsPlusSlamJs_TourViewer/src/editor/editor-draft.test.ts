@@ -2422,12 +2422,13 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     ]).toEqual(["a", "statue-block"]);
   });
 
-  /** The tab closed with what has landed: pin a in the tour `manifest` after
+  /** The tab closed with what has landed: `item` in the tour `manifest` after
    *  a Restore of the draft under K2, as `<where>: <text>`. */
   async function afterRestore(
     b: MemoryDraftStores,
     draft: EditorDraft,
     manifest: TourManifest,
+    item = "a",
   ): Promise<string[]> {
     b.crashAfter = 0;
     b.holdPutsOf = null;
@@ -2453,11 +2454,11 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
       "caption" in c ? String(c.caption) : "";
     return manifestToWrite(state)!.stations.flatMap((station) => [
       ...station.children.flatMap((c) =>
-        c.id === "a" ? [`free: ${words(c)}`] : [],
+        c.id === item ? [`free: ${words(c)}`] : [],
       ),
       ...tourStories(station).flatMap((story) =>
         story.children.flatMap((c) =>
-          c.id === "a" ? [`story: ${words(c)}`] : [],
+          c.id === item ? [`story: ${words(c)}`] : [],
         ),
       ),
     ]);
@@ -2483,6 +2484,17 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
       const draft = draftIn(b);
       await draft.open(K1, manifest);
       await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
+      // The large file belongs to a model that stands free.
+      await draft.writes().saveObject({
+        id: "m",
+        kind: "model",
+        view: "placed",
+        station: stationIdOf("b"),
+        asset: STATUE.id,
+        sizeM: 2,
+        createdAtIso: "2026-11-07T00:00:00.000Z",
+        geo: { lat: 48.5, lon: 9.0, alt: 340, rotation: [0, 0, 0, 1] },
+      });
       const page = followed(draft, manifest);
       page.step(...here);
       await draft.idle();
@@ -2577,6 +2589,57 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
         whole = b.log.length - before < landed;
         expect(
           await afterRestore(b, draft, manifest),
+          `after ${String(landed)} write(s)`,
+        ).toHaveLength(1);
+      }
+    },
+  );
+
+  // Why: the other way round. The saved file holds the item in its story, the
+  // draft has it free: a record, and settings without the story's copy. The
+  // settings alone, read over the saved file, take the item out for good. A
+  // record that names a file still copied waits for it, so the settings must
+  // wait for that record.
+  it.each([
+    ["a pin", "pending", "a"],
+    ["a model whose file is still copied", "pending", "statue-block"],
+    ["a pin", "offered", "a"],
+    ["a model whose file is still copied", "offered", "statue-block"],
+  ] as const)(
+    "%s moved out of a story (%s) is never lost while the draft moves to the saved file",
+    async (_what, from, id) => {
+      const manifest = manifestToWrite(
+        reduce(
+          reduce(
+            initialTourDocumentState,
+            act.opened({ manifest: NAMES_STATUE }),
+          ),
+          into("a"),
+        ),
+      )!;
+      let whole = false;
+      for (let landed = 0; !whole; landed += 1) {
+        const b = memoryDraftStores();
+        let draft = draftIn(b);
+        await draft.open(K1, manifest);
+        await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
+        followed(draft, manifest).step(free(id));
+        await draft.idle();
+        if (from === "offered") {
+          draft.close();
+          draft = draftIn(b);
+          await draft.open(K1, manifest, () => undefined);
+          await draft.idle();
+        }
+        const before = b.log.length;
+        b.holdPutsOf = /^asset:/;
+        b.crashAfter = landed;
+        draft.writes().built(manifest);
+        draft.writes().moved(K2);
+        await settled();
+        whole = b.log.length - before < landed;
+        expect(
+          await afterRestore(b, draft, manifest, id),
           `after ${String(landed)} write(s)`,
         ).toHaveLength(1);
       }
