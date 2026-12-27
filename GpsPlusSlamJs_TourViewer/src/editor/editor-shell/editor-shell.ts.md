@@ -204,7 +204,7 @@ to a station, a story's name in the head takes the focus, selected.
     `duplicate(selection)`, `remove(selection)`;
   - `deps.edits` (`ShellEditCommands`) - the inspector's edits:
     `station(stationId, edit)`, `text(id, text)`, `block(id, field,
-value)` (a block's other text field, B2c), `scene(edit)` (a pose
+value)` (a block's other text field), `scene(edit)` (a pose
     or a size, as the gestures write it), `groundItems(items)` (heights,
     one step), `addItem(stationId, kind)` (a short text or a long text,
     from the tree's add in place and the palette);
