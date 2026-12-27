@@ -82,7 +82,13 @@ export interface CastEditor {
   /** Puts the one that was picked on the stage. */
   add(): Promise<void>;
   // The open figure.
+  /** Its name as far as it is written, or none is. It is taken when the figure
+   *  is left or anything else is done with it. */
+  write(name: string | null): void;
   rename(name: string): void;
+  /** Takes the name that is written, if it can be had, and leaves it in its
+   *  field: the page may be gone in a moment. */
+  storeName(): void;
   setHeight(heightM: number): void;
   setNeck(neck: number, neckX: number): void;
   takeBehindAway(): Promise<void>;
@@ -124,7 +130,7 @@ export function createCastEditor({
   characters,
   log,
 }: CastOptions): CastEditor {
-  const { castBegun, castEnded, castSaid } = castActions;
+  const { castBegun, castEnded, castSaid, nameWritten } = castActions;
   const { figureOpened, sheetShown, behindSeen, libraryRead } = castActions;
   const document = () => state().theater.document;
   const scene = (): TheaterScene => document().scene;
@@ -150,7 +156,6 @@ export function createCastEditor({
   }
   const actorOf = (actorId: string | null) =>
     scene().actors.find((actor) => actor.actorId === actorId);
-  const openOne = () => actorOf(cast().actorId);
   const figureOf = (actorId: string | null): OwnFigure | undefined =>
     figureNamed(scene().figures, actorOf(actorId)?.libraryId ?? "");
   const isTaken = (name: string, but?: string): boolean =>
@@ -308,15 +313,24 @@ export function createCastEditor({
     }
   }
 
-  function rename(text: string): void {
-    const actor = openOne();
-    if (actor === undefined || cast().busy !== null) return;
-    const name = cleanName(text);
-    if (name === actor.name) return;
-    if (name === null) return void say(NO_NAME, true);
-    if (isTaken(name, actor.actorId)) return void say(takenWords(name), true);
-    const { actorId } = actor;
+  /** Gives the open figure the name that is written, or says why not; `null`
+   *  for nothing to say. */
+  function takeName(): string | null {
+    const { nameDraft, actorId } = cast();
+    if (nameDraft === null || actorId === null) return null;
+    const name = cleanName(nameDraft);
+    if (name === null) return NO_NAME;
+    if (isTaken(name, actorId)) return takenWords(name);
     change(theaterDocumentActions.actorRenamed({ actorId, name }));
+    return null;
+  }
+  /** The same for good: what cannot be had is gone from the field. */
+  function endName(): string | null {
+    // It stays in the field while something runs.
+    if (cast().busy !== null || cast().nameDraft === null) return null;
+    const why = takeName();
+    dispatch(nameWritten(null));
+    return why;
   }
 
   function reshape(
@@ -324,6 +338,7 @@ export function createCastEditor({
   ): void {
     const { actorId, busy } = cast();
     if (actorId === null || busy !== null) return;
+    endName();
     const { figureChanged } = theaterDocumentActions;
     change(figureChanged({ actorId, change: of }));
   }
@@ -332,6 +347,7 @@ export function createCastEditor({
     const { actorId, busy } = cast();
     const figure = figureOf(actorId);
     if (actorId === null || figure === undefined || busy !== null) return;
+    endName();
     dispatch(castBegun("cutting"));
     try {
       const file = await held().readPicture(figure.figureId);
@@ -363,6 +379,7 @@ export function createCastEditor({
     keptTakes(scene()).filter((take) => take.actorId === actorId).length;
 
   function go(type: "undo" | "redo"): void {
+    endName();
     const { past, future } = document();
     const step = (type === "undo" ? past : future).at(-1);
     if (cast().busy !== null || step === undefined || !isCastStep(step)) return;
@@ -409,6 +426,7 @@ export function createCastEditor({
     close() {
       if (!cast().isOpen) return;
       picks += 1;
+      endName();
       dispatch(castActions.castClosed());
       left();
     },
@@ -418,17 +436,22 @@ export function createCastEditor({
       if (state().page.busy !== null) return;
       picks += 1;
       dispatch(castEnded());
+      const why = endName();
       dispatch(castActions.layerClosed());
+      if (why !== null) say(why, true);
       if (!cast().isOpen) left();
     },
     show(actorId) {
-      if (cast().busy === null) show(actorId);
+      if (cast().busy !== null) return;
+      endName();
+      show(actorId);
     },
     tab: (tab) => void dispatch(castActions.tabChosen(tab)),
     prove: () => void dispatch(castActions.proofAsked()),
     ask(whom) {
       const { busy, actorId } = cast();
       if (busy !== null) return;
+      endName();
       made = null;
       dispatch(
         sheetShown({ is: "add", actorId: whom === "open" ? actorId : null }),
@@ -438,13 +461,20 @@ export function createCastEditor({
     pick,
     type: (name) => void dispatch(castActions.nameTyped(name)),
     add,
-    rename,
+    write: (name) => void dispatch(nameWritten(name)),
+    rename(name) {
+      dispatch(nameWritten(name));
+      const why = endName();
+      if (why !== null) say(why, true);
+    },
+    storeName: () => void takeName(),
     setHeight: (heightM) => reshape({ heightM }),
     setNeck: (neck, neckX) => reshape({ neck, neckX }),
     takeBehindAway,
     remove() {
       const { actorId, busy } = cast();
       if (actorId === null || busy !== null) return;
+      endName();
       if (document().draft !== null) return void say(WAITS, true);
       if (takesOf(actorId) === 0) takeOut(actorId);
       else dispatch(sheetShown({ is: "remove", actorId }));

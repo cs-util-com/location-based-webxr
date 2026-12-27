@@ -739,6 +739,7 @@ export function createTheaterDirector(
       sheet.own(false);
       player?.pause();
       cards.storeName();
+      cast.storeName();
       keeper.saveLog();
     },
     returned() {

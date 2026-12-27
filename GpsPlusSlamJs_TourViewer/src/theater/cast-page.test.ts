@@ -123,6 +123,24 @@ it("closes one layer with each back gesture", async () => {
   await vi.waitFor(() => expect(page().hidden).toBe(true));
 });
 
+it("takes the name from the field with a back gesture", async () => {
+  click($(".main"));
+  await addAda();
+  const name = $<HTMLInputElement>("#figure-name");
+  const write = (text: string): void => {
+    name.focus();
+    name.value = text;
+    name.dispatchEvent(new Event("input"));
+  };
+  write("Cleo");
+  name.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(name.value).toBe("Ada");
+  write("Bea");
+  history.back();
+  await vi.waitFor(() => expect(page().dataset["layer"]).toBe("stage"));
+  expect(seen()).toEqual(["Bea"]);
+});
+
 it("makes one step of a slider, when the finger lets go", async () => {
   click($(".main"));
   await addAda();

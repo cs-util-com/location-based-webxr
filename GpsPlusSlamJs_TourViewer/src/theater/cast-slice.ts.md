@@ -13,6 +13,7 @@ Where a person is on the page on which they put together who plays: which layers
 
 - A new step clears what was said about the last one. `castSaid` and `castEnded` end what runs.
 - The file that a person chose is not here: `cast-editor.ts` holds it, for it is no value.
+- `nameDraft` belongs to the open figure and goes when another one is opened or none is.
 - `behind` is by the id of a figure, whose picture never changes, so it is never wrong later.
 - What the library holds is kept when the page closes, to be shown at once the next time.
 

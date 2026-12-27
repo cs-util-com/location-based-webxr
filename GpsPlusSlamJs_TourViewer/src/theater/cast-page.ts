@@ -198,7 +198,7 @@ export function createCastPage(
     moving ??= openShow();
     const { figure, tab } = view;
     main.dataset["tab"] = tab;
-    if (name !== doc.activeElement) name.value = view.name;
+    if (name.value !== view.name) name.value = view.name;
     drawTabs(view.tabs);
     for (const button of main.querySelectorAll<HTMLElement>("[role=tab]")) {
       const isOn = button.dataset["is"] === tab;
@@ -243,13 +243,11 @@ export function createCastPage(
   }
   // ---- its name, its height, its neck ----
 
-  name.addEventListener("change", () => {
-    editor.rename(name.value);
-    // What was really taken.
-    name.value = shown?.figure?.name ?? "";
-  });
+  // A back gesture ends the writing without a `change`.
+  name.addEventListener("input", () => editor.write(name.value));
+  name.addEventListener("change", () => editor.rename(name.value));
   name.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") name.value = shown?.figure?.name ?? "";
+    if (event.key === "Escape") editor.write(null);
     if (event.key === "Enter" || event.key === "Escape") name.blur();
   });
 

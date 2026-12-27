@@ -42,6 +42,7 @@ interface Notice {
 
 interface FigureView {
   readonly actorId: string;
+  /** As it is being written. */
   readonly name: string;
   /** Another one is another picture of it, to be read anew. */
   readonly look: string;
@@ -202,7 +203,8 @@ function figureView(
         : ["picture", "head", "height"];
   const tab = tabs.includes(s.cast.tab) ? s.cast.tab : "picture";
   return {
-    ...{ actorId: one.actorId, name: one.name, tab, figure },
+    ...{ actorId: one.actorId, tab, figure },
+    name: s.cast.nameDraft ?? one.name,
     look: JSON.stringify([one.libraryId, figure]),
     proofs: s.cast.proofs,
     tabs: tabs.map((is) => ({ is, label: TABS[is] })),

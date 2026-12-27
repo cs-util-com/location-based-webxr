@@ -43,6 +43,9 @@ export interface CastState {
   /** The figure that is open, over the stage. */
   readonly actorId: string | null;
   readonly tab: CastTab;
+  /** The name of the open figure as far as it is written; `null` while none
+   *  is. */
+  readonly nameDraft: string | null;
   readonly sheet: CastSheet | null;
   readonly busy: CastBusy | null;
   /** What came of the last step. */
@@ -62,6 +65,7 @@ const initialState: CastState = {
   isOpen: false,
   actorId: null,
   tab: "picture",
+  nameDraft: null,
   sheet: null,
   busy: null,
   said: null,
@@ -93,7 +97,13 @@ const castSlice = createSlice({
     ): CastState => ({
       ...s,
       ...{ actorId, tab, sheet: null, said: null },
+      nameDraft: actorId === s.actorId ? s.nameDraft : null,
       proofs: actorId === null ? 0 : s.proofs + 1,
+    }),
+    /** The name of the open figure as far as it is written, or none is. */
+    nameWritten: (s, { payload }: PayloadAction<string | null>): CastState => ({
+      ...s,
+      nameDraft: payload,
     }),
     tabChosen: (s, { payload }: PayloadAction<CastTab>): CastState => ({
       ...s,
@@ -144,7 +154,8 @@ const castSlice = createSlice({
       }
       if (s.sheet !== null) return { ...s, sheet: null, said: null };
       if (s.actorId !== null) {
-        return { ...s, actorId: null, tab: "picture", said: null };
+        const { tab, nameDraft } = initialState;
+        return { ...s, actorId: null, tab, nameDraft, said: null };
       }
       return { ...initialState, library: s.library };
     },

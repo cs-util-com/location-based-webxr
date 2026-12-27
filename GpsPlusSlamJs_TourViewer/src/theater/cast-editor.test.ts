@@ -370,6 +370,65 @@ describe("one who plays", () => {
     expect(names()).toEqual(["Ada", "King"]);
   });
 
+  it("has the name that is in the field when the figure is left", async () => {
+    // Why this test matters: a back gesture and a page that is put away end
+    // the writing without telling the field. The name was gone then.
+    director.cast.write("Bea ");
+    expect(names()).toEqual(["Ada"]);
+    director.cast.back();
+    expect(cast()).toMatchObject({ actorId: null, said: null });
+    expect(names()).toEqual(["Bea"]);
+
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.write("Cleo");
+    director.left();
+    expect(view().figure?.name).toBe("Cleo");
+    await settled();
+    phone.page.die();
+    await openPage();
+    expect(names()).toEqual(["Cleo"]);
+  });
+
+  it("has it before anything else is done with the figure", () => {
+    const [ada] = scene().actors;
+    for (const [i, next] of [
+      () => director.cast.ask("open"),
+      () => director.cast.setHeight(1.2),
+      () => director.cast.show(ada!.actorId),
+      () => director.cast.close(),
+    ].entries()) {
+      director.cast.open();
+      director.cast.show(ada!.actorId);
+      director.cast.write(`Bea ${i}`);
+      next();
+      expect(names()).toEqual([`Bea ${i}`]);
+    }
+  });
+
+  it("says on the stage why a name could not be taken", async () => {
+    director.cast.back();
+    await addKing();
+    director.cast.write("ada");
+    // The page is only hidden: whoever comes back goes on writing.
+    director.left();
+    expect(view()).toMatchObject({ said: null, figure: { name: "ada" } });
+    director.cast.back();
+    expect(view()).toMatchObject({
+      figure: null,
+      said: { text: "There is already somebody called ada.", isBad: true },
+    });
+    expect(names()).toEqual(["Ada", "King"]);
+  });
+
+  it("keeps a name that is written while a picture is changed", async () => {
+    const changing = director.cast.takeBehindAway();
+    director.cast.rename("Bea");
+    await changing;
+    expect(view().figure?.name).toBe("Bea");
+    director.cast.back();
+    expect(names()).toEqual(["Bea"]);
+  });
+
   it("loses an even background, and gets it back by an undo", async () => {
     const { behind } = phone.device.castPictures;
     behind.mockResolvedValueOnce("plain");
