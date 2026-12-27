@@ -19,6 +19,7 @@
 import type { LatLng } from "../model/osm-feature.js";
 import type { OsmGeometry } from "../model/osm-geometry.js";
 import { signedRingArea } from "../model/multipolygon-builder.js";
+import { metresPerDegreeAt } from "./metres-per-degree.js";
 
 export interface Bbox {
   readonly south: number;
@@ -98,21 +99,27 @@ export function padBboxByAxis(
   };
 }
 
-/** Metres per degree of latitude. The one definition in the package. */
-const METRES_PER_DEGREE_LAT = 111_320;
+/**
+ * Metres in the shortest degree of latitude there is, the one at the equator.
+ */
+const SHORTEST_DEGREE_LAT_M = metresPerDegreeAt(0).north;
 
 /**
- * A ground distance in metres, as degrees of latitude and of longitude.
+ * A ground distance in metres, as degrees of latitude and of longitude: a
+ * margin that is never too small.
  *
- * ONE DEFINITION, because there were two. `cellPaddingDegrees` in
- * `resolutions.ts` and the demo worker's plate-clip box both derived this
- * independently, each with its own `111_320` — the "two computations that agree
- * today with nothing asserting they always will" shape that `TERRAIN_EXTENT_M`
- * avoids too.
+ * ONE DEFINITION for `cellPaddingDegrees` in `resolutions.ts` and the demo
+ * worker's plate-clip box: two computations could drift apart with nothing
+ * asserting that they agree.
  *
  * Longitude degrees shorten with latitude, so the same distance is MORE degrees
  * the further from the equator; pass the latitude furthest from the equator that
  * the result has to cover, or the box is short at its far edge.
+ *
+ * Latitude degrees do the opposite: they are shortest at the equator, so the
+ * latitude that is right for longitude would make the latitude margin short
+ * (by up to 1 % for a box that reaches far). It is taken from the equator's
+ * degree instead: up to 1 % too much near a pole, never too little.
  *
  * AT THE POLES this degrades safely rather than breaking: `cos` approaches zero
  * (in floating point ~6.1e-17 at exactly 90°, never 0), so the longitude figure
@@ -132,9 +139,11 @@ export function metresToDegrees(
   latitudeDeg: number,
   metres: number,
 ): { lat: number; lng: number } {
-  const lat = metres / METRES_PER_DEGREE_LAT;
   const poleward = Math.min(Math.abs(latitudeDeg), 90);
-  return { lat, lng: lat / Math.cos((poleward * Math.PI) / 180) };
+  return {
+    lat: metres / SHORTEST_DEGREE_LAT_M,
+    lng: metres / metresPerDegreeAt(poleward).east,
+  };
 }
 
 export function bboxesIntersect(a: Bbox, b: Bbox): boolean {

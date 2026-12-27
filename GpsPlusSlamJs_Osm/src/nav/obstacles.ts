@@ -68,6 +68,7 @@ import { coverCells } from "../spatial/cell-coverage.js";
 import { waterBankLines } from "../mesh/water.js";
 import { isBridgeCrossing } from "../mesh/roads.js";
 import type { Bbox } from "../spatial/clip.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import { segmentCrossesRing } from "../spatial/segment-crossing.js";
 import { segmentDistance } from "../spatial/segment-distance.js";
 import { AFFORDANCE_RES } from "../spatial/resolutions.js";
@@ -729,14 +730,14 @@ function runsAlongAPassage(
   b: PlanarPoint,
   passages: readonly (readonly PlanarPoint[])[],
 ): boolean {
-  // DEGREES ARE ANISOTROPIC and this comparison is in metres, so longitude is
-  // scaled by cos(latitude) before the distance is taken. Everything else in
-  // this module is affine-invariant and needs no such correction; a RADIUS does.
-  const latitude = ((a.y + b.y) / 2) * (Math.PI / 180);
-  const scaleX = Math.cos(latitude);
-  const limit = PASSAGE_CORRIDOR_M / 2 / METRES_PER_DEGREE;
-  const from = { x: a.x * scaleX, y: a.y };
-  const to = { x: b.x * scaleX, y: b.y };
+  // DEGREES ARE ANISOTROPIC and this comparison is in metres, so both axes are
+  // scaled to metres before the distance is taken. Everything else in this
+  // module is affine-invariant and needs no such correction; a RADIUS does.
+  const { north, east } = metresPerDegreeAt((a.y + b.y) / 2);
+  const inMetres = (p: PlanarPoint) => ({ x: p.x * east, y: p.y * north });
+  const limit = PASSAGE_CORRIDOR_M / 2;
+  const from = inMetres(a);
+  const to = inMetres(b);
 
   // THE WHOLE STEP AGAINST THE WHOLE LINE, not the endpoints against the line.
   // A step is admitted when it stays within the corridor at some point along
@@ -749,20 +750,9 @@ function runsAlongAPassage(
     for (let i = 0; i + 1 < passage.length; i++) {
       const p = passage[i]!;
       const q = passage[i + 1]!;
-      const distance = segmentDistance(
-        from,
-        to,
-        {
-          x: p.x * scaleX,
-          y: p.y,
-        },
-        { x: q.x * scaleX, y: q.y },
-      );
+      const distance = segmentDistance(from, to, inMetres(p), inMetres(q));
       if (distance <= limit) return true;
     }
   }
   return false;
 }
-
-/** Metres in one degree of latitude. Good to ~0.5 % anywhere, which is plenty. */
-const METRES_PER_DEGREE = 111_320;

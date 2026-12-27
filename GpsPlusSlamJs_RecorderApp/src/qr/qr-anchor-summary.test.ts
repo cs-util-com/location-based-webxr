@@ -71,6 +71,20 @@ describe('qrAnchorSummaryLines', () => {
     expect(moved).toMatch(/weighting moved it/);
   });
 
+  it('measures a move across the 180 degree meridian the short way', () => {
+    // Why this test matters: subtracting the longitudes there gives 40,000 km,
+    // and the author would read that their code moved around the world.
+    const line = qrAnchorSummaryLines([
+      outcome({
+        lat: 0,
+        lon: 179.99999,
+        unweightedLat: 0,
+        unweightedLon: -179.99999,
+      }), // about 2.2 m apart
+    ]);
+    expect(line).toMatch(/weighting moved it 2\.2 m/);
+  });
+
   it('handles a singular visit without saying "1 visits"', () => {
     expect(qrAnchorSummaryLines([outcome({ sightingCount: 1 })])).toMatch(
       /1 visit\b/

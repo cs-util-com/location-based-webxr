@@ -12,15 +12,13 @@
  * measure.
  */
 
+import { approxDistanceMetres } from 'gps-plus-slam-app-framework/geo/approx-distance';
+
 import type { QrAnchorOutcome } from './qr-level-zip-contributor';
 
 /** Metres of disagreement between the weighted and unweighted answer, above
  *  which it is worth mentioning that the two differ. */
 const NOTEWORTHY_DISAGREEMENT_M = 0.5;
-
-/** Rough metres per degree of latitude/longitude at mid-latitudes — only ever
- *  used to decide whether a difference is worth a sentence. */
-const METRES_PER_DEGREE = 111_000;
 
 /** Appended to the line of a code marked headingUncertain (D31). */
 const HEADING_UNCERTAIN_NOTE =
@@ -86,8 +84,5 @@ function weightingDifferenceM(outcome: QrAnchorOutcome): number | null {
   ) {
     return null;
   }
-  const dLat = (lat - unweightedLat) * METRES_PER_DEGREE;
-  const dLon =
-    (lon - unweightedLon) * METRES_PER_DEGREE * Math.cos((lat * Math.PI) / 180);
-  return Math.hypot(dLat, dLon);
+  return approxDistanceMetres(lat, lon, unweightedLat, unweightedLon);
 }

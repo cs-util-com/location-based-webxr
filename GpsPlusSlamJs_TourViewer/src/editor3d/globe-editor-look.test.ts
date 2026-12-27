@@ -13,6 +13,8 @@ import {
   viewPoseEcef,
 } from "gps-plus-slam-globe/test-utils/view-pose";
 
+import { metresPerDegreeAt } from "osm-h3/spatial/metres-per-degree";
+
 import {
   GLOBE_EDITOR_LOOK,
   aimView,
@@ -26,7 +28,8 @@ import {
   type GlobeObjectOnScreen,
 } from "./globe-editor-look.js";
 
-const M_PER_DEG = 111_320;
+/** The ellipsoid's own factors at 48 degrees, where these views stand. */
+const PER_DEG = metresPerDegreeAt(48);
 
 describe("streetView", () => {
   // Why: the first view stands an eye height over the ground, backed off
@@ -34,7 +37,7 @@ describe("streetView", () => {
   it("stands back south of the centre at eye height, looking at it", () => {
     const pose = streetView({ lat: 48, lng: 11 }, 515);
     const { backM, eyeM } = GLOBE_EDITOR_LOOK;
-    expect((48 - pose.lat) * M_PER_DEG).toBeCloseTo(backM, 3);
+    expect((48 - pose.lat) * PER_DEG.north).toBeCloseTo(backM, 3);
     expect(pose.lng).toBe(11);
     expect(pose.altitudeKm * 1000).toBeCloseTo(515 + eyeM, 6);
     expect(pose.headingDeg).toBe(0);
@@ -181,7 +184,7 @@ describe("aimView", () => {
     for (const pose of [near, far]) {
       expect(pose.pitchDeg).toBe(aimPitchDeg);
       expect(pose.headingDeg).toBe(0);
-      const backOff = (48 - pose.lat) * M_PER_DEG;
+      const backOff = (48 - pose.lat) * PER_DEG.north;
       const up = pose.altitudeKm * 1000 - 520;
       // On the line of sight: up / back = tan(-pitch).
       expect(up / backOff).toBeCloseTo(
@@ -208,7 +211,7 @@ describe("lookFromView", () => {
   // picture's back, or the sky.
   it("stands at the viewpoint, heading and tilting toward the point it looks at", () => {
     const at = { lat: 48, lng: 11, heightM: 501.6 };
-    const metresEast = 6 / (111_320 * Math.cos((48 * Math.PI) / 180));
+    const metresEast = 6 / PER_DEG.east;
     const east = lookFromView(at, {
       lat: 48,
       lng: 11 + metresEast,
@@ -220,7 +223,7 @@ describe("lookFromView", () => {
     expect(east.headingDeg).toBeCloseTo(90, 6);
     expect(east.pitchDeg).toBeCloseTo((Math.atan2(-1, 6) * 180) / Math.PI, 3);
     const south = lookFromView(at, {
-      lat: 48 - 6 / 111_320,
+      lat: 48 - 6 / PER_DEG.north,
       lng: 11,
       heightM: 503.6,
     });
@@ -330,8 +333,7 @@ describe("steppedView", () => {
       const stepM = Math.max(moveMinM, moveShare * aboveM);
       const ahead = steppedView(at, "ArrowUp", aboveM);
       const back = steppedView(at, "ArrowDown", aboveM);
-      const eastM = (p: { lng: number }) =>
-        (p.lng - at.lng) * M_PER_DEG * Math.cos(at.lat * (Math.PI / 180));
+      const eastM = (p: { lng: number }) => (p.lng - at.lng) * PER_DEG.east;
       expect(eastM(ahead)).toBeCloseTo(stepM, 6);
       expect(eastM(back)).toBeCloseTo(-stepM, 6);
       expect(ahead.lat).toBeCloseTo(at.lat, 12);
@@ -339,7 +341,18 @@ describe("steppedView", () => {
       expect(ahead.headingDeg).toBe(at.headingDeg);
     }
     const north = steppedView({ ...at, headingDeg: 0 }, "ArrowUp", 100);
-    expect((north.lat - at.lat) * M_PER_DEG).toBeCloseTo(moveShare * 100, 6);
+    expect((north.lat - at.lat) * PER_DEG.north).toBeCloseTo(
+      moveShare * 100,
+      6,
+    );
+  });
+
+  it("keeps the longitude at a pole, where a degree of it has no length", () => {
+    // Why: dividing the step by almost nothing gives billions of degrees, so
+    // the camera would turn up at an arbitrary place.
+    for (const lat of [90, -90]) {
+      expect(steppedView({ ...at, lat }, "ArrowUp", 100).lng).toBe(at.lng);
+    }
   });
 
   it("refuses a height that is not finite or below zero", () => {
