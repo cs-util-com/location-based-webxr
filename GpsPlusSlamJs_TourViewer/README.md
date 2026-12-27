@@ -232,8 +232,8 @@ viewer page below opens packages; `splat-view-check.html` is a test page.
 
 It turns a recording from the recorder app into Gaussian splats, one per
 stretch of the walk, on the device's own graphics card; the recording is
-never uploaded. Nothing links to the page yet. It runs in Chrome or Edge on
-a desktop computer and refuses phones, tablets, headsets and narrow windows.
+never uploaded. The start page of the site links to it. It runs in Chrome or
+Edge on a desktop computer and refuses phones, tablets, headsets and narrow windows.
 
 - **Try it on a phone:** `/tour/splat/?trainer=phone` lifts that refusal and
   trains with smaller settings. Added to that address, these change them

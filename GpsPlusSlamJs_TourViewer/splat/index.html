@@ -28,13 +28,31 @@
     <title>Make a splat</title>
     <link rel="icon" href="data:," />
     <style>
+      /* The page's own colours (trainer-page.css), for the link below it. */
       body {
         margin: 0;
+        background: light-dark(#f2f1ed, #232838);
+      }
+      .privacy-link {
+        display: block;
+        padding: 14px 16px;
+        color: inherit;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        text-align: center;
       }
     </style>
   </head>
   <body>
     <div id="splat-root"></div>
+    <a
+      class="privacy-link"
+      href="/legal/#privacy-splat"
+      target="_blank"
+      rel="noopener"
+      >Privacy</a
+    >
     <script type="module" src="../src/splat-trainer/splat-main.ts"></script>
   </body>
 </html>

@@ -10,7 +10,7 @@ Every app below runs at gps.csutil.com in the browser. The framework is publishe
 - [Tour Viewer](https://gps.csutil.com/tour/): make an AR walking tour without programming; visitors open it by scanning a printed code.
 - [Tour Editor with an example tour](https://gps.csutil.com/tour/edit?start=example): opens a finished tour on a 3D globe and city, to look at and to change.
 - [Recorder](https://gps.csutil.com/recorder/): record GPS, AR tracking, camera and depth on an Android phone, then replay the walk or export it for 3D reconstruction.
-- [Splat Maker](https://gps.csutil.com/tour/splat/): trains a Gaussian splat in the browser from a walk recorded with the Recorder; the photos are not uploaded.
+- [Splat Maker](https://gps.csutil.com/tour/splat/): trains a Gaussian splat in the browser from a walk recorded with the Recorder; the photos are not uploaded. Runs in Chrome or Edge on a computer.
 - [Anchor Starter](https://gps.csutil.com/starter/): place a GPS-anchored object in AR and share a link that brings it back at about the same place, as close as GPS allows.
 - [Minimal example](https://gps.csutil.com/minimal/): the smallest app on the framework; tap to place anchors and watch GPS and AR tracking drift apart.
 - [QR-tracking demo](https://gps.csutil.com/qr-demo/): pins a 3D axis and cube to a printed QR code in AR, sized from the depth map; needs a phone with depth sensing.

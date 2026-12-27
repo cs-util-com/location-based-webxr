@@ -9,7 +9,7 @@ with a scripted practice trainer that draws pictures instead. `?trainer=phone`
 opens it to a phone, with smaller settings (`trainer-choice.ts`).
 
 It is a Vite build entry (`vite.config.ts`), so it is built and reachable
-on a deployed branch preview at `/tour/splat/`; nothing links to it yet. It links to the viewer page
+at `/tour/splat/`; the start page of the site links to it. It links to the viewer page
 (`splat/view/index.html.md`), which has a policy of its own: this one does not
 allow the splat renderer.
 The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
@@ -40,8 +40,14 @@ The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
 - `referrer: no-referrer`, load-bearing: the policy limits where requests
   go, not what they carry; this keeps the page's address out of the CDN's
   request for Splat.js.
-- `robots: noindex`, `color-scheme: light dark`, an empty icon (no
+- `robots: noindex`, because its head lacks the tags the site asks of an
+  indexed page; visitors come from the start page. `color-scheme: light dark`, an empty icon (no
   favicon request), title "Make a splat".
+
+## Privacy link
+
+A link to `/legal/#privacy-splat` below the page, in the static markup: the page
+loads a script from jsDelivr, and that section says so.
 
 ## Tests
 

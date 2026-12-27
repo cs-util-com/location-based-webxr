@@ -256,6 +256,8 @@ function assertSiteTree() {
     'wayfinding/index.html',
     'osm/index.html',
     'tour/index.html',
+    'tour/edit.html',
+    'tour/splat/index.html',
     // The blog index exists even with nothing published (it renders "No posts
     // published yet"), so its absence means the blog step did not run at all.
     'blog/index.html',
