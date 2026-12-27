@@ -262,6 +262,11 @@ describe("what is not saved", () => {
     expect(leave()).toBe(false);
     store.dispatch(A.sharperAsked({ ids: ["w0"] }));
     expect(leave()).toBe(true);
+    // A sharper version nobody chose about is in no save either.
+    finishSharper(store);
+    expect(leave()).toBe(true);
+    store.dispatch(A.versionChosen({ id: "w0", version: "first" }));
+    expect(leave()).toBe(false);
     mounted?.dispose();
     mounted = null;
     expect(leave()).toBe(false);
@@ -310,6 +315,26 @@ describe("the comparison", () => {
       ?.click();
     page.act("keepFirst").click();
     expect(kept(page)[0]).toEqual(["first", "first"]);
+  });
+
+  // Why: "a little blurry" of the first version beside the verdict of the
+  // sharper one would contradict it, and the saved file.
+  it("shows the reasons of the version that is kept", () => {
+    const store = storeAt(1);
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store, "weak");
+    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    finishSharper(store, {
+      judgement: { verdict: "good", reasons: ["of the sharper one"] },
+    });
+    const { root } = mount(store);
+    const reasons = () =>
+      [...root.querySelectorAll(".print .reason")].map((r) => r.textContent);
+    const ofFirst = store.getState().windows[0]?.judgement?.reasons;
+    expect(ofFirst?.length).toBeGreaterThan(0);
+    expect(reasons()).toEqual(ofFirst);
+    store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
+    expect(reasons()).toEqual(["of the sharper one"]);
   });
 
   it("decides nothing when it is put off, and the save dialog says what counts", () => {

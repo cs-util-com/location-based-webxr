@@ -227,6 +227,7 @@ describe("the run's invariants under any order of actions (property)", () => {
         (n, commands) => {
           const store = storeAt(n);
           store.dispatch(A.trainingStarted());
+          checkInvariants(store.getState());
           for (const c of commands) {
             const before = store.getState();
             const doneBefore = new Set(
@@ -236,6 +237,8 @@ describe("the run's invariants under any order of actions (property)", () => {
             );
             run(store, c);
             const after = store.getState();
+            // An action that changed nothing left the state that was checked.
+            if (after === before) continue;
             // A finished stretch is unfinished again only by "train again" for it.
             const reopened = after.windows
               .filter((w) => doneBefore.has(w.id) && w.status !== "done")

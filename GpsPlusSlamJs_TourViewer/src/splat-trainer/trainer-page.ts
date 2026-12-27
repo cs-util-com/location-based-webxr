@@ -693,7 +693,7 @@ export function mountSplatTrainerPage(
   function fillReasons(box: HTMLElement, w: WindowState): void {
     const reasons =
       w.status === "done" && w.decision !== "discard"
-        ? (w.judgement?.reasons ?? [])
+        ? (keptResult(w).judgement?.reasons ?? [])
         : [];
     const key = reasons.join("|");
     if (box.dataset.reasons === key) return;

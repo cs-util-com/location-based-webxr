@@ -729,10 +729,12 @@ export function secondsLeftInSharpening(s: TrainerPageState): number | null {
 }
 
 /** Whether closing the page would lose something: a run, a finished stretch
- *  or a chosen version that no save holds. */
+ *  or a chosen version that no save holds, or a sharper version nobody chose
+ *  about (a save made before holds the first one). */
 export const wouldBeLost = (s: TrainerPageState): boolean =>
   s.phase === "training" ||
   s.sharpen.current !== null ||
+  undecidedVersions(s).length > 0 ||
   (finishedWindows(s).some((w) => w.decision !== "discard") &&
     s.save.status !== "saved");
 

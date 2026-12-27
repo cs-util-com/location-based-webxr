@@ -61,7 +61,7 @@ reader's `no-depth` code, any other recording that cannot be used).
 
 Once the run is done: the card with "Make it sharper" and its minutes, the
 dialog with a tick for each stretch, the print of a stretch being made sharper
-(it keeps showing the first version), Stop without a question (only the
+(it keeps showing the first version), Stop, which asks first (only the
 unfinished sharper one is lost), the comparison (slider, a link to each version,
 keep one or decide later, changeable afterwards) and why one came to nothing.
 The words are in `sharper-texts.ts`, the slider in `compare-slider.ts`.
