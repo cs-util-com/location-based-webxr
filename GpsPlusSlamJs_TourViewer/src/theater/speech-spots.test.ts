@@ -72,8 +72,8 @@ describe("where one listens again", () => {
           const { from, to } = replayOf(lanes, spot)!;
           expect(from).toBeGreaterThanOrEqual(0);
           expect(from).toBeLessThanOrEqual(to + 1e-9);
-          if (which === "end") expect(to).toBeCloseTo(at + len, 9);
-          else expect(Math.abs(to - at)).toBeLessThanOrEqual(ROOM_S + 1e-9);
+          const [due, off] = which === "end" ? [at + len, 0] : [at, ROOM_S];
+          expect(Math.abs(to - due)).toBeLessThanOrEqual(off + 1e-9);
         }
       }),
     );
