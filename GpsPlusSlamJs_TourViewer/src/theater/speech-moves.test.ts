@@ -4,11 +4,12 @@
  * that talks over itself, a word that is gone.
  */
 import { describe, expect, it } from "vitest";
-import { takeSecond } from "./clip-time";
+import { pausesIn, takeSecond } from "./clip-time";
 import {
   lanesOf,
   type EditedTake,
   type LaneSpeech,
+  type SpeechBlock,
   type SpeechBlocks,
 } from "./speech-lanes";
 import { cropOf, moveOf, type Retimed } from "./speech-moves";
@@ -164,6 +165,47 @@ describe("moving a speech", () => {
     expect(cropOf(TAKES, BLOCKS, crop).times).toEqual([]);
   });
 
+  // Why these tests matter: a take that is over before it begins is refused
+  // when the play is read again, and is gone from the scene.
+  it.each<[string, readonly SpeechBlock[] | null]>([
+    ["is silent", []],
+    ["cannot be read", null],
+  ])("lets a take begin before its first word where another %s", (_, none) => {
+    const takes = [
+      take("k", "king", 9, 5),
+      take("j", "jester", 9.74, 5),
+      take("s", "squirrel", 9.9, 5),
+    ];
+    const blocks = {
+      ...{ k: [{ fromS: 1, toS: 3 }], j: [{ fromS: 0.06, toS: 2 }], s: none },
+    };
+    const speech = { takeId: "k", index: 0 };
+    const { byS, times, stoppedBy } = moveOf(takes, blocks, {
+      ...{ speech, byS: -1 },
+    });
+    expect(byS).toBeCloseTo(-0.059, 9);
+    expect(stoppedBy).toBe("jester");
+    const jester = times.find((one) => one.takeId === "j")!.to;
+    expect(jester.startS).toBe(9.74);
+    expect(jester.pauses![0]!.lengthS).toBeCloseTo(0.001, 9);
+  });
+
+  it("lets a take begin before its first word where one that was short stays", () => {
+    const takes = [take("k", "king", 0, 8), take("j", "jester", 4.8, 3)];
+    const blocks = {
+      k: [
+        { fromS: 4.8, toS: 4.98 },
+        { fromS: 5.18, toS: 7 },
+      ],
+      j: [{ fromS: 0.08, toS: 2 }],
+    };
+    const { byS, times } = moveOf(takes, blocks, { speech: k1, byS: -1 });
+    expect(byS).toBeCloseTo(-0.079, 9);
+    for (const { to } of times) {
+      expect(pausesIn(to.pauses ?? [])).not.toBeNull();
+    }
+  });
+
   it("leaves no take behind the longest scene", () => {
     const moved = moveOf(TAKES, BLOCKS, { speech: j0, byS: 1e6 });
     expect(moved.byS).toBe(3600 - 19);
@@ -222,6 +264,20 @@ describe("cropping a speech", () => {
     // It ends at 2, and the next one begins at 3 now.
     const { byS } = cropOf(pulled, BLOCKS, { ...crop, byS: 2 });
     expect(byS).toBeCloseTo(0.9, 9);
+  });
+
+  // Why this test matters: a word that was cropped by mistake stays gone.
+  it("comes back beside a take that cannot be read and is cut before it", () => {
+    const takes = [
+      take("k", "king", 0, 10, { shownS: 4 }),
+      take("w", "king", 4, 8, { waits: { cutsId: "k" } }),
+    ];
+    const blocks = { k: null, w: [{ fromS: 2, toS: 7 }] };
+    const crop = { speech: { takeId: "w", index: 0 }, end: "start" as const };
+    const { times } = cropOf(takes, blocks, { ...crop, byS: 4.5 });
+    const cropped = withTimes(takes, times);
+    const shown = [takes[0]!, cropped[1]!];
+    expect(cropOf(shown, blocks, { ...crop, byS: -4.5 }).byS).toBe(-4.5);
   });
 
   it("keeps a crop when the rest around it is moved there and back", () => {

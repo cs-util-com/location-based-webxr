@@ -21,6 +21,7 @@ What happens to the times of all takes when one speech is moved or cropped. It i
 - What stops a move towards the start:
   - less than 0.1 s after the last speech of the same actor. Different actors may talk at once.
   - a speech that began before the moved one and stays would no longer begin before it. One that belongs together with it goes along instead.
+  - the start of a take that stays: a millisecond of the quiet before its first word is left.
   - the start of the scene; and an hour towards the end.
   - Two that were recorded nearer than that are not moved nearer, and do not come so near again.
 - **The quiet at the end of a take and at the start of the next one give way alike** when their speeches come so near that not both fit. They come back to their recorded length when there is room again.

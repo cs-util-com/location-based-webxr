@@ -282,6 +282,11 @@ describe("any row of edits", () => {
           was.scene.takes.map((t) => t.fromS),
         );
         expect(draft?.leftAtS).toBe(was.draft?.leftAtS);
+        // One that waits is stored like one in the bin.
+        const { over: _over, ...waits } = draft ?? {};
+        const bin = draft ? [{ ...waits, status: "dropped" }] : [];
+        const stored = { ...scene, takes: [...scene.takes, ...bin] };
+        expect(() => parseTheaterScene(stored)).not.toThrow();
       }),
       { numRuns: 400 },
     );

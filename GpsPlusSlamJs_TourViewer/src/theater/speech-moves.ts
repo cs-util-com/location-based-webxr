@@ -420,11 +420,16 @@ function planOf(
         laterS: piece === null ? HEAD_S : LATER_S,
       })),
   );
+  const lastStartS = Math.max(0, ...stays.map(({ at }) => at));
   const limits = [
     ...moving
       .filter(({ row, first }) => row.units.slice(first).some(isShown))
       .map((one) => ({
-        leastS: Math.max(leastOf(moving, one), leastBehind(moving, one)),
+        leastS: Math.max(
+          leastOf(moving, one),
+          leastBehind(moving, one),
+          leastInTake(one, lastStartS),
+        ),
         stoppedBy: one.row.actorId,
         passes: false,
       })),
@@ -439,8 +444,7 @@ function planOf(
     .filter(({ row, first }) => first < row.units.length)
     .map(({ row }) => endOf(row.takes.at(-1)!));
   return {
-    ...{ moving, blocks },
-    lastStartS: Math.max(0, ...stays.map(({ at }) => at)),
+    ...{ moving, blocks, lastStartS },
     limit: { ...limit, leastS: Math.min(0, limit.leastS) },
     mostS: Math.max(0, LONGEST_S - Math.max(...endsS)),
   };
@@ -456,6 +460,16 @@ function leastOf(moving: readonly Moving[], one: Moving): number {
   const isHead = piece !== null && piece.fromS - firstSecond(take) >= HEAD_S;
   if (endS > 0) return endS + REST_S - at;
   return isHead ? HEAD_S - at : -take.startS;
+}
+
+/** The same for the first speech of a take that has begun by `lastStartS`: the
+ *  take stays, and a little of the quiet before its first word with it. */
+function leastInTake({ row, first }: Moving, lastStartS: number): number {
+  const { take, piece, at } = row.units[first]!;
+  const isFirst = row.units[first - 1]?.take !== take;
+  if (!isFirst || piece === null || take.startS > lastStartS) return -Infinity;
+  const isHead = piece.fromS - firstSecond(take) >= HEAD_S;
+  return isHead ? take.startS + HEAD_S - at : -Infinity;
 }
 
 /** The same for a take behind it that is seen while what is before it is not:
@@ -475,7 +489,15 @@ function timesAfter(plan: Plan, byS: number): Retimed[] {
     const shown = one.row.units.slice(one.first);
     // What nobody sees now moves as far as it can, and stops nobody.
     const isHidden = shown.length > 0 && !shown.some(isShown);
-    const leastS = isHidden ? Math.min(0, leastOf(plan.moving, one)) : byS;
+    const leastS = isHidden
+      ? Math.min(
+          0,
+          Math.max(
+            leastOf(plan.moving, one),
+            leastInTake(one, plan.lastStartS),
+          ),
+        )
+      : byS;
     return moved(plan, one, Math.max(byS, leastS));
   });
   return retimed(
@@ -619,7 +641,10 @@ function roomBeside(
     .filter((o) => o !== unit && !o.piece?.isRest)
     .filter((o) => isShown(o) || o === next);
   if (isStart) {
-    const ends = others.filter((o) => o.at < at).map((o) => o.endS + restS);
+    // One of which nobody knows what is said may be cut before its end.
+    const untilS = (o: Unit): number =>
+      o.piece === null ? o.take.startS + o.take.shownS : o.endS;
+    const ends = others.filter((o) => o.at < at).map((o) => untilS(o) + restS);
     return at - Math.max(0, ...ends);
   }
   const starts = others.filter((o) => o.at > at).map((o) => o.at - restS);
