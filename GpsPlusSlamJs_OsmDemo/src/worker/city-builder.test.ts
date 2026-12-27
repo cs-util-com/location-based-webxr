@@ -761,7 +761,16 @@ describe("a bridge between two cells", () => {
         ? { ...feature, tags: { ...feature.tags, width: "9" } }
         : feature,
     );
-    const keys = [all, moved, stairs, slid, wide].map((city) => {
+    // The gauge decides how wide a track opens the surface.
+    const railAt = (gauge: string) =>
+      all.map((feature) =>
+        feature === all[3]
+          ? { ...feature, tags: { railway: "rail", gauge } }
+          : feature,
+      );
+    const cities = [all, moved, stairs, slid, wide];
+    cities.push(railAt("1435"), railAt("1000"));
+    const keys = cities.map((city) => {
       const world = cityWorld();
       world.startUpdate();
       world.finishUpdate(known);
@@ -771,7 +780,7 @@ describe("a bridge between two cells", () => {
       return drawnKeys(world.held())?.parts[own];
     });
     expect(keys[0]).toBeDefined();
-    expect(new Set(keys).size).toBe(5);
+    expect(new Set(keys).size).toBe(7);
   });
 });
 

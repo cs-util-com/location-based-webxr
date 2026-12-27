@@ -185,11 +185,12 @@ function lineStamp(feature: OsmFeature): string {
     (hash, { lat, lng }) => mix(mix(hash, lat), lng),
     0,
   );
-  const { highway, railway, bridge, layer, area, width, lanes } = feature.tags;
+  const { highway, railway, bridge, layer, area } = feature.tags;
+  const { width, lanes, gauge } = feature.tags;
   return JSON.stringify([
     featureKey(feature),
     course,
-    [highway, railway, bridge, layer, area, width, lanes],
+    [highway, railway, bridge, layer, area, width, lanes, gauge],
   ]);
 }
 
