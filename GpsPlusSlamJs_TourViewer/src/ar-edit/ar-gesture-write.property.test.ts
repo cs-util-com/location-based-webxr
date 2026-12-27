@@ -12,6 +12,7 @@
  * is none.
  */
 import fc from "fast-check";
+import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
@@ -79,7 +80,7 @@ function page(r: Room, b: Before, plain = false) {
         writes += 1;
         if (edit.kind !== "extent") throw new Error("not a size");
         object = { ...object, [extent!.field]: edit.value };
-        return true;
+        return "written";
       },
     },
   });
@@ -225,6 +226,44 @@ describe("a gesture's edit, written and read back", () => {
       RUNS,
     );
   });
+
+  // Why: the commands have reasons of their own to refuse a size, such as a
+  // tour that does not take it. Told that it was written, the page would leave
+  // the item drawn at a size the tour does not have.
+  it.each(["written", "refused"] as const)(
+    "is told as the commands ended it, for a size: %s",
+    (outcome) => {
+      const object: TourObject = {
+        id: "it",
+        kind: "picture",
+        view: "plane",
+        geo: { lat: 48, lon: 11, alt: 500, rotation: [0, 0, 0, 1] },
+        createdAtIso: "2026-01-01T00:00:00.000Z",
+        imageAsset: { id: "it", path: "content/it.jpg", kind: "image" },
+        widthM: 1,
+      };
+      const write = createArGestureWriter({
+        host: {
+          drawn: () => ({
+            visit: VISIT,
+            alignment: null,
+            zero: null,
+            object,
+            placement: {
+              visit: VISIT,
+              local: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+              facing: "room",
+            },
+            drawnThrough: null,
+          }),
+          refuses: () => false,
+          editPose: () => "refused",
+        },
+        commands: { scene: () => outcome },
+      });
+      expect(write("it", { kind: "size", sizeM: 2 }, 0)).toBe(outcome);
+    },
+  );
 
   // Why: a finger that comes back to where it began is no wish, and a step
   // of the tour, a log entry and an Undo for it would hide the last real one.

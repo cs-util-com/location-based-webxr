@@ -1397,6 +1397,22 @@ describe("the creator's mesh cursor (polish round M5; main.ts's default unless ?
     expect(h.ctx.surfacePick).toBeNull();
   });
 
+  // Why: the pick reaches into the session's mesh. Kept because the creator's
+  // visit failed to end, it would have the next visit's fingers ask a mesh
+  // that is disposed.
+  it("lets go of that pick though the creator's visit fails to end", async () => {
+    const h = harness({ mode: "creator", enableOk: true, meshCursor: true });
+    h.hooks.endAuthorVisit = () => {
+      throw new Error("the settle broke");
+    };
+    await h.enter();
+    expect(h.ctx.surfacePick).not.toBeNull();
+    expect(() =>
+      h.enabledConfig()!.callbacks?.onSessionEnd?.({ requestedByApp: false }),
+    ).toThrow("the settle broke");
+    expect(h.ctx.surfacePick).toBeNull();
+  });
+
   it.each([
     ["with the mesh off", { mode: "creator" as const, enableOk: true }],
     ["for a visitor", { enableOk: true, meshCursor: true }],

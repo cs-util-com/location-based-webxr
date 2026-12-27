@@ -31,5 +31,5 @@ if (step.edit !== null) write(selectedId, step.edit, groundY);
 
 ## Tests
 
-- `ar-gesture-write.property.test.ts`: over every kind and view, with and without a stored code, any alignments, items 0.5 to 50 m away: an edit written and read back is the pose the finger left; the visit's end puts the item where its alignment puts that pose; nothing is written for a part the item does not have, nor for what it already is.
+- `ar-gesture-write.property.test.ts`: over every kind and view, with and without a stored code, any alignments, items 0.5 to 50 m away: an edit written and read back is the pose the finger left; the visit's end puts the item where its alignment puts that pose; nothing is written for a part the item does not have, nor for what it already is; a size that the commands refuse is told as refused.
 - `../authoring-settle.test.ts` "a finger's edit of an item": the same through the composed page, with the Undo, the words, the log and the refusals.
