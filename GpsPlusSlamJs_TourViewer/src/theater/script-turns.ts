@@ -197,17 +197,19 @@ function finish(
 const startOf = (index: number, cutS: number | null | undefined): number =>
   cutS === null || cutS === undefined ? index : index - 1;
 
-/** What was said so far of the own line at hand, kept in reserve. */
+/** What was said so far of the own line at hand, kept in reserve instead of an
+ *  older half try. */
 function withHalf(
   run: ScriptRun,
   now: number,
   voice: VoiceSpan | null,
 ): ScriptRun {
-  if (!isOwnTurn(run) || voice === null || has(run.spare, run.at)) return run;
+  if (!isOwnTurn(run) || voice === null) return run;
+  if (run.spare.some((e) => e.index === run.at && !e.isHalf)) return run;
   const half: OwnSaid = { ...ownSaid(run, now, voice), isHalf: true };
   return {
     ...run,
-    spare: [...run.spare, half],
+    spare: [...run.spare.filter((e) => e.index !== run.at), half],
     tries: [...run.tries, half],
   };
 }

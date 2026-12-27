@@ -23,9 +23,9 @@ Whose turn it is while somebody acts one figure of a play with its text, and wha
 - `now` never goes back. For `script-take.ts` it has to be the second of the tape, which runs on while the play is paused.
 - Taps within 0.3 s after an own line or a voice began do nothing.
 - A try that nobody ended by a tap has `isHalf: true`. A page that stops in the middle of an own line asks `voice-span.ts` for the turn so far and passes it on; otherwise that line is lost.
-- An own line that was said once stays in `said` or `spare` until a new try replaces it. A half one never replaces a whole one.
+- An own line that was said once stays in `said` or `spare` until a new try replaces it. A half one replaces only an older half one.
 - A line that cut in is begun again together with the voice it cut into. Whoever comes next waits until both are over.
-- `tries` holds every try that was ever kept, also replaced ones, in the order of the clock. `script-take.ts` picks from it. Nothing else of the run differs from the prototype.
+- `tries` holds every try that was ever kept, also replaced ones, in the order of the clock. `script-take.ts` picks from it. Nothing else of the run differs from the prototype, but that a newer half try takes the place of an older one.
 - `pauseS` and `to` of a line are not looked at.
 - The length of a voice is above 0 and finite; the caller has checked it.
 

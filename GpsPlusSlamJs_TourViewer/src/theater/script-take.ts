@@ -37,7 +37,15 @@ export interface SpokenTake {
   /** Later tries of lines that play with an older one: one clip cannot play
    *  what is on the tape in another order than in the script. */
   readonly newer: readonly SpokenLine[];
+  /** Lines that were said and do not play at all. */
+  readonly leftOut: readonly SpokenLine[];
 }
+
+/** Where a clip ends when somebody went back and said a line anew, but not
+ *  all that comes behind it: with the last line that was ever said, so that
+ *  the new one plays with its older try (`all`), or behind the new one, so
+ *  that the older lines behind it are left out (`newest`). */
+export type TakeEnding = "all" | "newest";
 
 /** A line of somebody else as it was heard in a run. */
 export interface HeardLine {
@@ -48,12 +56,11 @@ export interface HeardLine {
   readonly lengthS: number;
 }
 
-/** For each line up to the last one that is kept the try that plays: of the
- *  last one the newest, of any other the last one before the next line began.
- *  So they are in the order of the script on the tape too, and where nobody
- *  went back and stopped too early they are what was said last. */
-function chosenOf(run: ScriptRun): readonly Said[] {
-  const last = reduce(run, { type: "end" }).said.at(-1);
+/** For each line up to `last` the try that plays: of any other one the last
+ *  before the next line began. So they are in the order of the script on the
+ *  tape too, and where nobody went back and stopped too early they are what
+ *  was said last. */
+function endingWith(run: ScriptRun, last: Said | undefined): readonly Said[] {
   const chosen: Said[] = last ? [last] : [];
   for (let i = run.tries.length - 1; i >= 0; i--) {
     const one = run.tries[i]!;
@@ -63,6 +70,28 @@ function chosenOf(run: ScriptRun): readonly Said[] {
     }
   }
   return chosen;
+}
+
+/** The tries that play. */
+function chosenOf(run: ScriptRun, ending: TakeEnding): readonly Said[] {
+  const kept = reduce(run, { type: "end" }).said;
+  if (ending === "newest") {
+    // An own line: a voice that was only heard again ends nothing.
+    const own = ownKept(run);
+    const beganS = Math.max(...own.map((one) => one.beganS));
+    return endingWith(
+      run,
+      own.find((one) => one.beganS === beganS),
+    );
+  }
+  const all = endingWith(run, kept.at(-1));
+  const last = all.at(-1);
+  if (last?.role !== "own" || !last.isHalf) return all;
+  // A half line plays only where no newer line has to make way for it.
+  const whole = endingWith(run, kept.at(-2));
+  const newest = (chosen: readonly Said[]): number =>
+    chosen.filter((one) => one !== last && kept.includes(one)).length;
+  return newest(whole) > newest(all) ? whole : all;
 }
 
 /** A place that the tape and the scene have in common. */
@@ -91,8 +120,8 @@ function untrimmed(run: ScriptRun, chosen: readonly Said[]): number[] {
   });
 }
 
-function layOut(run: ScriptRun) {
-  const chosen = chosenOf(run);
+function layOut(run: ScriptRun, ending: TakeEnding) {
+  const chosen = chosenOf(run, ending);
   const rests: Pause[] = [];
   const heard: HeardLine[] = [];
   /** Where the tape and the scene last had something in common. */
@@ -145,21 +174,29 @@ const spoken = (run: ScriptRun, one: OwnSaid): SpokenLine => {
 
 /** What the person said, as a take stores it. `now` of every action has to be
  *  the second of the tape. */
-export function spokenOf(run: ScriptRun): SpokenTake {
-  const { chosen, rests, lengthS } = layOut(run);
+export function spokenOf(
+  run: ScriptRun,
+  ending: TakeEnding = "all",
+): SpokenTake {
+  const { chosen, rests, lengthS } = layOut(run, ending);
   const own = chosen.filter((one) => one.role === "own");
-  const newer = ownKept(run).filter(
-    ({ index, beganS }) =>
-      !own.some((one) => one.index === index && one.beganS === beganS),
+  const playing = new Map(own.map(({ index, beganS }) => [index, beganS]));
+  const kept = ownKept(run);
+  const newer = kept.filter(
+    ({ index, beganS }) => (playing.get(index) ?? beganS) !== beganS,
   );
+  const leftOut = kept.filter(({ index }) => !playing.has(index));
+  const linesOf = (all: readonly OwnSaid[]) =>
+    all.map((one) => spoken(run, one));
   return {
-    ...{ rests, lengthS },
-    lines: own.map((one) => spoken(run, one)),
-    newer: newer.map((one) => spoken(run, one)),
+    ...{ rests, lengthS, lines: linesOf(own) },
+    ...{ newer: linesOf(newer), leftOut: linesOf(leftOut) },
   };
 }
 
 /** When the recorded lines of all others were heard, those that were heard to
  *  their end. */
-export const heardOf = (run: ScriptRun): readonly HeardLine[] =>
-  layOut(run).heard;
+export const heardOf = (
+  run: ScriptRun,
+  ending: TakeEnding = "all",
+): readonly HeardLine[] => layOut(run, ending).heard;

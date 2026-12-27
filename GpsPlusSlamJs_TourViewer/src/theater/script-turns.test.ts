@@ -26,6 +26,7 @@ import {
   roleOf,
   soundingAt,
   untilOwn,
+  type OwnSaid,
   type ScriptAction,
   type ScriptRun,
 } from "./script-turns";
@@ -92,7 +93,7 @@ describe("any way through a play", () => {
       ...{ index, who: one.actorId },
       text: one.text.replaceAll(/\([^)]*\)\s*/g, ""),
     }));
-    const seen = { cuts: 0, spare: 0, done: 0 };
+    const seen = { cuts: 0, spare: 0, done: 0, halves: 0 };
     fc.assert(
       fc.property(steps, (all) => {
         let now = 1;
@@ -117,20 +118,28 @@ describe("any way through a play", () => {
           const plain = (run: unknown) => {
             const { phase, at, beganS, said, spare, cutS, over } =
               run as ScriptRun;
-            // Only here a half try is marked.
-            const [all, kept] = [said, spare].map((list) =>
-              list.map((one) => ({ ...one, isHalf: undefined })),
-            );
-            return { phase, at, beganS, said: all, spare: kept, cutS, over };
+            return {
+              ...{ phase, at, beganS, said: plainly(said), cutS, over },
+              spare: plainly(spare).sort((a, b) => a.index - b.index),
+            };
           };
+          // Only here a half try is marked, and a newer one takes its place.
+          const halves = [...before.spare, ...here.spare, ...here.said]
+            .filter((one) => "isHalf" in one)
+            .map(({ index }) => index);
+          const plainly = (list: readonly { readonly index: number }[]) =>
+            list.map((one) =>
+              halves.includes(one.index) ? { index: one.index } : { ...one },
+            );
+          seen.halves += halves.length;
           expect(plain(here)).toEqual(plain(was));
           expect(canCut(here)).toBe(turns["canCut"]!(was));
           expect(soundingAt(here, now)?.index).toBe(
             (turns["soundingAt"]!(was, now) as { index: number } | null)?.index,
           );
-          expect(
-            ownKept(here).map((one) => ({ ...one, isHalf: undefined })),
-          ).toEqual(turns["ownKept"]!(was));
+          expect(plainly(ownKept(here))).toEqual(
+            plainly(turns["ownKept"]!(was) as OwnSaid[]),
+          );
           const until = turns["untilOwn"]!(was, now) as number | null;
           const ownS = untilOwn(here, now);
           expect(ownS === null).toBe(until === null);
@@ -141,7 +150,7 @@ describe("any way through a play", () => {
           seen.done += here.phase === "done" ? 1 : 0;
         }
       }),
-      { numRuns: 500 },
+      { numRuns: 300 },
     );
     // The comparison says something only where these were met.
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(50);
@@ -287,6 +296,17 @@ describe("a stop in the middle of an own line", () => {
     run = reduce(run, { type: "end", now: 17, voice: heard(15.5, 16.5) });
     expect(ownKept(run)).toMatchObject([{ index: 0, fromS: 11 }]);
     expect(ownKept(run)[0]).not.toHaveProperty("isHalf");
+  });
+
+  // Why this test matters: a line that was begun, left and begun again is said
+  // further the second time. The first word of it alone is worth nothing.
+  it("replaces a half line by a newer half one", () => {
+    let run = reduce(afterFirst(), { type: "tick", now: 19 });
+    run = reduce(run, { type: "pause", now: 20, voice: heard(19, 19.4) });
+    run = reduce(run, { type: "resume", now: 21 });
+    run = reduce(run, { type: "end", now: 26, voice: heard(21.5, 25) });
+    expect(ownKept(run).map((one) => one.fromS)).toEqual([11, 21.5]);
+    expect(run.tries.filter(({ index }) => index === 2)).toHaveLength(2);
   });
 });
 

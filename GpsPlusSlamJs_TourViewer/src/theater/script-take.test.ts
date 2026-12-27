@@ -163,8 +163,77 @@ describe("what a take stores", () => {
     expect(spokenOf(all).newer).toEqual([]);
   });
 
+  // Why this test matters: a line that went well must not make way for the bad
+  // one before it, only because the next line had been begun once.
+  it("never lets a half line stand before a good one", () => {
+    const begun = after(
+      runOf("ooo"),
+      ["said", 2.05, 0.2, 2],
+      ["said", 5, 2.5, 4.9],
+      // The third line is begun, and then the second one said again.
+      [1, 6, 5.2, 5.6],
+    );
+    const run = after(begun, ["said", 9, 6.5, 8.9], ["pause", 10]);
+    const { lines, newer, leftOut, lengthS } = spokenOf(run);
+    expect(lines.map((one) => one.fromS)).toEqual([0.2, 6.5]);
+    expect(newer).toEqual([]);
+    expect(leftOut).toMatchObject([{ lineId: "2", fromS: 5.2, toS: 5.6 }]);
+    expect(lengthS).toBeCloseTo(4.4 + NATURAL_S, 9);
+    // Where it takes nothing from a newer line it is kept.
+    const kept = after(begun, ["pause", 7]);
+    expect(idsOf(spokenOf(kept).lines)).toBe("012");
+    expect(spokenOf(kept).leftOut).toEqual([]);
+  });
+
+  // Why this test matters: who says a line again and stops has to choose
+  // between it and the old lines behind it, and wants to know before the stop.
+  it("may end behind the newest line instead", () => {
+    const run = after(
+      runOf("ovovoo"),
+      ["said", 2.05, 0.2, 2],
+      ["said", 6, 4.5, 5.9],
+      ["said", 10, 8.5, 9.9],
+      [2, 11],
+      ["said", 14, 11.5, 13.9],
+    );
+    const best = spokenOf(run);
+    expect(best.lines.map((one) => one.fromS)).toEqual([0.2, 4.5, 8.5]);
+    expect(idsOf(best.newer)).toBe("2");
+    expect(best.leftOut).toEqual([]);
+    const ends = spokenOf(run, "newest");
+    expect(ends.lines.map((one) => one.fromS)).toEqual([0.2, 11.5]);
+    expect(ends.newer).toEqual([]);
+    expect(ends.leftOut).toMatchObject([{ lineId: "4", fromS: 8.5 }]);
+    // It is asked for in the middle of the run, and the stop changes nothing.
+    const stopped = reduce(run, { type: "end" });
+    expect(spokenOf(stopped, "newest")).toEqual(ends);
+    expect(spokenOf(stopped)).toEqual(best);
+    expect(heardOf(run, "newest").map((one) => one.lineId)).toEqual(["1"]);
+    // Where nobody went back both are the same.
+    const plain = after(runOf("oo"), ["said", 2, 0.2, 1.9]);
+    expect(spokenOf(plain, "newest")).toEqual(spokenOf(plain));
+  });
+
+  // Why this test matters: a line that cut in is begun again together with the
+  // voice before it. Who stops in that voice has said nothing new yet.
+  it("does not end with a voice that was only heard again", () => {
+    const run = after(
+      runOf("ovooo"),
+      ["said", 2.05, 0.2, 2],
+      ["cut", 3.4],
+      ["said", 5, 3.5, 4.9],
+      ["said", 7, 5.5, 6.9],
+      [2, 8],
+      ["tick", 11],
+    );
+    expect(run.at).toBe(2);
+    expect(idsOf(spokenOf(run, "newest").lines)).toBe("023");
+  });
+
   it("stores nothing of a run in which nothing was said", () => {
-    const nothing = { lines: [], rests: [], lengthS: 0, newer: [] };
+    const nothing = {
+      ...{ lines: [], rests: [], lengthS: 0, newer: [], leftOut: [] },
+    };
     expect(spokenOf(runOf("ov"))).toEqual(nothing);
     const others = after(runOf("vso", 5), ["tick", 100]);
     expect(spokenOf(others)).toEqual(nothing);
@@ -239,87 +308,117 @@ const walks = fc.tuple(
 );
 
 describe("any run at all", () => {
-  it("plays each own line once, whole and in order, and keeps every voice", () => {
-    const seen = { cuts: 0, newer: 0, rests: 0, done: 0 };
-    fc.assert(
-      fc.property(walks, ([play, startS, steps]) => {
-        const run = walk(play, startS, steps);
-        const { lines, rests, lengthS, newer } = spokenOf(run);
-        const heard = heardOf(run);
-        seen.newer += newer.length;
-        seen.rests += rests.length;
-        seen.done += run.phase === "done" ? 1 : 0;
+  it.each(["all", "newest"] as const)(
+    "plays each own line once, whole and in order, and keeps every voice: %s",
+    (how) => {
+      const seen = {
+        cuts: 0,
+        newer: 0,
+        rests: 0,
+        done: 0,
+        leftOut: 0,
+        half: 0,
+      };
+      fc.assert(
+        fc.property(walks, ([play, startS, steps]) => {
+          const run = walk(play, startS, steps);
+          const { lines, rests, lengthS, newer, leftOut } = spokenOf(run, how);
+          const heard = heardOf(run, how);
+          seen.newer += newer.length;
+          seen.leftOut += leftOut.length;
+          seen.rests += rests.length;
+          seen.done += run.phase === "done" ? 1 : 0;
 
-        // Every line that is kept plays.
-        expect(idsOf(lines)).toBe(
-          ownKept(run)
-            .map(({ index }) => index)
-            .join(""),
-        );
-        expect(run.phase === "done" && newer.length > 0).toBe(false);
-        for (const one of newer) {
-          const old = lines.find(({ lineId }) => lineId === one.lineId)!;
-          expect(one.fromS).toBeGreaterThanOrEqual(old.toS);
-        }
-        // A clip takes the rests.
-        expect(pausesIn(rests)).toEqual(rests);
-
-        // Whole: in one stretch that plays as fast as it was recorded.
-        const clip = { startS: 0, pauses: rests };
-        const stretches = stretchesOf(clip, lengthS);
-        const at = lines.map(({ fromS, toS }) => {
-          const beginS = sceneSecond(clip, fromS);
-          expect(sceneSecond(clip, toS) - beginS).toBeCloseTo(toS - fromS, 6);
+          // Every line that is kept plays, or is told.
           expect(
-            stretches.some(
-              ({ takeS, atS, untilS }) =>
-                takeS <= fromS + 1e-6 && takeS + untilS - atS >= toS - 1e-6,
-            ),
-          ).toBe(true);
-          return { fromS: beginS, toS: beginS + toS - fromS };
-        });
-        at.forEach((one, i) => {
-          expect(one.fromS).toBeGreaterThanOrEqual(
-            (at[i - 1]?.toS ?? 0) - 1e-6,
-          );
-        });
-        expect(lengthS).toBeCloseTo(at.at(-1)?.toS ?? 0, 6);
+            [...lines, ...leftOut].map((one) => Number(one.lineId)),
+          ).toEqual(ownKept(run).map(({ index }) => index));
+          if (run.phase === "done") expect([...newer, ...leftOut]).toEqual([]);
+          if (how === "newest") {
+            expect(newer).toEqual([]);
+            const last = Math.max(...ownKept(run).map((one) => one.fromS), 0);
+            expect(lines.at(-1)?.fromS ?? 0).toBe(last);
+          } else {
+            for (const { lineId } of leftOut) {
+              // Only a half line is left out, and only for a newer whole one.
+              const half = ownKept(run).find((e) => `${e.index}` === lineId)!;
+              expect(half.isHalf).toBe(true);
+              expect(lines.some((one) => one.fromS >= half.toS)).toBe(true);
+              seen.half += 1;
+            }
+          }
+          for (const one of newer) {
+            const old = lines.find(({ lineId }) => lineId === one.lineId)!;
+            expect(one.fromS).toBeGreaterThanOrEqual(old.toS);
+          }
+          // A clip takes the rests.
+          expect(pausesIn(rests)).toEqual(rests);
 
-        // Nobody waits long.
-        const audible = [
-          ...at,
-          ...heard.map(({ atS, lengthS: s }) => ({ fromS: atS, toS: atS + s })),
-        ].sort((a, b) => a.fromS - b.fromS);
-        // Lines without a recording pass between them, 1 s each.
-        const silentS = play.replace(/[^s]/g, "").length * (1 + 0.45);
-        let endS = 0;
-        for (const { fromS, toS } of audible) {
-          expect(fromS - endS).toBeLessThan(0.45 + 1e-6 + silentS);
-          endS = Math.max(endS, toS);
-        }
+          // Whole: in one stretch that plays as fast as it was recorded.
+          const clip = { startS: 0, pauses: rests };
+          const stretches = stretchesOf(clip, lengthS);
+          const at = lines.map(({ fromS, toS }) => {
+            const beginS = sceneSecond(clip, fromS);
+            expect(sceneSecond(clip, toS) - beginS).toBeCloseTo(toS - fromS, 6);
+            expect(
+              stretches.some(
+                ({ takeS, atS, untilS }) =>
+                  takeS <= fromS + 1e-6 && takeS + untilS - atS >= toS - 1e-6,
+              ),
+            ).toBe(true);
+            return { fromS: beginS, toS: beginS + toS - fromS };
+          });
+          at.forEach((one, i) => {
+            expect(one.fromS).toBeGreaterThanOrEqual(
+              (at[i - 1]?.toS ?? 0) - 1e-6,
+            );
+          });
+          expect(lengthS).toBeCloseTo(at.at(-1)?.toS ?? 0, 6);
 
-        // The voices of others never lie over each other.
-        heard.forEach((one, i) => {
-          const before = heard[i - 1];
-          if (before === undefined) return;
-          expect(one.atS).toBeGreaterThan(before.atS + before.lengthS);
-        });
-        // An own line lies over the voice it cut into as it did on the tape.
-        for (const { index, cutS, beganS, fromS } of ownKept(run)) {
-          const i = lines.findIndex((one) => one.lineId === `${index}`);
-          if (cutS === undefined || lines[i]!.fromS !== fromS) continue;
-          const under = heard.find((one) => one.lineId === `${index - 1}`)!;
-          const intoS = cutS + fromS - beganS;
-          if (intoS > under.lengthS) continue;
-          seen.cuts += 1;
-          expect(at[i]!.fromS - under.atS).toBeCloseTo(intoS, 6);
-        }
-      }),
-      { numRuns: 4000 },
-    );
-    // The property says something only where these were met.
-    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(100);
-  });
+          // Nobody waits long.
+          const audible = [
+            ...at,
+            ...heard.map(({ atS, lengthS: s }) => ({
+              fromS: atS,
+              toS: atS + s,
+            })),
+          ].sort((a, b) => a.fromS - b.fromS);
+          // Lines without a recording pass between them, 1 s each.
+          const silentS = play.replace(/[^s]/g, "").length * (1 + 0.45);
+          let endS = 0;
+          for (const { fromS, toS } of audible) {
+            expect(fromS - endS).toBeLessThan(0.45 + 1e-6 + silentS);
+            endS = Math.max(endS, toS);
+          }
+
+          // The voices of others never lie over each other.
+          heard.forEach((one, i) => {
+            const before = heard[i - 1];
+            if (before === undefined) return;
+            expect(one.atS).toBeGreaterThan(before.atS + before.lengthS);
+          });
+          // An own line lies over the voice it cut into as it did on the tape.
+          for (const { index, cutS, beganS, fromS } of ownKept(run)) {
+            const i = lines.findIndex((one) => one.lineId === `${index}`);
+            if (cutS === undefined || lines[i]?.fromS !== fromS) continue;
+            const under = heard.find((one) => one.lineId === `${index - 1}`)!;
+            const intoS = cutS + fromS - beganS;
+            if (intoS > under.lengthS) continue;
+            seen.cuts += 1;
+            expect(at[i]!.fromS - under.atS).toBeCloseTo(intoS, 6);
+          }
+        }),
+        { numRuns: 4000 },
+      );
+      // The property says something only where these were met.
+      const { half, newer, leftOut, ...often } = seen;
+      for (const n of Object.values(often)) expect(n).toBeGreaterThan(100);
+      if (how === "all") {
+        expect(half).toBeGreaterThan(0);
+        expect(newer).toBeGreaterThan(80);
+      } else expect(leftOut).toBeGreaterThan(80);
+    },
+  );
 
   it("has no rests without a wait and without a second try", () => {
     fc.assert(
