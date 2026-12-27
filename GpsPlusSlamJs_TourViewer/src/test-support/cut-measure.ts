@@ -93,6 +93,13 @@ export const holdStill =
         ? after(b + s)
         : mixPlaced(before(a), after(b + lengthS), smoothstep(0, lengthS, s));
 
+/** One recording: `before`, and from `fromS` on the actor goes over within
+ *  `restS` to where `after` goes on. */
+export const goesOver =
+  (before: Moving, after: Moving, fromS: number, restS: number): Moving =>
+  (t) =>
+    holdStill(before, after, fromS, 0, restS)(t - fromS);
+
 export interface Measured {
   /** The largest step between two pictures, metres and degrees. */
   stepM: number;

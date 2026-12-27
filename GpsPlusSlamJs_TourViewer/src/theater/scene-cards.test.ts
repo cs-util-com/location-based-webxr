@@ -122,15 +122,18 @@ describe("the scenes on the page", () => {
     await files.write(`${page().sceneId}/figure-ada.png`, here);
     await files.write("other/figure-ada.png", there);
     const { readFigure, pictureOf } = phone.device;
+    readFigure.mockResolvedValue({ idle: {} as HTMLCanvasElement });
     const own = { sceneId: "other", name: "Ada", figure };
-    const address = await director.pictureOf("own:ada", own);
-    expect(address).toBe("picture:own:ada");
+    const picture = await director.pictureOf("own:ada", own);
+    expect(picture).toEqual({ src: "picture:own:ada", isOutline: false });
     expect(await readFigure.mock.lastCall![0].text()).toBe("there");
     const look = pictureOf.mock.lastCall![1]!;
     expect(look.size.sizeM).toBe(1);
-    // One that is lost is drawn as well.
+    // One that is lost is drawn as well, and can be told from it.
     const lost = { ...own, sceneId: "third" };
-    expect(await director.pictureOf("own:ada", lost)).toBe(address);
+    expect(await director.pictureOf("own:ada", lost)).toEqual({
+      ...{ src: "picture:own:ada", isOutline: true },
+    });
     expect(readFigure).toHaveBeenCalledOnce();
     expect(director.logText()).toContain("picture of figure ada");
     // A painted one needs no file.

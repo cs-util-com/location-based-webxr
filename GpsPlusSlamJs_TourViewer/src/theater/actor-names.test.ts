@@ -1,0 +1,29 @@
+/**
+ * Why these tests matter: a person tells two who play apart by their names
+ * alone, in every button and sentence of the page.
+ */
+import { describe, expect, it } from "vitest";
+import { cleanName } from "../theater-document";
+import { freeName, namedLike } from "./actor-names";
+
+describe("the names of those who play", () => {
+  it.each([
+    ["Ada", "ada", true],
+    ["Zo\u00eb", "ZOE\u0308", true],
+    ["Ada", "Ada 2", false],
+  ])("%s and %s", (a, b, isOne) => {
+    expect(namedLike(a, b)).toBe(isOne);
+  });
+
+  it("get the first number that is free", () => {
+    expect(freeName("Ada", ["Bob"])).toBe("Ada");
+    expect(freeName("Ada", ["ada", "ADA 2", "Ada 4"])).toBe("Ada 3");
+  });
+
+  it("stay as short as a name can be", () => {
+    const long = "a".repeat(40);
+    const free = freeName(long, [long]);
+    expect(free).toBe(`${"a".repeat(36)} 2`);
+    expect(cleanName(free)).toBe(free);
+  });
+});

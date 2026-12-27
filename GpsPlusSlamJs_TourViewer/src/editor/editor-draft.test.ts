@@ -70,7 +70,7 @@ function locks(): (key: string) => Promise<EditorLock> {
 }
 
 function draftIn(
-  b: MemoryDraftStores,
+  b: Pick<MemoryDraftStores, "open">,
   holdLock = locks(),
 ): EditorDraft & { said: NoBackupReason[]; unread: () => number } {
   const said: NoBackupReason[] = [];
@@ -86,6 +86,23 @@ function draftIn(
     },
   });
   return Object.assign(draft, { said, unread: () => unread });
+}
+
+/** `b` on a disk that never removes a note of the versions. A store does not
+ *  say that a removal failed. */
+function notesStay(b: MemoryDraftStores): Pick<MemoryDraftStores, "open"> {
+  return {
+    open: async (key) => {
+      const store = await b.open(key);
+      return (
+        store && {
+          ...store,
+          remove: (name) =>
+            name.startsWith("base:") ? Promise.resolve() : store.remove(name),
+        }
+      );
+    },
+  };
 }
 
 function pin(id: string, label = id): TourPin {
@@ -337,6 +354,160 @@ describe("createEditorDraft", () => {
       expect(opened.superseded).toBeNull();
       expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
     }
+  });
+
+  // Why: a build that could not be noted beside the edit took the note away,
+  // and the next edit's own write of it can fail too. Whatever failed, an edit
+  // the page called saved is offered on the file and on the build.
+  it.each([1, 2, 3])(
+    "a build that could not be noted, then an edit whose write %d of the note fails: both files offer the edit",
+    async (nth) => {
+      const b = memoryDraftStores();
+      const draft = draftIn(b);
+      const original = tour(pin("a"));
+      await draft.open(K1, original);
+      void draft.saveObject(pin("a", "first"));
+      await settled();
+      b.failPutsOf = /^base:/;
+      const built = tour(pin("a", "first"));
+      draft.writes().built(built);
+      await settled();
+      let writes = 0;
+      b.failPutsOf = null;
+      b.beforePut = (key) => {
+        if (key.startsWith("base:")) writes += 1;
+        b.failPutsOf = writes === nth ? /^base:/ : null;
+        return Promise.resolve();
+      };
+      expect(await draft.saveObject(pin("a", "second"))).toBe(true);
+      b.beforePut = null;
+      b.failPutsOf = null;
+      draft.close();
+      for (const file of [original, built]) {
+        const opened = await draftIn(b).open(K1, file);
+        expect(opened.superseded).toBeNull();
+        expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
+      }
+    },
+  );
+
+  // Why: the folder a draft moves to may hold an older session's note of the
+  // versions it saw. Left beside the moved edit it hides it, and the old
+  // folder, emptied by then, no longer has it.
+  it("a move whose note of the versions does not land leaves no older one beside the edit", async () => {
+    const b = memoryDraftStores();
+    const draft = draftIn(b);
+    await draft.open(K1, tour(pin("a")));
+    void draft.saveObject(pin("a", "first"));
+    const written = tour(pin("a", "first"));
+    draft.writes().built(written);
+    void draft.saveObject(pin("a", "second"));
+    await settled();
+    b.spaces.set(
+      editorDraftKey(K2),
+      new Map([["base:a", JSON.stringify({ seen: ["older"], written: [] })]]),
+    );
+    b.failPutsOf = /^base:/;
+    draft.writes().landed(written, K2);
+    await draft.idle();
+    b.failPutsOf = null;
+    draft.close();
+    const opened = await draftIn(b).open(K2, written);
+    expect(opened.superseded).toBeNull();
+    expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
+  });
+
+  // Why: an offered edit whose own note of the versions is gone (its write
+  // failed at an earlier visit) moves without one. An older session's note in
+  // the new key's folder would then speak for it, and the next open would take
+  // the edit for replaced and remove it: the only copy, since the old folder
+  // was emptied.
+  describe("an offered edit without a note of the versions, moved beside an older one", () => {
+    /** The edit offered at K1 and not answered, then a save that moves the
+     *  draft to K2. */
+    async function moveOffered(
+      b: MemoryDraftStores,
+      disk: Pick<MemoryDraftStores, "open"> = b,
+    ) {
+      const before = draftIn(b);
+      await before.open(K1, tour(pin("a")));
+      b.failPutsOf = /^base:/;
+      expect(await before.saveObject(pin("a", "mine"))).toBe(true);
+      b.failPutsOf = null;
+      await before.idle();
+      before.close();
+      const k1 = b.spaces.get(editorDraftKey(K1));
+      expect(k1?.has("base:a")).toBe(false);
+      b.spaces.set(
+        editorDraftKey(K2),
+        new Map([["base:a", JSON.stringify({ seen: ["older"], written: [] })]]),
+      );
+      const draft = draftIn(disk);
+      const opened = await draft.open(K1, tour(pin("a")));
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["mine"]);
+      const written = tour(pin("a"), pin("b"));
+      draft.writes().built(written);
+      draft.writes().landed(written, K2);
+      await draft.idle();
+      draft.close();
+      return { said: draft.said, written, k1 };
+    }
+
+    it("is offered on the saved file", async () => {
+      const b = memoryDraftStores();
+      const { said, written } = await moveOffered(b);
+      expect(said).toEqual([]);
+      const opened = await draftIn(b).open(K2, written);
+      expect(opened.superseded).toBeNull();
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["mine"]);
+    });
+
+    it("stays in the old folder, and is said, when the older note cannot be removed", async () => {
+      const b = memoryDraftStores();
+      const { said, k1 } = await moveOffered(b, notesStay(b));
+      expect(said).toEqual(["storage"]);
+      expect(k1?.has(objectKey("a"))).toBe(true);
+      const opened = await draftIn(b).open(K1, tour(pin("a")));
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["mine"]);
+    });
+  });
+
+  // Why: an edit made while a save builds is on the disk before the build is
+  // noted beside it. When that note fails and the older one stays, the built
+  // file takes the edit for replaced, though the page called it saved.
+  describe("an edit made during a build whose note does not land", () => {
+    async function buildUnnoted(
+      b: MemoryDraftStores,
+      disk: Pick<MemoryDraftStores, "open"> = b,
+    ) {
+      const draft = draftIn(disk);
+      await draft.open(K1, tour(pin("a")));
+      expect(await draft.saveObject(pin("a", "second"))).toBe(true);
+      b.failPutsOf = /^base:/;
+      const written = tour(pin("a", "first"));
+      draft.writes().built(written);
+      await settled();
+      b.failPutsOf = null;
+      const keeps = draft.backsUp();
+      draft.close();
+      return { said: draft.said, keeps, written };
+    }
+
+    it("is said to have no backup when the older note stays", async () => {
+      const b = memoryDraftStores();
+      const { said, keeps } = await buildUnnoted(b, notesStay(b));
+      expect(said).toEqual(["storage"]);
+      expect(keeps).toBe(false);
+    });
+
+    it("is offered on the built file, with nothing said, when the older note went", async () => {
+      const b = memoryDraftStores();
+      const { said, keeps, written } = await buildUnnoted(b);
+      expect(said).toEqual([]);
+      expect(keeps).toBe(true);
+      const opened = await draftIn(b).open(K1, written);
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
+    });
   });
 
   it("an object changed elsewhere since is not offered back, is said once, and its record goes", async () => {
@@ -920,6 +1091,82 @@ describe("createEditorDraft", () => {
     expect(order).toEqual(["release asked", "closed"]);
     const { offer } = await draftIn(b).open(K1, tour(pin("a")));
     expect(offer?.objects.map(captionOf)).toEqual(["slow"]);
+  });
+
+  /** A lock per key that the browser lets go only when `letGoOf` says so. */
+  function slowLocks(order: string[]) {
+    const free = new Map<string, () => void>();
+    return {
+      letGoOf: (fileKey: string) => free.get(editorDraftKey(fileKey))?.(),
+      hold: (key: string): Promise<EditorLock> =>
+        Promise.resolve({
+          granted: true,
+          release: () => {
+            order.push(`asked ${key}`);
+          },
+          released: new Promise<void>((resolve) => {
+            free.set(key, resolve);
+          }),
+        }),
+    };
+  }
+
+  // Why: a save into another file moves the draft, and the old file's lock
+  // goes only after the copy. A reload right after the save must find
+  // neither file held, or its draft reads as open in another tab.
+  it("letGo() after a move to another file waits for the writes and the locks of both", async () => {
+    const b = memoryDraftStores();
+    const order: string[] = [];
+    const { hold, letGoOf } = slowLocks(order);
+    const draft = draftIn(b, hold);
+    await draft.open(K1, tour(pin("a")));
+    b.holdPuts = true;
+    void draft.saveObject(pin("a", "slow"));
+    draft.writes().moved(K2);
+    draft.close();
+    void draft.letGo().then(() => {
+      order.push("closed");
+    });
+    await settled();
+    expect(order, "writes are still queued").toEqual([]);
+    b.releasePuts();
+    await settled();
+    expect(order).toEqual([`asked ${editorDraftKey(K1)}`]);
+    letGoOf(K1);
+    await settled();
+    expect(order.slice(1), "the new file's lock is still held").toEqual([
+      `asked ${editorDraftKey(K2)}`,
+    ]);
+    letGoOf(K2);
+    await settled();
+    expect(order.at(-1)).toBe("closed");
+    const { offer } = await draftIn(b).open(K2, tour(pin("a")));
+    expect(offer?.objects.map(captionOf)).toEqual(["slow"]);
+  });
+
+  // Why: a draft that could not be read is left alone, but its lock was
+  // taken. The reload that tries again must find it free.
+  it("letGo() waits for the lock of a draft that could not be read", async () => {
+    const b = memoryDraftStores();
+    const earlier = draftIn(b);
+    await earlier.open(K1, tour(pin("a")));
+    await earlier.saveObject(pin("a", "edited"));
+    await earlier.idle();
+    earlier.close();
+    const order: string[] = [];
+    const { hold, letGoOf } = slowLocks(order);
+    b.failReadsOf = /^object:a$/;
+    const draft = draftIn(b, hold);
+    expect((await draft.open(K1, tour(pin("a")))).backedUp).toBe(false);
+    draft.close();
+    void draft.letGo().then(() => {
+      order.push("closed");
+    });
+    await settled();
+    expect(order).toEqual([`asked ${editorDraftKey(K1)}`]);
+    letGoOf(K1);
+    await settled();
+    expect(order.at(-1)).toBe("closed");
   });
 
   // Why: the reload after a Restore that broke off closes the draft while
@@ -1984,6 +2231,78 @@ describe("createEditorDraft, the stations the page created", () => {
     await again.idle();
     expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(false);
   });
+});
+
+/**
+ * Why these tests matter: a file of the draft that is there and cannot be
+ * read is not a file that is missing. Everything an open reads and does not
+ * offer is removed, so taking the one for the other deletes work nobody has
+ * seen, and an open that rejects shows no tour at all. The visit goes
+ * without a backup instead, said, and the next open that reads offers it.
+ */
+describe("a draft whose files cannot be read", () => {
+  const VOICE: TourAsset = {
+    id: "c".repeat(64),
+    path: `content/${"c".repeat(64)}.mp3`,
+    kind: "audio",
+  };
+  const OPENED = tour(pin("a"), photo("p"));
+
+  /** A page that changed the settings, a note and a picture, and brought a
+   *  file in. */
+  async function leftDraft(b: MemoryDraftStores): Promise<string[]> {
+    const draft = draftIn(b);
+    await draft.open(K1, OPENED);
+    void draft.saveSettings({ needsNoGps: true });
+    void draft.saveObject(pin("a", "typed here"));
+    void draft.saveObject(photo("copy"), new Blob(["jpeg"]));
+    await draft.saveAsset(VOICE, new Blob(["mp3"]));
+    await draft.idle();
+    draft.close();
+    return [...(b.spaces.get(editorDraftKey(K1))?.keys() ?? [])].sort();
+  }
+
+  it.each([
+    ["settings", /^settings$/],
+    ["file list", /^assets$/],
+    ["file brought in", /^asset:/],
+    ["meta", /^meta$/],
+    ["note", /^object:a$/],
+    ["picture", /^photo:copy$/],
+  ])(
+    "keeps the draft when its %s cannot be read, says so, and offers it at the next open",
+    async (_what, key) => {
+      const b = memoryDraftStores();
+      const kept = await leftDraft(b);
+      b.failReadsOf = key;
+      const page = draftIn(b);
+      expect(await page.open(K1, OPENED)).toEqual({
+        offer: null,
+        superseded: null,
+        backedUp: false,
+      });
+      expect(page.unread()).toBe(1);
+      expect(page.said).toEqual(["storage"]);
+      expect(page.backsUp()).toBe(false);
+      // An edit of this visit is not written over what was not read.
+      void page.saveObject(pin("a", "typed later"));
+      void page.saveSettings({ needsNoGps: false });
+      await page.idle();
+      page.close();
+      await settled();
+      expect([...(b.spaces.get(editorDraftKey(K1))?.keys() ?? [])].sort()) //
+        .toEqual(kept);
+
+      b.failReadsOf = null;
+      const { offer } = await draftIn(b).open(K1, OPENED);
+      expect(offer?.settings?.needsNoGps).toBe(true);
+      expect(offer?.objects.map((o) => o.id).sort()).toEqual(["a", "copy"]);
+      expect(offer?.objects.find((o) => o.id === "a")).toMatchObject({
+        caption: "typed here",
+      });
+      expect(offer?.files?.map((f) => f.asset.id)).toEqual([VOICE.id]);
+    },
+  );
 });
 
 /**

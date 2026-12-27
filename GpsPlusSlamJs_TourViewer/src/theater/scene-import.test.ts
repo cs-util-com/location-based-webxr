@@ -918,8 +918,11 @@ describe("a file that is refused", () => {
     const empty = { ...PLAY, cast, takes: [], clips: [] };
     const alone = (play: object): Blob =>
       rawZip([{ name: "play.json", data: encode(play) }]);
-    const { outcome } = await outcomeOf(alone(empty));
-    expect(outcome).toEqual({ is: "refused", because: "nothing in it" });
+    // A stage that was emptied is none that the list shows, either.
+    for (const play of [empty, { ...empty, cast: [] }]) {
+      const { outcome } = await outcomeOf(alone(play));
+      expect(outcome).toEqual({ is: "refused", because: "nothing in it" });
+    }
     const bin = { ...withClip({ status: "deleted" }), cast };
     expect((await outcomeOf(alone(bin))).outcome).toEqual({
       is: "refused",

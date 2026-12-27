@@ -42,20 +42,29 @@ interface AddedActor {
   readonly sure: MadePicture["sure"];
 }
 
-const FULL = {
+export const FULL = {
   actors: `A play can have ${MOST_ACTORS} characters.`,
   figures: `A play can have ${MOST_FIGURES} figures of its own.`,
 } as const;
 
-/** Why nobody can be added now, in words to show; `null` when somebody can. */
-function whyNot(s: TheaterState): string | null {
+/** Why nobody drawn by a figure of the play's own can be added now, in words to
+ *  show; `null` when somebody can. With `insteadOf` this actor is to get such a
+ *  figure. */
+export function whyNoFigure(
+  s: TheaterState,
+  insteadOf: string | null = null,
+): string | null {
   if (s.session.isPurging) {
     return "Takes are being deleted. Try again in a moment.";
   }
   if (!mayCast(s)) {
-    return "Nobody can be added now. Finish what you do in AR first.";
+    const what =
+      insteadOf === null
+        ? "Nobody can be added"
+        : "The picture cannot be changed";
+    return `${what} now. Finish what you do in AR first.`;
   }
-  const full = fullOf(s.document);
+  const full = fullOf(s.document, insteadOf);
   return full === null ? null : FULL[full];
 }
 
@@ -86,7 +95,7 @@ export async function addActor(
     // Another play does not have the picture.
     const isHere = scene() === here;
     const why = isHere
-      ? whyNot(state().theater)
+      ? whyNoFigure(state().theater)
       : "Another scene was opened meanwhile.";
     if (why !== null) throw new Error(why);
   };

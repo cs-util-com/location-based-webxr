@@ -225,7 +225,8 @@ troubleshooting recording's record of each placement. Split out of
 ## Tests
 
 Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (pins and
-photos placed rigid, the late-arriving photo, the gate),
+photos placed rigid, the late-arriving photo and its one step in the
+history, the gate),
 `creator-setup.test.ts` ("New station here": the armed state and a second
 tap, a pin within R starting its own station with the note, the one-shot,
 the arm kept when nothing was placed, the undo, the visit's end),

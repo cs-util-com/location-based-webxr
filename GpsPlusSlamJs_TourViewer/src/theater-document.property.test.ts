@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   binnedTakes,
   castInUse,
+  hasActor,
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
   SAME_MOMENT_S,
+  sceneToStore,
   takesToEdit,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
@@ -14,6 +16,7 @@ import {
   type TheaterDocumentState,
   type TheaterScene,
 } from "./theater-document";
+import { namedLike } from "./theater/actor-names";
 import { lanesOf } from "./theater/speech-lanes";
 
 interface OldTake {
@@ -197,6 +200,29 @@ const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
     ...edits,
   ]);
 
+/** Everybody has a take in the bin, which brings its actor back; then they go
+ *  and come. */
+const GUEST_EDITS: fc.Arbitrary<Edit[]> = fc
+  .array(
+    fc.oneof(
+      fc.record({
+        do: fc.constant("remove" as const),
+        ...{ pick: fc.nat({ max: 2 }), to: fc.constant(0) },
+      }),
+      casting,
+      simple("bring back", "bring back", "drop", "drop", "keep"),
+      simple("undo", "redo", "offer the bin"),
+    ),
+    { maxLength: 30, size: "max" },
+  )
+  .map((edits) => [
+    ...NEW_SCENE.actors.flatMap(({ actorId }): Edit[] => [
+      { do: "record", actorId, startS: 1, lengthS: 10, again: 9 },
+      { do: "drop" },
+    ]),
+    ...edits,
+  ]);
+
 /** What is said in every take: each says the same, as long as it is. */
 const SAID = [
   { fromS: 0.5, toS: 2 },
@@ -220,6 +246,8 @@ function looksOf({ scene }: TheaterDocumentState, to: number, id: string) {
   return { figure: { figureId, heightM: 1, crownTop: 0.1, neck: 0.3 } };
 }
 
+/** Also those that somebody who was removed may come back with. */
+const NAMES = ["Name", "a", "King", "Jester 2"];
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
   const who = (pick: number): string =>
@@ -306,7 +334,7 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.actorRemoved({ actorId: who(edit.pick) });
     case "rename":
       return act.actorRenamed({
-        ...{ actorId: who(edit.pick), name: `Name ${edit.to}` },
+        ...{ actorId: who(edit.pick), name: NAMES[edit.to]! },
       });
     case "recast":
       return act.actorRecast({
@@ -502,6 +530,44 @@ describe("the scene, whatever is done to it", () => {
           expect(what(scene)).toEqual(what(before.scene));
         });
       }),
+    );
+  });
+
+  // Why this test matters: the actors stand on the stage in a row that a person
+  // knows. A place that was noted while somebody was back only for a take in
+  // the bin put them into another one.
+  it("has its actors in the order of the start after all undos", () => {
+    const idsIn = (scene: TheaterScene) => scene.actors.map((o) => o.actorId);
+    fc.assert(
+      fc.property(GUEST_EDITS, (edits) => {
+        const end = through(edits).at(-1)!;
+        const { scene, past } = undoAll(reduce(end, act.takeDropped()));
+        expect(past).toEqual([]);
+        expect(idsIn(scene)).toEqual(idsIn(NEW_SCENE));
+        const stored = sceneToStore(end).actors;
+        expect(stored).toEqual(reduce(end, act.takeDropped()).scene.actors);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  // Why this test matters: a person who reads "Record Ada" has to know which
+  // one. Who comes back with a take from the bin asked nobody for the name.
+  it("has nobody back under a name that somebody else has", () => {
+    fc.assert(
+      fc.property(GUEST_EDITS, (edits) => {
+        const states = through(edits);
+        states.slice(1).forEach(({ scene, draft }, i) => {
+          const actorId = draft?.actorId;
+          if (hasActor(states[i]!.scene, actorId ?? "")) return;
+          const guest = scene.actors.find((one) => one.actorId === actorId);
+          const same = scene.actors.filter(
+            (one) => guest && namedLike(one.name, guest.name),
+          );
+          expect(same.length).toBeLessThanOrEqual(1);
+        });
+      }),
+      { numRuns: 300 },
     );
   });
 

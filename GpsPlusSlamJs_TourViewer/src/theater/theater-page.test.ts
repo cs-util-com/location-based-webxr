@@ -103,6 +103,15 @@ const arrived = () =>
   vi.waitFor(() =>
     expect($<HTMLButtonElement>("#open-file").disabled).toBe(false),
   );
+/** A new play begins with who plays in it, and the person goes back: only then
+ *  the tiles can be seen. */
+async function backFromCast(): Promise<void> {
+  await vi.waitFor(() => expect($("#cast-page").hidden).toBe(false));
+  expect($("#start-page").hidden).toBe(true);
+  tap("Back");
+  await vi.waitFor(() => expect($("#start-page").hidden).toBe(false));
+  await arrived();
+}
 const title = () => $("#card-title").textContent;
 const tiles = () => [
   ...document.querySelectorAll<HTMLButtonElement>("#tiles .tile"),
@@ -843,11 +852,11 @@ describe("files", () => {
     // Why this test matters: a kept take that no tap leads to is lost.
     await perform();
     const before = title();
-    tap("New scene");
+    tap("New play");
     // The one that was left stands among the others at once.
-    expect(title()).toBe("New scene");
+    expect(title()).toBe("New play");
     expect(tiles()).toHaveLength(1);
-    await arrived();
+    await backFromCast();
     expect($("#copy").hidden).toBe(true);
     const { folders } = await bed.disk.list("");
     const ofTakes = async () =>
@@ -920,8 +929,8 @@ describe("files", () => {
     // Why this test matters: the dots are gone while the next one opens. What
     // has the focus then is where a keyboard and a screen reader go on.
     await perform();
-    tap("New scene");
-    await arrived();
+    tap("New play");
+    await backFromCast();
     await perform();
     await arrived();
     openMore();
@@ -963,7 +972,7 @@ describe("a scene of another version in the list", () => {
   it("is the only one with such a button", async () => {
     await perform();
     await arrived();
-    tap("New scene");
+    tap("New play");
     await vi.waitFor(() => expect(tiles()).toHaveLength(1));
     expect(document.querySelectorAll("#tiles button")).toHaveLength(1);
   });
@@ -989,7 +998,7 @@ describe("the scenes on the page", () => {
     // One picture for all scenes that show the same character.
     expect(phone.device.pictureOf).toHaveBeenCalledTimes(3);
     expect(tiles()).toEqual([]);
-    expect($("#begin").hidden).toBe(true);
+    expect(isThere("New play")).toBe(true);
     expect($("#others h2").hidden).toBe(true);
     expect(isThere("Open a file")).toBe(true);
   });
@@ -1020,8 +1029,8 @@ describe("the scenes on the page", () => {
     // Why this test matters: a tile that is tapped is gone the next moment.
     // Whoever uses a keyboard or a screen reader would be nowhere then.
     await perform();
-    tap("New scene");
-    await arrived();
+    tap("New play");
+    await backFromCast();
     settle();
     const [tile] = tiles();
     tile!.focus();

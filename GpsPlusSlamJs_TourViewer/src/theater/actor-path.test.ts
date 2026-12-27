@@ -4,6 +4,7 @@
  * begins breaks the scene.
  */
 import fc from "fast-check";
+import { Quaternion } from "three";
 import { describe, expect, it } from "vitest";
 import { createActorPath, type PathTake } from "./actor-path";
 import type { ActorBase, Pin } from "../theater-document";
@@ -485,8 +486,12 @@ describe("a take with a rest that is longer than it was recorded", () => {
             if (isOn && sceneS - 10 < 0.3 + 1e-6) continue;
             // It sets off to its first pin as it begins, and not before.
             if (isOn && t < atS) continue;
-            // In a long rest it moves otherwise: that is tested below.
-            if (lengthS > restS / 2 && restAt(pauses, t)) continue;
+            // In a rest it moves otherwise, and behind a shorter one that
+            // may go on for a moment: both are tested below.
+            const isLong = lengthS >= restS / 4;
+            const calmS = isLong ? 0 : 0.4;
+            if (restAt(pauses, t)) continue;
+            if (t > 1 && t < 1 + restS / 4 + calmS) continue;
             const [is, was] = [path.at(sceneS)!, whole.at(10 + t)!];
             is.placed.feet.forEach((v, axis) =>
               expect(v).toBeCloseTo(was.placed.feet[axis]!, 6),
@@ -575,6 +580,125 @@ describe("a take with a rest that is longer than it was recorded", () => {
     expect(xOf(path.at(12.999))).toBeCloseTo(1.25, 3);
     expect(xOf(path.at(13))).toBeCloseTo(1.25, 6);
     expect(xOf(path.at(13.5))).toBeCloseTo(1.75, 6);
+  });
+});
+
+// Why these tests matter: a rest of eight seconds that is pulled to less than
+// one was hurried through. What the figure does there must be as calm as it
+// was acted, and nothing outside of the rest may be put elsewhere by it.
+describe("a take with a rest that is shorter than it was recorded", () => {
+  const [FROM_S, TO_S] = [2, 10];
+  const y = (turn: number) =>
+    [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)] as const;
+  /** Someone who walks, turns and bends down all the time. */
+  const walks = (t: number): PlacedFigure => ({
+    feet: [0.3 * t, 0, Math.sin(t)],
+    head: { position: [0, HEAD_M - 0.1 * Math.cos(t), 0], rotation: y(t / 5) },
+  });
+  const media = { ...takeOf(0, 0).media, placedAt: walks, recordedS: 14 };
+  const shortOf = (lengthS: number, more: Partial<PathTake> = {}): PathTake => {
+    const pauses = [{ fromS: FROM_S, toS: TO_S, lengthS }];
+    return takeOf(0, 0, { media, pauses, lengthS: 6 + lengthS, ...more });
+  };
+  const far = (a: PlacedFigure, b: PlacedFigure): number =>
+    Math.hypot(
+      ...a.feet.map((v, i) => v - b.feet[i]!),
+      a.head.position[1] - b.head.position[1],
+      new Quaternion(...a.head.rotation).angleTo(
+        new Quaternion(...b.head.rotation),
+      ),
+    );
+
+  it("plays the end of the rest, and then stands to the bit as acted", () => {
+    const path = createActorPath([shortOf(2)], HEAD_M);
+    expect(path.at(2)!.placed).toStrictEqual(walks(2));
+    // It goes on softly from there.
+    expect(far(path.at(2.01)!.placed, walks(2))).toBeLessThan(0.03);
+    // The turn is over before the way is: the head turns as it was acted.
+    for (const s of [2.6, 3, 3.9])
+      expect(path.at(s)!.placed.head.rotation).toEqual(
+        walks(s + 6).head.rotation.map((v): unknown => expect.closeTo(v, 9)),
+      );
+    for (const s of [5, 5.5, 8])
+      expect(path.at(s)!.placed).toStrictEqual(walks(s + 6));
+  });
+
+  // A pin is set at a second of the recording, and that is where it holds.
+  it("stands exactly where its pins put it, in the rest and beside it", () => {
+    const second = fc.double({ min: 1.5, max: 11, noNaN: true });
+    const lengths = fc.double({ min: 0.1, max: 7, noNaN: true });
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(second, {
+          ...{ minLength: 1, maxLength: 4 },
+          // Two that are nearer are one and the same pin.
+          comparator: (a, b) => Math.abs(a - b) < 0.05,
+        }),
+        lengths,
+        (seconds, lengthS) => {
+          const pins = seconds
+            .sort((a, b) => a - b)
+            .map((atS): Pin => ({ ...PIN, atS, shift: [atS, 0.5, -1] }));
+          const pinned = shortOf(lengthS, { pins });
+          const path = createActorPath([pinned], HEAD_M);
+          for (const { atS, shift } of pins) {
+            const sceneS = clipSecond(pinned, atS);
+            const { placed } = path.at(sceneS)!;
+            const was = walks(atS);
+            placed.feet.forEach((v, i) =>
+              expect(v).toBeCloseTo(was.feet[i]! + shift[i]!, 9),
+            );
+            const { position, rotation } = placed.head;
+            expect(position).toStrictEqual(was.head.position);
+            rotation.forEach((v, i) =>
+              expect(v).toBeCloseTo(was.head.rotation[i]!, 9),
+            );
+          }
+        },
+      ),
+    );
+  });
+
+  // The older one is left in the rest, or while it still goes over.
+  it("lets no one see where another take goes on from it", () => {
+    for (const leftAtS of [2, 3, 6, 9.9, 10.1, 10.4])
+      for (const lengthS of [0.3, 1, 3]) {
+        const older = shortOf(lengthS);
+        const startS = clipSecond(older, leftAtS);
+        const cut = { ...older, lengthS: startS };
+        const next = takeOf(startS, 7, { older, leftAtS });
+        const path = createActorPath([cut, next], HEAD_M);
+        const alone = createActorPath([cut], HEAD_M);
+        const [a, b] = [startS - 1e-5, startS + 1e-5];
+        expect(far(path.at(a)!.placed, path.at(b)!.placed)).toBeLessThan(0.002);
+        // Nor is it seen where it is cut and nothing follows.
+        expect(far(alone.at(a)!.placed, alone.at(b)!.placed)).toBeLessThan(
+          0.002,
+        );
+      }
+  });
+
+  // What was cut off the start is not seen, so there is nothing to go over
+  // from.
+  it("comes on as it was acted when it begins in the rest or behind it", () => {
+    for (const fromS of [6, 9.9, 10, 10.1]) {
+      const late = shortOf(0.8, { fromS, lengthS: 3 });
+      const path = createActorPath([late], HEAD_M);
+      expect(path.at(0)!.placed).toStrictEqual(walks(fromS));
+    }
+    const behind = shortOf(0.8, { fromS: 10.1, lengthS: 3 });
+    const path = createActorPath([behind], HEAD_M);
+    expect(path.at(0.1)!.placed).toStrictEqual(walks(takeSecond(behind, 0.1)));
+  });
+
+  it("looks the same whether one plays it through or taps at a moment", () => {
+    const [played, tapped] = [0, 1].map(() =>
+      createActorPath([shortOf(0.7, { pins: [{ ...PIN, atS: 7 }] })], HEAD_M),
+    );
+    const moments = Array.from({ length: 80 }, (_, i) => i * 0.05);
+    const all = moments.map((s) => played!.at(s));
+    for (const [i, s] of [...moments.entries()].reverse())
+      expect(tapped!.at(s)).toStrictEqual(all[i]);
   });
 });
 

@@ -18,6 +18,18 @@ export interface Cut {
   readonly toS: number;
 }
 
+/** A cut whose place fades out too, however far that is. */
+export interface FadingCut extends Cut {
+  /** So long nobody speaks behind it, seconds: a long way may take
+   *  `PEAK` times as long, and no longer. */
+  readonly quietS: number;
+  /** When it begins to fade, by the clock with which the figure is asked for;
+   *  `toS` unless given. */
+  readonly atS?: number | undefined;
+  /** By this second of that clock all is over. */
+  readonly untilS?: number | undefined;
+}
+
 /** A stretch of a recording in which nobody speaks, in its seconds. */
 export interface Silence {
   readonly fromS: number;
@@ -25,6 +37,10 @@ export interface Silence {
 }
 
 type PlacedAt = (t: number) => PlacedFigure | null;
+/** The figure at the recorded second `t`. What fades does so by `clockS`,
+ *  which goes on where the recording is held or slowed down; it is `t` unless
+ *  given. */
+type SeenAt = (t: number, clockS?: number) => PlacedFigure | null;
 
 interface SoftCutSettings {
   /** The difference fades out within this, seconds. */
@@ -37,6 +53,8 @@ interface SoftCutSettings {
   /** So much of a difference of place fades out, a part of the height of the
    *  head; by the rest all that follows is moved. */
   readonly slidePart: number;
+  /** The same for a way that fades out whole, metres a second. */
+  readonly wayRate: number;
   /** Speeds are taken over this time, seconds. */
   readonly speedS: number;
   /** Faster than this nobody is: the phone found its place again just then.
@@ -50,6 +68,7 @@ const SOFT_CUT: SoftCutSettings = Object.freeze({
   turnRate: 4,
   longestS: 1.2,
   slidePart: 0.07,
+  wayRate: 1.2,
   speedS: 0.1,
   mostSpeed: 3,
   mostTurn: 12,
@@ -83,7 +102,8 @@ function axisOf(q: Quaternion): number[] {
 function turnOf(axis: readonly number[]): Quaternion {
   const [x, y, z] = axis as [number, number, number];
   const angle = Math.hypot(x, y, z);
-  if (angle === 0) return new Quaternion();
+  // One part of so little cannot be divided by it any more.
+  if (angle < 1e-300) return new Quaternion();
   return new Quaternion().setFromAxisAngle(
     new Vector3(x, y, z).divideScalar(angle),
     angle,
@@ -150,7 +170,8 @@ interface Crossing {
   readonly first: Difference;
   /** What `first` changes by in a second. */
   readonly speed: Difference;
-  /** How long the turn takes, seconds. */
+  /** How long the way and the turn take, seconds. */
+  readonly wayS: number;
   readonly turnS: number;
 }
 
@@ -180,10 +201,12 @@ function crossingOf(
     turnRate,
     longestS,
     slidePart,
+    wayRate,
     speedS,
     mostSpeed,
     mostTurn,
   }: SoftCutSettings,
+  fading?: FadingCut,
 ): Crossing {
   const [before, now, after] = [0, 1, 2].map((i) =>
     differenceOf(from[i]!, to[i]!),
@@ -197,8 +220,11 @@ function crossingOf(
     yawRate = 0;
     tilt = tilt.map(() => 0);
   }
+  const { quietS = 0, untilS = Infinity, toS = 0, atS = toS } = fading ?? {};
+  const mostS = untilS - atS;
   const turnTime = (yaw: number): number =>
     Math.min(
+      mostS,
       longestS,
       Math.max(
         blendS,
@@ -211,10 +237,13 @@ function crossingOf(
   const yaw = costs(other) < costs(now.yaw) ? other : now.yaw;
 
   const [x, , z] = now.place as [number, number, number];
-  const mostM = slidePart * headM;
+  const mostM = fading ? Infinity : slidePart * headM;
   const farM = Math.hypot(x, z);
   const moved = farM > mostM ? 1 - mostM / farM : 0;
   const shift = [moved * x, moved * z] as const;
+  // Within the quiet and half as long again it is no faster than all that
+  // was left out would be when it was hurried through instead.
+  const wayTime = PEAK * Math.min(quietS, lengthOf(now.place) / wayRate);
   return {
     shift,
     first: {
@@ -225,42 +254,50 @@ function crossingOf(
       ),
     },
     speed: { place, yaw: yawRate, tilt },
+    wayS: Math.min(mostS, Math.max(blendS, wayTime)),
     turnS: turnTime(yaw),
   };
 }
 
 /**
  * `placedAt` with its `cuts`: the same recorded seconds, to be asked for all
- * but those that are left out. Each cut begins behind the one before.
- * Without any it is `placedAt` itself.
+ * but those that are left out, with the clock beside them when that is another
+ * one. Each cut begins behind the one before.
+ * Without any it is `placedAt` itself. Behind a `FadingCut` nothing is moved
+ * for good.
  */
 export function softCuts(
   placedAt: PlacedAt,
-  cuts: readonly Cut[],
+  cuts: readonly (Cut | FadingCut)[],
   headM: number,
   settings: Partial<SoftCutSettings> = {},
-): PlacedAt {
+): SeenAt {
   const how = { ...SOFT_CUT, ...settings };
   const real = cuts.filter(({ fromS, toS }) => toS > fromS);
   if (real.length === 0) return placedAt;
-  const made: { readonly toS: number; readonly crossing: Crossing | null }[] =
-    [];
+  const made: {
+    readonly toS: number;
+    readonly atS: number;
+    readonly crossing: Crossing | null;
+  }[] = [];
 
   /** The figure at `t`, behind the first `count` cuts. */
-  function seenBehind(count: number, t: number): PlacedFigure | null {
+  function seenBehind(
+    count: number,
+    t: number,
+    clockS: number,
+  ): PlacedFigure | null {
     const figure = placedAt(t);
     const last = made[count - 1];
     if (figure === null || !last?.crossing) return figure;
-    const { shift, first, speed, turnS } = last.crossing;
-    const s = Math.max(0, t - last.toS);
-    if (s >= Math.max(how.blendS, turnS)) {
+    const { shift, first, speed, wayS, turnS } = last.crossing;
+    const s = Math.max(0, clockS - last.atS);
+    if (s >= Math.max(wayS, turnS)) {
       if (shift[0] === 0 && shift[1] === 0) return figure;
       const [x, y, z] = figure.feet;
       return { ...figure, feet: [x + shift[0], y, z + shift[1]] };
     }
-    const place = first.place.map((v, i) =>
-      faded(v, speed.place[i]!, how.blendS, s),
-    );
+    const place = first.place.map((v, i) => faded(v, speed.place[i]!, wayS, s));
     place[0]! += shift[0];
     place[2]! += shift[1];
     return withDifference(figure, {
@@ -270,16 +307,21 @@ export function softCuts(
     });
   }
 
-  for (const [i, { fromS, toS }] of real.entries()) {
-    const from = around((t) => seenBehind(i, t), fromS, how.speedS);
+  for (const [i, cut] of real.entries()) {
+    const { fromS, toS } = cut;
+    const fading = "quietS" in cut ? cut : undefined;
+    const atS = fading?.atS ?? toS;
+    // What the clock is ahead of the recording at `fromS`.
+    const aheadS = fading?.atS === undefined ? 0 : atS - fromS;
+    const from = around((t) => seenBehind(i, t, t + aheadS), fromS, how.speedS);
     const to = around(placedAt, toS, how.speedS);
-    const crossing = from && to && crossingOf(from, to, headM, how);
-    made.push({ toS, crossing });
+    const crossing = from && to && crossingOf(from, to, headM, how, fading);
+    made.push({ toS, atS, crossing });
   }
-  return (t) => {
+  return (t, clockS = t) => {
     let count = 0;
     while (count < made.length && t >= made[count]!.toS) count += 1;
-    return seenBehind(count, t);
+    return seenBehind(count, t, clockS);
   };
 }
 

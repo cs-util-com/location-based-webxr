@@ -4,7 +4,12 @@
  * never a voice that was recorded.
  */
 import { expect, it } from "vitest";
-import { partsIn, spokenLinesIn } from "./play-script";
+import {
+  MOST_CHARACTERS,
+  MOST_LINES,
+  partsIn,
+  spokenLinesIn,
+} from "./play-script";
 
 const isActor = (actorId: string): boolean => ["king", "ada"].includes(actorId);
 const line = { id: "talk/1", actorId: "king", text: "Who is there?" };
@@ -70,6 +75,38 @@ it("loses only the lines that are broken, and says which", () => {
   const [none, why] = reading((leftOut) => partsIn("hi", isActor, leftOut));
   expect(none).toBeNull();
   expect(why).toEqual(["script"]);
+});
+
+// Why this test matters: a file may hold a script of any size, and each line
+// of it is read, paired and drawn again with every edit.
+it("takes no more of a script than a page can hold, and says so once", () => {
+  const lines = (n: number, text: string) =>
+    Array.from({ length: n }, (_, i) => ({ ...line, id: `${i}`, text }));
+  const most = [{ lines: lines(MOST_LINES - 1, "Hm.") }, { lines: [line] }];
+  const longest = [{ lines: lines(2, "x".repeat(MOST_CHARACTERS / 2)) }];
+  for (const whole of [most, longest]) {
+    const [read, left] = reading((leftOut) => partsIn(whole, isActor, leftOut));
+    expect(read).toEqual(whole);
+    expect(left).toEqual([]);
+  }
+  const more = [
+    { lines: lines(MOST_LINES + 5, "Hm.") },
+    { lines: [{ ...line, id: "more" }] },
+  ];
+  const [read, left] = reading((leftOut) => partsIn(more, isActor, leftOut));
+  expect(read).toEqual([{ lines: lines(MOST_LINES, "Hm.") }]);
+  const where = `line ${MOST_LINES + 1} of part 1 of the script and all behind it`;
+  expect(left).toEqual([where]);
+  // Notes count too, and a short line behind the end does not fill the gap.
+  const long = { ...line, note: "x".repeat(MOST_CHARACTERS) };
+  expect(
+    reading((leftOut) =>
+      partsIn([{ lines: [long, { ...line, id: "2" }] }], isActor, leftOut),
+    ),
+  ).toEqual([
+    [{ lines: [] }],
+    ["line 1 of part 1 of the script and all behind it"],
+  ]);
 });
 
 it("knows when each line was spoken, and loses only broken ones", () => {

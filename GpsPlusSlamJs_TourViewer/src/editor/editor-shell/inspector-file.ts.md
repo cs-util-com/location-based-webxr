@@ -24,7 +24,7 @@ becomes the item's file (`../file-drop.ts`, page `useAsItemFile`).
 
 ## Invariants & assumptions
 
-- The shell adds `file` to the inspector's model (`InspectorModel.file`),
+- The host (`inspector-host.ts`) adds `file` to the inspector's model (`InspectorModel.file`),
   so a file swapped under the same id redraws the row (the model's JSON is
   the draw key).
 - Pure apart from building the row's DOM.
