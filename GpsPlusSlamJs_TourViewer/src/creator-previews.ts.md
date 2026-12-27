@@ -37,9 +37,11 @@ injectable so a node test can see which bytes a photo is decoded from.
     the item's place: a throw each sync retries, and a settle, move or
     undo that renders a broken item again, are not reported again, so
     they never overwrite the note of what the creator just did. An item
-    leaves the list when it shows (a retry that draws it too: whether a
-    render failed is kept per render), when it is gone, and with the
-    previews. `creator-setup.ts` says it in the object list's note.
+    leaves the list when it shows, which is once every part's `ready`
+    resolved (a render lands before a model's file did, so one whose file
+    fails late stays listed all along; whether a render failed is kept per
+    render), when it is gone, and with the previews. `creator-setup.ts` says it in
+    the object list's note.
   - `notShownNow()` (on `CreatorPreviews`) - the same list as it stands
     now: what a report that waited for a held Undo words its note from,
     so an item gone in the meantime is not named.

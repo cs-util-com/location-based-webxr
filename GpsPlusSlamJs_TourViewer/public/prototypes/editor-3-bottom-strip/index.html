@@ -970,7 +970,7 @@
     <!-- top-left pill: tour name, save status, publish -->
     <div class="panel pill" id="pill" hidden>
       <div class="t">
-        <h1 id="tourName">Altstadt walk</h1>
+        <h1 id="tourName">Old town walk</h1>
         <div class="sub" id="tourSub">Listed tour - version 3 published</div>
       </div>
       <div
@@ -1223,7 +1223,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
       "use strict";
-      /* ================= fake data around Marktplatz, Tuebingen ================= */
+      /* ================= fake data around a market square ================= */
       const WALK = [
         [48.52038, 9.0529],
         [48.52036, 9.0533],
@@ -1265,7 +1265,7 @@
             id: "c1",
             type: "code",
             n: 1,
-            text: "Marktplatz, at the fountain",
+            text: "Market square, at the fountain",
             lat: 48.52028,
             lng: 9.05378,
           },
@@ -1312,7 +1312,7 @@
           {
             id: "p3",
             type: "pin",
-            text: "The collegiate church: climb the tower for the view over the Neckar.",
+            text: "The collegiate church: climb the tower for the view over the river.",
             lat: 48.52076,
             lng: 9.0569,
           },
@@ -1336,14 +1336,14 @@
             id: "c3",
             type: "code",
             n: 3,
-            text: "Neckar bank, below the tower",
+            text: "River bank, below the tower",
             lat: 48.51955,
             lng: 9.0559,
           },
           {
             id: "p5",
             type: "pin",
-            text: "The Hoelderlin tower: the poet lived here for 36 years.",
+            text: "The poet's tower: a poet lived here for 36 years.",
             lat: 48.51944,
             lng: 9.0557,
           },
@@ -1902,7 +1902,7 @@
           b.disabled = false;
           b.textContent = "Save (download)";
           setStatus("saved");
-          toast("Downloaded altstadt-walk.zip (a new copy).");
+          toast("Downloaded old-town-walk.zip (a new copy).");
         }, 800);
       };
 
@@ -2076,7 +2076,7 @@
         objects.forEach(addMarker);
         $("tourName").textContent = name
           ? name.replace(/\.zip$/i, "")
-          : "Altstadt walk, Tuebingen";
+          : "Old town walk";
         version = 3;
         editsSince = 0;
         updatePublish();

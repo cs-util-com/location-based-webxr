@@ -5792,7 +5792,9 @@ const shell = createEditorShell({
     },
     HELD_CLIPBOARD,
   ),
-  edits: askFirst<EditorShellDeps["edits"]>(
+  // Every edit, the ones the shell takes as optional too: without one its
+  // controls would be gone from the inspector unseen.
+  edits: askFirst<Required<EditorShellDeps["edits"]>>(
     mayEdit,
     {
       ...inspectorWriteCommands(writeInspectorEdit),

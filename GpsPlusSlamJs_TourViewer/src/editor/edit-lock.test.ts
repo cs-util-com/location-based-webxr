@@ -9,12 +9,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  askFirst,
-  guardPageControls,
-  LOOK_ONLY_ATTR,
-  PASSES,
-} from "./edit-lock.js";
+import { askFirst, guardPageControls, PASSES } from "./edit-lock.js";
+import { LOOK_ONLY_ATTR } from "./look-only.js";
 
 describe("askFirst", () => {
   // Why: a held command must not run at all, not even its first half: some
