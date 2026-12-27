@@ -181,7 +181,7 @@ it("says when a play has as many figures as it can", async () => {
   }
   const adding = add({ name: "Ada", picture: drawing() });
   await expect(adding).rejects.toThrow(
-    "A play can have 32 figures of its own.",
+    `A play can have ${MOST_FIGURES} figures of its own.`,
   );
   expect(names()).not.toContain("Ada");
 });

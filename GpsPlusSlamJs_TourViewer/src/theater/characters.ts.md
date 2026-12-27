@@ -7,7 +7,7 @@ Who can be played: the king, the jester and the squirrel, how large they are and
 ## Public API
 
 - `isOffered(libraryId, figures?)` - whether it can be played: this page paints it, or it is one of the play's own `figures`.
-- `characterOf(libraryId) -> Character | undefined` - `size` and `paint()`, which makes the pictures; `undefined` for one that this page does not paint. `isPainted(libraryId)` tells the two apart.
+- `characterOf(libraryId) -> Character | undefined` - `size` and `paint()`, which makes the pictures, and for one with a picture of its own `instead`, how it is drawn when no figure can be made of that; `undefined` for one that this page does not paint. `isPainted(libraryId)` tells the two apart.
 - `sizeIn(figures, libraryId) -> FigureSize` - how large it is in a play with these `figures`. Never throws: one that nobody knows is as large as a person.
 - `PERSON` - the size of a grown person.
 

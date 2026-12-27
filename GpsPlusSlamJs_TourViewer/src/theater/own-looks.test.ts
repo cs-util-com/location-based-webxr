@@ -30,6 +30,7 @@ const looksOf = () => createOwnLooks({ read, decode, log: { add }, onRead });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  decode.mockImplementation(() => Promise.resolve(PICTURES));
   read.mockResolvedValue(new Blob(["drawn"]));
 });
 /** The look of `actor` once it is known. */
@@ -117,6 +118,65 @@ describe("the look of an own figure", () => {
     looks.hold({ actors: [] });
     expect(looks.of([ADA], actorOf())).toBe("reading");
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  // Why this test matters: a picture is some hundred times larger decoded than
+  // in its file, and a phone that decodes all of them at once has all of them
+  // twice in memory. It ends the page, with the take that is being recorded.
+  it("is decoded after the one before it, and not when it was let go", async () => {
+    const gives: (() => void)[] = [];
+    decode.mockImplementation(
+      () => new Promise((done) => gives.push(() => done(PICTURES))),
+    );
+    const cast = (...ids: string[]) => ({
+      figures: ids.map((figureId) => ({ ...ADA, figureId })),
+      actors: ids.map((id) => actorOf({ actorId: id, libraryId: `own:${id}` })),
+    });
+    const isRead = () => read.mock.calls.map(([id]) => id);
+    const looks = looksOf();
+    looks.hold(cast("ada", "bob", "eve"));
+    await vi.waitFor(() => expect(gives).toHaveLength(1));
+    expect(isRead()).toEqual(["ada"]);
+    looks.hold(cast("ada", "eve"));
+    gives[0]!();
+    await vi.waitFor(() => expect(gives).toHaveLength(2));
+    expect(isRead()).toEqual(["ada", "eve"]);
+    expect(onRead).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: a figure is made in the moment in which its picture
+  // comes, and that takes several frames. In a recording they are missing in
+  // the movement for good.
+  it("does not come while nobody has time for it", async () => {
+    let isBusy = false;
+    const looks = createOwnLooks({
+      ...{ read, decode, log: { add }, onRead, isBusy: () => isBusy },
+    });
+    const cast = {
+      figures: [ADA, { ...ADA, figureId: "bob" }],
+      actors: [actorOf(), actorOf({ actorId: "b", libraryId: "own:bob" })],
+    };
+    looks.hold(cast);
+    isBusy = true;
+    await new Promise((done) => setTimeout(done));
+    expect(decode).toHaveBeenCalledOnce();
+    expect(looks.of(cast.figures, cast.actors[0]!)).toBe("reading");
+    looks.hold(cast);
+    expect(onRead).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledOnce();
+    isBusy = false;
+    looks.hold(cast);
+    expect(onRead).toHaveBeenCalledOnce();
+    expect(looks.of(cast.figures, cast.actors[0]!)).not.toBe("reading");
+    await vi.waitFor(() => expect(onRead).toHaveBeenCalledTimes(2));
+  });
+
+  // Why this test matters: a phone without memory can fail with a picture that
+  // is fine. The voice still needs a body.
+  it("has an outline for when no figure can be made of it", async () => {
+    const look = await lookOf(looksOf());
+    expect(look.instead!.size).toEqual(look.size);
+    expect(look.instead!.paint()).toEqual({ outline: "Ada" });
   });
 
   it("does not come after it was let go", async () => {

@@ -15,6 +15,8 @@ export interface Character {
   readonly size: FigureSize;
   /** Its pictures. Takes a moment. */
   readonly paint: () => FigureSheet;
+  /** How it is drawn when no figure can be made of its pictures. */
+  readonly instead?: Character;
 }
 
 /** A grown person, and whoever this page knows nothing of. */

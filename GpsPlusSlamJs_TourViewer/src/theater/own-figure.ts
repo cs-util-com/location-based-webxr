@@ -39,9 +39,10 @@ export const FIGURE_FILE = new RegExp(`^figure-${ID}\\.png$`);
 export const figureFile = (figureId: string): string =>
   `figure-${figureId}.png`;
 
-/** How many a play can have at once: a phone holds all of them decoded, a
- *  standing figure with three pictures in 8 MB of textures. */
-export const MOST_FIGURES = 32;
+/** How many a play can have at once. In AR a phone holds all of them, each with
+ *  three pictures in 6 MB and 8 MB more as textures: together 170 MB, beside
+ *  the camera and the takes. No phone was asked how much it has. */
+export const MOST_FIGURES = 12;
 
 /** From a mouse on the table to a giant that fills a square, metres. */
 const HEIGHT_M = { least: 0.05, most: 10 } as const;

@@ -45,7 +45,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
   - 1 MiB for the file with the play. It bounds a list of about ten thousand takes, which holds a desktop up for about a second.
   - For a take 2 000 files, 8 MiB of movement and 16 MiB for each slice of its voice; 64 KiB for its beginning and its end. A larger log or scene file that was put aside is skipped.
   - A take of 16 and a half minutes would have the 2 000 files. The longest one that this page records has 362: it ends after three minutes (`LONGEST_TAKE_S`).
-  - 13 MiB and 1024 x 1024 dots a picture for each of 32 figures.
+  - 13 MiB and 1024 x 1024 dots a picture for each of 12 figures.
 - Every file is compared with its check sum: a wrong bit in a voice would be a crack that nobody can explain.
 - Nothing of the file but the scene's own names comes into a message.
 

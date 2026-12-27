@@ -48,11 +48,10 @@ function lookWith(
   }
   const { crownTop, neck, neckX = 0 } = figure;
   const layout = { crownTop, neck, neckX };
-  return {
-    size: sizeOfFigure(figure),
-    paint: () =>
-      pictures === null ? paintOutline(name, layout) : { pictures, layout },
-  };
+  const size = sizeOfFigure(figure);
+  const outline = { size, paint: () => paintOutline(name, layout) };
+  if (pictures === null) return outline;
+  return { size, paint: () => ({ pictures, layout }), instead: outline };
 }
 
 /** How somebody called `name` looks who is drawn as `figure`; without one the
@@ -72,7 +71,8 @@ export interface OwnLooks {
    *  `undefined` for one that this page paints itself, `"reading"` until its
    *  picture is there or is known not to be. */
   of(figures: Cast["figures"], actor: Actor): Character | "reading" | undefined;
-  /** Reads the pictures of all who are in `cast` and lets go of the others. */
+  /** Reads the pictures of all who are in `cast`, one after the other, and lets
+   *  go of the others. */
   hold(cast: Cast): void;
 }
 
@@ -80,10 +80,19 @@ interface Held {
   pictures: Pictures | null | "reading";
 }
 
-/** `onRead`: the picture of somebody is there, or known not to be. */
-export function createOwnLooks(
-  source: PictureSource & { readonly onRead: () => void },
-): OwnLooks {
+interface LooksOptions extends PictureSource {
+  /** The picture of somebody is there, or known not to be. */
+  readonly onRead: () => void;
+  /** While it says so no picture is read, and none comes that was: each takes
+   *  the time of several frames. It is asked again with every `hold`. */
+  readonly isBusy?: () => boolean;
+}
+
+export function createOwnLooks({
+  onRead,
+  isBusy = () => false,
+  ...source
+}: LooksOptions): OwnLooks {
   /** By the id of the figure: its picture never changes. */
   const held = new Map<string, Held>();
   /** The last look of each actor, and what it was made of. */
@@ -92,17 +101,45 @@ export function createOwnLooks(
     { readonly of: string; readonly is: Character }
   >();
 
+  /** Those to be read. One at a time: decoded they are large. */
+  const waiting: { readonly figure: OwnFigure; readonly slot: Held }[] = [];
+  let isReading = false;
+  /** Hands over the one that was read last. */
+  let arrived: (() => void) | null = null;
+  /** Nobody may want it any more, or it is read anew. */
+  const isWanted = ({ figureId }: OwnFigure, slot: Held): boolean =>
+    held.get(figureId) === slot;
+
+  function goOn(): void {
+    if (isReading || isBusy()) return;
+    const give = arrived;
+    arrived = null;
+    give?.();
+    // Whoever was told may have asked for more.
+    if (isReading) return;
+    let next = waiting.shift();
+    while (next && !isWanted(next.figure, next.slot)) next = waiting.shift();
+    if (next === undefined) return;
+    const { figure, slot } = next;
+    isReading = true;
+    void picturesOf(source, figure).then((pictures) => {
+      isReading = false;
+      arrived = () => {
+        slot.pictures = pictures;
+        if (isWanted(figure, slot)) onRead();
+      };
+      goOn();
+    });
+  }
+
   function heldOf(figure: OwnFigure): Held {
     const { figureId } = figure;
     const known = held.get(figureId);
     if (known !== undefined) return known;
     const slot: Held = { pictures: "reading" };
     held.set(figureId, slot);
-    void picturesOf(source, figure).then((pictures) => {
-      slot.pictures = pictures;
-      // Nobody may want it any more, or it is read anew.
-      if (held.get(figureId) === slot) source.onRead();
-    });
+    waiting.push({ figure, slot });
+    goOn();
     return slot;
   }
 
@@ -128,6 +165,7 @@ export function createOwnLooks(
       const known = new Set(actors.map(({ actorId }) => actorId));
       for (const id of looks.keys()) if (!known.has(id)) looks.delete(id);
       own.forEach(heldOf);
+      goOn();
     },
   };
 }
