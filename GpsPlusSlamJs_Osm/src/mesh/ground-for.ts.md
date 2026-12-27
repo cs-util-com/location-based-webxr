@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The one question every city builder asks for a height: what does this feature
-stand on? The terrain, unless a bridge carries it
+The one question the builders of what a bridge can carry ask for a height:
+what does this feature stand on? The terrain, unless a bridge carries it
 ([`bridge-decks.ts`](bridge-decks.ts.md)).
 
 ## Public API

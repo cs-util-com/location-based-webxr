@@ -1,8 +1,9 @@
 /**
  * The ground one feature stands on: the terrain, unless something carries it.
  *
- * Every builder of the city asks for its height here, so what lies on a
- * bridge is lifted by one rule (`bridge-decks.ts`) and not once per builder.
+ * The builders of what a bridge can carry (roads, squares, plates, barriers,
+ * street furniture, markers) read these heights, so what lies on a bridge is
+ * lifted by one rule (`bridge-decks.ts`) and not once per builder.
  *
  * @see ground-for.ts.md
  */

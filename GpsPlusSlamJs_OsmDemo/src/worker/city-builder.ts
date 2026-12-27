@@ -114,6 +114,12 @@ interface Features {
   readonly atBridges: ReturnType<typeof waysAtBridges>;
 }
 
+/** What other cells know of one cell's bridges, and its short form for a key. */
+interface CellBridges {
+  readonly ways: readonly OsmFeature[];
+  readonly stamps: readonly string[];
+}
+
 /** The key of the border squares where there are none to draw. */
 const NO_SQUARES = "none";
 
@@ -126,6 +132,7 @@ interface Plan {
   readonly area: BuildArea;
   /** The key each cell of `order` has to be drawn with. */
   readonly keys: ReadonlyMap<string, string>;
+  readonly bridges: ReadonlyMap<string, CellBridges>;
   /** What a cell is built from, whatever the cells before it draw. */
   ownKey(cell: string): string;
   /** The key of everything that is built from all cells of `order`. */
@@ -210,17 +217,32 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     return read;
   };
 
+  /** What `bridgesOf` last found, and the cells and versions it is for. */
+  let bridges: { of: string; byCell: ReadonlyMap<string, CellBridges> } = {
+    of: "",
+    byCell: new Map(),
+  };
+
   /**
-   * What the other cells of `cells` know of the bridges in `cell`: the far
-   * bank decides how a deck lies on this side.
+   * What the other cells of `cells` know of each one's bridges: the far bank
+   * decides how a deck lies on this side. KEPT until a cell or a version
+   * changes, for a plan is made on every request.
    */
-  const bridgeWaysOf = (cell: string, cells: readonly string[]) =>
-    bridgeWaysBeyond(
-      featuresOf(cell).atBridges,
-      cells.flatMap((other) =>
-        other === cell ? [] : featuresOf(other).atBridges,
-      ),
-    );
+  const bridgesOf = (cells: readonly string[], versions: readonly string[]) => {
+    const of = JSON.stringify(versions);
+    if (bridges.of !== of) {
+      const all = cells.map((cell) => featuresOf(cell).atBridges);
+      const beyond = bridgeWaysBeyond(all);
+      const byCell = new Map(
+        cells.map((cell, i) => {
+          const ways = beyond(all[i]!);
+          return [cell, { ways, stamps: ways.map(lineStamp).sort() }];
+        }),
+      );
+      bridges = { of, byCell };
+    }
+    return bridges.byCell;
+  };
 
   const plan = (request: CityRequest): Plan => {
     const { position, frameOrigin, scheme, inventedRoofs, markings } = request;
@@ -258,12 +280,14 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       if (!cells.has(cell)) features.delete(cell);
     }
     const versions = order.map(versionOf);
+    const byCell = bridgesOf(order, versions);
     return {
       request,
       order,
       failedCells,
       window,
       area,
+      bridges: byCell,
       ownKey,
       wholeKey: JSON.stringify([versions, ...inputs]),
       keys: new Map(
@@ -273,7 +297,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
             versions[i],
             versions.slice(0, i),
             // A BRIDGE SETTLES when its far bank arrives, whoever drew first.
-            bridgeWaysOf(cell, order).map(lineStamp).sort(),
+            byCell.get(cell)!.stamps,
             ...inputs,
           ]),
         ]),
@@ -321,7 +345,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       features: byKey.values(),
       skip: (key) => earlier.some((of) => of.byKey.has(key)),
       skipSquares: (key) => open.has(key),
-      bridgeWays: bridgeWaysOf(cell, planned.order),
+      bridgeWays: planned.bridges.get(cell)!.ways,
     });
   };
 

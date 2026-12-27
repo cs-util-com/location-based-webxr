@@ -795,9 +795,10 @@ function roadsGround(
   const sample = ground.groundHeightM;
   if (sample === undefined) return undefined;
   const index = roadGroundIndex(ribbons);
-  const onLand = roadGroundIndex(
-    ribbons.filter((r) => !bridges.has(r.feature)),
-  );
+  const onLand =
+    bridges.size === 0
+      ? index
+      : roadGroundIndex(ribbons.filter((r) => !bridges.has(r.feature)));
   return {
     over: (position) => {
       const p = ground.frame.toEnu(position);

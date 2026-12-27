@@ -39,7 +39,10 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
 
 ## Invariants & assumptions
 
-- **Decomposable over a delta: each ribbon depends on its own way alone.**
+- **Decomposable over a delta: each ribbon depends on its own way alone**, as
+  long as no `heightFor` is given. With one, the height of a bridge depends on
+  the ways that meet it, so a caller settles all decks first and hands in the
+  same ground for every half.
   Building two halves and concatenating gives exactly the whole call's
   ribbons. Breaking the strip at every node another way shares would make it
   depend on the whole call. Pinned by `roads.test.ts` ("builds every way from

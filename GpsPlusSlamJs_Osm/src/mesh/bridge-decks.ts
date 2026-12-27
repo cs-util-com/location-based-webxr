@@ -30,10 +30,10 @@ import { waterBankLines } from "./water.js";
 
 /**
  * How far from the middle of a bridge's nearest way something on that bridge
- * may lie, metres. Measured over nine cities: what it covers is flat from 10
+ * may lie, metres. Measured in nine cities: what it covers is flat from 10
  * to 40 m (`bridge-decks.ts.md`).
  */
-export const DECK_REACH_M = 15;
+const DECK_REACH_M = 15;
 
 /** Runs along a deck, not across it: the cosine of 30 degrees. */
 const ALONG = Math.cos(Math.PI / 6);
@@ -52,7 +52,7 @@ const TRACKS: ReadonlySet<string> = new Set([
 
 /** The solver stops once no node moves more than this in a round, metres. */
 const SETTLED_M = 1e-5;
-/** Enough for a thousand nodes in a row; the largest measured deck has 437. */
+/** Enough for two thousand nodes in a row (`bridge-decks.ts.md`). */
 const MAX_ROUNDS = 50_000;
 /** Over-relaxation of the solver, between 1 and 2; 1.9 to 1.98 cost the same. */
 const RELAXATION = 1.95;
@@ -65,11 +65,16 @@ const isBridgeTag = (value: string | undefined): boolean =>
 const isRaised = (tags: OsmFeature["tags"]): boolean =>
   Number.parseInt(tags["layer"] ?? "", 10) > 0;
 
-/** A road or track at or above the surface: what a deck consists of or meets. */
+/**
+ * A road or track at or above the surface: what a deck consists of or meets.
+ * NO STAIRS, whatever their tags: they climb to a deck from the quay and say
+ * nothing of its height.
+ */
 function isTravelled(feature: OsmFeature): feature is Way {
   return (
     feature.type === "way" &&
     feature.geometry.length >= 2 &&
+    feature.tags["highway"] !== "steps" &&
     (isRoad(feature) || TRACKS.has(feature.tags["railway"] ?? "")) &&
     !isBelowSurface(feature)
   );
@@ -97,8 +102,12 @@ function isSquare(feature: OsmFeature): feature is Way {
 
 const nodeKey = (p: LatLng): string => `${p.lat},${p.lng}`;
 
+/** A way that can carry others over the ground: a bridge, or a raised piece. */
+const carries = (way: Way): boolean => isRaised(way.tags) || isBridgeWay(way);
+
 interface DeckNode {
   readonly p: EnuPoint;
+  /** Minus infinity where it is not known: it holds and pushes nothing. */
   readonly ground: number;
   readonly next: { readonly node: DeckNode; readonly weight: number }[];
   /** Held at the ground: here the bridge meets the land. */
@@ -143,7 +152,8 @@ export function withBridgeDecks<T extends Ground>(
     if (
       feature.type !== "way" ||
       barrier === undefined ||
-      barrier === "retaining_wall"
+      barrier === "retaining_wall" ||
+      isBelowSurface(feature)
     ) {
       return false;
     }
@@ -184,11 +194,11 @@ export function withBridgeDecks<T extends Ground>(
       const height = groundHeightM(position);
       const deck = nearestOn(on, frame.toEnu(position), reach)?.height;
       // NEVER UNDER THE GROUND: beside its middle a deck may meet a bank.
-      if (deck === undefined || !(deck > height)) return height;
+      if (!Number.isFinite(deck) || height >= deck!) return height;
       return feature.type !== "node" ||
         isRaised(feature.tags) ||
         inWater(position)
-        ? deck
+        ? deck!
         : height;
     };
   };
@@ -203,7 +213,7 @@ function deckNodes(frame: EnuFrame, groundHeightM: HeightAt) {
     let node = nodes.get(key);
     if (node === undefined) {
       const sampled = groundHeightM(position);
-      const ground = Number.isFinite(sampled) ? sampled : 0;
+      const ground = Number.isFinite(sampled) ? sampled : -Infinity;
       const p = frame.toEnu(position);
       node = { p, ground, next: [], held: false, height: ground };
       nodes.set(key, node);
@@ -230,14 +240,14 @@ function deckLines(
   groundHeightM: HeightAt,
 ): Map<OsmFeatureKey, readonly DeckNode[]> {
   const ways = waysAtBridges(features);
-  const onBridge = bridgeNodes(ways);
+  const joining = raisedPieces(ways);
   const { nodes, nodeAt } = deckNodes(frame, groundHeightM);
   const lines = new Map<OsmFeatureKey, readonly DeckNode[]>();
   const others: Way[] = [];
   for (const way of ways) {
     const key = featureKey(way);
     if (lines.has(key)) continue;
-    if (!isBridgeWay(way) && !joinsDecks(way, onBridge)) {
+    if (!isBridgeWay(way) && !joining.has(way)) {
       others.push(way);
       continue;
     }
@@ -246,82 +256,102 @@ function deckLines(
     joinAlong(line);
   }
   for (const way of others) {
-    // STAIRS CLIMB to a deck from the quay: they say nothing of its height.
-    if (way.tags["highway"] === "steps") continue;
     for (const position of way.geometry) {
       const node = nodes.get(nodeKey(position));
-      if (node !== undefined) node.held = true;
+      if (node !== undefined) node.held = Number.isFinite(node.ground);
     }
   }
   for (const deck of connected(nodes.values())) settle(deck);
   return lines;
 }
 
-/** The keys of the nodes of the bridge ways among `ways`. */
-function bridgeNodes(ways: readonly Way[]): Set<string> {
-  return new Set(
-    ways.filter(isBridgeWay).flatMap((way) => way.geometry.map(nodeKey)),
-  );
-}
+const nodesOf = (ways: readonly Way[]): Set<string> =>
+  new Set(ways.flatMap((way) => way.geometry.map(nodeKey)));
 
 /**
- * The bridge ways among `features` and every way that shares a node with one:
- * all that decides how their decks lie.
+ * The bridge ways and raised ways among `features`, and every way that shares
+ * a node with one: all that decides how their decks lie.
  */
 export function waysAtBridges(features: Iterable<OsmFeature>): Way[] {
   const ways = [...features].filter(
     (feature): feature is Way => isTravelled(feature) || isSquare(feature),
   );
-  const onBridge = bridgeNodes(ways);
+  const carried = nodesOf(ways.filter(carries));
   return ways.filter((way) =>
-    way.geometry.some((position) => onBridge.has(nodeKey(position))),
+    way.geometry.some((position) => carried.has(nodeKey(position))),
   );
 }
 
 /**
- * Those of `others` that belong to a bridge of `own`, also through one
- * another, and that `own` lacks. Both as `waysAtBridges` gives them. It goes
- * on through raised ways too: one can turn out to join two bridges.
+ * Finds, for the ways one cell has at its bridges, those that only other cells
+ * have, also through one another: the far bank decides how a deck lies on this
+ * side. `cells` holds every cell's, each as `waysAtBridges` gives them. They
+ * are read once here, so asking for every cell costs little.
  */
 export function bridgeWaysBeyond(
-  own: readonly Way[],
-  others: readonly Way[],
-): Way[] {
-  const known = new Set(own.map(featureKey));
-  const carries = (way: Way): boolean => isRaised(way.tags) || isBridgeWay(way);
-  const reached = new Set(
-    own.filter(carries).flatMap((way) => way.geometry.map(nodeKey)),
-  );
-  const beyond: Way[] = [];
-  let left = others.filter((way) => !known.has(featureKey(way)));
-  for (let grown = true; grown;) {
-    grown = false;
-    left = left.filter((way) => {
-      if (known.has(featureKey(way))) return false;
-      if (!way.geometry.some((p) => reached.has(nodeKey(p)))) return true;
-      known.add(featureKey(way));
-      beyond.push(way);
-      if (carries(way)) {
-        for (const position of way.geometry) reached.add(nodeKey(position));
-        grown = true;
-      }
-      return false;
-    });
+  cells: Iterable<readonly Way[]>,
+): (own: readonly Way[]) => Way[] {
+  const ways = new Map<OsmFeatureKey, Way>();
+  for (const cell of cells) {
+    for (const way of cell) {
+      const key = featureKey(way);
+      if (!ways.has(key)) ways.set(key, way);
+    }
   }
-  return beyond;
+  const at = new Map<string, Way[]>();
+  const nodes = new Map<Way, string[]>();
+  for (const way of ways.values()) {
+    const keys = way.geometry.map(nodeKey);
+    nodes.set(way, keys);
+    for (const key of keys) {
+      const there = at.get(key);
+      if (there === undefined) at.set(key, [way]);
+      else there.push(way);
+    }
+  }
+  return (own) => {
+    const known = new Set(own.map(featureKey));
+    const beyond: Way[] = [];
+    const queue = own.filter(carries);
+    // A `for ... of` over an array also visits what is pushed on the way.
+    for (const way of queue) {
+      for (const key of nodes.get(way) ?? way.geometry.map(nodeKey)) {
+        for (const other of at.get(key) ?? []) {
+          if (known.has(featureKey(other))) continue;
+          known.add(featureKey(other));
+          beyond.push(other);
+          if (carries(other)) queue.push(other);
+        }
+      }
+    }
+    return beyond;
+  };
 }
 
 /**
- * A raised way that continues one bridge into another without the tag of its
- * own: the roadway through the towers of a bascule bridge.
+ * The raised ways that continue one bridge into another without the tag of
+ * their own: the roadway through the towers of a bascule bridge. One piece, or
+ * two that meet; a piece that leads nowhere is a ramp and stays on the ground.
  */
-function joinsDecks(way: Way, onBridge: ReadonlySet<string>): boolean {
-  return (
-    isRaised(way.tags) &&
-    isTravelled(way) &&
-    [way.geometry[0], way.geometry.at(-1)].every(
-      (end) => end !== undefined && onBridge.has(nodeKey(end)),
-    )
+function raisedPieces(ways: readonly Way[]): Set<Way> {
+  const onBridge = nodesOf(ways.filter(isBridgeWay));
+  const endsOf = (way: Way): string[] =>
+    [way.geometry[0]!, way.geometry.at(-1)!].map(nodeKey);
+  const raised = ways.filter(
+    (way) =>
+      isRaised(way.tags) &&
+      isTravelled(way) &&
+      !isBridgeWay(way) &&
+      endsOf(way).some((end) => onBridge.has(end)),
+  );
+  const uses = new Map<string, number>();
+  for (const end of raised.flatMap(endsOf)) {
+    uses.set(end, (uses.get(end) ?? 0) + 1);
+  }
+  return new Set(
+    raised.filter((way) =>
+      endsOf(way).every((end) => onBridge.has(end) || uses.get(end)! > 1),
+    ),
   );
 }
 
@@ -333,6 +363,7 @@ function mayLieOnBridge(feature: OsmFeature): boolean {
   const { type, tags } = feature;
   return (
     !isBelowSurface(feature) &&
+    tags["highway"] !== "steps" &&
     (type === "node" ||
       tags["man_made"] === "bridge" ||
       tags["location"] === "bridge" ||
@@ -386,7 +417,9 @@ function connected(nodes: Iterable<DeckNode>): DeckNode[][] {
 function settle(deck: readonly DeckNode[]): void {
   if (!deck.some((node) => node.held)) {
     // NOTHING LEADS TO IT (yet): its own ends are all that is known.
-    for (const node of deck) node.held = node.next.length < 2;
+    for (const node of deck) {
+      node.held = node.next.length < 2 && Number.isFinite(node.ground);
+    }
   }
   const held = deck.filter((node) => node.held);
   if (held.length === 0) return;

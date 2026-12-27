@@ -190,6 +190,12 @@ describe("a bridge over a river", () => {
     const stairs = way({ highway: "steps" }, down);
     const ramp = way({ highway: "footway" }, down);
     expectNear(heights(deck, [west, deck, east, stairs], [[0, 0]]), [8]);
+    // Many flights carry the bridge tag themselves. They climb all the same,
+    // and none is lifted off the quay to the height of the deck.
+    const flight = way({ highway: "steps", bridge: "yes" }, down);
+    const flown = [west, deck, east, flight];
+    expectNear(heights(deck, flown, [[0, 0]]), [8]);
+    expectNear(heights(flight, flown, [[0, 10]]), [0]);
     // Their shared node has one height, and the ramp must not move.
     expectNear(heights(deck, [west, deck, east, ramp], [[0, 0]]), [0]);
   });
@@ -214,6 +220,30 @@ describe("a bridge over a river", () => {
     const low = way(ROAD, gap);
     expectNear(heights(raised, [west, ...spans, east, raised], [[0, 0]]), [8]);
     expectNear(heights(low, [west, ...spans, east, low], [[0, 0]]), [0]);
+    // Mapped as two raised pieces, neither has both ends on a bridge.
+    const two = [gap.slice(0, 2), gap.slice(1)].map((points) =>
+      way({ ...ROAD, layer: "1" }, points),
+    );
+    const all = [west, ...spans, east, ...two];
+    expectNear(heights(two[0]!, all, [[0, 0]]), [8]);
+    expectNear(heights(spans[0]!, all, [[-20, 0]]), [8.4]);
+    // A raised piece that leads nowhere is a ramp: it stays on the ground.
+    const ramp = [west, ...spans, east, two[0]!];
+    expectNear(heights(two[0]!, ramp, [[0, 0]]), [0]);
+  });
+
+  it("goes on over ground whose height is not known", () => {
+    // WHY: height tiles have holes. A hole must not pull a deck to 0, nor
+    // hand a road no height where its deck has one.
+    const holed = (p: LatLng): number =>
+      Math.abs(frame.toEnu(p).x) < 60 ? NaN : river(p);
+    expectNear(heights(span, [west, span, east], [[0, 0]], holed), [8]);
+    const noEast = (p: LatLng): number =>
+      frame.toEnu(p).x > 60 ? NaN : river(p);
+    const got = heights(span, [west, span, east], [[0, 0]], noEast);
+    expectNear(got, [10]);
+    const nowhere = heights(span, [west, span, east], [[0, 0]], () => NaN);
+    expect(nowhere).toEqual([NaN]);
   });
 
   it("leaves tunnels, culverts and bridge=no alone", () => {
@@ -408,6 +438,11 @@ describe("what lies on a bridge", () => {
     expect(on.heightFor?.(sunk)).toBeUndefined();
     const below = node({ location: "bridge", layer: "-1" }, 0, 4);
     expect(on.heightFor?.(below)).toBeUndefined();
+    const buried = way({ barrier: "wall", layer: "-1" }, [
+      [-90, 5],
+      [90, 5],
+    ]);
+    expect(on.heightFor?.(buried)).toBeUndefined();
   });
 
   it("answers the same between two decks in any order", () => {
@@ -478,9 +513,9 @@ describe("a bridge between two downloads", () => {
     const own = waysAtBridges([west, a]);
     const others = waysAtBridges([a, east, c, other, b, water()]);
     expect(own).toEqual([west, a]);
-    const beyond = bridgeWaysBeyond(own, others);
-    expect(new Set(beyond)).toEqual(new Set([b, c, east]));
-    expect(bridgeWaysBeyond(waysAtBridges([west]), others)).toEqual([]);
+    const beyond = bridgeWaysBeyond([own, others]);
+    expect(new Set(beyond(own))).toEqual(new Set([b, c, east]));
+    expect(beyond(waysAtBridges([west]))).toEqual([]);
   });
   const water = () =>
     way({ natural: "water" }, [
@@ -504,11 +539,14 @@ describe("a bridge split at a piece without the tag", () => {
       [20, 0],
       [100, 0],
     ]);
-    const others = waysAtBridges([tower, c, east]);
-    const beyond = (own: readonly OsmFeature[]) =>
-      new Set(bridgeWaysBeyond(waysAtBridges(own), others));
+    const beyond = (own: readonly OsmFeature[], others = [tower, c, east]) =>
+      new Set(bridgeWaysBeyond([waysAtBridges(others)])(waysAtBridges(own)));
     expect(beyond([west, a])).toEqual(new Set([tower, c, east]));
     expect(beyond([west, a, tower])).toEqual(new Set([c, east]));
+    // A cell in the middle of the river can hold the raised piece alone.
+    expect(beyond([tower], [west, a, c, east])).toEqual(
+      new Set([west, a, c, east]),
+    );
   });
 });
 
@@ -562,6 +600,69 @@ describe("any bridge on any ground", () => {
           });
         },
       ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("any branched bridge on any ground", () => {
+  it("lies on the ground or straight between its neighbours at every node", () => {
+    const step = fc.record({
+      from: fc.nat(),
+      length: fc.integer({ min: 2, max: 60 }),
+      ground: fc.double({ min: -30, max: 30, noNaN: true }),
+      road: fc.boolean(),
+    });
+    fc.assert(
+      fc.property(fc.array(step, { minLength: 2, maxLength: 20 }), (steps) => {
+        // A tree: every piece starts at an earlier node, on a row of its own.
+        const nodes = [{ x: 0, y: 0, ground: 5, road: true }];
+        const next: { to: number; length: number }[][] = [[]];
+        const pieces = steps.map(({ from, length, ground, road }, i) => {
+          const start = from % nodes.length;
+          const { x, y } = nodes[start]!;
+          const dy = 100 * (i + 1) - y;
+          const to = { x: x + length, y: y + dy, ground, road };
+          const long = Math.hypot(length, dy);
+          next[start]!.push({ to: nodes.length, length: long });
+          next.push([{ to: start, length: long }]);
+          nodes.push(to);
+          return way(BRIDGE, [
+            [x, y],
+            [to.x, to.y],
+          ]);
+        });
+        const roads = nodes
+          .filter((n) => n.road)
+          .map((n) =>
+            way(ROAD, [
+              [n.x, n.y],
+              [n.x - 5, n.y],
+            ]),
+          );
+        const ground = (p: LatLng): number => {
+          const { x, y } = frame.toEnu(p);
+          return nodes.find((n) => Math.hypot(n.x - x, n.y - y) < 1)!.ground;
+        };
+        const on = withBridgeDecks({ frame, groundHeightM: ground }, [
+          ...roads,
+          ...pieces,
+        ]);
+        const got = nodes.map(({ x, y }, i) =>
+          on.heightFor!(pieces[Math.max(0, i - 1)]!)!(at(x, y)),
+        );
+        got.forEach((height, i) => {
+          const node = nodes[i]!;
+          expect(height).toBeGreaterThanOrEqual(node.ground - 1e-9);
+          const weight = next[i]!.reduce((s, n) => s + 1 / n.length, 0);
+          const straight =
+            next[i]!.reduce((s, n) => s + got[n.to]! / n.length, 0) / weight;
+          const wanted = node.road
+            ? node.ground
+            : Math.max(node.ground, straight);
+          expect(height).toBeCloseTo(wanted, 1);
+        });
+      }),
       { numRuns: 100 },
     );
   });

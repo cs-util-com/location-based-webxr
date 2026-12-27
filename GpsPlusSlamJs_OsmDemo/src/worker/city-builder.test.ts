@@ -629,6 +629,35 @@ describe("a bridge between two cells", () => {
     expect(world.settle()).not.toContain(own);
   });
 
+  it("settles in the far cell too when that one arrives first", () => {
+    // WHY: offline the neighbour can come from the cache before the user's own
+    // cell, and then the far half is the one that hangs without its bank.
+    const { all, known } = bridgeCity();
+    const world = cityWorld();
+    world.startUpdate();
+    const [far] = nearestFirst(world.wanted(), at(edge + 100, 0));
+    world.arrive(fileOf(far!, all.slice(2)));
+    world.finishUpdate();
+    world.settle();
+    const alone = roadsOf(world, far!);
+    expect(alone.length).toBeGreaterThan(0);
+    world.startUpdate();
+    world.finishUpdate(known);
+    world.settle();
+    const whole = buildCity(all, world.sources.ground(HOME), {
+      window: world.extent().window,
+      roads: true,
+    }).roads.flatMap((chunk) => [...chunk.mesh.positions]);
+    const heightAt = (corners: readonly number[], x: number) =>
+      corners.find(
+        (_, i) => i % 3 === 1 && Math.abs(corners[i - 1]! - x) < 0.1,
+      );
+    const joint = heightAt(whole, edge - 10);
+    expect(joint).toBeDefined();
+    expect(heightAt(roadsOf(world, far!), edge - 10)).toBeCloseTo(joint!, 3);
+    expect(heightAt(alone, edge - 10)).not.toBeCloseTo(joint!, 3);
+  });
+
   it("has another key when the same ways run elsewhere or turn to stairs", () => {
     // WHY: a newer file of the far cell can move the far bank and keep every
     // id. With the ids alone in the key, this side would keep the old deck.
