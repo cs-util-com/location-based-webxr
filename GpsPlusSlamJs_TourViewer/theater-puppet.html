@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Lead a puppet</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./design.css" />
+    <link rel="stylesheet" href="./src/theater/theater.css" />
+    <style>
+      #puppet-start {
+        display: grid;
+        grid-template-rows: 1fr auto;
+        max-width: 34rem;
+        min-height: 100dvh;
+        margin: 0 auto;
+        padding: calc(24px + env(safe-area-inset-top)) 20px
+          calc(20px + env(safe-area-inset-bottom));
+        font-size: var(--size-read);
+      }
+      #puppet-start[hidden],
+      #ar-overlay[hidden] {
+        display: none;
+      }
+      #puppet-start h1 {
+        font-size: 1.75rem;
+        font-weight: inherit;
+        line-height: 1.2;
+      }
+      #puppet-start p {
+        margin-top: 14px;
+      }
+      #puppet-start .bad {
+        padding: 8px 14px;
+        border-radius: var(--radius);
+      }
+      .ignored {
+        color: var(--theater-dim);
+        font-size: var(--size-body);
+      }
+      .main {
+        width: 100%;
+        min-height: 56px;
+        font-size: var(--size-read);
+      }
+      #ar-overlay {
+        overflow: hidden;
+      }
+      #ar-overlay[data-at="desk"] > canvas {
+        pointer-events: auto;
+        touch-action: none;
+        cursor: none;
+      }
+      #values {
+        position: fixed;
+        top: calc(8px + env(safe-area-inset-top));
+        left: 8px;
+        max-width: calc(100% - 16px);
+        border-radius: var(--radius);
+        font-size: var(--size-body);
+      }
+      #values[open] {
+        padding-bottom: 12px;
+        background: var(--theater-panel);
+      }
+      #values summary {
+        display: flex;
+        align-items: center;
+        width: max-content;
+        min-height: var(--tap);
+        padding: 0 14px;
+        color: var(--ink);
+        text-shadow: var(--halo-text);
+        cursor: pointer;
+        list-style: none;
+      }
+      #values summary::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        margin: -4px 0 0 8px;
+        border: solid currentcolor;
+        border-width: 0 1.5px 1.5px 0;
+        rotate: 45deg;
+      }
+      #values[open] summary::after {
+        margin-top: 4px;
+        rotate: 225deg;
+      }
+      #values p {
+        padding: 0 14px;
+      }
+      #values p + p {
+        margin-top: 6px;
+        color: var(--theater-dim);
+      }
+      #ar-overlay .dock {
+        max-width: 30rem;
+        margin: 0 auto;
+      }
+      #ar-overlay .dock > * {
+        pointer-events: auto;
+      }
+      #ar-overlay #words {
+        pointer-events: none;
+      }
+      #lead {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) 3.5em;
+        gap: 12px;
+        align-items: center;
+        width: 100%;
+        padding: 2px 14px;
+        border-radius: var(--radius);
+        background: var(--theater-panel);
+        font-size: var(--size-body);
+        font-variant-numeric: tabular-nums;
+      }
+      #lead[hidden] {
+        display: none;
+      }
+      #ahead-value {
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="puppet-start">
+      <div>
+        <h1>Lead a squirrel through your room</h1>
+        <p>
+          It floats in front of your phone and goes where you go. It stands on
+          what it finds there: the floor, a chair, the table.
+        </p>
+        <p>
+          Press it down and it ducks. Swing up quickly and it jumps, from the
+          floor onto the chair.
+        </p>
+        <p>Nothing is stored. The back gesture ends it.</p>
+        <p class="ignored" hidden></p>
+        <p id="status" role="status" aria-live="polite" hidden></p>
+      </div>
+      <button id="start" class="btn btn--accent btn--prose main" type="button">
+        Start AR
+      </button>
+    </main>
+    <div id="ar-overlay" hidden>
+      <details id="values">
+        <summary>Values in use</summary>
+        <p><code></code></p>
+        <p id="strings"></p>
+        <p class="ignored" hidden></p>
+      </details>
+      <div class="deck">
+        <div class="dock">
+          <p id="words" role="status" aria-live="polite"></p>
+          <label id="lead"
+            ><span>In front</span>
+            <input
+              id="ahead"
+              class="slider"
+              type="range"
+              min="0.3"
+              max="1.5"
+              step="0.05"
+              aria-label="How far in front of the phone it floats"
+            />
+            <span id="ahead-value"></span>
+          </label>
+          <button
+            id="again"
+            class="btn btn--accent btn--prose main"
+            type="button"
+          ></button>
+        </div>
+      </div>
+    </div>
+    <script type="module">
+      import { startPuppetPage } from "./src/checks/theater-puppet/puppet-page.ts";
+
+      startPuppetPage(document, location.search);
+    </script>
+  </body>
+</html>
