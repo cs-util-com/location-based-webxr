@@ -20,9 +20,34 @@ import {
   type OsmFeature,
   type OsmFeatureKey,
 } from "../model/osm-feature.js";
+import { toGeometry } from "../model/osm-geometry.js";
+import {
+  bboxesIntersect,
+  boundsOf,
+  metresToDegrees,
+  type Bbox,
+} from "../spatial/clip.js";
 import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
-import { inShortPieces } from "./barrier-volumes.js";
-import type { EnuFrame, EnuPoint } from "./enu.js";
+import {
+  ALONG,
+  BRIDGE_REACH_M,
+  boxOf,
+  heightOn,
+  isNear,
+  levelDecks,
+  nearestOn,
+  segmentsOf,
+  stripsOf,
+  type Deck,
+  type DeckLine,
+  type DeckPoint,
+} from "./bridge-surfaces.js";
+import {
+  inShortPieces,
+  ringToEnu,
+  type EnuFrame,
+  type EnuPoint,
+} from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
 import { isPedestrianArea } from "./ground-tint.js";
 import { isRoad } from "./roads.js";
@@ -34,9 +59,6 @@ import { waterBankLines } from "./water.js";
  * to 40 m (`bridge-decks.ts.md`).
  */
 const DECK_REACH_M = 15;
-
-/** Runs along a deck, not across it: the cosine of 30 degrees. */
-const ALONG = Math.cos(Math.PI / 6);
 
 /** The least share of an untagged barrier that runs along a deck. */
 const ALONG_SHARE = 0.1;
@@ -129,7 +151,7 @@ type Ground = GroundHeights & { readonly frame: EnuFrame };
 export function withBridgeDecks<T extends Ground>(
   ground: T,
   features: Iterable<OsmFeature>,
-): T & Pick<GroundHeights, "heightFor"> {
+): T & Pick<GroundHeights, "heightFor" | "surfaceFor"> {
   const { frame, groundHeightM } = ground;
   if (groundHeightM === undefined || ground.heightFor !== undefined) {
     return ground;
@@ -137,7 +159,7 @@ export function withBridgeDecks<T extends Ground>(
   const all = [...features];
   const lines = deckLines(all, frame, groundHeightM);
   if (lines.size === 0) return ground;
-  const segments = [...lines.values()].flatMap(segmentsOf);
+  const decks = [...lines.values()];
   const inWater = waterAmong(all);
 
   /**
@@ -166,7 +188,7 @@ export function withBridgeDecks<T extends Ground>(
       const [from, to] = [frame.toEnu(a), frame.toEnu(b)];
       const length = Math.hypot(to.x - from.x, to.y - from.y);
       total += length;
-      const near = nearestOn(segments, frame.toEnu(middle), DECK_REACH_M);
+      const near = nearestOn(decks, frame.toEnu(middle), DECK_REACH_M);
       if (near === undefined) continue;
       if (isRaised(feature.tags)) return true;
       const [c, d] = near.segment;
@@ -179,20 +201,27 @@ export function withBridgeDecks<T extends Ground>(
     return along > Math.max(DECK_REACH_M, ALONG_SHARE * total);
   };
 
+  /** The deck pieces a feature lies on, when only certain ones carry it. */
+  const ownLines = (feature: OsmFeature): readonly DeckLine[] | undefined => {
+    if (isBridgeOutline(feature)) return linesWithin(feature, decks, frame);
+    const deck = lines.get(featureKey(feature));
+    return deck && [deck];
+  };
+
   const heightFor = (feature: OsmFeature): HeightAt | undefined => {
-    const line = lines.get(featureKey(feature));
+    const own = ownLines(feature);
     if (
-      line === undefined &&
-      !mayLieOnBridge(feature) &&
-      !isBridgeWall(feature)
+      own?.length === 0 ||
+      (own === undefined && !mayLieOnBridge(feature) && !isBridgeWall(feature))
     ) {
       return undefined;
     }
-    const on = line === undefined ? segments : segmentsOf(line);
-    const reach = line === undefined ? DECK_REACH_M : Infinity;
+    const on = own ?? decks;
+    const reach = own === undefined ? DECK_REACH_M : Infinity;
     return (position) => {
       const height = groundHeightM(position);
-      const deck = nearestOn(on, frame.toEnu(position), reach)?.height;
+      const near = nearestOn(on, frame.toEnu(position), reach);
+      const deck = near && heightOn(near);
       // NEVER UNDER THE GROUND: beside its middle a deck may meet a bank.
       if (!Number.isFinite(deck) || height >= deck!) return height;
       return feature.type !== "node" ||
@@ -202,8 +231,72 @@ export function withBridgeDecks<T extends Ground>(
         : height;
     };
   };
-  return { ...ground, heightFor };
+  const surfaceFor = (feature: OsmFeature) => {
+    const deck = lines.get(featureKey(feature));
+    return deck === undefined ? [] : stripsOf(deck);
+  };
+  return { ...ground, heightFor, surfaceFor };
 }
+
+/**
+ * A bridge mapped by its outline. One that is also a building is drawn as
+ * that.
+ */
+export function isBridgeOutline(feature: OsmFeature): boolean {
+  const { type, tags } = feature;
+  return (
+    type !== "node" &&
+    tags["man_made"] === "bridge" &&
+    tags["highway"] === undefined &&
+    tags["building"] === undefined &&
+    tags["building:part"] === undefined &&
+    !isBelowSurface(feature)
+  );
+}
+
+/**
+ * The pieces of the decks inside a bridge's outline, on the layer that most of
+ * them have: another bridge can pass under it.
+ */
+function linesWithin(
+  outline: OsmFeature,
+  decks: readonly Deck[],
+  frame: EnuFrame,
+): DeckLine[] {
+  const result = toGeometry(outline);
+  if (result.ok !== true) return [];
+  const area = result.geometry;
+  const polygons =
+    area.kind === "polygon"
+      ? [area.rings]
+      : area.kind === "multipolygon"
+        ? area.polygons
+        : [];
+  const rings = polygons.flat().map((ring) => ringToEnu(ring, frame));
+  const outer = { box: boxOf(rings.flat()) };
+  const byLayer = new Map<number, DeckLine[]>();
+  for (const { layer, segments, box: around } of decks) {
+    const inside = segments.filter(([{ p: a }, { p: b }]) => {
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      return isNear(outer, middle, 0) && isInside(rings, middle);
+    });
+    if (inside.length === 0) continue;
+    const there = byLayer.get(layer);
+    const line = { segments: inside, box: around };
+    if (there === undefined) byLayer.set(layer, [line]);
+    else there.push(line);
+  }
+  const count = (lines: readonly DeckLine[]) =>
+    lines.reduce((sum, { segments }) => sum + segments.length, 0);
+  const [most] = [...byLayer.entries()].sort(
+    ([a, one], [b, two]) => count(two) - count(one) || a - b,
+  );
+  return most?.[1] ?? [];
+}
+
+/** BY PARITY: a point in the hole of an island is in two rings. */
+const isInside = (rings: readonly PlanarPoint[][], at: PlanarPoint): boolean =>
+  rings.filter((ring) => containsPoint(ring, at)).length % 2 === 1;
 
 /** The nodes of decks by position, each made on first use, at the ground. */
 function deckNodes(frame: EnuFrame, groundHeightM: HeightAt) {
@@ -223,6 +316,12 @@ function deckNodes(frame: EnuFrame, groundHeightM: HeightAt) {
   return { nodes, nodeAt };
 }
 
+const pointOf = ({ p, height, held, next }: DeckNode): DeckPoint => ({
+  p,
+  height,
+  isJoint: held || next.length !== 2,
+});
+
 /** Joins the nodes of one deck way, each to the next. */
 function joinAlong(line: readonly DeckNode[]): void {
   for (const [a, b] of segmentsOf(line)) {
@@ -233,16 +332,16 @@ function joinAlong(line: readonly DeckNode[]): void {
   }
 }
 
-/** The settled line of every deck way, by feature key. */
+/** Every deck way, settled and level with those beside it, by feature key. */
 function deckLines(
   features: Iterable<OsmFeature>,
   frame: EnuFrame,
   groundHeightM: HeightAt,
-): Map<OsmFeatureKey, readonly DeckNode[]> {
+): Map<OsmFeatureKey, Deck> {
   const ways = waysAtBridges(features);
   const joining = raisedPieces(ways);
   const { nodes, nodeAt } = deckNodes(frame, groundHeightM);
-  const lines = new Map<OsmFeatureKey, readonly DeckNode[]>();
+  const lines: { way: Way; line: readonly DeckNode[] }[] = [];
   const others: Way[] = [];
   for (const way of ways) {
     if (!isBridgeWay(way) && !joining.has(way)) {
@@ -250,7 +349,7 @@ function deckLines(
       continue;
     }
     const line = way.geometry.map(nodeAt);
-    lines.set(featureKey(way), line);
+    lines.push({ way, line });
     joinAlong(line);
   }
   for (const way of others) {
@@ -260,7 +359,10 @@ function deckLines(
     }
   }
   for (const deck of connected(nodes.values())) settle(deck);
-  return lines;
+  const level = levelDecks(
+    lines.map(({ way, line }) => ({ way, points: line.map(pointOf) })),
+  );
+  return new Map(lines.map(({ way }, i) => [featureKey(way), level[i]!]));
 }
 
 const nodesOf = (ways: readonly Way[]): Set<string> =>
@@ -312,10 +414,22 @@ export function bridgeWaysBeyond(
       else there.push(way);
     }
   }
+  const bridges = [...ways.values()].filter(isBridgeWay).map(boxed);
   return (own) => {
     const known = new Set(own.map(featureKey));
     const beyond: Way[] = [];
     const queue = own.filter(carries);
+    // ALSO THOSE BESIDE IT, whose surface joins it (`bridge-surfaces.ts`).
+    const near = own.filter(isBridgeWay).map(boxed);
+    const beside = bridges.filter(({ box }) =>
+      near.some((one) => bboxesIntersect(one.box, box)),
+    );
+    for (const { way } of beside) {
+      if (known.has(featureKey(way))) continue;
+      known.add(featureKey(way));
+      beyond.push(way);
+      queue.push(way);
+    }
     // A `for ... of` over an array also visits what is pushed on the way.
     for (const way of queue) {
       for (const key of nodes.get(way) ?? way.geometry.map(nodeKey)) {
@@ -328,6 +442,24 @@ export function bridgeWaysBeyond(
       }
     }
     return beyond;
+  };
+}
+
+/** A bridge way with its box, wide enough to meet that of each way beside it. */
+function boxed(way: Way): { readonly way: Way; readonly box: Bbox } {
+  const bounds = boundsOf(way.geometry) as Bbox;
+  const { south, west, north, east } = bounds;
+  // WIDENED BY ONE REACH EACH: the way beside one takes its height from those
+  // beside itself, so two reaches decide.
+  const { lat, lng } = metresToDegrees(south, BRIDGE_REACH_M);
+  return {
+    way,
+    box: {
+      south: south - lat,
+      west: west - lng,
+      north: north + lat,
+      east: east + lng,
+    },
   };
 }
 
@@ -368,7 +500,6 @@ function mayLieOnBridge(feature: OsmFeature): boolean {
     !isBelowSurface(feature) &&
     tags["highway"] !== "steps" &&
     (type === "node" ||
-      tags["man_made"] === "bridge" ||
       tags["location"] === "bridge" ||
       isBridgeTag(tags["bridge"]))
   );
@@ -384,11 +515,7 @@ function waterAmong(
       .map((feature) => waterBankLines(feature))
       .filter((rings) => rings.length > 0);
     const at = { x: lng, y: lat };
-    // BY PARITY: a point in the hole of an island is in two rings.
-    return waters.some(
-      (rings) =>
-        rings.filter((ring) => containsPoint(ring, at)).length % 2 === 1,
-    );
+    return waters.some((rings) => isInside(rings, at));
   };
 }
 
@@ -445,45 +572,4 @@ function settle(deck: readonly DeckNode[]): void {
     }
     if (moved < SETTLED_M) return;
   }
-}
-
-type Segment = readonly [DeckNode, DeckNode];
-
-function segmentsOf(line: readonly DeckNode[]): Segment[] {
-  return line.slice(1).map((node, i): Segment => [line[i] as DeckNode, node]);
-}
-
-/** The deck's height at the point of `segments` nearest to `p`, and where. */
-function nearestOn(
-  segments: readonly Segment[],
-  p: EnuPoint,
-  reach: number,
-): { readonly height: number; readonly segment: Segment } | undefined {
-  let nearest = reach;
-  let found: { height: number; segment: Segment } | undefined;
-  for (const segment of segments) {
-    const [a, b] = segment;
-    if (
-      Math.min(a.p.x, b.p.x) - p.x > nearest ||
-      p.x - Math.max(a.p.x, b.p.x) > nearest
-    ) {
-      continue;
-    }
-    const dx = b.p.x - a.p.x;
-    const dy = b.p.y - a.p.y;
-    const square = dx * dx + dy * dy;
-    const along =
-      square === 0 ? 0 : ((p.x - a.p.x) * dx + (p.y - a.p.y) * dy) / square;
-    const t = Math.min(1, Math.max(0, along));
-    const away = Math.hypot(a.p.x + dx * t - p.x, a.p.y + dy * t - p.y);
-    if (away > nearest) continue;
-    const height = a.height + (b.height - a.height) * t;
-    // THE HIGHER of two equally near, so their order does not decide.
-    if (away === nearest && found !== undefined && found.height >= height) {
-      continue;
-    }
-    nearest = away;
-    found = { height, segment };
-  }
-  return found;
 }

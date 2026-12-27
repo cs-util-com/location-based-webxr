@@ -690,7 +690,13 @@ describe("a bridge between two cells", () => {
           }
         : feature,
     );
-    const keys = [all, moved, stairs, slid].map((city) => {
+    // The width decides how far the surface of the bridge reaches.
+    const wide = all.map((feature) =>
+      feature === all[3]
+        ? { ...feature, tags: { ...feature.tags, width: "9" } }
+        : feature,
+    );
+    const keys = [all, moved, stairs, slid, wide].map((city) => {
       const world = cityWorld();
       world.startUpdate();
       world.finishUpdate(known);
@@ -700,7 +706,7 @@ describe("a bridge between two cells", () => {
       return drawnKeys(world.held())?.parts[own];
     });
     expect(keys[0]).toBeDefined();
-    expect(new Set(keys).size).toBe(4);
+    expect(new Set(keys).size).toBe(5);
   });
 });
 

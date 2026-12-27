@@ -43,7 +43,7 @@ import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
 import { parseLengthMetres } from "./building-heights.js";
 import { isBelowSurface } from "../model/below-surface.js";
-import type { EnuFrame, EnuPoint } from "./enu.js";
+import { inShortPieces, type EnuFrame, type EnuPoint } from "./enu.js";
 import { groundFor, type GroundHeights, type HeightAt } from "./ground-for.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 
@@ -369,8 +369,15 @@ export function buildRoads(
   const ribbons: RoadRibbon[] = [];
   for (const feature of features) {
     if (!isRoad(feature)) continue;
-    const geometry = (feature as { geometry?: readonly LatLng[] }).geometry;
-    if (geometry === undefined) continue;
+    const mapped = (feature as { geometry?: readonly LatLng[] }).geometry;
+    if (mapped === undefined) continue;
+    const sample = groundFor(feature, options);
+    // A WAY ON A BRIDGE in short pieces, or a long one would cut through the
+    // surface that joins it to the ways beside it.
+    const geometry =
+      sample === options.groundHeightM
+        ? mapped
+        : inShortPieces(mapped, options.frame);
     const points = dedupe(geometry.map((p) => options.frame.toEnu(p)));
     const key = featureKey(feature);
     const widthM = roadWidthM(feature.tags);
@@ -399,7 +406,7 @@ export function buildRoads(
         half: widthM / 2,
         liftM,
         frame: options.frame,
-        sample: groundFor(feature, options),
+        sample,
       }),
     });
   }

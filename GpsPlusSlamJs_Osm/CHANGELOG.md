@@ -8,6 +8,13 @@
   `osm-h3/spatial/metres-per-degree`): metres per degree of latitude and of
   longitude on the WGS84 ellipsoid.
 
+- **A bridge has one closed surface under all its ways** (`mesh`): between its
+  lanes, tracks and footways one looked down on the river. Ways side by side
+  now share a height, and the ground between them is filled where the gap is at
+  most 6 m; a mapped outline (`man_made=bridge`) is drawn at the height of its
+  ways and is no plate (`isPlateArea`) any more. `buildCity` draws both with
+  the roads and their markings; `withBridgeDecks` also gives `surfaceFor`.
+
 ### Fixed
 
 - **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,

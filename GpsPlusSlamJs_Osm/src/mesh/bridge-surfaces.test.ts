@@ -1,0 +1,248 @@
+import { describe, expect, it } from "vitest";
+
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import { withBridgeDecks } from "./bridge-decks.js";
+import { buildCity } from "./city.js";
+import { enuFrameAt } from "./enu.js";
+import type { MeshData } from "./mesh-data.js";
+
+/**
+ * WHY THESE TESTS MATTER. The ways of a bridge are drawn apart, and between
+ * them one looked down on the river. The surface that closes the gap can look
+ * worse than the gap: it can cover the ways, flicker with them, lie over the
+ * street below, join two bridges, or end at the edge of a download.
+ */
+
+const frame = enuFrameAt({ lat: 47, lng: 8 });
+const at = (x: number, y: number): LatLng => frame.toLatLng({ x, y });
+type Points = readonly (readonly [number, number])[];
+let id = 0;
+const way = (tags: Record<string, string>, points: Points): OsmFeature => ({
+  type: "way",
+  id: ++id,
+  tags,
+  geometry: points.map(([x, y]) => at(x, y)),
+});
+const window = { south: 46, north: 48, west: 7, east: 9 };
+/** Land 10 m high, and between x = -100 and 100 a river at 0. */
+const river = (p: LatLng): number =>
+  Math.abs(frame.toEnu(p).x) >= 99.9 ? 10 : 0;
+/** The same, but the land north of y = 5 is 2 m higher. */
+const uneven = (p: LatLng): number =>
+  river(p) + (river(p) > 0 && frame.toEnu(p).y > 5 ? 2 : 0);
+
+/** 6 m wide. */
+const ROAD = { highway: "residential", bridge: "yes" };
+const TRAM = { railway: "tram", bridge: "yes" };
+const across = (tags: Record<string, string>, y: number): OsmFeature =>
+  way(tags, [
+    [-100, y],
+    [100, y],
+  ]);
+
+/** Whether any triangle facing `up` covers a point, and how high there. */
+function heightsOver(
+  meshes: readonly MeshData[],
+  x: number,
+  y: number,
+  facing: 1 | -1 = 1,
+): number[] {
+  const found: number[] = [];
+  for (const { positions, indices } of meshes) {
+    const corner = (i: number) => {
+      const k = 3 * indices[i]!;
+      return {
+        x: positions[k]!,
+        y: -positions[k + 2]!,
+        h: positions[k + 1]!,
+      };
+    };
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [corner(t), corner(t + 1), corner(t + 2)];
+      const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      if (area === 0 || Math.sign(area) !== facing) continue;
+      const v = ((x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x)) / area;
+      const w = ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / area;
+      if (v < 0 || w < 0 || v + w > 1) continue;
+      found.push(a.h + v * (b.h - a.h) + w * (c.h - a.h));
+    }
+  }
+  return found;
+}
+
+const drawn = (
+  features: readonly OsmFeature[],
+  groundHeightM = river,
+  options = {},
+): MeshData[] =>
+  buildCity(
+    features,
+    { frame, groundHeightM },
+    { window, roads: true, ...options },
+  ).roads.map((chunk) => chunk.mesh);
+
+describe("the ways side by side on a bridge", () => {
+  it("lie on one surface from edge to edge, with the tram, from below too", () => {
+    // Road to y = 3, tram from 7.5 to 10.5, path from 14 to 16.
+    const meshes = drawn([
+      across(ROAD, 0),
+      across(TRAM, 9),
+      across({ highway: "footway", bridge: "yes" }, 15),
+    ]);
+    for (const x of [-60, 1, 60]) {
+      for (const y of [-2.9, 3.5, 7, 9, 12, 13.9, 15.9]) {
+        const [top] = heightsOver(meshes, x, y).sort((a, b) => b - a);
+        expect(top, `at ${x}, ${y}`).toBeCloseTo(10, 0);
+        expect(heightsOver(meshes, x, y, -1).length).toBeGreaterThan(0);
+      }
+      expect(heightsOver(meshes, x, 16.5)).toEqual([]);
+      expect(heightsOver(meshes, x, -3.5)).toEqual([]);
+    }
+  });
+
+  it("lie over the surface everywhere, also between banks of two heights", () => {
+    // WHY: each way was settled between its own ends, up to metres apart.
+    const pair = [across(ROAD, 0), across(ROAD, 9)];
+    const all = drawn(pair, uneven);
+    const ribbons = drawn(pair, uneven, { roads: { markings: false } });
+    for (let x = -99.5; x < 100; x += 3.3) {
+      for (const y of [-2.9, 0, 2.9, 6.1, 9, 11.9]) {
+        const top = Math.max(...heightsOver(all, x, y));
+        expect(top).toBe(Math.max(...heightsOver(ribbons, x, y)));
+      }
+      expect(heightsOver(all, x, 4.5)).not.toEqual([]);
+    }
+  });
+
+  it("take one height in the middle and keep their own at the banks", () => {
+    const pair = [across(ROAD, 0), across(ROAD, 9)];
+    const { heightFor } = withBridgeDecks(
+      { frame, groundHeightM: uneven },
+      pair,
+    );
+    const height = (i: number, x: number) =>
+      heightFor!(pair[i]!)!(at(x, 9 * i));
+    expect(height(0, 0)).toBeCloseTo(11, 2);
+    expect(height(1, 0)).toBeCloseTo(11, 2);
+    for (const x of [-100, 100]) {
+      expect(height(0, x)).toBeCloseTo(10, 3);
+      expect(height(1, x)).toBeCloseTo(12, 3);
+    }
+    // No step after the bank: half of the way after 15 m.
+    expect(height(0, -85)).toBeCloseTo(10.5, 1);
+  });
+
+  it("stay two bridges with a real gap, on two layers, or when they cross", () => {
+    const own = across(ROAD, 0);
+    const others = [
+      across(ROAD, 12.5),
+      across({ ...ROAD, layer: "2" }, 8),
+      way(ROAD, [
+        [0, 4],
+        [0, 80],
+      ]),
+    ];
+    for (const other of others) {
+      expect(heightsOver(drawn([own, other]), 30, 4)).toEqual([]);
+    }
+    // THE LIMIT: the same pair, half a metre inside it, and a tram 3 m wide.
+    for (const near of [across(ROAD, 11.5), across(TRAM, 10)]) {
+      expect(heightsOver(drawn([own, near]), 30, 4)).not.toEqual([]);
+    }
+  });
+
+  it("stay one bridge where the heights deny the layers", () => {
+    // WHY: a promenade mapped above the roadway, settled 2 m under it, was
+    // hidden by the surface.
+    const road = across({ ...ROAD, layer: "1" }, 9);
+    const path = across({ highway: "footway", bridge: "yes", layer: "2" }, 0);
+    const meshes = drawn([road, path], uneven);
+    const on = heightsOver(meshes, 1, 0).sort((a, b) => a - b);
+    expect(on).toHaveLength(3);
+    expect(on.at(-1)! - on[0]!).toBeLessThan(0.15);
+    expect(heightsOver(meshes, 1, 3)[0]).toBeCloseTo(on[0]!, 0);
+  });
+
+  it("leave a street free that they would lie on, and cover one below", () => {
+    const street = way({ highway: "residential" }, [
+      [30, -80],
+      [30, 80],
+    ]);
+    const pair = [across(TRAM, 0), across(TRAM, 6)];
+    // The land under this bridge is hardly lower than its ends.
+    const low = (p: LatLng): number => (river(p) > 0 ? 1 : 0);
+    const over = (ground: typeof river) =>
+      Math.max(...heightsOver(drawn([...pair, street], ground), 30, 3));
+    expect(over(low)).toBeLessThan(0.1);
+    expect(over(river)).toBeCloseTo(9.9, 1);
+    expect(heightsOver(drawn(pair, low), 50, 3)[0]).toBeCloseTo(0.9, 1);
+  });
+
+  it("change nothing of a bridge with one way, nor on flat ground", () => {
+    const one = [across(ROAD, 0)];
+    const alone = { roads: { markings: false } };
+    expect(drawn(one)).toEqual(drawn(one, river, alone));
+    const pair = [across(ROAD, 0), across(ROAD, 9)];
+    const flat = (roads: object) =>
+      buildCity(pair, { frame }, { window, roads }).roads;
+    expect(flat({})).toEqual(flat({ markings: false }));
+  });
+
+  it("lie the same in whatever order they come", () => {
+    const all = [across(ROAD, 0), across(TRAM, 9), across(ROAD, 15)];
+    const at30 = (features: readonly OsmFeature[]) =>
+      Math.max(...heightsOver(drawn(features, uneven), 30, 5));
+    expect(at30([...all].reverse())).toBeCloseTo(at30(all), 5);
+  });
+
+  it("leave no hole where two cells each draw one of them", () => {
+    const [a, b] = [across(ROAD, 0), across(ROAD, 9)];
+    const keys = [`way/${a.id}`, `way/${b.id}`];
+    const parts = keys.map((other) =>
+      drawn([a, b], uneven, { skip: (key: string) => key === other }),
+    );
+    const both = drawn([a, b], uneven);
+    for (const y of [3.5, 4.5, 5.5]) {
+      const got = Math.max(...heightsOver(parts.flat(), 1, y));
+      expect(got).toBeCloseTo(Math.max(...heightsOver(both, 1, y)), 5);
+    }
+  });
+});
+
+describe("a bridge mapped by its outline", () => {
+  const outline = way({ man_made: "bridge" }, [
+    [-100, -8],
+    [100, -8],
+    [100, 8],
+    [-100, 8],
+    [-100, -8],
+  ]);
+
+  it("is drawn to its rim at the height of its way, with an underside", () => {
+    const meshes = drawn([across(ROAD, 0), outline]);
+    for (const y of [-7.9, 5, 7.9]) {
+      expect(heightsOver(meshes, 1, y)[0]).toBeCloseTo(9.8, 2);
+      expect(heightsOver(meshes, 1, y, -1)[0]).toBeCloseTo(9.8, 2);
+    }
+  });
+
+  it("takes the height of its own ways, not of a bridge that crosses it", () => {
+    // WHY: the one below is nearer to most of the outline's corners.
+    const low = way({ ...ROAD, layer: "-0" }, [
+      [20, -80],
+      [20, 80],
+    ]);
+    const over = across({ ...ROAD, layer: "2" }, 0);
+    const [height] = heightsOver(drawn([over, low, outline]), 24, 7);
+    expect(height).toBeCloseTo(9.8, 2);
+  });
+
+  it("is not drawn without a way in it, nor when it is a building", () => {
+    const beside = across(ROAD, 30);
+    expect(heightsOver(drawn([beside, outline]), 1, 7)).toEqual([]);
+    const part = { ...outline, tags: { ...outline.tags, building: "yes" } };
+    const alone = { roads: { markings: false } };
+    const all = [across(ROAD, 0), part];
+    expect(drawn(all)).toEqual(drawn(all, river, alone));
+  });
+});

@@ -13,7 +13,8 @@ in an old town.
   (`TERRAIN_SPACING_M`), held equal by a test rather than imported so the mesh
   builders do not depend on the elevation module.
 - `BuildPedestrianAreasOptions` - `{ frame, groundHeightM?, heightFor?, window, spacingM?,
-liftM? }`. `liftM` defaults to `pedestrianAreaLiftM()` (minus one road rank
+isArea?, liftM? }`. `isArea` picks other areas than the pedestrian ones: a
+  bridge's outline is drawn with it. `liftM` defaults to `pedestrianAreaLiftM()` (minus one road rank
   step, 5 mm under the ground-level paths).
 - `PedestrianArea` - `{ feature, mesh }`.
 - `buildPedestrianAreas(features, options) -> PedestrianArea[]` - input

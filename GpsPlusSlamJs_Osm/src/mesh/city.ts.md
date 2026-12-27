@@ -127,6 +127,16 @@ mitreLimit? }`:
 - **Bridges**: `buildCity` settles their decks once
   ([`withBridgeDecks`](bridge-decks.ts.md)) and gives every builder the same
   ground. A `ground` that has `heightFor` already is taken as it is.
+  - With the markings on, each bridge gets its closed surface in the road
+    chunks: the parts its ways bring
+    ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)) and its mapped outline, in
+    the colour of a road without a class, with an underside. The outline lies
+    20 cm and the parts 10 cm under the ways.
+  - **Open over a street it has no headroom for** (2.5 m). Railway viaducts in
+    a flat height model lie hardly over the streets they cross, and a surface
+    there would cover them. Of what the surfaces have under them at ten places,
+    between none and nine tenths is such a street. A street is known only where
+    the cell that draws the bridge has it.
 - `buildCity(features, ground, { palette })` picks the colours of a
   building without colour tags:
   `"seeded"` (default) the warm palette of `building-palette.ts`, picked from
