@@ -166,9 +166,15 @@ function figureOf(figures: TheaterScene["figures"], libraryId: string) {
   return figure === undefined ? {} : { figure };
 }
 
-/** Who plays, with the takes that are in the scene and those that wait. */
+/** Who plays, with the takes that are in the scene and those that wait. Who was
+ *  taken out and has a take that waits is where opening the scene brings them
+ *  back to. */
 export function lanesOf(
-  { actors, figures }: Pick<TheaterScene, "actors" | "figures">,
+  {
+    actors,
+    figures,
+    removed = [],
+  }: Pick<TheaterScene, "actors" | "figures" | "removed">,
   kept: readonly NewTake[],
   waiting: readonly NewTake[],
 ): Lane[] {
@@ -176,7 +182,14 @@ export function lanesOf(
     ...kept.map((take) => ({ ...take, isWaiting: false })),
     ...waiting.map((take) => ({ ...take, isWaiting: true })),
   ].sort((a, b) => a.startS - b.startS);
-  const lanes = actors.map(({ actorId, libraryId, name }, place) => ({
+  const everybody: TheaterScene["actors"][number][] = [...actors];
+  for (const one of removed) {
+    const { actorId, place } = one;
+    if (waiting.some((take) => take.actorId === actorId)) {
+      everybody.splice(place, 0, one);
+    }
+  }
+  const lanes = everybody.map(({ actorId, libraryId, name }, place) => ({
     ...{ actorId, libraryId, name },
     ...figureOf(figures, libraryId),
     place,
