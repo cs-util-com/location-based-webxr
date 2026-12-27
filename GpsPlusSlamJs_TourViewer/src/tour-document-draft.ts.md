@@ -148,7 +148,9 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   leaves the step half done, and the next open offers what landed. Per
   object, its text and its place are each the one before the step or the one
   after it, and never older; an item that moved into or out of a story comes
-  back once, at one of the two. No work is lost. What can come back mixed,
+  back once, at one of the two. This holds while the browser takes the writes
+  and the draft is not moving to another file; the two limits below say what
+  a refusal and such a move can cost. What can come back mixed,
   pinned as expected failures at the end of `draft-shared-behaviour.test.ts`:
   - a station's move (both pages): an object can come back where it stood
     while its station moved;
@@ -160,14 +162,34 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
     next open then puts the note at its moved station, not where the creator
     last saw it. For a note without an edit the same rule is what brings the
     state before the undo back whole.
-- **Known limit: a refused settings write.** The page says that no backup is
-  kept, and the item's own write lands all the same. The next change of any
-  kind writes the settings again (`settingsUnsaved`) and closes the gap. When
-  the tab closes before that, or that write is refused too:
+  - a redo of a Restore (not pinned): a station it brings back has its
+    settings written last, so its items can come back seated by the station
+    rule.
+
+- **Known limit: a refused write.** The page says that no backup is kept, and
+  the other writes of the step land all the same. A refused settings write is
+  written again by the next change of any kind (`settingsUnsaved`), which
+  closes the gap. When the tab closes before that, or that write is refused
+  too:
   - an item moved into a story comes back in neither place;
   - an item moved out of a story comes back in the story, and with the text it
     had there even if it was edited since: nothing on the disk says which copy
     is newer.
+
+  A refused write of the item's own record, on its way out of a story, leaves
+  it in neither place: the settings land without it. Only a later change of
+  that same item writes its record again, no change of anything else does.
+
+- **Known limit: a step while the draft moves to another file** (the desktop
+  editor, `editor/editor-draft.ts`). Settings that name a large file wait until
+  its copy has landed, and so does every write that waits for them. A tab
+  closed before that leaves, in the draft of the new file:
+  - an item moved out of a story and edited in the story again, with its old
+    text;
+  - an item moved into a story where it was before;
+  - an item that came back with its station (an undo) without what the undo
+    gave back, its text too;
+  - an item deleted just before the move is back in the tour.
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.
@@ -222,7 +244,8 @@ const stop = store.listenToDocument({
   emptied automatic station a save dropped not recorded as deleted; a copied station's own photo as its card
   image (seen red with the image re-attach off); a frame with an image
   step read against the opened tour's assets and lost without them; a
-  deleted station an object still names kept; a record of the earlier
+  deleted station an object still names kept; an item moved out of the file's
+  story whose station was then deleted; a record of the earlier
   format restoring its poses.
 - `tour-document-draft.property.test.ts` - over random broken frames,
   some naming a sibling as `next`: exactly the readable frames come

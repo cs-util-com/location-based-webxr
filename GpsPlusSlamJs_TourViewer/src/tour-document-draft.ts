@@ -554,8 +554,9 @@ function holderOf(manifest: TourManifest | null): (id: string) => boolean {
 }
 
 /** Whether a step back shows a station that the document lacked: the draft's
- *  record lacks it too, and with it the pose the creator gave it. A step
- *  forward never does: its new station stands where its item does. */
+ *  record lacks it too, and with it the pose the creator gave it. Of the
+ *  steps forward only the redo of a Restore brings one: its settings stay
+ *  last, and a crash leaves that station to the station rule. */
 function stationCameBack(
   before: TourDocumentState,
   after: TourDocumentState,
@@ -638,12 +639,7 @@ export function followDocument(
     !sameJson(settingsRecord(before), now) ||
     draft.settingsUnsaved?.() === true;
   const saveSettings = (): Promise<unknown> | undefined =>
-    due
-      ? draft.saveSettings(
-          now,
-          left.length === 0 ? undefined : Promise.allSettled(left),
-        )
-      : undefined;
+    due ? draft.saveSettings(now, Promise.allSettled(left)) : undefined;
   if (
     stationCameBack(before, after) ||
     [...telling].some((id) => !told.has(id))
