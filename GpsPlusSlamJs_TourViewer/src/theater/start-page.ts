@@ -188,7 +188,8 @@ export function createStartPage(
     if (shown.question !== null) director.ask(null);
     else if (shown.more !== null) cards.more(false);
   }
-  function drawMore({ more: view, zipNote, deletes: offers, log }: StartView) {
+  function drawMore(shownView: StartView) {
+    const { more: view, zipNote, deletes: offers, log } = shownView;
     more.hidden = view === null;
     if (view === null) return;
     setText($("#more-title"), view.title);
@@ -196,6 +197,7 @@ export function createStartPage(
     if (name.value !== view.name) name.value = view.name;
     name.placeholder = view.unnamed;
     setText($("#zip-note"), zipNote);
+    setLine($("#crop-note"), shownView.cropNote);
     $("#in-copy").hidden = zipNote === "";
     for (const asks of ["bin", "lost", "scene"] as const) {
       const offer = offers.find((one) => one.asks === asks) ?? null;

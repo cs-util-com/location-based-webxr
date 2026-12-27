@@ -23,6 +23,28 @@ import {
 import { playIn } from "./play-file";
 import { startView } from "./start-view";
 
+// Why this test matters: a word was taken out because nobody should hear it.
+// Whoever gives the file away has to know that it is still in there.
+it("says that cropped words are in the file, only when there are any", () => {
+  const pauses = [{ fromS: 1, toS: 2, lengthS: 1 }];
+  const note = (
+    take: Partial<NewTake>,
+    ...steps: Parameters<typeof pageOf>[0]
+  ) => startView(pageOf(steps, [takeOf("a", take)])).cropNote;
+  expect(note({ pauses })).toBe(
+    "Cropped words stay in the saved file, so that the crop can be taken back.",
+  );
+  expect(note({})).toBe("");
+  const longer = { pauses: [{ fromS: 1, toS: 2, lengthS: 3 }] };
+  expect(note(longer)).toBe("");
+  // Once the take was heard that is known, too.
+  const read = pageActions.takeRead({
+    ...{ takeId: "a", status: "ready" },
+    speeches: [{ fromS: 0.5, toS: 1.6 }],
+  });
+  expect(note(longer, read)).not.toBe("");
+});
+
 describe("the page before AR", () => {
   it("counts what is there, what waits and what cannot be read", () => {
     const s = pageOf(
@@ -584,28 +606,6 @@ describe("the scenes of the phone", () => {
     ]);
   });
 
-  it("shows the scene that was tapped at once, and the one that was left among the others", () => {
-    // Why this test matters: reading a scene takes a while on a phone. A tap
-    // that changes nothing is made again.
-    const goes = pageActions.wentFor({ is: "scene", sceneId: OLD });
-    const opening = pageActions.sceneChanged({ scene: { is: "opening" } });
-    for (const steps of [[goes], [goes, opening]]) {
-      const all = [other(HERE), other(OLD, { name: "The nut" })];
-      const s = view(withOthers(all, undefined, { steps }));
-      expect(s.card).toMatchObject({
-        ...{ is: "opening", sceneId: OLD, title: "The nut", copy: null },
-        notes: ["Opening"],
-      });
-      expect(s.others.map((one) => one.sceneId)).toEqual([HERE]);
-      expect(s.others[0]?.isDisabled).toBe(true);
-      expect(s.start.isDisabled).toBe(true);
-      expect(s.openFile.isDisabled).toBe(true);
-      expect(s.text).toBe("Opening your scene.");
-      expect(s.isSaid).toBe(false);
-    }
-  });
-
-  it("lets no scene be tapped while the page opens one by itself", () => {
   // Why this test matters: it cannot be opened, and so not deleted there. It
   // would stand in the list for good.
   it("can be deleted there only when this page can never open them", () => {
@@ -631,6 +631,28 @@ describe("the scenes of the phone", () => {
     );
   });
 
+  it("shows the scene that was tapped at once, and the one that was left among the others", () => {
+    // Why this test matters: reading a scene takes a while on a phone. A tap
+    // that changes nothing is made again.
+    const goes = pageActions.wentFor({ is: "scene", sceneId: OLD });
+    const opening = pageActions.sceneChanged({ scene: { is: "opening" } });
+    for (const steps of [[goes], [goes, opening]]) {
+      const all = [other(HERE), other(OLD, { name: "The nut" })];
+      const s = view(withOthers(all, undefined, { steps }));
+      expect(s.card).toMatchObject({
+        ...{ is: "opening", sceneId: OLD, title: "The nut", copy: null },
+        notes: ["Opening"],
+      });
+      expect(s.others.map((one) => one.sceneId)).toEqual([HERE]);
+      expect(s.others[0]?.isDisabled).toBe(true);
+      expect(s.start.isDisabled).toBe(true);
+      expect(s.openFile.isDisabled).toBe(true);
+      expect(s.text).toBe("Opening your scene.");
+      expect(s.isSaid).toBe(false);
+    }
+  });
+
+  it("lets no scene be tapped while the page opens one by itself", () => {
     // Why this test matters: a tile that looks alive and does nothing is
     // tapped again and again.
     const opening = pageActions.sceneChanged({ scene: { is: "opening" } });

@@ -457,7 +457,8 @@ export function createTheaterDirector(
       log,
       onStatus(takeId, status, recordedS) {
         const length = recordedS === undefined ? {} : { recordedS };
-        dispatch(pageActions.takeRead({ takeId, status, ...length }));
+        const speeches = player?.speeches()[takeId] ?? null;
+        dispatch(pageActions.takeRead({ takeId, status, speeches, ...length }));
       },
       openWorkshop: device.openWorkshop,
       onMaking: (actorIds) => dispatch(pageActions.makingVoices(actorIds)),

@@ -42,6 +42,7 @@ import {
   titleOf,
   type NamedScene,
 } from "./scene-words";
+import { isCropped } from "./speech-lanes";
 import { clock, endOf } from "./timeline";
 
 /** A take in the strip, as parts of its whole length. */
@@ -81,10 +82,10 @@ export interface TileView {
   /** What sets it apart from the others. */
   readonly marks: readonly string[];
   readonly isDisabled: boolean;
-}
   /** Deletes a scene that this page cannot open and never will: what the
    *  button is called; `null` for any other one, which can be opened first. */
   readonly deletes: string | null;
+}
 
 export interface CardView {
   /** What the page has:
@@ -149,6 +150,8 @@ interface StartView {
   readonly callOff: StartButton | null;
   /** What the zip would hold and what not; empty when there is nothing. */
   readonly zipNote: string;
+  /** That cropped words are in it all the same; empty when none are. */
+  readonly cropNote: string;
   /** What can be deleted for good; nothing while one is asked about. */
   readonly deletes: readonly (StartButton & { readonly asks: Deletes })[];
   /** What was said is said in there, not on the page. */
@@ -277,6 +280,18 @@ function zipNote(s: PageRootState): string {
   return parts.filter(Boolean).join(" ");
 }
 
+/** Said to whoever cropped a word and hands the file on: it is still in it.
+ *  Nobody else has to read of it. */
+function cropNote({ theater, page }: PageRootState): string {
+  const { scene, draft } = theater.document;
+  const zipped = [...keptTakes(scene), ...(draft ? [draft] : [])];
+  return zipped.some((take) =>
+    isCropped(take, ownOf(page.speeches, take.takeId)),
+  )
+    ? "Cropped words stay in the saved file, so that the crop can be taken back."
+    : "";
+}
+
 /** What can be deleted: the button that asks, what of the scene goes, and
  *  the question about it. */
 const DELETES: Readonly<
@@ -384,6 +399,20 @@ function questionOf(
   };
 }
 
+/** The same for a scene of the list, which is not open and of which only its
+ *  name in the list is known. */
+function listedQuestion(s: PageRootState, title: string): QuestionView {
+  const isUsable = s.page.scene.is !== "opening";
+  return {
+    title: titleOfQuestion("scene", title),
+    text: "This deletes the whole scene, with all recordings in it. Another version of this page made it, so this one cannot show what is in it or save a copy. This cannot be undone.",
+    copied: "",
+    zip: null,
+    yes: startButton(s, "listed", ["Delete for good", "Deleting"], isUsable),
+    no: startButton(s, null, ["Keep it", ""], isUsable),
+  };
+}
+
 const MORE_IN_AR = "Decide in AR.";
 const NO_AR =
   "There is no AR here. Open this page in Chrome on an Android phone.";
@@ -399,20 +428,6 @@ function isBare({ theater, page }: PageRootState): boolean {
 }
 
 /** Whether it may be the first visit: only the list tells, and that is on its
-/** The same for a scene of the list, which is not open and of which only its
- *  name in the list is known. */
-function listedQuestion(s: PageRootState, title: string): QuestionView {
-  const isUsable = s.page.scene.is !== "opening";
-  return {
-    title: titleOfQuestion("scene", title),
-    text: "This deletes the whole scene, with all recordings in it. Another version of this page made it, so this one cannot show what is in it or save a copy. This cannot be undone.",
-    copied: "",
-    zip: null,
-    yes: startButton(s, "listed", ["Delete for good", "Deleting"], isUsable),
-    no: startButton(s, null, ["Keep it", ""], isUsable),
-  };
-}
-
  *  way. */
 const isUnknown = (s: PageRootState): boolean =>
   s.page.scenes === null && s.page.unlisted === null && isBare(s);
@@ -538,6 +553,7 @@ function tileOf(
     marks: marks.filter(Boolean),
     isDisabled:
       busy !== null || goingTo !== null || s.page.scene.is === "opening",
+    deletes: isOtherVersion ? `Delete ${titleOf(all, scene, nowMs)}` : null,
   };
 }
 
@@ -553,7 +569,6 @@ function notesOf(s: PageRootState): string[] {
   return [
     kept + waiting + unusable + refused === 0 ? "Nothing is recorded yet." : "",
     waiting > 0 ? `${notKept(waiting)} yet. ${MORE_IN_AR}` : "",
-    deletes: isOtherVersion ? `Delete ${titleOf(all, scene, nowMs)}` : null,
     unusable > 0 ? lostNote(unusable) : "",
     refused > 0 ? refusedNote(refused) : "",
     s.page.hasAr === false ? NO_AR : "",
@@ -719,6 +734,7 @@ export function startView(
   nowMs: number = Date.now(),
 ): StartView {
   const { scene, reason, said, asking, goingTo, hasMore, nameDraft } = s.page;
+  const askedOf = s.page.scenes?.find((o) => o.sceneId === s.page.askingId);
   const isStuck = scene.is === "busy" || scene.is === "failed";
   const mine = scene.is === "open" ? openOne(s) : null;
   const { all, others } = shelfOf(s, mine);
@@ -734,11 +750,11 @@ export function startView(
     does: isStuck ? "retry" : "start",
     start: mainButton(s, isStuck),
     hint: isNext ? headphones(s) : "",
-  const askedOf = s.page.scenes?.find((o) => o.sceneId === s.page.askingId);
     others: others.map((one) => tileOf(s, all, one, nowMs)),
     unlisted: unlistedOf(s),
     ...waysOf(s),
     zipNote: zipNote(s),
+    cropNote: cropNote(s),
     deletes: asking === null ? deleteButtons(s) : [],
     more:
       hasMore && mine !== null

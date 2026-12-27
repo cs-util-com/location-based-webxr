@@ -23,6 +23,11 @@ import {
 } from "../theater-document";
 import { startTheaterPage } from "./theater-page";
 
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+  this.open = true;
+};
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HTML = readFileSync(resolve(HERE, "../../theater.html"), "utf8");
 const [, BODY] = /<body>([\s\S]*)<script type="module">/.exec(HTML)!;
@@ -188,7 +193,7 @@ describe("a finger on a speech", () => {
     expect((await starts())[1]).toBeCloseTo(5, 1);
   });
 
-  it("crops an end after a tap, and puts it back", async () => {
+  it("crops an end after a tap, which is stored", async () => {
     const [left, full] = [at(1), wide(1)];
     const lane = speeches()[1]!.closest(".lane")!;
     finger("pointerdown", left + 30, lane);
@@ -204,6 +209,23 @@ describe("a finger on a speech", () => {
     expect(at(1)).toBe(left);
     const { takes } = await storedScene(bed.disk, sceneId);
     expect(takes[0]!.pauses).toHaveLength(1);
+    // Outside of AR the person is told that the words are still in the file.
+    phone.leaveAr();
+    phone.wait(0.4);
+    $("#dots").click();
+    expect($("#crop-note").hidden).toBe(false);
+    expect($("#crop-note").textContent).toMatch(/^Cropped words stay in/);
+  });
+
+  it("puts back what was cropped, and then nobody has to be told", async () => {
+    const full = wide(1);
+    finger("pointerdown", at(1) + 30, speeches()[1]!.closest(".lane")!);
+    finger("pointerup", at(1) + 30);
+    finger("click", at(1) + 30);
+    await plays();
+    pull(1, at(1) + full + 13, -40);
+    finger("pointerup", 0);
+    await plays();
     // As far as it was found, and no further.
     pull(1, at(1) + wide(1) + 13, 200);
     finger("pointerup", 0);
@@ -213,6 +235,10 @@ describe("a finger on a speech", () => {
       const scene = await storedScene(bed.disk, sceneId);
       expect(scene.takes[0]!.pauses).toBeUndefined();
     });
+    phone.leaveAr();
+    phone.wait(0.4);
+    $("#dots").click();
+    expect($("#crop-note").hidden).toBe(true);
   });
 
   it("changes nothing once the page is busy with something else", async () => {

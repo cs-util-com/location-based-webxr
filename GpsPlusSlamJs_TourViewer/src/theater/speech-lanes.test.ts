@@ -7,7 +7,13 @@ import { assert, property, tuple, nat } from "fast-check";
 import { describe, expect, it } from "vitest";
 import { madePlays } from "../test-support/made-plays";
 import { takesToEdit } from "../theater-document";
-import { lanesOf, pauseOf, type EditedTake, type Lane } from "./speech-lanes";
+import {
+  isCropped,
+  lanesOf,
+  pauseOf,
+  type EditedTake,
+  type Lane,
+} from "./speech-lanes";
 
 /** The prototype page, whose rule this is, run as it is. */
 const prototype = (await import(
@@ -87,6 +93,27 @@ describe("the lanes of a play", () => {
       { takeId: "a", len: 6 },
       { takeId: "waits", len: 10 },
     ]);
+  });
+});
+
+// Why this test matters: whoever hands a play on has to know that a word they
+// took out is still in the file, and must not be told so for a mere rest.
+describe("whether words were cropped", () => {
+  const rest = { fromS: 3, toS: 5, lengthS: 6 };
+  it.each([
+    ["nothing was changed", [], false, false],
+    ["a rest lasts longer", [rest], false, false],
+    ["a word was cropped", [{ fromS: 2, toS: 5, lengthS: 3 }], true, true],
+    // Only what is said tells then.
+    ["and the rest, too", [{ fromS: 2, toS: 5, lengthS: 6 }], true, false],
+  ])("is known once %s", (_, pauses, isKnown, isGuessed) => {
+    const one = take({ pauses });
+    expect(isCropped(one, SAID)).toBe(isKnown);
+    expect(isCropped(one, undefined)).toBe(isGuessed);
+  });
+
+  it("is not said of a take that was cut within a word", () => {
+    expect(isCropped(take({ fromS: 2, lengthS: 4 }), SAID)).toBe(false);
   });
 });
 
