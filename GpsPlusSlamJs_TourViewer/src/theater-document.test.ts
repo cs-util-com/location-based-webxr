@@ -902,7 +902,7 @@ describe("the take that another one was acted after", () => {
       actedAfter(scene, scene.takes[n]!)?.takeId ?? null;
     expect([0, 1, 2, 3].map(olderOf)).toEqual(["b", null, null, null]);
     // One that does not say where it left began after the other one.
-    const asked = { ...of("e", "a"), leftAtS: undefined };
+    const { leftAtS: _leftAtS, ...asked } = of("e", "a");
     expect(actedAfter(scene, { ...asked, startS: 21 })?.takeId).toBe("a");
     expect(actedAfter(scene, asked)).toBeUndefined();
   });

@@ -459,7 +459,7 @@ describe("a take that nobody decided about and that was moved and cropped", () =
       expect(await recordings(bed, sceneId)).toEqual(before);
       expect(partsOf(next.now()), `step ${step}`).toEqual(isInBin ? is : WAS);
       if (isInBin) {
-        await next.edit(act.takeBroughtBack({ takeId: take.takeId }));
+        await next.edit(act.takeBroughtBack());
       }
       expect(next.now().draft?.takeId).toBe(take.takeId);
       expect(takesReplacedBy(next.now().scene, next.now().draft!)).toEqual(
