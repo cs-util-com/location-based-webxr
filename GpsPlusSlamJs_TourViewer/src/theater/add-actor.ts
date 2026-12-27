@@ -6,7 +6,8 @@
 
 import {
   cleanName,
-  hasActor,
+  fullOf,
+  MOST_ACTORS,
   theaterDocumentActions,
 } from "../theater-document";
 import { newLibraryId } from "../characters/character-record";
@@ -19,6 +20,7 @@ import {
   type MadePicture,
 } from "./own-picture";
 import type { PageRootState } from "./page-slice";
+import { mayCast, type TheaterState } from "./theater-session-slice";
 
 interface AddOptions {
   readonly state: () => PageRootState;
@@ -38,6 +40,23 @@ interface AddedActor {
   readonly actorId: string;
   /** How its neck was found. Where that is a guess somebody should look. */
   readonly sure: MadePicture["sure"];
+}
+
+const FULL = {
+  actors: `A play can have ${MOST_ACTORS} characters.`,
+  figures: `A play can have ${MOST_FIGURES} figures of its own.`,
+} as const;
+
+/** Why nobody can be added now, in words to show; `null` when somebody can. */
+function whyNot(s: TheaterState): string | null {
+  if (s.session.isPurging) {
+    return "Takes are being deleted. Try again in a moment.";
+  }
+  if (!mayCast(s)) {
+    return "Nobody can be added now. Finish what you do in AR first.";
+  }
+  const full = fullOf(s.document);
+  return full === null ? null : FULL[full];
 }
 
 /** Adds an actor called `name`, as tall as a person. Rejects with words to
@@ -63,13 +82,20 @@ export async function addActor(
   const actorId = newLibraryId(now(), random);
   const figure = figureIn({ figureId: actorId, heightM: PERSON_M, ...look });
   if (figure === null) throw new Error("There is nobody in this picture.");
+  const mustBePossible = (): void => {
+    // Another play does not have the picture.
+    const isHere = scene() === here;
+    const why = isHere
+      ? whyNot(state().theater)
+      : "Another scene was opened meanwhile.";
+    if (why !== null) throw new Error(why);
+  };
+  // A picture that nobody has takes room until the scene is opened anew.
+  mustBePossible();
   await here.savePicture(actorId, file);
-  // Another play may be open by now, that does not have the picture.
-  if (scene() !== here) throw new Error("Another scene was opened meanwhile.");
+  // Writing takes a while.
+  mustBePossible();
   dispatch(theaterDocumentActions.actorAdded({ actorId, name: clean, figure }));
-  if (!hasActor(state().theater.document.scene, actorId)) {
-    throw new Error(`A play can have ${MOST_FIGURES} figures of its own.`);
-  }
   changed();
   return { actorId, sure };
 }

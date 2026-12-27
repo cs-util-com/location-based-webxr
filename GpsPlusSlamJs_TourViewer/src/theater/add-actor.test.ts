@@ -11,13 +11,22 @@ import { memoryLibraryStore } from "../characters/test-support/memory-library-st
 import { drawn, person } from "../test-support/figure-pixels";
 import { pixelCanvases } from "../test-support/pixel-canvas";
 import { openLast, storedScene, theaterBed } from "../test-support/theater-bed";
-import { NEW_SCENE, theaterDocumentActions } from "../theater-document";
+import {
+  MOST_ACTORS,
+  NEW_SCENE,
+  theaterDocumentActions,
+} from "../theater-document";
 import { addActor } from "./add-actor";
 import { figureNamed, MOST_FIGURES, sizeOfFigure } from "./own-figure";
 import { readFigure } from "./own-picture";
 import { pageReducer, type PageRootState } from "./page-slice";
 import type { HeldScene } from "./scene-store";
-import { theaterReducer, theaterStepped } from "./theater-session-slice";
+import {
+  purgeBegun,
+  theaterReducer,
+  theaterStepped,
+  type FlowEvent,
+} from "./theater-session-slice";
 
 let canvases: ReturnType<typeof pixelCanvases>;
 let bed: ReturnType<typeof theaterBed>;
@@ -169,19 +178,73 @@ describe("somebody who cannot be added", () => {
       { name: "Ada", picture: drawing() },
     );
     await expect(adding).rejects.toThrow("Another scene was opened");
+    expect(await picturesOnDisk()).toEqual([]);
     expectUnchanged();
   });
 });
 
-it("says when a play has as many figures as it can", async () => {
-  for (let i = 0; i < MOST_FIGURES; i++) {
+// Why these tests matter: a picture that is written for nobody takes room on a
+// phone whose recordings need it, and stays until the scene is opened anew.
+// Words about something else send a person to look in the wrong place.
+describe("somebody who cannot be added now", () => {
+  const steps = (...events: FlowEvent[]): void =>
+    events.forEach((event) => dispatch(theaterStepped(event)));
+  const RECORDING: FlowEvent[] = [
+    ...[{ type: "mic opened" }, { type: "enter ar" }, { type: "place" }],
+    ...[{ type: "choose", actorId: "king", headS: 0 }],
+    ...[{ type: "record", headS: 0 }],
+    { type: "countdown end", takeId: "a" },
+  ] as FlowEvent[];
+  const REVIEWING: FlowEvent[] = [...RECORDING, { type: "stop", recordedS: 1 }];
+  const added = (i: number, own: boolean) => {
     const figure = { figureId: `f${i}`, heightM: 1, crownTop: 0, neck: 0.3 };
+    const looks = own ? { figure } : { libraryId: "builtin:king" };
     const who = { actorId: `a${i}`, name: "A" };
-    dispatch(theaterDocumentActions.actorAdded({ ...who, figure }));
-  }
-  const adding = add({ name: "Ada", picture: drawing() });
-  await expect(adding).rejects.toThrow(
-    `A play can have ${MOST_FIGURES} figures of its own.`,
-  );
-  expect(names()).not.toContain("Ada");
+    dispatch(theaterDocumentActions.actorAdded({ ...who, ...looks }));
+  };
+  const fill = (n: number, own: boolean) => () => {
+    for (let i = 0; i < n; i++) added(i, own);
+  };
+  const BUSY = "Nobody can be added now. Finish what you do in AR first.";
+
+  it.each<[string, () => void, string]>([
+    ["in a recording", () => steps(...RECORDING), BUSY],
+    ["while a take is looked at", () => steps(...REVIEWING), BUSY],
+    [
+      "while takes are deleted",
+      () => dispatch(purgeBegun()),
+      "Takes are being deleted. Try again in a moment.",
+    ],
+    [
+      "to as many figures as there can be",
+      fill(MOST_FIGURES, true),
+      `A play can have ${MOST_FIGURES} figures of its own.`,
+    ],
+    [
+      "to as many actors as there can be",
+      fill(MOST_ACTORS, false),
+      `A play can have ${MOST_ACTORS} characters.`,
+    ],
+  ])("%s is told why, and no picture is written", async (_, make, why) => {
+    make();
+    const before = names();
+    const adding = add({ name: "Ada", picture: drawing() });
+    await expect(adding).rejects.toThrow(why);
+    expect(await picturesOnDisk()).toEqual([]);
+    expect(names()).toEqual(before);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: writing takes a while, and a take can begin in it.
+  it("is told that too when it changes while the picture is written", async () => {
+    page.holdOf = /write .*figure-/;
+    const adding = add({ name: "Ada", picture: drawing() });
+    await vi.waitFor(() =>
+      expect(page.steps.some((step) => step.includes("figure-"))).toBe(true),
+    );
+    steps(...RECORDING);
+    page.release();
+    await expect(adding).rejects.toThrow(BUSY);
+    expect(names()).not.toContain("Ada");
+  });
 });

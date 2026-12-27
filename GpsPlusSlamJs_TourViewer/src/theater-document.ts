@@ -268,6 +268,12 @@ export interface TheaterDocumentState {
   readonly future: readonly SceneStep[];
 }
 
+/** How many can be in a play, with those who were taken out and are still
+ *  needed. In AR each of them is a figure in the memory of the phone, one that
+ *  this page paints in 8 MB: `MOST_FIGURES` of the play's own and as many
+ *  others are 270 MB. No phone was asked how much it has. */
+export const MOST_ACTORS = 24;
+
 /** A scene without takes, its actors the figures the app draws itself. */
 export const NEW_SCENE: TheaterScene = {
   actors: [
@@ -948,6 +954,18 @@ function setFigure({ scene }: Doc, figure: OwnFigure): void {
   scene.figures = figures;
 }
 
+/** What a play has as many of as it can: of all who play in it, or of figures
+ *  of its own; `null` while somebody drawn by such a figure can be added. */
+export function fullOf({
+  scene,
+  draft,
+}: Pick<TheaterDocumentState, "scene" | "draft">): "actors" | "figures" | null {
+  const inUse = castInUse(scene, draft ? [draft] : []);
+  const { actors, removed = [], figures = [] } = inUse;
+  if (actors.length + removed.length >= MOST_ACTORS) return "actors";
+  return figures.length >= MOST_FIGURES ? "figures" : null;
+}
+
 /** How an actor is to be drawn: as a figure that the page knows or the play
  *  has, or as a new one of the play, whose picture is on the disk. */
 type Looks = { readonly libraryId: string } | { readonly figure: OwnFigure };
@@ -965,10 +983,9 @@ function takeLooks(s: Doc, looks: Looks): string | null {
   const figure = figureIn(looks.figure);
   if (figure === null) return null;
   const libraryId = libraryIdOf(figure.figureId);
-  const inUse = castInUse(scene, s.draft ? [s.draft] : []).figures ?? [];
-  if (figureNamed(scene.figures, libraryId) || inUse.length >= MOST_FIGURES) {
-    return null;
-  }
+  if (figureNamed(scene.figures, libraryId)) return null;
+  const { figures = [] } = castInUse(scene, s.draft ? [s.draft] : []);
+  if (figures.length >= MOST_FIGURES) return null;
   setFigure(s, figure);
   return libraryId;
 }
@@ -1437,7 +1454,8 @@ const theaterDocumentSlice = createSlice({
       retime(s, "crop", speech, times);
     },
     /** Another one plays, the last in the row, without a take. Not when the
-     *  play knows somebody of that id, or has as many figures as it can. */
+     *  play knows somebody of that id, or has as many actors or figures as it
+     *  can. */
     actorAdded(
       s,
       {
@@ -1446,7 +1464,7 @@ const theaterDocumentSlice = createSlice({
     ) {
       const clean = cleanName(name);
       if (!isId(actorId) || isKnownActor(s.scene, actorId)) return;
-      if (clean === null) return;
+      if (clean === null || fullOf(s) === "actors") return;
       const libraryId = takeLooks(s, looks);
       if (libraryId === null) return;
       const place = s.scene.actors.length;

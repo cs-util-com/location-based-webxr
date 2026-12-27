@@ -616,18 +616,22 @@ const isCasting = isAnyOf(
   figureChanged,
 );
 
+/** Whether who plays can be changed now. */
+export const mayCast = ({
+  session: { state, isPurging },
+}: Pick<TheaterState, "session">): boolean =>
+  (state === "not-in-ar" || MAY_PIN.includes(state)) && !isPurging;
+
 /** Whether the document may take `action` from outside the flow now. */
-function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
+function isTimely(s: TheaterState, action: UnknownAction): boolean {
+  const { session } = s;
   const { state, isPurging, stagePlaced } = session;
   const isStart = state === "not-in-ar" || state === "placing";
   const sets = [pinSet, pinRemoved, baseSet, settingsSet];
   if (sets.some((one) => one.match(action))) {
     return MAY_PIN.includes(state) && !isPurging;
   }
-  if (isCasting(action)) {
-    const isFree = state === "not-in-ar" || MAY_PIN.includes(state);
-    return isFree && !isPurging;
-  }
+  if (isCasting(action)) return mayCast(s);
   if (isSpeechEdit(action)) return MAY_EDIT.includes(state) && !isPurging;
   if (sceneOpened.match(action)) return isStart && !stagePlaced;
   if (sceneNamed.match(action)) return state === "not-in-ar";

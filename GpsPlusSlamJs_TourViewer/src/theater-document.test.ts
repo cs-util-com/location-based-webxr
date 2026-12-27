@@ -15,6 +15,7 @@ import {
   freeFrom,
   keptTakes,
   lastDropped,
+  MOST_ACTORS,
   NEW_SCENE,
   parseTheaterScene,
   takesReplacedBy,
@@ -1610,6 +1611,23 @@ describe("who plays", () => {
     // One that only an undo leads back to costs nothing.
     const other = run([act.actorRemoved({ actorId: "a0" }), adding(99)], full);
     expect(idsIn(other)).toContain("a99");
+  });
+
+  // Why this test matters: in AR each of them is a figure in the memory of the
+  // phone, and a take in the bin brings one back who was taken out.
+  it("does not grow by more actors than there can be", () => {
+    const adding = (i: number) =>
+      act.actorAdded({
+        ...{ actorId: `a${i}`, name: "A", libraryId: "builtin:king" },
+      });
+    const all = Array.from({ length: MOST_ACTORS - 3 }, (_, i) => adding(i));
+    const full = run(all);
+    expect(idsIn(full)).toHaveLength(MOST_ACTORS);
+    refuses(full, adding(99));
+    const removed = act.actorRemoved({ actorId: "a0" });
+    expect(idsIn(run([removed, adding(99)], full))).toContain("a99");
+    const binned = dropped(take("a", { actorId: "a0" }));
+    refuses(run([...binned, removed], full), adding(99));
   });
 
   // Why this test matters: the recordings of an actor are worth more than the

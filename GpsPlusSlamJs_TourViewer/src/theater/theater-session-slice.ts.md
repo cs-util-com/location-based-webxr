@@ -17,7 +17,7 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `sceneNamed` - only in `not-in-ar`.
   - `pinSet`, `pinRemoved`, `baseSet`, `settingsSet` - in `choosing`, `kept` and `takes`, and not during a purge: while a take is made or decided about its figures stay where they are.
   - `speechMoved`, `speechCropped` - there too, and in `recovering` and `reviewing`: the take that waits moves along, and `headS` with it. In those two an `undo` means another take, so such a step is undone after the decision. `MAY_EDIT` names all of these states, for whoever shows such a change before it is made.
-  - `actorAdded`, `actorRemoved`, `actorRenamed`, `actorRecast`, `figureChanged` - in `not-in-ar`, `choosing`, `kept` and `takes`, and not during a purge. Whoever is played or picked and is not there any more is let go of.
+  - `actorAdded`, `actorRemoved`, `actorRenamed`, `actorRecast`, `figureChanged` - in `not-in-ar`, `choosing`, `kept` and `takes`, and not during a purge: `mayCast(state)` says whether it is so. Whoever is played or picked and is not there any more is let go of.
   - `settingsWithdrawn` - at any time: that a voice cannot be made is known late.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
