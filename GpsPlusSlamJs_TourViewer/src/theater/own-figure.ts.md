@@ -15,7 +15,7 @@ A figure that belongs to one play, like a drawing somebody made: what the play s
 - `sizeOfFigure(figure) -> { sizeM, headM }` - the `FigureSize` of the whole picture.
 - `libraryIdOf(figureId)`, `isOwnId(libraryId)`, `figureNamed(figures, libraryId)` - an actor names its figure by `own:<figureId>`.
 - `figureFile(figureId)`, `FIGURE_FILE` - the name of the picture file in the folder of the scene, and the pattern of all such names.
-- `MOST_FIGURES` - 32 in one play. `HEIGHT_M` - the heights a figure can have.
+- `MOST_FIGURES` - 32 in one play.
 - None throws.
 
 ## Invariants & assumptions

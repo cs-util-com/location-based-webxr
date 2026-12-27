@@ -44,7 +44,7 @@ export const figureFile = (figureId: string): string =>
 export const MOST_FIGURES = 32;
 
 /** From a mouse on the table to a giant that fills a square, metres. */
-export const HEIGHT_M = { least: 0.05, most: 10 } as const;
+const HEIGHT_M = { least: 0.05, most: 10 } as const;
 /** The lowest head, part of the picture: the figure bends in it. */
 const LEAST_HEAD = 0.02;
 
