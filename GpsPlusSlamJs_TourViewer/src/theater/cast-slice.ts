@@ -141,10 +141,17 @@ const castSlice = createSlice({
       ...{ isText: true, textDraft: null, textRead: null, said: null },
       textBefore: payload,
     }),
-    /** The text as far as it is typed, or nothing of it is. */
-    textWritten: (s, { payload }: PayloadAction<string | null>): CastState => ({
+    /** The text as far as it is typed. */
+    textWritten: (s, { payload }: PayloadAction<string>): CastState => ({
       ...s,
       ...{ textDraft: payload, textRead: payload, said: null },
+    }),
+    /** The text is out of the play, and nothing waits any more. The lines keep
+     *  their ids for a text that comes instead. */
+    textLeft: (s): CastState => ({
+      ...s,
+      ...{ textDraft: null, textRead: null, said: null },
+      textBefore: s.textBefore.parts ? { parts: s.textBefore.parts } : {},
     }),
     /** The text as far as it is typed; it is read later. */
     textGrown: (s, { payload }: PayloadAction<string>): CastState => ({

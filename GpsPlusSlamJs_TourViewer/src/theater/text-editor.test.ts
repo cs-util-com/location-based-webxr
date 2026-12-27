@@ -269,6 +269,36 @@ describe("what is typed", () => {
     expect(scene().typed).toBe("Ada: Me.");
   });
 
+  // Why these tests matter: a text that somebody took out is gone for them. It
+  // must not wait beside the play again, to be used once its name is known.
+  it("does not wait again once it was taken out and more was deleted", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    type("Ada: Me.");
+    director.cast.back();
+    text().open();
+    text().takeOut();
+    text().type("Bob: No.");
+    text().type("");
+    vi.advanceTimersByTime(800);
+    expect(scene().typed).toBeUndefined();
+    director.cast.back();
+    expect(view().entry.hasText).toBe(false);
+    expect(steps()).toEqual(["text"]);
+  });
+
+  it("waits again when the undo has brought it back", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    type("Ada: Me.");
+    director.cast.back();
+    text().open();
+    text().takeOut();
+    director.cast.undo();
+    text().type("Bob: No.");
+    text().type("");
+    vi.advanceTimersByTime(800);
+    expect(scene().typed).toBe("Ada: Me.");
+  });
+
   it("stays on the page while the play cannot be changed", async () => {
     // Why this test matters: recordings are deleted in the background once the
     // page is opened. A text that somebody has typed by then would be gone.

@@ -233,7 +233,7 @@ export function createTextEditor({
       const isKept = keepTyped();
       const isOut = change(textSet({ parts: [] }));
       if (!isOut && isRefused()) return void say(NOT_NOW, true);
-      dispatch(textWritten(null));
+      dispatch(castActions.textLeft());
       if (isOut && isKept) {
         say("The text is out of the play. Undo brings it back.");
       }
