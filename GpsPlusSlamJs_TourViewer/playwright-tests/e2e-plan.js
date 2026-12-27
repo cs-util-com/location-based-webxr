@@ -331,7 +331,6 @@ const IN_THE_AR_SHEET = {
     "inspector-model.ts",
     "inspector.css",
     "kept-rows.ts",
-    "phone-keyboard.ts",
     "phone-layout.ts",
     "radius-slider.ts",
     "range-slider.ts",
