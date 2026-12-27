@@ -77,4 +77,4 @@ if (model !== null) arActAnswer(model, "delete"); // "delete"
   come up on a press among them; no control without a name is left out of
   that; the item could move to a story and a station and has a file, and
   neither shows; a station draws its three fields alone; a story,
-  its parts and no selection give null.
+  its parts, a folder, a code and no selection give null.
