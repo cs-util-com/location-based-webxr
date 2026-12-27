@@ -24,8 +24,8 @@ import { createTheaterFigure, type TheaterFigure } from "./theater-figure";
 vi.mock("../character-canvas");
 /** Which canvas a texture shows. */
 const shown = new Map<Texture, HTMLCanvasElement>();
-vi.mock("../world-part", () => ({
-  canvasTexture: (canvas: HTMLCanvasElement) => {
+vi.mock("../figure-texture", () => ({
+  figureTexture: (canvas: HTMLCanvasElement) => {
     const texture = new Texture();
     shown.set(texture, canvas);
     return texture;

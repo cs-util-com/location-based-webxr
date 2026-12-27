@@ -8,7 +8,7 @@
 
 import * as THREE from "three";
 import { paintFigure } from "../character-canvas";
-import { canvasTexture } from "../world-part";
+import { figureTexture } from "../figure-texture";
 import type { PlacedFigure } from "./figure-place";
 import {
   mirror,
@@ -73,9 +73,9 @@ export interface FigureGhost {
 }
 
 const GHOST_OPACITY = 0.35;
-/** Of its picture, cut out rather than faded: figures that overlap need no
- *  order. */
-const CUT = 0.5;
+/** Fainter pixels are left out. All others blend, so that hair stays fine,
+ *  and still hide what is drawn behind them later. */
+const SEEN = 0.02;
 
 /** `picture`, changed by `change`. */
 function changed(
@@ -100,11 +100,11 @@ export function createTheaterFigure(
 ): TheaterFigure {
   const { sizeM } = size;
   const textureOf = (canvas: HTMLCanvasElement): THREE.Texture =>
-    canvasTexture(canvas, { anisotropy: ANISOTROPY });
+    figureTexture(canvas, { anisotropy: ANISOTROPY });
   const pictureOf = (picture: HTMLCanvasElement): THREE.Texture =>
     textureOf(paintFigure(picture).front);
   const { width, height } = pictures.idle;
-  // The painter may make a picture smaller, and puts a rim around it.
+  // The painter may make a picture smaller, and leaves a margin around it.
   const { front, figureH, pad } = paintFigure(pictures.idle);
   const { "talk-a": ajar, "talk-b": open, back: drawnBack } = pictures;
   // The grid is that of the front, and the warp mirrors it from behind. A back
@@ -208,7 +208,9 @@ export function createTheaterFigure(
   const own = pictureOn(
     new THREE.MeshBasicMaterial({
       map: maps.idle,
-      alphaTest: CUT,
+      // Drawn from the farthest to the nearest, which is what blending needs.
+      transparent: true,
+      alphaTest: SEEN,
       side: THREE.DoubleSide,
     }),
   );
@@ -222,6 +224,8 @@ export function createTheaterFigure(
     }),
   );
   shadow.position.y = SHADOW.liftM;
+  // Under the soft edge of every figure.
+  shadow.renderOrder = -1;
   const object = new THREE.Group();
   object.add(own.picture, shadow);
   const standOn = (on: THREE.Object3D, placed: PlacedFigure): void => {
@@ -254,7 +258,7 @@ export function createTheaterFigure(
           transparent: true,
           opacity: GHOST_OPACITY,
           // Judged after the picture was made pale.
-          alphaTest: CUT * GHOST_OPACITY,
+          alphaTest: SEEN * GHOST_OPACITY,
           depthWrite: false,
           side: THREE.DoubleSide,
         }),
