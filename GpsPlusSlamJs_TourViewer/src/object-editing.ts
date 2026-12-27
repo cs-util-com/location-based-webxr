@@ -215,9 +215,9 @@ export const NOT_BACKED_UP =
 export const OUTCOME_HOLD_MS = 8_000;
 
 /** A delete while its Undo can take it back: offered while the document
- *  stands where it stood at the delete's outcome (the same open, the same
- *  revision) - only the creator's LAST change can be taken back, so any
- *  later one withdraws it. A Finish's write changes no revision; its AR settle's
+ *  stands where the delete left it (the same open, the same revision) -
+ *  the document's undo takes back the LAST step, so any later change
+ *  withdraws it. A Finish's write changes no revision; its AR settle's
  *  re-pose of a moved object does. */
 interface Undoable {
   readonly generation: number;
@@ -1051,8 +1051,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // that visit's end settles what stands then, so an undo after it would
     // bring the item back uncorrected for good.
     const unsettled = found.placed?.placement?.visit === at.arVisitIndex;
-    const inTime = () =>
-      !unsettled || at.arVisitIndex === ctx.arSessionGeneration;
+    /** An undo now takes back the delete, not a late settle after it. */
+    const canUndo = () =>
+      tour.isLastStep(gone) &&
+      (!unsettled || at.arVisitIndex === ctx.arSessionGeneration);
     /** The document has the delete: one that waited may never land. */
     const took = (): void => {
       // The selection as held: the document lacks the object already.
@@ -1072,15 +1074,15 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       const deleted: DeletedObject = { object, hosted: found.hosted, name };
       // The strip's Undo offers it now, while the document stands where the
       // delete left it; the note's only beside its outcome.
-      if (tour.isLastChange(gone) && inTime()) {
+      if (canUndo()) {
         deps.offerUndo?.({
           target: `delete ${name}`,
           ...(unsettled ? { ofVisit: true } : {}),
-          run: (written) => undoDelete(gone, deleted, written),
+          run: (written) => undoDelete(deleted, written),
         });
       }
       void whenWritten(gone.backedUp, (ok) =>
-        deletedOutcome(gone, deleted, ok, inTime()),
+        deletedOutcome(gone, deleted, ok, canUndo()),
       );
     };
     const { landed } = gone;
@@ -1137,7 +1139,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
             revision,
             run: () => {
               // This offer stands for seconds; the strip counts Finishes.
-              void undoDelete(gone, deleted, false);
+              void undoDelete(deleted, false);
             },
           }
         : null,
@@ -1175,20 +1177,18 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   /**
-   * Put a deleted object back: the document's undo of
-   * `gone`, under the late settles that followed it. The
+   * Put a deleted object back: the document's undo. The
    * object returns where the delete took it from (the Finish's order
    * holds), and the draft follows as for any change - the record first,
    * then the tombstone goes (`tour-document-draft.ts`), so an Undo cut
    * short leaves the object deleted rather than half restored.
    */
   function undoDelete(
-    gone: DocumentChange,
     deleted: DeletedObject,
     written: boolean,
   ): Promise<boolean> | null {
     if (refusedDuringFinish()) return null;
-    const undone = tour.undoChange(gone);
+    const undone = tour.undo();
     if (undone.kind === "nothing") return null;
     if (undone.kind === "refused") {
       say(

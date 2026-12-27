@@ -297,16 +297,12 @@ export interface CreatorDocument {
   isLastStep(change: DocumentChange): boolean;
   /** Run `settle`, the late settle of an item that landed after its visit:
    *  the step it takes, if any, is no change of the creator's
-   *  ({@link isLastChange}). `undoChange` takes that step back and runs
-   *  `settle` again, so it settles whenever it runs, and never throws. */
+   *  ({@link isLastChange}). */
   settleLate(settle: () => void): void;
   /** Whether `change` is the creator's last one: the last step
-   *  ({@link isLastStep}), or followed by nothing but late settles. */
+   *  ({@link isLastStep}), or followed by nothing but late settles. For
+   *  words alone: an {@link undo} takes back the late settle. */
   isLastChange(change: DocumentChange): boolean;
-  /** Take back `change`, the creator's last one ({@link isLastChange}; any
-   *  other is "nothing"), and leave what settled late after it settled.
-   *  Refused as {@link undo} is, with nothing taken back then. */
-  undoChange(change: DocumentChange): DocumentUndo;
   /** Whether `change` (as for {@link isLastStep}) is a step of the open
    *  tour that no {@link undo} took back: whoever says how its backup ended
    *  asks first. Never for an edit that waited for the draft question. */
@@ -332,14 +328,6 @@ export interface CreatorDocument {
   /** The draft follows the document from now on: each edit's writes,
    *  issued by a listener after the reducer. One draft per page. */
   follow(draft: TourDocumentDraft): void;
-}
-
-/** A step that a late settle took. */
-interface LateSettle {
-  /** The revision it started from. */
-  readonly from: number;
-  /** Settles the same item again. */
-  readonly settle: () => void;
 }
 
 export function createCreatorDocument(
@@ -388,8 +376,10 @@ export function createCreatorDocument(
     { readonly generation: number; readonly revision: number }
   >();
 
-  /** The steps that late settles took, by the revision each ended at. */
-  const lateSettles = new Map<number, LateSettle>();
+  /** The late settles that ended at the revision `end`, nothing between
+   *  them, and the revision they followed. */
+  let settledLate: { readonly after: number; readonly end: number } | null =
+    null;
 
   store.dispatch(tourDocumentActions.opened({ manifest: noTour }));
 
@@ -627,90 +617,12 @@ export function createCreatorDocument(
     }
   }
 
-  function settleLate(settle: () => void): void {
-    const from = state().revision;
-    settle();
-    const { revision } = state();
-    if (revision !== from) lateSettles.set(revision, { from, settle });
-  }
-
-  /** The late settles that followed `taken`, the newest first; null when
-   *  anything else did, or it is no step of the open tour. */
-  function settledAfter(taken: DocumentChange): LateSettle[] | null {
-    const { generation, revision } = state();
-    const at = steps.get(taken);
-    if (at?.generation !== generation) return null;
-    const after: LateSettle[] = [];
-    let end = revision;
-    while (end !== at.revision) {
-      const late = lateSettles.get(end);
-      if (late === undefined) return null;
-      after.push(late);
-      end = late.from;
-    }
-    return after;
-  }
-
-  /** The document's undo: its last step taken back. */
-  function undoLast(): DocumentUndo {
-    const s = state();
-    if (!canStep(s)) return { kind: "refused", reason: "saving" };
-    const step = nextStep(s, "undo");
-    if (step === undefined) return { kind: "nothing" };
-    if (lacksPictureFor(s, step.view)) {
-      return { kind: "refused", reason: "picture-gone" };
-    }
-    const noted = stepAt.get(s.position);
-    if (noted !== undefined) {
-      const { taken, move } = noted;
-      stepAt.delete(s.position);
-      takenBack.add(taken);
-      if (move !== undefined) putPlacement(move.id, move.replaced);
-    }
-    return {
-      kind: "undone",
-      what: step.what,
-      ...change(tourDocumentActions.undone()),
-    };
-  }
-
-  /** A step to `view` brings back a photo whose picture is not here. */
-  function lacksPictureFor(
-    s: TourDocumentState,
-    view: Parameters<typeof picturesNeeded>[1],
-  ): boolean {
-    return picturesNeeded(s, view).some((id) => !pictures.has(id));
-  }
-
-  function undoChange(taken: DocumentChange): DocumentUndo {
-    const after = settledAfter(taken);
-    if (after === null) return { kind: "nothing" };
-    const s = state();
-    const step = s.past.at(-1 - after.length);
-    // Asked before the first step goes: a refusal takes nothing back.
-    if (!canStep(s)) return { kind: "refused", reason: "saving" };
-    if (step !== undefined && lacksPictureFor(s, step.view)) {
-      return { kind: "refused", reason: "picture-gone" };
-    }
-    const settles = after.map(() => undoLast());
-    const undone = undoLast();
-    for (const { settle } of after.reverse()) settleLate(settle);
-    if (undone.kind !== "undone") return undone;
-    const writes = [...settles, undone].map((u) =>
-      u.kind === "undone" ? u.backedUp : Promise.resolve(true),
-    );
-    return {
-      ...undone,
-      backedUp: Promise.all(writes).then((done) => done.every(Boolean)),
-    };
-  }
-
   function reopen(manifestToOpen: TourManifest): void {
     pictures.clear();
     placements.clear();
     stationAnchors.clear();
     stepAt.clear();
-    lateSettles.clear();
+    settledLate = null;
     waitingMoves.clear();
     sideVersion += 1;
     // A tour without an id of its own is given one, once (Q-I); "no
@@ -942,14 +854,46 @@ export function createCreatorDocument(
       const { pictures: _pictures, ...restore } = work;
       return change(tourDocumentActions.restored({ ...restore, what }));
     },
-    undo: undoLast,
-    settleLate,
-    isLastChange: (taken) => settledAfter(taken) !== null,
-    undoChange,
+    undo() {
+      const s = state();
+      if (!canStep(s)) return { kind: "refused", reason: "saving" };
+      const step = nextStep(s, "undo");
+      if (step === undefined) return { kind: "nothing" };
+      if (picturesNeeded(s, step.view).some((id) => !pictures.has(id))) {
+        return { kind: "refused", reason: "picture-gone" };
+      }
+      const noted = stepAt.get(s.position);
+      if (noted !== undefined) {
+        const { taken, move } = noted;
+        stepAt.delete(s.position);
+        takenBack.add(taken);
+        if (move !== undefined) putPlacement(move.id, move.replaced);
+      }
+      return {
+        kind: "undone",
+        what: step.what,
+        ...change(tourDocumentActions.undone()),
+      };
+    },
     isLastStep: (taken) => {
       const { generation, revision } = state();
       const at = steps.get(taken);
       return at?.generation === generation && at.revision === revision;
+    },
+    settleLate(settle) {
+      const from = state().revision;
+      settle();
+      const end = state().revision;
+      if (end === from) return;
+      const after = settledLate?.end === from ? settledLate.after : from;
+      settledLate = { after, end };
+    },
+    isLastChange: (taken) => {
+      const { generation, revision } = state();
+      const at = steps.get(taken);
+      if (at?.generation !== generation) return false;
+      const last = settledLate?.end === revision ? settledLate.after : revision;
+      return at.revision === last;
     },
     stands: (taken) =>
       steps.get(taken)?.generation === state().generation &&

@@ -1459,18 +1459,15 @@ export function wireCreatorSettle(deps: {
   }
 
   function settleLate(visit: number, id: string): void {
-    // One step of the settle's, not of the creator's: an undo of what they
-    // changed last runs it again.
-    let again = false;
+    // A step of the settle's, not of the creator's.
     ctx.tourDocument.settleLate(() => {
-      settleOwn(visit, id, again);
-      again = true;
+      settleItem(visit, id);
     });
   }
 
-  function settleOwn(visit: number, id: string, again: boolean): void {
+  function settleItem(visit: number, id: string): void {
     try {
-      settleLanded(visit, id, again);
+      settleLanded(visit, id);
       if (uncorrectedVisits.has(visit) && standsUncorrected(visit)) {
         sayOnce(VISIT_UNCORRECTED);
       }
@@ -1492,9 +1489,7 @@ export function wireCreatorSettle(deps: {
       );
   }
 
-  /** `again`: its step was taken back, so the mark that it is settled
-   *  holds no longer. */
-  function settleLanded(visit: number, id: string, again: boolean): void {
+  function settleLanded(visit: number, id: string): void {
     const record = visitSettles.get(visit);
     // Not settled yet: the visit's own settle takes it, unless it threw.
     if (record === undefined) return;
@@ -1504,7 +1499,7 @@ export function wireCreatorSettle(deps: {
         ({ object, placement }) =>
           object.id === id &&
           placement !== undefined &&
-          (again || !record.settled.has(placement)),
+          !record.settled.has(placement),
       );
     if (placed.length === 0) return;
     // Through what the visit settled through at its end, as a late photo:

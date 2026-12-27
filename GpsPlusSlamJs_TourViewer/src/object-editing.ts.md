@@ -218,8 +218,10 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   `isLastChange`). What waited together for the draft question lands
   together, and a Move or a placement that landed after its visit is settled
   then, as a step of its own. The change after it is still the creator's
-  last: its outcome is said, and a delete's Undo offered, which takes back
-  the delete and leaves the settle (`undoChange`).
+  last, and its outcome is said. **A delete offers no Undo then**, on the strip
+  or beside the note: the document's undo would take back the settle and leave
+  the moved item at the place of the tap, metres off. Its Undo needs the
+  delete to be the document's last step (`isLastStep`).
 - **A move's outcome is said only while the move is the creator's last
   change**: an Undo or a later change may come before its backup landed, and
   the note is theirs. A backup that failed is still said after a later
@@ -304,8 +306,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 
 - A visit's own settle that waits for the draft question with the changes
   before it still counts as a later change: a delete that lands before it
-  has its "Deleting …" note cleared, but its outcome is not said and no Undo
-  offered. Only the settle of a single item that landed late is passed over;
+  has its "Deleting …" note cleared, but its outcome is not said. Only the settle of a single item that landed late is passed over;
   a visit's settle also corrects codes and has an Undo of its own.
 - An error in what follows a waiting PLACEMENT that landed
   (`creator-placement.ts`) is not caught, and skips its late settle.
@@ -355,8 +356,8 @@ editing.render(); // from the panel's render
   the newer note kept, a failed backup said over it; the last of two actions
   under way; the page's Undo of a delete beside the newer note;
   "Deleting …" gone when another change followed. "a change that waited with
-  a Move of a visit that is over": its outcome said, a delete's Undo taken
-  with what landed beside it still settled; an error as a change lands
+  a Move of a visit that is over": its outcome said, a delete's without an
+  Undo; an error as a change lands
   logged, the row free and the item settled. "the undo of a settle, being
   written": a report waits, a newer note stays, a failed backup is said.
 - `authoring-settle.test.ts` "a finger's edit of an item" - through the

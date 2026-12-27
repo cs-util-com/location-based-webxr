@@ -4940,19 +4940,18 @@ describe(
       // Why: what waited together lands together, and a Move that lands after
       // its visit is settled then, which is one more step of the tour. The
       // creator made no change after the last one that waited: its outcome is
-      // theirs to read, and on the page its Undo the only way back. That Undo
-      // must take back the delete, not the settle, or the moved item loses its
-      // correction for good.
+      // theirs to read. A delete then offers no Undo: the tour's last step is
+      // the settle, and taken back it leaves the moved item at the place of the
+      // tap, metres off.
       describe("a change that waited with a Move of a visit that is over", () => {
         async function landed(second: "remove" | "move", first = "a Move") {
-          const store = memoryDraftStore();
           const a = await withHostedTour(
             [
               hostedPin("h1", "Gate"),
               hostedPin("h2", "Mill", 40, 30),
               hostedPin("h3", "Oak", 8, 3),
             ],
-            store,
+            memoryDraftStore(),
           );
           a.setAlignment(yawAlignment(7, [2, 400, -1]));
           const { draftGate } = a.ctx.store;
@@ -4975,7 +4974,7 @@ describe(
           await flush();
           await flush();
           const steps = a.ctx.tourDocument.revision() - revision;
-          return { a, list, store, steps };
+          return { a, list, steps };
         }
 
         // Why: the scene is drawn as a change lands. An error there must not
@@ -5058,42 +5057,18 @@ describe(
           ["a Move", 3],
           ["two Moves", 5],
           ["a placement", 3],
-        ])(
-          "a delete after %s: said, and its Undo brings back the item and leaves the rest settled",
-          async (first, count) => {
-            const { a, list, store, steps } = await landed("remove", first);
-            // The premise: the settle came after the delete.
-            expect(steps).toBe(count);
-            expect(list.lastModel?.note).toMatch(/^Deleted "Mill" - /);
-            expect(list.lastModel?.undo).toBe(true);
-            const others = () =>
-              a.ctx.tourDocument
-                .objects()
-                .filter((o) => o.object.id !== "h2")
-                .map((o) => o.object);
-            const settled = others();
-            const records = () =>
-              settled.map((o) => store.files.get(objectKey(o.id)));
-            const kept = records();
-            list.listHandlers!.undo();
-            await flush();
-            await flush();
-            expect(list.lastModel?.note).toBe('Restored "Mill".');
-            expect(others()).toEqual(settled);
-            expect(records()).toEqual(kept);
-            expect(byId(a, "h2").object.geo).toEqual(
-              hostedPin("h2", "Mill", 40, 30).geo,
-            );
-          },
-        );
-
-        it("a change made after them withdraws the Undo", async () => {
-          const { a, list } = await landed("remove");
-          expect(list.lastModel?.undo).toBe(true);
-          a.ctx.tourDocument.edit(hostedPin("h3", "Later", 8, 3), "a text");
+        ])("a delete after %s: said, with no Undo", async (first, count) => {
+          const { a, list, steps } = await landed("remove", first);
+          // The premise: the settle came after the delete.
+          expect(steps).toBe(count);
+          expect(list.lastModel?.note).toMatch(/^Deleted "Mill" - /);
+          expect(list.lastModel?.undo).toBe(false);
+          expect(a.dom.undoLabel.textContent).toBe("Undo");
+          const revision = a.ctx.tourDocument.revision();
           list.listHandlers!.undo();
+          a.dom.undoButton.click();
           await flush();
-          expect(a.ctx.tourDocument.deleted()).toEqual(["h2"]);
+          expect(a.ctx.tourDocument.revision()).toBe(revision);
         });
       });
 

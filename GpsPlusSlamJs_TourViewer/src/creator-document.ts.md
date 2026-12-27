@@ -84,16 +84,11 @@ what)` dispatches them with the settle's codes as one
     while it waits, once dropped, for a move that changed nothing, and
     after any later change.
   - `settleLate(settle)` - run the settle of an item that landed after its
-    visit: the step it takes, if any, is no change of the creator's. It may
-    be run again (`undoChange`), so it settles whenever it runs, and never
-    throws;
+    visit: the step it takes, if any, is no change of the creator's;
   - `isLastChange(change)` - whether `change` (as for `isLastStep`) is the
-    creator's last one: the last step, or followed by late settles alone;
-  - `undoChange(change)` - take back the creator's last change, whatever
-    settled late after it: those steps are taken back first, then `change`,
-    then each settle runs again, so its item stands corrected as before.
-    Answers as `undo()` does; `{ kind: "nothing" }` for any other change,
-    and a refusal takes nothing back;
+    creator's last one: the last step, or followed by late settles alone.
+    It decides what is said, never what is undone: an `undo()` then takes
+    back the settle, so whoever offers one asks `isLastStep`;
   - `stands(change)` - whether such a change is a step of the open tour
     that no `undo` took back, whatever came after it. False once another
     tour opened, and for an edit that waited for the draft question. Asked
@@ -255,10 +250,9 @@ else void placed.backedUp.then((ok) => ok || draft.warnNoBackup());
   dropped or landed (a dropped move puts back the placement it replaced,
   or none, and two of them the last one that landed); the undo of a move in
   AR (the placement it replaced or none, moves that waited, and a property
-  over any order of moves, texts and undos); a late settle after a delete
-  (not the creator's change; the delete undone under it and the item settled
-  again; nothing taken back by a refusal, after a later change or in another
-  tour); whether an edit stands (until
+  over any order of moves, texts and undos); late settles after a
+  change (not the creator's, until they change or undo something or open
+  another tour); whether an edit stands (until
   its own step is undone, not in the next tour).
 - The composed phone: `authoring-settle.test.ts`, `creator-setup.test.ts`,
   `creator-finish.test.ts`, `tour-document-parity.test.ts`.
