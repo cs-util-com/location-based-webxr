@@ -5,7 +5,8 @@
 Runs the inspector for whatever page hands it what it needs: draws it from
 the store, commits its typed fields, keeps and marks the texts the tour did
 not take, wires its sliders and answers its buttons. The desktop's shell
-(`editor-shell.ts`) uses it and adds the docks, the tree and the 3D view.
+(`editor-shell.ts`) uses it and adds the docks, the tree and the 3D view; a
+page in AR can use it with fewer inputs. No page in AR does yet.
 
 ## Public API
 
@@ -15,27 +16,37 @@ not take, wires its sliders and answers its buttons. The desktop's shell
 
 ### What a page gives (`InspectorHostDeps`)
 
-- `store` - `getState()` with `tourDocument` and `editorView`, and
-  `draftGate.holding()`;
-- `inspector` - its root, head and body;
-- `panels` - the kinds' own parts, made by the page (`createKindPanels`);
-- `pictures`, `select(id)`, `say(text)`, `codes()`, `fileNameOf(assetId)`;
-- `changed()` - the inspector's own state changed: draw again;
-- `edits` - the writes a typed field or a button needs;
-- `origin()`, `groundAt(place)`, `turn(selection, deg)` and
-  `previewRadius(stationId, radiusM)` - what the 3D view answers;
-- `openCardIds()`, `drillsNow()` - a story's cards;
-- `waiting()` - the command shown in progress;
-- `selectionLeft()` - another selection was made; called before the typing is
-  committed;
-- `fallback(press)` - every button (`data-act`) the host does not answer, with
-  the button, the selection it answers for and whether it stands in a story's
-  open card.
+- Every page:
+  - `store` - `getState()` with `tourDocument` and the `editorView`'s
+    `selected`, and `draftGate.holding()`. `unlockedStations`, `modelFocus`,
+    `modelPick`, `pointPick` and `foldedDocks` of the view may be missing;
+  - `inspector` - its root, head and body;
+  - `panels` - the kinds' own parts, made by the page (`createKindPanels`,
+    in AR `createArPanels`);
+  - `pictures`, `select(id)`, `say(text)`;
+  - `changed()` - the inspector's own state changed: draw again;
+  - `edits` - at least `station`, `text`, `block`, `model` and `scene`.
+- Only a page that has them:
+  - `edits.groundItems`, `.storyTitle`, `.storyAdvance`, `.storyStep`,
+    `.pictureViewpoint`, and `turn(selection, deg)`. **A page that leaves
+    one out must give `shown(model)`** (a type error else): the part of a
+    selection's model it shows, null for nothing
+    (`../../ar-edit/ar-inspector-model.ts`), so that no control is drawn for
+    what it cannot write;
+  - `codes`, `fileNameOf`, `origin` (none: the tour's centre), `groundAt`,
+    `previewRadius` (none: only the number follows the drag);
+  - `openCardIds`, `drillsNow` - a story's cards;
+  - `waiting()` - the command shown in progress;
+  - `selectionLeft()` - another selection was made; called before the typing
+    is committed;
+  - `fallback(press)` - every button (`data-act`) the host does not answer,
+    with the button, the selection it answers for and whether it stands in a
+    story's open card. None: such a button does nothing.
 
 ### What a page calls (`InspectorHost`)
 
-- `inspectorModel(view)` - what is shown for the view's selection; null for
-  none (no tour is built for it).
+- `inspectorModel(view)` - what is shown for the view's selection, through
+  `shown`; null for none (no tour is built for it).
 - `drawFromStore(model)` - draws it; a draw that changes nothing is skipped.
 - `unfolded()` - which parts are unfolded, as one value that changes with
   them, for a page that skips its own draws.
@@ -67,7 +78,9 @@ not take, wires its sliders and answers its buttons. The desktop's shell
   fields: the texts not taken (`kept`), the last refused one, the selection
   the typing is for, which parts are unfolded.
 - **No kind of edit is forgotten:** `send` switches over every kind of
-  `InspectorEdit` with a `never` default.
+  `InspectorEdit` with a `never` default. A kind whose command the page did
+  not give is said ("it cannot be changed on this page") and its text kept as
+  a refused one is.
 - **A typed field commits on leaving it** (blur) **and, a line, on
   Enter** (in the description's text area Enter starts a new line), only
   when its text differs from the tour's (`defaultValue`): one edit, one
@@ -137,21 +150,13 @@ not take, wires its sliders and answers its buttons. The desktop's shell
 const host = createInspectorHost({
   store,
   inspector: { root, head, body },
-  panels,
+  panels: createArPanels({ document, commands, loadPicture, say, changed }),
   pictures,
-  edits,
   select,
   say,
-  codes,
-  origin,
-  groundAt,
-  turn,
-  previewRadius,
-  openCardIds: () => [],
-  drillsNow: () => false,
-  waiting: () => null,
   changed: draw,
-  selectionLeft: () => undefined,
+  edits: commands,
+  shown: arInspectorModel,
   fallback: ({ act, selected }) => {
     if (act === "delete" && selected !== null) remove(selected);
   },
@@ -165,9 +170,14 @@ store.subscribe(() => {
 
 ## Tests
 
-- `inspector-host.test.ts` - the typed fields: which selection a text is
-  written to, a refused text kept, a draw while typing, where the focus goes,
-  Escape, several lines. What the module loads.
+- `inspector-host.test.ts` - over AR's inputs and over the desktop's: one
+  write for Enter and the blur after it, a refused text kept, marked and sent
+  again only once changed, typing committed to the selection before, a text
+  not in the tour counted until it is written or given up, an unknown button
+  with and without a page to answer it. In AR, no field without a command,
+  and a text without one said and kept. The typed fields' further rules (a
+  draw while typing, where the focus goes, Escape, several lines). What the
+  module loads.
 - `editor-shell.test.ts`, `editor-shell-kept-texts.test.ts` - the same host
   inside the desktop's shell, the latter with a real session and the real
   edit gate.

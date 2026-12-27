@@ -93,6 +93,10 @@ function isTyped(target: EventTarget | null): target is TypedField {
 const NO_PLACE_FOR_TEXT =
   "What you typed was not saved: the tour has no place for it any more.";
 
+/** Said for a typed text the page has no command to write. */
+const NOT_ON_THIS_PAGE =
+  "What you typed was not saved: it cannot be changed on this page.";
+
 /** How long a story's block waits when "After a while" is chosen (s). */
 const ENTRY_AUTO_S = 5;
 
@@ -167,11 +171,25 @@ function characterChipEdit(
 /** A story character's chip: its kind, his block and the chip's value. */
 const CHARACTER_CHIP = /^character-(view|advance):(.+):([^:]+)$/;
 
+/** The page's view state, as the inspector reads it: the selection, and
+ *  what a page without a 3D view or a dock leaves out. */
+type InspectorHostView = Pick<EditorViewState, "selected"> &
+  Partial<
+    Pick<
+      EditorViewState,
+      | "unlockedStations"
+      | "modelFocus"
+      | "modelPick"
+      | "pointPick"
+      | "foldedDocks"
+    >
+  >;
+
 /** The page's store, as the inspector reads it. */
 interface InspectorHostStore {
   getState(): {
     readonly tourDocument: TourDocumentState;
-    readonly editorView: EditorViewState;
+    readonly editorView: InspectorHostView;
   };
   /** Whether the draft question is open: a text refused then is kept
    *  through its answer. */
@@ -188,7 +206,23 @@ export interface InspectorPress {
   readonly inCard: boolean;
 }
 
-export interface InspectorHostDeps {
+/** The writes of every page that has the inspector. */
+type SharedEdits = Pick<
+  ShellEditCommands,
+  "station" | "text" | "block" | "model" | "scene"
+>;
+/** The writes of a page on which stories are made, places typed and
+ *  viewpoints set. */
+type FullEdits = Pick<
+  ShellEditCommands,
+  | "groundItems"
+  | "storyTitle"
+  | "storyAdvance"
+  | "storyStep"
+  | "pictureViewpoint"
+>;
+
+interface HostInputs {
   readonly store: InspectorHostStore;
   /** The element the inspector is drawn into, its head and its body. */
   readonly inspector: {
@@ -199,59 +233,66 @@ export interface InspectorHostDeps {
   /** The kinds' own parts of it (`kind-panels.ts`), made by the page. */
   readonly panels: KindPanels;
   readonly pictures: ShellPictures;
-  readonly edits: Pick<
-    ShellEditCommands,
-    | "station"
-    | "text"
-    | "block"
-    | "model"
-    | "scene"
-    | "groundItems"
-    | "storyTitle"
-    | "storyAdvance"
-    | "storyStep"
-    | "pictureViewpoint"
-  >;
   /** The page's selection. */
   readonly select: (id: string | null) => void;
   /** A passing line. */
   readonly say: (text: string) => void;
-  /** The open tour's codes, in the phone's numbering. */
-  readonly codes: () => readonly InspectorCode[];
+  /** Something of the inspector's own changed: the page draws again. */
+  readonly changed: () => void;
+  /** The open tour's codes, in the phone's numbering; none given: none. */
+  readonly codes?: () => readonly InspectorCode[];
   /** The name a file was brought in under, by its asset id; none: a file is
    *  named by its entry. */
   readonly fileNameOf?: (assetId: string) => string | undefined;
-  /** The origin a place's metres are counted from; null: the tour's
+  /** The origin a place's metres are counted from; none: the tour's
    *  centre. */
-  readonly origin: () => { readonly lat: number; readonly lng: number } | null;
-  /** The ground (ellipsoidal m) at a place; null: not loaded. */
-  readonly groundAt: (place: {
+  readonly origin?: () => { readonly lat: number; readonly lng: number } | null;
+  /** The ground (ellipsoidal m) at a place, null while it is not loaded;
+   *  none given: unknown. */
+  readonly groundAt?: (place: {
     readonly lat: number;
     readonly lon: number;
   }) => number | null;
-  /** Turns the selection by `deg` clockwise; false: not taken. */
-  readonly turn: (selection: string, deg: number) => boolean;
   /** Shows a station's radius while its slider is dragged (null: the
-   *  tour's again). */
-  readonly previewRadius: (stationId: string, radiusM: number | null) => void;
-  /** The story cards open in place, and whether a card goes to its step
-   *  instead. */
-  readonly openCardIds: () => readonly string[];
-  readonly drillsNow: () => boolean;
-  /** The command in progress (`data-act`); null: none. */
-  readonly waiting: () => string | null;
-  /** Something of the inspector's own changed: the page draws again. */
-  readonly changed: () => void;
+   *  tour's again); none: only the number follows. */
+  readonly previewRadius?: (stationId: string, radiusM: number | null) => void;
+  /** The story cards open in place (none given: none), and whether a card
+   *  goes to its step instead. */
+  readonly openCardIds?: () => readonly string[];
+  readonly drillsNow?: () => boolean;
+  /** The command in progress (`data-act`); null, or none given: none. */
+  readonly waiting?: () => string | null;
   /** Another selection: the page lets go what it had open for the one
    *  before, ahead of the typing's commit. */
-  readonly selectionLeft: () => void;
-  /** Every button the inspector does not answer itself. */
-  readonly fallback: (press: InspectorPress) => void;
+  readonly selectionLeft?: () => void;
+  /** Every button the inspector does not answer itself; none: such a
+   *  button does nothing. */
+  readonly fallback?: (press: InspectorPress) => void;
 }
+
+/** What a page gives the inspector. One that leaves a write or the turn out
+ *  says with `shown` what it shows instead, so that no control is drawn for
+ *  what it cannot write. */
+export type InspectorHostDeps = HostInputs &
+  (
+    | {
+        readonly edits: SharedEdits & FullEdits;
+        /** Turns the selection by `deg` clockwise; false: not taken. */
+        readonly turn: (selection: string, deg: number) => boolean;
+        readonly shown?: undefined;
+      }
+    | {
+        readonly edits: SharedEdits & Partial<FullEdits>;
+        readonly turn?: (selection: string, deg: number) => boolean;
+        /** The part of a selection's model the page shows
+         *  (`ar-inspector-model.ts`); null: nothing. */
+        readonly shown: (model: InspectorModel | null) => InspectorModel | null;
+      }
+  );
 
 export interface InspectorHost {
   /** What the inspector shows for a selection; null: nothing. */
-  readonly inspectorModel: (ui: EditorViewState) => InspectorModel | null;
+  readonly inspectorModel: (ui: InspectorHostView) => InspectorModel | null;
   /** Draws `model`; one that changes nothing is skipped. */
   readonly drawFromStore: (model: InspectorModel | null) => void;
   /** The parts unfolded, as one value that changes with them. */
@@ -278,16 +319,14 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     inspector,
     panels,
     pictures,
-    origin,
-    groundAt,
     turn,
-    previewRadius,
-    openCardIds,
-    drillsNow,
-    waiting,
     changed,
-    selectionLeft,
     fallback,
+    codes = () => [],
+    origin = () => null,
+    waiting = () => null,
+    drillsNow = () => false,
+    shown = (model) => model,
   } = deps;
   const state = () => store.getState();
   const manifest = () => manifestToWrite(state().tourDocument);
@@ -299,25 +338,22 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
   /** The parts unfolded, as one value: a draw sees a change of it. */
   const unfolded = (): string => JSON.stringify([positionOpen, contentsOpen]);
 
-  const inspectorModel = (ui: EditorViewState): InspectorModel | null => {
+  const inspectorModel = (ui: InspectorHostView): InspectorModel | null => {
     // Nothing to show: no tour built for it (the readout asks 5 times a
     // second).
     if (ui.selected === null) return null;
     const tour = manifest();
     const built = buildInspector({
-      selected: ui.selected,
+      // What the view holds of it: the unlocked, the picked, the focused.
+      ...ui,
       stations: tour?.stations ?? [],
       assets: tour?.assets ?? [],
-      codes: deps.codes(),
-      unlockedStations: ui.unlockedStations,
+      codes: codes(),
       origin: origin(),
-      groundAt,
-      modelFocus: ui.modelFocus,
-      modelPick: ui.modelPick,
-      pointPick: ui.pointPick,
+      ...(deps.groundAt === undefined ? {} : { groundAt: deps.groundAt }),
       timingsStamp: timingsStampOf(state().tourDocument.timings),
       selectedFileUnsaved: freeItemUnsaved(state().tourDocument, ui.selected),
-      openCards: openCardIds(),
+      openCards: deps.openCardIds?.() ?? [],
     });
     const file = inspectorFileOf(
       ui.selected,
@@ -335,7 +371,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
             },
           }
         : built;
-    return model === null || file === null ? model : { ...model, file };
+    return shown(model === null || file === null ? model : { ...model, file });
   };
 
   /** The inspector drawn from the store and the ground now (a draw that
@@ -346,7 +382,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
       inspector,
       model,
       {
-        folded: state().editorView.foldedDocks.inspector,
+        folded: state().editorView.foldedDocks?.inspector ?? false,
         positionOpen,
         contentsOpen,
         busy: waiting(),
@@ -358,7 +394,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
               crumb: inspectorCrumb({
                 selected: state().editorView.selected,
                 stations: manifest()?.stations ?? [],
-                codes: deps.codes(),
+                codes: codes(),
               }),
             }),
       },
@@ -383,7 +419,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
         ? null
         : { id, radiusM: station.foundRadiusM };
     },
-    preview: previewRadius,
+    preview: (id, radiusM) => deps.previewRadius?.(id, radiusM),
     write: (id, foundRadiusM) => {
       deps.edits.station(id, { foundRadiusM });
     },
@@ -550,6 +586,12 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     writeField(input, selected);
     markKept();
   };
+  /** An edit this page has no command for: `shown` leaves its field out,
+   *  so this is said only when the two disagree. */
+  const notHere = (): TypedEditOutcome => {
+    deps.say(NOT_ON_THIS_PAGE);
+    return "refused";
+  };
   /** `edit` written by the page's command for its kind. A kind the inspector
    *  gains does not compile before it is answered here. */
   const send = (edit: InspectorEdit): TypedEditOutcome => {
@@ -575,18 +617,29 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
       case "scene":
         return edits.scene(edit.edit);
       case "story-title":
-        return edits.storyTitle(edit.id, edit.title);
+        return edits.storyTitle === undefined
+          ? notHere()
+          : edits.storyTitle(edit.id, edit.title);
       case "story-advance":
-        return edits.storyAdvance(edit.id, edit.advance);
+        return edits.storyAdvance === undefined
+          ? notHere()
+          : edits.storyAdvance(edit.id, edit.advance);
       case "story-step":
-        return edits.storyStep(edit.step);
+        return edits.storyStep === undefined
+          ? notHere()
+          : edits.storyStep(edit.step);
       case "turn":
         // The page answers whether it took the turn.
+        if (turn === undefined) return notHere();
         return turn(edit.selection, edit.deg) ? "written" : "refused";
       case "height":
-        return edits.groundItems([{ id: edit.id, alt: edit.alt }]);
+        return edits.groundItems === undefined
+          ? notHere()
+          : edits.groundItems([{ id: edit.id, alt: edit.alt }]);
       case "viewpoint":
-        return edits.pictureViewpoint?.(edit.id, edit.viewpoint) ?? "refused";
+        return edits.pictureViewpoint === undefined
+          ? notHere()
+          : edits.pictureViewpoint(edit.id, edit.viewpoint);
       default: {
         const unanswered: never = edit;
         return unanswered;
@@ -646,7 +699,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     if (selected === lastSelected) return;
     const was = lastSelected;
     lastSelected = selected;
-    selectionLeft();
+    deps.selectionLeft?.();
     positionOpen = false;
     cancelSliders();
     const pending = typedField();
@@ -698,7 +751,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
       : undefined;
   /** The selection a control inside the inspector answers for: its
    *  story card's step, else the selection. */
-  const answersFor = (target: EventTarget | null): EditorViewState => {
+  const answersFor = (target: EventTarget | null): InspectorHostView => {
     const card = cardOf(target);
     const ui = state().editorView;
     return card === undefined ? ui : { ...ui, selected: card };
@@ -722,7 +775,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
   /** A button that writes one of the page's edits: a station's card
    *  picture, a story character's chip, how a story's block moves on, a
    *  step's answers. False for another button. */
-  const editAct = (act: string, ui: EditorViewState): boolean => {
+  const editAct = (act: string, ui: InspectorHostView): boolean => {
     const model = inspectorModel(ui);
     if (act.startsWith("image:") && model?.kind === "station") {
       const image = act.slice("image:".length);
@@ -737,12 +790,12 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
       return true;
     }
     const advance = entryAdvanceEdit(model, act);
-    if (advance !== null) {
+    if (advance !== null && deps.edits.storyAdvance !== undefined) {
       deps.edits.storyAdvance(advance.id, advance.advance);
       return true;
     }
     const step = stepActEdit(model, act);
-    if (step === null) return false;
+    if (step === null || deps.edits.storyStep === undefined) return false;
     if (deps.edits.storyStep(step) === "refused") showRight(model);
     return true;
   };
@@ -752,7 +805,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     if (button === null || act === undefined) return;
     // Inside an open card every command is the card's step's.
     const ui = answersFor(event.target);
-    const inCard = ui !== state().editorView;
+    const inCard = cardOf(event.target) !== undefined;
     const { selected } = ui;
     if (selected !== null && panels.act(act, inspectorModel(ui), selected)) {
       changed();
@@ -770,7 +823,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
           ? (inspectorCrumb({
               selected,
               stations: manifest()?.stations ?? [],
-              codes: deps.codes(),
+              codes: codes(),
             }).at(-2)?.select ?? null)
           : act.slice("nav:".length) || null;
       if (to !== null) {
@@ -789,7 +842,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
       return;
     }
     if (editAct(act, ui)) return;
-    fallback({ act, button, selected, inCard });
+    fallback?.({ act, button, selected, inCard });
   });
 
   // A field is committed when it is left (and a line on Enter). One a
@@ -830,7 +883,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     if (step?.kind !== "choice") return;
     const answer = act.slice(STEP_GOTO.length);
     const edited = stepWithGoto(step, answer, pick.value);
-    if (edited !== null && deps.edits.storyStep(edited) === "refused") {
+    if (edited !== null && deps.edits.storyStep?.(edited) === "refused") {
       // Nothing is drawn again: the picker goes back to the tour's way.
       const { answers = [] } =
         (model?.kind === "storyStep" ? model.form : null) ?? {};

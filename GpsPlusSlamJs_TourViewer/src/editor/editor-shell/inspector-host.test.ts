@@ -4,7 +4,9 @@
  * written and to WHICH selection, what stands in a field the tour did not
  * take, and who answers a button. A field committed to the item selected
  * after it, or a half-typed value written because the inspector was drawn
- * again under the cursor, is a silent edit of the wrong thing.
+ * again under the cursor, is a silent edit of the wrong thing. Two pages
+ * share this one host, so its rules run here over the few inputs a page in
+ * AR has and over the desktop's.
  *
  * Chromium fires `focusout` synchronously on a focused field that a draw
  * takes out of the page (`replaceChildren`), jsdom fires nothing:
@@ -20,12 +22,17 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { arInspectorModel } from "../../ar-edit/ar-inspector-model.js";
+import { createArPanels } from "../../ar-edit/ar-panels.js";
+import { inspectorTour } from "../../test-support/inspector-tour.js";
 import { stationContent, storyOf } from "../../test-support/station-content.js";
 import { tourDocumentActions } from "../../tour-document.js";
 import { createTourViewerStore } from "../../tour-viewer-session.js";
 import { editorViewActions, editorViewReducer } from "../editor-view.js";
 import { createKindPanels } from "../kind-panels/kind-panels.js";
+import { NOT_SAVED } from "./inspector-fields.js";
 import { createInspectorHost, type InspectorPress } from "./inspector-host.js";
+import type { InspectorModel } from "./inspector-model.js";
 import type { TypedEditOutcome } from "./shell-edit-commands.js";
 import type { ShellPictures } from "./shell-pictures.js";
 
@@ -59,10 +66,20 @@ const pictures: ShellPictures = {
   clear: () => undefined,
 };
 
-/** The host with the desktop's inputs, drawn on each change of a real store
+/** Who holds the inspector: the desktop's inputs, or AR's alone. */
+type Page = "desktop" | "AR";
+
+/** The host with the inputs of `page`, drawn on each change of a real store
  *  as its page does it, the page's commands as spies. `shell` is the page
  *  around it: what it asks the host for as it closes, saves or leaves. */
-function setUp() {
+function setUp(
+  page: Page = "desktop",
+  options: {
+    readonly fallback?: boolean;
+    /** AR's own list of what it shows, or another. */
+    readonly shown?: (model: InspectorModel | null) => InspectorModel | null;
+  } = {},
+) {
   document.body.innerHTML =
     '<aside id="shell-inspector"><div></div><div></div></aside>';
   const root = document.getElementById("shell-inspector") as HTMLElement;
@@ -113,30 +130,52 @@ function setUp() {
     select,
     say,
     changed: draw,
-    fallback,
+    ...(options.fallback === false ? {} : { fallback }),
   };
-  const host = createInspectorHost({
-    ...common,
-    store,
-    panels: createKindPanels({
-      document,
-      treeRoot: null,
-      edits: { ...shared, pictureViewpoint: full.pictureViewpoint },
-      loadPicture,
-      say,
-      changed: draw,
-    }),
-    edits: { ...shared, ...full },
-    turn: vi.fn(() => true),
-    codes: () => [],
-    origin: () => ({ lat: 48.1371, lng: 11.5754 }),
-    groundAt: () => null,
-    previewRadius: vi.fn(),
-    openCardIds: () => [],
-    drillsNow: () => false,
-    waiting: () => null,
-    selectionLeft: vi.fn(),
-  });
+  const host =
+    page === "desktop"
+      ? createInspectorHost({
+          ...common,
+          store,
+          panels: createKindPanels({
+            document,
+            treeRoot: null,
+            edits: { ...shared, pictureViewpoint: full.pictureViewpoint },
+            loadPicture,
+            say,
+            changed: draw,
+          }),
+          edits: { ...shared, ...full },
+          turn: vi.fn(() => true),
+          codes: () => [],
+          origin: () => ({ lat: 48.1371, lng: 11.5754 }),
+          groundAt: () => null,
+          previewRadius: vi.fn(),
+          openCardIds: () => [],
+          drillsNow: () => false,
+          waiting: () => null,
+          selectionLeft: vi.fn(),
+        })
+      : createInspectorHost({
+          ...common,
+          // AR's page has a selection and no other view state.
+          store: {
+            getState: () => ({
+              tourDocument: store.getState().tourDocument,
+              editorView: { selected: view().selected },
+            }),
+            draftGate: store.draftGate,
+          },
+          panels: createArPanels({
+            document,
+            commands: shared,
+            loadPicture,
+            say,
+            changed: draw,
+          }),
+          edits: shared,
+          shown: options.shown ?? arInspectorModel,
+        });
   host.startInspector();
   const stop = store.subscribe(() => {
     host.followStore();
@@ -155,6 +194,7 @@ function setUp() {
     select,
     edits: { ...shared, ...full },
     say,
+    fallback,
     host,
     shell,
   };
@@ -206,8 +246,8 @@ afterEach(() => {
 });
 
 /** The tour with one story, `legend`, open. */
-function withStory() {
-  const set = setUp();
+function withStory(...at: Parameters<typeof setUp>) {
+  const set = setUp(...at);
   const gate = {
     ...station("c", 0.0008),
     ...stationContent([
@@ -235,6 +275,167 @@ function withStory() {
   );
   return set;
 }
+
+const press = (key: string, on: HTMLElement) =>
+  on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+const marks = () =>
+  [...document.querySelectorAll("#shell-inspector .not-saved")].map(
+    (mark) => mark.textContent,
+  );
+
+describe.each(["AR", "desktop"] as const)("the inspector on %s", (page) => {
+  it("writes a typed line once on Enter and then leaving the field", () => {
+    // Why this test matters: Enter and the blur after it are both a commit.
+    // Written twice, one name typed is two undo steps.
+    const { store, select, edits, shell } = setUp(page);
+    edits.station.mockImplementation((stationId: string, edit: object) => {
+      store.dispatch(
+        tourDocumentActions.stationEdited({ stationId, edit, what: "name" }),
+      );
+      return "written";
+    });
+    select("station:a");
+    press("Enter", typeInto("title", "The gate"));
+    expect(edits.station.mock.calls).toEqual([["a", { title: "The gate" }]]);
+    field("title").focus();
+    field("title").blur();
+    expect(field("title").value).toBe("The gate");
+    expect(edits.station).toHaveBeenCalledTimes(1);
+    shell.hide();
+  });
+
+  it("keeps a refused text, marked, and sends it again only once it changed", () => {
+    // Why this test matters: the page has said why it refused. The same text
+    // sent again on each blur says it again; a text taken away is typed work
+    // lost; one that looks like a saved text is believed to be saved.
+    const { select, edits, shell } = setUp(page);
+    edits.station.mockReturnValue("refused");
+    select("station:a");
+    const input = typeInto("title", "Too long");
+    press("Enter", input);
+    input.blur();
+    expect(edits.station).toHaveBeenCalledTimes(1);
+    expect(field("title").value).toBe("Too long");
+    expect(marks()).toEqual([NOT_SAVED]);
+    edits.station.mockReturnValue("written");
+    typeInto("title", "Short").blur();
+    expect(edits.station).toHaveBeenCalledTimes(2);
+    expect(edits.station).toHaveBeenLastCalledWith("a", { title: "Short" });
+    expect(marks()).toEqual([]);
+    shell.hide();
+  });
+
+  it("writes what is typed to the old selection when another is made", () => {
+    // Why this test matters: both stations have a field of this name. Read
+    // after the change, the text would become the other station's.
+    const { select, edits, shell } = setUp(page);
+    select("station:a");
+    typeInto("description", "By the fountain");
+    select("station:b");
+    expect(edits.station.mock.calls).toEqual([
+      ["a", { description: "By the fountain" }],
+    ]);
+    expect(field("description").value).toBe("");
+    shell.hide();
+  });
+
+  it("counts a text that is not in the tour until it is written or given up", () => {
+    // Why this test matters: the page asks before it is left on this answer
+    // alone. Without it the text is gone with the page and no word is said.
+    const { select, edits, host, shell } = setUp(page);
+    edits.station.mockReturnValue("refused");
+    select("station:a");
+    expect(host.holdsText()).toBe(false);
+    const input = typeInto("title", "Too long");
+    expect([host.isTyping(), host.holdsText()]).toEqual([true, true]);
+    input.blur();
+    expect([host.isTyping(), host.holdsText()]).toEqual([false, true]);
+    // Kept for its station while another one shows.
+    select("station:b");
+    expect(host.holdsText()).toBe(true);
+    select("station:a");
+    expect(field("title").value).toBe("Too long");
+    press("Escape", field("title"));
+    expect(field("title").value).toBe("Station a");
+    expect(host.holdsText()).toBe(false);
+    shell.hide();
+  });
+
+  it("gives a button it does not know to the page, and does nothing without one", () => {
+    // Why this test matters: what a page alone answers reaches it here. A
+    // button dropped on the way is dead, and nobody is told.
+    for (const fallback of [true, false]) {
+      const set = setUp(page, { fallback });
+      set.select("station:a");
+      const button = document.createElement("button");
+      button.dataset["act"] = "mystery";
+      document.getElementById("shell-inspector")?.append(button);
+      button.click();
+      expect(set.fallback.mock.calls).toEqual(
+        fallback
+          ? [[{ act: "mystery", button, selected: "station:a", inCard: false }]]
+          : [],
+      );
+      expect(set.edits.station).not.toHaveBeenCalled();
+      expect(set.say).not.toHaveBeenCalled();
+      set.shell.hide();
+    }
+  });
+});
+
+describe("a page without every write", () => {
+  const COMMANDLESS = "it cannot be changed on this page";
+
+  it("draws in AR no field that AR cannot write", () => {
+    // Why this test matters: a field without its command takes a text in and
+    // cannot give it to the tour.
+    const { store, select, edits, say, shell } = setUp("AR");
+    const tour = inspectorTour();
+    store.dispatch(tourDocumentActions.opened({ manifest: tour }));
+    let typed = 0;
+    for (const id of [
+      `station:${tour.stations[0]?.id ?? ""}`,
+      ...["shortText", "longText", "picture", "video", "audio", "model"].map(
+        (kind) => `free-${kind}`,
+      ),
+    ]) {
+      select(id);
+      const names = [
+        ...document.querySelectorAll<HTMLElement>(
+          "#shell-inspector [data-field]",
+        ),
+      ].map((f) => f.dataset["field"] ?? "");
+      expect(names.length, id).toBeGreaterThan(0);
+      for (const name of names) {
+        typeInto(name, "7").blur();
+        typed += 1;
+      }
+    }
+    expect(say).not.toHaveBeenCalled();
+    const { station, text, block, model, scene } = edits;
+    const sent = [station, text, block, model, scene].flatMap(
+      (command) => command.mock.calls,
+    );
+    expect(sent).toHaveLength(typed);
+    shell.hide();
+  });
+
+  it("says and keeps a text for which it has no command", () => {
+    // Why this test matters: a page that shows a story and forgot its title's
+    // command would otherwise take the typing and lose it in silence.
+    const { select, say, host, shell } = withStory("AR", {
+      shown: (model) => model,
+    });
+    select("story:legend");
+    typeInto("story-title", "Better").blur();
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(say.mock.calls[0]?.[0]).toContain(COMMANDLESS);
+    expect(field("story-title").value).toBe("Better");
+    expect(marks()).toEqual([NOT_SAVED]);
+    expect(host.holdsText()).toBe(true);
+    shell.hide();
+  });
+});
 
 describe("the inspector's typed fields", () => {
   it("are written to the selection they were typed for when the selection changes", () => {
