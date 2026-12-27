@@ -303,6 +303,12 @@ function withoutCodes(
   };
 }
 
+const holdsCodes = (codes: DraftCodes): boolean =>
+  codes.level !== null || codes.levels.length > 0;
+
+/** The entries that are one record for the whole draft. */
+const WHOLE_RECORDS: readonly string[] = [SETTINGS_REJECTED, CODES_REJECTED];
+
 /** Said when AR is asked for while the draft is undecided. */
 export const DRAFT_DECIDE_BEFORE_AR =
   "Choose Restore or Delete it for the unsaved work first - AR starts after that.";
@@ -609,14 +615,23 @@ export function wireCreatorDraft(deps: {
     codes: DraftCodes,
     open: DraftOpen,
   ): Promise<boolean> {
-    return writeEntry(store, tourUrl, CODES_REJECTED, async (s) => {
-      if (open.unread.has(CODES_REJECTED)) {
-        const stored = withoutCodes(await readDraftCodes(s), open.carried);
-        open.codes = withStoredCodes(open.codes, stored);
-        open.unread.delete(CODES_REJECTED);
-      }
-      return writeDraftCodes(s, withStoredCodes(codes, open.codes));
-    });
+    return writeEntry(store, tourUrl, CODES_REJECTED, (s) =>
+      putCodes(s, codes, open),
+    );
+  }
+
+  /** `writeCodes` within its task. */
+  async function putCodes(
+    store: DraftFileStore,
+    codes: DraftCodes,
+    open: DraftOpen,
+  ): Promise<boolean> {
+    if (open.unread.has(CODES_REJECTED)) {
+      const stored = withoutCodes(await readDraftCodes(store), open.carried);
+      open.codes = withStoredCodes(open.codes, stored);
+      open.unread.delete(CODES_REJECTED);
+    }
+    return writeDraftCodes(store, withStoredCodes(codes, open.codes));
   }
 
   /** This page's codes as they stand (`codesRecord`'s, read through the
@@ -627,8 +642,7 @@ export function wireCreatorDraft(deps: {
 
   /** This page holds a code the draft keeps. */
   function hasPageCodes(): boolean {
-    const codes = pageCodes();
-    return codes.level !== null || codes.levels.length > 0;
+    return holdsCodes(pageCodes());
   }
 
   function writeVisit(
@@ -851,8 +865,8 @@ export function wireCreatorDraft(deps: {
   }
 
   /**
-   * Reject the draft's entries `ids` ("Delete it", or a spent draft), its
-   * codes with them; whether that landed.
+   * Reject the draft's entries `ids` ("Delete it", or a spent draft) and the
+   * codes `offeredCodes` with them; whether that landed.
    *
    * THE META WRITE IS THE COMMIT POINT. It carries the rejected ids, so the
    * next read refuses them whether or not their files are still there, and
@@ -860,11 +874,17 @@ export function wireCreatorDraft(deps: {
    * lands, so a reload during it sees the draft as it was, and one that
    * does not land leaves the draft as it was.
    *
-   * The codes record is rejected while this page holds no code; once it
-   * does, the record holds this page's codes beside the draft's, so it is
-   * rewritten with this page's alone instead (a rejection would lose them
-   * in a crash before that rewrite). A crash in between offers the deleted
-   * draft's codes again, beside this page's: visible, never lost.
+   * ONLY WHAT WAS OFFERED. The two whole records can hold work nobody was
+   * asked about: one that did not read, and what a move found in the saved
+   * file's folder. A record in `open.unread` is not rejected and stays
+   * unread; codes that `offeredCodes` lacks stay in `open.codes`. Both are
+   * asked for when the commit RUNS, behind a move still under way.
+   *
+   * The codes record is rejected while no other code is in it. This page's
+   * codes, or ones that were not offered, are beside the draft's in the one
+   * record, so it is rewritten with those alone instead (a rejection would
+   * lose them in a crash before that rewrite). A crash in between offers the
+   * deleted draft's codes again, beside them: visible, never lost.
    *
    * Everything written from here on lands after the commit and claims what
    * it needs, so the sweep leaves it alone.
@@ -874,30 +894,42 @@ export function wireCreatorDraft(deps: {
     tourUrl: string,
     open: DraftOpen,
     ids: readonly string[],
+    offeredCodes: DraftCodes,
   ): Promise<boolean> {
-    const codes = hasPageCodes() ? pageCodes() : null;
+    const codes = pageCodes();
     const fresh = { tourUrl, sizeM: printedSizeM() };
-    const rejects = codes === null ? [...ids, CODES_REJECTED] : ids;
+    const named = [
+      ...offeredCodes.levels,
+      ...(offeredCodes.level === null ? [] : [offeredCodes.level]),
+    ];
+    let keepsCodes = false;
+    const rejects = (): string[] => {
+      keepsCodes =
+        holdsCodes(codes) || holdsCodes(withoutCodes(open.codes, named));
+      return [...ids, ...(keepsCodes ? [] : [CODES_REJECTED])].filter(
+        (id) => !(WHOLE_RECORDS.includes(id) && open.unread.has(id)),
+      );
+    };
     const committed = recordMeta(
       store,
       tourUrl,
       false,
-      (rejected) => [...new Set([...rejected, ...rejects])],
+      (rejected) => [...new Set([...rejected, ...rejects()])],
       () => {
-        open.codes = NO_CODES;
-        open.unread.clear();
+        open.codes = withoutCodes(open.codes, named);
+        for (const id of open.unread) {
+          if (!WHOLE_RECORDS.includes(id)) open.unread.delete(id);
+        }
       },
     );
-    if (codes !== null) {
-      void said(
-        inFolder(tourUrl, async () =>
-          (await committed)
-            ? (await claim(store, CODES_REJECTED, fresh)) &&
-              (await writeDraftCodes(store, codes))
-            : true,
-        ).catch(() => false),
-      );
-    }
+    void said(
+      inFolder(tourUrl, async () =>
+        (await committed) && keepsCodes
+          ? (await claim(store, CODES_REJECTED, fresh)) &&
+            (await putCodes(store, codes, open))
+          : true,
+      ).catch(() => false),
+    );
     void committed.then((landed) => {
       if (landed) sweepRejected(store, tourUrl);
     });
@@ -973,8 +1005,7 @@ export function wireCreatorDraft(deps: {
     // settings and codes there are `to`'s own, which nobody was offered,
     // until this draft's have landed over them. A copy that breaks off
     // leaves them marked.
-    const wholeRecords = [SETTINGS_REJECTED, CODES_REJECTED];
-    const known = wholeRecords.filter((id) => !open.unread.has(id));
+    const known = WHOLE_RECORDS.filter((id) => !open.unread.has(id));
     for (const id of known) open.unread.add(id);
     // Not where this open never read its own draft's codes: a version of them
     // nobody was offered would pass for the other folder's older one.
@@ -1257,11 +1288,15 @@ export function wireCreatorDraft(deps: {
     // deletion and nothing has to be put back. The settings record goes
     // with the draft: every edit waited, so nothing of this page's is in
     // it. Named whether or not a record is on disk; the next open prunes an
-    // entry once no file is left.
-    void rejectDraft(store, tourUrl, held, [
-      ...notLive(waiting.storedIds),
-      SETTINGS_REJECTED,
-    ]).then((landed) => {
+    // entry once no file is left. One nobody was offered stays
+    // (`rejectDraft`).
+    void rejectDraft(
+      store,
+      tourUrl,
+      held,
+      [...notLive(waiting.storedIds), SETTINGS_REJECTED],
+      waiting,
+    ).then((landed) => {
       // Still this question's answer: the tour may have closed since. A
       // Finish that moved the draft meanwhile asked nothing new.
       const answers = question().generation === deleting;
@@ -1467,10 +1502,16 @@ export function wireCreatorDraft(deps: {
         // carries its poses. Not while a station in it did not read: it may
         // read again against a corrected file, and removing the record
         // would take it for good.
-        const landed = await rejectDraft(store, tourUrl, open, [
-          ...notLive(stored.storedIds),
-          ...(lost.includes("frame") ? [] : [SETTINGS_REJECTED]),
-        ]);
+        const landed = await rejectDraft(
+          store,
+          tourUrl,
+          open,
+          [
+            ...notLive(stored.storedIds),
+            ...(lost.includes("frame") ? [] : [SETTINGS_REJECTED]),
+          ],
+          { level: stored.draft.level, levels: draftLevels(stored.draft) },
+        );
         if (!landed && !stale()) noteNoPersistence();
         return false;
       }

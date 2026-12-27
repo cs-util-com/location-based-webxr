@@ -117,7 +117,7 @@
       "name": "discard does not record the rejection",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "(rejected) => [...new Set([...rejected, ...rejects])],",
+      "from": "(rejected) => [...new Set([...rejected, ...rejects()])],",
       "to": "(rejected) => rejected,"
     },
     {

@@ -33,7 +33,6 @@ import {
   metaRejectedIds,
   objectKey,
   SETTINGS_KEY,
-  SETTINGS_REJECTED,
   writeDraftDeletion,
   writeDraftObject,
   removeDraftObject,
@@ -1443,8 +1442,9 @@ function failing(disk: Pick<MemoryDraftStores, "open">) {
  * adds to; and what stands there too is not gone (a move that broke off leaves
  * such copies).
  *
- * In a folder a move leads to, only the two whole records are watched. "Delete
- * it" takes them wherever it is tapped, so they are not watched after it.
+ * In a folder a move leads to, only the two whole records are watched. They
+ * must not be marked as deleted unseen either: "Delete it" is no word about a
+ * record that nobody was offered.
  *
  * An object that landed while its folder had no meta is no version of a draft:
  * no open offers it, and the page told its edit as failed.
@@ -1455,8 +1455,6 @@ function watching(disk: MemoryDraftStores) {
   /** What each open knows of each file: its text when last read or written. */
   const known = new Map<string, unknown>();
   const unseen: string[] = [];
-  /** The folders of an open whose "Delete it" landed. */
-  const deleted = new Set<string>();
   /** The texts of the objects that landed in a folder without a meta. */
   const loose = new Map<string, unknown>();
   let open = { nr: 0, folder: "" };
@@ -1477,7 +1475,7 @@ function watching(disk: MemoryDraftStores) {
       const know = (key: string) => known.set(name(key), textOf(key));
       const isUnseen = (key: string): boolean => {
         const watched =
-          (WHOLE.includes(key) && !deleted.has(name(""))) ||
+          WHOLE.includes(key) ||
           (own && RECORD.test(key) && loose.get(at(key)) !== textOf(key));
         const text = textOf(key);
         return watched && text !== undefined && known.get(name(key)) !== text;
@@ -1519,15 +1517,25 @@ function watching(disk: MemoryDraftStores) {
           ) {
             unseen.push(`${folder}: ${key} was replaced unseen`);
           }
-          const rejects = async (): Promise<boolean> =>
-            key === META_KEY &&
-            (await metaRejectedIds(store)).includes(SETTINGS_REJECTED);
+          const rejects = (): Promise<string[]> =>
+            key === META_KEY ? metaRejectedIds(store) : Promise.resolve([]);
           const before = await rejects();
           const landed = await store.put(key, data);
+          const after = await rejects();
+          for (const whole of WHOLE) {
+            const id = draftEntryOf(whole)!;
+            if (
+              after.includes(id) &&
+              !before.includes(id) &&
+              isUnseen(whole) &&
+              !isElsewhere(whole, textOf)
+            ) {
+              unseen.push(`${folder}: ${whole} was deleted unseen`);
+            }
+          }
           if (landed) known.set(name(key), data);
           if (landed && textOf(META_KEY) === undefined)
             loose.set(at(key), data);
-          if (!before && (await rejects())) deleted.add(name(""));
           return landed;
         },
         remove: async (key: string) => {
@@ -1550,7 +1558,8 @@ function watching(disk: MemoryDraftStores) {
  *  (nothing said: still running, or the tour closed before the answer). */
 type Told = { said: boolean | null };
 type Event =
-  | { kind: "opened"; url: string }
+  /** `unread`: the page said that a part of the draft could not be read. */
+  | { kind: "opened"; url: string; unread: boolean }
   | ({ kind: "edit"; url: string; thing: Thing; text: string } & Told)
   | ({ kind: "deleted"; url: string } & Told)
   | ({ kind: "moved"; from: string; to: string } & Told);
@@ -1626,19 +1635,24 @@ function codesWritten(
 }
 
 /** `before` once the draft was deleted by a page that holds `pages`: its
- *  own stay. While they are written the draft's codes may be offered again,
- *  beside them. */
+ *  own stay, and so do the ones that are not among the `offered`. While they
+ *  are written the draft's codes may be offered again, beside them. Codes
+ *  that may not have been read (`unread`), at the open or by a move that
+ *  broke off, may all stay. */
 function codesDeleted(
   before: Codes,
   pages: ReadonlySet<string>,
+  offered: ReadonlySet<string>,
+  unread: boolean,
   said: boolean | null,
 ): Codes {
-  const left = before.must.map(
-    (all) => new Set([...all].filter((id) => pages.has(id))),
-  );
-  return said === true
-    ? { may: pages.size > 0 ? before.may : NO_CODE, must: unlike(left) }
-    : { may: before.may, must: unlike([...before.must, ...left]) };
+  const stays = (id: string): boolean => pages.has(id) || !offered.has(id);
+  const left = before.must.map((all) => new Set([...all].filter(stays)));
+  if (said !== true || unread) {
+    return { may: before.may, must: unlike([...before.must, ...left]) };
+  }
+  const beside = pages.size > 0 || [...before.may].some(stays);
+  return { may: beside ? before.may : NO_CODE, must: unlike(left) };
 }
 
 /** What a move of `from` beside `to` leaves: the codes of both. The ones that
@@ -1665,11 +1679,18 @@ function mayHold(
   /** What the open tour's offer was made from, once its draft moved. */
   let offered: Folder | null = null;
   let read = EMPTY;
+  /** Whether a part of it did not read, so that the offer may lack it. */
+  let unread = false;
+  /** Whether a move of the open tour may have broken off: each whole record
+   *  there may still be the other draft's own. */
+  let brokeOff = false;
   /** The codes measured since the tour was opened: each write has them all. */
   let pages = new Set<string>();
   for (const e of events) {
     if (e.kind === "opened") {
       read = at(e.url);
+      ({ unread } = e);
+      brokeOff = false;
       offered = null;
       pages = new Set();
     } else if (e.kind === "edit") {
@@ -1695,19 +1716,29 @@ function mayHold(
         const had = before.things[t];
         const maybe: May = new Set([...had, undefined]);
         if (e.said === null) return maybe;
+        // The settings the page could not read, or did not bring along, are
+        // not what was offered.
+        if (t === "title" && (unread || brokeOff)) return maybe;
         // A move brought the draft beside one nobody was offered: only what
-        // was offered is deleted (the two whole records go with it).
+        // was offered is deleted.
         if (from === null || !from.things[t].has(undefined)) return ABSENT;
-        return t === "title" || from.things[t].size > 1 ? maybe : had;
+        return from.things[t].size > 1 ? maybe : had;
       });
       folders.set(e.url, {
         things,
-        codes: codesDeleted(before.codes, pages, e.said),
+        codes: codesDeleted(
+          before.codes,
+          pages,
+          (from ?? before).codes.may,
+          unread || brokeOff,
+          e.said,
+        ),
       });
     } else {
       const from = at(e.from);
       const to = at(e.to);
       offered ??= read;
+      brokeOff ||= e.said !== true;
       // One that broke off leaves each thing as the one or the other had it.
       const landed = eachSingle((t) => laidOver(from.things[t], to.things[t]));
       folders.set(e.to, {
@@ -1779,6 +1810,10 @@ async function newRun(two: boolean) {
   async function goOn(): Promise<void> {
     await flush();
     if (open === null) return;
+    if (page.ctx.placementNote?.includes(DRAFT_PART_UNREAD) === true) {
+      const opened = [...events].reverse().find((e) => e.kind === "opened");
+      if (opened !== undefined) opened.unread = true;
+    }
     if (deletion !== null && !page.dom.draftDiscard.disabled) {
       deletion.said = !page.offers();
       deletion = null;
@@ -1883,7 +1918,7 @@ async function newRun(two: boolean) {
       leave();
       open = step.url;
       watched.opens(step.url);
-      events.push({ kind: "opened", url: step.url });
+      events.push({ kind: "opened", url: step.url, unread: false });
       page.open(step.url);
       await goOn();
     } else if (step.do === "close") {
@@ -3620,6 +3655,143 @@ describe("a move between two folders that both hold codes", () => {
     await flush();
     expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
     expect((await firstOpen(disk, SAVED)).codes).toEqual(["old"]);
+  });
+});
+
+describe("Delete it after a move beside another draft", () => {
+  /** The opened tour's draft, not answered, beside the saved file's. */
+  async function movedBeside(leaves?: string, fault?: Fault) {
+    const disk = await diskWithTwoDrafts();
+    if (leaves !== undefined) filesOf(disk, TOUR).delete(leaves);
+    const broken = failing(disk);
+    const page = newPage(broken);
+    page.open(TOUR);
+    await flush();
+    if (fault !== undefined) broken.faults.reads = fault;
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(
+      fault === undefined,
+    );
+    return { disk, page };
+  }
+  async function deleteIt(page: Page): Promise<void> {
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(page.offers()).toBe(false);
+  }
+
+  // Why this matters: the saved file was opened before and has a measured code
+  // of its own waiting. The offer named the opened tour's draft only, so its
+  // answer is no word about that code, and measuring it again means standing
+  // at the poster again.
+  it("leaves the saved file its own codes", async () => {
+    const { disk, page } = await movedBeside();
+    await deleteIt(page);
+    page.close();
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual({
+      ...NOTHING,
+      codes: ["saved"],
+    });
+  });
+
+  it.each(["before", "after"])(
+    "leaves them beside a code measured %s it",
+    async (when) => {
+      const { disk, page } = await movedBeside();
+      const saved = when === "before" ? await page.saveCode("new") : undefined;
+      await deleteIt(page);
+      expect(saved ?? (await page.saveCode("new"))).toBe(true);
+      page.close();
+      await flush();
+      expect(await firstOpen(disk, SAVED)).toEqual({
+        ...NOTHING,
+        codes: ["new", "saved"],
+      });
+    },
+  );
+
+  // Why this matters: the tab can close right after the deletion landed. What
+  // was not offered is there then too.
+  it("leaves them when the tab closes right after it", async () => {
+    const { disk, page } = await movedBeside();
+    holdAllButMeta(disk);
+    await deleteIt(page);
+    expect((await firstOpen(disk, SAVED)).codes).toContain("saved");
+  });
+
+  // Why this matters: the settings are one record. The moved draft had none,
+  // so the one in the folder is the saved file's own.
+  it("leaves the saved file its own settings", async () => {
+    const { disk, page } = await movedBeside(SETTINGS_KEY);
+    await deleteIt(page);
+    page.close();
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual({
+      ...NOTHING,
+      title: "Saved title",
+      codes: ["saved"],
+    });
+  });
+
+  // Why this matters: a move that broke off brought neither record, so both in
+  // the folder are the saved file's own. Codes the page measured are written
+  // into the same record, and must not take their place.
+  it.each([false, true])(
+    "leaves it both when the move broke off (a code measured: %s)",
+    async (measured) => {
+      const { disk, page } = await movedBeside(undefined, {
+        of: /^the listing$/,
+        times: 1,
+      });
+      if (measured) page.codes.kept.set("new", code("new"));
+      await deleteIt(page);
+      page.close();
+      await flush();
+      const { title, codes } = await firstOpen(disk, SAVED);
+      expect({ title, codes }).toEqual({
+        title: "Saved title",
+        codes: measured ? ["new", "saved"] : ["saved"],
+      });
+    },
+  );
+
+  // Why this matters: what was offered is gone for good, in a folder with a
+  // record of its own as in any other.
+  it("takes the moved settings, and the next ones are saved", async () => {
+    const { disk, page } = await movedBeside();
+    await deleteIt(page);
+    expect(await page.saveTitle("New title")).toBe(true);
+    page.close();
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual({
+      ...NOTHING,
+      title: "New title",
+      codes: ["saved"],
+    });
+  });
+});
+
+describe("Delete it where a whole record did not read", () => {
+  // Why this matters: the page says that a part could not be read, and offers
+  // the rest. The answer is about the rest: the part is offered once it reads.
+  it.each([
+    ["the settings", /^settings$/, { title: "Old title" }],
+    ["the codes", /^codes$/, { codes: ["old"] }],
+  ])("leaves %s for the next open", async (_what, of, left) => {
+    const disk = await diskWithDraft();
+    const broken = failing(disk);
+    const page = newPage(broken);
+    broken.faults.reads = { of, times: Infinity };
+    page.open(TOUR);
+    await flush();
+    expect(page.ctx.placementNote).toContain(DRAFT_PART_UNREAD);
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(page.offers()).toBe(false);
+    broken.mend();
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual({ ...NOTHING, ...left });
   });
 });
 

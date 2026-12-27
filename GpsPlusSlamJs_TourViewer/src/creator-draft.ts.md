@@ -354,6 +354,17 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     the draft just tapped.
   - What is made after the tap lands after the commit and claims what it
     needs, so the sweep leaves it alone.
+  - Of the two whole records (settings, codes) it takes only what was
+    offered. After a move they can hold the work of the draft that the saved
+    file's folder had already, and a record that did not read was only said to
+    be unreadable. So a record in `DraftOpen.unread` is not named, and codes
+    that the offer did not name stay. Both are asked for when the commit runs:
+    a move tapped before it is through by then.
+  - Cost: where such codes stay, the record is rewritten after the commit and
+    not rejected in it, so a tab closed in between offers the deleted codes
+    once more. After a move that broke off, settings or codes of that folder
+    stay even if they are the ones that were deleted (an earlier move brought
+    them): nobody can tell without reading them.
 - **A change to an id the meta rejects CLAIMS the id first** (`writeEntry`,
   `claim`). The meta's rejected list outranks an object's files, so an edit
   of a thing a spent draft or "Delete it" had rejected would be hidden by the
@@ -393,7 +404,10 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   - An object whose files are gone, by another tab or a rejection, is
     written again. The base notes of a Finish and an upload are no change of
     the record and are always taken.
-  - "Delete it" clears the marks, since what they name is rejected then.
+  - "Delete it" clears the marks of the objects, since what they name is
+    rejected then. A whole record that did not read is not rejected, so it
+    keeps its mark: a later settings write still reads as not saved, and a
+    later write of the codes reads them first.
 - **A write of the codes before the offer is answered keeps the stored
   draft's codes** (`DraftOpen.codes`): the open reads them, and every later
   write re-states them as they stand when it runs - `level` falls back to
@@ -483,20 +497,21 @@ phone offers and restores the WHOLE record, by the desktop's rule
   whole.
 - **Removed** with a spent draft (after its meta commit; not while a
   station in it did not read, which a corrected file reads again) and by
-  "Delete it", whose rejection always names the record
-  (`SETTINGS_REJECTED`, in the same meta write as the objects' ids; the
+  "Delete it", whose rejection names the record whether or not a file is
+  there, unless this open never read it (`SETTINGS_REJECTED`, in the same
+  meta write as the objects' ids; the
   next open prunes the entry once no file is left): a tab closed before
   the removal leaves it inert, never offered again, and the next open sweeps
   it. A record written afterwards claims the rejection first. A reopen's
   read waits for a commit still on its way, so the deleted record is never
   offered.
-- **The codes record goes with the draft too**: while the page holds no
-  code, the commit names `CODES_REJECTED` and the sweep removes the file.
-  While it holds one, the record holds the page's codes beside the draft's,
-  so the commit does not name it (a tab closed before the rewrite would lose
-  the page's codes): once the commit landed, the record is rewritten with
-  the page's alone. A tab closed in between offers the deleted draft's codes
-  again, beside the page's.
+- **The codes record goes with the draft too**: while no other code is in
+  it, the commit names `CODES_REJECTED` and the sweep removes the file.
+  The page's codes, and codes a move found in the new folder, are in the
+  same record beside the draft's, so with one of these the commit does not
+  name it (a tab closed before the rewrite would lose them): once the commit
+  landed, the record is rewritten with those alone. A tab closed in between
+  offers the deleted draft's codes again, beside them.
 
 ## The question in the store
 
@@ -585,7 +600,9 @@ notice), plus the draft e2e specs.
   wrote, what the page says it could not read, "Delete it"'s commit point
   holding the settings and codes records, the claim wherever its write runs
   (after a close, a move, a reopen), and the settings flag.
-- `creator-draft-claims.test.ts`: every kind of edit made after "Delete it"
+- `creator-draft-claims.test.ts`: "Delete it" after a move beside another
+  draft, and where a whole record did not read, leaving what was not offered;
+  every kind of edit made after "Delete it"
   against every close, reopen, other tour, second "Delete it", failed meta
   write and Finish between the edit and its write, read as the next open
   finds it; reads and writes that fail; another tab's deletion or edit; a
@@ -602,10 +619,11 @@ notice), plus the draft e2e specs.
     saved file's folder. It compares what the next open finds with what the
     creator was told: work said to be saved is there, every code of it;
     deleted work stays deleted; a move said to have failed leaves each entry
-    as the one or the other folder had it; no move costs the saved file's
-    folder a code.
-  - It also watches the disk: no record goes that the open neither read nor
-    wrote.
+    as the one or the other folder had it; neither a move nor a "Delete it"
+    after it costs the saved file's folder a code or its settings.
+  - It also watches the disk: no record goes, or is marked as deleted, that
+    the open neither read nor wrote (the objects of a folder that a move leads
+    to are not watched).
   - Its four seeds are named in the test with the defects each finds. After
     a change of the queue run other seeds too, a few hundred runs each; the
     committed count is kept small for speed.
