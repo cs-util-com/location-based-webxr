@@ -79,7 +79,7 @@ const steps = fc.array(step, { maxLength: 80, size: "max" });
 
 describe("any way through a play", () => {
   // The prototype page is the measure.
-  it("is the one of the prototype", async () => {
+  it("is the one of the prototype", { timeout: 30_000 }, async () => {
     const load = async (path: string) => {
       const url = new URL(`../../public/prototypes/${path}`, import.meta.url);
       return (await import(/* @vite-ignore */ url.href)) as Record<

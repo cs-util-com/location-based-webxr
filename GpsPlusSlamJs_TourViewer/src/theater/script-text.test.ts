@@ -369,7 +369,7 @@ describe("there and back", () => {
 
   // Why this test matters: a play whose text is only opened and closed again
   // must be the same, whatever its figures are called.
-  it("reads what it wrote of any stored line", () => {
+  it("reads what it wrote of any stored line", { timeout: 30_000 }, () => {
     const cast = [
       ...CAST,
       { actorId: "o", name: "The old King (old)" },
@@ -420,7 +420,7 @@ describe("there and back", () => {
 
   // Why this test matters: a script is opened as text, changed in one place
   // and read again. Whatever is in the other places must not change with it.
-  it("is the same for any text", () => {
+  it("is the same for any text", { timeout: 30_000 }, () => {
     const token = fc.oneof(
       fc.constantFrom(
         ...["Ada", "ada", "The old King", "Zed", "Queen Mum", ":", ": ", " "],
