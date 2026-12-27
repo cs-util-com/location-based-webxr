@@ -2408,6 +2408,81 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
   });
 });
 
+/**
+ * Why these tests matter: a save can move the draft to another file key while
+ * "Delete it" still runs, and the tour can be closed too. What the page then
+ * says about the deletion must be true for every place the draft lies in: a
+ * deleted draft offered again, or a kept one that is gone, is work the creator
+ * decided about and did not get.
+ */
+describe("createEditorDraft, Delete it while the draft moves to another key", () => {
+  const K3 = "local-file:00000000000000000000000000000003";
+  const ORIGINAL = tour(pin("a"), pin("b"));
+
+  /** A browser with an unsaved edit of "a" and a setting under K1, and the
+   *  tour open again with the question about it. */
+  async function offered(b: MemoryDraftStores, hold = locks()) {
+    const earlier = draftIn(b, hold);
+    await earlier.open(K1, ORIGINAL);
+    void earlier.saveObject(pin("a", "offered"));
+    void earlier.saveSettings({ needsNoGps: true });
+    earlier.close();
+    await earlier.letGo();
+    const draft = draftIn(b, hold);
+    expect((await draft.open(K1, ORIGINAL)).offer?.objects).toHaveLength(1);
+    return draft;
+  }
+  const rejects = (b: MemoryDraftStores, key: string): boolean => {
+    const meta = b.spaces.get(editorDraftKey(key))?.get(META_KEY);
+    return typeof meta === "string" && meta.includes('"a"');
+  };
+
+  // Why: the deletion looked for the next place in the open tour, so with
+  // the tour closed it ended after the first one and reported success, and
+  // the saved file offered the deleted draft once more. Two moves, because
+  // a download in between leaves the middle place's draft where it is.
+  it("the tour closed meanwhile: the deletion still reaches every place the draft moved to", async () => {
+    const b = memoryDraftStores();
+    const hold = locks();
+    // Whether a place's rejection had landed when its lock was let go: an
+    // unlocked place is another tab's to write.
+    const letGo: Record<string, boolean> = {};
+    const draft = await offered(b, async (key) => {
+      const lock = await hold(key);
+      return {
+        ...lock,
+        release: () => {
+          letGo[key] = rejects(b, key.replace(/^editor:/, ""));
+          lock.release();
+        },
+      };
+    });
+    await draft.idle();
+    b.holdPuts = true;
+    const discarded = draft.discard();
+    await settled();
+    // The first rejection is still being written; all else lands meanwhile.
+    b.holdPuts = false;
+    draft.writes().moved(K2);
+    draft.writes().moved(K3);
+    draft.close();
+    await settled();
+    b.releasePuts();
+    expect(await discarded).toBe(true);
+    await draft.idle();
+    await draft.letGo();
+    for (const key of [K1, K2, K3]) {
+      expect(letGo[editorDraftKey(key)], `${key} was held until then`).toBe(
+        true,
+      );
+      const next = draftIn(b, hold);
+      expect((await next.open(key, ORIGINAL)).offer, key).toBeNull();
+      next.close();
+      await next.letGo();
+    }
+  });
+});
+
 describe("a draft whose files cannot be read", () => {
   const VOICE: TourAsset = {
     id: "c".repeat(64),

@@ -621,6 +621,8 @@ interface Space {
   /** Settles once what a key move carried here landed or failed to; null
    *  for a space no move made. */
   carried: Promise<unknown> | null;
+  /** Where a key move took the draft from here; null: it is still here. */
+  next: Space | null;
 }
 
 export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
@@ -757,6 +759,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       ids: new Set(),
       work: new Set(),
       carried: null,
+      next: null,
     };
     made.store = (async () => {
       const lock = await deps.holdLock(key).catch(() => null);
@@ -1229,7 +1232,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
    * The offer stands until then: a write of the tour landing meanwhile keeps
    * its files (`landed`), and one into another file carries it along
    * (`moveTo`), so a deletion that fails has lost nothing. Carried along, it
-   * is rejected where it went too.
+   * is rejected where it went too, also when the tour closed meanwhile.
    */
   async function discardOffer(
     s: Space,
@@ -1270,8 +1273,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         }
         return false;
       }
-      const now: Space | null = mine === generation ? space : at;
-      at = now === at ? null : now;
+      at = at.next;
     }
     const spaces = done.map((d) => d.at);
     if (mine === generation) {
@@ -1314,6 +1316,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
    */
   function moveTo(s: Space, fileKey: string, emptyOld: boolean): void {
     const next = makeSpace(fileKey);
+    s.next = next;
     space = next;
     // The files first: a record or a story frame naming a file the new
     // namespace lacks yet would, for a tab closed mid-move, be dropped by
@@ -1380,12 +1383,15 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // that file or a copy of it).
     const arrived = Promise.all(carried);
     next.carried = arrived.catch(() => undefined);
+    const before = letGo;
     const moved = arrived
       .then(async (oks) => {
         if (emptyOld && oks.every(Boolean)) await empty(s);
       })
       .catch(() => undefined)
-      // A "Delete it" that began before the move still writes here.
+      // A "Delete it" that began before the move still writes here, or in
+      // the place before this one and comes here after it.
+      .then(() => before)
       .then(() => drained(s))
       .finally(() => {
         s.lock?.release();

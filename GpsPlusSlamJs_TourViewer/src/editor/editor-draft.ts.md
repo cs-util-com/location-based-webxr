@@ -116,8 +116,10 @@ editor's own namespace, one tab at a time.
     land - the meta is put back. The offer stands until the rejection
     landed, so a save that lands meanwhile keeps the draft's files, and one
     into another file carries the offer along: the deletion then runs in
-    every place the draft was carried to, after the carried records landed
-    there, and it is done only when it landed in all of them. Only the
+    every place the draft was carried to (`Space.next`), after the carried
+    records landed there, also when the tour closed meanwhile, and it is done
+    only when it landed in all of them. Each place stays locked until then.
+    Only the
     settings record's removal is awaited, and that is safe: once
     the meta rejects them, the next read refuses the record and the files
     whether or not they were removed (the next open removes what is left),
