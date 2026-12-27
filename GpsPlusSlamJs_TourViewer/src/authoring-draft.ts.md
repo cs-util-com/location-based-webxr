@@ -19,7 +19,7 @@ asked. Pure - the OPFS mechanics are the framework's
   content keys - `seen` (versions it saw hosted: the tour as a page opened
   it, a record found published) and `written` (versions its own Finishes
   wrote, which the creator may upload from the same tab). Only facts, so
-  they only accumulate (`withBaseKey`, newest last, at most
+  they only accumulate (`withBaseKey`, `mergeBases` for a whole base, newest last, at most
   `DRAFT_BASE_MAX_KEYS` = 32 per list). A record is SUPERSEDED when the
   hosted version is in neither list, or the object is gone though a
   version of it was SEEN hosted (a written-only placement may simply not

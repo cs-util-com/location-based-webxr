@@ -122,6 +122,31 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
     which a later restore would apply again - the r880 milestone review
     HIGH-1). For a new object that is a removal of a key that is not
     there.
+- **Known limit: a step is not one write.** Each object and the settings are
+  separate files, written one after the other. A tab closed between them
+  leaves the step half done, and the next open offers what landed. Per
+  object, its text and its place are each the one before the step or the one
+  after it, and never older. No work is lost but in the second case. Pinned as
+  expected failures at the end of `draft-shared-behaviour.test.ts`:
+  - a station's move (both pages): an object can come back where it stood
+    while its station moved;
+  - an undo of the deletion of a moved station's last pin (both pages): the
+    station comes back at the file's place, and its move is lost;
+  - an undo of a Restore (the desktop editor): an object can come back with
+    the text from after the undo at the place from before it;
+  - later work on a note whose station's move was half undone that way (both
+    pages): when the note's text goes back to the file's, its record equals
+    the file's entry, and the draft takes such a record for no change. The
+    next open then puts the note at its moved station, not where the creator
+    last saw it. For a note without an edit the same rule is what brings the
+    state before the undo back whole.
+- **Known limit: an undone deletion takes its tombstone away, not a record.**
+  When a note equal to the file's entry comes back, only `forgetDeletion`
+  runs. Had the disk refused the deletion (the page said so), the record from
+  an earlier station's move is still there, and the desktop editor offers it
+  after that move is undone too: the note stands at the place the creator
+  undid. Only the place is wrong. Pinned as an expected failure in the same
+  test file.
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.

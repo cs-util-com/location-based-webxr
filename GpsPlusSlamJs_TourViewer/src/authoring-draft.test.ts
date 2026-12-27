@@ -47,6 +47,7 @@ import {
   type AuthoringDraft,
   type DraftBase,
   DRAFT_BASE_MAX_KEYS,
+  mergeBases,
   withBaseKey,
 } from "./authoring-draft.js";
 import { finishedManifest } from "./finish-rebuild.js";
@@ -641,6 +642,12 @@ describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
   // (no write), and the newest keys are the ones kept.
   it("adds a key once, newest last, keeping the newest", () => {
     const one = withBaseKey(undefined, "seen", "k1");
+    // A whole base added: both lists, and nothing new for keys already there.
+    expect(mergeBases(one, { seen: ["k1"], written: ["w"] })).toEqual({
+      seen: ["k1"],
+      written: ["w"],
+    });
+    expect(mergeBases(one, one)).toBe(one);
     expect(one).toEqual({ seen: ["k1"], written: [] });
     expect(withBaseKey(one, "seen", "k1")).toBe(one);
     let many: DraftBase | undefined;

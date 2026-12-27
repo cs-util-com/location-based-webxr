@@ -14,8 +14,10 @@
  *   `releaseOpens()`: the order changes land in.
  * - `failRemoveOf` makes a removal of those keys throw (a store breaking
  *   its never-throws contract: the one way a removal can be seen to fail).
- * - `unreadable` keys read back as missing; `beforePut` runs before each
- *   write lands, so a test may write meanwhile.
+ * - `unreadable` keys read back as missing; a read of a key `failReadsOf`
+ *   matches rejects, as the OPFS store's does for a file that is there and
+ *   cannot be read; `beforePut` runs before each write lands, so a test may
+ *   write meanwhile.
  * - `snapshotBlobs` hands out a Blob the way the OPFS store does
  *   (`handle.getFile()`, a snapshot of the entry): its reads fail once the
  *   entry is removed or written again.
@@ -32,8 +34,9 @@
  * first. `refused` lists every write a fault above refused (not the
  * ones a crash refused), so a test can tell a step that lost a write.
  *
- * `memoryDraftOps()` counts every open, write, removal and clear of every
- * memory store of the test file, so a `settle` can wait until they stop.
+ * `memoryDraftOps()` counts every open, read, write, removal and clear of
+ * every memory store of the test file, so a `settle` can wait until they
+ * stop.
  */
 import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import { readStoredEntryBytes } from "gps-plus-slam-app-framework/test-utils/zip-central-directory";
@@ -71,6 +74,8 @@ export interface MemoryDraftStores {
   readonly failRemoveOf: Set<string>;
   /** These keys read back as missing. */
   readonly unreadable: Set<string>;
+  /** A read of a key this matches rejects. */
+  failReadsOf: RegExp | null;
   /** Runs before each write lands. */
   beforePut: ((key: string) => Promise<void>) | null;
   /** Blobs read back fail once their entry is removed or replaced. */
@@ -85,7 +90,8 @@ export interface MemoryDraftStores {
   readonly refused: string[];
 }
 
-/** Every open, write, removal and clear so far, of every memory store. */
+/** Every open, read, write, removal and clear so far, of every memory
+ *  store. */
 let opsSoFar = 0;
 
 /** What a `settle` watches: changes while any memory store is busy. */
@@ -97,9 +103,16 @@ export function memoryDraftOps(): number {
  *  an origin-private entry since removed (NotReadableError). */
 class SnapshotBlob extends Blob {
   readonly #alive: () => boolean;
+  readonly #source: Blob;
   constructor(source: Blob, alive: () => boolean) {
     super([source], { type: source.type });
     this.#alive = alive;
+    this.#source = source;
+  }
+  /** The bytes as a write of this blob stores them; null when it can no
+   *  longer be read. */
+  stored(): Blob | null {
+    return this.#alive() ? this.#source : null;
   }
   /** The read error once the entry changed, else null. */
   #gone(): DOMException | null {
@@ -138,8 +151,13 @@ function storeOver(
   browser: MemoryDraftStores,
   held: ((ok: boolean) => void)[],
 ): DraftFileStore {
-  const read = (k: string): Blob | string | undefined =>
-    browser.unreadable.has(k) ? undefined : files.get(k);
+  const read = (k: string): Blob | string | undefined => {
+    opsSoFar += 1;
+    if (browser.failReadsOf?.test(k) === true) {
+      throw new DOMException("the read failed", "NotReadableError");
+    }
+    return browser.unreadable.has(k) ? undefined : files.get(k);
+  };
   /** Whether a change may still land (the tab has not crashed); one that
    *  may counts toward the crash and is logged. */
   const changes = (entry: string): boolean => {
@@ -151,8 +169,9 @@ function storeOver(
     return true;
   };
   const land = (k: string, data: Blob | string): boolean => {
-    if (!changes(`put ${k}`)) return false;
-    files.set(k, data);
+    const bytes = data instanceof SnapshotBlob ? data.stored() : data;
+    if (bytes === null || !changes(`put ${k}`)) return false;
+    files.set(k, bytes);
     opsSoFar += 1;
     return true;
   };
@@ -205,17 +224,19 @@ function storeOver(
       const v = read(k);
       return v === undefined ? undefined : typeof v === "string" ? v : v.text();
     },
-    getBlob: (k) => {
+    // eslint-disable-next-line @typescript-eslint/require-await -- a failed read rejects
+    getBlob: async (k) => {
       const v = read(k);
-      if (v === undefined) return Promise.resolve(undefined);
+      if (v === undefined) return undefined;
       const blob = typeof v === "string" ? new Blob([v]) : v;
-      return Promise.resolve(
-        browser.snapshotBlobs
-          ? new SnapshotBlob(blob, () => files.get(k) === v)
-          : blob,
-      );
+      return browser.snapshotBlobs
+        ? new SnapshotBlob(blob, () => files.get(k) === v)
+        : blob;
     },
-    keys: () => Promise.resolve([...files.keys()]),
+    keys: () => {
+      opsSoFar += 1;
+      return Promise.resolve([...files.keys()]);
+    },
     clear: () => {
       opsSoFar += 1;
       if (browser.crashAfter === null) {
@@ -257,6 +278,7 @@ export function memoryDraftStores(): MemoryDraftStores {
     },
     failRemoveOf: new Set(),
     unreadable: new Set(),
+    failReadsOf: null,
     beforePut: null,
     snapshotBlobs: false,
     crashAfter: null,
