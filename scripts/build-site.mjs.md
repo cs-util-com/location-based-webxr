@@ -13,6 +13,9 @@ output directory (`dist-site/`) that Cloudflare serves as static assets:
 - `dist-site/starter/` — `GpsPlusSlamJs_AnchorStarter`, built with `base=/starter/`.
 - `dist-site/minimal/` — `GpsPlusSlamJs_MinimalExample`, built with `base=/minimal/`.
 - `dist-site/tour/` — `GpsPlusSlamJs_TourViewer`, built with `base=/tour/`.
+- `dist-site/splat/` - two pages of the Tour Viewer's build, make a splat and
+  (`splat/view/`) look at one, moved out of `tour/` with their scripts left in
+  `tour/assets/` (`scripts/splat-pages-deploy.mjs`).
 - `dist-site/qr-demo/` — `GpsPlusSlamJs_QrTrackingDemo`, built with `base=/qr-demo/`.
 - `dist-site/physics/` — `GpsPlusSlamJs_PhysicsDemo`, built with `base=/physics/`.
 - `dist-site/wayfinding/` — `GpsPlusSlamJs_WayfindingHudDemo`, built with
@@ -54,7 +57,8 @@ sub-build fails or any post-build assertion fails.
 4. Typecheck + `vite build` each subpath app (recorder, starter, tour,
    minimal, qr-demo, physics, wayfinding, osm) with
    `--base=/<sub>/ --outDir <dist-site/sub> --emptyOutDir`, asserting no bare
-   root-absolute URLs after each.
+   root-absolute URLs after each. After the tour the two splat pages move to
+   `splat/` and are checked there against `/tour/`, where their scripts are.
 5. Build `blog/` from the project **wiki repository** (not a Vite app — see
    `GpsPlusSlamJs_Landing/scripts/blog/`); it depends on nothing else in the
    tree.
@@ -74,7 +78,8 @@ sub-build fails or any post-build assertion fails.
    folder they wrote; an app added to this script is listed unasked.
 7. Assert the landing HTML still links every demo app (`/starter/`,
    `/minimal/`, `/qr-demo/`, `/recorder/`, `/physics/`, `/wayfinding/`,
-   `/osm/`, `/tour/`) and `/blog/`, and that every local asset URL it
+   `/osm/`, `/tour/`, `/tour/edit?start=example`, `/splat/`) and
+   `/blog/`, and that every local asset URL it
    references exists (`assertLandingHtml`).
 8. Assert the combined tree contains the required files (`assertSiteTree`),
    among them `sitemap.xml`, `robots.txt`, `llms.txt` and `favicon.ico`:
@@ -153,7 +158,7 @@ security policy as built: equal to the source page's, before every script
 and link, no inline or foreign script, and every Splat.js address the
 trainer worker names allowed by `script-src`; see
 `scripts/splat-csp-deploy.mjs.md`. The check itself
-(`assertSplatPolicyShipped`) runs right after the Tour Viewer build; the
+(`assertSplatPolicyShipped`) runs once the splat pages are at `/splat/`; the
 test file runs with the root's unit tests.
 
 `scripts/site-sitemap.test.mjs` - which folders the sitemap lists and the

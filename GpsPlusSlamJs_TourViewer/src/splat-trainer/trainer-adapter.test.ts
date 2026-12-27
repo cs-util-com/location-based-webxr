@@ -16,13 +16,24 @@ const gpuWith = (adapter: GpuAdapterLike | null) => ({
 describe("probeWebGpu", () => {
   it("refuses without WebGPU, without an adapter, and on a software adapter", async () => {
     expect((await probeWebGpu(undefined)).kind).toBe("no-webgpu");
-    expect((await probeWebGpu(gpuWith(null))).kind).toBe("no-webgpu");
-    expect(
-      (await probeWebGpu(gpuWith({ info: { isFallbackAdapter: true } }))).kind,
-    ).toBe("no-webgpu");
-    expect((await probeWebGpu(gpuWith({ isFallbackAdapter: true }))).kind).toBe(
-      "no-webgpu",
+    // Why its own kind: the browser has WebGPU then, and "switch it on" would
+    // be the wrong advice.
+    const kindAndWhy = async (adapter: GpuAdapterLike | null) => {
+      const p = await probeWebGpu(gpuWith(adapter));
+      return [p.kind, "detail" in p ? p.detail : null];
+    };
+    expect(await kindAndWhy(null)).toEqual([
+      "no-adapter",
+      "The browser offers none.",
+    ]);
+    const software = [
+      "no-adapter",
+      "The browser offers only one computed in software, which is far too slow for this.",
+    ];
+    expect(await kindAndWhy({ info: { isFallbackAdapter: true } })).toEqual(
+      software,
     );
+    expect(await kindAndWhy({ isFallbackAdapter: true })).toEqual(software);
   });
 
   it("refuses when the request throws or rejects", async () => {
@@ -34,8 +45,8 @@ describe("probeWebGpu", () => {
     const rejects = {
       requestAdapter: () => Promise.reject(new Error("refused")),
     };
-    expect((await probeWebGpu(throws)).kind).toBe("no-webgpu");
-    expect((await probeWebGpu(rejects)).kind).toBe("no-webgpu");
+    expect((await probeWebGpu(throws)).kind).toBe("no-adapter");
+    expect((await probeWebGpu(rejects)).kind).toBe("no-adapter");
   });
 
   it("tells built-in graphics from a graphics card", async () => {

@@ -58,11 +58,13 @@ const PAGE_CLASS = "splat-page";
 const LOCK =
   '<svg viewBox="0 0 16 16" aria-hidden="true" class="icon"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>';
 
+/** Where a recording is made: the address, not a path, so that it also leads
+ *  there from a preview or a development server. */
+const RECORDER_URL = "https://gps.csutil.com/recorder/";
+
 const ART = {
   monitor:
     '<svg viewBox="0 0 120 84"><rect x="20" y="8" width="80" height="52" rx="4"/><path d="M50 72h20M60 60v12"/><path class="cross" d="M48 22l24 24M72 22L48 46"/></svg>',
-  phone:
-    '<svg viewBox="0 0 120 84"><rect x="6" y="14" width="30" height="56" rx="5"/><path class="cross" d="M12 34l18 18M30 34L12 52"/><path d="M44 42h18m-6-6 6 6-6 6"/><rect x="70" y="18" width="46" height="32" rx="3"/><path d="M86 62h14M93 50v12"/><path class="tick" d="M84 34l6 6 12-12"/></svg>',
   file: '<svg viewBox="0 0 120 84"><path d="M38 6h32l16 16v56H38z"/><path d="M70 6v16h16"/><path class="cross" d="M50 38l20 20M70 38L50 58"/></svg>',
 } as const;
 
@@ -83,8 +85,8 @@ const PAGE_HTML = `
     <section class="drop" data-ref="drop" hidden>
       <div class="drop-sheet" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
       <div class="drop-card">
-        <h2 class="drop-head">Drop a recording here</h2>
-        <p class="prose">The zip file the recorder app saved. It is read here, in this browser, and never uploaded.</p>
+        <h2 class="drop-head" data-ref="dropHead">Drop a recording here</h2>
+        <p class="prose">You need the zip file of a recording made with the <a href="${RECORDER_URL}" target="_blank" rel="noopener">Recorder app</a> on an Android phone. It is read here, in this browser, and never uploaded.</p>
         <button type="button" class="btn btn--accent" data-ref="chooseBtn">Choose recording</button>
         <input type="file" accept=".zip,application/zip,application/x-zip-compressed" data-ref="fileInput" hidden />
         <progress class="read-bar" data-ref="readBar" max="1" aria-label="Recording read" hidden></progress>
@@ -155,24 +157,24 @@ interface Refusal {
 function refusalOf(s: TrainerPageState): Refusal | null {
   const r = s.refusal;
   if (r === null) return null;
-  if (r.kind === "phone") {
-    return {
-      art: "phone",
-      head: "Use a desktop computer",
-      body: [
-        "Making a splat keeps a graphics card busy for a long time. A phone, tablet or headset cannot do that, so this page only works on a desktop computer with Chrome or Edge.",
-        "Copy the recording to the computer, then open this page there.",
-      ],
-      action: "copy",
-    };
-  }
   if (r.kind === "no-webgpu") {
     return {
       art: "monitor",
       head: "This browser cannot make splats",
       body: [
         "Making a splat uses the graphics card through a feature called WebGPU. This browser does not offer it, or it is switched off.",
-        "Open this page in Chrome or Edge on a desktop computer. Your recording stays where it is.",
+        "Update this browser, or open the page in a current Chrome or Edge, here or on another device. Your recording stays where it is.",
+      ],
+      action: "copy",
+    };
+  }
+  if (r.kind === "no-adapter") {
+    return {
+      art: "monitor",
+      head: "This page gets no graphics card",
+      body: [
+        `Making a splat needs the graphics card. This browser knows how to use one, but gives this page none. ${r.reason ?? ""}`.trim(),
+        "Restart or update the browser, or open the page in another browser or on another device. Your recording stays where it is.",
       ],
       action: "copy",
     };
@@ -359,7 +361,7 @@ export function barText(s: TrainerPageState): [string, string] | null {
       `Saved. ${s.save.savedCount ?? inFile} ${(s.save.savedCount ?? inFile) === 1 ? "stretch is" : "stretches are"} in the file.`,
       s.trainer === "practice"
         ? "This practice run saved a placeholder file: it holds no splat yet."
-        : "Open it in the tour editor by dropping it onto the globe.",
+        : "To see it again later, open the file on the viewer page.",
     ];
   }
   const c = verdictCounts(s);
@@ -449,9 +451,9 @@ function ringPath(seed: number): string {
 export interface PageEnvironment {
   /** The window the page lives in (clipboard, save dialog, location). */
   readonly win: Window & SavePickerWindow;
-  /** True on a device the page turns away (a phone, a tablet, a headset or
-   *  a narrow window): the page refuses. */
-  readonly isPhone: boolean;
+  /** True on a phone, a tablet or a headset, where no file can be dropped
+   *  onto the page. */
+  readonly handheld: boolean;
   /** Turns a finished stretch's sharp copy back into a picture for the
    *  loupe. Absent, the loupe shows the tile's small picture. */
   readonly decode?: (blob: Blob) => Promise<CanvasImageSource>;
@@ -538,6 +540,7 @@ export function mountSplatTrainerPage(
     modal: ref("modal"),
   };
 
+  if (env.handheld) ref("dropHead").textContent = "Choose a recording";
   const app = ref("app");
   let modal: Modal | null = null;
   /** Where the focus was before the open dialog; it goes back there. */
@@ -1181,8 +1184,7 @@ export function mountSplatTrainerPage(
     );
     setData(els.gpuChip, "tone", integrated ? "warn" : null);
 
-    // A device the page turned away ran nothing.
-    const logs = s.refusal?.kind === "phone" ? undefined : env.log;
+    const logs = env.log;
     els.logBtn.hidden =
       logs === undefined || (phase === "start" && !logs.hasRun());
     els.lastLogBtn.hidden = (logs?.previous ?? null) === null;
@@ -1420,7 +1422,6 @@ export function mountSplatTrainerPage(
     if (e.key === "Escape" && modal !== null) closeModal();
   });
 
-  if (env.isPhone) store.dispatch(A.phoneRefused());
   const unsubscribe = store.subscribe(render);
   render();
 

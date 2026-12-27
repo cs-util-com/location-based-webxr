@@ -7,7 +7,7 @@
  * Why it matters: the unit tests run the view in jsdom, which has no
  * layout, no file picker and no CSS; this pins that the page loads as its
  * own entry, that a whole run reaches a saved file, that each refusal
- * shows, and where the sheet and the bar sit at desktop sizes.
+ * shows, and that the page fits a phone in every state and a desktop.
  */
 import { expect, test } from "@playwright/test";
 
@@ -31,11 +31,12 @@ async function chooseRecording(page, options) {
     const helper = "/src/test-support/synthetic-recording.ts";
     const m = await import(/* @vite-ignore */ helper);
     const { file } = await m.buildSyntheticRecording(opts);
+    const { name = file.name } = /** @type {{ name?: string }} */ (opts);
     const input = /** @type {HTMLInputElement} */ (
       document.querySelector('[data-ref="fileInput"]')
     );
     const dt = new DataTransfer();
-    dt.items.add(file);
+    dt.items.add(new File([file], name, { type: file.type }));
     input.files = dt.files;
     input.dispatchEvent(new Event("change"));
   }, options);
@@ -186,6 +187,25 @@ test("a stretch that loses the graphics card is not good enough and trains again
   await expect(second).toHaveAttribute("data-verdict", /good|weak/);
 });
 
+// Why: the stretches before and after a lost graphics card are what an hour
+// on a phone made; they must be savable without training the lost one again.
+test("the finished stretches can be saved after a later one lost the card", async ({
+  page,
+}) => {
+  await stubSaveDialog(page);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/splat/?trainer=practice&pace=400&lost=2");
+  await chooseRecording(page, { frames: 60, spacingM: 1.2 });
+  await page.getByRole("button", { name: "Make the splat" }).click();
+  await expect(bar(page)).toContainText("1 good, 1 not good enough");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Save to disk" })
+    .click();
+  await expect(bar(page)).toHaveText("Saved. 1 stretch is in the file.");
+});
+
 test("built-in graphics warn before the start", async ({ page }) => {
   await page.goto("/splat/?trainer=practice&gpu=integrated");
   await chooseRecording(page, { frames: 60, spacingM: 1.2 });
@@ -204,121 +224,6 @@ test("built-in graphics warn before the start", async ({ page }) => {
 });
 
 test.describe("refusals", () => {
-  test("a phone gets the desktop refusal, with no sideways scrolling", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/splat/?trainer=practice");
-    await expect(
-      page.getByRole("heading", { name: "Use a desktop computer" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Copy this page's link" }),
-    ).toBeVisible();
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-  });
-
-  // Why: only the page's entry reads the device, so this pins that a phone
-  // held sideways, wider than a narrow window, reaches the refusal, and
-  // that the practice run stays open there.
-  test.describe("a phone held sideways", () => {
-    test.use({
-      viewport: { width: 844, height: 390 },
-      userAgent:
-        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
-    });
-
-    test("is refused by the real trainer, not by the practice one", async ({
-      page,
-    }) => {
-      const refusal = page.getByRole("heading", {
-        name: "Use a desktop computer",
-      });
-      await page.goto("/splat/");
-      await expect(refusal).toBeVisible();
-      await page.goto("/splat/?trainer=practice");
-      await expect(
-        page.getByRole("button", { name: "Choose recording" }),
-      ).toBeVisible();
-      await expect(refusal).toBeHidden();
-    });
-  });
-
-  // Why: a tablet asking for desktop pages names itself a Linux computer
-  // with a touch screen, as a Linux touch laptop does. Only the coarse
-  // pointer tells them apart, and only the page's entry asks for it.
-  for (const [device, hasTouch, refused] of /** @type {const} */ ([
-    ["a tablet that names itself a Linux computer", true, true],
-    ["a Linux touch laptop with a touchpad", false, false],
-  ])) {
-    test.describe(device, () => {
-      test.use({
-        hasTouch,
-        isMobile: hasTouch,
-        viewport: { width: 1280, height: 800 },
-        userAgent:
-          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
-      });
-
-      test(`is ${refused ? "refused" : "let in"} by the real trainer`, async ({
-        page,
-      }) => {
-        await page.addInitScript(() => {
-          Object.defineProperty(navigator, "maxTouchPoints", { value: 5 });
-          Object.defineProperty(navigator, "userAgentData", {
-            value: undefined,
-          });
-          Object.defineProperty(navigator, "gpu", {
-            value: { requestAdapter: async () => ({ info: {} }) },
-          });
-        });
-        await page.goto("/splat/");
-        await expect(
-          refused
-            ? page.getByRole("heading", { name: "Use a desktop computer" })
-            : page.getByRole("button", { name: "Choose recording" }),
-        ).toBeVisible();
-      });
-    });
-  }
-
-  // Why: the phone's address must reach the graphics card's own answer on
-  // the device it is for; stopped by the phone refusal, or by the narrow
-  // window, it could not try anything.
-  test.describe("a phone with the phone's address", () => {
-    test.use({
-      viewport: { width: 412, height: 915 },
-      userAgent:
-        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
-    });
-
-    test("is told about WebGPU, not turned away as a phone", async ({
-      page,
-    }) => {
-      await page.addInitScript(() => {
-        Object.defineProperty(navigator, "gpu", {
-          configurable: true,
-          value: undefined,
-        });
-      });
-      const phoneRefusal = page.getByRole("heading", {
-        name: "Use a desktop computer",
-      });
-      await page.goto("/splat/?trainer=phone");
-      await expect(
-        page.getByRole("heading", { name: "This browser cannot make splats" }),
-      ).toBeVisible();
-      await expect(phoneRefusal).toBeHidden();
-      await page.goto("/splat/");
-      await expect(phoneRefusal).toBeVisible();
-    });
-  });
-
   test("no WebGPU refuses the page", async ({ page }) => {
     await page.goto("/splat/?trainer=practice&gpu=no-webgpu");
     await expect(
@@ -361,53 +266,202 @@ test("without the practice flag the page offers the real trainer", async ({
   await expect(page.locator(".print-practice")).toHaveCount(0);
 });
 
-// Why: with the phone's address the whole page runs in a window this
-// narrow, where the bar's one row pushed its buttons off the screen: a
-// finished run could be neither saved nor continued.
-test("the bar keeps its words and buttons on a phone's screen", async ({
-  page,
-}) => {
-  await page.goto("/splat/?trainer=practice&pace=20");
-  await chooseRecording(page, WALK);
-  await page.getByRole("button", { name: "Make the splat" }).click();
-  await expect(bar(page)).toContainText("Training stretch 3 of");
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Stop", exact: true })
-    .click();
-  await expect(bar(page)).toContainText("Stopped. 2 of");
-  // Practice is refused in a narrow window, so it narrows once it runs.
-  await page.setViewportSize({ width: 412, height: 915 });
-  const inside = async () => {
-    const boxes = await page
-      .locator(
-        '[data-ref="strip"], [data-ref="barLine"], [data-ref="barSub"], .bar-actions .btn:visible',
-      )
-      .evaluateAll((els) =>
-        els.map((el) => {
-          const r = el.getBoundingClientRect();
-          return { left: r.left, right: r.right, width: r.width };
-        }),
-      );
-    expect(boxes.length).toBeGreaterThan(3);
-    for (const b of boxes) {
-      expect(b.left).toBeGreaterThanOrEqual(0);
-      expect(b.right).toBeLessThanOrEqual(412);
-      // Words squeezed to a sliver are on the screen but not readable.
-      expect(b.width).toBeGreaterThan(60);
-    }
-  };
-  await inside();
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.locator('[data-ref="barSub"]')).toContainText(
-    "not good enough",
-    { timeout: 30_000 },
+const PHONE_UA =
+  "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+
+/** The browser offers `adapter`, or no WebGPU at all.
+ *  @param {import("@playwright/test").Page} page
+ *  @param {object | undefined} adapter */
+const pretendGpu = (page, adapter) =>
+  page.addInitScript((found) => {
+    Object.defineProperty(navigator, "gpu", {
+      configurable: true,
+      value:
+        found === undefined ? undefined : { requestAdapter: async () => found },
+    });
+  }, adapter);
+
+/** The settings line of the run's log, once a recording was read.
+ *  @param {import("@playwright/test").Page} page */
+async function settingsLine(page) {
+  await chooseRecording(page, { frames: 60, spacingM: 1.2 });
+  await expect(
+    page.getByRole("button", { name: "Make the splat" }),
+  ).toBeEnabled();
+  const log = await page.evaluate(() =>
+    localStorage.getItem("splat-trainer.run-log"),
   );
-  await page.setViewportSize({ width: 412, height: 915 });
-  await inside();
+  return /settings: [^\n]*/.exec(log ?? "")?.[0] ?? "";
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 412, height: 915 }, userAgent: PHONE_UA });
+
+  // Why: only the page's entry reads the device and picks the settings, so
+  // only a browser shows that the plain address runs on a phone, and with
+  // what a phone's memory holds. Built-in graphics are all a phone has.
+  test("the plain address runs with the phone's settings, and no warning about built-in graphics", async ({
+    page,
+  }) => {
+    await pretendGpu(page, { info: { vendor: "intel" } });
+    await page.goto("/splat/?steps=500");
+    expect(await settingsLine(page)).toContain("settings: phone; steps 3000,");
+    await expect(page.getByText("Graphics card ready")).toBeVisible();
+    await expect(page.locator('[data-ref="gpuWarn"]')).toBeHidden();
+  });
+
+  // Why: what stops a phone is said as it is, never as "a phone".
+  test("no WebGPU is the reason a phone is refused", async ({ page }) => {
+    await pretendGpu(page, undefined);
+    await page.goto("/splat/");
+    await expect(
+      page.getByRole("heading", { name: "This browser cannot make splats" }),
+    ).toBeVisible();
+    await expect(page.locator('[data-ref="refusal"]')).toContainText("WebGPU");
+    await expect(page.locator("body")).not.toContainText(/desktop/i);
+  });
+
+  test("no graphics adapter is told apart from no WebGPU", async ({ page }) => {
+    await page.goto("/splat/?trainer=practice&gpu=no-adapter");
+    await expect(
+      page.getByRole("heading", { name: "This page gets no graphics card" }),
+    ).toBeVisible();
+  });
 });
+
+// Why: a tablet asking for desktop pages names itself a Linux computer with a
+// touch screen, as a Linux touch laptop does. Only the coarse pointer tells
+// them apart, and only the page's entry asks for it. A narrow window is still
+// a computer.
+for (const [device, hasTouch, width, profile] of /** @type {const} */ ([
+  ["a tablet that names itself a Linux computer", true, 1280, "phone"],
+  ["a Linux touch laptop with a touchpad", false, 1280, "computer"],
+  ["a computer's narrow window", false, 412, "computer"],
+])) {
+  test.describe(device, () => {
+    test.use({
+      hasTouch,
+      isMobile: hasTouch,
+      viewport: { width, height: 800 },
+      userAgent:
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+    });
+
+    test(`trains with a ${profile}'s settings`, async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "maxTouchPoints", { value: 5 });
+        Object.defineProperty(navigator, "userAgentData", { value: undefined });
+      });
+      await pretendGpu(page, { info: {} });
+      await page.goto("/splat/");
+      expect(await settingsLine(page)).toContain(`settings: ${profile};`);
+    });
+  });
+}
+
+/**
+ * Nothing wider than the window, every shown button and link inside it, and
+ * the bar's words wide enough to read.
+ * @param {import("@playwright/test").Page} page
+ * @param {string} state
+ */
+async function expectFits(page, state) {
+  const found = await page.evaluate(() => {
+    const root = document.documentElement;
+    const out = [
+      ...document.querySelectorAll(
+        "button, a, .chip, h1, h2, .bar-text, .bar-strip, .modal, .print",
+      ),
+    ]
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0)
+      .filter(({ r }) => r.left < 0 || r.right > innerWidth + 0.5)
+      .map(({ el }) => `${el.className}: ${el.textContent?.trim() ?? ""}`);
+    const words = document.querySelector(".bar-text");
+    return {
+      sideways: root.scrollWidth - root.clientWidth,
+      out,
+      words: words === null ? 0 : words.getBoundingClientRect().width,
+    };
+  });
+  expect(found, state).toMatchObject({ sideways: 0, out: [] });
+  // Hidden, the bar is 0 wide; squeezed to a sliver it cannot be read.
+  if (found.words > 0) expect(found.words, state).toBeGreaterThan(150);
+}
+
+// Why: the page runs on phones, upright and on their side. A state whose
+// buttons lie outside the screen can be neither saved nor continued from.
+for (const [width, height] of [
+  [360, 740],
+  [412, 915],
+  [844, 390],
+]) {
+  test(`every state fits ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stubSaveDialog(page);
+    await page.goto("/splat/?trainer=practice&pace=20");
+    await expect(
+      page.getByRole("button", { name: "Choose recording" }),
+    ).toBeVisible();
+    await expectFits(page, "start");
+    await expect(
+      page.getByRole("button", { name: "Choose recording" }),
+    ).toBeInViewport({ ratio: 1 });
+    await chooseRecording(page, {
+      ...WALK,
+      name: `recording-${"2026-01-01-".repeat(6)}long.zip`,
+    });
+    await expect(
+      page.getByRole("button", { name: "Make the splat" }),
+    ).toBeEnabled();
+    await expectFits(page, "recording read");
+    await page.getByRole("button", { name: "Make the splat" }).click();
+    await expect(bar(page)).toContainText("Training stretch 3 of");
+    await expectFits(page, "training");
+    // Most of a low window stays for the prints.
+    const box = await page.locator('[data-ref="bar"]').boundingBox();
+    expect(box?.height ?? 999).toBeLessThan(height * 0.4);
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expectFits(page, "stop question");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Stop", exact: true })
+      .click();
+    await expect(bar(page)).toContainText("Stopped. 2 of");
+    await expectFits(page, "stopped");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.locator('[data-ref="barSub"]')).toContainText(
+      "Stretch 5 is not good enough",
+      { timeout: 30_000 },
+    );
+    await expectFits(page, "poor result");
+    // The practice note and the verdict share a corner of the picture.
+    const [note, mark] = await Promise.all(
+      [".print-practice", ".print-mark"].map((part) =>
+        page.locator(".print").nth(4).locator(part).boundingBox(),
+      ),
+    );
+    expect(mark?.y ?? 0).toBeGreaterThan(
+      (note?.y ?? 0) + (note?.height ?? 999) - 2,
+    );
+    await page.locator(".print-frame").nth(4).click();
+    await expectFits(page, "closer look");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expectFits(page, "save");
+    await page.getByRole("button", { name: "Save to disk" }).click();
+    await expect(bar(page)).toContainText("Saved.");
+    await expectFits(page, "saved");
+    for (const gpu of ["no-webgpu", "no-adapter"]) {
+      await page.goto(`/splat/?trainer=practice&gpu=${gpu}`);
+      await expect(
+        page.getByRole("button", { name: "Copy this page's link" }),
+        gpu,
+      ).toBeInViewport({ ratio: 1 });
+      await expectFits(page, `refusal ${gpu}`);
+    }
+  });
+}
 
 for (const [width, height, columns] of [
   [1024, 768, 3],

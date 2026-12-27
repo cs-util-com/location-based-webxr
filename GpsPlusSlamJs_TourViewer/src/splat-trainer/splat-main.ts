@@ -2,8 +2,8 @@
  * Entry of the splat trainer page (`splat/index.html`): picks the trainer
  * from the address, builds the page's store with the real recording reader,
  * and mounts the page. The trainer is the real one on the graphics card,
- * in a worker; `?trainer=practice` runs the scripted practice trainer and
- * `?trainer=phone` the real one with a phone's settings.
+ * in a worker, with a phone's settings on a phone; `?trainer=practice` runs
+ * the scripted practice trainer.
  *
  * @see splat-main.ts.md
  */
@@ -38,9 +38,8 @@ import {
 import { createRunLog, type RunLog } from "./run-log.js";
 import { createRunRecorder, settingsText } from "./run-recorder.js";
 import type { GpuLike } from "./trainer-adapter.js";
-import { trainerChoiceFrom } from "./trainer-choice.js";
-import { phoneSettings, TRAINER_DEFAULTS } from "./trainer-defaults.js";
-import { refusesDevice } from "./trainer-device.js";
+import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
+import { isHandheld } from "./trainer-device.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
@@ -91,8 +90,14 @@ if (root !== null) {
     set: (fn: () => void, ms: number) => window.setTimeout(fn, ms),
     clear: (id: unknown) => window.clearTimeout(id as number),
   };
-  const settings =
-    choice.phone === undefined ? TRAINER_DEFAULTS : phoneSettings(choice.phone);
+  const handheld = isHandheld({
+    mobile: (navigator as MobileHintNavigator).userAgentData?.mobile,
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints,
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+  });
+  const profile = runProfile(choice, handheld);
+  const { settings } = profile;
   const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
   const adapter =
     choice.trainer === "practice"
@@ -133,6 +138,7 @@ if (root !== null) {
   const real = choice.trainer !== "practice";
   const controller = createTrainerPageStore({
     adapter: real ? recorder.trainer(adapter) : adapter,
+    handheld,
     read: real ? recorder.reader(read) : read,
     plan: real ? recorder.planner(plan) : plan,
     line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
@@ -151,16 +157,9 @@ if (root !== null) {
       stretch,
     ),
   );
-  const isPhone = refusesDevice(choice.trainer, {
-    narrow: window.matchMedia("(max-width: 700px)").matches,
-    mobile: (navigator as MobileHintNavigator).userAgentData?.mobile,
-    userAgent: navigator.userAgent,
-    maxTouchPoints: navigator.maxTouchPoints,
-    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
-  });
   const page = mountSplatTrainerPage(root, controller, {
     win: window,
-    isPhone,
+    handheld,
     decode: (blob) => createImageBitmap(blob),
     ...(real
       ? {
@@ -170,11 +169,9 @@ if (root !== null) {
         }
       : {}),
   });
-  if (!isPhone) void controller.probe();
-  if (real && !isPhone) {
-    log.fact(
-      settingsText(choice.trainer === "phone" ? "phone" : "computer", settings),
-    );
+  void controller.probe();
+  if (real) {
+    log.fact(settingsText(profile.name, settings));
     logDevice(log);
   }
   // A computer that goes to sleep stops the training as a dark phone does.

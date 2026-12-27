@@ -18,7 +18,7 @@ import {
   type ColourAt,
   type WindowJob,
 } from "./splat-inputs.js";
-import type { RunNote } from "./trainer-adapter.js";
+import { saysMemoryRanOut, type RunNote } from "./trainer-adapter.js";
 import {
   durationWords,
   runWindow,
@@ -192,11 +192,12 @@ export async function trainInWorker<P = unknown>(
       }
     }
   } catch (err) {
-    return early(
-      "failed",
-      `A photo could not be read (${errorText(err)}).`,
-      false,
-    );
+    const why = errorText(err);
+    const detail = `A photo could not be read (${why}).`;
+    // The photo is fine then, and another try may find more memory.
+    return saysMemoryRanOut(why)
+      ? { ...early("failed", detail), memoryRanOut: true }
+      : early("failed", detail, false);
   }
   const seeds = seedsWithin(
     [

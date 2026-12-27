@@ -20,9 +20,31 @@
     <meta name="color-scheme" content="dark light" />
     <title>Walk it again</title>
     <link rel="icon" href="data:," />
+    <style>
+      /* On the page that opens a file; out of the way of the walk. */
+      .privacy-link {
+        position: fixed;
+        bottom: 0;
+        left: 50%;
+        translate: -50% 0;
+        padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+        color: inherit;
+        font-size: 14px;
+      }
+      #viewer-root[data-phase="view"] ~ .privacy-link {
+        display: none;
+      }
+    </style>
   </head>
   <body>
     <div id="viewer-root"></div>
+    <a
+      class="privacy-link"
+      href="/legal/#privacy-splat"
+      target="_blank"
+      rel="noopener"
+      >Privacy</a
+    >
     <script type="module" src="../../src/splat-viewer/viewer-main.ts"></script>
   </body>
 </html>

@@ -110,7 +110,7 @@ export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (index, attempt) => {
       verdict: "poor",
       sharpness: 0.3,
       ghost: true,
-      say: "Stayed blurry. In the editor it would look smeared.",
+      say: "Stayed blurry. It would look smeared.",
       reasons: ["photos far apart", "many blurry photos"],
       atCameraDb: 22.4,
       heldOutDb: 17.1,
@@ -308,8 +308,8 @@ export function createPracticeTrainer(
     kind: "practice",
     probe: () =>
       Promise.resolve(
-        gpu === "no-webgpu"
-          ? { kind: "no-webgpu", detail: "practice run without WebGPU" }
+        gpu === "no-adapter"
+          ? { kind: gpu, detail: "The practice run was asked for none." }
           : { kind: gpu },
       ),
     trainWindow,

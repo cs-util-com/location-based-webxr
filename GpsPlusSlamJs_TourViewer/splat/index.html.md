@@ -2,14 +2,17 @@
 
 ## Purpose
 
-The splat trainer page: a desktop page that turns a recording from the
+The splat trainer page, for computers and phones: it turns a recording from the
 recorder app into a splat, on the device it is opened on, nothing uploaded. It trains
 on the graphics card in a worker; `?trainer=practice` runs the whole flow
-with a scripted practice trainer that draws pictures instead. `?trainer=phone`
-opens it to a phone, with smaller settings (`trainer-choice.ts`).
+with a scripted practice trainer that draws pictures instead. A phone trains with
+smaller settings; `?trainer=phone` gives them to any device
+(`trainer-choice.ts`).
 
 It is a Vite build entry (`vite.config.ts`), so it is built and reachable
-on a deployed branch preview at `/tour/splat/`; nothing links to it yet. It links to the viewer page
+on the site and on a branch preview at `/splat/`
+(`scripts/splat-pages-deploy.mjs` puts it there; its scripts stay under
+`/tour/`); the start page of the site links to it. It links to the viewer page
 (`splat/view/index.html.md`), which has a policy of its own: this one does not
 allow the splat renderer.
 The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
@@ -40,8 +43,16 @@ The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
 - `referrer: no-referrer`, load-bearing: the policy limits where requests
   go, not what they carry; this keeps the page's address out of the CDN's
   request for Splat.js.
-- `robots: noindex`, `color-scheme: light dark`, an empty icon (no
+- A `description`, the canonical address `https://gps.csutil.com/splat/`, the Open
+  Graph tags of a link preview, and no `robots` tag: the page is in the site's
+  sitemap. No `og:url`: it would drop the settings a shared address carries.
+- `color-scheme: light dark`, an empty icon (no
   favicon request), title "Make a splat".
+
+## Privacy link
+
+A link to `/legal/#privacy-splat` below the page, in the static markup: the page
+loads a script from jsDelivr, and that section says so.
 
 ## Tests
 
