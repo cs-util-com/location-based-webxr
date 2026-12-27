@@ -284,18 +284,42 @@ const olderOf = (scene: TheaterScene, take: Coming): TheaterTake | undefined =>
       reachesPast(o, take.startS),
   );
 
-/** The take that `take` was acted to go on from, in the scene or in the bin:
- *  its recording still says where. */
-export const actedAfter = (
+type Later = Pick<
+  NewTake,
+  "takeId" | "actorId" | "startS" | "continuesId" | "leftAtS"
+>;
+
+/** The take that `take` names as the one it goes on from. One that does not
+ *  say where it left it began after it. */
+const namedBefore = (
   { takes }: TheaterScene,
-  take: Pick<NewTake, "actorId" | "startS" | "continuesId">,
+  take: Later,
 ): TheaterTake | undefined =>
   takes.find(
     (o) =>
       o.takeId === take.continuesId &&
       o.actorId === take.actorId &&
-      o.startS < take.startS,
+      (take.leftAtS !== undefined || o.startS < take.startS),
   );
+
+/** The take that `take` was acted to go on from, in the scene or in the bin:
+ *  its recording still says where, also when either was moved since. None for
+ *  one that a file has go on from itself through others, so whoever asks for
+ *  one after the other comes to an end. */
+export function actedAfter(
+  scene: TheaterScene,
+  take: Later,
+): TheaterTake | undefined {
+  const older = namedBefore(scene, take);
+  const seen = new Set<string>();
+  let one = older;
+  while (one !== undefined && !seen.has(one.takeId)) {
+    if (one.takeId === take.takeId) return undefined;
+    seen.add(one.takeId);
+    one = namedBefore(scene, one);
+  }
+  return older;
+}
 
 /** `take` with the second at which it left the one it goes on from. From then
  *  on that stays, whatever is done to the time of either. */

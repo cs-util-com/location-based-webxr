@@ -22,7 +22,7 @@ Joins a take to the one it goes on from. The two were acted at different places 
 - When the older one is cut in the middle of a long rest, the joint leads to where it is seen then.
 - It is stored with the take, so it holds after the older one was deleted for good. A take without one (the older recording could not be read as it began) is joined as soon as both can be read.
 - **The cut is at `leftAtS`, the second of the older recording at which it was left.** It wins over where the two takes lie in the scene, so a take that is moved later stays joined where it was acted. Without it the cut follows from the start of the take.
-- `older` begins before the take, so a chain ends.
+- A chain of `older` ends: `actedAfter` of `theater-document.ts` gives none for a take that goes on from itself through others.
 
 ## Example
 

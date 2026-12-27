@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  actedAfter,
   binToOffer,
   cleanName,
   cutBy,
@@ -869,6 +870,41 @@ describe("a take that goes on from another", () => {
     expect(gone.scene.takes).toHaveLength(1);
     expect(gone.scene.takes[0]).not.toHaveProperty("continuesId");
     expect(gone.scene.takes[0]).not.toHaveProperty("leftAtS");
+  });
+});
+
+describe("the take that another one was acted after", () => {
+  // Why this test matters: without it a figure stands where its phone was
+  // held, somewhere else in the room, and its pins do not hold any more.
+  it("stays the same when the later one is pulled before it", () => {
+    const blocks = { b: [{ fromS: 1, toS: 3 }] };
+    const pulled = run([
+      ...kept(take("a", { startS: 5 })),
+      ...kept(goingOn("b", "a", 11)),
+      act.takeDeleted({ takeId: "a" }),
+      act.speechMoved({ speech: { takeId: "b", index: 0 }, byS: -9, blocks }),
+    ]);
+    const [a, b] = pulled.scene.takes;
+    expect(b).toMatchObject({ startS: 2, continuesId: "a", leftAtS: 6 });
+    expect(actedAfter(pulled.scene, b!)).toBe(a);
+  });
+
+  // Why this test matters: whoever follows a ring never comes to its end, and
+  // the page stands still for good.
+  it("is none in a ring, and before it as ever", () => {
+    const of = (takeId: string, continuesId: string, more = {}) => ({
+      ...take(takeId, { continuesId, leftAtS: 1, startS: 20, ...more }),
+      status: "deleted" as const,
+    });
+    const takes = [of("a", "b"), of("b", "c"), of("c", "b"), of("d", "d")];
+    const scene = parseTheaterScene({ ...NEW_SCENE, takes });
+    const olderOf = (n: number) =>
+      actedAfter(scene, scene.takes[n]!)?.takeId ?? null;
+    expect([0, 1, 2, 3].map(olderOf)).toEqual(["b", null, null, null]);
+    // One that does not say where it left began after the other one.
+    const asked = { ...of("e", "a"), leftAtS: undefined };
+    expect(actedAfter(scene, { ...asked, startS: 21 })?.takeId).toBe("a");
+    expect(actedAfter(scene, asked)).toBeUndefined();
   });
 });
 

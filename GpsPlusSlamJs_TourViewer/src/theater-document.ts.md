@@ -60,6 +60,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 ## Invariants & assumptions
 
 - One actor is in one place at a time: kept takes of an actor never overlap. Two that touch do not overlap, and up to a millionth of a second counts as that: an end is a sum, and neither is a play refused nor a take replaced for its last digit.
+- **A take stays tied to the one it was acted after**, also when it is moved to before that one begins (`actedAfter`). A take without `leftAtS` is tied only to one that begins before it, and none is tied where the takes of a file go on from each other in a ring.
 - `leftAtS` stays as it is once a take has it. It is what the new take was acted to go on from; worked out anew it would be another second as soon as either of the two gets another time.
 - A new take replaces no other silently. What it overlaps, and the take it was made again for even without an overlap, becomes `replaced`, and an undo lifts that.
 - **A take that goes on from another** changes nothing while it waits. Keeping it, in one step of the history:

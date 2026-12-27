@@ -7,6 +7,7 @@
  */
 
 import {
+  actedAfter,
   binnedTakes,
   keptTakes,
   NEW_SCENE,
@@ -237,12 +238,9 @@ function restNote(s: PageRootState, file: string): string {
  *  it is emptied: the pins of one before them. Empty without any. */
 function movedNote({ theater, page }: PageRootState): string {
   const { scene, draft } = theater.document;
-  const binned = new Map(binnedTakes(scene).map((take) => [take.takeId, take]));
-  const olderOf = ({ continuesId = "" }: NewTake) => binned.get(continuesId);
   const isHeld = (take: NewTake): boolean => {
-    const older = olderOf(take);
-    // A file may say anything: each has to begin behind the one before it.
-    if (older === undefined || older.startS >= take.startS) return false;
+    const older = actedAfter(scene, take);
+    if (older === undefined || older.status === "kept") return false;
     return older.pins !== undefined || isHeld(older);
   };
   const left = [
