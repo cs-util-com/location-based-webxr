@@ -20,12 +20,12 @@ import { clipSecond, endSecond, pausesIn, type Pause } from "./clip-time";
 import type { OwnFigure } from "./own-figure";
 import type { ScriptPart } from "./play-script";
 
-/** The version of a play's file, and the highest that this page reads. */
-const PLAY_VERSION = 3;
-/** The same for a play that has neither figures of its own nor removed actors,
- *  and it is written so: a page that knows no more still opens it, and refuses
- *  every other one, which it would store without them. */
-const WITHOUT_FIGURES = 2;
+/** The versions of a play's file that this page reads. A play is written with
+ *  the lowest that has all of it: a page that knows no more still opens it, and
+ *  refuses every other one, which it would store without the rest. */
+const VERSIONS = [2, 3, 4] as const;
+type PlayVersion = (typeof VERSIONS)[number];
+const NEWEST = 4 satisfies PlayVersion;
 
 type SceneTake = TheaterScene["takes"][number];
 type SceneActor = TheaterScene["actors"][number];
@@ -69,7 +69,7 @@ interface PlayClip {
 }
 
 interface PlayFile {
-  readonly version: typeof PLAY_VERSION | typeof WITHOUT_FIGURES;
+  readonly version: PlayVersion;
   readonly playId: string;
   readonly name?: string;
   readonly importedFrom?: string;
@@ -264,9 +264,9 @@ export function playIn(
 ): Play {
   if (!isJsonObject(value)) throw new Error("play: not an object");
   const { version, playId = null, name, importedFrom, parts } = value;
-  if (version !== PLAY_VERSION && version !== WITHOUT_FIGURES) {
+  if (!VERSIONS.some((read) => read === version)) {
     if (isFiniteNumber(version)) {
-      throw new OtherVersion(version > PLAY_VERSION ? "newer" : "older");
+      throw new OtherVersion(version > NEWEST ? "newer" : "older");
     }
     throw new Error(`play: unknown version ${JSON.stringify(version)}`);
   }
@@ -304,6 +304,11 @@ export function playIn(
   };
 }
 
+function versionOf({ removed, figures }: TheaterScene): PlayVersion {
+  if (figures?.some((figure) => figure.hasBack)) return 4;
+  return figures?.length || removed?.length ? 3 : 2;
+}
+
 /** The text of the file of `scene`. */
 export function playText(
   scene: TheaterScene,
@@ -331,9 +336,8 @@ export function playText(
       ...(over && { over }),
     });
   }
-  const isPlain = !removed?.length && !figures?.length;
   const file: PlayFile = {
-    version: isPlain ? WITHOUT_FIGURES : PLAY_VERSION,
+    version: versionOf(scene),
     playId,
     ...(name !== undefined && { name }),
     ...(importedFrom !== undefined && { importedFrom }),

@@ -197,7 +197,7 @@ describe("a play of another version", () => {
   // such a folder would destroy what it does not understand, and a page that
   // did not start because of it could not be used at all.
   it.each([
-    ["later", "play.json", { version: 4, acts: [] }],
+    ["later", "play.json", { version: 5, acts: [] }],
     ["with more than this page can hold", "play.json", TWICE],
     ["before", "scene.json", { version: 1, actors: [], takes: [] }],
     ["before, in the file of now", "play.json", { version: 1 }],

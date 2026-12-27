@@ -287,7 +287,7 @@ describe("the file of a play", () => {
   // it aside, and whoever takes it for a whole one writes over what a later
   // page knows and this one does not.
   it.each<[string, unknown]>([
-    ["of a later version", { version: 4 }],
+    ["of a later version", { version: 5 }],
     [
       "in which one take plays twice",
       with_({
@@ -317,11 +317,27 @@ describe("the file of a play", () => {
     expect(versionOf({ ...NEW_SCENE, figures: [ADA] })).toBe(3);
   });
 
-  // Why this test matters: a play without own figures is the same in both
+  // Why this test matters: a page that knows figures and no back would take
+  // such a play and store it without the word of the back. Then the picture
+  // file is one that does not fit, and the figure an outline for good.
+  it("says a higher one only where a figure is drawn from behind", () => {
+    const back = { ...ADA, figureId: "b2", hasBack: true } as const;
+    const scene = { ...NEW_SCENE, figures: [ADA, back] };
+    const text = playText(scene, NOTHING);
+    expect(JSON.parse(text)).toMatchObject({ version: 4 });
+    expect(playIn(JSON.parse(text), loud).scene).toEqual(scene);
+    // Without it every page that knows figures can open the play again.
+    const front = playText({ ...scene, figures: [ADA] }, NOTHING);
+    expect(JSON.parse(front)).toMatchObject({ version: 3 });
+  });
+
+  // Why this test matters: a play without own figures is the same in all
   // versions. Refused, it would take its recordings along.
-  it("is read with either version while it has no own figures", () => {
-    const { scene } = playIn(with_({ version: 3 }), loud);
-    expect(scene).toEqual(playIn(PLAY, loud).scene);
+  it("is read with any version while it has no own figures", () => {
+    for (const version of [3, 4]) {
+      const { scene } = playIn(with_({ version }), loud);
+      expect(scene).toEqual(playIn(PLAY, loud).scene);
+    }
   });
 
   // Why this test matters: whoever has such a scene has to hear that it is no
