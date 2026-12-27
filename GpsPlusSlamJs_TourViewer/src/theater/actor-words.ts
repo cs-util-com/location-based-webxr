@@ -1,0 +1,22 @@
+/**
+ * How somebody who plays is called within a sentence: "the King", but "Ada".
+ *
+ * Sidecar: `actor-words.ts.md`.
+ */
+
+import { NEW_SCENE } from "../theater-document";
+
+/** Those of a new scene are named by what they are. */
+const ROLES: ReadonlySet<string> = new Set(
+  NEW_SCENE.actors.map(({ name }) => name),
+);
+
+/** `name` as it stands within a sentence. */
+export function called(name: string): string {
+  if (name === "") return "the character";
+  return ROLES.has(name) ? `the ${name}` : name;
+}
+
+/** The same where the sentence begins. */
+export const calledFirst = (name: string): string =>
+  called(name).replace(/^the /, "The ");

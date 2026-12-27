@@ -14,6 +14,7 @@ import {
 } from "../test-support/page-state";
 import { withTake } from "../test-support/theater-bed";
 import { pageActions, pageReducer, type PageRootState } from "./page-slice";
+import { undoWords } from "./cast-words";
 import { dockView, playedTakes, stripModel, takingView } from "./page-view";
 import { bubbleView, refusalOf, selectedOf, waitWords } from "./pin-view";
 import {
@@ -518,14 +519,33 @@ describe("the dock", () => {
     const out = ids.map((actorId) => actorRemoved({ actorId }));
     const { text, acts } = dockView(pageOf([...IN_AR, ...out], kept), 0);
     expect(text).toBe("No takes. This scene has no characters.");
-    expect(acts.map((act) => act.label)).toEqual(["Undo remove King"]);
+    expect(acts.map((act) => act.label)).toEqual(["Undo removing the King"]);
     const none = dockView(pageOf([...out, ...IN_AR]), 0);
     expect(none.text).toBe("This scene has no characters.");
-    expect(none.acts.map((act) => act.label)).toContain("Undo remove King");
-    const renamed = actorRenamed({ actorId: "king", name: "Ada" });
-    expect(labels(pageOf([...IN_AR, renamed], kept))).toContain(
-      "Undo rename Ada",
+    expect(none.acts.map((act) => act.label)).toContain(
+      "Undo removing the King",
     );
+    const { actorAdded, figureChanged } = theaterDocumentActions;
+    const figure = { figureId: "f", heightM: 1, crownTop: 0, neck: 0.3 };
+    const added = actorAdded({ actorId: "bob", name: "Bob", figure });
+    const change = { heightM: 2 };
+    for (const [steps, label] of [
+      [
+        [actorRenamed({ actorId: "king", name: "Ada" })],
+        "Undo the name Ada for the King",
+      ],
+      [[added], "Undo adding Bob"],
+      [
+        [added, figureChanged({ actorId: "bob", change })],
+        "Undo the height of Bob",
+      ],
+    ] as const) {
+      const s = pageOf([...IN_AR, ...steps], kept);
+      expect(labels(s)).toContain(label);
+      // The page on which that was done calls it the same.
+      const { scene, past } = s.theater.document;
+      expect(label).toBe(`Undo ${undoWords(scene, past.at(-1)!)}`);
+    }
   });
 
   it("offers the bin where the takes are, and not beside an undo of it", () => {
@@ -958,6 +978,32 @@ describe("while a take is made", () => {
         thumb: "Tap to cancel",
       });
     }
+  });
+
+  it("calls a person by the name, without an article", () => {
+    // Why this test matters: "You are the Ada" is read by whoever acts in a
+    // play with figures of its own, in the three seconds before the take.
+    const add = theaterDocumentActions.actorAdded({
+      ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king" },
+    });
+    const steps = [
+      ...IN_AR,
+      add,
+      { type: "choose", actorId: "ada", headS: 0 } as const,
+    ];
+    const take = [takeOf("k")];
+    expect(dockView(pageOf(steps, take), 0)).toMatchObject({
+      text: expect.stringContaining("while the King plays"),
+      acts: [{ label: "Record Ada" }],
+    });
+    const counting = [
+      ...steps,
+      { type: "mic opened" } as const,
+      { type: "record", headS: 0 } as const,
+    ];
+    expect(takingView(pageOf(counting), 2, 0).count?.words).toBe(
+      "You are Ada. Ada will stand where you are.",
+    );
   });
 
   it("says that a small figure stands in front of the phone", () => {

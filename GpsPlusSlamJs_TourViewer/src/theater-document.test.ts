@@ -13,11 +13,13 @@ import {
   cleanName,
   cutBy,
   freeFrom,
+  fullOf,
   keptTakes,
   lastDropped,
   MOST_ACTORS,
   NEW_SCENE,
   parseTheaterScene,
+  sceneToStore,
   takesReplacedBy,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
@@ -1613,6 +1615,29 @@ describe("who plays", () => {
     expect(idsIn(other)).toContain("a99");
   });
 
+  // Why this test matters: another picture takes the place of the one before
+  // it. A play that counts both cannot change any of its figures once it has
+  // as many as it can.
+  it("changes a figure while it has as many as it can, unless that is shared", () => {
+    const adding = (i: number) =>
+      act.actorAdded({
+        ...{ actorId: `a${i}`, name: "A", figure: figure(`f${i}`) },
+      });
+    const full = run(Array.from({ length: MOST_FIGURES }, (_, i) => adding(i)));
+    const another = act.actorRecast({ actorId: "a0", figure: figure("n") });
+    expect(fullOf(full)).toBe("figures");
+    expect(fullOf(full, "a0")).toBeNull();
+    const s = run([another], full);
+    expect(castInUse(s.scene).figures).toHaveLength(MOST_FIGURES);
+    expect(s.scene.actors.find((o) => o.actorId === "a0")?.libraryId).toBe(
+      "own:n",
+    );
+    const twin = { actorId: "twin", name: "Twin", libraryId: "own:f0" };
+    const shared = run([act.actorAdded(twin)], full);
+    expect(fullOf(shared, "a0")).toBe("figures");
+    refuses(shared, another);
+  });
+
   // Why this test matters: in AR each of them is a figure in the memory of the
   // phone, and a take in the bin brings one back who was taken out.
   it("does not grow by more actors than there can be", () => {
@@ -1704,6 +1729,76 @@ describe("who plays", () => {
     // An undo of the removal while the take waits brings the actor for good.
     const back = run([act.undone(), act.takeDropped()], asked);
     expect(back.scene.actors).toEqual(NEW_SCENE.actors);
+  });
+
+  // Why this test matters: an undo gives the play of before, and the order of
+  // the actors is part of it. Whoever is back only for a take in the bin
+  // stands at the end or in the middle of fewer actors, and that was noted as
+  // the place they belong to.
+  describe("and is back only for a take in the bin", () => {
+    const CAST = ["king", "jester", "squirrel"];
+    const out = (actorId: string) => act.actorRemoved({ actorId });
+    const undos = (n: number) => Array.from({ length: n }, () => act.undone());
+    const gone = run([
+      ...dropped(take("a", { actorId: "squirrel" })),
+      ...[out("squirrel"), out("king")],
+    ]);
+    const asked = run([act.takeBroughtBack()], gone);
+
+    it("leaves again for the place it had", () => {
+      expect(idsIn(asked)).toEqual(["jester", "squirrel"]);
+      const s = run([act.takeDropped()], asked);
+      expect(s).toEqual(gone);
+      expect(idsIn(run(undos(2), s))).toEqual(CAST);
+    });
+
+    it("is stored with the place it had", () => {
+      expect(sceneToStore(asked)).toEqual({ ...gone.scene, takes: [] });
+    });
+
+    it("has that place again when the keep of its take is undone", () => {
+      const keep = act.takeKept({ takeId: "a" });
+      const s = run([keep, act.undone()], asked);
+      expect(s.scene.removed).toEqual(gone.scene.removed);
+      expect(idsIn(run(undos(2), s))).toEqual(CAST);
+      const again = run([act.redone(), act.undone()], s);
+      expect(idsIn(run(undos(2), again))).toEqual(CAST);
+    });
+
+    it("counts for nobody who comes or goes in the meantime", () => {
+      // The king waits before the jester, who goes, and comes back.
+      const first = run([
+        ...dropped(take("a")),
+        ...[out("king"), out("jester"), act.undone()],
+        ...[act.takeBroughtBack(), act.redone()],
+      ]);
+      expect(idsIn(first)).toEqual(["king", "squirrel"]);
+      const s = run([act.takeDropped(), act.undone()], first);
+      expect(idsIn(s)).toEqual(["jester", "squirrel"]);
+      expect(idsIn(run([act.undone()], s))).toEqual(CAST);
+      // The jester comes back while the king waits.
+      const other = run([act.undone()], first);
+      expect(idsIn(other)).toEqual(CAST);
+      expect(idsIn(run([act.takeDropped()], other))).toEqual(idsIn(s));
+    });
+  });
+
+  // Why this test matters: a name is stored in the middle of a word when the
+  // page is put away. An undo that stops at half a name leads nowhere.
+  it("goes on with the last name as one step", () => {
+    const named = (name: string | null, actorId = "king") =>
+      act.actorRenamed({ actorId, name: name ?? "", goesOn: true });
+    const half = run([act.actorRenamed({ actorId: "king", name: "Be" })]);
+    const s = run([named("Bea")], half);
+    expect(s.past).toHaveLength(1);
+    expect(run([act.undone()], s).scene).toEqual(NEW_SCENE);
+    const back = run([named("King")], s);
+    expect(back).toMatchObject({ scene: NEW_SCENE, past: [], future: [] });
+    refuses(s, named(" "), named("Bob", "nobody"));
+    // Only with the last step, and only for the same actor.
+    expect(run([named("Bob", "jester")], half).past).toHaveLength(2);
+    const later = run([act.actorRemoved({ actorId: "jester" })], half);
+    expect(run([named("Bea")], later).past).toHaveLength(3);
   });
 
   it("changes the name and the figure of an actor, each as one step", () => {
@@ -1820,6 +1915,83 @@ describe("who plays", () => {
     }
     const twice = { ...file, actors: NEW_SCENE.actors, takes: [] };
     expect(() => parseTheaterScene(twice)).toThrow();
+  });
+});
+
+describe("the stage of a new play", () => {
+  // Why these tests matter: an empty stage is made by taking everybody away
+  // without a way back. Done to a play in which somebody acted or was
+  // prepared, that work would be gone.
+  const ada = act.actorAdded({
+    ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king" },
+  });
+  const gone = {
+    ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king", place: 0 },
+  };
+  const figure = { figureId: "f1", heightM: 1.7, crownTop: 0, neck: 0.2 };
+
+  it("is empty, and nothing leads back from it", () => {
+    const s = run([act.castEmptied()]);
+    expect(s).toMatchObject({ scene: { actors: [] }, past: [], future: [] });
+    const added = run([ada, act.undone()], s);
+    expect(added.scene.actors).toEqual([]);
+    expect(added.future).toHaveLength(1);
+  });
+
+  it("is emptied with all that only led back to nothing", () => {
+    for (const steps of [
+      [ada, act.undone()],
+      [act.actorRenamed({ actorId: "king", name: "Ada" }), act.undone()],
+      [act.actorRemoved({ actorId: "king" }), act.undone()],
+      [act.sceneOpened({ ...NEW_SCENE, removed: [gone], figures: [figure] })],
+    ]) {
+      const s = run([...steps, act.castEmptied()]);
+      expect(s).toEqual(run([act.castEmptied()]));
+    }
+  });
+
+  it("is not emptied where somebody or something is in it", () => {
+    const line = { id: "l1", actorId: "king", text: "Who?" };
+    for (const steps of [
+      [act.castEmptied(), ada, act.undone()],
+      dropped(take("c")),
+      [act.sceneOpened({ ...NEW_SCENE, parts: [{ lines: [line] }] })],
+      [act.sceneNamed("Later")],
+      [act.actorRenamed({ actorId: "king", name: "Ada" })],
+      [ada],
+      kept(take("a")),
+      [act.takeRecorded(take("b"))],
+    ]) {
+      const s = run(steps);
+      expect(reduce(s, act.castEmptied())).toBe(s);
+    }
+  });
+
+  it("has those who can play in any when it is left empty", () => {
+    const s = run([act.castEmptied(), act.castLeft()]);
+    expect(s).toMatchObject({ scene: NEW_SCENE, past: [], future: [] });
+  });
+
+  it("stays as it is when somebody or something is or was in it", () => {
+    const empty = act.castEmptied();
+    const nobody = { ...NEW_SCENE, actors: [] };
+    for (const steps of [
+      [empty, ada],
+      // Somebody can be had back by a redo, or by a take that waits.
+      [empty, ada, act.undone()],
+      [act.sceneOpened({ ...nobody, removed: [gone] })],
+      [act.sceneOpened({ ...nobody, figures: [figure] })],
+      [empty, act.sceneNamed("Later")],
+      [
+        ...kept(take("a")),
+        ...["king", "jester", "squirrel"].map((actorId) =>
+          act.actorRemoved({ actorId }),
+        ),
+      ],
+    ]) {
+      const s = run(steps);
+      expect(reduce(s, act.castLeft())).toBe(s);
+    }
   });
 });
 

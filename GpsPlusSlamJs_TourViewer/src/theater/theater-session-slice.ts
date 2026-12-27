@@ -605,6 +605,7 @@ const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
 const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
 const { actorAdded, actorRemoved, actorRenamed, actorRecast, figureChanged } =
   theaterDocumentActions;
+const { castEmptied, castLeft } = theaterDocumentActions;
 
 const isSpeechEdit = isAnyOf(speechMoved, speechCropped, pausesTidied);
 
@@ -634,7 +635,9 @@ function isTimely(s: TheaterState, action: UnknownAction): boolean {
   if (isCasting(action)) return mayCast(s);
   if (isSpeechEdit(action)) return MAY_EDIT.includes(state) && !isPurging;
   if (sceneOpened.match(action)) return isStart && !stagePlaced;
-  if (sceneNamed.match(action)) return state === "not-in-ar";
+  if ([sceneNamed, castEmptied, castLeft].some((one) => one.match(action))) {
+    return state === "not-in-ar";
+  }
   if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
   // What failed is known late: whatever is done by then, it is no use.
   return settingsWithdrawn.match(action) || takesPurged.match(action);
@@ -646,8 +649,8 @@ function isTimely(s: TheaterState, action: UnknownAction): boolean {
  * nobody is busy with another, pins and settings where nobody is, moved and
  * cropped speeches there and where a take waits, at any time
  * that a setting could not be carried out or files are gone, outside of AR
- * a name, and that its scene was deleted or left, and who plays both there and
- * where nobody is busy.
+ * a name, an empty stage for a new play, and that its scene was deleted or
+ * left, and who plays both there and where nobody is busy.
  */
 export function theaterReducer(
   s: TheaterState = initialState,

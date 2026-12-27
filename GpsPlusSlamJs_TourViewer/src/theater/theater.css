@@ -509,8 +509,39 @@ html:has(#start-page:not([hidden])) {
   text-wrap: balance;
 }
 
+#card-cast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 0;
+  border: 0;
+  border-block: 1px solid var(--theater-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#card-cast b {
+  display: block;
+  font-weight: inherit;
+}
+#card-cast span span {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+  overflow-wrap: anywhere;
+}
+#card-cast svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
 /* What comes up from the lower edge. */
-#from-below {
+.from-below {
   width: 100%;
   max-width: 34rem;
   max-height: 88dvh;
@@ -523,7 +554,7 @@ html:has(#start-page:not([hidden])) {
   overscroll-behavior: contain;
   animation: rise 0.2s ease-out;
 }
-#from-below::backdrop {
+.from-below::backdrop {
   background: var(--theater-veil);
 }
 
@@ -533,7 +564,7 @@ html:has(#start-page:not([hidden])) {
     transform: translateY(30px);
   }
 }
-#from-below h2 {
+.from-below h2 {
   font-size: 1.25rem;
   overflow-wrap: anywhere;
 }
@@ -674,7 +705,7 @@ html:has(#start-page:not([hidden])) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #from-below {
+  .from-below {
     animation: none;
   }
   #bar i {

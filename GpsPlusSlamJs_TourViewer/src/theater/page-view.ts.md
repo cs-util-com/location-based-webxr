@@ -15,6 +15,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. The one it goes on from is as short as keeping it would leave it, here and on the strip. While a take is made: the kept ones of all others.
 - `undecided(state)` - how many takes wait for a decision.
 - `inWords` - puts words into a list: `a, b and c`.
+- Whoever plays is called as `actor-words.ts` says: "the King", but "Ada".
 - `VOICELESS` - the words for a take without a sound.
 - None throws.
 
@@ -24,7 +25,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - The words before a take name whom the person has beside them: only takes that play from there on, and none whose files are gone or that has no sound.
 - After a take is kept the main button leads to the next character while there is one without a take.
 - A take that was deleted or replaced has a way back until the bin is emptied:
-  - undo and redo until the page goes; they name whose take they mean, also beside the question who plays first;
+  - undo and redo until the page goes; they name whose take they mean, and a change of who plays as the page does on which it was made (`cast-words.ts`), also beside the question who plays first;
   - "Bring back a take" beside the takes, only while something is in the bin that no undo or redo leads to, as after a reload. The take is looked at first and kept like any other; "Bring back an earlier take" leads to the next one.
   - None of them can be used while files are being deleted.
 - That a small figure stands on the floor, since no surface was seen below it, is said once.

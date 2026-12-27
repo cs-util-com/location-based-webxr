@@ -170,6 +170,12 @@ export interface PageRootState {
   readonly page: PageState;
 }
 
+/** Whether the play itself knows of all that lies in its folder. While it does
+ *  not, an actor that nothing in the play leads to can still be needed. */
+export const isAllInPlay = ({ page }: PageRootState): boolean =>
+  page.refused === 0 &&
+  [page.waiting, page.unread, page.unusable].every((one) => one.length === 0);
+
 const initialState: PageState = {
   hasAr: null,
   scene: { is: "opening" },

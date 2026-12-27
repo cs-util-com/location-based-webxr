@@ -16,7 +16,7 @@ import {
   NEW_SCENE,
   theaterDocumentActions,
 } from "../theater-document";
-import { addActor } from "./add-actor";
+import { addActor, whyNoFigure } from "./add-actor";
 import { figureNamed, MOST_FIGURES, sizeOfFigure } from "./own-figure";
 import { readFigure } from "./own-picture";
 import { pageReducer, type PageRootState } from "./page-slice";
@@ -206,6 +206,16 @@ describe("somebody who cannot be added now", () => {
     for (let i = 0; i < n; i++) added(i, own);
   };
   const BUSY = "Nobody can be added now. Finish what you do in AR first.";
+
+  // Why this test matters: "nobody can be added" answers no question of a
+  // person who only wants another picture, or none of its background.
+  it("speaks of the picture where one who plays is to get another", () => {
+    steps(...RECORDING);
+    expect(whyNoFigure(s.theater, "king")).toBe(
+      "The picture cannot be changed now. Finish what you do in AR first.",
+    );
+    expect(whyNoFigure(s.theater)).toBe(BUSY);
+  });
 
   it.each<[string, () => void, string]>([
     ["in a recording", () => steps(...RECORDING), BUSY],

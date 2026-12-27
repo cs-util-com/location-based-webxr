@@ -10,6 +10,7 @@ Adds somebody to the play that is open, drawn by a picture of its own: a charact
   - `picture` - a picture with one figure in it. `frames` - the sheet of a saved character, `files(id).frames` of `character-library.ts`.
   - `sure` - how its neck was found (`head-finder.ts.md`). Where that is `guess` somebody should look at it.
   - Rejects with words to show: no letter in the name, a picture that cannot be opened, is too large or in which nobody is, a play with as many figures or characters as it can have, a take that is made or looked at (`mayCast` of `theater-session-slice.ts`), takes that are being deleted, another scene that was opened meanwhile. Rejects as the disk does when it does not take the picture. The play is as it was then.
+- `whyNoFigure(theaterState, insteadOf?) -> string | null` - why nobody drawn by a figure of the play's own can be added now, or why the actor `insteadOf` cannot get one; `FULL` - the words for a play that has as much as it can. For whoever asks before a picture is chosen.
 - `options` - `{ state, dispatch, scene, changed }`; `scene` gives the scene that is open and throws when there is none, `changed` is called when the play has to be written. `make`, `now` and `random` are for tests.
 
 ## Invariants & assumptions

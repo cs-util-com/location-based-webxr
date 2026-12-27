@@ -5,6 +5,7 @@
  * Sidecar: `scene-words.ts.md`.
  */
 
+import { called } from "./actor-words";
 import type { LastCopy } from "./last-copy";
 import type { ImportOutcome } from "./scene-import";
 import type { ListedScene } from "./scene-list";
@@ -65,7 +66,7 @@ export const copyNumberOf = (
 ): number => before(scenes, scene).length + 1;
 
 const baseTitle = (scene: NamedScene, nowMs: number): string =>
-  scene.name ?? (scene.isNew ? "New scene" : dayAndTime(scene.madeAtMs, nowMs));
+  scene.name ?? (scene.isNew ? "New play" : dayAndTime(scene.madeAtMs, nowMs));
 
 /** Its name, or day and time. A copy that is still called like one before it
  *  gets a number. */
@@ -165,7 +166,7 @@ const REFUSED: Readonly<
 export function refusalWords(refused: Refused): string {
   if (refused.because !== "missing") return REFUSED[refused.because];
   const { what, actorName } = refused;
-  const whose = actorName === "" ? "" : ` of the ${actorName}`;
+  const whose = actorName === "" ? "" : ` of ${called(actorName)}`;
   const are = what === "voice and movement" ? "are" : "is";
   return `The ${what} of a take${whose} ${are} missing from this file. Save a new copy on the phone it came from.`;
 }

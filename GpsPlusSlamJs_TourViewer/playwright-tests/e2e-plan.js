@@ -181,6 +181,7 @@ export const SPECS = {
   "story-picker.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "streaming.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "summary.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "theater-cast.spec.js": { project: "webgl", area: "viewer", lane: 3 },
   "theater-desk.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-layout.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-pins.spec.js": { project: "dom", area: "viewer", lane: 2 },

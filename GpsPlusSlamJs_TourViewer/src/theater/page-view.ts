@@ -5,6 +5,7 @@
  * Sidecar: `page-view.ts.md`.
  */
 
+import { called, calledFirst } from "./actor-words";
 import {
   binToOffer,
   cutBy,
@@ -16,6 +17,7 @@ import {
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
+import { isCastStep, undoWords } from "./cast-words";
 import { isOffered, sizeIn } from "./characters";
 import { clipSecond } from "./clip-time";
 import { isMuted } from "./mutes";
@@ -129,7 +131,7 @@ function bringBack(s: PageRootState): Act[] {
   const last = lastDropped(scene);
   if (last === undefined || statusOf(s, last.takeId) === "voiceless") return [];
   const name = nameOf(scene, last.actorId);
-  return [act("bring back", `Bring back the ${name}'s take`)];
+  return [act("bring back", `Bring back ${called(name)}'s take`)];
 }
 
 /** Offers what is in the bin and no undo or redo leads to. */
@@ -156,8 +158,12 @@ function undoButtons({ theater }: PageRootState): Act[] {
     if (step.kind === "tidy")
       return [act(id, `${word} tidying up`, { isDisabled })];
     const name = nameOf(scene, step.actorId);
-    const kind = step.kind === "rest" ? "the longer take of the" : step.kind;
-    return [act(id, `${word} ${kind} ${name}`, { isDisabled })];
+    const what = isCastStep(step)
+      ? undoWords(scene, step)
+      : step.kind === "rest"
+        ? `the longer take of ${called(name)}`
+        : `${step.kind} ${name}`;
+    return [act(id, `${word} ${what}`, { isDisabled })];
   });
 }
 
@@ -210,8 +216,8 @@ function along(s: PageRootState, headS: number): string {
     .filter((t) => t.actorId !== session.actorId && endOf(t) > headS)
     .filter((t) => !NOT_THERE.includes(statusOf(s, t.takeId)))
     .map((take) => take.actorId);
-  const names = [...new Set(ids)].map(
-    (actorId) => `the ${nameOf(document.scene, actorId)}`,
+  const names = [...new Set(ids)].map((actorId) =>
+    called(nameOf(document.scene, actorId)),
   );
   if (names.length === 0) return "";
   return `, while ${inWords.format(names)} play${names.length > 1 ? "" : "s"}`;
@@ -230,7 +236,7 @@ function whyLost(s: PageRootState): string | null {
   const status = statusOf(s, draft!.takeId);
   if (status === "voiceless") return VOICELESS;
   return status === "missing"
-    ? `The files of the ${nameOf(scene, draft!.actorId)}'s take cannot be read.`
+    ? `The files of ${called(nameOf(scene, draft!.actorId))}'s take cannot be read.`
     : null;
 }
 
@@ -247,7 +253,7 @@ function readyView(s: PageRootState, headS: number): View {
   const isAgain = takesReplacedBy(document.scene, next).length > 0;
   const name = nameOf(document.scene, actorId);
   const isOn = goesOnFrom(document.scene, session.continuesId, headS) !== null;
-  const from = isOn ? `The ${name} goes on from` : "From";
+  const from = isOn ? `${calledFirst(name)} goes on from` : "From";
   return {
     text: [
       `${from} ${clock(headS)}${along(s, headS)}.`,
@@ -261,7 +267,7 @@ function readyView(s: PageRootState, headS: number): View {
     acts: [
       s.page.busy === "microphone"
         ? busy("record", "Opening the microphone")
-        : main("record", `Record the ${name}`, { look: "main record" }),
+        : main("record", `Record ${called(name)}`, { look: "main record" }),
       ...(s.page.busy === null ? bringBack(s) : []),
     ],
   };
@@ -301,13 +307,13 @@ function reviewView(s: PageRootState): View {
     };
   }
   const parts = [
-    `The ${name}'s take, ${clock(draft!.lengthS)}. Not kept yet.`,
+    `${calledFirst(name)}'s take, ${clock(draft!.lengthS)}. Not kept yet.`,
     statusOf(s, takeId) === "mute" ? "Its voice cannot be played here." : "",
     s.page.silent.includes(takeId)
       ? "The microphone was silent for at least part of the take."
       : "",
     s.page.onFloor === takeId
-      ? `No surface was seen below the ${name}, so it stands on the floor.`
+      ? `No surface was seen below ${called(name)}, so it stands on the floor.`
       : "",
     changeWords(scene, draft!),
     "Step back to see it.",
@@ -334,8 +340,8 @@ function recoveringView(s: PageRootState): View {
   return {
     text:
       reason === null
-        ? `The ${name}'s take of ${length} waits for your decision.`
-        : `${reason} The ${name}'s take is safe up to there: ${length}.`,
+        ? `${calledFirst(name)}'s take of ${length} waits for your decision.`
+        : `${reason} ${calledFirst(name)}'s take is safe up to there: ${length}.`,
     acts: [
       main("watch", "Watch it"),
       act("discard", "Discard"),
@@ -360,7 +366,7 @@ function restWords({ theater, page }: PageRootState, take: NewTake): string {
 
 function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
   const { scene } = s.theater.document;
-  const name = `The ${nameOf(scene, picked.actorId)}'s take, ${spanOf(picked)}`;
+  const name = `${calledFirst(nameOf(scene, picked.actorId))}'s take, ${spanOf(picked)}`;
   const isMissing = statusOf(s, picked.takeId) === "missing";
   if (isMissing) {
     return {
@@ -376,7 +382,7 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
     isIn
       ? `A new one goes on from ${clock(headS)}.`
       : "Move the line into it to go on from there.",
-    `Tap the ${nameOf(scene, picked.actorId)} to move it.`,
+    `Tap ${called(nameOf(scene, picked.actorId))} to move it.`,
   ];
   // Always the same buttons in the same places: the line moves meanwhile.
   const look = (isMain: boolean) => ({ look: isMain ? "main" : "" }) as const;
@@ -480,7 +486,7 @@ const VIEWS: Readonly<
   saving: () => ({ text: "", acts: [busy("keep", "Saving the take")] }),
   kept: (s) => {
     const { document, session } = s.theater;
-    const saved = `The ${nameOf(document.scene, session.actorId)}'s take is saved.${moveWords(s)}`;
+    const saved = `${calledFirst(nameOf(document.scene, session.actorId))}'s take is saved.${moveWords(s)}`;
     const another = main(
       "next",
       isSomebodyLeft(document.scene) ? "Next character" : "Another take",
@@ -718,7 +724,7 @@ function countView(
   const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
   return {
     big: String(Math.max(0, Math.ceil(leftS))),
-    words: `You are the ${name}. The ${name} ${stands}.`,
+    words: `You are ${called(name)}. ${calledFirst(name)} ${stands}.`,
   };
 }
 
