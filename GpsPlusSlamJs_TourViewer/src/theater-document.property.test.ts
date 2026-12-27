@@ -99,9 +99,7 @@ const seconds = (max: number) =>
   fc.oneof(
     // Whole ones, so that takes touch.
     fc.integer({ min: 1, max }),
-    // Of 1/64 s, which add up without rounding: the prototype takes an overlap
-    // of a billionth of a second for one, and the document does not.
-    fc.integer({ min: 20, max: max * 64 }).map((n) => n / 64),
+    fc.double({ min: 0.3, max, noNaN: true }),
   );
 const record: fc.Arbitrary<Edit> = fc.record({
   do: fc.constant("record" as const),
@@ -558,8 +556,11 @@ describe("the scene, whatever is done to it", () => {
           if (after !== before) {
             if (edit.do === "keep") {
               const { takeId, actorId, againId, ...span } = before.draft!;
+              // The scene lets two takes touch by a rounding of a second, of
+              // which the prototype knew nothing.
+              const lengthS = span.lengthS - ROUNDING_S;
               old.keep(
-                { id: takeId, character: actorId, ...span },
+                { id: takeId, character: actorId, ...span, lengthS },
                 againId,
                 "",
               );
