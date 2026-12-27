@@ -132,7 +132,7 @@ export function startPuppetPage(root: Document, search: string): void {
 
   const newStage = (): PuppetStage =>
     createPuppetStage(
-      characterOf(FIGURE),
+      characterOf(FIGURE)!,
       stageColoursOf(getComputedStyle(root.body)),
       devicePixelRatio,
     );
