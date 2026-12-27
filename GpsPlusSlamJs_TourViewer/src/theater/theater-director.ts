@@ -15,13 +15,14 @@ import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { readLook } from "./own-looks";
 import type { PictureOf } from "./scene-picture";
+import { createCastEditor, type CastEditor } from "./cast-editor";
+import { castReducer, type CastRootState } from "./cast-slice";
 import { soundSettingOf } from "./hearing";
 import {
   ownOf,
   pageActions,
   pageReducer,
   type Deletes,
-  type PageRootState,
 } from "./page-slice";
 import type { ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
@@ -50,7 +51,7 @@ import { sceneSecond, takeSecond } from "./clip-time";
 import { endOf } from "./timeline";
 
 export interface TheaterDirector {
-  readonly getState: () => PageRootState;
+  readonly getState: () => CastRootState;
   /** Hears every change of the state. */
   readonly subscribe: (heard: () => void) => () => void;
   /** Hears every frame of AR, after everything has moved. */
@@ -59,6 +60,8 @@ export interface TheaterDirector {
   readonly scenes: SceneShelf;
   /** The same as the start page has them. */
   readonly cards: SceneCards;
+  /** Who plays in the open scene, put together outside of AR. */
+  readonly cast: CastEditor;
   /** How somebody on a card looks. Rejects when no picture can be made. */
   readonly pictureOf: PictureOf;
   /** Opens the last scene, also again after it could not be. */
@@ -167,10 +170,10 @@ export function createTheaterDirector(
   colours: StageColours = PLAIN,
 ): TheaterDirector {
   const store = configureStore({
-    reducer: { theater: theaterReducer, page: pageReducer },
+    reducer: { theater: theaterReducer, page: pageReducer, cast: castReducer },
   });
   const { dispatch } = store;
-  const getState = (): PageRootState => store.getState();
+  const getState = (): CastRootState => store.getState();
   const log = createTheaterLog(new Date(), () => performance.now());
   const isProcessed = new URLSearchParams(search).get("voice") !== "raw";
   const { begun, ended, warned, cutOff, muted } = pageActions;
@@ -417,6 +420,8 @@ export function createTheaterDirector(
     dispatch(ended({}));
     dispatch(pageActions.surfaceSeen(false));
     dispatch(pageActions.ghostsSeen(false));
+    // What was acted is told on the start page.
+    cast.close();
     keeper.saveLog();
     void listAfterAr();
   }
@@ -481,6 +486,10 @@ export function createTheaterDirector(
     });
   }
 
+  /** What the button is called that goes into AR. */
+  const mainWord = (): string =>
+    getState().cast.isOpen ? "Act it" : "Start AR";
+
   async function start(overlay: HTMLElement): Promise<void> {
     if (getState().page.busy !== null) return;
     cards.keepName();
@@ -499,7 +508,7 @@ export function createTheaterDirector(
       const reason = await askForMic();
       if (reason !== null) return stay({ reason });
       if (!device.isTapFresh()) {
-        const said = "The microphone is ready. Tap Start AR once more.";
+        const said = `The microphone is ready. Tap ${mainWord()} once more.`;
         return stay({ said });
       }
       stage = await device.openAr(overlay, { onFrame, onEnded, onReset });
@@ -510,7 +519,7 @@ export function createTheaterDirector(
       step({ type: "enter ar" });
     } catch (e) {
       broken("start AR", e);
-      const reason = "AR did not start. Tap Start AR to try again.";
+      const reason = `AR did not start. Tap ${mainWord()} to try again.`;
       stay({ reason });
     }
   }
@@ -604,6 +613,19 @@ export function createTheaterDirector(
     if (sheetOf(getState()) === null) tapped(run);
   }
 
+  const cast = createCastEditor({
+    state: getState,
+    dispatch,
+    cards,
+    scene: () => keeper.scene(),
+    changed: written,
+    history: (type) => tapped(() => history(type)),
+    pictures: device.castPictures,
+    decode: device.readFigure,
+    characters: device.characters,
+    log,
+  });
+
   async function pictureOf(
     ...[libraryId, own]: Parameters<PictureOf>
   ): Promise<string> {
@@ -634,6 +656,7 @@ export function createTheaterDirector(
     onFrame: (heard) => void frames.push(heard),
     scenes: keeper.scenes,
     cards,
+    cast,
     pictureOf,
     open,
     start,
@@ -727,6 +750,8 @@ export function createTheaterDirector(
       log.add("visibility", { state: "visible" });
       // Another tab may have opened or deleted one meanwhile.
       if (!isInAr() && getState().page.busy === null) void cards.refresh();
+      // Somebody may have been made in the character maker.
+      if (getState().cast.sheet?.is === "add") void cast.readLibrary();
     },
     broken,
     logText: () => log.text(),

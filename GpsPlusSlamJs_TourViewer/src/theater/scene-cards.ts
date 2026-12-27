@@ -18,8 +18,8 @@ import { errorFields, type TheaterLog } from "./theater-log";
 export interface SceneCards {
   /** Goes over to this scene. */
   open(sceneId: string): Promise<void>;
-  /** Goes over to an empty one. */
-  begin(): Promise<void>;
+  /** Goes over to an empty one; gives whether it is there. */
+  begin(): Promise<boolean>;
   /** Takes in the scene of a file and goes over to it. */
   openFile(file: Blob): Promise<void>;
   /** The file is not wanted any more. */
@@ -156,10 +156,14 @@ export function createSceneCards({
         await refresh();
         if (reason !== null) dispatch(warned(reason));
       }),
-    begin: () =>
-      go({ is: "new" }, async () => {
-        if (await shelf.create()) await refresh();
-      }),
+    async begin() {
+      let isThere = false;
+      await go({ is: "new" }, async () => {
+        isThere = await shelf.create();
+        if (isThere) await refresh();
+      });
+      return isThere;
+    },
     openFile: (file) =>
       go({ is: "file", isCalledOff: false }, async () => {
         calling = new AbortController();

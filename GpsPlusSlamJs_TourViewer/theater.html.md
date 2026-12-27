@@ -9,10 +9,15 @@ Act out a scene with a phone: one person plays a character with their voice and 
 - Start page: the open scene is the large card, the others are tiles below it, or beside it on a phone held sideways. A tap on a tile opens that scene.
   - "Start AR" stays at the lower edge, the only filled button. Below it the page asks for headphones once somebody plays along: without them the microphone hears those takes, and the first voice is in the second one's take as well.
   - The card draws who plays and when, and says whether there is a copy of the scene and whether something changed since. "Save a copy" is beside that.
-  - "New play" and "Open a file" are above the tiles. A file becomes a new scene beside the others and is open at once.
+  - "Who plays" on the card opens the page on which the cast is put together.
+  - "New play" and "Open a file" are above the tiles. A new play opens that page with an empty stage; when nobody is added it leaves no scene behind. A file becomes a new scene beside the others and is open at once.
   - A scene that another version of this page made cannot be opened. It can be deleted from the list, after one question.
   - Behind the three dots: the name, what a copy holds, the log, and what can be deleted.
   - The first time there is nothing but what the page is for and the ways to begin. When the scenes on the phone cannot be read, it says so and offers another try.
+- Cast page: everybody who plays, side by side and to one scale. "Add somebody" offers the characters saved on this phone, the built-in ones, a picture file and the character maker. "Act it" goes into AR.
+  - A tap on somebody opens them, large: they nod twice and speak, which shows whether the head was cut in the right place. Name, picture, neck and height can be changed, and an even background taken away.
+  - Undo and redo are for all of that. Somebody with takes is removed only after a question that counts them.
+  - The back gesture closes what lies on top.
 - In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.
 - Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is held in front of the phone and stands on whatever is below it, a table or the floor.
 - A take ends by resting a thumb on the screen, after 3 minutes, or when anything interrupts it.
@@ -35,12 +40,13 @@ Act out a scene with a phone: one person plays a character with their voice and 
 
 ## Code
 
-- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `start-page.ts` and `start-view.ts` are the page before and after AR and its words, `page-view.ts` holds the words in AR, `design.css` type, surfaces and buttons, `theater.css` where things are.
+- `src/theater/theater-page.ts` draws the page, `theater-director.ts` runs the flow, `start-page.ts` and `start-view.ts` are the page before and after AR and its words, `page-view.ts` holds the words in AR, `design.css` type, surfaces and buttons, `theater.css` and `cast.css` where things are, `cast-page.ts` and `cast-view.ts` the page of who plays.
 - **Colours for a host:** all that the page adds to `design.css` are the `--theater-*` variables in the first block of `theater.css`. A rule for `:root` sets others, wherever it stands. The lanes have six colours, by the place of a character in the scene.
 
 ## Tests
 
 - `src/theater/theater-page.test.ts`: this file in jsdom, with the phone replaced.
 - `playwright-tests/theater.spec.js`: a take survives a reload in the middle of it, a second one is recorded while the first plays, nothing of them is left after the scene is deleted, a saved scene is opened again and played, and fifteen scenes fit a phone held either way and one that is unfolded, in Chromium without AR.
+- `playwright-tests/theater-cast.spec.js`: a play with figures of its own, from the first picture into AR, in Chromium.
 - `playwright-tests/theater-layout.spec.js`: strip, dock and the main button as in the prototype, at three sizes, with a picture of both, and the page alone with the word that the browser may clear the recordings.
 - What only a phone can show: the stage on a real floor, a real microphone, where a voice seems to come from.

@@ -1,0 +1,27 @@
+# cast-view.ts
+
+## Purpose
+
+What the page of who plays says and offers: the stage, one figure, and what comes up from below. Words and buttons are values.
+
+## Public API
+
+- `castView(state, nowMs?) -> CastView | null` - `null` while the page is not open. Never throws.
+- `HEIGHTS` - which heights can be chosen, metres.
+
+## Invariants & assumptions
+
+- **One main button**: "Add somebody" while the stage is empty, "Act it" from then on.
+- What was said stands where the person is: in the sheet, at the figure, or on the stage. A failure on the way into AR is said here too.
+- A figure that the page paints has neither head nor height to change. One with something behind it has no head: a rectangle has no neck.
+- The height is compared with the king and the squirrel.
+
+## Example
+
+```ts
+const { stage, main } = castView(store.getState())!;
+```
+
+## Tests
+
+- `cast-editor.test.ts`, `cast-page.test.ts`.

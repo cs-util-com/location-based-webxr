@@ -23,8 +23,9 @@ interface Room {
   readonly least: number;
 }
 
-/** The tallest one is never smaller than this, px: then the stage scrolls. */
-const SMALLEST_PX = 96;
+/** The tallest one is never smaller than this, px or a part of the stage: then
+ *  the stage scrolls. */
+const SMALLEST = { px: 96, part: 0.45 } as const;
 /** A stage on which only a small figure stands is as high as for this one,
  *  metres: it is seen that it is small. */
 const LOWEST_STAGE_M = 1.36;
@@ -42,7 +43,13 @@ export function scaleOf(all: readonly Standing[], room: Room): number {
       0,
     );
   if (widthAt(tallest) <= room.wide) return tallest;
-  let [fits, isTooWide] = [Math.min(tallest, SMALLEST_PX / highestM), tallest];
+  let [fits, isTooWide] = [
+    Math.min(
+      tallest,
+      Math.max(SMALLEST.px, SMALLEST.part * room.high) / highestM,
+    ),
+    tallest,
+  ];
   if (widthAt(fits) > room.wide) return fits;
   for (let i = 0; i < STEPS; i++) {
     const middle = (fits + isTooWide) / 2;

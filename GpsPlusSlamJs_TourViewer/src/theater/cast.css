@@ -1,0 +1,497 @@
+/* The page on which a person puts together who plays. It uses the colours and
+   parts of `theater.css`, which comes before it. */
+#cast-page {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  max-width: 40rem;
+  height: 100dvh;
+  margin: 0 auto;
+  padding-top: env(safe-area-inset-top);
+  overflow: hidden;
+  font-size: var(--size-read);
+  -webkit-tap-highlight-color: transparent;
+}
+#cast-page[hidden],
+#cast-page [hidden] {
+  display: none;
+}
+#cast-page .btn {
+  font-size: var(--size-read);
+}
+#cast-page svg {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#cast-page > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 6px;
+}
+#cast-page h1 {
+  font-size: 1.375rem;
+  font-weight: inherit;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#figure-name,
+#cast-name {
+  width: 100%;
+  min-width: 0;
+  height: var(--tap);
+  color: inherit;
+  font: inherit;
+  font-size: 1.25rem;
+}
+#figure-name {
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--theater-line);
+  background: none;
+}
+#cast-name {
+  padding: 0 12px;
+  border: 1px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  background: var(--theater-floor);
+}
+.round {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.round:active {
+  background: var(--theater-card-open);
+}
+.round:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+#cast-page > .trouble {
+  grid-row: 2;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 0 14px 10px;
+  padding: 10px 14px;
+  border: var(--line-strong) solid var(--state-warn);
+  border-radius: var(--radius-small);
+}
+.said {
+  padding: 8px 14px;
+  border-radius: var(--radius-small);
+  background: var(--theater-card-open);
+}
+.said.bad {
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
+}
+
+/* All who play, side by side. */
+.who,
+.large {
+  position: relative;
+  min-height: 0;
+  margin: 0 14px;
+  border-radius: var(--radius);
+  background: linear-gradient(
+    var(--theater-wall) 78%,
+    var(--theater-floor) 78%
+  );
+}
+.who,
+.one {
+  grid-row: 3;
+}
+.standing {
+  display: flex;
+  align-items: flex-end;
+  justify-content: safe center;
+  gap: 8px;
+  height: 100%;
+  padding: 10px 10px 6px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+/* The button for one more is above them. */
+.who .standing {
+  padding-top: 52px;
+}
+.stands {
+  display: grid;
+  flex: none;
+  align-content: end;
+  justify-items: center;
+  min-width: 56px;
+  min-height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--size-body);
+  line-height: 20px;
+}
+.who .stands {
+  cursor: pointer;
+}
+.stands span,
+.stands small {
+  max-width: 8em;
+  padding: 0 2px;
+  font-size: var(--size-body);
+  overflow-wrap: anywhere;
+}
+/* All feet stand on one line, however long a name is. */
+.stands span {
+  min-height: var(--names, auto);
+}
+.stands small {
+  color: var(--theater-dim);
+}
+.stands img:not([src]) {
+  visibility: hidden;
+}
+.more {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--size-body);
+  cursor: pointer;
+}
+.more:active {
+  background: var(--theater-card-open);
+}
+.nobody {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px;
+  text-align: center;
+}
+#cast-page .nobody svg {
+  width: 120px;
+  height: min(240px, 34dvh);
+  margin-bottom: 8px;
+  stroke: var(--theater-dim);
+  stroke-dasharray: 7 6;
+}
+.nobody p + p {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+[data-empty] .more,
+#cast-page:not([data-empty]) .nobody {
+  display: none;
+}
+#cast-page > footer {
+  grid-row: 4;
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+}
+#cast-page .main {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+#cast-page .hint {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* One of them, large, and what can be changed. */
+#cast-page > .one {
+  grid-row: 3 / -1;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-height: 0;
+}
+.large {
+  overflow: hidden;
+}
+.large canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.large canvas[data-away] {
+  visibility: hidden;
+}
+/* Those who are only there to compare. */
+[data-tab="height"] .large .stands:not(:last-child) {
+  opacity: 0.45;
+}
+.hello {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: min(46%, 220px);
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--size-body);
+  overflow-wrap: anywhere;
+}
+.again {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  background: var(--theater-below);
+}
+[data-tab="head"] .large {
+  touch-action: none;
+  cursor: ns-resize;
+}
+[data-tab="head"] .again {
+  right: auto;
+  left: 10px;
+}
+.neck {
+  position: absolute;
+  right: 8px;
+  left: 8px;
+  height: 0;
+  border-top: 2px dashed var(--accent);
+}
+.neck i {
+  position: absolute;
+  top: -23px;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink-on-accent);
+  font-style: normal;
+}
+.neck i::before {
+  content: "\2195";
+  font-size: 22px;
+}
+.panel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  max-height: 48dvh;
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tabs {
+  display: flex;
+  border-radius: 12px;
+  background: var(--theater-floor);
+}
+.tabs button {
+  flex: 1;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--theater-dim);
+  font: inherit;
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] {
+  background: var(--theater-track-now);
+  color: var(--ink);
+}
+.tab {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  /* What is below the figure keeps its height from one to the next. */
+  min-height: 104px;
+}
+.tab label {
+  display: grid;
+}
+.tab output {
+  margin-left: 6px;
+  font-size: 1.125rem;
+}
+.tab .slider {
+  width: 100%;
+  min-height: var(--tap);
+  touch-action: pan-y;
+}
+.notice {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-card-open);
+}
+.notice strong {
+  color: var(--accent-ink);
+  font-weight: inherit;
+}
+.notice p,
+.tab > p {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+.remove {
+  justify-self: start;
+  min-height: var(--tap);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--theater-dim);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.remove:disabled {
+  opacity: 0.6;
+}
+
+/* What comes up from the lower edge. */
+#cast-page dialog[open],
+#cast-page [data-sheet] {
+  display: grid;
+  gap: 12px;
+}
+#cast-page [data-sheet][hidden] {
+  display: none;
+}
+#cast-page dialog h2 {
+  font-weight: inherit;
+}
+#cast-asks:focus {
+  outline: 0;
+}
+[data-sheet="add"] > p:not(.trouble) {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+.choice {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-height: 92px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--theater-card-open);
+  color: inherit;
+  font: inherit;
+  font-size: var(--size-body);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.choice:disabled {
+  opacity: 0.5;
+}
+.choice canvas {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--theater-wall);
+}
+
+/* Of the stage and one figure only one is seen. */
+#cast-page[data-layer="stage"] #figure-name,
+#cast-page[data-layer="stage"] > .one,
+#cast-page[data-layer="figure"] h1,
+#cast-page[data-layer="figure"] > .who,
+#cast-page[data-layer="figure"] > footer {
+  display: none;
+}
+
+/* Held sideways: the figures on the left, what is done with them on the
+   right. */
+@media (height <= 480px) and (width >= 640px) {
+  #cast-page {
+    max-width: 64rem;
+  }
+  #cast-page[data-layer="stage"] {
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1.5fr) minmax(
+        0,
+        1fr
+      );
+  }
+  #cast-page > header {
+    min-height: 48px;
+  }
+  #cast-page[data-layer="stage"] > header,
+  #cast-page[data-layer="stage"] > .trouble {
+    grid-column: 2;
+  }
+  #cast-page[data-layer="stage"] > .who {
+    grid-area: 1 / 1 / -1;
+    margin: 10px 0 10px 14px;
+  }
+  #cast-page[data-layer="stage"] > footer {
+    grid-column: 2;
+  }
+  #cast-page > .one {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .large {
+    margin: 0 0 10px 14px;
+  }
+  .panel {
+    max-height: none;
+    padding-top: 0;
+  }
+  #cast-page .main {
+    min-height: 48px;
+  }
+  #cast-page .nobody svg {
+    height: 150px;
+  }
+  #cast-page .from-below {
+    max-height: 94dvh;
+    padding-top: 12px;
+  }
+}

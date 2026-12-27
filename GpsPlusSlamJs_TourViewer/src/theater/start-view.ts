@@ -117,6 +117,9 @@ export interface CardView {
   readonly origin: string;
   readonly play: PlayView | null;
   readonly notes: readonly string[];
+  /** The way to the page of who plays, with their names; `null` where there
+   *  is no scene, or nothing was done to it yet. */
+  readonly cast: (StartButton & { readonly names: string }) | null;
   /** Whether there is a copy, and the way to one; `null` when a copy would
    *  have nothing in it. */
   readonly copy: { readonly words: string; readonly zip: StartButton } | null;
@@ -159,8 +162,7 @@ interface StartView {
   readonly others: readonly TileView[];
   /** The scenes of this phone cannot be read, and the way to try again. */
   readonly unlisted: Trouble | null;
-  /** `null` where it would change nothing. */
-  readonly begin: StartButton | null;
+  readonly begin: StartButton;
   readonly openFile: StartButton;
   /** While a file is on its way: ends that. */
   readonly callOff: StartButton | null;
@@ -426,7 +428,7 @@ function listedQuestion(s: PageRootState, title: string): QuestionView {
 }
 
 const MORE_IN_AR = "Decide in AR.";
-const NO_AR =
+export const NO_AR =
   "There is no AR here. Open this page in Chrome on an Android phone.";
 
 /** Whether nothing was ever done to the open scene: no other one like it is
@@ -591,7 +593,7 @@ function tileOf(
 
 const EMPTY_CARD = {
   ...{ sceneId: null, facts: "", origin: "", play: null },
-  ...{ notes: [], copy: null },
+  ...{ notes: [], cast: null, copy: null },
 };
 
 function notesOf(s: PageRootState): string[] {
@@ -648,6 +650,15 @@ function headOf(
   };
 }
 
+function castButton(s: PageRootState): NonNullable<CardView["cast"]> {
+  const { actors } = s.theater.document.scene;
+  const names = inWords.format(actors.map((actor) => actor.name));
+  return {
+    ...startButton(s, null, ["Who plays", ""]),
+    names: names || "Nobody yet",
+  };
+}
+
 function cardOf(
   s: PageRootState,
   all: readonly NamedScene[],
@@ -678,6 +689,7 @@ function cardOf(
     is: "scene",
     play: lanes.length === 0 ? null : playOf(sceneId, lanes),
     notes: notesOf(s),
+    cast: castButton(s),
     copy:
       zipNote(s) === ""
         ? null
@@ -685,8 +697,8 @@ function cardOf(
   };
 }
 
-/** The microphone hears those who play already. */
-function headphones({ theater }: PageRootState): string {
+/** The microphone hears those who play already; empty when nobody does. */
+export function headphones({ theater }: PageRootState): string {
   const { scene } = theater.document;
   const playing = new Set(keptTakes(scene).map((take) => take.actorId));
   if (playing.size === 0) return "";
@@ -718,6 +730,12 @@ function shelfOf(s: PageRootState, mine: (ListedScene & NamedScene) | null) {
   return { all, others: beside.filter((one) => one.sceneId !== coming) };
 }
 
+/** What the scene that is open is called. */
+export function openTitle(s: PageRootState, nowMs: number): string {
+  const mine = openOne(s);
+  return titleOf(shelfOf(s, mine).all, mine, nowMs);
+}
+
 /** Whether AR can be started as soon as nothing else runs. */
 const isReadyForAr = ({ page }: PageRootState): boolean =>
   page.scene.is === "open" && page.hasAr === true;
@@ -736,7 +754,7 @@ function waysOf(
   const isBusy = goingTo?.is === "new";
   const begin = startButton(s, null, ["New play", ""], isUsable);
   return {
-    begin: isBare(s) && !isBusy ? null : { ...begin, isBusy },
+    begin: { ...begin, isBusy },
     openFile: startButton(s, null, ["Open a file", ""], isUsable),
     callOff:
       goingTo?.is === "file" && goingTo.isTaken !== true

@@ -12,6 +12,7 @@ Draws `start-view.ts` into `#start-page` of `theater.html` and hands on what is 
 
 ## Invariants & assumptions
 
+- "New play" and "Who plays" on the card lead to the cast page (`cast-editor.ts`); a name that is being written is kept first.
 - It decides nothing: what is up (`more`, `question`) is in the store, and the dialog follows it. Escape, the back gesture and a tap beside the dialog ask the store to put it away; it stays while something in it still runs. A tap on its own edge, between the buttons, is no tap beside it.
 - **The second tap of a finger that puts the dialog away starts no AR**: the main button lies right below it and hears no tap until the page has settled (`onTap`). At any other time it answers at once. The buttons further up are not guarded: "Save a copy" is tapped as soon as a name is done, and a tap that is dropped there is a copy that somebody believes to have.
 - The question takes the place of what is behind the dots in the same dialog. The focus goes to its heading part, not to a field, whose keyboard would cover it, and afterwards back to the dots. Where those are gone, as while the next scene opens after a deletion, it goes to the card, and from there to the dots when the card greets a first visit and is no box of its own.

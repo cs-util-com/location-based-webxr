@@ -15,6 +15,7 @@ The phone as the theater page sees it, in one object: AR, the microphone, the so
 
 ## Invariants & assumptions
 
+- `castPictures`, `characters` and `showFigure` are for the cast page: `cast-pictures.ts`, `saved-characters.ts`, `figure-show.ts`.
 - `window.__theaterDevice` replaces parts of it only in the dev server. A production build has no such branch.
 - `outputKinds` says what is there and not what is in use, which the browser does not tell. Names of devices are personal and do not leave this module.
 - `handOver` is `false` when the person closed the share sheet: that is no error.

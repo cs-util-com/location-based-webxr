@@ -364,7 +364,7 @@ describe("the scenes of the phone", () => {
     const first = view(withOthers([], []));
     expect(first.card).toMatchObject({ is: "welcome", copy: null, notes: [] });
     expect(first.card.play?.parts).toHaveLength(3);
-    expect(first).toMatchObject({ others: [], begin: null, hint: "" });
+    expect(first).toMatchObject({ others: [], hint: "" });
     expect(first.openFile.isDisabled).toBe(false);
     // From the first other scene or the first take on there is something to
     // choose from.
@@ -396,10 +396,13 @@ describe("the scenes of the phone", () => {
     expect(begin).toMatchObject({ label: "New play", isDisabled: false });
   });
 
-  it("offers no new scene beside an empty one", () => {
-    // Why this test matters: a tap would seem to do nothing.
+  it("offers a new play beside an empty one, and on the first visit", () => {
+    // Why this test matters: it is the only way to a play with figures of
+    // one's own, and leads to its empty stage also where nothing is yet.
+    expect(view(withOthers([], [])).begin.isDisabled).toBe(false);
     const empty = view(withOthers([other()], []));
-    expect(empty.begin).toBeNull();
+    expect(empty.begin.isDisabled).toBe(false);
+    expect(empty.card.cast?.names).toBe("King, Jester, and Squirrel");
     expect(empty.card).toMatchObject({
       title: "New play",
       notes: ["Nothing is recorded yet."],

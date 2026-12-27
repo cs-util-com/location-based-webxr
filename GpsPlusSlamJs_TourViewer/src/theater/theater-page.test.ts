@@ -921,7 +921,8 @@ describe("files", () => {
     // has the focus then is where a keyboard and a screen reader go on.
     await perform();
     tap("New play");
-    await arrived();
+    await vi.waitFor(() => expect($("#cast-page").hidden).toBe(false));
+    tap("Back");
     await perform();
     await arrived();
     openMore();
@@ -989,7 +990,7 @@ describe("the scenes on the page", () => {
     // One picture for all scenes that show the same character.
     expect(phone.device.pictureOf).toHaveBeenCalledTimes(3);
     expect(tiles()).toEqual([]);
-    expect($("#begin").hidden).toBe(true);
+    expect(isThere("New play")).toBe(true);
     expect($("#others h2").hidden).toBe(true);
     expect(isThere("Open a file")).toBe(true);
   });

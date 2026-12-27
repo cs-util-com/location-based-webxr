@@ -12,7 +12,7 @@ How large the figures of a play are drawn side by side: all to one scale, as lar
 
 - **One scale for all**: whoever is twice as tall is drawn twice as tall.
 - No figure is higher than the stage.
-- When they do not fit side by side all get smaller, until the tallest is 96 px. From there on the stage is wider than the page, and scrolls.
+- When they do not fit side by side all get smaller, until the tallest is 45 % of the stage, or 96 px where that is more. From there on the stage is wider than the page, and scrolls.
 - A small figure alone does not fill the stage: that is drawn as for one of 1.36 m.
 
 ## Example

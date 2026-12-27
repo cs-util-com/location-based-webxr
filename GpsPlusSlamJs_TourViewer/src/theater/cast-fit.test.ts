@@ -26,7 +26,9 @@ describe("the scale of a stage", () => {
     const k = scaleOf(three, ROOM);
     expect(3 * (1.7 * 0.45 * k + 8)).toBeCloseTo(360, 0);
     const many = Array.from({ length: 12 }, () => KING);
-    expect(1.7 * scaleOf(many, ROOM)).toBeCloseTo(96);
+    expect(1.7 * scaleOf(many, ROOM)).toBeCloseTo(0.45 * 400);
+    const low = { ...ROOM, high: 150 };
+    expect(1.7 * scaleOf(many, low)).toBeCloseTo(96);
   });
 
   it("never reaches over the stage's height", () => {
