@@ -12,7 +12,7 @@ Putting together who plays, outside of AR: a new play, somebody on its stage, an
   - `write(name | null)` its name as far as it is written, `rename(name)` when the writing is over, `storeWritten()`, name and text, when the page may be gone in a moment.
   - `setHeight`, `setNeck`, `takeBehindAway`, `remove`, `confirmRemove` - the figure that is open.
   - `undo`, `redo`, `prove`, `tab`, `show`, `readLibrary`, `lookOf(actorId)`.
-  - `text` - the page of the text (`text-editor.ts`). It is settled when that page or this one closes, before an undo, and when this one opens.
+  - `text` - the page of the text (`text-editor.ts`). It is settled when that page or this one closes, before an undo, and when this one opens. Where what is typed says nothing new, as an empty line, there is no step: an undo or a redo only takes it off the paper, and no other step with it.
   - Nothing rejects. What went wrong is in `cast.said`, and the play is as it was.
 
 ## Invariants & assumptions
