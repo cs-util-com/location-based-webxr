@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { withTake } from "../test-support/theater-bed";
-import { NEW_SCENE, type NewTake } from "../theater-document";
+import { NEW_SCENE, type NewTake, type Pin } from "../theater-document";
 import { contentMark, lastCopyIn } from "./last-copy";
 
 const TAKE: NewTake = {
@@ -37,6 +37,24 @@ describe("the mark of what a copy holds", () => {
         [],
       ),
     ];
+    expect(new Set(marks).size).toBe(marks.length);
+  });
+
+  // Why this test matters: a take that was kept, pinned, deleted and brought
+  // back waits with its pins. A copy from before the pins does not have them.
+  it("is another one after a change of what a take that waits holds", () => {
+    const pin: Pin = {
+      ...{ atS: 1, shift: [0, 0, 0], turn: 0, size: 1, nod: 0, roll: 0 },
+      lookAt: null,
+    };
+    const line = { lineId: "one", fromS: 1, toS: 2, words: "A nut" };
+    const held: Partial<NewTake>[] = [
+      {},
+      { pins: [pin] },
+      { pins: [{ ...pin, atS: 2 }] },
+      { lines: [{ ...line, by: "tap" }] },
+    ];
+    const marks = held.map((it) => contentMark(SCENE, [{ ...OTHER, ...it }]));
     expect(new Set(marks).size).toBe(marks.length);
   });
 

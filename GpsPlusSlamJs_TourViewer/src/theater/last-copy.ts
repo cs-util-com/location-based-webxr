@@ -48,19 +48,21 @@ function markOf(text: string): string {
 }
 
 /** A mark of what a copy of `scene` holds: how it is called, who plays and
- *  how, the takes that play, those nobody has decided about with where they lie
- *  and how they are cropped, and the script.
+ *  how, the takes that play, those nobody has decided about with where they
+ *  lie, how they are cropped, their pins and what is spoken in them, and the
+ *  script.
  *  What lies in the bin is not in a copy and does not count. */
 export function contentMark(
   scene: TheaterScene,
   undecided: readonly WaitingTake[],
 ): string {
-  // Only what can be changed while they wait: the rest is put together anew
-  // when their files are read.
+  // Only what a person can have changed: the rest is put together anew when
+  // their files are read.
   const waiting = undecided
-    .map(({ takeId, startS, lengthS, fromS = 0, pauses = [] }) =>
-      inOrder({ takeId, startS, lengthS, fromS, pauses }),
-    )
+    .map(({ takeId, startS, lengthS, ...more }) => {
+      const { fromS = 0, pauses = [], pins = [], lines = [] } = more;
+      return inOrder({ takeId, startS, lengthS, fromS, pauses, pins, lines });
+    })
     .sort();
   const { name = null, actors, parts } = scene;
   const kept = keptTakes(scene);

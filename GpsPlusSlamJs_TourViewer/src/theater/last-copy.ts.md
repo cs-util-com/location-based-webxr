@@ -8,7 +8,7 @@ What the page remembers of the last copy that was saved of a scene: when, and of
 
 - `COPY_FILE` - `last-copy.json`, beside the scene in its folder.
 - `LastCopy` - `{ atMs, of }`: when the file was handed over, and `contentMark` of the scene at that moment.
-- `contentMark(scene, undecided) -> string` - a short mark of what a copy holds: the name, those who play with their settings, the takes that play, the takes nobody has decided about with where they lie and how they are cropped, and the script.
+- `contentMark(scene, undecided) -> string` - a short mark of what a copy holds: the name, those who play with their settings, the takes that play, the takes nobody has decided about with where they lie, how they are cropped, their pins and what is spoken in them, and the script.
 - `markNow(state) -> string` - the same of the scene that is open. The copy is current while `page.copy.of` equals it.
 - `lastCopyIn(text) -> LastCopy | null` - what a file says; `null` for anything else than a note. Never throws.
 
@@ -18,6 +18,7 @@ What the page remembers of the last copy that was saved of a scene: when, and of
 - **It is nothing in a scene**: `scene-list.ts` counts it to the files that the page writes itself, so an empty scene with a note is as empty as one without.
 - It is written after the file has left the page and only for one that can be opened again (`scene-keeper.ts`). It says nothing of where the file is now.
 - What lies in the bin does not count, as it is in no copy: emptying the bin leaves the copy current. An undo makes it current again.
+- A take that waits and could not be read when the scene was opened is not in the mark of that page, though it is in the file. Once it can be read the page says that something was changed since: one copy too many, never one too few.
 - The mark does not depend on the order in which a scene was put together, nor on more than six digits behind the point: a sum of seconds that was stored comes back with other last digits. It has 64 bits and the length of the text; two scenes with the same mark would hide a change and lose nothing.
 
 ## Example
