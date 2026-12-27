@@ -66,6 +66,7 @@ function fakeDevice(over: Partial<TryOutDevice> = {}): TryOutDevice {
     stage: () => stage,
     sensor: (_page, onState) => ({
       start: () => onState("works"),
+      stop: () => onState("off"),
       rotation: () => phoneRotation({ alpha, beta: 60, gamma: 0 }, 0),
     }),
     ...over,
@@ -147,10 +148,23 @@ it("turns the head as far as the phone while the place is held", async () => {
   expect(yaw()).toBeCloseTo(0, 1);
 });
 
+// Why this test matters: how the phone is turned is read only while it moves
+// the figure, not all the time the page is open.
+it("no longer reads the phone once another way is chosen", async () => {
+  const stop = vi.fn();
+  await start("?v=b", {
+    sensor: () => ({ start: () => undefined, stop, rotation: () => null }),
+  });
+  expect(stop).not.toHaveBeenCalled();
+  $('[data-variant="a"]').click();
+  expect(stop).toHaveBeenCalledOnce();
+});
+
 it("lets the finger do it, and says so, without a sensor", async () => {
   await start("?v=b", {
     sensor: (_page, onState) => ({
       start: () => onState("missing"),
+      stop: () => undefined,
       rotation: () => null,
     }),
   });

@@ -250,7 +250,7 @@ export function findHead(picture: Pixels): FoundHead | null {
     sure: shoulders === null ? "guess" : "shoulders",
     layout: {
       crownTop: top / height,
-      neck: (shoulders ?? top + Math.round(tall / 3)) / height,
+      neck: (shoulders ?? top + Math.max(1, Math.round(tall / 3))) / height,
     },
   };
 }

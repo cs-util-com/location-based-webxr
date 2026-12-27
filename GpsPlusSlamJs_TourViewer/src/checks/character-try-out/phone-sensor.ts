@@ -14,6 +14,8 @@ export type SensorState = "off" | "waiting" | "asks" | "works" | "missing";
 export interface PhoneSensor {
   /** Begins to listen; called from a tap it may ask the person. */
   start(): void;
+  /** No longer listens; `start` begins again. */
+  stop(): void;
   /** `null` until it is known. */
   rotation(): Pose["rotation"] | null;
 }
@@ -35,6 +37,7 @@ export function createPhoneSensor(
   let state: SensorState = "off";
   let now: Pose["rotation"] | null = null;
   let screenDeg = 0;
+  let waiting: number | undefined;
   const become = (next: SensorState): void => {
     if (next === state) return;
     state = next;
@@ -63,7 +66,8 @@ export function createPhoneSensor(
     become("waiting");
     page.removeEventListener("deviceorientation", hear);
     page.addEventListener("deviceorientation", hear);
-    page.setTimeout(() => {
+    page.clearTimeout(waiting);
+    waiting = page.setTimeout(() => {
       if (state === "waiting") become(next);
     }, WAIT_MS);
   }
@@ -85,6 +89,13 @@ export function createPhoneSensor(
         become("waiting");
         void ask(request);
       }
+    },
+    stop() {
+      page.removeEventListener("deviceorientation", hear);
+      page.clearTimeout(waiting);
+      now = null;
+      // What was found out about the browser stays.
+      if (state === "works" || state === "waiting") become("off");
     },
     rotation: () => now,
   };

@@ -258,6 +258,7 @@ export function startTryOut(
     stage.jump();
     head = REST;
     if (variant === "b") sensor.start();
+    else sensor.stop();
     if (variant === "c") playS = 0;
   });
 

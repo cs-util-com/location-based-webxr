@@ -42,6 +42,21 @@ it("works as soon as the phone tells how it is turned", () => {
   expect(states).toEqual(["waiting", "works"]);
 });
 
+// Why this test matters: a page must not go on reading how a phone is turned
+// once nothing on it is moved by that.
+it("hears nothing after it was stopped, and again once it is started", () => {
+  const sensor = started();
+  tell(20);
+  sensor.stop();
+  tell(40);
+  vi.advanceTimersByTime(3000);
+  expect([states.at(-1), sensor.rotation()]).toEqual(["off", null]);
+  sensor.start();
+  tell(40);
+  expect(states.at(-1)).toBe("works");
+  expect(sensor.rotation()).not.toBeNull();
+});
+
 it("is missing when nothing, or nothing useful, comes", () => {
   const sensor = started();
   tell(null);
