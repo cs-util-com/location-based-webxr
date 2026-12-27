@@ -34,7 +34,11 @@ import {
 } from "../story-step-edits.js";
 import { wireExtentSlider } from "./extent-slider.js";
 import { wireFieldSliders } from "./field-sliders.js";
-import { inspectorEdit, type EntryAdvance } from "./inspector-edits.js";
+import {
+  inspectorEdit,
+  type EntryAdvance,
+  type InspectorEdit,
+} from "./inspector-edits.js";
 import { markNotSaved } from "./inspector-fields.js";
 import { inspectorFileOf } from "./inspector-file.js";
 import {
@@ -546,6 +550,49 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     writeField(input, selected);
     markKept();
   };
+  /** `edit` written by the page's command for its kind. A kind the inspector
+   *  gains does not compile before it is answered here. */
+  const send = (edit: InspectorEdit): TypedEditOutcome => {
+    const { edits } = deps;
+    switch (edit.kind) {
+      case "none":
+        return "written";
+      case "invalid":
+        // Said, and the tour's value shows again: nothing is kept.
+        deps.say(edit.reason);
+        return "written";
+      case "nowhere":
+        deps.say(NO_PLACE_FOR_TEXT);
+        return "refused";
+      case "station":
+        return edits.station(edit.stationId, edit.edit);
+      case "text":
+        return edits.text(edit.id, edit.text);
+      case "block":
+        return edits.block(edit.id, edit.field, edit.value);
+      case "model":
+        return edits.model(edit.id, edit.edit);
+      case "scene":
+        return edits.scene(edit.edit);
+      case "story-title":
+        return edits.storyTitle(edit.id, edit.title);
+      case "story-advance":
+        return edits.storyAdvance(edit.id, edit.advance);
+      case "story-step":
+        return edits.storyStep(edit.step);
+      case "turn":
+        // The page answers whether it took the turn.
+        return turn(edit.selection, edit.deg) ? "written" : "refused";
+      case "height":
+        return edits.groundItems([{ id: edit.id, alt: edit.alt }]);
+      case "viewpoint":
+        return edits.pictureViewpoint?.(edit.id, edit.viewpoint) ?? "refused";
+      default: {
+        const unanswered: never = edit;
+        return unanswered;
+      }
+    }
+  };
   const writeField = (input: TypedField, selected: string | null) => {
     const value = input.value;
     const field = input.dataset["field"] ?? "";
@@ -577,36 +624,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
       field,
       value,
     });
-    let outcome: TypedEditOutcome = "written";
-    if (edit.kind === "invalid") deps.say(edit.reason);
-    else if (edit.kind === "nowhere") {
-      deps.say(NO_PLACE_FOR_TEXT);
-      outcome = "refused";
-    } else if (edit.kind === "station")
-      outcome = deps.edits.station(edit.stationId, edit.edit);
-    else if (edit.kind === "text")
-      outcome = deps.edits.text(edit.id, edit.text);
-    else if (edit.kind === "story-title")
-      outcome = deps.edits.storyTitle(edit.id, edit.title);
-    else if (edit.kind === "story-advance")
-      outcome = deps.edits.storyAdvance(edit.id, edit.advance);
-    else if (edit.kind === "story-step")
-      outcome = deps.edits.storyStep(edit.step);
-    else if (edit.kind === "block") {
-      outcome = deps.edits.block(edit.id, edit.field, edit.value);
-    } else if (edit.kind === "model") {
-      outcome = deps.edits.model(edit.id, edit.edit);
-    } else if (edit.kind === "scene") {
-      outcome = deps.edits.scene(edit.edit);
-    } else if (edit.kind === "turn") {
-      // The view answers whether the page took the turn.
-      if (!turn(edit.selection, edit.deg)) outcome = "refused";
-    } else if (edit.kind === "height") {
-      outcome = deps.edits.groundItems([{ id: edit.id, alt: edit.alt }]);
-    } else if (edit.kind === "viewpoint") {
-      outcome =
-        deps.edits.pictureViewpoint?.(edit.id, edit.viewpoint) ?? "refused";
-    }
+    const outcome = send(edit);
     if (outcome === "refused") {
       if (answersFor(input).selected === selected) input.value = value;
       kept.set(key, { value, base: baseNow(input.defaultValue), row });

@@ -66,6 +66,8 @@ not take, wires its sliders and answers its buttons. The desktop's shell
 - **The store holds the app's state.** Kept here is only what is about the
   fields: the texts not taken (`kept`), the last refused one, the selection
   the typing is for, which parts are unfolded.
+- **No kind of edit is forgotten:** `send` switches over every kind of
+  `InspectorEdit` with a `never` default.
 - **A typed field commits on leaving it** (blur) **and, a line, on
   Enter** (in the description's text area Enter starts a new line), only
   when its text differs from the tour's (`defaultValue`): one edit, one
