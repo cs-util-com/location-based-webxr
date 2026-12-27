@@ -10,6 +10,7 @@ import {
   type TheaterScene,
   type WaitingTake,
 } from "../theater-document";
+import { libraryIdOf } from "./own-figure";
 import { undecidedTakes, type PageRootState } from "./page-slice";
 
 /** Lies beside the scene. It is about this phone and travels in no file. */
@@ -48,7 +49,7 @@ function markOf(text: string): string {
 }
 
 /** A mark of what a copy of `scene` holds: how it is called, who plays and
- *  how, the takes that play, those nobody has decided about with where they
+ *  how, the own figures they are drawn as, the takes that play, those nobody has decided about with where they
  *  lie, how they are cropped, their pins and what is spoken in them, and the
  *  script. Of a take that cannot be read and of which nothing else is known,
  *  its id is in `unreadIds`: whether the copy has it nobody can say.
@@ -65,9 +66,13 @@ export function contentMark(
     return inOrder({ takeId, startS, lengthS, fromS, pauses, pins, lines });
   });
   const waiting = [...known, ...unreadIds].sort();
-  const { name = null, actors, parts } = scene;
+  const { name = null, actors, parts, figures = [] } = scene;
   const kept = keptTakes(scene);
-  return markOf(inOrder([name, actors, kept, waiting, parts ?? null]));
+  const drawn = figures.filter(({ figureId }) =>
+    actors.some((actor) => actor.libraryId === libraryIdOf(figureId)),
+  );
+  const all = [name, actors, kept, waiting, parts ?? null];
+  return markOf(inOrder(drawn.length > 0 ? [...all, drawn] : all));
 }
 
 /** The same of the scene that is open, as it is now, with the takes that

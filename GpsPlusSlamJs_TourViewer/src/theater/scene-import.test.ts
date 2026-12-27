@@ -20,8 +20,11 @@ import {
   withTake,
   type TheaterPage,
 } from "../test-support/theater-bed";
+import { pngBlob } from "../test-support/png-blob";
 import { rawZip } from "../test-support/raw-zip";
 import { NEW_SCENE, type TheaterScene } from "../theater-document";
+import { MOST_FIGURES } from "./own-figure";
+import { LARGEST_PICTURE } from "./picture-file";
 import { exportScene } from "./scene-export";
 import type { ImportOutcome } from "./scene-import";
 import type { HeldScene } from "./scene-store";
@@ -52,8 +55,18 @@ function idOf(outcome: ImportOutcome): string {
 
 // ---- files as the page writes them ----
 
+/** Somebody drawn: a figure with its three pictures. */
+const DRAWN = {
+  figure: {
+    ...{ figureId: "ada", heightM: 1.2, crownTop: 0.1, neck: 0.3 },
+    hasMouths: true as const,
+  },
+  actor: { actorId: "ada", libraryId: "own:ada", name: "Ada" },
+  picture: pngBlob(60, 40),
+};
+
 /** A scene with a kept take of two seconds, one of its bin and one that waits,
- *  and its file. */
+ *  and with somebody drawn, and its file. */
 async function exported() {
   const bed = theaterBed();
   const page = bed.page();
@@ -62,9 +75,12 @@ async function exported() {
   const binned = await record(from, 1, { startS: 20 });
   const waiting = await record(from, 2, { startS: 40 });
   for (const { takeId } of [kept, binned, waiting]) await from.save(takeId);
+  await from.savePicture(DRAWN.figure.figureId, DRAWN.picture);
   const scene: TheaterScene = {
     ...withTake(withTake(from.scene, kept), binned, "deleted"),
     name: "A play",
+    actors: [...from.scene.actors, DRAWN.actor],
+    figures: [DRAWN.figure],
   };
   await from.saveScene(scene);
   const log = page.log.text();
@@ -95,8 +111,12 @@ async function expectWhole(
     ...NEW_SCENE,
     name: "A play",
     importedFrom: sent.from,
+    actors: [...NEW_SCENE.actors, DRAWN.actor],
+    figures: [DRAWN.figure],
     takes: [{ ...sent.kept, status: "kept" }],
   });
+  const picture = await scene.readPicture(DRAWN.figure.figureId);
+  expect(await bytesOf(picture!)).toEqual(await bytesOf(DRAWN.picture));
   expect(scene.found).toEqual([sent.waiting]);
   expect(scene.unusable).toEqual([]);
   for (const { takeId } of [sent.kept, sent.waiting]) {
@@ -124,7 +144,9 @@ describe("a scene out of a file", () => {
     expect([mine.sceneId, from]).not.toContain(sceneId);
     expect(await foldersOf(bed)).toEqual([mine.sceneId, sceneId]);
     const { files } = await bed.disk.list(sceneId);
-    expect([...files].sort()).toEqual(["log.json", "play.json"]);
+    expect([...files].sort()).toEqual([
+      ...["figure-ada.png", "log.json", "play.json"],
+    ]);
     // It opens none, and not at the next start either.
     await mine.saveScene(mine.scene);
     page.die();
@@ -278,6 +300,159 @@ describe("a scene out of a file", () => {
     const page = theaterBed().page();
     idOf(await page.store.importFile(blob));
     expect(page.asked).toBe(1);
+  });
+});
+
+// Why these tests matter: a picture is a drawing, and what comes with it is the
+// only copy of somebody's acting. No picture may keep that out, and none that
+// a phone could not hold may be written.
+describe("the pictures of a file", () => {
+  const figureOf = (figureId: string) => ({ ...DRAWN.figure, figureId });
+  const actorOf = (id: string) => ({
+    ...{ actorId: id, libraryId: `own:${id}`, name: id },
+  });
+  const drawn = (ids: readonly string[]) => ({
+    ...PLAY,
+    version: 3,
+    cast: [KING, ...ids.map(actorOf)],
+    figures: ids.map(figureOf),
+  });
+  const bytes = async (blob: Blob): Promise<Uint8Array> =>
+    new Uint8Array(await blob.arrayBuffer());
+  /** What comes of a play with a figure `ada`, and with `files` beside it. */
+  async function takenWith(
+    files: Readonly<Record<string, Uint8Array>>,
+    play: object = drawn(["ada"]),
+  ) {
+    const file = rawZip(filesWith({ "play.json": play, ...files }));
+    const { outcome, page } = await outcomeOf(file);
+    const scene = await opened(page.store.open(idOf(outcome)));
+    expect(scene.scene.takes).toHaveLength(1);
+    expect((await scene.read("0abc"))?.isWhole).toBe(true);
+    return { outcome, page, scene };
+  }
+
+  it.each<[string, () => Promise<Record<string, Uint8Array>>]>([
+    ["missing", () => Promise.resolve({})],
+    [
+      "no picture",
+      () => Promise.resolve({ "figure-ada.png": encode("<svg/>") }),
+    ],
+    [
+      "of more dots than a phone holds",
+      async () => ({ "figure-ada.png": await bytes(pngBlob(60_000, 60_000)) }),
+    ],
+    [
+      "one picture and not the three it should have",
+      async () => ({ "figure-ada.png": await bytes(pngBlob(40, 40)) }),
+    ],
+    [
+      "too heavy",
+      async () => ({
+        "figure-ada.png": await bytes(
+          new Blob([DRAWN.picture, new Uint8Array(LARGEST_PICTURE)]),
+        ),
+      }),
+    ],
+  ])("leave a figure without one that is %s", async (_, files) => {
+    const { outcome, page, scene } = await takenWith(await files());
+    expect(outcome).toMatchObject({ skipped: 1 });
+    expect(await scene.readPicture("ada")).toBeNull();
+    // The figure is still in the play: it says how tall its outline is.
+    expect(scene.scene.figures).toEqual([DRAWN.figure]);
+    expect(page.steps.join()).not.toContain("figure-ada");
+    expect(JSON.stringify(logged(page, "value left out"))).toContain(
+      "picture of figure ada",
+    );
+  });
+
+  // Why this test matters: a picture that says it is small and unpacks to
+  // gigabytes, or that was changed on its way, is one that is left out too.
+  it("leave out one that is not what the list says of it", async () => {
+    const zeros = new Uint8Array(200 * 1024 * 1024);
+    const packed = new Uint8Array(deflateRawSync(zeros));
+    const good = await bytes(DRAWN.picture);
+    for (const entry of [
+      { data: packed, method: 8, size: 100 },
+      { data: packed, method: 8, size: zeros.length },
+      { data: good, checkSum: 1 },
+    ]) {
+      const files = filesWith({ "play.json": drawn(["ada"]) });
+      const file = rawZip([...files, { name: "figure-ada.png", ...entry }]);
+      const { outcome } = await outcomeOf(file);
+      expect(outcome).toMatchObject({ is: "imported", skipped: 1 });
+    }
+  });
+
+  it("are refused with one name twice, as any file is", async () => {
+    const one = { name: "figure-ada.png", data: await bytes(DRAWN.picture) };
+    const files = filesWith({ "play.json": drawn(["ada"]) });
+    expect(await refusalOf(rawZip([...files, one, one]))).toEqual({
+      because: "damaged",
+    });
+  });
+
+  it("are written under no other name, and only for the figures", async () => {
+    const picture = await bytes(DRAWN.picture);
+    const names = [
+      ...["figure-bob.png", "figure-Ada.png", "figure-ada.jpg"],
+      ...["0abc/figure-ada.png", "figure-.png", "figure-ada.png.crswap"],
+    ];
+    const files = ["figure-ada.png", ...names].map((name) => [name, picture]);
+    const { outcome, page } = await takenWith(
+      Object.fromEntries(files) as Record<string, Uint8Array>,
+    );
+    expect(outcome).toMatchObject({ skipped: names.length });
+    const written = page.steps.filter((step) => step.includes("figure-"));
+    expect(new Set(written.map((step) => step.split("/").at(-1)))).toEqual(
+      new Set(["figure-ada.png"]),
+    );
+  });
+
+  it("are no more than a play can have", async () => {
+    const ids = Array.from({ length: MOST_FIGURES + 3 }, (_, i) => `f${i}`);
+    const picture = await bytes(DRAWN.picture);
+    const { outcome, page } = await takenWith(
+      Object.fromEntries(ids.map((id) => [`figure-${id}.png`, picture])),
+      drawn(ids),
+    );
+    expect(outcome).toMatchObject({ skipped: 3 });
+    const written = page.steps.filter((step) => step.includes("figure-"));
+    expect(new Set(written.map((s) => s.split("/").at(-1))).size).toBe(
+      MOST_FIGURES,
+    );
+  });
+
+  // Why this test matters: a take that was cut off is known by its folder
+  // alone. Whoever acted it may have been taken out of the play meanwhile.
+  it("come along for a take that only its folder knows", async () => {
+    const picture = await bytes(DRAWN.picture);
+    const play = {
+      ...drawn(["ada", "bob"]),
+      cast: [KING],
+      removed: ["ada", "bob"].map((id) => ({ ...actorOf(id), place: 1 })),
+    };
+    const files = filesWith().filter((file) => file.name.startsWith("0abc/"));
+    const other = files.map(({ name, data }) => [
+      name.replace("0abc", "0cut"),
+      name.endsWith("start.json")
+        ? encode({ version: 1, ...startOf({ actorId: "ada" }) })
+        : data,
+    ]);
+    const { outcome, scene } = await takenWith(
+      {
+        ...(Object.fromEntries(other) as Record<string, Uint8Array>),
+        "figure-ada.png": picture,
+        "figure-bob.png": picture,
+      },
+      play,
+    );
+    // Bob is in the play and nobody needs him: that is nothing to tell.
+    expect(outcome).toMatchObject({ skipped: 0 });
+    expect(scene.found.map((take) => take.actorId)).toEqual(["ada"]);
+    expect(scene.scene.figures).toEqual([DRAWN.figure]);
+    expect(await scene.readPicture("ada")).not.toBeNull();
+    expect(await scene.readPicture("bob")).toBeNull();
   });
 });
 
@@ -981,6 +1156,8 @@ describe("a file that means harm", () => {
           "name",
           "importedFrom",
           "cast",
+          "removed",
+          "figures",
           "takes",
           "clips",
           "parts",

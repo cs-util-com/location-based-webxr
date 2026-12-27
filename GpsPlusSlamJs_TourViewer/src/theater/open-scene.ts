@@ -135,7 +135,8 @@ export interface OpenScene extends Pick<PlayFacts, "playId"> {
   savePicture(figureId: string, picture: Blob): Promise<void>;
   /** `null` when there is none. Rejects when the disk does not give it. */
   readPicture(figureId: string): Promise<Blob | null>;
-  /** The pictures of `figures`, without those that are missing. */
+  /** The pictures of `figures`, without those that are missing or that the
+   *  disk does not give. Never rejects. */
   pictureFiles(figures: readonly OwnFigure[]): Promise<SceneFile[]>;
   saveLog(text: string): Promise<void>;
   /** Every file of every take but those `without`, also what is not written
@@ -640,7 +641,10 @@ export async function openScene(
     async pictureFiles(figures) {
       const all = figures.map(async ({ figureId }): Promise<SceneFile[]> => {
         const path = figureFile(figureId);
-        const data = await files.read(pathOf(path));
+        const data = await files.read(pathOf(path)).catch((e: unknown) => {
+          log.add("error", errorFields("read a picture", e));
+          return null;
+        });
         return data === null ? [] : [{ path, data }];
       });
       return (await Promise.all(all)).flat();

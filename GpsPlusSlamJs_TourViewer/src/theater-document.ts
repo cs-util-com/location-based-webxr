@@ -518,6 +518,15 @@ export function castInUse(
   };
 }
 
+/** `scene` as it is once its bin was emptied. */
+export function withoutBin(scene: TheaterScene): TheaterScene {
+  const takeIds = binnedTakes(scene).map((take) => take.takeId);
+  return theaterDocumentReducer(
+    { scene, draft: null, past: [], future: [] },
+    theaterDocumentActions.takesPurged({ takeIds }),
+  ).scene;
+}
+
 // ---- a scene from outside ----
 
 /** A take's id names a folder. */

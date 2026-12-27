@@ -40,6 +40,28 @@ describe("the mark of what a copy holds", () => {
     expect(new Set(marks).size).toBe(marks.length);
   });
 
+  // Why this test matters: a copy shows the figure as it was drawn then. One
+  // that only an undo could bring back is in none.
+  it("is another one after a change of a figure that somebody is drawn as", () => {
+    const drawn = {
+      ...{ figureId: "ada", heightM: 1.2, crownTop: 0.1, neck: 0.3 },
+    };
+    const king = { ...SCENE.actors[0]!, libraryId: "own:ada" };
+    const actors = [king, ...SCENE.actors.slice(1)];
+    const marks = [
+      contentMark({ ...SCENE, actors }, []),
+      contentMark({ ...SCENE, actors, figures: [drawn] }, []),
+      contentMark(
+        { ...SCENE, actors, figures: [{ ...drawn, heightM: 2 }] },
+        [],
+      ),
+    ];
+    expect(new Set(marks).size).toBe(marks.length);
+    expect(contentMark({ ...SCENE, figures: [drawn] }, [])).toBe(
+      contentMark(SCENE, []),
+    );
+  });
+
   // Why this test matters: a take that was kept, pinned, deleted and brought
   // back waits with its pins. A copy from before the pins does not have them.
   it("is another one after a change of what a take that waits holds", () => {

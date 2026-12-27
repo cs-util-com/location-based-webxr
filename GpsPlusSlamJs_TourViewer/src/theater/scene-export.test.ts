@@ -309,6 +309,74 @@ describe("a kept take that is not whole", () => {
   });
 });
 
+// Why these tests matter: whoever opens the file sees the play as it was drawn.
+// A drawing of somebody who was taken out is no more in it than their voice.
+describe("the pictures in the zip of a scene", () => {
+  const figureOf = (figureId: string) => ({
+    ...{ figureId, heightM: 1.2, crownTop: 0.1, neck: 0.3 },
+  });
+  const actorOf = (id: string) => ({
+    ...{ actorId: id, libraryId: `own:${id}`, name: id },
+  });
+  /** Ada plays, Bob's only take is in the bin, Eve's waits, and only an undo
+   *  leads back to Tim. */
+  async function drawn() {
+    const bed = theaterBed();
+    const page = bed.page();
+    const store = await openLast(page);
+    const ids = ["ada", "bob", "eve", "tim"];
+    for (const id of ids) await store.savePicture(id, new Blob([id]));
+    const binned = await record(store, 1, { actorId: "bob" });
+    const waits = await record(store, 1, { actorId: "eve" });
+    for (const { takeId } of [binned, waits]) await store.save(takeId);
+    const scene = {
+      ...withTake(store.scene, binned, "deleted"),
+      actors: [...store.scene.actors, actorOf("ada")],
+      removed: ["bob", "eve", "tim"].map((id) => ({
+        ...actorOf(id),
+        place: 3,
+      })),
+      figures: ids.map(figureOf),
+    };
+    return { page, store, scene, waits };
+  }
+  const picturesIn = (files: ReadonlyMap<string, number[]>): string[] =>
+    [...files.keys()].filter((name) => name.startsWith("figure-")).sort();
+
+  it("are those of who plays and of whose take waits", async () => {
+    const { store, scene, waits } = await drawn();
+    const undecided = { waiting: [waits] };
+    const { blob } = await exportScene(store, scene, "", NOW, undecided);
+    const files = await filesIn(blob);
+    expect(picturesIn(files)).toEqual(["figure-ada.png", "figure-eve.png"]);
+    expect(textOf(files.get("figure-ada.png"))).toBe("ada");
+    const inFile = sceneOf(files);
+    // The entry of the take in the bin is there, and with it who acted it.
+    expect(inFile.removed?.map((one) => one.actorId)).toEqual(["bob", "eve"]);
+    const taken = await theaterBed().page().store.importFile(blob);
+    expect(taken).toMatchObject({ is: "imported" });
+  });
+
+  it("are all of them while there is a take that cannot be read", async () => {
+    const { store, scene, waits } = await drawn();
+    const { blob } = await exportScene(store, scene, "", NOW, {
+      ...{ waiting: [waits], unusable: ["0gone"] },
+    });
+    expect(picturesIn(await filesIn(blob))).toHaveLength(4);
+  });
+
+  // Why this test matters: this is how recordings get out of a phone that is
+  // broken. A drawing that it does not give must not keep them in.
+  it("keep nothing from leaving when the disk does not give them", async () => {
+    const { page, store, scene } = await drawn();
+    page.unreadable = /figure-ada/;
+    const { blob } = await exportScene(store, scene, "", NOW);
+    const files = await filesIn(blob);
+    expect(picturesIn(files)).toEqual([]);
+    expect(files.has("play.json")).toBe(true);
+  });
+});
+
 // Why this test matters: a person who sends the log to get help must not send
 // their voice with it. The made-up voice here is a word that can be found.
 it("the log alone holds nothing of a voice", async () => {
