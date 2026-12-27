@@ -6,10 +6,7 @@
 import fc from "fast-check";
 import { MathUtils } from "three";
 import { describe, expect, it } from "vitest";
-import {
-  torchBearer,
-  type RaisedArm,
-} from "../checks/character-try-out/test-pictures";
+import { torchBearer, type RaisedArm } from "../test-support/figure-pixels";
 import { createFigureGrid } from "./figure-grid";
 import { outlineOf, type OutlineRow } from "./figure-picture";
 import { createFigureWarp, type FigureWarp } from "./figure-warp";

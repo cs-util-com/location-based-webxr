@@ -6,11 +6,11 @@
  * Sidecar: `library-sheet.ts.md`.
  */
 
-import { sheetCells } from "../../character-canvas";
-import { outlineOf, type Pixels } from "../../theater/figure-picture";
-import { headCutOf } from "../../theater/head-cut";
-import type { FigureSize } from "../../theater/head-body-map";
-import type { FigureSheet } from "../../theater/sheet-paint";
+import { sheetCells } from "../character-canvas";
+import { outlineOf, type Pixels } from "./figure-picture";
+import { headCutOf } from "./head-cut";
+import type { FigureSize } from "./head-body-map";
+import type { FigureSheet } from "./sheet-paint";
 import { findHead, type FoundHead } from "./head-finder";
 
 /** A saved character does not say how tall it is: it stands like the king. */

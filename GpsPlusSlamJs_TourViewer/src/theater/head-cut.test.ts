@@ -11,7 +11,7 @@ import {
   rect,
   torchBearer,
   type RaisedArm,
-} from "../checks/character-try-out/test-pictures";
+} from "../test-support/figure-pixels";
 import type { Pixels } from "./figure-picture";
 import { headCutOf, type CutLine } from "./head-cut";
 

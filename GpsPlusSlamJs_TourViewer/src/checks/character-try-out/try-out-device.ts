@@ -17,7 +17,7 @@ import {
   pixelsOf,
   type Box,
   type Performer,
-} from "./library-sheet";
+} from "../../theater/library-sheet";
 import { createPhoneSensor } from "./phone-sensor";
 import type { Candidate } from "./try-out-slice";
 import { createTryOutStage } from "./try-out-stage";
