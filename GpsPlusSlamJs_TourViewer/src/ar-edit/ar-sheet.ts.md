@@ -49,8 +49,9 @@ button AR has no answer for says "This cannot be changed in AR.".
 `ar-sheet-size.ts` has the numbers. A drag sets `--ar-sheet-share`, a share
 of what a keyboard leaves in sight, and never more than the upper limit,
 also while the finger is down. A drag the browser takes away
-(`pointercancel`) leaves the sheet as it was. It opens at the same height
-each time.
+(`pointercancel`) leaves the sheet as it was. Closing it ends the drag: AR
+can end under the finger, and that touch may never report its end. It opens
+at the same height each time.
 
 `ar-sheet.css` raises a low sheet while a text is typed in it, and folds its
 head away when a keyboard leaves it little room, on a phone held sideways its

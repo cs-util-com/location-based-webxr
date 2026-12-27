@@ -193,6 +193,8 @@ export function createArSheet(host: ArSheetHost): ArSheet {
 
   function shut(): void {
     drawn = null;
+    // AR can end under a finger on the edge, whose end then never comes.
+    letGoOfEdge();
     // Writes what is still being typed, to the item it was typed for.
     inspector.stopInspector();
     inspector.emptyInspector();
@@ -232,11 +234,14 @@ export function createArSheet(host: ArSheetHost): ArSheet {
     readonly hold: number;
     readonly before: number;
   } | null = null;
+  function letGoOfEdge(): void {
+    drag = null;
+    delete sheet.dataset["dragging"];
+  }
   function endDrag(event: PointerEvent, rest: (from: number) => void): void {
     if (event.pointerId !== drag?.pointer) return;
     const { before } = drag;
-    drag = null;
-    delete sheet.dataset["dragging"];
+    letGoOfEdge();
     rest(before);
   }
   grip.addEventListener("pointerdown", (event) => {

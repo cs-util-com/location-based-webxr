@@ -464,4 +464,26 @@ describe("the AR sheet's height", () => {
     expect(share(page)).toBe(SHEET_SHARE);
     expect(page.state().sheet).toBe("open");
   });
+
+  it("can be dragged again after it was closed under the finger", () => {
+    // Why this test matters: AR can end while a finger holds the edge, and
+    // the browser may never tell how that touch ended. The sheet would keep
+    // waiting for it, and its edge would be stuck in every later visit.
+    const page = setUp();
+    page.open("free-model");
+    const drag = dragged(page);
+    drag.down();
+    drag.to(0.5);
+    page.close();
+    page.open("free-model");
+    expect(share(page)).toBe(SHEET_SHARE);
+    drag.to(0.3);
+    expect(share(page), "by the finger of before").toBe(SHEET_SHARE);
+    drag.down();
+    drag.to(0.4);
+    expect(share(page)).toBeCloseTo(0.4, 6);
+    expect(page.el.dataset["dragging"]).toBe("");
+    page.close();
+    expect(page.el.dataset["dragging"]).toBeUndefined();
+  });
 });
