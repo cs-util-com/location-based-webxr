@@ -7,6 +7,7 @@
  * Sidecar: `figure-hand.ts.md`.
  */
 
+import { calledFirst } from "./actor-words";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { Group, type Object3D } from "three";
 import {
@@ -402,7 +403,7 @@ export function createFigureHand({
     const value = valueText(step.pose ?? one.pose, one.sizeM);
     const name = nameOf(state().theater.document.scene, one.actorId);
     if (at !== null) return { text: value ?? name, at };
-    const text = value ?? `The ${name} is not in the picture`;
+    const text = value ?? `${calledFirst(name)} is not in the picture`;
     return { text, at: { x: view.widthPx / 2, y: TAG_EDGE_PX } };
   }
 

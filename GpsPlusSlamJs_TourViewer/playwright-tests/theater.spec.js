@@ -226,7 +226,7 @@ test("a scene is saved as a file, opened again as a second scene, and played in 
   await page.reload();
 
   // It has a name, which goes with it.
-  const name = page.getByLabel("Name");
+  const name = page.locator("#start-page").getByLabel("Name");
   await expect(async () => {
     if (!(await name.isVisible())) await page.locator("#dots").click();
     await expect(name).toBeVisible({ timeout: 500 });

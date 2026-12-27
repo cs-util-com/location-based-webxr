@@ -10,6 +10,7 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 
 ## Invariants & assumptions
 
+- Before AR either the start page or the cast page (`cast-page.ts`) is seen. The back gesture closes the layers of the second (`back-steps.ts`).
 - **The picture of the camera takes fingers only where nothing else lies.** `.room` is the lowest layer of the overlay; what a finger there means says `figure-hand.ts`, what comes of it `pin-editor.ts`.
 - A finger on the overlay is no `select` of the AR session, and one that rests opens no menu.
 - The figure at hand has its name beside it, and the value while that changes (`director.room.tag()`).

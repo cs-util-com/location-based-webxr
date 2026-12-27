@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The scenes as the start page has them: what a tap on a scene does, on "New scene" and on "Open a file", what the page says while that runs, and what came of it. `scene-keeper.ts` does each of these alone; here they are put together to what a person asks for.
+The scenes as the start page has them: what a tap on a scene does, on "New play" and on "Open a file", what the page says while that runs, and what came of it. `scene-keeper.ts` does each of these alone; here they are put together to what a person asks for.
 
 ## Public API
 
@@ -18,6 +18,7 @@ The scenes as the start page has them: what a tap on a scene does, on "New scene
 
 ## Invariants & assumptions
 
+- `begin()` resolves with whether the empty scene is there: `cast-editor.ts` opens its stage then.
 - **`page.goingTo` runs from the tap to the end**, over the import and the opening behind it, so that the page can show it at the place that was tapped. While it is set, or while anything else runs, another tap does nothing.
 - **After a file its scene is open.** The page says that it is a new one beside the others, or which copy it is of one that was there, and how much of the file was left out. When it is taken in and cannot be opened, the page says that it is there.
 - **Nothing is called off that cannot be.** From the moment the scene is on this phone `goingTo.isTaken` is set, and the page offers no way out while it is opened. A call-off that came just before that opens nothing: the page stays where it is and says that the scene is there now.

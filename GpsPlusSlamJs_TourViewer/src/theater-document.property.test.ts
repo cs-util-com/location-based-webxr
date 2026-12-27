@@ -7,6 +7,7 @@ import {
   NEW_SCENE,
   parseTheaterScene,
   SAME_MOMENT_S,
+  sceneToStore,
   takesToEdit,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
@@ -193,6 +194,29 @@ const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
     ...[0, 30].flatMap((startS): Edit[] => [
       { do: "record", actorId: "king", startS, lengthS: 10, again: 9 },
       { do: "keep" },
+    ]),
+    ...edits,
+  ]);
+
+/** Everybody has a take in the bin, which brings its actor back; then they go
+ *  and come. */
+const GUEST_EDITS: fc.Arbitrary<Edit[]> = fc
+  .array(
+    fc.oneof(
+      fc.record({
+        do: fc.constant("remove" as const),
+        ...{ pick: fc.nat({ max: 2 }), to: fc.constant(0) },
+      }),
+      casting,
+      simple("bring back", "bring back", "drop", "drop", "keep"),
+      simple("undo", "redo", "offer the bin"),
+    ),
+    { maxLength: 30, size: "max" },
+  )
+  .map((edits) => [
+    ...NEW_SCENE.actors.flatMap(({ actorId }): Edit[] => [
+      { do: "record", actorId, startS: 1, lengthS: 10, again: 9 },
+      { do: "drop" },
     ]),
     ...edits,
   ]);
@@ -502,6 +526,24 @@ describe("the scene, whatever is done to it", () => {
           expect(what(scene)).toEqual(what(before.scene));
         });
       }),
+    );
+  });
+
+  // Why this test matters: the actors stand on the stage in a row that a person
+  // knows. A place that was noted while somebody was back only for a take in
+  // the bin put them into another one.
+  it("has its actors in the order of the start after all undos", () => {
+    const idsIn = (scene: TheaterScene) => scene.actors.map((o) => o.actorId);
+    fc.assert(
+      fc.property(GUEST_EDITS, (edits) => {
+        const end = through(edits).at(-1)!;
+        const { scene, past } = undoAll(reduce(end, act.takeDropped()));
+        expect(past).toEqual([]);
+        expect(idsIn(scene)).toEqual(idsIn(NEW_SCENE));
+        const stored = sceneToStore(end).actors;
+        expect(stored).toEqual(reduce(end, act.takeDropped()).scene.actors);
+      }),
+      { numRuns: 300 },
     );
   });
 

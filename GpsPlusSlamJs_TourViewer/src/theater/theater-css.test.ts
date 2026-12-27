@@ -36,7 +36,10 @@ describe("the colours of the page", () => {
   });
 
   it("are all there, and none is there for nothing", () => {
-    const used = new Set([...usedIn(css), ...lanes, ...onStage]);
+    const cast = read("./cast.css").replaceAll(/\/\*[\s\S]*?\*\//g, "");
+    expect(cast.match(COLOUR)).toBeNull();
+    const all = usedIn(css + cast);
+    const used = new Set([...all, ...lanes, ...onStage]);
     expect([...setHere].sort()).toEqual([...used].sort());
   });
 
@@ -48,6 +51,9 @@ describe("the colours of the page", () => {
     const sheets = [
       ...read("../../theater.html").matchAll(/stylesheet" href="([^"]+)"/g),
     ].map(([, href]) => href);
-    expect(sheets).toEqual(["./design.css", "./src/theater/theater.css"]);
+    expect(sheets).toEqual([
+      ...["./design.css", "./src/theater/theater.css"],
+      "./src/theater/cast.css",
+    ]);
   });
 });

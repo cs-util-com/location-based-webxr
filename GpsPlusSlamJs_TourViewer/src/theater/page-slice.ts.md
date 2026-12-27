@@ -8,6 +8,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 
 - `pageReducer`, `pageActions`, `PageRootState` (`{ theater, page }`).
 - `ownOf(known, takeId) -> T | undefined` - what `takes`, `lengths` or `speeches` says of a take. A take from a file may be called `constructor`; read by a plain index that would find something every object has.
+- `isAllInPlay(state)` - whether the play knows of everything in its folder: no take waits, is unreadable or unusable, and no scene file was put aside. While it is false, somebody to whom nothing in the play leads can still be needed.
 - `Deletes` - what can be deleted for good: `bin` (takes that are not in the scene), `lost` (recordings that cannot be read), `scene`.
 - `GoingTo` - what the page is on its way to: a scene, a new one, or what is in a file.
 - `TakeStatus` - what came of reading a take:
