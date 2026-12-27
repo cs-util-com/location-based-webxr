@@ -46,6 +46,10 @@ export type Answer = "" | "new" | "out" | `actor:${string}`;
 export type Answers = Readonly<Record<string, Answer>>;
 export const BEFORE = "";
 export const NOBODY = "\n";
+/** The one for `key`. A name may be a word that every object knows, as
+ *  "constructor" is one. */
+export const answerFor = (answers: Answers, key: string): Answer =>
+  Object.hasOwn(answers, key) ? answers[key]! : "";
 
 type Reading = Extract<ScriptReading, { kind: "read" }>;
 
@@ -175,7 +179,7 @@ function speakersOf(
   const cast = comes.map((name) => comingAs(scene, name, newId));
   const byKey = new Map(cast.map((one) => [nameKey(one.name), one.actorId]));
   for (const { key, name, isNeeded } of asked) {
-    const answer = answers[key];
+    const answer = answerFor(answers, key);
     if (answer === "new") {
       const one = comingAs(scene, name, newId);
       cast.push(one);
@@ -191,15 +195,17 @@ function speakersOf(
 
 const onStage = (
   { actors }: TheaterScene,
-  answer: Answer | undefined,
+  answer: Answer,
 ): string | undefined =>
   actors.find((one) => answer === `actor:${one.actorId}`)?.actorId;
 
 /** What stands in `read` without a name, and whose words it is: of nobody
  *  where it is left out, `undefined` while that is not said. */
 function looseIn(scene: TheaterScene, read: Read, answers: Answers) {
-  const by = (key: string): string | null | undefined =>
-    answers[key] === "out" ? null : onStage(scene, answers[key]);
+  const by = (key: string): string | null | undefined => {
+    const answer = answerFor(answers, key);
+    return answer === "out" ? null : onStage(scene, answer);
+  };
   const { before, nobody, nobodyAt } = read;
   const first = { text: before, at: { part: 0, line: 0 }, by: by(BEFORE) };
   return [

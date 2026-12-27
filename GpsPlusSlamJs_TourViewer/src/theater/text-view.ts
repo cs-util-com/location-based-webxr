@@ -17,6 +17,7 @@ import { nameKey, oneLine } from "./script-text";
 import {
   BEFORE,
   NOBODY,
+  answerFor,
   readTyped,
   textOfScene,
   type Answer,
@@ -335,12 +336,14 @@ export function speakersView(
   const { asked, before, nobody, comes } = typed;
   const first = before === "" ? [] : [before];
   const rows = [
-    ...looseRow(scene, BEFORE, first, answers[BEFORE] ?? ""),
-    ...looseRow(scene, NOBODY, nobody, answers[NOBODY] ?? ""),
-    ...asked.map((one) => rowOf(scene, one, answers[one.key] ?? "")),
+    ...looseRow(scene, BEFORE, first, answerFor(answers, BEFORE)),
+    ...looseRow(scene, NOBODY, nobody, answerFor(answers, NOBODY)),
+    ...asked.map((one) => rowOf(scene, one, answerFor(answers, one.key))),
   ];
   // Whoever was taken out and has lines has a place already.
-  const n = asked.filter((o) => o.isNeeded && answers[o.key] === "new").length;
+  const n = asked.filter(
+    (o) => o.isNeeded && answerFor(answers, o.key) === "new",
+  ).length;
   const isFull = n + comes.length > actorsLeft(s.theater.document);
   const trouble = isFull ? FULL.actors : "";
   const isReady = isAnswered(s, { rows }) && !isFull;

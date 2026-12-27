@@ -513,6 +513,29 @@ describe("names that nobody has", () => {
     expect(names()).toHaveLength(MOST_ACTORS);
   });
 
+  // Why this test matters: every object has something under this name. Taken
+  // for an answer, the row would be empty and the button on, without use.
+  it("may be a word that every object knows", () => {
+    const room = MOST_ACTORS - 3;
+    const all = Array.from({ length: room }, (_, i) => `N${i}: Oh.`);
+    type([...all, "Constructor: Me."].join("\n"));
+    text().ask();
+    const asked = () => {
+      const { sheet } = view();
+      if (sheet?.is !== "speakers") throw new Error("not asked");
+      return sheet;
+    };
+    expect(asked().rows.at(-1)).toMatchObject({
+      key: "constructor",
+      answer: "",
+    });
+    expect(asked().use.isDisabled).toBe(true);
+    text().answer("constructor", "actor:king");
+    expect(asked().use.isDisabled).toBe(false);
+    text().use();
+    expect(names()).toHaveLength(MOST_ACTORS);
+  });
+
   it("of the page come by themselves", async () => {
     await director.cast.begin();
     type("Squirrel: Nuts!");
