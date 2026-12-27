@@ -36,13 +36,15 @@ It says what it will take back.
   a re-minted code (null) is not counted; null - no offer - when no
   automatic change is among them.
 - `undoSettle({ tour, target, visit, settledVisit, settledItems, written,
-log, changed, say })` - the run of a settle's offer: the document's undo, the
+log, changed, say, sayWritten })` - the run of a settle's offer: the document's undo, the
   `tourAuthoring/settleUndone` log (the visit of the tap, the visit whose
   settle took the step, and the codes, frames and objects that went
   back), `changed()` (the page brings the scene, the earlier objects'
   frames and the readout along, and forgets the settle's per-code
-  records), then `say` names what was undone once the draft writes
-  settled:
+  records), then `sayWritten` (`object-editing.ts` `announceWritten`) names
+  what was undone once the draft writes settled, by the rule of every late
+  outcome - not over a newer note, unless the backup failed, and a report
+  waits for it:
   - what actually went back: "Undone: the code's improvement - the code
     and everything that moved with it are back where they were." (the
     codes, for several), or, when none of its codes went back (one
@@ -58,7 +60,7 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
   - "The next Finish saves this in the zip." added when `written` - a
     Finish wrote the tour since the settle, so the saved zip still has
     the change.
-  - A refusal (a Finish rebuilds, a photo's picture is gone) is said and
+  - A refusal (a Finish rebuilds, a photo's picture is gone) is said (`say`) and
     returns null.
 - `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden,
 finishesWritten })` ->

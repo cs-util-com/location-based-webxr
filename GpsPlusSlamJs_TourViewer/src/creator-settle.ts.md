@@ -25,7 +25,9 @@ the book, not only the one in hand.
     placement or Move reached the document after its visit's settle (it
     waited for the draft question, which in AR is answered after the
     visit), with the station it started, through that record, as one step
-    of its own; `unsettle(visit)` forgets the running visit's settle
+    of its own, which is not a change of the creator's
+    (`creator-document.ts` `settleLate`: an undo of their last change runs
+    it again); `unsettle(visit)` forgets the running visit's settle
     (a Finish that wrote nothing, so the session end settles it again)
     and withdraws that settle's offer (`withdrawUndo`).
   - `refusalLead()`, `judgeRefusal()`, `judgeOnNewFix()`,
@@ -144,7 +146,8 @@ the book, not only the one in hand.
     the visit's end settles everything.
   - **An item is settled once per placement.** The record keeps the
     placements its settle took (`settled`, by identity, filled once the
-    document took the settle's step), and `settleLate` leaves those alone.
+    document took the settle's step), and `settleLate` leaves those alone,
+    but for the one whose own late step an undo just took back.
     A new item that waited was not among the page's entries at the settle,
     and neither was an item of the opened file whose first change is a Move
     that waited: both are settled as they land. The waiting Move of an item that was an entry already is not: its

@@ -62,16 +62,18 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   - `reset()` - a tour closed: selection and note go.
   - `endVisit()` - a visit ended: the same, but a move still waiting for its
     answer is said to be not made ("The photo was not moved.").
-  - `announce(text)` - show `text` as the list's outcome, held as an
-    action's is: what the AR strip's Undo of a settle undid
+  - `announce(text)` - show `text` as the list's note, held as an action's
+    outcome is: why the AR strip's Undo of a settle was refused
     (`creator-undo.ts`).
+  - `announceWritten(writes, outcome)` - say how that Undo ended, as any
+    action's outcome (below); settles as `writes` does, false when it throws.
   - `report(text)` - the same, for a report the creator did not cause
     (`creator-previews.ts`'s items not shown in AR); `text` is a function
     that words the note. It waits:
     - while an outcome with an Undo is held, so it never takes a held Undo
       away;
     - while an action's draft writes run (a text, a Move, a delete, the
-      undo of either), whose outcome would replace it before anybody read
+      undo of either or of a settle), whose outcome would replace it before anybody read
       it. It then follows the hold of that outcome, or is said at once when
       the action ends without one. The wait of a change for the draft
       question is not one of these: that answer can take minutes.
@@ -197,20 +199,26 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   moved." and none of the three happen. The row shows "Moving…" meanwhile.
   In AR it lands after its visit, whose settle did not see an item of the
   opened file that no change had touched: it is settled as it lands
-  (`settleLate`), or it would stay where the tap put it. That settle is
-  the document's last step then, and the Move's outcome is said all the
-  same.
+  (`settleLate`), or it would stay where the tap put it.
 - **A late outcome never covers a newer note** (`whenWritten`, the one place
   every action's outcome goes through: a text, a pose edit, a change of
-  station, a delete, the undo of either). It is said only while the note is
+  station, a delete, the undo of either or of a settle). It is said only while the note is
   the one its own action left: a hint said meanwhile is what the creator
   needs now. An action that starts takes the note over, so of two under way
   the newer one's outcome is the last word; a tap that only selects says
   nothing newer. A backup that failed is always said. The Undo that comes
   with a delete's outcome is offered beside the newer note, whose hold
-  starts again with it: on the page it is the only way back.
-- **A move's outcome is said only while the move is the document's last
-  step**: an Undo or a later change may come before its backup landed, and
+  starts again with it: on the page it is the only way back. An action
+  whose change is not the last one any more has nothing to say, and its own
+  note ("Deleting …") goes.
+- **A late settle is no later change** (`creator-document.ts`
+  `isLastChange`). What waited together for the draft question lands
+  together, and a Move or a placement that landed after its visit is settled
+  then, as a step of its own. The change after it is still the creator's
+  last: its outcome is said, and a delete's Undo offered, which takes back
+  the delete and leaves the settle (`undoChange`).
+- **A move's outcome is said only while the move is the creator's last
+  change**: an Undo or a later change may come before its backup landed, and
   the note is theirs. A backup that failed is still said after a later
   change ("The move of <name> could not be backed up: ...").
 - **A move keeps the object's facing** (`ar-pose-write.ts`): its compass
@@ -250,7 +258,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   delete, save"). In AR a Finish first settles the running visit
   (`settleVisit`), and a re-pose that moves an object is a later change
   that withdraws it (one that moves nothing is no step, the document's
-  `putObject`). The tap checks again (`stillUndoable`): a change that
+  `putObject`). The tap checks again (`standsAt`): a change that
   rendered nothing since the button was shown makes it take back nothing. The Undo is the document's
   `undone`: the object comes back at its old place in the tour, into the
   scene, the draft (the listener: the record first, the tombstone after,
@@ -267,7 +275,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   with "The next Finish saves this in the zip." when a Finish wrote the
   delete meanwhile.
   A delete's own outcome ("Deleted ...") is said only while the delete
-  is still the document's last step: the strip's Undo may take it back
+  is still the creator's last change: the strip's Undo may take it back
   before its draft write lands, and its note must not be overwritten.
   A write that did not land is still said after that, without an Undo:
   "The delete of <name> could not be backed up: <NOT_BACKED_UP>"
@@ -332,7 +340,11 @@ editing.render(); // from the panel's render
 - `authoring-settle.test.ts` "a late outcome after a newer note" - for each
   action, on a slow draft store: the outcome said while its own note stands,
   the newer note kept, a failed backup said over it; the last of two actions
-  under way; the page's Undo of a delete beside the newer note.
+  under way; the page's Undo of a delete beside the newer note;
+  "Deleting …" gone when another change followed. "a change that waited with
+  a Move of a visit that is over": its outcome said, a delete's Undo taken
+  with what landed beside it still settled. "the undo of a settle, being
+  written": a report waits, a newer note stays, a failed backup is said.
 - `authoring-settle.test.ts` "a finger's edit of an item" - through the
   composed setup: the item given to the finger where the scene draws it;
   each edit written, read back and settled; the settle after one Undo equal
