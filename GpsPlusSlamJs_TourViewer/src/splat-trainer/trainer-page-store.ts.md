@@ -21,7 +21,8 @@ onSave?, keepLook? }`: the
   finished stretch keeps of its look: `{ small, sharp }` (`kept-look.ts`;
   the page's keeps a 480 px picture and a 1200 px JPEG; absent, the
   picture is kept as it is).
-- `SaveNote` - `started`, `packed` with the file's `bytes`, `saved`,
+- `SaveNote` - `started`, `packed` with the file's `bytes`, `saved`
+  (with `download` when only a download was started),
   `cancelled`, or `failed` with its `message` and the file `names` that may
   stand in it.
 - `TrainerSideTables` - `files`, `inputs` and `plans` keyed by recording
@@ -38,7 +39,8 @@ save, dispose }`.
     recording a fresh id so a late read of an earlier file is ignored.
   - `save(pick)` - `pick` is the save dialog's promise, asked for in the
     click before anything awaits. Cancelled ends quietly, an unavailable
-    dialog falls back to a download, any error ends in `saveFailed`. A
+    dialog falls back to a download (told apart in the state, since nothing says
+    whether it was kept), any error ends in `saveFailed`. A
     picked file the save did not write is released with the framework's
     `releaseUnusedPick` (never deleted, since the browser may already have
     emptied it), and its sentence goes into `saveFailed`'s `left`.

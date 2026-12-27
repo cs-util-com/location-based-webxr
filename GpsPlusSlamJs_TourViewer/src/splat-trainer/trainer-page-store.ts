@@ -52,7 +52,8 @@ export type SaveNote =
   | { readonly kind: "started" }
   /** The file is made; it is not written yet. */
   | { readonly kind: "packed"; readonly bytes: number }
-  | { readonly kind: "saved" }
+  /** With `download` it was only handed to the browser as a download. */
+  | { readonly kind: "saved"; readonly download?: true }
   | { readonly kind: "cancelled" }
   /** `names` are the file names `message` may carry. */
   | {
@@ -420,14 +421,17 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       deps.onSave?.({ kind: "packed", bytes: blob.size });
       const picked = await pick;
       if (picked.kind === "cancelled") return cancelled();
+      const download = picked.kind !== "picked";
       if (picked.kind === "picked") {
         names.push(picked.handle.name);
         await deps.write(picked.handle, blob);
       } else if (!(await deps.download(blob, name))) {
         return cancelled();
       }
-      store.dispatch(A.saveSucceeded({ count: windowsInFile(state).length }));
-      deps.onSave?.({ kind: "saved" });
+      store.dispatch(
+        A.saveSucceeded({ count: windowsInFile(state).length, download }),
+      );
+      deps.onSave?.({ kind: "saved", ...(download ? { download } : {}) });
     } catch (err) {
       const message = errorText(err);
       deps.onSave?.({ kind: "failed", message, names });

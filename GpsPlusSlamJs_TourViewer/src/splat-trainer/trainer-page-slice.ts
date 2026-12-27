@@ -123,6 +123,9 @@ export interface TrainerPageState {
     readonly error: string | null;
     /** How many stretches the last successful save wrote. */
     readonly savedCount: number | null;
+    /** The last successful save only started a download: whether the
+     *  browser kept the file, no page is told. */
+    readonly download: boolean;
     /** After a failed save, what became of the file the person picked
      *  (`releaseUnusedPick`'s sentence), or null when none was picked. */
     readonly left: string | null;
@@ -144,7 +147,13 @@ export const initialTrainerPageState = (
   stopDialog: null,
   held: false,
   banner: null,
-  save: { status: "idle", error: null, savedCount: null, left: null },
+  save: {
+    status: "idle",
+    error: null,
+    savedCount: null,
+    download: false,
+    left: null,
+  },
 });
 
 /** Stretch numbers as people count them. */
@@ -209,12 +218,7 @@ function startNext(s: S): void {
 
 function markUnsaved(s: S): void {
   if (s.save.status === "saved") {
-    s.save = {
-      status: "idle",
-      error: null,
-      savedCount: s.save.savedCount,
-      left: null,
-    };
+    s.save = { ...s.save, status: "idle", error: null, left: null };
   }
 }
 
@@ -476,11 +480,12 @@ const trainerPageSlice = createSlice({
     saveStarted(s) {
       s.save = { ...s.save, status: "saving", error: null, left: null };
     },
-    saveSucceeded(s, a: PayloadAction<{ count: number }>) {
+    saveSucceeded(s, a: PayloadAction<{ count: number; download?: boolean }>) {
       s.save = {
         status: "saved",
         error: null,
         savedCount: a.payload.count,
+        download: a.payload.download === true,
         left: null,
       };
     },

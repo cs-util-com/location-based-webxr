@@ -40,7 +40,8 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
   true while a stretch finished under the open dialog and the next start
   waits for the person's answer.
 - `banner`, and `save`: `{ status: idle | saving | saved | failed, error,
-savedCount, left }`; `left` is the sentence about a picked file a failed
+savedCount, download, left }`; `download` is true when the last save only
+  started a download, whose end no page is told; `left` is the sentence about a picked file a failed
   save did not write (it may now be empty), or null.
 
 ## Actions
@@ -72,7 +73,7 @@ savedCount, left }`; `left` is the sentence about a picked file a failed
   attempt; attempt n gets `attemptTimeScale(n)` = 2 to the power n - 1 of
   the first try's time), `decided({ id, decision
 })` (only on a finished poor stretch; null undoes).
-- Save: `saveStarted`, `saveSucceeded({ count })`, `saveFailed({ message, left? })`,
+- Save: `saveStarted`, `saveSucceeded({ count, download? })`, `saveFailed({ message, left? })`,
   `saveCancelled`. Any change to what goes into the file makes a saved run
   unsaved again.
 

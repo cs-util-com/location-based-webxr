@@ -94,6 +94,8 @@ reader's `no-depth` code, any other recording that cannot be used).
   disabled and `aria-busy`, while the probe runs; the warning stays; a
   probe that finds built-in graphics again says "Still the built-in
   graphics."
+- A save where the browser has no save dialog reads "Download started", never
+  "Saved": whether the file was kept, no page is told.
 - The stopped bar counts in the singular for one stretch and names a save
   made while stopped. `minutesText` says nothing for a time that is not a
   finite, non-negative number.

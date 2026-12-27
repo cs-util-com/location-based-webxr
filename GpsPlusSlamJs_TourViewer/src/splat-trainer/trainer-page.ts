@@ -316,6 +316,10 @@ function readText(s: TrainerPageState): string {
   return `Reading the recording on this device: ${Math.floor((r.done / r.total) * 100)} %`;
 }
 
+/** What the last save did, as far as the page knows. */
+const savedWord = (s: TrainerPageState): string =>
+  s.save.download ? "Download started" : "Saved";
+
 /** Bar sentences for a phase; null hides the bar. */
 export function barText(s: TrainerPageState): [string, string] | null {
   const total = s.windows.length;
@@ -350,7 +354,7 @@ export function barText(s: TrainerPageState): [string, string] | null {
     return [
       `Stopped. ${done} of ${total} stretches ${done === 1 ? "is" : "are"} finished and kept while this page stays open.`,
       s.save.status === "saved"
-        ? `Saved: ${saved} ${saved === 1 ? "stretch is" : "stretches are"} in the file.${cont === "" ? "" : ` ${cont}`}`
+        ? `${savedWord(s)}: ${saved} ${saved === 1 ? "stretch is" : "stretches are"} in the file.${cont === "" ? "" : ` ${cont}`}`
         : cont,
     ];
   }
@@ -358,7 +362,7 @@ export function barText(s: TrainerPageState): [string, string] | null {
   const inFile = windowsInFile(s).length;
   if (s.save.status === "saved") {
     return [
-      `Saved. ${s.save.savedCount ?? inFile} ${(s.save.savedCount ?? inFile) === 1 ? "stretch is" : "stretches are"} in the file.`,
+      `${savedWord(s)}. ${s.save.savedCount ?? inFile} ${(s.save.savedCount ?? inFile) === 1 ? "stretch is" : "stretches are"} in the file.`,
       s.trainer === "practice"
         ? "This practice run saved a placeholder file: it holds no splat yet."
         : "To see it again later, open the file on the viewer page.",

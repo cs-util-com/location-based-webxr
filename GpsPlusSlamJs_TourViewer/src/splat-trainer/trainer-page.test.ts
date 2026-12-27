@@ -585,6 +585,32 @@ describe("bar texts", () => {
       "Saved: 1 stretch is in the file. Continue starts at stretch 2.",
     );
   });
+
+  // Why: a browser without a save dialog only takes the download; whether it
+  // was kept no page hears, so "Saved" would claim what nobody knows.
+  it("says that a download was started where nothing says it was saved", () => {
+    const store = storeAt(2);
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store);
+    store.dispatch(A.stopAsked());
+    store.dispatch(A.stopConfirmed({ id: "w1" }));
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 1, download: true }));
+    expect(barText(store.getState())?.[1]).toContain(
+      "Download started: 1 stretch is in the file.",
+    );
+    store.dispatch(A.continued());
+    finishCurrent(store);
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 2, download: true }));
+    expect(barText(store.getState())?.[0]).toBe(
+      "Download started. 2 stretches are in the file.",
+    );
+    // The next save, into a picked file, says "Saved" again.
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 2 }));
+    expect(barText(store.getState())?.[0]).toMatch(/^Saved\. /);
+  });
 });
 
 describe("refusals by code", () => {

@@ -517,6 +517,7 @@ describe("saving", () => {
     expect(h.c.store.getState().save).toMatchObject({
       status: "saved",
       savedCount: WINDOWS,
+      download: false,
     });
     const write = h.deps.write as ReturnType<typeof vi.fn>;
     expect(write).toHaveBeenCalledTimes(1);
@@ -549,7 +550,10 @@ describe("saving", () => {
       expect.any(Blob),
       "synthetic-recording-splat.zip",
     );
-    expect(h.c.store.getState().save.status).toBe("saved");
+    expect(h.c.store.getState().save).toMatchObject({
+      status: "saved",
+      download: true,
+    });
     // The same run saved again, its download cancelled this time.
     (h.deps.download as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
     await h.c.save(Promise.resolve({ kind: "unavailable" }));

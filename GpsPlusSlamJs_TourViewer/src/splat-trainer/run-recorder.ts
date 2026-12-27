@@ -393,7 +393,9 @@ export function createRunRecorder(deps: RunRecorderDeps) {
           log.line(`the file to save is ${saveSize}`);
           return;
         case "saved":
-          log.line(`saved, ${saveSize ?? "size unknown"}`);
+          log.line(
+            `${note.download === true ? "download started" : "saved"}, ${saveSize ?? "size unknown"}`,
+          );
           return;
         case "cancelled":
           log.line("saving cancelled");

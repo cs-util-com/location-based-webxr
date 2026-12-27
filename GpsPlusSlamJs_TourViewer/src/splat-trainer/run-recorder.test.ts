@@ -466,6 +466,8 @@ describe("the save's lines", () => {
     );
     t.recorder.saving({ kind: "started" });
     t.recorder.saving({ kind: "packed", bytes: 2048 });
+    t.recorder.saving({ kind: "saved", download: true });
+    expect(t.log.text()).toContain("download started, 2.0 KB");
     t.recorder.saving({ kind: "failed", message: "disk full", names: [] });
     expect(t.log.text()).toContain("saving failed, 2.0 KB: disk full");
     t.recorder.saving({ kind: "cancelled" });
