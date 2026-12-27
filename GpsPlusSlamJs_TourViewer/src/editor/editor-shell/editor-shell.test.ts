@@ -33,6 +33,7 @@ import { createTourViewerStore } from "../../tour-viewer-session.js";
 import { editorViewActions, editorViewReducer } from "../editor-view.js";
 import type { DockHost, mountDockHost } from "./dock-host.js";
 import { BOTTOM_PANEL_IDS, type DockPanelId } from "./dock-layout.js";
+import { dockSaveKey } from "./dock-save.js";
 import {
   createEditorShell,
   type EditorShellDeps,
@@ -199,6 +200,7 @@ function fakeDocking() {
     restored: () => false,
     content: () => document.createElement("div"),
     keyboard: vi.fn(),
+    forget: vi.fn(),
     dispose: vi.fn(),
   } satisfies DockHost;
   const mount: typeof mountDockHost = (deps) => {
@@ -2667,6 +2669,7 @@ describe("docked folds and counts", () => {
       hidePane: vi.fn(),
       restored: () => kept,
       keyboard: vi.fn(),
+      forget: vi.fn(),
       dispose: vi.fn(),
     } satisfies DockHost;
     const mount: typeof mountDockHost = (deps) => {
@@ -2985,7 +2988,7 @@ describe("panels that cannot be docked", () => {
   });
 
   /** A docking whose `method` throws once the layout stands. */
-  function brokenAfterMount(method: "badge" | "folded") {
+  function brokenAfterMount(method: "badge" | "folded" | "rest") {
     const { host, load } = fakeDocking();
     const broken = {
       ...host,
@@ -3038,6 +3041,38 @@ describe("panels that cannot be docked", () => {
       expect(dock.host.dispose).toHaveBeenCalledTimes(1);
     },
   );
+
+  // Why: a stored layout that cannot be set up is loaded again by the
+  // reload the notice asks for, and would fail there again, for good. The
+  // steps swept: a fold read, the details put to rest.
+  it.each(["folded", "rest"] as const)(
+    "forget the stored layout when a step on the layout throws (%s)",
+    async (method) => {
+      const dock = brokenAfterMount(method);
+      const { shell } = await shownWith(dock.load);
+      expect(notice()).not.toBeNull();
+      expect(dock.host.forget).toHaveBeenCalledTimes(1);
+      // Before the layout goes: its going keeps a change still waiting.
+      expect(dock.host.forget.mock.invocationCallOrder[0]).toBeLessThan(
+        dock.host.dispose.mock.invocationCallOrder[0] ?? 0,
+      );
+      shell.hide();
+    },
+  );
+
+  // Why: offline, the panels' code does not come. The reload that brings
+  // it must find the creator's own layout.
+  it("keep the stored layout when the docking's code cannot be loaded", async () => {
+    const key = dockSaveKey("desk");
+    localStorage.setItem(key, "the creator's own");
+    const { shell } = await shownWith(() =>
+      Promise.reject(new Error("offline")),
+    );
+    expect(notice()).not.toBeNull();
+    expect(localStorage.getItem(key)).toBe("the creator's own");
+    shell.hide();
+    localStorage.removeItem(key);
+  });
 
   // Why: the bar's switches show and hide the panels. With no panels to
   // come they would take a press and do nothing, so they are off and say

@@ -194,7 +194,10 @@ to a station, a story's name in the head takes the focus, selected.
     while the docking loads, for the folds as they are then); the error
     goes to the console. A step after the mount that throws (a count, a
     fold, the inspector's draw) ends the same way: the layout is taken
-    down first, as when the view closes. The bar's switches for the panels
+    down first, as when the view closes, and the kept layout it came from is
+    forgotten (`DockHost.forget`), or every reload would fail the same way.
+    A docking whose code did not load leaves the kept layout alone. The
+    bar's switches for the panels
     (the bottom panel's `fail()`, and Assets) are disabled and say why;
   - `deps.stations` (`ShellStationCommands`) - the page's commands:
     `add(place, "centre" | "here")`, `reorder(order)`, `split(itemId)`,
@@ -607,7 +610,8 @@ The rules it applies are unit-tested in their own files
 `shell-pictures.test.ts`, `shell-icons.test.ts`). The phone's
 widths and keyboard: `phone-layout.test.ts`, `phone-keyboard.test.ts`, and
 `playwright-tests/editor3d-phone.spec.js`. A docking that fails to load,
-throws as it mounts or throws after it, the switches off then, and the
+throws as it mounts or throws after it, the kept layout forgotten or left
+alone, the switches off then, and the
 place following a fold while the docking loads: `editor-shell.test.ts`
 ("panels that cannot be docked"). The docked layout:
 `playwright-tests/editor3d-docking.spec.js`. The page is covered

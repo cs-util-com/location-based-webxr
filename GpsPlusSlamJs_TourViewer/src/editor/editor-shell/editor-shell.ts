@@ -2508,6 +2508,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   const failDock = (error: unknown) => {
     dockFailed = true;
     console.error("The panels could not be docked:", error);
+    // Nothing docked: the docking's code did not load, or its mount threw
+    // and has judged the kept layout itself.
+    dockHost?.forget();
     try {
       undock();
     } catch (left) {

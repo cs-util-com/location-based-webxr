@@ -12,18 +12,35 @@ import { mountDockHost } from "./dock-host.js";
 import { DOCK_PANELS, dockWidths, writerWidthPx } from "./dock-layout.js";
 import { dockSaveKey, readSavedDock, type SavedDock } from "./dock-save.js";
 
-/** Which of the docking library's calls throws, by its name. */
-const broken = vi.hoisted(() => ({ call: null as string | null }));
+/** Which of the docking library's calls throws, by its name; `once`: only
+ *  the first time; `loaded`: only once it has loaded a stored layout. */
+const broken = vi.hoisted(() => ({
+  call: null as string | null,
+  once: false,
+  loaded: false,
+}));
 vi.mock("dockview", async (original) => {
   const real = await original<typeof Dockview>();
   return {
     ...real,
     createDockview: (...args: Parameters<typeof real.createDockview>) => {
-      if (broken.call === "createDockview") throw new Error("no layout");
+      if (broken.call === "createDockview") {
+        if (broken.once) broken.call = null;
+        throw new Error("no layout");
+      }
       const dock = real.createDockview(...args);
       return new Proxy(dock, {
         get(target, name) {
-          if (name === broken.call) throw new Error("no layout");
+          if (name === "fromJSON") {
+            return (...load: Parameters<typeof dock.fromJSON>) => {
+              target.fromJSON(...load);
+              broken.loaded = false;
+            };
+          }
+          if (name === broken.call && !broken.loaded) {
+            if (broken.once) broken.call = null;
+            throw new Error("no layout");
+          }
           const value: unknown = Reflect.get(target, name, target);
           return typeof value === "function"
             ? (value.bind(target) as unknown)
@@ -59,6 +76,8 @@ beforeEach(() => {
   document.body.innerHTML = PAGE;
   localStorage.clear();
   broken.call = null;
+  broken.once = false;
+  broken.loaded = false;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -150,6 +169,102 @@ describe("a docked layout", () => {
     expect(localStorage.getItem(dockSaveKey("desk"))).toBeNull();
     host.dispose();
     expect(localStorage.getItem(dockSaveKey("desk"))).not.toBeNull();
+  });
+});
+
+/**
+ * Why these tests matter: a stored layout is loaded again on every open. One
+ * that breaks the page after it was loaded would break every reload, with a
+ * notice whose only advice is to reload. A failure that is not the stored
+ * layout's must leave it alone: it is the creator's own arrangement.
+ */
+describe("a stored layout and a mount that fails", () => {
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1024);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
+  });
+  const stored = () => localStorage.getItem(dockSaveKey("desk"));
+  const mount = (onChange: () => void = vi.fn()) =>
+    mountDockHost({ box: box(), onChange, storage: localStorage });
+  /** A layout with the list folded, kept as a creator's is. */
+  const keepOne = async () => {
+    const host = mount();
+    host.fold("list", true);
+    await new Promise((then) => setTimeout(then, 50));
+    host.dispose();
+    expect(readSavedDock(stored())?.folds).toHaveLength(1);
+  };
+  const docksWithDefault = () => {
+    const host = mount();
+    expect(host.restored()).toBe(false);
+    expect(host.folded("list")).toBe(false);
+    host.dispose();
+  };
+
+  // Swept over the places after the load: the layout sized, the page's
+  // listeners set, its changes followed.
+  it.each(["layout", "onDidMaximizedGroupChange", "onDidLayoutChange"])(
+    "forgets the layout when a later step of its mount throws (%s)",
+    async (call) => {
+      await keepOne();
+      broken.call = call;
+      broken.once = true;
+      expect(() => mount()).toThrow("no layout");
+      expect(stored()).toBeNull();
+      docksWithDefault();
+    },
+  );
+
+  it("forgets the layout when giving back its folds throws", async () => {
+    await keepOne();
+    // A mount tells of no change before the kept folds are given back.
+    expect(() =>
+      mount(() => {
+        throw new Error("no fold");
+      }),
+    ).toThrow("no fold");
+    expect(stored()).toBeNull();
+    docksWithDefault();
+  });
+
+  // Why: loaded, but its panels cannot be made today's: as good as not
+  // loaded, so the default stands at once and no reload is needed.
+  it("docks with the default when a loaded panel cannot be set up", async () => {
+    await keepOne();
+    broken.call = "getPanel";
+    broken.once = true;
+    broken.loaded = true;
+    docksWithDefault();
+  });
+
+  // Why: the docking library failing before it saw the stored layout says
+  // nothing about that layout.
+  it("keeps the layout when the mount throws before it is loaded", async () => {
+    await keepOne();
+    const before = stored();
+    broken.call = "createDockview";
+    broken.once = true;
+    expect(() => mount()).toThrow("no layout");
+    expect(stored()).toBe(before);
+    const host = mount();
+    expect(host.restored()).toBe(true);
+    host.dispose();
+  });
+
+  // Why: the shell finds out only after the mount that a layout does not
+  // work. A change still waiting to be kept (the folds given back) must
+  // not write it again as the layout goes.
+  it("forgets the layout on request, a waiting change with it", async () => {
+    await keepOne();
+    const host = mount();
+    host.reveal("files");
+    await new Promise((then) => setTimeout(then, 50));
+    host.forget();
+    host.reveal("details");
+    await new Promise((then) => setTimeout(then, 50));
+    host.dispose();
+    expect(stored()).toBeNull();
+    docksWithDefault();
   });
 });
 
