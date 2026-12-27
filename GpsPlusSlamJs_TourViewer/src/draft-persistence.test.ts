@@ -1161,6 +1161,50 @@ describe("copyDraftEntry", () => {
     });
   });
 
+  // Why: the browser's store swallows a refused removal. A deletion left beside
+  // the copied record hides it, and an old base could call it replaced: a
+  // move that says it landed then costs the creator that work.
+  describe.each(Object.keys(SOURCES))("of %s, a removal refused", (source) => {
+    it.each(["a pin", "a photo", "a deletion"])(
+      "never says it landed beside what is left of %s",
+      async (target) => {
+        const from = await holding(source, "copied");
+        const files = await from.keys();
+        const copied = await read(from);
+        const refusals: boolean[] = [];
+        for (const stuck of await (await holding(target, "own")).keys()) {
+          if (draftEntryOf(stuck) !== "x") continue;
+          const to = await holding(target, "own");
+          const own = await read(to);
+          const refusing = {
+            ...to,
+            remove: (key: string) =>
+              key === stuck ? Promise.resolve() : to.remove(key),
+          };
+          const landed = await copyDraftEntry(from, refusing, "x", files);
+          const after = await read(to);
+          if (landed) expect(after, stuck).toEqual(copied);
+          if (stuck.startsWith("base:")) expect(after, stuck).toEqual(own);
+          refusals.push(landed);
+        }
+        expect(refusals, "the base at least").toContain(false);
+      },
+    );
+  });
+
+  it("does not say it landed when it cannot tell whether a deletion went", async () => {
+    const from = await holding("a pin", "copied");
+    const to = await holding("a deletion", "own");
+    const refusing = {
+      ...readsFail(to, deletedKey("x")),
+      remove: () => Promise.resolve(),
+    };
+    await to.remove("base:x");
+    expect(await copyDraftEntry(from, refusing, "x", await from.keys())).toBe(
+      false,
+    );
+  });
+
   // Why: a photo whose bytes never reached the disk has a record alone. The
   // bytes the other folder has for the same capture are what can still show
   // it; removed, neither version could be offered.

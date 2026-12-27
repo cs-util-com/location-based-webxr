@@ -208,6 +208,26 @@ function entryFiles(id: string): string[] {
   return [photoKey(id), deletedKey(id), objectKey(id), visitKey(id)];
 }
 
+/** Remove `keys` from `store`; whether they are gone. A removal never says
+ *  that it failed, so each file is asked for after it (the entry only, not
+ *  its bytes, and never the folder's list: that would be read once per entry
+ *  of a move). One that cannot be asked for may still be there. */
+async function removeAndCheck(
+  store: DraftFileStore,
+  keys: readonly string[],
+): Promise<boolean> {
+  let gone = true;
+  for (const key of keys) {
+    await store.remove(key);
+    const left = await store.getBlob(key).then(
+      (blob) => blob !== undefined,
+      () => true,
+    );
+    if (left) gone = false;
+  }
+  return gone;
+}
+
 /**
  * Make entry `id` of `to` the one `from` holds in its files `listed`;
  * whether that landed. `to` may hold a version of its own, which must be
@@ -215,13 +235,15 @@ function entryFiles(id: string): string[] {
  * closed at any point leave one of the two, whole.
  *   1. everything is read; what does not read leaves `to` alone;
  *   2. `to`'s own base goes: beside the copied record it could call that
- *      one replaced, and no base is never superseded;
+ *      one replaced, and no base is never superseded. One that does not go
+ *      leaves `to` alone too;
  *   3. the files are written, a photo's bytes before the record that needs
  *      them (one id is one capture, so they fit `to`'s record too) and a
  *      tombstone before the record it outranks;
  *   4. what else `to` had for the entry goes. Not a photo's bytes under a
  *      copied record: `from` may lack its own, and an unused file costs only
- *      its space;
+ *      its space. A file that does not go may outrank the copied one (a
+ *      tombstone does), so the copy then has not landed;
  *   5. the copied base is written. One that does not land is as good as none,
  *      so it does not count.
  */
@@ -239,20 +261,19 @@ export async function copyDraftEntry(
     if (data === undefined) return false;
     files.push([key, data]);
   }
-  await to.remove(baseKey(id));
+  if (!(await removeAndCheck(to, [baseKey(id)]))) return false;
   for (const [key, data] of files) {
     if (!(await to.put(key, data))) return false;
   }
   const copied = new Set(files.map(([key]) => key));
   if (copied.has(objectKey(id))) copied.add(photoKey(id));
-  for (const key of entryFiles(id)) {
-    if (!copied.has(key)) await to.remove(key);
-  }
+  const others = entryFiles(id).filter((key) => !copied.has(key));
+  const alone = await removeAndCheck(to, others);
   if (listed.includes(baseKey(id))) {
     const base = await from.getText(baseKey(id)).catch(() => undefined);
     if (base !== undefined) await to.put(baseKey(id), base);
   }
-  return true;
+  return alone;
 }
 
 /**
