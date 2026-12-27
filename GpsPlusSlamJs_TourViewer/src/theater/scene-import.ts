@@ -78,7 +78,8 @@ type Refusal =
     };
 
 export type ImportOutcome =
-  /** `skipped`: how many files in it were left out. */
+  /** `skipped`: how many files in it were left out, and how many takes that
+   *  wait were not in it. */
   | {
       readonly is: "imported";
       readonly sceneId: string;
@@ -381,8 +382,9 @@ export async function importScene(
     const undecided = undecidedOf(known, [...takes.keys()]).map(
       (takeId) => [takeId, takes.get(takeId) ?? NO_FILES] as const,
     );
-    for (const { takeId } of waiting) {
-      if (!takes.has(takeId)) leftOut(`take ${takeId} without its files`);
+    const missing = waiting.filter(({ takeId }) => !takes.has(takeId));
+    for (const { takeId } of missing) {
+      leftOut(`take ${takeId} without its files`);
     }
     const wanted = [
       ...kept.map((one) => one.files),
@@ -397,6 +399,7 @@ export async function importScene(
     }
     const filesIn = [...takes.values()].reduce((sum, one) => sum + one.size, 0);
     const taken = wanted.reduce((sum, one) => sum + one.size, 0);
+    const unused = filesIn - taken + others.length - beside.length;
     return {
       playId,
       // The file has none of the voices in the bin, and a take that is brought
@@ -406,7 +409,7 @@ export async function importScene(
       kept,
       undecided,
       others: beside,
-      skipped: skipped + filesIn - taken + others.length - beside.length,
+      skipped: skipped + unused + missing.length,
     };
   }
 
