@@ -57,7 +57,7 @@ Without a take it is only a list of names.
 
 - **The sound of a take without speeches is drawn in its block** where the lanes are open (`sound-shape.ts`), once for each part of it that plays. A muted lane keeps it, paler. A rest that lasts another time than it was recorded is flat.
 - A mute button has `aria-pressed` and the same name in both states. It is there for whoever has a take, and at least 44 px high and wide.
-- `render` makes all of it anew, but for the box that holds the lanes, and keeps where the lanes were scrolled to and what had the focus.
+- `render` makes all of it anew, but for the box that holds the lanes, and keeps where the lanes were scrolled to and what had the focus. In a lane that is found by its actor: two of them may be called alike.
 - **A finger that drags is not lost when the strip is drawn anew**, as it is when a take has been read: the box that holds it never leaves the page. A drag whose end was never told moves nothing at the next touch.
 - In a thin strip a touch that moves less than 8 px is a tap, any other moves the play head, and the scale stays the same while it does.
 - The play head holds on to a pin like to the edge of a take, and is then at exactly its moment.
