@@ -24,6 +24,7 @@ import {
   readTextChunk,
   type PngChunk,
   withDataChunk,
+  withoutChunks,
   withTextChunk,
 } from "./png-text.js";
 import type { RgbaImage } from "./rgba-image.js";
@@ -227,6 +228,10 @@ export function exchangeBytes(
     bottomPng,
   );
 }
+
+/** The PNG of the four poses alone, without a lower row that rides in it. */
+export const withoutBottom = (exchange: Uint8Array): Uint8Array =>
+  withoutChunks(exchange, BOTTOM_CHUNK);
 
 /** A file name from the character's name: letters, digits, spaces, dashes. */
 export function exchangeFileName(name: string): string {

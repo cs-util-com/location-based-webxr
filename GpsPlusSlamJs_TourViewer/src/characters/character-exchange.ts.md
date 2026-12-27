@@ -10,6 +10,7 @@
   - `bottom` is `{ sizes, png }`. A record that tells of a lower row which is not in the file (something on the way dropped chunks it does not know) gives a note, and so does a lower row without a record that reads: nobody knows then how large its drawings are. One that is there but broken or of another size is a damaged file.
 - `checkSheetPixels(img, isDrawn?)`: throws `ImportRefusal` when the decoded sheet lost its transparency, or when a cell holds no figure or a figure that touches the cell's sides. Cells for which `isDrawn` says no are not looked at.
 - `exchangeBytes(sheetPng, record, bottomPng?)`: the file's bytes; `libraryId` is left out, it belongs to one device.
+- `withoutBottom(bytes)`: such a file without the chunk of the lower row, all else byte for byte. Its record still tells of the row.
 - `exchangeFileName(name)`: a safe file name for the character.
 
 ## Invariants

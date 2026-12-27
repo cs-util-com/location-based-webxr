@@ -42,6 +42,8 @@ with it. Both places therefore refuse the same files with the same words.
 
 - Nothing is saved here: the caller saves the accepted character (to the
   library, and in the editor also into the tour).
+- `framesBlob` holds the four poses alone. The lower row is in `bottom`: a tour
+  is made with the frames, and would carry the row a second time, unread.
 - Every name and word drawn into a card is escaped.
 - An unexpected error (not an `ImportRefusal`) is still refused in words:
   "This file did not work".
@@ -71,5 +73,6 @@ if (accepted)
   `IMPORT_MAX_BYTES` refused without being read; Cancel resolves `null`;
   a second file cancels the open
   question.
-- The real reader is covered through the maker's browser tests and the
+- The reader with a stand-in for the decoder: the lower row is taken out of
+  the four poses. Else it is covered through the maker's browser tests and the
   exchange checks in `character-exchange.test.ts`.

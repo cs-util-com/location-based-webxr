@@ -14,6 +14,7 @@ import {
   ImportRefusal,
   inspectExchange,
   type InspectedExchange,
+  withoutBottom,
 } from "./character-exchange.js";
 import type { CharacterBottom } from "./character-library.js";
 import { CUT_SETTINGS } from "./cut-settings.js";
@@ -26,7 +27,7 @@ export interface AcceptedCharacter {
   readonly name: string;
   readonly steady: boolean;
   readonly describedAs: string;
-  /** The four poses, the file's bytes as they came. */
+  /** The four poses: the file as it came, but for the lower row in it. */
   readonly framesBlob: Blob;
   /** The first pose as a picture of its own. */
   readonly imageBlob: Blob;
@@ -114,7 +115,9 @@ export async function readCharacterFile(
     describedAs: info.describedAs,
     note: info.note,
     ...(info.whyNameless && { whyNameless: info.whyNameless }),
-    framesBlob: new Blob([bytes], { type: "image/png" }),
+    framesBlob: new Blob([new Uint8Array(withoutBottom(bytes))], {
+      type: "image/png",
+    }),
     imageBlob: await firstCell(img),
     ...(bottom && { bottom }),
   };

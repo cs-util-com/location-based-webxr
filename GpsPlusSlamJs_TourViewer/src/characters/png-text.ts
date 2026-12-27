@@ -149,17 +149,17 @@ function chunkOf(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/** A copy of the PNG with `chunk` just before IEND, without those chunks that
- *  `isOld` says. */
-function withChunk(
+/** A copy of the PNG without those chunks that `isOld` says, and with `added`
+ *  just before IEND. */
+function rewritten(
   bytes: Uint8Array,
-  chunk: Uint8Array,
   isOld: (chunk: PngChunk) => boolean,
+  added?: Uint8Array,
 ): Uint8Array {
   const parts: Uint8Array[] = [Uint8Array.from(SIGNATURE)];
   for (const c of readChunks(bytes)) {
     if (isOld(c)) continue;
-    if (c.type === "IEND") parts.push(chunk);
+    if (c.type === "IEND" && added !== undefined) parts.push(added);
     parts.push(bytes.subarray(c.start, c.start + 12 + c.data.length));
   }
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -186,7 +186,12 @@ export function withDataChunk(
   if (!PRIVATE.test(type)) {
     throw new RangeError("a private PNG chunk is named like abCd");
   }
-  return withChunk(bytes, chunkOf(type, data), (c) => c.type === type);
+  return rewritten(bytes, (c) => c.type === type, chunkOf(type, data));
+}
+
+/** A copy of the PNG without its chunks of `type`. */
+export function withoutChunks(bytes: Uint8Array, type: string): Uint8Array {
+  return rewritten(bytes, (c) => c.type === type);
 }
 
 /**
@@ -205,10 +210,10 @@ export function withTextChunk(
   if (!PRINTABLE.test(text)) {
     throw new RangeError("PNG text must be printable ASCII");
   }
-  return withChunk(
+  return rewritten(
     bytes,
-    chunkOf("tEXt", lettersOf(`${key}\0${text}`)),
     (c) => c.type === "tEXt" && readTextChunk([c], key) !== null,
+    chunkOf("tEXt", lettersOf(`${key}\0${text}`)),
   );
 }
 
