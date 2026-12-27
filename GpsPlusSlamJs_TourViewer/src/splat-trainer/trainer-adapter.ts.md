@@ -64,6 +64,10 @@ trainWindow(request, events, signal), judge(request, result) }`.
 - `judge` lives on the adapter, so the page carries no verdict thresholds
   of its own; the GPU trainer's provisional rules are in `gpu-trainer.ts`.
 
+`TrainRequest.version` and `stepGain` say which version of the stretch a run
+makes and how many times the first one's steps it trains. A result's optional
+`timing` (`TrainTiming`) says how long the steps took and how long the rest.
+
 ## Tests
 
 `trainer-adapter.test.ts`: every probe branch (missing, null adapter,

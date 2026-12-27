@@ -10,6 +10,7 @@ import { guardRun } from "../run-guard.js";
 import { fakeGuardEnv } from "../test-support/fake-guard-env.js";
 import {
   finishCurrent,
+  finishSharper,
   judged,
   storeAt,
 } from "../test-support/splat-trainer-fixtures.js";
@@ -43,6 +44,23 @@ async function training(stretches = 3) {
 }
 
 describe("duringTraining with the wake lock", () => {
+  // Why: a sharper version takes several times as long as the first, so a
+  // screen that turns off is the likeliest way to lose it.
+  it("holds it for the sharper versions too, and tells how they ended", async () => {
+    const { page, store, ends } = await training(2);
+    finishCurrent(store);
+    finishCurrent(store, "poor");
+    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    await settle();
+    expect(page.held()).toBe(1);
+    store.dispatch(A.sharperStopped());
+    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    finishSharper(store);
+    await settle();
+    expect(page.held()).toBe(0);
+    expect(ends).toEqual(["done", "stopped", "done"]);
+  });
+
   it("takes the lock when training starts, not before", async () => {
     const { page, store } = setup();
     await settle();

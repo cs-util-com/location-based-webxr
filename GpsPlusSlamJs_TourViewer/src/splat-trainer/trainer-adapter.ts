@@ -24,12 +24,21 @@ export type GpuProbe =
   | { readonly kind: "no-webgpu" }
   | { readonly kind: "no-adapter"; readonly detail: string };
 
+/** The two versions of a stretch: the first, which the run makes, and the
+ *  sharper one the person may ask for afterwards. */
+export type VersionName = "first" | "sharper";
+
 export interface TrainRequest {
   readonly window: PlannedWindow;
   /** 1 for the first try, 2 and up for "train again". */
   readonly attempt: number;
   /** How much more time than a first try this attempt gets (2 = twice). */
   readonly timeScale: number;
+  /** Which version of the stretch this run makes. */
+  readonly version: VersionName;
+  /** How many times the first version's steps this run trains: 1 for the
+   *  first version itself. */
+  readonly stepGain: number;
   readonly inputs: SplatInputs;
   /** The recording file the inputs were read from (its photos). */
   readonly recording: Blob;
@@ -118,11 +127,22 @@ export interface WindowMetrics {
   readonly photosUsed: number;
 }
 
+/** Where a run's seconds went. */
+export interface TrainTiming {
+  /** The training steps alone, for all the steps that were planned: a run
+   *  cut off by its time limit is scaled up to them. */
+  readonly stepsS: number;
+  /** Everything else: loading, preparing, checking. */
+  readonly otherS: number;
+}
+
 export interface WindowTrainResult {
   readonly outcome: TrainOutcome;
   readonly metrics: WindowMetrics | null;
   /** Wall time the run took, seconds. */
   readonly trainingS: number;
+  /** Where the seconds went; absent when it was not measured. */
+  readonly timing?: TrainTiming;
   /** The trained splat, or null when there is none (practice, failure). */
   readonly ply: Blob | null;
   /** Why a `failed` run failed, in words; absent otherwise. */

@@ -206,6 +206,42 @@ test("the finished stretches can be saved after a later one lost the card", asyn
   await expect(bar(page)).toHaveText("Saved. 1 stretch is in the file.");
 });
 
+// Why: the whole offer in a real browser: a sharper version is asked for,
+// compared by the slider and kept, while the first one stays savable. Only a
+// browser has the slider's layout and the pictures under it.
+test("a sharper version is made on request, compared, kept and saved", async ({
+  page,
+}) => {
+  await stubSaveDialog(page);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/splat/?trainer=practice&pace=100");
+  await chooseRecording(page, { frames: 60, spacingM: 1.2 });
+  await page.getByRole("button", { name: "Make the splat" }).click();
+  await page.getByRole("button", { name: "Make it sharper" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+  await expectFits(page, "offer");
+  await dialog.getByRole("checkbox").nth(1).uncheck();
+  await dialog.getByRole("button", { name: /^Make stretch 1 sharper/ }).click();
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expectFits(page, "comparison");
+  const slider = dialog.getByRole("slider");
+  const box = await slider.boundingBox();
+  if (box === null) throw new Error("no slider");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(slider).toHaveAttribute("aria-valuenow", "25");
+  const keep = dialog.getByRole("button", { name: "Keep the sharper one" });
+  await expect(keep).toBeInViewport({ ratio: 1 });
+  await keep.click();
+  await expect(page.locator(".print-mark").first()).toHaveText("Sharper");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save to disk" }).click();
+  await expect(bar(page)).toHaveText("Saved. 2 stretches are in the file.");
+});
+
 test("built-in graphics warn before the start", async ({ page }) => {
   await page.goto("/splat/?trainer=practice&gpu=integrated");
   await chooseRecording(page, { frames: 60, spacingM: 1.2 });

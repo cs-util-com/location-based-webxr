@@ -16,6 +16,9 @@ What the splat viewer's address asks for.
     and for a file opened in it later: the trainer page may still be training
     beside it.
 
+`&version=first|sharper` picks the version of the stretch; anything else counts
+as not given.
+
 ## Tests
 
 `viewer-options.test.ts`.

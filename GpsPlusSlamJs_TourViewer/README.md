@@ -249,7 +249,7 @@ looking at and saving a splat all work on a phone and on a computer.
 - **To try other settings:** `/splat/?trainer=phone` gives the phone's
   settings to any device. Added to that address, these change them
   (a value outside its range counts as not given):
-  - `steps`, training steps per stretch: 500 to 30000, default 3000;
+  - `steps`, training steps of a stretch's first version: 500 to 30000, default 3000;
   - `splats`, most splats per stretch: 50000 to 400000, default 250000.
     With fewer than about 3400 steps a stretch gets no splats beyond those
     it starts with, so this only limits the start;
@@ -259,6 +259,17 @@ looking at and saving a splat all work on a phone and on a computer.
     stretch with more is thinned evenly, where a computer cuts it into
     several. Many photos need memory: `photos=300` with `photomb=100` leaves
     too little for each, and a stretch with that many is refused.
+- **A first version soon, a sharper one on request:** every stretch first
+  trains 3000 steps, on a phone and on a computer. When all are done the page
+  offers "Make it sharper" once for each good or weak stretch, with the
+  minutes it will take, worked out from what the first version took on this
+  device. It trains from the start again with 8000 steps on a phone, and with
+  150 per photo (8000 to 30000) on a computer. The first version stays to look
+  at and to save; a slider compares the two, and until one is chosen the first
+  one goes into the file. A sharper run that is stopped, fails or runs out of
+  time or memory changes nothing about it. The gain is small and often not
+  visible. A stretch that came out poor is trained again instead. With
+  `steps` of 8000 or more nothing sharper is offered.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
   speed for each half minute, the sharpness, the saving and why anything
@@ -290,6 +301,8 @@ looking where the camera looked. It runs on phones and computers.
 - **The splat trainer page links to it** ("Look at it") for each finished
   stretch and for the saved walk. The walk is handed over between the two tabs
   without a file and without a copy, for as long as the trainer page is open.
+- **From a comparison** each version opens in the viewer by itself
+  (`&version=first` or `&version=sharper` in the link).
 - **`/splat/view/?stretches=N`** holds at most N stretches at once instead
   of 2 on a phone and 5 on a computer. How many a phone can hold was not
   measured yet. A walk handed over by the trainer page, which may still be

@@ -53,7 +53,10 @@ it has run.
   fraction of the background shell's distance from one of its cameras.
 - `itersPerFrame` 150, measured against 300: the doubled steps gained
   only at the training cameras, held-out quality flat within 0.4 dB.
-  Within `minIterations` 4000 and `maxIterations` 30000 (provisional).
+  It counts only in a computer's sharper version (`sharper-settings.ts`).
+- `minIterations` and `maxIterations`, both `FIRST_STEPS` (3000): the first
+  version of a stretch, something to look at soon. Provisional; a first version
+  too soft to judge the place by would raise it.
 - Measured trainer choices outside this block, for the training step that
   reads it: camera pose optimisation off, blur gate off.
 - `targetMemoryBytes` 700e6 bytes (decimal, not 700 MiB) and

@@ -21,13 +21,16 @@ onSave?, keepLook? }`: the
   finished stretch keeps of its look: `{ small, sharp }` (`kept-look.ts`;
   the page's keeps a 480 px picture and a 1200 px JPEG; absent, the
   picture is kept as it is).
+  `stepGain(stretch)` says how many times the first version's steps a sharper
+  one trains.
 - `SaveNote` - `started`, `packed` with the file's `bytes`, `saved`
   (with `download` when only a download was started),
   `cancelled`, or `failed` with its `message` and the file `names` that may
   stand in it.
 - `TrainerSideTables` - `files`, `inputs` and `plans` keyed by recording
   id; `previews`, `sharpLooks` (a finished stretch's encoded copy for the
-  loupe) and `splats` keyed by stretch id. The recording's file
+  loupe) and `splats` keyed by stretch id; `sharper` holds the
+  same three tables of the sharper versions. The recording's file
   stays in `files` while it trains: every stretch's `TrainRequest`
   carries it, for the GPU trainer's photos.
 - `createTrainerPageStore(deps) -> { store, sides, probe, chooseRecording,
@@ -47,6 +50,10 @@ save, dispose }`.
   - `dispose()` - aborts the job and removes the listeners.
 
 ## Invariants
+
+- **A sharper run touches only `sides.sharper`:** it is given those tables
+  alone. What a stopped, failed or poor one left there is dropped; a finished
+  one without a splat (but in practice) counts as failed.
 
 - Exactly one job runs, keyed by stretch id and attempt; any change of
   that key aborts the old job first. A stopped or queued stretch loses
@@ -76,6 +83,9 @@ false` when a second try cannot help.
   Neither leaves a stuck "Reading" or keeps inputs or plans.
 
 ## Tests
+
+`sharper-store.test.ts`: every ending of a sharper run, with the first version's
+splat, picture, sharp copy and saved file compared before and after.
 
 `trainer-page-store.test.ts`: the real reader on synthetic recordings
 (census, planned windows, refusals), the read's progress in whole-percent

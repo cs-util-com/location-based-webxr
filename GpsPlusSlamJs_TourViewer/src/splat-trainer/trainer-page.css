@@ -477,6 +477,22 @@
       font-size: var(--size-body);
     }
 
+    /* What the page offers once the run is done */
+    .next {
+      background: var(--surface-read);
+      border-radius: var(--radius);
+      box-shadow: var(--raise);
+      padding: var(--space-4) var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      max-width: 760px;
+    }
+    .next-head {
+      font-size: 20px;
+      line-height: 1.25;
+    }
+
     /* Contact sheet */
     .sheet {
       display: grid;
@@ -558,7 +574,8 @@
     }
 
     /* Developing: a safelight glow and a live line on the print */
-    .print[data-status="training"] .print-frame {
+    .print:is([data-status="training"], [data-sharper="training"])
+      .print-frame {
       box-shadow:
         0 0 0 2px var(--accent),
         0 0 26px var(--safelight),
@@ -580,7 +597,12 @@
       font-variant-numeric: tabular-nums;
       border-radius: 0 0 2px 2px;
     }
-    .print:not([data-status="training"]) .print-live {
+    .print:not([data-status="training"], [data-sharper="training"])
+      .print-live {
+      display: none;
+    }
+    /* The live line lies where the reasons are */
+    .print[data-sharper="training"] .print-reasons {
       display: none;
     }
     /* A practice run draws pictures; every print says so */
@@ -621,7 +643,8 @@
       height: 100%;
       background: var(--accent);
     }
-    .print:not([data-status="training"]) .print-progress {
+    .print:not([data-status="training"], [data-sharper="training"])
+      .print-progress {
       display: none;
     }
 
@@ -654,6 +677,10 @@
     }
     .print[data-verdict="poor"] .print-mark {
       background: var(--poor);
+    }
+    .print[data-sharper="undecided"] .print-mark {
+      background: var(--accent);
+      color: var(--ink-on-accent);
     }
     .print-ring {
       position: absolute;
@@ -1001,6 +1028,147 @@
       gap: var(--space-2);
       justify-content: flex-end;
       align-items: center;
+    }
+    .modal[data-wide="compare"] {
+      width: min(720px, 100%);
+    }
+
+    /* The sharper version: which stretches, and the comparison */
+    .picks {
+      border: 0;
+      padding: 0;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: var(--space-2);
+    }
+    .picks legend {
+      font-weight: var(--weight-strong);
+      padding: 0;
+      margin-bottom: var(--space-2);
+    }
+    .pick {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--tap);
+      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-small);
+      background: var(--surface-gradient);
+      box-shadow: var(--raise);
+      cursor: pointer;
+    }
+    .pick:has(:checked) {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    .pick:has(:focus-visible) {
+      outline: 2px solid var(--ink);
+      outline-offset: 4px;
+    }
+    .pick input {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      accent-color: var(--accent);
+    }
+    .pick .hint {
+      white-space: nowrap;
+    }
+    .compare {
+      --at: 50%;
+      --shape: 1.5;
+
+      position: relative;
+      align-self: center;
+      flex: none;
+      /* As wide as fits, and never so high that the question is off screen */
+      width: min(100%, 46vh * var(--shape));
+      aspect-ratio: var(--shape);
+      overflow: hidden;
+      border-radius: 6px;
+      background: var(--print-paper);
+      box-shadow: var(--raise);
+      cursor: ew-resize;
+      touch-action: pan-y;
+      user-select: none;
+    }
+    .compare:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    .compare canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .compare canvas[data-side="second"] {
+      clip-path: inset(0 0 0 var(--at));
+    }
+    .compare-rule {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--at);
+      width: 2px;
+      margin-left: -1px;
+      background: #fff;
+      box-shadow: 0 0 5px rgb(0 0 0 / 0.6);
+    }
+    .compare-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--tap);
+      height: var(--tap);
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #fff;
+      color: #1b1b20;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+    }
+    .compare-knob svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentcolor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .compare-tag {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      background: rgb(12 14 20 / 0.78);
+      color: #fff;
+      font-size: var(--size-hint);
+      font-weight: var(--weight-strong);
+      pointer-events: none;
+      transition: opacity var(--t-fast);
+    }
+    .compare-tag[data-side="second"] {
+      left: auto;
+      right: 8px;
+    }
+    .compare-tag[data-faded] {
+      opacity: 0;
+    }
+    .compare-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+    .compare-links:not(:has(a:not([hidden]))) {
+      display: none;
+    }
+    .compare-actions .btn:not(.btn--quiet) {
+      flex: 1 1 auto;
     }
     .modal-privacy {
       display: flex;

@@ -83,6 +83,9 @@ createTrainerPageStore({
 duringTraining(store, () => recorder.training());
 ```
 
+The settings line names the steps of both versions, and a sharper version's
+lines begin with "stretch N sharper".
+
 ## Tests
 
 `run-recorder.test.ts`: the settings of both profiles; names taken out and

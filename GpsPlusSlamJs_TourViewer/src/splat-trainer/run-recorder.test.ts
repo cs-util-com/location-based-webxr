@@ -10,6 +10,7 @@ import {
   settingsText,
   withoutNames,
 } from "./run-recorder.js";
+import { sharperSettings } from "./sharper-settings.js";
 import type {
   RunNote,
   TrainerAdapter,
@@ -47,6 +48,15 @@ const inputs = {
   },
 } as unknown as SplatInputs;
 
+const PHONE = {
+  first: phoneSettings(PHONE_VALUES),
+  sharper: sharperSettings("phone", phoneSettings(PHONE_VALUES)),
+};
+const COMPUTER = {
+  first: TRAINER_DEFAULTS,
+  sharper: sharperSettings("computer", TRAINER_DEFAULTS),
+};
+
 function setup(over: { noWakeLock?: boolean; refuse?: boolean } = {}) {
   let t = 0;
   const items = new Map<string, string>();
@@ -64,7 +74,7 @@ function setup(over: { noWakeLock?: boolean; refuse?: boolean } = {}) {
   const recorder = createRunRecorder({
     log,
     now: () => t,
-    settings: phoneSettings(PHONE_VALUES),
+    settings: PHONE,
     battery: () => Promise.resolve("battery 83 %, not charging"),
     guard: (hooks) => guardRun({ ...page.e, ...hooks }),
     hasWakeLock: over.noWakeLock !== true,
@@ -81,6 +91,8 @@ function request(over: Partial<TrainRequest["window"]["window"]> = {}) {
     window: { ...w, window: { ...w.window, ...over } },
     attempt: 1,
     timeScale: 1,
+    version: "first" as const,
+    stepGain: 1,
     inputs,
     recording: new Blob(),
   } satisfies TrainRequest;
@@ -136,13 +148,29 @@ const steps = (done: number): RunNote => ({
 });
 
 describe("settingsText", () => {
-  it("names the profile and its five values", () => {
-    expect(settingsText("phone", phoneSettings(PHONE_VALUES))).toBe(
-      "settings: phone; steps 3000, splats 250000, photomb 400, metres 30, photos 100 (more are thinned), time limit 1200 s",
+  it("names the profile, its five values and a sharper version's steps", () => {
+    expect(settingsText("phone", PHONE)).toBe(
+      "settings: phone; steps 3000, sharper 8000, splats 250000, photomb 400, metres 30, photos 100 (more are thinned), time limit 1200 s",
     );
-    expect(settingsText("computer", TRAINER_DEFAULTS)).toBe(
-      "settings: computer; steps 150 a photo, 4000 to 30000, splats the library's own limit, photomb 700, metres 30, photos 100 (more are split), time limit 1200 s",
+    expect(settingsText("computer", COMPUTER)).toBe(
+      "settings: computer; steps 3000, sharper 150 a photo, 8000 to 30000, splats the library's own limit, photomb 700, metres 30, photos 100 (more are split), time limit 1200 s",
     );
+  });
+});
+
+describe("a sharper version's lines", () => {
+  // Why: both versions of a stretch stand in one log, and only the lines tell
+  // which of them ran out of time, and what it was given.
+  it("are told from the first one's, with its own time limit", async () => {
+    const t = setup();
+    await train(t, () => FINISHED, {
+      ...request(),
+      version: "sharper",
+      stepGain: 8000 / 3000,
+    } as TrainRequest);
+    expect(t.log.text()).toContain("stretch 1 sharper, try 1:");
+    expect(t.log.text()).toContain("time limit 3200 s");
+    expect(t.log.text()).toContain("stretch 1 sharper finished:");
   });
 });
 

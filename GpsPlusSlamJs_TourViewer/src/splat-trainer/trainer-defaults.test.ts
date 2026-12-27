@@ -65,14 +65,15 @@ describe("phoneSettings", () => {
 });
 
 describe("TRAINER_DEFAULTS", () => {
-  // Why: every other device keeps training as it did.
-  it("keeps the computer's steps, limits and splitting", () => {
+  // Why: the first version is there to be looked at soon, on a computer as on
+  // a phone; what else a computer trains with stays as it was.
+  it("gives a computer's first version a phone's steps, and its own limits and splitting", () => {
     expect(TRAINER_DEFAULTS).toMatchObject({
       windowM: 30,
       maxFrames: 100,
       itersPerFrame: 150,
-      minIterations: 4000,
-      maxIterations: 30_000,
+      minIterations: 3000,
+      maxIterations: 3000,
       targetMemoryBytes: 700e6,
       deadlineS: 1200,
     });

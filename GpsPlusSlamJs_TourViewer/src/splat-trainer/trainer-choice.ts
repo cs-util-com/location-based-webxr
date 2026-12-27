@@ -19,8 +19,8 @@ import {
   phoneSettings,
   type PhoneValues,
   TRAINER_DEFAULTS,
-  type TrainerSettings,
 } from "./trainer-defaults.js";
+import { sharperSettings, type VersionSettings } from "./sharper-settings.js";
 
 export interface TrainerChoice {
   /** Which trainer runs: `practice` only for `?trainer=practice`; `phone`,
@@ -93,7 +93,7 @@ export function trainerChoiceFrom(search: string): TrainerChoice {
 /** The settings a run trains with, and whose they are, for its log. */
 export interface RunProfile {
   readonly name: "phone" | "computer";
-  readonly settings: TrainerSettings;
+  readonly settings: VersionSettings;
 }
 
 /** A phone's settings for a device in the hand (`isHandheld`) and for
@@ -102,7 +102,10 @@ export function runProfile(
   choice: TrainerChoice,
   handheld: boolean,
 ): RunProfile {
-  return handheld || choice.phone !== undefined
-    ? { name: "phone", settings: phoneSettings(choice.phone ?? PHONE_VALUES) }
-    : { name: "computer", settings: TRAINER_DEFAULTS };
+  const phone = handheld || choice.phone !== undefined;
+  const name = phone ? "phone" : "computer";
+  const first = phone
+    ? phoneSettings(choice.phone ?? PHONE_VALUES)
+    : TRAINER_DEFAULTS;
+  return { name, settings: { first, sharper: sharperSettings(name, first) } };
 }

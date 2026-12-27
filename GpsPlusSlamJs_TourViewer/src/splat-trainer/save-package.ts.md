@@ -48,6 +48,13 @@ PackageManifest`. Only stretches that go into the file are listed
 - The manifest is written without indentation.
 - Splat paths are `stretches/NN.ply`, numbered like the prints.
 
+## Versions
+
+`buildPackage(state, tables)` and `partsToLookAt(state, tables, look, version?)`
+take the splats of both versions (`SplatTables`) and use, with its numbers, the
+one `keptVersion` names: the first until the person keeps the sharper one.
+`version` shows the stretch `look` in that version, kept or not.
+
 ## Tests
 
 `save-package.test.ts` holds what the viewer is handed to the saved walk, and

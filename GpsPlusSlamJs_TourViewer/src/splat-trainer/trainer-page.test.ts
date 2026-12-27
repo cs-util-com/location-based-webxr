@@ -29,12 +29,12 @@ import {
 import {
   barText,
   loupeWord,
-  minutesText,
   mountSplatTrainerPage,
   type MountedTrainerPage,
   type PageController,
   type PageEnvironment,
 } from "./trainer-page.js";
+import { minutesText } from "./trainer-words.js";
 
 let mounted: MountedTrainerPage | null = null;
 
@@ -59,7 +59,16 @@ function mount(
   document.body.append(root);
   const controller: PageController = {
     store,
-    sides: { previews: new Map(), sharpLooks: new Map(), splats: new Map() },
+    sides: {
+      previews: new Map(),
+      sharpLooks: new Map(),
+      splats: new Map(),
+      sharper: {
+        previews: new Map(),
+        sharpLooks: new Map(),
+        splats: new Map(),
+      },
+    },
     chooseRecording: vi.fn(),
     save: vi.fn(() => Promise.resolve()),
   };
@@ -362,7 +371,7 @@ describe("keyboard focus across re-renders", () => {
   it("does not rebuild unchanged buttons, so a focused button survives a progress tick", () => {
     const { root, store } = mount(storeAt(3));
     store.dispatch(A.trainingStarted());
-    finishCurrent(store, "weak");
+    finishCurrent(store, "poor");
     const again = printOf(root, 1)?.querySelector<HTMLButtonElement>(
       '[data-act="again"]',
     );

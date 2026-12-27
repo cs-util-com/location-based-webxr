@@ -1,0 +1,25 @@
+# sharper-settings.ts
+
+## Purpose
+
+What a sharper version trains with: the first version's settings with more
+steps and a time limit that grows with them. It trains from the start.
+
+## Public API
+
+- `VersionSettings` - `{ first, sharper }`.
+- `sharperSettings(profile, first)` - 8000 steps on a phone; on a computer
+  `itersPerFrame` (150) a photo, 8000 to 30000.
+- `stepGainOf(stretch, versions)` - the sharper steps over the first ones; 1 or
+  less when an address gave the first version as many.
+- `runSettings({ window, version }, versions)` - the settings a run trains
+  with. A sharper run's `deadlineS` is 1200 s per 3000 steps, so 3200 s for 8000. The preparation's limit stays: a stuck one is as stuck.
+
+## Values
+
+8000 steps gained about 0.3 dB over 3000 in one measurement on one recording:
+provisional. A sweep that shows no visible gain would remove the offer.
+
+## Tests
+
+`sharper-settings.test.ts`.
