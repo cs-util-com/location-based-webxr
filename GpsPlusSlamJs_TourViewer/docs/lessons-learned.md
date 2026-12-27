@@ -253,7 +253,7 @@ add after a surprise.
 - Rule: after a change of a height at the lower edge, run all of the
   `theater*.spec.js`, also those of the parts that were not touched.
 
-## A machine cannot be told from a person by a tap that came too early
+## A tap that comes too early is left out, that of a test too
 
 - While somebody acts with a text, a tap within 0.3 s after a line came is
   left out: it was meant for the line before. A browser test that taps
