@@ -55,9 +55,10 @@ troubleshooting recording's record of each placement. Split out of
 ## Invariants & assumptions
 
 - A placement that waits for the draft question (`held`,
-  `draft-edit-gate.ts`) is `"held"` from `placeInTour`, with no refusal
-  note: the question on screen says why, and the placement lands after
-  the answer. Landed, it is a placement like any other: logged, said, and
+  `draft-edit-gate.ts`) gets no refusal note from `placeInTour`, which
+  returns nothing either way: the question on screen says why, and the
+  placement lands after the answer. Landed, it is a placement like any
+  other: logged, said, and
   its text cleared from the field (unless the creator typed on), all by
   the one callback `placeInTour` runs once an object is in. The log's raw
   inputs are read at the tap (`placementLog`), because at the landing the
