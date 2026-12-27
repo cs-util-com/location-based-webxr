@@ -339,7 +339,7 @@ describe("the pictures of a file", () => {
   it("bring the back of a figure along, through one file after another", async () => {
     const figure = { ...figureOf("ada"), hasBack: true };
     const picture = await bytes(pngBlob(80, 40));
-    const play = { ...drawn(["ada"]), version: 4, figures: [figure] };
+    const play = { ...drawn(["ada"]), version: 5, figures: [figure] };
     const first = await takenWith({ "figure-ada.png": picture }, play);
     const { blob } = await exportScene(first.scene, first.scene.scene, "", NOW);
     const { outcome, page } = await outcomeOf(blob);
@@ -352,7 +352,7 @@ describe("the pictures of a file", () => {
       expect(scene.scene.figures).toEqual([figure]);
       expect(await bytes((await scene.readPicture("ada"))!)).toEqual(picture);
       const file = await on.files.read(`${scene.sceneId}/play.json`);
-      expect(JSON.parse(await file!.text())).toMatchObject({ version: 4 });
+      expect(JSON.parse(await file!.text())).toMatchObject({ version: 5 });
     }
   });
 
@@ -526,7 +526,7 @@ describe("a scene out of a file, on a phone with one of a later version", () => 
     const { bed, from, blob } = await exported();
     // The same moment, so it is the newest and older than what comes in.
     const later = `${from.split("-")[0]}-zzzz`;
-    await bed.disk.write(`${later}/play.json`, '{"version":5}');
+    await bed.disk.write(`${later}/play.json`, '{"version":6}');
     if (note !== null) await bed.disk.write(note, later);
     const page = bed.page();
     expect((await openLast(page)).sceneId).toBe(from);
@@ -771,7 +771,7 @@ describe("a file that is refused", () => {
     ],
     [
       "a play of a later version",
-      { "play.json": { version: 5 } },
+      { "play.json": { version: 6 } },
       { because: "newer" },
     ],
     [

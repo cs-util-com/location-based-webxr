@@ -23,9 +23,9 @@ import type { ScriptPart } from "./play-script";
 /** The versions of a play's file that this page reads. A play is written with
  *  the lowest that has all of it: a page that knows no more still opens it, and
  *  refuses every other one, which it would store without the rest. */
-const VERSIONS = [2, 3, 4] as const;
+const VERSIONS = [2, 3, 4, 5] as const;
 type PlayVersion = (typeof VERSIONS)[number];
-const NEWEST = 4 satisfies PlayVersion;
+const NEWEST = 5 satisfies PlayVersion;
 
 type SceneTake = TheaterScene["takes"][number];
 type SceneActor = TheaterScene["actors"][number];
@@ -305,7 +305,7 @@ export function playIn(
 }
 
 function versionOf({ removed, figures }: TheaterScene): PlayVersion {
-  if (figures?.some((figure) => figure.hasBack)) return 4;
+  if (figures?.some((figure) => figure.hasBack)) return 5;
   return figures?.length || removed?.length ? 3 : 2;
 }
 

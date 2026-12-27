@@ -287,7 +287,7 @@ describe("the file of a play", () => {
   // it aside, and whoever takes it for a whole one writes over what a later
   // page knows and this one does not.
   it.each<[string, unknown]>([
-    ["of a later version", { version: 5 }],
+    ["of a later version", { version: 6 }],
     [
       "in which one take plays twice",
       with_({
@@ -324,7 +324,7 @@ describe("the file of a play", () => {
     const back = { ...ADA, figureId: "b2", hasBack: true } as const;
     const scene = { ...NEW_SCENE, figures: [ADA, back] };
     const text = playText(scene, NOTHING);
-    expect(JSON.parse(text)).toMatchObject({ version: 4 });
+    expect(JSON.parse(text)).toMatchObject({ version: 5 });
     expect(playIn(JSON.parse(text), loud).scene).toEqual(scene);
     // Without it every page that knows figures can open the play again.
     const front = playText({ ...scene, figures: [ADA] }, NOTHING);
@@ -334,7 +334,7 @@ describe("the file of a play", () => {
   // Why this test matters: a play without own figures is the same in all
   // versions. Refused, it would take its recordings along.
   it("is read with any version while it has no own figures", () => {
-    for (const version of [3, 4]) {
+    for (const version of [3, 4, 5]) {
       const { scene } = playIn(with_({ version }), loud);
       expect(scene).toEqual(playIn(PLAY, loud).scene);
     }
