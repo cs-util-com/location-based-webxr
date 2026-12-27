@@ -1267,9 +1267,17 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       // A rejection that did not land throws nothing away: the meta is put
       // back, the offer still stands, and the page says so.
       if (!(await writeMeta(at))) {
-        for (const put of done) {
-          put.at.rejected = put.before;
-          void writeMeta(put.at);
+        const back = await Promise.all(
+          done.map((put) => {
+            put.at.rejected = put.before;
+            return writeMeta(put.at);
+          }),
+        );
+        // Said when an earlier place keeps the rejection: the draft kept is
+        // hidden there. The last place never took it.
+        const lost = back.slice(0, -1).includes(false);
+        if (lost && mine === generation && space !== null) {
+          say(space, "storage");
         }
         return false;
       }

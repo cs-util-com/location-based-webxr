@@ -2481,6 +2481,59 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
       await next.letGo();
     }
   });
+
+  /** "Delete it" for a draft that moves to K2: K1's rejection lands, K2's is
+   *  refused, and `putBack` runs before each meta is put back. */
+  async function refusedInTheNewPlace(
+    putBack: (b: MemoryDraftStores) => Promise<void> | void,
+  ) {
+    const b = memoryDraftStores();
+    const draft = await offered(b);
+    await draft.idle();
+    b.holdPuts = true;
+    const discarded = draft.discard();
+    draft.writes().moved(K2);
+    await settled();
+    b.releasePuts();
+    let metas = 0;
+    b.beforePut = async (key) => {
+      if (key !== META_KEY) return;
+      metas += 1;
+      if (metas === 1) {
+        expect(rejects(b, K1), "deleted in the old place").toBe(true);
+        b.failMetaPuts = 1;
+      } else await putBack(b);
+    };
+    expect(await discarded).toBe(false);
+    return { b, draft };
+  }
+
+  // Why: the page says "not deleted" on this answer. While the old place
+  // still rejects the draft, a tab closed right after that loses it there.
+  it("refused in the new place: the old place holds the draft again before the answer", async () => {
+    const { b, draft } = await refusedInTheNewPlace(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(rejects(b, K1)).toBe(false);
+    expect(draft.said).toEqual([]);
+    await draft.idle();
+    draft.close();
+    await draft.letGo();
+    for (const key of [K1, K2]) {
+      const { offer } = await draftIn(b).open(key, ORIGINAL);
+      expect(offer?.objects.map(captionOf), key).toEqual(["offered"]);
+    }
+  });
+
+  // Why: the page had said that the draft was not deleted, while the old
+  // place went on rejecting it: the file as it was offers nothing.
+  it("refused in the new place, and the old place's list cannot be put back: said", async () => {
+    const { b, draft } = await refusedInTheNewPlace((browser) => {
+      browser.failPutsOf = /^/;
+    });
+    expect(rejects(b, K1)).toBe(true);
+    expect(draft.said).toEqual(["storage"]);
+  });
 });
 
 describe("a draft whose files cannot be read", () => {

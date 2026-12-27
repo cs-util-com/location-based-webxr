@@ -113,15 +113,16 @@ editor's own namespace, one tab at a time.
     here only once all of it came through), and an offered settings record
     (`SETTINGS_REJECTED`), rejected in the meta (the commit point), then the
     record and the ids' files removed; false when the meta write did not
-    land - the meta is put back. The offer stands until the rejection
+    land - the meta is put back in every place that had taken it, before the
+    answer; when that fails for an earlier place, which then goes on hiding
+    the draft, the page says that no backup is kept. The offer stands until the rejection
     landed, so a save that lands meanwhile keeps the draft's files, and one
     into another file carries the offer along: the deletion then runs in
     every place the draft was carried to (`Space.next`), after the carried
     records landed there, also when the tour closed meanwhile, and it is done
     only when it landed in all of them. Each place stays locked until then.
-    Only the
-    settings record's removal is awaited, and that is safe: once
-    the meta rejects them, the next read refuses the record and the files
+    Only the settings record's removal is awaited, and that is safe: once the
+    meta rejects them, the next read refuses the record and the files
     whether or not they were removed (the next open removes what is left),
     and a removal that throws is caught (pinned in
     `draft-shared-behaviour.test.ts`, "discard: a tab closed right after
