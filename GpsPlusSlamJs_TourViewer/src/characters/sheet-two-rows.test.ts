@@ -93,6 +93,34 @@ describe("a sheet of two rows", () => {
     expect(drawings(some)).toEqual([1, 2, 3, 4]);
   });
 
+  // Why this test matters: white shorts go with the background, too. Then each
+  // figure is one piece above two legs, and the hands beside the shorts make
+  // the space between them vary as it does between two rows.
+  it("is not one of figures in white shorts", () => {
+    const bare = { rows: 1, hasStaff: false } as const;
+    for (const [headPart, hipAt, shorts] of [
+      [0.15, 0.25, 0.16],
+      [0.15, 0.35, 0.12],
+      [0.22, 0.3, 0.12],
+    ] as const) {
+      const one = quick({ ...bare, headPart, hipAt, shorts });
+      expect(one.bottom).toBeUndefined();
+      expect(drawings(one)).toEqual([1, 2, 3, 4]);
+    }
+    const two = { hasStaff: false, raisedBy: 0.05 };
+    expect(drawings(quick({ ...two, shorts: 0.08 }))).toEqual(EIGHT);
+    // Two in the columns of one drawing are no parts of it when one of them
+    // is a figure: something large lies beside that.
+    const { image } = rowSheet({ rowGap: 0.12, raisedBy: 0.05 });
+    for (let y = 100; y < 250; y++) {
+      for (let x = 412; x < 452; x++) {
+        image.data.set([DRAWING_RED[1], 60, 20, 255], (y * 960 + x) * 4);
+      }
+    }
+    const beside = analyzeSheet(image, { ...S, cellW: 128, cellH: 256 });
+    expect(drawings(beside)).toEqual(EIGHT);
+  });
+
   // Why this test matters: a large round head without its collar is nearly
   // as tall as the body under it. The space alone would take it for a row.
   it("is not one of heads that came off", () => {

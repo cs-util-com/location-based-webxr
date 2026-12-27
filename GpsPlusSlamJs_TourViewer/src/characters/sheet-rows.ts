@@ -9,6 +9,7 @@
 
 import type { CutSettings } from "./cut-settings.js";
 import {
+  inOneColumn,
   largePieces,
   MOST_JOINED,
   shapesInRow,
@@ -37,6 +38,9 @@ const APART = 0.6;
 /** Fewer columns than this in which one is above the other, as a share of a
  *  drawing's height, are a torch above a handle. */
 const FACING = 0.15;
+/** Two drawings above or below one other are parts of it when each has less
+ *  than this share of its mass. */
+const PART = 0.6;
 
 /** From this many times `rowSpread` on the space alone says that they are two
  *  rows. Below, it could be round heads that lost their collars: then a
@@ -135,6 +139,19 @@ function areAlike(
   );
 }
 
+/** One of `row` has only parts of a figure above or below it: two or more,
+ *  and the heaviest is less than `PART` of it. White shorts leave the legs of
+ *  one figure so. */
+const arePartsAt = (
+  row: readonly PieceGroup[],
+  other: readonly PieceGroup[],
+): boolean =>
+  row.some(({ shape }) => {
+    const there = other.filter((g) => inOneColumn(g.shape, shape));
+    const heaviest = Math.max(...there.map((g) => g.shape.mass));
+    return there.length > 1 && heaviest < PART * shape.mass;
+  });
+
 /** `upper` and `lower` as rows; `null` when they are none. `off`: how far
  *  they are from four and four. */
 function asRows(
@@ -150,6 +167,9 @@ function asRows(
     row.filter((g) => g.shape.mass >= ORDINARY_MASS * mass);
   const rows = [usual(top), usual(bottom)];
   if (rows.some((row) => row.length === 0)) {
+    return null;
+  }
+  if (arePartsAt(top, bottom) || arePartsAt(bottom, top)) {
     return null;
   }
   const [a, b] = rows.map((row) => Math.min(...row.map(tallOf))) as [

@@ -165,7 +165,7 @@ function stacked(a: FigureRun, b: FigureRun): boolean {
 /** Over half of the narrower one's columns shared: enough within one row of a
  *  sheet of two, where a staff in the hand can reach as low as the legs that
  *  a belt cut off. Neighbours share the columns of a weapon only. */
-const inOneColumn = (a: FigureRun, b: FigureRun): boolean =>
+export const inOneColumn = (a: FigureRun, b: FigureRun): boolean =>
   shared(a.x0, a.x1, b.x0, b.x1) > 0.5;
 
 /** From more large pieces than this none is joined with another. That takes

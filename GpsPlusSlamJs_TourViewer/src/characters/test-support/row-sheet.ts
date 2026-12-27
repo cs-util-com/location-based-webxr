@@ -39,6 +39,12 @@ export interface RowSheetSpec {
   readonly beltGrows?: number;
   /** The drawings (1-8) that lost their belt; all unless given. */
   readonly beltless?: readonly number[];
+  /** White shorts that went with the background, as a share of the figure's
+   *  height: two legs apart are left under them, and the hands hang down
+   *  beside the shorts, over the outer third of each leg. */
+  readonly shorts?: number;
+  /** Where the hip is between the shoulders and the feet (0.5). */
+  readonly hipAt?: number;
   /** The staff in the hand towards the left edge (true). */
   readonly hasStaff?: boolean;
   /** How far the raised staff reaches over the crown, as a share of the
@@ -83,15 +89,18 @@ function shapesOf(n: number, spec: RowSheetSpec): Shape[] {
   const half = (head * (spec.headWide ?? 0.9)) / 2;
   const lean = n === 8 ? -0.05 : 0;
   const shoulder = head + 0.04;
-  const hip = shoulder + (1 - shoulder) * 0.5;
+  const hip = shoulder + (1 - shoulder) * (spec.hipAt ?? 0.5);
   const mirror = n === 5 && spec.isBackUnmirrored !== true ? -1 : 1;
+  const shorts = spec.shorts ?? 0;
+  const [inner, hands] =
+    shorts > 0 ? [0.087, hip + shorts - 0.015] : [0.11, hip + 0.02];
   const shapes: Shape[] = [
     oval(lean, head / 2, half, head / 2),
     box(lean - 0.035, head - 0.02, lean + 0.035, shoulder + 0.01),
-    box(lean - 0.12, shoulder, lean + 0.12, hip + 0.03),
+    box(lean - 0.12, shoulder, lean + 0.12, shorts > 0 ? hip : hip + 0.03),
     // The arms hang down beside the body, past the belt.
-    box(lean + 0.11, shoulder, lean + 0.16, hip + 0.02),
-    box(lean - 0.16, shoulder, lean - 0.11, hip + 0.02),
+    box(lean + inner, shoulder, lean + 0.16, hands),
+    box(lean - 0.16, shoulder, lean - inner, hands),
   ];
   if (spec.hasFlatHat === true) {
     shapes.push(box(lean - half, 0, lean + half, head / 2));
@@ -103,7 +112,8 @@ function shapesOf(n: number, spec: RowSheetSpec): Shape[] {
       (x, y) => y >= hip && y <= 1 && Math.abs(x + (y - hip) * 0.3) < 0.045,
     );
   } else {
-    shapes.push(box(-0.12, hip, -0.02, 1), box(0.02, hip, 0.12, 1));
+    const top = hip + shorts;
+    shapes.push(box(-0.12, top, -0.02, 1), box(0.02, top, 0.12, 1));
   }
   if (n === 4) shapes.push(box(0.1, shoulder + 0.04, 0.3, shoulder + 0.09));
   if (spec.hasStaff !== false) {
