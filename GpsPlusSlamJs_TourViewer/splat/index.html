@@ -27,17 +27,46 @@
       name="description"
       content="Turn a recording of a walk into a Gaussian splat, a 3D scene you can walk through again. It trains on your own phone or computer; nothing is uploaded."
     />
+    <link rel="canonical" href="https://gps.csutil.com/splat/" />
+    <meta property="og:type" content="website" />
+    <!-- No og:url: a link preview treats it as the address it links to, and
+         a shared /splat/?trainer=... link carries its settings there. -->
+    <meta property="og:title" content="Make a splat - Location-based WebXR" />
+    <meta
+      property="og:description"
+      content="Turn a recording of a walk into a Gaussian splat, a 3D scene you can walk through again. It trains on your own phone or computer; nothing is uploaded."
+    />
+    <meta property="og:image" content="https://gps.csutil.com/og-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="light dark" />
     <title>Make a splat</title>
     <link rel="icon" href="data:," />
     <style>
+      /* The page's own colours (trainer-page.css), for the link below it. */
       body {
         margin: 0;
+        background: light-dark(#f2f1ed, #232838);
+      }
+      .privacy-link {
+        display: block;
+        padding: 14px 16px;
+        color: inherit;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        text-align: center;
       }
     </style>
   </head>
   <body>
     <div id="splat-root"></div>
+    <a
+      class="privacy-link"
+      href="/legal/#privacy-splat"
+      target="_blank"
+      rel="noopener"
+      >Privacy</a
+    >
     <script type="module" src="../src/splat-trainer/splat-main.ts"></script>
   </body>
 </html>

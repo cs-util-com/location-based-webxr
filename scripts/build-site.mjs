@@ -172,6 +172,8 @@ function assertLandingHtml(htmlPath) {
     '/wayfinding/',
     '/osm/',
     '/tour/',
+    '/tour/edit?start=example',
+    '/splat/',
     // Not a demo, but required for the same reason: this footer link is the
     // only inbound path a crawler has to /blog/, and the canonical-copy
     // argument (the blog should outrank the GitHub wiki copy of the same
@@ -257,6 +259,7 @@ function assertSiteTree() {
     'wayfinding/index.html',
     'osm/index.html',
     'tour/index.html',
+    'tour/edit.html',
     'splat/index.html',
     'splat/view/index.html',
     // The blog index exists even with nothing published (it renders "No posts

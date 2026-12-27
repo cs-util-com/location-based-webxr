@@ -78,7 +78,8 @@ sub-build fails or any post-build assertion fails.
    folder they wrote; an app added to this script is listed unasked.
 7. Assert the landing HTML still links every demo app (`/starter/`,
    `/minimal/`, `/qr-demo/`, `/recorder/`, `/physics/`, `/wayfinding/`,
-   `/osm/`, `/tour/`) and `/blog/`, and that every local asset URL it
+   `/osm/`, `/tour/`, `/tour/edit?start=example`, `/splat/`) and
+   `/blog/`, and that every local asset URL it
    references exists (`assertLandingHtml`).
 8. Assert the combined tree contains the required files (`assertSiteTree`),
    among them `sitemap.xml`, `robots.txt`, `llms.txt` and `favicon.ico`:

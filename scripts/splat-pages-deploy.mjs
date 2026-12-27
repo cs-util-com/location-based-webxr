@@ -9,7 +9,7 @@
  */
 
 import { existsSync, readdirSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 /** What the Tour Viewer build writes into its `splat/` folder. */
 const PAGES = ['index.html', 'view/index.html'];
@@ -32,8 +32,9 @@ export function moveSplatPages({ siteDir }) {
     );
   }
   const others = readdirSync(from, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory() && entry.name !== 'index.html')
-    .map((entry) => entry.name);
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => relative(from, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+    .filter((file) => !PAGES.includes(file));
   if (others.length > 0) {
     throw new Error(`tour/splat/ holds more than its two pages: ${others.join(', ')}.`);
   }

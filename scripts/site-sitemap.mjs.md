@@ -45,7 +45,8 @@ ones it reaches through the landing page's links. The site build
 ```js
 const pages = writeSiteSitemap({ siteDir: distSite });
 // ['/', '/blog/', '/legal/', '/minimal/', '/osm/', '/physics/',
-//  '/qr-demo/', '/recorder/', '/starter/', '/tour/', '/wayfinding/']
+//  '/qr-demo/', '/recorder/', '/splat/', '/starter/', '/tour/',
+//  '/wayfinding/']
 ```
 
 ## Tests

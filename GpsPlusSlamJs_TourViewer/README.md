@@ -232,7 +232,7 @@ viewer page below opens packages; `splat-view-check.html` is a test page.
 
 It turns a recording from the recorder app into Gaussian splats, one per
 stretch of the walk, on the device's own graphics card; the recording is
-never uploaded. Nothing links to the page yet. It is built with this package
+never uploaded. The start page of the site links to it. It is built with this package
 and moved to its address by the site build (`scripts/splat-pages-deploy.mjs`);
 the dev server has it at the same path, and the site forwards its old address
 under `/tour/`. The recording is made with the

@@ -57,4 +57,13 @@ describe('moveSplatPages', () => {
     put('tour/splat/extra.js', '');
     expect(() => moveSplatPages({ siteDir: root })).toThrow(/extra\.js/);
   });
+
+  // Why: a third page has the same file name as the two, but the site worker
+  // forwards only their addresses, so its own old address would be a dead one.
+  it('fails for a further page, by its path', () => {
+    put('tour/splat/index.html', 'maker');
+    put('tour/splat/view/index.html', 'viewer');
+    put('tour/splat/help/index.html', 'help');
+    expect(() => moveSplatPages({ siteDir: root })).toThrow(/help\/index\.html/);
+  });
 });
