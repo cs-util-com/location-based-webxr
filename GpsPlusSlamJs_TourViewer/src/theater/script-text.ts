@@ -107,9 +107,9 @@ export const oneLine = (text: string): string =>
     .replace(/[\s\u0085]+/g, " ")
     .trim();
 
-/** Two names that differ in nothing else are the same. */
+/** Two names with the same one are one to whoever reads them. */
 export const nameKey = (name: string): string =>
-  oneLine(name).normalize("NFC").toLowerCase().normalize("NFC");
+  oneLine(name).normalize("NFKC").toLowerCase().normalize("NFKC");
 
 const isAround = (c: string | undefined): boolean =>
   c !== undefined && (c === " " || AROUND.includes(c));
@@ -173,7 +173,10 @@ function namesOf(cast: readonly Speaker[]): Names {
     if (key === "" || actorIds.has(key)) continue;
     actorIds.set(key, speaker.actorId);
     longest = Math.max(longest, key.normalize("NFD").length);
-    signs.add([...key].filter(isSign).length);
+    // A sign may be stored so that it is none before it is compared.
+    for (const one of [oneLine(labelOf(speaker)), key]) {
+      signs.add([...one].filter(isSign).length);
+    }
   }
   return { actorIds, longest, signs };
 }

@@ -7,6 +7,7 @@
  */
 
 import {
+  castInUse,
   cleanName,
   NEW_SCENE,
   type Coming,
@@ -65,6 +66,12 @@ const namedIn = <T extends { readonly name: string }>(
   name: string,
 ): T | undefined => all.find((one) => nameKey(one.name) === nameKey(name));
 
+/** Whoever of that name was taken out, first of all one with a take or lines:
+ *  nobody else may have their name. */
+const outOf = (scene: TheaterScene, name: string) =>
+  namedIn(castInUse(scene).removed ?? [], name) ??
+  namedIn(scene.removed ?? [], name);
+
 /** Those who were taken out and have lines. */
 function outWithLines({ removed = [], parts = [] }: TheaterScene) {
   const speak = new Set(
@@ -98,7 +105,7 @@ export function readTyped(
   const asked = unknown
     .filter(({ name }) => !comes.some((o) => nameKey(o) === nameKey(name)))
     .map((one): AskedName => {
-      const out = namedIn(scene.removed ?? [], one.name);
+      const out = outOf(scene, one.name);
       return {
         ...{ ...one, key: nameKey(one.name), isNeeded: true },
         ...(out && { outId: out.actorId }),
@@ -124,7 +131,7 @@ function comingAs(
   name: string,
   newId: () => string,
 ): Coming {
-  const out = namedIn(scene.removed ?? [], name);
+  const out = outOf(scene, name);
   if (out !== undefined) return out;
   const painted = namedIn(NEW_SCENE.actors, name);
   return {

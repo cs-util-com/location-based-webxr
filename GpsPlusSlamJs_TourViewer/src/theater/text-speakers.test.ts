@@ -78,6 +78,44 @@ describe("a typed text", () => {
     });
   });
 
+  it("knows a name however its letters are stored", () => {
+    // Why this test matters: a keyboard or a file may write the same letter in
+    // another way. A second figure that nobody can tell from the first one
+    // would come, and get half of the words.
+    const cast = [...STAGE.actors, { ...STAGE.actors[0]!, actorId: "k" }];
+    for (const [has, says] of [
+      ["Karl\uff08old\uff09", "karl(OLD)"],
+      ["Karl (2)", "\uff2barl \uff08\uff12\uff09"],
+      ["\ufb01n", "Fin"],
+    ] as const) {
+      const actors = cast.map((one) =>
+        one.actorId === "k" ? { ...one, name: has } : one,
+      );
+      const s = used({ ...STAGE, actors }, `${says}: One.\nKing: Two.`);
+      expect(s?.scene.parts?.[0]?.lines.map((one) => one.actorId)).toEqual([
+        ...["k", "king"],
+      ]);
+      expect(s?.scene.actors).toEqual(actors);
+    }
+    const s = used(STAGE, "Ada: One.\n\uff21da: Two.", { ada: "new" });
+    expect(named(s)?.slice(2)).toEqual([["Ada", "none:name"]]);
+    expect(textOfScene(s!.scene)).toBe("Ada: One.\nAda: Two.");
+  });
+
+  it("brings back the one of a name who has something in the play", () => {
+    // Why this test matters: the other one would have the same name as somebody
+    // with a recording in the bin, who could not be told from them any more.
+    const ada = { name: "Ada", libraryId: "none:name", place: 2 };
+    const removed = ["a1", "a2"].map((actorId) => ({ ...ada, actorId }));
+    const take = {
+      ...{ takeId: "t", actorId: "a2", startS: 0, lengthS: 1, againId: null },
+      ...{ lines: [], status: "dropped" },
+    };
+    const scene = { ...STAGE, removed, takes: [take] } as TheaterScene;
+    const s = used(scene, "Ada: One.", { ada: "new" });
+    expect(s?.scene.actors.at(-1)?.actorId).toBe("a2");
+  });
+
   it("is not used while somebody is not known", () => {
     expect(used(STAGE, "Ada: One.\nBob: Two.", { ada: "new" })).toBeNull();
     expect(used(STAGE, "Ada: One.", { ada: "actor:nobody" })).toBeNull();

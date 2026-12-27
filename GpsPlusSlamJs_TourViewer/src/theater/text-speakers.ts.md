@@ -12,7 +12,7 @@ Who says the lines of a text that somebody typed: what has to be asked before it
   - `comes`, names of figures that the page paints and that are not on the stage;
   - `asked`, each other name that nobody on the stage has, once. `isNeeded`: the text cannot be used without an answer. `outId`: somebody of that name was taken out.
 - `textWith(scene, read, answers, newId, { old?, waiting? }) -> { parts, cast, isLess } | null` - for `textSet` of `theater-document.ts`. `null` while an answer is missing. `answers` is by the `key` of a name, by `BEFORE` for what stands before the first one, and by `NOBODY` for all that stands alone further down:
-  - `new` - somebody of that name comes: whoever was taken out with it, or a new one without a picture;
+  - `new` - somebody of that name comes: whoever was taken out with it, first of all one with a take or lines, or a new one without a picture;
   - `actor:<id>` - one on the stage says the lines;
   - `out` - only for these two: it is no line, a title for example. `isLess` says then that the play has less than the text.
 

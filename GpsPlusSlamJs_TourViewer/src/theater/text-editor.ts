@@ -9,7 +9,6 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { newLibraryId } from "../characters/character-record";
 import { actorsLeft, theaterDocumentActions } from "../theater-document";
-import { namedLike } from "./actor-names";
 import { allCalledFirst } from "./actor-words";
 import { castActions, type CastRootState } from "./cast-slice";
 import { textInFile } from "./text-file";
@@ -248,7 +247,7 @@ export function createTextEditor({
       clearTimeout(later);
       dispatch(castActions.figureOpened({ actorId: null }));
       const came = scene().actors.filter(
-        (one) => !before.some((o) => namedLike(o.name, one.name)),
+        (one) => !before.some((o) => o.actorId === one.actorId),
       );
       const names = allCalledFirst(came.map(({ name }) => name));
       const are = came.length === 1 ? "is" : "are";

@@ -10,6 +10,8 @@ describe("the names of those who play", () => {
   it.each([
     ["Ada", "ada", true],
     ["Zo\u00eb", "ZOE\u0308", true],
+    ["Ada", "\uff21da", true],
+    ["Ada", "A\u200bda", true],
     ["Ada", "Ada 2", false],
   ])("%s and %s", (a, b, isOne) => {
     expect(namedLike(a, b)).toBe(isOne);

@@ -6,7 +6,7 @@ When two who play have the same name, and which one is free. Knows only names, s
 
 ## Public API
 
-- `namedLike(a, b) -> boolean` - whether two names are one to whoever reads them. Neither capitals nor the way a letter is stored tell them apart.
+- `namedLike(a, b) -> boolean` - whether two names are one to whoever reads them. Neither capitals nor the way a letter is stored tell them apart, nor marks that nobody sees: it is `nameKey` of `script-text.ts`, so that a text and a stage never disagree about it.
 - `freeName(name, taken) -> string` - `name`, or with the first number from 2 on that none of `taken` has. Never longer than a name can be, if `name` is not.
 
 Neither throws.
