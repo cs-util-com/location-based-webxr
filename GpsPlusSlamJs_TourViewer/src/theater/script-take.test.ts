@@ -364,19 +364,19 @@ describe("any run at all", () => {
           expect(
             [...lines, ...leftOut].map((one) => Number(one.lineId)),
           ).toEqual(ownKept(run).map(({ index }) => index));
-          if (run.phase === "done") expect([...newer, ...leftOut]).toEqual([]);
-          if (how === "newest") {
-            expect(newer).toEqual([]);
-            const last = Math.max(...ownKept(run).map((one) => one.fromS), 0);
-            expect(lines.at(-1)?.fromS ?? 0).toBe(last);
-          } else {
-            for (const { lineId } of leftOut) {
-              // Only a half line is left out, and only for a newer whole one.
-              const half = ownKept(run).find((e) => `${e.index}` === lineId)!;
-              expect(half.isHalf).toBe(true);
-              expect(lines.some((one) => one.fromS >= half.toS)).toBe(true);
-              seen.half += 1;
-            }
+          const open = [...newer, ...leftOut];
+          expect(run.phase === "done" ? open : []).toEqual([]);
+          const isNewest = how === "newest";
+          expect(isNewest ? newer : []).toEqual([]);
+          const last = Math.max(...ownKept(run).map((one) => one.fromS), 0);
+          const end = lines.at(-1)?.fromS ?? 0;
+          expect(isNewest ? end : last).toBe(last);
+          for (const { lineId } of isNewest ? [] : leftOut) {
+            // Only a half line is left out, and only for a newer whole one.
+            const half = ownKept(run).find((e) => `${e.index}` === lineId)!;
+            expect(half.isHalf).toBe(true);
+            expect(lines.some((one) => one.fromS >= half.toS)).toBe(true);
+            seen.half += 1;
           }
           for (const one of newer) {
             const old = lines.find(({ lineId }) => lineId === one.lineId)!;
@@ -389,7 +389,7 @@ describe("any run at all", () => {
           const clip = { startS: 0, fromS: beginS, pauses: rests };
           // It begins with nothing that is hurried through or left out.
           const first = rests.find(({ fromS }) => fromS <= beginS);
-          if (first) expect(first.lengthS).toBe(first.toS - beginS);
+          expect(first?.lengthS).toBe(first && first.toS - beginS);
           const stretches = stretchesOf(clip, lengthS);
           const at = lines.map(({ fromS, toS }) => {
             const atS = sceneSecond(clip, fromS);
@@ -448,10 +448,9 @@ describe("any run at all", () => {
       // The property says something only where these were met.
       const { half, newer, leftOut, ...often } = seen;
       for (const n of Object.values(often)) expect(n).toBeGreaterThan(100);
-      if (how === "all") {
-        expect(half).toBeGreaterThan(0);
-        expect(newer).toBeGreaterThan(80);
-      } else expect(leftOut).toBeGreaterThan(80);
+      const met = how === "all" ? newer : leftOut;
+      expect(met).toBeGreaterThan(80);
+      expect(how === "all" ? half : 1).toBeGreaterThan(0);
     },
   );
 
