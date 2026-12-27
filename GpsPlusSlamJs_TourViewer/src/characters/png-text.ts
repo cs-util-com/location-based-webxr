@@ -1,6 +1,7 @@
 /**
  * PNG chunk reading and writing, enough to carry a character record inside
- * its picture: read the chunk list and header, find or add a `tEXt` chunk.
+ * its picture: read the chunk list and header, find or add a `tEXt` chunk or
+ * one of a private type.
  * No pixel decoding; the browser decodes the picture.
  */
 
@@ -135,18 +136,62 @@ export function readTextChunk(
 
 const PRINTABLE = /^[\x20-\x7e]*$/;
 
-function textChunk(key: string, text: string): Uint8Array {
-  const len = key.length + 1 + text.length;
-  const out = new Uint8Array(12 + len);
+const lettersOf = (text: string): Uint8Array =>
+  Uint8Array.from({ length: text.length }, (_, i) => text.charCodeAt(i));
+
+function chunkOf(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
   const dv = new DataView(out.buffer);
-  dv.setUint32(0, len);
-  out.set([0x74, 0x45, 0x58, 0x74], 4); // "tEXt"
-  for (let i = 0; i < key.length; i++) out[8 + i] = key.charCodeAt(i);
-  for (let i = 0; i < text.length; i++) {
-    out[9 + key.length + i] = text.charCodeAt(i);
-  }
-  dv.setUint32(8 + len, crc32(out.subarray(4, 8 + len)));
+  dv.setUint32(0, data.length);
+  out.set(lettersOf(type), 4);
+  out.set(data, 8);
+  dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
   return out;
+}
+
+/** A copy of the PNG without those chunks that `isOld` says, and with `added`
+ *  just before IEND. */
+function rewritten(
+  bytes: Uint8Array,
+  isOld: (chunk: PngChunk) => boolean,
+  added?: Uint8Array,
+): Uint8Array {
+  const parts: Uint8Array[] = [Uint8Array.from(SIGNATURE)];
+  for (const c of readChunks(bytes)) {
+    if (isOld(c)) continue;
+    if (c.type === "IEND" && added !== undefined) parts.push(added);
+    parts.push(bytes.subarray(c.start, c.start + 12 + c.data.length));
+  }
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+/** Ancillary, private, and copied by editors that do not know it. */
+const PRIVATE = /^[a-z]{2}[A-Z][a-z]$/;
+
+/**
+ * A copy of the PNG with `data` in a chunk of the private `type`, in place of
+ * an earlier one. A viewer that does not know the type passes over it.
+ */
+export function withDataChunk(
+  bytes: Uint8Array,
+  type: string,
+  data: Uint8Array,
+): Uint8Array {
+  if (!PRIVATE.test(type)) {
+    throw new RangeError("a private PNG chunk is named like abCd");
+  }
+  return rewritten(bytes, (c) => c.type === type, chunkOf(type, data));
+}
+
+/** A copy of the PNG without its chunks of `type`. */
+export function withoutChunks(bytes: Uint8Array, type: string): Uint8Array {
+  return rewritten(bytes, (c) => c.type === type);
 }
 
 /**
@@ -165,19 +210,11 @@ export function withTextChunk(
   if (!PRINTABLE.test(text)) {
     throw new RangeError("PNG text must be printable ASCII");
   }
-  const parts: Uint8Array[] = [Uint8Array.from(SIGNATURE)];
-  for (const c of readChunks(bytes)) {
-    if (c.type === "tEXt" && readTextChunk([c], key) !== null) continue;
-    if (c.type === "IEND") parts.push(textChunk(key, text));
-    parts.push(bytes.subarray(c.start, c.start + 12 + c.data.length));
-  }
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
+  return rewritten(
+    bytes,
+    (c) => c.type === "tEXt" && readTextChunk([c], key) !== null,
+    chunkOf("tEXt", lettersOf(`${key}\0${text}`)),
+  );
 }
 
 /** JSON with every non-ASCII letter escaped, so it fits a `tEXt` chunk. */

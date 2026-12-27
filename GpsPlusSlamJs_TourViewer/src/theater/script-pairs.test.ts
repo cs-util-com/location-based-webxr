@@ -23,6 +23,19 @@ describe("the pairs of two lists of lines", () => {
     expect(pairsOf(old, now)).toEqual([1, 0]);
   });
 
+  // Why this test matters: the long vowel belongs to no script, and a number
+  // stands right before a sign. Neither may make one word of all that follows:
+  // the moved line would lose its recording for one changed ending.
+  it.each([
+    ["コーヒーです。", "コーヒーだよ。"],
+    ["ｺｰﾋｰﾃﾞｽ", "ｺｰﾋｰﾀﾞﾖ"],
+    ["3人いました。", "3人いますよ。"],
+    ["Adaさんです。", "Adaさんだよ。"],
+  ])("know a moved line without spaces: %s", (was, is) => {
+    const yes = { who: "b", text: "はい。" };
+    expect(pairsOf([ada(was), yes], [yes, ada(is)])).toEqual([1, 0]);
+  });
+
   // Why this test matters: a pair that is there twice would play one voice in
   // two lines, or a voice of somebody else.
   it("have no place twice and never two speakers", () => {

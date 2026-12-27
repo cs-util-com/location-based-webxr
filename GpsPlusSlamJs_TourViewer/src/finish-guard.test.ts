@@ -29,6 +29,7 @@ function input(overrides: Partial<FinishGuardInput> = {}): FinishGuardInput {
     draftPersists: true,
     finishFailed: false,
     editWaits: false,
+    textWaits: false,
     ...overrides,
   };
 }
@@ -117,6 +118,20 @@ describe("leaveNeedsConfirm", () => {
     expect(leaveQuestion(input({ editWaits: true }))).toMatch(
       /waits for your answer/,
     );
+  });
+
+  // Why: a text refused in AR is in its field and nowhere else, so leaving
+  // loses it. "Your changes stay on this phone" would be untrue for it.
+  it("asks while a refused text is in its field only, and says it is lost", () => {
+    expect(leaveNeedsConfirm(input({ textWaits: true }))).toBe(true);
+    for (const more of [{}, { rebuilt: { delivered: false } }]) {
+      expect(leaveQuestion(input({ textWaits: true, ...more }))).toBe(
+        "A text you typed in AR is not saved. Leave anyway and lose it?",
+      );
+    }
+    expect(
+      leaveQuestion(input({ textWaits: true, draftPersists: false })),
+    ).toMatch(/holds no backup copy/);
   });
 });
 

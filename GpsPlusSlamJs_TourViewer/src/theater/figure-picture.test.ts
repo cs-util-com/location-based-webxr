@@ -4,7 +4,12 @@
  * pixels alone.
  */
 import { describe, expect, it } from "vitest";
-import { outlineOf, paintBackOver, type Pixels } from "./figure-picture";
+import {
+  mirror,
+  outlineOf,
+  paintBackOver,
+  type Pixels,
+} from "./figure-picture";
 
 const WIDTH = 100;
 const HEIGHT = 200;
@@ -28,6 +33,19 @@ function figure(half: (y: number) => number): Pixels {
 const colourAt = ({ data }: Pixels, x: number, y: number): number[] => [
   ...data.slice((y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 4),
 ];
+
+describe("a picture the other way round", () => {
+  it("has every pixel at the same height on the other side", () => {
+    const picture = figure((y) => (y < 100 ? 20 : 30));
+    picture.data.set([1, 2, 3, 4], (150 * WIDTH + 7) * 4);
+    const before = { ...picture, data: picture.data.slice() };
+    mirror(picture);
+    expect(colourAt(picture, WIDTH - 1 - 7, 150)).toEqual([1, 2, 3, 4]);
+    expect(picture.data).not.toEqual(before.data);
+    mirror(picture);
+    expect(picture.data).toEqual(before.data);
+  });
+});
 
 describe("the outline of a picture", () => {
   it("is as wide as the widest row nearby", () => {

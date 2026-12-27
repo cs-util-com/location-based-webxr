@@ -54,6 +54,32 @@ describe("character-library", () => {
     });
   });
 
+  // Why: tours and everybody else read the first four poses as they always
+  // did, and a lower row must never be promised by a record without one.
+  it("keeps a lower row beside the four poses, and tells of it", async () => {
+    const { store, lib } = library();
+    const bottom = { sizes: [1, null, 0.8, 1], picture: png("lower") };
+    const rec = await lib.save({ ...SAVE, bottom });
+    expect(store.writes.map((name) => name.split("/")[1])).toEqual([
+      "frames.png",
+      "bottom.png",
+      "image.png",
+      "character.json",
+    ]);
+    const files = await lib.files(rec.libraryId);
+    expect(files.frames).toBe(SAVE.frames);
+    expect(files.bottom).toEqual(bottom);
+    expect((await lib.rename(rec.libraryId, "Rita")).bottomRow).toEqual(
+      bottom.sizes,
+    );
+    // Its picture is gone: a character of four poses.
+    store.files.delete(`${rec.libraryId}/bottom.png`);
+    expect(await lib.files(rec.libraryId)).not.toHaveProperty("bottom");
+    const plain = await lib.save(SAVE);
+    expect(plain).not.toHaveProperty("bottomRow");
+    expect(await lib.files(plain.libraryId)).not.toHaveProperty("bottom");
+  });
+
   // Why: a save interrupted before its record (a closed page) leaves a
   // folder the list must skip and count, and the next save tidies it.
   it("skips and later tidies an interrupted save", async () => {

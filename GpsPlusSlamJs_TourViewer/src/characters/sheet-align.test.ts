@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { bottomSizesOf, SMALLEST_SIZE } from "./character-record.js";
 import { CUT_SETTINGS } from "./cut-settings.js";
 import { blankImage } from "./rgba-image.js";
 import { alignFrames, composeSheet } from "./sheet-align.js";
@@ -57,6 +58,32 @@ describe("alignFrames", () => {
     const fillsWidth = Math.abs(widestHalf - 0.47 * S.cellW) < 4;
     expect(fillsHeight || fillsWidth).toBe(true);
   });
+});
+
+// Why this test matters: a record with a size below the limit is read as one
+// without a lower row, so the back would be gone after it was saved.
+it("gives no size that a record would not take", () => {
+  const [w, h, wide] = [1000, 60, 20];
+  // The seventh holds a pole of ten times its height to one side.
+  const runs = [0, 1, 2, 3, 4, 5, 7, 6].map((place) => {
+    const x0 = place * 40;
+    const x1 = x0 + (place === 7 ? 600 : wide) - 1;
+    return { x0, x1, y0: 0, y1: h - 1, mass: 0 };
+  });
+  const isPole = (x: number, y: number) => x >= 280 && x < 880 && y < 4;
+  const isBody = (x: number) => x < 300 && x % 40 < wide;
+  const image = blankImage(w, h);
+  const alpha = Uint8Array.from({ length: w * h }, (_, i) =>
+    isBody(i % w) || isPole(i % w, Math.floor(i / w)) ? 255 : 0,
+  );
+  const cut = { alpha, rgb: image.data, mode: "alpha", specks: 0 } as const;
+  const { bottom } = alignFrames(cut, w, h, runs, S);
+  expect(bottom!.sizes).toEqual([1, 1, SMALLEST_SIZE, 1]);
+  expect(bottomSizesOf(bottom!.sizes)).toEqual(bottom!.sizes);
+  // All of it is in the cell.
+  const { left, right } = extents(bottom!.frames[2]!);
+  expect(left).toBeGreaterThan(0);
+  expect(right).toBeLessThan(S.cellW - 1);
 });
 
 describe("composeSheet", () => {

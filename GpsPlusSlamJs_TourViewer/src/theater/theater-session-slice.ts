@@ -605,6 +605,7 @@ const { pinSet, pinRemoved, baseSet, settingsSet, settingsWithdrawn } =
 const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
 const { actorAdded, actorRemoved, actorRenamed, actorRecast, figureChanged } =
   theaterDocumentActions;
+const { textSet, textTyped } = theaterDocumentActions;
 const { castEmptied, castLeft } = theaterDocumentActions;
 
 const isSpeechEdit = isAnyOf(speechMoved, speechCropped, pausesTidied);
@@ -615,9 +616,11 @@ const isCasting = isAnyOf(
   actorRenamed,
   actorRecast,
   figureChanged,
+  textSet,
+  textTyped,
 );
 
-/** Whether who plays can be changed now. */
+/** Whether who plays, and what they say, can be changed now. */
 export const mayCast = ({
   session: { state, isPurging },
 }: Pick<TheaterState, "session">): boolean =>
@@ -650,7 +653,7 @@ function isTimely(s: TheaterState, action: UnknownAction): boolean {
  * cropped speeches there and where a take waits, at any time
  * that a setting could not be carried out or files are gone, outside of AR
  * a name, an empty stage for a new play, and that its scene was deleted or
- * left, and who plays both there and where nobody is busy.
+ * left, and who plays and the text both there and where nobody is busy.
  */
 export function theaterReducer(
   s: TheaterState = initialState,

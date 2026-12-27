@@ -35,6 +35,29 @@ export interface ScriptPart {
  *  change. */
 export const MOST_LINES = 2000;
 export const MOST_CHARACTERS = 200_000;
+/** A longer text is not even read, nor kept beside a play: more than any
+ *  script is with its names, so that what is too long can be made shorter. */
+export const MOST_TYPED = 5 * MOST_CHARACTERS;
+
+export interface TooMuch {
+  readonly tooMany: "lines" | "characters";
+  readonly has: number;
+  readonly most: number;
+}
+type Words = Pick<ScriptLine, "text" | "note">;
+const lettersOf = ({ text, note = "" }: Words): number =>
+  text.length + note.length;
+
+/** What `lines` have more of than a script may; `null` when they are one. */
+export function tooMuchIn(lines: readonly Words[]): TooMuch | null {
+  if (lines.length > MOST_LINES) {
+    return { tooMany: "lines", has: lines.length, most: MOST_LINES };
+  }
+  const has = lines.reduce((sum, line) => sum + lettersOf(line), 0);
+  return has > MOST_CHARACTERS
+    ? { tooMany: "characters", has, most: MOST_CHARACTERS }
+    : null;
+}
 
 const SPOKEN_BY = ["voice", "tap", "hand"] as const;
 
@@ -63,7 +86,7 @@ function lineIn(
   if (!isJsonObject(value)) return null;
   const { id, actorId, text, to, note, pauseS } = value;
   if (!isText(id) || typeof text !== "string") return null;
-  if (typeof actorId !== "string" || !isActor(actorId)) return null;
+  if (!isText(actorId)) return null;
   return {
     ...{ id, actorId, text },
     ...(typeof to === "string" && isActor(to) && { to }),
@@ -72,9 +95,10 @@ function lineIn(
   };
 }
 
-/** The parts in `value`, `null` without any. A line that is none, that
- *  nobody of the cast says, or whose id was there before is left out, and
- *  `leftOut` hears of it. A script that is too long ends where it is full. */
+/** The parts in `value`, `null` without any. A line that is none, or whose id
+ *  was there before, is left out, and `leftOut` hears of it. One of somebody
+ *  whom the play does not know stays, for its words. A script that is too long
+ *  ends where it is full. */
 export function partsIn(
   value: unknown,
   isActor: (actorId: string) => boolean,
@@ -103,7 +127,7 @@ export function partsIn(
         leftOut(where, "words");
         continue;
       }
-      characters += line.text.length + (line.note?.length ?? 0);
+      characters += lettersOf(line);
       if (known.size === MOST_LINES || characters > MOST_CHARACTERS) {
         leftOut(`${where} and all behind it`, "words");
         return parts;

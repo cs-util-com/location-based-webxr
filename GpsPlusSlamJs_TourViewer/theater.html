@@ -240,6 +240,10 @@
         </div>
         <div class="panel">
           <p class="said" role="status"></p>
+          <div class="cut-from" hidden>
+            <p role="status"></p>
+            <button type="button"></button>
+          </div>
           <div class="tabs" role="tablist" aria-label="What to change"></div>
           <div class="tab" id="cast-panel-picture" data-tab="picture">
             <div class="notice" role="alert" hidden>
@@ -265,7 +269,58 @@
           </div>
         </div>
       </section>
+      <section class="script" aria-label="The text">
+        <div class="paper">
+          <textarea
+            id="cast-text"
+            aria-label="What they say"
+            autocomplete="off"
+            spellcheck="true"
+          ></textarea>
+          <div class="paper-ways">
+            <button class="open-file" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 3h7l4 4v14H7zM14 3v5h4M10 13h5M10 17h5" />
+              </svg>
+              <span></span>
+            </button>
+            <button class="copy-prompt" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 8h11v12H9zM5 16H4V4h11v1" />
+              </svg>
+              <span></span>
+            </button>
+          </div>
+          <input
+            id="text-file"
+            type="file"
+            accept=".txt,.md,text/plain,text/markdown"
+            hidden
+          />
+        </div>
+        <div class="under-paper">
+          <div class="script-state">
+            <p role="status"></p>
+            <button
+              class="take-out"
+              type="button"
+              aria-label="Take out the text"
+            ></button>
+          </div>
+          <button class="left-lines" type="button"></button>
+          <button
+            class="btn btn--prose btn--accent done"
+            type="button"
+          ></button>
+        </div>
+      </section>
       <footer>
+        <button class="entry" type="button">
+          <span><b></b><small></small></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
         <p class="said" role="status"></p>
         <button class="btn btn--prose btn--accent main" type="button"></button>
         <p class="hint"></p>
@@ -301,6 +356,10 @@
           <input id="cast-file" type="file" accept="image/*" hidden />
         </div>
         <form data-sheet="name">
+          <div class="cut-from" hidden>
+            <p role="status"></p>
+            <button type="button"></button>
+          </div>
           <label for="cast-name">Name</label>
           <input
             id="cast-name"
@@ -314,6 +373,12 @@
         <div data-sheet="remove">
           <p></p>
           <button class="btn btn--prose danger" type="button"></button>
+        </div>
+        <div data-sheet="speakers">
+          <div class="speakers"></div>
+          <p class="doubt"></p>
+          <p class="trouble" role="alert"></p>
+          <button class="btn btn--prose btn--accent" type="button"></button>
         </div>
         <p class="said" role="status"></p>
         <button class="btn btn--prose close" type="button"></button>

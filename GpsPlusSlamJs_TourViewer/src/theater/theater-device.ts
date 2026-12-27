@@ -79,6 +79,12 @@ export interface TheaterDevice {
   readonly characters: SavedCharacters;
   /** Shows one figure, large, as it is seen in AR. */
   readonly showFigure: typeof createFigureShow;
+  /** What was copied last, in any app. Both reject when the browser does not
+   *  let the page. */
+  readonly clipboard: {
+    readonly read: () => Promise<string>;
+    readonly write: (text: string) => Promise<void>;
+  };
   /** Paints what is drawn around the figure at hand. */
   readonly controlPictures: () => ControlPictures;
   /** Where voices are changed. */
@@ -178,6 +184,11 @@ const thisDevice = (): TheaterDevice => ({
   castPictures,
   characters: createSavedCharacters(),
   showFigure: createFigureShow,
+  clipboard: {
+    // A browser without one throws at once.
+    read: async () => navigator.clipboard.readText(),
+    write: async (text) => navigator.clipboard.writeText(text),
+  },
   controlPictures: drawControlPictures,
   openWorkshop: () => createVoiceWorkshop(),
   handOver: async ({ name, blob }, type) =>

@@ -39,7 +39,7 @@ import {
   type EntryAdvance,
   type InspectorEdit,
 } from "./inspector-edits.js";
-import { markNotSaved } from "./inspector-fields.js";
+import { markNotSaved, oneLine } from "./inspector-fields.js";
 import { inspectorFileOf } from "./inspector-file.js";
 import {
   buildInspector,
@@ -64,6 +64,7 @@ import {
   drawInspector,
   focusControl,
   inspectorDrawing,
+  pressControl,
 } from "./shell-inspector.js";
 import type { ShellPictures } from "./shell-pictures.js";
 /** A stamp per read-along texts object of the tour document: the reducer
@@ -83,10 +84,21 @@ function timingsStampOf(timings: object): string {
  *  area). */
 type TypedField = HTMLInputElement | HTMLTextAreaElement;
 
+/** How far a press may wander and still be one on the control it began on. */
+const PRESS_STAYS_PX = 10;
+
 function isTyped(target: EventTarget | null): target is TypedField {
   return (
     target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
   );
+}
+
+/** What the tour holds for the field `field` of an item, as it is drawn;
+ *  null for a field whose value only its draw tells. */
+function textNow(model: InspectorModel, field: string): string | null {
+  if (model.kind !== "item") return null;
+  if (field === "title" && model.text !== null) return model.text;
+  return model.fields.find(({ name }) => name === field)?.value ?? null;
 }
 
 /** Said for a typed text whose field the tour does not have (any more). */
@@ -381,8 +393,9 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
 
   /** A page that shows a part of the inspector has no docks. */
   const dockless = deps.shown !== undefined;
-  /** Where `selected` stands, without a level the page shows nothing for:
-   *  going there would leave the creator with no inspector. */
+  /** Where `selected` stands, without a level the page shows nothing for
+   *  (the whole tour is a list beside docks): going there would leave the
+   *  creator with no inspector. */
   const crumbOf = (selected: string | null) => {
     const crumb = inspectorCrumb({
       selected,
@@ -392,9 +405,9 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     if (!dockless) return crumb;
     return crumb.filter(
       ({ select }) =>
-        select === null ||
         select === selected ||
-        inspectorModel({ ...state().editorView, selected: select }) !== null,
+        (select !== null &&
+          inspectorModel({ ...state().editorView, selected: select }) !== null),
     );
   };
 
@@ -402,6 +415,8 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
    *  changes nothing is skipped): also each readout tick, so the ground
    *  arriving shows. */
   const drawFromStore = (model: InspectorModel | null) => {
+    // Only for a selection shown: nothing selected builds no tour.
+    const crumb = model === null ? [] : crumbOf(state().editorView.selected);
     drawInspector(
       inspector,
       model,
@@ -413,10 +428,8 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
         contentsOpen,
         busy: waiting(),
         drill: drillsNow(),
-        // Only for a selection shown: nothing selected builds no tour.
-        ...(model === null
-          ? {}
-          : { crumb: crumbOf(state().editorView.selected) }),
+        // The selection alone is no way up.
+        ...(crumb.length < 2 ? {} : { crumb }),
       },
       pictures,
       panels.sync(model),
@@ -570,18 +583,27 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     }
   };
   /** Whether a text of this tour stands in a field, shown or not, that the
-   *  tour does not hold. Not one of an item that is gone. */
+   *  tour does not hold. Not one of an item that is gone, nor one that the
+   *  next draw gives up because the tour's value is another one by now. */
   const holdsUnsaved = (): boolean => {
     const { generation } = state().tourDocument;
-    const items = new Set(panels.unsaved(generation));
-    for (const key of kept.keys()) {
-      const [tour, selected] = JSON.parse(key) as [number, string];
-      if (tour === generation) items.add(selected);
+    const modelOf = (selected: string) =>
+      inspectorModel({ ...state().editorView, selected });
+    for (const [key, { base }] of kept) {
+      const [tour, selected, field] = JSON.parse(key) as [
+        number,
+        string,
+        string,
+      ];
+      if (tour !== generation) continue;
+      const model = modelOf(selected);
+      if (model === null) continue;
+      const now = textNow(model, field);
+      if (base === null || now === null || oneLine(now) === oneLine(base)) {
+        return true;
+      }
     }
-    return [...items].some(
-      (selected) =>
-        inspectorModel({ ...state().editorView, selected }) !== null,
-    );
+    return panels.unsaved(generation).some((id) => modelOf(id) !== null);
   };
 
   /** Whether a field is being typed in now, and whether a text stands in
@@ -859,6 +881,40 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
     }
     if (editAct(act, ui)) return;
     fallback({ act, button, selected, inCard });
+  });
+
+  // A press takes the focus from the field being typed in, which commits it
+  // and draws the inspector again before the button comes up: the control
+  // under the finger is another element by then, or stands elsewhere, and
+  // the browser sends no click. The press then counts for the control drawn
+  // under the same name, unless it was moved away or the selection changed.
+  let release: ((up: MouseEvent) => void) | null = null;
+  inspector.root.addEventListener("mousedown", (down) => {
+    // One whose end never came (a long press the browser took) is over.
+    if (release !== null)
+      document.removeEventListener("mouseup", release, true);
+    release = null;
+    if (down.button !== 0 || !(down.target instanceof Element)) return;
+    const control = down.target.closest<HTMLElement>("[data-act]");
+    const name = controlName(inspector.root, control);
+    if (control === null || name === null) return;
+    const { selected } = state().editorView;
+    release = (up) => {
+      const stayed =
+        Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY) <=
+        PRESS_STAYS_PX;
+      const clicked =
+        up.target instanceof Node &&
+        control.isConnected &&
+        control.contains(up.target);
+      if (stayed && !clicked && state().editorView.selected === selected) {
+        pressControl(inspector.root, name);
+      }
+    };
+    document.addEventListener("mouseup", release, {
+      once: true,
+      capture: true,
+    });
   });
 
   // A field is committed when it is left (and a line on Enter). One a

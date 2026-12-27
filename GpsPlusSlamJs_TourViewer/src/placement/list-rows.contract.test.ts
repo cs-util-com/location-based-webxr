@@ -139,6 +139,7 @@ describe("every item of the document has a list row", () => {
       locked: false,
       note: "",
       undo: false,
+      opening: false,
     });
     const seen = counts(model.rows.map((row) => row.id));
     for (const block of [...FREE, ...OUTER, ...INNER]) {

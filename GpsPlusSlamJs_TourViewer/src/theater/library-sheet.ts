@@ -1,12 +1,14 @@
 /**
  * A character that the character maker saved on this device, as the theater's
- * figure takes it: the three pictures of its mouth without the air around
- * them, how tall it is, and where its neck is.
+ * figure takes it: the three pictures of its mouth, and its back where it has
+ * one, without the air around them, how tall it is, and where its neck is.
  *
  * Sidecar: `library-sheet.ts.md`.
  */
 
 import { sheetCells } from "../character-canvas";
+import type { CharacterFiles } from "../characters/character-library";
+import { BASELINE } from "../characters/sheet-align";
 import { outlineOf, type Pixels } from "./figure-picture";
 import { headCutOf } from "./head-cut";
 import type { FigureSize } from "./head-body-map";
@@ -94,7 +96,7 @@ export function faceBoxIn(picture: Pixels): Box | null {
   return head && faceBoxOf(picture, head.layout);
 }
 
-/** How the pictures (at rest, half open, wide open) become a figure; `null`
+/** How the pictures (at rest first, then the others) become a figure; `null`
  *  when nobody is in the first. */
 export function planSheet(pictures: readonly Pixels[]): SheetPlan | null {
   const [idle] = pictures;
@@ -177,14 +179,36 @@ export const idleOf = async (
 export const mouthsOf = (frames: Blob): Promise<HTMLCanvasElement[]> =>
   picturesOf(frames, 3);
 
-/** The figure of the saved `frames`. Throws when no picture can be read from
+/** What the library has of one. */
+export type SavedPictures = Pick<CharacterFiles, "frames" | "bottom">;
+
+/** The figure from behind, as large as it is from the front; none when it was
+ *  not drawn or left out. Throws as `mouthsOf`. */
+export async function backOf({
+  bottom,
+}: SavedPictures): Promise<HTMLCanvasElement | undefined> {
+  const size = bottom?.sizes[0];
+  if (bottom === undefined || typeof size !== "number") return undefined;
+  const [back] = await picturesOf(bottom.picture, 1);
+  if (back === undefined || size === 1) return back;
+  // About its feet. What reached out of the cell then is lost.
+  const { width: w, height: h } = back;
+  const canvas = canvasOf(w, h);
+  const [left, top] = [(w - w / size) / 2, BASELINE * h * (1 - 1 / size)];
+  penOf(canvas).drawImage(back, left, top, w / size, h / size);
+  return canvas;
+}
+
+/** The figure of saved pictures. Throws when no picture can be read from
  *  them, or nobody is in it. */
-export async function performerOf(frames: Blob): Promise<Performer> {
-  const pictures = await mouthsOf(frames);
+export async function performerOf(saved: SavedPictures): Promise<Performer> {
+  const mouths = await mouthsOf(saved.frames);
+  const behind = await backOf(saved);
+  const pictures = behind ? [...mouths, behind] : mouths;
   const plan = planSheet(pictures.map(pixelsOf));
   if (plan === null) throw new Error("the picture is empty");
   const { box, layout, ...figure } = plan;
-  const [idle, half, wide] = pictures.map((picture) => {
+  const [idle, half, wide, back] = pictures.map((picture) => {
     const cut = canvasOf(box.w, box.h);
     penOf(cut).drawImage(picture, -box.x, -box.y);
     return cut;
@@ -193,7 +217,10 @@ export async function performerOf(frames: Blob): Promise<Performer> {
     ...figure,
     sheet: {
       layout,
-      pictures: { idle: idle!, "talk-a": half!, "talk-b": wide! },
+      pictures: {
+        ...{ idle: idle!, "talk-a": half!, "talk-b": wide! },
+        ...(back && { back }),
+      },
     },
   };
 }

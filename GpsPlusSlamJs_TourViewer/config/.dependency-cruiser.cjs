@@ -96,6 +96,49 @@ module.exports = {
       to: { path: "GpsPlusSlamJs_EditorKit/src/(chrome|scene|globe)/" },
     },
 
+    // The editing in AR (`src/ar-edit/`) draws the desktop editor's
+    // inspector, so no page loads it at its start: `src/ar-edit-loader.ts`
+    // imports it, dynamically, and every other module at the top of `src/`
+    // takes its types from `src/ar-gesture-host.ts`.
+    {
+      name: "ar-edit-only-through-its-loader",
+      severity: "error",
+      from: {
+        path: "^src/[^/]+\\.ts$",
+        pathNot: ["\\.test\\.ts$", "^src/ar-edit-loader\\.ts$"],
+      },
+      to: { path: "^src/ar-edit/" },
+    },
+    {
+      name: "ar-edit-only-by-dynamic-import",
+      severity: "error",
+      from: { path: "^src/ar-edit-loader\\.ts$" },
+      to: {
+        path: "^src/ar-edit/",
+        dynamic: false,
+        dependencyTypesNot: ["type-only"],
+      },
+    },
+    // ...and what a creator loads then, on a mobile connection, holds no
+    // 3D editor, editor page, docked layout, map or editor kit, however
+    // many modules lie between. The ring and the sums that lay out the
+    // controls of an item stand beside the 3D editor and load none of it.
+    {
+      name: "ar-edit-not-to-desktop",
+      severity: "error",
+      from: { path: "^src/ar-edit/", pathNot: "\\.test\\.ts$" },
+      to: {
+        path: [
+          "^src/editor3d/(?!(editor3d-gizmo|gizmo-maths)\\.ts$)",
+          "^src/editor/edit-main\\.ts$",
+          "^src/editor/editor-shell/(editor-shell|dock-[^/]+)\\.ts$",
+          "^src/summary-map-view\\.ts$",
+          "^\\.\\./GpsPlusSlamJs_EditorKit/src/",
+        ],
+        reachable: true,
+      },
+    },
+
     // The walk's camera captures are debug data, shown only in the desktop
     // editor's debug layer (`src/editor/debug-capture-layer.ts`): no phone
     // or visitor module places them, so none reaches the join that does -
