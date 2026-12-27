@@ -267,6 +267,7 @@ export function serveTrainer<P = unknown>(
     ).then(
       (result) => post({ type: "result", result }),
       (err: unknown) => {
+        const why = errorText(err);
         post({
           type: "result",
           result: {
@@ -274,7 +275,8 @@ export function serveTrainer<P = unknown>(
             metrics: null,
             trainingS: 0,
             ply: null,
-            detail: `The trainer stopped unexpectedly (${errorText(err)}).`,
+            detail: `The trainer stopped unexpectedly (${why}).`,
+            ...(saysMemoryRanOut(why) ? { memoryRanOut: true as const } : {}),
           },
         });
       },
