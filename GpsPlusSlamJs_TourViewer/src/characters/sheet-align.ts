@@ -218,9 +218,15 @@ export function alignFrames(
     return { frames, scale };
   }
   const first = bodyOf(cut, w, runs[0]!, 0, owns);
+  const bodies = runs.slice(4).map((r, n) => bodyOf(cut, w, r, n + 4, owns));
+  // The back stands as the first pose does, with nothing above its head.
+  const ofRow = largerBy(first, bodies[0]!);
   const lower = runs.slice(4).map((r, n) => {
     const i = n + 4;
-    const wanted = scale * largerBy(first, bodyOf(cut, w, r, i, owns));
+    const body = bodies[n]!;
+    // An arm before the neck: then its crown may be the weapon's.
+    const isSeen = body.neck !== null || first.neck === null;
+    const wanted = scale * (isSeen ? largerBy(first, body) : ofRow);
     const by = Math.min(
       wanted,
       (s.cellH * HIGHEST) / (r.y1 - r.y0 + 1),

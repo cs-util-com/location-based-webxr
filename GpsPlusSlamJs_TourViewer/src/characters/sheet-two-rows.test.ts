@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CUT_SETTINGS } from "./cut-settings.js";
+import { drawn, oval, rect } from "../test-support/figure-pixels.js";
 import type { RgbaImage } from "./rgba-image.js";
 import { analyzeSheet } from "./sheet-analyze.js";
 import { extents } from "./sheet-check.js";
@@ -160,6 +161,41 @@ describe("the frames of the lower row", () => {
       const whole = heightOf(lower[2]!) / sizes[2]! / (1 + raisedBy);
       expect(Math.abs(whole / heightOf(frames[0]!) - 1)).toBeLessThan(0.03);
     }
+  });
+
+  // Why this test matters: where the head sits on the shoulders and an arm goes
+  // up beside it no neck is seen, and the weapon is taken for the crown.
+  it("are as tall when the raised arm hides the neck", () => {
+    const [w, h, tall] = [1536, 1024, 420];
+    /** With the line that is drawn round it. */
+    const box = (x: number, y: number, wide: number, high: number) =>
+      rect(x - 2.5, y - 2.5, wide + 5, high + 5);
+    const shapes = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => {
+      const x = ((k % 4) + 0.5) * (w / 4);
+      const y = k < 4 ? 450 : 990;
+      const up = k === 6 ? 0.275 * tall : 0;
+      const head = 0.16 * tall + 2.5;
+      return [
+        oval(x, y - 0.84 * tall, head, head),
+        box(x - 62, y - 0.7 * tall, 124, 0.42 * tall),
+        box(x - 44, y - 0.3 * tall, 36, 0.3 * tall),
+        box(x + 8, y - 0.3 * tall, 36, 0.3 * tall),
+        box(x - 102, y - 0.55 * tall - up, 60, 20 + up),
+        box(x - 101, y - 0.8 * tall - up, 10, 0.7 * tall),
+      ];
+    });
+    const { data } = drawn(w, h, shapes);
+    const image = { width: w, height: h, data: new Uint8ClampedArray(data) };
+    const { frames, bottom } = analyzeSheet(image, S);
+    // Its legs are as long as those of the first.
+    const widthAt = (frame: RgbaImage, up: number): number => {
+      const y = Math.round(S.cellH * 0.96 - up * heightOf(frames[0]!));
+      const row = frame.data.subarray(y * S.cellW * 4, (y + 1) * S.cellW * 4);
+      return row.filter((v, i) => i % 4 === 3 && v > 127).length;
+    };
+    const legs = widthAt(frames[0]!, 0.05);
+    const raised = widthAt(bottom!.frames[2]!, 0.05) / bottom!.sizes[2]!;
+    expect(Math.abs(raised / legs - 1)).toBeLessThan(0.03);
   });
 
   it("say when the back holds its staff in the wrong hand", () => {

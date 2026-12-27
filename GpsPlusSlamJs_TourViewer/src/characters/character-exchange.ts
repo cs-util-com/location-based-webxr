@@ -30,7 +30,7 @@ import type { RgbaImage } from "./rgba-image.js";
 
 export const TEXT_KEY = "gps-plus-slam-character";
 /** The chunk with the lower row's PNG. */
-export const BOTTOM_CHUNK = "gpLr";
+const BOTTOM_CHUNK = "gpLr";
 
 const SHEET_W = CUT_SETTINGS.cellW * 4;
 const SHEET_H = CUT_SETTINGS.cellH;
