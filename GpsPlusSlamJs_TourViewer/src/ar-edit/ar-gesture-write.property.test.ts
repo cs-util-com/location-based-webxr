@@ -239,6 +239,7 @@ describe("a gesture's edit, written and read back", () => {
         view: "plane",
         geo: { lat: 48, lon: 11, alt: 500, rotation: [0, 0, 0, 1] },
         createdAtIso: "2026-01-01T00:00:00.000Z",
+        image: "it",
         imageAsset: { id: "it", path: "content/it.jpg", kind: "image" },
         widthM: 1,
       };
