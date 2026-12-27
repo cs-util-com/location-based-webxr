@@ -38,7 +38,7 @@ repaint of the ground and the squares at the cells' edges.
   move the build window, which is in every key too
   ([`measure-height-steps.mjs`](../../scripts/measure-height-steps.mjs.md)).
 - **A part's key** is made of the cell and its file's version, each earlier cell
-  and version, the ways other cells hold of its bridges and their course, the build window, the box areas are cut to, the frame's origin, the stamp of the height
+  and version, the ways other cells hold of its bridges with their course and the tags that decide a deck, the build window, the box areas are cut to, the frame's origin, the stamp of the height
   grid and the choices. A version is the file's source and download time.
 - **An item is drawn by the first cell in the order whose data holds it**
   (`cell-order.ts`); a later cell skips it by its key. Nothing is stored as

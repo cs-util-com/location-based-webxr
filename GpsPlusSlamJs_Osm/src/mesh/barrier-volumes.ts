@@ -74,7 +74,10 @@ const CARRIED_PIECE_M = 12;
  * The line with its long segments divided. A piece is level, and a railing
  * can cross a whole river between two points while its bridge climbs.
  */
-function inShortPieces(line: readonly LatLng[], frame: EnuFrame): LatLng[] {
+export function inShortPieces(
+  line: readonly LatLng[],
+  frame: EnuFrame,
+): LatLng[] {
   return line.flatMap((b, i) => {
     const a = line[i - 1];
     if (a === undefined) return [b];

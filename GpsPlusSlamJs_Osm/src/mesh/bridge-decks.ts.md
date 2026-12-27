@@ -43,9 +43,9 @@ ground's height where it leaves the land and runs straight in between.
   before a deck above it.
 - Plates (`man_made=bridge`), and what says `location=bridge` or `bridge=*`.
 - Barriers with `layer` above 0 near a deck, and barriers of which more than `DECK_REACH_M`
-  runs along a deck over mapped water: many bridge walls carry no tag at all. A
+  and a tenth runs along a deck over mapped water: many bridge walls carry no tag at all. A
   quay railing passes under the bridge crosswise; its kinks measured at most
-  10 m, untagged bridge railings 19 m and more. A `retaining_wall` holds earth.
+  20 m, on a promenade railing of 1.7 km. A `retaining_wall` holds earth.
 - Points (lamps, bollards, benches, markers) with `layer` above 0 or in mapped
   water.
 
@@ -72,8 +72,10 @@ Measured on stored map data around ten river and city bridges.
   30 / 40 / 60 m: 75 / 92 / 95 / 96 / 97 / 97 / 98 %; barriers 37 / 54 / 56 /
   56 / 59 / 62 / 66 %. Flat from 10 to 40 m; the lower end takes less that
   stands beside a bridge.
-- The same 15 m as the least stretch of an untagged barrier: 11 to 18 m give
+- The same 15 m as the least stretch of an untagged barrier: 14 to 18 m give
   the same barriers.
+- `ALONG_SHARE`: a railing along the bank has 1 % of its length along decks,
+  the walls of bridges 14 % and more; 2 to 13 % give the same barriers.
 - `MAX_ROUNDS`: the largest of the measured decks has 437 nodes; one of 1001
   in a row settles within 0.1 m.
 - `RELAXATION`: 1.9 to 1.98 cost the same. Tying it to the number of nodes was

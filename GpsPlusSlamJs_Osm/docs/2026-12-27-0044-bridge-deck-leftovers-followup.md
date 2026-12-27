@@ -22,6 +22,9 @@ follow yet.
   `layer`: the data does not say whether they stand on the ramp or under it.
 - **Railways are not drawn**, so a railway bridge shows its footways, walls and
   plate only.
+- **A lamp or wall whose own map cell lacks the bridge beside it** stays on the
+  ground: a cell gets the ways of its own bridges only. It takes a bridge that
+  runs within 15 m of a cell's edge without touching the cell.
 - **A square mapped as a relation does not hold a bridge** that ends on it,
   only one mapped as a way does. How often that occurs is not measured.
 - **A zebra on a bridge exactly above a road on land** is painted on the road

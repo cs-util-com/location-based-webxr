@@ -331,7 +331,15 @@ describe("what lies on a bridge", () => {
       [-180, -8],
       [-101, -8],
     ]);
-    const on = ground([parapet, quay, ramp]);
+    // A long promenade railing with more than a kink along the deck.
+    const promenade = way({ barrier: "fence" }, [
+      [95, -400],
+      [95, 0],
+      [75, 0],
+      [75, 400],
+    ]);
+    const on = ground([parapet, quay, ramp, promenade]);
+    expect(on.heightFor?.(promenade)).toBeUndefined();
     expect(on.heightFor?.(parapet)?.(at(0, 8))).toBeCloseTo(8, 1);
     expect(on.heightFor?.(quay)).toBeUndefined();
     expect(on.heightFor?.(ramp)).toBeUndefined();
@@ -364,6 +372,20 @@ describe("what lies on a bridge", () => {
     expect(both[1]!.groundHeightM).toBeCloseTo(8, 1);
   });
 
+  it("carries a railing that goes on far beyond the bridge", () => {
+    // WHY: mapped with two points, its middle lies past the bridge's end.
+    const points: Points = [
+      [-110, 5],
+      [350, 5],
+    ];
+    const raised = way({ barrier: "fence", layer: "1" }, points);
+    const plain = way({ barrier: "fence" }, points);
+    const on = ground([raised, plain]);
+    for (const railing of [raised, plain]) {
+      expect(on.heightFor?.(railing)?.(at(0, 5))).toBeCloseTo(8, 1);
+    }
+  });
+
   it("does not touch what is far from it or below the surface", () => {
     // WHY: one bridge in a city must not reshape walls a kilometre away.
     const slope = (p: LatLng): number => river(p) + frame.toEnu(p).y / 10;
@@ -383,7 +405,9 @@ describe("what lies on a bridge", () => {
     expect(buildBarriers([wall], on)).toEqual(
       buildBarriers([wall], { frame, groundHeightM: slope }),
     );
-    expect(on.heightFor?.(sunk)?.(at(0, 4)) ?? 0).toBeLessThan(1);
+    expect(on.heightFor?.(sunk)).toBeUndefined();
+    const below = node({ location: "bridge", layer: "-1" }, 0, 4);
+    expect(on.heightFor?.(below)).toBeUndefined();
   });
 
   it("answers the same between two decks in any order", () => {

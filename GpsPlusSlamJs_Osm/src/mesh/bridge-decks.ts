@@ -21,6 +21,7 @@ import {
   type OsmFeatureKey,
 } from "../model/osm-feature.js";
 import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
+import { inShortPieces } from "./barrier-volumes.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
 import { isPedestrianArea } from "./ground-tint.js";
@@ -36,6 +37,9 @@ export const DECK_REACH_M = 15;
 
 /** Runs along a deck, not across it: the cosine of 30 degrees. */
 const ALONG = Math.cos(Math.PI / 6);
+
+/** The least share of an untagged barrier that runs along a deck. */
+const ALONG_SHARE = 0.1;
 
 /** Rail tracks: not drawn, but they carry the plate of a railway bridge. */
 const TRACKS: ReadonlySet<string> = new Set([
@@ -129,9 +133,10 @@ export function withBridgeDecks<T extends Ground>(
 
   /**
    * Whether a barrier is the wall or railing of a bridge. A raised one is, where
-   * it is near a deck. Many carry no such tag: there more than a kink of it has
-   * to run along a deck over mapped water. A quay wall passes under the bridge
-   * crosswise, the wall of a ramp stays on land, a retaining wall holds earth.
+   * it is near a deck. Many carry no such tag: there more than a kink of it,
+   * and a tenth of it, has to run along a deck over mapped water. A quay wall
+   * passes under the bridge crosswise, the wall of a ramp stays on land, a
+   * retaining wall holds earth.
    */
   const isBridgeWall = (feature: OsmFeature): boolean => {
     const barrier = feature.tags["barrier"];
@@ -142,23 +147,26 @@ export function withBridgeDecks<T extends Ground>(
     ) {
       return false;
     }
-    let along = 0;
-    for (const [i, b] of feature.geometry.slice(1).entries()) {
-      const a = feature.geometry[i] as LatLng;
+    let [along, total] = [0, 0];
+    // IN PIECES: a railing of two points can end far beyond the bridge.
+    const line = inShortPieces(feature.geometry, frame);
+    for (const [i, b] of line.slice(1).entries()) {
+      const a = line[i] as LatLng;
       const middle = { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+      const [from, to] = [frame.toEnu(a), frame.toEnu(b)];
+      const length = Math.hypot(to.x - from.x, to.y - from.y);
+      total += length;
       const near = nearestOn(segments, frame.toEnu(middle), DECK_REACH_M);
       if (near === undefined) continue;
       if (isRaised(feature.tags)) return true;
-      const [from, to] = [frame.toEnu(a), frame.toEnu(b)];
       const [c, d] = near.segment;
       const [x, y] = [to.x - from.x, to.y - from.y];
       const [u, v] = [d.p.x - c.p.x, d.p.y - c.p.y];
-      const length = Math.hypot(x, y);
       const isAlong =
         Math.abs(x * u + y * v) > ALONG * length * Math.hypot(u, v);
       if (isAlong && inWater(middle)) along += length;
     }
-    return along > DECK_REACH_M;
+    return along > Math.max(DECK_REACH_M, ALONG_SHARE * total);
   };
 
   const heightFor = (feature: OsmFeature): HeightAt | undefined => {
@@ -324,10 +332,11 @@ function joinsDecks(way: Way, onBridge: ReadonlySet<string>): boolean {
 function mayLieOnBridge(feature: OsmFeature): boolean {
   const { type, tags } = feature;
   return (
-    (type === "node" && !isBelowSurface(feature)) ||
-    tags["man_made"] === "bridge" ||
-    tags["location"] === "bridge" ||
-    isBridgeTag(tags["bridge"])
+    !isBelowSurface(feature) &&
+    (type === "node" ||
+      tags["man_made"] === "bridge" ||
+      tags["location"] === "bridge" ||
+      isBridgeTag(tags["bridge"]))
   );
 }
 
