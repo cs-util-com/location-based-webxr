@@ -285,7 +285,10 @@ function beforeOf(
     endS: unit?.endS ?? 0,
     leastStartS: isStiff ? endOf(unit.take) : (unit?.endS ?? 0),
   };
-  const over = unit?.take === take ? null : overOf(moving, row, take);
+  // What the waiting take hides may lie under it, wherever that one ends.
+  const isUnder = !row.waits && take.shownS === 0;
+  const over =
+    isUnder || unit?.take === take ? null : overOf(moving, row, take);
   if (over === null) return own;
   const { last, isMoving } = over;
   // The one that is cut gives way up to its last word, and stays long enough

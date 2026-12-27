@@ -251,6 +251,45 @@ describe("moving a speech", () => {
     }
   });
 
+  // Why this test matters: a speech that was moved a little stayed where it
+  // was, for the sake of words that nobody sees or hears.
+  it("goes back over takes that the waiting one hides, where one is seen behind it", () => {
+    const takes = [
+      take("k0", "king", 0, 0.3, { shownS: 0 }),
+      take("k1", "king", 0.3, 0.3012, { shownS: 0 }),
+      take("k2", "king", 0.6012, 0.3),
+      take("w", "king", 0, 0.4001, { waits: { cutsId: null } }),
+    ];
+    const blocks: SpeechBlocks = {
+      ...{ k0: null, k2: null },
+      k1: [
+        { fromS: 0, toS: 0.1 },
+        { fromS: 0.2011, toS: 0.3012 },
+      ],
+      w: [
+        { fromS: 0, toS: 0.1001 },
+        { fromS: 0.3, toS: 0.4001 },
+      ],
+    };
+    const speech = { takeId: "w", index: 1 };
+    const there = moveOf(takes, blocks, { speech, byS: 0.191 });
+    const moved = takes.map((one) => {
+      const to = there.times.find(({ takeId }) => takeId === one.takeId)?.to;
+      const shownS = one.shownS === 0 ? 0 : (to ?? one).lengthS;
+      return { ...one, ...to, shownS };
+    });
+    const back = moveOf(moved, blocks, { speech, byS: -0.191 });
+    expect(back).toMatchObject({ byS: -0.191, stoppedBy: null });
+    for (const { takeId, to } of back.times) {
+      const was = takes.find((one) => one.takeId === takeId)!;
+      expect(to.startS).toBeCloseTo(was.startS, 9);
+      expect(to.lengthS).toBeCloseTo(was.lengthS, 9);
+    }
+    // Before it was moved it has room too: up to its own first words.
+    const { byS } = moveOf(takes, blocks, { speech, byS: -1 });
+    expect(byS).toBeCloseTo(-0.0999, 9);
+  });
+
   it("leaves no take behind the longest scene", () => {
     const moved = moveOf(TAKES, BLOCKS, { speech: j0, byS: 1e6 });
     expect(moved.byS).toBe(3600 - 19);
