@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater: bring a figure to life, one point after the other</title>
+    <link rel="icon" href="data:," />
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-page="pick">
+    <main id="pick">
+      <h1>Who comes to life?</h1>
+      <div class="cards">
+        <label class="card own"><input type="file" accept="image/*" /><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg><span>Your picture</span></label>
+      </div>
+    </main>
+    <main id="play">
+      <section class="stage">
+        <canvas aria-label="The figure on the stage"></canvas>
+        <div class="marks" aria-hidden="true"></div>
+        <button type="button" class="soft back"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6" /></svg>Back</button>
+        <button type="button" class="soft over">Start over</button>
+        <button type="button" class="soft whole">Show all of it</button>
+        <canvas class="glass" aria-hidden="true"></canvas>
+      </section>
+      <section class="panel">
+        <ol class="way" aria-hidden="true"></ol>
+        <div class="words" aria-live="polite"><h1></h1><p></p></div>
+        <div class="choice" role="group" aria-label="This arm">
+          <button type="button" data-swings="true"><svg viewBox="0 0 24 24"><path d="M12 4 7 17M12 4l5 13M4 20c5 2 11 2 16 0" /></svg>It swings</button>
+          <button type="button" data-swings="false"><svg viewBox="0 0 24 24"><path d="M12 4v14M8 20h8" /></svg>It stays still</button>
+        </div>
+        <button type="button" class="yes"></button>
+        <button type="button" class="copy">Copy</button>
+      </section>
+    </main>
+    <p class="says" role="status" hidden></p>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
