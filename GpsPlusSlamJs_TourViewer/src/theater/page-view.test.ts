@@ -509,6 +509,25 @@ describe("the dock", () => {
   }
   const BIN = "Bring back a take";
 
+  // Why this test matters: an undo changes who is in the scene without a word
+  // on the way. The button has to say whom it is about, also one who is gone.
+  it("says what an undo does to the characters, also when nobody is left", () => {
+    const { actorRemoved, actorRenamed } = theaterDocumentActions;
+    const ids = ["squirrel", "jester", "king"];
+    const kept = [takeOf("a")];
+    const out = ids.map((actorId) => actorRemoved({ actorId }));
+    const { text, acts } = dockView(pageOf([...IN_AR, ...out], kept), 0);
+    expect(text).toBe("No takes. This scene has no characters.");
+    expect(acts.map((act) => act.label)).toEqual(["Undo remove King"]);
+    const none = dockView(pageOf([...out, ...IN_AR]), 0);
+    expect(none.text).toBe("This scene has no characters.");
+    expect(none.acts.map((act) => act.label)).toContain("Undo remove King");
+    const renamed = actorRenamed({ actorId: "king", name: "Ada" });
+    expect(labels(pageOf([...IN_AR, renamed], kept))).toContain(
+      "Undo rename Ada",
+    );
+  });
+
   it("offers the bin where the takes are, and not beside an undo of it", () => {
     // Why this test matters: a reload ends the undo list. A take that was
     // replaced before it could then only be deleted for good.

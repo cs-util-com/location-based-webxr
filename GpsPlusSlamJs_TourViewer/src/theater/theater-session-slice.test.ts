@@ -60,6 +60,7 @@ const BINNED: FlowEvent[] = [
   ...[...REVIEW, RETAKE, ...act("b"), ...keep("b")],
   { type: "open" },
 ];
+const NEXT: FlowEvent = { type: "next" };
 const MOVING: FlowEvent[] = [...TAKES, { type: "move stage" }];
 const MOVING_FROM_CHOOSING: FlowEvent[] = [
   ...KEPT,
@@ -200,6 +201,8 @@ const PROTOTYPE: readonly Row[] = [
 /** What a phone adds: AR that begins and ends, with takes already there. */
 const ADDED: readonly Row[] = [
   ["not-in-ar", "enter ar", "placing", []],
+  ["not-in-ar", "undo", "not-in-ar", [...KEPT, AR_ENDED]],
+  ["not-in-ar", "redo", "not-in-ar", [...UNDONE, AR_ENDED]],
   ["placing", "place", "recovering", [...REVIEW, AR_ENDED, AGAIN[1]!]],
   ["placing", "place", "takes", [...KEPT, AR_ENDED, AGAIN[1]!]],
   ["choosing", "redo", "takes", [...UNDONE, ...AGAIN]],
@@ -1221,6 +1224,77 @@ describe("theaterReducer", () => {
       expect(theaterReducer(at, pull("a")), at.session.state).toBe(at);
       expect(theaterReducer(at, tidy), at.session.state).toBe(at);
     }
+  });
+
+  // Why this test matters: who is counted down for, recorded or decided about
+  // must not leave meanwhile, and nobody is played who is not there any more.
+  it("lets the actors be changed only where nobody acts or decides", () => {
+    const { actorAdded, actorRemoved, actorRenamed, actorRecast } =
+      theaterDocumentActions;
+    const { figureChanged } = theaterDocumentActions;
+    const figure = { figureId: "f", heightM: 1, crownTop: 0, neck: 0.3 };
+    const added = actorAdded({ actorId: "ada", name: "Ada", figure });
+    const actions = [
+      added,
+      actorRenamed({ actorId: "king", name: "Bob" }),
+      actorRecast({ actorId: "king", libraryId: "builtin:jester" }),
+      actorRemoved({ actorId: "king" }),
+    ];
+    const free = [[...KEPT, AR_ENDED], KEPT, [...KEPT, NEXT], PICKED];
+    for (const events of free) {
+      const s = run(START, ...events);
+      for (const action of actions) {
+        const next = theaterReducer(s, action);
+        expect(next.document).not.toBe(s.document);
+        const isGone = action.type === actorRemoved.type;
+        expect(next.session).toEqual({
+          ...s.session,
+          ...(isGone && { actorId: null, pickedId: null }),
+        });
+        const busy = theaterReducer(s, purgeBegun());
+        expect(theaterReducer(busy, action)).toBe(busy);
+      }
+      const grown = theaterReducer(s, added);
+      const change = { heightM: 2 };
+      const taller = figureChanged({ actorId: "ada", change });
+      expect(theaterReducer(grown, taller)).not.toBe(grown);
+    }
+    const next = [...KEPT, NEXT, choose("jester", 3)] as const;
+    for (const events of [
+      ENTER,
+      [...next],
+      [...next, { type: "record", headS: 3 } as const],
+      [...next, ...record("b", 3)],
+      [...next, ...act("b", 4, 3)],
+      [...REVIEW, { type: "keep" } as const],
+      EXPORTING,
+    ]) {
+      const s = run(START, ...events);
+      for (const action of actions) {
+        expect(theaterReducer(s, action), s.session.state).toBe(s);
+      }
+    }
+  });
+
+  // Why this test matters: the takes of all the others are still on the
+  // stage. Whoever leaves the choice must not lose the place of it.
+  it("goes on with the takes of the others once the one played is gone", () => {
+    const both = [
+      ...[...KEPT, NEXT, choose("jester"), ...act("b"), ...keep("b")],
+      NEXT,
+    ];
+    const { actorRemoved } = theaterDocumentActions;
+    const s = theaterReducer(
+      run(START, ...both),
+      actorRemoved({ actorId: "jester" }),
+    );
+    const left = run(s, { type: "back" });
+    expect(left.session).toMatchObject({
+      ...{ state: "takes", actorId: null, stagePlaced: true },
+    });
+    expect(stepTheater(left, { type: "back" }).refusal).toMatch("nobody");
+    const back = run(left, { type: "undo" });
+    expect(statusesOf(back)).toEqual({ a: "kept", b: "kept" });
   });
 
   it("lets a voice be set where a figure may be pinned, and withdrawn anywhere", () => {

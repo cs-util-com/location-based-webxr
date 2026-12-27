@@ -394,6 +394,10 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
   };
 }
 
+/** `words`, which ask to tap a name, when there is one. */
+const whoCanPlay = ({ actors }: TheaterScene, words: string): string =>
+  actors.length > 0 ? words : "This scene has no characters.";
+
 function takesView(s: PageRootState, headS: number): View {
   const { scene } = s.theater.document;
   const takes = keptTakes(scene);
@@ -402,7 +406,7 @@ function takesView(s: PageRootState, headS: number): View {
   if (picked !== undefined) return pickedView(s, picked, headS);
   return takes.length === 0
     ? {
-        text: "No takes. Tap a name to play it.",
+        text: `No takes. ${whoCanPlay(scene, "Tap a name to play it.")}`,
         acts: [...undoButtons(s), ...fromBin(s)],
       }
     : {
@@ -459,7 +463,7 @@ const VIEWS: Readonly<
       };
     }
     return {
-      text: "Who do you play first? Tap a name.",
+      text: whoCanPlay(document.scene, "Who do you play first? Tap a name."),
       acts: [
         ...(session.actorId === null ? [MOVE] : []),
         ...undoButtons(s),

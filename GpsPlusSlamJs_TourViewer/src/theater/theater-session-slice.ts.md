@@ -17,6 +17,7 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `sceneNamed` - only in `not-in-ar`.
   - `pinSet`, `pinRemoved`, `baseSet`, `settingsSet` - in `choosing`, `kept` and `takes`, and not during a purge: while a take is made or decided about its figures stay where they are.
   - `speechMoved`, `speechCropped` - there too, and in `recovering` and `reviewing`: the take that waits moves along, and `headS` with it. In those two an `undo` means another take, so such a step is undone after the decision. `MAY_EDIT` names all of these states, for whoever shows such a change before it is made.
+  - `actorAdded`, `actorRemoved`, `actorRenamed`, `actorRecast`, `figureChanged` - in `not-in-ar`, `choosing`, `kept` and `takes`, and not during a purge. Whoever is played or picked and is not there any more is let go of.
   - `settingsWithdrawn` - at any time: that a voice cannot be made is known late.
   - `takesPurged` - at any time; ends what `purgeBegun` began.
   - Every other one is ignored: the scene changes by steps.
@@ -24,7 +25,7 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `purgeBegun()` - the files of takes are about to be deleted. Until `takesPurged`, which has to follow whatever came of it, `undo`, `redo` and `open bin` are refused in every state.
 - `session`
   - `state` - `not-in-ar`, `placing`, `choosing`, `ready`, `retake`, `countdown`, `recording`, `recovering`, `reviewing`, `saving`, `kept`, `takes`, `exporting`, `exported`.
-  - `actorId` - who is played. `againId` - the take that is made again; `null` once it is not in the scene. `pickedId` - the take that was tapped.
+  - `actorId` - who is played; `null` once that actor is not in the scene. `againId` - the take that is made again; `null` once it is not in the scene. `pickedId` - the take that was tapped.
   - `continuesId` - the take that the next one goes on from; `null` once it is not in the scene. `joint` - how the take that is recorded is joined to it.
   - `headS` - where the next take or the one that is looked at starts, seconds in the scene. The page moves the play head there:
     - after `choose`, `discard`, `retake`, `continue` and `done` of a take;
@@ -46,11 +47,11 @@ The flow of recording a scene: in which state the person is, which event leads w
 
 ## Steps
 
-- `not-in-ar`: `enter ar` to `placing`.
+- `not-in-ar`: `enter ar` to `placing`; `undo`, `redo` stay, and are about the last change.
 - `placing`: `place` to `recovering` when a take waits, else to `takes` when the scene has some, else to `choosing`.
 - `placing` after `move stage`: `place` and `back` to where that was asked for, or to `recovering` when a take waits. Nothing else is changed, and no other scene is let in.
 - `choosing` and `takes`, once somebody stands on the stage: `move stage` to `placing`.
-- `choosing`: `choose` to `ready`; `select`, `undo`, `redo` to `takes`; `open bin` to `reviewing`; `back` to where the takes were opened, or to `placing` while there is neither a take nor a character.
+- `choosing`: `choose` to `ready`; `select`, `undo`, `redo` to `takes`; `open bin` to `reviewing`; `back` to where the takes were opened, to `takes` when nobody is chosen but somebody else has takes, or to `placing` while there is neither.
 - `ready` and `retake` (a dropped or an old take of the character is there): `record` to `countdown`; `open` to `takes`; `undo` to `reviewing`.
 - `countdown`: `countdown end` to `recording`; `back`, `interrupt`, `mic closed` to `ready` or `retake`.
 - `recording`: `stop`, `timeout` to `reviewing`; `interrupt`, `mic closed` to `recovering`; `ar ended` to `not-in-ar`, the take waits.

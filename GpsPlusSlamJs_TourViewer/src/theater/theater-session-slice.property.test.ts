@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import {
+  hasActor,
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
@@ -19,7 +20,13 @@ import {
 /** One thing that happens: something that is possible now, or anything. */
 interface Happening {
   readonly kind:
-    "step" | "anything" | "purge begins" | "purge" | "found" | "opened";
+    | "step"
+    | "anything"
+    | "purge begins"
+    | "purge"
+    | "found"
+    | "opened"
+    | "actors";
   readonly pick: number;
   readonly actorId: string;
   readonly seconds: number;
@@ -28,6 +35,7 @@ const happening: fc.Arbitrary<Happening> = fc.record({
   kind: fc.oneof(
     { weight: 12, arbitrary: fc.constant("step" as const) },
     { weight: 2, arbitrary: fc.constant("anything" as const) },
+    { weight: 2, arbitrary: fc.constant("actors" as const) },
     {
       weight: 1,
       arbitrary: fc.constantFrom("purge begins", "purge", "found", "opened"),
@@ -99,10 +107,22 @@ function pickEvent(s: TheaterState, h: Happening, id: string): FlowEvent {
   return row.find(isPossible) ?? row[0]!;
 }
 
+/** Somebody is taken out, put in or drawn as somebody else. */
+function casting({ pick, actorId, seconds }: Happening, id: string) {
+  const { actorAdded, actorRemoved, actorRecast } = theaterDocumentActions;
+  const figureId = id.replace("-", "");
+  const figure = { figureId, heightM: 1, crownTop: 0.1, neck: 0.3 };
+  // The same three again and again, so that there are takes of them.
+  if (pick % 4 === 0) return actorRecast({ actorId, figure });
+  if (pick % 4 === 1) return actorRemoved({ actorId });
+  const name = `At ${seconds}`;
+  return actorAdded({ actorId: `new-${pick % 5}`, name, figure });
+}
+
 const WAITS: readonly FlowState[] = ["reviewing", "recovering", "saving"];
 const MAY_WAIT: readonly FlowState[] = [...WAITS, "not-in-ar", "placing"];
 const DECISIONS: readonly string[] = [
-  ...["done", "delete", "undo", "redo", "bring rest"],
+  ...["done", "delete", "undo", "redo", "bring rest", "actors"],
 ];
 const keptIds = (s: TheaterState): string =>
   keptTakes(s.document.scene)
@@ -147,6 +167,9 @@ function happen(before: TheaterState, h: Happening, id: string): Moment {
   if (h.kind === "opened") {
     return { ...other, after: theaterReducer(before, sceneOpened(NEW_SCENE)) };
   }
+  if (h.kind === "actors") {
+    return { ...other, after: theaterReducer(before, casting(h, id)) };
+  }
   const event = pickEvent(before, h, id);
   const { state: after, refusal } = stepTheater(before, event);
   return { ...other, after, refusal, what: event.type };
@@ -160,7 +183,9 @@ function rules({ before, after, refusal, what, purged }: Moment) {
   const waits = after.document.draft !== null;
   const begins = was.state !== "recording" && now.state === "recording";
   const ends = was.state === "recording" && now.state !== "recording";
-  const isOutside = ["purge begins", "purge", "found", "opened"].includes(what);
+  const isOutside = [
+    ...["purge begins", "purge", "found", "opened", "actors"],
+  ].includes(what);
   const wanted = ({ document }: TheaterState): string[] =>
     [...keptTakes(document.scene), document.draft].flatMap((take) =>
       take ? [take.takeId] : [],
@@ -185,6 +210,8 @@ function rules({ before, after, refusal, what, purged }: Moment) {
     "the take made again is in the scene":
       now.againId === null ||
       keptTakes(after.document.scene).some((t) => t.takeId === now.againId),
+    "who is played is there":
+      now.actorId === null || hasActor(after.document.scene, now.actorId),
     "the take it goes on from is in the scene":
       now.continuesId === null ||
       keptTakes(after.document.scene).some((t) => t.takeId === now.continuesId),

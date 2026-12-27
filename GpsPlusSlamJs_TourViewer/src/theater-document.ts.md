@@ -6,9 +6,11 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 
 ## Public API
 
-- `TheaterScene` - `{ name?, importedFrom?, actors, takes, parts? }`, a play as the page works with it: each take together with the one clip of it. The file has another shape, `theater/play-file.ts`.
+- `TheaterScene` - `{ name?, importedFrom?, actors, removed?, figures?, takes, parts? }`, a play as the page works with it: each take together with the one clip of it. The file has another shape, `theater/play-file.ts`.
   - `name` is what a person called it, as `cleanName` gives it. `importedFrom` is there when the scene came from a file: the id of the scene it was made as, also when it went through several files.
-  - An actor is `{ actorId, libraryId, name, base?, voice?, movement? }`. `libraryId` is `builtin:<name>` for a figure the app draws itself, otherwise an id of the character library.
+  - An actor is `{ actorId, libraryId, name, base?, voice?, movement? }`. `libraryId` is `builtin:<name>` for a figure the app draws itself, `own:<figureId>` for one of the play's own.
+  - `figures` are the play's own figures (`theater/own-figure.ts`). Their pictures are files that the host keeps; here is only what is said of them.
+  - `removed` are actors that were taken out, each with its `place` in `actors`: an undo or a take in the bin brings them back. Their takes are all in the bin.
   - `voice` and `movement` are `Settings`, named numbers and switches for all takes of the actor. What they mean is up to the host (`theater/actor-settings.ts`).
   - `parts` is the script (`theater/play-script.ts`).
   - A take is `{ takeId, actorId, startS, lengthS, againId, status, fromS?, pauses?, clipId?, pins?, continuesId?, leftAtS?, joint?, asActed?, lines?, pulledAtS? }`. `againId` is the take it was made again for, or `null`.
@@ -25,7 +27,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `dropped` - not kept, or asked for from the bin; can be brought back until the next take is kept.
   - `replaced` - a newer take stands in its place.
   - `deleted` - taken out, or dropped before another take was kept, or its keep was undone.
-- `parseTheaterScene(value, leftOut?) -> TheaterScene` - the scene in a value from outside. Throws an `Error` that says where it is wrong. So it does for a `fromS`, `pauses` or `clipId` that is broken: what comes after a rest that is left out would play at another second. A broken pin or base, `continuesId`, `leftAtS`, `joint`, `asActed`, `pulledAtS`, `name`, `importedFrom` or line of the script is left out instead, and `leftOut(where)` hears of each. So is a setting that is neither a number nor a switch. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
+- `parseTheaterScene(value, leftOut?) -> TheaterScene` - the scene in a value from outside. Throws an `Error` that says where it is wrong. So it does for a `fromS`, `pauses` or `clipId` that is broken: what comes after a rest that is left out would play at another second. A broken pin or base, `continuesId`, `leftAtS`, `joint`, `asActed`, `pulledAtS`, `name`, `importedFrom` or line of the script is left out instead, and `leftOut(where)` hears of each. So is a figure that is broken or has the id of another: whoever is drawn as it becomes a stand-in. So is a setting that is neither a number nor a switch. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
 - `cleanName(text) -> string | null` - text from a person or a file as a name: NFC, one line, single spaces, no control or direction characters, at most 40 letters. `null` when nothing is left. Only the first 1000 characters are looked at.
 - `NEW_SCENE` - no takes; king, jester and squirrel.
 - `SAME_MOMENT_S` - 0.05: two pins of a take that are nearer in time are the same one.
@@ -33,11 +35,12 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - `reachesPast(take, s)` - whether enough of a take is before the scene's second `s` to be cut there: `SHORTEST_TAKE_S`.
 - `cutBy(scene, take) -> { takeId, from, to } | null` - how keeping `take` cuts the one it goes on from; `null` when it does not.
 - `linksIn(value, takeId, leftOut?)` - `continuesId`, `leftAtS`, `joint` and `asActed` in a value from outside. What is broken is left out, and `leftAtS` too where there is no `continuesId`.
-- `keptTakes(scene)`, `binnedTakes(scene)` (all others), `takesReplacedBy(scene, take)`, `actedAfter(scene, take)` (the take it was acted to go on from, in the bin too), `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)` - questions a page asks. None throws.
+- `keptTakes(scene)`, `binnedTakes(scene)` (all others), `takesReplacedBy(scene, take)`, `actedAfter(scene, take)` (the take it was acted to go on from, in the bin too), `lastDropped(scene, actorId?)`, `freeFrom(scene, actorId, t)`, `hasActor(scene, actorId)`, `isKnownActor(scene, actorId)` (also one that was removed) - questions a page asks. None throws.
+- `castInUse(scene, waiting?) -> TheaterScene` - `scene` without the removed actors that no take in it, none of `waiting` and no line of the script names, and without the figures that nobody left is drawn as. Only for a scene without a history, like one that is opened or given away: an undo still needs what this leaves out.
 - `takesToEdit(state) -> EditedTake[]` - the takes that are seen and heard now, for `lanesOf` (`theater/speech-lanes.ts`): the kept ones and the one that waits, each with `shownS`, how much of it is seen as if that one were kept already.
 - `binToOffer(state)` - the binned takes that no step of `past` or `future` names, so that neither an undo nor a redo leads back to them. After a reload these are all of them.
 - `isRecordable(state, take) -> boolean` - whether `takeRecorded(take)` would be accepted. Ask before the recording, not after.
-- `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete" | "pin" | "rest" | "move" | "crop" | "tidy" | "voice" | "movement", actorId, changes, pinned?, tuned?, cut?, times?, over? }`. `actorId` of a `move` or `crop` is that of the speech, of a `tidy` that of the first speech that comes earlier.
+- `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete" | "pin" | "rest" | "move" | "crop" | "tidy" | "voice" | "movement" | "add" | "remove" | "rename" | "figure" | "height" | "neck", actorId, changes, pinned?, tuned?, cut?, times?, over?, plays?, part?, figure? }`. `actorId` of a `move` or `crop` is that of the speech, of a `tidy` that of the first speech that comes earlier.
 - `theaterDocumentActions`:
   - `sceneOpened(scene)` - another scene, without a history. Ignored while a take waits.
   - `takeRecorded(take)` - the take waits as `draft`. An `againId` the scene does not know becomes `null`, a `continuesId` is left out. One that goes on from another gets its `leftAtS`.
@@ -54,6 +57,10 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `speechCropped({ speech, end: "start" | "end", byS, blocks })` - moves one end of a speech; nothing else moves.
   - `pausesTidied({ blocks })` - makes every pause short that is too long and that nobody made by hand, in all lanes as one step (`theater/pause-tidy.ts`). Not while a take waits.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.
+  - `actorAdded({ actorId, name, libraryId | figure })` - one more actor, the last in the row. `figure` is a new `OwnFigure`, whose picture has to be on the disk by then; `libraryId` names a figure the app draws or one that the play has. Refused for an id that is known, a name of which `cleanName` leaves nothing, a figure that is broken or there already, and more than `MOST_FIGURES` in use.
+  - `actorRemoved({ actorId })` - takes an actor out, and its takes in the scene into the bin. Not while a take waits. The last actor may go too.
+  - `actorRenamed({ actorId, name })`, `actorRecast({ actorId, libraryId | figure })` - another name, another figure. The takes stay as they are.
+  - `figureChanged({ actorId, change: { heightM?, crownTop?, neck?, neckX? } })` - what is said of the own figure of an actor, for all who are drawn as it. The step is a `height` when that changes, else a `neck`.
   - `sceneDeleted()` - begins anew, without the take that waits. The caller has deleted the files.
   - `sceneLeft()` - the same for a scene that was closed. The caller has everything of it on the disk; the take that waits is there again when the scene is opened.
   - `sceneNamed(text)` - another name, none when `cleanName` leaves nothing. No step for undo.
@@ -75,12 +82,15 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - What the waiting take replaces is held (`draft.over`) from the first move on. Worked out from where the takes lie it would be less as soon as they are moved apart, and the older one be in the scene beside it. A take that is dropped and brought back is asked anew. A host that writes `scene` has to store the take and its `over` too, or it is back at its old second beside takes that were moved.
   - A cut ends the older take at `leftAtS` when a rest in it has become so short that it would say more by then than it had said there. What is between the two is a hole.
   - In the bin a take that only a move names is offered all the same: the step finds it also while it waits.
+- **Each change of the actors is one step, and its undo gives the exact play of before**, but for a new figure: the play goes on naming it, for the redo. Nothing is taken out of `removed` and `figures` while there is a history, so what they hold beyond `castInUse` is no error.
+- **A take in the bin brings its actor back** while it waits, as `isGuest`: a drop takes the actor out again, a keep has it for good, in the same step. So a take in the scene always has its actor, and one that waits too: an undo or a redo that would take that actor out changes nothing until the take is decided about.
+- A scene may have no actor at all. What a removed actor's base and settings are stays with it.
 - **A rest never comes back by itself.** Deleting the take that went on leaves the older one cut; an undo of its keep, or `restBrought`, brings the rest back. `restBrought` replaces what overlaps it, and is undone like a keep.
 - When the older take is purged, `leftAtS` goes with `continuesId`; `joint` and `asActed` of the one that goes on from it stay.
 - Only a purge removes a take's entry, but for a scene that is left or deleted. A purge never takes a kept take or the waiting one.
 - An action that is not possible changes nothing and returns the same state object, so a caller can tell. None throws.
 - **Every take in the bin has a way back**, also after a reload: an undo or a redo, or `binOffered` and `takeBroughtBack`. A take that a step names is never offered from the bin: the step would not find it while it waits as `draft`.
-- Undo and redo are about keep, delete, pins, settings, moved and cropped speeches, tidied pauses and a rest that was brought back. An undone keep leaves its take `deleted`; the takes that were dropped before it stay `deleted` too.
+- Undo and redo are about who plays and as whom, keep, delete, pins, settings, moved and cropped speeches, tidied pauses and a rest that was brought back. An undone keep leaves its take `deleted`; the takes that were dropped before it stay `deleted` too.
 - After a purge an undo still does what the step did to the other takes. The redo list ends at the first step that names a purged take: such a redo would take a take out and put nothing in its place.
 - `draft` is not in `scene`. A host that writes `scene` alone finds the take's folder after a crash as one that no scene names, without the pins and the cut that a take from the bin has, and without what was moved or cropped while it waited. So the page's file has the take beside the scene, as one that waits (`theater/play-file.ts`). `takeRecorded` takes it back with all of that. `sceneOpened` puts no other scene in its place while it waits.
 - What `takeRecorded` accepts can be read back from the scene's file, whatever a crash left in the file it comes from.
@@ -90,7 +100,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - The history is not in the file either.
 - **No scene is longer than an hour.** A take that says it begins later or is longer is refused, in a scene file as in `takeRecorded`: its way is walked in small steps, and a made-up length would hold the page up for good.
 - `takeId` and `actorId` are 1 to 64 letters, digits, `_` or `-`: a take's id is the name of its folder.
-- An unknown `libraryId` is no error: the host shows a placeholder. Fields nobody knows are left out.
+- An unknown `libraryId` is no error, nor is one of an own figure that is not there: the host shows a placeholder. Fields nobody knows are left out.
 - `scene` is a new object only when it changed, so a store can compare it to know what to write.
 
 ## Example
@@ -104,5 +114,5 @@ dispatch(theaterDocumentActions.takeKept({ takeId: take.takeId }));
 
 ## Tests
 
-- `theater-document.test.ts` - the name, leaving and deleting the scene, keep, undo, redo, pins and the base, the settings of an actor, a take that goes on from another and the rest it cuts off, dropped takes, the bin after a reload, purge, each refusal of the file, moved and cropped speeches with the take that waits, a purge and a rest that is brought back, and that the module reaches nothing but the store, the JSON guards and the five modules that say how a clip and a script are stored and how speeches are moved.
-- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, never two pins at one moment, no take lost but by a purge or with the scene that is closed or deleted, a way back for every take in the bin, all undos and redos lead back, all undos lead to the lengths the takes were recorded with, and the takes shown are those of the prototype's `scene.js`, run in the test.
+- `theater-document.test.ts` - the name, leaving and deleting the scene, keep, undo, redo, pins and the base, the settings of an actor, a take that goes on from another and the rest it cuts off, dropped takes, the bin after a reload, purge, each refusal of the file, moved and cropped speeches with the take that waits, a purge and a rest that is brought back, and that the module reaches nothing but the store, the JSON guards and the six modules that say how a clip, a script and a figure are stored and how speeches are moved. Who plays: each step with its undo, what is refused, nobody at all, a removed actor whose take comes back, and what is in use.
+- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, never two pins at one moment, no take lost but by a purge or with the scene that is closed or deleted, a way back for every take in the bin, the same play after the undo of what was done to its actors, a play that can be read without what is not in use, all undos and redos lead back, all undos lead to the lengths the takes were recorded with, and the takes shown are those of the prototype's `scene.js`, run in the test.

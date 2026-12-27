@@ -26,6 +26,15 @@ import {
   type Pause,
 } from "./theater/clip-time";
 import {
+  figureIn,
+  figureNamed,
+  isOwnId,
+  libraryIdOf,
+  MOST_FIGURES,
+  type FigureChange,
+  type OwnFigure,
+} from "./theater/own-figure";
+import {
   partsIn,
   spokenLinesIn,
   type ScriptPart,
@@ -91,12 +100,19 @@ export type Tuned = (typeof TUNED)[number];
 
 interface TheaterActor {
   readonly actorId: string;
-  /** The figure it is drawn as: `builtin:<name>`, or a library's own id. */
+  /** The figure it is drawn as: `builtin:<name>`, or `own:<figureId>` for one
+   *  of the play's own. */
   readonly libraryId: string;
   readonly name: string;
   readonly base?: ActorBase;
   readonly voice?: Settings;
   readonly movement?: Settings;
+}
+
+/** An actor that was taken out of the play. */
+interface RemovedActor extends TheaterActor {
+  /** Where among the actors it comes back. */
+  readonly place: number;
 }
 
 const TAKE_STATUSES = ["kept", "dropped", "replaced", "deleted"] as const;
@@ -159,6 +175,11 @@ export interface TheaterScene {
    *  it went through several files. */
   readonly importedFrom?: string;
   readonly actors: readonly TheaterActor[];
+  /** Those that an undo or a take in the bin may bring back; never empty. */
+  readonly removed?: readonly RemovedActor[];
+  /** The play's own; never empty. Also those that only an undo or a removed
+   *  actor still names: `castInUse` leaves the others out. */
+  readonly figures?: readonly OwnFigure[];
   readonly takes: readonly TheaterTake[];
   /** The script; never empty. */
   readonly parts?: readonly ScriptPart[];
@@ -194,10 +215,24 @@ interface Cut {
 /** What gives takes other times. */
 type Retiming = "move" | "crop" | "tidy";
 
+/** What changes who plays, and as whom. */
+type Casting = "add" | "remove" | "rename" | "figure" | "height" | "neck";
+
+/** How an actor is called and drawn. */
+type Part = Pick<TheaterActor, "name" | "libraryId">;
+
 /** One change of the scene, to be undone and done again. */
 export interface SceneStep {
-  readonly kind: "keep" | "delete" | "pin" | "rest" | Retiming | Tuned;
+  readonly kind:
+    "keep" | "delete" | "pin" | "rest" | Retiming | Tuned | Casting;
   readonly actorId: string;
+  /** Whether the actor is in the play: of `add` and `remove`, and of the keep
+   *  of a take whose actor had been removed. */
+  readonly plays?: { readonly from: boolean; readonly to: boolean };
+  /** Of `rename` and `figure`. */
+  readonly part?: { readonly from: Part; readonly to: Part };
+  /** Of `height` and `neck`. */
+  readonly figure?: { readonly from: OwnFigure; readonly to: OwnFigure };
   /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */
   readonly cut?: Cut;
   /** Of `pin`: what was changed. */
@@ -223,6 +258,9 @@ export interface TheaterDocumentState {
   /** The take that waits for its decision. It is not in `scene`: whoever
    *  stores that has to store this too. */
   readonly draft: WaitingTake | null;
+  /** The actor of `draft` had been removed, and is back only as long as nobody
+   *  has decided. */
+  readonly isGuest?: true;
   /** The last step at the end. */
   readonly past: readonly SceneStep[];
   /** The step to do again next at the end. */
@@ -451,6 +489,35 @@ export function freeFrom(
 export const hasActor = ({ actors }: TheaterScene, actorId: string): boolean =>
   actors.some((actor) => actor.actorId === actorId);
 
+/** Whether the actor is in the play or can be brought back. */
+export const isKnownActor = (scene: TheaterScene, actorId: string): boolean =>
+  hasActor(scene, actorId) ||
+  scene.removed?.some((actor) => actor.actorId === actorId) === true;
+
+/** `scene` without the removed actors that nothing leads back to but an undo:
+ *  no take in it, none of `waiting` and no line of the script. The figures
+ *  that nobody names go with them. */
+export function castInUse(
+  scene: TheaterScene,
+  waiting: readonly Pick<NewTake, "actorId">[] = [],
+): TheaterScene {
+  const { removed = [], figures = [], ...rest } = scene;
+  const { actors, takes, parts = [] } = rest;
+  const lines = parts.flatMap((part) => part.lines);
+  const asked = new Set([
+    ...[...takes, ...waiting].map((take) => take.actorId),
+    ...lines.flatMap(({ actorId, to }) => [actorId, to]),
+  ]);
+  const left = removed.filter((actor) => asked.has(actor.actorId));
+  const named = new Set([...actors, ...left].map((actor) => actor.libraryId));
+  const own = figures.filter((one) => named.has(libraryIdOf(one.figureId)));
+  return {
+    ...rest,
+    ...(left.length > 0 && { removed: left }),
+    ...(own.length > 0 && { figures: own }),
+  };
+}
+
 // ---- a scene from outside ----
 
 /** A take's id names a folder. */
@@ -610,8 +677,8 @@ function headIn(
 }
 
 /** Hears of a value that is left out, and where it was; `what` is said of
- *  words that somebody wrote or spoke. */
-type LeftOut = (where: string, what?: "words") => void;
+ *  words that somebody wrote or spoke, and of a figure. */
+type LeftOut = (where: string, what?: "words" | "figure") => void;
 
 /**
  * The scene in a parsed value. Throws an `Error` that says where it is
@@ -628,14 +695,21 @@ export function parseTheaterScene(
   const { actors, takes } = value;
   if (!Array.isArray(actors)) throw new Error("scene: actors is not a list");
   if (!Array.isArray(takes)) throw new Error("scene: takes is not a list");
-  const known = actors.map((actor, i) => parseActor(actor, i, leftOut));
+  const cast = actors.map((actor, i) =>
+    parseActor(actor, `scene: actor ${i + 1}`, leftOut),
+  );
+  const removed = removedIn(value["removed"], leftOut);
+  const figures = figuresIn(value["figures"], leftOut);
+  const known = [...cast, ...removed];
   const bases = known.flatMap(({ base }) => (base ? [base] : []));
   const isActor = (actorId: string): boolean =>
     known.some((actor) => actor.actorId === actorId);
   const parts = partsIn(value["parts"], isActor, leftOut);
   const scene: TheaterScene = {
     ...headIn(value, leftOut),
-    actors: known,
+    actors: cast,
+    ...(removed.length > 0 && { removed }),
+    ...(figures.length > 0 && { figures }),
     takes: takes.map((take, i) =>
       besideBases(parseTake(take, i, leftOut), bases, leftOut),
     ),
@@ -643,14 +717,15 @@ export function parseTheaterScene(
   };
   refuseTwins(
     "actorId",
-    scene.actors.map((actor) => actor.actorId),
+    known.map((actor) => actor.actorId),
   );
   refuseTwins(
     "takeId",
     scene.takes.map((take) => take.takeId),
   );
-  for (const { takeId, actorId } of scene.takes) {
-    if (!hasActor(scene, actorId)) {
+  for (const { takeId, actorId, status } of scene.takes) {
+    const isThere = status === "kept" ? hasActor : isKnownActor;
+    if (!isThere(scene, actorId)) {
       throw new Error(`scene: take ${takeId} has no actor`);
     }
   }
@@ -665,8 +740,42 @@ export function parseTheaterScene(
   return scene;
 }
 
-function parseActor(value: unknown, i: number, leftOut: LeftOut): TheaterActor {
-  const at = `scene: actor ${i + 1}`;
+/** The figures in `value`. One that is none, or whose id was there before, is
+ *  left out: whoever names it is drawn as a stand-in. */
+function figuresIn(value: unknown, leftOut: LeftOut): OwnFigure[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    leftOut("figures", "figure");
+    return [];
+  }
+  return value.reduce<OwnFigure[]>((known, one: unknown, i) => {
+    const figure = figureIn(one);
+    const isNew = !known.some((o) => o.figureId === figure?.figureId);
+    if (figure !== null && isNew) return [...known, figure];
+    leftOut(`figure ${i + 1}`, "figure");
+    return known;
+  }, []);
+}
+
+function removedIn(value: unknown, leftOut: LeftOut): RemovedActor[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error("scene: removed is not a list");
+  return value.map((one: unknown, i) => {
+    const at = `scene: removed actor ${i + 1}`;
+    const actor = parseActor(one, at, leftOut);
+    const { place } = one as Readonly<Record<string, unknown>>;
+    if (!Number.isInteger(place) || (place as number) < 0) {
+      throw new Error(`${at} has no usable place`);
+    }
+    return { ...actor, place: place as number };
+  });
+}
+
+function parseActor(
+  value: unknown,
+  at: string,
+  leftOut: LeftOut,
+): TheaterActor {
   if (!isJsonObject(value)) throw new Error(`${at} is not an object`);
   const { actorId, libraryId, name } = value;
   if (!isId(actorId)) throw new Error(`${at} has no usable actorId`);
@@ -783,8 +892,67 @@ type Doc = Draft<TheaterDocumentState>;
 const takeOf = (s: Doc, takeId: string): Draft<TheaterTake> | undefined =>
   s.scene.takes.find((take) => take.takeId === takeId);
 
+/** The actor, also one that was removed: a change may be about it that was
+ *  made before. */
 const actorOf = (s: Doc, actorId: string): Draft<TheaterActor> | undefined =>
-  s.scene.actors.find((actor) => actor.actorId === actorId);
+  [...s.scene.actors, ...(s.scene.removed ?? [])].find(
+    (actor) => actor.actorId === actorId,
+  );
+
+/** Brings a removed actor back to its place, for good. Fine for one that
+ *  plays. */
+function bringActor({ scene }: Doc, actorId: string): void {
+  const actor = scene.removed?.find((one) => one.actorId === actorId);
+  if (actor === undefined) return;
+  const { place, ...back } = actor;
+  scene.actors.splice(place, 0, back);
+  scene.removed = scene.removed!.filter((one) => one !== actor);
+  if (scene.removed.length === 0) delete scene.removed;
+}
+
+/** Takes an actor out of the play. Fine for one that is out. */
+function removeActor({ scene }: Doc, actorId: string): void {
+  const place = scene.actors.findIndex((one) => one.actorId === actorId);
+  const [actor] = place < 0 ? [] : scene.actors.splice(place, 1);
+  if (actor === undefined) return;
+  // In an order that does not tell what was undone in between.
+  scene.removed = [...(scene.removed ?? []), { ...actor, place }].sort(
+    (a, b) => (a.actorId < b.actorId ? -1 : 1),
+  );
+}
+
+/** Puts `figure` in place of the one with its id, or adds it. */
+function setFigure({ scene }: Doc, figure: OwnFigure): void {
+  const { figures = [] } = scene;
+  const at = figures.findIndex((one) => one.figureId === figure.figureId);
+  figures[at < 0 ? figures.length : at] = figure;
+  scene.figures = figures;
+}
+
+/** How an actor is to be drawn: as a figure that the page knows or the play
+ *  has, or as a new one of the play, whose picture is on the disk. */
+type Looks = { readonly libraryId: string } | { readonly figure: OwnFigure };
+
+/** The `libraryId` of `looks`, whose figure the play has from here on; `null`
+ *  when it cannot be had. */
+function takeLooks(s: Doc, looks: Looks): string | null {
+  const { scene } = s;
+  if ("libraryId" in looks) {
+    const { libraryId } = looks;
+    const isThere =
+      !isOwnId(libraryId) || figureNamed(scene.figures, libraryId);
+    return libraryId !== "" && isThere ? libraryId : null;
+  }
+  const figure = figureIn(looks.figure);
+  if (figure === null) return null;
+  const libraryId = libraryIdOf(figure.figureId);
+  const inUse = castInUse(scene, s.draft ? [s.draft] : []).figures ?? [];
+  if (figureNamed(scene.figures, libraryId) || inUse.length >= MOST_FIGURES) {
+    return null;
+  }
+  setFigure(s, figure);
+  return libraryId;
+}
 
 function tune(
   s: Doc,
@@ -808,11 +976,15 @@ function setTimes(
   else take.pulledAtS = [...pulledAtS];
 }
 
-function setSide(
-  s: Doc,
-  { actorId, changes, pinned, tuned, cut, times = [], over }: SceneStep,
-  side: "from" | "to",
-): void {
+function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
+  const { actorId, changes, pinned, tuned, cut, times = [], over } = step;
+  if (step.plays?.[side] === true) {
+    bringActor(s, actorId);
+    if (s.draft?.actorId === actorId) delete s.isGuest;
+  }
+  if (step.plays?.[side] === false) removeActor(s, actorId);
+  if (step.part) Object.assign(actorOf(s, actorId)!, step.part[side]);
+  if (step.figure) setFigure(s, step.figure[side]);
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
   for (const one of times) {
     // It may wait, or have been decided about since.
@@ -824,7 +996,8 @@ function setSide(
     else delete s.draft.over;
   }
   for (const change of changes) {
-    takeOf(s, change.takeId)!.status = change[side];
+    const take = takeOf(s, change.takeId)!;
+    take.status = change[side];
   }
   if (tuned !== undefined) tune(s, actorId, tuned.of, tuned[side]);
   if (pinned === undefined) return;
@@ -853,12 +1026,59 @@ const leaving = (
 ): Draft<SceneStep["changes"][number]>[] =>
   replaced.map(({ takeId }) => ({ takeId, from: "kept", to: "replaced" }));
 
+/** `take` waits, with its actor in the play. */
+function putDraft(s: Doc, take: WaitingTake): void {
+  s.draft = take as Draft<WaitingTake>;
+  if (hasActor(s.scene, take.actorId)) return;
+  bringActor(s, take.actorId);
+  s.isGuest = true;
+}
+
+/** Nothing waits any more, and an actor that was back for it is gone again.
+ *  Returns what waited. */
+function takeDraft(s: Doc): Draft<WaitingTake> | null {
+  const { draft } = s;
+  if (draft && s.isGuest) removeActor(s, draft.actorId);
+  s.draft = null;
+  delete s.isGuest;
+  return draft;
+}
+
 /** Does `step` for the first time; what was undone before is gone. */
 function doStep(s: Doc, step: Draft<SceneStep>): void {
   setSide(s, step, "to");
   s.past.push(step);
   s.future = [];
 }
+
+/** Whether `step` would take out the actor of the take that waits. */
+const isNeeded = (
+  { draft }: Doc,
+  { plays, actorId }: SceneStep,
+  side: "from" | "to",
+): boolean => plays?.[side] === false && draft?.actorId === actorId;
+
+/** Another name or figure for an actor; `null` when there is none. */
+function recast(
+  s: Doc,
+  kind: "rename" | "figure",
+  actorId: string,
+  change: { readonly [K in keyof Part]?: Part[K] | null },
+): void {
+  const actor = s.scene.actors.find((one) => one.actorId === actorId);
+  if (actor === undefined || Object.values(change).includes(null)) return;
+  const { name, libraryId } = actor;
+  const from: Part = { name, libraryId };
+  const to = { ...from, ...change } as Part;
+  if (to.name === name && to.libraryId === libraryId) return;
+  doStep(s, { kind, actorId, changes: [], part: { from, to } });
+}
+
+const isSameFigure = (a: OwnFigure, b: OwnFigure): boolean =>
+  a.heightM === b.heightM &&
+  a.crownTop === b.crownTop &&
+  a.neck === b.neck &&
+  a.neckX === b.neckX;
 
 /** Other times for some takes as one step, which is about `speech`. */
 function retime(
@@ -890,7 +1110,7 @@ const binned = ({
 }: Draft<WaitingTake>): Draft<TheaterTake> => ({ ...take, status: "dropped" });
 
 /** Whether `take` may wait for its decision: none waits yet, its actor is
- *  there, its id is new and names a folder, and a scene file that holds it
+ *  there or can be brought back, its id is new and names a folder, and a scene file that holds it
  *  can be read back. `take` may come from a file that a crash left behind. */
 export const isRecordable = (
   { scene, draft }: Pick<TheaterDocumentState, "scene" | "draft">,
@@ -899,7 +1119,7 @@ export const isRecordable = (
   draft === null &&
   isId(take.takeId) &&
   !scene.takes.some((o) => o.takeId === take.takeId) &&
-  hasActor(scene, take.actorId) &&
+  isKnownActor(scene, take.actorId) &&
   isStart(take.startS) &&
   isLength(take.lengthS) &&
   (take.againId === null || isId(take.againId));
@@ -936,7 +1156,8 @@ const theaterDocumentSlice = createSlice({
     /** A take ended, or one that waited before was found, with all that was
      *  done to it. It never takes the place of another that waits. A take it
      *  was made for or goes on from is forgotten when the scene does not know
-     *  it. */
+     *  it. An actor that was removed is back with it, and stays if the take
+     *  is kept. */
     takeRecorded(s, { payload }: PayloadAction<WaitingTake>) {
       if (!isRecordable(s, payload)) return;
       const { continuesId, leftAtS, joint, asActed, ...take } = payload;
@@ -953,7 +1174,7 @@ const theaterDocumentSlice = createSlice({
         againId: isKnown ? againId : null,
         ...linksIn(links, take.takeId),
       };
-      s.draft = withLeft(s.scene, draft) as Draft<NewTake>;
+      putDraft(s, withLeft(s.scene, draft));
     },
     /** Named by its id, so that a late answer keeps no other take. `asActed`
      *  as the take has it, but one that goes on from another is put where
@@ -979,10 +1200,12 @@ const theaterDocumentSlice = createSlice({
         ...(isAsActed && { asActed: true }),
         status: "deleted",
       });
-      s.draft = null;
+      const isBack = s.isGuest === true;
+      takeDraft(s);
       doStep(s, {
         kind: "keep",
         actorId,
+        ...(isBack && { plays: { from: false, to: true } }),
         changes: [
           { takeId, from: "deleted", to: "kept" },
           ...leaving(replaced),
@@ -1017,19 +1240,20 @@ const theaterDocumentSlice = createSlice({
       });
     },
     takeDropped(s) {
-      if (s.draft === null) return;
-      s.scene.takes.push(binned(s.draft));
-      s.draft = null;
+      const draft = takeDraft(s);
+      if (draft !== null) s.scene.takes.push(binned(draft));
     },
-    /** The take dropped last waits again. One that waited goes to the far end
-     *  of the row, so that asking again comes back to it. */
+    /** The take dropped last waits again, and its actor is back. One that
+     *  waited goes to the far end of the row, so that asking again comes back
+     *  to it. */
     takeBroughtBack(s) {
       const back = lastDropped(s.scene);
       if (back === undefined) return;
       s.scene.takes = s.scene.takes.filter((t) => t.takeId !== back.takeId);
-      if (s.draft) s.scene.takes.unshift(binned(s.draft));
+      const waited = takeDraft(s);
+      if (waited) s.scene.takes.unshift(binned(waited));
       const { status: _status, ...draft } = back;
-      s.draft = draft as Draft<NewTake>;
+      putDraft(s, draft);
     },
     /** Every take of `binToOffer` counts as dropped, so that
      *  `takeBroughtBack` leads through all of them. */
@@ -1128,10 +1352,9 @@ const theaterDocumentSlice = createSlice({
         readonly settings: Settings | null;
       }>,
     ) {
-      const actor = actorOf(s, actorId);
-      const from = actor?.[of] ?? null;
+      const from = actorOf(s, actorId)?.[of] ?? null;
       const to = settingsIn(settings);
-      if (actor === undefined || isSameSettings(from, to)) return;
+      if (!hasActor(s.scene, actorId) || isSameSettings(from, to)) return;
       const tuned = { of, from: from && { ...from }, to };
       doStep(s, { kind: of, actorId, changes: [], tuned });
     },
@@ -1187,15 +1410,83 @@ const theaterDocumentSlice = createSlice({
       const { times } = cropOf(takesToEdit(current(s)), blocks, payload);
       retime(s, "crop", speech, times);
     },
+    /** Another one plays, the last in the row, without a take. Not when the
+     *  play knows somebody of that id, or has as many figures as it can. */
+    actorAdded(
+      s,
+      {
+        payload: { actorId, name, ...looks },
+      }: PayloadAction<Pick<TheaterActor, "actorId" | "name"> & Looks>,
+    ) {
+      const clean = cleanName(name);
+      if (!isId(actorId) || isKnownActor(s.scene, actorId)) return;
+      if (clean === null) return;
+      const libraryId = takeLooks(s, looks);
+      if (libraryId === null) return;
+      const place = s.scene.actors.length;
+      const actor = { actorId, libraryId, name: clean, place };
+      s.scene.removed = [...(s.scene.removed ?? []), actor];
+      const plays = { from: false, to: true };
+      doStep(s, { kind: "add", actorId, changes: [], plays });
+    },
+    /** Its takes in the scene go to the bin. Not while a take waits. */
+    actorRemoved(s, { payload }: PayloadAction<{ readonly actorId: string }>) {
+      const { actorId } = payload;
+      if (s.draft !== null || !hasActor(s.scene, actorId)) return;
+      const own = keptTakes(s.scene).filter((o) => o.actorId === actorId);
+      doStep(s, {
+        ...{ kind: "remove", actorId, plays: { from: true, to: false } },
+        changes: own.map(({ takeId }) => ({
+          ...{ takeId, from: "kept", to: "deleted" },
+        })),
+      });
+    },
+    actorRenamed(
+      s,
+      {
+        payload: { actorId, name },
+      }: PayloadAction<Pick<TheaterActor, "actorId" | "name">>,
+    ) {
+      recast(s, "rename", actorId, { name: cleanName(name) });
+    },
+    /** Another figure for an actor. Its takes stay as they are. */
+    actorRecast(
+      s,
+      {
+        payload: { actorId, ...looks },
+      }: PayloadAction<Pick<TheaterActor, "actorId"> & Looks>,
+    ) {
+      if (!hasActor(s.scene, actorId)) return;
+      recast(s, "figure", actorId, { libraryId: takeLooks(s, looks) });
+    },
+    /** Another height, or another place of crown and neck in the picture, for
+     *  the own figure of an actor. Whoever else is drawn as it changes too. */
+    figureChanged(
+      s,
+      {
+        payload: { actorId, change },
+      }: PayloadAction<
+        Pick<TheaterActor, "actorId"> & { readonly change: FigureChange }
+      >,
+    ) {
+      const actor = s.scene.actors.find((one) => one.actorId === actorId);
+      const from = actor && figureNamed(s.scene.figures, actor.libraryId);
+      const to = from && figureIn({ ...from, ...change });
+      if (!from || !to || isSameFigure(from, to)) return;
+      const kind = from.heightM === to.heightM ? "neck" : "height";
+      doStep(s, { kind, actorId, changes: [], figure: { from, to } });
+    },
     undone(s) {
-      const step = s.past.pop();
-      if (step === undefined) return;
+      const step = s.past.at(-1);
+      if (step === undefined || isNeeded(s, step, "from")) return;
+      s.past.pop();
       setSide(s, step, "from");
       s.future.push(step);
     },
     redone(s) {
-      const step = s.future.pop();
-      if (step === undefined) return;
+      const step = s.future.at(-1);
+      if (step === undefined || isNeeded(s, step, "to")) return;
+      s.future.pop();
       setSide(s, step, "to");
       s.past.push(step);
     },
@@ -1229,9 +1520,12 @@ const theaterDocumentSlice = createSlice({
         step.times = step.times.filter((one) => !gone.has(one.takeId));
       }
       s.past = s.past.filter(
-        ({ changes, pinned, tuned, cut, times = [] }) =>
+        ({ changes, pinned, tuned, cut, times = [], plays, part, figure }) =>
           changes.length > 0 ||
           times.length > 0 ||
+          plays ||
+          part ||
+          figure ||
           cut ||
           tuned ||
           (pinned && !gone.has(pinned.takeId ?? "")),

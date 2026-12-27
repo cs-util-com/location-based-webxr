@@ -12,6 +12,7 @@ const NOTHING = { playId: "play-1", recorded: new Map<string, number>() };
 const loud = (where: string): void => {
   throw new Error(`left out: ${where}`);
 };
+const ADA = { figureId: "ada1", heightM: 1.7, crownTop: 0.1, neck: 0.3 };
 const again = (scene: TheaterScene) =>
   playIn(JSON.parse(playText(scene, NOTHING)), loud).scene;
 
@@ -19,7 +20,7 @@ const LINES = [
   { lineId: "l1", fromS: 1, toS: 2.5, words: "Hello", by: "voice" },
 ];
 const PLAY = {
-  version: 2,
+  version: 3,
   playId: "talk-7",
   name: "Ada at the loom",
   importedFrom: "0mjwe5ig0-abcd",
@@ -123,6 +124,44 @@ describe("the file of a play", () => {
       false,
     ]);
     expect(told).toEqual(["a1", "a2", "k1"].map((id) => `over of take ${id}`));
+  });
+
+  // Why this test matters: an actor that was taken out has its recordings in
+  // the bin, and its picture is deleted once no play names it. A file that
+  // forgot either would lose both with the next start of the page.
+  it("holds the own figures, and the actors that were taken out", () => {
+    const own = { libraryId: "own:ada1", name: "Ada" };
+    const scene: TheaterScene = {
+      actors: [{ actorId: "king", ...own }],
+      removed: [
+        { actorId: "ada", ...own, place: 1 },
+        { actorId: "bob", libraryId: NO_FIGURE, name: "Bob", place: 0 },
+      ],
+      figures: [ADA, { ...ADA, figureId: "b2", neckX: 0.1, hasMouths: true }],
+      takes: [
+        {
+          ...{ takeId: "a1", actorId: "ada", startS: 0, lengthS: 3 },
+          ...{ againId: null, status: "deleted" },
+        },
+      ],
+    };
+    const text = playText(scene, NOTHING);
+    expect(playIn(JSON.parse(text), loud).scene).toEqual(scene);
+    expect(text).not.toContain(NO_FIGURE);
+  });
+
+  // Why this test matters: without its figure an actor is an outline, and
+  // whoever drew it wants to know. Everything else of the play is right.
+  it("is taken without an own figure that is broken, which is lost", () => {
+    const figures = [ADA, { ...ADA, figureId: "../x" }, ADA, 7];
+    const heard: string[] = [];
+    const play = playIn(with_({ version: 3, figures }), (o) => heard.push(o));
+    expect(play.scene.figures).toEqual([ADA]);
+    expect(play.lost).toEqual(["figure 2", "figure 3", "figure 4"]);
+    expect(heard).toEqual(play.lost);
+    expect(play.scene.takes).toHaveLength(3);
+    const none = playIn(with_({ version: 3, figures: "x" }), () => {});
+    expect(none.lost).toEqual(["figures"]);
   });
 
   it("may have no take at all", () => {
@@ -246,7 +285,7 @@ describe("the file of a play", () => {
   // it aside, and whoever takes it for a whole one writes over what a later
   // page knows and this one does not.
   it.each<[string, unknown]>([
-    ["of a later version", { version: 3 }],
+    ["of a later version", { version: 4 }],
     [
       "in which one take plays twice",
       with_({
@@ -260,6 +299,13 @@ describe("the file of a play", () => {
     expect(() => playIn(value, () => undefined)).toThrow(
       new OtherVersion("newer"),
     );
+  });
+
+  // Why this test matters: a play without own figures is the same in both
+  // versions. Refused, it would take its recordings along.
+  it("is read with the version of before the own figures", () => {
+    const { scene } = playIn(with_({ version: 2 }), loud);
+    expect(scene).toEqual(playIn(PLAY, loud).scene);
   });
 
   // Why this test matters: whoever has such a scene has to hear that it is no
