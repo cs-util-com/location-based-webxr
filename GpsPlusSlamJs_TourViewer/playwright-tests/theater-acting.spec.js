@@ -159,7 +159,12 @@ for (const size of [
       if ((await blocks.count()) < 2) await redo.click({ timeout: 1000 });
       await expect(blocks).toHaveCount(2, { timeout: 700 });
     }).toPass({ timeout: 15_000 });
-    const before = await places();
+    // The strip may be laid out a moment after its blocks are there.
+    let before = await places();
+    await expect(async () => {
+      before = await places();
+      expect(before.flat()).not.toContain("NaN");
+    }).toPass({ timeout: 5000 });
 
     await page.reload();
     await expect(page.locator("#status")).toHaveText("The scene has 2 takes.");
