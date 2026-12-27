@@ -26,7 +26,7 @@ import {
 import { lanesOf, type Lane, type LaneSpeech } from "./speech-lanes";
 import { cropOf, moveOf } from "./speech-moves";
 
-/** The pages that the rules were tried on, run as they are. */
+/** The prototype pages, whose rules these are, run as they are. */
 const page = async (path: string): Promise<unknown> =>
   import(
     /* @vite-ignore */ new URL(
@@ -122,9 +122,9 @@ function shifted(a: MadePlay, b: MadePlay): unknown[] {
 }
 
 describe("a play whose takes all run from its start", () => {
-  // Why this test matters: this is the rule that was tried with people, and
-  // every value of it. A rule that is only alike feels like another one.
-  it("moves and crops as the one that was tried", () => {
+  // Why this test matters: the page and the prototype are two pieces of code
+  // for one rule. Where they differ, a pull feels different in each.
+  it("moves and crops as the prototype pages do", () => {
     assert(
       property(
         madePlays().filter(({ state, blocks }) => {

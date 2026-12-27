@@ -48,7 +48,7 @@ describe("a rest that lasts another time", () => {
     expect(restAt(pauses, 3.45, marks)!.takeS).toBeCloseTo(3.5, 9);
   });
 
-  // The public prototype that this was tried on is the measure.
+  // The prototype page is the measure.
   it("says the same as the prototype", async () => {
     const url = new URL(
       "../../public/prototypes/theater-pauses/pauses.js",

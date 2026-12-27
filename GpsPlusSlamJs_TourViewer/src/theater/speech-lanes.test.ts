@@ -9,8 +9,8 @@ import { madePlays } from "../test-support/made-plays";
 import { takesToEdit } from "../theater-document";
 import { lanesOf, pauseOf, type EditedTake, type Lane } from "./speech-lanes";
 
-/** The page that the rule was tried on, run as it is. */
-const tried = (await import(
+/** The prototype page, whose rule this is, run as it is. */
+const prototype = (await import(
   /* @vite-ignore */ new URL(
     "../../public/prototypes/theater-timeline-2/edit.js",
     import.meta.url,
@@ -103,7 +103,7 @@ describe("the rest before a speech", () => {
     expect(pauseOf(lanes, { takeId: "a", index: 7 })).toBeNull();
   });
 
-  it("is the one that was tried", () => {
+  it("is the same as on the prototype page", () => {
     assert(
       property(tuple(madePlays({ drafts: true }), nat(40)), ([play, nth]) => {
         const lanes = lanesOf(takesToEdit(play.state), play.blocks);
@@ -112,7 +112,7 @@ describe("the rest before a speech", () => {
         if (!speech) return;
         const lane = lanes.findIndex((one) => one.speeches.includes(speech));
         const index = lanes[lane]!.speeches.indexOf(speech);
-        const { pauseS } = tried.pauseOf(lanes, { lane, index });
+        const { pauseS } = prototype.pauseOf(lanes, { lane, index });
         expect(pauseOf(lanes, speech)!.pauseS).toBeCloseTo(pauseS, 9);
       }),
     );
