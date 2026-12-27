@@ -22,6 +22,7 @@ import {
   selectAlignmentMatrix,
   selectZeroReference,
 } from "gps-plus-slam-app-framework/state";
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import { Vector3 } from "three";
 import { mintPhoto, mintPin, newObjectId } from "./content-placement.js";
 import type { CreatorAlignmentPicks } from "./creator-alignment-picks.js";
@@ -51,6 +52,8 @@ import { intoOdometry, odomNueFromWebXr } from "./visit-anchoring.js";
 import { writeArPose } from "./ar-pose-write.js";
 import type { SettleAlignmentInput } from "./visit-settle.js";
 import { inputText } from "./input-text.js";
+
+const logger = createLogger("CreatorPlacement");
 
 /** What the creator is told when the document refuses a placement, by
  *  its reason (`placeRefusal`). */
@@ -293,13 +296,19 @@ export function wireCreatorPlacement(deps: {
     if (change.held === true) {
       void change.landed?.then((landed) => {
         if (landed) {
-          notePicks(object.id, visit, noteMoment);
-          // The station rule seated it as it landed.
-          const seated = ctx.tourDocument
-            .objects()
-            .find((o) => o.object.id === object.id);
-          placed(seated?.object ?? change.object, change.ownStation);
-          deps.settleLate(visit, object.id);
+          try {
+            notePicks(object.id, visit, noteMoment);
+            // The station rule seated it as it landed.
+            const seated = ctx.tourDocument
+              .objects()
+              .find((o) => o.object.id === object.id);
+            placed(seated?.object ?? change.object, change.ownStation);
+          } catch (err) {
+            logger.error("What follows a placement that landed threw:", err);
+          } finally {
+            // Whatever threw: unsettled, the item keeps the tap's place.
+            deps.settleLate(visit, object.id);
+          }
           return;
         }
         giveBackNewStationArm(armTaken, visit);

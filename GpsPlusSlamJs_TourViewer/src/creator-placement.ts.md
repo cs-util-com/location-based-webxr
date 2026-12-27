@@ -67,7 +67,8 @@ troubleshooting recording's record of each placement. Split out of
   answered after the visit, so its settle ran without the item: it is
   settled as it lands (`settleLate`, which leaves a photo minted through
   its settled visit alone), or it would keep the position of the
-  tap for good. It keeps the "New station
+  tap for good. An error in what follows the landing (the log, the scene) is
+  logged, and the item settled all the same. It keeps the "New station
   here" arm it took while it waits
   and when it lands (it lands with that station). Dropped instead
   (Restore, "Not now": `DocumentChange.landed` answers false), it was

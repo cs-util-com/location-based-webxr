@@ -305,14 +305,13 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   document, so a change then would be in neither the zip nor the list.
 - Edit text trims the text; an empty text changes nothing and says so.
 
-## Known gaps
+## Known gap
 
 - A visit's own settle that waits for the draft question with the changes
   before it still counts as a later change: a delete that lands before it
-  has its "Deleting …" note cleared, but its outcome is not said. Only the settle of a single item that landed late is passed over;
-  a visit's settle also corrects codes and has an Undo of its own.
-- An error in what follows a waiting PLACEMENT that landed
-  (`creator-placement.ts`) is not caught, and skips its late settle.
+  has its "Deleting …" note cleared, but its outcome is not said. Only the
+  settle of a single item that landed late is passed over; a visit's settle
+  also corrects codes and has an Undo of its own.
 
 ## Examples
 
@@ -363,7 +362,8 @@ editing.render(); // from the panel's render
   "Deleting …" gone when another change followed. "a change that waited with
   a Move of a visit that is over": its outcome said, a delete's without an
   Undo; an error as a change lands
-  logged, the row free and the item settled. "the undo of a settle, being
+  logged, the row free and the item settled, a placement's too, and by a
+  scene that throws at every draw. "the undo of a settle, being
   written": a report waits, a newer note stays, a failed backup is said.
 - `authoring-settle.test.ts` "a finger's edit of an item" - through the
   composed setup: the item given to the finger where the scene draws it;

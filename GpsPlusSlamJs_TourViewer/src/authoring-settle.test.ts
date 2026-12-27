@@ -5047,6 +5047,89 @@ describe(
           },
         );
 
+        // Why: a scene that fails at every draw must not cost a landed item its
+        // settle, nor have the creator told that it stands uncorrected when
+        // it was settled.
+        it.each(["a Move", "a placement"])(
+          "a scene that throws at every draw: %s is settled, and not called uncorrected",
+          async (what) => {
+            const settled = async (broken: boolean) => {
+              const a = await withHostedTour(
+                [
+                  hostedPin("h1", "Gate"),
+                  hostedPin("h2", "Mill", 40, 30),
+                  hostedPin("h3", "Oak", 8, 3),
+                ],
+                memoryDraftStore(),
+              );
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              draftGate.hold(() => undefined);
+              if (what === "a placement") await a.placePin("New", [9, 0, 4]);
+              else {
+                a.setReticle([9, 0, 4]);
+                a.dom.objectList.listHandlers!.move("h1");
+              }
+              // Drawn again as they land, one by each draw that throws.
+              for (const id of ["h2", "h3"]) {
+                const { object } = byId(a, id);
+                a.ctx.tourDocument.edit(
+                  { ...object, caption: "Later" } as TourObject,
+                  "a text",
+                );
+              }
+              a.setAlignment(yawAlignment(20, [15, 401, -8]));
+              a.endVisit();
+              a.beginVisit();
+              await flush();
+              expect(a.ctx.placedPreviews.size, "drawn").toBe(3);
+              let thrown = 0;
+              for (const [id, preview] of [...a.ctx.placedPreviews]) {
+                if (!broken) break;
+                a.ctx.placedPreviews.set(id, {
+                  ...preview,
+                  dispose: () => {
+                    thrown += 1;
+                    throw new Error("the scene is gone");
+                  },
+                });
+              }
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => undefined);
+              draftGate.release();
+              await flush();
+              await flush();
+              const errors = spy.mock.calls.length;
+              spy.mockRestore();
+              expect(errors > 0).toBe(broken);
+              const item = a.ctx.tourDocument
+                .objects()
+                .map((o) => o.object)
+                .find((o) =>
+                  what === "a placement"
+                    ? o.kind === "shortText" && o.caption === "New"
+                    : o.id === "h1",
+                )!;
+              return {
+                thrown,
+                geo: item.geo,
+                uncorrected: /could not be corrected/.test(
+                  a.ctx.placementNote ?? "",
+                ),
+              };
+            };
+            const broken = await settled(true);
+            // The landing's own draw, and the late settle's.
+            expect(broken.thrown).toBeGreaterThan(1);
+            expect(broken).toEqual({
+              ...(await settled(false)),
+              thrown: broken.thrown,
+            });
+            expect(broken.uncorrected).toBe(false);
+          },
+        );
+
         it("a second Move: its outcome is said", async () => {
           const { list, steps } = await landed("move");
           expect(steps, "each Move and its settle").toBe(4);

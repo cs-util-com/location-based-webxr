@@ -1474,18 +1474,20 @@ export function wireCreatorSettle(deps: {
     } catch (err) {
       // Not thrown on: whoever landed the item still has its row to free.
       log.error("The late settle of an item threw:", err);
-      sayOnce(VISIT_UNCORRECTED);
+      if (standsUncorrected(visit, id)) sayOnce(VISIT_UNCORRECTED);
     }
   }
 
-  /** An item placed in `visit` was not settled in it. */
-  function standsUncorrected(visit: number): boolean {
+  /** An item placed in `visit` (with `id`: that one) was not settled in it. */
+  function standsUncorrected(visit: number, id?: string): boolean {
     const settled = visitSettles.get(visit)?.settled;
     return ctx.tourDocument
       .entries()
       .some(
-        ({ placement }) =>
-          placement?.visit === visit && settled?.has(placement) !== true,
+        ({ object, placement }) =>
+          (id === undefined || object.id === id) &&
+          placement?.visit === visit &&
+          settled?.has(placement) !== true,
       );
   }
 
@@ -1520,8 +1522,9 @@ export function wireCreatorSettle(deps: {
     const batch = ctx.tourDocument.settleBatch();
     poseSettled(batch, plan, placed, visit);
     noteUnlanded(deps.codes.applySettle(batch, [], "the settle of this visit"));
-    deps.previews.sync();
+    // Marked settled first: an error of the scene takes nothing of it back.
     for (const { object } of plan.objects) lateArrival(visit, object);
+    deps.previews.sync();
   }
 
   function lateArrival(visit: number, object: TourObject): void {
