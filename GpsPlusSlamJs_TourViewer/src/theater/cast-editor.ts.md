@@ -19,6 +19,7 @@ Putting together who plays, outside of AR: a new play, somebody on its stage, an
 - **Each change is one step of the scene's undo.** The page undoes only steps about who plays: a take that was kept in AR would go here without being seen.
 - **A picture is on the disk before the play names it**, for a new actor (`add-actor.ts`) and for another picture alike.
 - An empty stage is not written until somebody is on it. A play to which nothing was done and that is left empty gets those of a new one. **One that was emptied stays empty** while something can be undone or done again, or a take is not in the play yet: that needs who was taken out. "New play" keeps such a one as well, so it can show who was there.
+- What the start page said is over when this one opens, and the other way round when a person goes back. What came of AR is told on the start page.
 - Only the reading of a picture can be called off by going back. While something is written nothing closes and nothing else begins.
 - **A name that is being written is taken before anything else is done**: a back gesture and a page that is put away do not tell its field. One that cannot be had is said once the layer is closed. While something runs it stays in the field.
 - Two who play never have one name; capitals do not tell them apart.

@@ -31,7 +31,7 @@ import { characterOf, sizeIn, type Character } from "./characters";
 import { figureIn, figureNamed, type OwnFigure } from "./own-figure";
 import { readLook, type PictureSource } from "./own-looks";
 import type { FigureSource, MadePicture } from "./own-picture";
-import { isAllInPlay } from "./page-slice";
+import { isAllInPlay, pageActions } from "./page-slice";
 import type { SavedCharacters } from "./saved-characters";
 import type { SceneCards } from "./scene-cards";
 import type { HeldScene } from "./scene-store";
@@ -412,6 +412,11 @@ export function createCastEditor({
     say(`${type === "undo" ? "Undone" : "Done again"}: ${words}.`);
   }
 
+  /** Opens the stage. What was said before belongs to the page before. */
+  function enter(): void {
+    dispatch(pageActions.begun(null));
+    dispatch(castActions.castOpened());
+  }
   /** An empty play counts as a new one. Nothing of it is on the disk. */
   function left(): void {
     if (isAllInPlay(state())) dispatch(theaterDocumentActions.castLeft());
@@ -432,13 +437,12 @@ export function createCastEditor({
     async begin() {
       if (!(await cards.begin())) return;
       if (isAllInPlay(state())) dispatch(theaterDocumentActions.castEmptied());
-      dispatch(castActions.castOpened());
+      enter();
     },
     open() {
       const { page } = state();
       const isFree = page.busy === null && page.goingTo === null;
-      if (page.scene.is === "open" && isFree)
-        dispatch(castActions.castOpened());
+      if (page.scene.is === "open" && isFree) enter();
     },
     close() {
       if (!cast().isOpen) return;
@@ -456,7 +460,10 @@ export function createCastEditor({
       const why = endName();
       dispatch(castActions.layerClosed());
       if (why !== null) say(why, true);
-      if (!cast().isOpen) left();
+      if (cast().isOpen) return;
+      // The start page has other buttons than those that were spoken of.
+      dispatch(pageActions.begun(null));
+      left();
     },
     show(actorId) {
       if (cast().busy !== null) return;

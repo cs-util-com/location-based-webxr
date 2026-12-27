@@ -652,6 +652,31 @@ describe("a play with as much as it can have", () => {
   });
 });
 
+it("says what happened on the page on which it happened", async () => {
+  // Why this test matters: "Tap Act it to try again" is wrong where there is
+  // no such button, and a file that was saved is no news about the stage.
+  const { openAr } = phone.device;
+  openAr.mockRejectedValueOnce(new Error("no AR"));
+  await director.start({} as HTMLElement);
+  const reason = () => director.getState().page.reason;
+  expect(reason()).toContain("Tap Start AR");
+  director.cast.open();
+  expect(view().said).toBeNull();
+  expect(reason()).toBeNull();
+  openAr.mockRejectedValueOnce(new Error("no AR"));
+  await director.start({} as HTMLElement);
+  expect(view().said).toMatchObject({ isBad: true });
+  // Nor is it said of a figure, or of whom to choose.
+  director.cast.show("king");
+  expect(view().said).toBeNull();
+  director.cast.back();
+  director.cast.ask("new");
+  expect(view().said).toBeNull();
+  director.cast.back();
+  director.cast.back();
+  expect(reason()).toBeNull();
+});
+
 describe("the undo of the page", () => {
   it("does not touch what was done elsewhere", async () => {
     // Why this test matters: a take that goes by an undo on this page is

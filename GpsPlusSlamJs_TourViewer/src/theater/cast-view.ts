@@ -291,9 +291,11 @@ function stepButton(
   return button(s, `${word} ${undoWords(scene, step)}`);
 }
 
-/** What the last step said, here or on the way into AR. */
+/** What the last step said; on the stage, from where it leads into AR, also
+ *  why that did not work. */
 function saidOf({ page, cast }: CastRootState): CastView["said"] {
-  if (cast.said !== null) return cast.said;
+  const isOnStage = cast.actorId === null && cast.sheet === null;
+  if (cast.said !== null || !isOnStage) return cast.said;
   if (page.reason !== null) return { text: page.reason, isBad: true };
   return page.said === null ? null : { text: page.said, isBad: false };
 }
