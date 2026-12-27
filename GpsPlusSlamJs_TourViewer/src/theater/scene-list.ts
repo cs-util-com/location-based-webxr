@@ -27,7 +27,7 @@ import {
   PLAY_FILE,
   playInFolder,
 } from "./scene-folder";
-import { FIGURE_FILE } from "./own-figure";
+import { FIGURE_FILE, figureNamed, type OwnFigure } from "./own-figure";
 import type { SceneFiles } from "./scene-files";
 import { isVoiceFile } from "./take-files";
 import { sceneLengthS } from "./timeline";
@@ -42,6 +42,8 @@ interface ListedTake extends Pick<NewTake, "takeId" | "startS" | "lengthS"> {
 export interface Lane {
   readonly actorId: string;
   readonly libraryId: string;
+  /** What it is drawn as, for a figure of the scene's own. */
+  readonly figure?: OwnFigure;
   readonly name: string;
   /** Its place among all who can play in the scene, 0-based. */
   readonly place: number;
@@ -158,9 +160,15 @@ async function foundIn(
   }
 }
 
+/** The figure of the scene's own that `libraryId` names, if there is one. */
+function figureOf(figures: TheaterScene["figures"], libraryId: string) {
+  const figure = figureNamed(figures, libraryId);
+  return figure === undefined ? {} : { figure };
+}
+
 /** Who plays, with the takes that are in the scene and those that wait. */
 export function lanesOf(
-  { actors }: Pick<TheaterScene, "actors">,
+  { actors, figures }: Pick<TheaterScene, "actors" | "figures">,
   kept: readonly NewTake[],
   waiting: readonly NewTake[],
 ): Lane[] {
@@ -168,13 +176,12 @@ export function lanesOf(
     ...kept.map((take) => ({ ...take, isWaiting: false })),
     ...waiting.map((take) => ({ ...take, isWaiting: true })),
   ].sort((a, b) => a.startS - b.startS);
-  const lanes = actors.map((actor, place) => ({
-    actorId: actor.actorId,
-    libraryId: actor.libraryId,
-    name: actor.name,
+  const lanes = actors.map(({ actorId, libraryId, name }, place) => ({
+    ...{ actorId, libraryId, name },
+    ...figureOf(figures, libraryId),
     place,
     takes: all
-      .filter((take) => take.actorId === actor.actorId)
+      .filter((take) => take.actorId === actorId)
       .map(({ takeId, startS, lengthS, isWaiting }) => ({
         takeId,
         startS,

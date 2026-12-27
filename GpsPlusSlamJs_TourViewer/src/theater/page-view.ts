@@ -16,7 +16,7 @@ import {
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
-import { characterOf, isOffered } from "./characters";
+import { isOffered, sizeIn } from "./characters";
 import { clipSecond } from "./clip-time";
 import { isMuted } from "./mutes";
 import { tidyOf, type Tidied } from "./pause-tidy";
@@ -425,7 +425,7 @@ function takesView(s: PageRootState, headS: number): View {
 const isSomebodyLeft = (scene: TheaterScene): boolean =>
   scene.actors.some(
     ({ actorId, libraryId }) =>
-      isOffered(libraryId) &&
+      isOffered(libraryId, scene.figures) &&
       keptTakes(scene).every((take) => take.actorId !== actorId),
   );
 
@@ -647,7 +647,8 @@ export function stripModel(s: PageRootState): StripModel {
   const lanes = scene.actors.flatMap((actor, n) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
     const isNow = actor.actorId === (selectedId ?? actorId);
-    const isFree = isOpen && !isBehind && isOffered(actor.libraryId);
+    const isFree =
+      isOpen && !isBehind && isOffered(actor.libraryId, scene.figures);
     const isShown = isUsed || isNow || isFree;
     const { name, actorId: of } = actor;
     const tap = nameTapOf(s, of);
@@ -704,7 +705,7 @@ interface TakingView {
 }
 
 function countView(
-  { name, libraryId }: { readonly name: string; readonly libraryId: string },
+  { name, sizeM }: { readonly name: string; readonly sizeM: number },
   leftS: number,
   isOn: boolean,
 ): TakingView["count"] {
@@ -712,7 +713,6 @@ function countView(
     const words = "Move the phone a little, so that it finds its place.";
     return { big: "", words };
   }
-  const { sizeM } = characterOf(libraryId).size;
   const where = isCarried(sizeM) ? "in front of your phone" : "where you are";
   // It is seen there while the count runs.
   const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
@@ -733,10 +733,11 @@ export function takingView(
     ({ actorId }) => actorId === session.actorId,
   );
   const { name, libraryId } = actor ?? { name: "", libraryId: "" };
+  const { sizeM } = sizeIn(document.scene.figures, libraryId);
   if (session.state === "countdown") {
     return {
       count: countView(
-        { name, libraryId },
+        { name, sizeM },
         leftS ?? 0,
         session.continuesId !== null,
       ),

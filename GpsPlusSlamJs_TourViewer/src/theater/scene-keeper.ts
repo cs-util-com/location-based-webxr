@@ -90,6 +90,9 @@ interface SceneKeeper {
   /** The last scene of this phone, or why there is none. Never rejects. */
   open(): Promise<void>;
   readonly scenes: SceneShelf;
+  /** The picture of a figure of any scene of this phone; `null` when there is
+   *  none. Rejects when the disk does not give it. */
+  readPicture(sceneId: string, figureId: string): Promise<Blob | null>;
   /** Throws while no scene is open. */
   scene(): HeldScene;
   /** Offers the next take a page left behind, unless one waits for its
@@ -606,6 +609,7 @@ export function createSceneKeeper({
   return {
     open,
     scenes,
+    readPicture: async (...of) => (await theStore()).readPicture(...of),
     scene,
     offerNext,
     saveScene,

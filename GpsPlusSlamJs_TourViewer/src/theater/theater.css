@@ -308,11 +308,8 @@ html:has(#start-page:not([hidden])) {
 .figure {
   position: relative;
   aspect-ratio: 0.42;
-  height: calc(var(--stage) * 0.8);
+  height: calc(var(--stage) * var(--tall));
   margin: 0 calc(var(--stage) * 0.05);
-}
-.figure.small {
-  height: calc(var(--stage) * 0.5);
 }
 /* The spot below the feet has the colour of the lane. */
 .figure::before {

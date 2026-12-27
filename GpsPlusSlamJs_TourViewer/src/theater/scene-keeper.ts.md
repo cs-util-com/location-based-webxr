@@ -14,6 +14,7 @@ The scene of the page on its way to and from the disk: which one is open, going 
     - `openFile(file, signal?) -> ImportOutcome | null` - makes a new scene out of a file and opens none (`scene-import.ts` has the outcomes). The caller says what came of it. `null`: nothing was begun, or the disk failed, and then the reason is in the page's state.
     - `rename(text)` - names the scene that is open, by the rules of `cleanName`; a text of which nothing is left takes the name away. Gives whether it could.
   - `scene()` - throws while no scene is open.
+  - `readPicture(sceneId, figureId)` - as the store has it (`scene-store.ts`), also while no scene is open.
   - `offerNext()` - offers the next take that was left behind, unless one waits already; says whether it did.
   - `saveScene()`, `saveLog()` - write in order and return at once. A write that fails is told as `trouble`.
   - `isWriting()` - the scene, or a take that is kept, is on its way to the disk. The log does not count. `written()` resolves when nothing of the scene is under way any more; never rejects.

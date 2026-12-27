@@ -9,6 +9,7 @@ import type { ArView } from "../ar-edit/ar-view";
 import { vi, type Mock } from "vitest";
 import type { ArStage, ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
+import type { Character } from "../theater/characters";
 import type { TheaterDevice } from "../theater/theater-device";
 import type { TheaterFigure } from "../theater/theater-figure";
 import { FakeWorker } from "../theater/voice/test-support/fake-voice-worker";
@@ -187,9 +188,15 @@ export function theaterPhone(page: TheaterPage) {
         Promise.resolve({ usedBytes: 1, quotaBytes: 2, persisted: false }),
       ),
       createContext: () => context as unknown as AudioContext,
-      createFigure: vi.fn(figureOf),
-      pictureOf: vi.fn((libraryId: string) =>
+      createFigure: vi.fn((libraryId: string, _own?: Character) =>
+        figureOf(libraryId),
+      ),
+      pictureOf: vi.fn((libraryId: string, _own?: Character) =>
         Promise.resolve(`picture:${libraryId}`),
+      ),
+      /** Any file is a picture. */
+      readFigure: vi.fn<TheaterDevice["readFigure"]>(() =>
+        Promise.resolve({ idle: document.createElement("canvas") }),
       ),
       controlPictures: vi.fn(() => {
         const [dot, knob, move, bend, point, handle] = Array.from(

@@ -14,10 +14,10 @@ import {
   SAME_MOMENT_S,
   type NewTake,
 } from "../theater-document";
-import { characterOf } from "./characters";
+import { isPainted, sizeIn } from "./characters";
 import { clipSecond } from "./clip-time";
-import { isCarried } from "./figure-place";
 import { markNow } from "./last-copy";
+import type { OwnFigure } from "./own-figure";
 import {
   startButton,
   troubleOf,
@@ -58,13 +58,23 @@ interface Block {
   readonly isWaiting: boolean;
 }
 
+/** Whose picture this page does not paint itself. */
+export interface OwnPart {
+  /** The scene that has the picture. */
+  readonly sceneId: string;
+  readonly name: string;
+  /** Nothing when the scene does not have it either. */
+  readonly figure?: OwnFigure;
+}
+
 /** One who plays, on the stage and in the strip below it. */
 export interface PlayedPart {
   readonly libraryId: string;
+  readonly own?: OwnPart;
   /** Its place among all of the scene: whoever has it has one colour. */
   readonly place: number;
-  /** A figure that is held in a hand stands smaller than the others. */
-  readonly isSmall: boolean;
+  /** How tall its picture is, a part of the stage's height. */
+  readonly tall: number;
   readonly blocks: readonly Block[];
 }
 
@@ -460,17 +470,37 @@ function startText(s: PageRootState): string {
 
 // ---- the drawing of a scene ----
 
+/** One that has no name of its own yet. */
+const NO_ID = "000000000-0000";
+
 const lengthOf = (lanes: readonly Lane[]): number =>
   Math.max(0, ...lanes.flatMap((lane) => lane.takes).map(endOf));
 
-function playOf(lanes: readonly Lane[]): PlayView {
+/** A person and a figure for the hand, metres, and how tall each stands on the
+ *  stage of a card. One of 6 to 1, as they are, would be a dot. */
+const PERSON = { sizeM: 1.7, tall: 0.8 } as const;
+const HANDY = { sizeM: 0.3, tall: 0.5 } as const;
+/** The stage ends above, and a dot is nobody. */
+const TALL = { least: 0.3, most: 0.9 } as const;
+
+function tallOf(sizeM: number): number {
+  const k =
+    Math.log(sizeM / HANDY.sizeM) / Math.log(PERSON.sizeM / HANDY.sizeM);
+  const tall = HANDY.tall + (PERSON.tall - HANDY.tall) * k;
+  return Math.min(TALL.most, Math.max(TALL.least, tall));
+}
+
+function playOf(sceneId: string, lanes: readonly Lane[]): PlayView {
   const wholeS = lengthOf(lanes);
   return {
     label: inWords.format(lanes.map((lane) => lane.name)),
-    parts: lanes.map(({ libraryId, place, takes }) => ({
+    parts: lanes.map(({ libraryId, name, figure, place, takes }) => ({
       libraryId,
+      ...(!isPainted(libraryId) && {
+        own: { sceneId, name, ...(figure && { figure }) },
+      }),
       place,
-      isSmall: isCarried(characterOf(libraryId).size.sizeM),
+      tall: tallOf(sizeIn(figure && [figure], libraryId).sizeM),
       blocks: takes.map(({ startS, lengthS, isWaiting }) => ({
         left: startS / wholeS,
         width: lengthS / wholeS,
@@ -482,13 +512,11 @@ function playOf(lanes: readonly Lane[]): PlayView {
 
 /** Everybody who can be played, the small one last. */
 const WELCOME: PlayView = playOf(
+  NO_ID,
   NEW_SCENE.actors.map((actor, place) => ({ ...actor, place, takes: [] })),
 );
 
 // ---- the scenes ----
-
-/** One that has no name of its own yet. */
-const NO_ID = "000000000-0000";
 
 /** The one that the page is on its way to, as it was listed. */
 function targetOf({ page }: PageRootState): ListedScene | null {
@@ -550,7 +578,7 @@ function tileOf(
     title: titleOf(all, scene, nowMs),
     day: name === null ? "" : dayAndTime(scene.madeAtMs, nowMs),
     length: lanes.length === 0 ? "" : clock(lengthOf(lanes)),
-    play: lanes.length === 0 ? null : playOf(lanes),
+    play: lanes.length === 0 ? null : playOf(sceneId, lanes),
     marks: marks.filter(Boolean),
     isDisabled:
       busy !== null || goingTo !== null || s.page.scene.is === "opening",
@@ -591,7 +619,10 @@ function comingCard(
         }
       : {
           ...headOf(all, target, nowMs),
-          play: target.lanes.length === 0 ? null : playOf(target.lanes),
+          play:
+            target.lanes.length === 0
+              ? null
+              : playOf(target.sceneId, target.lanes),
           notes: ["Opening"],
         };
   return { ...EMPTY_CARD, is: "opening", ...known };
@@ -639,12 +670,12 @@ function cardOf(
       ...{ is: "welcome", title: "", play: WELCOME, notes },
     };
   }
-  const { lanes } = mine;
+  const { lanes, sceneId } = mine;
   const isCurrent = copy !== null && copy.of === markNow(s);
   return {
     ...headOf(all, mine, nowMs),
     is: "scene",
-    play: lanes.length === 0 ? null : playOf(lanes),
+    play: lanes.length === 0 ? null : playOf(sceneId, lanes),
     notes: notesOf(s),
     copy:
       zipNote(s) === ""

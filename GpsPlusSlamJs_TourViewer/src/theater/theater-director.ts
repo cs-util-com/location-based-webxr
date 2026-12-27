@@ -9,10 +9,12 @@ import { configureStore } from "@reduxjs/toolkit";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { keptTakes } from "../theater-document";
 import type { ArStage, StageFrame } from "./ar-stage";
-import { characterOf } from "./characters";
+import { sizeIn } from "./characters";
 import { createFigureHand, type FigureHand } from "./figure-hand";
 import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
+import { readLook } from "./own-looks";
+import type { PictureOf } from "./scene-picture";
 import { soundSettingOf } from "./hearing";
 import {
   ownOf,
@@ -57,6 +59,8 @@ export interface TheaterDirector {
   readonly scenes: SceneShelf;
   /** The same as the start page has them. */
   readonly cards: SceneCards;
+  /** How somebody on a card looks. Rejects when no picture can be made. */
+  readonly pictureOf: PictureOf;
   /** Opens the last scene, also again after it could not be. */
   open(): Promise<void>;
   /** From a tap: asks for the microphone, then starts AR over `overlay`. */
@@ -251,7 +255,7 @@ export function createTheaterDirector(
   };
 
   const sizeOf = (actorId: string): FigureSize =>
-    characterOf(libraryOf(actorId)).size;
+    sizeIn(theater().document.scene.figures, libraryOf(actorId));
 
   const maker = createTakeMaker({
     device,
@@ -454,6 +458,10 @@ export function createTheaterDirector(
       context: sounding,
       setting: soundSettingOf(search),
       createFigure: device.createFigure,
+      pictures: {
+        read: async (figureId) => keeper.scene().readPicture(figureId),
+        decode: device.readFigure,
+      },
       colours,
       state: getState,
       async read(takeId) {
@@ -596,6 +604,16 @@ export function createTheaterDirector(
     if (sheetOf(getState()) === null) tapped(run);
   }
 
+  async function pictureOf(
+    ...[libraryId, own]: Parameters<PictureOf>
+  ): Promise<string> {
+    if (own === undefined) return device.pictureOf(libraryId);
+    const { sceneId, name, figure } = own;
+    const read = (id: string) => keeper.readPicture(sceneId, id);
+    const source = { read, decode: device.readFigure, log };
+    return device.pictureOf(libraryId, await readLook(source, name, figure));
+  }
+
   async function open(): Promise<void> {
     void device.isArThere().then(
       (isThere) => dispatch(pageActions.arProbed(isThere)),
@@ -616,6 +634,7 @@ export function createTheaterDirector(
     onFrame: (heard) => void frames.push(heard),
     scenes: keeper.scenes,
     cards,
+    pictureOf,
     open,
     start,
     act: (id) => tapped(does[id]),

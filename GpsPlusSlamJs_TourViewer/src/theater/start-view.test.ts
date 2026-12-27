@@ -9,6 +9,7 @@ import { pageOf, PIN, RECORDED, takeOf } from "../test-support/page-state";
 import {
   NEW_SCENE,
   theaterDocumentActions,
+  theaterDocumentReducer,
   type NewTake,
 } from "../theater-document";
 import { markNow } from "./last-copy";
@@ -497,14 +498,14 @@ describe("the scenes of the phone", () => {
       label: "King and Squirrel",
       parts: [
         {
-          ...{ libraryId: KING.libraryId, place: 0, isSmall: false },
+          ...{ libraryId: KING.libraryId, place: 0, tall: 0.8 },
           blocks: [
             { left: 0, width: 0.25, isWaiting: false },
             { left: 0.75, width: 0.25, isWaiting: true },
           ],
         },
         {
-          ...{ libraryId: "builtin:squirrel", place: 2, isSmall: true },
+          ...{ libraryId: "builtin:squirrel", place: 2, tall: 0.5 },
           blocks: [{ left: 0.25, width: 0.25, isWaiting: false }],
         },
       ],
@@ -512,6 +513,29 @@ describe("the scenes of the phone", () => {
     expect(card).toMatchObject({
       facts: "0:20",
       notes: ["1 take is not kept yet. Decide in AR."],
+    });
+  });
+
+  // Why this test matters: a card is drawn without opening its scene. A
+  // picture that is asked for in another scene is not there, or another one.
+  it("says of an own figure in which scene its picture is, and how tall", () => {
+    const giant = { figureId: "g", heightM: 9, crownTop: 0, neck: 0.3 };
+    const { actorAdded, takeRecorded, takeKept } = theaterDocumentActions;
+    const kept = takeOf("g", { actorId: "giant" });
+    const steps = [
+      actorAdded({ actorId: "giant", name: "Giant", figure: giant }),
+      takeRecorded(kept),
+      takeKept({ takeId: kept.takeId }),
+    ];
+    const { sceneChanged } = pageActions;
+    const s = pageOf([sceneChanged({ scene: { is: "open" }, sceneId: "x" })]);
+    const document = steps.reduce(theaterDocumentReducer, s.theater.document);
+    const [part] = view({ ...s, theater: { ...s.theater, document } }).card
+      .play!.parts;
+    expect(part).toMatchObject({
+      libraryId: "own:g",
+      own: { sceneId: "x", name: "Giant", figure: giant },
+      tall: 0.9,
     });
   });
 

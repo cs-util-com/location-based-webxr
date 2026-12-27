@@ -20,6 +20,7 @@ The recorded scenes of this device, a folder each: which of them is opened, how 
 - `open` rejects with an `OtherVersion` (`play-file.ts`) for a scene that another version of this page made; its message can be shown.
 - They reject with an `Error` whose message can be shown when the browser has no Web Locks or does not answer, and with the disk's own when it does not give or take a file.
   - Without Web Locks the error is a `NoLocks`: trying again does not help.
+- `readPicture(sceneId, figureId) -> Blob | null` - the picture of an own figure of any scene, open or not; `null` when there is none. Needs no lock, for a picture never changes. Rejects when the disk does not give it.
 - `HeldScene` - an `OpenScene` (`open-scene.ts`) and
   - `leave()` - lets another tab have it, and deletes it when nothing is in it. Rejects, and keeps the scene, while something of it is not on the disk. After it every write of this `HeldScene` rejects.
   - `remove() -> Promise<Removal>` (`scene-removal.ts`) - deletes the scene with everything in it. Rejects when it could not begin; the scene is as it was then. Otherwise this `HeldScene` takes nothing more:

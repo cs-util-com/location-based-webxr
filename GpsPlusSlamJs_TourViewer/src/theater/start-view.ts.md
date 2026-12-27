@@ -8,6 +8,7 @@ What the page says and offers before and after AR: the open scene as a card with
 
 - `startView(state, nowMs?) -> StartView` - never throws. `nowMs` is the time of day, for "Today".
   - `card.is` - `welcome` (nothing yet and no other scene), `scene`, `opening`, `file` (what is in a file is on its way), `stuck` (no scene could be opened; the card says why).
+  - `card.play`, `others[].play` - who stands there and when each plays; `null` when nobody does. A part has `tall`, how tall its picture is as a part of the stage's height, and `own` for one that this page does not paint: its scene, its name and what the play says of it.
   - `card.copy` - whether a copy exists and is up to date, and the button that saves one; `null` when a copy would hold nothing.
   - `start`, `does` - the main button: AR, or another try at opening.
   - `hint` - what to think of before AR: headphones, once somebody plays along.
@@ -32,6 +33,7 @@ What the page says and offers before and after AR: the open scene as a card with
 - **Cropped words are still in the file**, and `cropNote` says so to whoever cropped any, and to nobody else (`isCropped` in `speech-lanes.ts`). Before a take was heard in AR a crop beside a rest that was moved, too, cannot be told from the rest: nothing is said then.
 - Of a scene of another version nothing is known but that it is there, so the question about it cannot name what goes, and says that.
 - That the browser may clear the scenes is said only when there is something to lose.
+- **A card does not show how large the figures are, only who is larger.** The height goes by the logarithm of the true one, a person at 0.8 and a squirrel at 0.5 of the stage, within 0.3 and 0.9: true to scale the squirrel would be a dot.
 - The order and the colours of the figures go by the character's place in the scene, as in AR.
 
 ## Example
@@ -42,4 +44,4 @@ const { card, others, start } = startView(store.getState());
 
 ## Tests
 
-- `start-view.test.ts` - each card, names and copies, tiles, going to a scene and to a file, the questions, what is offered when, trouble with the disk.
+- `start-view.test.ts` - each card, how tall the figures stand on it, names and copies, tiles, going to a scene and to a file, the questions, what is offered when, trouble with the disk.

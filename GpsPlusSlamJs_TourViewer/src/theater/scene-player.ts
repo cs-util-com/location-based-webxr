@@ -26,7 +26,7 @@ import {
   type PathTake,
 } from "./actor-path";
 import type { StageFrame } from "./ar-stage";
-import { characterOf, isOffered } from "./characters";
+import { sizeIn } from "./characters";
 import { takeSecondAfter } from "./clip-time";
 import {
   placeFigure,
@@ -34,8 +34,10 @@ import {
   type FigureStand,
   type PlacedFigure,
 } from "./figure-place";
+import type { FigureSize } from "./head-body-map";
 import type { SoundSetting } from "./hearing";
 import { jointOf, recordingOf } from "./joint";
+import { createOwnLooks, type PictureSource } from "./own-looks";
 import type { PageRootState, TakeStatus } from "./page-slice";
 import { playedTakes } from "./page-view";
 import {
@@ -51,14 +53,19 @@ import { heardPieces } from "./rest-sound";
 import { createPinGuides, type Guides } from "./pin-guides";
 import type { StageColours } from "./stage-colours";
 import { selectedOf, sheetOf } from "./pin-view";
-import { createStageShow, type Ghost, type ShownFigure } from "./stage-show";
+import {
+  createStageShow,
+  type DrawnAs,
+  type Ghost,
+  type ShownFigure,
+} from "./stage-show";
 import { actorOf, movementOf, voiceOf } from "./actor-settings";
 import type { FloorPoint } from "./stage-aim";
 import type { StoredMovement, StoredTake } from "./take-files";
 import type { SpeechBlocks } from "./speech-lanes";
-import { voicePlace, type RecordedTake } from "./take-media";
-import { createTakeShelf, type ShelvedTake } from "./take-shelf";
-import type { TheaterFigure } from "./theater-figure";
+import { voicePlace, type Recording } from "./take-media";
+import { createTakeShelf } from "./take-shelf";
+import type { TheaterDevice } from "./theater-device";
 import type { TheaterLog } from "./theater-log";
 import { endOf, sceneLengthS } from "./timeline";
 import { createVoiceCast } from "./voice-cast";
@@ -68,7 +75,9 @@ import type { VoiceWorkshop } from "./voice/voice-workshop";
 interface PlayerOptions {
   readonly context: AudioContext;
   readonly setting: SoundSetting;
-  readonly createFigure: (libraryId: string) => TheaterFigure;
+  readonly createFigure: TheaterDevice["createFigure"];
+  /** The pictures of the figures that the play has of its own. */
+  readonly pictures: Pick<PictureSource, "read" | "decode">;
   readonly colours: StageColours;
   readonly state: () => PageRootState;
   readonly read: (takeId: string) => Promise<StoredTake | null>;
@@ -210,6 +219,7 @@ export function createScenePlayer({
   context,
   setting,
   createFigure,
+  pictures,
   colours,
   state,
   read,
@@ -252,17 +262,17 @@ export function createScenePlayer({
     },
   });
   const beingRead = new Set<string>();
-  let moving: readonly ShelvedTake[] = [];
-  function holdMoves(takes: readonly ShelvedTake[]): void {
-    moving = takes;
-    moves.hold(takes);
-    const ids = new Set(takes.map((take) => take.takeId));
+  let moving: readonly string[] = [];
+  function holdMoves(takeIds: readonly string[]): void {
+    moving = takeIds;
+    moves.hold(takeIds);
+    const ids = new Set(takeIds);
     for (const id of beingRead) if (!ids.has(id)) beingRead.delete(id);
   }
   const letGo = (takeId: string): void =>
-    holdMoves(moving.filter((take) => take.takeId !== takeId));
+    holdMoves(moving.filter((one) => one !== takeId));
   /** A take as far as it is seen. */
-  const mediaOf = (takeId: string): RecordedTake | null =>
+  const mediaOf = (takeId: string): Recording | null =>
     shelf.get(takeId) ?? moves.get(takeId);
   const cast = createVoiceCast({
     open: openWorkshop,
@@ -335,10 +345,43 @@ export function createScenePlayer({
    *  it stood. */
   let heldFrom: "playing" | "waiting" | null = null;
 
-  const libraryOf = (actorId: string): string =>
+  /** AR runs, or is about to. */
+  let isIn = false;
+  /** Counts the pictures that were read. */
+  let looked = 0;
+  const looks = createOwnLooks({
+    ...pictures,
+    log,
+    onRead() {
+      looked += 1;
+      prepare();
+    },
+  });
+  type Actor = TheaterDocumentState["scene"]["actors"][number];
+  function drawnAs(actor: Actor): DrawnAs {
+    const own = looks.of(seen().theater.document.scene.figures, actor);
+    return { libraryId: actor.libraryId, ...(own && { own }) };
+  }
+  /** Makes the figures before they are seen. */
+  function prepare(): void {
+    if (!isIn) return;
+    const { scene } = seen().theater.document;
+    looks.hold(scene);
+    show.prepare(
+      scene.actors.map((actor) => ({
+        ...drawnAs(actor),
+        actorId: actor.actorId,
+      })),
+    );
+  }
+
+  const actorNamed = (actorId: string): Actor =>
     seen().theater.document.scene.actors.find(
       (actor) => actor.actorId === actorId,
-    )?.libraryId ?? "";
+    ) ?? { actorId, libraryId: "", name: "" };
+  /** How large the figure of an actor is. */
+  const sizeOf = ({ libraryId }: Pick<Actor, "libraryId">): FigureSize =>
+    sizeIn(seen().theater.document.scene.figures, libraryId);
 
   /** A call or a locked screen may have stopped the sound. Not waited for:
    *  the browser may never answer. */
@@ -382,15 +425,14 @@ export function createScenePlayer({
       const { takeId, actorId, startS, lengthS } = take;
       const media = shelf.get(takeId);
       if (media === null) return [];
-      const isSeen = media.placedAt(0) !== null;
+      const { speeches, recordedS, isPlaced } = media;
       // The way is looked up each time: the figure may be put elsewhere while
       // it speaks.
       const placeAt = (sceneS: number) => {
         const path = pathsNow().get(actorId);
         const now = path?.at(sceneS, othersAt(sceneS));
-        return voicePlace((isSeen && now?.placed) || null);
+        return voicePlace((isPlaced && now?.placed) || null);
       };
-      const { speeches, recordedS } = media;
       return [
         {
           ...{ startS, lengthS },
@@ -496,9 +538,10 @@ export function createScenePlayer({
    *  can be seen; `null` when it cannot itself. The movement is corrected as
    *  its actor has it, unless `isRaw`. */
   function pathTakeOf(take: NewTake, isRaw = false): PathTake | null {
-    const recorded = mediaOf(take.takeId);
-    if (recorded === null) return null;
+    const recording = mediaOf(take.takeId);
+    if (recording === null) return null;
     const { scene, draft } = seen().theater.document;
+    const recorded = recording.playedBy(sizeOf(actorNamed(take.actorId)));
     const media = isRaw
       ? recorded
       : recorded.correctedBy(movementOf(actorOf(scene, take.actorId)));
@@ -539,11 +582,12 @@ export function createScenePlayer({
     const takes = [...playedTakes(seen()), ...(counted ? [counted] : [])];
     const next = new Map<string, ActorPath>();
     const each = new Map<string, readonly unknown[]>();
-    for (const { actorId, libraryId, base } of scene.actors) {
+    for (const actor of scene.actors) {
+      const { actorId, base } = actor;
       const own = takes
         .filter((take) => take.actorId === actorId)
         .flatMap((take) => pathTakeOf(take) ?? []);
-      const { headM } = characterOf(libraryId).size;
+      const { headM } = sizeOf(actor);
       const of = [headM, base, ...own.flatMap(partsOfTake)];
       const known = isSame(of, partsOfEach.get(actorId) ?? [])
         ? paths.get(actorId)
@@ -566,24 +610,25 @@ export function createScenePlayer({
   function ghostsNow(): typeof firstSeen {
     const { scene } = seen().theater.document;
     const needed = neededTakes(true).map((take) => mediaOf(take.takeId));
-    const of = [scene, ...needed];
+    const of = [scene, looked, ...needed];
     if (isSame(of, firstSeen.of)) return firstSeen;
     const ways = new Map<string, ActorPath>();
-    for (const { actorId, libraryId, base } of scene.actors) {
+    for (const actor of scene.actors) {
+      const { actorId, base } = actor;
       const own = keptTakes(scene)
         .filter((take) => take.actorId === actorId)
         .flatMap((take) => pathTakeOf(take) ?? []);
-      const { headM } = characterOf(libraryId).size;
-      ways.set(actorId, createActorPath(own, headM, base));
+      ways.set(actorId, createActorPath(own, sizeOf(actor).headM, base));
     }
-    const all = scene.actors.flatMap(({ actorId, libraryId }): Ghost[] => {
+    const all = scene.actors.flatMap((actor): Ghost[] => {
+      const { actorId } = actor;
       const way = ways.get(actorId)!;
       const first = Number.isFinite(way.fromS)
         ? way.at(way.fromS, othersAt(way.fromS, ways), true)
         : null;
       return first === null
         ? []
-        : [{ actorId, libraryId, placed: first.placed }];
+        : [{ ...drawnAs(actor), actorId, placed: first.placed }];
     });
     const mean = (axis: 0 | 2): number =>
       all.reduce((sum, { placed }) => sum + placed.feet[axis], 0) / all.length;
@@ -596,8 +641,8 @@ export function createScenePlayer({
 
   /** The person's own figure, where it would stand if the take began now. */
   function yours(actorId: string, pose: Pose, surfaceY: number): ShownFigure {
-    const libraryId = libraryOf(actorId);
-    const { size } = characterOf(libraryId);
+    const actor = actorNamed(actorId);
+    const size = sizeOf(actor);
     const stand = { surfaceY, startPoint: startPoint(pose, size.sizeM) };
     const first = placeFigure(pose, size, stand)(pose);
     const base = baseOf(actorId);
@@ -617,7 +662,7 @@ export function createScenePlayer({
       startS,
       othersAt(startS),
     )!;
-    return { actorId, libraryId, placed, mouth: "idle", isYou: true };
+    return { ...drawnAs(actor), actorId, placed, mouth: "idle", isYou: true };
   }
 
   function figures(pose: Pose | null, surfaceY: number): ShownFigure[] {
@@ -631,11 +676,13 @@ export function createScenePlayer({
       const isStill = !sound.isPlaying();
       const now = path.at(nowS, othersAt(nowS), isStill);
       if (now === null) continue;
+      const speaks = !isStill && !isYou;
       shown.push({
+        ...drawnAs(actorNamed(actorId)),
         actorId,
-        libraryId: libraryOf(actorId),
         placed: now.placed,
-        mouth: sound.isPlaying() && !isYou ? now.mouth : "idle",
+        mouth: speaks ? now.mouth : "idle",
+        ...(speaks && now.talk && { talk: now.talk }),
         isYou,
       });
     }
@@ -724,9 +771,9 @@ export function createScenePlayer({
     const nowS = headS();
     const { pinAsk, hasSheet } = s.page;
     const isAsked = pinAsk === "look";
-    const rings = figuresNow.map(({ actorId: of, libraryId, placed }) => ({
+    const rings = figuresNow.map(({ actorId: of, placed, ...as }) => ({
       ...{ of, feet: placed.feet },
-      tallM: characterOf(libraryId).size.sizeM * (placed.size ?? 1),
+      tallM: sizeOf(as).sizeM * (placed.size ?? 1),
     }));
     // Else the controls lie there.
     const hasRing = pinAsk !== null || hasSheet;
@@ -745,9 +792,8 @@ export function createScenePlayer({
       .flatMap((sceneS): Ghost[] => {
         const then = path.at(sceneS, othersAt(sceneS), true);
         if (then === null) return [];
-        return [
-          { actorId, libraryId: libraryOf(actorId), placed: then.placed },
-        ];
+        const { placed } = then;
+        return [{ ...drawnAs(actorNamed(actorId)), actorId, placed }];
       });
     show.haunt(ghosts, viewer);
   }
@@ -758,11 +804,14 @@ export function createScenePlayer({
     object: show.object,
     enter() {
       wake();
-      const { actors } = seen().theater.document.scene;
-      show.prepare(actors.filter((actor) => isOffered(actor.libraryId)));
+      isIn = true;
+      prepare();
     },
     leave() {
       pause();
+      isIn = false;
+      // The next scene can have others.
+      looks.hold({ actors: [] });
       holdMoves([]);
       shelf.hold([]);
       cast.clear();
@@ -770,14 +819,12 @@ export function createScenePlayer({
       void context.suspend().catch(() => undefined);
     },
     sync() {
-      const needed = neededTakes().map(({ takeId, actorId }) => ({
-        takeId,
-        libraryId: libraryOf(actorId),
-      }));
+      prepare();
+      const needed = neededTakes().map((take) => take.takeId);
       // A voice takes seconds to be read, and its frames: not while somebody
       // aims.
       if (isPlacing()) {
-        holdMoves(needed.filter(({ takeId }) => shelf.get(takeId) === null));
+        holdMoves(needed.filter((takeId) => shelf.get(takeId) === null));
       } else {
         shelf.hold(needed);
       }
@@ -843,7 +890,7 @@ export function createScenePlayer({
       // is shown today.
       const older = before === undefined ? null : pathTakeOf(before, true);
       if (older === null) return null;
-      const { size } = characterOf(libraryOf(actorId!));
+      const size = sizeOf(actorNamed(actorId!));
       const first = placeFigure(pose, size, stand)(pose);
       return jointOf({ startS, media: { placedAt: () => first }, older });
     },

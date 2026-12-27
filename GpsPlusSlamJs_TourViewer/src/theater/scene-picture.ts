@@ -5,21 +5,27 @@
  * Sidecar: `scene-picture.ts.md`.
  */
 
-import type { PlayedPart, PlayView } from "./start-view";
+import type { OwnPart, PlayedPart, PlayView } from "./start-view";
 import { laneColour } from "./timeline-strip";
 
 /** Gives a figure its picture as soon as that is there. */
-export type ShowPicture = (image: HTMLImageElement, libraryId: string) => void;
+export type ShowPicture = (
+  image: HTMLImageElement,
+  part: Pick<PlayedPart, "libraryId" | "own">,
+) => void;
+
+/** The address of the picture of a character, or of a figure of a scene's
+ *  own. */
+export type PictureOf = (libraryId: string, own?: OwnPart) => Promise<string>;
 
 /** Asks for each picture once. One that does not come leaves the figure's
  *  spot on the floor. */
-export function createPictures(
-  pictureOf: (libraryId: string) => Promise<string>,
-): ShowPicture {
+export function createPictures(pictureOf: PictureOf): ShowPicture {
   const asked = new Map<string, Promise<string>>();
-  return (image, libraryId) => {
-    const address = asked.get(libraryId) ?? pictureOf(libraryId);
-    asked.set(libraryId, address);
+  return (image, { libraryId, own }) => {
+    const key = JSON.stringify([libraryId, own]);
+    const address = asked.get(key) ?? pictureOf(libraryId, own);
+    asked.set(key, address);
     void address.then(
       (src) => void (image.src = src),
       () => undefined,
@@ -50,8 +56,9 @@ export function drawScene(
     const image = doc.createElement("img");
     image.alt = "";
     image.draggable = false;
-    show(image, part.libraryId);
-    const figure = make(part.isSmall ? "figure small" : "figure", image);
+    show(image, part);
+    const figure = make("figure", image);
+    figure.style.setProperty("--tall", String(part.tall));
     return coloured(figure, part);
   };
   const laneOf = (part: PlayedPart): HTMLElement => {

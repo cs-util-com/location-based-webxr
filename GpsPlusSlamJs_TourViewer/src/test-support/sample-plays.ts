@@ -292,6 +292,10 @@ export async function watched(
       }),
       dispose: () => undefined,
     }),
+    pictures: {
+      read: () => Promise.resolve(null),
+      decode: () => Promise.reject(new Error("no picture is there")),
+    },
     colours: PLAIN,
     state: () => state,
     read: (takeId) => held.read(takeId),

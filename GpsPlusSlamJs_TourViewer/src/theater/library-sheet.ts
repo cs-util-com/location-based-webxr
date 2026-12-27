@@ -50,6 +50,11 @@ function edgesOf({ data, width, height }: Pixels) {
   return { left, top, right, bottom };
 }
 
+export const isEmpty = (picture: Pixels): boolean => {
+  const { left, right } = edgesOf(picture);
+  return right <= left;
+};
+
 export interface SheetPlan extends Omit<Performer, "sheet"> {
   /** What of each picture is kept: the same of all of them. */
   readonly box: Box;
@@ -135,16 +140,15 @@ const penOf = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =>
 export const pixelsOf = (canvas: HTMLCanvasElement): ImageData =>
   penOf(canvas).getImageData(0, 0, canvas.width, canvas.height);
 
-/** The first `count` pictures of the saved `frames`. Throws when no picture
- *  can be read from them. */
-async function picturesOf(
-  frames: Blob,
-  count: number,
+/** What lies in `file` in the boxes that `boxesIn` gives for its size. Throws
+ *  when no picture can be read from it. */
+export async function cutOut(
+  file: Blob,
+  boxesIn: (width: number, height: number) => readonly Box[],
 ): Promise<HTMLCanvasElement[]> {
-  const bitmap = await createImageBitmap(frames);
+  const bitmap = await createImageBitmap(file);
   try {
-    const cells = sheetCells(bitmap.width, bitmap.height).slice(0, count);
-    return cells.map(({ x, y, w, h }) => {
+    return boxesIn(bitmap.width, bitmap.height).map(({ x, y, w, h }) => {
       const canvas = canvasOf(w, h);
       penOf(canvas).drawImage(bitmap, -x, -y);
       return canvas;
@@ -153,6 +157,14 @@ async function picturesOf(
     bitmap.close();
   }
 }
+
+/** The first `count` pictures of the saved `frames`. Throws when no picture
+ *  can be read from them. */
+const picturesOf = (
+  frames: Blob,
+  count: number,
+): Promise<HTMLCanvasElement[]> =>
+  cutOut(frames, (w, h) => sheetCells(w, h).slice(0, count));
 
 /** The picture at rest of the saved `frames`; none in a sheet too small.
  *  Throws when no picture can be read from them. */

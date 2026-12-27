@@ -15,6 +15,7 @@ import {
   type OpenScene,
 } from "./open-scene";
 import { OtherVersion, playText } from "./play-file";
+import { figureFile } from "./own-figure";
 import type { SceneFiles } from "./scene-files";
 import {
   IMPORTING_FILE,
@@ -87,6 +88,9 @@ export interface TheaterStore {
   /** Every scene in which there is something, the newest first. Opens no
    *  voice and changes nothing. */
   list(): Promise<ListedScene[]>;
+  /** The picture of a figure of that scene, which need not be open; `null`
+   *  when there is none. */
+  readPicture(sceneId: string, figureId: string): Promise<Blob | null>;
   /** Makes a new scene out of a file that was exported, and opens none. It is
    *  there as a whole or not at all: also when `signal` calls it off, which it
    *  can until the last moment. */
@@ -515,6 +519,8 @@ export function createTheaterStore({
     openNew,
     open,
     list,
+    readPicture: (sceneId, figureId) =>
+      files.read(`${sceneId}/${figureFile(figureId)}`),
     importFile,
   };
 }
