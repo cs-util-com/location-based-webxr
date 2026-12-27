@@ -4121,6 +4121,20 @@ describe(
         expect(noteOf(a)).toMatch(/^Saved "Second"/);
       });
 
+      // Why: a newer note that is gone from the screen hides nothing any more,
+      // and an outcome held back for it would never be said.
+      it("is said once the newer note was cleared", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.move("h1");
+        await flush();
+        refusedTap(a);
+        a.fireTimers();
+        a.setup.selectInView(null);
+        expect(noteOf(a)).toBe("");
+        await slow.release();
+        expect(noteOf(a)).toMatch(/^Moved "Gate 2" to the ring/);
+      });
+
       // Why: "Deleting …" says that something runs. After a change that says
       // nothing in the list (a placement has its own line) no outcome comes
       // for it, and it would stand there for good.
