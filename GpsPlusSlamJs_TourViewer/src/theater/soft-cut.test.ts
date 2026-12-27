@@ -235,6 +235,23 @@ describe("going over a cut", () => {
     }
   });
 
+  // A figure without a number for its turn is not drawn at all.
+  it("has a turn also where the difference is next to nothing", () => {
+    const at = (x: number) => ({
+      feet: [0, 0, 0] as const,
+      head: { position: [0, 1, 0] as const, rotation: [x, 0, 0, 1] as const },
+    });
+    const seen = softCuts(
+      (t) => at(t < 5 ? 1e-310 : 0),
+      [{ fromS: 1, toS: 10 }],
+      KING.headM,
+    );
+    expect(seen(10.1)!.head.rotation).toEqual([
+      ...[expect.closeTo(0, 12), 0, 0],
+      1,
+    ]);
+  });
+
   // Nothing is known on one side: it plays on as it was recorded.
   it("leaves what it cannot see as it is", () => {
     const figure = acted("look", KING)(0);

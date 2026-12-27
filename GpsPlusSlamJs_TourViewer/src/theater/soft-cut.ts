@@ -83,7 +83,8 @@ function axisOf(q: Quaternion): number[] {
 function turnOf(axis: readonly number[]): Quaternion {
   const [x, y, z] = axis as [number, number, number];
   const angle = Math.hypot(x, y, z);
-  if (angle === 0) return new Quaternion();
+  // One part of so little cannot be divided by it any more.
+  if (angle < 1e-300) return new Quaternion();
   return new Quaternion().setFromAxisAngle(
     new Vector3(x, y, z).divideScalar(angle),
     angle,
