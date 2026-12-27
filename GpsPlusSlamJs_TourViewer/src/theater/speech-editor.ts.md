@@ -13,7 +13,7 @@ Changes when each voice of the play speaks, by hand: what a finger still pulls i
   - `drop()` - makes, stores and plays it. `letBe()` - it never was.
   - `listen(spot)` - plays from 2 s before that place on.
   - `meant()` - lets go of the take at hand.
-  - `tidy()` - shows the play with its long pauses short, and plays from 2 s before the first of them. `keepTidy()` makes and stores that as one step; what plays goes on. `leaveTidy()` - it never was; what plays stops, for it is not the play any more.
+  - `tidy()` - shows the play with its long pauses short, and plays from 2 s before the first of them. `keepTidy()` makes and stores that as one step; what plays goes on. `leaveTidy()` - it never was; what plays stops, for it is not the play any more, and the person is back at the second at which they were before the preview.
   - `follow()` - gives the player what is shown of that. The host calls it after each change of the state.
   - `went(step, before)` - a step was undone or done again: plays what a move, a crop or tidying up changed.
   - `onReplay(heard)` - hears of every place that is played.

@@ -308,6 +308,7 @@ const pageSlice = createSlice({
     begun: (s, { payload }: PayloadAction<BusyWith | null>) => ({
       ...s,
       busy: payload,
+      isTidying: payload === null && s.isTidying,
       reason: payload === null ? s.untold : null,
       untold: payload === null ? null : s.untold,
       isCutOff: false,

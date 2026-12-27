@@ -17,7 +17,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
     - `asActed` says that it was acted where the actor's base had put the figure: the base does not move it.
     - `lengthS` may be shorter than the recording. That is all a cut is: the files of the take know the whole length, which is called `recordedS` wherever it is known.
     - `lines` says which line of the script was spoken in it, and when.
-    - `pulledAtS` - seconds of the recording: before the speech in which one lies somebody made the pause by hand. Tidying up leaves that pause (`theater/pause-tidy.ts`).
+    - `pulledAtS` - seconds of the recording: before the speech in which one lies somebody made the pause by hand. Tidying up leaves that pause (`theater/pause-tidy.ts`). At most 1000, and none before the one ahead of it; else all are left out.
   - A `Pin` is `{ atS, shift, turn, size, nod, roll, lookAt }`: how the figure stands at the second `atS` of the recording, as the difference to what was recorded. Metres and radians, `size` as a factor, `lookAt` an actor or `null`. `atS` may lie before the take or after it.
   - An actor's `base` is its first pin, with `takeId`, the take it was set in, and `around`, where the figure stood in the recording then. What pins do to a take is in `theater/pins.ts`.
 - A take's `status`:

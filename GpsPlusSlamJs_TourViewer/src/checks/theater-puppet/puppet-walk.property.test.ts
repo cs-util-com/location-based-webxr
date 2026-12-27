@@ -56,7 +56,8 @@ const lastOf = (stops: readonly (readonly [number, Point])[]): number =>
 const topOfBlocks = ([x, , z]: Point): number =>
   blocks.topAt(x, z, 9) ?? -Infinity;
 
-const RUNS = { numRuns: 150 };
+/** Each of them walks up to 14 s frame by frame. */
+const RUNS = { numRuns: 25 };
 
 describe("whatever the hand does", () => {
   it("never is below a known surface", () => {
