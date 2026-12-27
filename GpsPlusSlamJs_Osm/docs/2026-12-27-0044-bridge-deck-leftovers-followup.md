@@ -14,6 +14,10 @@ follow yet.
   city that has any. The landing between two flights stays on the ground too.
   - A fix lets the last node of a stair take the deck's height and spreads the
     rise over the stair.
+- **A bridge that is itself a flight of stairs** (`highway=steps` with a
+  `bridge` tag) is no deck and stays on the water.
+- **5 % of the corners of mapped bridge plates** lie over 15 m from the bridge's
+  nearest way and stay down (`DECK_REACH_M`).
 - **A footbridge reached only by stairs lies at its own ends.** Where those are
   on the ground, so is the bridge. A footbridge over a street in Prague, 5 m
   up, is the clearest case in ten cities where stairs tagged as a bridge led to
@@ -39,10 +43,32 @@ follow yet.
   of its download) leaves the untagged walls and lamps of its bridges down.
 - **Lamps on land beside a deck stay on the ground** when they carry no
   `layer`: the data does not say whether they stand on the ramp or under it.
-- **Railways are not drawn**, so a railway bridge shows its footways, walls and
-  plate only.
+- **A mapped outline can take in the feet of the piers.** They are then drawn at
+  the height of the deck, as points beside it (Charles Bridge in Prague).
+- **A way that crosses a bridge inside its outline** keeps its own height and can
+  lie under the surface: one footway in Hamburg, 2 m under it.
+- **The surface has creases near the banks**, where ways side by side end at
+  different heights. Most on wide railway bridges: at the west bank of the
+  Hohenzollern Bridge the terrain differs by 4 m from the first track to the
+  last, and the surface waves for its last 25 m.
+  - Holding the common height up to the end makes a step of up to 2 m to the
+    tracks on land. A fix has to fade on the land, so it lifts or lowers roads
+    and tracks that are no part of the bridge.
+- **A corner of the surface can lie over a footway** where that bends away from
+  the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
+- **An outline shorter than half a piece (6 m)** can miss the way that crosses it.
+- **Surfaces cost most where bridges are widest**: a map cell in New York takes
+  12 to 25 % more processor time than without them, Cologne 12 to 16 %, a
+  town 5 to 10 %. What is left is the cutting of the outlines, the headroom over
+  streets, and drawing 60 % more road triangles in New York.
+- **Only a road on land keeps a surface open.** A square under a low bridge, or
+  a road of another bridge under it, can be covered.
+- **Two bridges without outlines, less than 6 m apart, become one.** Pairs of
+  motorway bridges stand like that; none is among the ten measured cities. In
+  those, ways of two outlines with open ground between them are 0.2 % of all
+  that lie side by side.
 - **A lamp or wall whose own map cell lacks the bridge beside it** stays on the
-  ground: a cell gets the ways of its own bridges only. It takes a bridge that
+  ground: a cell gets the ways of its own bridges and those beside them only. It takes a bridge that
   runs within 15 m of a cell's edge without touching the cell.
 - **A square mapped as a relation does not hold a bridge** that ends on it,
   only one mapped as a way does. How often that occurs is not measured.
@@ -50,3 +76,18 @@ follow yet.
   below. The paint asks for a height by position (`roadsGround` in
   [`city.ts`](../src/mesh/city.ts)), and the road on land goes first so a zebra
   under a bridge stays down. A fix hands the crossing's own road to the paint.
+- **An approach road can open a surface for one piece**: the ways a bridge lands
+  on are found among the cell's own bridge ways, so a road that leads to a way
+  another cell holds counts as one that passes under it.
+- **Two close bridges are joined when only one of them has an outline.** The
+  rule that keeps bridges apart needs an outline around each.
+- **Cells with bridges are built more often while the seven cells arrive one by
+  one**: 16 to 18 builds in place of 13 or 14 in Cologne, 12 to 14 in place of 9
+  to 11 in New York, as many as before to two more in London, Hamburg and
+  Heidelberg. About half of it is a street of
+  another cell near a bridge, the rest a way beside one. Comparing the streets
+  with each piece of a bridge, not with its box, saved no build in five cities;
+  a reach of 20 m in place of 40 saved one in Cologne, and is too short for a
+  wide road beside a wide bridge.
+- **Four versions of one box test** (`isOverlapping`, `isNear`, `isBeside`,
+  `isFar`) could be one.

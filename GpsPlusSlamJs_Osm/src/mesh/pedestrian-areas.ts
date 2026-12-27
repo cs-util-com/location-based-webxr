@@ -50,6 +50,8 @@ export interface BuildPedestrianAreasOptions {
   readonly window: Bbox;
   /** Grid cell size the surface is cut at. Default the terrain's posts. */
   readonly spacingM?: number;
+  /** Which areas to build. Default the pedestrian ones. */
+  readonly isArea?: (feature: OsmFeature) => boolean;
   /** Metres over the ground. Default `pedestrianAreaLiftM()`. */
   readonly liftM?: number;
 }
@@ -72,9 +74,10 @@ export function buildPedestrianAreas(
   options: BuildPedestrianAreasOptions,
 ): PedestrianArea[] {
   const { spacingM, liftM } = validOptions(options);
+  const { isArea = (one) => isPedestrianArea(one.tags) } = options;
   const out: PedestrianArea[] = [];
   for (const feature of features) {
-    if (feature.type === "node" || !isPedestrianArea(feature.tags)) continue;
+    if (feature.type === "node" || !isArea(feature)) continue;
     if (isBelowSurface(feature)) continue;
     const polygons = polygonsOf(feature, options.frame, options.window);
     const mesh = areaMesh(polygons, spacingM, liftM, {
@@ -139,7 +142,8 @@ function areaMesh(
   const stored = new Map<number, EnuPoint>();
   const drawnAt = (index: number): EnuPoint => stored.get(index) as EnuPoint;
   const vertex = (p: EnuPoint): number => {
-    const key = `${p.x.toFixed(4)},${p.y.toFixed(4)}`;
+    // NOT `toFixed`, which took a third of the time of an area.
+    const key = `${Math.round(p.x * 1e4)},${Math.round(p.y * 1e4)}`;
     let index = vertices.get(key);
     if (index === undefined) {
       const height = sample === undefined ? 0 : sample(frame.toLatLng(p));
@@ -224,11 +228,15 @@ function cutToCells(triangle: EnuPoint[], spacingM: number): EnuPoint[][] {
   if (i0 === i1 && j0 === j1) return [triangle];
   const pieces: EnuPoint[][] = [];
   for (let i = i0; i <= i1; i += 1) {
-    for (let j = j0; j <= j1; j += 1) {
-      let piece = triangle;
-      piece = clipHalf(piece, (p) => p.x - i * spacingM);
-      piece = clipHalf(piece, (p) => (i + 1) * spacingM - p.x);
-      piece = clipHalf(piece, (p) => p.y - j * spacingM);
+    // THE COLUMN FIRST, then only the rows it spans: a long bridge is a thin
+    // triangle across hundreds of cells that it does not touch.
+    let column = clipHalf(triangle, (p) => p.x - i * spacingM);
+    column = clipHalf(column, (p) => (i + 1) * spacingM - p.x);
+    if (column.length < 3) continue;
+    const [low, high] = minMaxOf(column.map((p) => p.y));
+    const last = Math.floor(high / spacingM);
+    for (let j = Math.floor(low / spacingM); j <= last; j += 1) {
+      let piece = clipHalf(column, (p) => p.y - j * spacingM);
       piece = clipHalf(piece, (p) => (j + 1) * spacingM - p.y);
       if (piece.length >= 3 && polygonArea(piece) >= MIN_TRIANGLE_AREA_M2) {
         pieces.push(piece);

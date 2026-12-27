@@ -78,6 +78,9 @@ interface RoadTones {
   readonly sidewalk: number;
   /** The zebra paint, drawn raw on the car roads. */
   readonly markings: number;
+  /** A railway track's ballast, and the rails on it and in the streets. */
+  readonly trackBed: number;
+  readonly trackRail: number;
   /** Surface colours read only when `roadsBySurface` is true; absent keeps today's. */
   readonly surfaces?: number;
 }
@@ -86,7 +89,13 @@ function roadsOf(
   tones: RoadTones,
 ): Pick<
   CityColourScheme,
-  "roads" | "roadSurfaces" | "sidewalk" | "defaultRoad" | "markings"
+  | "roads"
+  | "roadSurfaces"
+  | "sidewalk"
+  | "defaultRoad"
+  | "markings"
+  | "trackBed"
+  | "trackRail"
 > {
   const roleOf = (key: string): number => {
     if (tones.primary !== undefined && key.startsWith("primary")) {
@@ -107,6 +116,8 @@ function roadsOf(
     sidewalk: tones.sidewalk,
     defaultRoad: tones.minor,
     markings: tones.markings,
+    trackBed: tones.trackBed,
+    trackRail: tones.trackRail,
   };
 }
 
@@ -198,6 +209,8 @@ export const ARCHITECT: ColourScheme = {
       paths: 0xc2baa9,
       sidewalk: 0xd2cdc3,
       markings: 0xfdfcf8,
+      trackBed: 0xbdb7ab,
+      trackRail: 0x847e73,
       surfaces: 0xccc7bd,
     }),
     ...barriersOf(0xd8d4cc, 0xb4bfa8),
@@ -233,6 +246,8 @@ export const BLUEPRINT: ColourScheme = {
       paths: 0x7f9cc0,
       sidewalk: 0xc4d6ea,
       markings: 0x2c4a72,
+      trackBed: 0x4a6a96,
+      trackRail: 0x16263e,
       surfaces: 0xd2e2f2,
     }),
     ...barriersOf(0x8fadcf, 0x4e6276),
@@ -266,6 +281,8 @@ export const MEDITERRANEAN: ColourScheme = {
       paths: 0xd0b98f,
       sidewalk: 0xd2c3a8,
       markings: 0xf6efe2,
+      trackBed: 0xb09d80,
+      trackRail: 0x5f5240,
     }),
     trees: treesOf(0x6f7a45, 0x5d6a3c),
     ...landUseOf({
@@ -297,6 +314,8 @@ export const NORDIC: ColourScheme = {
       paths: 0x8f8a7e,
       sidewalk: 0x969ca4,
       markings: 0xe6eaee,
+      trackBed: 0x767a78,
+      trackRail: 0x343b3f,
     }),
     trees: treesOf(0x2f4a36, 0x264030),
     ...landUseOf({
@@ -330,6 +349,8 @@ export const PASTEL: ColourScheme = {
       paths: 0xd6c3b0,
       sidewalk: 0xd2d0da,
       markings: 0x8e88a8,
+      trackBed: 0xb3aeb4,
+      trackRail: 0x77727f,
       surfaces: 0xc2c0cc,
     }),
     ...barriersOf(0xe6dcd6, 0x9cc7a0),
@@ -366,6 +387,8 @@ export const MAP: ColourScheme = {
       paths: 0xa9744b,
       sidewalk: 0xeeeeee,
       markings: 0x555555,
+      trackBed: 0xcfc8ba,
+      trackRail: 0x6a625a,
       surfaces: 0xffffff,
     }),
     ...barriersOf(0x8c8278, 0x88b878),
@@ -401,6 +424,8 @@ export const NIGHT: ColourScheme = {
       paths: 0x7a7e84,
       sidewalk: 0x6a6e74,
       markings: 0xeef0f4,
+      trackBed: 0x33363b,
+      trackRail: 0x74787e,
       surfaces: 0xa4a8ae,
     }),
     ...barriersOf(0x3a3c40, 0x1e3524),
@@ -436,6 +461,8 @@ export const MONO: ColourScheme = {
       paths: 0x909090,
       sidewalk: 0xb8b8b8,
       markings: 0xf0f0f0,
+      trackBed: 0x8a8a8a,
+      trackRail: 0x3c3c3c,
       surfaces: 0xa0a0a0,
     }),
     ...barriersOf(0xa8a8a8, 0x5a5a5a),
@@ -475,6 +502,8 @@ export const CONTRAST: ColourScheme = {
       paths: 0xe6a23c,
       sidewalk: 0x5a5a5a,
       markings: 0xffffff,
+      trackBed: 0xb8ae9c,
+      trackRail: 0xffffff,
       surfaces: 0x3a3a3a,
     }),
     ...barriersOf(0xd8d8d8, 0x1d5c3c),
@@ -580,6 +609,8 @@ export const URBAN: ColourScheme = {
       paths: 0x55524d,
       sidewalk: 0x5a5855,
       markings: 0xc8c6c0,
+      trackBed: 0x4a4742,
+      trackRail: 0x9a9894,
       surfaces: 0x222326,
     }),
   },
@@ -636,6 +667,8 @@ export const GOLDEN: ColourScheme = {
       paths: 0x6a6052,
       sidewalk: 0x5e5a54,
       markings: 0xcfc8bc,
+      trackBed: 0x544c42,
+      trackRail: 0xa89a88,
       surfaces: 0x2a2826,
     }),
     ...barriersOf(0x8e8476, 0x4c5a38),
@@ -670,6 +703,8 @@ export const DUSK: ColourScheme = {
       paths: 0x4a4946,
       sidewalk: 0x4c4d4e,
       markings: 0xb8b8b4,
+      trackBed: 0x3e3d3b,
+      trackRail: 0x8e9094,
       surfaces: 0x1b1c1f,
     }),
     ...barriersOf(0x6e6e6c, 0x2c3a2c),
@@ -726,6 +761,8 @@ export const BLUE_HOUR: ColourScheme = {
       paths: 0x4e4e50,
       sidewalk: 0x525458,
       markings: 0xc0c2c4,
+      trackBed: 0x42434a,
+      trackRail: 0x9296a0,
       surfaces: 0x1f2024,
     }),
     ...barriersOf(0x76787c, 0x2e3c34),
@@ -830,6 +867,8 @@ export const OLD_TOWN: ColourScheme = {
       paths: TOWN.lane,
       sidewalk: TOWN.lane,
       markings: 0xffffff,
+      trackBed: 0xc4b08c,
+      trackRail: 0x75644e,
       surfaces: TOWN.road,
     }),
     ...barriersOf(0xd8c8a4, 0x7f9354),

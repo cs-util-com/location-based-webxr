@@ -49,6 +49,8 @@ function flatScheme(c: {
     defaultRoad: c.road,
     // Zebra paint lands in the road chunks too, by the same raw rule.
     markings: c.road,
+    trackBed: c.road,
+    trackRail: c.road,
     barriers: fill(d.barriers, c.wall),
     barrierMaterials: fill(d.barrierMaterials, c.wall),
   };

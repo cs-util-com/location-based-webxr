@@ -220,7 +220,7 @@ Read-only link keys, read once at boot and never written back:
   in AR, and not on a device whose sky has no clouds. A view at rest goes on
   drawing about 10 frames a second. With the globe its own cloud shadows
   take over between 2 and 4 km over the ground, and the city's weaken with the
-  clouds that thin out above 2.8 km over the sea.
+  clouds that thin out above 2.6 km over the sea.
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
@@ -267,8 +267,9 @@ Read-only link keys, read once at boot and never written back:
   at, and the light scattered on that way: the denser, the lower the visibility
   in the weather. The ground has all of it while the camera is up to 800 m over
   the sea, and only a fifth from 6 km up, so that the land seen from above is not
-  veiled; from 80 to 3,000 km up it comes back as the Earth's blue rim. The clouds thin out while the camera is 3 to 20 km
-  up, the most between 3.6 and 6 km, so that they do not hide the place it looks
+  veiled; from 80 to 3,000 km up it comes back as the Earth's blue rim. The clouds thin out while the camera is 2.6 to 20 km
+  up, the most between 3.6 and 6 km, and inside their deck (2.8 to 3.2 km) there
+  are none, so that they do not hide the place it looks
   at; seen from below they are unchanged. A link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
   `?lat=46.98&lng=7.78&clat=46.98&clng=7.78&cdist=30000`, where

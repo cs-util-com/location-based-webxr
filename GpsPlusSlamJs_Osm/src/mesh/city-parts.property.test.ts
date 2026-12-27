@@ -89,6 +89,12 @@ const CROSSING = {
   crossing: "zebra",
 };
 
+/**
+ * How far a tram runs beside the middle line of its street. A cell holds a way
+ * by that line, so one that holds the tram can miss the street by so much.
+ */
+const STREET_ASIDE_M = 1;
+
 /** What a slot of 44 x 40 m can hold, built around its centre. */
 const BUILDERS = {
   // A row of three, walls shared.
@@ -139,6 +145,17 @@ const BUILDERS = {
     way({ highway: "residential" }, [
       [x + 12, y - 16],
       [x + 12, y + 16],
+    ]),
+  ],
+  // Its street is there on its eastern half only.
+  "tram in a street": (x: number, y: number) => [
+    way({ railway: "tram" }, [
+      [x - 18, y],
+      [x + 18, y],
+    ]),
+    way({ highway: "residential" }, [
+      [x + 2, y - STREET_ASIDE_M],
+      [x + 20, y - STREET_ASIDE_M],
     ]),
   ],
   tree: (x: number, y: number) => [node({ natural: "tree" }, [x, y])],
@@ -261,16 +278,17 @@ const roadTones = new Map(
   [
     ["zebra", DEFAULT_CITY_COLOUR_SCHEME.markings],
     ["area", roadColour({ highway: "pedestrian", area: "yes" })],
+    ["rail", DEFAULT_CITY_COLOUR_SCHEME.trackRail],
   ].map(([kind, c]) => [
     [16, 8, 0]
       .map((shift) => Math.fround((((c as number) >> shift) & 0xff) / 255))
       .join(),
-    kind as "zebra" | "area",
+    kind as "zebra" | "area" | "rail",
   ]),
 );
 
 interface Triangle {
-  readonly kind: "ribbon" | "zebra" | "area";
+  readonly kind: "ribbon" | "zebra" | "area" | "rail";
   /** Its corners from above, whole millimetres, in a fixed order. */
   readonly plan: string;
   /** Its corners' heights in that order, metres. */
@@ -325,6 +343,8 @@ interface Comparison {
   readonly otherBarriers: OsmFeatureKey[];
   /** Zebras and areas at another height. */
   readonly otherHeights: OsmFeatureKey[];
+  /** Tracks whose rails lie, or are divided, in another way. */
+  readonly otherRails: OsmFeatureKey[];
   /** How deep a feature lies in the box of the cell that draws it. */
   readonly depth: (key: OsmFeatureKey) => number;
 }
@@ -387,7 +407,11 @@ function compare(features: readonly OsmFeature[], cells: readonly Box[]) {
   const painted = [...merged.values()].filter(
     (f) => f.tags["crossing"] === "zebra" || f.tags["area"] === "yes",
   );
-  const itemAt = (p: EnuPoint): OsmFeatureKey => {
+  const trams = [...merged.values()].filter((f) => f.tags["railway"]);
+  const itemAt = (
+    p: EnuPoint,
+    items: readonly OsmFeature[] = painted,
+  ): OsmFeatureKey => {
     const distance = (f: OsmFeature): number => {
       const points = pointsOf(f);
       const xs = points.map((q) => q.x);
@@ -399,7 +423,7 @@ function compare(features: readonly OsmFeature[], cells: readonly Box[]) {
         p.y - Math.max(...ys),
       );
     };
-    const [nearest] = [...painted].sort((a, b) => distance(a) - distance(b));
+    const [nearest] = [...items].sort((a, b) => distance(a) - distance(b));
     if (nearest === undefined) throw new Error("paint without an item");
     return featureKey(nearest);
   };
@@ -408,10 +432,20 @@ function compare(features: readonly OsmFeature[], cells: readonly Box[]) {
   );
   const otherHeights = new Set(
     roadsOfFull
-      .filter((t) => t.kind !== "ribbon")
+      .filter((t) => t.kind === "zebra" || t.kind === "area")
       .filter((t) => upsByPlan.get(`${t.kind} ${t.plan}`) !== t.ups.join())
       .map((t) => itemAt(t.centre)),
   );
+
+  const railLook = (triangles: readonly Triangle[]) => {
+    const byTrack = new Map<OsmFeatureKey, string[]>();
+    for (const t of triangles) {
+      if (t.kind !== "rail") continue;
+      const key = itemAt(t.centre, trams);
+      byTrack.set(key, [...(byTrack.get(key) ?? []), JSON.stringify(t)]);
+    }
+    return new Map([...byTrack].map(([k, all]) => [k, sorted(all).join()]));
+  };
 
   const comparison: Comparison = {
     missing: keysOf(full).filter((k) => !drawnOnce.has(k)),
@@ -420,6 +454,7 @@ function compare(features: readonly OsmFeature[], cells: readonly Box[]) {
     extraVolumes: [...partVolumes.keys()].filter((k) => !fullVolumes.has(k)),
     otherBarriers: differing(barrierLook([full]), barrierLook(parts)),
     otherHeights: [...otherHeights],
+    otherRails: differing(railLook(roadsOfFull), railLook(roadsOfParts)),
     depth,
   };
   return { full, parts, merged, comparison, roadsOfFull, roadsOfParts };
@@ -447,12 +482,17 @@ describe("a city built one cell at a time", () => {
         expect(ribbons(roadsOfParts)).toEqual(ribbons(roadsOfFull));
         // Paint and squares: the same from above, whatever their height.
         const plans = (triangles: readonly Triangle[]) =>
-          sorted(triangles.map((t) => `${t.kind} ${t.plan}`));
+          sorted(
+            triangles
+              .filter((t) => t.kind !== "rail")
+              .map((t) => `${t.kind} ${t.plan}`),
+          );
         expect(plans(roadsOfParts)).toEqual(plans(roadsOfFull));
         for (const count of [
           "roadCount",
           "zebraStripeCount",
           "pedestrianAreaCount",
+          "trackCount",
         ] as const) {
           expect(sum(parts, (c) => c[count])).toBe(full[count]);
         }
@@ -469,6 +509,9 @@ describe("a city built one cell at a time", () => {
         }
         for (const key of comparison.otherHeights) {
           expect(depth(key)).toBeLessThan(0);
+        }
+        for (const key of comparison.otherRails) {
+          expect(depth(key)).toBeLessThan(STREET_ASIDE_M);
         }
       }),
     );
@@ -561,6 +604,14 @@ describe("a city built one cell at a time", () => {
       const [square] = features as [OsmFeature];
       const { comparison } = compare(features, [WEST, EAST]);
       expect(comparison.otherHeights).toEqual([featureKey(square)]);
+    });
+
+    it("lays a tram on the ground where its street lies beyond the edge", () => {
+      const features = featuresOf(slot("tram in a street"));
+      const [tram] = features as [OsmFeature];
+      const { comparison } = compare(features, [WEST, EAST]);
+      expect(comparison.otherRails).toEqual([featureKey(tram)]);
+      expect(compare(features, [EAST, WEST]).comparison.otherRails).toEqual([]);
     });
 
     it("invents another roof where the neighbourhood lies beyond the edge", () => {

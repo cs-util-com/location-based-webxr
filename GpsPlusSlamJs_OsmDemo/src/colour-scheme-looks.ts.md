@@ -229,6 +229,13 @@ on it);
 25 fails mono and pastel as well. A hex proxy: paint and roads both render
 raw, but fog and the light are not in it.
 
+## Railway tracks (`trackBed`, `trackRail`)
+
+Every scheme names the ballast and the rails in `roadsOf`. A rail is dark where
+the streets are light and light where they are dark, because a tram's rails lie
+in the street without a bed. `colour-schemes.test.ts` holds the rail at least
+15 L* from its bed and from every car-road colour the scheme can draw.
+
 ## Urban greys (`URBAN`, 2026-11-15)
 
 A value ladder at real facade albedos (limestone and cream, sand, light

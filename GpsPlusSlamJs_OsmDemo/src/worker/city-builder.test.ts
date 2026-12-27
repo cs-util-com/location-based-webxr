@@ -658,6 +658,71 @@ describe("a bridge between two cells", () => {
     expect(heightAt(alone, edge - 10)).not.toBeCloseTo(joint!, 3);
   });
 
+  it("is open over a street of the other cell, whichever arrives first", () => {
+    // WHY: the bridge covered it for good when its own cell came first.
+    const make = featureMaker();
+    const across = (y: number) =>
+      [
+        [BRIDGE, edge - 60, edge + 60],
+        [{ highway: "residential" }, edge - 90, edge - 60],
+      ].map(([tags, from, to]) =>
+        make.way(tags as Record<string, string>, [
+          [from as number, y],
+          [to as number, y],
+        ]),
+      );
+    const near = [...across(0), ...across(9)];
+    const street = make.way({ highway: "residential" }, [
+      [edge + 50, -80],
+      [edge + 50, 0],
+      [edge + 50, 9],
+      [edge + 50, 80],
+    ]);
+    const all = [...near, street];
+    const known = { ...fileOf(own, all), features: near };
+    /** The own cell's triangles over the middle of the street. */
+    const over = (world: CityWorld): number => {
+      const [x, y] = [edge + 50, 4.5];
+      let found = 0;
+      for (const part of world.held().parts) {
+        if (part.cell !== own) continue;
+        for (const { mesh } of part.roads) {
+          const { positions: p, indices } = mesh;
+          for (let t = 0; t < indices.length; t += 3) {
+            const sides = [0, 1, 2].map((k) => {
+              const a = 3 * indices[t + k]!;
+              const b = 3 * indices[t + ((k + 1) % 3)]!;
+              return (
+                (p[b]! - p[a]!) * (-y - p[a + 2]!) -
+                (p[b + 2]! - p[a + 2]!) * (x - p[a]!)
+              );
+            });
+            if (sides.every((s) => s > 0) || sides.every((s) => s < 0)) {
+              found += 1;
+            }
+          }
+        }
+      }
+      return found;
+    };
+    const ownFirst = cityWorld();
+    ownFirst.startUpdate();
+    ownFirst.finishUpdate(known);
+    expect(over(ownFirst)).toBeGreaterThan(0);
+    const [far] = nearestFirst(ownFirst.wanted(), at(edge + 100, 0));
+    ownFirst.arrive(fileOf(far!, all));
+    ownFirst.settle();
+    expect(over(ownFirst)).toBe(0);
+
+    const farFirst = cityWorld();
+    farFirst.startUpdate();
+    // The far cell lacks the bridge, or it would draw it.
+    farFirst.arrive({ ...fileOf(far!, all), features: [street] });
+    farFirst.finishUpdate(known);
+    farFirst.settle();
+    expect(over(farFirst)).toBe(0);
+  });
+
   it("has another key when the same ways run elsewhere or turn to stairs", () => {
     // WHY: a newer file of the far cell can move the far bank and keep every
     // id. With the ids alone in the key, this side would keep the old deck.
@@ -678,8 +743,8 @@ describe("a bridge between two cells", () => {
     const stairs = all.map((feature) =>
       feature === all[3] ? { ...feature, tags: { highway: "steps" } } : feature,
     );
-    // The road's far end moved so that 7 east make up for 1 north: a stamp that
-    // adds the two up would not see it.
+    // The road's far end moved 1 west for 7 north: a stamp that adds the two up
+    // with a weight would not see it.
     const slid = all.map((feature) =>
       feature === all[3] && feature.type === "way"
         ? {
@@ -690,7 +755,13 @@ describe("a bridge between two cells", () => {
           }
         : feature,
     );
-    const keys = [all, moved, stairs, slid].map((city) => {
+    // The width decides how far the surface of the bridge reaches.
+    const wide = all.map((feature) =>
+      feature === all[3]
+        ? { ...feature, tags: { ...feature.tags, width: "9" } }
+        : feature,
+    );
+    const keys = [all, moved, stairs, slid, wide].map((city) => {
       const world = cityWorld();
       world.startUpdate();
       world.finishUpdate(known);
@@ -700,7 +771,7 @@ describe("a bridge between two cells", () => {
       return drawnKeys(world.held())?.parts[own];
     });
     expect(keys[0]).toBeDefined();
-    expect(new Set(keys).size).toBe(4);
+    expect(new Set(keys).size).toBe(5);
   });
 });
 

@@ -49,8 +49,14 @@ import {
   type GroundTintLook,
 } from "./ground-tint.js";
 import { buildPedestrianAreas } from "./pedestrian-areas.js";
+import {
+  buildRailTracks,
+  type BuildRailTracksOptions,
+  isRailTrack,
+  type RailTrackPart,
+} from "./rail-tracks.js";
 import { buildRoadMarkings } from "./road-markings.js";
-import { roadGroundIndex } from "./road-surface.js";
+import { roadGroundIndex, type RoadGround } from "./road-surface.js";
 import {
   ROAD_RANK_STEP_M,
   buildRoads,
@@ -58,8 +64,25 @@ import {
   roadMarkingLiftM,
   type BuildRoadsOptions,
   type RoadRibbon,
+  isRoad,
+  roadWidthM,
 } from "./roads.js";
-import { isBridgeWay, withBridgeDecks } from "./bridge-decks.js";
+import {
+  isBridgeOutline,
+  isBridgeWay,
+  nodesAmong,
+  withBridgeDecks,
+} from "./bridge-decks.js";
+import {
+  BRIDGE_REACH_M,
+  boxOf,
+  buildBridgeSurfaces,
+  nearestOn,
+  segmentsOf,
+  SURFACE_DROP_M,
+  TRACK_WIDTH_M,
+  type DeckLine,
+} from "./bridge-surfaces.js";
 import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
 import { shellRandFor } from "./shell-rand.js";
@@ -112,6 +135,12 @@ export interface CityOptions {
    */
   readonly skip?: (key: OsmFeatureKey) => boolean;
   /**
+   * Roads and tracks that another build of the same city draws and `features` lacks. A
+   * low bridge is open over them as over its own streets; nothing else reads
+   * them (`streetsBeyond`).
+   */
+  readonly streets?: readonly OsmFeature[];
+  /**
    * Also build the roads and paths (`buildRoads`: ribbons draped per vertex
    * on the ground, tunnels and highway areas left out), chunked and
    * coloured by class and surface (`roadColour`). Default false: a
@@ -120,7 +149,7 @@ export interface CityOptions {
    * before/after page can switch the class lift or the mitre off; `true`
    * and `{}` take the builder's defaults. With roads, the mapped zebra
    * crossings and pedestrian areas go into the same chunks unless
-   * `markings: false`.
+   * `markings: false`, and the railway tracks unless `tracks: false`.
    */
   readonly roads?: boolean | CityRoadOptions;
   /**
@@ -196,12 +225,13 @@ export interface CityOptions {
  * (default true): also the zebra crossings (`buildRoadMarkings`, in the
  * scheme's `markings` colour, over every road class) and the pedestrian areas
  * (`buildPedestrianAreas`, in their class colour, under every path); false
- * draws the ribbons alone, as before them.
+ * draws none of them. `tracks` (default true): also the railway tracks in use
+ * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
   "mitreLimit" | "rankStepM"
-> & { readonly markings?: boolean };
+> & { readonly markings?: boolean; readonly tracks?: boolean };
 
 /** What `buildCity` returns. */
 export interface City {
@@ -235,6 +265,8 @@ export interface City {
    */
   readonly zebraStripeCount: number;
   readonly pedestrianAreaCount: number;
+  /** Railway tracks merged into `roads` (0 without them). */
+  readonly trackCount: number;
   /**
    * The street furniture of the kinds asked for (`CityOptions.furniture`),
    * in input order, within `withinM`. Never obstacles: the navigation index
@@ -425,7 +457,7 @@ export function buildCity(
     ),
   );
   const roadOptions = roadBuildOptions(options.roads, ground);
-  const { roads, roadCount, zebraStripeCount, pedestrianAreaCount } =
+  const cityRoadParts =
     roadOptions === undefined
       ? NO_ROADS
       : cityRoads(all, roadOptions, {
@@ -435,7 +467,9 @@ export function buildCity(
           colours,
           looks,
           window: options.window,
-          markings: roadMarkingsOn(options.roads),
+          markings: roadPartOn(options.roads, "markings"),
+          tracks: roadPartOn(options.roads, "tracks"),
+          streets: options.streets ?? [],
         });
   const furniture = cityFurniture(all, ground, options, inside).filter(
     (f) => !skipped(f.key),
@@ -447,10 +481,7 @@ export function buildCity(
     buildings,
     trees,
     furniture,
-    roads,
-    roadCount,
-    zebraStripeCount,
-    pedestrianAreaCount,
+    ...cityRoadParts,
     fallbackBuildings,
   };
   const tint = () => groundTintOf(all, ground, options, colours, looks);
@@ -651,7 +682,7 @@ function drawsPitchedRoof(volume: BuildingVolume): boolean {
 function roadBuildOptions(
   roads: CityOptions["roads"],
   ground: CityGround,
-): BuildRoadsOptions | undefined {
+): (BuildRoadsOptions & CityGround) | undefined {
   // null arrives from JSON-shaped options and means "no roads", as false does.
   if (roads === undefined || roads === null || roads === false) {
     return undefined;
@@ -665,16 +696,34 @@ function roadBuildOptions(
   };
 }
 
-/** Whether the road options ask for zebras and pedestrian areas (default). */
-function roadMarkingsOn(roads: CityOptions["roads"]): boolean {
-  return !(typeof roads === "object" && roads?.markings === false);
+/** Whether the road options ask for a part that is drawn by default. */
+function roadPartOn(
+  roads: CityOptions["roads"],
+  part: "markings" | "tracks",
+): boolean {
+  return !(typeof roads === "object" && roads?.[part] === false);
 }
+
+/** The ground of the tracks that are on no bridge, to be asked under one. */
+const tracksOnLand = (
+  tracks: readonly RailTrackPart[],
+  bridges: ReadonlySet<OsmFeatureKey>,
+): RoadGround =>
+  roadGroundIndex(
+    tracks
+      .filter(
+        ({ part, feature }) =>
+          bridges.size > 0 && part === "rails" && !bridges.has(feature),
+      )
+      .map(({ covers }) => ({ mesh: covers(), liftM: 0 })),
+  );
 
 interface CityRoads {
   readonly roads: MeshChunk[];
   readonly roadCount: number;
   readonly zebraStripeCount: number;
   readonly pedestrianAreaCount: number;
+  readonly trackCount: number;
 }
 
 const NO_ROADS: CityRoads = {
@@ -682,18 +731,20 @@ const NO_ROADS: CityRoads = {
   roadCount: 0,
   zebraStripeCount: 0,
   pedestrianAreaCount: 0,
+  trackCount: 0,
 };
 
 /**
  * The roads of a city, within its window, merged per chunk with a colour
  * per vertex (class and surface, `roadColour`), and with `markings` the
  * pedestrian areas (their class colour) and zebra stripes (the scheme's
- * `markings`) in the same chunks: one draw. OsmDemo's worker did this
+ * `markings`), and with `tracks` the railway tracks, in the same chunks: one
+ * draw. OsmDemo's worker did this
  * inline until the globe needed the same.
  */
 function cityRoads(
   all: readonly OsmFeature[],
-  ground: BuildRoadsOptions,
+  ground: BuildRoadsOptions & CityGround,
   context: {
     readonly inside: (p: EnuPoint) => boolean;
     readonly skipped: (key: OsmFeatureKey) => boolean;
@@ -702,6 +753,8 @@ function cityRoads(
     readonly looks: readonly CityColourScheme[] | undefined;
     readonly window: Bbox;
     readonly markings: boolean;
+    readonly tracks: boolean;
+    readonly streets: readonly OsmFeature[];
   },
 ): CityRoads {
   const { inside, skipped, tagsByKey, colours, looks } = context;
@@ -716,12 +769,19 @@ function cityRoads(
   // Skipped roads included: what lies on a road takes its height from it,
   // whoever draws the road.
   const allRibbons = buildRoads(all, ground);
-  const bridges = new Set(all.filter(isBridgeWay).map(featureKey));
+  const bridges = new Set(
+    all
+      .filter(
+        (f) =>
+          isBridgeWay(f) ||
+          ((isRoad(f) || isRailTrack(f)) &&
+            ground.heightFor?.(f) !== undefined),
+      )
+      .map(featureKey),
+  );
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
-  const onRoads = context.markings
-    ? roadsGround(allRibbons, ground, bridges)
-    : undefined;
+  const onRoads = roadsGround(allRibbons, ground, bridges, context);
   const areas = context.markings
     ? kept(
         buildPedestrianAreas(all, {
@@ -732,6 +792,44 @@ function cityRoads(
         }),
       )
     : [];
+  const tracksOf = (
+    from: readonly OsmFeature[],
+    roads?: BuildRailTracksOptions["roadHeightsAt"],
+  ): RailTrackPart[] =>
+    context.tracks
+      ? buildRailTracks(from, {
+          ...ground,
+          ...(roads && { roadHeightsAt: roads }),
+        })
+      : [];
+  const allTracks = tracksOf(all, onRoads?.heightsAt);
+  const beyond = context.streets.filter(
+    (f) => ground.heightFor?.(f) === undefined,
+  );
+  const isLanding = landingsOf([...all, ...beyond], bridges, ground.frame);
+  const streetsBeyond = roadGroundIndex(buildRoads(beyond, ground));
+  const onTracks = tracksOnLand([...allTracks, ...tracksOf(beyond)], bridges);
+  const surfaces =
+    onRoads === undefined
+      ? []
+      : kept([
+          ...buildBridgeSurfaces(all, ground),
+          ...buildPedestrianAreas(all, {
+            ...ground,
+            window: context.window,
+            // UNDER the surfaces the ways bring, where a bridge has both.
+            liftM: -2 * SURFACE_DROP_M,
+            isArea: (feature) =>
+              isBridgeOutline(feature) &&
+              ground.heightFor?.(feature) !== undefined,
+          }),
+        ]).map(({ mesh }) =>
+          bridgePlate(
+            mesh,
+            [onRoads.onLand, streetsBeyond, onTracks],
+            isLanding,
+          ),
+        );
   const zebras = context.markings
     ? kept(
         buildRoadMarkings(all, {
@@ -741,6 +839,7 @@ function cityRoads(
         }),
       )
     : [];
+  const tracks = kept(allTracks);
   // One colour per item and look; look 0 is `colours`.
   const painted = [
     ...[...ribbons, ...areas].map((item) => {
@@ -750,9 +849,19 @@ function cityRoads(
         colourIn: (scheme: CityColourScheme) => roadColour(tags, scheme),
       };
     }),
+    // ONE COLOUR for the whole bridge, whichever way brings a piece.
+    ...surfaces.map((mesh) => ({
+      mesh,
+      colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
+    })),
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,
+    })),
+    ...tracks.map(({ mesh, part }) => ({
+      mesh,
+      colourIn: (scheme: CityColourScheme) =>
+        part === "bed" ? scheme.trackBed : scheme.trackRail,
     })),
   ];
   return {
@@ -771,6 +880,127 @@ function cityRoads(
     roadCount: ribbons.length,
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
     pedestrianAreaCount: areas.length,
+    trackCount: tracks.filter(({ part }) => part === "rails").length,
+  };
+}
+
+/** The least a bridge's surface is over a street it covers, metres. */
+const HEADROOM_M = 2;
+
+/**
+ * Streets are looked for this close under it: the narrowest is 2 m wide, but
+ * for a path that is tagged narrower.
+ */
+const LOOK_STEP_M = 2;
+
+/**
+ * Whether a point is where a road leads onto a bridge: within half its width,
+ * and one look more, of the node it shares with that, or of the stretch
+ * between two such nodes of one bridge. There it is no street under the
+ * bridge, though the land beside its middle can be lower than that.
+ */
+function landingsOf(
+  all: readonly OsmFeature[],
+  bridges: ReadonlySet<OsmFeatureKey>,
+  frame: EnuFrame,
+): (p: EnuPoint) => boolean {
+  const ways = all.filter((f) => f.type === "way");
+  const isCarried = nodesAmong(ways.filter((f) => bridges.has(featureKey(f))));
+  const landings: { readonly line: DeckLine; readonly reach: number }[] = [];
+  for (const road of ways) {
+    const isTrack = isRailTrack(road);
+    if (!(isTrack || isRoad(road)) || bridges.has(featureKey(road))) continue;
+    const at = road.geometry.flatMap((node, i) => (isCarried(node) ? [i] : []));
+    const widthM = isRoad(road) ? roadWidthM(road.tags) : TRACK_WIDTH_M;
+    const reach = widthM / 2 + LOOK_STEP_M;
+    at.forEach((from, k) => {
+      const points = road.geometry
+        .slice(from, (at[k + 1] ?? from) + 1)
+        .map((node) => frame.toEnu(node));
+      const length = segmentsOf(points).reduce(
+        (sum, [a, b]) => sum + Math.hypot(b.x - a.x, b.y - a.y),
+        0,
+      );
+      // FARTHER APART they are the two ends of a street that passes under.
+      const line = length > BRIDGE_REACH_M ? points.slice(0, 1) : points;
+      landings.push({ line: lineThrough(line), reach });
+    });
+  }
+  return (p) =>
+    landings.some(
+      ({ line, reach }) => nearestOn([line], p, reach) !== undefined,
+    );
+}
+
+/** A line, or one point, to look for the nearest point of. */
+function lineThrough(line: readonly EnuPoint[]): DeckLine {
+  const points = line.map((p) => ({ p, height: 0, isJoint: false }));
+  const [first] = points;
+  const segments = segmentsOf(points);
+  return {
+    segments: segments.length > 0 ? segments : [[first!, first!]],
+    box: boxOf(line),
+  };
+}
+
+/**
+ * A bridge's surface with an underside, open over every street it has no
+ * headroom for: there the ground's heights say nothing of the bridge, and it
+ * would lie on the street.
+ */
+function bridgePlate(
+  mesh: MeshData,
+  streets: readonly RoadGround[],
+  isLanding: (p: EnuPoint) => boolean,
+): MeshData {
+  const { positions, indices } = mesh;
+  const cornerOf = (i: number) => ({
+    x: positions[3 * i]!,
+    height: positions[3 * i + 1]!,
+    y: -positions[3 * i + 2]!,
+  });
+  /** Looks at the triangle on a lattice along its two edges at `a`. */
+  const isClear = (a: number, b: number, c: number): boolean => {
+    const [p, q, r] = [cornerOf(a), cornerOf(b), cornerOf(c)];
+    const [low, high] = [Math.min, Math.max].map((of) => ({
+      x: of(p.x, q.x, r.x),
+      y: of(p.y, q.y, r.y),
+      height: of(p.height, q.height, r.height),
+    })) as [typeof p, typeof p];
+    // MOST OF A BRIDGE lies over no street, or far over it.
+    const near = streets.flatMap(
+      (street) =>
+        street.highestIn({ ...low, height: low.height - HEADROOM_M }, high) ??
+        [],
+    );
+    if (near.length === 0) return true;
+    const [m, n] = [q, r].map((to) =>
+      Math.max(1, Math.ceil(Math.hypot(to.x - p.x, to.y - p.y) / LOOK_STEP_M)),
+    ) as [number, number];
+    for (let i = 0; i <= m; i += 1) {
+      for (let j = 0; j / n <= 1 - i / m + 1e-9; j += 1) {
+        const [v, w] = [i / m, j / n];
+        const at = (axis: "x" | "y" | "height") =>
+          p[axis] + v * (q[axis] - p[axis]) + w * (r[axis] - p[axis]);
+        const here = { x: at("x"), y: at("y") };
+        for (const streetAt of near) {
+          // NOT A ROAD OVER IT: one along the bank crosses the bridge's end.
+          const room = at("height") - (streetAt(here) ?? Infinity);
+          if (room > 0 && room < HEADROOM_M && !isLanding(here)) return false;
+        }
+      }
+    }
+    return true;
+  };
+  const both: number[] = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
+    if (isClear(a, b, c)) both.push(a, b, c, a, c, b);
+  }
+  return {
+    ...mesh,
+    indices: Uint32Array.from(both),
+    triangleCount: both.length / 3,
   };
 }
 
@@ -786,19 +1016,33 @@ function roadsGround(
   ribbons: readonly RoadRibbon[],
   ground: BuildRoadsOptions,
   bridges: ReadonlySet<OsmFeatureKey>,
+  asking: { readonly markings: boolean; readonly tracks: boolean },
 ):
   | {
       readonly over: (position: LatLng) => number;
       readonly under: (position: LatLng) => number;
+      /** The roads a track can lie in: those on bridges only for one of these. */
+      readonly heightsAt: (
+        p: EnuPoint,
+        track: OsmFeatureKey,
+      ) => readonly number[];
+      /** The roads that are on no bridge. */
+      readonly onLand: RoadGround;
     }
   | undefined {
   const sample = ground.groundHeightM;
-  if (sample === undefined) return undefined;
+  // ALSO FOR AN OUTLINE whose ways are all in other cells.
+  const isAsked =
+    asking.markings || asking.tracks || ground.heightFor !== undefined;
+  if (sample === undefined || !isAsked) return undefined;
   const index = roadGroundIndex(ribbons);
   const onLand =
     bridges.size === 0
       ? index
       : roadGroundIndex(ribbons.filter((r) => !bridges.has(r.feature)));
+  const onBridges = roadGroundIndex(
+    ribbons.filter((r) => bridges.has(r.feature)),
+  );
   return {
     over: (position) => {
       const p = ground.frame.toEnu(position);
@@ -809,6 +1053,9 @@ function roadsGround(
       const road = index.lowestAt(ground.frame.toEnu(position));
       return road !== undefined && !(here <= road) ? road : here;
     },
+    heightsAt: (p, track) =>
+      (bridges.has(track) ? onBridges : onLand).heightsAt(p),
+    onLand,
   };
 }
 

@@ -44,6 +44,8 @@ export {
 
 export {
   bridgeWaysBeyond,
+  streetsBeyond,
+  streetsOf,
   waysAtBridges,
   withBridgeDecks,
 } from "./bridge-decks.js";

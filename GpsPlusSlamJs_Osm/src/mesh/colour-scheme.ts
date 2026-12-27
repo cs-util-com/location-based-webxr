@@ -240,6 +240,8 @@ const COLOUR_FIELDS = [
   "sidewalk",
   "defaultRoad",
   "markings",
+  "trackBed",
+  "trackRail",
   "fieldBoundary",
 ] as const;
 const LIST_FIELDS = [

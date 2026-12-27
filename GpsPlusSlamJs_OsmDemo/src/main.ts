@@ -3763,7 +3763,7 @@ async function main(): Promise<void> {
       mesh === undefined || mesh.furniture === 0
         ? ""
         : `${mesh.furniture} furniture`,
-      mesh === undefined || mesh.roads === 0
+      mesh === undefined || mesh.roadTriangles === 0
         ? ""
         : `${mesh.roads} roads (${mesh.roadTriangles} tri)`,
       mesh === undefined || mesh.areas === 0 ? "" : `${mesh.areas} area slabs`,
