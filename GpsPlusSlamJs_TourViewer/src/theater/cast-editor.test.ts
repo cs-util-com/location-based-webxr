@@ -130,6 +130,25 @@ describe("a new play", () => {
   });
 });
 
+describe("the figures that a height is compared with", () => {
+  it("stand beside a king who has a picture of his own by now", async () => {
+    // Why this test matters: he stands there as he looks, next to the king of
+    // the page. Taken for one, there is nobody left to compare with.
+    director.cast.open();
+    director.cast.show("king");
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    director.cast.tab("height");
+    const { beside } = view().figure!;
+    expect(beside.map((one) => one.libraryId)).toEqual([
+      ...["builtin:king", "builtin:squirrel", expect.stringMatching(/^own:/)],
+    ]);
+    expect(new Set(beside.map((one) => one.actorId)).size).toBe(3);
+    // The slider moves the one that is open.
+    expect(beside.at(-1)!.actorId).toBe("king");
+  });
+});
+
 describe("a stage that was emptied", () => {
   // Why these tests matter: who is out of the play is what a take from its
   // bin, and an undo, lead back to. A stage that is empty and forgets them

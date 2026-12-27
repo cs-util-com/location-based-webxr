@@ -165,7 +165,9 @@ const beside = (): CastFigure[] =>
     .filter(({ libraryId }) => COMPARED.includes(libraryId))
     .map(({ actorId, libraryId, name }) => {
       const tallM = sizeIn(undefined, libraryId).sizeM;
-      return { actorId, libraryId, name, tallM, note: metres(tallM) };
+      // Those of the play may have the same id.
+      const id = `beside:${actorId}`;
+      return { actorId: id, libraryId, name, tallM, note: metres(tallM) };
     });
 
 const TABS: Readonly<Record<CastTab, string>> = {
