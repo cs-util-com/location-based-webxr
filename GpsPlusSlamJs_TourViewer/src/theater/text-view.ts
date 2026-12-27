@@ -16,6 +16,7 @@ import { count } from "./scene-words";
 import { nameKey, oneLine } from "./script-text";
 import {
   BEFORE,
+  NOBODY,
   readTyped,
   textOfScene,
   type Answer,
@@ -68,6 +69,9 @@ export interface SpeakersView {
   readonly is: "speakers";
   readonly title: string;
   readonly rows: readonly SpeakerRow[];
+  /** Rows that may have been read otherwise than they were meant; empty for
+   *  none. */
+  readonly doubt: string;
   /** Why it cannot be used so; empty for nothing. */
   readonly trouble: string;
   readonly use: StartButton;
@@ -135,13 +139,35 @@ export const tooLongWords = ({ tooMany, has, most }: Refused): string =>
 /** So many names are told one by one. */
 const TOLD = 3;
 /** What is missing before the text can be used; empty for nothing. */
-function missingWords({ asked, before }: Read): string {
+function missingWords({ asked, before, nobody }: Read): string {
   const names = asked.filter((one) => one.isNeeded).map((one) => one.name);
   if (names.length > TOLD) return `${names.length} names are new here.`;
   if (names.length > 0) {
     return `${inWords.format(names)} ${names.length === 1 ? "is" : "are"} new here.`;
   }
-  return before === "" ? "" : "The first line has no name.";
+  if (before !== "") return "The first line has no name.";
+  const [first] = nobody;
+  if (first === undefined) return "";
+  return nobody.length === 1
+    ? `${quoted(first)} has no name.`
+    : `${nobody.length} lines have no name.`;
+}
+/** So many letters of what is only named are shown. */
+const SHOWN = 30;
+const quoted = (text: string): string => {
+  const all = [...text];
+  const isLong = all.length > SHOWN;
+  const start = all.slice(0, SHOWN).join("").trimEnd();
+  return `\u201c${isLong ? `${start}\u2026` : text}\u201d`;
+};
+/** Said of rows that were taken for more words of the line above. */
+function doubtWords({ doubtful }: Read): string {
+  const [first] = doubtful;
+  if (first === undefined) return "";
+  const n = doubtful.length - 1;
+  return n === 0
+    ? `${quoted(first.name)} may be a name. It is read as words.`
+    : `${quoted(first.name)} and ${n} more may be names. They are read as words.`;
 }
 /** Said where the page of the text was left so. */
 export const waitsWords = (typed: Read): string =>
@@ -178,7 +204,10 @@ function statusOf(typed: TypedText, isEmpty: boolean): string {
     ...(comes.length === 0
       ? []
       : [`${allCalledFirst(comes)} will come on the stage.`]),
-  ].join(" ");
+    doubtWords(typed),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Whether what is typed is another text than the play has. */
@@ -248,22 +277,34 @@ function rowOf(
   };
 }
 
-function beforeRow(
+/** A row holds one line of the screen: more of its words are never seen. */
+const ROW_LETTERS = 200;
+/** The row for `texts`, before which stands no name; none without any. */
+function looseRow(
   { actors }: TheaterScene,
-  before: string,
+  key: typeof BEFORE | typeof NOBODY,
+  texts: readonly string[],
   answer: Answer,
-): SpeakerRow {
-  return {
-    ...{ key: BEFORE, name: before, note: "No name before it", answer },
-    options: [
-      { value: "", label: "Choose who" },
-      ...actors.map((one) => ({
-        value: `actor:${one.actorId}` as const,
-        label: `${calledFirst(one.name)} says it`,
-      })),
-      { value: "out", label: "Leave it out" },
-    ],
-  };
+): SpeakerRow[] {
+  if (texts.length === 0) return [];
+  const [them, before] =
+    texts.length === 1
+      ? ["it", "No name before it"]
+      : ["them", `${texts.length} lines without a name`];
+  return [
+    {
+      ...{ key, name: texts.join(" / ").slice(0, ROW_LETTERS), note: before },
+      answer,
+      options: [
+        { value: "", label: "Choose who" },
+        ...actors.map((one) => ({
+          value: `actor:${one.actorId}` as const,
+          label: `${calledFirst(one.name)} says ${them}`,
+        })),
+        { value: "out", label: `Leave ${them} out` },
+      ],
+    },
+  ];
 }
 
 /** Whether every name that needs one has an answer, and all find room. */
@@ -290,9 +331,11 @@ export function speakersView(
   if (sheet?.is !== "speakers" || typed.kind === "refused") return null;
   const scene = sceneOf(s);
   const { answers } = sheet;
-  const { asked, before, comes } = typed;
+  const { asked, before, nobody, comes } = typed;
+  const first = before === "" ? [] : [before];
   const rows = [
-    ...(before === "" ? [] : [beforeRow(scene, before, answers[BEFORE] ?? "")]),
+    ...looseRow(scene, BEFORE, first, answers[BEFORE] ?? ""),
+    ...looseRow(scene, NOBODY, nobody, answers[NOBODY] ?? ""),
     ...asked.map((one) => rowOf(scene, one, answers[one.key] ?? "")),
   ];
   // Whoever was taken out and has lines has a place already.
@@ -302,6 +345,7 @@ export function speakersView(
   const isReady = isAnswered(s, { rows }) && !isFull;
   return {
     ...{ is: "speakers", title: "Who says these lines?", rows, trouble },
+    doubt: doubtWords(typed),
     use: button("Use the text", null, isReady),
   };
 }

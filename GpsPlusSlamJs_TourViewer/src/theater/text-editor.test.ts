@@ -257,6 +257,57 @@ describe("names that nobody has", () => {
     expect(view()).toMatchObject({ sheet: null, text: { does: "ask" } });
   });
 
+  it("are asked for also where a line has none, and nothing is lost", async () => {
+    // Why this test matters: a line whose name was forgotten would be gone from
+    // the play without anybody having seen it go.
+    const typed = "King: Who?\n\nI know.\n\nJester: Me.";
+    type(typed);
+    expect(view().text).toMatchObject({
+      ...{ status: "\u201cI know.\u201d has no name.", does: "ask" },
+    });
+    director.cast.back();
+    expect(view().said?.text).toBe(
+      "The text waits. \u201cI know.\u201d has no name.",
+    );
+    await reload();
+    director.cast.open();
+    text().open();
+    expect(view().text?.text).toBe(typed);
+    text().ask();
+    expect(view().sheet).toMatchObject({
+      rows: [{ name: "I know.", note: "No name before it", answer: "out" }],
+      use: { isDisabled: false },
+    });
+    text().use();
+    expect(words()).toEqual(["Who?", "Me."]);
+    expect(view().said?.text).toBe(
+      "The text is in the play. What you left out comes back with Undo.",
+    );
+    director.cast.undo();
+    expect(view().entry.note).toBe("Not used yet");
+    text().open();
+    expect(view().text?.text).toBe(typed);
+  });
+
+  it("are told when they were taken for words of the line above", () => {
+    // Why this test matters: the words of one figure would be said by another
+    // one, and only the person who wrote them can tell.
+    const typed = "King: Who?\nWell, listen: no.";
+    type(typed);
+    const doubt =
+      "\u201cWell, listen\u201d may be a name. It is read as words.";
+    expect(view().text).toMatchObject({
+      ...{ status: `1 line. ${doubt}`, does: "leave" },
+    });
+    text().type(`${typed}\nOh no, you: yes.\nAda: Me.`);
+    text().ask();
+    expect(view().sheet).toMatchObject({
+      doubt:
+        "\u201cWell, listen\u201d and 1 more may be names. They are read as words.",
+      use: { isDisabled: false },
+    });
+  });
+
   it("are not more than find room, and it says so", () => {
     const room = MOST_ACTORS - 3;
     const all = Array.from({ length: room + 1 }, (_, i) => `N${i}: Oh.`);

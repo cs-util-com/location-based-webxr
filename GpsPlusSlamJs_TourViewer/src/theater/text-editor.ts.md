@@ -8,7 +8,7 @@ The page on which the text of a play is typed, pasted or opened. What is typed b
 
 - `createTextEditor(options) -> TextEditor`, made and called by `cast-editor.ts`:
   - `open()`, `type(text)`, `paste()`, `openFile(file)`, `copyPrompt()`, `takeOut()`.
-  - `ask()` opens the sheet with the names that nobody has, each of them new as long as there is room; `answer(key, answer)`; `use()` puts text and people into the play and closes the page.
+  - `ask()` opens the sheet with the names that nobody has, each of them new as long as there is room, and what stands alone further down left out, which is what a heading is; `answer(key, answer)`; `use()` puts text and people into the play and closes the page.
   - `settle()` - makes what is typed the text of the play, or keeps it beside the play and gives why, in words. `null` when nothing is left to do.
   - `callOff()` - what is pasted or read from now on is for nobody.
 - Nothing rejects. What went wrong is in `cast.said`.
@@ -18,6 +18,7 @@ The page on which the text of a play is typed, pasted or opened. What is typed b
 - **Each visit to the page is one step of the undo,** together with those who came for the text. A page that is hidden meanwhile makes a step as well: it may never come back.
 - **What is typed is stored beside the play before it is used** (`textTyped`), so a page that ends without a word loses less than a second of it. The next time the cast is opened it is used, if it can be.
 - Going back is no answer: a name that nobody has makes no figure then. Painted figures come without a question.
+- **What was left out comes back with the undo**: then all that was typed waits again.
 - Taking the text out asks nothing, and touches no take and no figure.
 - What the browser says when it refuses the clipboard is only in the log; the page says how to paste by hand.
 

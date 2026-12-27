@@ -156,10 +156,9 @@ export function createTextPage(
         const { answer } = view.rows[i]!;
         if (select.value !== answer) select.value = answer;
       });
-      setLine(
-        elementIn(main, '[data-sheet="speakers"] .trouble'),
-        view.trouble,
-      );
+      const sheet = elementIn(main, '[data-sheet="speakers"]');
+      setLine(elementIn(sheet, ".doubt"), view.doubt);
+      setLine(elementIn(sheet, ".trouble"), view.trouble);
       setButton(use, view.use);
     },
     focusEntry: () => entry.focus({ preventScroll: true }),

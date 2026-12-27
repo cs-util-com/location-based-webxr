@@ -11,6 +11,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
   - `kind: "read"` - `parts`; `unknown`, each name that nobody has with its number of lines; and what a page has to show, since it is in no line or may be in a wrong one:
     - `before` - what stands before the first name.
     - `nobody` - what stands alone behind it, one text for each: a heading, a stage direction, a message of the chat itself.
+    - `nobodyAt` - where each of these stands, as `part` and `line`: before that line. Either may be one behind the last.
     - `doubtful` - rows, as `name` and `text`, that were added to the line above although what is before their colon may be a name.
 - `textOf(parts, cast)` - the text of parts, read or stored. Whoever is not in the cast, or has no name, has the id for one.
 - `labelOf(speaker)` - what stands for a figure in the text: its name, or its id when the name is empty.

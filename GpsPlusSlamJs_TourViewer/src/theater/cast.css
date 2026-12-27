@@ -581,7 +581,8 @@
 #cast-page > .one:focus {
   outline: 0;
 }
-[data-sheet="add"] > p:not(.trouble) {
+[data-sheet="add"] > p:not(.trouble),
+.doubt {
   color: var(--theater-dim);
   font-size: var(--size-body);
 }

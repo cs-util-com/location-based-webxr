@@ -1777,14 +1777,16 @@ const theaterDocumentSlice = createSlice({
      *  come into the play for it: who was taken out comes back, any other one
      *  is new. What was typed is gone, for this is what became of it. Nothing
      *  happens when that is more than a play can hold, when a line belongs to
-     *  nobody, or two have one id. No step when it says the same. */
+     *  nobody, or two have one id. No step when it says the same. `isLess`: not
+     *  all that was typed is in it, and the undo leads back to that. */
     textSet(
       s,
       {
-        payload: { parts: given, cast = [] },
+        payload: { parts: given, cast = [], isLess = false },
       }: PayloadAction<{
         readonly parts: readonly ScriptPart[];
         readonly cast?: readonly Coming[];
+        readonly isLess?: boolean;
       }>,
     ) {
       const parts = given.filter(({ lines }) => lines.length > 0);
@@ -1793,7 +1795,8 @@ const theaterDocumentSlice = createSlice({
       const { parts: old = [], typed } = current(s).scene;
       const isTakenOut = parts.length === 0 && typed !== undefined;
       const isSame = JSON.stringify(old) === JSON.stringify(parts);
-      if (isSame && coming.length === 0 && !isTakenOut) {
+      const isStep = !isSame || isTakenOut || (isLess && typed !== undefined);
+      if (!isStep && coming.length === 0) {
         delete s.scene.typed;
         return;
       }
@@ -1801,7 +1804,7 @@ const theaterDocumentSlice = createSlice({
       if (parts.length > 0) delete s.scene.typed;
       const words: Rewording = {
         // An undo of what was typed and used leads to the text before it.
-        from: wordsOf(old, isTakenOut ? typed : undefined),
+        from: wordsOf(old, isTakenOut || isLess ? typed : undefined),
         to: wordsOf(parts),
         cast: coming.map(({ actorId, place }) => ({ actorId, place })),
       };

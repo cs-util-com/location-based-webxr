@@ -13,6 +13,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import {
+  NOBODY,
   readTyped,
   textOfScene,
   textWith,
@@ -110,6 +111,51 @@ describe("a typed text", () => {
     expect(textOfScene(alone!.scene)).toBe("King: To be or not.");
   });
 
+  it("asks who says what stands alone further down", () => {
+    // Why this test matters: a heading, a stage direction and a line whose name
+    // was forgotten look the same. Left out without a word, the last one is
+    // lost and nobody notices.
+    const text = "King: Who?\n\nThey fight.\n\nJester: Me.\n\nCurtain.";
+    expect(readTyped(STAGE, text)).toMatchObject({
+      ...{ before: "", asked: [], nobody: ["They fight.", "Curtain."] },
+    });
+    expect(used(STAGE, text)).toBeNull();
+    const out = used(STAGE, text, { [NOBODY]: "out" });
+    expect(textOfScene(out!.scene)).toBe("King: Who?\n\nJester: Me.");
+    const said = used(STAGE, text, { [NOBODY]: "actor:jester" });
+    expect(textOfScene(said!.scene)).toBe(
+      "King: Who?\n\nJester: They fight.\nJester: Me.\n\nJester: Curtain.",
+    );
+  });
+
+  it("has what a chat says of itself in its place among the lines", () => {
+    const text = [
+      ...["12.03.24, 10:30 - King: Hi", "12.03.24, 10:31 - Ada left"],
+      ...["12.03.24, 10:32 - Ada is back", "12.03.24, 10:33 - Jester: Yes"],
+    ].join("\n");
+    const said = used(STAGE, text, { [NOBODY]: "actor:king" });
+    expect(textOfScene(said!.scene)).toBe(
+      [
+        ...["King: Hi", "King: 12.03.24, 10:31 - Ada left"],
+        ...["King: 12.03.24, 10:32 - Ada is back", "Jester: Yes"],
+      ].join("\n"),
+    );
+  });
+
+  it("comes back with the undo when words of it were left out", () => {
+    // Why this test matters: the play has the other words only, so the undo is
+    // the one way back to what was left out.
+    const text = "A crown\n\nKing: Who?";
+    const typed = { ...STAGE, typed: text };
+    const s = used(typed, text, { "": "out" })!;
+    expect(s.scene.typed).toBeUndefined();
+    const back = reduce(s, doc.undone());
+    expect(back.scene).toEqual(typed);
+    expect(reduce(back, doc.redone()).scene).toEqual(s.scene);
+    const all = used(typed, text, { "": "actor:king" })!;
+    expect(reduce(all, doc.undone()).scene.typed).toBeUndefined();
+  });
+
   it("without a word takes the text out", () => {
     const s = used(STAGE, "King: Who?")!;
     expect(used(s.scene, " \n ")!.scene.parts).toBeUndefined();
@@ -146,14 +192,19 @@ it("loses no word of any text once all is answered", () => {
       const text = rows.join("\n");
       const read = readTyped(STAGE, text);
       if (read.kind === "refused") throw new Error("refused");
-      const answers: Record<string, Answer> = { "": "actor:king" };
+      const answers: Record<string, Answer> = {
+        ...{ "": "actor:king", [NOBODY]: "actor:king" },
+      };
       for (const { key } of read.asked) answers[key] = "new";
       const { scene } = used(STAGE, text, answers)!;
       const shown = textOfScene(scene);
-      expect(readTyped(scene, shown)).toMatchObject({ asked: [], before: "" });
+      expect(readTyped(scene, shown)).toMatchObject({
+        ...{ asked: [], before: "", nobody: [] },
+      });
       const count = (all: readonly string[]) => all.join("").length;
       const [was, is] = [wordsOf(text), wordsOf(shown)];
-      const added = read.before === "" ? 0 : "King".length;
+      const loose = read.nobody.length + (read.before === "" ? 0 : 1);
+      const added = loose * "King".length;
       expect(count(is)).toBe(count(was) + added);
     }),
   );

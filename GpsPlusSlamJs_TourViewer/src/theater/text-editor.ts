@@ -16,6 +16,7 @@ import { castActions, type CastRootState } from "./cast-slice";
 import { textInFile } from "./text-file";
 import { promptFor } from "./text-prompt";
 import {
+  NOBODY,
   textOfScene,
   textWith,
   type Answer,
@@ -188,7 +189,9 @@ export function createTextEditor({
       if (cast().busy !== null || typed.kind === "refused") return;
       keepTyped();
       let room = actorsLeft(state().theater.document) - typed.comes.length;
-      const answers: Record<string, Answer> = {};
+      // Mostly headings and what somebody does. It is seen before it is used.
+      const answers: Record<string, Answer> =
+        typed.nobody.length === 0 ? {} : { [NOBODY]: "out" };
       for (const { key, isNeeded } of typed.asked) {
         if (isNeeded && room-- > 0) answers[key] = "new";
       }
@@ -205,6 +208,7 @@ export function createTextEditor({
       const before = scene().actors;
       const made = textWith(scene(), typed, answers, newId);
       if (made === null) return;
+      keepTyped();
       if (!change(textSet(made))) {
         const isFull = made.cast.length > actorsLeft(state().theater.document);
         return void say(isFull ? FULL.actors : NOT_NOW, true);
@@ -216,10 +220,14 @@ export function createTextEditor({
       );
       const names = allCalledFirst(came.map(({ name }) => name));
       const are = came.length === 1 ? "is" : "are";
-      say(
+      const where =
         came.length === 0
-          ? "The text is in the play."
-          : `${names} ${are} on the stage now.`,
+          ? "The text is in the play"
+          : `${names} ${are} on the stage now`;
+      say(
+        made.isLess
+          ? `${where}. What you left out comes back with Undo.`
+          : `${where}.`,
       );
     },
     settle,

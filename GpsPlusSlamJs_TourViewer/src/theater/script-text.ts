@@ -49,6 +49,12 @@ export type ScriptReading =
       /** What stands alone behind it, one for each: a heading, a stage
        *  direction. Nobody says it, and it is in no part. */
       readonly nobody: readonly string[];
+      /** Where each of `nobody` stands: before this line of this part. Either
+       *  may be one behind the last. */
+      readonly nobodyAt: readonly {
+        readonly part: number;
+        readonly line: number;
+      }[];
       /** Rows that were taken for more words of the line above, although what
        *  is before their colon may be a name. */
       readonly doubtful: readonly {
@@ -370,7 +376,7 @@ export function scriptIn(
   const parts: { one: ReadLine; rows: string[] }[][] = [];
   const unknown = new Map<string, { name: string; lines: number }>();
   const before: string[] = [];
-  const nobody: string[][] = [];
+  const nobody: { rows: string[]; at: { part: number; line: number } }[] = [];
   const doubtful: { name: string; text: string }[] = [];
   let isNewPart = true;
   /** To what a row without a name belongs: a line, or what nobody says. */
@@ -386,7 +392,10 @@ export function scriptIn(
     if (said === null) {
       if (open === null || isStamped) {
         open = { rows: parts.length === 0 ? before : [], isSaid: false };
-        if (open.rows !== before) nobody.push(open.rows);
+        const at = isNewPart
+          ? { part: parts.length, line: 0 }
+          : { part: parts.length - 1, line: parts.at(-1)!.length };
+        if (open.rows !== before) nobody.push({ rows: open.rows, at });
       }
       open.rows.push(words);
       if (open.isSaid && doubt) doubtful.push(doubt);
@@ -413,7 +422,8 @@ export function scriptIn(
     })),
     unknown: [...unknown.values()],
     before: before.join(" "),
-    nobody: nobody.map((all) => all.join(" ")),
+    nobody: nobody.map((one) => one.rows.join(" ")),
+    nobodyAt: nobody.map(({ at }) => at),
     doubtful,
   };
 }

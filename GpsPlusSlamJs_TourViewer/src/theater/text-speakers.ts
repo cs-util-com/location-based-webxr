@@ -20,7 +20,6 @@ import {
   scriptIn,
   textOf,
   type ReadLine,
-  type ReadPart,
   type ScriptReading,
 } from "./script-text";
 
@@ -39,22 +38,23 @@ export interface AskedName {
 /** Who says the lines of a name: somebody new, or of the cast. `out`: they
  *  are no words of the play. Empty: nobody is chosen. */
 export type Answer = "" | "new" | "out" | `actor:${string}`;
-/** By the keys of the names; `BEFORE` for what stands before the first one. */
+/** By the keys of the names; `BEFORE` for what stands before the first one, and
+ *  `NOBODY` for all that stands alone further down. No name has these keys. */
 export type Answers = Readonly<Record<string, Answer>>;
 export const BEFORE = "";
+export const NOBODY = "\n";
+
+type Reading = Extract<ScriptReading, { kind: "read" }>;
 
 export type TypedText =
   | Extract<ScriptReading, { kind: "refused" }>
-  | {
-      readonly kind: "read";
-      readonly parts: readonly ReadPart[];
+  | (Omit<Reading, "unknown"> & {
       /** How many lines somebody says. */
       readonly lines: number;
-      readonly before: string;
       /** Names of figures that the page paints: they come by themselves. */
       readonly comes: readonly string[];
       readonly asked: readonly AskedName[];
-    };
+    });
 
 type Read = Extract<TypedText, { kind: "read" }>;
 
@@ -87,8 +87,8 @@ export function readTyped(
   const outs = outWithLines(scene);
   const reading = scriptIn(text, [...scene.actors, ...outs]);
   if (reading.kind === "refused") return reading;
-  const { parts, unknown, before } = reading;
-  const lines = parts.flatMap((part) => part.lines);
+  const { unknown, ...rest } = reading;
+  const lines = rest.parts.flatMap((part) => part.lines);
   const comes = unknown
     .map(({ name }) => namedIn(NEW_SCENE.actors, name)?.name)
     .filter((name) => name !== undefined)
@@ -110,7 +110,7 @@ export function readTyped(
       : [{ key, name, lines: n, isNeeded: false, outId: actorId }];
   });
   return {
-    ...{ kind: "read", parts, lines: lines.length, before, comes },
+    ...{ ...rest, lines: lines.length, comes },
     asked: [...asked, ...left],
   };
 }
@@ -153,48 +153,88 @@ function shownParts({
   }));
 }
 
-/** What the play gets of `read` with these answers, for `textSet` of the
- *  document; `null` while one is missing. */
-export function textWith(
+/** Whose lines those of a name are, by its key, and those who come for them;
+ *  `null` while an answer is missing. */
+function speakersOf(
   scene: TheaterScene,
-  { parts, before, comes, asked }: Read,
+  { comes, asked }: Read,
   answers: Answers,
   newId: () => string,
-): { readonly parts: readonly ScriptPart[]; readonly cast: Coming[] } | null {
+): { readonly byKey: ReadonlyMap<string, string>; cast: Coming[] } | null {
   const cast = comes.map((name) => comingAs(scene, name, newId));
-  /** Whose lines those of a name are, by its key. */
-  const speakers = new Map(cast.map((one) => [nameKey(one.name), one.actorId]));
-  const onStage = (answer: Answer | undefined): string | undefined =>
-    scene.actors.find((one) => answer === `actor:${one.actorId}`)?.actorId;
+  const byKey = new Map(cast.map((one) => [nameKey(one.name), one.actorId]));
   for (const { key, name, isNeeded } of asked) {
     const answer = answers[key];
     if (answer === "new") {
       const one = comingAs(scene, name, newId);
       cast.push(one);
-      speakers.set(key, one.actorId);
+      byKey.set(key, one.actorId);
       continue;
     }
-    const actorId = onStage(answer);
-    if (actorId !== undefined) speakers.set(key, actorId);
+    const actorId = onStage(scene, answer);
+    if (actorId !== undefined) byKey.set(key, actorId);
     else if (isNeeded) return null;
   }
-  const outs = new Map(asked.map(({ outId, key }) => [outId, key]));
+  return { byKey, cast };
+}
+
+const onStage = (
+  { actors }: TheaterScene,
+  answer: Answer | undefined,
+): string | undefined =>
+  actors.find((one) => answer === `actor:${one.actorId}`)?.actorId;
+
+/** What stands in `read` without a name, and whose words it is: of nobody
+ *  where it is left out, `undefined` while that is not said. */
+function looseIn(scene: TheaterScene, read: Read, answers: Answers) {
+  const by = (key: string): string | null | undefined =>
+    answers[key] === "out" ? null : onStage(scene, answers[key]);
+  const { before, nobody, nobodyAt } = read;
+  const first = { text: before, at: { part: 0, line: 0 }, by: by(BEFORE) };
+  return [
+    ...(before === "" ? [] : [first]),
+    ...nobody.map((text, i) => ({ text, at: nobodyAt[i]!, by: by(NOBODY) })),
+  ];
+}
+
+/** What the play gets of `read` with these answers, for `textSet` of the
+ *  document; `null` while one is missing. */
+export function textWith(
+  scene: TheaterScene,
+  read: Read,
+  answers: Answers,
+  newId: () => string,
+): {
+  readonly parts: readonly ScriptPart[];
+  readonly cast: Coming[];
+  /** Words of it are left out. */
+  readonly isLess: boolean;
+} | null {
+  const speakers = speakersOf(scene, read, answers, newId);
+  const loose = looseIn(scene, read, answers);
+  if (speakers === null || loose.some(({ by }) => by === undefined)) {
+    return null;
+  }
+  const { byKey, cast } = speakers;
+  const outs = new Map(read.asked.map(({ outId, key }) => [outId, key]));
   const said = (line: ReadLine): ReadLine => {
     const key =
       line.actorId === null ? nameKey(line.name) : outs.get(line.actorId);
-    const actorId = speakers.get(key ?? "") ?? line.actorId;
+    const actorId = byKey.get(key ?? "") ?? line.actorId;
     const { text, note } = line;
     if (actorId === null) return line;
     return { actorId, text, ...(note !== undefined && { note }) };
   };
-  const all = parts.map(({ lines }) => ({ lines: lines.map(said) }));
-  const first = onStage(answers[BEFORE]);
-  if (before !== "" && first !== undefined) {
-    const [part, ...others] = all;
-    const line: ReadLine = { actorId: first, text: before };
-    all.splice(0, all.length, { lines: [line, ...(part?.lines ?? [])] });
-    all.push(...others);
-  } else if (before !== "" && answers[BEFORE] !== "out") return null;
+  const all = read.parts.map(({ lines }) => ({ lines: lines.map(said) }));
+  // From the end on: each place counts the lines before it.
+  for (const { text, at, by } of [...loose].reverse()) {
+    if (typeof by !== "string") continue;
+    if (at.part === all.length) all.push({ lines: [] });
+    all[at.part]!.lines.splice(at.line, 0, { actorId: by, text });
+  }
   const speaking = [...scene.actors, ...cast, ...(scene.removed ?? [])];
-  return { parts: withIds(shownParts(scene), all, speaking, newId), cast };
+  return {
+    parts: withIds(shownParts(scene), all, speaking, newId),
+    ...{ cast, isLess: loose.some(({ by }) => by === null) },
+  };
 }
