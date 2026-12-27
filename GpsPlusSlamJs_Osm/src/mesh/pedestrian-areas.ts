@@ -50,6 +50,8 @@ export interface BuildPedestrianAreasOptions {
   readonly window: Bbox;
   /** Grid cell size the surface is cut at. Default the terrain's posts. */
   readonly spacingM?: number;
+  /** Which areas to build. Default the pedestrian ones. */
+  readonly isArea?: (feature: OsmFeature) => boolean;
   /** Metres over the ground. Default `pedestrianAreaLiftM()`. */
   readonly liftM?: number;
 }
@@ -72,9 +74,10 @@ export function buildPedestrianAreas(
   options: BuildPedestrianAreasOptions,
 ): PedestrianArea[] {
   const { spacingM, liftM } = validOptions(options);
+  const { isArea = (one) => isPedestrianArea(one.tags) } = options;
   const out: PedestrianArea[] = [];
   for (const feature of features) {
-    if (feature.type === "node" || !isPedestrianArea(feature.tags)) continue;
+    if (feature.type === "node" || !isArea(feature)) continue;
     if (isBelowSurface(feature)) continue;
     const polygons = polygonsOf(feature, options.frame, options.window);
     const mesh = areaMesh(polygons, spacingM, liftM, {

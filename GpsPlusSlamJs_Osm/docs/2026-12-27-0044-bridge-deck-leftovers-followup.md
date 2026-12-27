@@ -39,8 +39,27 @@ follow yet.
   of its download) leaves the untagged walls and lamps of its bridges down.
 - **Lamps on land beside a deck stay on the ground** when they carry no
   `layer`: the data does not say whether they stand on the ramp or under it.
+- **A mapped outline can take in the feet of the piers.** They are then drawn at
+  the height of the deck, as points beside it (Charles Bridge in Prague).
+- **A way that crosses a bridge inside its outline** keeps its own height and can
+  lie under the surface: one footway in Hamburg, 2 m under it.
+- **The surface has creases near the banks**, where ways side by side end at
+  different heights. Most on wide railway bridges: at the west bank of the
+  Hohenzollern Bridge the terrain differs by 4 m from the first track to the
+  last, and the surface waves for its last 25 m.
+- **A corner of the surface can lie over a footway** where that bends away from
+  the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
+- **An outline can be missing where cells meet.** The first cell that holds it
+  draws it, also one that holds none of the ways in it, which then finds no
+  height for it. The surfaces of the ways themselves are drawn all the same.
+- **An outline shorter than half a piece (6 m)** can miss the way that crosses it.
+- **Surfaces cost most where bridges are widest**: a map cell in New York takes
+  1.6 to 1.9 s of processor time more than without them, a small town 0.06 s. Half is
+  the outlines, a third the look for streets under them.
+- **A surface can cover a street that only another map cell holds**: the street is
+  not known where the bridge is drawn.
 - **A lamp or wall whose own map cell lacks the bridge beside it** stays on the
-  ground: a cell gets the ways of its own bridges only. It takes a bridge that
+  ground: a cell gets the ways of its own bridges and those beside them only. It takes a bridge that
   runs within 15 m of a cell's edge without touching the cell.
 - **A square mapped as a relation does not hold a bridge** that ends on it,
   only one mapped as a way does. How often that occurs is not measured.

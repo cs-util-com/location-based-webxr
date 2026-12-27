@@ -9,9 +9,15 @@
  */
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import type { EnuPoint } from "./enu.js";
 
 /** Height at a position, metres. */
 export type HeightAt = (position: LatLng) => number;
+
+/** A corner of a bridge's surface, in ENU metres. */
+export interface DeckCorner extends EnuPoint {
+  readonly height: number;
+}
 
 /** The heights a builder is given. */
 export interface GroundHeights {
@@ -22,6 +28,11 @@ export interface GroundHeights {
    * undefined where it lies on it. Absent: everything lies on the ground.
    */
   readonly heightFor?: (feature: OsmFeature) => HeightAt | undefined;
+  /**
+   * The triangles of the closed surface under one way of a bridge and beside
+   * it (`bridge-surfaces.ts`); none for every other feature.
+   */
+  readonly surfaceFor?: (feature: OsmFeature) => readonly DeckCorner[][];
 }
 
 /** What `feature` stands on; undefined when that is flat at 0. */

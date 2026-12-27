@@ -1,0 +1,409 @@
+/**
+ * The closed surface of a bridge: what joins the ways that run over it.
+ *
+ * A map draws a bridge as separate lines, a carriageway, a footway, a tram
+ * track. A real one is a single deck, and water never shows between them. Here
+ * the ways that run side by side take one height, and the ground between them
+ * is filled from edge to edge. Two bridges with a real gap stay two.
+ *
+ * @see bridge-surfaces.ts.md
+ */
+
+import type { OsmFeature } from "../model/osm-feature.js";
+import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
+import { BRIDGE_PIECE_M, type EnuPoint } from "./enu.js";
+import type { DeckCorner, GroundHeights } from "./ground-for.js";
+import { MeshBuilder, type MeshData } from "./mesh-data.js";
+import { isRoad, roadWidthM } from "./roads.js";
+import { minMaxOf } from "../utils/min-max.js";
+
+/**
+ * The widest gap between the edges of two ways that is still one bridge,
+ * metres: up to here 99 % of what is filled lies inside the bridges a map
+ * outlines (`bridge-surfaces.ts.md`).
+ */
+const MAX_GAP_M = 6;
+
+/**
+ * How far from the middle of a way the other ways of its bridge are sought. On
+ * a bridge wider than that the height changes a little from side to side.
+ */
+export const BRIDGE_REACH_M = 40;
+
+/** From a joint with the land on, a way comes to the common height in this. */
+const FADE_M = 30;
+
+/** Runs along, not across: the cosine of 30 degrees. */
+export const ALONG = Math.cos(Math.PI / 6);
+
+/** Lies beside a point, not ahead of it: the cosine of 60 degrees. */
+const AHEAD = 0.5;
+
+/** How far under its ways the surface lies, so that it never covers one. */
+export const SURFACE_DROP_M = 0.1;
+
+/** The drawn width of a rail track's part of the deck, metres. */
+const TRACK_WIDTH_M = 3;
+
+/** A point of a deck's middle line. */
+export interface DeckPoint {
+  readonly p: EnuPoint;
+  /** Not finite where the ground is not known. `levelDecks` changes it. */
+  height: number;
+  /** The deck meets the land here, so it keeps its height. */
+  readonly isJoint: boolean;
+}
+
+type Segment = readonly [DeckPoint, DeckPoint];
+
+/** Pieces of a deck, and a box around them. */
+export interface DeckLine {
+  readonly segments: readonly Segment[];
+  readonly box: readonly [EnuPoint, EnuPoint];
+}
+
+/** One way of a bridge. */
+export interface Deck extends DeckLine {
+  readonly points: readonly DeckPoint[];
+  readonly half: number;
+  readonly layer: number;
+  /** For each point the ways of the same bridge beside it. */
+  beside: readonly (readonly Neighbour[])[];
+}
+
+/** Where a way beside another one is nearest to a point of that one. */
+interface Neighbour extends OnSegment {
+  readonly deck: Deck;
+  readonly half: number;
+  /** Metres from middle to middle; `side` 1 is left of the way, -1 right. */
+  readonly away: number;
+  readonly side: number;
+}
+
+/** A point of a deck's middle line, `t` of the way along a segment. */
+interface OnSegment {
+  readonly p: EnuPoint;
+  readonly segment: Segment;
+  readonly t: number;
+}
+
+export const segmentsOf = <T>(line: readonly T[]): (readonly [T, T])[] =>
+  line.slice(1).map((point, i) => [line[i] as T, point] as const);
+
+function deckOf(
+  points: readonly DeckPoint[],
+  { half, layer }: Pick<Deck, "half" | "layer">,
+): Deck {
+  return {
+    points,
+    segments: segmentsOf(points),
+    half,
+    layer,
+    beside: [],
+    box: boxOf(points.map(({ p }) => p)),
+  };
+}
+
+export function boxOf(points: readonly EnuPoint[]): DeckLine["box"] {
+  const [minX, maxX] = minMaxOf(points.map(({ x }) => x));
+  const [minY, maxY] = minMaxOf(points.map(({ y }) => y));
+  return [
+    { x: minX, y: minY },
+    { x: maxX, y: maxY },
+  ];
+}
+
+/** Whether `p` is within `reach` of the box. */
+export const isNear = (
+  { box: [min, max] }: Pick<DeckLine, "box">,
+  p: EnuPoint,
+  reach: number,
+) =>
+  p.x >= min.x - reach &&
+  p.x <= max.x + reach &&
+  p.y >= min.y - reach &&
+  p.y <= max.y + reach;
+
+const isBeside = ({ box: [min, max] }: Deck, { box: [low, high] }: Deck) =>
+  low.x - max.x < BRIDGE_REACH_M &&
+  low.y - max.y < BRIDGE_REACH_M &&
+  min.x - high.x < BRIDGE_REACH_M &&
+  min.y - high.y < BRIDGE_REACH_M;
+
+/** The line with its long segments divided, for what is not straight. */
+function inPieces(points: readonly DeckPoint[]): DeckPoint[] {
+  const fine = segmentsOf(points).flatMap(([a, b]) => {
+    const length = Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y);
+    const pieces = Math.max(1, Math.ceil(length / BRIDGE_PIECE_M));
+    return Array.from({ length: pieces }, (_, k): DeckPoint => {
+      if (k === 0) return a;
+      const t = k / pieces;
+      return {
+        p: { x: a.p.x + (b.p.x - a.p.x) * t, y: a.p.y + (b.p.y - a.p.y) * t },
+        height: a.height + (b.height - a.height) * t,
+        isJoint: false,
+      };
+    });
+  });
+  return [...fine, points.at(-1)!];
+}
+
+/** The way's direction at a point of it, of length 1. */
+function directionAt({ points }: Deck, i: number): EnuPoint {
+  const a = points[Math.max(0, i - 1)]!.p;
+  const b = points[Math.min(points.length - 1, i + 1)]!.p;
+  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+}
+
+export const heightOn = ({ segment: [a, b], t }: OnSegment): number =>
+  a.height + (b.height - a.height) * t;
+
+/**
+ * The ways of the same bridge beside point `i` of `deck`, on each side from
+ * the inside out until the first gap that is too wide.
+ */
+function beside(deck: Deck, i: number, decks: readonly Deck[]): Neighbour[] {
+  const { p, height } = deck.points[i]!;
+  const u = directionAt(deck, i);
+  const found: Neighbour[] = [];
+  for (const other of decks) {
+    const near = nearestOn([other], p, BRIDGE_REACH_M);
+    if (near === undefined || !Number.isFinite(heightOn(near))) continue;
+    // ANOTHER LEVEL, unless the heights say the opposite: a promenade mapped
+    // over the roadway would else lie hidden under it.
+    const levels = other.layer - deck.layer;
+    if (levels !== 0 && levels * (heightOn(near) - height) >= 0) continue;
+    const v = { x: near.p.x - p.x, y: near.p.y - p.y };
+    const away = Math.hypot(v.x, v.y);
+    const [a, b] = near.segment;
+    const w = { x: b.p.x - a.p.x, y: b.p.y - a.p.y };
+    if (
+      away < 0.05 ||
+      Math.abs(v.x * u.x + v.y * u.y) > AHEAD * away ||
+      Math.abs(w.x * u.x + w.y * u.y) < ALONG * Math.hypot(w.x, w.y)
+    ) {
+      continue;
+    }
+    const side = u.x * v.y - u.y * v.x > 0 ? 1 : -1;
+    found.push({ ...near, deck: other, half: other.half, away, side });
+  }
+  // BY THEIR NEAR EDGES: a wide way can begin before a narrow one nearer by.
+  found.sort((a, b) => a.away - a.half - (b.away - b.half) || a.away - b.away);
+  return [1, -1].flatMap((side) => {
+    let edge = deck.half;
+    let isOpen = false;
+    return found.filter((one) => {
+      if (one.side !== side || isOpen || isContinued(one, found)) return false;
+      isOpen = one.away - one.half - edge > MAX_GAP_M;
+      edge = Math.max(edge, one.away + one.half);
+      return !isOpen;
+    });
+  });
+}
+
+/**
+ * Whether only the end of this way is beside the point, and one that goes on
+ * from there is as near: the map divides a road, and it would count twice.
+ */
+const isContinued = (one: Neighbour, found: readonly Neighbour[]): boolean =>
+  found.some((other) => {
+    const isNearer =
+      other.away < one.away ||
+      (other.away === one.away && found.indexOf(other) < found.indexOf(one));
+    return (
+      isNearer &&
+      [other.deck.points[0]!, other.deck.points.at(-1)!].some(
+        ({ p }) => Math.hypot(p.x - one.p.x, p.y - one.p.y) < 1e-6,
+      )
+    );
+  });
+
+/**
+ * The ways of all bridges with one height across each bridge: the mean of
+ * those beside each other, the wider counting more. Each was settled between
+ * its own ends, so they lie apart by up to metres. At a joint a way keeps its
+ * height, or it would leave a step to its road.
+ */
+export function levelDecks(
+  ways: readonly {
+    readonly way: OsmFeature;
+    readonly points: readonly DeckPoint[];
+  }[],
+): Deck[] {
+  const decks = ways.map(({ way, points }) =>
+    deckOf(inPieces(points), {
+      half: (isRoad(way) ? roadWidthM(way.tags) : TRACK_WIDTH_M) / 2,
+      // WITHOUT THE TAG a bridge is one level up.
+      layer: Number.parseInt(way.tags["layer"] ?? "1", 10) || 0,
+    }),
+  );
+  for (const deck of decks) {
+    const near = decks.filter(
+      (other) => other !== deck && isBeside(deck, other),
+    );
+    deck.beside = deck.points.map((_, i) => beside(deck, i, near));
+  }
+  // ALL FROM THE OLD HEIGHTS, or the order of the ways would decide.
+  const level = decks.map((deck) => levelHeights(deck, decks));
+  // ONE HEIGHT WHERE TWO WAYS MEET, though other ways lie beside each. By
+  // position: ways that only cross have no point in common to the last digit.
+  const meeting = new Map<string, number[]>();
+  const keyOf = ({ p }: DeckPoint) => `${p.x},${p.y}`;
+  decks.forEach(({ points }, d) => {
+    points.forEach((point, i) => {
+      const key = keyOf(point);
+      const there = meeting.get(key);
+      if (there === undefined) meeting.set(key, [level[d]![i]!]);
+      else there.push(level[d]![i]!);
+    });
+  });
+  for (const point of decks.flatMap(({ points }) => points)) {
+    const there = meeting.get(keyOf(point))!;
+    // SORTED: a sum depends on its order in the last digit.
+    const sum = there.sort((a, b) => a - b).reduce((a, b) => a + b, 0);
+    point.height = sum / there.length;
+  }
+  return decks;
+}
+
+/** The common height at each point of a way, its own where it runs alone. */
+function levelHeights(deck: Deck, decks: readonly Deck[]): number[] {
+  const near = decks
+    .filter(({ layer }) => layer === deck.layer)
+    .flatMap(({ points }) => points)
+    .filter(({ isJoint, p }) => isJoint && isNear(deck, p, FADE_M));
+  return deck.points.map(({ p, height }, i) => {
+    const others = deck.beside[i]!;
+    if (others.length === 0 || !Number.isFinite(height)) return height;
+    const fade = near.reduce(
+      (least, { p: q }) => Math.min(least, Math.hypot(q.x - p.x, q.y - p.y)),
+      FADE_M,
+    );
+    let [sum, weight] = [height * deck.half, deck.half];
+    for (const other of others) {
+      sum += heightOn(other) * other.half;
+      weight += other.half;
+    }
+    return height + ((sum / weight - height) * fade) / FADE_M;
+  });
+}
+
+/**
+ * The surface under one way, and from its edges to those of the ways beside
+ * it, as triangles. None under a way that runs alone: it is its own surface.
+ */
+export function stripsOf(deck: Deck): DeckCorner[][] {
+  const others = deck.beside;
+  if (others.every((run) => run.length === 0)) return [];
+  /** From the middle out: the middle, the edge, the edge of the next way. */
+  const profile = (i: number, side: number): DeckCorner[] => {
+    const { p, height } = deck.points[i]!;
+    const u = directionAt(deck, i);
+    const reach = side * deck.half;
+    const edge = { x: p.x - u.y * reach, y: p.y + u.x * reach, height };
+    const next = others[i]!.find(
+      (one) => one.side === side && one.away - one.half > deck.half,
+    );
+    if (next === undefined) return [{ ...p, height }, edge, edge];
+    const t = 1 - next.half / next.away;
+    return [
+      { ...p, height },
+      edge,
+      {
+        x: p.x + (next.p.x - p.x) * t,
+        y: p.y + (next.p.y - p.y) * t,
+        height: heightOn(next),
+      },
+    ];
+  };
+  return [1, -1].flatMap((side) =>
+    segmentsOf(deck.points.map((_, i) => profile(i, side))).flatMap(
+      ([from, to]) =>
+        [0, 1].flatMap((k) => [
+          [from[k]!, to[k]!, to[k + 1]!],
+          [from[k]!, to[k + 1]!, from[k + 1]!],
+        ]),
+    ),
+  );
+}
+
+/** The part of a bridge's surface that belongs to one way. */
+export interface BridgeSurface {
+  readonly feature: OsmFeatureKey;
+  readonly mesh: MeshData;
+}
+
+/**
+ * The surfaces between the ways of the bridges `ground` has settled, one mesh
+ * per way, facing up. Nothing without decks (`withBridgeDecks`).
+ */
+export function buildBridgeSurfaces(
+  features: Iterable<OsmFeature>,
+  { surfaceFor }: Pick<GroundHeights, "surfaceFor">,
+): BridgeSurface[] {
+  const surfaces: BridgeSurface[] = [];
+  for (const feature of features) {
+    const builder = new MeshBuilder();
+    for (const triangle of surfaceFor?.(feature) ?? []) {
+      const [a, b, c] = triangle as [DeckCorner, DeckCorner, DeckCorner];
+      const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      // NOT where the ground under its way is not known.
+      const isKnown = Number.isFinite(a.height + b.height + c.height);
+      if (!isKnown || Math.abs(area) < 1e-6) continue;
+      const [first, second] = area > 0 ? [2, 1] : [1, 2];
+      const corners = triangle.map(({ x, y, height }) =>
+        builder.vertex(x, height - SURFACE_DROP_M, y, 0, 1, 0),
+      );
+      // Handed over clockwise: `MeshBuilder` reflects north onto -z.
+      builder.triangle(corners[0]!, corners[first]!, corners[second]!);
+    }
+    const mesh = builder.build();
+    if (mesh.triangleCount > 0) {
+      surfaces.push({ feature: featureKey(feature), mesh });
+    }
+  }
+  return surfaces;
+}
+
+const isFar = (a: EnuPoint, b: EnuPoint, p: EnuPoint, reach: number) =>
+  Math.min(a.x, b.x) - p.x > reach ||
+  p.x - Math.max(a.x, b.x) > reach ||
+  Math.min(a.y, b.y) - p.y > reach ||
+  p.y - Math.max(a.y, b.y) > reach;
+
+/** The nearest point of `lines` to `p`; the higher of two equally near. */
+export function nearestOn(
+  lines: readonly DeckLine[],
+  p: EnuPoint,
+  reach: number,
+): OnSegment | undefined {
+  let nearest = reach;
+  let found: OnSegment | undefined;
+  for (const line of lines) {
+    if (!isNear(line, p, nearest)) continue;
+    for (const segment of line.segments) {
+      const a = segment[0].p;
+      const b = segment[1].p;
+      // SEGMENTS TOO FAR FIRST: this runs for every point of every surface.
+      if (isFar(a, b, p, nearest)) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const square = dx * dx + dy * dy || 1;
+      const along = ((p.x - a.x) * dx + (p.y - a.y) * dy) / square;
+      const t = Math.min(1, Math.max(0, along));
+      const x = a.x + dx * t;
+      const y = a.y + dy * t;
+      const away = Math.sqrt((x - p.x) ** 2 + (y - p.y) ** 2);
+      if (away > nearest) continue;
+      const one = { p: { x, y }, segment, t };
+      // SO THEIR ORDER does not decide.
+      if (away === nearest && found && heightOn(found) >= heightOn(one)) {
+        continue;
+      }
+      nearest = away;
+      found = one;
+    }
+  }
+  return found;
+}

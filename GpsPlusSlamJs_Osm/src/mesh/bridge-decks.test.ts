@@ -364,8 +364,9 @@ describe("what lies on a bridge", () => {
       [5, 10],
     ]);
     const on = ground([plate, railing, quay]);
-    const [drawn] = buildAreaPlates([plate], on);
-    expect(Math.min(...ys(drawn!.mesh.positions))).toBeCloseTo(6, 1);
+    expect(on.heightFor?.(plate)?.(at(0, 5))).toBeCloseTo(8, 1);
+    // The roads draw it: twice would flicker.
+    expect(buildAreaPlates([plate], on)).toEqual([]);
     const [fence, below] = buildBarriers([railing, quay], on);
     const bottoms = ys(fence!.mesh.positions).filter((_, i) => i >= 0);
     expect(Math.min(...bottoms)).toBeGreaterThan(5.9);
@@ -486,10 +487,10 @@ describe("what lies on a bridge", () => {
     // WHY: the same place would differ from one download to the next. One deck
     // falls to the far bank (7 m here), the other, held by its own ends, to the
     // river (2 m). The higher one counts.
-    const pair = [west, deck(0, 100), east, deck(10, 90)];
-    const lamp = node({ highway: "street_lamp", layer: "1" }, 50, 5);
+    const pair = [west, deck(0, 100), east, deck(14, 90)];
+    const lamp = node({ highway: "street_lamp", layer: "1" }, 50, 7);
     const [one, two] = [pair, [...pair].reverse()].map(
-      (all) => heights(lamp, all, [[50, 5]])[0]!,
+      (all) => heights(lamp, all, [[50, 7]])[0]!,
     );
     expect(one).toBe(two);
     expectNear([one!], [7]);
@@ -554,6 +555,36 @@ describe("a bridge between two downloads", () => {
       [0, 0],
       [1, 0],
     ]);
+});
+
+describe("a bridge whose ways lie in two downloads", () => {
+  it("finds the bridge way beside its own, with the bank it hangs from", () => {
+    // WHY: its height is half of this one's, and the surface ends at its edge.
+    const own = way(BRIDGE, [
+      [-100, 0],
+      [100, 0],
+    ]);
+    const tram = way({ railway: "tram", bridge: "yes" }, [
+      [-100, 30],
+      [100, 30],
+    ]);
+    const bank = way({ railway: "tram" }, [
+      [100, 30],
+      [200, 30],
+    ]);
+    const far = way(BRIDGE, [
+      [-100, 200],
+      [100, 200],
+    ]);
+    const beyond = bridgeWaysBeyond([waysAtBridges([tram, bank, far])]);
+    expect(new Set(beyond([own]))).toEqual(new Set([tram, bank]));
+    // Also for a raised piece that is all a cell has of its bridge.
+    const piece = way({ ...ROAD, layer: "1" }, [
+      [-20, 0],
+      [20, 0],
+    ]);
+    expect(new Set(beyond([piece]))).toEqual(new Set([tram, bank]));
+  });
 });
 
 describe("a bridge split at a piece without the tag", () => {
@@ -643,21 +674,20 @@ describe("any branched bridge on any ground", () => {
     // weight at a fork would not show on the single line above.
     const step = fc.record({
       from: fc.nat(),
-      length: fc.integer({ min: 2, max: 60 }),
       ground: fc.double({ min: -30, max: 30, noNaN: true }),
       road: fc.boolean(),
     });
     fc.assert(
       fc.property(fc.array(step, { minLength: 2, maxLength: 20 }), (steps) => {
-        // A tree: every piece starts at an earlier node, on a row of its own.
+        // A tree: every piece starts at an earlier node. ON A PARABOLA, so no
+        // piece runs beside another one's node and takes its height.
         const nodes = [{ x: 0, y: 0, ground: 5, road: true }];
         const next: { to: number; length: number }[][] = [[]];
-        const pieces = steps.map(({ from, length, ground, road }, i) => {
+        const pieces = steps.map(({ from, ground, road }, i) => {
           const start = from % nodes.length;
           const { x, y } = nodes[start]!;
-          const dy = 100 * (i + 1) - y;
-          const to = { x: x + length, y: y + dy, ground, road };
-          const long = Math.hypot(length, dy);
+          const to = { x: 600 * (i + 1), y: 60 * (i + 1) ** 2, ground, road };
+          const long = Math.hypot(to.x - x, to.y - y);
           next[start]!.push({ to: nodes.length, length: long });
           next.push([{ to: start, length: long }]);
           nodes.push(to);

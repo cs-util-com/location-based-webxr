@@ -116,6 +116,34 @@ export function ringToEnu(
   return ring.map((p) => frame.toEnu(p));
 }
 
+/** The longest piece of what a bridge carries, metres. */
+export const BRIDGE_PIECE_M = 12;
+
+/**
+ * The line with its long segments divided. What lies on a bridge follows a
+ * deck that bends between its own points: a railing can cross a whole river
+ * between two points while its bridge climbs.
+ */
+export function inShortPieces(
+  line: readonly LatLng[],
+  frame: EnuFrame,
+): LatLng[] {
+  return line.flatMap((b, i) => {
+    const a = line[i - 1];
+    if (a === undefined) return [b];
+    const from = frame.toEnu(a);
+    const to = frame.toEnu(b);
+    const pieces = Math.max(
+      1,
+      Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / BRIDGE_PIECE_M),
+    );
+    return Array.from({ length: pieces }, (_, k) => ({
+      lat: a.lat + ((b.lat - a.lat) * (k + 1)) / pieces,
+      lng: a.lng + ((b.lng - a.lng) * (k + 1)) / pieces,
+    }));
+  });
+}
+
 /**
  * Twice the signed area of a ring, in m². **Positive means counter-clockwise.**
  *

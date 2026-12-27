@@ -131,6 +131,21 @@ mitreLimit? }`:
 - **Bridges**: `buildCity` settles their decks once
   ([`withBridgeDecks`](bridge-decks.ts.md)) and gives every builder the same
   ground. A `ground` that has `heightFor` already is taken as it is.
+  - Over a sampled ground each bridge gets its closed surface in the road
+    chunks: the parts its ways bring
+    ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)) and its mapped outline, in
+    the colour of a road without a class, with an underside. The outline lies
+    20 cm and the parts 10 cm under the ways.
+  - **Open over a street it has no headroom for** (2 m). Railway viaducts in
+    a flat height model lie hardly over the streets they cross, and a surface
+    there would cover them. Of what the surfaces have under them at ten places,
+    between none and nine tenths is such a street. A street is known only where
+    the cell that draws the bridge has it.
+    A road opens nothing where it leads onto the bridge, nor one that lies over
+    the surface, as a road along the bank does at the bridge's end.
+  - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
+    Cologne open, and 1, 2, 2 and 7 % in Prague. 2 m is what a person needs, and
+    from 2.5 m on a quay path cut the Hohenzollern Bridge at its east bank.
 - `buildCity(features, ground, { palette })` picks the colours of a
   building without colour tags:
   `"seeded"` (default) the warm palette of `building-palette.ts`, picked from

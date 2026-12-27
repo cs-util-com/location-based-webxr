@@ -9,16 +9,19 @@ ground's height where it leaves the land and runs straight in between.
 
 ## Public API
 
-- `withBridgeDecks(ground, features)` - `ground` with a `heightFor`
-  ([`ground-for.ts`](ground-for.ts.md)) for the bridges among `features`.
+- `withBridgeDecks(ground, features)` - `ground` with a `heightFor` and a
+  `surfaceFor` ([`ground-for.ts`](ground-for.ts.md)) for the bridges among `features`.
   Returns `ground` itself when it is flat, has decks already, or there is no
   bridge.
 - `waysAtBridges(features)` - the bridge ways, the raised ways (`layer` above 0) and every way that shares a node with one: all that decides how the decks
   lie.
 - `bridgeWaysBeyond(cells)` - reads every cell's `waysAtBridges` once and
   returns `(own) => ways`: those of the other cells that belong to a bridge of
-  `own`, also through raised ways. For a caller that builds cell by cell: the
+  `own`, also through raised ways, or that run within 80 m of one: ways beside
+  each other share a height and a surface. For a caller that builds cell by cell: the
   far bank can be in another cell.
+- `isBridgeOutline(feature)` - inside `mesh/` only: a `man_made=bridge` area at
+  or above the surface that is no road and no building.
 - `isBridgeWay(feature)` - inside `mesh/` only: a road or railway track at or above the
   surface with a `bridge` tag other than `no`, and no stairs.
 
@@ -38,14 +41,18 @@ ground's height where it leaves the land and runs straight in between.
 4. An end nothing leads to stays level with the rest. A deck nothing leads to
    at all is held at its own ends; one without ends, a closed loop, stays on
    the ground.
-5. Ground without a known height holds and pushes nothing: the deck goes on
+5. **Ways side by side on one bridge** then take one height
+   ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)).
+6. Ground without a known height holds and pushes nothing: the deck goes on
    over it.
 
 ## What follows a deck
 
 - Ways of the deck, and zebras on them. A zebra is painted on a road on land
   before a deck above it.
-- Plates (`man_made=bridge`), and what says `location=bridge` or `bridge=*`.
+- A bridge's mapped outline: at the height of the ways whose pieces lie in it,
+  on the layer most of them have. No way in it, no height.
+- What says `location=bridge` or `bridge=*`.
 - Barriers with `layer` above 0 near a deck, and barriers of which more than `DECK_REACH_M`
   and a tenth runs along a deck over mapped water: many bridge walls carry no tag at all. A
   quay railing passes under the bridge crosswise; its kinks measured at most

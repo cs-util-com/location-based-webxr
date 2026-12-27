@@ -12,7 +12,8 @@ footway crossing it.
 - `roadWidthM(tags) → number` — drawn width in metres. **Never `NaN`, never 0.**
 - `isRoad(feature) → boolean` — whether this builder owns the feature.
 - `BuildRoadsOptions` - `{ frame, groundHeightM?, heightFor?, mitreLimit?,
-rankStepM? }`. `heightFor?` lifts what a bridge carries ([`ground-for.ts`](ground-for.ts.md)).
+rankStepM? }`. `heightFor?` lifts what a bridge carries ([`ground-for.ts`](ground-for.ts.md)); such a way is
+  drawn in pieces of at most 12 m, for its deck can bend between its own points.
   - `mitreLimit` (default `ROAD_MITRE_LIMIT` = 2): the longest mitre, as a
     multiple of the half-width, before a join is bevelled. 2 bevels turns over
     120 degrees. Must be finite and at least 1, else `RangeError`.

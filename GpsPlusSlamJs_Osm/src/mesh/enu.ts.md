@@ -11,6 +11,9 @@ WGS84 degrees to local East-North-Up metres, anchored at one origin.
   `ENU_METRES_PER_DEG_LNG_EQUATOR` (40,075,016.6856 / 360, about 111,319.49,
   times `cos(originLat)` in a frame): the frame's ruler.
 - `ringToEnu(ring, frame): EnuPoint[]`
+- `inShortPieces(line, frame): LatLng[]` - `line` with points added so that no
+  piece is longer than `BRIDGE_PIECE_M` (12 m): what lies on a bridge follows a
+  deck that bends between its own points.
 - `signedArea2(ring): number` — **positive means counter-clockwise**
 - `isCounterClockwise(ring): boolean`
 
