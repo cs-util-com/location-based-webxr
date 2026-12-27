@@ -1117,6 +1117,19 @@ function recast(
   doStep(s, { kind, actorId, changes: [], part: { from, to } });
 }
 
+/** Whether nobody acted in it and nothing is written in it. */
+const isUnused = ({ scene, draft }: Doc): boolean =>
+  scene.takes.length === 0 && draft === null && scene.parts === undefined;
+
+/** Another cast for a play that is unused: nothing leads back from here. */
+function beginWith(s: Doc, actors: readonly TheaterActor[]): void {
+  s.scene.actors = actors.map((actor) => ({ ...actor }) as Draft<TheaterActor>);
+  delete s.scene.removed;
+  delete s.scene.figures;
+  s.past = [];
+  s.future = [];
+}
+
 const isSameFigure = (a: OwnFigure, b: OwnFigure): boolean =>
   a.heightM === b.heightM &&
   a.crownTop === b.crownTop &&
@@ -1452,6 +1465,22 @@ const theaterDocumentSlice = createSlice({
       const { blocks, speech } = payload;
       const { times } = cropOf(takesToEdit(current(s)), blocks, payload);
       retime(s, "crop", speech, times);
+    },
+    /** The stage of a new play is empty: whoever plays is put there. Only for
+     *  one to which nothing was done; no step. */
+    castEmptied(s) {
+      const isNew =
+        s.scene.name === undefined &&
+        JSON.stringify(s.scene.actors) === JSON.stringify(NEW_SCENE.actors);
+      if (isNew && isUnused(s)) beginWith(s, []);
+    },
+    /** A play without a name in which nobody and nothing is counts as a new
+     *  one, with those who can play in any. No step. */
+    castLeft(s) {
+      const isEmpty = s.scene.actors.length === 0 && isUnused(s);
+      if (isEmpty && s.scene.name === undefined) {
+        beginWith(s, NEW_SCENE.actors);
+      }
     },
     /** Another one plays, the last in the row, without a take. Not when the
      *  play knows somebody of that id, or has as many actors or figures as it

@@ -24,6 +24,7 @@ type StartView = ReturnType<typeof startView>;
 interface StartPageOptions {
   readonly director: Pick<
     TheaterDirector,
+    | "cast"
     | "open"
     | "saveZip"
     | "saveLog"
@@ -72,6 +73,7 @@ export function createStartPage(
   const dots = $<HTMLButtonElement>("#dots");
   const zip = $<HTMLButtonElement>("#zip");
   const callOff = $<HTMLButtonElement>("#call-off");
+  const cast = $<HTMLButtonElement>("#card-cast");
 
   const drawPlay = whenChanged((play: CardView["play"]) =>
     cardPlay.replaceChildren(...drawScene(doc, play, show)),
@@ -95,6 +97,12 @@ export function createStartPage(
     dots.hidden = view.is !== "scene" && view.is !== "welcome";
     drawPlay(view.play);
     drawNotes(view.notes);
+    cast.hidden = view.cast === null;
+    if (view.cast !== null) {
+      setText(elementIn(cast, "b"), view.cast.label);
+      setText(elementIn(cast, "span span"), view.cast.names);
+      cast.disabled = view.cast.isDisabled;
+    }
     $("#copy").hidden = view.copy === null;
     if (view.copy === null) return;
     setText($("#copy-words"), view.copy.words);
@@ -270,7 +278,7 @@ export function createStartPage(
     setText($("#unlisted p"), view.unlisted?.text ?? "");
     setOffer(listAgain, view.unlisted?.again ?? null);
     others.inert = view.card.is === "file";
-    setOffer(begin, view.begin);
+    setButton(begin, view.begin);
     setButton(openFile, view.openFile);
     setOffer(callOff, view.callOff);
     setButton(startButton, view.start);
@@ -346,7 +354,14 @@ export function createStartPage(
   hear(callOff, () => cards.callOff());
   hear(
     begin,
-    onTap(() => void cards.begin()),
+    onTap(() => void director.cast.begin()),
+  );
+  hear(
+    cast,
+    onTap(() => {
+      cards.keepName();
+      director.cast.open();
+    }),
   );
   hear(openFile, () => file.click());
   file.addEventListener("change", () => {

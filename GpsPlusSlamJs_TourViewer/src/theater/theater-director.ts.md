@@ -27,6 +27,7 @@ The theater page without its looks: every step of the flow and what follows from
 
 ## Invariants & assumptions
 
+- `cast` puts together who plays (`cast-editor.ts`). Its page closes when AR ends: what was acted is told on the start page.
 - The flow is decided in `theater-session-slice.ts` alone. An event that leads nowhere is written into the log and changes nothing.
 - **The stage of a scene with takes is looked for with the middle of its play on the ring** (`scene-player.ts`, `ar-stage.ts`). It cannot be put down before that is known. A scene without a take, or whose files are all gone, is put down with its own middle at the ring.
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.

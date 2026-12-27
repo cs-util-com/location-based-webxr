@@ -1,0 +1,394 @@
+/**
+ * Why these tests matter: this is where a person makes a play their own. A
+ * play that names a picture which is not on the disk, an undo that does not
+ * lead back, or a failure that changes half of it costs them that work.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { storedScene, theaterBed } from "../test-support/theater-bed";
+import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { NEW_SCENE } from "../theater-document";
+import { castView } from "./cast-view";
+import { figureFile } from "./own-figure";
+import {
+  createTheaterDirector,
+  type TheaterDirector,
+} from "./theater-director";
+
+let bed: ReturnType<typeof theaterBed>;
+let phone: TheaterPhone;
+let director: TheaterDirector;
+const cast = () => director.getState().cast;
+const doc = () => director.getState().theater.document;
+const scene = () => doc().scene;
+const names = () => scene().actors.map((actor) => actor.name);
+const view = () => castView(director.getState())!;
+const sceneId = () => director.getState().page.sceneId!;
+const settled = () =>
+  vi.waitFor(async () => {
+    const before = phone.page.steps.length;
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(phone.page.steps.length).toBe(before);
+    expect(director.isWriting()).toBe(false);
+  });
+
+async function openPage(): Promise<void> {
+  phone = theaterPhone(bed.page());
+  director = createTheaterDirector(phone.device, "");
+  await director.open();
+}
+const file = () => new Blob(["a picture"]);
+/** Somebody drawn by a picture file is on the stage and open. */
+async function addAda(name = "Ada"): Promise<void> {
+  director.cast.ask("new");
+  await director.cast.pick({ is: "file", file: file() });
+  director.cast.type(name);
+  await director.cast.add();
+}
+async function addKing(): Promise<void> {
+  director.cast.ask("new");
+  await director.cast.pick({ is: "painted", libraryId: "builtin:king" });
+  await director.cast.add();
+}
+/** The king of the open play acts for a second and is kept. */
+async function perform(): Promise<void> {
+  await director.start({} as HTMLElement);
+  phone.run(0.1);
+  director.act("place");
+  director.pick(scene().actors[0]!.actorId);
+  director.act("record");
+  const until = (wanted: string) =>
+    vi.waitFor(() =>
+      expect(director.getState().theater.session.state).toBe(wanted),
+    );
+  await until("countdown");
+  phone.run(4.1);
+  phone.speak();
+  director.take.press();
+  phone.run(0.6);
+  director.act("keep");
+  await until("kept");
+  phone.leaveAr();
+  await settled();
+}
+
+beforeEach(async () => {
+  bed = theaterBed();
+  await openPage();
+});
+afterEach(() => {
+  phone.leaveAr();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("a new play", () => {
+  it("has an empty stage, and leaves no scene behind when it stays so", async () => {
+    await perform();
+    await director.cast.begin();
+    expect(view()).toMatchObject({ title: "New play", stage: [], does: "add" });
+    const empty = sceneId();
+    director.cast.back();
+    await settled();
+    expect(scene().actors).toEqual(NEW_SCENE.actors);
+    const [other] = director
+      .getState()
+      .page.scenes!.filter((one) => one.sceneId !== empty);
+    await director.cards.open(other!.sceneId);
+    expect((await bed.disk.list("")).folders).toEqual([other!.sceneId]);
+  });
+
+  it("leaves none either when somebody was added and taken back", async () => {
+    await director.cast.begin();
+    await addAda();
+    director.cast.undo();
+    expect(view()).toMatchObject({ figure: null, stage: [] });
+    await settled();
+    phone.page.die();
+    await openPage();
+    expect(director.getState().page.scenes).toEqual([]);
+    expect(names()).toEqual(["King", "Jester", "Squirrel"]);
+  });
+
+  it("is there after a reload with who was added", async () => {
+    await director.cast.begin();
+    await addAda();
+    await addKing();
+    await settled();
+    const id = sceneId();
+    phone.page.die();
+    await openPage();
+    expect(sceneId()).toBe(id);
+    expect(names()).toEqual(["Ada", "King"]);
+  });
+});
+
+describe("somebody new", () => {
+  beforeEach(() => director.cast.begin());
+
+  it("has the picture on the disk before the play names it", async () => {
+    await addAda();
+    await settled();
+    const [figure] = scene().figures!;
+    const { steps } = phone.page;
+    const picture = steps.indexOf(
+      `write ${sceneId()}/${figureFile(figure!.figureId)}`,
+    );
+    expect(picture).toBeGreaterThan(0);
+    expect(steps.lastIndexOf(`write ${sceneId()}/play.json`)).toBeGreaterThan(
+      picture,
+    );
+    expect(view().figure).toMatchObject({ name: "Ada", tab: "picture" });
+  });
+
+  it("is called as in the library, with a number when that is taken", async () => {
+    phone.device.characters.list.mockResolvedValue([{ id: "c1", name: "Fox" }]);
+    for (const name of ["Fox", "Fox 2"]) {
+      director.cast.ask("new");
+      await vi.waitFor(() => expect(cast().library.is).toBe("ready"));
+      await director.cast.pick({ is: "saved", id: "c1" });
+      expect(view().sheet).toMatchObject({ is: "name", name });
+      await director.cast.add();
+    }
+    expect(names()).toEqual(["Fox", "Fox 2"]);
+  });
+
+  it("is not added under a name that somebody has, or none", async () => {
+    await addAda();
+    director.cast.back();
+    await addAda("ada");
+    expect(cast().said).toEqual({
+      text: "There is already somebody called ada.",
+      isBad: true,
+    });
+    director.cast.type(" ");
+    await director.cast.add();
+    expect(cast().said?.isBad).toBe(true);
+    expect(names()).toEqual(["Ada"]);
+    expect(cast().sheet?.is).toBe("name");
+  });
+
+  it("is not there when the picture cannot be read, which is said", async () => {
+    phone.device.castPictures.make.mockRejectedValueOnce(
+      new Error("There is nobody in this picture."),
+    );
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: file() });
+    expect(cast()).toMatchObject({
+      ...{ busy: null, sheet: { is: "add" } },
+      said: { text: "There is nobody in this picture.", isBad: true },
+    });
+    expect(names()).toEqual([]);
+  });
+
+  it("is not there when the phone is full, and can be tried again", async () => {
+    phone.page.failOf = /figure-/;
+    await addAda();
+    expect(cast()).toMatchObject({ busy: null, sheet: { is: "name" } });
+    expect(cast().said?.text).toMatch(/no room left/);
+    expect(names()).toEqual([]);
+    phone.page.failOf = null;
+    await director.cast.add();
+    expect(names()).toEqual(["Ada"]);
+  });
+
+  it("is forgotten when the person goes back while it is read", async () => {
+    let done: (made: never) => void = () => undefined;
+    phone.device.castPictures.make.mockReturnValueOnce(
+      new Promise((resolve) => (done = resolve)),
+    );
+    director.cast.ask("new");
+    const picking = director.cast.pick({ is: "file", file: file() });
+    await vi.waitFor(() => expect(cast().busy).toBe("reading"));
+    director.cast.back();
+    done({} as never);
+    await picking;
+    expect(cast()).toMatchObject({ sheet: null, busy: null, isOpen: true });
+  });
+
+  it("cannot be put there twice, nor left halfway", async () => {
+    director.cast.ask("new");
+    await director.cast.pick({ is: "file", file: file() });
+    director.cast.type("Ada");
+    const both = [director.cast.add(), director.cast.add()];
+    director.cast.back();
+    expect(cast().sheet?.is).toBe("name");
+    await Promise.all(both);
+    expect(names()).toEqual(["Ada"]);
+  });
+
+  it("shows the neck at once where that was a guess", async () => {
+    phone.device.castPictures.make.mockResolvedValueOnce({
+      ...{ file: file(), sure: "guess" },
+      look: { crownTop: 0, neck: 0.3 },
+    });
+    await addAda();
+    expect(view().figure?.tab).toBe("head");
+    expect(view().said?.text).toMatch(/^No neck can be seen/);
+    // Of a photo with its wall that would be said of a rectangle.
+    phone.device.castPictures.behind.mockResolvedValueOnce("plain");
+    phone.device.castPictures.make.mockResolvedValueOnce({
+      ...{ file: file(), sure: "guess" },
+      look: { crownTop: 0, neck: 0.3 },
+    });
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    expect(view()).toMatchObject({ said: null, figure: { tab: "picture" } });
+  });
+});
+
+describe("one who plays", () => {
+  beforeEach(async () => {
+    await director.cast.begin();
+    await addAda();
+  });
+
+  it("is changed by steps that each lead back, with their names", async () => {
+    const before = scene();
+    director.cast.rename("Bea");
+    director.cast.setHeight(1.2);
+    director.cast.setNeck(0.4, 0.05);
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    const after = scene();
+    expect(after.figures!.at(-1)).toMatchObject({ heightM: 1.2, neck: 0.25 });
+    const labels: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      labels.push(view().undo.label);
+      director.cast.undo();
+    }
+    expect(labels).toEqual([
+      "Undo the picture of Bea",
+      "Undo the neck of Bea",
+      "Undo the height of Bea",
+      "Undo the name Bea for Ada",
+    ]);
+    expect(scene().actors).toEqual(before.actors);
+    for (let i = 0; i < 4; i++) director.cast.redo();
+    expect(scene().actors).toEqual(after.actors);
+    await settled();
+    expect(await storedScene(bed.disk, sceneId())).toMatchObject({
+      actors: after.actors,
+    });
+  });
+
+  it("keeps the name when the new one is taken", async () => {
+    director.cast.back();
+    await addKing();
+    director.cast.rename("Ada");
+    expect(cast().said?.isBad).toBe(true);
+    expect(names()).toEqual(["Ada", "King"]);
+  });
+
+  it("loses an even background, and gets it back by an undo", async () => {
+    const { behind } = phone.device.castPictures;
+    behind.mockResolvedValueOnce("plain");
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    await vi.waitFor(() => expect(view().figure?.notice?.button).toBeTruthy());
+    // A rectangle has no neck.
+    expect(view().figure?.tabs.map((tab) => tab.is)).toEqual([
+      ...["picture", "height"],
+    ]);
+    const wall = scene().actors;
+    await director.cast.takeBehindAway();
+    await vi.waitFor(() => expect(view().figure?.notice).toBeNull());
+    expect(scene().actors).not.toEqual(wall);
+    director.cast.undo();
+    expect(view().figure?.notice).not.toBeNull();
+    expect(scene().actors).toEqual(wall);
+  });
+
+  it("stays as it was when the background cannot be taken away", async () => {
+    const { withoutBehind } = phone.device.castPictures;
+    withoutBehind.mockRejectedValueOnce(new Error("No figure was found."));
+    const before = scene();
+    await director.cast.takeBehindAway();
+    expect(cast().said).toEqual({ text: "No figure was found.", isBad: true });
+    expect(scene()).toBe(before);
+  });
+
+  it("goes at once without takes, and comes back", () => {
+    director.cast.remove();
+    expect(cast().said?.text).toBe("Ada is out of the play.");
+    expect(names()).toEqual([]);
+    director.cast.undo();
+    expect(names()).toEqual(["Ada"]);
+  });
+
+  it("goes with its takes only after an answer that counts them", async () => {
+    // Why this test matters: a voice goes with the figure. Whoever only wants
+    // the figure away has to read that first.
+    await perform();
+    // What was acted is told on the start page.
+    expect(cast().isOpen).toBe(false);
+    director.cast.open();
+    director.cast.show(scene().actors[0]!.actorId);
+    expect(view().undo.isDisabled).toBe(true);
+    director.cast.remove();
+    expect(view().sheet).toMatchObject({
+      title: "Remove Ada?",
+      text: "1 take goes to the bin with Ada. Undo brings all of it back.",
+    });
+    expect(names()).toEqual(["Ada"]);
+    director.cast.confirmRemove();
+    expect(names()).toEqual([]);
+    expect(cast().said?.text).toContain("1 take is in the bin.");
+    director.cast.undo();
+    expect(scene().takes[0]?.status).toBe("kept");
+  });
+
+  it("stays while a take waits for its decision, which is said", async () => {
+    director.cast.back();
+    director.cast.back();
+    await settled();
+    const { actorId } = scene().actors[0]!;
+    const waiting = { ...scene(), takes: [] };
+    expect(waiting.actors).toHaveLength(1);
+    await director.start({} as HTMLElement);
+    phone.run(0.1);
+    director.act("place");
+    director.pick(actorId);
+    director.act("record");
+    await vi.waitFor(() =>
+      expect(director.getState().theater.session.state).toBe("countdown"),
+    );
+    phone.run(4.1);
+    phone.speak();
+    phone.leaveAr();
+    await settled();
+    director.cast.open();
+    director.cast.show(actorId);
+    director.cast.remove();
+    expect(cast().said).toMatchObject({ isBad: true });
+    expect(names()).toEqual(["Ada"]);
+  });
+
+  it("is an outline when its picture is gone, and the page goes on", async () => {
+    const { figureId } = scene().figures![0]!;
+    await settled();
+    await bed.disk.remove(`${sceneId()}/${figureFile(figureId)}`);
+    const look = await director.cast.lookOf(scene().actors[0]!.actorId);
+    expect(look.size.sizeM).toBeCloseTo(1.7);
+    await director.cast.takeBehindAway();
+    expect(cast().said?.isBad).toBe(true);
+  });
+});
+
+describe("the undo of the page", () => {
+  it("does not touch what was done elsewhere", async () => {
+    // Why this test matters: a take that goes by an undo on this page is
+    // gone without anybody seeing it.
+    await perform();
+    director.cast.open();
+    director.cast.undo();
+    expect(scene().takes[0]?.status).toBe("kept");
+  });
+});
+
+it("has the built-in three in a scene that was not made here", () => {
+  director.cast.open();
+  expect(view().stage.map((one) => one.name)).toEqual([
+    ...["King", "Jester", "Squirrel"],
+  ]);
+  expect(view()).toMatchObject({ does: "act", main: { label: "Act it" } });
+});

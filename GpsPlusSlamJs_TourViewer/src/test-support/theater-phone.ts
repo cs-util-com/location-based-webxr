@@ -11,6 +11,9 @@ import type { ArStage, ArStageHandlers } from "../theater/ar-stage";
 import type { MicHealth, OpenMic } from "../theater/mic-recorder";
 import type { Character } from "../theater/characters";
 import type { TheaterDevice } from "../theater/theater-device";
+import type { CastPictures } from "../theater/cast-pictures";
+import type { FigureShow } from "../theater/figure-show";
+import type { SavedCharacters } from "../theater/saved-characters";
 import type { TheaterFigure } from "../theater/theater-figure";
 import { FakeWorker } from "../theater/voice/test-support/fake-voice-worker";
 import { createVoiceWorkshop } from "../theater/voice/voice-workshop";
@@ -107,10 +110,18 @@ export function theaterPhone(page: TheaterPage) {
     return last(aim) > Math.max(last(place), last(stay), last(unplace));
   }
   const files: { name: string; blob: Blob }[] = [];
+  const large = {
+    show: vi.fn<FigureShow["show"]>(),
+    prove: vi.fn<FigureShow["prove"]>(),
+    yOf: (heightM: number) => 400 - 100 * heightM,
+    neckXAt: vi.fn<FigureShow["neckXAt"]>(() => 0),
+    dispose: vi.fn<FigureShow["dispose"]>(),
+  };
 
   const self = {
     page,
     context,
+    large,
     /** The king. */
     figure: figureOf("builtin:king"),
     figureOf,
@@ -198,6 +209,30 @@ export function theaterPhone(page: TheaterPage) {
       readFigure: vi.fn<TheaterDevice["readFigure"]>(() =>
         Promise.resolve({ idle: document.createElement("canvas") }),
       ),
+      /** Any file is a cut-out person. */
+      castPictures: {
+        make: vi.fn<CastPictures["make"]>((source) =>
+          Promise.resolve({
+            file: "frames" in source ? source.frames : source.picture,
+            look: { crownTop: 0, neck: 0.25 },
+            sure: "neck",
+          }),
+        ),
+        behind: vi.fn<CastPictures["behind"]>(() => Promise.resolve("none")),
+        withoutBehind: vi.fn<CastPictures["withoutBehind"]>(() =>
+          Promise.resolve(new Blob(["cut out"])),
+        ),
+      },
+      characters: {
+        list: vi.fn<SavedCharacters["list"]>(() => Promise.resolve([])),
+        framesOf: vi.fn<SavedCharacters["framesOf"]>((id) =>
+          Promise.resolve(new Blob([`frames of ${id}`])),
+        ),
+        paintFace: vi.fn<SavedCharacters["paintFace"]>(() => Promise.resolve()),
+      },
+      /** The figure that is shown large before AR. Its picture is 100 px high
+       *  for a metre. */
+      showFigure: vi.fn<TheaterDevice["showFigure"]>(() => large),
       controlPictures: vi.fn(() => {
         const [dot, knob, move, bend, point, handle] = Array.from(
           { length: 6 },

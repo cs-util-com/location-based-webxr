@@ -5,6 +5,7 @@
  * Sidecar: `pin-bubble.ts.md`.
  */
 
+import { called } from "./actor-words";
 import type { Knob } from "./pin-edit";
 import type { PinEditor } from "./pin-editor";
 import type { BubbleView } from "./pin-view";
@@ -148,7 +149,7 @@ function partsOf(
       ];
     case "look":
       return [
-        words(`Tap who the ${view.name} should look at.`),
+        words(`Tap who ${called(view.name)} should look at.`),
         ...view.others.map(({ actorId, name }) =>
           chip(name, () => asks.lookAt(actorId), {
             icon: "look",

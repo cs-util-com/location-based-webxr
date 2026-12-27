@@ -6,6 +6,7 @@
  * Sidecar: `scene-keeper.ts.md`.
  */
 
+import { called } from "./actor-words";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   JSON_FILE_TYPE,
@@ -164,7 +165,7 @@ type Lacks = Pick<
 /** What is wrong with a file; empty for nothing. */
 function warningOf({ notWhole, unreadable, pictureless }: Lacks): string {
   if (notWhole.length > 0) {
-    const whose = inWords.format(notWhole.map((one) => `the ${one}`));
+    const whose = inWords.format(notWhole.map(called));
     return ` Not every take of ${whose} is whole, so this file cannot be opened again.`;
   }
   const recordings = count(unreadable, "recording", "recordings");
@@ -390,6 +391,8 @@ export function createSceneKeeper({
   function adopt(opened: HeldScene): void {
     held = opened;
     dispatch(theaterDocumentActions.sceneOpened(opened.scene));
+    // Somebody was put on an empty stage and taken off again.
+    dispatch(theaterDocumentActions.castLeft());
     const lost = opened.unusable.filter((one) => one.reason !== "empty");
     dispatch(
       sceneChanged({

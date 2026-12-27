@@ -6,6 +6,7 @@
  * Sidecar: `sheet-editor.ts.md`.
  */
 
+import { called } from "./actor-words";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   theaterDocumentActions,
@@ -165,7 +166,7 @@ export function createSheetEditor({
       }
       // It came with the scene: what the scene holds is not thrown away.
       const who = nameOf(state().theater.document.scene, actorId);
-      const reason = `The changed voice of the ${who} cannot be made on this phone now. You hear it as it was spoken.`;
+      const reason = `The changed voice of ${called(who)} cannot be made on this phone now. You hear it as it was spoken.`;
       dispatch(warnedLater(reason));
     },
   };

@@ -20,11 +20,17 @@ import {
 } from "../ar-edit/ar-controls";
 import { deviceFacts } from "../checks/device-facts";
 import { openArStage, type ArStage, type ArStageHandlers } from "./ar-stage";
+import { castPictures, type CastPictures } from "./cast-pictures";
 import { characterOf, type Character } from "./characters";
+import { createFigureShow } from "./figure-show";
 import { micKind, openMic, type OpenMic } from "./mic-recorder";
 import type { OwnFigure } from "./own-figure";
 import { readFigure } from "./own-picture";
 import { deviceSceneFiles, type SceneFiles } from "./scene-files";
+import {
+  createSavedCharacters,
+  type SavedCharacters,
+} from "./saved-characters";
 import type { SceneLocks } from "./scene-store";
 import type { FigureSheet } from "./sheet-paint";
 import {
@@ -67,6 +73,12 @@ export interface TheaterDevice {
     file: Blob,
     figure: OwnFigure,
   ) => Promise<FigureSheet["pictures"]>;
+  /** What is made of the pictures that somebody chooses. */
+  readonly castPictures: CastPictures;
+  /** Those that the character maker saved here. */
+  readonly characters: SavedCharacters;
+  /** Shows one figure, large, as it is seen in AR. */
+  readonly showFigure: typeof createFigureShow;
   /** Paints what is drawn around the figure at hand. */
   readonly controlPictures: () => ControlPictures;
   /** Where voices are changed. */
@@ -163,6 +175,9 @@ const thisDevice = (): TheaterDevice => ({
   },
   pictureOf,
   readFigure,
+  castPictures,
+  characters: createSavedCharacters(),
+  showFigure: createFigureShow,
   controlPictures: drawControlPictures,
   openWorkshop: () => createVoiceWorkshop(),
   handOver: async ({ name, blob }, type) =>

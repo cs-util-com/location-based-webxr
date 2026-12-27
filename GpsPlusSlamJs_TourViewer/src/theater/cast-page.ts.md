@@ -1,0 +1,26 @@
+# cast-page.ts
+
+## Purpose
+
+Draws the page on which a person puts together who plays, into `#cast-page` of `theater.html`, and hands on what is tapped, dragged and written there.
+
+## Public API
+
+- `createCastPage(main, options) -> { render(view | null) }` - `null` puts everything away. Throws when the page lacks an element.
+
+## Invariants & assumptions
+
+- **A slider and the neck are shown while a finger moves them and handed over once, when it lifts.** When the browser takes the finger away nothing changes.
+- The neck follows a finger anywhere on the picture and keeps its distance to it, which would hide it.
+- The large figure is drawn in 3D as in AR (`figure-show.ts`), and let go of when it closes. Where the browser cannot, its picture stands there.
+- A keyboard comes by itself only where a name is missing.
+
+## Example
+
+```ts
+page.render(castView(store.getState()));
+```
+
+## Tests
+
+- `cast-page.test.ts` - in jsdom: one after the other, the back gesture, slider, neck, no 3D, a failed start. `playwright-tests/theater-cast.spec.js`.

@@ -1,0 +1,313 @@
+/**
+ * What the page says and offers on which a person puts together who plays:
+ * the stage with all of them, one figure, and what comes up from below.
+ *
+ * Sidecar: `cast-view.ts.md`.
+ */
+
+import { keptTakes, NEW_SCENE, type SceneStep } from "../theater-document";
+import { called } from "./actor-words";
+import type { CastRootState, CastState, CastTab } from "./cast-slice";
+import { isCastStep, undoWords } from "./cast-words";
+import { isPainted, sizeIn } from "./characters";
+import { figureNamed, type OwnFigure } from "./own-figure";
+import { startButton, troubleOf, type StartButton } from "./page-button";
+import { count } from "./scene-words";
+import { headphones, NO_AR, openTitle, type OwnPart } from "./start-view";
+
+/** One who stands on a stage. */
+export interface CastFigure {
+  readonly actorId: string;
+  readonly libraryId: string;
+  readonly name: string;
+  readonly own?: OwnPart;
+  /** Of the whole picture, metres. */
+  readonly tallM: number;
+  /** Said below the name; empty for nothing. */
+  readonly note: string;
+}
+
+/** Whom the page paints itself, to be chosen. */
+interface Painted {
+  readonly libraryId: string;
+  readonly name: string;
+}
+
+/** Something about the open figure that wants an answer. */
+interface Notice {
+  readonly title: string;
+  readonly text: string;
+  readonly button: StartButton | null;
+}
+
+interface FigureView {
+  readonly actorId: string;
+  readonly name: string;
+  /** Another one is another picture of it, to be read anew. */
+  readonly look: string;
+  readonly proofs: number;
+  readonly tab: CastTab;
+  /** Those that can be chosen; none where there is only one. */
+  readonly tabs: readonly { readonly is: CastTab; readonly label: string }[];
+  readonly notice: Notice | null;
+  /** What it says of itself while it speaks. */
+  readonly says: string;
+  readonly figure: OwnFigure | null;
+  /** With those who are as tall as they are. Its own height stands at the
+   *  slider; the empty note keeps all feet on one line. */
+  readonly beside: readonly CastFigure[];
+  readonly another: StartButton;
+  readonly remove: StartButton;
+}
+
+type SheetView =
+  | {
+      readonly is: "add";
+      readonly title: string;
+      readonly painted: readonly Painted[];
+      readonly saved: readonly { readonly id: string; readonly name: string }[];
+      /** Why none of them can be seen; empty for nothing. */
+      readonly trouble: string;
+      readonly isReading: boolean;
+    }
+  | {
+      readonly is: "name";
+      readonly title: string;
+      readonly name: string;
+      readonly add: StartButton;
+    }
+  | {
+      readonly is: "remove";
+      readonly title: string;
+      readonly text: string;
+      readonly yes: StartButton;
+    };
+
+interface CastView {
+  readonly title: string;
+  readonly undo: StartButton;
+  readonly redo: StartButton;
+  readonly said: { readonly text: string; readonly isBad: boolean } | null;
+  readonly trouble: ReturnType<typeof troubleOf>;
+  readonly stage: readonly CastFigure[];
+  /** The main thing to do. */
+  readonly does: "add" | "act";
+  readonly main: StartButton;
+  readonly hint: string;
+  /** `null`: only the stage is seen. */
+  readonly figure: FigureView | null;
+  readonly sheet: SheetView | null;
+}
+
+/** The one from the character maker has drawn mouths, and is cut out. */
+const mayHaveBehind = (figure: OwnFigure): boolean => figure.hasMouths !== true;
+
+const metres = (m: number): string => `${m.toFixed(2)}\u00a0m`;
+
+/** The heights that can be chosen, metres. */
+export const HEIGHTS = { least: 0.2, most: 2.6, step: 0.05 } as const;
+
+function button(
+  { page, cast }: CastRootState,
+  label: string,
+  runs: {
+    readonly is: CastState["busy"];
+    readonly label: string;
+  } | null = null,
+  isUsable = true,
+): StartButton {
+  const isBusy = runs !== null && cast.busy === runs.is;
+  return {
+    label: isBusy ? runs.label : label,
+    isBusy,
+    isDisabled: cast.busy !== null || page.busy !== null || !isUsable,
+  };
+}
+
+function figuresOf(s: CastRootState): CastFigure[] {
+  const { actors, figures } = s.theater.document.scene;
+  return actors.map(({ actorId, libraryId, name }) => {
+    const figure = figureNamed(figures, libraryId);
+    return {
+      ...{ actorId, libraryId, name },
+      ...(!isPainted(libraryId) && {
+        own: {
+          sceneId: s.page.sceneId ?? "",
+          name,
+          ...(figure && { figure }),
+        },
+      }),
+      tallM: sizeIn(figures, libraryId).sizeM,
+      note: "",
+    };
+  });
+}
+/** The tallest and the smallest that the page paints: everybody has seen
+ *  them. */
+const COMPARED = ["builtin:king", "builtin:squirrel"];
+const beside = (): CastFigure[] =>
+  NEW_SCENE.actors
+    .filter(({ libraryId }) => COMPARED.includes(libraryId))
+    .map(({ actorId, libraryId, name }) => {
+      const tallM = sizeIn(undefined, libraryId).sizeM;
+      return { actorId, libraryId, name, tallM, note: metres(tallM) };
+    });
+
+const TABS: Readonly<Record<CastTab, string>> = {
+  picture: "Picture",
+  head: "Head",
+  height: "Height",
+};
+
+function noticeOf(s: CastRootState, figure: OwnFigure | null): Notice | null {
+  const behind = s.cast.behind[figure?.figureId ?? ""] ?? "none";
+  if (behind === "plain") {
+    return {
+      title: "This picture has an even background.",
+      text: "So the figure is a rectangle. The page can take that colour away.",
+      button: button(s, "Take the background away", {
+        is: "cutting",
+        label: "Taking it away",
+      }),
+    };
+  }
+  if (behind === "busy") {
+    return {
+      title: "There is something behind the figure.",
+      text: "As it is, the whole photo moves like a card. In your gallery app, hold a finger on the person, save what it cuts out, and choose that as another picture.",
+      button: null,
+    };
+  }
+  return null;
+}
+
+function figureView(
+  s: CastRootState,
+  all: readonly CastFigure[],
+): FigureView | null {
+  const one = all.find((o) => o.actorId === s.cast.actorId);
+  if (one === undefined) return null;
+  const figure = one.own?.figure ?? null;
+  const { behind } = s.cast;
+  const isCard =
+    figure !== null &&
+    mayHaveBehind(figure) &&
+    (behind[figure.figureId] ?? "none") !== "none";
+  // A rectangle has no neck.
+  const tabs: readonly CastTab[] =
+    figure === null
+      ? []
+      : isCard
+        ? ["picture", "height"]
+        : ["picture", "head", "height"];
+  const tab = tabs.includes(s.cast.tab) ? s.cast.tab : "picture";
+  return {
+    ...{ actorId: one.actorId, name: one.name, tab, figure },
+    look: JSON.stringify([one.libraryId, figure]),
+    proofs: s.cast.proofs,
+    tabs: tabs.map((is) => ({ is, label: TABS[is] })),
+    notice: noticeOf(s, figure),
+    says: `Hello, I am ${called(one.name)}.`,
+    beside: tab === "height" ? [...beside(), { ...one, note: "\u00a0" }] : [],
+    another: button(s, "Another picture"),
+    remove: button(s, `Remove ${called(one.name)}`),
+  };
+}
+
+function sheetView(s: CastRootState): SheetView | null {
+  const { sheet, library } = s.cast;
+  const { scene } = s.theater.document;
+  if (sheet === null) return null;
+  if (sheet.is === "name") {
+    return {
+      ...{ is: "name", title: "What is the name?", name: sheet.name },
+      add: button(
+        s,
+        "Put on the stage",
+        { is: "adding", label: "Putting on the stage" },
+        sheet.name.trim() !== "",
+      ),
+    };
+  }
+  if (sheet.is === "add") {
+    return {
+      is: "add",
+      title: sheet.actorId === null ? "Who takes part?" : "Another picture",
+      painted: NEW_SCENE.actors.map(({ libraryId, name }) => ({
+        ...{ libraryId, name },
+      })),
+      saved: library.is === "ready" ? library.all : [],
+      trouble: library.is === "failed" ? library.why : "",
+      isReading: s.cast.busy === "reading" || s.cast.busy === "changing",
+    };
+  }
+  const who = called(
+    scene.actors.find((one) => one.actorId === sheet.actorId)?.name ?? "",
+  );
+  const n = keptTakes(scene).filter(
+    (take) => take.actorId === sheet.actorId,
+  ).length;
+  return {
+    is: "remove",
+    title: `Remove ${who}?`,
+    text: `${count(n, "take goes", "takes go")} to the bin with ${who}. Undo brings all of it back.`,
+    yes: button(s, "Remove"),
+  };
+}
+
+function stepButton(
+  s: CastRootState,
+  word: "Undo" | "Redo",
+  step: SceneStep | undefined,
+): StartButton {
+  const { scene } = s.theater.document;
+  if (step === undefined || !isCastStep(step)) {
+    return button(s, word, null, false);
+  }
+  return button(s, `${word} ${undoWords(scene, step)}`);
+}
+
+/** What the last step said, here or on the way into AR. */
+function saidOf({ page, cast }: CastRootState): CastView["said"] {
+  if (cast.said !== null) return cast.said;
+  if (page.reason !== null) return { text: page.reason, isBad: true };
+  return page.said === null ? null : { text: page.said, isBad: false };
+}
+
+function hintOf(s: CastRootState, isEmpty: boolean): string {
+  if (isEmpty) return "Text can come later, or never.";
+  if (s.page.hasAr === false) return NO_AR;
+  return headphones(s) || "Works without a text: say what comes to your mind.";
+}
+
+/** `null` while the page is not open. */
+export function castView(
+  s: CastRootState,
+  nowMs: number = Date.now(),
+): CastView | null {
+  if (!s.cast.isOpen) return null;
+  const { past, future } = s.theater.document;
+  const stage = figuresOf(s);
+  const isEmpty = stage.length === 0;
+  const act = startButton(
+    s,
+    "starting",
+    ["Act it", "Starting AR"],
+    s.page.scene.is === "open" && s.page.hasAr === true,
+  );
+  return {
+    title: openTitle(s, nowMs),
+    undo: stepButton(s, "Undo", past.at(-1)),
+    redo: stepButton(s, "Redo", future.at(-1)),
+    said: saidOf(s),
+    trouble: troubleOf(s),
+    stage,
+    does: isEmpty ? "add" : "act",
+    main: isEmpty
+      ? button(s, "Add somebody")
+      : { ...act, isDisabled: act.isDisabled || s.cast.busy !== null },
+    hint: hintOf(s, isEmpty),
+    figure: figureView(s, stage),
+    sheet: sheetView(s),
+  };
+}

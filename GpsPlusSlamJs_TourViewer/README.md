@@ -386,9 +386,12 @@ Every module has a sidecar `.md` next to it. In `src/`:
   A play can have figures of its own (`theater/own-figure.ts`): each has a
   height, a crown and a neck in the `play.json`, and its picture in the folder
   of the scene, which never changes. `theater/add-actor.ts` adds one from a
-  picture or from the character maker's library. Whoever has only one picture
-  nods and stretches with the voice (`theater/talk-motion.ts`), and one whose
-  picture is lost is an outline with its name (`theater/own-looks.ts`).
+  picture or from the character maker's library. The page on
+  which a person puts a play's cast together before AR is
+  `theater/cast-page.ts`, with its rules in `theater/cast-editor.ts` and its
+  words in `theater/cast-view.ts`. Whoever has only one picture nods and
+  stretches with the voice (`theater/talk-motion.ts`), and one whose picture is
+  lost is an outline with its name (`theater/own-looks.ts`).
   `theater.html` (`/tour/theater.html`) is the page,
   `theater/theater-director.ts` runs it.
 - `checks/character-try-out/`: `character-try-out.html`

@@ -1,0 +1,477 @@
+/**
+ * Putting together who plays, outside of AR: a new play, somebody on its
+ * stage, another picture, a name, a height, a neck. Each is a step of the
+ * scene's own undo.
+ *
+ * Sidecar: `cast-editor.ts.md`.
+ */
+
+import type { UnknownAction } from "@reduxjs/toolkit";
+import { newLibraryId } from "../characters/character-record";
+import {
+  cleanName,
+  hasActor,
+  keptTakes,
+  NEW_SCENE,
+  theaterDocumentActions,
+  type TheaterScene,
+} from "../theater-document";
+import { calledFirst } from "./actor-words";
+import { addActor } from "./add-actor";
+import {
+  castActions,
+  type CastRootState,
+  type CastTab,
+  type Chosen,
+} from "./cast-slice";
+import type { CastPictures } from "./cast-pictures";
+import { isCastStep, namedLike, undoWords } from "./cast-words";
+import { characterOf, sizeIn, type Character } from "./characters";
+import { figureIn, figureNamed, type OwnFigure } from "./own-figure";
+import { readLook, type PictureSource } from "./own-looks";
+import type { FigureSource, MadePicture } from "./own-picture";
+import type { SavedCharacters } from "./saved-characters";
+import type { SceneCards } from "./scene-cards";
+import type { HeldScene } from "./scene-store";
+import { count } from "./scene-words";
+import { diskWords } from "./take-maker";
+import { errorFields, type TheaterLog } from "./theater-log";
+
+/** Whom somebody is to look like, as it is tapped. */
+type Source =
+  | Exclude<Chosen, { is: "file" }>
+  | { readonly is: "file"; readonly file: Blob };
+
+interface CastOptions {
+  readonly state: () => CastRootState;
+  readonly dispatch: (action: UnknownAction) => unknown;
+  readonly cards: Pick<SceneCards, "begin">;
+  /** The scene that is open; throws when none is. */
+  readonly scene: () => Pick<HeldScene, "savePicture" | "readPicture">;
+  /** The play was changed: it has to be written. */
+  readonly changed: () => void;
+  readonly history: (type: "undo" | "redo") => void;
+  readonly pictures: CastPictures;
+  readonly decode: PictureSource["decode"];
+  readonly characters: Pick<SavedCharacters, "list" | "framesOf">;
+  readonly log: Pick<TheaterLog, "add">;
+}
+
+/** Nothing here rejects: what went wrong is said on the page, and the play is
+ *  as it was then. While something runs only a picture that is being read can
+ *  be called off, by going back. */
+export interface CastEditor {
+  /** A new play, its stage empty. */
+  begin(): Promise<void>;
+  /** The stage of the play that is open. */
+  open(): void;
+  /** All layers are gone. */
+  close(): void;
+  /** Closes the layer on top. */
+  back(): void;
+  show(actorId: string): void;
+  tab(tab: CastTab): void;
+  /** Lets the open figure nod and speak. */
+  prove(): void;
+  /** Asks for somebody new, or for another look of the open figure. */
+  ask(whom: "new" | "open"): void;
+  pick(source: Source): Promise<void>;
+  /** The name of the one that was picked, as far as it is written. */
+  type(name: string): void;
+  /** Puts the one that was picked on the stage. */
+  add(): Promise<void>;
+  // The open figure.
+  rename(name: string): void;
+  setHeight(heightM: number): void;
+  setNeck(neck: number, neckX: number): void;
+  takeBehindAway(): Promise<void>;
+  /** Takes it out of the play; asks first when it has takes. */
+  remove(): void;
+  confirmRemove(): void;
+  undo(): void;
+  redo(): void;
+  /** Reads anew which characters are saved. */
+  readLibrary(): Promise<void>;
+  /** How this actor looks. */
+  lookOf(actorId: string): Promise<Character>;
+}
+
+const NO_NAME = "A name needs at least one letter.";
+const NO_NECK =
+  "No neck can be seen in this picture, so this is a guess. Look at the nod.";
+const NOT_READ = "This picture could not be read. Try again.";
+const NOT_KEPT = "The picture could not be kept. Try again.";
+const NOT_NOW = "That cannot be changed right now. Try again.";
+const WAITS = "A take waits for your decision. Decide about it in AR first.";
+
+/** Errors of these kinds have words for a person. */
+const WITH_WORDS = ["Error", "CutError", "LibraryUnavailable"];
+const wordsOf = (e: unknown, otherwise: string): string =>
+  e instanceof Error && WITH_WORDS.includes(e.name)
+    ? e.message
+    : diskWords(e, otherwise);
+
+export function createCastEditor({
+  state,
+  dispatch,
+  cards,
+  scene: held,
+  changed,
+  history,
+  pictures,
+  decode,
+  characters,
+  log,
+}: CastOptions): CastEditor {
+  const { castBegun, castEnded, castSaid } = castActions;
+  const { figureOpened, sheetShown, behindSeen, libraryRead } = castActions;
+  const document = () => state().theater.document;
+  const scene = (): TheaterScene => document().scene;
+  const cast = () => state().cast;
+  /** What was made of the one that was picked, while its name is asked. */
+  let made: MadePicture | null = null;
+  /** Another one was picked, or none any more. */
+  let picks = 0;
+
+  const say = (text: string, isBad = false): unknown =>
+    dispatch(castSaid({ text, isBad }));
+  function failed(where: string, e: unknown, otherwise: string): void {
+    log.add("error", errorFields(where, e));
+    say(wordsOf(e, otherwise), true);
+  }
+  /** Changes the play and writes it; gives whether it was changed. */
+  function change(action: UnknownAction): boolean {
+    const before = scene();
+    dispatch(action);
+    if (scene() === before) return false;
+    changed();
+    return true;
+  }
+  const actorOf = (actorId: string | null) =>
+    scene().actors.find((actor) => actor.actorId === actorId);
+  const openOne = () => actorOf(cast().actorId);
+  const figureOf = (actorId: string | null): OwnFigure | undefined =>
+    figureNamed(scene().figures, actorOf(actorId)?.libraryId ?? "");
+  const isTaken = (name: string, but?: string): boolean =>
+    scene().actors.some(
+      (one) => one.actorId !== but && namedLike(one.name, name),
+    );
+  function freeName(name: string): string {
+    let free = name;
+    for (let n = 2; isTaken(free); n++) free = `${name.slice(0, 36)} ${n}`;
+    return free;
+  }
+
+  function show(actorId: string | null, tab: CastTab = "picture"): void {
+    dispatch(figureOpened({ actorId, tab }));
+    if (actorId !== null) void lookBehind(actorId);
+  }
+  async function lookBehind(actorId: string): Promise<void> {
+    const figure = figureOf(actorId);
+    if (figure === undefined || figure.hasMouths) return;
+    const { figureId } = figure;
+    if (cast().behind[figureId] !== undefined) return;
+    try {
+      const file = await held().readPicture(figureId);
+      // It is an outline then, and has nothing behind it.
+      if (file === null) return;
+      const behind = await pictures.behind(file);
+      dispatch(behindSeen({ figureId, behind }));
+    } catch (e) {
+      log.add("error", errorFields("look behind a figure", e));
+    }
+  }
+
+  const sourceOf = async (source: Source): Promise<FigureSource | null> => {
+    if (source.is === "painted") return null;
+    if (source.is === "file") return { picture: source.file };
+    return { frames: await characters.framesOf(source.id) };
+  };
+  const nameOfSource = (source: Source): string => {
+    if (source.is === "painted") return paintedName(source.libraryId);
+    const { library } = cast();
+    const all = library.is === "ready" ? library.all : [];
+    return source.is === "saved"
+      ? (all.find((one) => one.id === source.id)?.name ?? "")
+      : "";
+  };
+
+  /** The one who is open looks like `like`, a picture or one that the page paints.
+   *  Throws with words to show. */
+  async function recast(
+    actorId: string,
+    like: MadePicture | string,
+  ): Promise<void> {
+    const actor = actorOf(actorId);
+    const here = held();
+    if (actor === undefined) throw new Error(NOT_NOW);
+    let looks: { libraryId: string } | { figure: OwnFigure };
+    if (typeof like === "string") looks = { libraryId: like };
+    else {
+      const { figures } = scene();
+      const heightM =
+        figureNamed(figures, actor.libraryId)?.heightM ??
+        sizeIn(figures, actor.libraryId).sizeM;
+      const figureId = newLibraryId(Date.now(), Math.random);
+      const figure = figureIn({ figureId, heightM, ...like.look });
+      if (figure === null) throw new Error("There is nobody in this picture.");
+      await here.savePicture(figureId, like.file);
+      if (held() !== here) throw new Error(NOT_NOW);
+      looks = { figure };
+    }
+    const isSame = "libraryId" in looks && looks.libraryId === actor.libraryId;
+    const action = theaterDocumentActions.actorRecast({ actorId, ...looks });
+    if (!change(action) && !isSame) throw new Error(NOT_NOW);
+  }
+  /** Opens somebody who has just got this picture. A guess at the neck is to
+   *  be looked at, unless it is that of a whole photo. */
+  async function showMade(
+    actorId: string,
+    picture: MadePicture | null,
+  ): Promise<void> {
+    if (picture?.sure !== "guess") return show(actorId);
+    dispatch(figureOpened({ actorId, tab: "head" }));
+    await lookBehind(actorId);
+    const { behind, busy, said, tab, ...now } = cast();
+    const isThere = now.actorId === actorId && tab === "head";
+    const isCut = behind[figureOf(actorId)?.figureId ?? ""] === "none";
+    if (isThere && isCut && busy === null && said === null) say(NO_NECK);
+  }
+
+  async function pick(source: Source): Promise<void> {
+    const { sheet, busy } = cast();
+    if (busy !== null || sheet?.is !== "add") return;
+    const { actorId } = sheet;
+    const mine = ++picks;
+    const isCalledOff = (): boolean => mine !== picks;
+    dispatch(castBegun("reading"));
+    try {
+      const from = await sourceOf(source);
+      const picture = from && (await pictures.make(from));
+      if (isCalledOff()) return;
+      if (actorId === null) {
+        made = picture;
+        const name = nameOfSource(source);
+        dispatch(castEnded());
+        dispatch(
+          sheetShown({
+            is: "name",
+            chosen: source.is === "file" ? { is: "file" } : source,
+            name: name === "" ? "" : freeName(name),
+          }),
+        );
+        return;
+      }
+      dispatch(castBegun("changing"));
+      await recast(
+        actorId,
+        source.is === "painted" ? source.libraryId : picture!,
+      );
+      dispatch(castEnded());
+      await showMade(actorId, picture);
+    } catch (e) {
+      if (!isCalledOff()) failed("pick a picture", e, NOT_READ);
+    }
+  }
+
+  async function add(): Promise<void> {
+    const { sheet, busy } = cast();
+    if (busy !== null || sheet?.is !== "name") return;
+    const { chosen, name: written } = sheet;
+    const name = cleanName(written);
+    if (name === null) return void say(NO_NAME, true);
+    if (isTaken(name)) return void say(takenWords(name), true);
+    const picture = made;
+    dispatch(castBegun("adding"));
+    try {
+      let actorId: string;
+      if (chosen.is === "painted") {
+        actorId = newLibraryId(Date.now(), Math.random);
+        const { libraryId } = chosen;
+        const { actorAdded } = theaterDocumentActions;
+        if (!change(actorAdded({ actorId, name, libraryId }))) {
+          throw new Error(NOT_NOW);
+        }
+      } else {
+        if (picture === null) throw new Error(NOT_READ);
+        const make = () => Promise.resolve(picture);
+        const options = { state, dispatch, scene: held, changed, make };
+        const added = await addActor(options, { name, picture: picture.file });
+        actorId = added.actorId;
+      }
+      made = null;
+      dispatch(castEnded());
+      await showMade(actorId, picture);
+    } catch (e) {
+      failed("add somebody", e, NOT_KEPT);
+    }
+  }
+
+  function rename(text: string): void {
+    const actor = openOne();
+    if (actor === undefined || cast().busy !== null) return;
+    const name = cleanName(text);
+    if (name === actor.name) return;
+    if (name === null) return void say(NO_NAME, true);
+    if (isTaken(name, actor.actorId)) return void say(takenWords(name), true);
+    const { actorId } = actor;
+    change(theaterDocumentActions.actorRenamed({ actorId, name }));
+  }
+
+  function reshape(
+    of: Parameters<typeof theaterDocumentActions.figureChanged>[0]["change"],
+  ): void {
+    const { actorId, busy } = cast();
+    if (actorId === null || busy !== null) return;
+    const { figureChanged } = theaterDocumentActions;
+    change(figureChanged({ actorId, change: of }));
+  }
+
+  async function takeBehindAway(): Promise<void> {
+    const { actorId, busy } = cast();
+    const figure = figureOf(actorId);
+    if (actorId === null || figure === undefined || busy !== null) return;
+    dispatch(castBegun("cutting"));
+    try {
+      const file = await held().readPicture(figure.figureId);
+      if (file === null) throw new Error(NOT_READ);
+      const picture = await pictures.withoutBehind(file);
+      const cut = await pictures.make({ picture });
+      await recast(actorId, cut);
+      dispatch(castEnded());
+      await showMade(actorId, cut);
+    } catch (e) {
+      failed("take the background away", e, NOT_KEPT);
+    }
+  }
+
+  function takeOut(actorId: string): void {
+    const actor = actorOf(actorId);
+    if (actor === undefined) return;
+    const n = takesOf(actorId);
+    if (!change(theaterDocumentActions.actorRemoved({ actorId }))) {
+      dispatch(sheetShown(null));
+      return void say(NOT_NOW, true);
+    }
+    show(null);
+    const bin =
+      n === 0 ? "" : ` ${count(n, "take is", "takes are")} in the bin.`;
+    say(`${calledFirst(actor.name)} is out of the play.${bin}`);
+  }
+  const takesOf = (actorId: string): number =>
+    keptTakes(scene()).filter((take) => take.actorId === actorId).length;
+
+  function go(type: "undo" | "redo"): void {
+    const { past, future } = document();
+    const step = (type === "undo" ? past : future).at(-1);
+    if (cast().busy !== null || step === undefined || !isCastStep(step)) return;
+    const words = undoWords(scene(), step);
+    const before = scene();
+    history(type);
+    if (scene() === before)
+      return void say(document().draft ? WAITS : NOT_NOW, true);
+    // The one that was open may never have come, or have come back.
+    const { actorId, tab } = cast();
+    if (actorId !== null && !hasActor(scene(), actorId)) show(null);
+    else if (actorId !== null && step.kind === "figure") show(actorId, tab);
+    say(`${type === "undo" ? "Undone" : "Done again"}: ${words}.`);
+  }
+
+  /** An empty play counts as a new one. */
+  function left(): void {
+    const { past, future } = document();
+    const before = scene();
+    dispatch(theaterDocumentActions.castLeft());
+    // Nothing of it is on the disk unless somebody was on the stage.
+    const hadSomebody = past.length + future.length > 0;
+    if (scene() !== before && hadSomebody) changed();
+  }
+
+  async function readLibrary(): Promise<void> {
+    try {
+      const all = await characters.list();
+      dispatch(libraryRead({ is: "ready", all }));
+    } catch (e) {
+      log.add("error", errorFields("list the saved characters", e));
+      const why = wordsOf(e, "The characters of this phone cannot be read.");
+      dispatch(libraryRead({ is: "failed", why }));
+    }
+  }
+
+  return {
+    async begin() {
+      if (!(await cards.begin())) return;
+      dispatch(theaterDocumentActions.castEmptied());
+      dispatch(castActions.castOpened());
+    },
+    open() {
+      const { page } = state();
+      const isFree = page.busy === null && page.goingTo === null;
+      if (page.scene.is === "open" && isFree)
+        dispatch(castActions.castOpened());
+    },
+    close() {
+      if (!cast().isOpen) return;
+      picks += 1;
+      dispatch(castActions.castClosed());
+      left();
+    },
+    back() {
+      const { busy, isOpen } = cast();
+      if (!isOpen || (busy !== null && busy !== "reading")) return;
+      if (state().page.busy !== null) return;
+      picks += 1;
+      dispatch(castEnded());
+      dispatch(castActions.layerClosed());
+      if (!cast().isOpen) left();
+    },
+    show(actorId) {
+      if (cast().busy === null) show(actorId);
+    },
+    tab: (tab) => void dispatch(castActions.tabChosen(tab)),
+    prove: () => void dispatch(castActions.proofAsked()),
+    ask(whom) {
+      const { busy, actorId } = cast();
+      if (busy !== null) return;
+      made = null;
+      dispatch(
+        sheetShown({ is: "add", actorId: whom === "open" ? actorId : null }),
+      );
+      void readLibrary();
+    },
+    pick,
+    type: (name) => void dispatch(castActions.nameTyped(name)),
+    add,
+    rename,
+    setHeight: (heightM) => reshape({ heightM }),
+    setNeck: (neck, neckX) => reshape({ neck, neckX }),
+    takeBehindAway,
+    remove() {
+      const { actorId, busy } = cast();
+      if (actorId === null || busy !== null) return;
+      if (document().draft !== null) return void say(WAITS, true);
+      if (takesOf(actorId) === 0) takeOut(actorId);
+      else dispatch(sheetShown({ is: "remove", actorId }));
+    },
+    confirmRemove() {
+      const { sheet } = cast();
+      if (sheet?.is === "remove") takeOut(sheet.actorId);
+    },
+    undo: () => go("undo"),
+    redo: () => go("redo"),
+    readLibrary,
+    async lookOf(actorId) {
+      const actor = actorOf(actorId);
+      const painted = characterOf(actor?.libraryId ?? "");
+      if (painted !== undefined) return painted;
+      const read = (figureId: string) => held().readPicture(figureId);
+      const source = { read, decode, log };
+      return readLook(source, actor?.name ?? "", figureOf(actorId));
+    },
+  };
+}
+
+const paintedName = (libraryId: string): string =>
+  NEW_SCENE.actors.find((one) => one.libraryId === libraryId)?.name ?? "";
+const takenWords = (name: string): string =>
+  `There is already somebody called ${name}.`;

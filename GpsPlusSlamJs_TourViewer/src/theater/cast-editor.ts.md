@@ -1,0 +1,36 @@
+# cast-editor.ts
+
+## Purpose
+
+Putting together who plays, outside of AR: a new play, somebody on its stage, another picture, a name, a height, a neck.
+
+## Public API
+
+- `createCastEditor(options) -> CastEditor`
+  - `begin()` a new play with an empty stage; `open()` the stage of the open one; `back()` closes the layer on top, `close()` all.
+  - `ask("new" | "open")`, `pick(source)`, `type(name)`, `add()` - whom to choose, for somebody new or the open figure; then the name; then the stage.
+  - `rename`, `setHeight`, `setNeck`, `takeBehindAway`, `remove`, `confirmRemove` - the figure that is open.
+  - `undo`, `redo`, `prove`, `tab`, `show`, `readLibrary`, `lookOf(actorId)`.
+  - Nothing rejects. What went wrong is in `cast.said`, and the play is as it was.
+
+## Invariants & assumptions
+
+- **Each change is one step of the scene's undo.** The page undoes only steps about who plays: a take that was kept in AR would go here without being seen.
+- **A picture is on the disk before the play names it**, for a new actor (`add-actor.ts`) and for another picture alike.
+- An empty stage is not written until somebody is on it. A play that is left empty gets those of a new one, so it counts as one in which nothing is.
+- Only the reading of a picture can be called off by going back. While something is written nothing closes and nothing else begins.
+- Two who play never have one name; capitals do not tell them apart.
+- Another picture keeps the height. A figure cut of its background is a new picture, so the undo brings the old one back.
+- Somebody with takes is asked about first. Nobody is removed while a take waits for its decision.
+
+## Example
+
+```ts
+await editor.pick({ is: "file", file });
+editor.type("Ada");
+await editor.add();
+```
+
+## Tests
+
+- `cast-editor.test.ts` - on the files of a scene: a new play that stays empty, the order of the writes, names, failures, going back, each step and its undo, the background, removing with and without takes. `cast-page.test.ts` - through the page.
