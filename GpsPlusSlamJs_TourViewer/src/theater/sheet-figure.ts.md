@@ -28,4 +28,4 @@ const made = cut?.made ?? (await makePicture({ picture: file }));
 
 ## Tests
 
-`sheet-figure.test.ts`, with the real cut and without its thread: sheets of one and two rows, on white and cut out; four people, somebody with a cape, three and eight in a row; calling off; a cut that breaks down.
+`sheet-figure.test.ts`, with the real cut and without its thread: sheets of one and two rows, on white and cut out; four people, somebody with a cape, three and eight in a row; calling off; a cut that breaks down. `playwright-tests/theater-cast.spec.js` - a drawn sheet of two rows in a browser.

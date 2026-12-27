@@ -26,4 +26,4 @@ if ((await castPictures.behind(file)) === "plain") offerToCut();
 
 ## Tests
 
-- `playwright-tests/theater-cast.spec.js` - a picture with a white wall, on real canvases.
+- `playwright-tests/theater-cast.spec.js` - a picture with a white wall, on real canvases, and a sheet of poses through the real Worker.

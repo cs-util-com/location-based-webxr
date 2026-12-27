@@ -13,4 +13,4 @@
 
 ## Tests
 
-None: it needs a real Worker. `cut-client.test.ts` and `sheet-figure.test.ts` put a fake in its place.
+None: it needs a real Worker. `cut-client.test.ts` and `sheet-figure.test.ts` put a fake in its place. `character-maker.spec.js` and `theater-cast.spec.js` (Playwright) run it.
