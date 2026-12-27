@@ -48,8 +48,9 @@ function meterAt(frameS: number) {
 
 describe("the loudness of the microphone", () => {
   // Why this test matters: AR draws 60 pictures a second on one phone and 15 on
-  // another. The voice lies at the same second on both.
-  it.each([1 / 60, 1 / 15, 0.15])(
+  // another, and none while the page's timer has to do. The voice lies at the
+  // same second on all.
+  it.each([1 / 60, 1 / 15, 0.15, 0.25])(
     "finds the voice with a picture every %s s",
     (frameS) => {
       const { meter, readTo } = meterAt(frameS);

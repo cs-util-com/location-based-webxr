@@ -44,6 +44,7 @@ One take from the tap that asks for it to its last slice: the microphone, the co
   - A tap first brings the text to its own second, so it counts for the line that is over by then.
   - The take ends by itself after the last line. The longest take ends with the last own line that was done, and `cutOff` says so.
   - The voice in the line at hand is looked for before the take ends (`voice-meter.ts`), so a line that a call cuts off keeps what was said of it.
+  - The loudness is read with every frame, by the timer of 0.25 s and right before a tap or an end is looked at: AR may draw nothing for a while.
   - Without a text none of this runs, and no sound is measured.
 
 ## Example

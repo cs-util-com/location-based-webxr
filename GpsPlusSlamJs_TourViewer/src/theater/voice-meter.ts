@@ -8,9 +8,9 @@
 
 import { voiceSpan, type LoudFrame, type VoiceSpan } from "./voice-span";
 
-/** The browser keeps so many samples: at 48 kHz a frame of AR may come after
- *  0.17 s without a gap. */
-const KEPT_SAMPLES = 8192;
+/** The browser keeps so many samples, 0.34 s at 48 kHz: longer than the page's
+ *  timer waits (0.25 s), which reads them while AR draws no picture. */
+const KEPT_SAMPLES = 16_384;
 /** How long each piece is that is measured. */
 const STEP_S = 0.02;
 /** Nothing is quieter than this. */
@@ -22,7 +22,7 @@ const MARGIN_DB = 8;
 const LEAST_DB = -58;
 
 export interface VoiceMeter {
-  /** Every frame; `now` is the second of the recording. */
+  /** With every frame, on the timer and before `voiceIn`; `now` is the second of the recording. */
   read(now: number): void;
   /** Where the voice of a turn lies; `null` when there was none. */
   voiceIn(turn: {

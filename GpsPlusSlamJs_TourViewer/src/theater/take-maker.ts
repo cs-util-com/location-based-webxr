@@ -234,6 +234,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     ends += 1;
     live = track = press = null;
     clearInterval(timer);
+    meter?.read(take.elapsedS());
     const recordedS = take.end(at);
     finished = take.finish().then(closeMic);
     const text = type === "timeout" ? {} : { voice: voiceAtHand(recordedS) };
@@ -260,15 +261,14 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   function lookAtText(): void {
     const { script } = o.session();
     if (live === null || script === undefined) return;
-    const now = live.elapsedS();
-    meter?.read(now);
-    o.inText?.({ type: "tick", now });
+    o.inText?.({ type: "tick", now: live.elapsedS() });
     if (o.session().script?.phase === "done") endTake("stop");
   }
 
   function tapText(tap: TextTap): void {
     if (live === null || o.session().script === undefined) return;
     const now = live.elapsedS();
+    meter?.read(now);
     // The clock may be past the line that is still shown.
     o.inText?.({ type: "tick", now });
     const voice = voiceAtHand(now);
@@ -410,6 +410,8 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
 
   function tick(): void {
     if (live === null) return;
+    // AR may draw nothing for a while, and what is not read in time is lost.
+    meter?.read(live.elapsedS());
     if (press !== null && performance.now() - press.atMs >= HOLD_MS) {
       endTake("stop", press.reached);
       return;

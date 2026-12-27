@@ -124,6 +124,73 @@ describe("a figure that is acted with the text", () => {
   });
 });
 
+describe("a line while AR draws no picture", () => {
+  const [ROOM, VOICE] = [0.001, 0.1];
+  /** The microphone hears a voice in these seconds of the context's clock. */
+  let spoken: (readonly [fromS: number, toS: number])[] = [];
+  const now = () => phone.context.currentTime;
+  /** Time passes, and only the page's timer runs. */
+  function stall(seconds: number): void {
+    for (let i = 0; i < Math.round(seconds / 0.25); i++) {
+      phone.wait(0.25);
+      vi.advanceTimersByTime(250);
+    }
+  }
+  beforeEach(async () => {
+    spoken = [];
+    const node = { connect: vi.fn(), disconnect: vi.fn() };
+    Object.assign(phone.context, {
+      createMediaStreamSource: () => node,
+      createAnalyser: () => ({
+        ...node,
+        getFloatTimeDomainData(samples: Float32Array) {
+          const firstS = now() - samples.length / 48_000;
+          samples.forEach((_, i) => {
+            const t = firstS + i / 48_000;
+            const isVoice = spoken.some(([a, b]) => t >= a && t < b);
+            samples[i] = isVoice ? VOICE : ROOM;
+          });
+        },
+      }),
+    });
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await begin("king");
+  });
+  afterEach(() => void vi.useRealTimers());
+  const firstLine = async () => {
+    const beganS = session().script!.beganS!;
+    const zeroS = now() - director.take.ranS();
+    director.take.tap("said");
+    director.take.stop();
+    await until("reviewing");
+    const { fromS, toS } = draft()!.lines![0]!;
+    return { fromS: fromS + zeroS, toS: toS + zeroS, beganS };
+  };
+
+  // Why this test matters: what is not measured is a rest, and a rest is
+  // silent: the person would hear their line without its last words.
+  it("is measured by the timer of the page", async () => {
+    act(1);
+    const at = now();
+    spoken = [[at + 0.4, at + 1.9]];
+    stall(4);
+    const { fromS, toS } = await firstLine();
+    expect(Math.abs(fromS - (at + 0.25))).toBeLessThan(0.05);
+    expect(Math.abs(toS - (at + 2.1))).toBeLessThan(0.05);
+  });
+
+  // Why this test matters: a tap comes between two pictures, right behind the
+  // last word.
+  it("is measured up to the tap", async () => {
+    const at = now() + 1;
+    spoken = [[at - 0.5, at + 0.4]];
+    act(1);
+    phone.wait(0.5);
+    const { toS } = await firstLine();
+    expect(toS).toBeGreaterThan(at + 0.38);
+  });
+});
+
 describe("a second figure", () => {
   beforeEach(async () => {
     await actKing();
