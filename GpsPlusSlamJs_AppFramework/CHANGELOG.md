@@ -4,6 +4,8 @@
 
 ### Added
 
+- **`storage/capped-response-body`**: `readResponseBodyCapped` as a deep import, for
+  an app that reads a public data service.
 - **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a
   page that must not load `h3-js`. `geo/h3-proximity` still exports it.
 - **`checkedVeilRiseDeg`** (`visualization/atmosphere/horizon-veil`, a deep
