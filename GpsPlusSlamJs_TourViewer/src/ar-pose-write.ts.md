@@ -38,11 +38,26 @@ visit's settle rebuilds that geo from are always two views of one pose.
   One that faces the room of this visit keeps its odometry rotation; any
   other keeps its geo's heading (`facing: "geo"`), drawn meanwhile through
   the choice's alignment.
-  An item whose turn does not show is written with no turn of its own
-  and drawn with none, so the station's frame hung from its placement
-  (`creator-previews.ts`) stands upright and turned as the station is.
+  The view does not matter: an item whose turn does not show keeps its
+  heading too, for the view it may be switched to, and its placement is
+  drawn with that heading, so the station's frame hung from it
+  (`creator-previews.ts`) is turned as the station is.
 - **A turn makes the facing the room's**: the creator set it against what
   stands around it, so a later correction turns it with the room.
+- **A Move leaves a viewpoint and an aim point where they are**
+  (`station-points.ts`), a stand-here video's footprints too: the format
+  makes them a property of the place, the desktop's move leaves them, and
+  AR has no way to set one again, so one taken along would overwrite a spot
+  somebody measured. The first placement in a visit notes whether the item
+  had one (`pointsStay`), for the settle.
+- **Known limit: `pointsStay` is decided once per visit**, so a viewpoint
+  made after an item's first Move of a visit can get the wrong correction.
+  An item that had one before keeps the first Move's answer, and its new
+  viewpoint is left uncorrected. One made between two Moves is corrected
+  from the later Move's moment, not from its own. Nothing reaches this
+  today: the AR inspector edits can make a first viewpoint
+  (`ar-edit/ar-edit-commands.ts`), but no page has them yet. One that
+  gets them has to decide it anew.
 - **An item with no placement in this visit stands at its geo**, so a turn
   or a lift changes that geo (`geo-pose-rules.ts`) and it still has none:
   the settle leaves it alone.

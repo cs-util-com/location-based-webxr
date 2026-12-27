@@ -1118,7 +1118,7 @@
         <div class="brand-mark" aria-hidden="true">T</div>
         <div class="brand-text">
           <div class="tour-name" id="tour-name">Old town square walk</div>
-          <div class="tour-file" id="tour-file">marktplatz-tour.zip</div>
+          <div class="tour-file" id="tour-file">market-square-tour.zip</div>
         </div>
       </div>
       <div class="topbar-spacer"></div>
@@ -1174,7 +1174,7 @@
       </svg>
       <div>
         <div class="err-title">
-          Couldn't save to <span id="err-file">marktplatz-tour.zip</span>
+          Couldn't save to <span id="err-file">market-square-tour.zip</span>
         </div>
         <div class="tiny">
           Your edit is kept on this computer. The file on disk still has the
@@ -1427,7 +1427,7 @@
         "use strict";
 
         // ---------------------------------------------------------------
-        // Fake data around Marktplatz, Tuebingen
+        // Fake data around a market square
         // ---------------------------------------------------------------
         const CENTER = [48.52027, 9.05365];
         const WALK = [
@@ -1501,7 +1501,7 @@
           },
           {
             kind: "pin",
-            text: "Steps down towards the Neckar.",
+            text: "Steps down towards the river.",
             lat: 48.51994,
             lng: 9.05292,
           },
@@ -1605,7 +1605,7 @@
           noWrite: !("showSaveFilePicker" in window),
           changes: { text: 0, moved: 0, deleted: 0 },
           version: 3,
-          fileName: "marktplatz-tour.zip",
+          fileName: "market-square-tour.zip",
           scanNames: [],
           collapsed: false,
           filter: "",
@@ -1721,7 +1721,7 @@
         // Loading a tour (all fake)
         // ---------------------------------------------------------------
         function loadTour(fileName, scanNames) {
-          state.fileName = fileName || "marktplatz-tour.zip";
+          state.fileName = fileName || "market-square-tour.zip";
           state.scanNames = scanNames || [];
           state.objects = SEED.map((s) => ({
             id: nextId++,
@@ -1813,8 +1813,8 @@
               const dir = await window.showDirectoryPicker({
                 mode: "readwrite",
               });
-              loadTour(dir.name + "/marktplatz-tour.zip", [
-                "marktplatz-scan-1.zip",
+              loadTour(dir.name + "/market-square-tour.zip", [
+                "market-square-scan-1.zip",
               ]);
             } catch (err) {
               if (err && err.name !== "AbortError")
@@ -1830,7 +1830,7 @@
           );
           const tour = files.find((f) => !/scan/i.test(f.name));
           loadTour(
-            tour ? tour.name : "marktplatz-tour.zip",
+            tour ? tour.name : "market-square-tour.zip",
             files.filter((f) => f !== tour).map((f) => f.name),
           );
         });
@@ -1838,9 +1838,9 @@
           loadTour(chosenZip, state.scanNames),
         );
         $("#sample-btn").addEventListener("click", () =>
-          loadTour("marktplatz-tour.zip", [
-            "marktplatz-scan-1.zip",
-            "marktplatz-scan-2.zip",
+          loadTour("market-square-tour.zip", [
+            "market-square-scan-1.zip",
+            "market-square-scan-2.zip",
           ]),
         );
 

@@ -14,8 +14,9 @@ poster without leaving the editor.
 - `VideoPreviewDeps`:
   - `load(path)` - a tour file as a blob (the page's `readContent`);
   - `mayEdit()` (default: yes) - asked at the press, before a frame is taken.
-  - `usePoster(image)` - makes the grabbed frame the poster; resolves true
-    once written, false when refused (the page has said why);
+  - `usePoster(image)` (optional) - makes the grabbed frame the poster;
+    resolves true once written, false when refused (the page has said why).
+    Absent: no "Use current frame" and no line under it;
   - `grab(video)` (optional) - the frame shown, as a JPEG. The default draws
     it through a canvas at the clip's own size (quality 0.85). It gives null
     when the clip shows no picture or the canvas refuses;
