@@ -351,16 +351,16 @@ describe.each(["AR", "desktop"] as const)("the inspector on %s", (page) => {
 
   describe("a press that begins while a text is typed", () => {
     /** A press on `control` with the mouse or a finger as Chromium sends it,
-     *  let go at `to`: the button down takes the focus from the field, and a
+     *  let go at the height `to`: the button down takes the focus from the field, and a
      *  click follows only on the element that went down, still in the page. */
     const pressOn = (
       control: HTMLElement,
-      { to = [100, 100], between = () => undefined as void } = {},
+      { to = 100, between = () => undefined } = {},
     ) => {
       const { act } = control.dataset;
-      const at = (type: string, [clientX, clientY]: number[]) =>
-        new MouseEvent(type, { bubbles: true, clientX, clientY });
-      control.dispatchEvent(at("mousedown", [100, 100]));
+      const at = (type: string, clientY: number) =>
+        new MouseEvent(type, { bubbles: true, clientX: 100, clientY });
+      control.dispatchEvent(at("mousedown", 100));
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -423,7 +423,7 @@ describe.each(["AR", "desktop"] as const)("the inspector on %s", (page) => {
       // and one that began for one place must never act on another.
       const { store, select, shell } = typing();
       typeInto("title", "The gate");
-      pressOn(button("close"), { to: [100, 140] });
+      pressOn(button("close"), { to: 140 });
       expect(store.getState().editorView.selected).toBe("station:a");
       typeInto("title", "The arch");
       pressOn(button("close"), { between: () => select("station:b") });
