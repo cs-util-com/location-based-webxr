@@ -145,10 +145,7 @@ describe("createGpuTrainer", () => {
   it("is the gpu kind and probes the given card", async () => {
     const { trainer } = setup();
     expect(trainer.kind).toBe("gpu");
-    await expect(trainer.probe()).resolves.toEqual({
-      kind: "no-webgpu",
-      detail: "this browser has no WebGPU",
-    });
+    await expect(trainer.probe()).resolves.toEqual({ kind: "no-webgpu" });
   });
 
   // Why: the worker gets the window's photos in the job's order, its
@@ -234,8 +231,8 @@ describe("createGpuTrainer", () => {
         new AbortController().signal,
       );
       await settle();
-      s.worker.reply(finished({ outcome }));
-      expect((await run).outcome).toBe(outcome);
+      s.worker.reply(finished({ outcome, memoryRanOut: true }));
+      expect(await run).toMatchObject({ outcome, memoryRanOut: true });
     }
   });
 
@@ -533,6 +530,28 @@ describe("judgeGpuRun", () => {
     );
     expect(plain.say).toBe("Training stopped with an error.");
     expect(plain.retryHelps).toBeUndefined();
+  });
+
+  // Why: "the graphics card stopped" or "blurry" sends nobody to the cause;
+  // memory that ran out has a remedy, and a good splat needs no excuse.
+  it("says that the graphics memory ran out when that made it poor", () => {
+    const t = TRAINER_DEFAULTS;
+    for (const r of [
+      run("gpu-lost", null),
+      { ...run("failed", null), metrics: null, detail: "x" },
+      run("finished", t.weakHeldOutDb - 1),
+    ]) {
+      const j = judgeGpuRun({ ...r, memoryRanOut: true }, t);
+      expect(j.verdict).toBe("poor");
+      expect(j.reasons).toEqual(["graphics memory ran out"]);
+      expect(j.say).toContain("ran out of graphics memory");
+    }
+    expect(
+      judgeGpuRun(
+        { ...run("finished", t.goodHeldOutDb), memoryRanOut: true },
+        t,
+      ).verdict,
+    ).toBe("good");
   });
 });
 

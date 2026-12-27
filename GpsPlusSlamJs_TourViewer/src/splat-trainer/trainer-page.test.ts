@@ -50,7 +50,7 @@ afterEach(() => {
 
 function mount(
   store = storeAt(4),
-  isPhone = false,
+  handheld = false,
   decode?: (blob: Blob) => Promise<CanvasImageSource>,
   log?: PageEnvironment["log"],
   viewer?: PageEnvironment["viewer"],
@@ -65,7 +65,7 @@ function mount(
   };
   mounted = mountSplatTrainerPage(root, controller, {
     win: window,
-    isPhone,
+    handheld,
     ...(decode === undefined ? {} : { decode }),
     ...(log === undefined ? {} : { log }),
     ...(viewer === undefined ? {} : { viewer }),
@@ -204,20 +204,66 @@ describe("census and the trainer", () => {
       "1 photo has another size than the rest, or none recorded, and is left out.",
     );
   });
+});
 
-  it("refuses on a phone-sized screen", () => {
-    const { q } = mount(storeAt(4), true);
-    expect(q('[data-ref="refusal"]').hidden).toBe(false);
-    expect(q('[data-ref="refusalHead"]').textContent).toBe(
-      "Use a desktop computer",
+describe("a device that cannot make a splat", () => {
+  const refusedBy = (
+    kind: "no-webgpu" | "no-adapter",
+    detail: string,
+    handheld: boolean,
+  ) => {
+    const store = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
+    });
+    store.dispatch(A.probeFinished(kind, detail));
+    const { q } = mount(store, handheld);
+    return {
+      head: q('[data-ref="refusalHead"]').textContent,
+      body: q('[data-ref="refusalBody"]').textContent,
+    };
+  };
+
+  // Why: a phone does this, so a refusal names what is missing here and never
+  // the kind of device, nor a desktop computer as the only way.
+  it.each([true, false])(
+    "is told what is missing, not to use a desktop computer (handheld: %s)",
+    (handheld) => {
+      const none = refusedBy("no-webgpu", "", handheld);
+      expect(none.head).toBe("This browser cannot make splats");
+      expect(none.body).toContain("WebGPU");
+      mounted?.dispose();
+      const card = refusedBy(
+        "no-adapter",
+        "The browser offers none.",
+        handheld,
+      );
+      expect(card.head).toBe("This page gets no graphics card");
+      expect(card.body).toContain("The browser offers none.");
+      expect(`${none.body}${card.body}`).not.toMatch(/desktop|computer|phone/i);
+    },
+  );
+});
+
+describe("the start screen", () => {
+  // Why: a visitor without a recording has nothing to drop here and must
+  // learn where one comes from.
+  it("says where the file comes from, with a link to the Recorder", () => {
+    const { q } = mount();
+    const link = q<HTMLAnchorElement>(".drop-card a");
+    expect(link.href).toBe("https://gps.csutil.com/recorder/");
+    expect(link.closest("p")?.textContent).toContain(
+      "a recording made with the Recorder app on an Android phone",
     );
-    // Why: tablets are refused by the same words, so they must be true
-    // for a tablet too.
-    expect(q('[data-ref="refusalBody"]').textContent).toContain(
-      "A phone, tablet or headset cannot do that",
+  });
+
+  it("asks a phone to choose, since nothing can be dropped there", () => {
+    expect(mount(storeAt(2), true).q(".drop-head").textContent).toBe(
+      "Choose a recording",
     );
-    expect(q('[data-ref="refusalBody"]').textContent).not.toContain(
-      "from your phone",
+    mounted?.dispose();
+    expect(mount(storeAt(2)).q(".drop-head").textContent).toBe(
+      "Drop a recording here",
     );
   });
 });
@@ -912,21 +958,13 @@ describe("the run's log", () => {
     expect(writeText).toHaveBeenCalledWith("0:00 the run that died");
   });
 
-  it("is offered where the browser has no WebGPU, not on a refused phone", () => {
-    const log = {
-      text: () => "a fact",
-      previous: "old",
-      hasRun: () => false,
-    };
+  it("is offered where the browser has no WebGPU", () => {
+    const log = { text: () => "a fact", previous: "old", hasRun: () => false };
     const noGpu = configureStore({
       reducer: trainerPageReducer,
       preloadedState: initialTrainerPageState("gpu"),
     });
     noGpu.dispatch(A.probeFinished("no-webgpu"));
     expect(mount(noGpu, false, undefined, log).q(LOG).hidden).toBe(false);
-    mounted?.dispose();
-    const phone = mount(storeAt(2, "gpu"), true, undefined, log);
-    expect(phone.q(LOG).hidden).toBe(true);
-    expect(phone.q(LAST).hidden).toBe(true);
   });
 });

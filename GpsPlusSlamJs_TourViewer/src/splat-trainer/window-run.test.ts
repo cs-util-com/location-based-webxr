@@ -895,6 +895,54 @@ describe("runWindow's notes for the log", () => {
     expect(errors()).toHaveLength(1);
   });
 
+  // Why: too little graphics memory is the likeliest end on a phone, and no
+  // limit the browser gives predicts it. Every way the card or the library
+  // says so must be told apart from any other failure.
+  it("mark a run whose graphics memory ran out, however it was said", async () => {
+    class GPUOutOfMemoryError extends Error {}
+    const byCard = scripted({
+      loadError: new Error("Buffer is invalid"),
+    });
+    const device = new EventTarget();
+    model(byCard, { device });
+    byCard.session.useKnownCameras = () => {};
+    const load = byCard.session.load;
+    byCard.session.load = async (files) => {
+      byCard.log("GPU: arm valhall");
+      for (const error of [new Error("first"), new GPUOutOfMemoryError("x")])
+        device.dispatchEvent(
+          Object.assign(new Event("uncapturederror"), { error }),
+        );
+      return load(files);
+    };
+    expect(await run(byCard).ended).toMatchObject({
+      outcome: "failed",
+      memoryRanOut: true,
+    });
+
+    for (const said of [
+      "Out of memory",
+      "VK_ERROR_OUT_OF_DEVICE_MEMORY",
+      "E_OUTOFMEMORY",
+    ]) {
+      const thrown = scripted({ loadError: new Error(said) });
+      expect(await run(thrown).ended).toMatchObject({ memoryRanOut: true });
+    }
+
+    const lost = scripted({});
+    const r = run(lost);
+    await tick();
+    lost.log("GPU device lost (unknown): out of memory");
+    lost.emit({ kind: "device-lost" });
+    expect(await r.ended).toMatchObject({
+      outcome: "gpu-lost",
+      memoryRanOut: true,
+    });
+
+    const other = scripted({ loadError: new Error("no memory of that photo") });
+    expect(await run(other).ended).not.toHaveProperty("memoryRanOut");
+  });
+
   it("say nothing of an error after the run", async () => {
     const s = scripted({
       onStart: (emit) => queueMicrotask(() => emit({ kind: "train-complete" })),

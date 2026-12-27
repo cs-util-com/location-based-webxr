@@ -19,6 +19,7 @@ import { planWindowJob } from "./splat-inputs.js";
 import {
   failedJudgement,
   probeWebGpu,
+  MEMORY_RAN_OUT,
   type GpuLike,
   type GpuProbe,
   type TrainerAdapter,
@@ -152,7 +153,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
     if (signal.aborted) return ended("cancelled");
     const { frameWidth, frameHeight } = request.inputs.census;
     const fit =
-      found.kind !== "no-webgpu" && found.limits !== undefined
+      "limits" in found && found.limits !== undefined
         ? cardFit(
             planned.photos.length,
             frameWidth,
@@ -218,6 +219,9 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
               ply: r.ply,
               ...(r.detail === undefined ? {} : { detail: r.detail }),
               ...(r.retryHelps === false ? { retryHelps: false as const } : {}),
+              ...(r.memoryRanOut === true
+                ? { memoryRanOut: true as const }
+                : {}),
             });
           }
         };
@@ -271,9 +275,20 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
  * The provisional judge: a lost device or a failed run is poor (a failed
  * one says why, when it knows); otherwise the held-out sharpness decides
  * against `goodHeldOutDb` and `weakHeldOutDb`, and a run that ran out of
- * time is at best weak.
+ * time is at best weak. A poor run whose graphics memory ran out says that
+ * instead: the rest follows from it.
  */
 export function judgeGpuRun(
+  result: WindowTrainResult,
+  settings: Pick<TrainerSettings, "goodHeldOutDb" | "weakHeldOutDb">,
+): WindowJudgement {
+  const j = judgeByMeasure(result, settings);
+  return j.verdict === "poor" && result.memoryRanOut === true
+    ? MEMORY_RAN_OUT
+    : j;
+}
+
+function judgeByMeasure(
   result: WindowTrainResult,
   settings: Pick<TrainerSettings, "goodHeldOutDb" | "weakHeldOutDb">,
 ): WindowJudgement {

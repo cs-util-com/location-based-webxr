@@ -3,16 +3,17 @@
 ## Purpose
 
 Reads which trainer the splat trainer page runs from its address, so the
-practice trainer is never a silent default.
+practice trainer is never a silent default, and picks the settings it runs
+with.
 
 ## Public API
 
 - `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost, phone? }`
   - `trainer`: `practice` for exactly `trainer=practice`, `phone` for
     exactly `trainer=phone` (the real trainer with a phone's settings, on
-    any device, past the device refusal), else `gpu` (the real trainer is the default; any other value, `gpu` included,
+    any device), else `gpu` (the real trainer is the default; any other value, `gpu` included,
     gives it).
-  - `gpu`: `integrated` or `no-webgpu` when asked for, else `ready`; the
+  - `gpu`: `integrated`, `no-webgpu` or `no-adapter` when asked for, else `ready`; the
     practice trainer's probe reports it (the real probe ignores it).
   - `pace`: `parsePace` of `pace` - a speed-up, 1 for anything that is
     not a positive finite number.
@@ -31,15 +32,21 @@ practice trainer is never a silent default.
   - Values that do not fit each other are not refused here: `photos=300`
     with `photomb=100` leaves too little for each photo, so every stretch
     with that many is refused as too large (`trainer-defaults.ts.md`).
+- `runProfile(choice, handheld) -> { name, settings }`: `phone` with
+  `phoneSettings` on a device in the hand (`isHandheld`), the practice trainer
+  included, and for `?trainer=phone`, whose values it then takes; else
+  `computer` with `TRAINER_DEFAULTS`. `name` is what the run's log says.
 
 ## Examples
 
-- `/tour/splat/` - the real trainer on the graphics card.
+- `/tour/splat/` - the real trainer on the graphics card, with a phone's
+  settings on a phone.
 - `/tour/splat/?trainer=practice&pace=20` - a practice run, twenty times
   faster than its normal pace.
 - `/tour/splat/?trainer=practice&gpu=integrated` - the built-in graphics
   warning.
-- `/tour/splat/?trainer=phone` - the real trainer with a phone's settings.
+- `/tour/splat/?trainer=phone` - the real trainer with a phone's settings, on
+  a computer too.
 - `/tour/splat/?trainer=phone&steps=8000&splats=150000` - the same with
   more steps and fewer splats.
 
@@ -49,4 +56,5 @@ practice trainer is never a silent default.
 but the exact `practice`, the flags, and unknown values
 falling back (never NaN), the phone's values with their limits, bad input
 and their absence without `trainer=phone`, and `lost` refusing anything but a positive
-whole number.
+whole number; and whose settings a phone and a computer get at the plain
+address and with `trainer=phone`.

@@ -232,11 +232,19 @@ viewer page below opens packages; `splat-view-check.html` is a test page.
 
 It turns a recording from the recorder app into Gaussian splats, one per
 stretch of the walk, on the device's own graphics card; the recording is
-never uploaded. Nothing links to the page yet. It runs in Chrome or Edge on
-a desktop computer and refuses phones, tablets, headsets and narrow windows.
+never uploaded. Nothing links to the page yet. The recording is made with the
+Recorder app on an Android phone, and the same phone can train on it: making,
+looking at and saving a splat all work on a phone and on a computer.
 
-- **Try it on a phone:** `/tour/splat/?trainer=phone` lifts that refusal and
-  trains with smaller settings. Added to that address, these change them
+- **Who can use it:** a browser with WebGPU that gives the page a graphics
+  adapter. Nothing else is refused beforehand but a stretch whose photos do not
+  fit what the adapter allows, even at their smallest. How much graphics memory
+  is free no browser tells: when it runs out, that stretch says so, and the
+  finished ones stay to look at and to save.
+- **On a phone, a tablet or a headset** it trains with smaller settings. The
+  log says which ran ("settings: phone" or "settings: computer").
+- **To try other settings:** `/tour/splat/?trainer=phone` gives the phone's
+  settings to any device. Added to that address, these change them
   (a value outside its range counts as not given):
   - `steps`, training steps per stretch: 500 to 30000, default 3000;
   - `splats`, most splats per stretch: 50000 to 400000, default 250000.
