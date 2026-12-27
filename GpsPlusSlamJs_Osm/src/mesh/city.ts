@@ -708,12 +708,13 @@ function roadPartOn(
 const tracksOnLand = (
   tracks: readonly RailTrackPart[],
   bridges: ReadonlySet<OsmFeatureKey>,
+  isAsked: boolean,
 ): RoadGround =>
   roadGroundIndex(
     tracks
       .filter(
         ({ part, feature }) =>
-          bridges.size > 0 && part === "rails" && !bridges.has(feature),
+          isAsked && part === "rails" && !bridges.has(feature),
       )
       .map(({ covers }) => ({ mesh: covers(), liftM: 0 })),
   );
@@ -808,7 +809,12 @@ function cityRoads(
   );
   const isLanding = landingsOf([...all, ...beyond], bridges, ground.frame);
   const streetsBeyond = roadGroundIndex(buildRoads(beyond, ground));
-  const onTracks = tracksOnLand([...allTracks, ...tracksOf(beyond)], bridges);
+  // ALSO FOR AN OUTLINE whose ways are all in other cells.
+  const onTracks = tracksOnLand(
+    [...allTracks, ...tracksOf(beyond)],
+    bridges,
+    ground.heightFor !== undefined,
+  );
   const surfaces =
     onRoads === undefined
       ? []

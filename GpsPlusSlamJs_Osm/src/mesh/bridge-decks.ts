@@ -204,14 +204,19 @@ export function withBridgeDecks<T extends Ground>(
     return along > Math.max(DECK_REACH_M, ALONG_SHARE * total);
   };
 
+  /** NOT A MONORAIL'S LINE, unless it is alone in the outline. */
+  const linesIn = (area: Outline, named: number): readonly DeckLine[] => {
+    const own = linesWithin(area, named, decks);
+    return own.length > 0 ? own : linesWithin(area, named, [...lines.values()]);
+  };
+
   /** Kept: several builders ask for each outline. */
   const within = new Map<OsmFeatureKey, readonly DeckLine[]>();
   const linesOf = (feature: OsmFeature): readonly DeckLine[] => {
     const key = featureKey(feature);
     const area = areas.get(key);
     const found =
-      within.get(key) ??
-      (area ? linesWithin(area, layerOf(feature), [...lines.values()]) : []);
+      within.get(key) ?? (area ? linesIn(area, layerOf(feature)) : []);
     within.set(key, found);
     return found;
   };

@@ -24,7 +24,8 @@ ground's height where it leaves the land and runs straight in between.
   far bank can be in another cell.
 - `streetsOf(features)`, `streetsBeyond(cells)` - the roads and tracks on land of each cell,
   and `(own, isKnown) => ways`: those only other cells have whose bounding
-  box meets that of a bridge way of `own`, widened by 40 m: more than pass under it. For `CityOptions.streets`.
+  box meets that of a bridge way, a raised way or an outline of `own`, widened
+  by 40 m: more than pass under it. For `CityOptions.streets`.
 - `isBridgeOutline(feature)` - inside `mesh/` only: a `man_made=bridge` area at
   or above the surface that is no road and no building.
 - `isBridgeWay(feature)` - inside `mesh/` only: a road or railway track at or above the
@@ -48,7 +49,7 @@ ground's height where it leaves the land and runs straight in between.
    the ground.
 5. **A monorail is a deck of its own**: one beam. It takes no height from the
    ways beside it and gives them none, and no wall, railing or lamp lies on it.
-   A mapped outline that holds one does.
+   A mapped outline takes its height only where no other way lies in it.
 6. **Ways side by side on one bridge** then take one height
    ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)).
 7. Ground without a known height holds and pushes nothing: the deck goes on
